@@ -1,0 +1,178 @@
+#!/usr/bin/env bash
+# Phase 4 of the Spillway VPS setup: Traefik as the HTTPS entry point for dev
+# environments, https://<slug>.dev.<domain>, reachable from the Tailnet only.
+#
+#   - rootless container under the agent user, managed by Quadlet (systemd --user);
+#   - wildcard Let's Encrypt certificate via OVH DNS-01 (one cert for all envs);
+#   - routes are YAML files in ~/.config/spillway/traefik/routes/ (file provider):
+#     no Podman socket is exposed to Traefik;
+#   - listens on 8443; nftables (bootstrap.sh) redirects Tailnet 443 to it.
+#
+# Run as spillway-agent, NOT root, with a TTY (it prompts for the OVH keys once):
+#   scp traefik-setup.sh vps-dev-1: && ssh -t vps-dev-1 bash traefik-setup.sh
+set -euo pipefail
+
+DEV_DOMAIN="${DEV_DOMAIN:-dev.example.com}"
+OVH_ENDPOINT="${OVH_ENDPOINT:-ovh-eu}"
+TRAEFIK_IMAGE="${TRAEFIK_IMAGE:-docker.io/library/traefik:v3}"
+ACME_EMAIL="${ACME_EMAIL:-}"          # optional
+ACME_STAGING="${ACME_STAGING:-no}"    # yes = Let's Encrypt staging (untrusted certs)
+# DNS servers used to find the zone and check the TXT record. The zone's own
+# authoritative servers: public resolvers answered REFUSED from this VPS.
+DNS_RESOLVERS="${DNS_RESOLVERS:-ns103.ovh.net:53 dns103.ovh.net:53}"
+
+CONF_DIR="$HOME/.config/spillway/traefik"
+ROUTES_DIR="$CONF_DIR/routes"
+QUADLET_DIR="$HOME/.config/containers/systemd"
+OVH_SECRETS=(ovh_application_key ovh_application_secret ovh_consumer_key)
+
+log() { printf '\n==> %s\n' "$*"; }
+die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+
+# --- Preconditions ---------------------------------------------------------
+[[ $EUID -ne 0 ]] || die "run as the agent user, not root"
+[[ "$ACME_STAGING" =~ ^(yes|no)$ ]] || die "ACME_STAGING must be yes or no"
+[[ "$DEV_DOMAIN" =~ ^[a-z0-9.-]+$ ]] || die "invalid DEV_DOMAIN: $DEV_DOMAIN"
+[[ "$(podman info --format '{{.Host.Security.Rootless}}')" == "true" ]] || die "podman is not rootless"
+systemctl --user show-environment &>/dev/null || die "no systemd user session (is linger enabled?)"
+
+# --- OVH API keys as Podman secrets ----------------------------------------
+# Stored by Podman under the agent's home: any process of this user can read
+# them. The key is limited to POST/DELETE on one DNS zone to bound the damage.
+log "OVH secrets"
+for name in "${OVH_SECRETS[@]}"; do
+  if podman secret exists "$name"; then
+    echo "$name: already present (podman secret rm $name to replace it)"
+    continue
+  fi
+  [[ -t 0 ]] || die "secret $name missing and no TTY to prompt (use ssh -t)"
+  read -rsp "$name: " value; echo
+  [[ -n "$value" ]] || die "empty value for $name"
+  printf '%s' "$value" | podman secret create "$name" - >/dev/null
+  unset value
+done
+
+# --- Image, pinned by digest -----------------------------------------------
+log "Traefik image"
+podman pull -q "$TRAEFIK_IMAGE" >/dev/null
+digest="$(podman image inspect --format '{{.Digest}}' "$TRAEFIK_IMAGE")"
+[[ "$digest" == sha256:* ]] || die "could not resolve image digest"
+pinned_image="${TRAEFIK_IMAGE%:*}@$digest"
+echo "Pinned: $pinned_image"
+
+# --- Static configuration --------------------------------------------------
+log "Configuration ($CONF_DIR)"
+install -d -m 700 "$CONF_DIR" "$ROUTES_DIR" "$QUADLET_DIR"
+
+{
+  cat <<EOF
+# Managed by traefik-setup.sh - do not edit by hand.
+global:
+  checkNewVersion: false
+  sendAnonymousUsage: false
+log:
+  level: INFO
+accessLog: {}
+entryPoints:
+  websecure:
+    address: ":8443"
+    http:
+      middlewares:
+        - dev-headers@file
+      tls:
+        certResolver: ovh
+        domains:
+          - main: "*.${DEV_DOMAIN}"
+providers:
+  file:
+    directory: /etc/traefik/routes
+    watch: true
+certificatesResolvers:
+  ovh:
+    acme:
+      storage: /data/acme.json
+EOF
+  [[ -n "$ACME_EMAIL" ]] && echo "      email: \"$ACME_EMAIL\""
+  [[ "$ACME_STAGING" == "yes" ]] && echo "      caServer: https://acme-staging-v02.api.letsencrypt.org/directory"
+  cat <<'EOF'
+      dnsChallenge:
+        provider: ovh
+        resolvers:
+EOF
+  for resolver in $DNS_RESOLVERS; do
+    echo "          - \"$resolver\""
+  done
+} > "$CONF_DIR/traefik.yml"
+
+# Shared middleware; route files only add routers and services.
+cat > "$ROUTES_DIR/_defaults.yml" <<'EOF'
+# Managed by traefik-setup.sh - do not edit by hand.
+http:
+  middlewares:
+    dev-headers:
+      headers:
+        customResponseHeaders:
+          X-Robots-Tag: "noindex, nofollow"
+        contentTypeNosniff: true
+        referrerPolicy: "no-referrer"
+EOF
+
+# --- Quadlet units ---------------------------------------------------------
+log "Quadlet units ($QUADLET_DIR)"
+cat > "$QUADLET_DIR/edge.network" <<'EOF'
+# Managed by traefik-setup.sh. Shared by Traefik and the web container of each env.
+[Network]
+NetworkName=edge
+EOF
+
+{
+  cat <<EOF
+# Managed by traefik-setup.sh - re-run it to update the image.
+[Unit]
+Description=Traefik, HTTPS entry point for Spillway dev environments
+
+[Container]
+ContainerName=traefik
+Image=$pinned_image
+Network=edge.network
+# Firewall only allows 8443 on tailscale0 (443 on the Tailnet is redirected here).
+PublishPort=8443:8443
+Volume=$CONF_DIR/traefik.yml:/etc/traefik/traefik.yml:ro
+Volume=$ROUTES_DIR:/etc/traefik/routes:ro
+Volume=traefik-acme:/data
+Environment=OVH_ENDPOINT=$OVH_ENDPOINT
+EOF
+  for name in "${OVH_SECRETS[@]}"; do
+    upper="${name^^}"
+    echo "Secret=$name,type=mount,target=/run/secrets/$name,mode=0400"
+    echo "Environment=${upper}_FILE=/run/secrets/$name"
+  done
+  cat <<'EOF'
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=ALL
+NoNewPrivileges=true
+PodmanArgs=--memory=256m --cpus=1 --pids-limit=256
+
+[Service]
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+EOF
+} > "$QUADLET_DIR/traefik.container"
+
+# --- Start -----------------------------------------------------------------
+log "Start"
+systemctl --user daemon-reload
+systemctl --user restart traefik.service
+sleep 3
+systemctl --user is-active --quiet traefik.service || {
+  journalctl --user -u traefik.service -n 30 --no-pager
+  die "traefik.service is not running"
+}
+
+log "Done. Traefik is running; the wildcard certificate is requested in the background."
+echo "Follow it with: journalctl --user -u traefik.service -f"
+echo "Then run verify-http.sh from your machine."

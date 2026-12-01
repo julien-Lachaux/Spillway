@@ -1,0 +1,221 @@
+#!/usr/bin/env bash
+# Bootstrap a Spillway VPS (Debian 13): user, SSH hardening, firewall, Tailscale.
+#
+# Single SSH user (AGENT_USER), shared by agents and the human operator:
+#   - key-only, Tailnet-only, no forwarding, no sudo;
+#   - root is reached with `su -` on the box (root password required);
+#   - only AGENT_USER may use su (pam_wheel);
+#   - root SSH login is disabled.
+# Authorized keys live in /etc/ssh/authorized_keys/<user>, owned by root, so the
+# user cannot add its own keys.
+#
+# Run as root and keep that session open until verify-access.sh passes.
+# Idempotent: re-run with ALLOW_PUBLIC_SSH=no once access over Tailscale works.
+set -euo pipefail
+# Never trust the caller's PATH: a plain `su` keeps the agent user's PATH,
+# which would let agent-controlled directories shadow system binaries.
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+AGENT_USER="${AGENT_USER:-spillway-agent}"
+PUBKEY_FILE="${PUBKEY_FILE:?path to the public key(s) allowed to log in}"
+ALLOW_PUBLIC_SSH="${ALLOW_PUBLIC_SSH:-yes}"
+TS_HOSTNAME="${TS_HOSTNAME:-vps-dev-1}"
+TS_TAG="${TS_TAG:-tag:spillway-env}"
+TS_AUTHKEY="${TS_AUTHKEY:-}"
+SU_GROUP="${SU_GROUP:-su-users}"
+
+# Tailscale address ranges (IPv4 CGNAT range and Tailscale ULA prefix).
+TAILNET_SOURCES="100.64.0.0/10,fd7a:115c:a1e0::/48"
+KEYS_DIR="/etc/ssh/authorized_keys"
+
+log() { printf '\n==> %s\n' "$*"; }
+die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+
+# --- Preconditions ---------------------------------------------------------
+[[ $EUID -eq 0 ]] || die "run as root"
+[[ "$ALLOW_PUBLIC_SSH" =~ ^(yes|no)$ ]] || die "ALLOW_PUBLIC_SSH must be yes or no"
+. /etc/os-release
+[[ "${VERSION_CODENAME:-}" == "trixie" ]] || die "expected Debian 13 (trixie), got ${PRETTY_NAME:-unknown}"
+[[ -r "$PUBKEY_FILE" ]] || die "cannot read $PUBKEY_FILE"
+ssh-keygen -l -f "$PUBKEY_FILE" >/dev/null || die "invalid public key file: $PUBKEY_FILE"
+
+# --- Packages and automatic security updates -------------------------------
+log "Packages"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -q
+apt-get -y -q full-upgrade
+apt-get -y -q install nftables unattended-upgrades apt-listchanges \
+  curl ca-certificates gnupg systemd-container
+
+cat > /etc/apt/apt.conf.d/20auto-upgrades <<'EOF'
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+EOF
+
+# --- Root: password for su, never reachable over SSH -----------------------
+# The provider's initial root password was sent by e-mail: replace it once.
+log "Root"
+install -d -m 700 /etc/spillway
+if [[ ! -e /etc/spillway/root-password-rotated ]]; then
+  echo "Set a new strong, unique root password (used with '/bin/su -' on the box):"
+  passwd root
+  touch /etc/spillway/root-password-rotated
+fi
+
+# --- User ------------------------------------------------------------------
+log "User $AGENT_USER"
+id "$AGENT_USER" &>/dev/null || useradd --create-home --shell /bin/bash "$AGENT_USER"
+chmod 700 "$(getent passwd "$AGENT_USER" | cut -d: -f6)"
+for g in sudo adm systemd-journal; do gpasswd -d "$AGENT_USER" "$g" &>/dev/null || true; done
+usermod -p '*' "$AGENT_USER"   # no valid password: SSH key only
+
+# Restrict su to members of SU_GROUP (any future service user is locked out).
+groupadd -f "$SU_GROUP"
+usermod -aG "$SU_GROUP" "$AGENT_USER"
+if ! grep -qE "^auth\s+required\s+pam_wheel\.so.*group=$SU_GROUP" /etc/pam.d/su; then
+  sed -i "/^auth\s\+sufficient\s\+pam_rootok\.so/a auth       required   pam_wheel.so use_uid group=$SU_GROUP" /etc/pam.d/su
+fi
+grep -qE "^auth\s+required\s+pam_wheel\.so.*group=$SU_GROUP" /etc/pam.d/su || die "failed to configure pam_wheel"
+
+# Processes of the same user cannot attach to an interactive su session.
+echo 'kernel.yama.ptrace_scope = 1' > /etc/sysctl.d/60-spillway-ptrace.conf
+sysctl -q --system
+
+# --- Authorized keys (root-owned, Tailnet-only) ----------------------------
+log "Authorized keys"
+install -d -m 755 -o root -g root "$KEYS_DIR"
+key_opts="from=\"$TAILNET_SOURCES\",no-agent-forwarding,no-X11-forwarding,no-user-rc"
+sed -e '/^[[:space:]]*$/d' -e '/^#/d' -e "s|^|$key_opts |" "$PUBKEY_FILE" > "$KEYS_DIR/$AGENT_USER.tmp"
+chown root:root "$KEYS_DIR/$AGENT_USER.tmp"
+chmod 644 "$KEYS_DIR/$AGENT_USER.tmp"
+mv "$KEYS_DIR/$AGENT_USER.tmp" "$KEYS_DIR/$AGENT_USER"
+
+# --- Tailscale (before sshd hardening: the key only works over the Tailnet) -
+log "Tailscale"
+if ! command -v tailscale >/dev/null; then
+  curl -fsSL https://pkgs.tailscale.com/stable/debian/trixie.noarmor.gpg \
+    -o /usr/share/keyrings/tailscale-archive-keyring.gpg
+  curl -fsSL https://pkgs.tailscale.com/stable/debian/trixie.tailscale-keyring.list \
+    -o /etc/apt/sources.list.d/tailscale.list
+  apt-get update -q
+  apt-get -y -q install tailscale
+fi
+systemctl enable --now tailscaled
+if ! tailscale status &>/dev/null; then
+  ts_args=(--hostname="$TS_HOSTNAME" --advertise-tags="$TS_TAG" --ssh=false)
+  [[ -n "$TS_AUTHKEY" ]] && ts_args+=(--authkey="$TS_AUTHKEY")
+  tailscale up "${ts_args[@]}"
+fi
+tailscale ip -4 >/dev/null || die "Tailscale is not connected, stopping before sshd hardening"
+# Keep the Tailscale name and the system hostname aligned (also fixes earlier runs).
+tailscale set --hostname="$TS_HOSTNAME"
+hostnamectl set-hostname "$TS_HOSTNAME"
+if grep -q '^127\.0\.1\.1' /etc/hosts; then
+  sed -i "s/^127\.0\.1\.1.*/127.0.1.1\t$TS_HOSTNAME/" /etc/hosts
+else
+  printf '127.0.1.1\t%s\n' "$TS_HOSTNAME" >> /etc/hosts
+fi
+
+# --- Firewall --------------------------------------------------------------
+# Own table only, no "flush ruleset": that would wipe Tailscale's rules on reload.
+log "Firewall (public SSH: $ALLOW_PUBLIC_SSH)"
+public_ssh_rule=""
+if [[ "$ALLOW_PUBLIC_SSH" == "yes" ]]; then
+  public_ssh_rule='tcp dport 22 accept comment "temporary: bootstrap only"'
+fi
+cat > /etc/nftables.conf <<EOF
+#!/usr/sbin/nft -f
+# Managed by spillway bootstrap.sh - do not edit by hand.
+table inet spillway
+delete table inet spillway
+table inet spillway {
+  chain input {
+    type filter hook input priority filter; policy drop;
+    ct state established,related accept
+    ct state invalid drop
+    iif "lo" accept
+    meta l4proto { icmp, ipv6-icmp } accept
+    iifname "tailscale0" tcp dport { 22, 443, 8443 } accept comment "SSH, HTTPS (redirected to 8443)"
+    udp dport 41641 accept comment "tailscale direct connections"
+    ip6 saddr fe80::/10 udp dport 546 accept comment "DHCPv6 replies"
+    $public_ssh_rule
+  }
+  chain forward {
+    type filter hook forward priority filter; policy drop;
+  }
+  # Rootless Traefik listens on 8443: expose it as 443 on the Tailnet only,
+  # without lowering net.ipv4.ip_unprivileged_port_start for every process.
+  chain prerouting {
+    type nat hook prerouting priority dstnat; policy accept;
+    iifname "tailscale0" tcp dport 443 redirect to :8443
+  }
+  # Same redirect for requests made from the VPS itself (e2e tests, agents).
+  chain output {
+    type nat hook output priority dstnat; policy accept;
+    fib daddr type local tcp dport 443 redirect to :8443
+  }
+}
+EOF
+nft -c -f /etc/nftables.conf || die "nftables config invalid"
+# Debian's unit runs "nft flush ruleset" on stop/restart, which would also
+# wipe Tailscale's rules: only remove our own table instead.
+install -d /etc/systemd/system/nftables.service.d
+cat > /etc/systemd/system/nftables.service.d/spillway.conf <<'EOF'
+[Service]
+ExecStop=
+ExecStop=-/usr/sbin/nft delete table inet spillway
+EOF
+systemctl daemon-reload
+systemctl enable nftables
+nft -f /etc/nftables.conf
+
+# --- sshd (last: the current root session survives the reload) -------------
+# Drop-ins are read first and the first value wins, so this file overrides
+# sshd_config and any later drop-in (e.g. 50-cloud-init.conf).
+log "sshd"
+cat > /etc/ssh/sshd_config.d/10-spillway.conf <<EOF
+# Managed by spillway bootstrap.sh - do not edit by hand.
+AuthorizedKeysFile $KEYS_DIR/%u
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+AuthenticationMethods publickey
+AllowUsers $AGENT_USER
+X11Forwarding no
+AllowAgentForwarding no
+# Local forwarding only, and only to services on the VPS itself: needed by
+# VS Code Remote-SSH and OpenCode remote. Remote forwarding stays disabled, so
+# the VPS can never open a tunnel back to the client, and the client cannot
+# use the VPS as a relay to other hosts.
+AllowTcpForwarding local
+PermitOpen 127.0.0.1:* [::1]:* localhost:*
+AllowStreamLocalForwarding no
+PermitTunnel no
+MaxAuthTries 3
+LoginGraceTime 20
+ClientAliveInterval 300
+ClientAliveCountMax 2
+EOF
+sshd -t || die "sshd config invalid, not reloading"
+systemctl reload-or-restart ssh   # existing sessions survive both
+
+# --- Agent runtime: cgroup delegation, then lingering (rootless Podman) -----
+# Delegation must exist before the user manager starts, hence before linger.
+log "Agent runtime"
+install -d /etc/systemd/system/user@.service.d
+cat > /etc/systemd/system/user@.service.d/delegate.conf <<'EOF'
+[Service]
+Delegate=cpu cpuset io memory pids
+EOF
+systemctl daemon-reload
+loginctl enable-linger "$AGENT_USER"
+
+log "Done. Tailscale IP: $(tailscale ip -4)"
+echo "Keep this root session open and run verify-access.sh from your machine."
+if [[ -e /var/run/reboot-required ]]; then
+  echo "A reboot is required (kernel or core library update): reboot, then re-run verify-access.sh."
+fi
+if [[ "$ALLOW_PUBLIC_SSH" == "yes" ]]; then
+  echo "Public SSH is still open. Once verified, and the provider console tested,"
+  echo "re-run with ALLOW_PUBLIC_SSH=no."
+fi

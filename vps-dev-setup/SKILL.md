@@ -1,0 +1,50 @@
+---
+name: spillway-env
+description: Start every new branch in its own isolated environment on this VPS (Git worktree + running app + HTTPS URL), and tear it down when the branch is done. Use whenever you start work on a new branch, fix or feature, or when asked for the URL of an environment.
+---
+
+# One branch = one environment (spillway-env)
+
+On this machine, never work on a feature or fix in the main checkout. Each branch gets its
+own Git worktree, its own running copy of the app (with its own disposable database) and its
+own URL `https://<slug>.dev.example.com`, reachable from the Tailnet only.
+
+## Starting work on a branch
+
+1. Pick a branch name that describes the task (`fix/login-redirect`, `feature/dark-mode`).
+2. Create the environment from the repo clone (under `~/repos/<forge>/<owner>/<repo>`):
+   ```bash
+   spillway-env up ~/repos/github/<owner>/<repo> <branch>          # new branch from origin/HEAD
+   spillway-env up ~/repos/github/<owner>/<repo> <branch> --base <ref>
+   ```
+   The last line printed is the environment URL. The worktree is
+   `~/worktrees/<repo>/<slug>`: **do all the work for this branch there**, not in `~/repos`.
+3. Declare your identity before the first commit, with the exact model and version you run as:
+   ```bash
+   eval "$(spillway-git-identity <provider/model@version>)"
+   ```
+   Commits are refused otherwise. Never pass `--human`: it is reserved for the operator.
+4. Give the URL to the operator when reporting progress, so they can check the change live.
+
+## While working
+
+- After changes that affect the running app, re-run `spillway-env up <repo> <branch>`: it is
+  idempotent and re-runs the project's `.spillway/env.sh up` (rebuild, restart).
+- `spillway-env ls` lists environments; `spillway-env stats <slug>` shows CPU and RAM.
+- If `up` fails with "limit reached", do not remove someone else's environment: report it to
+  the operator.
+
+## Finishing
+
+When the branch is merged or abandoned, and only if the operator agrees:
+```bash
+spillway-env down <slug>
+```
+It removes the containers, the database, the route and the worktree. The branch itself is kept.
+
+## Rules
+
+- Never edit `~/.config/spillway/traefik/routes/` by hand: `spillway-env` owns it.
+- Never publish a container port on the host: environments are reached through Traefik only.
+- A project without `.spillway/env.sh` is not ready for environments: say so instead of
+  improvising one, unless the task is precisely to add it.

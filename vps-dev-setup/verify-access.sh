@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Verify SSH access and hardening on the Spillway VPS. Run from a client machine.
+#
+#   ./verify-access.sh                          # Tailnet checks
+#   PUBLIC_IP=203.0.113.10 ./verify-access.sh   # + public exposure checks
+set -uo pipefail
+
+HOST="${HOST:-vps-dev-1}"
+PUBLIC_IP="${PUBLIC_IP:-}"
+AGENT_USER="${AGENT_USER:-spillway-agent}"
+KEY="${KEY:-$HOME/.ssh/spillway_vps}"
+
+fails=0
+check() {
+  local desc=$1; shift
+  if "$@" &>/dev/null; then printf 'PASS  %s\n' "$desc"
+  else printf 'FAIL  %s\n' "$desc"; fails=$((fails + 1)); fi
+}
+not() { ! "$@"; }
+
+ssh_opts=(-F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=5
+          -o StrictHostKeyChecking=accept-new -o PreferredAuthentications=publickey)
+ssh_to() { local host=$1 user=$2; shift 2; ssh "${ssh_opts[@]}" -i "$KEY" "$user@$host" "$@"; }
+remote() { ssh_to "$HOST" "$AGENT_USER" "$@"; }
+# The client always probes with the "none" method first; with -v it logs the
+# methods the server still accepts. Every such line must list publickey only.
+offered_methods_are_publickey_only() {
+  local methods
+  methods="$(ssh -v -F /dev/null -o BatchMode=yes -o PubkeyAuthentication=no \
+      -o IdentitiesOnly=yes -o ConnectTimeout=5 "$AGENT_USER@$HOST" true 2>&1 \
+    | sed -n 's/.*Authentications that can continue: //p' | tr -d '\r' | sort -u)"
+  [[ "$methods" == "publickey" ]]
+}
+
+echo "== Authentication"
+check "user logs in over Tailscale"           remote true
+check "root SSH login rejected"               not ssh_to "$HOST" root true
+check "server offers publickey only"          offered_methods_are_publickey_only
+
+echo "== Privileges"
+check "no sudo"                               not remote 'sudo -n true'
+check "not in sudo/adm groups"                not remote 'id -nG | grep -qwE "sudo|adm"'
+check "su requires the root password"         not remote 'su -c true root </dev/null'
+check "su restricted by pam_wheel"            remote 'grep -qE "^auth\s+required\s+pam_wheel\.so" /etc/pam.d/su'
+check "authorized keys not writable"          remote "test ! -w /etc/ssh/authorized_keys/$AGENT_USER"
+check "ptrace restricted (yama scope >= 1)"   remote 'test "$(cat /proc/sys/kernel/yama/ptrace_scope)" -ge 1'
+local_forward_works() { # VS Code Remote-SSH / OpenCode need a tunnel to the VPS itself
+  ssh "${ssh_opts[@]}" -i "$KEY" -W 127.0.0.1:22 "$AGENT_USER@$HOST" </dev/null 2>/dev/null | head -c 4 | grep -q '^SSH-'
+}
+check "local forwarding to the VPS allowed"   local_forward_works
+check "forwarding to other hosts refused"     not ssh "${ssh_opts[@]}" -i "$KEY" -W 1.1.1.1:53 "$AGENT_USER@$HOST" </dev/null
+# A refused -R makes ssh exit at once (255); an accepted one would keep the
+# session open until the timeout (124).
+remote_forward_refused() {
+  timeout 15 ssh "${ssh_opts[@]}" -i "$KEY" -o ExitOnForwardFailure=yes -N \
+    -R 127.0.0.1:0:127.0.0.1:22 "$AGENT_USER@$HOST" </dev/null
+  [[ $? -eq 255 ]]
+}
+check "remote forwarding refused"             remote_forward_refused
+
+echo "== Runtime"
+check "lingering enabled"                     remote 'loginctl show-user "$USER" -p Linger | grep -q yes'
+check "cgroup cpu controller delegated"       remote 'grep -qw cpu "/sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/cgroup.controllers"'
+check "firewall table loaded"                 remote 'test -r /etc/nftables.conf && grep -q "table inet spillway" /etc/nftables.conf'
+
+if [[ -n "$PUBLIC_IP" ]]; then
+  echo "== Public exposure ($PUBLIC_IP)"
+  check "port 22 closed on public IP"         not timeout 5 bash -c "exec 3<>/dev/tcp/$PUBLIC_IP/22"
+  check "port 443 closed on public IP"        not timeout 5 bash -c "exec 3<>/dev/tcp/$PUBLIC_IP/443"
+fi
+
+echo
+if (( fails > 0 )); then echo "$fails check(s) failed"; exit 1; fi
+echo "All checks passed"

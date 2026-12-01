@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+# Phase 3 of the Spillway VPS setup (Debian 13): rootless Podman for the agent
+# user, subordinate UID/GID ranges and swap.
+#
+# Requires bootstrap.sh to have run (agent user, linger, cgroup delegation).
+# Run as root (ssh vps-dev-1, then /bin/su -). Idempotent.
+set -euo pipefail
+# Never trust the caller's PATH: a plain `su` keeps the agent user's PATH,
+# which would let agent-controlled directories shadow system binaries.
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+AGENT_USER="${AGENT_USER:-spillway-agent}"
+SWAP_SIZE_GB="${SWAP_SIZE_GB:-4}"
+SWAP_FILE="${SWAP_FILE:-/swapfile}"
+SUBID_COUNT=65536
+
+log() { printf '\n==> %s\n' "$*"; }
+die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+
+# --- Preconditions ---------------------------------------------------------
+[[ $EUID -eq 0 ]] || die "run as root"
+id "$AGENT_USER" &>/dev/null || die "user $AGENT_USER missing, run bootstrap.sh first"
+[[ -f /etc/systemd/system/user@.service.d/delegate.conf ]] || die "cgroup delegation missing, run bootstrap.sh first"
+[[ "$(stat -fc %T /sys/fs/cgroup)" == "cgroup2fs" ]] || die "cgroup v2 required"
+AGENT_UID="$(id -u "$AGENT_USER")"
+
+# --- Packages --------------------------------------------------------------
+# passt provides pasta (default rootless network in Podman 5), catatonit the
+# pause process for pods, uidmap the newuidmap/newgidmap helpers.
+log "Packages"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -q
+apt-get -y -q install podman passt uidmap catatonit dbus-user-session
+podman --version
+
+# --- Subordinate UID/GID ranges --------------------------------------------
+# Containers map their users onto this range: root in a container is an
+# unprivileged UID on the host.
+log "Subordinate ID ranges"
+next_free_start() { # file
+  awk -F: 'BEGIN { max = 99999 } { end = $2 + $3 - 1; if (end > max) max = end } END { print max + 1 }' "$1"
+}
+touch /etc/subuid /etc/subgid
+if ! grep -q "^$AGENT_USER:" /etc/subuid; then
+  start="$(next_free_start /etc/subuid)"
+  usermod --add-subuids "$start-$((start + SUBID_COUNT - 1))" "$AGENT_USER"
+fi
+if ! grep -q "^$AGENT_USER:" /etc/subgid; then
+  start="$(next_free_start /etc/subgid)"
+  usermod --add-subgids "$start-$((start + SUBID_COUNT - 1))" "$AGENT_USER"
+fi
+grep "^$AGENT_USER:" /etc/subuid /etc/subgid
+
+# --- Swap ------------------------------------------------------------------
+log "Swap (${SWAP_SIZE_GB}G at $SWAP_FILE)"
+swap_total_kb() { awk 'NR > 1 { total += $3 } END { print total + 0 }' /proc/swaps; }
+wanted_kb=$((SWAP_SIZE_GB * 1024 * 1024 - 1024))   # small tolerance for the swap header
+
+if (( $(swap_total_kb) >= wanted_kb )); then
+  echo "Enough swap already active, leaving it as is."
+  # Make sure our swap file, if it is the active one, survives a reboot.
+  if swapon --show=NAME --noheadings | grep -qx "$SWAP_FILE"; then
+    grep -q "^$SWAP_FILE " /etc/fstab || echo "$SWAP_FILE none swap sw 0 0" >> /etc/fstab
+  fi
+else
+  if swapon --show=NAME --noheadings | grep -qx "$SWAP_FILE"; then
+    swapoff "$SWAP_FILE"   # active but too small: recreate it
+    rm -f "$SWAP_FILE"
+  elif [[ -e "$SWAP_FILE" ]]; then
+    # Leftover file (provider image or interrupted run): reuse it only if it is
+    # a valid swap area of the right size, otherwise recreate it.
+    size_kb=$(( $(stat -c %s "$SWAP_FILE") / 1024 ))
+    if [[ "$(blkid -p -s TYPE -o value "$SWAP_FILE" 2>/dev/null)" != "swap" ]] || (( size_kb < wanted_kb )); then
+      rm -f "$SWAP_FILE"
+    fi
+  fi
+  if [[ ! -e "$SWAP_FILE" ]]; then
+    fallocate -l "${SWAP_SIZE_GB}G" "$SWAP_FILE" \
+      || dd if=/dev/zero of="$SWAP_FILE" bs=1M count=$((SWAP_SIZE_GB * 1024)) status=none
+    chmod 600 "$SWAP_FILE"
+    mkswap "$SWAP_FILE" >/dev/null
+  fi
+  chmod 600 "$SWAP_FILE"
+  swapon "$SWAP_FILE"
+  grep -q "^$SWAP_FILE " /etc/fstab || echo "$SWAP_FILE none swap sw 0 0" >> /etc/fstab
+fi
+# Swap is a safety net against OOM during builds, not extra working memory.
+echo 'vm.swappiness = 10' > /etc/sysctl.d/60-spillway-swap.conf
+sysctl -q --system
+swapon --show
+
+# --- Agent user's Podman state ---------------------------------------------
+# Run as the agent with its own systemd user session (linger keeps it alive).
+log "Agent Podman state"
+AGENT_HOME="$(getent passwd "$AGENT_USER" | cut -d: -f6)"
+as_agent() {
+  # Subshell: run from the agent's home, root's cwd is not readable by it.
+  ( cd "$AGENT_HOME" && runuser -u "$AGENT_USER" -- env \
+      XDG_RUNTIME_DIR="/run/user/$AGENT_UID" \
+      DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$AGENT_UID/bus" \
+      HOME="$AGENT_HOME" \
+      "$@" )
+}
+# The user manager must have a D-Bus session bus for Podman's systemd cgroup
+# manager. If it started before dbus-user-session was installed (it did: linger
+# was enabled by bootstrap.sh), restart it. This stops the agent's user services.
+if [[ ! -S "/run/user/$AGENT_UID/bus" ]]; then
+  echo "Restarting the user manager of $AGENT_USER to get a session bus."
+  systemctl restart "user@$AGENT_UID.service"
+  for _ in $(seq 1 10); do [[ -S "/run/user/$AGENT_UID/bus" ]] && break; sleep 1; done
+fi
+[[ -S "/run/user/$AGENT_UID/bus" ]] || die "no D-Bus session bus for $AGENT_USER (is dbus-user-session installed?)"
+# Picks up new subordinate ranges for any existing storage.
+as_agent podman system migrate
+as_agent podman info --format \
+  'rootless={{.Host.Security.Rootless}} cgroup={{.Host.CgroupsVersion}} manager={{.Host.CgroupManager}} network={{.Host.NetworkBackend}}'
+
+log "Done. Run verify-podman.sh from your machine."
