@@ -4,12 +4,14 @@
 #
 #   - no global user.name: the name must come from spillway-git-identity;
 #   - user.useConfigOnly: Git refuses to guess, so a commit without it fails;
-#   - e-mail chosen per forge from the repo's remote (GitHub or GitLab noreply),
-#     so commits are linked to your accounts without exposing a real address.
+#   - e-mail chosen per forge from the repo's remote: a dedicated address on your
+#     own domain (spillway-agent@<domain>, a mail alias), added as a verified
+#     secondary e-mail on GitHub and GitLab so commits are linked to your accounts
+#     without exposing your personal address. Forge noreply addresses also work.
 #
 # Run as spillway-agent:
-#   GITHUB_EMAIL=<id>+<user>@users.noreply.github.com \
-#   GITLAB_EMAIL=<id>-<user>@users.noreply.gitlab.com bash git-identity-setup.sh
+#   GITHUB_EMAIL=spillway-agent@<domain> \
+#   GITLAB_EMAIL=spillway-agent@<domain> bash git-identity-setup.sh
 set -euo pipefail
 
 GITHUB_EMAIL="${GITHUB_EMAIL:?GitHub noreply e-mail (GitHub > Settings > Emails)}"

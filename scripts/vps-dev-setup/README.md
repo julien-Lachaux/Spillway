@@ -135,8 +135,9 @@ The cap on simultaneous environments is `MAX_ENVS` in the root-owned
 As `spillway-agent` on the VPS:
 
 ```bash
-# Commit e-mail per forge (an address verified on each forge, or its noreply address)
-GITHUB_EMAIL=<address for GitHub> GITLAB_EMAIL=<address for GitLab> bash git-identity-setup.sh
+# Commit e-mail per forge: a dedicated alias on your own domain, verified on each forge
+GITHUB_EMAIL=spillway-agent@<your-domain> \
+GITLAB_EMAIL=spillway-agent@<your-domain> bash git-identity-setup.sh
 
 # Agent skill
 mkdir -p ~/.claude/skills/spillway-env
@@ -198,7 +199,11 @@ eval "$(spillway-git-identity --human)"                    # operator only
 
 Sets the author name to `<operator> via Spillway Agent (<model>)`. Git has no default name
 and `user.useConfigOnly` is set, so a session that did not declare its identity cannot
-commit. The e-mail is chosen per forge from the remote (`includeIf`).
+commit. The e-mail is chosen per forge from the remote (`includeIf`). Use
+`spillway-agent@<your-domain>`, a mail alias added as a verified secondary e-mail on GitHub and
+GitLab, so commits are linked to your accounts without exposing your personal address.
+Forge noreply addresses also work. On GitHub, mind the "Block command line pushes that expose
+my email" setting.
 
 ## Security model
 

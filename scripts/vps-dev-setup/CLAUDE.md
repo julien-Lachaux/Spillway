@@ -6,8 +6,9 @@ Bash tooling that sets up and runs the Spillway remote dev VPS (`vps-dev-1`). Re
 ## Scope
 
 - Self-contained: nothing here imports from, or is imported by, the rest of the repo.
-  Whether this folder belongs in the Spillway submodule at all is an open question in
-  `contexte.md`; do not move it or wire it into the socle without the operator's decision.
+  It stays in the socle for now (operator's decision, 2026-12-01), but the wider socle /
+  per-project boundary is still open in `contexte.md`: do not move it or wire it into the
+  rest of the socle without the operator's decision.
 - Bash is the interim infra tooling (decision), independent of the socle's language, which is
   still open (TypeScript or Rust). The plan is to migrate `spillway-env` into the socle
   (`spillway env up/down/ls`) once that is decided. Until then these scripts and the
