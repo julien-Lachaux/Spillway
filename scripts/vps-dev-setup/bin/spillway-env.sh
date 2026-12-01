@@ -19,7 +19,7 @@
 # Run as spillway-agent.
 set -euo pipefail
 
-DEV_DOMAIN="${DEV_DOMAIN:-dev.example.com}"
+DEV_DOMAIN="${DEV_DOMAIN:?set DEV_DOMAIN to the dev domain, e.g. dev.example.com}"
 EDGE_NETWORK="${EDGE_NETWORK:-edge}"
 ROUTES_DIR="${ROUTES_DIR:-$HOME/.config/spillway/traefik/routes}"
 STATE_DIR="${STATE_DIR:-$HOME/.local/state/spillway/envs}"

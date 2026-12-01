@@ -6,7 +6,7 @@
 set -uo pipefail
 
 HOST="${HOST:-vps-dev-1}"
-DEV_DOMAIN="${DEV_DOMAIN:-dev.example.com}"
+DEV_DOMAIN="${DEV_DOMAIN:?set DEV_DOMAIN to the dev domain, e.g. dev.example.com}"
 PUBLIC_IP="${PUBLIC_IP:-}"
 PUBLIC_IP6="${PUBLIC_IP6:-}"   # IPv6 checks need IPv6 connectivity on this machine
 DEMO="spillway-http-check"

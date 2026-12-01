@@ -43,10 +43,28 @@ The full plan, decisions and lessons learned live in the Spillway project docs
 - On the client: an SSH key pair dedicated to the VPS (e.g. `~/.ssh/spillway_vps`, never
   copied to the VPS), `tailscale`, `ssh`, `curl`, `openssl`.
 
-Personal values are not written here. Scripts read them from environment variables with
-defaults at the top of each file: `DEV_DOMAIN`, `AGENT_USER`, `TS_HOSTNAME`, `HOST`,
-`SPILLWAY_OPERATOR`, `DNS_RESOLVERS`, etc. Check those defaults before a first run on a new
-machine.
+### Site values
+
+Personal values are never committed. Two variables are **required** (scripts stop with a
+clear message when they are missing):
+
+- `DEV_DOMAIN`: the dev domain, e.g. `dev.example.com` (environments are
+  `<slug>.$DEV_DOMAIN`). Used by `traefik-setup.sh`, `spillway-env`, `verify-http.sh`,
+  `verify-envs.sh`.
+- `SPILLWAY_OPERATOR`: the operator's name, shown in every commit made on the VPS. Used by
+  `spillway-git-identity`.
+
+On the VPS, export both **at the top** of `~spillway-agent/.bashrc` (before Debian's early
+return for non-interactive shells, so SSH commands get them too):
+
+```bash
+export DEV_DOMAIN=dev.<your-domain>
+export SPILLWAY_OPERATOR="<Your Name>"
+```
+
+On the client, export `DEV_DOMAIN` before running `verify-http.sh`. Other variables have
+generic defaults at the top of each script (`AGENT_USER`, `TS_HOSTNAME`, `HOST`,
+`DNS_RESOLVERS`, etc.).
 
 ## Install, phase by phase
 

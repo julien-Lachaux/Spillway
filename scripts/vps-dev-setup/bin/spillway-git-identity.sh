@@ -12,7 +12,7 @@
 # without this name, so a session that forgot to declare its model cannot commit.
 set -euo pipefail
 
-SPILLWAY_OPERATOR="${SPILLWAY_OPERATOR:-Jane Doe}"
+SPILLWAY_OPERATOR="${SPILLWAY_OPERATOR:?set SPILLWAY_OPERATOR to the operator name, e.g. Jane Doe}"
 
 # model_label <arg> -> label in parentheses, or failure on an invalid model id
 model_label() {

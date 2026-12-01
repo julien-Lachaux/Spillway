@@ -8,7 +8,7 @@
 # their databases are independent -> down -> nothing left behind.
 set -uo pipefail
 
-DEV_DOMAIN="${DEV_DOMAIN:-dev.example.com}"
+DEV_DOMAIN="${DEV_DOMAIN:?set DEV_DOMAIN to the dev domain, e.g. dev.example.com}"
 SPILLWAY_ENV="${SPILLWAY_ENV:-spillway-env}"
 PG_IMAGE="docker.io/library/postgres:16-alpine"
 WEB_IMAGE="docker.io/traefik/whoami:latest"

@@ -12,7 +12,7 @@
 #   scp traefik-setup.sh vps-dev-1: && ssh -t vps-dev-1 bash traefik-setup.sh
 set -euo pipefail
 
-DEV_DOMAIN="${DEV_DOMAIN:-dev.example.com}"
+DEV_DOMAIN="${DEV_DOMAIN:?set DEV_DOMAIN to the dev domain, e.g. dev.example.com}"
 OVH_ENDPOINT="${OVH_ENDPOINT:-ovh-eu}"
 TRAEFIK_IMAGE="${TRAEFIK_IMAGE:-docker.io/library/traefik:v3}"
 ACME_EMAIL="${ACME_EMAIL:-}"          # optional

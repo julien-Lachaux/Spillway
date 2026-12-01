@@ -3,6 +3,7 @@ bats_require_minimum_version 1.5.0
 # Unit tests for the pure helpers of spillway-env.sh (no Podman, no network).
 
 setup() {
+  export DEV_DOMAIN=dev.example.com
   # shellcheck source=../bin/spillway-env.sh
   source "$BATS_TEST_DIRNAME/../bin/spillway-env.sh"
 }
