@@ -1,0 +1,249 @@
+# vps-dev-setup
+
+Bash tooling that sets up and runs a **Spillway remote dev environment**: an always-on
+Debian 13 VPS with no inbound public port, where agents and the human operator work through
+one locked-down user, and where every Git branch gets its own isolated environment (app +
+database) at `https://<slug>.dev.<your-domain>`.
+
+It follows the "remote dev server" pattern (private network, zero open ports, one
+environment per branch), adapted to Spillway's decisions:
+
+| Usual setup | Here | Why |
+|---|---|---|
+| Tailscale SSH | OpenSSH on the Tailscale interface | Root-owned authorized keys, per-key options, independent of the Tailscale account |
+| K3s + ingress controller | Rootless Podman + Traefik | Isolation decision: Podman. `podman kube play` keeps K3s possible later |
+| Ingress that discovers apps | Traefik file provider (one route file per env) | No Podman socket exposed to Traefik |
+| Cloudflare Tunnel + Cloudflare DNS | OVH DNS + Tailscale | No DNS migration; a free Cloudflare cert does not cover `*.dev.<domain>` |
+
+The full plan, decisions and lessons learned live in the Spillway project docs
+(`claude/plan-setup-vps-dev.md`, `contexte.md`). This README is the practical summary.
+
+## Layout
+
+| Path | Runs where, as whom | Content |
+|------|---------------------|---------|
+| `vps/` | on the VPS, as **root** | `bootstrap.sh`, `podman-setup.sh` |
+| `agent/` | on the VPS, as **spillway-agent** | `traefik-setup.sh`, `git-identity-setup.sh` |
+| `bin/` | installed in `/usr/local/bin` on the VPS | `repo-add.sh`, `spillway-env.sh`, `spillway-git-identity.sh` |
+| `verify/` | from a client on the Tailnet, except `verify-envs.sh` (on the VPS) | `verify-access.sh`, `verify-podman.sh`, `verify-http.sh`, `verify-envs.sh` |
+| `tests/` | anywhere with `bats` | unit and lifecycle tests |
+| `skills/spillway-env/` | `~/.claude/skills/` on the VPS | agent skill for `spillway-env` |
+| `ssh_config.snippet` | client `~/.ssh/config` | `Host vps-dev-1` block |
+
+## Prerequisites
+
+- A fresh **Debian 13 (trixie)** VPS with root access and a provider console (VNC or
+  similar) as fallback access. Test the console before closing public SSH.
+- A **Tailscale** account. Declare `tag:spillway-env` (or your `TS_TAG`) in `tagOwners` in
+  the tailnet policy. Tagged nodes have key expiry disabled.
+- A domain whose DNS zone is hosted by **OVH**, and an OVH API key restricted to `POST` and
+  `DELETE` on `/domain/zone/<your-domain>/*` only (application key, application secret,
+  consumer key). The key is prompted for by `traefik-setup.sh` and never stored in this
+  repo.
+- On the client: an SSH key pair dedicated to the VPS (e.g. `~/.ssh/spillway_vps`, never
+  copied to the VPS), `tailscale`, `ssh`, `curl`, `openssl`.
+
+Personal values are not written here. Scripts read them from environment variables with
+defaults at the top of each file: `DEV_DOMAIN`, `AGENT_USER`, `TS_HOSTNAME`, `HOST`,
+`SPILLWAY_OPERATOR`, `DNS_RESOLVERS`, etc. Check those defaults before a first run on a new
+machine.
+
+## Install, phase by phase
+
+Every setup script is idempotent: re-running it is safe and converges to the same state.
+Always become root with **`/bin/su -`**, never a plain `su`: without the dash, root keeps
+the agent's `PATH`.
+
+### Phases 1 and 2: system, SSH access, Tailscale (root, on the VPS)
+
+Copy `vps/bootstrap.sh` and the client **public** key to the VPS, then as root:
+
+```bash
+PUBKEY_FILE=/root/spillway_vps.pub bash bootstrap.sh
+```
+
+It upgrades the system and enables unattended upgrades, rotates the root password once,
+creates `spillway-agent`, installs root-owned authorized keys limited to Tailscale
+addresses, joins the tailnet, installs the nftables firewall, hardens sshd, and enables
+cgroup delegation and lingering for the agent. Optional variables: `TS_AUTHKEY`,
+`TS_HOSTNAME`, `TS_TAG`, `AGENT_USER`, `SU_GROUP`.
+
+**Keep this root session open.** Add `ssh_config.snippet` to the client `~/.ssh/config`,
+then from the client:
+
+```bash
+verify/verify-access.sh                                     # Tailnet checks
+PUBLIC_IP=<public IPv4 of the VPS> verify/verify-access.sh  # + public exposure checks
+```
+
+Once it passes and the provider console works, close public SSH:
+
+```bash
+ALLOW_PUBLIC_SSH=no PUBKEY_FILE=/root/spillway_vps.pub bash bootstrap.sh
+```
+
+### Phase 3: rootless Podman, swap (root, on the VPS)
+
+```bash
+ssh vps-dev-1
+/bin/su -
+bash podman-setup.sh        # SWAP_SIZE_GB=4 by default
+```
+
+From the client: `verify/verify-podman.sh` (rootless, CPU / PID / memory limits enforced,
+swap active).
+
+### Phase 4: HTTPS entry point (OVH DNS + Tailscale + Traefik)
+
+1. **DNS** in the OVH zone: `*.dev` as **A** and **AAAA** records pointing to the
+   **Tailscale** addresses of the VPS (`tailscale ip` on the VPS). Outside the Tailnet these
+   addresses are not routable. The OVH "subdomain" field expects a **relative** name
+   (`*.dev`): a full name without a trailing dot gets the zone appended twice.
+2. **Traefik**, as `spillway-agent`, with a TTY (it prompts once for the three OVH keys and
+   stores them as Podman secrets):
+
+   ```bash
+   scp agent/traefik-setup.sh vps-dev-1: && ssh -t vps-dev-1 bash traefik-setup.sh
+   ```
+
+   Optional variables: `DEV_DOMAIN`, `ACME_EMAIL`, `ACME_STAGING=yes` (test certificates),
+   `DNS_RESOLVERS` (defaults to the zone's authoritative OVH servers: public resolvers
+   answered `REFUSED` from the VPS). Follow the certificate request with
+   `journalctl --user -u traefik.service -f`.
+3. From the client:
+
+   ```bash
+   PUBLIC_IP=<public IPv4> PUBLIC_IP6=<public IPv6> verify/verify-http.sh
+   ```
+
+If HTTPS gives "connection refused" on 443, the 443 → 8443 redirect is missing: re-run the
+current `bootstrap.sh`.
+
+### Phase 5: one branch = one environment
+
+As root on the VPS, install the shared tools (root-owned, so agents cannot modify them):
+
+```bash
+install -m 755 repo-add.sh              /usr/local/bin/repo-add
+install -m 755 spillway-env.sh          /usr/local/bin/spillway-env
+install -m 755 spillway-git-identity.sh /usr/local/bin/spillway-git-identity
+```
+
+The cap on simultaneous environments is `MAX_ENVS` in the root-owned
+`/etc/spillway/environment.conf` (default 4). See [Limits](#limits).
+
+As `spillway-agent` on the VPS:
+
+```bash
+# Commit e-mail per forge (an address verified on each forge, or its noreply address)
+GITHUB_EMAIL=<address for GitHub> GITLAB_EMAIL=<address for GitLab> bash git-identity-setup.sh
+
+# Agent skill
+mkdir -p ~/.claude/skills/spillway-env
+cp skills/spillway-env/SKILL.md ~/.claude/skills/spillway-env/
+
+# End-to-end check
+bash verify-envs.sh
+```
+
+`verify-envs.sh` starts two environments of a throwaway demo project (each with its own
+PostgreSQL), checks both over HTTPS with the wildcard certificate, checks that their
+databases are independent and unreachable from `edge`, that `up` is idempotent, then tears
+them down and checks nothing is left and the branches are kept.
+
+Tools installed in the agent's home (e.g. `~/.local/bin`) must be added to `PATH` **at the
+top** of `~/.bashrc`: Debian's `.bashrc` returns early for non-interactive SSH commands.
+Never link agent-writable binaries into `/usr/local/bin`.
+
+## Day-to-day usage (as spillway-agent, on the VPS)
+
+### `repo-add`: give the VPS access to a repo
+
+```bash
+repo-add git@github.com:<owner>/<repo>.git   # or https://..., GitLab subgroups supported
+repo-add --list
+```
+
+Generates one deploy key per repo and a dedicated SSH host alias, prints the key and waits
+while you add it on the forge ("Allow write access" if needed), checks read access, clones
+into `~/repos/<forge>/<owner>/<repo>`, then checks write access with a dry-run push. Forge
+host keys are pinned (`StrictHostKeyChecking yes`). A leaked key only exposes its own repo.
+
+### `spillway-env`: one branch = one environment
+
+```bash
+spillway-env up ~/repos/github/<owner>/<repo> <branch> [--base <ref>]   # prints the URL
+spillway-env ls [--json]
+spillway-env stats <slug>
+spillway-env down <slug>          # removes env, route and worktree; keeps the branch
+```
+
+Each environment gets a worktree in `~/worktrees/<repo>/<slug>` and the URL
+`https://<slug>.dev.<your-domain>` (Tailnet only). `up` is idempotent: re-run it to rebuild.
+
+**Project contract.** The repo provides an executable hook `.spillway/env.sh up|down`, run
+from the worktree. It receives `SPILLWAY_ENV_SLUG`, `SPILLWAY_ENV_NAME` (`env-<slug>`),
+`SPILLWAY_ENV_HOST`, `SPILLWAY_ENV_URL` and `SPILLWAY_EDGE_NETWORK`. All its containers are
+named `env-<slug>-...`; the web entry point joins the `edge` network with the alias
+`env-<slug>-web` and serves plain HTTP on port 80 (Traefik terminates TLS); databases stay on
+a private network; `down` removes everything, volumes included. The hook is repo code run
+as `spillway-agent`: only use `up` on trusted repos.
+
+### `spillway-git-identity`: who made this commit
+
+```bash
+eval "$(spillway-git-identity <provider/model@version>)"   # agents
+eval "$(spillway-git-identity --human)"                    # operator only
+```
+
+Sets the author name to `<operator> via Spillway Agent (<model>)`. Git has no default name
+and `user.useConfigOnly` is set, so a session that did not declare its identity cannot
+commit. The e-mail is chosen per forge from the remote (`includeIf`).
+
+## Security model
+
+- **No inbound public port.** nftables (own table `inet spillway`, never `flush ruleset`, so
+  Tailscale's rules survive) accepts SSH and HTTPS on `tailscale0` only, plus Tailscale's UDP
+  port, ICMP and DHCPv6. Tailnet 443 is redirected to Traefik on 8443, so the unprivileged
+  port range is not lowered.
+- **One SSH user**, `spillway-agent`, shared by agents and the operator. Key-only, keys
+  accepted from Tailscale addresses only, authorized keys owned by root, no sudo, no
+  privileged group.
+- **Root** only with `/bin/su -` and a unique root password. `su` is restricted to the
+  `su-users` group (pam_wheel). Root SSH login is disabled. `kernel.yama.ptrace_scope = 1`
+  stops agent processes from attaching to a `su` session. Root scripts force a system
+  `PATH`.
+- **SSH forwarding**: local only, and only to the VPS itself (`PermitOpen` localhost), as
+  needed by VS Code Remote-SSH and OpenCode Desktop. No remote forwarding, sockets, tunnels,
+  agent or X11 forwarding: the VPS cannot reach back to the client or relay to other hosts.
+- **Containers** are rootless (root in a container is an unprivileged subordinate UID).
+  Environment containers never publish host ports.
+- **Traefik**: file routes, no Podman socket, no dashboard, read-only container with all
+  capabilities dropped, image pinned by digest, `X-Robots-Tag: noindex`.
+- **Secrets**: OVH keys are Podman secrets of the agent; deploy keys have no passphrase.
+  Any process of `spillway-agent` can read both: keep the OVH key scoped to one zone and only
+  grant write access to the repos that need it.
+- **Accepted risk of the shared account**: anything the operator can do over SSH, an agent
+  running directly under this account can do too, including tampering with its startup
+  files. Mitigations: always `/bin/su -`, a root password used nowhere else, the SSH key never
+  on the VPS, and (planned) one container per agent with only its worktree mounted.
+
+## Limits
+
+- `/etc/spillway/environment.conf` (root-owned, agents cannot raise it): `MAX_ENVS`, the
+  number of simultaneous environments (default 4).
+  **Known issue:** `bootstrap.sh` creates `/etc/spillway` with mode 700, so `spillway-env`
+  (running as `spillway-agent`) cannot read the file and silently falls back to the default
+  of 4. A fix is pending.
+- Traefik is capped at 256 MiB RAM, 1 CPU, 256 PIDs.
+- Swap (default 4 GiB, `vm.swappiness = 10`) is a safety net against OOM during builds, not
+  extra working memory.
+
+## Development
+
+See [CLAUDE.md](CLAUDE.md) for conventions. From the repo root:
+
+```bash
+shellcheck -S warning scripts/vps-dev-setup/*/*.sh
+bats scripts/vps-dev-setup/tests/
+```
