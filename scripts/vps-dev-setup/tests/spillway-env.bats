@@ -3,8 +3,8 @@ bats_require_minimum_version 1.5.0
 # Unit tests for the pure helpers of spillway-env.sh (no Podman, no network).
 
 setup() {
-  # shellcheck source=../spillway-env.sh
-  source "$BATS_TEST_DIRNAME/../spillway-env.sh"
+  # shellcheck source=../bin/spillway-env.sh
+  source "$BATS_TEST_DIRNAME/../bin/spillway-env.sh"
 }
 
 @test "slugify: lowercase, slashes and underscores become dashes" {
@@ -85,7 +85,7 @@ lifecycle_setup() {
   git -C "$BATS_TEST_TMPDIR/origin" branch remote-only
   git clone -q "$BATS_TEST_TMPDIR/origin" "$BATS_TEST_TMPDIR/repo"
   REPO="$BATS_TEST_TMPDIR/repo"
-  SE="$BATS_TEST_DIRNAME/../spillway-env.sh"
+  SE="$BATS_TEST_DIRNAME/../bin/spillway-env.sh"
 }
 
 @test "lifecycle: new branch -> worktree, route, state, hook called, URL printed" {

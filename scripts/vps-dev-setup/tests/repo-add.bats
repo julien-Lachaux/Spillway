@@ -2,8 +2,8 @@
 # Unit tests for the pure helpers of repo-add.sh (no network, no SSH).
 
 setup() {
-  # shellcheck source=../repo-add.sh
-  source "$BATS_TEST_DIRNAME/../repo-add.sh"
+  # shellcheck source=../bin/repo-add.sh
+  source "$BATS_TEST_DIRNAME/../bin/repo-add.sh"
 }
 
 @test "parse_url: GitHub HTTPS" {

@@ -6,10 +6,10 @@ bats_require_minimum_version 1.5.0
 
 setup() {
   export SPILLWAY_ALLOW_ROOT=1
-  # shellcheck source=../spillway-git-identity.sh
-  source "$BATS_TEST_DIRNAME/../spillway-git-identity.sh"
-  IDENTITY="$BATS_TEST_DIRNAME/../spillway-git-identity.sh"
-  SETUP="$BATS_TEST_DIRNAME/../git-identity-setup.sh"
+  # shellcheck source=../bin/spillway-git-identity.sh
+  source "$BATS_TEST_DIRNAME/../bin/spillway-git-identity.sh"
+  IDENTITY="$BATS_TEST_DIRNAME/../bin/spillway-git-identity.sh"
+  SETUP="$BATS_TEST_DIRNAME/../agent/git-identity-setup.sh"
 }
 
 # --- unit ------------------------------------------------------------------
