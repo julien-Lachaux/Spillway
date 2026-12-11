@@ -7,6 +7,13 @@ A reusable multi-agent dev system, delivered as a Git submodule in each project.
 - Decisions and open questions live in the claude.ai Project "Spillway" (`contexte.md`):
   do not contradict them; ask the operator if you cannot read them.
 
+## Repository layout
+
+- `docs/`: documentation of the software (how to use and run it).
+- `specs/`: task specifications, one file per task (`spec-<topic>.md`), handed to the
+  implementing model. Specs written before 2026-12-11 stay in the claude.ai Project.
+- Nothing else at the root: no loose specs or notes.
+
 ## Areas
 
 - [scripts/vps-dev-setup/](scripts/vps-dev-setup/): VPS setup and environment tooling.
