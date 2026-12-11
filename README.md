@@ -7,4 +7,4 @@ project.
 
 - [scripts/vps-dev-setup/](scripts/vps-dev-setup/README.md): set up and run a remote dev
   VPS (Tailscale-only SSH, rootless Podman, Traefik with a wildcard certificate, one
-  environment per branch).
+  space per branch).

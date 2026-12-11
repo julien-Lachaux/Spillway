@@ -2,21 +2,27 @@
 
 Bash tooling that sets up and runs a **Spillway remote dev environment**: an always-on
 Debian 13 VPS with no inbound public port, where agents and the human operator work through
-one locked-down user, and where every Git branch gets its own isolated environment (app +
+one locked-down user, and where every Git branch gets its own isolated space (app +
 database) at `https://<slug>.dev.<your-domain>`.
 
 It follows the "remote dev server" pattern (private network, zero open ports, one
-environment per branch), adapted to Spillway's decisions:
+space per branch), adapted to Spillway's decisions:
 
 | Usual setup | Here | Why |
 |---|---|---|
 | Tailscale SSH | OpenSSH on the Tailscale interface | Root-owned authorized keys, per-key options, independent of the Tailscale account |
 | K3s + ingress controller | Rootless Podman + Traefik | Isolation decision: Podman. `podman kube play` keeps K3s possible later |
-| Ingress that discovers apps | Traefik file provider (one route file per env) | No Podman socket exposed to Traefik |
+| Ingress that discovers apps | Traefik file provider (one route file per space) | No Podman socket exposed to Traefik |
 | Cloudflare Tunnel + Cloudflare DNS | OVH DNS + Tailscale | No DNS migration; a free Cloudflare cert does not cover `*.dev.<domain>` |
 
 The full plan, decisions and lessons learned live in the Spillway project docs
 (`claude/plan-setup-vps-dev.md`, `contexte.md`). This README is the practical summary.
+
+**Vocabulary.** The machine is the *environment*; each branch of a project runs in a *space*
+(worktree, running app, URL). See [docs/glossary.md](../../docs/glossary.md). The script and
+variable names (`spillway-env`, `verify-envs.sh`, `SPILLWAY_ENV_*`, `MAX_ENVS`, `env-<slug>`
+containers, the `.spillway/env.sh` hook) predate the term and keep their names for now:
+they all refer to spaces. `environment.conf` is the machine's file and keeps its name.
 
 ## Layout
 
@@ -48,7 +54,7 @@ The full plan, decisions and lessons learned live in the Spillway project docs
 Personal values are never committed. Two variables are **required** (scripts stop with a
 clear message when they are missing):
 
-- `DEV_DOMAIN`: the dev domain, e.g. `dev.example.com` (environments are
+- `DEV_DOMAIN`: the dev domain, e.g. `dev.example.com` (spaces are
   `<slug>.$DEV_DOMAIN`). Used by `traefik-setup.sh`, `spillway-env`, `verify-http.sh`,
   `verify-envs.sh`.
 - `SPILLWAY_OPERATOR`: the operator's name, shown in every commit made on the VPS. Used by
@@ -137,7 +143,7 @@ swap active).
 If HTTPS gives "connection refused" on 443, the 443 → 8443 redirect is missing: re-run the
 current `bootstrap.sh`.
 
-### Phase 5: one branch = one environment
+### Phase 5: one branch = one space
 
 As root on the VPS, install the shared tools (root-owned, so agents cannot modify them):
 
@@ -147,7 +153,7 @@ install -m 755 spillway-env.sh          /usr/local/bin/spillway-env
 install -m 755 spillway-git-identity.sh /usr/local/bin/spillway-git-identity
 ```
 
-The cap on simultaneous environments is `MAX_ENVS` in the root-owned
+The cap on simultaneous spaces is `MAX_ENVS` in the root-owned
 `/etc/spillway/environment.conf` (default 4). See [Limits](#limits).
 
 As `spillway-agent` on the VPS:
@@ -165,7 +171,7 @@ cp skills/spillway-env/SKILL.md ~/.claude/skills/spillway-env/
 bash verify-envs.sh
 ```
 
-`verify-envs.sh` starts two environments of a throwaway demo project (each with its own
+`verify-envs.sh` starts two spaces of a throwaway demo project (each with its own
 PostgreSQL), checks both over HTTPS with the wildcard certificate, checks that their
 databases are independent and unreachable from `edge`, that `up` is idempotent, then tears
 them down and checks nothing is left and the branches are kept.
@@ -188,16 +194,16 @@ while you add it on the forge ("Allow write access" if needed), checks read acce
 into `~/repos/<forge>/<owner>/<repo>`, then checks write access with a dry-run push. Forge
 host keys are pinned (`StrictHostKeyChecking yes`). A leaked key only exposes its own repo.
 
-### `spillway-env`: one branch = one environment
+### `spillway-env`: one branch = one space
 
 ```bash
 spillway-env up ~/repos/github/<owner>/<repo> <branch> [--base <ref>]   # prints the URL
 spillway-env ls [--json]
 spillway-env stats <slug>
-spillway-env down <slug>          # removes env, route and worktree; keeps the branch
+spillway-env down <slug>          # removes the space, route and worktree; keeps the branch
 ```
 
-Each environment gets a worktree in `~/worktrees/<repo>/<slug>` and the URL
+Each space gets a worktree in `~/worktrees/<repo>/<slug>` and the URL
 `https://<slug>.dev.<your-domain>` (Tailnet only). `up` is idempotent: re-run it to rebuild.
 
 **Project contract.** The repo provides an executable hook `.spillway/env.sh up|down`, run
@@ -240,7 +246,7 @@ my email" setting.
   needed by VS Code Remote-SSH and OpenCode Desktop. No remote forwarding, sockets, tunnels,
   agent or X11 forwarding: the VPS cannot reach back to the client or relay to other hosts.
 - **Containers** are rootless (root in a container is an unprivileged subordinate UID).
-  Environment containers never publish host ports.
+  Space containers never publish ports on the machine.
 - **Traefik**: file routes, no Podman socket, no dashboard, read-only container with all
   capabilities dropped, image pinned by digest, `X-Robots-Tag: noindex`.
 - **Secrets**: OVH keys are Podman secrets of the agent; deploy keys have no passphrase.
@@ -254,7 +260,7 @@ my email" setting.
 ## Limits
 
 - `/etc/spillway/environment.conf` (root-owned, agents cannot raise it): `MAX_ENVS`, the
-  number of simultaneous environments (default 4).
+  number of simultaneous spaces (default 4).
   **Known issue:** `bootstrap.sh` creates `/etc/spillway` with mode 700, so `spillway-env`
   (running as `spillway-agent`) cannot read the file and silently falls back to the default
   of 4. A fix is pending.

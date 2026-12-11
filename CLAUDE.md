@@ -14,8 +14,14 @@ A reusable multi-agent dev system, delivered as a Git submodule in each project.
   implementing model. Specs written before 2026-12-11 stay in the claude.ai Project.
 - Nothing else at the root: no loose specs or notes.
 
+## Vocabulary
+
+An **environment** is a machine (remote server or workstation); it hosts **projects**; a
+project has **spaces** (`space` in code), one per branch or ticket: worktree, running app and
+HTTPS URL. Never say "host" for the machine. See [docs/glossary.md](docs/glossary.md).
+
 ## Areas
 
-- [scripts/vps-dev-setup/](scripts/vps-dev-setup/): VPS setup and environment tooling.
+- [scripts/vps-dev-setup/](scripts/vps-dev-setup/): Environment setup and space tooling (one space per branch).
   Self-contained, with its own rules in
   [scripts/vps-dev-setup/CLAUDE.md](scripts/vps-dev-setup/CLAUDE.md).

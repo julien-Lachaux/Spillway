@@ -24,7 +24,7 @@ level, optionally inside a group, under a configurable root:
 <root>/                   # default ~/spillway, configurable
   <project>/
     repo/                 # the clone (repo-add)
-    worktrees/<slug>/     # one per environment (spillway-env)
+    worktrees/<slug>/     # one per space (spillway-env)
     briefs/               # orchestrator documents: briefs, test reports, logs, mockups
   <group>/                # optional, one level only
     .spillway-group       # marker: this folder is a group, not a project
@@ -80,7 +80,7 @@ spillway-group move <project-ref> --root  # move it back to the root
 
 `move` relocates the whole project folder, so it needs the same relinking as migration 0002
 below: `git worktree repair`, rewrite of `REPO=`/`WORKTREE=` in the state files, re-run of the
-project hook for each live environment, rename of the Claude Code history folders and
+project hook for each live space, rename of the Claude Code history folders and
 `~/.claude.json` keys. The two implementations stay separate: a migration is frozen and never
 calls a `bin/` script (task 1 contract); both are tested. Guarded by `LAYOUT_VERSION=2`. Same
 preconditions as the migration (no process with its working directory in the project,
@@ -115,8 +115,8 @@ idempotent. Group removal is out of scope (an empty group can be removed by hand
   refused; the worktree lands in `<project-dir>/worktrees/<slug>`; `up` on a repo outside the
   layout is refused; `down` removes the worktree and leaves `repo/` and `briefs/` untouched.
 - New `spillway-group.bats`: `create` (idempotent, refuses a project name, refuses nesting);
-  `move` lifecycle on a throwaway `HOME` with a live environment (state rewritten, hook re-run,
-  `git worktree list` points to the new paths) and a worktree without environment; `move --root`
+  `move` lifecycle on a throwaway `HOME` with a live space (state rewritten, hook re-run,
+  `git worktree list` points to the new paths) and a worktree without a space; `move --root`
   back; refusal when a process has its working directory inside the project.
 
 ### Docs
@@ -185,7 +185,7 @@ absolute worktree paths that agents follow: run the migration between lots, or r
 
 **Test** (`tests/migration-0002.bats`, throwaway `HOME`): a fixture with two projects, a worktree
 with a state file, a worktree **without** one (a real case on the VPS: a project with
-several worktrees and no environment), a fake `~/.claude/projects` and `~/.claude.json`, and a stub hook. Cases: `plan`
+several worktrees and no space), a fake `~/.claude/projects` and `~/.claude.json`, and a stub hook. Cases: `plan`
 lists every move and changes nothing; `apply` result; second `apply` is a no-op; `check` refuses
 on a dirty worktree, an open working directory and a duplicate project name.
 
@@ -208,7 +208,7 @@ project's Claude hooks (`.claude/hooks/state`, `audit.log`), which is history an
   pass.
 - On the VPS, after `spillway-update` and `spillway-migrate apply`: `spillway-migrate status`
   says version 2, up to date; `repo-add --list` and `spillway-env ls` show every repo and
-  environment, each environment URL answers, `verify-envs.sh` passes, `~/repos`, `~/worktrees`
+  space, each space URL answers, `verify-envs.sh` passes, `~/repos`, `~/worktrees`
   and `~/briefs` are gone, and `claude --resume` from a project's `repo/` lists its old sessions.
 
 ## Out of scope
