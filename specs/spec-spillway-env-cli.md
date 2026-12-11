@@ -19,6 +19,8 @@ Operator's decisions (2026-12-11):
   up, `spillway-env space ...` manages its spaces, and the environment has a name readable with
   `spillway-env name` (e.g. `dev-server-1`).
 - Every identifier is renamed now, even if it breaks the current machine: the operator migrates it.
+- The Rust binary `spillway-host` is renamed **`spillway-env`**: it will replace this Bash CLI under
+  the same name and the same commands. This task renames the Bash tool first.
 
 Today `spillway-env` manages per-branch "environments" (now spaces), and the hook contract, the
 containers, the state and the limit all say `env` for a space.
@@ -57,7 +59,7 @@ which now matches its name), the Tailscale tag `tag:spillway-env` (it tags the m
 
 **Slug length.** `space-` is two characters longer than `env-`. The alias `space-<slug>-web` must
 fit a 63-character DNS label: slug at most 53. Today's `SLUG_MAX=40` is unaffected; the
-`spillway-host` spec (55) must be lowered to 53.
+Rust `spillway-env` contract already uses 53.
 
 **No compatibility layer.** No alias for the old subcommands, no fallback on `MAX_ENVS` or
 `.spillway/env.sh` (operator's decision: break and migrate). The old forms fail with a message that
@@ -155,7 +157,6 @@ Worktrees and branches are not touched.
 
 ## Out of scope
 
-- The Rust `spillway-host` contract (`claude/spec-spillway-host.md`), except the slug limit. Open
-  point for the operator: rename the binary `spillway-host` to `spillway-env`, so that the Rust
-  binary is a drop-in replacement of this CLI (`spillway-env space up`).
+- The Rust `spillway-env` (contract in the claude.ai Project, `claude/spec-spillway-env.md`). Its
+  command names, hook contract and settings file are already aligned with this task.
 - Renaming the area folder `scripts/vps-dev-setup/`.

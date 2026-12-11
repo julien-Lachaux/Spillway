@@ -13,9 +13,11 @@ at `https://ticket-47.dev.example.com`.
 
 ## Notes
 
-- The word "host" is not used for the machine. The binary `spillway-host` keeps its name for
-  now; it is the Spillway daemon that runs on each environment.
+- The word "host" is not used for the machine. The binary that runs on each environment is
+  `spillway-env` (formerly planned as `spillway-host`): `spillway-env setup`, `spillway-env name`,
+  `spillway-env space up|down|ls|stats`.
 - "VPS" is not used either: an environment is not necessarily a VPS.
 - The interim Bash tooling ([scripts/vps-dev-setup/](../scripts/vps-dev-setup/README.md))
-  predates the term "space": `spillway-env`, `verify-envs.sh`, `SPILLWAY_ENV_*`, `MAX_ENVS`,
+  predates the term "space" (renaming specified in
+  [specs/spec-spillway-env-cli.md](../specs/spec-spillway-env-cli.md)): `spillway-env`, `verify-envs.sh`, `SPILLWAY_ENV_*`, `MAX_ENVS`,
   the `env-<slug>` container prefix and the `.spillway/env.sh` hook all refer to spaces.
