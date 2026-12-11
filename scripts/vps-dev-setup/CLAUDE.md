@@ -1,6 +1,7 @@
 # scripts/vps-dev-setup: agent instructions
 
-Bash tooling that sets up and runs the Spillway remote dev VPS (`vps-dev-1`). Read
+Bash tooling that sets up a Spillway remote dev environment (`vps-dev-1`) and runs one
+*space* per branch on it (see [docs/glossary.md](../../docs/glossary.md)). Read
 [README.md](README.md) first for what each script does and where it runs.
 
 ## Scope

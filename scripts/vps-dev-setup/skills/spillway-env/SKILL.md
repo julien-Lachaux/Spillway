@@ -1,9 +1,12 @@
 ---
 name: spillway-env
-description: Start every new branch in its own isolated environment on this VPS (Git worktree + running app + HTTPS URL), and tear it down when the branch is done. Use whenever you start work on a new branch, fix or feature, or when asked for the URL of an environment.
+description: Start every new branch in its own isolated space on this environment (Git worktree + running app + HTTPS URL), and tear it down when the branch is done. Use whenever you start work on a new branch, fix or feature, or when asked for the URL of a space.
 ---
 
-# One branch = one environment (spillway-env)
+# One branch = one space (spillway-env)
+
+A *space* is what a branch runs on this machine (the *environment*): its worktree, its app
+and its URL. The command is still named `spillway-env`.
 
 On this machine, never work on a feature or fix in the main checkout. Each branch gets its
 own Git worktree, its own running copy of the app (with its own disposable database) and its
@@ -12,12 +15,12 @@ own URL `https://<slug>.<DEV_DOMAIN>` (printed by `spillway-env up`), reachable 
 ## Starting work on a branch
 
 1. Pick a branch name that describes the task (`fix/login-redirect`, `feature/dark-mode`).
-2. Create the environment from the repo clone (under `~/repos/<forge>/<owner>/<repo>`):
+2. Create the space from the repo clone (under `~/repos/<forge>/<owner>/<repo>`):
    ```bash
    spillway-env up ~/repos/github/<owner>/<repo> <branch>          # new branch from origin/HEAD
    spillway-env up ~/repos/github/<owner>/<repo> <branch> --base <ref>
    ```
-   The last line printed is the environment URL. The worktree is
+   The last line printed is the space URL. The worktree is
    `~/worktrees/<repo>/<slug>`: **do all the work for this branch there**, not in `~/repos`.
 3. Declare your identity before the first commit, with the exact model and version you run as:
    ```bash
@@ -30,8 +33,8 @@ own URL `https://<slug>.<DEV_DOMAIN>` (printed by `spillway-env up`), reachable 
 
 - After changes that affect the running app, re-run `spillway-env up <repo> <branch>`: it is
   idempotent and re-runs the project's `.spillway/env.sh up` (rebuild, restart).
-- `spillway-env ls` lists environments; `spillway-env stats <slug>` shows CPU and RAM.
-- If `up` fails with "limit reached", do not remove someone else's environment: report it to
+- `spillway-env ls` lists spaces; `spillway-env stats <slug>` shows CPU and RAM.
+- If `up` fails with "limit reached", do not remove someone else's space: report it to
   the operator.
 
 ## Finishing
@@ -45,6 +48,6 @@ It removes the containers, the database, the route and the worktree. The branch 
 ## Rules
 
 - Never edit `~/.config/spillway/traefik/routes/` by hand: `spillway-env` owns it.
-- Never publish a container port on the host: environments are reached through Traefik only.
-- A project without `.spillway/env.sh` is not ready for environments: say so instead of
+- Never publish a container port on the machine: spaces are reached through Traefik only.
+- A project without `.spillway/env.sh` is not ready for spaces: say so instead of
   improvising one, unless the task is precisely to add it.
