@@ -1,6 +1,12 @@
 # Spillway
 
-A reusable multi-agent dev system, delivered as a Git submodule in each project.
+A reusable multi-agent dev system, written in Rust: four binaries (`spillway`, `spillway-env`,
+`spillway-orchestrator`, `spillway-project`) from one repository, with one version.
+Each project receives Spillway's managed files (method only: agent definitions and
+instructions, hooks) through `spillway-project` (`init`, `sync`, `check`, `upgrade`), with the
+Spillway version pinned in a lock file in the project. Updating it is an explicit step,
+visible in review. The project keeps its own technology choices and can add an overlay to the
+agents without editing the managed files.
 
 - Reply to the operator in French; write code, comments, commit messages and docs in English.
 - Conventional Commits, with a scope per area (e.g. `vps`).
