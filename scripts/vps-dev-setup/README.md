@@ -25,6 +25,7 @@ The full plan, decisions and lessons learned live in the Spillway project docs
 | `vps/` | on the VPS, as **root** | `bootstrap.sh`, `podman-setup.sh` |
 | `agent/` | on the VPS, as **spillway-agent** | `traefik-setup.sh`, `git-identity-setup.sh` |
 | `bin/` | installed in `/usr/local/bin` on the VPS | `repo-add.sh`, `spillway-env.sh`, `spillway-git-identity.sh` |
+| `client/` | on the operator's workstation | `spillway-agent-run.sh`: starts an agent with the read-only GitHub token only (see [docs/agents-github-readonly.md](../../docs/agents-github-readonly.md)) |
 | `verify/` | from a client on the Tailnet, except `verify-envs.sh` (on the VPS) | `verify-access.sh`, `verify-podman.sh`, `verify-http.sh`, `verify-envs.sh` |
 | `tests/` | anywhere with `bats` | unit and lifecycle tests |
 | `skills/spillway-env/` | `~/.claude/skills/` on the VPS | agent skill for `spillway-env` |
