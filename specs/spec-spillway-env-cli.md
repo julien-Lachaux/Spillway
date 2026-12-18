@@ -67,12 +67,48 @@ names the new one (`'spillway-env up' is now 'spillway-env space up'`), exit 2.
 
 ## Environment name
 
-- `ENV_NAME=<name>` in `/etc/spillway/environment.conf` (root-owned, 644 once the known issue on
-  mode 700 is fixed). Same character rules as a DNS label. Missing: `spillway-env name` fails with
+- `ENV_NAME=<name>` in `/etc/spillway/environment.conf` (root-owned, 644: see "Machine settings
+  file"). Same character rules as a DNS label. Missing: `spillway-env name` fails with
   "not configured" (exit 1); `space up` still works and passes an empty `SPILLWAY_ENV_NAME`.
 - `vps/bootstrap.sh` gets an `ENV_NAME` variable with no default (like `DEV_DOMAIN`): it refuses
   to run without it and writes it to the file.
 - The name is an operator value: never hard-coded, examples use `dev-server-1`.
+
+## Machine settings file
+
+Operator's decision (2026-12-18): this task also carries the former separate tasks "fix the
+permissions of `/etc/spillway` and create `environment.conf`" and "phase 7: declare the server as
+a Spillway environment", so that one task owns `/etc/spillway/environment.conf`.
+
+- **Permissions.** `vps/bootstrap.sh` makes `/etc/spillway` `755 root:root` (converging on an
+  existing mode-700 directory) and `environment.conf` `644 root:root`. The root password marker
+  (`root-password-rotated`) stays `600 root:root`, enforced outside its creation block so existing
+  machines converge. The header line "no forwarding" is corrected (local forwarding to the machine
+  itself only, no remote, agent or X11 forwarding).
+- **Creation.** `bootstrap.sh` creates `environment.conf` only when it is missing, directly with
+  mode 644 (no window with looser modes), and never rewrites an existing file: the operator edits
+  it by hand, and the migration handles existing files. Content: a short comment (what the file
+  is, that `spillway-env` reads it, root-owned so agents cannot raise their own limits, edit as
+  root), then `ENV_NAME`, `DEV_DOMAIN`, `SPILLWAY_OPERATOR`, `MAX_SPACES`. `bootstrap.sh` takes
+  `ENV_NAME`, `DEV_DOMAIN` and `SPILLWAY_OPERATOR` with no default and refuses to run without
+  them; `SPILLWAY_MAX_SPACES` defaults to 4, validated as a positive integer, and must match
+  `DEFAULT_MAX_SPACES` in `bin/spillway-env.sh` (comment on both lines).
+- **Reading.** `spillway-env` and `spillway-git-identity` read `DEV_DOMAIN` and
+  `SPILLWAY_OPERATOR` from the file. A variable exported in the environment still overrides the
+  file (tests, transition); with neither, they fail as today. The migration removes the exports
+  from the agent's `.bashrc` once the file holds the values.
+- **Unreadable file.** `max_spaces` warns on stderr (existing `log` helper, file named, default
+  used) when the file cannot be read and either it exists or its parent directory exists but is
+  not searchable; stdout carries only the number. A file genuinely missing: default, no warning.
+- **Checks.** `verify/verify-access.sh`, section "Privileges": `/etc/spillway` searchable and not
+  writable by the agent; `environment.conf` exists, readable, not writable, with
+  `^MAX_SPACES=[0-9]+$` and `^ENV_NAME=`. `README.md` of the area, section "Limits": remove the
+  "known issue" on mode 700, state the modes and that a re-run keeps the file.
+- **Tests.** In `tests/spillway-env.bats`, with `run --separate-stderr`, skipped as root: file mode
+  `000` and directory mode `000` both give the default on stdout and the warning on stderr (the
+  directory mode is restored in `teardown`); a file in a missing directory gives no warning.
+  `bootstrap.sh` stays idempotent: a second run leaves an existing `environment.conf`
+  byte-for-byte unchanged (`sha256sum` before and after, shown on temp paths as non-root).
 
 ## Setup
 
@@ -94,7 +130,7 @@ root and agent tools separate.
   Pure helpers renamed (`max_envs` → `max_spaces`, `env_count` → `space_count`, `env_status` →
   `space_status`), with their tests.
 - `verify/verify-envs.sh` → `verify/verify-spaces.sh`, demo project hook renamed.
-- `vps/bootstrap.sh`: `ENV_NAME`, `MAX_SPACES`.
+- `vps/bootstrap.sh`: `ENV_NAME`, `MAX_SPACES`, and the settings file (section above).
 - `skills/spillway-env/` → `skills/spillway-space/`, rewritten for the new commands.
 - `README.md`, `CLAUDE.md` of the area, root `README.md`, `docs/glossary.md` (remove the
   "legacy names" notes), `specs/spec-spillway-layout.md` and `specs/spec-spillway-migrations.md`
@@ -116,8 +152,10 @@ task 1).
 3. Move `envs/<slug>.env` to `spaces/<slug>.space`.
 4. Run the **new** hook `up` from the same worktree with the new variables, write
    `routes/space-<slug>.yml`.
-5. Root part: rename `MAX_ENVS` to `MAX_SPACES` in `environment.conf`, add `ENV_NAME` if
-   missing (value asked by `spillway-migrate`, never guessed).
+5. Root part: fix the modes of `/etc/spillway` and `environment.conf`, rename `MAX_ENVS` to
+   `MAX_SPACES`, add `ENV_NAME`, `DEV_DOMAIN` and `SPILLWAY_OPERATOR` if missing (values asked by
+   `spillway-migrate`, never guessed), then remove the `DEV_DOMAIN` and `SPILLWAY_OPERATOR`
+   exports from the agent's `.bashrc`.
 6. Remove `~/.claude/skills/spillway-env`, install `~/.claude/skills/spillway-space`.
 
 Worktrees and branches are not touched.
@@ -136,7 +174,8 @@ Worktrees and branches are not touched.
 
 ## Security
 
-- `ENV_NAME` and `MAX_SPACES` stay in the root-owned file: agents can read, not change them.
+- `ENV_NAME`, `DEV_DOMAIN`, `SPILLWAY_OPERATOR` and `MAX_SPACES` stay in the root-owned file:
+  agents can read, not change them. The file holds no secret: it is world-readable by design.
 - The migration runs project hooks: same trust rule as `space up` (trusted repos only).
 - `spillway-env` keeps refusing root; `setup` never escalates.
 - No personal value in the repo: examples use `dev-server-1` and `dev.example.com`.
