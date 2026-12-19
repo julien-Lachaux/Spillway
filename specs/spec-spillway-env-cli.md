@@ -38,14 +38,14 @@ containers, the state and the limit all say `env` for a workspace.
 | (none) | `spillway-env setup`: see "Setup" below |
 | hook `.spillway/env.sh up\|down` | `.spillway/workspace.sh up\|down` |
 | `SPILLWAY_ENV_SLUG` | `SPILLWAY_WORKSPACE_SLUG` |
-| `SPILLWAY_ENV_NAME` (`env-<slug>`) | `SPILLWAY_WORKSPACE_NAME` (`workspace-<slug>`) |
+| `SPILLWAY_ENV_NAME` (`env-<slug>`) | `SPILLWAY_WORKSPACE_NAME` (`ws-<slug>`) |
 | `SPILLWAY_ENV_HOST` | `SPILLWAY_WORKSPACE_HOST` (the HTTP host name of the workspace) |
 | `SPILLWAY_ENV_URL` | `SPILLWAY_WORKSPACE_URL` |
 | (none) | `SPILLWAY_ENV_NAME`: the environment name, also passed to the hook |
 | `SPILLWAY_ENV_WAIT` | `SPILLWAY_WORKSPACE_WAIT` |
-| containers, volumes, networks `env-<slug>-...` | `workspace-<slug>-...` |
-| web alias `env-<slug>-web`, Traefik router/service `env-<slug>` | `workspace-<slug>-web`, `workspace-<slug>` |
-| route files `routes/env-<slug>.yml` | `routes/workspace-<slug>.yml` |
+| containers, volumes, networks `env-<slug>-...` | `ws-<slug>-...` |
+| web alias `env-<slug>-web`, Traefik router/service `env-<slug>` | `ws-<slug>-web`, `ws-<slug>` |
+| route files `routes/env-<slug>.yml` | `routes/ws-<slug>.yml` |
 | state `~/.local/state/spillway/envs/<slug>.env` | `~/.local/state/spillway/workspaces/<slug>.workspace` |
 | `MAX_ENVS` in `/etc/spillway/environment.conf` | `MAX_WORKSPACES` (same file) |
 | (none) | `ENV_NAME` in `/etc/spillway/environment.conf` |
@@ -57,9 +57,10 @@ Kept: the command name `spillway-env`, `/etc/spillway/environment.conf` (it is t
 which now matches its name), the Tailscale tag `tag:spillway-env` (it tags the machine),
 `SPILLWAY_EDGE_NETWORK`, `DEV_DOMAIN`.
 
-**Slug length.** `workspace-` is six characters longer than `env-`. The alias `workspace-<slug>-web`
-must fit a 63-character DNS label: slug at most 49. Today's `SLUG_MAX=40` is unaffected; the
-Rust `spillway-env` contract, which said 53 for the `space-` prefix, moves to 49 as well.
+**Slug length.** Container, volume, network, alias, router and route names use the short
+prefix `ws-` (operator's decision, 2026-12-19), one character shorter than `env-`. The alias
+`ws-<slug>-web` must fit a 63-character DNS label: slug at most 53, as in the Rust
+`spillway-env` contract. Today's `SLUG_MAX=40` is unaffected.
 
 **No compatibility layer.** No alias for the old subcommands, no fallback on `MAX_ENVS` or
 `.spillway/env.sh` (operator's decision: break and migrate). The old forms fail with a message that
@@ -115,7 +116,7 @@ task 1).
    `routes/env-<slug>.yml`.
 3. Move `envs/<slug>.env` to `workspaces/<slug>.workspace`.
 4. Run the **new** hook `up` from the same worktree with the new variables, write
-   `routes/workspace-<slug>.yml`.
+   `routes/ws-<slug>.yml`.
 5. Root part: rename `MAX_ENVS` to `MAX_WORKSPACES` in `environment.conf`, add `ENV_NAME` if
    missing (value asked by `spillway-migrate`, never guessed).
 6. Remove `~/.claude/skills/spillway-env`, install `~/.claude/skills/spillway-workspace`.
@@ -125,9 +126,9 @@ Worktrees and branches are not touched.
 ## Tests
 
 - `tests/spillway-env.bats`: dispatch (`workspace up` works, old `up` fails with exit 2 and the new
-  name), `name` with and without `ENV_NAME`, `info --json`, `max_workspaces` parser, slug at 49,
+  name), `name` with and without `ENV_NAME`, `info --json`, `max_workspaces` parser, slug at 53,
   hook receives `SPILLWAY_WORKSPACE_*` and `SPILLWAY_ENV_NAME`, route file and container prefix
-  `workspace-`.
+  `ws-`.
 - `tests/migration-0003.bats` on a throwaway `HOME` with a fixture of the old names and a stub
   hook: `plan` changes nothing; `apply` result; second `apply` is a no-op; `check` refuses when a
   project has no `.spillway/workspace.sh`.
