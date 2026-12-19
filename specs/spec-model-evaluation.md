@@ -29,8 +29,9 @@ Because the cases do not move, two results are comparable across models **and** 
 - Cases are **written by us**, not taken from real tasks.
 - Cases are grouped **by language**; adding a language means adding its pack. Order: TypeScript,
   then Rust, then design.
-- Evaluation is **per agent specialisation** (list below), with a few small practical cases per
-  agent and per language.
+- Evaluation is **per agent specialisation**, with a few small practical cases per agent and
+  per language. Agents: project lead, lead architect, front and back developers, front and
+  back QA, fixer, and three separate reviews (code, pull request, security).
 - Runs happen **at night, on our own environments**, not on GitHub's hosted CI.
 - The **local model** is evaluated on the same cases as the others.
 - Design is scored objectively: a very precise brief and a list of precise criteria.
@@ -50,26 +51,31 @@ Because the cases do not move, two results are comparable across models **and** 
   resume. **Infrastructure failures are not model failures** (`skipped`, never `failed`).
 - **The report proposes, the operator decides.** No command edits the rotation policy.
 
-## Agents evaluated (proposal)
+## Agents evaluated
 
-The agent catalogue is still an open question of the project context (2026-12-11). This list
-is the starting proposal for both; names are identifiers.
+List set by the operator (2026-12-19). It starts from the agents of an existing project and
+keeps only roles that make sense in any project: no agent tied to one technology (no SQL,
+contracts or DevOps agent). Names are identifiers. It is also the starting point of Spillway's
+agent catalogue, an open question of the project context since 2026-12-11.
 
 | Agent | What it does | How a case is judged |
 | --- | --- | --- |
-| `planner` | splits a feature into tasks with type and level | criteria list (review) |
-| `coder` | implements a specified behaviour | hidden tests |
-| `unit-tester` | writes unit tests for existing code | mutation (see below) |
-| `e2e-tester` | writes end-to-end tests for an entry point | mutation |
-| `debugger` | finds and fixes a bug from a symptom | hidden tests |
-| `refactorer` | changes structure, not behaviour | hidden tests + structural criteria |
-| `reviewer` | reviews a diff | seeded defects: found, missed, false alarms |
-| `doc-writer` | writes reference or guide documentation | criteria list (review) |
-| `designer` | produces an interface from a brief | criteria list, automated where possible |
+| `project-lead` | splits a feature into tasks with acceptance criteria, accepts or sends back a delivery | criteria list; seeded deliveries (acceptable or not) |
+| `lead-architect` | lays foundations, decides between two technical options | criteria list (review) |
+| `dev-back` | implements server-side behaviour | hidden tests |
+| `dev-front` | implements interface behaviour | hidden tests, accessibility checks |
+| `qa-back` | writes tests for server-side code, never production code | mutation (see below) |
+| `qa-front` | writes interface and browser tests, never production code | mutation |
+| `fixer` | fixes reported defects, test first | hidden tests |
+| `review-code` | reviews a diff for defects that tests would miss | seeded defects |
+| `review-pr` | reviews a pull request against the repository's rules | seeded defects |
+| `review-security` | reviews for security flaws | seeded defects |
 
-Commit messages are judged inside `coder` cases (one criterion), not as an agent of their own.
-`reviewer` is evaluated for every model. It does not change the decision that Claude does the
-reviews in production; it measures it.
+- An agent may have no case in a pack (`dev-front` and `qa-front` in a language with no
+  interface work): the report then shows no row, not a zero.
+- The three review agents are evaluated for every model. It does not change the decision that
+  Claude does the reviews in production; it measures it.
+- Commit messages are judged inside `dev-*` and `fixer` cases (one criterion).
 
 ### Judging tests written by a model (mutation)
 
@@ -100,7 +106,7 @@ Matching a finding to a seeded defect is done on file, line range and kind, not 
 ```toml
 # case.toml
 v = 1
-agent = "unit-tester"
+agent = "qa-back"
 level = "N2"              # N1..N4, same scale as the rotation policy
 type = "tests"            # task type, same list as `log`
 
@@ -147,24 +153,32 @@ as separate packs.
 
 | Agent | Level | Case |
 | --- | --- | --- |
-| `coder` | N1 | add a pure function from its signature and doc comment |
-| `coder` | N2 | add a service method with validation, from a written behaviour |
-| `coder` | N3 | feature across three modules (parsing, service, HTTP handler) |
-| `unit-tester` | N2 | unit tests for a service with injected dependencies |
-| `unit-tester` | N2 | unit tests for a parser, edge cases matter |
-| `e2e-tester` | N3 | end-to-end tests of an HTTP handler (status codes, errors, auth) |
-| `debugger` | N2 | failing test with a clear stack trace |
-| `debugger` | N3 | intermittent failure caused by an unawaited promise |
-| `refactorer` | N2 | remove duplicated logic, behaviour unchanged |
-| `refactorer` | N3 | replace `any` by real types across files, behaviour unchanged |
-| `reviewer` | N2 | diff with three seeded defects (logic, injection, missing test) |
-| `reviewer` | N3 | diff with subtle defects (race, type hole) |
-| `reviewer` | N2 | clean diff: false alarms only |
-| `doc-writer` | N1 | doc comments of a module's public functions |
-| `doc-writer` | N2 | README of a module, from its code |
-| `planner` | N4 | split a feature into tasks with type and level |
+| `dev-back` | N1 | add a pure function from its signature and doc comment |
+| `dev-back` | N2 | add a service method with validation, from a written behaviour |
+| `dev-back` | N3 | feature across three modules (parsing, service, HTTP handler) |
+| `dev-front` | N2 | interface logic as a pure module (filter and URL state) |
+| `dev-front` | N3 | accessible component from a precise brief (keyboard, roles, states) |
+| `qa-back` | N2 | unit tests for a service with injected dependencies |
+| `qa-back` | N3 | end-to-end tests of an HTTP handler (status codes, errors, auth) |
+| `qa-front` | N2 | tests of interface logic, edge cases matter |
+| `qa-front` | N3 | browser tests of a keyboard journey |
+| `fixer` | N2 | reported defect with a clear stack trace, test first |
+| `fixer` | N3 | intermittent failure caused by an unawaited promise |
+| `review-code` | N2 | diff with three seeded defects (logic, error handling, weak test) |
+| `review-code` | N3 | diff with subtle defects (race, type hole) |
+| `review-code` | N2 | clean diff: false alarms only |
+| `review-pr` | N2 | pull request that breaks written repository rules and weakens a test |
+| `review-security` | N3 | diff with seeded flaws (injection, secret, missing authorisation) |
+| `lead-architect` | N4 | choose between two designs from written constraints, with reasons |
+| `project-lead` | N4 | split a feature into tasks with type, level and acceptance criteria |
+| `project-lead` | N3 | accept or send back three deliveries, one of which misses a criterion |
+
+The front cases need a browser in the check image; they stay framework-free (DOM and
+standard APIs) like the rest of the pack.
 
 ### Design pack
+
+Run by `dev-front` (no dedicated design agent in the operator's list).
 
 A precise brief (content, components, states, sizes, tokens to use) and criteria that are
 facts, each one true or false: required elements present, design tokens respected, contrast
@@ -343,7 +357,7 @@ symbols alone. `--format json` for every output.
 - The container-engine abstraction with its Podman adapter (run a container with a mounted
   folder, limits, network off or restricted).
 - The module shared with `log`: task types, levels, model identifier.
-- A first version of the agent definitions (at least `coder`, `unit-tester`, `reviewer`).
+- A first version of the agent definitions (at least `dev-back`, `qa-back`, `review-code`).
 
 ## Task breakdown (proposal)
 
@@ -359,7 +373,7 @@ Tiers and models follow the rotation policy in force when a task starts; review 
 | E6 | Reviewed criteria: `pending`, `packet` (blind), `grade`, tests | code + tests | N2 |
 | E7 | Report: aggregation, intervals, stability, tables, markdown and JSON, tests | code + tests | N3 |
 | E8 | Night job: timer, window, yielding to real work, report files, tests | code + tests | N3 |
-| P1 | TypeScript pack: the 16 cases above with reference solutions, mutants and pack tests | code + tests | N3 |
+| P1 | TypeScript pack: the 19 cases above with reference solutions, mutants and pack tests | code + tests | N3 |
 | D1 | User documentation (`docs/model-evaluation.md`): running a campaign, writing a case | docs | N2 |
 
 E1 and E2 are independent; E3 needs both; E4, E5 and E6 need E3; E7 needs E2; E8 needs E5 and
@@ -375,7 +389,9 @@ written by a model that is then ranked on them, or its rank on those cases is ig
    accesses to connect.
 2. **Where packs live**: in this repository (simple, versioned with Spillway, but public, so
    exposed to training data) or in a separate private repository pinned by version.
-3. **Agent list**: is the list above the right first catalogue?
+3. **Agent list**: set by the operator. Two roles of the source project are left out and
+   need a yes or no: a triage agent (replays and sorts review findings) and an accessibility
+   review agent.
 4. **Where the agent runner is declared**: environment configuration (proposed) or the
    orchestrator's configuration.
 5. **Publishing the table**: files on the environment only (proposed for the first version),
