@@ -11,4 +11,4 @@ The Rust binaries do not exist yet: today the reference tooling is the Bash scri
 
 - [scripts/vps-dev-setup/](scripts/vps-dev-setup/README.md): set up and run a remote
   development environment (Tailscale-only SSH, rootless Podman, Traefik with a wildcard certificate, one
-  space per branch).
+  workspace per branch).
