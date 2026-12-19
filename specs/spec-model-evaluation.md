@@ -1,260 +1,349 @@
-# Spec: model evaluation per task type (`spillway-orchestrator eval`)
+# Spec: model evaluation per agent and language (`spillway-orchestrator eval`)
 
-Date: 2026-12-19. Requested by the operator. Status: **draft, to be validated** (see
-"Open questions"). Area: Rust workspace (not created yet, see "Prerequisites").
+Date: 2026-12-19, revised the same day after the operator's feedback. Requested by the
+operator. Status: **draft, to be validated** (see "Open questions"). Area: Rust workspace (not
+created yet, see "Prerequisites").
 
 ## Why
 
 The rotation policy (2026-12-01) ranks models in tiers from public benchmarks, and says that
-our own measurements must move models between tiers. Today the only planned measurement is the
-attempt journal (`spillway-orchestrator log`): it observes **real tasks**, so two models never
-receive the same task, a new model has no data before it is trusted with real work, and a
-bad candidate costs a real task.
+our own measurements must move models between tiers. The attempt journal
+(`spillway-orchestrator log`) observes **real tasks**: two models never receive the same task,
+and a task replayed days later is no longer the same task. Its figures cannot compare models.
 
-This feature adds the controlled side: run **the same cases on every model**, per task type
-and difficulty level, and report which models are the most relevant for each
-(type x level). It covers the models already in the rotation and **candidates** that are not
-in it yet (open-source models included), so a model is measured before it is admitted.
+This feature is the controlled side: **reference cases written by us, frozen and versioned**,
+run again and again on every model. The question it answers is practical: in a project
+written in language L, which model is good as agent A (writing code, writing tests,
+reviewing, ...)? A model that codes well in Bash says nothing about its TypeScript.
 
-| | `log` (journal) | `eval` (this spec) |
-| --- | --- | --- |
-| Input | real tasks, one model each | fixed cases, every selected model |
-| Answers | how does the rotation behave in production? | which model for which type x level? |
-| Cost of a bad model | a real task fails | an eval run fails |
+The same machine runs again whenever something that can change the answer changes:
 
-Both share the task types, the levels, the model identifier format and the report vocabulary,
-so their figures can be read side by side.
+- a model is added or updated (rotation models, open-source candidates, the local model);
+- Spillway's agent definitions or instructions change;
+- a case pack is added (new language) or changed.
+
+Because the cases do not move, two results are comparable across models **and** across time.
+
+## Decisions taken by the operator (2026-12-19)
+
+- Cases are **written by us**, not taken from real tasks.
+- Cases are grouped **by language**; adding a language means adding its pack. Order: TypeScript,
+  then Rust, then design.
+- Evaluation is **per agent specialisation** (list below), with a few small practical cases per
+  agent and per language.
+- Runs happen **at night, on our own environments**, not on GitHub's hosted CI.
+- The **local model** is evaluated on the same cases as the others.
+- Design is scored objectively: a very precise brief and a list of precise criteria.
+- Criteria: token cost, time, size of the answer, validity (every criterion of the case met).
 
 ## Principles
 
-- **Spillway brings the method, the project brings the technology.** Spillway ships the case
-  format, the runner and the report. It ships no language-specific case: a case declares its
-  own container image and check command, exactly like a project definition declares its test
-  command.
-- **Provider-agnostic.** A model is any `provider/model@version` that the agent runner of the
-  environment can reach. Nothing in the code names a provider.
-- **Quota is the scarce resource** (zero budget): a run has a budget, stops cleanly when a
-  quota is exhausted, and resumes later. It never starves real tasks.
-- **Infrastructure failures are not model failures.** Quota exhausted, rate limit, provider
-  unreachable, container engine error: the run is `skipped`, never `failed`.
+- **The engine knows no language.** A case declares its container image and its check
+  commands. Language knowledge lives in the packs, which are data. Flagged as asked by the
+  project rules: packs are language-specific content shipped next to Spillway; no binary
+  depends on a project technology, and a project can add its own pack.
+- **Provider-agnostic.** A model is any `provider/model@version` the agent runner of the
+  environment can reach, a local model included.
+- **What is measured is the pair (model, agent definition).** A run uses Spillway's own
+  definition of the agent; its hash is part of the result.
+- **Quota is the scarce resource** (zero budget): campaigns have a budget, stop cleanly and
+  resume. **Infrastructure failures are not model failures** (`skipped`, never `failed`).
 - **The report proposes, the operator decides.** No command edits the rotation policy.
 
-## Vocabulary
+## Agents evaluated (proposal)
 
-- **Case**: one task given to a model, with what is needed to judge the result.
-- **Suite**: a folder of cases.
-- **Run**: one execution of one case by one model (`case x model x repetition`).
-- **Campaign**: a set of runs launched together (`eval run`), resumable.
-- **Candidate**: a model evaluated without being in the rotation.
+The agent catalogue is still an open question of the project context (2026-12-11). This list
+is the starting proposal for both; names are identifiers.
 
-## Case format
+| Agent | What it does | How a case is judged |
+| --- | --- | --- |
+| `planner` | splits a feature into tasks with type and level | criteria list (review) |
+| `coder` | implements a specified behaviour | hidden tests |
+| `unit-tester` | writes unit tests for existing code | mutation (see below) |
+| `e2e-tester` | writes end-to-end tests for an entry point | mutation |
+| `debugger` | finds and fixes a bug from a symptom | hidden tests |
+| `refactorer` | changes structure, not behaviour | hidden tests + structural criteria |
+| `reviewer` | reviews a diff | seeded defects: found, missed, false alarms |
+| `doc-writer` | writes reference or guide documentation | criteria list (review) |
+| `designer` | produces an interface from a brief | criteria list, automated where possible |
 
-A suite is a folder; each case is a sub-folder:
+Commit messages are judged inside `coder` cases (one criterion), not as an agent of their own.
+`reviewer` is evaluated for every model. It does not change the decision that Claude does the
+reviews in production; it measures it.
+
+### Judging tests written by a model (mutation)
+
+A test suite is good if it passes on correct code and fails on broken code. The case holds a
+reference implementation and N hidden **mutants** (the same code with one defect each). The
+agent's tests must pass on the reference; the score is the share of mutants they reject.
+
+### Judging a review (seeded defects)
+
+The case is a diff with known defects (bug, security flaw, missing test, broken convention)
+and sometimes none. The agent answers in a fixed structure (file, line, kind, explanation).
+Score: defects found (recall), false alarms (precision), each defect weighted by severity.
+Matching a finding to a seeded defect is done on file, line range and kind, not by a model.
+
+## Case packs
 
 ```
-<suite>/
-  suite.toml              # name, description, default image, default limits
-  <case-id>/
+<pack>/                     # one pack per language or domain: typescript, rust, design
+  pack.toml                 # name, version, default image (pinned by digest), limits
+  <agent>/<case-id>/
     case.toml
-    prompt.md             # the task, as the agent receives it
-    fixture/              # starting state of the working tree (or a git ref, see below)
-    checks/               # hidden from the agent: files copied in before the check
-    rubric.md             # only for review-graded cases
+    prompt.md               # the task, as the agent receives it
+    fixture/                # starting state of the working tree
+    checks/                 # hidden from the agent
+    rubric.md               # only when criteria need a reviewer
 ```
 
 ```toml
 # case.toml
 v = 1
-type = "tests"            # same list as `log`: planning, code, tests, refactor, docs,
-                          # commit-message, debug, deploy, env-setup, misc
-level = "N2"              # N1..N4
-grading = "check"         # check | review | check+review
+agent = "unit-tester"
+level = "N2"              # N1..N4, same scale as the rotation policy
+type = "tests"            # task type, same list as `log`
 
-[fixture]
-source = "dir"            # dir (the fixture/ folder) | git
-# repo = "<url>"  ref = "<commit sha>"   # source = "git": full 40-char sha only
-
-[agent]
+[agent_run]
 timeout_s = 900
 
-[check]                   # required when grading contains "check"
-image = "docker.io/library/rust:1"   # falls back to suite.toml
-command = ["cargo", "test", "--quiet"]   # argv array, never a shell string
-timeout_s = 600
+[[criteria]]              # validity = every required criterion met
+id = "tests-pass-on-reference"
+kind = "command"          # command | mutation | findings | review
+command = ["npm", "test", "--silent"]     # argv array, never a shell string
+required = true
+
+[[criteria]]
+id = "mutants-rejected"
+kind = "mutation"
+command = ["npm", "test", "--silent"]
+mutants = "checks/mutants"
+threshold = 0.8
+
+[[criteria]]
+id = "only-test-files-touched"
+kind = "command"
+command = ["./checks/only-paths.sh", "src/**/*.test.ts"]
+required = true
 ```
 
-- `check`: after the agent is done, `checks/` is copied over the working tree, then `command`
-  runs. Exit code 0 is a pass. Hidden checks keep the agent from reading or weakening the
-  tests that judge it.
-- `review`: no command can judge the result (docs, commit message, planning). The run produces
-  a **review packet** (prompt, diff, rubric) and waits for a verdict (`eval grade`).
-- `check+review`: both; a failed check skips the review.
-- Where suites live: `.spillway/evals/` in a project (cases that look like that project's
-  work), or any folder passed with `--suite`. Spillway's own repository only holds the tiny
-  suite used by its integration tests.
+Rules that keep results stable:
+
+- A case is **frozen**: any change gives a new content hash, and results of the two versions
+  are never mixed. The report says which runs are outdated.
+- Images are pinned **by digest**, dependencies are already inside the image: check
+  containers have no network, and nothing is downloaded during a run.
+- A case is small: one agent, one skill, a few minutes. Several small cases per
+  (agent x level) rather than one large case.
+- Every case ships a **reference solution** (in `checks/`), and the pack's own tests prove that
+  the reference meets all criteria and that an empty answer does not.
+- Packs live in the Spillway repository under `evals/` (proposal, open question 2).
+
+### First pack: TypeScript (proposal, titles only)
+
+Plain TypeScript on Node with its built-in test runner, no framework: the pack measures the
+language. Framework packs (for instance a server framework or a UI framework) can come later
+as separate packs.
+
+| Agent | Level | Case |
+| --- | --- | --- |
+| `coder` | N1 | add a pure function from its signature and doc comment |
+| `coder` | N2 | add a service method with validation, from a written behaviour |
+| `coder` | N3 | feature across three modules (parsing, service, HTTP handler) |
+| `unit-tester` | N2 | unit tests for a service with injected dependencies |
+| `unit-tester` | N2 | unit tests for a parser, edge cases matter |
+| `e2e-tester` | N3 | end-to-end tests of an HTTP handler (status codes, errors, auth) |
+| `debugger` | N2 | failing test with a clear stack trace |
+| `debugger` | N3 | intermittent failure caused by an unawaited promise |
+| `refactorer` | N2 | remove duplicated logic, behaviour unchanged |
+| `refactorer` | N3 | replace `any` by real types across files, behaviour unchanged |
+| `reviewer` | N2 | diff with three seeded defects (logic, injection, missing test) |
+| `reviewer` | N3 | diff with subtle defects (race, type hole) |
+| `reviewer` | N2 | clean diff: false alarms only |
+| `doc-writer` | N1 | doc comments of a module's public functions |
+| `doc-writer` | N2 | README of a module, from its code |
+| `planner` | N4 | split a feature into tasks with type and level |
+
+### Design pack
+
+A precise brief (content, components, states, sizes, tokens to use) and criteria that are
+facts, each one true or false: required elements present, design tokens respected, contrast
+ratios, keyboard order, responsive breakpoints, no element outside the brief. Automated
+wherever a tool can decide (an accessibility audit and a DOM inspection run in the check
+container); the remaining criteria go to a blind review with the same list.
+
+## Measurements
+
+Per run:
+
+| Criterion | Measure |
+| --- | --- |
+| **Validity** | criteria met / criteria total, and `valid` when every required one is met |
+| **Token cost** | input and output tokens, and their share of the provider's free quota |
+| **Time** | wall-clock duration of the agent |
+| **Size of the answer** | lines added and removed, files touched |
+
+Additional criteria proposed:
+
+- **Stability**: spread of validity over the repetitions of the same case. A model that
+  succeeds one time in three is not usable, whatever its best run.
+- **Respect of the scope**: nothing changed outside what the task allows (no edited test to
+  make it pass, no new dependency, no unrelated file).
+- **Non-regression**: what worked before still works (existing tests, type check).
+- **Agent mechanics**: number of turns, failed or malformed tool calls, runs that end without
+  an answer. Often the real weakness of open-source models used as agents.
+- **Availability**: runs skipped for quota or rate limit, per model.
+- **For reviews**: recall and false alarms, shown separately.
+- **Duration on a local model** depends on the machine: reported, never compared to hosted
+  models without that warning.
+
+No single weighted score: ranking is by validity, then stability, and cost, time and size are
+shown next to it (they separate models that are equally valid).
 
 ## Interface
 
 ```bash
-# Validate a suite without running anything
-spillway-orchestrator eval check --suite <dir>
+spillway-orchestrator eval check --pack <dir>              # validate a pack, run nothing
 
-# Run a campaign: every selected case on every selected model
-id=$(spillway-orchestrator eval run --suite <dir> --models <m1,m2,...> \
-       [--type <type>] [--level N2] [--case <case-id>] [--repeat 3] \
-       [--max-runs-per-model <n>] [--dry-run])
-
-# Continue a campaign: only runs that are missing or `skipped`
+id=$(spillway-orchestrator eval run --pack <dir>[,<dir>...] --models <m1,m2,...> \
+       [--agent <agent>] [--level N2] [--case <case-id>] [--repeat 3] \
+       [--missing-only] [--max-age <days>] [--max-runs-per-model <n>] [--dry-run])
 spillway-orchestrator eval run --resume "$id"
 
-# Review-graded runs
-spillway-orchestrator eval pending [--campaign "$id"] [--json]
-spillway-orchestrator eval packet <run-id>            # prints the packet, model name hidden
-spillway-orchestrator eval grade <run-id> --verdict accepted|changes|rejected \
+spillway-orchestrator eval pending [--json]                # runs waiting for a reviewer
+spillway-orchestrator eval packet <run-id>                 # model name hidden
+spillway-orchestrator eval grade <run-id> --criterion <id>=met|unmet ... \
        --reviewer <provider/model@version>
 
-# Results
 spillway-orchestrator eval show <run-id> [--json]
-spillway-orchestrator eval report [--campaign "$id"] [--type <type>] [--level N3] \
-       [--since YYYY-MM-DD] [--json]
+spillway-orchestrator eval report [--pack <name>] [--agent <agent>] [--level N3] \
+       [--format table|markdown|json]
 ```
 
-- `--dry-run` prints the run matrix and the number of runs per model, and runs nothing: the
-  operator sees the quota cost before spending it.
-- `--models` takes rotation models and candidates alike, in the `provider/model@version` format
-  validated by the module shared with `log` and the agents' Git identity.
-- `run` prints the campaign id on stdout and progress on stderr, one plain line per finished
-  run (no cursor movement, no colour when stderr is not a terminal).
-- Exit codes: `0` campaign complete, `3` campaign incomplete (skipped runs remain, resume
-  later), `2` invalid input (nothing written), `1` internal error.
+- `--missing-only` runs only the combinations that have no current result, a result being
+  identified by (case hash, model identifier, agent definition hash). A new model, a changed
+  agent definition or a new pack therefore selects exactly the runs that are needed.
+- `--max-age` also re-runs results older than N days: providers update a model behind the same
+  name, and a regular re-run is the only way to see it.
+- `--dry-run` prints the run matrix and the number of runs per model.
+- `run` prints the campaign id on stdout and one plain line per finished run on stderr (no
+  cursor movement, no colour when stderr is not a terminal).
+- Exit codes: `0` complete, `3` incomplete (skipped runs remain), `2` invalid input (nothing
+  written), `1` internal error.
 
 ## Run lifecycle
 
-1. **Prepare**: materialise the fixture in a throwaway working tree (never a project
-   worktree), initialise a git repository in it so the result is a diff.
-2. **Agent**: start the agent runner on that tree with the model and `prompt.md`, inside a
-   container, within `agent.timeout_s`. Record duration, exit status, and tokens when the
-   runner reports them.
-3. **Collect**: store the diff and the runner's log as artefacts of the run.
-4. **Check** (if any): in a **new** container, without network, copy `checks/`, run the
-   command. Record pass or fail and the output.
-5. **Review** (if any): the run goes to `pending` until `eval grade`.
-6. **Clean up**: remove the tree and the containers, whatever the outcome.
+1. **Prepare**: copy the fixture into a throwaway tree with a fresh git repository.
+2. **Agent**: start the agent runner on that tree, with the model, the agent definition and
+   `prompt.md`, in a container, within the time limit. Record duration, tokens, turns.
+3. **Collect**: store the diff (or the structured findings for a review) and the runner's log.
+4. **Check**: in a **new** container without network, copy `checks/` and evaluate each
+   criterion. `review` criteria put the run in `pending`.
+5. **Clean up**: remove the tree and the containers, whatever the outcome.
 
-Run states: `passed`, `failed`, `pending` (waits for a verdict), `skipped` (with a reason:
-`quota`, `rate-limit`, `provider-unreachable`, `engine-error`, `interrupted`), `timeout`
-(agent or check exceeded its limit: counts as a failure of the model).
+Run states: `valid`, `invalid`, `pending`, `timeout` (counts against the model), `skipped`
+(reason: `quota`, `rate-limit`, `provider-unreachable`, `engine-error`, `interrupted`).
 
 ### Agent runner
 
-How a model is started is not hard-coded. The environment declares one runner: an argv
-template with placeholders (`{model}`, `{prompt_file}`, `{workdir}`), an image, the name of
-the environment variable that carries each provider's API key, and how to recognise a
-quota or rate-limit refusal (exit code or output pattern). The orchestrator will need the same
-definition to start real agents: it is specified once, in a shared module (see open
-question 3).
+How a model is started is not hard-coded. The environment declares its runner: an argv
+template (`{model}`, `{agent_file}`, `{prompt_file}`, `{workdir}`), an image, the name of the
+environment variable that carries each provider's key, the base address for a provider that
+is not public (the local model), and how to recognise a quota or rate-limit refusal. The
+orchestrator will start real agents with the same definition (open question 4).
 
-### Scheduling and quotas
+## Night runs
 
-- Runs go through the same limits as everything else on the environment (agents in parallel,
-  CPU and RAM thresholds). No dedicated lane, no per-project quota.
-- Per model: `--max-runs-per-model` caps the campaign. On a quota or rate-limit refusal the
-  model's remaining runs are marked `skipped: quota` at once (no retry loop) and the other
-  models continue.
-- Runs are interleaved across models and cases, so a campaign cut short still compares models
-  on the same cases.
+- A scheduled job on an environment (a timer owned by `spillway-agent`, installed by the
+  environment setup) starts `eval run --missing-only --max-age <n>` in a configurable night
+  window and stops starting new runs at the end of the window. The next night resumes.
+- Several environments can share a campaign later (overflow); the first version runs on one.
+- The job goes through the environment's common limits (agents in parallel, CPU, RAM) and
+  yields to real work: an evaluation run never takes the last free slot.
+- After the campaign, `eval report --format markdown` and `--format json` are written to the
+  state directory. Publishing that table elsewhere is a separate, later step (open question 5).
+- **No self-hosted CI runner in the first version**: the repository is meant to be public, and
+  a self-hosted runner on a public repository lets a pull request run code on the machine.
 
-## Scoring and report
+## Report
 
-For each (type x level x model), over finished runs only (`skipped` excluded):
+For each (pack x agent x level x model): runs, validity rate with its confidence interval
+(Wilson, 95 %) and the run count, stability, median tokens, median duration, median size,
+skipped runs. Models whose intervals overlap are reported as **not separated**; under the
+minimum number of runs (default 5) the verdict is `insufficient-data`.
 
-- number of runs, pass rate on checks, acceptance rate in review (`accepted` only), share of
-  `changes` and `rejected`, timeouts;
-- a **confidence interval** on each rate (Wilson, 95 %) and the run count next to every rate;
-- median duration, median tokens when known;
-- runs skipped for quota (the practical availability of the model).
+One table per pack and agent, models in rows: this is the table to read when choosing a model
+for a project in that language. A last section proposes tier moves in words (`keep`,
+`move up`, `move down`, `insufficient-data`); it is a text, not an action.
 
-Ranking per (type x level):
-
-- models are ordered by success rate (check pass, then review acceptance);
-- two models whose intervals overlap are reported as **not separated**, in the same rank;
-- under a minimum number of runs (default 5 per type x level x model) the verdict is
-  `insufficient-data`, never a rank.
-
-The report ends with a **proposal** section: for each model, the tier the figures suggest per
-level, next to its current tier when known, in words (`keep`, `move up`, `move down`,
-`insufficient-data`). It is a text for the operator, not an action.
-
-Human output: plain tables with text headers, verdicts in words, no meaning carried by colour
-or symbols alone. `--json` everywhere there is an output.
+Human output: plain tables with text headers, verdicts in words, nothing carried by colour or
+symbols alone. `--format json` for every output.
 
 ## Storage
 
-- `~/.local/state/spillway/eval/runs.jsonl`: append-only, one line per event (`campaign`,
-  `run-start`, `run-finish`, `grade`), each with `v` (format version), same writing rules as
-  the attempt journal (exclusive file lock, single `write` then `sync_data`, unreadable lines
-  reported with their number and ignored).
-- `~/.local/state/spillway/eval/artefacts/<run-id>/`: diff, runner log, check output. Mode
-  `700`. Bounded size per file (truncated with a marker).
-- Each run records the suite's content hash and the case's content hash, so results of a
-  modified case are never mixed with the old ones.
+- `~/.local/state/spillway/eval/runs.jsonl`: append-only, one line per event, with `v`, same
+  writing rules as the attempt journal (exclusive lock, single `write` then `sync_data`,
+  unreadable lines reported and ignored).
+- `~/.local/state/spillway/eval/artefacts/<run-id>/`: diff, findings, runner log, check
+  output. Mode `700`, bounded size per file.
+- Each run records: case hash, pack version, model identifier (and the version the provider
+  reports, when it does), agent definition hash, Spillway version, runner version.
 
 ## Security
 
 - **Model output is untrusted.** The agent runs in a rootless container (through the
   container-engine abstraction; nothing Podman-specific outside its adapter) that sees only
-  the throwaway tree. No home directory, no SSH agent, no GitHub token, no deploy key, no
+  the throwaway tree: no home directory, no SSH agent, no GitHub token, no deploy key, no
   `/etc/spillway`.
-- **API keys**: the agent container receives the key of the evaluated provider only, as an
-  environment variable, never on a command line, never written to the journal, the artefacts
-  or the packet. Artefacts are scanned for the key's value before being stored and the match
-  is redacted.
-- **Check container**: no network, no API key, CPU, RAM and time limits. `checks/` is mounted
-  after the agent container is gone.
-- **Case content is code that runs.** `check.command` and the runner come from files: argv
-  arrays only, no shell interpolation. A suite never runs outside a container. As for project
-  definitions, the first run of a suite on an environment asks for the operator's confirmation
-  (the suite's content hash is remembered).
-- **Data leaves the machine.** Prompts and fixtures are sent to the providers, free tiers
-  included. A suite built from a project that is outside the "no data constraint" perimeter
-  must not be run: `suite.toml` carries `data = "public" | "private"`, and `private` suites
-  are refused unless the model's provider is listed as allowed for private data in the
-  environment's configuration.
-- **Self-assessment bias**: `grade` is for the reviewer or the operator, never the evaluated
-  model. The packet hides the model's name (a neutral label per run) so the verdict is blind.
-- **Benchmark leakage**: a public repository exposes its cases to future model training.
-  Hidden `checks/` of real suites stay out of public repositories.
-- No personal value in suites, examples or tests committed to this repository.
+- **API keys**: the agent container receives the evaluated provider's key only, as an
+  environment variable, never on a command line, never in the journal, artefacts or packets.
+  Artefacts are scanned for the key's value and the match is redacted.
+- **Network of the agent container**: restricted to the evaluated provider's address (or the
+  local model's). An agent under evaluation needs nothing else.
+- **Check container**: no network, no key, CPU, RAM and time limits; `checks/` arrives after
+  the agent container is gone, so the agent can neither read nor weaken what judges it.
+- **Pack content is code that runs**: argv arrays only, containers only, and the first run of
+  a pack version on an environment asks for the operator's confirmation.
+- **Local model**: reached over the private network only, its address is configuration, never
+  written in the repository.
+- **Review bias**: `grade` is never done by the evaluated model; packets hide the model's name.
+- **Leak of the cases**: packs in a public repository can end up in training data, and scores
+  would then rise without the models improving. See open question 2.
+- No personal value in packs, examples or tests.
 
 ## Tests expected
 
-- **Unit** (in each module): `case.toml` and `suite.toml` validation (every refusal), run
-  matrix and interleaving, resume (which runs are missing), state machine of a run, mapping of
-  runner refusals to `skipped` reasons, budget cap, Wilson interval on known values, ranking
-  with overlapping intervals, `insufficient-data`, content hashes, key redaction.
+- **Unit**: `pack.toml` and `case.toml` validation (every refusal), content hashes, run
+  identity and `--missing-only` selection, `--max-age`, matrix and interleaving, resume, run
+  state machine, mapping of runner refusals to `skipped`, budget cap, each criterion kind
+  (command, mutation score, findings matching with recall and false alarms), Wilson interval,
+  stability, ranking with overlapping intervals, `insufficient-data`, key redaction, night
+  window.
 - **End to end** (integration tests that start the binary): `eval check` on valid and invalid
-  suites; a full campaign with a **fake runner** (a script that applies a canned diff) and a
-  fake container engine: pass, fail, timeout, quota refusal then `--resume`; `pending` then
-  `grade` then `report`; `--json` conforms to its schema; exit codes; nothing written on
-  invalid input; concurrent campaigns on the same journal.
-- One integration test with the real container engine, skipped when the engine is absent.
+  packs; a campaign with a **fake runner** (applies a canned answer) and a fake engine: valid,
+  invalid, timeout, quota refusal then `--resume`; `--missing-only` after a changed case and
+  after a changed agent definition; `pending`, `grade`, `report` in each format; exit codes;
+  nothing written on invalid input; two campaigns on the same journal.
+- **Pack tests** (in CI, per pack): every case's reference solution meets all criteria, an
+  empty answer meets none of the required ones, every mutant is rejected by the reference
+  tests.
+- One integration test with the real container engine, skipped when it is absent.
 - `cargo clippy -- -D warnings` and `cargo fmt --check` clean.
 
 ## Out of scope for the first version
 
-- Generating cases from a project's history (a merged pull request gives a base commit, a
-  task and its tests): the most valuable source of cases, specified later.
-- Evaluating the **review** type itself (cases with seeded defects, score = defects found),
-  which is how reviewer models, Claude included, would be compared.
-- Editing the rotation policy from the report.
-- A view in the desktop application.
+- Cases generated from real tasks (rejected: not stable).
+- Framework packs, the Rust pack and the design pack (after TypeScript).
+- A campaign spread over several environments.
+- Editing the rotation policy from the report; a view in the desktop application.
 
 ## Prerequisites
 
 - The Cargo workspace and the release CI (not in the repository yet).
-- The container-engine abstraction with its Podman adapter (at least: run a container with a
-  mounted folder, limits, network on or off).
+- The container-engine abstraction with its Podman adapter (run a container with a mounted
+  folder, limits, network off or restricted).
 - The module shared with `log`: task types, levels, model identifier.
+- A first version of the agent definitions (at least `coder`, `unit-tester`, `reviewer`).
 
 ## Task breakdown (proposal)
 
@@ -262,28 +351,35 @@ Tiers and models follow the rotation policy in force when a task starts; review 
 
 | # | Task | Type | Level |
 | --- | --- | --- | --- |
-| E1 | Case and suite format: parsing, validation, content hashes, `eval check`, tests | code + tests | N2 |
-| E2 | Journal and artefacts: events, states, storage, `eval show`, tests | code + tests | N2 |
-| E3 | Runner: lifecycle, agent runner definition, containers, refusals mapped to `skipped`, key handling, fake runner and fake engine for tests | code + tests | N4 (secrets, isolation) |
-| E4 | Campaigns: matrix, interleaving, budget, `--dry-run`, `--resume`, exit codes, tests | code + tests | N3 |
-| E5 | Review-graded runs: `pending`, `packet` (blind), `grade`, tests | code + tests | N2 |
-| E6 | Report: aggregation, intervals, ranking, proposal section, table and JSON, tests | code + tests | N3 |
-| E7 | User documentation (`docs/model-evaluation.md`) and a first real suite, outside this repository | docs | N2 |
+| E1 | Pack and case format: parsing, validation, hashes, `eval check`, tests | code + tests | N2 |
+| E2 | Journal and artefacts: events, run identity, states, `eval show`, tests | code + tests | N2 |
+| E3 | Runner: lifecycle, agent runner definition, containers, refusals, key handling, fake runner and fake engine | code + tests | N4 (secrets, isolation) |
+| E4 | Criteria: command, mutation, findings matching, tests | code + tests | N3 |
+| E5 | Campaigns: matrix, `--missing-only`, `--max-age`, budget, `--dry-run`, `--resume`, tests | code + tests | N3 |
+| E6 | Reviewed criteria: `pending`, `packet` (blind), `grade`, tests | code + tests | N2 |
+| E7 | Report: aggregation, intervals, stability, tables, markdown and JSON, tests | code + tests | N3 |
+| E8 | Night job: timer, window, yielding to real work, report files, tests | code + tests | N3 |
+| P1 | TypeScript pack: the 16 cases above with reference solutions, mutants and pack tests | code + tests | N3 |
+| D1 | User documentation (`docs/model-evaluation.md`): running a campaign, writing a case | docs | N2 |
 
-E1 and E2 are independent; E3 needs both; E4 and E5 need E3; E6 needs E2.
+E1 and E2 are independent; E3 needs both; E4, E5 and E6 need E3; E7 needs E2; E8 needs E5 and
+E7. P1 only needs the format of E1 and can be written in parallel.
+
+**Who writes the cases.** A model that writes a case knows its answer. Cases should not be
+written by a model that is then ranked on them, or its rank on those cases is ignored.
 
 ## Open questions
 
-1. **Which open-source models, through which access?** The policy set OpenRouter and the local
-   model aside (2026-12-01). The feature is provider-agnostic, but evaluating open-source
-   models needs at least one access to them.
-2. **Place of the command**: `spillway-orchestrator eval`, next to `log` (itself still to be
-   confirmed).
-3. **Where the agent runner is declared**: environment configuration (proposed, it is a fact
-   about the machine) or the orchestrator's own configuration.
-4. **Who writes the first cases, and from which projects?** The figures are worth what the
-   cases are worth: 5 runs per (type x level x model) is the minimum to rank.
-5. **Quota share**: a fixed cap per campaign (proposed) or a daily share of each provider's
-   quota reserved for evaluation.
-6. **Evaluating reviewers** (Claude models and possible alternatives): later task or part of
-   this one?
+1. **Open-source models: through which access?** The local model is one. For hosted ones, the
+   policy set OpenRouter aside (2026-12-01); the feature needs the operator to name the
+   accesses to connect.
+2. **Where packs live**: in this repository (simple, versioned with Spillway, but public, so
+   exposed to training data) or in a separate private repository pinned by version.
+3. **Agent list**: is the list above the right first catalogue?
+4. **Where the agent runner is declared**: environment configuration (proposed) or the
+   orchestrator's configuration.
+5. **Publishing the table**: files on the environment only (proposed for the first version),
+   a page in the desktop application later, or a scheduled task that copies it somewhere.
+6. **Order of work**: the prerequisites do not exist yet. Build them first, or accept a
+   temporary Bash runner to get the first table sooner?
+7. **Place of the command**: `spillway-orchestrator eval`, next to `log`.
