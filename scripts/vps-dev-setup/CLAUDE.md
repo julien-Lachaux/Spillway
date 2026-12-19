@@ -22,6 +22,8 @@ Bash tooling that sets up and runs the Spillway remote dev VPS (`vps-dev-1`). Re
 - `vps/`: run as root on the VPS. `agent/`: run as `spillway-agent` on the VPS.
 - `bin/`: installed as `/usr/local/bin/<name>` (no `.sh`). Each sources cleanly: `main` runs
   only when executed (`[[ "${BASH_SOURCE[0]}" == "$0" ]]`), so tests can source the helpers.
+- `client/`: run on the operator's workstation (e.g. `spillway-agent-run`, the agent launcher
+  with the read-only GitHub token). Same conventions as `bin/` (sourceable, `main` guard).
 - `verify/`: end-to-end checks, from the client except `verify-envs.sh` (on the VPS).
 - `tests/`: bats. `skills/`: agent skills copied to `~/.claude/skills/` on the VPS.
 
