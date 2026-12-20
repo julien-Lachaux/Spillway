@@ -1,6 +1,8 @@
 #!/usr/bin/env bats
 # Unit tests for the pure helpers of repo-add.sh (no network, no SSH).
 
+bats_require_minimum_version 1.5.0
+
 setup() {
   # shellcheck source=../bin/repo-add.sh
   source "$BATS_TEST_DIRNAME/../bin/repo-add.sh"
@@ -76,4 +78,48 @@ setup() {
 @test "deploy_key_url: GitHub and GitLab settings pages" {
   [ "$(deploy_key_url github.com a/b)" = "https://github.com/a/b/settings/keys/new" ]
   [ "$(deploy_key_url gitlab.com g/s/p)" = "https://gitlab.com/g/s/p/-/settings/repository#js-deploy-keys-settings" ]
+}
+
+# --- Layout guard (see spillway-migrate) -----------------------------------
+
+@test "compare_layout: equal, lower, higher, unknown" {
+  [ "$(compare_layout 2 2)" = equal ]
+  [ "$(compare_layout 1 2)" = lower ]
+  [ "$(compare_layout 3 2)" = higher ]
+  [ "$(compare_layout "" 2)" = unknown ]
+  [ "$(compare_layout abc 2)" = unknown ]
+}
+
+@test "require_layout: 0 when equal, exit 3 with a message otherwise" {
+  export LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
+  printf '1\n' > "$LAYOUT_VERSION_FILE"
+  run require_layout 1; [ "$status" -eq 0 ]
+  run require_layout 2
+  [ "$status" -eq 3 ]; [[ "$output" == *"spillway-migrate apply"* ]]
+  printf '3\n' > "$LAYOUT_VERSION_FILE"
+  run require_layout 2
+  [ "$status" -eq 3 ]; [[ "$output" == *"spillway-update"* ]]
+  rm -f "$LAYOUT_VERSION_FILE"
+  run require_layout 2
+  [ "$status" -eq 3 ]; [[ "$output" == *"unknown"* ]]
+}
+
+@test "require_layout: refuses while the migration lock is held" {
+  export LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
+  printf '1\n' > "$LAYOUT_VERSION_FILE"; : > "$MIGRATE_LOCK_FILE"
+  flock "$MIGRATE_LOCK_FILE" -c 'sleep 10' & local holder=$!
+  sleep 0.3
+  run require_layout 1
+  [ "$status" -eq 3 ]; [[ "$output" == *"migration in progress"* ]]
+  kill "$holder" 2>/dev/null || true
+}
+
+@test "guard: a layout mismatch blocks repo-add with exit 3, but --list still answers" {
+  export LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
+  printf '9\n' > "$LAYOUT_VERSION_FILE"   # the tools expect v1
+  run bash "$BATS_TEST_DIRNAME/../bin/repo-add.sh" git@github.com:a/b.git
+  [ "$status" -eq 3 ]
+  run --separate-stderr bash "$BATS_TEST_DIRNAME/../bin/repo-add.sh" --list
+  [ "$status" -eq 0 ]
+  [[ "$stderr" == *"WARNING"* ]]
 }

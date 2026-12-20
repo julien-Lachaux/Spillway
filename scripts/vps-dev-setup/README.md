@@ -24,8 +24,9 @@ The full plan, decisions and lessons learned live in the Spillway project docs
 |------|---------------------|---------|
 | `vps/` | on the VPS, as **root** | `bootstrap.sh`, `podman-setup.sh` |
 | `agent/` | on the VPS, as **spillway-agent** | `traefik-setup.sh`, `git-identity-setup.sh` |
-| `bin/` | installed in `/usr/local/bin` on the VPS | `repo-add.sh`, `spillway-env.sh`, `spillway-git-identity.sh` |
+| `bin/` | installed in `/usr/local/bin` on the VPS | `repo-add.sh`, `spillway-env.sh`, `spillway-git-identity.sh`, `spillway-migrate.sh`, `spillway-update.sh` |
 | `client/` | on the operator's workstation | `spillway-agent-run.sh`: starts an agent with the read-only GitHub token only (see [docs/agents-github-readonly.md](../../docs/agents-github-readonly.md)) |
+| `migrations/` | installed in `/usr/local/lib/spillway/migrations/` on the VPS | `NNNN-<name>.sh` layout migrations, applied by `spillway-migrate` (root) |
 | `verify/` | from a client on the Tailnet, except `verify-envs.sh` (on the VPS) | `verify-access.sh`, `verify-podman.sh`, `verify-http.sh`, `verify-envs.sh` |
 | `tests/` | anywhere with `bats` | unit and lifecycle tests |
 | `skills/spillway-env/` | `~/.claude/skills/` on the VPS | agent skill for `spillway-env` |
@@ -140,13 +141,17 @@ current `bootstrap.sh`.
 
 ### Phase 5: one branch = one environment
 
-As root on the VPS, install the shared tools (root-owned, so agents cannot modify them):
+As root on the VPS, bootstrap the updater by hand **once** (root-owned, so agents
+cannot modify the tools):
 
 ```bash
-install -m 755 repo-add.sh              /usr/local/bin/repo-add
-install -m 755 spillway-env.sh          /usr/local/bin/spillway-env
-install -m 755 spillway-git-identity.sh /usr/local/bin/spillway-git-identity
+install -m 755 bin/spillway-update.sh /usr/local/bin/spillway-update
+install -d -m 755 /usr/local/lib/spillway/migrations
+install -m 755 migrations/*.sh /usr/local/lib/spillway/migrations/
 ```
+
+From then on, every update goes through `spillway-update` with a hashed archive — see
+[Updating the tooling](#updating-the-tooling-root-on-the-vps).
 
 The cap on simultaneous environments is `MAX_ENVS` in the root-owned
 `/etc/spillway/environment.conf` (default 4). See [Limits](#limits).
@@ -174,6 +179,43 @@ them down and checks nothing is left and the branches are kept.
 Tools installed in the agent's home (e.g. `~/.local/bin`) must be added to `PATH` **at the
 top** of `~/.bashrc`: Debian's `.bashrc` returns early for non-interactive SSH commands.
 Never link agent-writable binaries into `/usr/local/bin`.
+
+### Updating the tooling (root, on the VPS)
+
+The tooling is installed from a hashed archive produced on the operator's workstation
+from a ref they chose — never from a folder the agent can write:
+
+```bash
+# workstation, from the Spillway repo:
+git archive <ref> scripts/vps-dev-setup > spillway-tools.tar
+sha256sum spillway-tools.tar     # note the hash
+scp spillway-tools.tar vps-dev-1:
+# VPS, as root (/bin/su -):
+spillway-update ~/spillway-tools.tar --sha256 <hash>
+```
+
+`spillway-update` checks the hash before reading any archive content, extracts into a
+fresh root-owned temporary directory, installs `bin/*.sh` into `/usr/local/bin`,
+replaces `/usr/local/lib/spillway/migrations/` as a whole, copies `skills/*` into the
+agent's `~/.claude/skills/`, records the hash and date in `/etc/spillway/tools-version`,
+and ends with `spillway-migrate status`. Running the same archive twice changes nothing.
+
+**Layout version and migrations.** The machine's layout version lives in
+`/etc/spillway/layout-version` (root-owned, readable by the agent). After an update the
+layout commands (`repo-add`, `spillway-env`) refuse to run — exit code 3 — until the
+operator applies the pending migrations:
+
+```bash
+spillway-migrate status    # current vs expected version, pending migrations
+spillway-migrate plan      # plan of every pending migration, changes nothing
+spillway-migrate apply     # checks, full plan, confirmation (TTY required), journal
+spillway-migrate log       # /var/log/spillway/migrations.log
+```
+
+`apply` is interactive only (there is no `--yes`): agents must not migrate unattended.
+The version is written after each successful migration, so a failure leaves the machine at
+the last good version. Read-only commands (`spillway-env ls`, `repo-add --list`) still
+answer, with a warning on stderr.
 
 ## Day-to-day usage (as spillway-agent, on the VPS)
 
@@ -255,10 +297,10 @@ my email" setting.
 ## Limits
 
 - `/etc/spillway/environment.conf` (root-owned, agents cannot raise it): `MAX_ENVS`, the
-  number of simultaneous environments (default 4).
-  **Known issue:** `bootstrap.sh` creates `/etc/spillway` with mode 700, so `spillway-env`
-  (running as `spillway-agent`) cannot read the file and silently falls back to the default
-  of 4. A fix is pending.
+  number of simultaneous environments (default 4). `spillway-update` and `spillway-migrate`
+  keep `/etc/spillway` at mode 755 with 644 files (root-owned): the agent can read the
+  configuration but not change it. Machines bootstrapped before this still have mode 700
+  and silently fall back to the default: `chmod 755 /etc/spillway` once.
 - Traefik is capped at 256 MiB RAM, 1 CPU, 256 PIDs.
 - Swap (default 4 GiB, `vm.swappiness = 10`) is a safety net against OOM during builds, not
   extra working memory.

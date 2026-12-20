@@ -44,6 +44,9 @@ It removes the containers, the database, the route and the worktree. The branch 
 
 ## Rules
 
+- Exit code 3 with a message about the layout version means the machine needs an update
+  or a migration: stop and report it to the operator. Never try to migrate, move folders
+  or edit `/etc/spillway` yourself.
 - Never edit `~/.config/spillway/traefik/routes/` by hand: `spillway-env` owns it.
 - Never publish a container port on the host: environments are reached through Traefik only.
 - A project without `.spillway/env.sh` is not ready for environments: say so instead of

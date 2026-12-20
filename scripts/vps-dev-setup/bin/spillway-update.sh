@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# spillway-update: install a version of the Spillway tooling from a hashed archive.
+# Root only.
+#
+#   spillway-update <archive.tar> --sha256 <hash>
+#
+# The operator produces the archive on their workstation, from a ref they chose:
+#   git archive <ref> scripts/vps-dev-setup > spillway-tools.tar
+# and passes its SHA-256. The hash is checked before anything is extracted, and the
+# archive is never read from a folder the agent can write: it is extracted into a
+# fresh root-owned mktemp -d. Installed from the archive:
+#   bin/*.sh     -> /usr/local/bin/<name>            (755, root)
+#   migrations/  -> /usr/local/lib/spillway/migrations/  (replaced as a whole)
+#   skills/*     -> the agent's ~/.claude/skills/     (as the agent, via runuser)
+# The archive hash and date are recorded in /etc/spillway/tools-version. When
+# /etc/spillway/layout-version is missing it is initialised (1 on a machine that
+# already has agent projects, the latest version on a fresh machine). Ends with
+# `spillway-migrate status`; with a TTY it offers to run `spillway-migrate apply`.
+set -euo pipefail
+# Root script: force a system PATH (a plain su keeps the caller's PATH).
+PATH="${SPILLWAY_FORCE_PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}"
+
+SPILLWAY_ETC="${SPILLWAY_ETC:-/etc/spillway}"
+BIN_INSTALL_DIR="${BIN_INSTALL_DIR:-/usr/local/bin}"
+LIB_INSTALL_DIR="${LIB_INSTALL_DIR:-/usr/local/lib/spillway}"
+AGENT_USER="${AGENT_USER:-spillway-agent}"
+AGENT_HOME="${AGENT_HOME:-$(getent passwd "$AGENT_USER" | cut -d: -f6)}"
+TOOLS_VERSION_FILE="$SPILLWAY_ETC/tools-version"
+LAYOUT_FILE="$SPILLWAY_ETC/layout-version"
+WORK_DIR=""   # extraction dir, removed on exit
+trap '[[ -n "${WORK_DIR:-}" ]] && rm -rf "$WORK_DIR"' EXIT
+
+log() { printf '[spillway-update] %s\n' "$*" >&2; }
+die() { printf '[spillway-update] ERROR: %s\n' "$*" >&2; exit 1; }
+
+as_agent() { runuser -u "$AGENT_USER" -- env -i HOME="$AGENT_HOME" PATH=/usr/local/bin:/usr/bin:/bin "$@"; }
+
+installed_expected_version() { # highest NNNN among the installed migrations
+  local best=0 f base n
+  shopt -s nullglob
+  for f in "$LIB_INSTALL_DIR"/migrations/[0-9][0-9][0-9][0-9]-*.sh; do
+    base=$(basename "$f"); n=$((10#${base:0:4}))
+    (( n > best )) && best=$n
+  done
+  shopt -u nullglob
+  printf '%s\n' "$best"
+}
+
+main() {
+  [[ $EUID -eq 0 || "${SPILLWAY_ALLOW_ROOT:-}" == 1 ]] || die "root only"
+  local archive="" expected=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --sha256) expected=${2:?--sha256 needs a hash}; shift 2 ;;
+      -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+      *) [[ -z "$archive" ]] || die "unexpected argument: $1"; archive=$1; shift ;;
+    esac
+  done
+  [[ -n "$archive" && -n "$expected" ]] || die "usage: spillway-update <archive.tar> --sha256 <hash>"
+  [[ -f "$archive" ]] || die "archive not found: $archive"
+  [[ "$expected" =~ ^[0-9a-fA-F]{64}$ ]] || die "not a sha256 hash: $expected"
+
+  # Trust: verify the hash before reading any content, and refuse unsafe member paths.
+  local actual
+  actual=$(sha256sum "$archive" | cut -d' ' -f1)
+  [[ "${actual,,}" == "${expected,,}" ]] || die "sha256 mismatch (expected $expected, got $actual): refusing before reading the archive"
+  if tar -tf "$archive" | grep -Eq '(^|/)\.\.(/|$)|^/'; then
+    die "archive contains unsafe paths (absolute or ..), refusing"
+  fi
+
+  if [[ -f "$TOOLS_VERSION_FILE" ]] && grep -qx "SHA256=$actual" "$TOOLS_VERSION_FILE"; then
+    log "tooling already at this version, nothing to install"
+  else
+    local src f name
+    WORK_DIR=$(mktemp -d); chmod 700 "$WORK_DIR"
+    tar -xf "$archive" -C "$WORK_DIR" --no-same-owner
+    src="$WORK_DIR/scripts/vps-dev-setup"
+    [[ -d "$src/bin" && -d "$src/migrations" ]] || die "archive does not contain scripts/vps-dev-setup with bin/ and migrations/"
+    install -d -m 755 "$BIN_INSTALL_DIR" "$LIB_INSTALL_DIR" "$SPILLWAY_ETC"
+    for f in "$src"/bin/*.sh; do
+      name=$(basename "$f" .sh)
+      install -m 755 "$f" "$BIN_INSTALL_DIR/$name"
+      [[ $EUID -eq 0 ]] && chown root:root "$BIN_INSTALL_DIR/$name"
+    done
+    rm -rf "$LIB_INSTALL_DIR/migrations"
+    install -d -m 755 "$LIB_INSTALL_DIR/migrations"
+    for f in "$src"/migrations/*.sh; do install -m 755 "$f" "$LIB_INSTALL_DIR/migrations/"; done
+    if compgen -G "$src/skills/*" >/dev/null; then
+      as_agent install -d "$AGENT_HOME/.claude/skills"
+      for f in "$src"/skills/*; do as_agent cp -r "$f" "$AGENT_HOME/.claude/skills/"; done
+    fi
+    printf 'SHA256=%s\nUPDATED=%s\n' "$actual" "$(date -u +%FT%TZ)" > "$TOOLS_VERSION_FILE"
+    log "installed tooling $actual"
+  fi
+
+  # First install on a machine without a layout version: 1 when the machine already
+  # has agent projects (the 2026-12-10 layout), the latest version on a fresh machine.
+  if [[ ! -f "$LAYOUT_FILE" ]]; then
+    local v=1
+    [[ -d "$AGENT_HOME/repos" ]] || v=$(installed_expected_version)
+    printf '%s\n' "$v" > "$LAYOUT_FILE"
+    log "initialised layout-version to $v"
+  fi
+  chmod 755 "$SPILLWAY_ETC"
+  chmod 644 "$LAYOUT_FILE" "$TOOLS_VERSION_FILE" 2>/dev/null || true
+
+  "$BIN_INSTALL_DIR/spillway-migrate" status
+
+  local cur exp answer
+  cur=$(cat "$LAYOUT_FILE"); exp=$(installed_expected_version)
+  if [[ "$cur" =~ ^[0-9]+$ ]] && (( cur < exp )); then
+    if [[ -t 0 ]]; then
+      read -rp "Migrations pending (v$cur -> v$exp). Run 'spillway-migrate apply' now? [y/N] " answer
+      [[ "$answer" == [yY] ]] && exec "$BIN_INSTALL_DIR/spillway-migrate" apply
+    else
+      echo "Migrations pending (v$cur -> v$exp): as root, run 'spillway-migrate apply'." >&2
+    fi
+  fi
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then main "$@"; fi

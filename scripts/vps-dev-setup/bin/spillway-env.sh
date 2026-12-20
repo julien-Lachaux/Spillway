@@ -32,6 +32,14 @@ WAIT_SECONDS="${SPILLWAY_ENV_WAIT:-600}"
 SLUG_MAX=40
 HOOK=".spillway/env.sh"
 
+# --- Layout guard (see spillway-migrate) -------------------------------------
+# These tools refuse to run (exit code 3) when the machine's layout version differs
+# from LAYOUT_VERSION; read-only subcommands still run, with a warning on stderr.
+LAYOUT_VERSION=1
+LAYOUT_VERSION_FILE="${LAYOUT_VERSION_FILE:-/etc/spillway/layout-version}"
+MIGRATE_LOCK_FILE="${MIGRATE_LOCK_FILE:-/run/lock/spillway-migrate.lock}"
+LAYOUT_EXIT_CODE=3
+
 log() { printf '[spillway-env] %s\n' "$*" >&2; }
 die() { printf '[spillway-env] ERROR: %s\n' "$*" >&2; exit 1; }
 
@@ -74,6 +82,39 @@ max_envs() {
   local value
   value=$(sed -n 's/^MAX_ENVS=\([0-9][0-9]*\)$/\1/p' "$1" 2>/dev/null | tail -n1)
   printf '%s\n' "${value:-$DEFAULT_MAX_ENVS}"
+}
+
+# compare_layout <current> <expected> -> equal|lower|higher|unknown
+compare_layout() {
+  local cur=$1 exp=$2
+  if [[ ! "$cur" =~ ^[0-9]+$ ]]; then printf 'unknown\n'; return 0; fi
+  if (( cur < exp )); then printf 'lower\n'; return 0; fi
+  if (( cur > exp )); then printf 'higher\n'; return 0; fi
+  printf 'equal\n'
+}
+
+# migration_lock_held -> 0 when another process holds the spillway-migrate lock
+migration_lock_held() {
+  [[ -e "$MIGRATE_LOCK_FILE" ]] || return 1
+  ! ( flock -n 9 ) 9<"$MIGRATE_LOCK_FILE" 2>/dev/null
+}
+
+# require_layout <expected> -> 0 when the machine layout matches, 3 + a message otherwise
+require_layout() {
+  local expected=$1 current cmp
+  if migration_lock_held; then
+    printf '[spillway-env] layout check: migration in progress (%s held)\n' "$MIGRATE_LOCK_FILE" >&2
+    return "$LAYOUT_EXIT_CODE"
+  fi
+  current=$(cat "$LAYOUT_VERSION_FILE" 2>/dev/null || true)
+  cmp=$(compare_layout "$current" "$expected")
+  case "$cmp" in
+    equal) return 0 ;;
+    lower)   printf "[spillway-env] layout v%s, these tools expect v%s: the operator must run 'spillway-migrate apply'\n" "$current" "$expected" >&2 ;;
+    higher)  printf '[spillway-env] layout v%s is newer than these tools (v%s): the operator must run spillway-update\n' "$current" "$expected" >&2 ;;
+    unknown) printf '[spillway-env] layout version unknown: the operator must run spillway-update\n' >&2 ;;
+  esac
+  return "$LAYOUT_EXIT_CODE"
 }
 
 # --- State -----------------------------------------------------------------
@@ -209,6 +250,15 @@ cmd_stats() {
 main() {
   [[ $EUID -ne 0 || "${SPILLWAY_ALLOW_ROOT:-}" == 1 ]] || die "run as the agent user, not root"
   local cmd=${1:-}; shift || true
+  local read_only=0
+  [[ "$cmd" == "ls" ]] && read_only=1
+  if ! require_layout "$LAYOUT_VERSION"; then
+    if (( read_only )); then
+      log "WARNING: read-only command, continuing despite the layout message above"
+    else
+      exit "$LAYOUT_EXIT_CODE"
+    fi
+  fi
   case "$cmd" in
     up) cmd_up "$@" ;;
     down) cmd_down "$@" ;;

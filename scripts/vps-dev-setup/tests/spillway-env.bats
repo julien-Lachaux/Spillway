@@ -72,6 +72,8 @@ lifecycle_setup() {
   export HOME="$BATS_TEST_TMPDIR/home"; mkdir -p "$HOME"
   export STATE_DIR="$HOME/state" ROUTES_DIR="$HOME/routes" WORKTREES_DIR="$HOME/worktrees"
   export LIMITS_FILE="$BATS_TEST_TMPDIR/limits" SPILLWAY_ENV_WAIT=5
+  export LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/layout-version" MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/migrate.lock"
+  printf '1\n' > "$LAYOUT_VERSION_FILE"
   mkdir -p "$BATS_TEST_TMPDIR/bin"
   printf '#!/bin/sh\nexit 0\n' > "$BATS_TEST_TMPDIR/bin/podman"
   printf '#!/bin/sh\nprintf 200\n' > "$BATS_TEST_TMPDIR/bin/curl"
@@ -147,4 +149,48 @@ lifecycle_setup() {
   bash "$SE" up "$REPO" a 2>/dev/null
   bash "$SE" up "$REPO" b 2>/dev/null
   bash "$SE" ls --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert {e["slug"] for e in d} == {"a","b"}'
+}
+
+# --- Layout guard (see spillway-migrate) -----------------------------------
+
+@test "compare_layout: equal, lower, higher, unknown" {
+  [ "$(compare_layout 2 2)" = equal ]
+  [ "$(compare_layout 1 2)" = lower ]
+  [ "$(compare_layout 3 2)" = higher ]
+  [ "$(compare_layout "" 2)" = unknown ]
+  [ "$(compare_layout abc 2)" = unknown ]
+}
+
+@test "require_layout: 0 when equal, exit 3 with a message otherwise" {
+  export LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
+  printf '1\n' > "$LAYOUT_VERSION_FILE"
+  run require_layout 1; [ "$status" -eq 0 ]
+  run require_layout 2
+  [ "$status" -eq 3 ]; [[ "$output" == *"spillway-migrate apply"* ]]
+  printf '3\n' > "$LAYOUT_VERSION_FILE"
+  run require_layout 2
+  [ "$status" -eq 3 ]; [[ "$output" == *"spillway-update"* ]]
+  rm -f "$LAYOUT_VERSION_FILE"
+  run require_layout 2
+  [ "$status" -eq 3 ]; [[ "$output" == *"unknown"* ]]
+}
+
+@test "require_layout: refuses while the migration lock is held" {
+  export LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
+  printf '1\n' > "$LAYOUT_VERSION_FILE"; : > "$MIGRATE_LOCK_FILE"
+  flock "$MIGRATE_LOCK_FILE" -c 'sleep 10' & local holder=$!
+  sleep 0.3
+  run require_layout 1
+  [ "$status" -eq 3 ]; [[ "$output" == *"migration in progress"* ]]
+  kill "$holder" 2>/dev/null || true
+}
+
+@test "guard: a layout mismatch blocks up with exit 3, but ls still answers" {
+  lifecycle_setup
+  printf '2\n' > "$LAYOUT_VERSION_FILE"   # the tools expect v1
+  run bash "$SE" up "$REPO" fix-x
+  [ "$status" -eq 3 ]
+  run --separate-stderr bash "$SE" ls
+  [ "$status" -eq 0 ]
+  [[ "$stderr" == *"WARNING"* ]]
 }

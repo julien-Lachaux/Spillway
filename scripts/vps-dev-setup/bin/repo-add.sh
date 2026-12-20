@@ -24,6 +24,14 @@ KNOWN_HOSTS_FILE="${KNOWN_HOSTS_FILE:-$HOME/.ssh/known_hosts.forges}"
 PINNED_HOST_KEYS='github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
 gitlab.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfuCHKVTjquxvt6CM6tdG4SLp1Btn/nOeHHE5UOzRdf'
 
+# --- Layout guard (see spillway-migrate) -------------------------------------
+# These tools refuse to run (exit code 3) when the machine's layout version differs
+# from LAYOUT_VERSION; read-only subcommands still run, with a warning on stderr.
+LAYOUT_VERSION=1
+LAYOUT_VERSION_FILE="${LAYOUT_VERSION_FILE:-/etc/spillway/layout-version}"
+MIGRATE_LOCK_FILE="${MIGRATE_LOCK_FILE:-/run/lock/spillway-migrate.lock}"
+LAYOUT_EXIT_CODE=3
+
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 # --- Pure helpers (unit-tested in tests/repo-add.bats) ---------------------
@@ -59,6 +67,39 @@ deploy_key_url() {
     github.com) printf 'https://github.com/%s/settings/keys/new\n' "$2" ;;
     gitlab.com) printf 'https://gitlab.com/%s/-/settings/repository#js-deploy-keys-settings\n' "$2" ;;
   esac
+}
+
+# compare_layout <current> <expected> -> equal|lower|higher|unknown
+compare_layout() {
+  local cur=$1 exp=$2
+  if [[ ! "$cur" =~ ^[0-9]+$ ]]; then printf 'unknown\n'; return 0; fi
+  if (( cur < exp )); then printf 'lower\n'; return 0; fi
+  if (( cur > exp )); then printf 'higher\n'; return 0; fi
+  printf 'equal\n'
+}
+
+# migration_lock_held -> 0 when another process holds the spillway-migrate lock
+migration_lock_held() {
+  [[ -e "$MIGRATE_LOCK_FILE" ]] || return 1
+  ! ( flock -n 9 ) 9<"$MIGRATE_LOCK_FILE" 2>/dev/null
+}
+
+# require_layout <expected> -> 0 when the machine layout matches, 3 + a message otherwise
+require_layout() {
+  local expected=$1 current cmp
+  if migration_lock_held; then
+    printf 'layout check: migration in progress (%s held)\n' "$MIGRATE_LOCK_FILE" >&2
+    return "$LAYOUT_EXIT_CODE"
+  fi
+  current=$(cat "$LAYOUT_VERSION_FILE" 2>/dev/null || true)
+  cmp=$(compare_layout "$current" "$expected")
+  case "$cmp" in
+    equal) return 0 ;;
+    lower)   printf "layout v%s, these tools expect v%s: the operator must run 'spillway-migrate apply'\n" "$current" "$expected" >&2 ;;
+    higher)  printf 'layout v%s is newer than these tools (v%s): the operator must run spillway-update\n' "$current" "$expected" >&2 ;;
+    unknown) printf 'layout version unknown: the operator must run spillway-update\n' >&2 ;;
+  esac
+  return "$LAYOUT_EXIT_CODE"
 }
 
 # --- Side effects ----------------------------------------------------------
@@ -101,8 +142,18 @@ list_repos() {
 
 main() {
   [[ $EUID -ne 0 ]] || die "run as the agent user, not root"
-  [[ $# -eq 1 ]] || die "usage: repo-add <git-url> | repo-add --list"
+  [[ $# -ge 1 ]] || die "usage: repo-add <git-url> | repo-add --list"
+  local read_only=0
+  [[ "$1" == "--list" ]] && read_only=1
+  if ! require_layout "$LAYOUT_VERSION"; then
+    if (( read_only )); then
+      printf 'WARNING: read-only command, continuing despite the layout message above\n' >&2
+    else
+      exit "$LAYOUT_EXIT_CODE"
+    fi
+  fi
   if [[ "$1" == "--list" ]]; then list_repos; return; fi
+  [[ $# -eq 1 ]] || die "usage: repo-add <git-url> | repo-add --list"
 
   local parsed host path alias key remote target
   parsed=$(parse_url "$1") || die "unsupported URL: $1 (github.com or gitlab.com, owner/repo)"
