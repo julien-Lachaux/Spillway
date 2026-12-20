@@ -1,0 +1,12 @@
+[package]
+name = "spillway-project"
+version.workspace = true
+edition.workspace = true
+description = "The base layer inside every project (init, sync, check, upgrade). No GUI: it also runs in CI and on headless environments."
+
+[dependencies]
+spillway-common = { path = "../spillway-common" }
+
+[[bin]]
+name = "spillway-project"
+path = "src/main.rs"

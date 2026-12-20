@@ -1,0 +1,57 @@
+# CI of Spillway itself: build, test and lint on every push and pull request, and
+# publish the Linux binaries with their SHA-256 checksums on a version tag (v*).
+# This is Spillway's own CI only: projects managed by Spillway keep their own CI.
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+jobs:
+  build-test-lint:
+    name: build, test, lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - name: Build
+        run: cargo build --workspace --all-targets
+      - name: Test
+        run: cargo test --workspace
+      - name: Lint (clippy, warnings denied)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Format check
+        run: cargo fmt --check
+
+  release:
+    name: release (Linux binaries + checksums)
+    needs: build-test-lint
+    if: startsWith(github.ref, "refs/tags/v")
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build (release)
+        run: cargo build --release --workspace
+      - name: SHA-256 checksums
+        run: |
+          cd target/release
+          sha256sum spillway spillway-env spillway-orchestrator spillway-project > checksums.txt
+      - name: Publish the GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            target/release/spillway
+            target/release/spillway-env
+            target/release/spillway-orchestrator
+            target/release/spillway-project
+            target/release/checksums.txt
+          body: |
+            Linux binaries of Spillway `${{ github.ref_name }}` (one version for all four).
+            Verify with `sha256sum -c checksums.txt`.
