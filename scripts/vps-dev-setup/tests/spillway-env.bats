@@ -102,7 +102,7 @@ lifecycle_setup() {
 @test "lifecycle: branch existing only on origin is tracked, not recreated" {
   lifecycle_setup
   bash "$SE" up "$REPO" remote-only 2>/dev/null
-  [ "$(git -C "$REPO" rev-parse --abbrev-ref remote-only@{upstream})" = "origin/remote-only" ]
+  [ "$(git -C "$REPO" rev-parse --abbrev-ref "remote-only@{upstream}")" = "origin/remote-only" ]
 }
 
 @test "lifecycle: down removes route, worktree and state, keeps the branch" {
