@@ -12,7 +12,7 @@ AREA="$BATS_TEST_DIRNAME/.."
   local expected v script
   expected=$(ls "$AREA"/migrations/ | sed -n 's/^\([0-9]\{4\}\)-.*\.sh$/\1/p' | sort -n | tail -n1)
   [ -n "$expected" ]
-  for script in repo-add spillway-env; do
+  for script in repo-add spillway-env spillway-group; do
     v=$(sed -n 's/^LAYOUT_VERSION=\([0-9][0-9]*\)$/\1/p' "$AREA/bin/$script.sh")
     [ -n "$v" ]
     [ "$((10#$v))" -eq "$((10#$expected))" ]

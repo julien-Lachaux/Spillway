@@ -45,6 +45,8 @@ Bash tooling that sets up and runs the Spillway remote dev VPS (`vps-dev-1`). Re
   and a bump of `LAYOUT_VERSION` in the guarded `bin/` scripts, in the same change (a
   bats test enforces the consistency). A migration, once released, is never edited: fix
   forward with a new one.
+- No symlinks in the layout, except for a precise need explained in a comment next to the
+  `ln`.
 - Personal values (domain, operator name, IPs) only as overridable defaults
   (`VAR="${VAR:-default}"`) at the top of a script, never in docs or tests beyond examples.
 - No secrets in the repo: no private keys, no OVH keys, no Tailscale auth keys, no `.pub`
@@ -73,8 +75,8 @@ eval "$(spillway-git-identity <provider/model@version>)"
 ```
 
 Git refuses the commit otherwise. Never use `--human`: it is reserved for the operator.
-Work on a branch inside its `spillway-env` worktree, never in `~/repos` directly (see
-`skills/spillway-env/SKILL.md`).
+Work on a branch inside its `spillway-env` worktree, never in a project's `repo/`
+directly (see `skills/spillway-env/SKILL.md`).
 
 ## Who implements what (model rotation policy)
 

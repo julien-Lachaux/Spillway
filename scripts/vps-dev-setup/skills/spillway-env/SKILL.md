@@ -12,13 +12,15 @@ own URL `https://<slug>.<DEV_DOMAIN>` (printed by `spillway-env up`), reachable 
 ## Starting work on a branch
 
 1. Pick a branch name that describes the task (`fix/login-redirect`, `feature/dark-mode`).
-2. Create the environment from the repo clone (under `~/repos/<forge>/<owner>/<repo>`):
+2. Create the environment from the project (clone at `<root>/[<group>/]<project>/repo`,
+   root default `~/spillway`):
    ```bash
-   spillway-env up ~/repos/github/<owner>/<repo> <branch>          # new branch from origin/HEAD
-   spillway-env up ~/repos/github/<owner>/<repo> <branch> --base <ref>
+   spillway-env up <project> <branch>            # or <group>/<project>, or the repo dir
+   spillway-env up <project> <branch> --base <ref>
    ```
    The last line printed is the environment URL. The worktree is
-   `~/worktrees/<repo>/<slug>`: **do all the work for this branch there**, not in `~/repos`.
+   `<project-dir>/worktrees/<slug>`: **do all the work for this branch there**, not in the
+   project's `repo/`.
 3. Declare your identity before the first commit, with the exact model and version you run as:
    ```bash
    eval "$(spillway-git-identity <provider/model@version>)"
@@ -51,3 +53,6 @@ It removes the containers, the database, the route and the worktree. The branch 
 - Never publish a container port on the host: environments are reached through Traefik only.
 - A project without `.spillway/env.sh` is not ready for environments: say so instead of
   improvising one, unless the task is precisely to add it.
+- Documents written for or by agents about a project (briefs, test reports, logs, mockups)
+  go in `<project-dir>/briefs/`, never in the home root or in a worktree. Reference
+  worktrees in a brief by their full path.

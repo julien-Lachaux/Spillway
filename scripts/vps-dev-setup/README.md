@@ -24,7 +24,7 @@ The full plan, decisions and lessons learned live in the Spillway project docs
 |------|---------------------|---------|
 | `vps/` | on the VPS, as **root** | `bootstrap.sh`, `podman-setup.sh` |
 | `agent/` | on the VPS, as **spillway-agent** | `traefik-setup.sh`, `git-identity-setup.sh` |
-| `bin/` | installed in `/usr/local/bin` on the VPS | `repo-add.sh`, `spillway-env.sh`, `spillway-git-identity.sh`, `spillway-migrate.sh`, `spillway-update.sh` |
+| `bin/` | installed in `/usr/local/bin` on the VPS | `repo-add.sh`, `spillway-env.sh`, `spillway-group.sh`, `spillway-git-identity.sh`, `spillway-migrate.sh`, `spillway-update.sh` |
 | `client/` | on the operator's workstation | `spillway-agent-run.sh`: starts an agent with the read-only GitHub token only (see [docs/agents-github-readonly.md](../../docs/agents-github-readonly.md)) |
 | `migrations/` | installed in `/usr/local/lib/spillway/migrations/` on the VPS | `NNNN-<name>.sh` layout migrations, applied by `spillway-migrate` (root) |
 | `verify/` | from a client on the Tailnet, except `verify-envs.sh` (on the VPS) | `verify-access.sh`, `verify-podman.sh`, `verify-http.sh`, `verify-envs.sh` |
@@ -222,26 +222,45 @@ answer, with a warning on stderr.
 ### `repo-add`: give the VPS access to a repo
 
 ```bash
-repo-add git@github.com:<owner>/<repo>.git   # or https://..., GitLab subgroups supported
-repo-add --list
+repo-add git@github.com:<owner>/<repo>.git [--group <group>]   # or https://..., GitLab subgroups supported
+repo-add --list                                                 # one line per project: <project>|<group>/<project> + SSH alias
 ```
 
 Generates one deploy key per repo and a dedicated SSH host alias, prints the key and waits
 while you add it on the forge ("Allow write access" if needed), checks read access, clones
-into `~/repos/<forge>/<owner>/<repo>`, then checks write access with a dry-run push. Forge
+into `<root>/[<group>/]<project>/repo` (root: `SPILLWAY_ROOT`, default `~/spillway`), creates
+the project's `worktrees/` and `briefs/`, then checks write access with a dry-run push. Forge
 host keys are pinned (`StrictHostKeyChecking yes`). A leaked key only exposes its own repo.
+Two projects with the same name cannot live in the same place: use `--group`.
 
 ### `spillway-env`: one branch = one environment
 
 ```bash
-spillway-env up ~/repos/github/<owner>/<repo> <branch> [--base <ref>]   # prints the URL
+spillway-env up <project-ref|repo-dir> <branch> [--base <ref>]   # prints the URL
 spillway-env ls [--json]
 spillway-env stats <slug>
 spillway-env down <slug>          # removes env, route and worktree; keeps the branch
 ```
 
-Each environment gets a worktree in `~/worktrees/<repo>/<slug>` and the URL
+`<project-ref>` is `<project>` or `<group>/<project>` (a bare name must resolve to exactly
+one project); a repo dir also works but must be `<root>/[<group>/]<project>/repo`. Each
+environment gets a worktree in `<project-dir>/worktrees/<slug>` and the URL
 `https://<slug>.dev.<your-domain>` (Tailnet only). `up` is idempotent: re-run it to rebuild.
+
+### `spillway-group`: groups of projects
+
+```bash
+spillway-group ls
+spillway-group create <group>
+spillway-group move <project-ref> <group>      # --dry-run, --allow-dirty
+spillway-group move <project-ref> --root
+```
+
+A group is a folder directly under the root with a `.spillway-group` marker (one level only;
+a group name must not be a project name at the root). `move` relocates the whole project
+folder and relinks everything: git worktrees, env state files (project hook re-run for live
+environments) and the Claude Code history. It refuses while a process has its working
+directory inside the project or a worktree is dirty (unless `--allow-dirty`).
 
 **Project contract.** The repo provides an executable hook `.spillway/env.sh up|down`, run
 from the worktree. It receives `SPILLWAY_ENV_SLUG`, `SPILLWAY_ENV_NAME` (`env-<slug>`),
@@ -296,8 +315,13 @@ my email" setting.
 
 ## Limits
 
-- `/etc/spillway/environment.conf` (root-owned, agents cannot raise it): `MAX_ENVS`, the
-  number of simultaneous environments (default 4). `spillway-update` and `spillway-migrate`
+- `/etc/spillway/environment.conf` (root-owned, agents cannot raise it):
+  - `MAX_ENVS`, the number of simultaneous environments (default 4);
+  - `SPILLWAY_ROOT`, the projects root (default `~/spillway`; the environment variable
+    `SPILLWAY_ROOT` wins over the file, used by `verify-envs.sh`). It must be an absolute
+    path without `..`. It replaces the old `~/repos` / `~/worktrees` layout (layout v2,
+    migration `0002-project-folders.sh`).
+  `spillway-update` and `spillway-migrate`
   keep `/etc/spillway` at mode 755 with 644 files (root-owned): the agent can read the
   configuration but not change it. Machines bootstrapped before this still have mode 700
   and silently fall back to the default: `chmod 755 /etc/spillway` once.

@@ -116,10 +116,75 @@ setup() {
 
 @test "guard: a layout mismatch blocks repo-add with exit 3, but --list still answers" {
   export LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
-  printf '9\n' > "$LAYOUT_VERSION_FILE"   # the tools expect v1
+  printf '9\n' > "$LAYOUT_VERSION_FILE"   # the tools expect v2
   run bash "$BATS_TEST_DIRNAME/../bin/repo-add.sh" git@github.com:a/b.git
   [ "$status" -eq 3 ]
   run --separate-stderr bash "$BATS_TEST_DIRNAME/../bin/repo-add.sh" --list
   [ "$status" -eq 0 ]
   [[ "$stderr" == *"WARNING"* ]]
+}
+
+# --- Projects root and per-project folders (layout v2) -------------------------
+
+@test "project_name: last segment of the forge path, unchanged" {
+  [ "$(project_name owner/my_site)" = "my_site" ]
+  [ "$(project_name group/sub/my_site.git)" = "my_site" ]
+  [ "$(project_name owner/repo/)" = "repo" ]
+  [ "$(project_name owner/My_Site-2)" = "My_Site-2" ]
+}
+
+@test "project_dir: with and without a group" {
+  [ "$(project_dir /r "" demo)" = "/r/demo" ]
+  [ "$(project_dir /r grp demo)" = "/r/grp/demo" ]
+}
+
+@test "spillway_root: env, conf file, default; absolute without .. required" {
+  export LIMITS_FILE="$BATS_TEST_TMPDIR/limits" HOME="$BATS_TEST_TMPDIR/home"; mkdir -p "$HOME"
+  unset SPILLWAY_ROOT
+  [ "$(spillway_root)" = "$HOME/spillway" ]
+  printf 'SPILLWAY_ROOT=/srv/spillway\n' > "$LIMITS_FILE"
+  [ "$(spillway_root)" = "/srv/spillway" ]
+  run bash -c "source '$BATS_TEST_DIRNAME/../bin/repo-add.sh'; LIMITS_FILE='$LIMITS_FILE'; SPILLWAY_ROOT=/a/../b; spillway_root"
+  [ "$status" -ne 0 ]
+}
+
+# repo-add main with a stub ssh (git ls-remote fails fast, no network) and a
+# throwaway HOME/root: used to test the collision rules before any side effect.
+repo_add_env() {
+  export HOME="$BATS_TEST_TMPDIR/home"; mkdir -p "$HOME"
+  export SPILLWAY_ROOT="$BATS_TEST_TMPDIR/root"; mkdir -p "$SPILLWAY_ROOT"
+  export LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
+  printf '2\n' > "$LAYOUT_VERSION_FILE"
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  printf '#!/bin/sh\nexit 255\n' > "$BATS_TEST_TMPDIR/bin/ssh"
+  chmod +x "$BATS_TEST_TMPDIR/bin/ssh"
+  export PATH="$BATS_TEST_TMPDIR/bin:$PATH"
+}
+
+@test "repo-add: same project name at the same place with another origin is refused" {
+  repo_add_env
+  git init -q "$SPILLWAY_ROOT/demo/repo"
+  git -C "$SPILLWAY_ROOT/demo/repo" remote add origin git@github-other:a/other.git
+  run bash "$BATS_TEST_DIRNAME/../bin/repo-add.sh" git@github.com:a/demo.git
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"different repo already lives"* ]]
+}
+
+@test "repo-add: same name in another group is allowed (passes the collision check)" {
+  repo_add_env
+  git init -q "$SPILLWAY_ROOT/demo/repo"
+  git -C "$SPILLWAY_ROOT/demo/repo" remote add origin git@github-a:demo/demo.git
+  run bash "$BATS_TEST_DIRNAME/../bin/repo-add.sh" git@github.com:a/demo.git --group grp
+  [ "$status" -ne 0 ]
+  # refused later, at the deploy-key wait (stub ssh) — not at the collision check
+  [[ "$output" != *"different repo already lives"* ]]
+  [[ "$output" == *"deploy key"* ]]
+}
+
+@test "repo-add: a group name that is already a project at the root is refused" {
+  repo_add_env
+  git init -q "$SPILLWAY_ROOT/grp/repo"
+  run bash "$BATS_TEST_DIRNAME/../bin/repo-add.sh" git@github.com:a/demo.git --group grp
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"already a project at the root"* ]]
 }
