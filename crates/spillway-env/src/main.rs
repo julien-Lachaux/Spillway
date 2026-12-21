@@ -17,7 +17,7 @@ Commands (implemented progressively, see specs/):
   name           name of this environment
   info           role, limits and projects of this environment
   setup          prepare this environment
-  workspace ...   manage the workspaces of the projects
+  workspace ...  manage the workspaces of the projects
 
 Options:
   -h, --help     print this help

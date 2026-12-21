@@ -2,17 +2,31 @@
 //!
 //! One branch of one project gets one workspace: a worktree, a running copy of
 //! the app and a URL `https://<slug>.<dev-domain>`. The slug is a DNS label derived
-//! from the branch name.
+//! from the repository and branch names (spec-spillway-env, decision 2026-12-19).
 
-/// Maximum length of a workspace slug (a DNS label is capped at 63; we keep
-/// headroom for the `env-` container prefix and the domain).
-pub const SLUG_MAX: usize = 40;
+/// Prefix of every name a workspace owns: containers, volumes, networks, alias,
+/// router and route files are named `ws-<slug>...` (decision 2026-12-19).
+pub const WORKSPACE_PREFIX: &str = "ws-";
+
+/// Suffix of the web entry point alias on the edge network: `ws-<slug>-web`.
+pub const WEB_ALIAS_SUFFIX: &str = "-web";
+
+/// Maximum length of a DNS label (RFC 1123).
+pub const DNS_LABEL_MAX: usize = 63;
+
+/// Maximum length of a workspace slug: 53 (decision 2026-12-19, kept when the
+/// prefix became `ws-`), so that the alias `ws-<slug>-web` fits in one 63-character
+/// DNS label with room to spare.
+pub const SLUG_MAX: usize = 53;
+
+/// Length of the hash suffix added to a cut or emptied slug.
+const HASH_LEN: usize = 6;
 
 /// Whether `s` is a valid DNS label (RFC 1123): lowercase alphanumerics and `-`,
 /// starting and ending with an alphanumeric, at most 63 characters.
 pub fn is_dns_label(s: &str) -> bool {
     !s.is_empty()
-        && s.len() <= 63
+        && s.len() <= DNS_LABEL_MAX
         && s.chars().next().is_some_and(|c| c.is_ascii_alphanumeric())
         && s.chars().last().is_some_and(|c| c.is_ascii_alphanumeric())
         && s.chars()
@@ -30,58 +44,90 @@ fn fnv1a64(data: &[u8]) -> u64 {
     h
 }
 
-/// Derive the workspace slug from a branch name: lowercase, every non-alphanumeric
-/// becomes `-`, separators collapse and are trimmed. Long or emptied names are cut
-/// and get a 6-hex-char hash suffix so two different branches never collide.
-pub fn slugify(branch: &str) -> String {
-    let mut slug = String::new();
+/// Make `name` DNS-safe: lowercase, every non-alphanumeric becomes `-`,
+/// separators collapse and are trimmed. May return an empty string.
+fn dns_safe(name: &str) -> String {
+    let mut out = String::new();
     let mut prev_sep = true;
-    for c in branch.chars() {
-        let c = if c.is_ascii_alphanumeric() {
-            c.to_ascii_lowercase()
-        } else {
-            '-'
-        };
-        if c == '-' {
-            if !prev_sep {
-                slug.push('-');
-            }
-            prev_sep = true;
-        } else {
-            slug.push(c);
+    for c in name.chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c.to_ascii_lowercase());
             prev_sep = false;
+        } else if !prev_sep {
+            out.push('-');
+            prev_sep = true;
         }
     }
-    while slug.ends_with('-') {
-        slug.pop();
+    while out.ends_with('-') {
+        out.pop();
     }
+    out
+}
+
+/// Cut `base` so that `<base>-<hash>` fits in SLUG_MAX, then append the first
+/// HASH_LEN hex characters of the FNV-1a hash of `key`.
+fn with_hash_suffix(mut base: String, key: &[u8]) -> String {
+    let suffix = format!("{:016x}", fnv1a64(key));
+    base.truncate(SLUG_MAX - HASH_LEN - 1);
+    while base.ends_with('-') {
+        base.pop();
+    }
+    if !base.is_empty() {
+        base.push('-');
+    }
+    base.push_str(&suffix[..HASH_LEN]);
+    base
+}
+
+/// Derive a slug from a single name (a branch): DNS-safe, at most SLUG_MAX. A
+/// long or emptied name is cut and gets a 6-hex-char hash suffix, so two different
+/// names never share a slug.
+pub fn slugify(branch: &str) -> String {
+    let slug = dns_safe(branch);
     if slug.is_empty() || slug.len() > SLUG_MAX {
-        let suffix = format!("{:016x}", fnv1a64(branch.as_bytes()));
-        slug.truncate(SLUG_MAX - 7);
-        while slug.ends_with('-') {
-            slug.pop();
-        }
-        if !slug.is_empty() {
-            slug.push('-');
-        }
-        slug.push_str(&suffix[..6]);
+        with_hash_suffix(slug, branch.as_bytes())
+    } else {
+        slug
     }
-    slug
+}
+
+/// The workspace slug of `branch` in the repository `repo` (project id
+/// `project_id`, e.g. `[<group>/]<project>`): `<repo>-<branch>`, DNS-safe, at most
+/// SLUG_MAX. A longer one is cut and ends with a 6-character hash of the project id
+/// and the branch name (spec-spillway-env, section 5, decision 2026-12-19).
+pub fn workspace_slug(repo: &str, project_id: &str, branch: &str) -> String {
+    let slug = dns_safe(&format!("{repo}-{branch}"));
+    if slug.is_empty() || slug.len() > SLUG_MAX {
+        let key = format!("{project_id}\n{branch}");
+        with_hash_suffix(slug, key.as_bytes())
+    } else {
+        slug
+    }
+}
+
+/// The base name of everything a workspace owns: `ws-<slug>`.
+pub fn workspace_name(slug: &str) -> String {
+    format!("{WORKSPACE_PREFIX}{slug}")
+}
+
+/// The alias of the workspace's web entry point on the edge network: `ws-<slug>-web`.
+pub fn web_alias(slug: &str) -> String {
+    format!("{WORKSPACE_PREFIX}{slug}{WEB_ALIAS_SUFFIX}")
 }
 
 /// One workspace of a project: slug, branch, public URL and worktree path.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EnvInfo {
+pub struct Workspace {
     pub slug: String,
     pub branch: String,
     pub url: String,
     pub worktree: String,
 }
 
-impl EnvInfo {
-    /// Build an EnvInfo, validating the slug and the host.
+impl Workspace {
+    /// Build a Workspace, validating the slug and the host.
     pub fn new(slug: &str, branch: &str, host: &str, worktree: &str) -> Result<Self, String> {
-        if !is_dns_label(slug) {
+        if !is_dns_label(slug) || slug.len() > SLUG_MAX {
             return Err(format!("invalid workspace slug: {slug:?}"));
         }
         if branch.is_empty() {
@@ -106,6 +152,52 @@ impl EnvInfo {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn slug_max_leaves_room_for_the_ws_prefix_and_web_suffix() {
+        assert_eq!(SLUG_MAX, 53);
+        let slug = "a".repeat(SLUG_MAX);
+        assert!(web_alias(&slug).len() <= DNS_LABEL_MAX);
+        assert!(is_dns_label(&web_alias(&slug)));
+        assert_eq!(
+            workspace_name("demo-site-fix-login"),
+            "ws-demo-site-fix-login"
+        );
+        assert_eq!(
+            web_alias("demo-site-fix-login"),
+            "ws-demo-site-fix-login-web"
+        );
+    }
+
+    #[test]
+    fn workspace_slug_is_repo_then_branch() {
+        assert_eq!(
+            workspace_slug("demo-site", "github/acme/demo-site", "fix/login"),
+            "demo-site-fix-login"
+        );
+    }
+
+    #[test]
+    fn workspace_slug_long_is_cut_with_a_hash_of_project_and_branch() {
+        let branch = "feature/a-very-long-branch-name-that-goes-way-beyond-the-limit";
+        let a = workspace_slug("demo-site", "grp-a/demo-site", branch);
+        let b = workspace_slug("demo-site", "grp-b/demo-site", branch);
+        assert_eq!(a.len(), SLUG_MAX);
+        assert!(is_dns_label(&a) && is_dns_label(&web_alias(&a)));
+        assert!(a.starts_with("demo-site-feature-"));
+        // Same repository name in two groups: the hash keeps them apart.
+        assert_ne!(a, b);
+        // Deterministic: the same inputs give the same slug.
+        assert_eq!(a, workspace_slug("demo-site", "grp-a/demo-site", branch));
+    }
+
+    #[test]
+    fn workspace_slug_at_the_limit_is_kept_as_is() {
+        let branch = "b".repeat(SLUG_MAX - "r-".len());
+        let s = workspace_slug("r", "r", &branch);
+        assert_eq!(s.len(), SLUG_MAX);
+        assert_eq!(s, format!("r-{branch}"));
+    }
 
     #[test]
     fn dns_label_rules() {
@@ -165,8 +257,8 @@ mod tests {
     }
 
     #[test]
-    fn env_info_validates_slug_branch_and_host() {
-        let e = EnvInfo::new(
+    fn workspace_validates_slug_branch_and_host() {
+        let e = Workspace::new(
             "dark-mode",
             "feature/dark-mode",
             "dark-mode.dev.example.com",
@@ -174,8 +266,9 @@ mod tests {
         )
         .unwrap();
         assert_eq!(e.url, "https://dark-mode.dev.example.com");
-        assert!(EnvInfo::new("Bad_Slug", "b", "h", "/w").is_err());
-        assert!(EnvInfo::new("ok", "", "h", "/w").is_err());
-        assert!(EnvInfo::new("ok", "b", "bad host", "/w").is_err());
+        assert!(Workspace::new("Bad_Slug", "b", "h", "/w").is_err());
+        assert!(Workspace::new("ok", "", "h", "/w").is_err());
+        assert!(Workspace::new("ok", "b", "bad host", "/w").is_err());
+        assert!(Workspace::new(&"a".repeat(SLUG_MAX + 1), "b", "h", "/w").is_err());
     }
 }
