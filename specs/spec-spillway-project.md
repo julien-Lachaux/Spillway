@@ -27,10 +27,12 @@ Decisions that this spec implements and does not reopen:
   add an overlay on top of the provided agents without modifying them. An update is always an
   explicit gesture, visible in review.
 - **2026-12-21, corrected by the operator the same day.** `check` runs in the **pre-push** hook
-  and in CI, not at pre-commit. Pushes happen from the workstation (`sensei`), which holds the
-  GitHub token: `spillway-project` is installed there, at the version pinned by each project
-  (several versions may coexist on one machine). Whether `dev` and `runner` environments still
-  need it is open (Q7). `init`, `sync` and `upgrade` stay operator gestures on the workstation.
+  and in CI, not at pre-commit. Pushes happen from the workstation (`sensei`) and from `dev`
+  environments (per-repository deploy key): `spillway-project` is installed on both, at the
+  version pinned by each project (several versions may coexist on one machine). **Not on
+  `runner` environments** (operator decision, 2026-12-21): no offloaded run calls `check`; if a
+  pre-push is ever offloaded as a run, it will be added then. `init`, `sync` and `upgrade` stay
+  operator gestures on the workstation.
   Each machine only has the binaries of its roles.
 - Projects are in any language. Nothing here depends on a project's technology: no language
   runtime, no package manager, no specific hook manager.
@@ -137,8 +139,9 @@ fields. What `spillway-project` does with it:
 - **CI.** The project's CI runs `spillway-project check` on its checkout, at the pinned version,
   so a push made without the hook (`--no-verify`, another machine) is still caught. The CI step
   is documented as a generic recipe; it is the project's own CI, not a managed file.
-- **Where it must be installed.** On the workstation, where pushes happen. In CI, fetched at the
-  pinned version and checked against the lock. Elsewhere: Q7.
+- **Where it must be installed.** On the workstation and on `dev` environments, where pushes
+  happen. In CI, fetched at the pinned version and checked against the lock. Never on
+  `runner` environments (decision above).
 - How a fresh clone gets the hook (Q6) is open.
 
 ### Fetching a version
@@ -398,7 +401,9 @@ Each task is one pull request with its tests; scope `project`.
 - **Q4. How the pinned version reaches the machines that run `check`**, given that `check`
   never downloads. On the workstation: (a) `init`, `sync` and `upgrade` fetch it, and a missing
   version at pre-push fails with exit 4 and tells the operator to run `sync`; (b) the `spillway`
-  client fetches the pinned version when it registers or updates a project. In CI: (1) a
+  client fetches the pinned version when it registers or updates a project. On `dev`
+  environments: (i) the `spillway-env` root service installs the versions pinned by its
+  projects when a project is cloned or its lock changes; (ii) the agent runs `sync`. In CI: (1) a
   generic recipe downloads the release asset and checks it against the hash in the lock before
   running `check`; (2) `sync` then `check` in the CI step (network in the CI job, not in
   `check`); (3) a dedicated fetch subcommand (would add a command to the four decided ones).
@@ -406,12 +411,8 @@ Each task is one pull request with its tests; scope `project`.
   that the managed agent definition tells the agent to read; (b) overlay files with the same
   name in a project folder, merged by the tool that launches the agent; (c) defined by the agent
   catalogue card. In every option the overlay is never a managed file.
-- **Q7. Do `dev` and `runner` environments still need `spillway-project`?** Now that `check` is
-  at pre-push on the workstation (where pushes happen) and in CI, the 2026-12-21 placement on
-  `dev` and `runner` environments has no `check` duty left. (a) No: workstation only, plus CI;
-  (b) `dev` only, so agents can run `check` before handing their commits over; (c) `dev` and
-  `runner`, keeping a check run in the offloaded runs as an early warning. Depends on the runner
-  card and on the binaries-per-role list in `contexte.md`.
+- **Q7 (closed 2026-12-21).** `spillway-project` goes on the workstation and `dev`
+  environments, not on runners (see "Decisions").
 - **Q6. Hook on a fresh clone.** `core.hooksPath` is local config and is lost on clone. (a)
   `spillway-env` sets it when it clones a project or creates a worktree; (b) `sync` sets it and
   agents are told to run it after cloning; (c) only CI is authoritative, the local hook is a
@@ -424,9 +425,9 @@ Each task is one pull request with its tests; scope `project`.
 - **Brief commands** (`brief-prompt`, `validate --for-llm`): another card. They will be
   `spillway-project` subcommands and reuse the output layer of task 4.
 - **`spillway-env`**: reads `min_version` from `.spillway/`; whether that follows from the pinned
-  version is for its spec. Possible owner of Q6 (a), and of installing the binary if Q7 keeps it on
+  version is for its spec. Possible owner of Q6 (a), and of installing the binary on `dev`
   environments.
-- **Runners**: whether an offloaded run still calls `check` (Q7).
+- **Runners**: none; no offloaded run calls `check`.
 - **CI**: Spillway's own CI and the generic recipe for projects (Q4).
 - **Publication**: release assets per target, checksum file, signature.
 - **Agent catalogue**: content of the managed agent definitions and the overlay (Q5).
