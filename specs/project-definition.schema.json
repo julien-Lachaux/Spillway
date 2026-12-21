@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:spillway:schema:project-definition:1",
   "title": "Spillway project definition",
-  "description": "DRAFT (see specs/spec-project-definition.md). Facts about one project hosted by Spillway: its technology (languages, workspace commands, test tools, container engine requirement) and the Spillway agents and conventions it enables. Describe facts only: when a fact is unknown, write the exact value \"to-be-decided\" where allowed and add an entry to open_questions instead of guessing. Never put a secret (password, token, private key) anywhere in this file. Optional fields are omitted, never set to null.",
+  "description": "DRAFT (see specs/spec-project-definition.md). Facts about one project hosted by Spillway: its technology (languages, workspace commands, test tools, required container capabilities) and the Spillway agents and conventions it enables. Describe facts only: when a fact is unknown, write the exact value \"to-be-decided\" where allowed and add an entry to open_questions instead of guessing. Never put a secret (password, token, private key) anywhere in this file. Optional fields are omitted, never set to null.",
   "type": "object",
   "required": ["schema_version", "project", "languages"],
   "additionalProperties": false,
@@ -101,18 +101,19 @@
       }
     },
     "container": {
-      "description": "Container requirements. Declared commands always run in containers.",
+      "description": "Container requirements. Declared commands always run in containers. The engine is chosen per environment, never by the project.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "engine": {
-          "description": "Container engine the project requires. `any` when the commands work with every engine Spillway supports. Only engines Spillway has an adapter for are listed.",
-          "anyOf": [
-            { "enum": ["any", "podman"] },
-            { "$ref": "#/$defs/tbd" }
-          ],
-          "default": "any",
-          "examples": ["any", "podman"]
+        "requires": {
+          "description": "Engine capabilities the project needs, matched against the environment engine's capabilities before a workspace is created or work overflows there. Engine-neutral names (specs/spec-container-engine.md, section 5). Absent or empty: any engine.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": ["rootless", "cpu-limit", "memory-limit", "pids-limit", "network-aliases", "read-only-rootfs", "stats", "log-timestamps"]
+          },
+          "default": [],
+          "examples": [["network-aliases", "memory-limit"]]
         }
       }
     },

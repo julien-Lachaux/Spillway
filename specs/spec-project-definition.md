@@ -83,7 +83,7 @@ A "name" is 1 to 100 characters of `A-Z a-z 0-9 . _ -`, not starting with `.` or
 | `/workspace/timeout_seconds` | integer 1–3600 | Capped by the environment's own maximum. |
 | `/tests/unit` | test tool | `{ "tool": <free name or TBD>, "command": <argv or TBD> }` |
 | `/tests/e2e` | test tool | Same shape; run against a started workspace. |
-| `/container/engine` | `any`, `podman`, or TBD | Compatibility requirement, not a choice: the engine is chosen per environment (2026-12-21); default `any`. Only engines with a Spillway adapter are listed (Podman today); a new adapter adds its value in a new schema version. |
+| `/container/requires` | list of capability names | Engine capabilities the project needs (`network-aliases`, `memory-limit`…, list in `specs/spec-container-engine.md` section 5). The engine is chosen per environment, never by the project; compatibility is judged on capabilities, never on the engine kind (decisions of 2026-12-21). Absent: any engine. |
 | `/agents/<key>` | `{ "enabled": bool, "overlay"?: path }` | Keys defined by the agent catalog spec. |
 | `/conventions/<key>` | same | Keys defined by the agent catalog spec. |
 | `/runs/...` | object | **Proposed** (see below). |
@@ -167,7 +167,7 @@ Full:
     "unit": { "tool": "vitest", "command": ["npx", "vitest", "run"] },
     "e2e": { "tool": "to-be-decided", "command": "to-be-decided" }
   },
-  "container": { "engine": "podman" },
+  "container": { "requires": ["network-aliases"] },
   "agents": {
     "code-review": { "enabled": true, "overlay": ".spillway/overlays/code-review.md" },
     "back-dev": { "enabled": false }
@@ -207,9 +207,10 @@ Three levels, each a superset of the previous one. None of them runs a declared 
      it runs in, so `check` only verifies it when the target image is known, otherwise it
      reports `command_unverified` as a **warning**. `check` looks the program up; it never
      executes it.
-   - `container.engine` is compatible with the current environment's engine
-     (`engine_incompatible`), and with the engines of the environments the project may
-     overflow to (rule owned by the open question on the engine requirement).
+   - `container.requires` only names known capabilities (enforced by the schema). Matching
+     them against an environment's engine is not `check`'s job: `spillway-env` refuses
+     `workspace.up` with `capability_missing`, and the overflow choice skips environments
+     that lack one (`specs/spec-container-engine.md`).
    - Overlay and template files exist (`file_not_found`).
    - Agent and convention keys exist in the installed catalog (`unknown_agent`,
      `unknown_convention`).
@@ -277,7 +278,7 @@ Codes: `definition_missing`, `definition_ambiguous`, `definition_too_large`,
 `definition_outdated` (older `schema_version`: run `spillway-project upgrade`),
 `definition_too_new` (newer `schema_version`: update `spillway-project`), `schema_violation`
 (with the failing keyword in the message), `definition_undecided`, `open_questions_pending`,
-`project_name_mismatch`, `command_not_found`, `engine_incompatible`, `file_not_found`,
+`project_name_mismatch`, `command_not_found`, `file_not_found`,
 `unknown_agent`, `unknown_convention`; warnings `command_unverified`, `secret_suspected`.
 Codes are stable; messages may change.
 
@@ -339,11 +340,8 @@ End-to-end tests on `spillway-project check` (temporary Git repository):
   (option table above).
 - **Agent catalog**: valid keys of `agents` and `conventions`, meaning of an absent key, the
   final names of the `unit-tests` / `e2e-tests` conventions and their `if`/`then` rules.
-- **Container engine requirement.** Decided 2026-12-21: the engine is chosen **per
-  environment**, a project does not choose it. Still open: whether `container.engine` stays as
-  a compatibility requirement (`any` by default, so the project only runs on environments whose
-  engine matches) or is replaced by required capabilities, and how overflow checks it (see
-  `specs/spec-container-engine.md`).
+- **Container engine** (closed 2026-12-21): engine per environment, compatibility by required
+  capabilities (`container.requires`). Still to confirm: the initial capability names.
 - **Workspace commands vs. "only in a container"**: `workspace.up` usually *starts* containers,
   so it runs on the environment under the agent account (per the `spillway-env` contract), not
   inside one. Either the rule "declared commands only run in a container" excludes workspace
