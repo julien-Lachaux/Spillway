@@ -15,6 +15,8 @@ later. **No Podman-specific behaviour outside its adapter.**
 Decision (2026-12-11, "Sécurité de la définition"): the commands a project declares (start,
 tests) **only run in containers**, never directly on the environment; their first execution
 goes through a human validation.
+Amended 2026-12-21 (operator): workspace commands (`workspace.up`, `workspace.down`) are the
+exception; they drive the engine, so they run on the environment under the agent account.
 
 Decision (2026-12-21, operator): the engine is chosen **per environment**, not per project. Each
 environment runs one engine, set in its configuration; a project does not pick an engine.
@@ -263,9 +265,10 @@ report a run (exit code, timeout, cancellation, OOM kill); the run states and co
 belong to the runq spec when it is written. Running runs in containers through this trait is
 runq's work, not this spec's.
 
-## 8. Where the code lives (options, not decided)
+## 8. Where the code lives
 
-No Cargo workspace exists in the repository yet.
+**Decided 2026-12-21:** the abstraction is a module of the shared library crate
+`spillway-common` (option 3 below). The options are kept for the record.
 
 1. **A `spillway-engine` crate**: trait, types, `FakeEngine` (behind a `testing` feature), and
    the Podman adapter as a module behind a `podman` feature. One place to read; adapters share
@@ -301,9 +304,11 @@ Each criterion is a test of the conformance suite (section 10), run against ever
 6. **Read-only where possible**: read-only root filesystem by default; read-only mounts for
    everything a container only reads (group shared context, a run's checked-out commit when the
    run does not write into it).
-7. **Declared project commands only run in containers** (decision 2026-12-11): the
-   `workspace.*` commands, test commands and runs never execute a project's code on the
-   environment itself. See section 11 for how `workspace.up` meets this today.
+7. **Declared project commands run in containers, except workspace commands** (decision
+   2026-12-11, amended 2026-12-21): test commands and runs never execute a project's code on the
+   environment itself. `workspace.up` and `workspace.down` drive the engine, so they run on the
+   environment under the agent account, after the first human validation; the containers they
+   create are still audited against this section (posture check after `up`).
 8. **Engine output is untrusted.** Containers run project code, so names, labels, log lines and
    stats are attacker-controllable. The adapter: parses JSON with size limits and a strict schema
    (unknown fields ignored, wrong types → `UntrustedOutput`); never passes engine output to a
@@ -335,16 +340,12 @@ Each criterion is a test of the conformance suite (section 10), run against ever
 
 1. **Closed (2026-12-21):** engine per environment, compatibility by required capabilities
    (section 1, section 5). Still to confirm: the initial list of capability names.
-2. **Where the abstraction lives** in the Cargo workspace (section 8).
+2. **Closed (2026-12-21):** the abstraction is a module of `spillway-common` (section 8).
 3. **CLI or API** for the Podman adapter: the `podman` CLI with JSON (as the scripts, no socket
    use) or the libpod REST API over the rootless user socket from `spillway-env` (typed, faster,
    but depends on the socket service).
-4. **How `workspace.up` honours "only in containers".** Today the project's command runs on the
-   environment and drives the engine itself (for example through Compose). Options: run the
-   command in a launcher container (it would then need engine access, which criterion 2 forbids);
-   have the project declare its containers and let Spillway create them through the trait; or
-   accept the command on the environment after the first human validation. Same question for
-   runs.
+4. **Closed (2026-12-21):** workspace commands run outside containers, on the environment,
+   after the first human validation (criterion 7). Runs stay in containers.
 5. **Posture violations after `up`**: fail the workspace (`hook_failed` with details, or a new
    additive code) or warn only.
 6. **Engines without a named network with aliases** (Kubernetes: services and ingress): whether
