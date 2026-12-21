@@ -17,9 +17,12 @@ tests) **only run in containers**, never directly on the environment; their firs
 goes through a human validation.
 
 Decision (2026-12-21, operator): the engine is chosen **per environment**, not per project. Each
-environment runs one engine, set in its configuration; a project does not pick an engine. A
-project may still require capabilities (section 5), and work only overflows to an environment
-whose engine offers them.
+environment runs one engine, set in its configuration; a project does not pick an engine.
+
+Decision (2026-12-21, operator): compatibility is judged on **capabilities**, never on the engine
+kind. A project declares the capabilities it requires (project definition,
+`container.requires`); a workspace is only created, and work only overflows, on an environment
+whose engine offers all of them (section 5).
 
 Today Podman is called directly from the Bash setup area under `scripts/` (section 3 gives
 paths relative to that area). Before the Rust `spillway-env` replaces those scripts, this spec
@@ -180,6 +183,13 @@ Rules:
   present. Each is `{id, ok, message}`, as in the contract (`environment.check`).
 - A caller that needs a capability the engine lacks gets `Unsupported(capability)` before
   anything is created, never a half-made workspace.
+- **Capability names** shared with the project definition (`container.requires`), engine-neutral
+  and derived from the struct above: `rootless`, `cpu-limit`, `memory-limit`, `pids-limit`,
+  `network-aliases`, `read-only-rootfs`, `stats`, `log-timestamps`. Adding a name is additive;
+  an adapter that cannot detect a capability reports it as absent.
+- Matching is a pure function `satisfies(&Capabilities, &[CapabilityName]) -> Result<(),
+  Vec<CapabilityName>>`, unit-tested, used by `workspace.up` (refusal `capability_missing`
+  naming what is missing) and by the overflow choice.
 - Proposed additive field: `environment.info.engine` = `{kind, version, rootless}` (adding a field
   does not raise the contract), so the client and the scheduler can see it. To confirm.
 
@@ -323,9 +333,8 @@ Each criterion is a test of the conformance suite (section 10), run against ever
 
 ## 11. Open questions (listed, not decided)
 
-1. **Overflow compatibility.** The engine is chosen per environment (decision of 2026-12-21,
-   section 1). Still open: whether a project may declare required capabilities in its
-   definition, and whether overflow matches on engine kind or on capabilities.
+1. **Closed (2026-12-21):** engine per environment, compatibility by required capabilities
+   (section 1, section 5). Still to confirm: the initial list of capability names.
 2. **Where the abstraction lives** in the Cargo workspace (section 8).
 3. **CLI or API** for the Podman adapter: the `podman` CLI with JSON (as the scripts, no socket
    use) or the libpod REST API over the rootless user socket from `spillway-env` (typed, faster,
