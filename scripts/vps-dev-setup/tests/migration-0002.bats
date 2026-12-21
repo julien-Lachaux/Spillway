@@ -12,10 +12,11 @@ mig_setup() {
   export HOME="$BATS_TEST_TMPDIR/home"
   export SPILLWAY_ROOT="$BATS_TEST_TMPDIR/root"
   export LIMITS_FILE="$BATS_TEST_TMPDIR/limits"
+  unset EDGE_NETWORK
   mkdir -p "$HOME/repos/github/owner" "$HOME/worktrees" "$SPILLWAY_ROOT"
   git init -q -b main "$BATS_TEST_TMPDIR/origin"
   mkdir -p "$BATS_TEST_TMPDIR/origin/.spillway"
-  printf '#!/bin/sh\necho "$1 $SPILLWAY_ENV_SLUG" >> "$HOME/hook.log"\n' > "$BATS_TEST_TMPDIR/origin/.spillway/env.sh"
+  printf '#!/bin/sh\necho "$1 $SPILLWAY_ENV_SLUG" >> "$HOME/hook.log"\necho "$SPILLWAY_EDGE_NETWORK" >> "$HOME/edge.log"\n' > "$BATS_TEST_TMPDIR/origin/.spillway/env.sh"
   chmod +x "$BATS_TEST_TMPDIR/origin/.spillway/env.sh"
   git -C "$BATS_TEST_TMPDIR/origin" add . && git -C "$BATS_TEST_TMPDIR/origin" -c user.name=t -c user.email=t@t commit -qm init
   # project A: clone + two worktrees (wa has an env state file, wb has none)
@@ -111,4 +112,46 @@ mig_setup() {
   run bash "$M" check
   [ "$status" -ne 0 ]
   [[ "$output" == *"different origin"* ]]
+}
+
+@test "0002 apply: EDGE_NETWORK comes from the conf file (runs under env -i), default edge" {
+  mig_setup
+  printf 'EDGE_NETWORK=edge-test\n' > "$LIMITS_FILE"
+  run bash "$M" apply
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/edge.log")" = edge-test ]
+}
+
+@test "0002 apply: without EDGE_NETWORK in the conf file the hook gets edge" {
+  mig_setup
+  run bash "$M" apply
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/edge.log")" = edge ]
+}
+
+@test "0002 plan: warns that live environments are restarted and their project hook runs as the agent" {
+  mig_setup
+  run bash "$M" plan
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"restart wa"* ]]
+  [[ "$output" == *"warning: 1 live environment(s) whose worktree moves will be restarted"* ]]
+  [[ "$output" == *"project's own .spillway/env.sh up hook"*"runs as $(id -un)"* ]]
+}
+
+@test "0002 plan: says when no hook will run" {
+  mig_setup
+  rm "$HOME/.local/state/spillway/envs/wa.env"
+  run bash "$M" plan
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"no live environment to restart"* ]]
+}
+
+@test "0002 check: refuses when python3 is missing from PATH" {
+  mig_setup
+  local d="$BATS_TEST_TMPDIR/nopy" c
+  mkdir -p "$d"
+  for c in git find sed readlink; do ln -s "$(command -v "$c")" "$d/$c"; done
+  run env PATH="$d" "$(command -v bash)" "$M" check
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"missing command: python3"* ]]
 }

@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # run-as: agent
+# requires: git python3 find sed
 # 0002-project-folders: layout v1 -> v2. One working folder per project under the
 # Spillway root (default ~/spillway): every clone ~/repos/<forge>/<owner>/<project>
 # becomes <root>/<project>/repo, and its worktrees ~/worktrees/<project>/<slug>
 # become <root>/<project>/worktrees/<slug>. Env state files are rewritten and the
 # project hook is re-run for each live environment; the Claude Code history is
-# renamed. ~/briefs is NOT moved (the migration cannot know which project it belongs
+# renamed. Restarting a live environment runs the project's own `.spillway/env.sh up`
+# hook (code from the project's repository) as the agent user: plan says so.
+# ~/briefs is NOT moved (the migration cannot know which project it belongs
 # to): a line about it is printed when it exists.
 #
 # Frozen and self-contained: never edit once released (fix forward), and never call
@@ -14,11 +17,15 @@ set -euo pipefail
 
 CONF_FILE="${LIMITS_FILE:-/etc/spillway/environment.conf}"
 STATE_DIR="$HOME/.local/state/spillway/envs"
-EDGE_NETWORK="${EDGE_NETWORK:-edge}"
 
 conf_get() {
   sed -n "s/^$2=\\([A-Za-z0-9._/-][A-Za-z0-9._/-]*\\)$/\\1/p" "$1" 2>/dev/null | tail -n1
 }
+
+# spillway-migrate runs this under `env -i`: the edge network comes from the conf
+# file, like SPILLWAY_ROOT, with the same default as the bin/ scripts.
+EDGE_NETWORK="${EDGE_NETWORK:-$(conf_get "$CONF_FILE" EDGE_NETWORK || true)}"
+EDGE_NETWORK="${EDGE_NETWORK:-edge}"
 
 spillway_root() {
   local root="${SPILLWAY_ROOT:-}"
@@ -111,6 +118,8 @@ if os.path.isfile(cj):
 PY
 }
 
+RESTARTS=0 # number of environments plan_clone announces a restart for
+
 plan_clone() { # <clone> <root>
   local clone=$1 root=$2 project newp wt newwt sf
   project=$(basename "$clone")
@@ -131,6 +140,7 @@ plan_clone() { # <clone> <root>
     [[ "$(sed -n 's/^REPO=//p' "$sf")" == "$clone" ]] || continue
     printf 'rewrite %s\n' "$sf"
     printf 'restart %s\n' "$(basename "$sf" .env)"
+    RESTARTS=$((RESTARTS + 1))
   done
   shopt -u nullglob
   printf 'rename-claude-history %s %s\n' "$clone" "$newp/repo"
@@ -140,7 +150,11 @@ plan_clone() { # <clone> <root>
 project_dir_path() { printf '%s/%s\n' "$1" "$2"; }
 
 check_all() { # <root>
-  local root=$1 clone project dups wt
+  local root=$1 clone project dups wt c
+  # the commands of the "# requires:" header (spillway-migrate checks them too)
+  for c in git python3 find sed; do
+    command -v "$c" >/dev/null || { printf 'missing command: %s\n' "$c" >&2; return 1; }
+  done
   if cwd_under "$HOME/repos" || cwd_under "$HOME/worktrees"; then
     printf 'a process has its working directory under ~/repos or ~/worktrees; close it first\n' >&2
     return 1
@@ -238,6 +252,11 @@ main() {
       while IFS= read -r clone; do
         plan_clone "$clone" "$root"
       done < <(clones)
+      if (( RESTARTS )); then
+        printf '%s\n' "warning: $RESTARTS live environment(s) whose worktree moves will be restarted (the 'restart' lines above): for each, the project's own .spillway/env.sh up hook (code from the project's repository, not from Spillway) runs as $(id -un)"
+      else
+        printf 'note: no live environment to restart, no project hook will run\n'
+      fi
       if [[ -d "$HOME/briefs" ]]; then
         printf 'note: %s/briefs exists and is NOT moved; move it by hand into a project\n' "$HOME"
       fi
