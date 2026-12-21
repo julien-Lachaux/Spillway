@@ -137,8 +137,11 @@ idempotent. Group removal is out of scope (an empty group can be removed by hand
 
 `# run-as: agent`. Follows the task 1 contract (`plan`, `check`, `apply`, idempotent, frozen,
 self-contained). It moves every project to the root (no group); the operator can group them
-afterwards with `spillway-group move`. It reads `SPILLWAY_ROOT` from
-`/etc/spillway/environment.conf` like the `bin/` scripts (copy of `conf_get`).
+afterwards with `spillway-group move`. It reads `SPILLWAY_ROOT` and `EDGE_NETWORK` (default
+`edge`) from `/etc/spillway/environment.conf` like the `bin/` scripts (copy of `conf_get`):
+it runs under `env -i`. Header `# requires: git python3 find sed`. `plan` warns that each
+live environment whose worktree moves is restarted by running the project's own
+`.spillway/env.sh up` hook (code from the project's repository) as the agent user.
 
 **`check`** (refuses otherwise, with the reason):
 - No process of the agent has its working directory under `~/repos` or `~/worktrees`

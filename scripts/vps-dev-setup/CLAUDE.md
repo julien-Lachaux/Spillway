@@ -23,6 +23,11 @@ Bash tooling that sets up a Spillway remote dev environment (`vps-dev-1`) and ru
 - `vps/`: run as root on the VPS. `agent/`: run as `spillway-agent` on the VPS.
 - `bin/`: installed as `/usr/local/bin/<name>` (no `.sh`). Each sources cleanly: `main` runs
   only when executed (`[[ "${BASH_SOURCE[0]}" == "$0" ]]`), so tests can source the helpers.
+- `client/`: run on the operator's workstation (e.g. `spillway-agent-run`, the agent launcher
+  with the read-only GitHub token). Same conventions as `bin/` (sourceable, `main` guard).
+- `migrations/`: installed as `/usr/local/lib/spillway/migrations/` (no `.sh` change), applied
+  by `spillway-migrate` (root only). One `NNNN-<name>.sh` per layout change, frozen once
+  released.
 - `verify/`: end-to-end checks, from the client except `verify-envs.sh` (on the VPS).
 - `tests/`: bats. `skills/`: agent skills copied to `~/.claude/skills/` on the VPS.
 
@@ -37,6 +42,12 @@ Bash tooling that sets up a Spillway remote dev environment (`vps-dev-1`) and ru
   let agent-writable directories shadow system binaries.
 - Every pure function and every lifecycle (`up`/`down`, setup end-to-end on a throwaway
   `HOME`) has a bats test. Keep pure helpers in a "Pure helpers" section.
+- Any change to where things live on the machine ships with a migration in `migrations/`
+  and a bump of `LAYOUT_VERSION` in the guarded `bin/` scripts, in the same change (a
+  bats test enforces the consistency). A migration, once released, is never edited: fix
+  forward with a new one.
+- No symlinks in the layout, except for a precise need explained in a comment next to the
+  `ln`.
 - Personal values (domain, operator name, IPs) only as overridable defaults
   (`VAR="${VAR:-default}"`) at the top of a script, never in docs or tests beyond examples.
 - No secrets in the repo: no private keys, no OVH keys, no Tailscale auth keys, no `.pub`
@@ -65,8 +76,8 @@ eval "$(spillway-git-identity <provider/model@version>)"
 ```
 
 Git refuses the commit otherwise. Never use `--human`: it is reserved for the operator.
-Work on a branch inside its `spillway-env` worktree, never in `~/repos` directly (see
-`skills/spillway-env/SKILL.md`).
+Work on a branch inside its `spillway-env` worktree, never in a project's `repo/`
+directly (see `skills/spillway-env/SKILL.md`).
 
 ## Who implements what (model rotation policy)
 

@@ -1,0 +1,12 @@
+[package]
+name = "spillway-env"
+version.workspace = true
+edition.workspace = true
+description = "CLI of one environment (dev, runner or orchestrator role), installed on each environment. Entry point for control by `spillway` over SSH. Will replace the Bash spillway-env under the same name."
+
+[dependencies]
+spillway-common = { path = "../spillway-common" }
+
+[[bin]]
+name = "spillway-env"
+path = "src/main.rs"

@@ -1,0 +1,55 @@
+//! `spillway`: the management interface, installed on the operator's workstation
+//! (the unique sensei environment: interface, GitHub token, control). It drives the
+//! other binaries, the environments (dev / runner / orchestrator roles) and the
+//! projects.
+
+use std::process::ExitCode;
+
+const HELP: &str = "\
+spillway: manage Spillway environments and projects
+
+Usage: spillway <command>
+
+Commands (implemented progressively, see specs/):
+  env ...        drive the environments (list, setup)
+  workspace ...  manage the workspaces of the projects
+  project ...    manage the projects on an environment
+  orchestrator   run the orchestrator
+
+Options:
+  -h, --help     print this help
+  -V, --version  print the version (shared by all Spillway binaries)
+";
+
+fn main() -> ExitCode {
+    let mut args = std::env::args().skip(1);
+    match args.next().as_deref() {
+        None | Some("-h") | Some("--help") => {
+            print!("{HELP}");
+            ExitCode::SUCCESS
+        }
+        Some("-V") | Some("--version") => {
+            println!("{} {}", env!("CARGO_PKG_NAME"), spillway_common::version());
+            ExitCode::SUCCESS
+        }
+        Some(cmd) => {
+            eprintln!("spillway: '{cmd}' is not implemented yet (see specs/)");
+            ExitCode::from(2)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn version_is_the_shared_workspace_version() {
+        assert_eq!(spillway_common::version(), env!("CARGO_PKG_VERSION"));
+    }
+
+    #[test]
+    fn help_names_the_binary() {
+        assert!(HELP.contains("spillway"));
+    }
+}

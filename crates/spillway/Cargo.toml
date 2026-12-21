@@ -1,0 +1,12 @@
+[package]
+name = "spillway"
+version.workspace = true
+edition.workspace = true
+description = "The management interface of Spillway, installed on the operator's workstation (the sensei environment). Drives the other binaries, the environments and the projects."
+
+[dependencies]
+spillway-common = { path = "../spillway-common" }
+
+[[bin]]
+name = "spillway"
+path = "src/main.rs"

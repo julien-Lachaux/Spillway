@@ -12,7 +12,15 @@ DEV_DOMAIN="${DEV_DOMAIN:?set DEV_DOMAIN to the dev domain, e.g. dev.example.com
 SPILLWAY_ENV="${SPILLWAY_ENV:-spillway-env}"
 PG_IMAGE="docker.io/library/postgres:16-alpine"
 WEB_IMAGE="docker.io/traefik/whoami:latest"
-DEMO="$(mktemp -d)/spillway-demo"
+# The check never writes into the real root: SPILLWAY_ROOT defaults to a throwaway
+# mktemp -d, and the demo project lives at $SPILLWAY_ROOT/spillway-demo/repo.
+CREATED_ROOT=0
+if [[ -z "${SPILLWAY_ROOT:-}" ]]; then
+  SPILLWAY_ROOT=$(mktemp -d)
+  CREATED_ROOT=1
+fi
+export SPILLWAY_ROOT
+DEMO="$SPILLWAY_ROOT/spillway-demo/repo"
 BRANCH_A="check/env-a"
 BRANCH_B="check/env-b"
 
@@ -29,7 +37,7 @@ no_leftovers() {
   [[ -z "$(podman ps -aq --filter "name=^env-$1-")" ]] \
     && [[ -z "$(podman volume ls -q --filter "name=^env-$1-")" ]] \
     && [[ ! -e "$HOME/.config/spillway/traefik/routes/env-$1.yml" ]] \
-    && [[ ! -d "$HOME/worktrees/spillway-demo/$1" ]]
+    && [[ ! -d "$SPILLWAY_ROOT/spillway-demo/worktrees/$1" ]]
 }
 
 # --- Demo project: hook that follows the spillway-env contract ----------------
@@ -67,14 +75,14 @@ slug_b=$(bash -c "source $(command -v "$SPILLWAY_ENV"); slugify $BRANCH_B")
 cleanup() {
   "$SPILLWAY_ENV" down "$slug_a" &>/dev/null
   "$SPILLWAY_ENV" down "$slug_b" &>/dev/null
-  rm -rf "$(dirname "$DEMO")"
+  [[ "$CREATED_ROOT" == 1 ]] && rm -rf "$SPILLWAY_ROOT"
 }
 trap cleanup EXIT
 
 echo "== Two environments in parallel ($slug_a, $slug_b)"
 check "up $BRANCH_A"                        "$SPILLWAY_ENV" up "$DEMO" "$BRANCH_A"
 check "up $BRANCH_B"                        "$SPILLWAY_ENV" up "$DEMO" "$BRANCH_B"
-check "worktree of A is on its branch"      test "$(git -C "$HOME/worktrees/spillway-demo/$slug_a" branch --show-current)" = "$BRANCH_A"
+check "worktree of A is on its branch"      test "$(git -C "$SPILLWAY_ROOT/spillway-demo/worktrees/$slug_a" branch --show-current)" = "$BRANCH_A"
 check "A answers over HTTPS (wildcard cert)" https_ok "$slug_a"
 check "B answers over HTTPS (wildcard cert)" https_ok "$slug_b"
 check "ls --json lists both"                bash -c "\"$SPILLWAY_ENV\" ls --json | grep -q '\"slug\":\"$slug_a\"' && \"$SPILLWAY_ENV\" ls --json | grep -q '\"slug\":\"$slug_b\"'"
