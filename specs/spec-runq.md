@@ -196,6 +196,12 @@ command are not in the group and stay up between runs, on purpose.
 
 ## Divergence from decisions
 
+- **Who may cancel** (operator decision, 2026-12-21): `runq cancel <task>` is allowed only to the
+  client that submitted the run, or to a `sensei` environment. The prototype lets any client
+  holding the restricted key cancel any task. Future work: record the submitting client's key
+  identity with the ticket and check it in `runq-gate`, with a separate key (or key option) for
+  `sensei`; a refused cancel exits 2 with a message, and a bats case covers both paths.
+
 - **Parallel runs.** The prototype runs one task at a time per runner. The decision of 2026-12-19
   is `MAX_RUNS` runs in parallel per runner (default 1), capped by a root-owned
   `MAX_RUNS_CEILING`. Future work, not implemented here: the head rule becomes "the first
@@ -212,7 +218,6 @@ command are not in the group and stay up between runs, on purpose.
 
 ## Open questions (not decided here)
 
-- Should `cancel` be restricted to the client that submitted the task?
 
 ## Tests (`tests/runq.bats`)
 
