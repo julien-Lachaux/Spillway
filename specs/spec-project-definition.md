@@ -79,13 +79,13 @@ A "name" is 1 to 100 characters of `A-Z a-z 0-9 . _ -`, not starting with `.` or
 | `/project/description` | string ≤ 1000 | For people and agents. |
 | `/workspace/up` | argv, or TBD | Starts one workspace. **Absent: the workspace is a worktree only** (no URL). |
 | `/workspace/down` | argv, or TBD | Stops and removes what `up` created. |
-| `/workspace/timeout_seconds` | integer 1–3600 | Capped by the environment's own maximum. |
+| `/workspace/timeout_seconds` | integer 1–1800 | Omitted: the environment's default (300 s). Capped by the environment's maximum (1800 s), both settable per environment (decision 2026-12-21). |
 | `/tests/unit` | test tool | `{ "tool": <free name or TBD>, "command": <argv or TBD> }` |
 | `/tests/e2e` | test tool | Same shape; run against a started workspace. |
 | `/container/requires` | list of capability names | Engine capabilities the project needs (`network-aliases`, `memory-limit`…, list in `specs/spec-container-engine.md` section 5). The engine is chosen per environment, never by the project; compatibility is judged on capabilities, never on the engine kind (decisions of 2026-12-21). Absent: any engine. |
 | `/agents/<key>` | `{ "enabled": bool, "overlay"?: path }` | Keys defined by the agent catalog spec. |
 | `/conventions/<key>` | same | Keys defined by the agent catalog spec. |
-| `/runs/...` | object | **Proposed, pending the operator's decision** (see below). |
+| `/runs/...` | object | Optional; how runners prepare the project's runs (see below). |
 | `/open_questions` | list of `{ "field"?: pointer, "question": string }` | At most 50. Must be empty before final validation. |
 
 **Argv.** A command is a list of strings: the program, then one item per argument. The program
@@ -121,11 +121,12 @@ keys until the catalog spec names them:
 Every future dependency between fields goes in the schema's top-level `allOf` the same way,
 with a `description` that says the rule in one sentence (it ends up in the brief prompt).
 
-### `runs` (proposed, pending the operator's decision)
+### `runs`
 
-Proposed by the runq card, kept optional and marked "PROPOSED" in the schema. It describes how a
-runner prepares and runs this project's offloaded runs. Pending decision (2026-12-21): keep it
-here, or leave it entirely to the runq side (runner project configuration).
+Optional. It describes how a runner prepares and runs this project's offloaded runs. It stays in
+the definition (operator decision, 2026-12-21): runner preparation is project technology, so it
+is versioned with the project, validated by the schema and visible in review, not kept in a
+runner-side configuration. The runq spec reads it; it may add fields through a schema migration.
 
 | Field | Notes |
 | --- | --- |
@@ -341,11 +342,11 @@ End-to-end tests on `spillway-project check` (temporary Git repository):
   capabilities (`container.requires`). Still to confirm: the initial capability names.
 - **Workspace commands vs. "only in a container"** (closed 2026-12-21): workspace commands run
   outside any container; their human approval covers them.
-- **`workspace.down` when `up` is declared**: optional in this draft (`spillway-env` already
-  removes leftover `ws-<slug>-*` containers, volumes and networks). Make it mandatory?
-- **Default and maximum `timeout_seconds`**: the environment's default and cap are not set yet.
-- **`runs` section**: keep it in the definition, or leave runner preparation entirely to the
-  runq side. Pending the operator's decision.
+- **`workspace.down` when `up` is declared** (closed 2026-12-21): stays optional; `spillway-env`
+  removes leftover `ws-<slug>-*` containers, volumes and networks.
+- **Default and maximum `timeout_seconds`** (closed 2026-12-21): 300 s and 1800 s, settable per
+  environment.
+- **`runs` section** (closed 2026-12-21): kept in the definition.
 - **Minimum Spillway version**: lives in the lock file (`spec-spillway-project.md`), not here;
   to confirm when that spec lands.
 

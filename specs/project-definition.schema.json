@@ -77,10 +77,10 @@
           "examples": [["podman", "compose", "down", "--volumes"], [".spillway/workspace-down.py"]]
         },
         "timeout_seconds": {
-          "description": "Time limit for `up` or `down`, in seconds. Capped by the environment's own maximum. Omit to use the environment's default.",
+          "description": "Time limit for `up` or `down`, in seconds. Capped by the environment's own maximum (1800 unless the environment sets another). Omit to use the environment's default (300 unless the environment sets another).",
           "type": "integer",
           "minimum": 1,
-          "maximum": 3600,
+          "maximum": 1800,
           "examples": [300]
         }
       }
@@ -128,7 +128,7 @@
       "examples": [{ "unit-tests": { "enabled": true } }]
     },
     "runs": {
-      "description": "PROPOSED, not settled. How runners execute this project's runs (pre-commit, unit and e2e tests) offloaded from a dev environment. Never put secrets here.",
+      "description": "How runners prepare and execute this project's runs (pre-push run, unit and e2e tests) offloaded from a dev environment. Never put secrets here.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
