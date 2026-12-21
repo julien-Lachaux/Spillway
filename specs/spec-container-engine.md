@@ -16,6 +16,11 @@ Decision (2026-12-11, "Sécurité de la définition"): the commands a project de
 tests) **only run in containers**, never directly on the environment; their first execution
 goes through a human validation.
 
+Decision (2026-12-21, operator): the engine is chosen **per environment**, not per project. Each
+environment runs one engine, set in its configuration; a project does not pick an engine. A
+project may still require capabilities (section 5), and work only overflows to an environment
+whose engine offers them.
+
 Today Podman is called directly from the Bash setup area under `scripts/` (section 3 gives
 paths relative to that area). Before the Rust `spillway-env` replaces those scripts, this spec
 fixes the seam: one Rust trait, one Podman adapter that does what the scripts do today, one fake
@@ -318,11 +323,9 @@ Each criterion is a test of the conformance suite (section 10), run against ever
 
 ## 11. Open questions (listed, not decided)
 
-1. **Level at which the engine is chosen** (`contexte.md`, 2026-12-11): per environment, per
-   project, or both (a project may require an engine or a capability, an environment offers one).
-   And **overflow compatibility**: when work overflows to a free environment, its engine (and its
-   capabilities) must satisfy what the project requires; whether the scheduler matches on engine
-   kind or on capabilities is part of the question.
+1. **Overflow compatibility.** The engine is chosen per environment (decision of 2026-12-21,
+   section 1). Still open: whether a project may declare required capabilities in its
+   definition, and whether overflow matches on engine kind or on capabilities.
 2. **Where the abstraction lives** in the Cargo workspace (section 8).
 3. **CLI or API** for the Podman adapter: the `podman` CLI with JSON (as the scripts, no socket
    use) or the libpod REST API over the rootless user socket from `spillway-env` (typed, faster,
