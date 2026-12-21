@@ -128,7 +128,11 @@ fields. What `spillway-project` does with it:
   `spillway-project check --rev <local-sha>` run **as a run on the project's runner**, through
   the runner queue's client (runq, its own spec), and fails the push if the run fails. The hook
   itself holds no other logic and no secret; the queue client is what reaches the runner.
-  What happens when no runner is configured or reachable is Q8.
+  **No runner answering** (runq exit 69): the hook **waits for the runner** and retries,
+  printing what it waits for and how to stop (Ctrl-C aborts the push, exit 130); it never
+  falls back to a local `check` (operator decision, 2026-12-21). If the workstation itself had
+  the `runner` role, the run would simply execute there; whether `sensei` may carry that role
+  is open (Q8).
 - **What is checked is what is pushed.** With `--rev <commit>`, `check` reads the lock, the
   managed files and the definition from that commit's tree (Git objects), not from the working
   tree: an uncommitted fix cannot make a bad push pass, and uncommitted noise cannot block a good
@@ -354,8 +358,9 @@ release server (test feature):
 - `check` with network forbidden; `check` with the pinned version missing (exit 4).
 - A real `git push` to a local bare repository, with the managed pre-push hook installed and a
   fake runner-queue client that runs the command locally, is blocked by a commit with a modified
-  managed file and passes after `sync` and a new commit; the hook fails the push when the queue
-  client reports the runner unreachable (69), per the answer to Q8.
+  managed file and passes after `sync` and a new commit; when the fake client reports the
+  runner unreachable (69) the hook waits and retries, and passes once it answers; an interrupt
+  aborts the push with 130.
 - `--rev`: a bad commit with a fixed but uncommitted working tree is refused; a good commit with
   uncommitted drift passes; several refs in one push are all checked; a deleted ref is skipped.
 - A project with its own hook manager configuration calling `spillway-project check` (a plain
@@ -420,11 +425,10 @@ Each task is one pull request with its tests; scope `project`.
   catalogue card. In every option the overlay is never a managed file.
 - **Q7 (closed 2026-12-21).** `spillway-project` goes on the workstation and on runners, not on
   `dev` environments (see "Decisions").
-- **Q8. No runner available at push time** (none configured, or unreachable: runq exit 69).
-  (a) The push is refused with a clear message; (b) the hook falls back to a local `check` on
-  the workstation and says so; (c) configurable per project. `check` is cheap and offline, so
-  (b) loses little safety for `check` itself; the project's own heavier pre-push steps are the
-  runner card's concern.
+- **Q8. No runner at push time.** Decided 2026-12-21: the push waits for the runner (see "The
+  hook"). Still open: retry interval and whether there is a maximum wait; and whether the
+  workstation may carry the `runner` role (today `sensei` cumulates no other role), in which
+  case the pre-push run executes locally.
 - **Q6. Hook on a fresh clone.** `core.hooksPath` is local config and is lost on clone. (a)
   `spillway-env` sets it when it clones a project or creates a worktree; (b) `sync` sets it and
   agents are told to run it after cloning; (c) only CI is authoritative, the local hook is a
