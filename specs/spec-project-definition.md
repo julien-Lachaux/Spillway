@@ -28,8 +28,10 @@ Spillway.
   `open_questions`. The human completes them before final validation.
 - **Agents are deduced, not chosen by the model.** `agents` and `conventions` are overrides;
   the agent catalog (separate spec) deduces the rest from the facts with deterministic rules.
-- **Declared commands only ever run in a container**, and their first run is validated by a
-  human. Validating a definition never runs anything it declares.
+- **Declared commands run in a container, except workspace commands**, and their first run is
+  validated by a human. `workspace.up` and `workspace.down` start and stop the workspace's
+  containers, so they run outside any container, on the environment under the agent account
+  (operator decision, 2026-12-21). Validating a definition never runs anything it declares.
 - **No secret** in the definition, nor in the starting prompt.
 - **No `null`.** An optional field is omitted, never set to `null` (TOML has no null; see
   storage format).
@@ -86,7 +88,6 @@ A "name" is 1 to 100 characters of `A-Z a-z 0-9 . _ -`, not starting with `.` or
 | `/container/requires` | list of capability names | Engine capabilities the project needs (`network-aliases`, `memory-limit`…, list in `specs/spec-container-engine.md` section 5). The engine is chosen per environment, never by the project; compatibility is judged on capabilities, never on the engine kind (decisions of 2026-12-21). Absent: any engine. |
 | `/agents/<key>` | `{ "enabled": bool, "overlay"?: path }` | Keys defined by the agent catalog spec. |
 | `/conventions/<key>` | same | Keys defined by the agent catalog spec. |
-| `/runs/...` | object | **Proposed** (see below). |
 | `/open_questions` | list of `{ "field"?: pointer, "question": string }` | At most 50. Must be empty before final validation. |
 
 **Argv.** A command is a list of strings: the program, then one item per argument. The program
@@ -121,18 +122,6 @@ keys until the catalog spec names them:
 
 Every future dependency between fields goes in the schema's top-level `allOf` the same way,
 with a `description` that says the rule in one sentence (it ends up in the brief prompt).
-
-### `runs` (proposed, not imposed)
-
-Proposed by the runq card, kept optional and marked "PROPOSED" in the schema; the runq spec may
-move, rename or drop it.
-
-| Field | Notes |
-| --- | --- |
-| `/runs/project_name` | Name of the project on the runner side, when it differs. |
-| `/runs/prepare` | Argv run once in the run's container before the runs (`["npm", "ci"]`). |
-| `/runs/env` | Non-secret variables for every run; names `^[A-Z_][A-Z0-9_]*$`, `SPILLWAY_` prefix reserved, at most 50. |
-| `/runs/env_template` | Relative path of a `.env` template for tests: names and placeholder values only. |
 
 ### Examples
 
@@ -176,11 +165,6 @@ Full:
     "unit-tests": { "enabled": true },
     "e2e-tests": { "enabled": true }
   },
-  "runs": {
-    "prepare": ["npm", "ci"],
-    "env": { "NODE_ENV": "test", "TZ": "UTC" },
-    "env_template": ".env.test.example"
-  },
   "open_questions": [
     { "field": "/tests/e2e/tool", "question": "Which end-to-end test tool should the project use?" }
   ]
@@ -197,7 +181,7 @@ Three levels, each a superset of the previous one. None of them runs a declared 
 1. **Draft** (brief loop, `spillway-project brief validate` or equivalent, see
    `spec-spillway-project.md` for the command names): size limits, parse, JSON Schema.
    `"to-be-decided"` and open questions are accepted.
-2. **Final** (`spillway-project check`, also in the pre-commit hook): draft, plus no
+2. **Final** (`spillway-project check`, also in the pre-push run): draft, plus no
    `"to-be-decided"` anywhere (`definition_undecided`, one error per occurrence) and an empty
    `open_questions` (`open_questions_pending`). The CLI walks the human through them first.
 3. **Semantic** (`spillway-project check`, same run): checks the schema cannot express.
@@ -226,18 +210,17 @@ The definition is **untrusted input**: it may come straight from a model.
 - **Strict schema**: `additionalProperties: false` everywhere except the keyed maps, whose keys
   are constrained by `propertyNames`. Unknown fields are errors, not ignored.
 - **Never executed by validation.** No level runs, sources or evaluates anything from the
-  definition. Declared commands run later, in a container only, and the first run of each
-  command (and of each changed command) waits for a human's approval; that approval flow
+  definition. Declared commands run later (in a container, except workspace commands), and the
+  first run of each command (and of each changed command) waits for a human's approval; that approval flow
   belongs to the runner and `spillway-env` specs.
 - **No shell**: argv lists only, so no quoting or injection surface in Spillway itself.
 - **Paths** cannot escape the repository (no absolute path, no `..`).
 - **Secrets.** `check` warns (`secret_suspected`, warning, exit status unchanged) when:
-  a key under `runs.env` contains `SECRET`, `TOKEN`, `PASSWORD`, `PASSWD`, `API_KEY`,
-  `PRIVATE_KEY` or `CREDENTIAL`; or any string value matches a well-known credential shape
+  any string value matches a well-known credential shape
   (forge token prefixes, cloud access-key prefixes, `-----BEGIN ... PRIVATE KEY-----`); or a
   string of 32+ characters has high entropy and no spaces. The warning gives the JSON pointer
   and **never prints the value** (it shows its first 4 characters and its length). The same
-  checks run on the `env_template` file. The heuristics are a safety net, not a guarantee.
+  The heuristics are a safety net, not a guarantee.
 - **Correction loop.** Error messages sent back to the model quote the pointer, the rule and the
   expected shape, never the rejected value beyond 80 characters.
 
@@ -257,7 +240,7 @@ Example:
   hint: the first item is the program to run, e.g. ["podman", "compose", "up"]
 .spillway/project.json:/tests: error[schema_violation]: missing required field "unit", because conventions/unit-tests is enabled
   hint: declare the unit test tool, or disable the convention
-.spillway/project.json:/runs/env/API_TOKEN: warning[secret_suspected]: looks like a secret (value "ghp_…", 40 characters)
+.spillway/project.json:/tests/unit/command/2: warning[secret_suspected]: looks like a secret (value "ghp_…", 40 characters)
   hint: remove it; secrets are supplied by the runner, never committed
 ```
 
@@ -332,7 +315,7 @@ End-to-end tests on `spillway-project check` (temporary Git repository):
 - `definition_outdated` on a definition with an older `schema_version`, then
   `spillway-project upgrade --yes` followed by `check` passes (once migrations exist; with only
   version 1, a fixture schema version 0 is used in the test build).
-- `check` runs as the pre-commit hook and blocks a commit with an invalid definition.
+- `check --rev` runs in the pre-push run on a runner and blocks a push with an invalid definition.
 
 ## Open questions
 
@@ -342,15 +325,13 @@ End-to-end tests on `spillway-project check` (temporary Git repository):
   final names of the `unit-tests` / `e2e-tests` conventions and their `if`/`then` rules.
 - **Container engine** (closed 2026-12-21): engine per environment, compatibility by required
   capabilities (`container.requires`). Still to confirm: the initial capability names.
-- **Workspace commands vs. "only in a container"**: `workspace.up` usually *starts* containers,
-  so it runs on the environment under the agent account (per the `spillway-env` contract), not
-  inside one. Either the rule "declared commands only run in a container" excludes workspace
-  commands (and their human approval covers it), or they run in a helper container with access
-  to the engine. To decide.
+- **Workspace commands vs. "only in a container"** (closed 2026-12-21): workspace commands run
+  outside any container; their human approval covers them.
 - **`workspace.down` when `up` is declared**: optional in this draft (`spillway-env` already
   removes leftover `ws-<slug>-*` containers, volumes and networks). Make it mandatory?
 - **Default and maximum `timeout_seconds`**: the environment's default and cap are not set yet.
-- **`runs` section**: the runq spec confirms, moves or drops it.
+- **`runs` section** (closed 2026-12-21): dropped; the definition says nothing about runs. How a
+  runner prepares and executes a project's runs belongs to the runq spec.
 - **Minimum Spillway version**: lives in the lock file (`spec-spillway-project.md`), not here;
   to confirm when that spec lands.
 
