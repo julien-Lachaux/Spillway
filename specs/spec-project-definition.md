@@ -38,22 +38,19 @@ Spillway.
 
 ## File name and storage format
 
-The definition lives in the project's `.spillway/` folder. Two options, **not decided** (open
-question « Fichier de définition de projet »):
+The definition is **`.spillway/project.toml`** (operator decision, 2026-12-21): comments
+allowed, readable in review, and the same format as the lock file `.spillway/lock.toml`. JSON
+was the alternative (no conversion, the model's native output) and is not accepted.
 
-| Option | File | For | Against |
-| --- | --- | --- | --- |
-| A | `.spillway/project.json` | What the model outputs (structured output); no conversion; the schema applies as is | No comments; less pleasant to edit by hand |
-| B | `.spillway/project.toml` | Consistent with the other TOML configuration files of Spillway; comments allowed | Converted to a JSON tree before validation; TOML has no null; `upgrade` cannot keep comments easily |
+The **JSON Schema** still validates it: the file is parsed into a JSON value (tables become
+objects, arrays stay arrays, integers, booleans and strings unchanged; TOML dates are refused,
+they have no meaning in the schema) and that value is validated. The schema avoids every
+construct that TOML cannot express (`null`, mixed-type arrays). Every error carries the TOML
+line number, mapped from the JSON pointer through the parser's spans.
 
-Either way the **same JSON Schema** validates the definition: the file is parsed into a JSON
-value (for TOML: tables become objects, arrays stay arrays, integers and strings unchanged;
-dates are refused, they have no meaning in the schema) and that value is validated. The schema
-avoids every construct that TOML cannot express (`null`, mixed-type arrays at top level).
-
-If option B is chosen, the brief step still accepts the model's JSON and `spillway-project`
-writes it out as TOML. In both options, finding **both** files is an error
-(`definition_ambiguous`), and finding none is an error (`definition_missing`).
+The brief step accepts the model's JSON output and `spillway-project` writes it out as TOML.
+A `.spillway/project.json` next to it is an error (`definition_ambiguous`, with a hint to
+delete it), and a missing definition is `definition_missing`.
 
 The schema file itself is a managed file (copied into the project, fingerprint in the lock
 file, see `spec-spillway-project.md`), so an editor can validate the definition offline.
@@ -88,6 +85,7 @@ A "name" is 1 to 100 characters of `A-Z a-z 0-9 . _ -`, not starting with `.` or
 | `/container/requires` | list of capability names | Engine capabilities the project needs (`network-aliases`, `memory-limit`…, list in `specs/spec-container-engine.md` section 5). The engine is chosen per environment, never by the project; compatibility is judged on capabilities, never on the engine kind (decisions of 2026-12-21). Absent: any engine. |
 | `/agents/<key>` | `{ "enabled": bool, "overlay"?: path }` | Keys defined by the agent catalog spec. |
 | `/conventions/<key>` | same | Keys defined by the agent catalog spec. |
+| `/runs/...` | object | **Proposed, pending the operator's decision** (see below). |
 | `/open_questions` | list of `{ "field"?: pointer, "question": string }` | At most 50. Must be empty before final validation. |
 
 **Argv.** A command is a list of strings: the program, then one item per argument. The program
@@ -123,52 +121,67 @@ keys until the catalog spec names them:
 Every future dependency between fields goes in the schema's top-level `allOf` the same way,
 with a `description` that says the rule in one sentence (it ends up in the brief prompt).
 
+### `runs` (proposed, pending the operator's decision)
+
+Proposed by the runq card, kept optional and marked "PROPOSED" in the schema. It describes how a
+runner prepares and runs this project's offloaded runs. Pending decision (2026-12-21): keep it
+here, or leave it entirely to the runq side (runner project configuration).
+
+| Field | Notes |
+| --- | --- |
+| `/runs/project_name` | Name of the project on the runner side, when it differs. |
+| `/runs/prepare` | Argv run once in the run's container before the runs (`["npm", "ci"]`). |
+| `/runs/env` | Non-secret variables for every run; names `^[A-Z_][A-Z0-9_]*$`, `SPILLWAY_` prefix reserved, at most 50. |
+| `/runs/env_template` | Relative path of a `.env` template for tests: names and placeholder values only. |
+
 ### Examples
 
 Minimal (a project whose workspaces are worktrees only):
 
-```json
-{
-  "schema_version": 1,
-  "project": { "name": "demo-lib" },
-  "languages": ["C"]
-}
+```toml
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
 ```
 
 Full:
 
-```json
-{
-  "schema_version": 1,
-  "project": {
-    "name": "demo-site",
-    "group": "shop",
-    "remote": "github/acme/demo-site",
-    "description": "Marketing site of a small bakery, with an order form."
-  },
-  "languages": ["TypeScript", "Python"],
-  "workspace": {
-    "up": ["podman", "compose", "up", "--detach", "--build"],
-    "down": ["podman", "compose", "down", "--volumes"],
-    "timeout_seconds": 300
-  },
-  "tests": {
-    "unit": { "tool": "vitest", "command": ["npx", "vitest", "run"] },
-    "e2e": { "tool": "to-be-decided", "command": "to-be-decided" }
-  },
-  "container": { "requires": ["network-aliases"] },
-  "agents": {
-    "code-review": { "enabled": true, "overlay": ".spillway/overlays/code-review.md" },
-    "back-dev": { "enabled": false }
-  },
-  "conventions": {
-    "unit-tests": { "enabled": true },
-    "e2e-tests": { "enabled": true }
-  },
-  "open_questions": [
-    { "field": "/tests/e2e/tool", "question": "Which end-to-end test tool should the project use?" }
-  ]
-}
+```toml
+# Comments are allowed: say why, not what.
+schema_version = 1
+languages = ["TypeScript", "Python"]
+
+[project]
+name = "demo-site"
+group = "shop"
+remote = "github/acme/demo-site"
+description = "Marketing site of a small bakery, with an order form."
+
+[workspace]
+up = ["podman", "compose", "up", "--detach", "--build"]
+down = ["podman", "compose", "down", "--volumes"]
+timeout_seconds = 300
+
+[tests]
+unit = { tool = "vitest", command = ["npx", "vitest", "run"] }
+e2e = { tool = "to-be-decided", command = "to-be-decided" }
+
+[container]
+requires = ["network-aliases"]
+
+[agents]
+code-review = { enabled = true, overlay = ".spillway/overlays/code-review.md" }
+back-dev = { enabled = false }
+
+[conventions]
+unit-tests = { enabled = true }
+e2e-tests = { enabled = true }
+
+[[open_questions]]
+field = "/tests/e2e/tool"
+question = "Which end-to-end test tool should the project use?"
 ```
 
 The full example is schema-valid (a draft) but **not final**: it holds `"to-be-decided"` values
@@ -216,11 +229,12 @@ The definition is **untrusted input**: it may come straight from a model.
 - **No shell**: argv lists only, so no quoting or injection surface in Spillway itself.
 - **Paths** cannot escape the repository (no absolute path, no `..`).
 - **Secrets.** `check` warns (`secret_suspected`, warning, exit status unchanged) when:
-  any string value matches a well-known credential shape
+  a key under `runs.env` contains `SECRET`, `TOKEN`, `PASSWORD`, `PASSWD`, `API_KEY`,
+  `PRIVATE_KEY` or `CREDENTIAL`; or any string value matches a well-known credential shape
   (forge token prefixes, cloud access-key prefixes, `-----BEGIN ... PRIVATE KEY-----`); or a
   string of 32+ characters has high entropy and no spaces. The warning gives the JSON pointer
   and **never prints the value** (it shows its first 4 characters and its length). The same
-  The heuristics are a safety net, not a guarantee.
+  checks run on the `env_template` file. The heuristics are a safety net, not a guarantee.
 - **Correction loop.** Error messages sent back to the model quote the pointer, the rule and the
   expected shape, never the rejected value beyond 80 characters.
 
@@ -229,23 +243,23 @@ The definition is **untrusted input**: it may come straight from a model.
 One problem per line, plain text, on stderr; results on stdout. Format:
 
 ```
-<file>:<json-pointer>: error[<code>]: <message>
+<file>:<line>:<json-pointer>: error[<code>]: <message>
   hint: <how to fix it>
 ```
 
 Example:
 
 ```
-.spillway/project.json:/workspace/up/0: error[schema_violation]: must not be empty (rule: minLength 1)
+.spillway/project.toml:12:/workspace/up/0: error[schema_violation]: must not be empty (rule: minLength 1)
   hint: the first item is the program to run, e.g. ["podman", "compose", "up"]
-.spillway/project.json:/tests: error[schema_violation]: missing required field "unit", because conventions/unit-tests is enabled
+.spillway/project.toml:18:/tests: error[schema_violation]: missing required field "unit", because conventions/unit-tests is enabled
   hint: declare the unit test tool, or disable the convention
-.spillway/project.json:/tests/unit/command/2: warning[secret_suspected]: looks like a secret (value "ghp_…", 40 characters)
+.spillway/project.toml:21:/tests/unit/command/2: warning[secret_suspected]: looks like a secret (value "ghp_…", 40 characters)
   hint: remove it; secrets are supplied by the runner, never committed
 ```
 
-- The pointer is `""` (written `/`) for the whole document. For TOML files the line number is
-  added when known: `<file>:<line>:<json-pointer>: ...`.
+- The pointer is `""` (written `/`) for the whole document. The line is that of the TOML key
+  (or of its table header when the key is missing); `0` when no line applies.
 - **Accessibility**: the words `error` and `warning` are always written; colour is an optional
   addition when stdout is a terminal and `NO_COLOR` is unset, never the only signal. No box
   drawing, no emoji, no alignment that relies on a fixed-width font; each line reads on its own
@@ -296,8 +310,9 @@ Unit tests (in `spillway-project`, no network, no container):
   name, bad `remote`, empty argv, whitespace in the program, NUL in an argument, absolute and
   `..` paths, `SPILLWAY_` variable, null value, each `if`/`then` dependency, each size limit
   (one byte over 64 KiB, depth 33, `maxItems` + 1).
-- JSON and TOML forms of the same definition give the same result and the same pointers; a TOML
-  date is refused.
+- The TOML form and its JSON tree give the same result and the same pointers; each error
+  carries the right line; a TOML date is refused; a stray `project.json` gives
+  `definition_ambiguous`.
 - Error output: pointer, code and hint for each case; `--json` shape; no ANSI escape when
   `NO_COLOR` is set or stdout is not a terminal; the rejected value is never printed in full.
 - Secret heuristics: each pattern warns, ordinary values (`NODE_ENV=test`, a URL without
@@ -319,8 +334,7 @@ End-to-end tests on `spillway-project check` (temporary Git repository):
 
 ## Open questions
 
-- **File name and format** (`.spillway/project.json` or `.spillway/project.toml`): to decide
-  (option table above).
+- **File name and format** (closed 2026-12-21): `.spillway/project.toml`.
 - **Agent catalog**: valid keys of `agents` and `conventions`, meaning of an absent key, the
   final names of the `unit-tests` / `e2e-tests` conventions and their `if`/`then` rules.
 - **Container engine** (closed 2026-12-21): engine per environment, compatibility by required
@@ -330,8 +344,8 @@ End-to-end tests on `spillway-project check` (temporary Git repository):
 - **`workspace.down` when `up` is declared**: optional in this draft (`spillway-env` already
   removes leftover `ws-<slug>-*` containers, volumes and networks). Make it mandatory?
 - **Default and maximum `timeout_seconds`**: the environment's default and cap are not set yet.
-- **`runs` section** (closed 2026-12-21): dropped; the definition says nothing about runs. How a
-  runner prepares and executes a project's runs belongs to the runq spec.
+- **`runs` section**: keep it in the definition, or leave runner preparation entirely to the
+  runq side. Pending the operator's decision.
 - **Minimum Spillway version**: lives in the lock file (`spec-spillway-project.md`), not here;
   to confirm when that spec lands.
 

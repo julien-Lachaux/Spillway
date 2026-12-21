@@ -127,6 +127,42 @@
       "$ref": "#/$defs/toggleMap",
       "examples": [{ "unit-tests": { "enabled": true } }]
     },
+    "runs": {
+      "description": "PROPOSED, not settled. How runners execute this project's runs (pre-commit, unit and e2e tests) offloaded from a dev environment. Never put secrets here.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "project_name": {
+          "description": "Name of the project on the runner side, when it differs from `project.name`.",
+          "$ref": "#/$defs/name",
+          "examples": ["demo-site"]
+        },
+        "prepare": {
+          "description": "Command run once in the run's container before the runs (install dependencies, build). Argv list, no shell syntax.",
+          "$ref": "#/$defs/argvOrTbd",
+          "examples": [["npm", "ci"], ["cargo", "fetch", "--locked"]]
+        },
+        "env": {
+          "description": "Non-secret environment variables set for every run. Names in upper case; the SPILLWAY_ prefix is reserved.",
+          "type": "object",
+          "maxProperties": 50,
+          "propertyNames": {
+            "pattern": "^[A-Z_][A-Z0-9_]{0,63}$",
+            "not": { "pattern": "^SPILLWAY_" }
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 1024
+          },
+          "examples": [{ "NODE_ENV": "test", "TZ": "UTC" }]
+        },
+        "env_template": {
+          "description": "Path, relative to the repository root, of a `.env` template for tests. Variable names and non-secret placeholder values only; secrets are supplied by the runner, never committed.",
+          "$ref": "#/$defs/relativePath",
+          "examples": [".env.test.example"]
+        }
+      }
+    },
     "open_questions": {
       "description": "Facts that are still unknown. One entry per question; point to the field it blocks when there is one. Must be empty before the definition is final.",
       "type": "array",
