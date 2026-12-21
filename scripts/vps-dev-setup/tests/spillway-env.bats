@@ -148,3 +148,11 @@ lifecycle_setup() {
   bash "$SE" up "$REPO" b 2>/dev/null
   bash "$SE" ls --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert {e["slug"] for e in d} == {"a","b"}'
 }
+
+@test "lifecycle: up calls claude-trust on the new worktree when it is installed" {
+  lifecycle_setup
+  printf '#!/bin/sh\necho "$@" >> "$HOME/trust.log"\n' > "$BATS_TEST_TMPDIR/bin/claude-trust"
+  chmod +x "$BATS_TEST_TMPDIR/bin/claude-trust"
+  bash "$SE" up "$REPO" trusted 2>/dev/null
+  grep -qx "$WORKTREES_DIR/repo/trusted" "$HOME/trust.log"
+}
