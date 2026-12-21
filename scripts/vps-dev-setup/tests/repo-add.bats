@@ -171,6 +171,7 @@ repo_add_env() {
 }
 
 @test "repo-add: same name in another group is allowed (passes the collision check)" {
+  command -v ssh-keygen >/dev/null || skip "needs ssh-keygen (repo-add creates the deploy key)"
   repo_add_env
   git init -q "$SPILLWAY_ROOT/demo/repo"
   git -C "$SPILLWAY_ROOT/demo/repo" remote add origin git@github-a:demo/demo.git

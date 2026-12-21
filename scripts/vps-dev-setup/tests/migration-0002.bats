@@ -33,6 +33,7 @@ mig_setup() {
   enc_wa=$(python3 -c 'import re,sys; print(re.sub(r"[^A-Za-z0-9]","-",sys.argv[1]))' "$HOME/worktrees/proj-a/wa")
   mkdir -p "$HOME/.claude/projects/$enc_a" "$HOME/.claude/projects/$enc_wa"
   printf '{"projects":{"%s":{},"%s":{}}}' "$HOME/repos/github/owner/proj-a" "$HOME/worktrees/proj-a/wa" > "$HOME/.claude.json"
+  cp "$HOME/.claude.json" "$BATS_TEST_TMPDIR/claude.json.orig"
   M="$BATS_TEST_DIRNAME/../migrations/0002-project-folders.sh"
 }
 
@@ -64,7 +65,10 @@ mig_setup() {
   new_enc=$(python3 -c 'import re,sys; print(re.sub(r"[^A-Za-z0-9]","-",sys.argv[1]))' "$SPILLWAY_ROOT/proj-a/repo")
   [ -d "$HOME/.claude/projects/$new_enc" ]
   grep -q "\"$SPILLWAY_ROOT/proj-a/repo\"" "$HOME/.claude.json"
-  [ -f "$HOME/.claude.json.bak-spillway" ]
+  # one backup for the whole run, holding the state from before the run
+  local baks=("$HOME"/.claude.json.bak-spillway-*)
+  [ "${#baks[@]}" -eq 1 ]
+  cmp -s "${baks[0]}" "$BATS_TEST_TMPDIR/claude.json.orig"
   [ ! -d "$HOME/repos" ]
   [ ! -d "$HOME/worktrees" ]
 }

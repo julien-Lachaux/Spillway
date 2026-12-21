@@ -142,12 +142,21 @@ dirty_worktrees() {
   return 0
 }
 
+# claude_json_backup: path of this run's backup of ~/.claude.json, unique per run
+# (UTC time + PID), so a later run never overwrites an earlier backup.
+CLAUDE_JSON_BACKUP=""
+claude_json_backup() {
+  printf '%s/.claude.json.bak-spillway-%s-%s\n' "$HOME" "$(date -u +%Y%m%dT%H%M%SZ)" "$$"
+}
+
 # rename_claude_history <old-prefix> <new-prefix>: ~/.claude/projects folders
 # (encoded paths, matched by prefix) and the projects keys of ~/.claude.json
 # (raw paths). The json file is backed up next to itself first.
 rename_claude_history() {
-  python3 - "$1" "$2" <<'PY'
-import json, os, re, shutil, sys
+  # Backup path chosen once per run (see claude_json_backup).
+  [[ -n "$CLAUDE_JSON_BACKUP" ]] || CLAUDE_JSON_BACKUP=$(claude_json_backup)
+  python3 - "$1" "$2" "$CLAUDE_JSON_BACKUP" <<'PY'
+import json, os, re, shutil, sys, tempfile
 old, new = sys.argv[1], sys.argv[2]
 def enc(p): return re.sub(r'[^A-Za-z0-9]', '-', p)
 eold, enew = enc(old), enc(new)
@@ -166,7 +175,11 @@ if os.path.isdir(pd):
             os.rename(os.path.join(pd, name), dst)
 cj = os.path.join(home, ".claude.json")
 if os.path.isfile(cj):
-    shutil.copy2(cj, cj + ".bak-spillway")
+    # One backup per run, taken before the first change and never overwritten by
+    # the later calls of the same run, so it restores the state before the run.
+    bak = sys.argv[3]
+    if not os.path.exists(bak):
+        shutil.copy2(cj, bak)
     with open(cj) as f:
         data = json.load(f)
     projects = data.get("projects", {})
@@ -179,8 +192,16 @@ if os.path.isfile(cj):
             continue
         if nk != key and nk not in projects:
             projects[nk] = projects.pop(key)
-    with open(cj, "w") as f:
-        json.dump(data, f, indent=2)
+    # Atomic write: a temporary file in the same folder, then os.replace.
+    fd, tmp = tempfile.mkstemp(dir=home, prefix=".claude.json.")
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(data, f, indent=2)
+        shutil.copymode(cj, tmp)
+        os.replace(tmp, cj)
+    except BaseException:
+        os.unlink(tmp)
+        raise
 PY
 }
 

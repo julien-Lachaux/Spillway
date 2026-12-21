@@ -79,6 +79,7 @@ make_project() { # <name> — a project at the root with a live env and a bare w
   old_wt_enc=$(python3 -c 'import re,sys; print(re.sub(r"[^A-Za-z0-9]","-",sys.argv[1]))' "$SPILLWAY_ROOT/demo/worktrees/wt-demo")
   mkdir -p "$HOME/.claude/projects/$old_enc" "$HOME/.claude/projects/$old_wt_enc"
   printf '{"projects":{"%s":{},"%s":{}}}' "$SPILLWAY_ROOT/demo/repo" "$SPILLWAY_ROOT/demo/worktrees/wt-demo" > "$HOME/.claude.json"
+  cp "$HOME/.claude.json" "$BATS_TEST_TMPDIR/claude.json.orig"
   run bash "$SG" create grp
   run bash "$SG" move demo grp
   [ "$status" -eq 0 ]
@@ -94,7 +95,9 @@ make_project() { # <name> — a project at the root with a live env and a bare w
   # Claude history renamed (folders + json keys), json backed up
   new_enc=$(python3 -c 'import re,sys; print(re.sub(r"[^A-Za-z0-9]","-",sys.argv[1]))' "$SPILLWAY_ROOT/grp/demo/repo")
   [ -d "$HOME/.claude/projects/$new_enc" ]
-  [ -f "$HOME/.claude.json.bak-spillway" ]
+  local baks=("$HOME"/.claude.json.bak-spillway-*)
+  [ "${#baks[@]}" -eq 1 ]
+  cmp -s "${baks[0]}" "$BATS_TEST_TMPDIR/claude.json.orig"
   grep -q "\"$SPILLWAY_ROOT/grp/demo/repo\"" "$HOME/.claude.json"
 }
 
