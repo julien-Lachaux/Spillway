@@ -130,9 +130,9 @@ fields. What `spillway-project` does with it:
   itself holds no other logic and no secret; the queue client is what reaches the runner.
   **No runner answering** (runq exit 69): the hook **waits for the runner** and retries,
   printing what it waits for and how to stop (Ctrl-C aborts the push, exit 130); it never
-  falls back to a local `check` (operator decision, 2026-12-21). If the workstation itself had
-  the `runner` role, the run would simply execute there; whether `sensei` may carry that role
-  is open (Q8).
+  falls back to a local `check` (operator decision, 2026-12-21). The workstation may itself
+  carry the `runner` role (`sensei` may cumulate any role, same decision): then the pre-push run
+  executes there like on any runner.
 - **What is checked is what is pushed.** With `--rev <commit>`, `check` reads the lock, the
   managed files and the definition from that commit's tree (Git objects), not from the working
   tree: an uncommitted fix cannot make a bad push pass, and uncommitted noise cannot block a good
@@ -425,10 +425,9 @@ Each task is one pull request with its tests; scope `project`.
   catalogue card. In every option the overlay is never a managed file.
 - **Q7 (closed 2026-12-21).** `spillway-project` goes on the workstation and on runners, not on
   `dev` environments (see "Decisions").
-- **Q8. No runner at push time.** Decided 2026-12-21: the push waits for the runner (see "The
-  hook"). Still open: retry interval and whether there is a maximum wait; and whether the
-  workstation may carry the `runner` role (today `sensei` cumulates no other role), in which
-  case the pre-push run executes locally.
+- **Q8. No runner at push time.** Decided 2026-12-21: the push waits for the runner, and the
+  workstation may itself be a runner (see "The hook"). Still open: retry interval and whether
+  there is a maximum wait.
 - **Q6. Hook on a fresh clone.** `core.hooksPath` is local config and is lost on clone. (a)
   `spillway-env` sets it when it clones a project or creates a worktree; (b) `sync` sets it and
   agents are told to run it after cloning; (c) only CI is authoritative, the local hook is a
