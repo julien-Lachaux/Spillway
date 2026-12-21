@@ -218,6 +218,7 @@ command are not in the group and stay up between runs, on purpose.
 
 ## Open questions (not decided here)
 
+- Keep the base support (`RUNQ_BASE`)? Kept here because the running client has it.
 
 ## Tests (`tests/runq.bats`)
 
