@@ -394,7 +394,7 @@ Each task is one pull request with its tests; scope `project`.
 
 Confirmed by the operator on 2026-12-21: one binary acting as launcher, managed files embedded
 in the release, `check --rev`, no downgrade in `upgrade`, refusal while the submodule is present.
-Q3 and Q5 need more material before a decision (extraction of the rules of existing projects,
+Q4 and Q6 confirmed the same day as written below. Q3 and Q5 need more material before a decision (extraction of the rules of existing projects,
 agent catalogue).
 
 - **Q1 (closed 2026-12-21).** The lock is `.spillway/lock.toml`.
@@ -413,8 +413,7 @@ agent catalogue).
   `.claude/agents/` and Spillway-named skills, or also a settings file, which projects also
   want to edit); where the schema and the brief prompt go (`.spillway/schema/`, ...); whether
   the brief prompt is a managed file or generated on demand by the brief command.
-- **Q4. How the pinned version reaches the machines that run `check`** (proposal derived from
-  the runq handover, to confirm). On the workstation: `init`, `sync` and `upgrade` fetch it; a
+- **Q4 (closed 2026-12-21). How the pinned version reaches the machines that run `check`.** On the workstation: `init`, `sync` and `upgrade` fetch it; a
   missing version at pre-push fails with exit 4 and says to run `sync`. On runners: a runner
   serves a project through its runq project configuration, installed with the runner account
   (handover task T4); registering a project there, or a lock change seen in a submitted run,
@@ -429,7 +428,7 @@ agent catalogue).
   `dev` environments (see "Decisions").
 - **Q8 (closed 2026-12-21).** The push waits for the runner (every 30 s, at most 1 h, then a
   manual retry from the interface or the CLI); the workstation may itself be a runner.
-- **Q6. Hook on a fresh clone** (proposal, to confirm). Only the workstation pushes, so only
+- **Q6 (closed 2026-12-21). Hook on a fresh clone.** Only the workstation pushes, so only
   its clones need the hook: `init` and `sync` set `core.hooksPath`, and the `spillway` client
   runs `sync` when it clones or registers a project. Runs on runners work on a snapshot commit
   pushed to the runner's bare repository (runq), so they need no hook; `dev` clones never push.
