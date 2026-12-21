@@ -265,10 +265,12 @@ report a run (exit code, timeout, cancellation, OOM kill); the run states and co
 belong to the runq spec when it is written. Running runs in containers through this trait is
 runq's work, not this spec's.
 
-## 8. Where the code lives (pending the operator's decision)
+## 8. Where the code lives
 
-Two options remain: a module of `spillway-common` (option 3) or a single shared
-`spillway-engine` crate (option 1).
+**Decided 2026-12-21 (operator):** a single `spillway-engine` crate (option 1): the trait, its
+types, `FakeEngine` behind a `testing` feature, the Podman adapter behind a `podman` feature,
+and the conformance suite. Only the binaries that drive containers depend on it; `spillway`
+and `spillway-log` do not. The options are kept for the record.
 
 1. **A `spillway-engine` crate**: trait, types, `FakeEngine` (behind a `testing` feature), and
    the Podman adapter as a module behind a `podman` feature. One place to read; adapters share
@@ -342,8 +344,7 @@ Each criterion is a test of the conformance suite (section 10), run against ever
 
 1. **Closed (2026-12-21):** engine per environment, compatibility by required capabilities
    (section 1, section 5). Still to confirm: the initial list of capability names.
-2. **Where the abstraction lives** (section 8): a module of `spillway-common` or a single
-   `spillway-engine` crate; pending the operator's decision.
+2. **Closed (2026-12-21):** the abstraction lives in a `spillway-engine` crate (section 8).
 3. **Closed (2026-12-21):** the Podman adapter drives the `podman` CLI with JSON output, as the
    scripts do; no socket service. The libpod API stays possible later behind the same trait.
 4. **Closed (2026-12-21):** workspace commands run outside containers, on the environment,
