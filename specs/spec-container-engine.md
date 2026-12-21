@@ -197,10 +197,10 @@ Rules:
 
 ## 6. The Podman adapter
 
-The only module that knows Podman. Proposed implementation: the `podman` CLI with JSON output
+The only module that knows Podman. Implementation (decided 2026-12-21): the `podman` CLI with JSON output
 (`--format json`), run as the agent account, argv only (no shell), with a time limit per call.
-The alternative (the libpod REST API over the rootless user socket, from `spillway-env` itself,
-never from a container) is listed in section 11.
+The alternative (the libpod REST API over the rootless user socket) is set aside: it needs a
+socket service that grants full control of the engine; it stays possible later behind the trait.
 
 | Trait | Podman today / in the adapter |
 | --- | --- |
@@ -265,10 +265,10 @@ report a run (exit code, timeout, cancellation, OOM kill); the run states and co
 belong to the runq spec when it is written. Running runs in containers through this trait is
 runq's work, not this spec's.
 
-## 8. Where the code lives
+## 8. Where the code lives (pending the operator's decision)
 
-**Decided 2026-12-21:** the abstraction is a module of the shared library crate
-`spillway-common` (option 3 below). The options are kept for the record.
+Two options remain: a module of `spillway-common` (option 3) or a single shared
+`spillway-engine` crate (option 1).
 
 1. **A `spillway-engine` crate**: trait, types, `FakeEngine` (behind a `testing` feature), and
    the Podman adapter as a module behind a `podman` feature. One place to read; adapters share
@@ -308,7 +308,9 @@ Each criterion is a test of the conformance suite (section 10), run against ever
    2026-12-11, amended 2026-12-21): test commands and runs never execute a project's code on the
    environment itself. `workspace.up` and `workspace.down` drive the engine, so they run on the
    environment under the agent account, after the first human validation; the containers they
-   create are still audited against this section (posture check after `up`).
+   create are still audited against this section (posture check after `up`). A violation fails
+   the workspace (`posture_violation`) and stops its containers; it is never a mere warning
+   (operator decision, 2026-12-21).
 8. **Engine output is untrusted.** Containers run project code, so names, labels, log lines and
    stats are attacker-controllable. The adapter: parses JSON with size limits and a strict schema
    (unknown fields ignored, wrong types → `UntrustedOutput`); never passes engine output to a
@@ -340,14 +342,15 @@ Each criterion is a test of the conformance suite (section 10), run against ever
 
 1. **Closed (2026-12-21):** engine per environment, compatibility by required capabilities
    (section 1, section 5). Still to confirm: the initial list of capability names.
-2. **Closed (2026-12-21):** the abstraction is a module of `spillway-common` (section 8).
-3. **CLI or API** for the Podman adapter: the `podman` CLI with JSON (as the scripts, no socket
-   use) or the libpod REST API over the rootless user socket from `spillway-env` (typed, faster,
-   but depends on the socket service).
+2. **Where the abstraction lives** (section 8): a module of `spillway-common` or a single
+   `spillway-engine` crate; pending the operator's decision.
+3. **Closed (2026-12-21):** the Podman adapter drives the `podman` CLI with JSON output, as the
+   scripts do; no socket service. The libpod API stays possible later behind the same trait.
 4. **Closed (2026-12-21):** workspace commands run outside containers, on the environment,
    after the first human validation (criterion 7). Runs stay in containers.
-5. **Posture violations after `up`**: fail the workspace (`hook_failed` with details, or a new
-   additive code) or warn only.
+5. **Closed (2026-12-21):** a posture violation after `up` fails the workspace with a dedicated
+   additive code (`posture_violation`) naming the container and the broken criterion; the
+   workspace's containers are stopped.
 6. **Engines without a named network with aliases** (Kubernetes: services and ingress): whether
    the edge network and `ws-<slug>-web` stay part of the trait or become an adapter-level
    "expose workspace" operation.
