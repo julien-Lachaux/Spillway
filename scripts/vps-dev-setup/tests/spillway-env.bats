@@ -276,6 +276,29 @@ lifecycle_setup() {
   [[ "$output" == *"not a Spillway project"* ]]
 }
 
+@test "guard: help (no argument, -h, --help) exits 0 even when the layout needs migrating" {
+  lifecycle_setup
+  printf '1\n' > "$LAYOUT_VERSION_FILE"   # the tools expect v2
+  local a
+  for a in "" -h --help; do
+    if [ -z "$a" ]; then run --separate-stderr bash "$SE"; else run --separate-stderr bash "$SE" "$a"; fi
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"spillway-env up"* ]]
+    [[ "$stderr" != *"layout"* ]]
+  done
+}
+
+@test "guard: help exits 0 while a migration holds the lock" {
+  lifecycle_setup
+  : > "$MIGRATE_LOCK_FILE"
+  flock "$MIGRATE_LOCK_FILE" -c 'sleep 10' & local holder=$!
+  sleep 0.3
+  run bash "$SE" --help
+  kill "$holder" 2>/dev/null || true
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"spillway-env up"* ]]
+}
+
 @test "the default migration lock is in /run/spillway (root-owned), not /run/lock" {
   [ "$(env -u MIGRATE_LOCK_FILE bash -c 'DEV_DOMAIN=x; source "$1"; printf "%s" "$MIGRATE_LOCK_FILE"' _ "$BATS_TEST_DIRNAME/../bin/spillway-env.sh")" = /run/spillway/spillway-migrate.lock ]
 }

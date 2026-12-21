@@ -344,6 +344,10 @@ cmd_stats() {
 main() {
   [[ $EUID -ne 0 || "${SPILLWAY_ALLOW_ROOT:-}" == 1 ]] || die "run as the agent user, not root"
   local cmd=${1:-}; shift || true
+  # Help reads nothing on the machine: answer it before the layout guard.
+  case "$cmd" in
+    -h|--help|help|"") sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; return 0 ;;
+  esac
   local read_only=0
   [[ "$cmd" == "ls" ]] && read_only=1
   if ! require_layout "$LAYOUT_VERSION"; then
@@ -358,7 +362,6 @@ main() {
     down) cmd_down "$@" ;;
     ls) cmd_ls "$@" ;;
     stats) cmd_stats "$@" ;;
-    -h|--help|help|"") sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//' ;;
     *) die "unknown command: $cmd (up, down, ls, stats)" ;;
   esac
 }
