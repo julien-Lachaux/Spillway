@@ -37,6 +37,8 @@ migrates. That is visible, and it enforces "install, then migrate".
 
 Each `migrations/NNNN-<name>.sh`:
 
+- Header line `# requires: <command>...` listing the commands it needs beyond coreutils
+  (e.g. `git python3`); `spillway-migrate` checks them before applying anything.
 - Header line `# run-as: root` or `# run-as: agent`. `spillway-migrate` runs agent migrations
   with `runuser -u "$AGENT_USER"` and a clean environment (`HOME`, `PATH` forced), as
   `vps/podman-setup.sh` already does.
@@ -63,12 +65,18 @@ spillway-migrate log       # journal
 ```
 
 - Root only (`EUID` 0), `PATH` forced (area convention for root scripts).
+- `check`: verifies, for every pending migration, the commands of its `# requires:` header
+  (in the `PATH` the migration runs with) and then its own `check`. `apply` runs the same
+  pre-flight before anything changes.
+- The layout version is written atomically (temporary file in the same folder, then `mv`).
 - `apply`: runs `check` of every pending migration first and stops before changing anything if
   one fails. It shows the full plan and asks `Apply N migration(s)? [y/N]`. It needs a TTY;
   there is no `--yes` (agents must not be able to run it unattended, and root is operator-only
   anyway). Then it applies them one at a time and writes the new version after **each** success,
   so a failure leaves the machine at the last good version with a clear message.
-- Lock: `flock` on `/run/lock/spillway-migrate.lock`. Layout commands that find the lock held
+- Lock: `flock` on `/run/spillway/spillway-migrate.lock`. `/run/spillway` is created by root
+  with mode 755; `spillway-migrate` refuses if it exists and is not root-owned or is
+  group/other-writable (`/run/lock` is 1777, the agent could plant the lock there). Layout commands that find the lock held
   refuse ("migration in progress").
 - Journal: `/var/log/spillway/migrations.log`, root-owned, append-only use. Per migration: start,
   every action line, end with the result, timestamp and the operator's `SUDO_USER`/`LOGNAME`.
@@ -90,7 +98,7 @@ spillway-update <archive.tar> --sha256 <hash>
   `/usr/local/lib/spillway/migrations/` (replaced as a whole), and `skills/*` in the agent's
   `~/.claude/skills/` (as the agent). Records the archive hash and date in
   `/etc/spillway/tools-version`.
-- If `/etc/spillway/layout-version` is missing: write `1` when the machine already has agent
+- If `/etc/spillway/layout-version` is missing, empty or not a number: write `1` when the machine already has agent
   projects (the 2026-12-10 layout), else the latest version (fresh machine, nothing to migrate).
 - Ends with `spillway-migrate status`. If migrations are pending and stdin is a TTY, offers to
   run `spillway-migrate apply` right away; otherwise prints the command to run.
@@ -130,13 +138,16 @@ spillway-update <archive.tar> --sha256 <hash>
 
 ## Tests
 
-All paths overridable by variables for tests (`SPILLWAY_ETC`, `MIGRATIONS_DIR`, `MIGRATE_LOG`,
-`LOCK_FILE`). `runuser` is stubbed and the TTY is simulated for the confirmation.
+Paths overridable by variables for tests (`SPILLWAY_ETC`, `MIGRATIONS_DIR`, `MIGRATE_LOG`,
+`LOCK_DIR`, `SPILLWAY_FORCE_PATH`, `SPILLWAY_AGENT_PATH`, `AGENT_USER`, `AGENT_HOME`, and for
+`spillway-update` `BIN_INSTALL_DIR`, `LIB_INSTALL_DIR`) **only** when `SPILLWAY_TEST_MODE=1`;
+without it the root scripts use fixed root-owned defaults and ignore the environment.
+`runuser` is stubbed and the TTY is simulated for the confirmation.
 
 - `spillway-migrate`: status/plan with zero, one and two pending; `apply` order, version written
   after each step, stop on a failing `check` with nothing applied, stop on a failing `apply` at
-  the last good version, refusal without TTY, refusal when not root (`SPILLWAY_ALLOW_ROOT`-style
-  switch for CI as in the existing tests), lock held.
+  the last good version, refusal without TTY, refusal when not root (`SPILLWAY_ALLOW_NON_ROOT=1`, honored
+  only with `SPILLWAY_TEST_MODE=1`; `SPILLWAY_ALLOW_ROOT` is the agent tools' opposite switch), lock held.
 - `spillway-update`: wrong hash refused before extraction; install into throwaway prefixes;
   initial version 1 vs latest; idempotent.
 - Guard: each case of `require_layout`, exit code 3, read-only subcommands still answer.

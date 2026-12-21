@@ -1,0 +1,12 @@
+[package]
+name = "spillway-orchestrator"
+version.workspace = true
+edition.workspace = true
+description = "The Spillway orchestrator: launched on the workstation or as a service on a remote environment, it distributes the work between agents."
+
+[dependencies]
+spillway-common = { path = "../spillway-common" }
+
+[[bin]]
+name = "spillway-orchestrator"
+path = "src/main.rs"

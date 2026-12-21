@@ -9,6 +9,8 @@ A reusable multi-agent dev system, delivered as a Git submodule in each project.
 
 ## Repository layout
 
+- `Cargo.toml` + `crates/`: the Rust workspace (one repo, one workspace, one version;
+  four binaries + the `spillway-common` library). `.github/`: Spillway's own CI.
 - `docs/`: documentation of the software (how to use and run it).
 - `specs/`: task specifications, one file per task (`spec-<topic>.md`), handed to the
   implementing model. Specs written before 2026-12-11 stay in the claude.ai Project.
