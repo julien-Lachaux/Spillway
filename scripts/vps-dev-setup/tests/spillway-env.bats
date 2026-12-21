@@ -275,3 +275,7 @@ lifecycle_setup() {
   [ "$status" -ne 0 ]
   [[ "$output" == *"not a Spillway project"* ]]
 }
+
+@test "the default migration lock is in /run/spillway (root-owned), not /run/lock" {
+  [ "$(env -u MIGRATE_LOCK_FILE bash -c 'DEV_DOMAIN=x; source "$1"; printf "%s" "$MIGRATE_LOCK_FILE"' _ "$BATS_TEST_DIRNAME/../bin/spillway-env.sh")" = /run/spillway/spillway-migrate.lock ]
+}

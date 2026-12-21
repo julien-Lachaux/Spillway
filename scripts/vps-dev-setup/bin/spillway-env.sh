@@ -36,7 +36,7 @@ HOOK=".spillway/env.sh"
 # from LAYOUT_VERSION; read-only subcommands still run, with a warning on stderr.
 LAYOUT_VERSION=2
 LAYOUT_VERSION_FILE="${LAYOUT_VERSION_FILE:-/etc/spillway/layout-version}"
-MIGRATE_LOCK_FILE="${MIGRATE_LOCK_FILE:-/run/lock/spillway-migrate.lock}"
+MIGRATE_LOCK_FILE="${MIGRATE_LOCK_FILE:-/run/spillway/spillway-migrate.lock}"
 LAYOUT_EXIT_CODE=3
 
 log() { printf '[spillway-env] %s\n' "$*" >&2; }

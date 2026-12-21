@@ -29,3 +29,16 @@ AREA="$BATS_TEST_DIRNAME/.."
     grep -qE '^# run-as: (root|agent)' "$m" || { echo "missing run-as header in $m" >&2; exit 1; }
   done
 }
+
+@test "migration 0002 declares its dependencies, python3 and git included" {
+  local req
+  req=$(sed -n 's/^# requires:[[:space:]]*//p' "$AREA/migrations/0002-project-folders.sh")
+  [[ " $req " == *" python3 "* && " $req " == *" git "* ]]
+}
+
+@test "the guarded tools default to the root-owned migration lock" {
+  local script
+  for script in repo-add spillway-env spillway-group; do
+    grep -q '^MIGRATE_LOCK_FILE="${MIGRATE_LOCK_FILE:-/run/spillway/spillway-migrate.lock}"$' "$AREA/bin/$script.sh"
+  done
+}

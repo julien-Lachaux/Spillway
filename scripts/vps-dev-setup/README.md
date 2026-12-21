@@ -199,6 +199,8 @@ fresh root-owned temporary directory, installs `bin/*.sh` into `/usr/local/bin`,
 replaces `/usr/local/lib/spillway/migrations/` as a whole, copies `skills/*` into the
 agent's `~/.claude/skills/`, records the hash and date in `/etc/spillway/tools-version`,
 and ends with `spillway-migrate status`. Running the same archive twice changes nothing.
+A `layout-version` that is missing, empty or not a number is (re)initialised; both files
+are written atomically (temporary file in the same folder, then `mv`).
 
 **Layout version and migrations.** The machine's layout version lives in
 `/etc/spillway/layout-version` (root-owned, readable by the agent). After an update the
@@ -208,11 +210,24 @@ operator applies the pending migrations:
 ```bash
 spillway-migrate status    # current vs expected version, pending migrations
 spillway-migrate plan      # plan of every pending migration, changes nothing
+spillway-migrate check     # dependencies (`# requires:` header) and preconditions
 spillway-migrate apply     # checks, full plan, confirmation (TTY required), journal
 spillway-migrate log       # /var/log/spillway/migrations.log
 ```
 
 `apply` is interactive only (there is no `--yes`): agents must not migrate unattended.
+It runs `check` first: a missing command (e.g. `python3` for migration 0002) or a failed
+precondition stops it before anything changes. Migrations run with a clean environment.
+The lock is `/run/spillway/spillway-migrate.lock`; `spillway-migrate` creates
+`/run/spillway` (root, 755) and refuses to run if it exists with another owner or is
+group/other-writable. Migration 0002's plan warns that each live environment whose worktree
+moves is restarted by running the project's own `.spillway/env.sh up` hook (code from the
+project's repository) as the agent user: review those hooks before confirming.
+
+`spillway-migrate` and `spillway-update` ignore every environment override (paths, `PATH`,
+agent user) unless `SPILLWAY_TEST_MODE=1` is set, which only the bats suite does; under
+that switch `SPILLWAY_ALLOW_NON_ROOT=1` lets them run as non-root. `SPILLWAY_ALLOW_ROOT=1`
+is a different switch, for the agent tools (`spillway-env`) only.
 The version is written after each successful migration, so a failure leaves the machine at
 the last good version. Read-only commands (`spillway-env ls`, `repo-add --list`) still
 answer, with a warning on stderr.
@@ -321,6 +336,8 @@ my email" setting.
     `SPILLWAY_ROOT` wins over the file, used by `verify-envs.sh`). It must be an absolute
     path without `..`. It replaces the old `~/repos` / `~/worktrees` layout (layout v2,
     migration `0002-project-folders.sh`).
+  - `EDGE_NETWORK`, the Podman network shared with Traefik (default `edge`; read by
+    migration 0002, which runs with a clean environment).
   `spillway-update` and `spillway-migrate`
   keep `/etc/spillway` at mode 755 with 644 files (root-owned): the agent can read the
   configuration but not change it. Machines bootstrapped before this still have mode 700

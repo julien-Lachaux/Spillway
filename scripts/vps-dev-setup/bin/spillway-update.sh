@@ -15,18 +15,32 @@
 #   skills/*     -> the agent's ~/.claude/skills/     (as the agent, via runuser,
 #                   from a root-owned read-only staging copy the agent can read)
 # The archive hash and date are recorded in /etc/spillway/tools-version. When
-# /etc/spillway/layout-version is missing it is initialised (1 on a machine that
-# already has agent projects, the latest version on a fresh machine). Ends with
-# `spillway-migrate status`; with a TTY it offers to run `spillway-migrate apply`.
+# /etc/spillway/layout-version is missing, empty or not a number it is (re)set (1
+# on a machine that already has agent projects, the latest version on a fresh
+# machine). Both files are written atomically. Ends with `spillway-migrate status`;
+# with a TTY it offers to run `spillway-migrate apply`.
+#
+# Test switch: SPILLWAY_TEST_MODE=1 (bats only) is the only way to override paths
+# (SPILLWAY_FORCE_PATH, SPILLWAY_ETC, BIN_INSTALL_DIR, LIB_INSTALL_DIR, AGENT_USER,
+# AGENT_HOME) and to run as non-root (SPILLWAY_ALLOW_NON_ROOT=1). Without it every
+# value is a fixed root-owned default and the environment is ignored.
 set -euo pipefail
-# Root script: force a system PATH (a plain su keeps the caller's PATH).
-PATH="${SPILLWAY_FORCE_PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}"
 
-SPILLWAY_ETC="${SPILLWAY_ETC:-/etc/spillway}"
-BIN_INSTALL_DIR="${BIN_INSTALL_DIR:-/usr/local/bin}"
-LIB_INSTALL_DIR="${LIB_INSTALL_DIR:-/usr/local/lib/spillway}"
-AGENT_USER="${AGENT_USER:-spillway-agent}"
-AGENT_HOME="${AGENT_HOME:-$(getent passwd "$AGENT_USER" | cut -d: -f6 || true)}"
+SYSTEM_PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+TEST_MODE=0; [[ "${SPILLWAY_TEST_MODE:-}" == 1 ]] && TEST_MODE=1
+# setting <var> <default> -> the variable's value in test mode, the default otherwise
+setting() {
+  local v=""
+  if (( TEST_MODE )); then v=${!1:-}; fi
+  printf '%s\n' "${v:-$2}"
+}
+# Root script: force a system PATH (a plain su keeps the caller's PATH).
+PATH=$(setting SPILLWAY_FORCE_PATH "$SYSTEM_PATH")
+SPILLWAY_ETC=$(setting SPILLWAY_ETC /etc/spillway)
+BIN_INSTALL_DIR=$(setting BIN_INSTALL_DIR /usr/local/bin)
+LIB_INSTALL_DIR=$(setting LIB_INSTALL_DIR /usr/local/lib/spillway)
+AGENT_USER=$(setting AGENT_USER spillway-agent)
+AGENT_HOME=$(setting AGENT_HOME "$(getent passwd "$AGENT_USER" | cut -d: -f6 || true)")
 TOOLS_VERSION_FILE="$SPILLWAY_ETC/tools-version"
 LAYOUT_FILE="$SPILLWAY_ETC/layout-version"
 WORK_DIR=""    # private copy of the archive + extraction dir (700), removed on exit
@@ -40,6 +54,16 @@ trap cleanup EXIT
 
 log() { printf '[spillway-update] %s\n' "$*" >&2; }
 die() { printf '[spillway-update] ERROR: %s\n' "$*" >&2; exit 1; }
+
+# write_file <path> <content>: <content> plus a newline, written atomically (temporary
+# file in the same folder, then mv), world-readable
+write_file() {
+  local tmp
+  tmp=$(mktemp "$1.tmp.XXXXXX")
+  printf '%s\n' "$2" > "$tmp"
+  chmod 644 "$tmp"
+  mv -f "$tmp" "$1"
+}
 
 as_agent() { runuser -u "$AGENT_USER" -- env -i HOME="$AGENT_HOME" PATH=/usr/local/bin:/usr/bin:/bin "$@"; }
 
@@ -55,12 +79,12 @@ installed_expected_version() { # highest NNNN among the installed migrations
 }
 
 main() {
-  [[ $EUID -eq 0 || "${SPILLWAY_ALLOW_ROOT:-}" == 1 ]] || die "root only"
+  [[ $EUID -eq 0 ]] || { (( TEST_MODE )) && [[ "${SPILLWAY_ALLOW_NON_ROOT:-}" == 1 ]]; } || die "root only"
   local archive="" expected=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --sha256) expected=${2:?--sha256 needs a hash}; shift 2 ;;
-      -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+      -h|--help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
       *) [[ -z "$archive" ]] || die "unexpected argument: $1"; archive=$1; shift ;;
     esac
   done
@@ -109,16 +133,17 @@ main() {
       as_agent install -d "$AGENT_HOME/.claude/skills"
       for f in "$SKILLS_STAGE"/*; do as_agent cp -r "$f" "$AGENT_HOME/.claude/skills/"; done
     fi
-    printf 'SHA256=%s\nUPDATED=%s\n' "$actual" "$(date -u +%FT%TZ)" > "$TOOLS_VERSION_FILE"
+    write_file "$TOOLS_VERSION_FILE" "$(printf 'SHA256=%s\nUPDATED=%s' "$actual" "$(date -u +%FT%TZ)")"
     log "installed tooling $actual"
   fi
 
-  # First install on a machine without a layout version: 1 when the machine already
-  # has agent projects (the 2026-12-10 layout), the latest version on a fresh machine.
-  if [[ ! -f "$LAYOUT_FILE" ]]; then
+  # First install on a machine without a valid layout version (missing, empty or not
+  # a number): 1 when the machine already has agent projects (the 2026-12-10 layout),
+  # the latest version on a fresh machine.
+  if [[ ! "$(cat "$LAYOUT_FILE" 2>/dev/null || true)" =~ ^[0-9]+$ ]]; then
     local v=1
     [[ -d "$AGENT_HOME/repos" ]] || v=$(installed_expected_version)
-    printf '%s\n' "$v" > "$LAYOUT_FILE"
+    write_file "$LAYOUT_FILE" "$v"
     log "initialised layout-version to $v"
   fi
   chmod 755 "$SPILLWAY_ETC"

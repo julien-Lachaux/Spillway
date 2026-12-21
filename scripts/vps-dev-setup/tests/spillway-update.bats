@@ -9,11 +9,11 @@
 bats_require_minimum_version 1.5.0
 
 setup() {
-  export SPILLWAY_ALLOW_ROOT=1
+  export SPILLWAY_TEST_MODE=1 SPILLWAY_ALLOW_NON_ROOT=1
   export SPILLWAY_ETC="$BATS_TEST_TMPDIR/etc" BIN_INSTALL_DIR="$BATS_TEST_TMPDIR/bin"
   export LIB_INSTALL_DIR="$BATS_TEST_TMPDIR/lib/spillway"
   export MIGRATIONS_DIR="$LIB_INSTALL_DIR/migrations" MIGRATE_LOG="$BATS_TEST_TMPDIR/migrations.log"
-  export LOCK_FILE="$BATS_TEST_TMPDIR/migrate.lock"
+  export LOCK_DIR="$BATS_TEST_TMPDIR/run-spillway"
   export AGENT_USER=agent AGENT_HOME="$BATS_TEST_TMPDIR/agent-home" RUNUSER_LOG="$BATS_TEST_TMPDIR/runuser.log"
   mkdir -p "$SPILLWAY_ETC" "$AGENT_HOME" "$BATS_TEST_TMPDIR/stub"
   cat > "$BATS_TEST_TMPDIR/stub/runuser" <<'EOF'
@@ -108,10 +108,68 @@ EOF
   [ "$(cat "$SPILLWAY_ETC/tools-version")" = "$first" ]
 }
 
-@test "root only (SPILLWAY_ALLOW_ROOT is the CI switch)" {
-  run env -u SPILLWAY_ALLOW_ROOT bash "$SU" "$ARCHIVE" --sha256 "$HASH"
+@test "root only: SPILLWAY_ALLOW_NON_ROOT is needed to run as non-root under the test switch" {
+  run env -u SPILLWAY_ALLOW_NON_ROOT bash "$SU" "$ARCHIVE" --sha256 "$HASH"
   [ "$status" -ne 0 ]
   [[ "$output" == *"root only"* ]]
+}
+
+@test "root only: SPILLWAY_ALLOW_NON_ROOT is ignored without the test switch" {
+  run env -u SPILLWAY_TEST_MODE bash "$SU" "$ARCHIVE" --sha256 "$HASH"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"root only"* ]]
+  [ ! -e "$BIN_INSTALL_DIR/spillway-env" ]
+}
+
+@test "without the test switch, path overrides from the environment are ignored" {
+  run env -u SPILLWAY_TEST_MODE SPILLWAY_FORCE_PATH=/evil AGENT_USER=evil AGENT_HOME=/tmp/evil \
+    bash -c 'source "$1"; printf "%s\n" "$PATH" "$SPILLWAY_ETC" "$BIN_INSTALL_DIR" "$LIB_INSTALL_DIR" "$AGENT_USER" "$AGENT_HOME"' _ "$SU"
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin ]
+  [ "${lines[1]}" = /etc/spillway ]
+  [ "${lines[2]}" = /usr/local/bin ]
+  [ "${lines[3]}" = /usr/local/lib/spillway ]
+  [ "${lines[4]}" = spillway-agent ]
+  [ "${lines[5]}" != /tmp/evil ]
+}
+
+@test "an empty layout-version is reset like a missing one" {
+  : > "$SPILLWAY_ETC/layout-version"
+  run bash "$SU" "$ARCHIVE" --sha256 "$HASH"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$SPILLWAY_ETC/layout-version")" = "2" ]
+  [[ "$output" == *"initialised layout-version to 2"* ]]
+}
+
+@test "a layout-version that is not a number is reset (1 when agent projects exist)" {
+  printf 'garbage\n' > "$SPILLWAY_ETC/layout-version"
+  mkdir -p "$AGENT_HOME/repos"
+  run bash "$SU" "$ARCHIVE" --sha256 "$HASH"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$SPILLWAY_ETC/layout-version")" = "1" ]
+}
+
+@test "a valid layout-version is kept" {
+  printf '1\n' > "$SPILLWAY_ETC/layout-version"
+  run bash "$SU" "$ARCHIVE" --sha256 "$HASH"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$SPILLWAY_ETC/layout-version")" = "1" ]
+  [[ "$output" != *"initialised layout-version"* ]]
+}
+
+@test "tools-version and layout-version are written atomically (new files, 644, no temp left)" {
+  printf 'SHA256=old\n' > "$SPILLWAY_ETC/tools-version"; : > "$SPILLWAY_ETC/layout-version"
+  local tv lv
+  tv=$(stat -c %i "$SPILLWAY_ETC/tools-version"); lv=$(stat -c %i "$SPILLWAY_ETC/layout-version")
+  run bash "$SU" "$ARCHIVE" --sha256 "$HASH"
+  [ "$status" -eq 0 ]
+  grep -qx "SHA256=$HASH" "$SPILLWAY_ETC/tools-version"
+  [ "$(stat -c %i "$SPILLWAY_ETC/tools-version")" != "$tv" ]
+  [ "$(stat -c %i "$SPILLWAY_ETC/layout-version")" != "$lv" ]
+  [ "$(stat -c %a "$SPILLWAY_ETC/tools-version")" = 644 ]
+  [ "$(stat -c %a "$SPILLWAY_ETC/layout-version")" = 644 ]
+  run ls -A "$SPILLWAY_ETC"
+  [[ "$output" != *".tmp"* ]]
 }
 
 @test "skills are copied from a folder the agent can read (not root's 700 work dir)" {

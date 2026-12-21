@@ -24,7 +24,7 @@ STATE_DIR="${STATE_DIR:-$HOME/.local/state/spillway/envs}"
 # --- Layout guard (see spillway-migrate) -------------------------------------
 LAYOUT_VERSION=2
 LAYOUT_VERSION_FILE="${LAYOUT_VERSION_FILE:-/etc/spillway/layout-version}"
-MIGRATE_LOCK_FILE="${MIGRATE_LOCK_FILE:-/run/lock/spillway-migrate.lock}"
+MIGRATE_LOCK_FILE="${MIGRATE_LOCK_FILE:-/run/spillway/spillway-migrate.lock}"
 LAYOUT_EXIT_CODE=3
 
 log() { printf '[spillway-group] %s\n' "$*" >&2; }

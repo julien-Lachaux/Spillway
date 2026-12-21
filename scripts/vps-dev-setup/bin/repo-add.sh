@@ -29,7 +29,7 @@ gitlab.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfuCHKVTjquxvt6CM6tdG4SLp1Btn/nO
 # from LAYOUT_VERSION; read-only subcommands still run, with a warning on stderr.
 LAYOUT_VERSION=2
 LAYOUT_VERSION_FILE="${LAYOUT_VERSION_FILE:-/etc/spillway/layout-version}"
-MIGRATE_LOCK_FILE="${MIGRATE_LOCK_FILE:-/run/lock/spillway-migrate.lock}"
+MIGRATE_LOCK_FILE="${MIGRATE_LOCK_FILE:-/run/spillway/spillway-migrate.lock}"
 LAYOUT_EXIT_CODE=3
 
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }

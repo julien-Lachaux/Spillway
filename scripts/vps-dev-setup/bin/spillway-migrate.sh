@@ -3,27 +3,47 @@
 #
 #   spillway-migrate status    current version, expected version, pending migrations
 #   spillway-migrate plan      plan of every pending migration, changes nothing
-#   spillway-migrate apply     plan, checks, confirmation, apply, journal (needs a TTY)
+#   spillway-migrate check     dependencies and preconditions of every pending migration
+#   spillway-migrate apply     check, plan, confirmation, apply, journal (needs a TTY)
 #   spillway-migrate log       migration journal
 #
 # The layout version lives in /etc/spillway/layout-version (root-owned, agents can
 # read it). Migrations are /usr/local/lib/spillway/migrations/NNNN-<name>.sh, each
-# taking the machine from NNNN-1 to NNNN, with a plan|check|apply subcommand and a
-# "# run-as: root|agent" header. Agent migrations run via runuser with a clean
-# environment. apply is interactive only: there is no --yes, so agents cannot
-# migrate unattended. The version is written after each successful migration, so
-# a failure leaves the machine at the last good version.
+# taking the machine from NNNN-1 to NNNN, with a plan|check|apply subcommand, a
+# "# run-as: root|agent" header and a "# requires: <command>..." header. Migrations
+# run with a clean environment (agent ones via runuser). apply is interactive only:
+# there is no --yes, so agents cannot migrate unattended. The version is written
+# after each successful migration, so a failure leaves the machine at the last
+# good version. The lock is /run/spillway/spillway-migrate.lock (root-owned 755 dir).
+#
+# Test switch: SPILLWAY_TEST_MODE=1 (bats only) is the only way to override paths
+# (SPILLWAY_FORCE_PATH, SPILLWAY_AGENT_PATH, SPILLWAY_ETC, MIGRATIONS_DIR,
+# MIGRATE_LOG, LOCK_DIR, AGENT_USER, AGENT_HOME) and to run as non-root
+# (SPILLWAY_ALLOW_NON_ROOT=1). Without it every value is a fixed root-owned default
+# and the environment is ignored.
 set -euo pipefail
-# Root script: force a system PATH (a plain su keeps the caller's PATH).
-PATH="${SPILLWAY_FORCE_PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}"
 
-SPILLWAY_ETC="${SPILLWAY_ETC:-/etc/spillway}"
-MIGRATIONS_DIR="${MIGRATIONS_DIR:-/usr/local/lib/spillway/migrations}"
-MIGRATE_LOG="${MIGRATE_LOG:-/var/log/spillway/migrations.log}"
-LOCK_FILE="${LOCK_FILE:-/run/lock/spillway-migrate.lock}"
-AGENT_USER="${AGENT_USER:-spillway-agent}"
-AGENT_HOME="${AGENT_HOME:-$(getent passwd "$AGENT_USER" | cut -d: -f6)}"
+SYSTEM_PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+TEST_MODE=0; [[ "${SPILLWAY_TEST_MODE:-}" == 1 ]] && TEST_MODE=1
+# setting <var> <default> -> the variable's value in test mode, the default otherwise
+setting() {
+  local v=""
+  if (( TEST_MODE )); then v=${!1:-}; fi
+  printf '%s\n' "${v:-$2}"
+}
+# Root script: force a system PATH (a plain su keeps the caller's PATH).
+PATH=$(setting SPILLWAY_FORCE_PATH "$SYSTEM_PATH")
+AGENT_PATH=$(setting SPILLWAY_AGENT_PATH /usr/local/bin:/usr/bin:/bin)
+SPILLWAY_ETC=$(setting SPILLWAY_ETC /etc/spillway)
+MIGRATIONS_DIR=$(setting MIGRATIONS_DIR /usr/local/lib/spillway/migrations)
+MIGRATE_LOG=$(setting MIGRATE_LOG /var/log/spillway/migrations.log)
+LOCK_DIR=$(setting LOCK_DIR /run/spillway)
+LOCK_FILE="$LOCK_DIR/spillway-migrate.lock"
+AGENT_USER=$(setting AGENT_USER spillway-agent)
+AGENT_HOME=$(setting AGENT_HOME "$(getent passwd "$AGENT_USER" | cut -d: -f6 || true)")
 LAYOUT_FILE="$SPILLWAY_ETC/layout-version"
+# Owner the lock dir must have: root (uid 0); the test user under the test switch.
+LOCK_DIR_UID=0; (( TEST_MODE )) && LOCK_DIR_UID=$EUID
 
 log() { printf '[spillway-migrate] %s\n' "$*" >&2; }
 die() { printf '[spillway-migrate] ERROR: %s\n' "$*" >&2; exit 1; }
@@ -57,23 +77,72 @@ pending_migrations() { # one file per line, in numeric order
   shopt -u nullglob
 }
 
-run_migration() { # <file> <subcommand> — honors the "# run-as:" header
+run_as_of() { sed -n 's/^# run-as:[[:space:]]*//p' "$1" | head -n1; }
+
+run_migration() { # <file> <subcommand> — honors the "# run-as:" header, clean environment
   local file=$1 sub=$2 run_as
-  run_as=$(sed -n 's/^# run-as:[[:space:]]*//p' "$file" | head -n1)
+  run_as=$(run_as_of "$file")
   case "$run_as" in
-    agent) runuser -u "$AGENT_USER" -- env -i HOME="$AGENT_HOME" PATH=/usr/local/bin:/usr/bin:/bin bash "$file" "$sub" ;;
-    root|"") bash "$file" "$sub" ;;
+    agent) runuser -u "$AGENT_USER" -- env -i HOME="$AGENT_HOME" PATH="$AGENT_PATH" bash "$file" "$sub" ;;
+    root|"") env -i HOME=/root PATH="$PATH" SPILLWAY_ETC="$SPILLWAY_ETC" bash "$file" "$sub" ;;
     *) die "invalid run-as header in $(basename "$file"): '$run_as'" ;;
   esac
+}
+
+# missing_commands <file> -> the commands of its "# requires:" header (plus runuser
+# for agent migrations) not found in the PATH the migration will run with
+missing_commands() {
+  local file=$1 path=$PATH c
+  local -a cmds
+  read -ra cmds <<< "$(sed -n 's/^# requires:[[:space:]]*//p' "$file" | head -n1)"
+  if [[ "$(run_as_of "$file")" == agent ]]; then
+    path=$AGENT_PATH
+    command -v runuser >/dev/null || printf 'runuser\n'
+  fi
+  for c in bash "${cmds[@]}"; do
+    ( PATH=$path; command -v "$c" >/dev/null ) || printf '%s\n' "$c"
+  done
+}
+
+# preflight <file>... -> dependencies, then preconditions; dies before any change
+preflight() {
+  local f missing
+  for f in "$@"; do
+    missing=$(missing_commands "$f" | sort -u | tr '\n' ' ')
+    [[ -z "$missing" ]] || die "$(basename "$f") needs missing command(s): ${missing% }; nothing applied"
+  done
+  for f in "$@"; do
+    log "check $(basename "$f")"
+    run_migration "$f" check || die "preconditions of $(basename "$f") failed; nothing applied"
+  done
 }
 
 journal() { # one line, timestamped, with the operator who ran the migration
   printf '[%s] %s %s\n' "$(date -u +%FT%TZ)" "${SUDO_USER:-${LOGNAME:-unknown}}" "$*" >> "$MIGRATE_LOG"
 }
 
-write_version() { printf '%s\n' "$1" > "$LAYOUT_FILE"; }
+# write_version <n>: atomic (temporary file in the same folder, then mv), world-readable
+write_version() {
+  local tmp
+  tmp=$(mktemp "$LAYOUT_FILE.tmp.XXXXXX")
+  printf '%s\n' "$1" > "$tmp"
+  chmod 644 "$tmp"
+  mv -f "$tmp" "$LAYOUT_FILE"
+}
+
+# lock_dir_ok -> 0 when LOCK_DIR is a real directory owned by LOCK_DIR_UID and not
+# writable by group or others (the agent must not be able to plant or swap the lock)
+lock_dir_ok() {
+  [[ -d "$LOCK_DIR" && ! -L "$LOCK_DIR" ]] || return 1
+  [[ "$(stat -c %u "$LOCK_DIR")" == "$LOCK_DIR_UID" ]] || return 1
+  (( (8#$(stat -c %a "$LOCK_DIR") & 8#022) == 0 ))
+}
 
 acquire_lock() {
+  if [[ ! -e "$LOCK_DIR" && ! -L "$LOCK_DIR" ]]; then
+    mkdir -m 755 "$LOCK_DIR"
+  fi
+  lock_dir_ok || die "$LOCK_DIR must be a directory owned by uid $LOCK_DIR_UID and not group/other-writable; refusing"
   exec 9>"$LOCK_FILE"
   flock -n 9 || die "another spillway-migrate holds $LOCK_FILE"
 }
@@ -122,11 +191,8 @@ cmd_apply() {
   local pending f answer
   mapfile -t pending < <(pending_migrations)
   if (( ${#pending[@]} == 0 )); then log "up to date, nothing to apply"; return 0; fi
-  # Checks first: stop before changing anything if one migration's preconditions fail.
-  for f in "${pending[@]}"; do
-    log "check $(basename "$f")"
-    run_migration "$f" check || die "preconditions of $(basename "$f") failed; nothing applied"
-  done
+  # Checks first: stop before changing anything if a dependency or a precondition fails.
+  preflight "${pending[@]}"
   log "plan:"
   for f in "${pending[@]}"; do
     printf '== %s ==\n' "$(basename "$f")"
@@ -138,13 +204,22 @@ cmd_apply() {
   log "done: layout v$(current_version)"
 }
 
+cmd_check() {
+  local pending
+  mapfile -t pending < <(pending_migrations)
+  if (( ${#pending[@]} == 0 )); then log "up to date, nothing to check"; return 0; fi
+  preflight "${pending[@]}"
+  log "all checks passed"
+}
+
 cmd_log() {
   if [[ -f "$MIGRATE_LOG" ]]; then cat "$MIGRATE_LOG"; else echo "(no journal yet: $MIGRATE_LOG)"; fi
 }
 
 main() {
-  [[ $EUID -eq 0 || "${SPILLWAY_ALLOW_ROOT:-}" == 1 ]] || die "root only"
-  install -d -m 755 "$SPILLWAY_ETC" "$(dirname "$LOCK_FILE")" "$(dirname "$MIGRATE_LOG")"
+  [[ $EUID -eq 0 ]] || { (( TEST_MODE )) && [[ "${SPILLWAY_ALLOW_NON_ROOT:-}" == 1 ]]; } || die "root only"
+  [[ -n "$AGENT_HOME" && "$AGENT_HOME" == /* ]] || die "cannot find the home of the agent user '$AGENT_USER'"
+  install -d -m 755 "$SPILLWAY_ETC" "$(dirname "$MIGRATE_LOG")"
   # Agents must be able to read layout-version (and environment.conf): the directory
   # stays root-owned but traversable, the files world-readable.
   chmod 755 "$SPILLWAY_ETC"
@@ -152,10 +227,11 @@ main() {
   case "$cmd" in
     status) cmd_status ;;
     plan) cmd_plan ;;
+    check) cmd_check ;;
     apply) cmd_apply ;;
     log) cmd_log ;;
-    -h|--help|help|"") sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
-    *) die "unknown command: $cmd (status, plan, apply, log)" ;;
+    -h|--help|help|"") sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) die "unknown command: $cmd (status, plan, check, apply, log)" ;;
   esac
 }
 
