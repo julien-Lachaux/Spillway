@@ -42,7 +42,7 @@ Decisions that this spec implements and does not reopen:
 
 | Term | Meaning here |
 | --- | --- |
-| Lock | The machine-managed file that pins the version and records the managed files. Name and format open (Q1); written `<lock>` below. |
+| Lock | The machine-managed file that pins the version and records the managed files: **`.spillway/lock.toml`** (operator decision, 2026-12-21); written `<lock>` below. |
 | Definition | The project-definition file in `.spillway/`, specified in `specs/spec-project-definition.md`. |
 | Managed file | A file of the base copied into the project and listed, with its hash, in the lock. |
 | Overlay | The project's own additions on top of the provided agents. Never a managed file. |
@@ -128,9 +128,11 @@ fields. What `spillway-project` does with it:
   `spillway-project check --rev <local-sha>` run **as a run on the project's runner**, through
   the runner queue's client (runq, its own spec), and fails the push if the run fails. The hook
   itself holds no other logic and no secret; the queue client is what reaches the runner.
-  **No runner answering** (runq exit 69): the hook **waits for the runner** and retries,
-  printing what it waits for and how to stop (Ctrl-C aborts the push, exit 130); it never
-  falls back to a local `check` (operator decision, 2026-12-21). The workstation may itself
+  **No runner answering** (runq exit 69): the hook **waits for the runner**, retrying **every
+  30 s for at most 1 h**, printing what it waits for and how to stop (Ctrl-C aborts the push,
+  exit 130); it never falls back to a local `check` (operator decision, 2026-12-21). After 1 h
+  the push fails with a message naming the runner; the operator retries it by hand from the
+  interface or the CLI. The workstation may itself
   carry the `runner` role (`sensei` may cumulate any role, same decision): then the pre-push run
   executes there like on any runner.
 - **What is checked is what is pushed.** With `--rev <commit>`, `check` reads the lock, the
@@ -360,7 +362,8 @@ release server (test feature):
   fake runner-queue client that runs the command locally, is blocked by a commit with a modified
   managed file and passes after `sync` and a new commit; when the fake client reports the
   runner unreachable (69) the hook waits and retries, and passes once it answers; an interrupt
-  aborts the push with 130.
+  aborts the push with 130; with the interval and the limit shortened for the test (test-only
+  environment variables), the hook gives up after the limit with a message naming the runner.
 - `--rev`: a bad commit with a fixed but uncommitted working tree is refused; a good commit with
   uncommitted drift passes; several refs in one push are all checked; a deleted ref is skipped.
 - A project with its own hook manager configuration calling `spillway-project check` (a plain
@@ -389,11 +392,12 @@ Each task is one pull request with its tests; scope `project`.
 
 ## Open questions (for the operator; not decided here)
 
-- **Q1. Lock file name and format.** (a) `spillway.toml` at the project root, as proposed on
-  2026-12-09: visible, TOML readable in review; (b) `.spillway/lock.toml`: everything of
-  Spillway in one folder, next to the definition; (c) `.spillway/lock.json`: same format as the
-  definition if that one is JSON, no second parser. Tied to the definition format choice in
-  `specs/spec-project-definition.md`.
+Confirmed by the operator on 2026-12-21: one binary acting as launcher, managed files embedded
+in the release, `check --rev`, no downgrade in `upgrade`, refusal while the submodule is present.
+Q3 and Q5 need more material before a decision (extraction of the rules of existing projects,
+agent catalogue).
+
+- **Q1 (closed 2026-12-21).** The lock is `.spillway/lock.toml`.
 - **Q2. Cache location and cleanup.** Location: (a) per user (`$XDG_CACHE_HOME/spillway/project/`,
   `%LOCALAPPDATA%` on Windows) everywhere: simple, but on environments the agent user could
   write it; (b) system-wide, root-owned, filled by the `spillway-env` root service on
@@ -409,29 +413,26 @@ Each task is one pull request with its tests; scope `project`.
   `.claude/agents/` and Spillway-named skills, or also a settings file, which projects also
   want to edit); where the schema and the brief prompt go (`.spillway/schema/`, ...); whether
   the brief prompt is a managed file or generated on demand by the brief command.
-- **Q4. How the pinned version reaches the machines that run `check`**, given that `check`
-  never downloads. On the workstation: (a) `init`, `sync` and `upgrade` fetch it, and a missing
-  version at pre-push fails with exit 4 and tells the operator to run `sync`; (b) the `spillway`
-  client fetches the pinned version when it registers or updates a project. On `runner`
-  environments: (i) the `spillway-env` root service installs the versions pinned by the
-  projects it serves when a project is registered or its lock changes; (ii) the pre-push run
-  fetches the missing version before calling `check` (network in the run, not in `check`). In CI: (1) a
-  generic recipe downloads the release asset and checks it against the hash in the lock before
-  running `check`; (2) `sync` then `check` in the CI step (network in the CI job, not in
-  `check`); (3) a dedicated fetch subcommand (would add a command to the four decided ones).
+- **Q4. How the pinned version reaches the machines that run `check`** (proposal derived from
+  the runq handover, to confirm). On the workstation: `init`, `sync` and `upgrade` fetch it; a
+  missing version at pre-push fails with exit 4 and says to run `sync`. On runners: a runner
+  serves a project through its runq project configuration, installed with the runner account
+  (handover task T4); registering a project there, or a lock change seen in a submitted run,
+  makes the root-owned installer fetch and verify the pinned version, so the run itself never
+  downloads. In CI: a generic recipe downloads the release asset and checks it against the hash
+  in the lock before running `check`.
 - **Q5. Overlay mechanism.** (a) One overlay file per provided agent, in a project folder,
   that the managed agent definition tells the agent to read; (b) overlay files with the same
   name in a project folder, merged by the tool that launches the agent; (c) defined by the agent
   catalogue card. In every option the overlay is never a managed file.
 - **Q7 (closed 2026-12-21).** `spillway-project` goes on the workstation and on runners, not on
   `dev` environments (see "Decisions").
-- **Q8. No runner at push time.** Decided 2026-12-21: the push waits for the runner, and the
-  workstation may itself be a runner (see "The hook"). Still open: retry interval and whether
-  there is a maximum wait.
-- **Q6. Hook on a fresh clone.** `core.hooksPath` is local config and is lost on clone. (a)
-  `spillway-env` sets it when it clones a project or creates a worktree; (b) `sync` sets it and
-  agents are told to run it after cloning; (c) only CI is authoritative, the local hook is a
-  convenience.
+- **Q8 (closed 2026-12-21).** The push waits for the runner (every 30 s, at most 1 h, then a
+  manual retry from the interface or the CLI); the workstation may itself be a runner.
+- **Q6. Hook on a fresh clone** (proposal, to confirm). Only the workstation pushes, so only
+  its clones need the hook: `init` and `sync` set `core.hooksPath`, and the `spillway` client
+  runs `sync` when it clones or registers a project. Runs on runners work on a snapshot commit
+  pushed to the runner's bare repository (runq), so they need no hook; `dev` clones never push.
 
 ## Relation to other cards
 
