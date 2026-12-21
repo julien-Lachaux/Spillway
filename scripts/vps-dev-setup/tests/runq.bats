@@ -1,0 +1,357 @@
+#!/usr/bin/env bats
+# Tests for runq/ (run queue): runq-remote talks to runq-gate through a fake ssh
+# (tests/runq-fake-ssh), so the whole path client -> gate -> queue -> run is exercised without
+# network. Each test gets its own runner state (RUNQ_HOME) and its own source repo.
+#
+# Port of the prototype's tests/test-runq.sh: 29 original checks (P01-P29) plus the 6 checks of
+# the client base (B1-B6). Each @test name starts with its id; the mapping is in specs/spec-runq.md.
+
+bats_require_minimum_version 1.5.0
+
+RUNQ_DIR="$BATS_TEST_DIRNAME/../runq"
+
+setup() {
+  T="$BATS_TEST_TMPDIR"
+  export RUNQ_HOME="$T/runq" RUNQ_BIN="$RUNQ_DIR/server" RUNQ_POLL=0.2 RUNQ_KILL_GRACE=2
+  export RUNQ_SSH="$BATS_TEST_DIRNAME/runq-fake-ssh" RUNQ_HOST=runner RUNQ_PROJECT=toy
+  export RUNQ_CONFIG=/nonexistent HOME="$T/home"
+  unset RUNQ_BASE RUNQ_JOB_TIMEOUT
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+  mkdir -p "$HOME"
+  RUNQ="$RUNQ_BIN/runq"
+  GATE="$RUNQ_BIN/runq-gate"
+  REMOTE="$RUNQ_DIR/client/runq-remote"
+  "$RUNQ" init toy 2>/dev/null
+  SRC="$T/src"
+  git init -q -b main "$SRC"
+  cd "$SRC" || return 1
+  printf 'node_modules\n.env\n' >.gitignore
+  echo one >tracked.txt
+  mkdir sub && echo x >sub/f.txt
+  git add -A && git commit -q -m init
+  TRACE="$T/trace"
+}
+
+# The scripts never get bats' fd 3: a process left in the background would hang the suite.
+remote() { "$REMOTE" "$@" 3>&-; }
+runq() { "$RUNQ" "$@" 3>&-; }
+gate() { SSH_ORIGINAL_COMMAND="$1" "$GATE" 3>&-; }
+trace() { tr '\n' ' ' <"$TRACE"; }
+b64() { printf '%s' "$1" | base64 -w0; }
+# For `runq run` called directly (no --job): the commit must already be in the bare repo.
+pushed_head() {
+  git push -q "$RUNQ_HOME/repos/toy.git" HEAD:refs/runq/seed 2>/dev/null
+  git rev-parse HEAD
+}
+
+# --- 1. exit code and output ----------------------------------------------------------------------
+
+@test "P01 exit code of the remote command" {
+  run --separate-stderr remote -- sh -c 'echo hello; exit 7'
+  [ "$status" -eq 7 ]
+}
+
+@test "P02 output of the remote command" {
+  run --separate-stderr remote -- sh -c 'echo hello; exit 7'
+  [ "$output" = hello ]
+}
+
+# --- 2. snapshot ----------------------------------------------------------------------------------
+
+@test "P03 snapshot: uncommitted change and new file sent, ignored files not sent" {
+  echo two >tracked.txt
+  echo new >new.txt
+  echo secret >.env
+  run --separate-stderr remote -- sh -c 'cat tracked.txt new.txt; test -e .env && echo ENV_PRESENT'
+  [ "$(tr '\n' ' ' <<<"$output")" = "two new " ]
+}
+
+@test "P04 snapshot: local index left intact" {
+  echo two >tracked.txt
+  echo new >new.txt
+  remote -- true 2>/dev/null
+  [ "$(git status --porcelain | tr '\n' ' ')" = " M tracked.txt ?? new.txt " ]
+}
+
+# --- 3-5. arguments, sub-folder, project settings -------------------------------------------------
+
+@test "P05 arguments with spaces, quotes and special characters sent as is" {
+  # shellcheck disable=SC2016
+  run --separate-stderr remote -- printf '%s|' 'a b' "c'd" '$(id)' '' 'é;rm'
+  [ "$output" = "a b|c'd|\$(id)||é;rm|" ]
+}
+
+@test "P06 current sub-folder kept" {
+  cd sub
+  # shellcheck disable=SC2016
+  run --separate-stderr remote -- sh -c 'basename "$PWD"'
+  [ "$output" = sub ]
+}
+
+@test "P07 project dotenv, project.conf and prepare" {
+  local p="$RUNQ_HOME/projects/toy"
+  echo 'KEY=value' >"$p/dotenv"
+  echo 'PROJECT_VAR=42' >"$p/project.conf"
+  printf '#!/bin/sh\necho prepare-ok >prepare.trace\n' >"$p/prepare"
+  chmod +x "$p/prepare"
+  # shellcheck disable=SC2016
+  run --separate-stderr remote -- sh -c 'cat .env prepare.trace; echo "$PROJECT_VAR $RUNQ_PROJECT"'
+  [ "$(tr '\n' ' ' <<<"$output")" = "KEY=value prepare-ok 42 toy " ]
+}
+
+# --- 6. one task at a time, arrival order ---------------------------------------------------------
+
+# Four tasks of 1 s each, submitted 0.5 s apart. The queue is read during task 1, task 2 waiting.
+four_tasks() {
+  local i
+  for i in 1 2 3 4; do
+    remote --label "t$i" -- sh -c "echo start $i >>$TRACE; sleep 1; echo end $i >>$TRACE" \
+      >/dev/null 2>"$T/err.$i" &
+    sleep 0.5
+    [ "$i" != 2 ] || runq status >"$T/status"
+  done
+  wait
+}
+
+@test "P08 mutual exclusion and arrival order" {
+  four_tasks
+  [ "$(trace)" = "start 1 end 1 start 2 end 2 start 3 end 3 start 4 end 4 " ] || {
+    cat "$T"/err.[1-4]
+    false
+  }
+}
+
+@test "P09 status: one task running, one waiting" {
+  four_tasks
+  [ "$(grep -c 'running for' "$T/status") $(grep -c 'waiting for' "$T/status")" = "1 1" ]
+}
+
+@test "P10 waiting message shown to the client" {
+  four_tasks
+  grep -q 'waiting, ' "$T/err.3"
+}
+
+@test "P11 queue empty at the end" {
+  four_tasks
+  [ "$(runq status)" = "queue empty" ]
+}
+
+# --- 7. cancellation ------------------------------------------------------------------------------
+
+# Task A (30 s) is cancelled while B waits behind it. Exit codes go to $T/rc.a and $T/rc.b.
+cancel_scenario() {
+  local pa pb job rc
+  remote -- sh -c "echo start A >>$TRACE; sleep 30; echo end A >>$TRACE" >/dev/null 2>&1 &
+  pa=$!
+  sleep 0.8
+  remote -- sh -c "echo B >>$TRACE" >/dev/null 2>&1 &
+  pb=$!
+  sleep 0.8
+  job="$(runq status | sed -n '1s/^1\. \([^ ]*\).*/\1/p')"
+  remote cancel "$job" 2>/dev/null
+  rc=0; wait "$pa" || rc=$?; echo "$rc" >"$T/rc.a"
+  rc=0; wait "$pb" || rc=$?; echo "$rc" >"$T/rc.b"
+}
+
+@test "P12 cancellation: code 130" {
+  cancel_scenario
+  [ "$(cat "$T/rc.a")" = 130 ]
+}
+
+@test "P13 the next task runs after a cancellation" {
+  cancel_scenario
+  [ "$(cat "$T/rc.b")" = 0 ]
+}
+
+@test "P14 cancelled command really stopped" {
+  cancel_scenario
+  [ "$(trace)" = "start A B " ]
+}
+
+# --- 8. client disconnected -----------------------------------------------------------------------
+
+# runq run --stdin fed by a FIFO, which is closed while the command runs. Exit code in $T/rc.d.
+disconnect_scenario() {
+  local sha pd rc=0
+  sha="$(git rev-parse HEAD)"
+  git push -q "$RUNQ_HOME/repos/toy.git" "$sha:refs/runq/disc-1" 2>/dev/null
+  mkfifo "$T/in"
+  "$RUNQ" run --project toy --job disc-1 --sha "$sha" --stdin <"$T/in" >/dev/null 2>&1 3>&- &
+  pd=$!
+  exec 4>"$T/in"
+  {
+    printf 'A %s\n' "$(b64 sh)" "$(b64 -c)" \
+      "$(b64 "echo start >>$TRACE; sleep 30; echo end >>$TRACE")"
+    echo GO
+  } >&4
+  sleep 1
+  exec 4>&-
+  wait "$pd" || rc=$?
+  echo "$rc" >"$T/rc.d"
+}
+
+@test "P15 disconnection: code 130" {
+  disconnect_scenario
+  [ "$(cat "$T/rc.d")" = 130 ]
+}
+
+@test "P16 disconnection: command stopped" {
+  disconnect_scenario
+  [ "$(trace)" = "start " ]
+}
+
+# --- 9. owner killed with kill -9 -----------------------------------------------------------------
+
+# "sleep 29.7": a duration no other process of the machine is likely to use (checked by pgrep).
+orphan_scenario() {
+  local sha po
+  sha="$(pushed_head)"
+  "$RUNQ" run --project toy --sha "$sha" -- sh -c "echo start O >>$TRACE; sleep 29.7; echo end O >>$TRACE" \
+    >/dev/null 2>&1 3>&- &
+  po=$!
+  sleep 0.8
+  kill -9 "$po"
+  wait "$po" 2>/dev/null || true
+  runq run --project toy --sha "$sha" -- sh -c "echo next >>$TRACE" >/dev/null 2>&1
+}
+
+@test "P17 orphan stopped before the next task runs" {
+  orphan_scenario
+  [ "$(trace)" = "start O next " ]
+}
+
+@test "P18 no orphan process left (command, guards)" {
+  orphan_scenario
+  sleep 2.5
+  [ "$(pgrep -fc "sleep 29.7|$RUNQ_BIN/runq run" || true)" = 0 ]
+}
+
+# --- 10. timeout ----------------------------------------------------------------------------------
+
+@test "P19 timeout: code 124" {
+  local sha
+  sha="$(pushed_head)"
+  RUNQ_JOB_TIMEOUT=1 run runq run --project toy --sha "$sha" -- sleep 30
+  [ "$status" -eq 124 ]
+}
+
+# --- 11. gate: refused requests -------------------------------------------------------------------
+
+@test "P20 gate: free command refused" {
+  run gate 'cat /etc/passwd'
+  [ "$status" -eq 2 ]
+}
+
+@test "P21 gate: interactive session refused" {
+  run gate ''
+  [ "$status" -eq 2 ]
+}
+
+@test "P22 gate: injection in the request refused" {
+  run gate "runq run toy x $(git rev-parse HEAD); id"
+  [ "$status" -eq 2 ]
+}
+
+@test "P23 gate: repo path outside the zone refused" {
+  run gate "git-receive-pack '../../etc.git'"
+  [ "$status" -eq 2 ]
+}
+
+@test "P24 gate: reading the repo refused" {
+  run gate "git-upload-pack 'toy.git'"
+  [ "$status" -eq 2 ]
+}
+
+@test "P25 push to a branch refused, even after a task changed its git config (husky)" {
+  # A task that sets core.hooksPath in its working directory must not disarm the bare repo's hook.
+  remote -- git config core.hooksPath .husky/_ >/dev/null 2>&1
+  run env GIT_SSH_COMMAND="$RUNQ_SSH" git push -q runner:toy.git HEAD:refs/heads/main
+  [ "$status" -ne 0 ]
+  [ -z "$(git -C "$RUNQ_HOME/repos/toy.git" for-each-ref refs/heads)" ]
+}
+
+@test "P26 task without a received snapshot refused" {
+  # The commit is on the runner, but not under refs/runq/never-pushed.
+  local sha
+  sha="$(pushed_head)"
+  run --separate-stderr runq run --project toy --job never-pushed --sha "$sha" -- true
+  [ "$status" -eq 2 ]
+  # shellcheck disable=SC2154 # $stderr is set by run --separate-stderr
+  [[ "$stderr" == *"snapshot not received"* ]]
+}
+
+# --- 12. runner unreachable -----------------------------------------------------------------------
+
+@test "P27 runner unreachable: code 69, nothing ran" {
+  RUNQ_SSH=/bin/false run remote -- sh -c "echo ran >>$TRACE"
+  [ "$status" -eq 69 ]
+  [ ! -e "$TRACE" ]
+}
+
+# --- 13. history and refs -------------------------------------------------------------------------
+
+@test "P28 history fed" {
+  remote -- true 2>/dev/null
+  remote -- sh -c 'exit 3' 2>/dev/null || true
+  [ "$(wc -l <"$RUNQ_HOME/history.tsv")" -eq 2 ]
+  [ "$(cut -f8,9 "$RUNQ_HOME/history.tsv" | tr '\t\n' ': ')" = "0:done 3:done " ]
+}
+
+@test "P29 snapshot refs removed (task and base)" {
+  git update-ref refs/remotes/origin/develop HEAD
+  remote -- true 2>/dev/null
+  remote -- sh -c 'exit 3' 2>/dev/null || true
+  [ "$(git -C "$RUNQ_HOME/repos/toy.git" for-each-ref refs/runq | wc -l)" -eq 0 ]
+}
+
+# --- 13 bis. client base (origin/develop) ---------------------------------------------------------
+
+# origin/develop at a "base" commit, then one more commit on top. Base sha in $BASE.
+with_base() {
+  git commit -q --allow-empty -m base
+  git update-ref refs/remotes/origin/develop HEAD
+  BASE="$(git rev-parse HEAD)"
+  git commit -q --allow-empty -m work
+}
+
+@test "B1 base sent and set as origin/develop" {
+  with_base
+  run --separate-stderr remote -- git rev-parse --verify -q refs/remotes/origin/develop
+  [ "$output" = "$BASE" ]
+}
+
+@test "B2 base history available (merge-base)" {
+  with_base
+  run --separate-stderr remote -- git merge-base HEAD origin/develop
+  [ "$output" = "$BASE" ]
+}
+
+@test "B3 empty RUNQ_BASE: no base, the previous task's one removed" {
+  with_base
+  remote -- true 2>/dev/null
+  RUNQ_BASE='' run --separate-stderr remote -- git for-each-ref refs/remotes
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "B4 base missing on the client: the task starts without a base" {
+  with_base
+  remote -- true 2>/dev/null
+  git update-ref -d refs/remotes/origin/develop
+  run --separate-stderr remote -- sh -c 'git for-each-ref refs/remotes | wc -l'
+  [ "$status" -eq 0 ]
+  [ "$output" = 0 ]
+}
+
+@test "B5 invalid RUNQ_BASE: code 2" {
+  RUNQ_BASE='../x' run remote -- true
+  [ "$status" -eq 2 ]
+}
+
+@test "B6 base name on the runner set by RUNQ_BASE_REF" {
+  with_base
+  echo 'RUNQ_BASE_REF=upstream/main' >>"$RUNQ_HOME/projects/toy/project.conf"
+  run --separate-stderr remote -- git rev-parse --verify -q refs/remotes/upstream/main
+  [ "$output" = "$BASE" ]
+}

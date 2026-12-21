@@ -33,6 +33,7 @@ they all refer to workspaces. `environment.conf` is the machine's file and keeps
 | `bin/` | installed in `/usr/local/bin` on the VPS | `repo-add.sh`, `spillway-env.sh`, `spillway-group.sh`, `spillway-git-identity.sh`, `spillway-migrate.sh`, `spillway-update.sh` |
 | `client/` | on the operator's workstation | `spillway-agent-run.sh`: starts an agent with the read-only GitHub token only (see [docs/agents-github-readonly.md](../../docs/agents-github-readonly.md)) |
 | `migrations/` | installed in `/usr/local/lib/spillway/migrations/` on the VPS | `NNNN-<name>.sh` layout migrations, applied by `spillway-migrate` (root) |
+| `runq/` | `server/`: on a runner, as its work account; `client/`: on dev environments and the operator workstation | run queue for heavy runs (`runq`, `runq-gate`, `runq-remote`), see [specs/spec-runq.md](../../specs/spec-runq.md) |
 | `verify/` | from a client on the Tailnet, except `verify-envs.sh` (on the VPS) | `verify-access.sh`, `verify-podman.sh`, `verify-http.sh`, `verify-envs.sh` |
 | `tests/` | anywhere with `bats` | unit and lifecycle tests |
 | `skills/spillway-env/` | `~/.claude/skills/` on the VPS | agent skill for `spillway-env` |
@@ -360,3 +361,5 @@ See [CLAUDE.md](CLAUDE.md) for conventions. From the repo root:
 shellcheck -S warning scripts/vps-dev-setup/*/*.sh
 bats scripts/vps-dev-setup/tests/
 ```
+
+The `runq/` scripts have no `.sh` suffix; from this folder: `shellcheck -S warning runq/*/* tests/runq-fake-ssh`.
