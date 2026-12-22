@@ -712,7 +712,13 @@ dependencies = [
 name = "spillway-env"
 version = "0.1.0"
 dependencies = [
+ "rustix",
+ "serde_json",
  "spillway-common",
+ "spillway-engine",
+ "tempfile",
+ "tokio",
+ "toml",
 ]
 
 [[package]]

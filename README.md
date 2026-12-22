@@ -5,14 +5,17 @@ A reusable multi-agent development system, written in Rust (four binaries: `spil
 managed files through `spillway-project`, which pins the Spillway version per project in a
 lock file; upgrading is an explicit command.
 
-The Rust binaries do not exist yet: today the reference tooling is the Bash scripts below.
+The Rust binaries are being written: today the reference tooling is the Bash scripts below.
+The first read commands of the Rust `spillway-env` are described in
+[docs/spillway-env.md](docs/spillway-env.md).
 
 ## Contents
 
 - Rust workspace (`Cargo.toml`, `crates/`): one repository, one Cargo workspace, one
-  version. Five crates: the four binaries `spillway`, `spillway-env`,
+  version. Six crates: the four binaries `spillway`, `spillway-env`,
   `spillway-orchestrator`, `spillway-project`, and the shared library `spillway-common`
-  (contract types between client, orchestrator and `spillway-env`). CI
+  (contract types between client, orchestrator and `spillway-env`) and `spillway-engine`
+  (container engine abstraction). CI
   (`.github/workflows/ci.yml`) builds, tests and lints on every push, and publishes the
   four Linux binaries with their SHA-256 checksums on a version tag (`v*`).
 - [scripts/vps-dev-setup/](scripts/vps-dev-setup/README.md): set up and run a remote
