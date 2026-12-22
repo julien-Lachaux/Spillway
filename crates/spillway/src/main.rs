@@ -7,6 +7,8 @@ mod client;
 mod collect;
 mod env;
 mod environments;
+mod github;
+mod project;
 mod review;
 mod routing;
 mod schedule;
@@ -23,7 +25,8 @@ Usage: spillway <command>
 Commands (implemented progressively, see specs/):
   env ...        the environments (ls, info, add, rm, set-limit, set-roles)
   workspace ...  the workspaces of every environment (ls, up, down)
-  project ...    manage the projects on an environment
+  project ...    put a repository on an environment (create, deploy, key, ls)
+  github ...     the link to GitHub (link, status, unlink, repos)
   orchestrator   run the orchestrator
   routing ...    the model matrix (show, check, review, proposals, schedule)
 
@@ -48,6 +51,8 @@ fn main() -> ExitCode {
         }
         Some("env") => env::env(args),
         Some("workspace") => env::workspace(args),
+        Some("github") => project::github(args),
+        Some("project") => project::project(args),
         Some("routing") => routing::run(args),
         Some(cmd) => {
             eprintln!("spillway: '{cmd}' is not implemented yet (see specs/)");

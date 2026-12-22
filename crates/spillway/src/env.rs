@@ -63,26 +63,26 @@ Exit status: 0 done (ls: also when an environment is stale), 1 failure,
 2 invalid usage, 3 incompatible contract, 4 environment unreachable.
 ";
 
-struct Failure {
-    status: u8,
-    message: String,
+pub struct Failure {
+    pub status: u8,
+    pub message: String,
 }
 
-fn usage(message: impl Into<String>) -> Failure {
+pub fn usage(message: impl Into<String>) -> Failure {
     Failure {
         status: EXIT_USAGE,
         message: message.into(),
     }
 }
 
-fn failed(message: impl Into<String>) -> Failure {
+pub fn failed(message: impl Into<String>) -> Failure {
     Failure {
         status: EXIT_FAILURE,
         message: message.into(),
     }
 }
 
-fn of(name: &str, problem: &Problem) -> Failure {
+pub fn of(name: &str, problem: &Problem) -> Failure {
     Failure {
         status: problem.exit_status(),
         message: format!("{name}: {}", problem.text()),
@@ -91,10 +91,10 @@ fn of(name: &str, problem: &Problem) -> Failure {
 
 /// The words and options of a command line.
 #[derive(Default)]
-struct Line {
-    words: Vec<String>,
+pub struct Line {
+    pub words: Vec<String>,
     json: bool,
-    force: bool,
+    flags: Vec<String>,
     values: Vec<(String, String)>,
 }
 
@@ -111,8 +111,9 @@ impl Line {
             match arg.as_str() {
                 "-h" | "--help" => return Ok(None),
                 "--json" => line.json = true,
-                "--force" => line.force = true,
-                "--env" | "--base" | "--fingerprint" | "--max-workspaces" | "--max-runs" => {
+                "--force" | "--public" | "--rotate" => line.flags.push(arg),
+                "--env" | "--base" | "--fingerprint" | "--max-workspaces" | "--max-runs"
+                | "--client-id" | "--page" | "--owner" | "--branch" | "--spillway-version" => {
                     let value = args
                         .next()
                         .ok_or_else(|| usage(format!("{arg} needs a value")))?;
@@ -127,7 +128,11 @@ impl Line {
         Ok(Some(line))
     }
 
-    fn value(&self, name: &str) -> Option<&str> {
+    pub fn flag(&self, name: &str) -> bool {
+        self.flags.iter().any(|f| f == name)
+    }
+
+    pub fn value(&self, name: &str) -> Option<&str> {
         self.values
             .iter()
             .find(|(n, _)| n == name)
@@ -135,7 +140,7 @@ impl Line {
     }
 
     /// Refuse what the command does not take: ignoring it could change what was asked.
-    fn allow(&self, options: &[&str], force: bool) -> Result<(), Failure> {
+    pub fn allow(&self, options: &[&str], flags: &[&str]) -> Result<(), Failure> {
         if let Some((name, _)) = self
             .values
             .iter()
@@ -149,22 +154,22 @@ impl Line {
         {
             return Err(usage("an option is given twice"));
         }
-        if self.force && !force {
-            return Err(usage("--force is not an option of this command"));
+        if let Some(flag) = self.flags.iter().find(|f| !flags.contains(&f.as_str())) {
+            return Err(usage(format!("{flag} is not an option of this command")));
         }
         Ok(())
     }
 }
 
 /// An agent running the client declares its model, not the operator.
-fn actor() -> Actor {
+pub fn actor() -> Actor {
     match std::env::var("SPILLWAY_MODEL") {
         Ok(model) if model != "human" => model.parse().unwrap_or_default(),
         _ => Actor::Operator,
     }
 }
 
-fn operator_only(actor: &Actor) -> Result<(), Failure> {
+pub fn operator_only(actor: &Actor) -> Result<(), Failure> {
     if *actor == Actor::Operator {
         Ok(())
     } else {
@@ -180,7 +185,7 @@ pub fn workspace(args: impl Iterator<Item = OsString>) -> ExitCode {
     finish(args, WORKSPACE_HELP, run_workspace)
 }
 
-fn finish(
+pub fn finish(
     args: impl Iterator<Item = OsString>,
     help: &str,
     run: impl FnOnce(&Line) -> Result<String, Failure>,
@@ -221,7 +226,7 @@ fn known() -> Result<(Vec<Environment>, Vec<String>), Failure> {
     Ok((named, bare))
 }
 
-fn find(name: &str) -> Result<Environment, Failure> {
+pub fn find(name: &str) -> Result<Environment, Failure> {
     known()?
         .0
         .into_iter()
@@ -269,7 +274,7 @@ fn status(problem: Option<&Problem>) -> &'static str {
 }
 
 /// Columns as wide as their widest value, separated by two spaces.
-fn table(head: &[&str], rows: &[Vec<String>]) -> String {
+pub fn table(head: &[&str], rows: &[Vec<String>]) -> String {
     let rows: Vec<Vec<String>> = std::iter::once(head.iter().map(|h| h.to_string()).collect())
         .chain(rows.iter().map(|r| r.iter().map(|c| plain(c)).collect()))
         .collect();
@@ -288,7 +293,7 @@ fn table(head: &[&str], rows: &[Vec<String>]) -> String {
         .collect()
 }
 
-fn printed(line: &Line, value: &Value, text: impl FnOnce() -> String) -> String {
+pub fn printed(line: &Line, value: &Value, text: impl FnOnce() -> String) -> String {
     if line.json {
         format!("{value}\n")
     } else {
@@ -314,27 +319,27 @@ fn run_env(line: &Line) -> Result<String, Failure> {
     let words: Vec<&str> = line.words.iter().map(String::as_str).collect();
     match words[..] {
         ["ls"] => {
-            line.allow(&[], false)?;
+            line.allow(&[], &[])?;
             list_environments(line)
         }
         ["info", name] => {
-            line.allow(&[], false)?;
+            line.allow(&[], &[])?;
             info(line, &find(name)?)
         }
         ["add", name, address] => {
-            line.allow(&["--fingerprint"], false)?;
+            line.allow(&["--fingerprint"], &[])?;
             add(line, name, address)
         }
         ["rm", name] => {
-            line.allow(&[], false)?;
+            line.allow(&[], &[])?;
             remove(line, name)
         }
         ["set-limit", name] => {
-            line.allow(&["--max-workspaces", "--max-runs"], false)?;
+            line.allow(&["--max-workspaces", "--max-runs"], &[])?;
             set_limit(line, &find(name)?)
         }
         ["set-roles", name, roles] => {
-            line.allow(&[], false)?;
+            line.allow(&[], &[])?;
             set_roles(line, &find(name)?, roles)
         }
         _ => Err(usage(
@@ -622,11 +627,11 @@ fn run_workspace(line: &Line) -> Result<String, Failure> {
     let words: Vec<&str> = line.words.iter().map(String::as_str).collect();
     match words[..] {
         ["ls"] => {
-            line.allow(&["--env"], false)?;
+            line.allow(&["--env"], &[])?;
             list_workspaces(line)
         }
         ["up", project, branch] => {
-            line.allow(&["--env", "--base"], false)?;
+            line.allow(&["--env", "--base"], &[])?;
             let mut args = Map::from_iter([
                 ("repo".to_string(), json!(project)),
                 ("branch".to_string(), json!(branch)),
@@ -637,9 +642,9 @@ fn run_workspace(line: &Line) -> Result<String, Failure> {
             act(line, "workspace.up", args)
         }
         ["down", slug] => {
-            line.allow(&["--env"], true)?;
+            line.allow(&["--env"], &["--force"])?;
             let mut args = Map::from_iter([("slug".to_string(), json!(slug))]);
-            if line.force {
+            if line.flag("--force") {
                 operator_only(&actor())?;
                 args.insert("force".into(), json!(true));
             }
@@ -714,7 +719,7 @@ fn list_workspaces(line: &Line) -> Result<String, Failure> {
     }))
 }
 
-fn progress(event: Event) {
+pub fn progress(event: Event) {
     let text = match event {
         Event::Step { message, .. } => message,
         Event::Output { line, .. } => line,
