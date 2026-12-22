@@ -65,6 +65,11 @@ DEV_DOMAIN=$DEV_DOMAIN
 SPILLWAY_OPERATOR=$SPILLWAY_OPERATOR
 # Simultaneous workspaces.
 MAX_WORKSPACES=$SPILLWAY_MAX_WORKSPACES
+# Limits given to the project hooks for each container of a workspace (same defaults as
+# DEFAULT_CONTAINER_* in bin/spillway-env.sh).
+WORKSPACE_CONTAINER_CPUS=1
+WORKSPACE_CONTAINER_MEMORY=512m
+WORKSPACE_CONTAINER_PIDS=256
 # Not used by the Bash tooling, reserved for the Rust spillway-env: highest MAX_WORKSPACES
 # a request may set, automatic updates (off, patch or minor), parallel runs and their ceiling.
 MAX_WORKSPACES_CEILING=$(( SPILLWAY_MAX_WORKSPACES > default_ceiling ? SPILLWAY_MAX_WORKSPACES : default_ceiling ))

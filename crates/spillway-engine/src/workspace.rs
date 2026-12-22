@@ -151,6 +151,19 @@ impl AuditReport {
     pub fn violated(&self) -> bool {
         self.findings.iter().any(|f| !f.violations.is_empty())
     }
+
+    /// The workspace's `error` in plain text: the code, then each container with the criteria it
+    /// breaks. `None` without a violation.
+    pub fn error_message(&self) -> Option<String> {
+        let broken: Vec<String> = self
+            .findings
+            .iter()
+            .flat_map(|f| f.violations.iter().map(move |v| (&f.container, v)))
+            .map(|(name, v)| format!("{}: {v} (criterion {})", name.as_str(), v.criterion()))
+            .collect();
+        (!broken.is_empty())
+            .then(|| format!("{}: {}", posture::POSTURE_VIOLATION, broken.join("; ")))
+    }
 }
 
 /// Audit the workspace's containers after `workspace.up`. One violation in any of them stops

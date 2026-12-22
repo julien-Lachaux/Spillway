@@ -318,11 +318,39 @@ directory inside the project or a worktree is dirty (unless `--allow-dirty`).
 **Project contract.** The repo provides an executable hook `.spillway/workspace.sh up|down`,
 run from the worktree. It receives `SPILLWAY_WORKSPACE_SLUG`, `SPILLWAY_WORKSPACE_NAME`
 (`ws-<slug>`), `SPILLWAY_WORKSPACE_HOST`, `SPILLWAY_WORKSPACE_URL`, `SPILLWAY_ENV_NAME` (the
-name of the environment, empty when not configured) and `SPILLWAY_EDGE_NETWORK`. All its
+name of the environment, empty when not configured), `SPILLWAY_EDGE_NETWORK` and the
+`SPILLWAY_CONTAINER_*` values below. All its
 containers are named `ws-<slug>-...`; the web entry point joins the `edge` network with the
 alias `ws-<slug>-web` and serves plain HTTP on port 80 (Traefik terminates TLS); databases stay on
 a private network; `down` removes everything, volumes included. The hook is repo code run
 as `spillway-agent`: only use `workspace up` on trusted repos.
+
+**Security of the containers.** After the hook, `workspace up` inspects every container of the
+workspace, one-off ones included, against section 9 of
+[specs/spec-container-engine.md](../../specs/spec-container-engine.md). One violation stops the
+workspace's containers, and the command fails with one line per problem:
+
+```
+[spillway-env] posture_violation: ws-dark-mode-db: no CPU limit (criterion 4)
+```
+
+Spillway does not choose how the project creates its containers and does not change them: the
+project declares the settings itself. On **each** container:
+
+| Required | Value available to the hook | Compose | `podman run` |
+| --- | --- | --- | --- |
+| CPU limit | `SPILLWAY_CONTAINER_CPUS` | `cpus` | `--cpus` |
+| Memory limit | `SPILLWAY_CONTAINER_MEMORY` | `mem_limit` (and `memswap_limit`, same value: no swap beyond it) | `--memory`, `--memory-swap` |
+| PIDs limit | `SPILLWAY_CONTAINER_PIDS` | `pids_limit` | `--pids-limit` |
+| No capability outside the allowlist | `SPILLWAY_CONTAINER_CAPABILITIES` (space-separated) | `cap_drop: [ALL]`, then `cap_add` with what the container needs | `--cap-drop=ALL`, `--cap-add` |
+| No new privileges | | `security_opt: ["no-new-privileges:true"]` | `--security-opt=no-new-privileges` |
+| No published port, device, engine socket, privileged mode, or network, PID, IPC or UTS namespace of the environment | | no `ports`, `devices`, `privileged`, `network_mode: host`... | |
+
+The three limits are the values this environment suggests; a project may set others, but not
+leave one out. Give them a default (`${SPILLWAY_CONTAINER_CPUS:-1}`) in files also used outside
+Spillway. A read-only root filesystem is recommended, not checked. An image whose entry point
+starts as root and changes user (most databases) typically needs `CHOWN`, `DAC_OVERRIDE`, `FOWNER`,
+`SETGID` and `SETUID`; a server on port 80 needs `NET_BIND_SERVICE`.
 
 ### `spillway-git-identity`: who made this commit
 
@@ -451,7 +479,9 @@ Security notes:
   needed by VS Code Remote-SSH and OpenCode Desktop. No remote forwarding, sockets, tunnels,
   agent or X11 forwarding: the VPS cannot reach back to the client or relay to other hosts.
 - **Containers** are rootless (root in a container is an unprivileged subordinate UID).
-  Workspace containers never publish ports on the machine.
+  Workspace containers never publish ports on the machine. `workspace up` checks their limits,
+  capabilities and isolation, and stops the workspace on a violation (see "Project contract").
+  It is a check at start, not a sandbox: the hook itself runs as `spillway-agent`.
 - **Traefik**: file routes, no Podman socket, no dashboard, read-only container with all
   capabilities dropped, image pinned by digest, `X-Robots-Tag: noindex`.
 - **Secrets**: OVH keys are Podman secrets of the agent; deploy keys and the run queue key have no
@@ -468,6 +498,9 @@ Security notes:
   `KEY=value` per line, no quotes, no secret):
   - `ENV_NAME`, `DEV_DOMAIN`, `SPILLWAY_OPERATOR`: see [Site values](#site-values);
   - `MAX_WORKSPACES`, the number of simultaneous workspaces (default 4);
+  - `WORKSPACE_CONTAINER_CPUS` (default 1), `WORKSPACE_CONTAINER_MEMORY` (`512m`; `k`, `m` or
+    `g`) and `WORKSPACE_CONTAINER_PIDS` (256): the limits handed to the project hooks for each
+    container. A missing, malformed or zero value gives the default;
   - `SPILLWAY_ROOT`, the projects root (default `~/spillway`; the environment variable
     `SPILLWAY_ROOT` wins over the file, used by `verify-workspaces.sh`). It must be an absolute
     path without `..`. It replaces the old `~/repos` / `~/worktrees` layout (layout v2,

@@ -60,6 +60,9 @@ STUBEOF
   done
   grep -q -- '--name ws-check-ws-a-web' "$PODMAN_LOG"
   run ! grep -q 'env-check' "$PODMAN_LOG"
+  # Every container it starts has the options that `workspace up` checks.
+  run ! grep -vE -- '--cpus [0-9.]+ .*--pids-limit' <(grep '^run ' "$PODMAN_LOG")
+  run ! grep -v -- '--cap-drop=ALL .*--security-opt=no-new-privileges' <(grep '^run ' "$PODMAN_LOG")
 }
 
 # --- verify-access: run queue ----------------------------------------------
