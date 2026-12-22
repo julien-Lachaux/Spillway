@@ -3,6 +3,9 @@
 //! other binaries, the environments (dev / runner / orchestrator roles) and the
 //! projects.
 
+mod routing;
+
+use std::ffi::OsString;
 use std::process::ExitCode;
 
 const HELP: &str = "\
@@ -15,6 +18,7 @@ Commands (implemented progressively, see specs/):
   workspace ...  manage the workspaces of the projects
   project ...    manage the projects on an environment
   orchestrator   run the orchestrator
+  routing ...    read and check the model matrix (show, check)
 
 Options:
   -h, --help     print this help
@@ -22,8 +26,11 @@ Options:
 ";
 
 fn main() -> ExitCode {
-    let mut args = std::env::args().skip(1);
-    match args.next().as_deref() {
+    let mut args = std::env::args_os().skip(1);
+    let first = args
+        .next()
+        .map(|a: OsString| a.to_string_lossy().into_owned());
+    match first.as_deref() {
         None | Some("-h") | Some("--help") => {
             print!("{HELP}");
             ExitCode::SUCCESS
@@ -32,6 +39,7 @@ fn main() -> ExitCode {
             println!("{} {}", env!("CARGO_PKG_NAME"), spillway_common::version());
             ExitCode::SUCCESS
         }
+        Some("routing") => routing::run(args),
         Some(cmd) => {
             eprintln!("spillway: '{cmd}' is not implemented yet (see specs/)");
             ExitCode::from(2)

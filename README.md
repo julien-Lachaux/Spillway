@@ -10,14 +10,15 @@ The first read commands of the Rust `spillway-env` are described in
 [docs/spillway-env.md](docs/spillway-env.md).
 Adopting Spillway in a project: [docs/spillway-project.md](docs/spillway-project.md).
 Recording agent attempts: [docs/spillway-log.md](docs/spillway-log.md).
+The model matrix: [docs/model-routing.md](docs/model-routing.md).
 
 ## Contents
 
 - Rust workspace (`Cargo.toml`, `crates/`): one repository, one Cargo workspace, one
-  version. Seven crates: the five binaries `spillway`, `spillway-env`,
-  `spillway-orchestrator`, `spillway-project`, `spillway-log`, and the shared library `spillway-common`
-  (contract types between client, orchestrator and `spillway-env`) and `spillway-engine`
-  (container engine abstraction). CI
+  version. Eight crates: the five binaries `spillway`, `spillway-env`,
+  `spillway-orchestrator`, `spillway-project`, `spillway-log`, and the shared libraries
+  `spillway-common` (contract types between client, orchestrator and `spillway-env`),
+  `spillway-engine` (container engine abstraction) and `spillway-routing` (model matrix). CI
   (`.github/workflows/ci.yml`) builds, tests and lints on every push, and publishes the
   five Linux binaries with their SHA-256 checksums on a version tag (`v*`).
 - [scripts/vps-dev-setup/](scripts/vps-dev-setup/README.md): set up and run a remote

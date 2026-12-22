@@ -51,7 +51,7 @@ fn help_goes_to_stdout_with_exit_0() {
 #[test]
 fn help_lists_every_command() {
     let out = stdout(&run(&["--help"]));
-    for cmd in ["env", "workspace", "project", "orchestrator"] {
+    for cmd in ["env", "workspace", "project", "orchestrator", "routing"] {
         assert!(
             out.contains(&format!("\n  {cmd}")),
             "{cmd} missing from help"
