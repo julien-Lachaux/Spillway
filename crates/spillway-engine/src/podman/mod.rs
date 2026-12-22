@@ -6,6 +6,7 @@
 mod args;
 mod exec;
 mod parse;
+mod unit;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -21,6 +22,7 @@ use crate::{
     NetworkSpec, PullPolicy, RemoveOpts, Removed, Selector, VolumeInfo, VolumeName, VolumeSpec,
 };
 use exec::{Exec, ProcessExec};
+pub use unit::{proxy_unit, unit_path, ProxyUnit, UnitFile};
 
 pub const PODMAN_KIND: EngineKind = EngineKind::new("podman");
 

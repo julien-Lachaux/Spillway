@@ -178,8 +178,13 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
             "the URL of the workspace is not a valid host name",
         ));
     }
-    let scheme = if remote { "https" } else { "http" };
-    record.url = Some(format!("{scheme}://{host}"));
+    if !remote && context.settings.is_invalid(settings::PROXY_PORT) {
+        return Err(ContractError::new(
+            ErrorCode::NotConfigured,
+            format!("invalid {}: it must be a port number", settings::PROXY_PORT),
+        ));
+    }
+    record.url = Some(context.settings.url(&host));
     // Read before the command: it must not change what its containers are checked against.
     let (limits, applicable) = environment_limits(context, &definition)?;
     record.limits = Some(limits);
@@ -237,7 +242,7 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
         .routes
         .write(&record.slug, &host, remote)
         .map_err(|e| runtime(format!("cannot write the route: {e}")))?;
-    wait(context, &host, remote).await
+    wait(context, &host, remote, context.settings.proxy_port()).await
 }
 
 async fn ensure_worktree(
@@ -393,7 +398,7 @@ pub async fn run_command(
         None => environment_limits(context, definition)?.0,
     };
     let url = record.url.clone().unwrap_or_default();
-    let host = url.split_once("://").map_or("", |(_, host)| host);
+    let host = route::host_in(&url);
     let workspace_name = format!("ws-{}", record.slug);
     let (cpus, pids) = (limits.cpus.to_string(), limits.pids.to_string());
     let capabilities: Vec<&str> = AddedCapability::ALL
@@ -480,13 +485,27 @@ fn url_wait() -> Duration {
     URL_WAIT
 }
 
-async fn wait(context: &Context<'_>, host: &str, tls: bool) -> Result<(), ContractError> {
+async fn wait(
+    context: &Context<'_>,
+    host: &str,
+    tls: bool,
+    port: u16,
+) -> Result<(), ContractError> {
     context.events.step("wait", &format!("waiting for {host}"));
     let (started, limit) = (Instant::now(), url_wait());
+    let mut warned = tls;
     loop {
-        let status = route::probe(context.machine, host, tls).await;
+        let status = route::probe(context.machine, host, tls, port).await;
         if route::responds(status) {
             return Ok(());
+        }
+        // Nothing at all on the local port: the wait will not end without a proxy.
+        if status.is_none() && !warned {
+            warned = true;
+            context.events.warning(
+                "proxy_unreachable",
+                &format!("nothing answers on 127.0.0.1:{port}: see spillway-env setup"),
+            );
         }
         if started.elapsed() >= limit {
             let answer = status.map_or("nothing".into(), |s| s.to_string());

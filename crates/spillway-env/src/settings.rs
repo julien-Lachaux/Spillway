@@ -30,6 +30,9 @@ pub const ROLES: &str = "SPILLWAY_ROLES";
 pub const RUNNER: &str = "SPILLWAY_RUNNER";
 pub const ROOT: &str = "SPILLWAY_ROOT";
 pub const EDGE_NETWORK: &str = "SPILLWAY_EDGE_NETWORK";
+/// Local environments only: the loopback port of the proxy. A rootless proxy cannot take 80.
+pub const PROXY_PORT: &str = "SPILLWAY_PROXY_PORT";
+pub const DEFAULT_PROXY_PORT: u16 = 8880;
 
 struct Key {
     name: &'static str,
@@ -61,6 +64,7 @@ const KEYS: &[Key] = &[
     key(ROLES, None, |v| parse_roles(v).is_some()),
     key(RUNNER, None, is_dns_label),
     key(ROOT, None, is_root_path),
+    key(PROXY_PORT, None, is_port),
     key(EDGE_NETWORK, Some("EDGE_NETWORK"), |v| {
         NetworkName::new(v).is_ok()
     }),
@@ -179,6 +183,10 @@ impl Settings {
                 problems.push(format!("{max} ({limit}) is above {ceiling} ({highest})"));
             }
         }
+        let sensei = |roles: Vec<Role>| roles.contains(&Role::Sensei);
+        if kind == Kind::Remote && settings.roles().is_some_and(sensei) {
+            problems.push(format!("{ROLES}: sensei is the local environment only"));
+        }
         if problems.len() > MAX_PROBLEMS {
             let more = problems.len() - MAX_PROBLEMS;
             problems.truncate(MAX_PROBLEMS);
@@ -203,6 +211,26 @@ impl Settings {
         self.get(key)
             .and_then(|v| v.parse().ok())
             .unwrap_or(default)
+    }
+
+    /// The port the proxy of this environment serves: 443 on a remote one.
+    pub fn proxy_port(&self) -> u16 {
+        match self.kind {
+            Kind::Remote => 443,
+            Kind::Local => self
+                .get(PROXY_PORT)
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(DEFAULT_PROXY_PORT),
+        }
+    }
+
+    /// The URL the proxy serves `host` at. The port is left out when it is the scheme's own.
+    pub fn url(&self, host: &str) -> String {
+        match (self.kind, self.proxy_port()) {
+            (Kind::Remote, _) => format!("https://{host}"),
+            (Kind::Local, 80) => format!("http://{host}"),
+            (Kind::Local, port) => format!("http://{host}:{port}"),
+        }
     }
 
     /// `None`: not declared.
@@ -287,6 +315,43 @@ fn may_exist(file: &std::path::Path) -> bool {
             io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
         ),
     }
+}
+
+/// Whether `value` would be accepted for `key`.
+pub fn is_valid(key: &str, value: &str) -> bool {
+    KEYS.iter().any(|k| k.name == key && (k.valid)(value))
+}
+
+/// The text of a settings file with `key` set to `value`: its lines, under the new or the old
+/// name, are replaced by one. Every other line is kept.
+pub fn with_value(text: &str, key: &str, value: &str) -> String {
+    let old = KEYS.iter().find(|k| k.name == key).and_then(|k| k.old);
+    let mut lines: Vec<String> = Vec::new();
+    let mut written = false;
+    for line in text.lines() {
+        let name = line.split_once('=').map(|(name, _)| name);
+        if name.is_some_and(|n| n == key || Some(n) == old) {
+            if !written {
+                lines.push(format!("{key}={value}"));
+                written = true;
+            }
+        } else {
+            lines.push(line.to_string());
+        }
+    }
+    if !written {
+        lines.push(format!("{key}={value}"));
+    }
+    lines.join("\n") + "\n"
+}
+
+/// The file of a local environment.
+pub fn local_file(machine: &Machine) -> Option<PathBuf> {
+    machine.in_home(LOCAL_FILE)
+}
+
+fn is_port(value: &str) -> bool {
+    is_digits(value) && value.parse::<u16>().is_ok_and(|port| port > 0)
 }
 
 fn is_key(name: &str) -> bool {
@@ -526,6 +591,36 @@ mod tests {
     fn a_local_environment_needs_no_domain() {
         let s = Settings::parse(Kind::Local, "/conf".into(), "SPILLWAY_ENV_NAME=laptop\n");
         assert_eq!(s.missing(&[ENV_NAME, DEV_DOMAIN, OPERATOR]), [OPERATOR]);
+    }
+
+    #[test]
+    fn urls_carry_the_local_port_unless_it_is_80() {
+        let local = |text| Settings::parse(Kind::Local, "/conf".into(), text);
+        assert_eq!(local("").url("a.localhost"), "http://a.localhost:8880");
+        let s = local("SPILLWAY_PROXY_PORT=80\n");
+        assert_eq!(s.url("a.localhost"), "http://a.localhost");
+        let s = local("SPILLWAY_PROXY_PORT=9000\n");
+        assert_eq!(s.url("a.localhost"), "http://a.localhost:9000");
+        for bad in ["0", "65536", "-1", "80a"] {
+            assert!(!is_valid(PROXY_PORT, bad), "{bad}");
+        }
+        // The port is a local matter.
+        let s = parse("SPILLWAY_PROXY_PORT=9000\nSPILLWAY_ROLES=dev,sensei\n");
+        assert_eq!(s.url("a.example.com"), "https://a.example.com");
+        assert_eq!(
+            s.problems,
+            ["SPILLWAY_ROLES: sensei is the local environment only"]
+        );
+    }
+
+    #[test]
+    fn a_value_is_replaced_under_both_names() {
+        let text = "# mine\nMAX_WORKSPACES=2\nX=1\nSPILLWAY_MAX_WORKSPACES=3\n";
+        assert_eq!(
+            with_value(text, MAX_WORKSPACES, "6"),
+            "# mine\nSPILLWAY_MAX_WORKSPACES=6\nX=1\n"
+        );
+        assert_eq!(with_value("", MAX_RUNS, "2"), "SPILLWAY_MAX_RUNS=2\n");
     }
 
     #[test]

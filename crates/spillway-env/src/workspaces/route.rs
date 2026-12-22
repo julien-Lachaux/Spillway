@@ -95,6 +95,16 @@ pub fn is_host(text: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '-'))
 }
 
+/// The host name of a URL or of an address, without scheme, port or final slash.
+pub fn host_in(address: &str) -> &str {
+    let rest = address.split_once("://").map_or(address, |(_, rest)| rest);
+    let rest = rest.trim_end_matches('/');
+    match rest.rsplit_once(':') {
+        Some((host, port)) if port.parse::<u16>().is_ok() => host,
+        _ => rest,
+    }
+}
+
 fn host_of(text: &str) -> Option<String> {
     let (_, rest) = text.split_once("Host(`")?;
     let (host, _) = rest.split_once('`')?;
@@ -106,11 +116,11 @@ pub fn responds(status: Option<u16>) -> bool {
 }
 
 /// The HTTP status of `host` as the proxy of this machine serves it. `None`: no answer.
-pub async fn probe(machine: &Machine, host: &str, tls: bool) -> Option<u16> {
+pub async fn probe(machine: &Machine, host: &str, tls: bool, port: u16) -> Option<u16> {
     let program = machine.program("curl")?;
-    let (scheme, port) = if tls { ("https", 443) } else { ("http", 80) };
+    let scheme = if tls { "https" } else { "http" };
     let resolve = format!("{host}:{port}:127.0.0.1");
-    let url = format!("{scheme}://{host}/");
+    let url = format!("{scheme}://{host}:{port}/");
     let args = [
         "--silent",
         "--output",
@@ -179,5 +189,13 @@ mod tests {
         }
         assert!(responds(Some(200)) && responds(Some(401)));
         assert!(!responds(Some(502)) && !responds(None));
+        for address in [
+            "a.localhost",
+            "a.localhost:8880",
+            "http://a.localhost:8880/",
+            "https://a.localhost",
+        ] {
+            assert_eq!(host_in(address), "a.localhost", "{address}");
+        }
     }
 }

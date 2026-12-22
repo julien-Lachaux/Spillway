@@ -1,0 +1,298 @@
+//! `spillway-env setup` on a workstation: the settings file and the proxy, as a user unit.
+//! Nothing here needs root, and nothing made by someone else is replaced. A remote environment
+//! is set up by root, not by this.
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use serde_json::json;
+use spillway_common::envelope::{ContractError, ErrorCode};
+use spillway_common::environment::{Kind, Role};
+use spillway_engine::{ImageRef, Labels, NetworkName, NetworkSpec, ObjectKind, PullPolicy};
+
+use super::proxy;
+use crate::command::{row, Answer};
+use crate::engine::{self, ProxyUnit};
+use crate::machine::{read_bounded, Machine};
+use crate::repo::layout;
+use crate::settings::{self, Settings, Source};
+use crate::workspaces::route;
+use crate::workspaces::store::{create_private_dir, write_atomically};
+use crate::{linux, workspaces};
+
+const DEFAULT_NAME: &str = "local";
+/// Time the proxy has to answer once its unit is started.
+const PROXY_WAIT: Duration = Duration::from_secs(30);
+const RETRY: Duration = Duration::from_millis(500);
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Options {
+    name: Option<String>,
+    operator: Option<String>,
+    port: Option<String>,
+    image: Option<String>,
+}
+
+impl Options {
+    /// What follows `setup`. The error is a usage message.
+    pub fn parse(rest: &[&str]) -> Result<Self, String> {
+        let mut options = Self::default();
+        let mut words = rest.iter();
+        while let Some(word) = words.next() {
+            let slot = match *word {
+                "--name" => &mut options.name,
+                "--operator" => &mut options.operator,
+                "--port" => &mut options.port,
+                "--image" => &mut options.image,
+                other => return Err(format!("unexpected argument {other:?}")),
+            };
+            let value = words
+                .next()
+                .ok_or_else(|| format!("{word} needs a value"))?;
+            if slot.replace((*value).to_string()).is_some() {
+                return Err(format!("{word} is given twice"));
+            }
+        }
+        for (option, key, value) in [
+            ("--name", settings::ENV_NAME, &options.name),
+            ("--operator", settings::OPERATOR, &options.operator),
+            ("--port", settings::PROXY_PORT, &options.port),
+        ] {
+            if value.as_ref().is_some_and(|v| !settings::is_valid(key, v)) {
+                return Err(format!("{option}: invalid value"));
+            }
+        }
+        Ok(options)
+    }
+}
+
+fn refused(message: impl Into<String>) -> ContractError {
+    ContractError::new(ErrorCode::NotPermitted, message)
+}
+
+fn runtime(message: impl Into<String>) -> ContractError {
+    ContractError::new(ErrorCode::RuntimeError, message)
+}
+
+/// Whether the file is there. One without our first line is refused: it is not ours to replace.
+fn ours(file: &Path) -> Result<bool, ContractError> {
+    match read_bounded(file, 64 * 1024) {
+        Ok(bytes) if bytes.starts_with(proxy::MARKER.as_bytes()) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        _ => Err(refused(format!(
+            "{} was not written by spillway-env setup: move it away first",
+            file.display()
+        ))),
+    }
+}
+
+/// The settings to write: what is asked, and what a local environment needs and does not have.
+fn values(
+    current: &Settings,
+    options: &Options,
+) -> Result<Vec<(&'static str, String)>, ContractError> {
+    let mut values = Vec::new();
+    for (key, asked, default) in [
+        (settings::ENV_NAME, &options.name, Some(DEFAULT_NAME)),
+        (settings::OPERATOR, &options.operator, None),
+        (settings::PROXY_PORT, &options.port, None),
+        (settings::ROLES, &None, Some("")),
+    ] {
+        if let Some(value) = asked {
+            values.push((key, value.clone()));
+        } else if current.is_invalid(key) {
+            return Err(ContractError::new(
+                ErrorCode::NotConfigured,
+                format!("invalid {key} in the settings file: correct it first"),
+            ));
+        } else if let (None, Some(default)) = (current.get(key), default) {
+            let value = match key {
+                // The workstation holds the interface, and carries projects.
+                settings::ROLES => format!("{},{}", Role::Sensei.as_str(), Role::Dev.as_str()),
+                _ => default.to_string(),
+            };
+            values.push((key, value));
+        }
+    }
+    Ok(values)
+}
+
+pub async fn run(machine: &Machine, options: &Options) -> Result<Answer, ContractError> {
+    let current = Settings::load(machine);
+    if current.kind == Kind::Remote {
+        return Err(refused(
+            "this is a remote environment: root sets it up, not this command",
+        ));
+    }
+    if let Source::Unreadable(file, why) = &current.source {
+        return Err(ContractError::new(
+            ErrorCode::NotConfigured,
+            format!("cannot read {}: {why}", file.display()),
+        ));
+    }
+    layout::check_layout(machine, &current)?;
+    let in_home = |relative: &str| {
+        machine
+            .in_home(relative)
+            .ok_or_else(|| super::internal("the home folder of the account is not known"))
+    };
+    let unit_file = in_home(&engine::proxy_unit_path(proxy::UNIT))?;
+    let config = in_home(proxy::CONFIG_FILE)?;
+    let routes = in_home(workspaces::ROUTES_DIR)?;
+    let hand_made = in_home(".config/systemd/user")?.join(proxy::SERVICE);
+    let installed = ours(&unit_file)?;
+    ours(&config)?;
+    let running = || linux::service_active(machine, proxy::SERVICE);
+    if hand_made.symlink_metadata().is_ok() || (!installed && running().await == Ok(true)) {
+        return Err(refused(format!(
+            "a {} that spillway-env did not make exists: stop and remove it first",
+            proxy::SERVICE
+        )));
+    }
+    let values = values(&current, options)?;
+    let image = options.image.as_deref().unwrap_or(proxy::DEFAULT_IMAGE);
+    let image =
+        ImageRef::new(image).map_err(|e| ContractError::invalid(format!("--image: {e}")))?;
+
+    let edge = current
+        .get(settings::EDGE_NETWORK)
+        .unwrap_or(engine::DEFAULT_EDGE_NETWORK);
+    let edge = NetworkName::new(edge).map_err(|e| runtime(e.to_string()))?;
+    let engine = engine::build(machine, &current)?;
+    let engine_failed = |e: spillway_engine::EngineError| runtime(e.to_string());
+    if !engine.capabilities().await.map_err(engine_failed)?.rootless {
+        return Err(refused("the container engine is not rootless"));
+    }
+
+    let store = super::store(machine)?;
+    {
+        let _environment = store.lock_environment()?;
+        super::write_settings(machine, &values)?;
+    }
+    let settings = Settings::load(machine);
+    let name = settings.get(settings::ENV_NAME).unwrap_or(DEFAULT_NAME);
+    let labels = Labels::new(ObjectKind::Infra, name).map_err(engine_failed)?;
+    let network = NetworkSpec {
+        name: edge.clone(),
+        labels,
+        internal: false,
+    };
+    engine
+        .ensure_network(&network)
+        .await
+        .map_err(engine_failed)?;
+    let image = engine
+        .ensure_image(&image, PullPolicy::Missing)
+        .await
+        .map_err(engine_failed)?;
+
+    let text = |path: &PathBuf| {
+        path.to_str()
+            .map(str::to_string)
+            .ok_or_else(|| super::internal("the home folder is not valid UTF-8"))
+    };
+    let (config_text, routes_text) = (text(&config)?, text(&routes)?);
+    let port = settings.proxy_port();
+    let unit = engine::proxy_unit(&ProxyUnit {
+        name: proxy::UNIT,
+        container_name: proxy::CONTAINER,
+        marker: proxy::MARKER,
+        image: &image,
+        network: &edge,
+        host_port: port,
+        container_port: proxy::CONTAINER_PORT,
+        mounts: &[
+            (&config_text, proxy::CONFIG_TARGET),
+            (&routes_text, proxy::ROUTES_TARGET),
+        ],
+    })?;
+    let write = |file: &Path, content: &str| {
+        write_atomically(file, content.as_bytes(), 0o644)
+            .map_err(|e| runtime(format!("cannot write {}: {e}", file.display())))
+    };
+    create_private_dir(&routes).map_err(|e| runtime(format!("cannot create {e}")))?;
+    write(&config, &proxy::static_config())?;
+    write(&unit_file, &unit.content)?;
+    start(machine, &unit.service, port).await?;
+
+    let url = settings.url("localhost");
+    let settings_file = match &settings.source {
+        Source::Read(file) => file.display().to_string(),
+        _ => String::new(),
+    };
+    let unit_file = unit_file.display().to_string();
+    Ok(Answer::Other {
+        json: json!({"name": name, "settings": settings_file, "unit": unit_file, "proxy": url}),
+        text: [
+            row("NAME", name),
+            row("SETTINGS", &settings_file),
+            row("UNIT", &unit_file),
+            row("PROXY", &url),
+        ]
+        .concat(),
+    })
+}
+
+/// Debug builds let the tests shorten the wait.
+fn proxy_wait() -> Duration {
+    #[cfg(debug_assertions)]
+    if let Ok(seconds) = std::env::var("SPILLWAY_TEST_WAIT_SECONDS") {
+        if let Ok(seconds) = seconds.parse() {
+            return Duration::from_secs(seconds);
+        }
+    }
+    PROXY_WAIT
+}
+
+/// Start (or restart) the unit and wait for the proxy to answer on the loopback.
+async fn start(machine: &Machine, service: &str, port: u16) -> Result<(), ContractError> {
+    for args in [&["daemon-reload"][..], &["restart", service]] {
+        linux::service_control(machine, args)
+            .await
+            .map_err(|why| runtime(format!("{why}; see journalctl --user -u {service}")))?;
+    }
+    let started = Instant::now();
+    loop {
+        // Any status: there is no route yet.
+        if route::probe(machine, "localhost", false, port)
+            .await
+            .is_some()
+        {
+            break;
+        }
+        if started.elapsed() >= proxy_wait() {
+            return Err(runtime(format!(
+                "nothing answers on 127.0.0.1:{port}: see journalctl --user -u {service}"
+            )));
+        }
+        tokio::time::sleep(RETRY).await;
+    }
+    match linux::service_active(machine, service).await {
+        Ok(true) => Ok(()),
+        _ => Err(runtime(format!(
+            "{service} is not active: see journalctl --user -u {service}"
+        ))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn options_are_checked_before_anything_is_done() {
+        let options = Options::parse(&["--name", "laptop", "--port", "9000"]).unwrap();
+        assert_eq!(options.name.as_deref(), Some("laptop"));
+        assert_eq!(options.port.as_deref(), Some("9000"));
+        for bad in [
+            &["x"][..],
+            &["--name"],
+            &["--name", "Not Valid"],
+            &["--port", "0"],
+            &["--operator", "a\nSPILLWAY_ROOT=/"],
+            &["--port", "1", "--port", "2"],
+        ] {
+            assert!(Options::parse(bad).is_err(), "{bad:?}");
+        }
+    }
+}

@@ -51,6 +51,26 @@ pub async fn service_active(machine: &Machine, unit: &str) -> Result<bool, Strin
     Ok(done.code == Some(0))
 }
 
+/// Longer than a unit takes to start or to give up.
+const CONTROL_LIMIT: Duration = Duration::from_secs(120);
+
+/// `systemctl --user <args>`, which must succeed.
+pub async fn service_control(machine: &Machine, args: &[&str]) -> Result<(), String> {
+    let program = machine
+        .program("systemctl")
+        .ok_or("systemctl is not installed")?;
+    let args = [&["--user"], args].concat();
+    let done = process::run_with(machine, &program, &args, CONTROL_LIMIT, &[], true).await?;
+    match done.code {
+        Some(0) => Ok(()),
+        _ => Err(format!(
+            "systemctl {} failed: {}",
+            args.join(" "),
+            clean_text(done.stderr.trim(), 300)
+        )),
+    }
+}
+
 /// One sample of the whole machine.
 pub async fn stats(machine: &Machine) -> Result<EnvironmentStats, String> {
     let proc = machine.path("proc");

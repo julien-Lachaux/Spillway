@@ -1,0 +1,359 @@
+//! A local environment (the operator's workstation) through the built binary: `setup`,
+//! `environment.request-limit`, and workspaces served at `http://<slug>.localhost:<port>`. A
+//! temporary `/` and home folder, real Git, and a fake engine, systemd and probe.
+#![cfg(all(unix, debug_assertions))]
+
+use std::fs;
+use std::io::Write;
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+use std::process::{Command, Output, Stdio};
+
+use serde_json::{json, Value};
+use tempfile::TempDir;
+
+const BIN: &str = env!("CARGO_BIN_EXE_spillway-env");
+const FIXTURES: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../spillway-engine/tests/fixtures"
+);
+const SETTINGS: &str = ".config/spillway/environment.conf";
+const UNIT: &str = ".config/containers/systemd/traefik.container";
+const CONFIG: &str = ".config/spillway/traefik/traefik.yml";
+
+struct Machine {
+    dir: TempDir,
+}
+
+impl Machine {
+    /// A workstation on which nothing of Spillway is set up.
+    fn new() -> Self {
+        let m = Self {
+            dir: tempfile::tempdir().unwrap(),
+        };
+        for folder in ["root", "home", "programs"] {
+            fs::create_dir(m.path(folder)).unwrap();
+        }
+        let log = m.path("log").display().to_string();
+        let pulled = m.path("pulled").display().to_string();
+        m.program(
+            "engine",
+            &format!(
+                "case \"$1 $2\" in\n\
+                 \"version \"*) cat '{FIXTURES}/version.json' ;;\n\
+                 \"info \"*) cat '{FIXTURES}/info.json' ;;\n\
+                 \"network ls\") echo '[]' ;;\n\
+                 \"network create\") echo \"$*\" >> '{log}' ;;\n\
+                 \"pull \"*) echo \"$*\" >> '{log}'; : > '{pulled}' ;;\n\
+                 \"image inspect\") if [ -f '{pulled}' ]; then echo '[{{\"Id\":\"0123abcd\"}}]'\n\
+                 else echo 'Error: x: image not known' >&2; exit 125; fi ;;\n\
+                 \"ps \"*) echo '[]' ;;\n\
+                 *) echo \"unexpected $*\" >&2; exit 1 ;;\nesac"
+            ),
+        );
+        // Active once restarted.
+        let started = m.path("started").display().to_string();
+        m.program(
+            "systemctl",
+            &format!(
+                "echo \"systemctl $*\" >> '{log}'\n\
+                 case \"$2\" in\n\
+                 restart) : > '{started}' ;;\n\
+                 is-active) [ -f '{started}' ] || exit 3 ;;\nesac"
+            ),
+        );
+        m.program("curl", &format!("echo \"$*\" >> '{log}'; printf 404"));
+        m.program("git", "exec /usr/bin/git \"$@\"");
+        m
+    }
+
+    fn path(&self, relative: &str) -> PathBuf {
+        self.dir.path().join(relative)
+    }
+
+    fn home(&self, relative: &str) -> PathBuf {
+        self.path("home").join(relative)
+    }
+
+    fn read(&self, path: PathBuf) -> String {
+        fs::read_to_string(path).unwrap_or_default()
+    }
+
+    fn settings(&self) -> String {
+        self.read(self.home(SETTINGS))
+    }
+
+    fn write(&self, path: PathBuf, text: &str) {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
+    fn program(&self, name: &str, body: &str) {
+        let path = self.path(&format!("programs/{name}"));
+        self.write(path.clone(), &format!("#!/bin/sh\n{body}\n"));
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    fn command(&self, args: &[&str]) -> Command {
+        let mut command = Command::new(BIN);
+        command
+            .args(args)
+            .env_clear()
+            .env("HOME", self.path("home"))
+            .env("SPILLWAY_TEST_ROOT", self.path("root"))
+            .env("SPILLWAY_TEST_PROGRAMS", self.path("programs"))
+            .env("SPILLWAY_TEST_UID", "1000")
+            .env("SPILLWAY_TEST_WAIT_SECONDS", "0")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        command
+    }
+
+    fn cli(&self, args: &[&str]) -> Output {
+        self.command(args).output().unwrap()
+    }
+
+    fn rpc(&self, command: &str, args: Value) -> Output {
+        let request = json!({"contract": 1, "command": command, "args": args});
+        let mut child = self
+            .command(&["rpc"])
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        stdin.write_all(request.to_string().as_bytes()).unwrap();
+        drop(stdin);
+        child.wait_with_output().unwrap()
+    }
+
+    /// A clone of `demo` whose `up` command records what it receives.
+    fn project(&self) {
+        let repo = self.home("spillway/demo/repo");
+        self.write(
+            repo.join(".spillway/project.toml"),
+            "schema_version = 1\nlanguages = [\"C\"]\n[project]\nname = \"demo\"\n\
+             [workspace]\nup = [\".spillway/up\"]\ndown = [\".spillway/up\"]\n",
+        );
+        let up = repo.join(".spillway/up");
+        let record = self.path("received").display().to_string();
+        self.write(up.clone(), &format!("#!/bin/sh\nenv > '{record}'\n"));
+        fs::set_permissions(up, fs::Permissions::from_mode(0o755)).unwrap();
+        for args in [
+            &["init", "--quiet", "--initial-branch=main"][..],
+            &["add", "--all"],
+            &["commit", "--quiet", "-m", "c"],
+        ] {
+            let status = Command::new("/usr/bin/git")
+                .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+                .args(args)
+                .current_dir(&repo)
+                .env_clear()
+                .env("HOME", self.path("home"))
+                .status()
+                .unwrap();
+            assert!(status.success(), "git {args:?}");
+        }
+    }
+}
+
+fn last(o: &Output) -> Value {
+    let text = String::from_utf8_lossy(&o.stdout);
+    let line = text.lines().last().expect("a result line");
+    serde_json::from_str(line).unwrap_or_else(|_| panic!("not JSON: {text}"))
+}
+
+#[track_caller]
+fn data(o: &Output) -> Value {
+    let result = last(o);
+    assert_eq!(
+        (o.status.code(), &result["ok"]),
+        (Some(0), &json!(true)),
+        "{result} {}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    result["data"].clone()
+}
+
+#[track_caller]
+fn failure(o: &Output, code: &str) -> Value {
+    let result = last(o);
+    assert_eq!(result["error"]["code"], code, "{result}");
+    assert_ne!(o.status.code(), Some(0));
+    result["error"].clone()
+}
+
+#[test]
+fn setup_writes_the_settings_and_a_loopback_proxy_unit_and_can_run_again() {
+    let m = Machine::new();
+    let done = data(&m.cli(&["setup", "--operator", "Jane Doe", "--json"]));
+    assert_eq!(done["name"], "local");
+    assert_eq!(done["proxy"], "http://localhost:8880");
+    assert_eq!(
+        m.settings(),
+        "SPILLWAY_ENV_NAME=local\nSPILLWAY_OPERATOR=Jane Doe\nSPILLWAY_ROLES=sensei,dev\n"
+    );
+    let unit = m.read(m.home(UNIT));
+    for line in [
+        "Image=0123abcd",
+        "Network=edge",
+        "PublishPort=127.0.0.1:8880:8080",
+    ] {
+        assert!(unit.lines().any(|l| l == line), "{line}: {unit}");
+    }
+    assert!(m.read(m.home(CONFIG)).contains("address: \":8080\""));
+    assert!(m.home(".config/spillway/traefik/routes").is_dir());
+    let log = m.read(m.path("log"));
+    for part in [
+        "network create --label",
+        "pull --quiet docker.io/library/traefik:v3",
+        "systemctl --user daemon-reload",
+        "systemctl --user restart traefik.service",
+        "localhost:8880:127.0.0.1",
+    ] {
+        assert!(log.contains(part), "{part}: {log}");
+    }
+
+    // Again, with a change: what is not asked for is kept.
+    let o = m.cli(&["setup", "--port", "9000"]);
+    assert_eq!(o.status.code(), Some(0), "{:?}", o);
+    assert!(m.settings().contains("SPILLWAY_OPERATOR=Jane Doe\n"));
+    assert!(m.settings().contains("SPILLWAY_PROXY_PORT=9000\n"));
+    assert!(m.read(m.home(UNIT)).contains("127.0.0.1:9000:8080"));
+
+    let info = data(&m.rpc("environment.info", json!({})));
+    assert_eq!(info["kind"], "local");
+    assert_eq!(info["roles"], json!(["sensei", "dev"]));
+    assert_eq!(info["limits"]["editable"], true);
+    let checks = data(&m.rpc("environment.check", json!({})));
+    let proxy = checks["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == "proxy")
+        .unwrap();
+    // The fake engine lists no network.
+    assert_eq!(proxy["ok"], false, "{proxy}");
+}
+
+#[test]
+fn setup_refuses_what_it_did_not_make_and_changes_nothing() {
+    for (file, text) in [
+        (UNIT, "[Container]\nImage=mine\n"),
+        (CONFIG, "entryPoints: {}\n"),
+        (".config/systemd/user/traefik.service", "[Service]\n"),
+    ] {
+        let m = Machine::new();
+        m.write(m.home(file), text);
+        failure(&m.cli(&["setup", "--json"]), "not_permitted");
+        assert_eq!(m.read(m.home(file)), text);
+        assert!(!m.home(SETTINGS).exists(), "{file}");
+        assert!(!m.read(m.path("log")).contains("restart"), "{file}");
+    }
+    // A proxy running without a unit of ours.
+    let m = Machine::new();
+    m.program("systemctl", "exit 0");
+    failure(&m.cli(&["setup", "--json"]), "not_permitted");
+    assert!(!m.home(UNIT).exists());
+}
+
+#[test]
+fn setup_is_for_local_environments_and_the_command_line() {
+    let m = Machine::new();
+    failure(&m.rpc("setup", json!({})), "unknown_command");
+    let o = m.cli(&["setup", "--port", "0", "--json"]);
+    failure(&o, "invalid_request");
+    m.write(
+        m.path("root/etc/spillway/environment.conf"),
+        "SPILLWAY_ENV_NAME=dev-server-1\n",
+    );
+    failure(&m.cli(&["setup", "--json"]), "not_permitted");
+    assert!(!m.home(SETTINGS).exists() && !m.home(UNIT).exists());
+}
+
+#[test]
+fn a_proxy_that_does_not_answer_is_a_failure() {
+    let m = Machine::new();
+    m.program("curl", "printf 000");
+    let error = failure(&m.cli(&["setup", "--json"]), "runtime_error");
+    assert!(error["message"]
+        .as_str()
+        .unwrap()
+        .contains("127.0.0.1:8880"));
+}
+
+#[test]
+fn a_workspace_gets_a_local_url_with_the_port_without_a_domain() {
+    let m = Machine::new();
+    m.write(m.home(SETTINGS), "SPILLWAY_ENV_NAME=local\n");
+    m.project();
+    m.program(
+        "curl",
+        &format!("echo \"$*\" >> '{}'; printf 200", m.path("log").display()),
+    );
+    let workspace = data(&m.rpc("workspace.up", json!({"repo": "demo", "branch": "feat"})));
+    let url = "http://demo-feat.localhost:8880";
+    assert_eq!(workspace["url"], url);
+    let received = m.read(m.path("received"));
+    for line in [
+        format!("SPILLWAY_WORKSPACE_URL={url}"),
+        "SPILLWAY_WORKSPACE_HOST=demo-feat.localhost".into(),
+    ] {
+        assert!(received.lines().any(|l| l == line), "{line}: {received}");
+    }
+    let route = m.read(m.home(".config/spillway/traefik/routes/ws-demo-feat.yml"));
+    assert!(route.contains("Host(`demo-feat.localhost`)") && route.contains("[web]"));
+    assert!(m
+        .read(m.path("log"))
+        .contains("demo-feat.localhost:8880:127.0.0.1"));
+
+    let routes = data(&m.rpc("route.list", json!({"probe": true})));
+    assert_eq!(routes["routes"][0]["url"], url);
+    assert_eq!(routes["routes"][0]["status"], 200);
+    // The URL with its port names the route.
+    failure(
+        &m.rpc("route.remove", json!({"address": url})),
+        "route_in_use",
+    );
+}
+
+#[test]
+fn request_limit_writes_the_local_file_within_the_usage_and_the_ceiling() {
+    let m = Machine::new();
+    let limit = |args| m.rpc("environment.request-limit", args);
+    failure(&limit(json!({"max_workspaces": 6})), "not_configured");
+    m.write(
+        m.home(SETTINGS),
+        "# mine\nSPILLWAY_ENV_NAME=local\nMAX_WORKSPACES=2\nSPILLWAY_ROLES=dev,runner\n",
+    );
+    let done = data(&limit(json!({"max_workspaces": 6})));
+    assert_eq!(done["limits"]["max_workspaces"], 6);
+    assert_eq!(
+        m.settings(),
+        "# mine\nSPILLWAY_ENV_NAME=local\nSPILLWAY_MAX_WORKSPACES=6\n\
+         SPILLWAY_ROLES=dev,runner\n"
+    );
+    let o = m.cli(&["environment", "request-limit", "--max-runs", "3"]);
+    assert_eq!(o.status.code(), Some(0), "{o:?}");
+    assert!(String::from_utf8_lossy(&o.stdout).contains("MAX RUNS"));
+
+    let before = m.settings();
+    let error = failure(&limit(json!({"max_runs": 5})), "limit_above_ceiling");
+    assert_eq!(error["details"]["ceiling"], 4);
+    for name in ["a", "b"] {
+        let file = format!(".local/state/spillway/workspaces/{name}.workspace");
+        m.write(m.home(&file), "");
+    }
+    let error = failure(&limit(json!({"max_workspaces": 1})), "invalid_request");
+    assert_eq!(error["details"]["workspaces"], 2);
+    failure(&limit(json!({})), "invalid_request");
+    assert_eq!(m.settings(), before);
+
+    m.write(m.home(SETTINGS), "SPILLWAY_ENV_NAME=local\n");
+    failure(&limit(json!({"max_runs": 1})), "invalid_request");
+    m.write(
+        m.path("root/etc/spillway/environment.conf"),
+        "SPILLWAY_ENV_NAME=dev-server-1\n",
+    );
+    failure(&limit(json!({"max_workspaces": 1})), "unknown_command");
+}

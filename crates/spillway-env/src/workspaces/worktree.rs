@@ -125,12 +125,8 @@ fn owner<'a>(file: &RouteFile, stored: &'a Stored) -> Option<&'a str> {
 }
 
 fn entry(context: &Context<'_>, file: &RouteFile, stored: &Stored) -> Route {
-    let scheme = match context.settings.kind {
-        Kind::Remote => "https",
-        Kind::Local => "http",
-    };
     Route {
-        url: file.host.as_ref().map(|h| format!("{scheme}://{h}")),
+        url: file.host.as_ref().map(|h| context.settings.url(h)),
         host: file.host.clone(),
         workspace: owner(file, stored).map(str::to_string),
         status: None,
@@ -153,7 +149,8 @@ pub async fn routes(context: &Context<'_>, probe: bool) -> Result<Output, Contra
         let mut found = entry(context, &file, &stored);
         if probe {
             if let Some(host) = &file.host {
-                found.status = route::probe(context.machine, host, tls).await;
+                let port = context.settings.proxy_port();
+                found.status = route::probe(context.machine, host, tls, port).await;
                 found.responds = Some(route::responds(found.status));
             }
         }
@@ -164,10 +161,7 @@ pub async fn routes(context: &Context<'_>, probe: bool) -> Result<Output, Contra
 
 /// `address`: the host or the URL of an orphaned route.
 pub fn remove_route(context: &Context<'_>, address: &str) -> Result<Output, ContractError> {
-    let host = address
-        .split_once("://")
-        .map_or(address, |(_, host)| host)
-        .trim_end_matches('/');
+    let host = route::host_in(address);
     if !route::is_host(host) {
         return Err(
             ContractError::invalid("`address` is not a host name or URL")

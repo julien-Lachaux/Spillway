@@ -11,6 +11,7 @@ use spillway_engine::{clean_text, ContainerEngine, EngineCheck, EngineError};
 
 use crate::machine::Machine;
 use crate::settings::{self, Settings, Source};
+use crate::workspaces::route;
 use crate::{identity, linux, process, projects};
 
 /// The engine's entry about the network shared with the proxy.
@@ -33,7 +34,6 @@ pub fn info(
     };
     let remote = settings.kind == Kind::Remote;
     let roles = settings.roles();
-    let runs = roles.as_ref().is_some_and(|r| r.contains(&Role::Runner));
     let mut warnings = Vec::new();
     if let Some(root) = isolation_root(machine, settings) {
         let modes = projects::isolation_modes(&root);
@@ -57,13 +57,7 @@ pub fn info(
             _ => "localhost".into(),
         },
         url_scheme: if remote { "https" } else { "http" }.into(),
-        limits: Limits {
-            max_workspaces: settings.count(settings::MAX_WORKSPACES),
-            ceiling: remote.then(|| settings.count(settings::MAX_WORKSPACES_CEILING)),
-            max_runs: runs.then(|| settings.count(settings::MAX_RUNS)),
-            runs_ceiling: runs.then(|| settings.count(settings::MAX_RUNS_CEILING)),
-            editable: !remote,
-        },
+        limits: limits(settings),
         usage: Usage {
             workspaces: stored_workspaces(machine),
         },
@@ -73,6 +67,18 @@ pub fn info(
         operator_set: settings.get(settings::OPERATOR).is_some(),
         warnings,
     })
+}
+
+pub fn limits(settings: &Settings) -> Limits {
+    let remote = settings.kind == Kind::Remote;
+    let runs = settings.roles().is_some_and(|r| r.contains(&Role::Runner));
+    Limits {
+        max_workspaces: settings.count(settings::MAX_WORKSPACES),
+        ceiling: remote.then(|| settings.count(settings::MAX_WORKSPACES_CEILING)),
+        max_runs: runs.then(|| settings.count(settings::MAX_RUNS)),
+        runs_ceiling: runs.then(|| settings.count(settings::MAX_RUNS_CEILING)),
+        editable: !remote,
+    }
 }
 
 fn not_configured(settings: &Settings, missing: &[&str]) -> ContractError {
@@ -163,7 +169,21 @@ pub async fn check(
         let modes = projects::isolation_modes(&root);
         entry(CheckId::Isolation, !modes.mixed(), modes.message())
     });
-    let proxy = service.map(|service| check_proxy(service, &engine));
+    let mut proxy = service.map(|service| check_proxy(service, &engine));
+    // The local proxy is on a port of the loopback, which is where the URLs lead.
+    if let Some(check) = proxy
+        .as_mut()
+        .filter(|c| c.ok && settings.kind == Kind::Local)
+    {
+        let port = settings.proxy_port();
+        if route::probe(machine, "localhost", false, port)
+            .await
+            .is_none()
+        {
+            let message = format!("{PROXY_SERVICE} is active but 127.0.0.1:{port} does not answer");
+            *check = entry(CheckId::Proxy, false, message);
+        }
+    }
     let mut checks = vec![check_settings(settings), check_engine(&engine)];
     checks.extend(
         [proxy, Some(identity), runner, isolation]

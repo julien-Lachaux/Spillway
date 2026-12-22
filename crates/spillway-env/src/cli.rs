@@ -7,6 +7,8 @@ use serde_json::Map;
 use spillway_common::envelope::{ContractError, ErrorCode};
 use spillway_common::request::{Actor, Request};
 
+use crate::local;
+
 pub const HELP: &str = "\
 spillway-env: CLI of one Spillway environment
 
@@ -18,6 +20,10 @@ Commands:
   environment info    name, roles, limits and use of this environment
   environment check   what works and what does not on this environment
   environment stats   CPU and memory in use, one sample
+  environment request-limit --max-workspaces <n>|--max-runs <n>
+                      local environment: change a limit
+  setup [--name <name>] [--operator <name>] [--port <port>] [--image <ref>]
+                      local environment: settings and proxy, without root
   repo prepare <url> [--rotate]
                       deploy key of a repository, to add on the forge
   repo clone <url>    clone or fetch with that key, and test write access
@@ -50,7 +56,7 @@ Commands:
   rpc                 read one JSON request on stdin, answer in JSON lines
 
 Not implemented yet (see specs/):
-  environment request-update|request-limit|request-roles|request-runner
+  environment request-update|request-roles|request-runner
   run
 
 Options:
@@ -72,6 +78,8 @@ pub enum Invocation {
     /// `version`: the frozen line of the contract.
     ContractVersion,
     Rpc,
+    /// `setup`: the command line only, never a request.
+    Setup(local::setup::Options),
     Run(Request),
 }
 
@@ -106,11 +114,17 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
             word => words.push(word),
         }
     }
-    // These groups sort their own options out.
-    if !matches!(
+    if let ["setup", ref rest @ ..] = words[..] {
+        return local::setup::Options::parse(rest)
+            .map(Invocation::Setup)
+            .map_err(usage);
+    }
+    // These groups and command sort their own options out.
+    let own_options = matches!(
         words.first(),
         Some(&("repo" | "identity" | "workspace" | "worktree" | "route"))
-    ) {
+    ) || matches!(words[..], ["environment", "request-limit", ..]);
+    if !own_options {
         if let Some(option) = words.iter().find(|w| w.starts_with('-')) {
             return Err(usage(format!("unknown option {option:?}")));
         }
@@ -133,7 +147,9 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
                 actor: actor.unwrap_or_else(|| declared_actor(model)),
                 args: Map::new(),
             };
-            if matches!(group, "repo" | "identity") && crate::command::is_known(&request.command) {
+            let flags = matches!(group, "repo" | "identity")
+                || request.command == "environment.request-limit";
+            if flags && crate::command::is_known(&request.command) {
                 request.args = crate::command_line::args(&request.command, rest).map_err(usage)?;
                 return Ok(Invocation::Run(request));
             }
