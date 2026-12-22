@@ -116,6 +116,27 @@ pub struct EnvironmentStats {
     pub sampled_at: String,
 }
 
+/// `environment.history`: one point per step that has records; a gap has none.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct History {
+    /// UTC, RFC 3339.
+    pub from: String,
+    pub to: String,
+    /// Seconds per point, as used: the one asked for may have been raised.
+    pub step: u64,
+    pub points: Vec<HistoryPoint>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HistoryPoint {
+    /// Start of the step.
+    pub time: String,
+    pub cpu_percent_mean: f64,
+    pub cpu_percent_max: f64,
+    pub mem_used_bytes_mean: u64,
+    pub mem_used_bytes_max: u64,
+}
+
 /// The fixed ids of `environment.check`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -126,6 +147,7 @@ pub enum CheckId {
     Identity,
     Runner,
     Isolation,
+    Metrics,
 }
 
 impl CheckId {
@@ -137,6 +159,7 @@ impl CheckId {
             Self::Identity => "identity",
             Self::Runner => "runner",
             Self::Isolation => "isolation",
+            Self::Metrics => "metrics",
         }
     }
 }
@@ -173,6 +196,7 @@ mod tests {
             CheckId::Identity,
             CheckId::Runner,
             CheckId::Isolation,
+            CheckId::Metrics,
         ] {
             assert_eq!(serde_json::to_value(id).unwrap(), id.as_str());
         }
