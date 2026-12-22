@@ -1,0 +1,341 @@
+[
+ {
+  "Id": "6e0ab36f1bb9f8c94256dbc60994d0d4a8c14f2fe715aff8d94c39533fe95ab2",
+  "Created": "2026-12-21T21:21:40.80826576Z",
+  "Path": "sh",
+  "Args": [
+   "-c",
+   "echo out; echo err >&2; printf \"a\\033[31mb\\n\"; exec sleep 60"
+  ],
+  "State": {
+   "OciVersion": "1.2.0",
+   "Status": "running",
+   "Running": true,
+   "Paused": false,
+   "Restarting": false,
+   "OOMKilled": false,
+   "Dead": false,
+   "Pid": 2474702,
+   "ConmonPid": 2474695,
+   "ExitCode": 0,
+   "Error": "",
+   "StartedAt": "2026-12-21T21:21:41.908670107Z",
+   "FinishedAt": "0001-01-01T00:00:00Z",
+   "CgroupPath": "/user.slice/user-1000.slice/user@1000.service/user.slice/libpod-6e0ab36f1bb9f8c94256dbc60994d0d4a8c14f2fe715aff8d94c39533fe95ab2.scope",
+   "CheckpointedAt": "0001-01-01T00:00:00Z",
+   "RestoredAt": "0001-01-01T00:00:00Z"
+  },
+  "Image": "812e99317af7009fea987b5ad913e63f8494c2d6e596b59b6ac8b8f91f7766e8",
+  "ImageDigest": "sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f",
+  "ImageName": "docker.io/library/alpine:3.22",
+  "Rootfs": "",
+  "Pod": "",
+  "ResolvConfPath": "/run/user/1000/containers/overlay-containers/6e0ab36f1bb9f8c94256dbc60994d0d4a8c14f2fe715aff8d94c39533fe95ab2/userdata/resolv.conf",
+  "HostnamePath": "/run/user/1000/containers/overlay-containers/6e0ab36f1bb9f8c94256dbc60994d0d4a8c14f2fe715aff8d94c39533fe95ab2/userdata/hostname",
+  "HostsPath": "/run/user/1000/containers/overlay-containers/6e0ab36f1bb9f8c94256dbc60994d0d4a8c14f2fe715aff8d94c39533fe95ab2/userdata/hosts",
+  "StaticDir": "/home/agent/.local/share/containers/storage/overlay-containers/6e0ab36f1bb9f8c94256dbc60994d0d4a8c14f2fe715aff8d94c39533fe95ab2/userdata",
+  "OCIConfigPath": "/home/agent/.local/share/containers/storage/overlay-containers/6e0ab36f1bb9f8c94256dbc60994d0d4a8c14f2fe715aff8d94c39533fe95ab2/userdata/config.json",
+  "OCIRuntime": "crun",
+  "ConmonPidFile": "/run/user/1000/containers/overlay-containers/6e0ab36f1bb9f8c94256dbc60994d0d4a8c14f2fe715aff8d94c39533fe95ab2/userdata/conmon.pid",
+  "PidFile": "/run/user/1000/containers/overlay-containers/6e0ab36f1bb9f8c94256dbc60994d0d4a8c14f2fe715aff8d94c39533fe95ab2/userdata/pidfile",
+  "Name": "ws-demo-web",
+  "RestartCount": 0,
+  "Driver": "overlay",
+  "MountLabel": "",
+  "ProcessLabel": "",
+  "AppArmorProfile": "",
+  "EffectiveCaps": null,
+  "BoundingCaps": null,
+  "ExecIDs": [],
+  "GraphDriver": {
+   "Name": "overlay",
+   "Data": {
+    "LowerDir": "/home/agent/.local/share/containers/storage/overlay/fdc5834cb53a4bde074c41b5baf85f9d5cece29df379fecafea8c396ba8c29d9/diff",
+    "MergedDir": "/home/agent/.local/share/containers/storage/overlay/ffc88cf8b6206dfaa07158e9400bb783aedaae06f1695d438dd5f9044218dc58/merged",
+    "UpperDir": "/home/agent/.local/share/containers/storage/overlay/ffc88cf8b6206dfaa07158e9400bb783aedaae06f1695d438dd5f9044218dc58/diff",
+    "WorkDir": "/home/agent/.local/share/containers/storage/overlay/ffc88cf8b6206dfaa07158e9400bb783aedaae06f1695d438dd5f9044218dc58/work"
+   }
+  },
+  "Mounts": [
+   {
+    "Type": "volume",
+    "Name": "ws-demo_data",
+    "Source": "/home/agent/.local/share/containers/storage/volumes/ws-demo_data/_data",
+    "Destination": "/data",
+    "Driver": "local",
+    "Mode": "",
+    "Options": [
+     "nosuid",
+     "nodev",
+     "rbind"
+    ],
+    "RW": true,
+    "Propagation": "rprivate"
+   },
+   {
+    "Type": "bind",
+    "Source": "/srv/project",
+    "Destination": "/src",
+    "Driver": "",
+    "Mode": "",
+    "Options": [
+     "nosuid",
+     "nodev",
+     "rbind"
+    ],
+    "RW": false,
+    "Propagation": "rprivate"
+   }
+  ],
+  "Dependencies": [],
+  "NetworkSettings": {
+   "EndpointID": "",
+   "Gateway": "",
+   "IPAddress": "",
+   "IPPrefixLen": 0,
+   "IPv6Gateway": "",
+   "GlobalIPv6Address": "",
+   "GlobalIPv6PrefixLen": 0,
+   "MacAddress": "",
+   "Bridge": "",
+   "SandboxID": "",
+   "HairpinMode": false,
+   "LinkLocalIPv6Address": "",
+   "LinkLocalIPv6PrefixLen": 0,
+   "Ports": {},
+   "SandboxKey": "/run/user/1000/netns/netns-40b5ebf2-d86a-d715-7cfa-234fa7324423",
+   "Networks": {
+    "ws-demo_app": {
+     "EndpointID": "",
+     "Gateway": "10.89.9.1",
+     "IPAddress": "10.89.9.2",
+     "IPPrefixLen": 24,
+     "IPv6Gateway": "",
+     "GlobalIPv6Address": "",
+     "GlobalIPv6PrefixLen": 0,
+     "MacAddress": "92:4f:74:55:d6:50",
+     "NetworkID": "6e8e082721b7ad61dc838f33428bea30c906cfb6bd4820912918eec528bf1be7",
+     "DriverOpts": null,
+     "IPAMConfig": null,
+     "Links": null,
+     "Aliases": [
+      "ws-demo-web",
+      "6e0ab36f1bb9"
+     ]
+    }
+   }
+  },
+  "Namespace": "",
+  "IsInfra": false,
+  "IsService": false,
+  "KubeExitCodePropagation": "invalid",
+  "lockNumber": 69,
+  "Config": {
+   "Hostname": "6e0ab36f1bb9",
+   "Domainname": "",
+   "User": "",
+   "AttachStdin": false,
+   "AttachStdout": false,
+   "AttachStderr": false,
+   "Tty": false,
+   "OpenStdin": false,
+   "StdinOnce": false,
+   "Env": [
+    "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+    "container=podman",
+    "A=b",
+    "HOME=/root",
+    "HOSTNAME=6e0ab36f1bb9"
+   ],
+   "Cmd": [
+    "sh",
+    "-c",
+    "echo out; echo err >&2; printf \"a\\033[31mb\\n\"; exec sleep 60"
+   ],
+   "Image": "docker.io/library/alpine:3.22",
+   "Volumes": null,
+   "WorkingDir": "/",
+   "Entrypoint": null,
+   "OnBuild": null,
+   "Labels": {
+    "io.spillway.test": "fixture",
+    "io.spillway.workspace": "demo"
+   },
+   "Annotations": {
+    "io.container.manager": "libpod",
+    "org.opencontainers.image.stopSignal": "15",
+    "org.systemd.property.KillSignal": "15",
+    "org.systemd.property.TimeoutStopUSec": "uint64 10000000"
+   },
+   "StopSignal": "SIGTERM",
+   "HealthcheckOnFailureAction": "none",
+   "HealthLogDestination": "local",
+   "HealthcheckMaxLogCount": 5,
+   "HealthcheckMaxLogSize": 500,
+   "CreateCommand": [
+    "podman",
+    "create",
+    "--name",
+    "ws-demo-web",
+    "--pull",
+    "never",
+    "--http-proxy=false",
+    "--label",
+    "io.spillway.test=fixture",
+    "--label",
+    "io.spillway.workspace=demo",
+    "--network",
+    "ws-demo_app:alias=ws-demo-web",
+    "--cpus",
+    "0.5",
+    "--memory",
+    "67108864",
+    "--memory-swap",
+    "67108864",
+    "--pids-limit",
+    "64",
+    "--read-only",
+    "--read-only-tmpfs=false",
+    "--cap-drop=all",
+    "--security-opt",
+    "no-new-privileges",
+    "--mount",
+    "type=volume,src=ws-demo_data,dst=/data",
+    "--mount",
+    "type=bind,src=/srv/project,dst=/src,ro=true",
+    "--mount",
+    "type=tmpfs,dst=/tmp,tmpfs-size=1048576,tmpfs-mode=1777",
+    "--env",
+    "A=b",
+    "docker.io/library/alpine:3.22",
+    "sh",
+    "-c",
+    "echo out; echo err >&2; printf \"a\\033[31mb\\n\"; exec sleep 60"
+   ],
+   "Umask": "0022",
+   "Timeout": 0,
+   "StopTimeout": 10,
+   "Passwd": true,
+   "sdNotifyMode": "container"
+  },
+  "HostConfig": {
+   "Binds": [
+    "ws-demo_data:/data:rw,rprivate,nosuid,nodev,rbind",
+    "/srv/project:/src:ro,rprivate,nosuid,nodev,rbind"
+   ],
+   "CgroupManager": "systemd",
+   "CgroupMode": "private",
+   "ContainerIDFile": "",
+   "LogConfig": {
+    "Type": "journald",
+    "Config": null,
+    "Path": "",
+    "Tag": "",
+    "Size": "0B"
+   },
+   "NetworkMode": "bridge",
+   "PortBindings": {},
+   "RestartPolicy": {
+    "Name": "no",
+    "MaximumRetryCount": 0
+   },
+   "AutoRemove": false,
+   "AutoRemoveImage": false,
+   "Annotations": {
+    "io.container.manager": "libpod",
+    "org.opencontainers.image.stopSignal": "15",
+    "org.systemd.property.KillSignal": "15",
+    "org.systemd.property.TimeoutStopUSec": "uint64 10000000"
+   },
+   "VolumeDriver": "",
+   "VolumesFrom": null,
+   "CapAdd": [],
+   "CapDrop": [
+    "CAP_CHOWN",
+    "CAP_DAC_OVERRIDE",
+    "CAP_FOWNER",
+    "CAP_FSETID",
+    "CAP_KILL",
+    "CAP_NET_BIND_SERVICE",
+    "CAP_SETFCAP",
+    "CAP_SETGID",
+    "CAP_SETPCAP",
+    "CAP_SETUID",
+    "CAP_SYS_CHROOT"
+   ],
+   "Dns": [],
+   "DnsOptions": [],
+   "DnsSearch": [],
+   "ExtraHosts": [],
+   "HostsFile": "",
+   "GroupAdd": [],
+   "IpcMode": "shareable",
+   "Cgroup": "",
+   "Cgroups": "default",
+   "Links": null,
+   "OomScoreAdj": 0,
+   "PidMode": "private",
+   "Privileged": false,
+   "PublishAllPorts": false,
+   "ReadonlyRootfs": true,
+   "SecurityOpt": [
+    "no-new-privileges"
+   ],
+   "Tmpfs": {
+    "/tmp": "size=1048576,mode=1777,rw,rprivate,nosuid,nodev,tmpcopyup"
+   },
+   "UTSMode": "private",
+   "UsernsMode": "",
+   "ShmSize": 65536000,
+   "Runtime": "oci",
+   "ConsoleSize": [
+    0,
+    0
+   ],
+   "Isolation": "",
+   "CpuShares": 0,
+   "Memory": 67108864,
+   "NanoCpus": 500000000,
+   "CgroupParent": "user.slice",
+   "BlkioWeight": 0,
+   "BlkioWeightDevice": null,
+   "BlkioDeviceReadBps": null,
+   "BlkioDeviceWriteBps": null,
+   "BlkioDeviceReadIOps": null,
+   "BlkioDeviceWriteIOps": null,
+   "CpuPeriod": 100000,
+   "CpuQuota": 50000,
+   "CpuRealtimePeriod": 0,
+   "CpuRealtimeRuntime": 0,
+   "CpusetCpus": "",
+   "CpusetMems": "",
+   "Devices": [],
+   "DiskQuota": 0,
+   "KernelMemory": 0,
+   "MemoryReservation": 0,
+   "MemorySwap": 67108864,
+   "MemorySwappiness": -1,
+   "OomKillDisable": false,
+   "PidsLimit": 64,
+   "Ulimits": [
+    {
+     "Name": "RLIMIT_NOFILE",
+     "Soft": 524288,
+     "Hard": 524288
+    },
+    {
+     "Name": "RLIMIT_NPROC",
+     "Soft": 134562,
+     "Hard": 134562
+    }
+   ],
+   "CpuCount": 0,
+   "CpuPercent": 0,
+   "IOMaximumIOps": 0,
+   "IOMaximumBandwidth": 0,
+   "CgroupConf": null
+  },
+  "UseImageHosts": false,
+  "UseImageHostname": false
+ }
+]
