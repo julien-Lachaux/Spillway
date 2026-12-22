@@ -39,7 +39,6 @@ The program cannot tell who calls it: this is a rule, not an enforcement.
 | `approve --task <id> --level <n> --by <who> [--reason <text>]` | the operator's validation | the approval identifier |
 | `show <attempt-id>` | one attempt, with its duration and reviews | the attempt |
 | `chain <task-id>` | the attempts of one task, in the order they started | the attempts |
-
 | `stats` | the follow-up table (below) | one row per cell |
 
 `--json` works with every command. `spillway-log --help` lists the options.
