@@ -257,9 +257,8 @@ column instead of a line count over the whole suite.
 
 ## Out of scope (later tasks)
 
-- Runner role in `bootstrap.sh` (install `runq`, `runq-gate`, `env.sh`, the restricted key line)
-  and client setup (dedicated key, SSH alias, `~/.config/runq/config`, `runq-remote`).
-- A `verify-access.sh` check that the restricted key gets `runq status` and is refused a shell, a
-  free command and port forwarding.
+- Runner role in `bootstrap.sh` (install `runq`, `runq-gate`, `env.sh`, the restricted key line).
+  The client side is done: `agent/runq-client-setup.sh` (dedicated key, pinned host key, SSH alias,
+  `~/.config/runq/config`, `runq-remote`) and the run queue checks of `verify-access.sh`.
 - `spillway-env`: `runq init` on the first workspace of a project, `git config runq.project`.
 - `MAX_RUNS`, `cancel` ownership.

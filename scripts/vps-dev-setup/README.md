@@ -28,7 +28,7 @@ the CLI of the environment; its `workspace` subcommands manage the workspaces.
 | Path | Runs where, as whom | Content |
 |------|---------------------|---------|
 | `vps/` | on the VPS, as **root** | `bootstrap.sh`, `podman-setup.sh` |
-| `agent/` | on the VPS, as **spillway-agent**; installed in `/usr/local/lib/spillway/setup/` | `traefik-setup.sh`, `git-identity-setup.sh` (both run by `spillway-env setup`), `claude-agent-setup.sh` (run by hand) |
+| `agent/` | on the VPS, as **spillway-agent**; installed in `/usr/local/lib/spillway/setup/` | `traefik-setup.sh`, `git-identity-setup.sh`, `runq-client-setup.sh` (run by `spillway-env setup`, the last one when a runner is given), `claude-agent-setup.sh` (run by hand) |
 | `bin/` | installed in `/usr/local/bin` on the VPS | `repo-add.sh`, `spillway-env.sh`, `spillway-group.sh`, `spillway-git-identity.sh`, `spillway-migrate.sh`, `spillway-update.sh`, `claude-trust.sh` |
 | `client/` | on the operator's workstation | `spillway-agent-run.sh`: starts an agent with the read-only GitHub token only (see [docs/agents-github-readonly.md](../../docs/agents-github-readonly.md)) |
 | `migrations/` | installed in `/usr/local/lib/spillway/migrations/` on the VPS | `NNNN-<name>.sh` layout migrations, applied by `spillway-migrate` (root) |
@@ -209,8 +209,8 @@ spillway-update ~/spillway-tools.tar --sha256 <hash>
 
 `spillway-update` checks the hash before reading any archive content, extracts into a
 fresh root-owned temporary directory, installs `bin/*.sh` into `/usr/local/bin`,
-replaces `/usr/local/lib/spillway/migrations/`, `setup/` (the `agent/` scripts) and `verify/`
-(`verify-workspaces.sh`) as a whole, copies `skills/*` into the
+replaces `/usr/local/lib/spillway/migrations/`, `setup/` (the `agent/` scripts), `verify/`
+(`verify-workspaces.sh`) and `runq/client/` (`runq-remote`) as a whole, copies `skills/*` into the
 agent's `~/.claude/skills/`, records the hash and date in `/etc/spillway/tools-version`,
 and ends with `spillway-migrate status`. Running the same archive twice changes nothing.
 A `layout-version` that is missing, empty or not a number is (re)initialised; both files
@@ -283,7 +283,7 @@ Two projects with the same name cannot live in the same place: use `--group`.
 ```bash
 spillway-env name                 # name of this environment
 spillway-env info [--json]        # name, domain, limit, workspaces in use, layout version
-spillway-env setup [--check]      # agent-side setup, see phase 5
+spillway-env setup [--check]      # agent-side setup, see phase 5 and "Run queue"
 
 # one branch = one workspace
 spillway-env workspace up <project-ref|repo-dir> <branch> [--base <ref>]   # prints the URL
@@ -338,6 +338,63 @@ commit. The e-mail is chosen per forge from the remote (`includeIf`). Use
 GitLab, so commits are linked to your accounts without exposing your personal address.
 Forge noreply addresses also work. On GitHub, mind the "Block command line pushes that expose
 my email" setting.
+
+### Run queue: link an environment to a runner
+
+Heavy runs (hooks, tests, typecheck) go to a runner through `runq-remote`
+([specs/spec-runq.md](../../specs/spec-runq.md)). Linking a dev environment takes one command on
+its side, and one line added on the runner.
+
+**Link.**
+
+1. On the runner, read its host key: `cat /etc/ssh/ssh_host_ed25519_key.pub`. Take it from a
+   session you trust, never from `ssh-keyscan`: this value is what protects the first connection.
+2. On the dev environment, as the agent user, add three variables to `spillway-env setup`
+   (phase 5), or run the script alone:
+
+   ```bash
+   RUNQ_RUNNER_HOST=<runner address> RUNQ_RUNNER_USER=<runner work account> \
+   RUNQ_RUNNER_HOSTKEY="ssh-ed25519 AAAA..." bash /usr/local/lib/spillway/setup/runq-client-setup.sh
+   ```
+
+   It creates the key `~/.ssh/runq_ed25519` (once, never regenerated), pins the host key in
+   `~/.ssh/known_hosts`, writes the SSH alias `runq-runner` (`~/.ssh/config.d/runq.conf`),
+   installs `~/.local/bin/runq-remote`, puts that folder on `PATH` in `~/.bashrc` when a
+   non-interactive shell does not have it, and sets `RUNQ_HOST=runq-runner` in
+   `~/.config/runq/config`. A second run changes nothing.
+   If it reports `runq-remote` missing, the tooling was installed by an older `spillway-update`:
+   run `spillway-update` once more with the same archive.
+3. On the runner, add the printed public key to the authorized keys of the work account, with the
+   restrictions of the spec (`restrict,command="…/runq-gate",from="…"`). Never add it bare: it
+   would open a shell.
+4. From the client, check the link. `RUNQ_PROJECT` is a project already initialised on the runner
+   (`runq init`); without it the push check is skipped, and without a runner all seven are:
+
+   ```bash
+   RUNQ_PROJECT=<project> verify/verify-access.sh
+   ```
+
+**Rotate the key.** The script never replaces a key, so move the old one aside first. Runs of this
+environment fail with code 69 between steps 1 and 2.
+
+1. On the dev environment: `mv ~/.ssh/runq_ed25519 ~/.ssh/runq_ed25519.old`, delete
+   `~/.ssh/runq_ed25519.pub`, then run the setup script again: it prints the new key.
+2. On the runner: replace the old public key with the new one, keeping the restrictions.
+3. Run `verify-access.sh`, then delete `~/.ssh/runq_ed25519.old`.
+
+If the **runner's** host key changes (reinstalled runner), the script refuses to replace the pin.
+Read the new key on the runner, run `ssh-keygen -R <runner address>` on the dev environment, then
+run the script again with the new value.
+
+**Revoke an environment.** On the runner, remove its line from the authorized keys: this alone cuts
+the access, for new connections. A run already started goes on: stop it with `runq cancel <task>`
+on the runner. Then, if the environment stays in use, delete `~/.ssh/runq_ed25519*`,
+`~/.ssh/config.d/runq.conf` and `~/.config/runq/config` on it.
+
+**Who can use the key.** The private key has no passphrase and is readable by any process of the
+work account. This is intended: agents run the hooks, without a terminal. What limits a leak is the
+restriction on the runner: the key can queue, list, read and cancel runs, nothing else. A run does
+execute arbitrary code on the runner, which is why a runner holds no secret.
 
 ### Claude Code config of the agent account
 
@@ -397,8 +454,8 @@ Security notes:
   Workspace containers never publish ports on the machine.
 - **Traefik**: file routes, no Podman socket, no dashboard, read-only container with all
   capabilities dropped, image pinned by digest, `X-Robots-Tag: noindex`.
-- **Secrets**: OVH keys are Podman secrets of the agent; deploy keys have no passphrase.
-  Any process of `spillway-agent` can read both: keep the OVH key scoped to one zone and only
+- **Secrets**: OVH keys are Podman secrets of the agent; deploy keys and the run queue key have no
+  passphrase. Any process of `spillway-agent` can read them all: keep the OVH key scoped to one zone and only
   grant write access to the repos that need it.
 - **Accepted risk of the shared account**: anything the operator can do over SSH, an agent
   running directly under this account can do too, including tampering with its startup
