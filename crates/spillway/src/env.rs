@@ -9,7 +9,7 @@ use std::thread;
 
 use serde_json::{json, Map, Value};
 use spillway_common::envelope::Event;
-use spillway_common::environment::EnvironmentInfo;
+use spillway_common::environment::{EnvironmentInfo, Kind};
 use spillway_common::request::Actor;
 use spillway_common::workspace::Workspace;
 use spillway_routing::plain;
@@ -594,10 +594,12 @@ fn set_limit(line: &Line, environment: &Environment) -> Result<String, Failure> 
         .value(option)
         .and_then(|v| v.parse().ok())
         .ok_or_else(|| usage(format!("{option} needs a number")))?;
-    // A remote environment has its own ceiling, which it checks.
+    // A remote environment has its own ceiling, which it checks. The `spillway-env` of this
+    // machine can be one: it says which it is.
     if environment.remote.is_none()
         && key == "max_workspaces"
         && !LOCAL_WORKSPACES.contains(&number)
+        && is_local(environment)?
     {
         return Err(usage(format!(
             "the limit of this workstation goes from {} to {}",
@@ -607,6 +609,14 @@ fn set_limit(line: &Line, environment: &Environment) -> Result<String, Failure> 
     }
     let args = Map::from_iter([(key.to_string(), json!(number))]);
     request(line, environment, "environment.request-limit", args)
+}
+
+fn is_local(environment: &Environment) -> Result<bool, Failure> {
+    let actor = actor();
+    operator_only(&actor)?;
+    let fail = |p: Problem| of(&environment.name, &p);
+    environment.version().map_err(fail)?;
+    Ok(environment.info(&actor).map_err(fail)?.kind == Kind::Local)
 }
 
 fn set_roles(line: &Line, environment: &Environment, roles: &str) -> Result<String, Failure> {

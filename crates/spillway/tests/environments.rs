@@ -404,6 +404,29 @@ fn limits_and_roles_are_requested_from_the_environment() {
 }
 
 #[test]
+fn a_local_spillway_env_that_is_remote_judges_the_limit_itself() {
+    let home = Home::new();
+    home.environment("local", "remote", &[]);
+    home.reply("local", "environment.request-limit", json!({"request": {}}));
+    ok(&home.run(&["env", "set-limit", "local", "--max-workspaces", "17"]));
+    let limit = json!({"max_workspaces": 17});
+    assert!(home
+        .requests("local")
+        .contains(&("environment.request-limit".into(), limit)));
+}
+
+#[test]
+fn the_message_of_ssh_has_no_carriage_return() {
+    let home = Home::new();
+    // ssh ends its own messages with CR LF.
+    home.program("ssh", "printf 'ssh: no route to host\\r\\n' >&2\nexit 255");
+    let o = home.run(&["env", "add", "dev-server-1", REMOTE, "--fingerprint", PRINT]);
+    fails(&o, 4, "no route to host");
+    let said = text(&o.stderr);
+    assert!(said.ends_with("no route to host\n"), "{said:?}");
+}
+
+#[test]
 fn an_agent_cannot_change_the_environments_or_force() {
     let home = Home::with_remote();
     let model = Some("acme/m@1");

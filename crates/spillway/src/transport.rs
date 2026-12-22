@@ -190,7 +190,9 @@ pub fn call(
         for line in BufReader::new(stderr.take(64 * 1024)).split(b'\n') {
             let Ok(line) = line else { break };
             let line = String::from_utf8_lossy(&line);
-            if !line.trim().is_empty() {
+            // ssh ends its own messages with CR LF.
+            let line = line.trim_end();
+            if !line.is_empty() {
                 last = line.chars().take(MAX_ERROR_CHARS).collect();
             }
         }

@@ -45,7 +45,7 @@ the environment decides, and answers with its reason when it refuses. A version 
 means the request is filed: the root service applies or refuses it afterwards, and `env info`
 shows the result. `local` takes `set-limit` only, from 1 to 16 workspaces; `set-roles local` is
 refused. A workstation that has `/etc/spillway/environment.conf` counts as a remote environment
-for its own `spillway-env`, with root's ceilings.
+for its own `spillway-env`: the 1 to 16 range does not apply, root's ceilings do.
 
 The client has no command to choose a runner or to ask for an update: use
 [`spillway-env environment request-runner|request-update`](spillway-env.md#requests-and-the-update-service)
