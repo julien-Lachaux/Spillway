@@ -174,7 +174,7 @@ fn missing_file_and_usage_errors_exit_2() {
         assert!(!o.stderr.is_empty(), "{args:?}");
     }
     let message = run(&[], &[]).stderr;
-    for command in ["show", "check", "review", "proposals"] {
+    for command in ["show", "check", "review", "proposals", "schedule"] {
         assert!(text(&message).contains(command), "{command}");
     }
     let o = run(&["--help"], &[]);
