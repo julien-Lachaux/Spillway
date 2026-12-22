@@ -249,6 +249,7 @@ pub fn review(
     review.place();
     review.retire(&kept, week);
     review.waits(attempts, week, now);
+    review.emptied();
     let mut report = review.report;
     report.proposals.sort_by(|a, b| {
         (a.kind, a.level, a.lane, &a.model).cmp(&(b.kind, b.level, b.lane, &b.model))
@@ -581,17 +582,12 @@ impl<'a> Review<'a> {
                     if reasons.is_empty() {
                         continue;
                     }
-                    let only = if models.len() == 1 && lane == Lane::Agent {
-                        " (it is the only model of its level: add another one first)"
-                    } else {
-                        ""
-                    };
                     self.report.proposals.push(Proposal {
                         kind: Kind::Retire,
                         model: Some((*model).into()),
                         level: level.number,
                         lane: lane.word(),
-                        change: format!("remove it from the {} lane{only}", lane.word()),
+                        change: format!("remove it from the {} lane", lane.word()),
                         reason: reasons.join("; "),
                         figures: BTreeMap::from([
                             ("started", json!(started)),
@@ -602,6 +598,41 @@ impl<'a> Review<'a> {
                         attempts: all.iter().map(|a| a.start.id.clone()).collect(),
                     });
                 }
+            }
+        }
+    }
+
+    /// Every level needs a model in the agent lane ('routing check'): say so on the proposals
+    /// that, applied together, would leave one without.
+    fn emptied(&mut self) {
+        for level in &self.matrix.levels {
+            let placed = self.placed(level.number, Lane::Agent);
+            let leaves = |p: &Proposal| {
+                matches!(p.kind, Kind::MoveDown | Kind::MoveUp | Kind::Retire)
+                    && p.level == level.number
+                    && p.lane == Lane::Agent.word()
+                    && p.model.as_deref().is_some_and(|m| placed.contains(&m))
+            };
+            let leaving: BTreeSet<&str> = self
+                .report
+                .proposals
+                .iter()
+                .filter(|p| leaves(p))
+                .filter_map(|p| p.model.as_deref())
+                .collect();
+            if leaving.is_empty() || leaving.len() < placed.len() {
+                continue;
+            }
+            let warning = if placed.len() == 1 {
+                " (it is the only model of its level: add another one first)".to_string()
+            } else {
+                format!(
+                    " (with the others, this leaves level {} without a model: add one first)",
+                    level.number
+                )
+            };
+            for p in self.report.proposals.iter_mut().filter(|p| leaves(p)) {
+                p.change.push_str(&warning);
             }
         }
     }

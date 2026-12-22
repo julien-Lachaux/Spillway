@@ -399,3 +399,33 @@ fn the_figures_cover_eight_weeks_or_since() {
     );
     assert_eq!(of(&all, Kind::MoveDown).len(), 2);
 }
+
+#[test]
+fn a_move_that_empties_a_level_says_so() {
+    let alone = History::default().add("c", 3, 10, KO).run("");
+    assert_eq!(
+        of(&alone, Kind::MoveDown)[0].change,
+        "move from level 3 to level 2 (it is the only model of its level: add another one first)"
+    );
+    let one_stays = History::default()
+        .add("a", 2, 10, KO)
+        .add("b", 2, 10, OK)
+        .run("");
+    assert_eq!(
+        of(&one_stays, Kind::MoveDown)[0].change,
+        "move from level 2 to level 1"
+    );
+    let both_leave = History::default()
+        .add("a", 2, 10, KO)
+        .add("b", 2, 10, KO)
+        .run("");
+    let moves = of(&both_leave, Kind::MoveDown);
+    assert_eq!(moves.len(), 2);
+    for p in moves {
+        assert_eq!(
+            p.change,
+            "move from level 2 to level 1 (with the others, this leaves level 2 without a model: \
+             add one first)"
+        );
+    }
+}
