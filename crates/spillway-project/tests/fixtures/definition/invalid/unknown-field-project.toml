@@ -1,0 +1,8 @@
+#! level draft
+#! schema_violation 8 /project/extra unknown field "extra"
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+extra = 1

@@ -1,0 +1,8 @@
+#! level draft
+#! schema_violation 8 /project/name must not be empty (rule: minLength 1)
+#! schema_violation 8 /project/name rule: pattern
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = ""

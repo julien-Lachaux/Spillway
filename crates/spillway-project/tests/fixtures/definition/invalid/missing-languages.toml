@@ -1,0 +1,6 @@
+#! level draft
+#! schema_violation 0 / missing required field "languages"
+schema_version = 1
+
+[project]
+name = "demo-lib"

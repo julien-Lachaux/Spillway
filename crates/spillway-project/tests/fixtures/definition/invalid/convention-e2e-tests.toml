@@ -1,0 +1,17 @@
+#! level draft
+#! schema_violation 10 /tests missing required field "e2e", because conventions/e2e-tests is enabled
+#! schema_violation 13 /workspace missing required field "up", because conventions/e2e-tests is enabled
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+
+[tests]
+unit = { tool = "pytest", command = ["pytest"] }
+
+[workspace]
+timeout_seconds = 10
+
+[conventions]
+e2e-tests = { enabled = true }
