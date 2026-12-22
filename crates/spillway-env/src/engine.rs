@@ -10,7 +10,7 @@ use spillway_engine::{ContainerEngine, EngineError, NetworkName};
 use crate::machine::Machine;
 use crate::settings::{self, Settings};
 
-const DEFAULT_EDGE_NETWORK: &str = "edge";
+pub const DEFAULT_EDGE_NETWORK: &str = "edge";
 /// Reads only, and a person or an interface waits for the answer.
 const CALL_LIMIT: Duration = Duration::from_secs(15);
 

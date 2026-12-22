@@ -3,9 +3,12 @@
 One binary per environment, run under the agent account, never as root. It never asks a
 question. Results go to stdout, messages to stderr.
 
-Implemented today: `version`, `environment info`, `environment check`, `environment stats`,
-the [`repo`](#repositories-and-deploy-keys) and [`identity`](#git-identity) commands. The other commands of the contract answer `unknown_command`. Until they exist, workspaces are
-managed by the Bash tool of [scripts/vps-dev-setup/](../scripts/vps-dev-setup/README.md).
+Implemented today: `version`, `environment info|check|stats`, the
+[`repo`](#repositories-and-deploy-keys) and [`identity`](#git-identity) commands,
+`workspace list|show|up|down|stats|logs`, `worktree list|remove` and `route list|remove`.
+The other commands of the contract answer `unknown_command`. The Bash tool of
+[scripts/vps-dev-setup/](../scripts/vps-dev-setup/README.md) stays the reference until this
+binary is delivered.
 
 ## Command line
 
@@ -58,6 +61,49 @@ name is `SPILLWAY_OPERATOR` in the settings file.
 
 RPC arguments: `model` or `human` (`identity.show`), `emails.github` and `emails.gitlab`
 (`identity.setup`). `identity export` exists on the command line only.
+
+## Workspaces
+
+```bash
+spillway-env workspace up <project> <branch> [--base <ref>]
+spillway-env workspace down <slug> [--force]
+spillway-env workspace list [--project <project>]
+spillway-env workspace show|stats <slug>
+spillway-env workspace logs <slug> [--container <name>] [--tail <n>]
+spillway-env worktree list [--project <project>]
+spillway-env worktree remove <path> [--force]
+spillway-env route list [--probe]
+spillway-env route remove <host or URL>
+```
+
+`<project>` is `<project>`, `<group>/<project>` or the path of the clone. In a request the
+arguments have the same names (`repo`, `branch`, `base`, `slug`, `force`, `project`,
+`container`, `tail`, `path`, `probe`, `address`).
+
+`up` creates the worktree, runs the project's `workspace.up` command of
+`.spillway/project.toml` (an argv list, run from the worktree without a shell), audits the
+containers, writes the route and waits for the URL. Calling it again runs the command again.
+The command receives `SPILLWAY_WORKSPACE_SLUG|NAME|HOST|URL`, `SPILLWAY_ENV_NAME`,
+`SPILLWAY_EDGE_NETWORK` and `SPILLWAY_CONTAINER_CPUS|MEMORY|PIDS|CAPABILITIES`, plus a
+minimal environment (`HOME`, `PATH` of the system, the user session): nothing else of the
+caller's. Its time limit is `timeout_seconds`, 300 by default, 1800 at most. Without a
+`workspace.up`, the workspace is a worktree only and has no URL.
+
+The project's command is run as it is declared: no approval of a new or changed command is
+asked for yet.
+
+`up` and `down` print progress before the result: event lines with `--json` or `rpc`, else
+messages on stderr. They go on when the caller stops reading; `workspace show` gives the
+outcome. `down` refuses a worktree with uncommitted or untracked files unless `--force`, and
+keeps the branch. Exit status and error codes are those of the contract.
+
+Like the `repo` commands that change something, `up`, `down`, `worktree remove` and
+`route remove` are refused while a migration runs or when the machine is not at layout version
+4. While `up` creates a worktree, the `repo` commands that change something answer `busy`.
+
+State is in `~/.local/state/spillway/`. Workspaces made by the Bash tool are not listed or
+taken over, but they count toward the limit and nothing of theirs is touched: remove them with
+the Bash tool.
 
 ## RPC form
 

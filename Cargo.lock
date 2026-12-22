@@ -714,9 +714,11 @@ version = "0.1.0"
 dependencies = [
  "rustix",
  "semver",
+ "serde",
  "serde_json",
  "spillway-common",
  "spillway-engine",
+ "spillway-project",
  "tempfile",
  "tokio",
  "toml",

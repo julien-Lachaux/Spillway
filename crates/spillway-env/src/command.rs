@@ -8,6 +8,7 @@ use spillway_engine::clean_text;
 
 use crate::machine::Machine;
 use crate::settings::Settings;
+use crate::workspaces::{self, Events};
 use crate::{engine, environment, identity, repo};
 
 const KNOWN: [&str; 14] = [
@@ -28,23 +29,13 @@ const KNOWN: [&str; 14] = [
 ];
 
 /// In the contract, but not in this version.
-const PLANNED: [&str; 18] = [
+const PLANNED: &[&str] = &[
     "environment.request-update",
     "environment.request-limit",
     "environment.request-roles",
     "environment.request-runner",
-    "workspace.list",
-    "workspace.show",
-    "workspace.up",
-    "workspace.down",
-    "workspace.stats",
-    "workspace.logs",
     "run.list",
     "run.output",
-    "worktree.list",
-    "worktree.remove",
-    "route.list",
-    "route.remove",
     "log.list",
     "log.show",
 ];
@@ -53,7 +44,7 @@ const PLANNED: [&str; 18] = [
 const MAX_TEXT_CHARS: usize = 1000;
 
 pub fn is_known(command: &str) -> bool {
-    KNOWN.contains(&command)
+    KNOWN.contains(&command) || workspaces::handles(command)
 }
 
 #[derive(Debug)]
@@ -67,9 +58,14 @@ pub enum Answer {
         json: Value,
         text: String,
     },
+    Workspaces(workspaces::Output),
 }
 
-pub async fn run(machine: &Machine, request: &Request) -> Result<Answer, ContractError> {
+pub async fn run(
+    machine: &Machine,
+    request: &Request,
+    events: &Events,
+) -> Result<Answer, ContractError> {
     let command = request.command.as_str();
     if !is_known(command) {
         let why = if PLANNED.contains(&command) {
@@ -78,6 +74,11 @@ pub async fn run(machine: &Machine, request: &Request) -> Result<Answer, Contrac
             format!("unknown command {command:?}")
         };
         return Err(ContractError::new(ErrorCode::UnknownCommand, why));
+    }
+    if workspaces::handles(command) {
+        let settings = load_settings(machine);
+        let output = workspaces::run(machine, settings, request, events).await;
+        return output.map(Answer::Workspaces);
     }
     // These check their own arguments.
     match command.split_once('.') {
@@ -125,6 +126,7 @@ impl Answer {
             Self::Check(c) => json!(c),
             Self::Stats(s) => json!(s),
             Self::Other { json, .. } => json.clone(),
+            Self::Workspaces(w) => json!(w),
         }
     }
 
@@ -134,6 +136,7 @@ impl Answer {
             Self::Other { text, .. } => text.clone(),
             Self::Version(v) => format!("{}\n", json!(v)),
             Self::Info(i) => info_text(i),
+            Self::Workspaces(w) => w.to_text(),
             Self::Check(report) => report
                 .checks
                 .iter()

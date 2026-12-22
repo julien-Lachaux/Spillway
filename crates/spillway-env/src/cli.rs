@@ -35,12 +35,23 @@ Commands:
   identity status     whether the Git identity is configured
   identity setup --github-email <address> --gitlab-email <address>
                       configure Git to use it
+  workspace list [--project <project>]
+  workspace show <slug>
+  workspace up <project> <branch> [--base <ref>]
+                      worktree, the project's up command, route; prints the URL
+  workspace down <slug> [--force]
+  workspace stats <slug>
+  workspace logs <slug> [--container <name>] [--tail <n>]
+  worktree list [--project <project>]
+  worktree remove <path> [--force]
+  route list [--probe]
+  route remove <host or URL>
   version             version and supported contracts, one JSON line
   rpc                 read one JSON request on stdin, answer in JSON lines
 
 Not implemented yet (see specs/):
   environment request-update|request-limit|request-roles|request-runner
-  workspace, worktree, route, run
+  run
 
 Options:
   --json              print the result as JSON (the same as rpc)
@@ -95,7 +106,11 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
             word => words.push(word),
         }
     }
-    if !matches!(words.first(), Some(&("repo" | "identity"))) {
+    // These groups sort their own options out.
+    if !matches!(
+        words.first(),
+        Some(&("repo" | "identity" | "workspace" | "worktree" | "route"))
+    ) {
         if let Some(option) = words.iter().find(|w| w.starts_with('-')) {
             return Err(usage(format!("unknown option {option:?}")));
         }
@@ -122,7 +137,11 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
                 request.args = crate::command_line::args(&request.command, rest).map_err(usage)?;
                 return Ok(Invocation::Run(request));
             }
-            // The other commands take no positional argument yet; an unknown command says so itself.
+            if crate::workspaces::handles(&request.command) {
+                request.args = crate::workspaces::args::from_cli(&request.command, rest)?;
+                return Ok(Invocation::Run(request));
+            }
+            // The other commands take no argument yet; an unknown command says so itself.
             match rest.first() {
                 Some(extra) if crate::command::is_known(&request.command) => {
                     Err(usage(format!("unexpected argument {extra:?}")))
