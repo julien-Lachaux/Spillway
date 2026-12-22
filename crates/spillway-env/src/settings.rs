@@ -639,6 +639,7 @@ mod tests {
             home: Some(dir.path().join("home")),
             programs: None,
             uid: Some(1000),
+            session: None,
         };
         assert_eq!(Settings::load(&machine).source, Source::Missing);
 

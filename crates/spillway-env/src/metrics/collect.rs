@@ -166,6 +166,7 @@ mod tests {
             home: Some(root.join("home")),
             programs: None,
             uid: Some(1000),
+            session: None,
         }
     }
 

@@ -105,7 +105,7 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
         | Invocation::MetricsCollect
         | Invocation::MetricsInstall => {}
     }
-    let machine = Machine::current();
+    let mut machine = Machine::current();
     if machine.is_root() {
         return Err(ContractError::new(
             ErrorCode::NotPermitted,
@@ -124,7 +124,11 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
         Invocation::Setup(options) => {
             return block_on(local::setup::run(&machine, &options))?.map(Output::Answer);
         }
-        Invocation::Run(request) => request,
+        Invocation::Run(request) => {
+            // A folder that no longer exists cannot be told apart: it is not checked.
+            machine.session = std::env::current_dir().ok();
+            request
+        }
         _ => {
             let request = read_request()?;
             if request.command == "identity.export" {
