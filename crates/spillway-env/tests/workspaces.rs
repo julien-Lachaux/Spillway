@@ -495,6 +495,49 @@ fn down_removes_what_is_the_workspaces_and_nothing_else() {
 }
 
 #[test]
+fn a_container_down_leaves_is_named_by_down_and_by_a_failed_up() {
+    let m = Machine::new();
+    data(&m.up("feat"));
+    // Bears the name of the workspace, labelled for another one: never provably ours.
+    let stray = Container {
+        name: "db",
+        label: Some("elsewhere"),
+        memory: 1 << 29,
+    };
+    let status = Command::new("/bin/sh")
+        .args(["-c", &m.start("demo-feat", &stray)])
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    let o = m.rpc("workspace.down", json!({"slug": "demo-feat"}));
+    data(&o);
+    let warned = lines(&o).iter().any(|e| {
+        e["code"] == "container_kept"
+            && e["message"].as_str().is_some_and(|m| {
+                m.contains("ws-demo-feat-db") && m.contains("labelled for workspace elsewhere")
+            })
+    });
+    assert!(warned, "{}", stdout(&o));
+    assert_eq!(m.containers(), 1, "it is not removed");
+
+    m.hooks("demo", "exit 3");
+    m.commit(&m.repo("demo"));
+    let error = failure(&m.up("other"), "hook_failed");
+    assert!(error["details"]["containers_kept"].is_null(), "{error}");
+    m.git(&m.repo("demo"), &["branch", "--force", "feat", "main"]);
+    data(&m.approve(&[]));
+    let error = failure(&m.up("feat"), "hook_failed");
+    assert!(
+        error["message"]
+            .as_str()
+            .unwrap()
+            .contains("ws-demo-feat-db"),
+        "{error}"
+    );
+}
+
+#[test]
 fn down_keeps_uncommitted_work_unless_forced() {
     let m = Machine::new();
     data(&m.up("feat"));

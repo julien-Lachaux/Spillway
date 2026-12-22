@@ -65,7 +65,10 @@ pub async fn run(context: &Context<'_>, input: &Input<'_>) -> Result<Output, Con
     let made = ensure_worktree(context, &git, &project, input, &record, new).await;
     drop(repositories);
     let result = match made {
-        Ok(()) => start(context, &mut record).await,
+        Ok(()) => match start(context, &mut record).await {
+            Err(error) => Err(name_kept(context, &record.slug, error).await),
+            ok => ok,
+        },
         // Nothing of ours was made: do not keep a slot for it.
         Err(error) if new => {
             context.store.delete(&record.slug)?;
@@ -89,6 +92,49 @@ pub async fn run(context: &Context<'_>, input: &Input<'_>) -> Result<Output, Con
             Err(error.detail("slug", record.slug))
         }
     }
+}
+
+/// `name (why)` of each container that bears the workspace's name and that `down` leaves. Empty
+/// when the engine cannot tell: this only adds to a report.
+pub(super) async fn kept_containers(context: &Context<'_>, slug: &str) -> Vec<String> {
+    let Ok(engine) = context.engine() else {
+        return Vec::new();
+    };
+    let Ok(scope) = context
+        .store
+        .load_all()
+        .map_err(|_| ())
+        .and_then(|stored| context.scope(slug, &stored).map_err(|_| ()))
+    else {
+        return Vec::new();
+    };
+    workspace::kept(engine.as_ref(), &scope)
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(name, why)| format!("container {} ({why})", name.as_str()))
+        .collect()
+}
+
+/// A failed `up` also names the containers that may be in its way.
+async fn name_kept(context: &Context<'_>, slug: &str, mut error: ContractError) -> ContractError {
+    if !matches!(
+        error.code,
+        ErrorCode::HookFailed | ErrorCode::PostureViolation
+    ) {
+        return error;
+    }
+    let kept = kept_containers(context, slug).await;
+    if !kept.is_empty() {
+        error.message = format!(
+            "{}; `down` does not remove {}: if left over, remove it with the container engine, \
+             then run up again",
+            error.message,
+            kept.join(", ")
+        );
+        error = error.detail("containers_kept", kept);
+    }
+    error
 }
 
 fn exists(path: &Path) -> bool {

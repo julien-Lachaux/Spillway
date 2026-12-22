@@ -485,6 +485,10 @@ fn upgrade(
     raw: &[OsString],
     strict: &Strict,
 ) -> Result<Outcome, Failure> {
+    if args.list {
+        strict()?;
+        return list(cx, args);
+    }
     let wanted = requested(cx, "--to", args.to.as_deref()).map_err(|p| vec![p])?;
     let root = project_root(args).map_err(|p| vec![p])?;
     let (text, header) = pinned(&root).map_err(|p| vec![p])?;
@@ -595,6 +599,30 @@ fn upgrade(
     hook(&root, &mut done);
     done.lines
         .push("Review the changes, then commit them.".into());
+    Ok(Outcome::Done(done))
+}
+
+/// `upgrade --list`: what is published, and which one the project pins. Changes nothing.
+fn list(cx: &Context, args: &Args) -> Result<Outcome, Failure> {
+    let root = project_root(args).map_err(|p| vec![p])?;
+    let (_, header) = pinned(&root).map_err(|p| vec![p])?;
+    let versions = GitHub(cx.http).stable().map_err(|p| vec![p])?;
+    let mut done = Done::default();
+    done.data
+        .insert("pinned".into(), json!(header.version.to_string()));
+    let names: Vec<_> = versions.iter().map(Version::to_string).collect();
+    done.data.insert("versions".into(), json!(names));
+    for v in &versions {
+        let mark = if *v == header.version {
+            " (pinned)"
+        } else {
+            ""
+        };
+        done.lines.push(format!("{v}{mark}"));
+    }
+    if versions.is_empty() {
+        done.lines.push("no stable release is published.".into());
+    }
     Ok(Outcome::Done(done))
 }
 

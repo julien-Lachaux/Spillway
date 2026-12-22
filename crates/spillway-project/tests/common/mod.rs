@@ -10,10 +10,17 @@ use sha2::{Digest, Sha256};
 
 pub const BIN: &str = env!("CARGO_BIN_EXE_spillway-project");
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const AGENT: &str = ".claude/agents/reviewer.md";
+// The managed set of this version: `check` wants the lock to list exactly it.
+pub const AGENT: &str = ".claude/agents/spillway-placeholder.md";
+pub const LEAD: &str = ".claude/agents/spillway-project-lead.md";
+pub const LEAD_TEXT: &str = include_str!("../../placeholders/project-lead.md");
+pub const INSTRUCTIONS: &str = ".spillway/agent-instructions.md";
+pub const INSTRUCTIONS_TEXT: &str = include_str!("../../placeholders/agent-instructions.md");
+pub const SCHEMA: &str = ".spillway/schema/project-definition.schema.json";
+pub const SCHEMA_TEXT: &str = include_str!("../../../../specs/project-definition.schema.json");
 pub const HOOK: &str = ".spillway/hooks/pre-push";
 pub const HOOK_TEXT: &str = include_str!("../../hooks/pre-push");
-pub const AGENT_TEXT: &str = "# Reviewer\n";
+pub const AGENT_TEXT: &str = include_str!("../../placeholders/agent-definition.md");
 /// A valid definition.
 pub const DEFINITION_TEXT: &str =
     "schema_version = 1\nlanguages = [\"C\"]\n\n[project]\nname = \"demo-lib\"\n";
@@ -48,6 +55,9 @@ impl Project {
     pub fn new() -> Self {
         let p = Self::bare();
         p.write(AGENT, AGENT_TEXT);
+        p.write(LEAD, LEAD_TEXT);
+        p.write(INSTRUCTIONS, INSTRUCTIONS_TEXT);
+        p.write(SCHEMA, SCHEMA_TEXT);
         p.write_executable(&p.root().join(HOOK), HOOK_TEXT);
         p.write(".spillway/project.toml", DEFINITION_TEXT);
         p.write(".spillway/lock.toml", &lock(VERSION, &[]));
@@ -139,7 +149,7 @@ impl Project {
     }
 }
 
-/// A lock for `version` listing the agent and the hook, with binary checksums `(target, sha256)`.
+/// A lock for `version` listing the managed set, with binary checksums `(target, sha256)`.
 pub fn lock(version: &str, checksums: &[(&str, &str)]) -> String {
     let mut text = format!("lock_format = 1\nversion = \"{version}\"\n\n[checksums]\n");
     for (target, sum) in checksums {
@@ -147,7 +157,10 @@ pub fn lock(version: &str, checksums: &[(&str, &str)]) -> String {
     }
     for (path, content, kind) in [
         (AGENT, AGENT_TEXT, "agent-definition"),
+        (LEAD, LEAD_TEXT, "agent-definition"),
+        (INSTRUCTIONS, INSTRUCTIONS_TEXT, "agent-instructions"),
         (HOOK, HOOK_TEXT, "hook"),
+        (SCHEMA, SCHEMA_TEXT, "schema"),
     ] {
         let sum = sha256(content.as_bytes());
         text.push_str(&format!(

@@ -170,6 +170,12 @@ Like the `repo` commands that change something, `up`, `down`, `worktree remove` 
 `route remove` are refused while a migration runs or when the machine is not at layout version
 4. While `up` creates a worktree, the `repo` commands that change something answer `busy`.
 
+`down` removes only what is the workspace's. A container that bears its name (`ws-<slug>…`)
+but is labelled as shared infrastructure or for another workspace is left in place, and can make
+a later `up` fail: `down` names it in a `container_kept` warning, and a failed `up` names it in
+its message and in `details.containers_kept`. Remove it with the container engine if it is left
+over.
+
 State is in `~/.local/state/spillway/`. Workspaces made by the Bash tool are not listed or
 taken over, but they count toward the limit and nothing of theirs is touched: remove them with
 the Bash tool.
