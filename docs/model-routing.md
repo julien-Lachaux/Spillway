@@ -17,9 +17,8 @@ Specification: [spec-model-routing.md](../specs/spec-model-routing.md).
 
 Also: [private projects](#private-projects), [security limits](#security-limits).
 
-Not built yet: the session wrapper that records attempts by itself, the collection of the
-journals of the environments, the copy of `routing.toml` to them and the weekly timer. No
-command calls a model.
+Not built yet: the session wrapper that records attempts by itself and the copy of
+`routing.toml` to the environments. No command calls a model.
 
 The examples use the placeholder names of the
 [example matrix](../crates/spillway-routing/examples/routing.toml) and can be run in order from
@@ -210,17 +209,19 @@ read the journals of several machines.
 
 ```text
 spillway routing review [--since YYYY-MM-DD] [--format table|markdown|json | --json]
-       [--file <journal>]... [--matrix <path>]
+       [--file <journal>]... [--matrix <path>] [--env <destination>]...
 spillway routing proposals [--json]
+spillway routing schedule install|remove|status
 ```
 
 `review` proposes changes to the matrix from the journal. It calls no model and never writes
 `routing.toml`.
 
-- **Journals.** Without `--file`, the journal of this machine. With `--file`, only the files
-  named: copy the journal of each machine here (`~/.local/state/spillway/attempts.jsonl`), give
-  them all, and you get one report. An event present in two files counts once. A line that
-  cannot be read is reported and left out. `--file` is a journal; the matrix is `--matrix`.
+- **Journals.** Without `--file`, the journal of this machine and those of the environments,
+  collected over SSH (see [the weekly review](weekly-review.md), which also covers
+  `schedule`). With `--file`, the files named replace the local journal. An event present twice
+  counts once. A line that cannot be read is reported and left out. `--file` is a journal; the
+  matrix is `--matrix`.
 - **Period.** The figures cover the attempts started in the last 8 weeks, or since `--since`.
   "The week" is the last 7 days.
 - **Saved reports.** Each run writes `<date>.md` and `<date>.json` (UTC date, mode 600) in
