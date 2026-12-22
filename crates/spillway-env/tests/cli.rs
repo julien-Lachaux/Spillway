@@ -546,3 +546,96 @@ fn stats_without_proc_fail_cleanly() {
     let m = Machine::bare();
     failure(&m.call("environment.stats"), "internal", 1);
 }
+
+// --- journal export ----------------------------------------------------------
+
+const JOURNAL: &str = "home/.local/state/spillway/attempts.jsonl";
+
+fn journal_lines() -> String {
+    let start = |id: &str, at: &str| {
+        json!({"v":1,"event":"start","id":id,"at":at,"task":"T1","repo":"acme/demo",
+               "type":"code","level":2,"model":"acme/m@1","agent":"dev-back",
+               "language":"rust","lane":"agent","picked_by":"matrix"})
+    };
+    let review = |id: &str, at: &str| {
+        json!({"v":1,"event":"review","id":id,"at":at,"verdict":"accepted",
+               "reviewer":"operator"})
+    };
+    [
+        start("old", "2026-12-01T10:00:00Z").to_string(),
+        start("new", "2026-12-20T10:00:00Z").to_string(),
+        "secret-garbage".to_string(),
+        // A recent review of an old attempt goes with its attempt, not alone.
+        review("old", "2026-12-21T10:00:00Z").to_string(),
+        review("new", "2026-12-21T10:00:00Z").to_string(),
+        // Its attempt is on another machine.
+        review("elsewhere", "2026-12-21T10:00:00Z").to_string(),
+    ]
+    .join("\n")
+}
+
+fn ids(events: &Value) -> Vec<&str> {
+    events
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["id"].as_str().unwrap())
+        .collect()
+}
+
+#[test]
+fn journal_export_returns_the_events_and_counts_the_unreadable_lines() {
+    let m = Machine::bare();
+    m.write(JOURNAL, &journal_lines());
+    let all = data(&m.call("journal.export"));
+    assert_eq!(
+        ids(&all["events"]),
+        ["old", "new", "old", "new", "elsewhere"]
+    );
+    assert_eq!(all["skipped"], 1);
+    assert_eq!(all["events"][0]["v"], 1);
+
+    let request = br#"{"contract":1,"command":"journal.export","args":{"since":"2026-12-10"}}"#;
+    let recent = data(&m.rpc(request));
+    assert_eq!(ids(&recent["events"]), ["new", "new", "elsewhere"]);
+    assert_eq!(recent["skipped"], 1);
+    let cli = m.run(&["journal", "export", "--since", "2026-12-10", "--json"]);
+    assert_eq!(data(&cli), recent);
+    let text = m.run(&["journal", "export"]);
+    assert_eq!(stdout(&text).lines().count(), 5);
+    assert!(!stdout(&text).contains("secret") && !stderr(&text).contains("secret"));
+    // Read-only.
+    assert_eq!(
+        fs::read_to_string(m.path(JOURNAL)).unwrap(),
+        journal_lines()
+    );
+}
+
+#[test]
+fn journal_export_without_a_journal_is_empty_and_creates_nothing() {
+    let m = Machine::bare();
+    assert_eq!(
+        data(&m.call("journal.export")),
+        json!({"events": [], "skipped": 0})
+    );
+    assert!(!m.path("home/.local").exists());
+}
+
+#[test]
+fn journal_export_fails_rather_than_answering_empty() {
+    let m = Machine::bare();
+    fs::create_dir_all(m.path(JOURNAL)).unwrap();
+    failure(&m.call("journal.export"), "runtime_error", 1);
+    for args in [
+        r#"{"since":"yesterday"}"#,
+        r#"{"since":1}"#,
+        r#"{"file":"/x"}"#,
+    ] {
+        let request = format!(r#"{{"contract":1,"command":"journal.export","args":{args}}}"#);
+        failure(&m.rpc(request.as_bytes()), "invalid_request", 2);
+    }
+    for args in [&["--since"][..], &["--file", "x"], &["extra"]] {
+        let o = m.run(&[&["journal", "export"][..], args].concat());
+        assert_eq!(o.status.code(), Some(2), "{args:?}");
+    }
+}

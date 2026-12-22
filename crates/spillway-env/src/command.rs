@@ -9,9 +9,9 @@ use spillway_engine::clean_text;
 use crate::machine::Machine;
 use crate::settings::Settings;
 use crate::workspaces::{self, Events};
-use crate::{engine, environment, identity, local, metrics, repo};
+use crate::{engine, environment, identity, journal, local, metrics, repo};
 
-const KNOWN: [&str; 16] = [
+const KNOWN: [&str; 17] = [
     "version",
     "environment.info",
     "environment.check",
@@ -28,6 +28,7 @@ const KNOWN: [&str; 16] = [
     "identity.export",
     "identity.status",
     "identity.setup",
+    "journal.export",
 ];
 
 /// In the contract, but not in this version.
@@ -101,6 +102,10 @@ pub async fn run(
         }
         _ if command == "environment.history" => {
             return metrics::history::run(machine, request).map(Answer::History)
+        }
+        _ if command == "journal.export" => {
+            return journal::export(machine, request)
+                .map(|(json, text)| Answer::Other { json, text })
         }
         _ => request.allow_args(&[])?,
     }

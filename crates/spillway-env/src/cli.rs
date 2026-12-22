@@ -62,6 +62,8 @@ Commands:
   worktree remove <path> [--force]
   route list [--probe]
   route remove <host or URL>
+  journal export [--since YYYY-MM-DD]
+                      events of the attempt journal (read-only)
   version             version and supported contracts, one JSON line
   rpc                 read one JSON request on stdin, answer in JSON lines
 
@@ -139,7 +141,8 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
         words.first(),
         Some(&("repo" | "identity" | "project" | "workspace" | "worktree" | "route"))
     ) || matches!(words[..], ["environment", "request-limit", ..])
-        || words.starts_with(&["environment", "history"]);
+        || words.starts_with(&["environment", "history"])
+        || words.starts_with(&["journal", "export"]);
     if !own_options {
         if let Some(option) = words.iter().find(|w| w.starts_with('-')) {
             return Err(usage(format!("unknown option {option:?}")));
@@ -173,6 +176,10 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
             }
             if request.command == "environment.history" {
                 request.args = crate::metrics::history::from_cli(rest).map_err(usage)?;
+                return Ok(Invocation::Run(request));
+            }
+            if request.command == "journal.export" {
+                request.args = crate::journal::from_cli(rest).map_err(usage)?;
                 return Ok(Invocation::Run(request));
             }
             if crate::workspaces::handles(&request.command) {

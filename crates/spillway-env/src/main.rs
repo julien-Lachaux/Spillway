@@ -12,6 +12,7 @@ mod command_line;
 mod engine;
 mod environment;
 mod identity;
+mod journal;
 mod linux;
 mod local;
 mod machine;
