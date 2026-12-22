@@ -5,24 +5,24 @@
 //! What an environment answers is written by agents: it is bounded in size and time, and every
 //! event is validated again here.
 
-use std::fs;
 use std::io::{self, Read, Write};
-use std::path::Path;
+use std::path::PathBuf;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{json, Map, Value};
 use spillway_common::envelope::{ErrorCode, Reply};
 use spillway_common::request::{Actor, Request};
 use spillway_log::event::Event;
 use spillway_log::{fields, journal};
-use spillway_routing::{default_path, plain};
+use spillway_routing::plain;
 
-const LIST_FILE: &str = "environments.toml";
-const MAX_LIST_BYTES: u64 = 64 * 1024;
+use crate::environments::{self, Entry};
+use crate::transport;
+
 const MAX_DESTINATIONS: usize = 32;
 const MAX_DESTINATION_CHARS: usize = 255;
 /// One answer. Eight weeks of a busy environment are a few megabytes.
@@ -32,6 +32,20 @@ const TIME_LIMIT: Duration = Duration::from_secs(60);
 /// Debug builds only, for the tests: a shorter time limit, in milliseconds.
 const TIME_LIMIT_SEAM: &str = "SPILLWAY_TEST_SSH_LIMIT_MS";
 const MAX_ERROR_CHARS: usize = 200;
+
+/// An environment to collect.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Destination {
+    pub address: String,
+    /// The file of its confirmed host key and its name, for those added by `spillway env`.
+    key: Option<(PathBuf, String)>,
+}
+
+impl Destination {
+    fn bare(address: String) -> Self {
+        Self { address, key: None }
+    }
+}
 
 /// What happened with one environment, as the report says it.
 #[derive(Debug, Serialize)]
@@ -44,13 +58,6 @@ pub struct Collected {
     /// Lines the environment could not read, and events refused here.
     pub skipped_lines: usize,
     pub error: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct List {
-    #[serde(default)]
-    environments: Vec<String>,
 }
 
 /// An argument of `ssh` that cannot be taken for an option or for two words.
@@ -71,46 +78,30 @@ fn check(destination: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// The list of `path`; a missing file is an empty list.
-fn listed(path: &Path) -> Result<Vec<String>, String> {
-    let shown = plain(&path.display().to_string());
-    let cannot = |e: io::Error| format!("cannot read {shown}: {e}");
-    // Checked before opening: opening a named pipe would block.
-    let meta = match fs::metadata(path) {
-        Ok(meta) => meta,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(cannot(e)),
-    };
-    if !meta.is_file() || meta.len() > MAX_LIST_BYTES {
-        return Err(format!("{shown} is not a file of a reasonable size"));
-    }
-    #[cfg(unix)]
-    if std::os::unix::fs::PermissionsExt::mode(&meta.permissions()) & 0o077 != 0 {
-        return Err(format!(
-            "{shown} is open to other accounts: run 'chmod 600' on it"
-        ));
-    }
-    let text = fs::read_to_string(path).map_err(cannot)?;
-    // The parser's message only, not the source line.
-    toml::from_str::<List>(&text)
-        .map(|list| list.environments)
-        .map_err(|e| format!("{shown} is refused: {}", plain(e.message())))
-}
-
 /// The destinations of `--env`, then of the list file when `with_list`, each once.
-pub fn destinations(given: &[String], with_list: bool) -> Result<Vec<String>, String> {
-    let mut all = given.to_vec();
+pub fn destinations(given: &[String], with_list: bool) -> Result<Vec<Destination>, String> {
+    let mut all: Vec<Destination> = given.iter().cloned().map(Destination::bare).collect();
     if with_list {
         // Without a configuration folder there is no list.
-        if let Ok(matrix) = default_path(&|name| std::env::var_os(name)) {
-            all.extend(listed(&matrix.with_file_name(LIST_FILE))?);
+        if let Ok(folder) = environments::folder() {
+            for entry in environments::read(&folder)? {
+                all.push(match entry {
+                    Entry::Destination(address) => Destination::bare(address),
+                    Entry::Named(n) => Destination {
+                        key: Some((environments::key_file(&folder, &n.name), n.name)),
+                        address: n.address,
+                    },
+                });
+            }
         }
     }
-    let mut once = Vec::new();
+    let mut once: Vec<Destination> = Vec::new();
     for destination in all {
-        check(&destination)?;
-        if !once.contains(&destination) {
-            once.push(destination);
+        check(&destination.address)?;
+        match once.iter_mut().find(|d| d.address == destination.address) {
+            // A confirmed host key is checked, however the destination was given.
+            Some(seen) => seen.key = seen.key.take().or(destination.key),
+            None => once.push(destination),
         }
     }
     if once.len() > MAX_DESTINATIONS {
@@ -121,7 +112,7 @@ pub fn destinations(given: &[String], with_list: bool) -> Result<Vec<String>, St
 
 /// Ask every destination at the same time; the answers are in the order of the destinations.
 pub fn collect(
-    destinations: &[String],
+    destinations: &[Destination],
     since: jiff::Timestamp,
 ) -> Vec<(Collected, Option<journal::Content>)> {
     let request = Request {
@@ -152,7 +143,7 @@ pub fn collect(
                     .join()
                     .unwrap_or_else(|_| Err("internal error".to_string()));
                 let mut collected = Collected {
-                    destination: destination.clone(),
+                    destination: destination.address.clone(),
                     collected: answer.is_ok(),
                     events: 0,
                     skipped_lines: 0,
@@ -212,13 +203,19 @@ fn wait(child: &mut Child, deadline: Instant) -> Option<ExitStatus> {
 
 /// The events of one environment and how many lines it could not read.
 fn ask(
-    destination: &str,
+    destination: &Destination,
     request: &str,
     limit: Duration,
 ) -> Result<(journal::Content, usize), String> {
-    let mut child = Command::new("ssh")
-        .args(["-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "--"])
-        .args([destination, "spillway-env", "rpc"])
+    let mut ssh = Command::new("ssh");
+    ssh.args(["-o", "BatchMode=yes", "-o", "ConnectTimeout=15"]);
+    if let Some((file, name)) = &destination.key {
+        for option in transport::pinned(file, name)? {
+            ssh.arg("-o").arg(option);
+        }
+    }
+    let mut child = ssh
+        .args(["--", &destination.address, "spillway-env", "rpc"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -328,7 +325,8 @@ mod tests {
         ] {
             assert!(check(bad).is_err(), "{bad:?}");
         }
-        assert!(destinations(&["a".into(), "a".into()], false).unwrap() == ["a"]);
+        let once = destinations(&["a".into(), "a".into()], false).unwrap();
+        assert_eq!(once, [Destination::bare("a".into())]);
     }
 
     #[test]

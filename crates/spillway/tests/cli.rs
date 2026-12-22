@@ -61,7 +61,7 @@ fn help_lists_every_command() {
 
 #[test]
 fn not_implemented_commands_exit_2_on_stderr() {
-    for cmd in ["env", "workspace", "project", "orchestrator"] {
+    for cmd in ["project", "orchestrator"] {
         let o = run(&[cmd]);
         assert_eq!(o.status.code(), Some(2), "{cmd}");
         assert!(o.stdout.is_empty(), "{cmd}: nothing on stdout");

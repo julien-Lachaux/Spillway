@@ -3,10 +3,14 @@
 //! other binaries, the environments (dev / runner / orchestrator roles) and the
 //! projects.
 
+mod client;
 mod collect;
+mod env;
+mod environments;
 mod review;
 mod routing;
 mod schedule;
+mod transport;
 
 use std::ffi::OsString;
 use std::process::ExitCode;
@@ -17,8 +21,8 @@ spillway: manage Spillway environments and projects
 Usage: spillway <command>
 
 Commands (implemented progressively, see specs/):
-  env ...        drive the environments (list, setup)
-  workspace ...  manage the workspaces of the projects
+  env ...        the environments (ls, info, add, rm, set-limit, set-roles)
+  workspace ...  the workspaces of every environment (ls, up, down)
   project ...    manage the projects on an environment
   orchestrator   run the orchestrator
   routing ...    the model matrix (show, check, review, proposals, schedule)
@@ -42,6 +46,8 @@ fn main() -> ExitCode {
             println!("{} {}", env!("CARGO_PKG_NAME"), spillway_common::version());
             ExitCode::SUCCESS
         }
+        Some("env") => env::env(args),
+        Some("workspace") => env::workspace(args),
         Some("routing") => routing::run(args),
         Some(cmd) => {
             eprintln!("spillway: '{cmd}' is not implemented yet (see specs/)");

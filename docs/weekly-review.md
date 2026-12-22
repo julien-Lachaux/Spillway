@@ -19,6 +19,9 @@ environments = ["dev-server-1", "agent@dev-server-2.example.com"]
 chmod 600 ~/.config/spillway/environments.toml
 ```
 
+Machines added with [`spillway env add`](environments.md) are in the same file, as tables; their
+confirmed host key is required when their journal is collected.
+
 This file stays on the workstation. Unlike `routing.toml`, never copy it to an environment,
 where agents could read it. The review refuses it when other accounts can read or write it.
 
