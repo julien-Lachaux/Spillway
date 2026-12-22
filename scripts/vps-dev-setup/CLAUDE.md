@@ -95,9 +95,9 @@ directly (see `skills/spillway-workspace/SKILL.md`).
 ## Who implements what
 
 Spillway is developed with Anthropic models since 2026-12-19: they implement and review. The
-former rotation policy (`claude/politique-rotation-modeles.md`) no longer applies. The
-`spillway-log` tasks in `claude/spec-spillway-log.md` were reserved for the rotation trial: ask
-the operator before implementing them.
+former rotation policy (`claude/politique-rotation-modeles.md`) no longer applies, and the
+`spillway-log` tasks are no longer reserved for the rotation trial: implement them like any
+other task (see `specs/spec-model-routing.md`).
 
 Recorded exceptions from the rotation period, where Claude did the work itself:
 1. Planning the `spillway-log` tasks.
@@ -110,4 +110,4 @@ Recorded exceptions from the rotation period, where Claude did the work itself:
 - `claude/plan-setup-vps-dev.md`: phases, what each script does, lessons learned, security
   summary. Keep the README consistent with it.
 - `claude/politique-rotation-modeles.md`: former model rotation policy (history).
-- `claude/spec-spillway-log.md`: next tool (`spillway-log`) and its tasks.
+- `claude/spec-spillway-log.md`: `spillway-log` journal and its tasks.
