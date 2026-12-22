@@ -138,9 +138,9 @@ spillway-update <archive.tar> --sha256 <hash>
 
 ## Tests
 
-Paths overridable by variables for tests (`SPILLWAY_ETC`, `MIGRATIONS_DIR`, `MIGRATE_LOG`,
-`LOCK_DIR`, `SPILLWAY_FORCE_PATH`, `SPILLWAY_AGENT_PATH`, `AGENT_USER`, `AGENT_HOME`, and for
-`spillway-update` `BIN_INSTALL_DIR`, `LIB_INSTALL_DIR`) **only** when `SPILLWAY_TEST_MODE=1`;
+Paths overridable by variables for tests (`SPILLWAY_ETC`, `SPILLWAY_MIGRATIONS_DIR`, `SPILLWAY_MIGRATE_LOG`,
+`SPILLWAY_LOCK_DIR`, `SPILLWAY_FORCE_PATH`, `SPILLWAY_AGENT_PATH`, `SPILLWAY_AGENT_USER`, `SPILLWAY_AGENT_HOME`, and for
+`spillway-update` `SPILLWAY_BIN_INSTALL_DIR`, `SPILLWAY_LIB_INSTALL_DIR`) **only** when `SPILLWAY_TEST_MODE=1`;
 without it the root scripts use fixed root-owned defaults and ignore the environment.
 `runuser` is stubbed and the TTY is simulated for the confirmation.
 

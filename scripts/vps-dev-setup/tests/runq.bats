@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # Tests for runq/ (run queue): runq-remote talks to runq-gate through a fake ssh
 # (tests/runq-fake-ssh), so the whole path client -> gate -> queue -> run is exercised without
-# network. Each test gets its own runner state (RUNQ_HOME) and its own source repo.
+# network. Each test gets its own runner state (SPILLWAY_RUNQ_HOME) and its own source repo.
 #
 # Port of the prototype's tests/test-runq.sh: 29 original checks (P01-P29) plus the 6 checks of
 # the client base (B1-B6), and later additions (S1-S3). Each @test name starts with its id; the mapping
@@ -13,10 +13,10 @@ RUNQ_DIR="$BATS_TEST_DIRNAME/../runq"
 
 setup() {
   T="$BATS_TEST_TMPDIR"
-  export RUNQ_HOME="$T/runq" RUNQ_BIN="$RUNQ_DIR/server" RUNQ_POLL=0.2 RUNQ_KILL_GRACE=2
-  export RUNQ_SSH="$BATS_TEST_DIRNAME/runq-fake-ssh" RUNQ_HOST=runner RUNQ_PROJECT=toy
-  export RUNQ_CONFIG=/nonexistent HOME="$T/home"
-  unset RUNQ_BASE RUNQ_JOB_TIMEOUT
+  export SPILLWAY_RUNQ_HOME="$T/runq" RUNQ_BIN="$RUNQ_DIR/server" SPILLWAY_RUNQ_POLL=0.2 SPILLWAY_RUNQ_KILL_GRACE=2
+  export SPILLWAY_RUNQ_SSH="$BATS_TEST_DIRNAME/runq-fake-ssh" SPILLWAY_RUNQ_HOST=runner SPILLWAY_RUNQ_PROJECT=toy
+  export SPILLWAY_RUNQ_CONFIG=/nonexistent HOME="$T/home"
+  unset SPILLWAY_RUNQ_BASE SPILLWAY_RUNQ_JOB_TIMEOUT
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
   mkdir -p "$HOME"
@@ -50,7 +50,7 @@ trace() { tr '\n' ' ' <"$TRACE"; }
 b64() { printf '%s' "$1" | base64 -w0; }
 # For `runq run` called directly (no --job): the commit must already be in the bare repo.
 pushed_head() {
-  git push -q "$RUNQ_HOME/repos/toy.git" HEAD:refs/runq/seed 2>/dev/null
+  git push -q "$SPILLWAY_RUNQ_HOME/repos/toy.git" HEAD:refs/runq/seed 2>/dev/null
   git rev-parse HEAD
 }
 
@@ -67,21 +67,21 @@ wait_until() {
   done
 }
 # queued <label>: the task has its ticket, so its place in the arrival order is settled.
-queued() { grep -qsx "label=$1" "$RUNQ_HOME"/queue/tickets/*; }
+queued() { grep -qsx "label=$1" "$SPILLWAY_RUNQ_HOME"/queue/tickets/*; }
 # started <label> <line>: the command wrote <line> to the trace, and its ticket has the process group.
 # runq writes the group after it installed its signal handlers: from here on, a cancellation, a
 # disconnection or a kill -9 is one of a running task.
 started() {
   local f
-  f="$(grep -lsx "label=$1" "$RUNQ_HOME"/queue/tickets/*)" || return 1
+  f="$(grep -lsx "label=$1" "$SPILLWAY_RUNQ_HOME"/queue/tickets/*)" || return 1
   grep -qs '^jobpg=' "$f" && grep -qsx "$2" "$TRACE"
 }
-# Pids of every process started with this test's RUNQ_HOME (unique per test, so other copies of the
+# Pids of every process started with this test's SPILLWAY_RUNQ_HOME (unique per test, so other copies of the
 # suite are not seen). The probe itself runs without the variable.
 runq_procs() {
-  local key="RUNQ_HOME=$RUNQ_HOME"
+  local key="SPILLWAY_RUNQ_HOME=$SPILLWAY_RUNQ_HOME"
   (
-    unset RUNQ_HOME
+    unset SPILLWAY_RUNQ_HOME
     grep -lszxF -- "$key" /proc/[0-9]*/environ | cut -d/ -f3
   ) || true
 }
@@ -144,13 +144,13 @@ no_runq_procs() { [ -z "$(runq_procs)" ]; }
 }
 
 @test "P07 project dotenv, project.conf and prepare" {
-  local p="$RUNQ_HOME/projects/toy"
+  local p="$SPILLWAY_RUNQ_HOME/projects/toy"
   echo 'KEY=value' >"$p/dotenv"
   echo 'PROJECT_VAR=42' >"$p/project.conf"
   printf '#!/bin/sh\necho prepare-ok >prepare.trace\n' >"$p/prepare"
   chmod +x "$p/prepare"
   # shellcheck disable=SC2016
-  run --separate-stderr remote -- sh -c 'cat .env prepare.trace; echo "$PROJECT_VAR $RUNQ_PROJECT"'
+  run --separate-stderr remote -- sh -c 'cat .env prepare.trace; echo "$PROJECT_VAR $SPILLWAY_RUNQ_PROJECT"'
   [ "$(tr '\n' ' ' <<<"$output")" = "KEY=value prepare-ok 42 toy " ]
 }
 
@@ -214,7 +214,7 @@ flock_waiting() {
   remote --label L -- sh -c "echo start >>$TRACE; until [ -e $T/go ]; do sleep 0.05; done" \
     >/dev/null 2>&1 &
   wait_until started L start
-  exec 9>>"$RUNQ_HOME/queue/.lock"
+  exec 9>>"$SPILLWAY_RUNQ_HOME/queue/.lock"
   flock 9
   touch "$T/go"
   wait_until flock_waiting
@@ -228,16 +228,16 @@ flock_waiting() {
   # A ticket that cannot be read (a directory) makes the queue reading fail, and set -e ends runq.
   local sha
   sha="$(git rev-parse HEAD)"
-  git push -q "$RUNQ_HOME/repos/toy.git" "$sha:refs/runq/err-1" "$sha:refs/runq/err-1.base" 2>/dev/null
-  mkdir -p "$RUNQ_HOME/queue/tickets/000000000000"
+  git push -q "$SPILLWAY_RUNQ_HOME/repos/toy.git" "$sha:refs/runq/err-1" "$sha:refs/runq/err-1.base" 2>/dev/null
+  mkdir -p "$SPILLWAY_RUNQ_HOME/queue/tickets/000000000000"
   run --separate-stderr runq run --project toy --job err-1 --sha "$sha" -- sh -c "echo ran >>$TRACE"
   [ "$status" -ne 0 ]
   # shellcheck disable=SC2154 # $stderr is set by run --separate-stderr
   [[ "$stderr" != *"unbound variable"* ]]
   [ ! -e "$TRACE" ]
-  [ "$(cat "$RUNQ_HOME/queue/seq")" = 1 ] # it did enter the queue
-  [ "$(ls "$RUNQ_HOME/queue/tickets")" = 000000000000 ]
-  [ -z "$(git -C "$RUNQ_HOME/repos/toy.git" for-each-ref refs/runq)" ]
+  [ "$(cat "$SPILLWAY_RUNQ_HOME/queue/seq")" = 1 ] # it did enter the queue
+  [ "$(ls "$SPILLWAY_RUNQ_HOME/queue/tickets")" = 000000000000 ]
+  [ -z "$(git -C "$SPILLWAY_RUNQ_HOME/repos/toy.git" for-each-ref refs/runq)" ]
 }
 
 # --- 7. cancellation ------------------------------------------------------------------------------
@@ -278,7 +278,7 @@ cancel_scenario() {
 disconnect_scenario() {
   local sha pd rc=0
   sha="$(git rev-parse HEAD)"
-  git push -q "$RUNQ_HOME/repos/toy.git" "$sha:refs/runq/disc-1" 2>/dev/null
+  git push -q "$SPILLWAY_RUNQ_HOME/repos/toy.git" "$sha:refs/runq/disc-1" 2>/dev/null
   mkfifo "$T/in"
   "$RUNQ" run --project toy --job disc-1 --sha "$sha" --stdin <"$T/in" >/dev/null 2>&1 3>&- &
   pd=$!
@@ -337,7 +337,7 @@ orphan_scenario() {
 @test "P19 timeout: code 124" {
   local sha
   sha="$(pushed_head)"
-  RUNQ_JOB_TIMEOUT=1 run runq run --project toy --sha "$sha" -- sleep 30
+  SPILLWAY_RUNQ_JOB_TIMEOUT=1 run runq run --project toy --sha "$sha" -- sleep 30
   [ "$status" -eq 124 ]
 }
 
@@ -371,9 +371,9 @@ orphan_scenario() {
 @test "P25 push to a branch refused, even after a task changed its git config (husky)" {
   # A task that sets core.hooksPath in its working directory must not disarm the bare repo's hook.
   remote -- git config core.hooksPath .husky/_ >/dev/null 2>&1
-  run env GIT_SSH_COMMAND="$RUNQ_SSH" git push -q runner:toy.git HEAD:refs/heads/main
+  run env GIT_SSH_COMMAND="$SPILLWAY_RUNQ_SSH" git push -q runner:toy.git HEAD:refs/heads/main
   [ "$status" -ne 0 ]
-  [ -z "$(git -C "$RUNQ_HOME/repos/toy.git" for-each-ref refs/heads)" ]
+  [ -z "$(git -C "$SPILLWAY_RUNQ_HOME/repos/toy.git" for-each-ref refs/heads)" ]
 }
 
 @test "P26 task without a received snapshot refused" {
@@ -389,7 +389,7 @@ orphan_scenario() {
 # --- 12. runner unreachable -----------------------------------------------------------------------
 
 @test "P27 runner unreachable: code 69, nothing ran" {
-  RUNQ_SSH=/bin/false run remote -- sh -c "echo ran >>$TRACE"
+  SPILLWAY_RUNQ_SSH=/bin/false run remote -- sh -c "echo ran >>$TRACE"
   [ "$status" -eq 69 ]
   [ ! -e "$TRACE" ]
 }
@@ -399,15 +399,15 @@ orphan_scenario() {
 @test "P28 history fed" {
   remote -- true 2>/dev/null
   remote -- sh -c 'exit 3' 2>/dev/null || true
-  [ "$(wc -l <"$RUNQ_HOME/history.tsv")" -eq 2 ]
-  [ "$(cut -f8,9 "$RUNQ_HOME/history.tsv" | tr '\t\n' ': ')" = "0:done 3:done " ]
+  [ "$(wc -l <"$SPILLWAY_RUNQ_HOME/history.tsv")" -eq 2 ]
+  [ "$(cut -f8,9 "$SPILLWAY_RUNQ_HOME/history.tsv" | tr '\t\n' ': ')" = "0:done 3:done " ]
 }
 
 @test "P29 snapshot refs removed (task and base)" {
   git update-ref refs/remotes/origin/develop HEAD
   remote -- true 2>/dev/null
   remote -- sh -c 'exit 3' 2>/dev/null || true
-  [ "$(git -C "$RUNQ_HOME/repos/toy.git" for-each-ref refs/runq | wc -l)" -eq 0 ]
+  [ "$(git -C "$SPILLWAY_RUNQ_HOME/repos/toy.git" for-each-ref refs/runq | wc -l)" -eq 0 ]
 }
 
 # --- 13 bis. client base (origin/develop) ---------------------------------------------------------
@@ -432,10 +432,10 @@ with_base() {
   [ "$output" = "$BASE" ]
 }
 
-@test "B3 empty RUNQ_BASE: no base, the previous task's one removed" {
+@test "B3 empty SPILLWAY_RUNQ_BASE: no base, the previous task's one removed" {
   with_base
   remote -- true 2>/dev/null
-  RUNQ_BASE='' run --separate-stderr remote -- git for-each-ref refs/remotes
+  SPILLWAY_RUNQ_BASE='' run --separate-stderr remote -- git for-each-ref refs/remotes
   [ "$status" -eq 0 ]
   [ -z "$output" ]
 }
@@ -449,14 +449,59 @@ with_base() {
   [ "$output" = 0 ]
 }
 
-@test "B5 invalid RUNQ_BASE: code 2" {
-  RUNQ_BASE='../x' run remote -- true
+@test "B5 invalid SPILLWAY_RUNQ_BASE: code 2" {
+  SPILLWAY_RUNQ_BASE='../x' run remote -- true
   [ "$status" -eq 2 ]
 }
 
-@test "B6 base name on the runner set by RUNQ_BASE_REF" {
+@test "B6 base name on the runner set by SPILLWAY_RUNQ_BASE_REF" {
   with_base
-  echo 'RUNQ_BASE_REF=upstream/main' >>"$RUNQ_HOME/projects/toy/project.conf"
+  echo 'SPILLWAY_RUNQ_BASE_REF=upstream/main' >>"$SPILLWAY_RUNQ_HOME/projects/toy/project.conf"
   run --separate-stderr remote -- git rev-parse --verify -q refs/remotes/upstream/main
   [ "$output" = "$BASE" ]
+}
+
+# --- former names, without SPILLWAY_ --------------------------------------------------------------
+
+former() { grep -c 'is deprecated' <<<"$stderr"; }
+
+@test "N1 former names in the environment: used, with a warning" {
+  local bin="$SPILLWAY_RUNQ_SSH" home="$SPILLWAY_RUNQ_HOME"
+  unset SPILLWAY_RUNQ_HOST SPILLWAY_RUNQ_PROJECT SPILLWAY_RUNQ_SSH SPILLWAY_RUNQ_HOME
+  RUNQ_HOST=runner RUNQ_PROJECT=toy RUNQ_SSH="$bin" RUNQ_HOME="$home" run --separate-stderr remote -- echo hello
+  SPILLWAY_RUNQ_HOME="$home"
+  [ "$status" -eq 0 ]; [ "$output" = hello ]
+  # The gate warns once per connection: the push, then the run.
+  [ "$(grep 'is deprecated' <<<"$stderr" | sort -u | wc -l)" -eq 4 ]; [ "$(former)" -eq 5 ]
+}
+
+@test "N2 former names in the config file: used, the environment and the new names win" {
+  export SPILLWAY_RUNQ_CONFIG="$T/conf"
+  unset SPILLWAY_RUNQ_PROJECT
+  printf 'RUNQ_PROJECT=toy\nRUNQ_HOST=nobody\n' >"$T/conf"
+  run --separate-stderr remote -- sh -c 'echo "$SPILLWAY_RUNQ_PROJECT $RUNQ_PROJECT"'
+  [ "$status" -eq 0 ]; [ "$output" = "toy toy" ]
+  [[ "$stderr" == *"RUNQ_PROJECT is deprecated, rename it to SPILLWAY_RUNQ_PROJECT"* ]]
+  printf 'RUNQ_PROJECT=absent\nSPILLWAY_RUNQ_PROJECT=toy\n' >"$T/conf"
+  run --separate-stderr remote -- true
+  [ "$status" -eq 0 ]; [ "$(former)" -eq 0 ]
+}
+
+@test "N3 former RUNQ_BASE_REF in project.conf: used with a warning in the task's output" {
+  git update-ref refs/remotes/origin/develop HEAD
+  echo 'RUNQ_BASE_REF=upstream/main' >>"$SPILLWAY_RUNQ_HOME/projects/toy/project.conf"
+  run remote -- git for-each-ref --format='%(refname)' refs/remotes
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"refs/remotes/upstream/main"* ]]
+  [ "$(grep -c 'RUNQ_BASE_REF is deprecated' <<<"$output")" -eq 1 ]
+}
+
+@test "N4 without its settings helper, each program stops with code 2, never 69" {
+  local d="$T/alone" p; mkdir "$d"
+  [ ! -e /usr/local/bin/spillway-settings ] || skip "installed on this machine"
+  for p in "$REMOTE" "$RUNQ" "$GATE"; do
+    cp "$p" "$d/"
+    run "$d/$(basename "$p")" status 3>&-
+    [ "$status" -eq 2 ]; [[ "$output" == *"spillway-settings missing"* ]]
+  done
 }

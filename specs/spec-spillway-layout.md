@@ -35,12 +35,12 @@ level, optionally inside a group, under a configurable root:
 ## Rules
 
 - **Root.** New key `SPILLWAY_ROOT` in `/etc/spillway/environment.conf` (root-owned, already
-  holds `MAX_WORKSPACES`), parsed like `MAX_WORKSPACES`, never sourced. Precedence: `SPILLWAY_ROOT` in the
+  holds `SPILLWAY_MAX_WORKSPACES`), parsed like `SPILLWAY_MAX_WORKSPACES`, never sourced. Precedence: `SPILLWAY_ROOT` in the
   environment (tests, `verify-workspaces.sh`), then the file, then `$HOME/spillway`. It must be an
   absolute path without `..`; anything else is an error. It replaces `REPOS_DIR` (repo-add)
   and `WORKTREES_DIR` (spillway-env). Generalise the `max_workspaces` parser into a
-  `conf_get <file> <key>` pure helper, copied in each `bin/` script that needs it (they are
-  installed standalone and cannot source each other).
+  `conf_get <file> <key>` pure helper. (Since 2026-12-22 it lives once, in
+  `bin/spillway-settings.sh`, installed next to the tools, which source it.)
 - **Project name.** The last segment of the forge path, unchanged (`git@github.com:o/my_site.git`
   gives `my_site`). `parse_url` already restricts the characters.
 - **Groups.** A group is a folder directly under the root holding a `.spillway-group` marker
@@ -95,7 +95,7 @@ idempotent. Group removal is out of scope (an empty group can be removed by hand
   repo-add").
 - Worktree: `<project-dir>/worktrees/<slug>`. Remove `WORKTREES_DIR`.
 - State files keep `REPO=` and `WORKTREE=` (now the new paths). Slugs and URLs do not change
-  (still global, `https://<slug>.<DEV_DOMAIN>`), including after a `spillway-group move`.
+  (still global, `https://<slug>.<SPILLWAY_DEV_DOMAIN>`), including after a `spillway-group move`.
 
 ### `verify/verify-workspaces.sh`
 

@@ -231,7 +231,7 @@ ranges, `podman secret`) stay in the adapter or in setup; no type of section 4 m
 - **What the project declares for its containers** (2026-12-22). Spillway never rewrites the
   containers a project command creates; it hands over values and checks the result. The command
   receives, whatever the project's stack, `SPILLWAY_CONTAINER_CPUS`, `SPILLWAY_CONTAINER_MEMORY`,
-  `SPILLWAY_CONTAINER_PIDS` (settings `WORKSPACE_CONTAINER_*` of the environment, defaults 1,
+  `SPILLWAY_CONTAINER_PIDS` (settings `SPILLWAY_WORKSPACE_CONTAINER_*` of the environment, defaults 1,
   `512m`, 256; each replaced by the project's own value when its definition declares one in
   `[workspace.limits]`) and `SPILLWAY_CONTAINER_CAPABILITIES` (the allowlist, space-separated,
   without `CAP_`). The project must set on every container, one-off ones included: a CPU, a memory and a
@@ -286,7 +286,7 @@ its own network (not `edge`), and no engine socket inside. Everything else is th
 
 A run executes a project's declared command in a container: `ensure_image` (image declared by the
 project), `create` with the checked-out commit mounted, a scratch volume or tmpfs for writes,
-limits derived from the runner's settings (`MAX_RUNS` runs at a time), labels
+limits derived from the runner's settings (`SPILLWAY_MAX_RUNS` runs at a time), labels
 `io.spillway.kind=run`, `io.spillway.run=<id>`; then `start`, `wait` with the run's timeout,
 `logs`, `remove` (container and its scratch volume). `ExitOutcome` gives runq what it needs to
 report a run (exit code, timeout, cancellation, OOM kill); the run states and codes themselves
@@ -393,7 +393,7 @@ Each criterion is a test of the conformance suite (section 10), run against ever
    engine objects that no stored workspace owns (the orphaned volumes of section 3), beside
    `route.remove`.
 9. **Closed (2026-12-22):** a project may declare its own limits, above or below the
-   `WORKSPACE_CONTAINER_*` values, for its workspace containers only; exceeding the applicable limit
+   `SPILLWAY_WORKSPACE_CONTAINER_*` values, for its workspace containers only; exceeding the applicable limit
    is a warning (section 7.1). Environment quotas stay per environment, with no quota per project.
 10. **Engine-wide defaults (`containers.conf` of the agent account)**: `default_capabilities` could
     remove the capabilities outside the allowlist from every container that does not say

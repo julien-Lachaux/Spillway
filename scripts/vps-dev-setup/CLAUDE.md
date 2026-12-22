@@ -24,6 +24,8 @@ Bash tooling that sets up a Spillway remote dev environment (`vps-dev-1`) and ru
   through `spillway-env setup` (installed in `/usr/local/lib/spillway/setup/`).
 - `bin/`: installed as `/usr/local/bin/<name>` (no `.sh`). Each sources cleanly: `main` runs
   only when executed (`[[ "${BASH_SOURCE[0]}" == "$0" ]]`), so tests can source the helpers.
+  `spillway-settings.sh` is the one shared library: every tool sources it to read its settings,
+  except `spillway-migrate`, `spillway-update` and the migrations, which stay self-contained.
 - `client/`: run on the operator's workstation (e.g. `spillway-agent-run`, the agent launcher
   with the read-only GitHub token). Same conventions as `bin/` (sourceable, `main` guard).
 - `migrations/`: installed as `/usr/local/lib/spillway/migrations/` (no `.sh` change), applied
@@ -51,8 +53,12 @@ Bash tooling that sets up a Spillway remote dev environment (`vps-dev-1`) and ru
   forward with a new one.
 - No symlinks in the layout, except for a precise need explained in a comment next to the
   `ln`.
-- Settings of a machine (`ENV_NAME`, `DEV_DOMAIN`, `SPILLWAY_OPERATOR`, limits) are read from
+- Settings of a machine (`SPILLWAY_ENV_NAME`, `SPILLWAY_DEV_DOMAIN`, `SPILLWAY_OPERATOR`, limits) are read from
   the root-owned `/etc/spillway/environment.conf`, parsed and never sourced.
+- Every setting read from a file or from the environment is named `SPILLWAY_<NAME>` (operator's
+  decision, 2026-12-22), tests included; standard variables (`GIT_*`, `XDG_*`, `GH_TOKEN`...) and a
+  project's own variables keep their names. The former names go through `adopt_former` and
+  `conf_get` (`bin/spillway-settings.sh`), never through a fallback written in a script.
 - Personal values (domain, operator name, IPs) only as overridable defaults
   (`VAR="${VAR:-default}"`) at the top of a script, never in docs or tests beyond examples.
 - No secrets in the repo: no private keys, no OVH keys, no Tailscale auth keys, no `.pub`

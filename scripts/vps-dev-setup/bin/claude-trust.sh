@@ -16,7 +16,15 @@
 # Run as the agent account.
 set -euo pipefail
 
-CLAUDE_JSON="${CLAUDE_JSON:-$HOME/.claude.json}"
+# Settings helper: next to this script, or installed.
+SETTINGS_LIB="$(dirname "${BASH_SOURCE[0]}")/spillway-settings"
+[[ -r "$SETTINGS_LIB" ]] || SETTINGS_LIB="$SETTINGS_LIB.sh"
+[[ -r "$SETTINGS_LIB" ]] || SETTINGS_LIB=/usr/local/bin/spillway-settings
+# shellcheck source=spillway-settings.sh
+. "$SETTINGS_LIB"
+adopt_former SPILLWAY_CLAUDE_JSON
+
+SPILLWAY_CLAUDE_JSON="${SPILLWAY_CLAUDE_JSON:-$HOME/.claude.json}"
 
 usage() { echo "usage: claude-trust <absolute-dir>..." >&2; exit 2; }
 
@@ -78,7 +86,7 @@ main() {
   [[ $# -ge 1 ]] || usage
   case "$1" in -h|--help) usage ;; esac
   check_dirs "$@" || exit $?
-  trust_dirs "$CLAUDE_JSON" "$@"
+  trust_dirs "$SPILLWAY_CLAUDE_JSON" "$@"
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

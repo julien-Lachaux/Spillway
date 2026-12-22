@@ -2,16 +2,25 @@
 # Verify SSH access and hardening on the Spillway VPS. Run from a client machine.
 #
 #   ./verify-access.sh                          # Tailnet checks
-#   PUBLIC_IP=203.0.113.10 ./verify-access.sh   # + public exposure checks
-#   RUNQ_PROJECT=<project> ./verify-access.sh   # + push check of the run queue; the project
+#   SPILLWAY_PUBLIC_IP=203.0.113.10 ./verify-access.sh   # + public exposure checks
+#   SPILLWAY_RUNQ_PROJECT=<project> ./verify-access.sh   # + push check of the run queue; the project
 #                                               # must be initialised on the runner
 set -uo pipefail
 
-HOST="${HOST:-vps-dev-1}"
-PUBLIC_IP="${PUBLIC_IP:-}"
-AGENT_USER="${AGENT_USER:-spillway-agent}"
-KEY="${KEY:-$HOME/.ssh/spillway_vps}"
-RUNQ_PROJECT="${RUNQ_PROJECT:-}"
+# Settings helper: next to this script when it was copied alone, else in the repo or installed.
+for SETTINGS_LIB in "$(dirname "${BASH_SOURCE[0]}")"/{.,../bin}/spillway-settings.sh /usr/local/bin/spillway-settings; do
+  [[ ! -r "$SETTINGS_LIB" ]] || break
+done
+# shellcheck source=../bin/spillway-settings.sh
+. "$SETTINGS_LIB" || { echo "ERROR: copy bin/spillway-settings.sh next to this script" >&2; exit 1; }
+adopt_former SPILLWAY_HOST SPILLWAY_PUBLIC_IP SPILLWAY_AGENT_USER SPILLWAY_KEY \
+  SPILLWAY_RUNQ_PROJECT
+
+HOST="${SPILLWAY_HOST:-vps-dev-1}"
+SPILLWAY_PUBLIC_IP="${SPILLWAY_PUBLIC_IP:-}"
+AGENT_USER="${SPILLWAY_AGENT_USER:-spillway-agent}"
+KEY="${SPILLWAY_KEY:-$HOME/.ssh/spillway_vps}"
+SPILLWAY_RUNQ_PROJECT="${SPILLWAY_RUNQ_PROJECT:-}"
 
 fails=0 skips=0
 check() {
@@ -49,8 +58,9 @@ check "su restricted by pam_wheel"            remote 'grep -qE "^auth\s+required
 check "authorized keys not writable"          remote "test ! -w /etc/ssh/authorized_keys/$AGENT_USER"
 check "/etc/spillway readable, not writable"  remote 'test -x /etc/spillway && test ! -w /etc/spillway'
 check "environment.conf readable, not writable" remote 'test -r /etc/spillway/environment.conf && test ! -w /etc/spillway/environment.conf'
-check "environment.conf sets MAX_WORKSPACES"  remote 'grep -qE "^MAX_WORKSPACES=[0-9]+\$" /etc/spillway/environment.conf'
-check "environment.conf sets ENV_NAME"        remote 'grep -q "^ENV_NAME=" /etc/spillway/environment.conf'
+# Either name: the environment may not have run migration 0004 yet.
+check "environment.conf sets SPILLWAY_MAX_WORKSPACES" remote 'grep -qE "^(SPILLWAY_)?MAX_WORKSPACES=[0-9]+\$" /etc/spillway/environment.conf'
+check "environment.conf sets SPILLWAY_ENV_NAME"     remote 'grep -qE "^(SPILLWAY_)?ENV_NAME=" /etc/spillway/environment.conf'
 check "ptrace restricted (yama scope >= 1)"   remote 'test "$(cat /proc/sys/kernel/yama/ptrace_scope)" -ge 1'
 local_forward_works() { # VS Code Remote-SSH / OpenCode need a tunnel to the VPS itself
   ssh "${ssh_opts[@]}" -i "$KEY" -W 127.0.0.1:22 "$AGENT_USER@$HOST" </dev/null 2>/dev/null | head -c 4 | grep -q '^SSH-'
@@ -120,20 +130,20 @@ case "$(runq_remote_probe configured 2>/dev/null)" in
     check "free command refused"                runq_remote_probe command
     check "terminal refused"                    runq_remote_probe terminal
     check "port forwarding refused"             runq_remote_probe forwarding
-    check "repository read refused"             runq_remote_probe read "$RUNQ_PROJECT"
-    if [[ -n "$RUNQ_PROJECT" ]]; then
-      check "push to refs/heads/* refused"      runq_remote_probe push "$RUNQ_PROJECT"
+    check "repository read refused"             runq_remote_probe read "$SPILLWAY_RUNQ_PROJECT"
+    if [[ -n "$SPILLWAY_RUNQ_PROJECT" ]]; then
+      check "push to refs/heads/* refused"      runq_remote_probe push "$SPILLWAY_RUNQ_PROJECT"
     else
-      skip "push to refs/heads/* refused: set RUNQ_PROJECT to a project initialised on the runner"
+      skip "push to refs/heads/* refused: set SPILLWAY_RUNQ_PROJECT to a project initialised on the runner"
     fi ;;
   no) skip "7 run queue checks: no runner configured on $HOST (see runq-client-setup.sh)" ;;
   *) check "run queue configuration readable"   false ;;
 esac
 
-if [[ -n "$PUBLIC_IP" ]]; then
-  echo "== Public exposure ($PUBLIC_IP)"
-  check "port 22 closed on public IP"         not timeout 5 bash -c "exec 3<>/dev/tcp/$PUBLIC_IP/22"
-  check "port 443 closed on public IP"        not timeout 5 bash -c "exec 3<>/dev/tcp/$PUBLIC_IP/443"
+if [[ -n "$SPILLWAY_PUBLIC_IP" ]]; then
+  echo "== Public exposure ($SPILLWAY_PUBLIC_IP)"
+  check "port 22 closed on public IP"         not timeout 5 bash -c "exec 3<>/dev/tcp/$SPILLWAY_PUBLIC_IP/22"
+  check "port 443 closed on public IP"        not timeout 5 bash -c "exec 3<>/dev/tcp/$SPILLWAY_PUBLIC_IP/443"
 fi
 
 echo

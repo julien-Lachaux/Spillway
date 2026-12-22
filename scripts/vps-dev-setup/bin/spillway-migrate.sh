@@ -17,8 +17,8 @@
 # good version. The lock is /run/spillway/spillway-migrate.lock (root-owned 755 dir).
 #
 # Test switch: SPILLWAY_TEST_MODE=1 (bats only) is the only way to override paths
-# (SPILLWAY_FORCE_PATH, SPILLWAY_AGENT_PATH, SPILLWAY_ETC, MIGRATIONS_DIR,
-# MIGRATE_LOG, LOCK_DIR, AGENT_USER, AGENT_HOME) and to run as non-root
+# (SPILLWAY_FORCE_PATH, _AGENT_PATH, _ETC, _MIGRATIONS_DIR, _MIGRATE_LOG, _LOCK_DIR,
+# _AGENT_USER, _AGENT_HOME, each prefixed with SPILLWAY) and to run as non-root
 # (SPILLWAY_ALLOW_NON_ROOT=1). Without it every value is a fixed root-owned default
 # and the environment is ignored.
 set -euo pipefail
@@ -35,12 +35,12 @@ setting() {
 PATH=$(setting SPILLWAY_FORCE_PATH "$SYSTEM_PATH")
 AGENT_PATH=$(setting SPILLWAY_AGENT_PATH /usr/local/bin:/usr/bin:/bin)
 SPILLWAY_ETC=$(setting SPILLWAY_ETC /etc/spillway)
-MIGRATIONS_DIR=$(setting MIGRATIONS_DIR /usr/local/lib/spillway/migrations)
-MIGRATE_LOG=$(setting MIGRATE_LOG /var/log/spillway/migrations.log)
-LOCK_DIR=$(setting LOCK_DIR /run/spillway)
+MIGRATIONS_DIR=$(setting SPILLWAY_MIGRATIONS_DIR /usr/local/lib/spillway/migrations)
+MIGRATE_LOG=$(setting SPILLWAY_MIGRATE_LOG /var/log/spillway/migrations.log)
+LOCK_DIR=$(setting SPILLWAY_LOCK_DIR /run/spillway)
 LOCK_FILE="$LOCK_DIR/spillway-migrate.lock"
-AGENT_USER=$(setting AGENT_USER spillway-agent)
-AGENT_HOME=$(setting AGENT_HOME "$(getent passwd "$AGENT_USER" | cut -d: -f6 || true)")
+AGENT_USER=$(setting SPILLWAY_AGENT_USER spillway-agent)
+AGENT_HOME=$(setting SPILLWAY_AGENT_HOME "$(getent passwd "$AGENT_USER" | cut -d: -f6 || true)")
 LAYOUT_FILE="$SPILLWAY_ETC/layout-version"
 # Owner the lock dir must have: root (uid 0); the test user under the test switch.
 LOCK_DIR_UID=0; (( TEST_MODE )) && LOCK_DIR_UID=$EUID
@@ -84,7 +84,9 @@ run_migration() { # <file> <subcommand> — honors the "# run-as:" header, clean
   run_as=$(run_as_of "$file")
   case "$run_as" in
     agent) runuser -u "$AGENT_USER" -- env -i HOME="$AGENT_HOME" PATH="$AGENT_PATH" bash "$file" "$sub" ;;
+    # The names without a prefix are those the frozen migrations 0002 and 0003 read.
     root|"") env -i HOME=/root PATH="$PATH" SPILLWAY_ETC="$SPILLWAY_ETC" \
+      SPILLWAY_AGENT_USER="$AGENT_USER" SPILLWAY_AGENT_HOME="$AGENT_HOME" SPILLWAY_AGENT_PATH="$AGENT_PATH" \
       AGENT_USER="$AGENT_USER" AGENT_HOME="$AGENT_HOME" AGENT_PATH="$AGENT_PATH" bash "$file" "$sub" ;;
     *) die "invalid run-as header in $(basename "$file"): '$run_as'" ;;
   esac

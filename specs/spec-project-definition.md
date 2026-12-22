@@ -107,7 +107,7 @@ definition only declares them; this spec does not change how they run.
 
 **Container limits** (operator decision, 2026-12-22). The optional table `[workspace.limits]`
 replaces, field by field, the values the environment suggests for each workspace container
-(`WORKSPACE_CONTAINER_CPUS`, `_MEMORY`, `_PIDS`; defaults 1, `512m`, 256). A declared value may be
+(`SPILLWAY_WORKSPACE_CONTAINER_CPUS`, `_MEMORY`, `_PIDS`; defaults 1, `512m`, 256). A declared value may be
 lower or higher than the environment's. The result is the *applicable limit*: `spillway-env` hands
 it to the workspace commands in `SPILLWAY_CONTAINER_*`, and warns about a container whose own limit
 is above it (`spec-container-engine.md`, section 7.1). The exception covers workspace containers

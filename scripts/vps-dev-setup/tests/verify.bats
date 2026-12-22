@@ -25,7 +25,7 @@ STUBEOF
 @test "verify-access: settings readable but not writable, both keys present" {
   [ "$EUID" -ne 0 ] || skip "root writes everywhere"
   access_setup
-  printf 'ENV_NAME=dev-server-1\nMAX_WORKSPACES=4\n' > "$FAKE_ETC/environment.conf"
+  printf 'SPILLWAY_ENV_NAME=dev-server-1\nSPILLWAY_MAX_WORKSPACES=4\n' > "$FAKE_ETC/environment.conf"
   chmod 444 "$FAKE_ETC/environment.conf"; chmod 555 "$FAKE_ETC"
   run bash "$A"
   chmod 755 "$FAKE_ETC"
@@ -35,22 +35,23 @@ STUBEOF
 @test "verify-access: writable or incomplete settings fail" {
   [ "$EUID" -ne 0 ] || skip "root writes everywhere"
   access_setup
-  printf 'MAX_WORKSPACES=many\n' > "$FAKE_ETC/environment.conf"
+  printf 'SPILLWAY_MAX_WORKSPACES=many\n' > "$FAKE_ETC/environment.conf"
   run bash "$A"
   [ "$status" -ne 0 ]
   [ "$(grep -cE '^FAIL  (/etc/spillway|environment.conf)' <<< "$output")" -eq 4 ]
 }
 
 @test "verify-workspaces: drives spillway-env workspace with the new hook and names" {
-  export LIMITS_FILE="$BATS_TEST_TMPDIR/limits" LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv"
-  export MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock" PODMAN_LOG="$BATS_TEST_TMPDIR/podman.log"
-  unset DEV_DOMAIN SPILLWAY_ROOT
-  echo DEV_DOMAIN=dev.example.com > "$LIMITS_FILE"; echo 3 > "$LAYOUT_VERSION_FILE"
+  export SPILLWAY_LIMITS_FILE="$BATS_TEST_TMPDIR/limits" SPILLWAY_LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv"
+  export SPILLWAY_MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock" PODMAN_LOG="$BATS_TEST_TMPDIR/podman.log"
+  unset SPILLWAY_DEV_DOMAIN SPILLWAY_ROOT
+  echo SPILLWAY_DEV_DOMAIN=dev.example.com > "$SPILLWAY_LIMITS_FILE"; echo 4 > "$SPILLWAY_LAYOUT_VERSION_FILE"
   printf '#!/bin/sh\necho "$*" >> "$PODMAN_LOG"\ncase "$1 $2" in *" exists") exit 1 ;; esac\n' > "$STUB/podman"
   printf '#!/bin/sh\ncase "$*" in *http_code*) printf 200 ;; *) echo "Hostname: x" ;; esac\n' > "$STUB/curl"
   chmod +x "$STUB"/*
   # Sourced for slugify, executed for the rest: the real script fits both.
   cp "$BATS_TEST_DIRNAME/../bin/spillway-env.sh" "$STUB/spillway-env"; chmod +x "$STUB/spillway-env"
+  cp "$BATS_TEST_DIRNAME/../bin/spillway-settings.sh" "$STUB/spillway-settings"
   run bash "$BATS_TEST_DIRNAME/../verify/verify-workspaces.sh"
   # The database checks need a real PostgreSQL; everything about the CLI passes.
   local l
@@ -71,14 +72,15 @@ STUBEOF
 # (alias runq-runner) hands the request to the real runq-gate, as sshd would with `restrict`.
 # RUNNER_MODE: ok, open (key without restriction), down (does not answer).
 runq_setup() {
-  export RUNQ_HOME="$BATS_TEST_TMPDIR/runq" RUNNER_MODE=ok GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  export SPILLWAY_RUNQ_HOME="$BATS_TEST_TMPDIR/runq" RUNNER_MODE=ok GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   export RUNQ_SERVER="$BATS_TEST_DIRNAME/../runq/server"
-  unset RUNQ_HOST RUNQ_SSH RUNQ_CONFIG XDG_CONFIG_HOME RUNQ_PROJECT
+  unset SPILLWAY_RUNQ_HOST SPILLWAY_RUNQ_SSH SPILLWAY_RUNQ_CONFIG XDG_CONFIG_HOME SPILLWAY_RUNQ_PROJECT
   "$RUNQ_SERVER/runq" init toy 2>/dev/null
   mkdir -p "$HOME/.ssh/config.d" "$HOME/.config/runq" "$HOME/.local/bin"
   touch "$HOME/.ssh/config.d/runq.conf"
-  echo RUNQ_HOST=runq-runner > "$HOME/.config/runq/config"
+  echo SPILLWAY_RUNQ_HOST=runq-runner > "$HOME/.config/runq/config"
   cp "$BATS_TEST_DIRNAME/../runq/client/runq-remote" "$HOME/.local/bin/"
+  cp "$BATS_TEST_DIRNAME/../bin/spillway-settings.sh" "$HOME/.local/bin/spillway-settings"
   cat > "$STUB/ssh" <<'STUBEOF'
 #!/bin/bash
 tty=0 fwd=0 args=("$@")
@@ -99,8 +101,8 @@ fi
 if [ "$RUNNER_MODE" = open ]; then
   [ $fwd = 0 ] || { echo SSH-2.0-x; exit 0; }
   case "$*" in
-    git-receive-pack*) repo=${*#*\'}; exec git-receive-pack "$RUNQ_HOME/repos/${repo%\'}" ;;
-    git-upload-pack*) repo=${*#*\'}; exec git-upload-pack "$RUNQ_HOME/repos/${repo%\'}" ;;
+    git-receive-pack*) repo=${*#*\'}; exec git-receive-pack "$SPILLWAY_RUNQ_HOME/repos/${repo%\'}" ;;
+    git-upload-pack*) repo=${*#*\'}; exec git-upload-pack "$SPILLWAY_RUNQ_HOME/repos/${repo%\'}" ;;
     "runq status") exec "$RUNQ_SERVER/runq" status ;;
     *) exit 0 ;;
   esac
@@ -116,7 +118,7 @@ queue_section() { sed -n '/^== Run queue/,/^$/p' <<< "$output"; }
 
 @test "verify-access: the seven run queue checks pass on a restricted key" {
   runq_setup
-  RUNQ_PROJECT=toy run bash "$A"
+  SPILLWAY_RUNQ_PROJECT=toy run bash "$A"
   [ "$(queue_section | grep -c '^PASS')" -eq 7 ]
   [ "$(queue_section | grep -cE '^(FAIL|SKIP)')" -eq 0 ]
 }
@@ -124,29 +126,29 @@ queue_section() { sed -n '/^== Run queue/,/^$/p' <<< "$output"; }
 @test "verify-access: no runner configured, one skip line and no failure" {
   runq_setup
   rm "$HOME/.ssh/config.d/runq.conf"
-  RUNQ_PROJECT=toy run bash "$A"
+  SPILLWAY_RUNQ_PROJECT=toy run bash "$A"
   [[ "$(queue_section)" == *"SKIP  7 run queue checks: no runner configured"* ]]
   [ "$(queue_section | grep -cE '^(PASS|FAIL)')" -eq 0 ]
 }
 
-@test "verify-access: without RUNQ_PROJECT only the push check is skipped" {
+@test "verify-access: without SPILLWAY_RUNQ_PROJECT only the push check is skipped" {
   runq_setup
   run bash "$A"
   [ "$(queue_section | grep -c '^PASS')" -eq 6 ]
-  [[ "$(queue_section)" == *"SKIP  push to refs/heads/* refused: set RUNQ_PROJECT"* ]]
+  [[ "$(queue_section)" == *"SKIP  push to refs/heads/* refused: set SPILLWAY_RUNQ_PROJECT"* ]]
 }
 
 @test "verify-access: a runner that does not answer is not taken for a refusal" {
   runq_setup
-  RUNNER_MODE=down RUNQ_PROJECT=toy run bash "$A"
+  RUNNER_MODE=down SPILLWAY_RUNQ_PROJECT=toy run bash "$A"
   [ "$(queue_section | grep -c '^FAIL')" -eq 7 ]
 }
 
 @test "verify-access: an unrestricted key fails the six refusals and leaves no branch" {
   runq_setup
-  git -C "$RUNQ_HOME/repos/toy.git" config --unset core.hooksPath
-  rm "$RUNQ_HOME/repos/toy.git/hooks/pre-receive"
-  RUNNER_MODE=open RUNQ_PROJECT=toy run bash "$A"
+  git -C "$SPILLWAY_RUNQ_HOME/repos/toy.git" config --unset core.hooksPath
+  rm "$SPILLWAY_RUNQ_HOME/repos/toy.git/hooks/pre-receive"
+  RUNNER_MODE=open SPILLWAY_RUNQ_PROJECT=toy run bash "$A"
   [ "$(queue_section | grep -c '^FAIL')" -eq 6 ]
-  [ -z "$(git -C "$RUNQ_HOME/repos/toy.git" for-each-ref)" ]
+  [ -z "$(git -C "$SPILLWAY_RUNQ_HOME/repos/toy.git" for-each-ref)" ]
 }

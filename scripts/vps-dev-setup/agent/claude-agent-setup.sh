@@ -14,12 +14,20 @@
 #   bash claude-agent-setup.sh [--dry-run]   # --dry-run prints the merged settings only
 set -euo pipefail
 
-SETTINGS="${CLAUDE_SETTINGS:-$HOME/.claude/settings.json}"
-BIN_DIR="${BIN_DIR:-$HOME/.local/bin}"
+# Settings helper: next to this script when it was copied alone, else in the repo or installed.
+for SETTINGS_LIB in "$(dirname "${BASH_SOURCE[0]}")"/{.,../bin}/spillway-settings.sh /usr/local/bin/spillway-settings; do
+  [[ ! -r "$SETTINGS_LIB" ]] || break
+done
+# shellcheck source=../bin/spillway-settings.sh
+. "$SETTINGS_LIB" || { echo "ERROR: copy bin/spillway-settings.sh next to this script" >&2; exit 1; }
+adopt_former SPILLWAY_CLAUDE_SETTINGS SPILLWAY_BIN_DIR SPILLWAY_CLAUDE_TRUST_INSTALLED
+
+SETTINGS="${SPILLWAY_CLAUDE_SETTINGS:-$HOME/.claude/settings.json}"
+SPILLWAY_BIN_DIR="${SPILLWAY_BIN_DIR:-$HOME/.local/bin}"
 # Next to this script in the repository; once installed by spillway-update (this script in
 # /usr/local/lib/spillway/setup/), the root-owned copy in /usr/local/bin.
 TRUST_SRC="$(dirname "${BASH_SOURCE[0]}")/../bin/claude-trust.sh"
-[[ -f "$TRUST_SRC" ]] || TRUST_SRC="${CLAUDE_TRUST_INSTALLED:-/usr/local/bin/claude-trust}"
+[[ -f "$TRUST_SRC" ]] || TRUST_SRC="${SPILLWAY_CLAUDE_TRUST_INSTALLED:-/usr/local/bin/claude-trust}"
 
 # Local, non network-writing commands only: never `git push`, never bypassPermissions.
 ALLOW_RULES=(
@@ -118,12 +126,13 @@ main() {
   merge_settings "$SETTINGS" "$dry_run" "$DEFAULT_MODE" "${ALLOW_RULES[@]}"
   (( dry_run )) && return 0
 
-  install -d -m 700 "$BIN_DIR"
-  install -m 755 "$TRUST_SRC" "$BIN_DIR/claude-trust"
-  echo "installed: $BIN_DIR/claude-trust"
+  install -d -m 700 "$SPILLWAY_BIN_DIR"
+  install -m 755 "$TRUST_SRC" "$SPILLWAY_BIN_DIR/claude-trust"
+  install -m 755 "$SETTINGS_LIB" "$SPILLWAY_BIN_DIR/spillway-settings"   # read by claude-trust
+  echo "installed: $SPILLWAY_BIN_DIR/claude-trust"
   case ":$PATH:" in
-    *":$BIN_DIR:"*) ;;
-    *) echo "note: add $BIN_DIR to PATH at the top of ~/.bashrc (see README)" ;;
+    *":$SPILLWAY_BIN_DIR:"*) ;;
+    *) echo "note: add $SPILLWAY_BIN_DIR to PATH at the top of ~/.bashrc (see README)" ;;
   esac
 }
 

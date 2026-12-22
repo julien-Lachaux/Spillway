@@ -7,15 +7,24 @@
 #   - the runner's host key pinned in ~/.ssh/known_hosts. It is a parameter, read on the runner
 #     by the operator, never fetched with ssh-keyscan: a hook cannot confirm a fingerprint;
 #   - the SSH alias runq-runner (~/.ssh/config.d/runq.conf);
-#   - runq-remote in ~/.local/bin, and RUNQ_HOST=runq-runner in ~/.config/runq/config.
+#   - runq-remote and spillway-settings in ~/.local/bin, and SPILLWAY_RUNQ_HOST=runq-runner in
+#     ~/.config/runq/config.
 #
 # Prints the public key on stdout: adding it on the runner is the only step left. Idempotent.
 #
 # Run as the agent user, through `spillway-env setup` or alone:
-#   RUNQ_RUNNER_HOST=runner-1.example.com RUNQ_RUNNER_USER=runner \
-#   RUNQ_RUNNER_HOSTKEY="ssh-ed25519 AAAA..." bash runq-client-setup.sh
-# RUNQ_RUNNER_HOSTKEY is the content of /etc/ssh/ssh_host_ed25519_key.pub on the runner.
+#   SPILLWAY_RUNQ_RUNNER_HOST=runner-1.example.com SPILLWAY_RUNQ_RUNNER_USER=runner \
+#   SPILLWAY_RUNQ_RUNNER_HOSTKEY="ssh-ed25519 AAAA..." bash runq-client-setup.sh
+# SPILLWAY_RUNQ_RUNNER_HOSTKEY is the content of /etc/ssh/ssh_host_ed25519_key.pub on the runner.
 set -euo pipefail
+
+# Settings helper: next to this script when it was copied alone, else in the repo or installed.
+for SETTINGS_LIB in "$(dirname "${BASH_SOURCE[0]}")"/{.,../bin}/spillway-settings.sh /usr/local/bin/spillway-settings; do
+  [[ ! -r "$SETTINGS_LIB" ]] || break
+done
+# shellcheck source=../bin/spillway-settings.sh
+. "$SETTINGS_LIB" || { echo "ERROR: copy bin/spillway-settings.sh next to this script" >&2; exit 1; }
+adopt_former SPILLWAY_RUNQ_RUNNER_HOST SPILLWAY_RUNQ_RUNNER_USER SPILLWAY_RUNQ_RUNNER_HOSTKEY
 
 RUNQ_ALIAS=runq-runner
 KEY="$HOME/.ssh/runq_ed25519"
@@ -64,14 +73,17 @@ Host $RUNQ_ALIAS
 CONF
 }
 
-# client_config <file> -> its content with RUNQ_HOST set to the alias, other settings kept
+# A line of the client config that sets the runner, under its current or former name
+HOST_LINE='^[[:space:]]*(export[[:space:]]+)?(SPILLWAY_)?RUNQ_HOST='
+
+# client_config <file> -> its content with SPILLWAY_RUNQ_HOST set to the alias, other settings kept
 client_config() {
   if [[ -f "$1" ]]; then
-    { grep -vE '^[[:space:]]*(export[[:space:]]+)?RUNQ_HOST=' "$1" || true; }
+    { grep -vE "$HOST_LINE" "$1" || true; }
   else
     echo "# Settings of runq-remote (shell assignments), see specs/spec-runq.md."
   fi
-  echo "RUNQ_HOST=$RUNQ_ALIAS"
+  echo "SPILLWAY_RUNQ_HOST=$RUNQ_ALIAS"
 }
 
 # --- Side effects ----------------------------------------------------------
@@ -88,6 +100,12 @@ write_file() {
   chmod "$3" "$tmp"
   mv "$tmp" "$1"
   log "written: $1"
+}
+
+install_tool() { # <source> <target>; an identical file is not touched
+  cmp -s "$1" "$2" && return 0
+  install -m 755 "$1" "$2"
+  log "installed: $2"
 }
 
 # pinned_keys <address> -> ed25519 keys known_hosts holds for it (hashed names included)
@@ -125,15 +143,15 @@ ensure_path() {
 main() {
   # SPILLWAY_ALLOW_ROOT=1 only for the test suite (throwaway HOME, CI running as root).
   [[ $EUID -ne 0 || "${SPILLWAY_ALLOW_ROOT:-}" == 1 ]] || die "run as the agent user, not root"
-  local host=${RUNQ_RUNNER_HOST:-} user=${RUNQ_RUNNER_USER:-} pin known include effective
+  local host=${SPILLWAY_RUNQ_RUNNER_HOST:-} user=${SPILLWAY_RUNQ_RUNNER_USER:-} pin known include effective
 
   # Everything is checked before the first change.
-  [[ -n "$host" ]] || die "set RUNQ_RUNNER_HOST to the address of the runner"
-  [[ -n "$user" ]] || die "set RUNQ_RUNNER_USER to the work account of the runner"
-  valid_host "$host" || die "invalid RUNQ_RUNNER_HOST: $host"
-  valid_user "$user" || die "invalid RUNQ_RUNNER_USER: $user"
-  pin=$(host_key "${RUNQ_RUNNER_HOSTKEY:-}") \
-    || die "set RUNQ_RUNNER_HOSTKEY to the content of /etc/ssh/ssh_host_ed25519_key.pub, read on the runner"
+  [[ -n "$host" ]] || die "set SPILLWAY_RUNQ_RUNNER_HOST to the address of the runner"
+  [[ -n "$user" ]] || die "set SPILLWAY_RUNQ_RUNNER_USER to the work account of the runner"
+  valid_host "$host" || die "invalid SPILLWAY_RUNQ_RUNNER_HOST: $host"
+  valid_user "$user" || die "invalid SPILLWAY_RUNQ_RUNNER_USER: $user"
+  pin=$(host_key "${SPILLWAY_RUNQ_RUNNER_HOSTKEY:-}") \
+    || die "set SPILLWAY_RUNQ_RUNNER_HOSTKEY to the content of /etc/ssh/ssh_host_ed25519_key.pub, read on the runner"
   [[ -r "$RUNQ_REMOTE_SRC" ]] || die "$RUNQ_REMOTE_SRC missing: the operator must run spillway-update"
   host=${host,,}   # ssh looks names up in lower case
   known=$(pinned_keys "$host")
@@ -167,13 +185,11 @@ main() {
       || die "$SSH_CONFIG overrides the alias $RUNQ_ALIAS (expected '$line'): move '$include' to its first line"
   done
 
-  if ! cmp -s "$RUNQ_REMOTE_SRC" "$BIN_DIR/runq-remote"; then
-    install -m 755 "$RUNQ_REMOTE_SRC" "$BIN_DIR/runq-remote"
-    log "installed: $BIN_DIR/runq-remote"
-  fi
+  install_tool "$SETTINGS_LIB" "$BIN_DIR/spillway-settings"   # first: runq-remote reads it
+  install_tool "$RUNQ_REMOTE_SRC" "$BIN_DIR/runq-remote"
   ensure_path
-  if ! grep -qxF "RUNQ_HOST=$RUNQ_ALIAS" "$CLIENT_CONFIG" 2>/dev/null \
-    || [[ $(grep -cE '^[[:space:]]*(export[[:space:]]+)?RUNQ_HOST=' "$CLIENT_CONFIG") -ne 1 ]]; then
+  if ! grep -qxF "SPILLWAY_RUNQ_HOST=$RUNQ_ALIAS" "$CLIENT_CONFIG" 2>/dev/null \
+    || [[ $(grep -cE "$HOST_LINE" "$CLIENT_CONFIG") -ne 1 ]]; then
     write_file "$CLIENT_CONFIG" "$(client_config "$CLIENT_CONFIG")" 600
   fi
 

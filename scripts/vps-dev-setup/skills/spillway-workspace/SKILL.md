@@ -11,7 +11,7 @@ its workspaces.
 
 On this machine, never work on a feature or fix in the main checkout. Each branch gets its
 own Git worktree, its own running copy of the app (with its own disposable database) and its
-own URL `https://<slug>.<DEV_DOMAIN>` (printed by `spillway-env workspace up`), reachable from the Tailnet only.
+own URL `https://<slug>.<SPILLWAY_DEV_DOMAIN>` (printed by `spillway-env workspace up`), reachable from the Tailnet only.
 
 ## Starting work on a branch
 

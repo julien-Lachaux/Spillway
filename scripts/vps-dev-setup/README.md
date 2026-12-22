@@ -29,7 +29,7 @@ the CLI of the environment; its `workspace` subcommands manage the workspaces.
 |------|---------------------|---------|
 | `vps/` | on the VPS, as **root** | `bootstrap.sh`, `podman-setup.sh` |
 | `agent/` | on the VPS, as **spillway-agent**; installed in `/usr/local/lib/spillway/setup/` | `traefik-setup.sh`, `git-identity-setup.sh`, `runq-client-setup.sh` (run by `spillway-env setup`, the last one when a runner is given), `claude-agent-setup.sh` (run by hand) |
-| `bin/` | installed in `/usr/local/bin` on the VPS | `repo-add.sh`, `spillway-env.sh`, `spillway-group.sh`, `spillway-git-identity.sh`, `spillway-migrate.sh`, `spillway-update.sh`, `claude-trust.sh` |
+| `bin/` | installed in `/usr/local/bin` on the VPS | `repo-add.sh`, `spillway-env.sh`, `spillway-group.sh`, `spillway-git-identity.sh`, `spillway-migrate.sh`, `spillway-update.sh`, `claude-trust.sh`, and `spillway-settings.sh`, the library they read their settings with |
 | `client/` | on the operator's workstation | `spillway-agent-run.sh`: starts an agent with the read-only GitHub token only (see [docs/agents-github-readonly.md](../../docs/agents-github-readonly.md)) |
 | `migrations/` | installed in `/usr/local/lib/spillway/migrations/` on the VPS | `NNNN-<name>.sh` layout migrations, applied by `spillway-migrate` (root) |
 | `runq/` | `server/`: on a runner, as its work account; `client/`: on dev environments and the operator workstation | run queue for heavy runs (`runq`, `runq-gate`, `runq-remote`), see [specs/spec-runq.md](../../specs/spec-runq.md) |
@@ -42,7 +42,7 @@ the CLI of the environment; its `workspace` subcommands manage the workspaces.
 
 - A fresh **Debian 13 (trixie)** VPS with root access and a provider console (VNC or
   similar) as fallback access. Test the console before closing public SSH.
-- A **Tailscale** account. Declare `tag:spillway-env` (or your `TS_TAG`) in `tagOwners` in
+- A **Tailscale** account. Declare `tag:spillway-env` (or your `SPILLWAY_TS_TAG`) in `tagOwners` in
   the tailnet policy. Tagged nodes have key expiry disabled.
 - A domain whose DNS zone is hosted by **OVH**, and an OVH API key restricted to `POST` and
   `DELETE` on `/domain/zone/<your-domain>/*` only (application key, application secret,
@@ -56,22 +56,31 @@ the CLI of the environment; its `workspace` subcommands manage the workspaces.
 Personal values are never committed. Three are **required** (`bootstrap.sh` refuses to run
 without them):
 
-- `ENV_NAME`: the name of this environment, e.g. `dev-server-1` (lowercase letters, digits
+- `SPILLWAY_ENV_NAME`: the name of this environment, e.g. `dev-server-1` (lowercase letters, digits
   and dashes). Printed by `spillway-env name` and passed to the project hooks.
-- `DEV_DOMAIN`: the dev domain, e.g. `dev.example.com` (workspaces are
-  `<slug>.$DEV_DOMAIN`). Used by `traefik-setup.sh`, `spillway-env`, `verify-http.sh`,
+- `SPILLWAY_DEV_DOMAIN`: the dev domain, e.g. `dev.example.com` (workspaces are
+  `<slug>.$SPILLWAY_DEV_DOMAIN`). Used by `traefik-setup.sh`, `spillway-env`, `verify-http.sh`,
   `verify-workspaces.sh`.
 - `SPILLWAY_OPERATOR`: the operator's name, shown in every commit made on the VPS. Used by
   `spillway-git-identity`.
 
 On the VPS they live in the root-owned `/etc/spillway/environment.conf`, which
-`bootstrap.sh` creates (see [Limits and settings](#limits-and-settings)). `DEV_DOMAIN` and
+`bootstrap.sh` creates (see [Limits and settings](#limits-and-settings)). `SPILLWAY_DEV_DOMAIN` and
 `SPILLWAY_OPERATOR` exported in the environment override the file; nothing needs to be
 exported in `.bashrc` any more.
 
-On the client, export `DEV_DOMAIN` before running `verify-http.sh`. Other variables have
-generic defaults at the top of each script (`AGENT_USER`, `TS_HOSTNAME`, `HOST`,
-`DNS_RESOLVERS`, etc.).
+On the client, export `SPILLWAY_DEV_DOMAIN` before running `verify-http.sh`. Other variables have
+generic defaults at the top of each script (`SPILLWAY_AGENT_USER`, `SPILLWAY_TS_HOSTNAME`,
+`SPILLWAY_HOST`, `SPILLWAY_DNS_RESOLVERS`, etc.).
+
+**Names.** Every setting, in a file or in the environment, is named `SPILLWAY_<NAME>`. Before
+2026-12-22 most had no prefix (`DEV_DOMAIN`, `MAX_WORKSPACES`, `RUNQ_HOST`...). A former name still
+works when the new one is not set, with a warning on stderr; when both are set, the new one wins.
+Migration 0004 renames them in the settings files (see
+[Updating the tooling](#updating-the-tooling-root-on-the-vps)).
+
+A script copied alone to a machine needs `bin/spillway-settings.sh` next to it; it stops at once
+otherwise.
 
 ## Install, phase by phase
 
@@ -81,11 +90,11 @@ the agent's `PATH`.
 
 ### Phases 1 and 2: system, SSH access, Tailscale (root, on the VPS)
 
-Copy `vps/bootstrap.sh` and the client **public** key to the VPS, then as root:
+Copy `vps/bootstrap.sh`, `bin/spillway-settings.sh` and the client **public** key to the VPS, in the same folder, then as root:
 
 ```bash
-export ENV_NAME=dev-server-1 DEV_DOMAIN=dev.<your-domain> SPILLWAY_OPERATOR="<Your Name>"
-PUBKEY_FILE=/root/spillway_vps.pub bash bootstrap.sh
+export SPILLWAY_ENV_NAME=dev-server-1 SPILLWAY_DEV_DOMAIN=dev.<your-domain> SPILLWAY_OPERATOR="<Your Name>"
+SPILLWAY_PUBKEY_FILE=/root/spillway_vps.pub bash bootstrap.sh
 ```
 
 It upgrades the system and enables unattended upgrades, rotates the root password once,
@@ -93,7 +102,7 @@ creates `spillway-agent`, installs root-owned authorized keys limited to Tailsca
 addresses, joins the tailnet, installs the nftables firewall, hardens sshd, and enables
 cgroup delegation and lingering for the agent. It also creates
 `/etc/spillway/environment.conf` when it is missing; an existing file is never rewritten.
-Optional variables: `TS_AUTHKEY`, `TS_HOSTNAME`, `TS_TAG`, `AGENT_USER`, `SU_GROUP`,
+Optional variables: `SPILLWAY_TS_AUTHKEY`, `SPILLWAY_TS_HOSTNAME`, `SPILLWAY_TS_TAG`, `SPILLWAY_AGENT_USER`, `SPILLWAY_SU_GROUP`,
 `SPILLWAY_MAX_WORKSPACES` (default 4, used only when the file is created).
 
 **Keep this root session open.** Add `ssh_config.snippet` to the client `~/.ssh/config`,
@@ -101,13 +110,13 @@ then from the client:
 
 ```bash
 verify/verify-access.sh                                     # Tailnet checks
-PUBLIC_IP=<public IPv4 of the VPS> verify/verify-access.sh  # + public exposure checks
+SPILLWAY_PUBLIC_IP=<public IPv4 of the VPS> verify/verify-access.sh  # + public exposure checks
 ```
 
 Once it passes and the provider console works, close public SSH (same three variables, still exported):
 
 ```bash
-ALLOW_PUBLIC_SSH=no PUBKEY_FILE=/root/spillway_vps.pub bash bootstrap.sh
+SPILLWAY_ALLOW_PUBLIC_SSH=no SPILLWAY_PUBKEY_FILE=/root/spillway_vps.pub bash bootstrap.sh
 ```
 
 ### Phase 3: rootless Podman, swap (root, on the VPS)
@@ -115,7 +124,7 @@ ALLOW_PUBLIC_SSH=no PUBKEY_FILE=/root/spillway_vps.pub bash bootstrap.sh
 ```bash
 ssh vps-dev-1
 /bin/su -
-bash podman-setup.sh        # SWAP_SIZE_GB=4 by default
+bash podman-setup.sh        # copied with spillway-settings.sh, as above; SPILLWAY_SWAP_SIZE_GB=4 by default
 ```
 
 From the client: `verify/verify-podman.sh` (rootless, CPU / PID / memory limits enforced,
@@ -131,18 +140,19 @@ swap active).
    stores them as Podman secrets):
 
    ```bash
-   scp agent/traefik-setup.sh vps-dev-1: && ssh -t vps-dev-1 DEV_DOMAIN=dev.<your-domain> bash traefik-setup.sh
+   scp agent/traefik-setup.sh bin/spillway-settings.sh vps-dev-1:
+   ssh -t vps-dev-1 SPILLWAY_DEV_DOMAIN=dev.<your-domain> bash traefik-setup.sh
    ```
 
    Once the tooling is installed (phase 5), `spillway-env setup` runs this script again when
-   needed. Optional variables: `ACME_EMAIL`, `ACME_STAGING=yes` (test certificates),
-   `DNS_RESOLVERS` (defaults to the zone's authoritative OVH servers: public resolvers
+   needed. Optional variables: `SPILLWAY_ACME_EMAIL`, `SPILLWAY_ACME_STAGING=yes` (test certificates),
+   `SPILLWAY_DNS_RESOLVERS` (defaults to the zone's authoritative OVH servers: public resolvers
    answered `REFUSED` from the VPS). Follow the certificate request with
    `journalctl --user -u traefik.service -f`.
 3. From the client:
 
    ```bash
-   PUBLIC_IP=<public IPv4> PUBLIC_IP6=<public IPv6> verify/verify-http.sh
+   SPILLWAY_PUBLIC_IP=<public IPv4> SPILLWAY_PUBLIC_IP6=<public IPv6> verify/verify-http.sh
    ```
 
 If HTTPS gives "connection refused" on 443, the 443 → 8443 redirect is missing: re-run the
@@ -162,7 +172,7 @@ install -m 755 migrations/*.sh /usr/local/lib/spillway/migrations/
 From then on, every update goes through `spillway-update` with a hashed archive — see
 [Updating the tooling](#updating-the-tooling-root-on-the-vps).
 
-The cap on simultaneous workspaces is `MAX_WORKSPACES` in the root-owned
+The cap on simultaneous workspaces is `SPILLWAY_MAX_WORKSPACES` in the root-owned
 `/etc/spillway/environment.conf` (default 4). See [Limits and settings](#limits-and-settings).
 
 As `spillway-agent` on the VPS, once `spillway-update` has run (it also installs the agent
@@ -171,8 +181,8 @@ skill):
 ```bash
 # Traefik (as in phase 4, idempotent), then the commit e-mail per forge: a dedicated alias
 # on your own domain, verified on each forge
-GITHUB_EMAIL=spillway-agent@<your-domain> \
-GITLAB_EMAIL=spillway-agent@<your-domain> spillway-env setup
+SPILLWAY_GITHUB_EMAIL=spillway-agent@<your-domain> \
+SPILLWAY_GITLAB_EMAIL=spillway-agent@<your-domain> spillway-env setup
 
 # Claude Code: auto mode, allowlist, claude-trust (see "Claude Code config of the agent account")
 bash /usr/local/lib/spillway/setup/claude-agent-setup.sh   # --dry-run to print the merged settings first
@@ -253,6 +263,29 @@ the agent user: review those hooks before confirming.
 A project hook that fails to start is reported and does not stop the migration: run
 `spillway-env workspace up <project> <branch>` afterwards. An interrupted migration is safe to
 run again.
+
+**Migration 0004** (setting names) renames the former keys to `SPILLWAY_<NAME>` in
+`/etc/spillway/environment.conf` and, as the agent, in `~/.config/spillway/environment.conf`,
+`~/.config/runq/config` and, on a runner, `~/runq/projects/*/project.conf` (`RUNQ_BASE_REF` only:
+the other variables belong to the project). Values, comments and other keys are not touched; each
+changed file is first copied to `<file>.bak-spillway-<date>-<pid>`. `check` refuses, before any
+change:
+
+- a file that holds a former name and a line that is not a plain `KEY=value` (the message gives the
+  line number): fix it by hand;
+- an installed `~/.local/bin/runq-remote` or `~/runq/bin/runq` that predates the new names, because
+  no update replaces these copies. Reinstall them first: the message gives the command for
+  `runq-remote`; for a runner see [Run queue](#run-queue-link-an-environment-to-a-runner).
+
+`plan` also names the shell files (`~/.bashrc`, `~/.profile`, `~/runq/env.sh`) that set a former
+name: edit those by hand. On a machine without `spillway-migrate` (operator's workstation, runner),
+run the agent part alone, as the account concerned:
+
+```bash
+bash migrations/0004-spillway-prefix.sh agent-check
+bash migrations/0004-spillway-prefix.sh agent-plan
+bash migrations/0004-spillway-prefix.sh agent-apply
+```
 
 `spillway-migrate` and `spillway-update` ignore every environment override (paths, `PATH`,
 agent user) unless `SPILLWAY_TEST_MODE=1` is set, which only the bats suite does; under
@@ -346,7 +379,7 @@ project declares the settings itself. On **each** container:
 | No new privileges | | `security_opt: ["no-new-privileges:true"]` | `--security-opt=no-new-privileges` |
 | No published port, device, engine socket, privileged mode, or network, PID, IPC or UTS namespace of the environment | | no `ports`, `devices`, `privileged`, `network_mode: host`... | |
 
-The three limits are the environment's values (`WORKSPACE_CONTAINER_*`). A project whose containers
+The three limits are the environment's values (`SPILLWAY_WORKSPACE_CONTAINER_*`). A project whose containers
 need others declares them in its definition, `.spillway/project.toml`; each one replaces the
 environment's value, lower or higher, for this project's workspace containers only:
 
@@ -402,26 +435,32 @@ its side, and one line added on the runner.
    (phase 5), or run the script alone:
 
    ```bash
-   RUNQ_RUNNER_HOST=<runner address> RUNQ_RUNNER_USER=<runner work account> \
-   RUNQ_RUNNER_HOSTKEY="ssh-ed25519 AAAA..." bash /usr/local/lib/spillway/setup/runq-client-setup.sh
+   SPILLWAY_RUNQ_RUNNER_HOST=<runner address> SPILLWAY_RUNQ_RUNNER_USER=<runner work account> \
+   SPILLWAY_RUNQ_RUNNER_HOSTKEY="ssh-ed25519 AAAA..." bash /usr/local/lib/spillway/setup/runq-client-setup.sh
    ```
 
    It creates the key `~/.ssh/runq_ed25519` (once, never regenerated), pins the host key in
    `~/.ssh/known_hosts`, writes the SSH alias `runq-runner` (`~/.ssh/config.d/runq.conf`),
-   installs `~/.local/bin/runq-remote`, puts that folder on `PATH` in `~/.bashrc` when a
-   non-interactive shell does not have it, and sets `RUNQ_HOST=runq-runner` in
+   installs `runq-remote` and `spillway-settings` in `~/.local/bin`, puts that folder on `PATH` in `~/.bashrc` when a
+   non-interactive shell does not have it, and sets `SPILLWAY_RUNQ_HOST=runq-runner` in
    `~/.config/runq/config`. A second run changes nothing.
    If it reports `runq-remote` missing, the tooling was installed by an older `spillway-update`:
    run `spillway-update` once more with the same archive.
 3. On the runner, add the printed public key to the authorized keys of the work account, with the
    restrictions of the spec (`restrict,command="…/runq-gate",from="…"`). Never add it bare: it
    would open a shell.
-4. From the client, check the link. `RUNQ_PROJECT` is a project already initialised on the runner
+4. From the client, check the link. `SPILLWAY_RUNQ_PROJECT` is a project already initialised on the runner
    (`runq init`); without it the push check is skipped, and without a runner all seven are:
 
    ```bash
-   RUNQ_PROJECT=<project> verify/verify-access.sh
+   SPILLWAY_RUNQ_PROJECT=<project> verify/verify-access.sh
    ```
+
+**Programs installed by hand.** On the runner, `runq/server/runq`, `runq/server/runq-gate` and
+`bin/spillway-settings.sh` (as `spillway-settings`) go together in `~/runq/bin/`, mode 755. On the
+operator's workstation, `runq/client/runq-remote` and `bin/spillway-settings.sh` (as
+`spillway-settings`) go together in `~/.local/bin/`. Install the library first when updating. Without
+it these programs stop with code 2.
 
 **Rotate the key.** The script never replaces a key, so move the old one aside first. Runs of this
 environment fail with code 69 between steps 1 and 2.
@@ -458,7 +497,7 @@ permission prompts. As `spillway-agent`, `agent/claude-agent-setup.sh` (idempote
   inspect, info, version, network ls/inspect, volume ls, images, logs). Existing keys and
   rules are kept, nothing is removed; the previous file is saved as
   `settings.json.bak-<UTC timestamp>` before any change; the write is atomic, mode 600;
-- installs `claude-trust` as `~/.local/bin/claude-trust` (keep `~/.local/bin` on `PATH`,
+- installs `claude-trust`, with `spillway-settings` next to it, in `~/.local/bin` (keep `~/.local/bin` on `PATH`,
   see above).
 
 `claude-trust <absolute-dir>...` sets `projects[<realpath>].hasTrustDialogAccepted = true`
@@ -517,20 +556,20 @@ Security notes:
 
 - `/etc/spillway/environment.conf` (root-owned: agents can read it, not change it; one
   `KEY=value` per line, no quotes, no secret):
-  - `ENV_NAME`, `DEV_DOMAIN`, `SPILLWAY_OPERATOR`: see [Site values](#site-values);
-  - `MAX_WORKSPACES`, the number of simultaneous workspaces (default 4);
-  - `WORKSPACE_CONTAINER_CPUS` (default 1), `WORKSPACE_CONTAINER_MEMORY` (`512m`; `k`, `m` or
-    `g`) and `WORKSPACE_CONTAINER_PIDS` (256): the limits handed to the project hooks for each
+  - `SPILLWAY_ENV_NAME`, `SPILLWAY_DEV_DOMAIN`, `SPILLWAY_OPERATOR`: see [Site values](#site-values);
+  - `SPILLWAY_MAX_WORKSPACES`, the number of simultaneous workspaces (default 4);
+  - `SPILLWAY_WORKSPACE_CONTAINER_CPUS` (default 1), `SPILLWAY_WORKSPACE_CONTAINER_MEMORY` (`512m`; `k`, `m` or
+    `g`) and `SPILLWAY_WORKSPACE_CONTAINER_PIDS` (256): the limits handed to the project hooks for each
     container, unless the project declares its own (see "Security of the containers" above). A
     missing, malformed or zero value gives the default;
   - `SPILLWAY_ROOT`, the projects root (default `~/spillway`; the environment variable
     `SPILLWAY_ROOT` wins over the file, used by `verify-workspaces.sh`). It must be an absolute
     path without `..`. It replaces the old `~/repos` / `~/worktrees` layout (layout v2,
     migration `0002-project-folders.sh`).
-  - `EDGE_NETWORK`, the Podman network shared with Traefik (default `edge`; read by
+  - `SPILLWAY_EDGE_NETWORK`, the Podman network shared with Traefik (default `edge`; read by
     the migrations, which run with a clean environment);
-  - `MAX_WORKSPACES_CEILING` (4), `AUTO_UPDATE` (`patch`), `MAX_RUNS` (1) and
-    `MAX_RUNS_CEILING` (4): written with these defaults for the future Rust `spillway-env`;
+  - `SPILLWAY_MAX_WORKSPACES_CEILING` (4), `SPILLWAY_AUTO_UPDATE` (`patch`), `SPILLWAY_MAX_RUNS` (1) and
+    `SPILLWAY_MAX_RUNS_CEILING` (4): written with these defaults for the future Rust `spillway-env`;
     the Bash tooling ignores them.
 
   `/etc/spillway` is `755 root:root` and `environment.conf` `644 root:root`; the root password

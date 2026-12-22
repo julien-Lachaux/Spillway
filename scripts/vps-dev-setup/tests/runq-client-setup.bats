@@ -7,10 +7,10 @@ bats_require_minimum_version 1.5.0
 setup() {
   export HOME="$BATS_TEST_TMPDIR/home"; mkdir -p "$HOME"
   export SPILLWAY_ALLOW_ROOT=1
-  export RUNQ_RUNNER_HOST=runner-1.example.com RUNQ_RUNNER_USER=runner
+  export SPILLWAY_RUNQ_RUNNER_HOST=runner-1.example.com SPILLWAY_RUNQ_RUNNER_USER=runner
   SETUP="$BATS_TEST_DIRNAME/../agent/runq-client-setup.sh"
   ssh-keygen -q -t ed25519 -N '' -C root@runner-1 -f "$BATS_TEST_TMPDIR/hostkey"
-  RUNQ_RUNNER_HOSTKEY=$(cat "$BATS_TEST_TMPDIR/hostkey.pub"); export RUNQ_RUNNER_HOSTKEY
+  SPILLWAY_RUNQ_RUNNER_HOSTKEY=$(cat "$BATS_TEST_TMPDIR/hostkey.pub"); export SPILLWAY_RUNQ_RUNNER_HOSTKEY
   PIN=$(cut -d' ' -f1,2 "$BATS_TEST_TMPDIR/hostkey.pub")
 }
 
@@ -36,10 +36,17 @@ Host runq-runner
 @test "client_config: new file, then an existing one keeps its other settings" {
   source "$SETUP"
   run client_config "$HOME/none"
-  [ "${lines[-1]}" = "RUNQ_HOST=runq-runner" ]
-  printf 'RUNQ_HOST=old\nRUNQ_PROJECT=demo\nexport RUNQ_HOST=older\n' > "$HOME/conf"
+  [ "${lines[-1]}" = "SPILLWAY_RUNQ_HOST=runq-runner" ]
+  printf 'SPILLWAY_RUNQ_HOST=old\nSPILLWAY_RUNQ_PROJECT=demo\nexport SPILLWAY_RUNQ_HOST=older\n' > "$HOME/conf"
   run client_config "$HOME/conf"
-  [ "$output" = $'RUNQ_PROJECT=demo\nRUNQ_HOST=runq-runner' ]
+  [ "$output" = $'SPILLWAY_RUNQ_PROJECT=demo\nSPILLWAY_RUNQ_HOST=runq-runner' ]
+}
+
+@test "client_config: a former RUNQ_HOST line is replaced, not kept next to the new one" {
+  source "$SETUP"
+  printf 'RUNQ_HOST=old\nexport RUNQ_HOST=older\n' > "$HOME/conf"
+  run client_config "$HOME/conf"
+  [ "$output" = SPILLWAY_RUNQ_HOST=runq-runner ]
 }
 
 @test "host_key: drops the comment, refuses anything but one ed25519 key" {
@@ -75,7 +82,8 @@ Host runq-runner
   [ "$(cat "$HOME/.ssh/config")" = "Include $HOME/.ssh/config.d/*.conf" ]
   cmp "$HOME/.local/bin/runq-remote" "$BATS_TEST_DIRNAME/../runq/client/runq-remote"
   [ -x "$HOME/.local/bin/runq-remote" ]
-  grep -qx 'RUNQ_HOST=runq-runner' "$HOME/.config/runq/config"
+  cmp "$HOME/.local/bin/spillway-settings" "$BATS_TEST_DIRNAME/../bin/spillway-settings.sh"
+  grep -qx 'SPILLWAY_RUNQ_HOST=runq-runner' "$HOME/.config/runq/config"
   # A non-interactive shell finds the client.
   run env -i HOME="$HOME" PATH=/usr/bin:/bin bash -c '. ~/.bashrc; command -v runq-remote'
   [ "$output" = "$HOME/.local/bin/runq-remote" ]
@@ -94,12 +102,12 @@ Host runq-runner
   mkdir -p "$HOME/.ssh" "$HOME/.config/runq"
   printf 'Host other\n    User me' > "$HOME/.ssh/config"
   printf 'other.example.com ssh-ed25519 AAAA' > "$HOME/.ssh/known_hosts"   # no final newline
-  printf 'RUNQ_PROJECT=demo\n' > "$HOME/.config/runq/config"
+  printf 'SPILLWAY_RUNQ_PROJECT=demo\n' > "$HOME/.config/runq/config"
   printf 'case $- in *i*) ;; *) return ;; esac\nexport PATH="$HOME/.local/bin:$PATH"\n' > "$HOME/.bashrc"
   bash "$SETUP" 2>/dev/null
   [ "$(cat "$HOME/.ssh/config")" = "Include $HOME/.ssh/config.d/*.conf"$'\nHost other\n    User me' ]
   [ "$(cat "$HOME/.ssh/known_hosts")" = $'other.example.com ssh-ed25519 AAAA\nrunner-1.example.com '"$PIN" ]
-  [ "$(cat "$HOME/.config/runq/config")" = $'RUNQ_PROJECT=demo\nRUNQ_HOST=runq-runner' ]
+  [ "$(cat "$HOME/.config/runq/config")" = $'SPILLWAY_RUNQ_PROJECT=demo\nSPILLWAY_RUNQ_HOST=runq-runner' ]
   [[ "$(head -n1 "$HOME/.bashrc")" == 'export PATH="$HOME/.local/bin:$PATH"'* ]]
   local before; before=$(state)
   bash "$SETUP" 2>/dev/null
@@ -127,12 +135,12 @@ Host runq-runner
 }
 
 @test "missing or invalid parameters: refused before any change" {
-  run env -u RUNQ_RUNNER_HOST bash "$SETUP"
-  [ "$status" -ne 0 ]; [[ "$output" == *RUNQ_RUNNER_HOST* ]]
-  run env -u RUNQ_RUNNER_USER bash "$SETUP"
-  [ "$status" -ne 0 ]; [[ "$output" == *RUNQ_RUNNER_USER* ]]
-  run env -u RUNQ_RUNNER_HOSTKEY bash "$SETUP"
-  [ "$status" -ne 0 ]; [[ "$output" == *RUNQ_RUNNER_HOSTKEY* ]]
+  run env -u SPILLWAY_RUNQ_RUNNER_HOST bash "$SETUP"
+  [ "$status" -ne 0 ]; [[ "$output" == *SPILLWAY_RUNQ_RUNNER_HOST* ]]
+  run env -u SPILLWAY_RUNQ_RUNNER_USER bash "$SETUP"
+  [ "$status" -ne 0 ]; [[ "$output" == *SPILLWAY_RUNQ_RUNNER_USER* ]]
+  run env -u SPILLWAY_RUNQ_RUNNER_HOSTKEY bash "$SETUP"
+  [ "$status" -ne 0 ]; [[ "$output" == *SPILLWAY_RUNQ_RUNNER_HOSTKEY* ]]
   [ -z "$(ls -A "$HOME")" ]
 }
 
@@ -161,10 +169,10 @@ Host runq-runner
 # --- spillway-env setup ----------------------------------------------------
 
 env_setup() { # fake lib: each setup script logs its name
-  export SPILLWAY_LIB="$BATS_TEST_TMPDIR/lib" LIMITS_FILE="$BATS_TEST_TMPDIR/limits" DEV_DOMAIN=dev.example.com
-  export LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
-  export GITHUB_EMAIL=a@example.com GITLAB_EMAIL=a@example.com CALLS="$BATS_TEST_TMPDIR/calls"
-  echo 3 > "$LAYOUT_VERSION_FILE"; mkdir -p "$SPILLWAY_LIB/setup"
+  export SPILLWAY_LIB="$BATS_TEST_TMPDIR/lib" SPILLWAY_LIMITS_FILE="$BATS_TEST_TMPDIR/limits" SPILLWAY_DEV_DOMAIN=dev.example.com
+  export SPILLWAY_LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" SPILLWAY_MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
+  export SPILLWAY_GITHUB_EMAIL=a@example.com SPILLWAY_GITLAB_EMAIL=a@example.com CALLS="$BATS_TEST_TMPDIR/calls"
+  echo 4 > "$SPILLWAY_LAYOUT_VERSION_FILE"; mkdir -p "$SPILLWAY_LIB/setup"
   local s
   for s in traefik-setup git-identity-setup runq-client-setup; do
     echo "echo $s >> \"\$CALLS\"" > "$SPILLWAY_LIB/setup/$s.sh"
@@ -172,7 +180,7 @@ env_setup() { # fake lib: each setup script logs its name
   SE="$BATS_TEST_DIRNAME/../bin/spillway-env.sh"
 }
 
-@test "spillway-env setup: links the runner when RUNQ_RUNNER_* are set" {
+@test "spillway-env setup: links the runner when SPILLWAY_RUNQ_RUNNER_* are set" {
   env_setup
   run bash "$SE" setup
   [ "$status" -eq 0 ]
@@ -181,10 +189,10 @@ env_setup() { # fake lib: each setup script logs its name
 
 @test "spillway-env setup: no runner, the rest still runs; a partial setting stops it first" {
   env_setup
-  run env -u RUNQ_RUNNER_HOST bash "$SE" setup
-  [ "$status" -ne 0 ]; [[ "$output" == *"set RUNQ_RUNNER_HOST"* ]]
+  run env -u SPILLWAY_RUNQ_RUNNER_HOST bash "$SE" setup
+  [ "$status" -ne 0 ]; [[ "$output" == *"set SPILLWAY_RUNQ_RUNNER_HOST"* ]]
   [ ! -e "$CALLS" ]
-  run env -u RUNQ_RUNNER_HOST -u RUNQ_RUNNER_USER -u RUNQ_RUNNER_HOSTKEY bash "$SE" setup
+  run env -u SPILLWAY_RUNQ_RUNNER_HOST -u SPILLWAY_RUNQ_RUNNER_USER -u SPILLWAY_RUNQ_RUNNER_HOSTKEY bash "$SE" setup
   [ "$status" -eq 0 ]; [[ "$output" == *"run queue:"*"not set"* ]]
   [ "$(tr '\n' ' ' < "$CALLS")" = "traefik-setup git-identity-setup " ]
 }

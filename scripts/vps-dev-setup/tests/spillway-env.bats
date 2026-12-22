@@ -3,9 +3,9 @@ bats_require_minimum_version 1.5.0
 # Unit tests for the pure helpers of spillway-env.sh (no Podman, no network).
 
 setup() {
-  export DEV_DOMAIN=dev.example.com
+  export SPILLWAY_DEV_DOMAIN=dev.example.com
   # Never the settings of the machine that runs the tests.
-  export LIMITS_FILE="$BATS_TEST_TMPDIR/limits"
+  export SPILLWAY_LIMITS_FILE="$BATS_TEST_TMPDIR/limits"
   # shellcheck source=../bin/spillway-env.sh
   source "$BATS_TEST_DIRNAME/../bin/spillway-env.sh"
 }
@@ -61,9 +61,9 @@ setup() {
   [ "$(max_workspaces /nonexistent)" = "4" ]
 }
 
-@test "max_workspaces: reads MAX_WORKSPACES, ignores junk" {
+@test "max_workspaces: reads SPILLWAY_MAX_WORKSPACES, ignores junk" {
   f="$BATS_TEST_TMPDIR/limits"
-  printf 'MAX_WORKSPACES=7\nMAX_WORKSPACES=abc\n# MAX_WORKSPACES=99\n' > "$f"
+  printf 'SPILLWAY_MAX_WORKSPACES=7\nSPILLWAY_MAX_WORKSPACES=abc\n# SPILLWAY_MAX_WORKSPACES=99\n' > "$f"
   [ "$(max_workspaces "$f")" = "7" ]
 }
 
@@ -72,10 +72,10 @@ setup() {
 lifecycle_setup() {
   export SPILLWAY_ALLOW_ROOT=1
   export HOME="$BATS_TEST_TMPDIR/home"; mkdir -p "$HOME"
-  export STATE_DIR="$HOME/state" ROUTES_DIR="$HOME/routes"
-  export LIMITS_FILE="$BATS_TEST_TMPDIR/limits" SPILLWAY_WORKSPACE_WAIT=5
-  export LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/layout-version" MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/migrate.lock"
-  printf '3\n' > "$LAYOUT_VERSION_FILE"
+  export SPILLWAY_STATE_DIR="$HOME/state" SPILLWAY_ROUTES_DIR="$HOME/routes"
+  export SPILLWAY_LIMITS_FILE="$BATS_TEST_TMPDIR/limits" SPILLWAY_WORKSPACE_WAIT=5
+  export SPILLWAY_LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/layout-version" SPILLWAY_MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/migrate.lock"
+  printf '4\n' > "$SPILLWAY_LAYOUT_VERSION_FILE"
   export SPILLWAY_ROOT="$BATS_TEST_TMPDIR/root"; mkdir -p "$SPILLWAY_ROOT"
   mkdir -p "$BATS_TEST_TMPDIR/bin"
   printf '#!/bin/sh\nexit 0\n' > "$BATS_TEST_TMPDIR/bin/podman"
@@ -101,7 +101,7 @@ lifecycle_setup() {
   [ "$status" -eq 0 ]
   [ "$output" = "https://feature-dark-mode.dev.example.com" ]
   [ "$(git -C "$SPILLWAY_ROOT/demo/worktrees/feature-dark-mode" branch --show-current)" = "feature/Dark_Mode" ]
-  grep -q 'ws-feature-dark-mode-web:80' "$ROUTES_DIR/ws-feature-dark-mode.yml"
+  grep -q 'ws-feature-dark-mode-web:80' "$SPILLWAY_ROUTES_DIR/ws-feature-dark-mode.yml"
   grep -q '^up feature-dark-mode https://feature-dark-mode.dev.example.com$' "$HOME/hook.log"
 }
 
@@ -116,18 +116,18 @@ lifecycle_setup() {
   bash "$SE" workspace up "$REPO" fix-1 2>/dev/null
   run bash "$SE" workspace down fix-1
   [ "$status" -eq 0 ]
-  [ ! -e "$ROUTES_DIR/ws-fix-1.yml" ]
+  [ ! -e "$SPILLWAY_ROUTES_DIR/ws-fix-1.yml" ]
   [ ! -d "$SPILLWAY_ROOT/demo/worktrees/fix-1" ]
-  [ ! -e "$STATE_DIR/fix-1.workspace" ]
+  [ ! -e "$SPILLWAY_STATE_DIR/fix-1.workspace" ]
   [ -d "$SPILLWAY_ROOT/demo/repo" ]
   [ -d "$SPILLWAY_ROOT/demo/briefs" ]
   git -C "$REPO" show-ref -q --verify refs/heads/fix-1
   grep -q '^down fix-1 ' "$HOME/hook.log"
 }
 
-@test "lifecycle: MAX_WORKSPACES from the limits file is enforced" {
+@test "lifecycle: SPILLWAY_MAX_WORKSPACES from the limits file is enforced" {
   lifecycle_setup
-  echo MAX_WORKSPACES=1 > "$LIMITS_FILE"
+  echo SPILLWAY_MAX_WORKSPACES=1 > "$SPILLWAY_LIMITS_FILE"
   bash "$SE" workspace up "$REPO" one 2>/dev/null
   run bash "$SE" workspace up "$REPO" two
   [ "$status" -ne 0 ]
@@ -176,23 +176,23 @@ lifecycle_setup() {
 }
 
 @test "require_layout: 0 when equal, exit 3 with a message otherwise" {
-  export LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
-  printf '1\n' > "$LAYOUT_VERSION_FILE"
+  export SPILLWAY_LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" SPILLWAY_MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
+  printf '1\n' > "$SPILLWAY_LAYOUT_VERSION_FILE"
   run require_layout 1; [ "$status" -eq 0 ]
   run require_layout 2
   [ "$status" -eq 3 ]; [[ "$output" == *"spillway-migrate apply"* ]]
-  printf '3\n' > "$LAYOUT_VERSION_FILE"
+  printf '4\n' > "$SPILLWAY_LAYOUT_VERSION_FILE"
   run require_layout 2
   [ "$status" -eq 3 ]; [[ "$output" == *"spillway-update"* ]]
-  rm -f "$LAYOUT_VERSION_FILE"
+  rm -f "$SPILLWAY_LAYOUT_VERSION_FILE"
   run require_layout 2
   [ "$status" -eq 3 ]; [[ "$output" == *"unknown"* ]]
 }
 
 @test "require_layout: refuses while the migration lock is held" {
-  export LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
-  printf '1\n' > "$LAYOUT_VERSION_FILE"; : > "$MIGRATE_LOCK_FILE"
-  flock "$MIGRATE_LOCK_FILE" -c 'sleep 10' & local holder=$!
+  export SPILLWAY_LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" SPILLWAY_MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
+  printf '1\n' > "$SPILLWAY_LAYOUT_VERSION_FILE"; : > "$SPILLWAY_MIGRATE_LOCK_FILE"
+  flock "$SPILLWAY_MIGRATE_LOCK_FILE" -c 'sleep 10' & local holder=$!
   sleep 0.3
   run require_layout 1
   [ "$status" -eq 3 ]; [[ "$output" == *"migration in progress"* ]]
@@ -201,7 +201,7 @@ lifecycle_setup() {
 
 @test "guard: a layout mismatch blocks up with exit 3, but ls still answers" {
   lifecycle_setup
-  printf '9\n' > "$LAYOUT_VERSION_FILE"   # the tools expect v3
+  printf '9\n' > "$SPILLWAY_LAYOUT_VERSION_FILE"   # the tools expect v4
   run bash "$SE" workspace up "$REPO" fix-x
   [ "$status" -eq 3 ]
   run --separate-stderr bash "$SE" workspace ls
@@ -213,22 +213,22 @@ lifecycle_setup() {
 
 @test "conf_get: key present, absent, junk values, commented lines" {
   f="$BATS_TEST_TMPDIR/conf"
-  printf 'SPILLWAY_ROOT=/srv/spillway\nSPILLWAY_ROOT=junk value\n# SPILLWAY_ROOT=/nope\nMAX_WORKSPACES=7\n' > "$f"
+  printf 'SPILLWAY_ROOT=/srv/spillway\nSPILLWAY_ROOT=junk value\n# SPILLWAY_ROOT=/nope\nSPILLWAY_MAX_WORKSPACES=7\n' > "$f"
   [ "$(conf_get "$f" SPILLWAY_ROOT)" = "/srv/spillway" ]
   [ -z "$(conf_get "$f" MISSING)" ]
   [ "$(conf_get /nonexistent KEY)" = "" ]
 }
 
 @test "spillway_root: env, then conf file, then default; absolute without .. required" {
-  export LIMITS_FILE="$BATS_TEST_TMPDIR/limits" HOME="$BATS_TEST_TMPDIR/home"; mkdir -p "$HOME"
+  export SPILLWAY_LIMITS_FILE="$BATS_TEST_TMPDIR/limits" HOME="$BATS_TEST_TMPDIR/home"; mkdir -p "$HOME"
   unset SPILLWAY_ROOT
   [ "$(spillway_root)" = "$HOME/spillway" ]
-  printf 'SPILLWAY_ROOT=/srv/spillway\n' > "$LIMITS_FILE"
+  printf 'SPILLWAY_ROOT=/srv/spillway\n' > "$SPILLWAY_LIMITS_FILE"
   [ "$(spillway_root)" = "/srv/spillway" ]
   [ "$(SPILLWAY_ROOT=/env/root; spillway_root)" = "/env/root" ]
-  run bash -c "source '$BATS_TEST_DIRNAME/../bin/spillway-env.sh'; LIMITS_FILE='$LIMITS_FILE'; SPILLWAY_ROOT=relative/path; spillway_root"
+  run bash -c "source '$BATS_TEST_DIRNAME/../bin/spillway-env.sh'; SPILLWAY_LIMITS_FILE='$SPILLWAY_LIMITS_FILE'; SPILLWAY_ROOT=relative/path; spillway_root"
   [ "$status" -ne 0 ]
-  run bash -c "source '$BATS_TEST_DIRNAME/../bin/spillway-env.sh'; LIMITS_FILE='$LIMITS_FILE'; SPILLWAY_ROOT=/a/../b; spillway_root"
+  run bash -c "source '$BATS_TEST_DIRNAME/../bin/spillway-env.sh'; SPILLWAY_LIMITS_FILE='$SPILLWAY_LIMITS_FILE'; SPILLWAY_ROOT=/a/../b; spillway_root"
   [ "$status" -ne 0 ]
 }
 
@@ -288,7 +288,7 @@ lifecycle_setup() {
 
 @test "guard: help (no argument, -h, --help) exits 0 even when the layout needs migrating" {
   lifecycle_setup
-  printf '1\n' > "$LAYOUT_VERSION_FILE"   # the tools expect v3
+  printf '1\n' > "$SPILLWAY_LAYOUT_VERSION_FILE"   # the tools expect v4
   local a
   for a in "" -h --help; do
     if [ -z "$a" ]; then run --separate-stderr bash "$SE"; else run --separate-stderr bash "$SE" "$a"; fi
@@ -300,8 +300,8 @@ lifecycle_setup() {
 
 @test "guard: help exits 0 while a migration holds the lock" {
   lifecycle_setup
-  : > "$MIGRATE_LOCK_FILE"
-  flock "$MIGRATE_LOCK_FILE" -c 'sleep 10' & local holder=$!
+  : > "$SPILLWAY_MIGRATE_LOCK_FILE"
+  flock "$SPILLWAY_MIGRATE_LOCK_FILE" -c 'sleep 10' & local holder=$!
   sleep 0.3
   run bash "$SE" --help
   kill "$holder" 2>/dev/null || true
@@ -310,14 +310,14 @@ lifecycle_setup() {
 }
 
 @test "the default migration lock is in /run/spillway (root-owned), not /run/lock" {
-  [ "$(env -u MIGRATE_LOCK_FILE bash -c 'DEV_DOMAIN=x; source "$1"; printf "%s" "$MIGRATE_LOCK_FILE"' _ "$BATS_TEST_DIRNAME/../bin/spillway-env.sh")" = /run/spillway/spillway-migrate.lock ]
+  [ "$(env -u SPILLWAY_MIGRATE_LOCK_FILE bash -c 'SPILLWAY_DEV_DOMAIN=x; source "$1"; printf "%s" "$SPILLWAY_MIGRATE_LOCK_FILE"' _ "$BATS_TEST_DIRNAME/../bin/spillway-env.sh")" = /run/spillway/spillway-migrate.lock ]
 }
 
 # --- Environment commands: name, info, setup, workspace ----------------------
 
 @test "guard: stats is read-only and still runs during a layout mismatch" {
   lifecycle_setup
-  printf '9\n' > "$LAYOUT_VERSION_FILE"   # the tools expect v3
+  printf '9\n' > "$SPILLWAY_LAYOUT_VERSION_FILE"   # the tools expect v4
   run --separate-stderr bash "$SE" workspace stats no-such-workspace
   [ "$status" -eq 1 ]                      # not stopped by the guard
   [[ "$stderr" == *"WARNING"* ]]
@@ -332,7 +332,7 @@ lifecycle_setup() {
     [ "$status" -eq 2 ]
     [[ "$output" == *"'spillway-env $v' is now 'spillway-env workspace $v'"* ]]
   done
-  printf '1\n' > "$LAYOUT_VERSION_FILE"
+  printf '1\n' > "$SPILLWAY_LAYOUT_VERSION_FILE"
   run bash "$SE" up demo x
   [ "$status" -eq 2 ]
   [ ! -e "$HOME/hook.log" ]
@@ -349,33 +349,33 @@ lifecycle_setup() {
   run bash "$SE" info --yaml; [ "$status" -eq 2 ]
 }
 
-@test "name: prints ENV_NAME; not configured (exit 1) without it or with an invalid one" {
+@test "name: prints SPILLWAY_ENV_NAME; not configured (exit 1) without it or with an invalid one" {
   lifecycle_setup
   run --separate-stderr bash "$SE" name
   [ "$status" -eq 1 ]; [ -z "$output" ]; [[ "$stderr" == *"not configured"* ]]
-  echo 'ENV_NAME=Not_A_Label' > "$LIMITS_FILE"
+  echo 'SPILLWAY_ENV_NAME=Not_A_Label' > "$SPILLWAY_LIMITS_FILE"
   run bash "$SE" name
   [ "$status" -eq 1 ]
-  echo 'ENV_NAME=dev-server-1' > "$LIMITS_FILE"
+  echo 'SPILLWAY_ENV_NAME=dev-server-1' > "$SPILLWAY_LIMITS_FILE"
   run --separate-stderr bash "$SE" name
   [ "$status" -eq 0 ]; [ "$output" = dev-server-1 ]
 }
 
 @test "info: table and --json, configured" {
   lifecycle_setup
-  unset DEV_DOMAIN
-  printf 'ENV_NAME=dev-server-1\nDEV_DOMAIN=dev.example.org\nMAX_WORKSPACES=7\n' > "$LIMITS_FILE"
+  unset SPILLWAY_DEV_DOMAIN
+  printf 'SPILLWAY_ENV_NAME=dev-server-1\nSPILLWAY_DEV_DOMAIN=dev.example.org\nSPILLWAY_MAX_WORKSPACES=7\n' > "$SPILLWAY_LIMITS_FILE"
   bash "$SE" workspace up demo a 2>/dev/null
   run --separate-stderr bash "$SE" info
   [ "$status" -eq 0 ]
   [[ "$output" == *"dev-server-1"* && "$output" == *"dev.example.org"* ]]
   bash "$SE" info --json | python3 -c 'import json,sys
-assert json.load(sys.stdin) == {"name":"dev-server-1","domain":"dev.example.org","limits":{"max_workspaces":7},"usage":{"workspaces":1},"layout_version":3}'
+assert json.load(sys.stdin) == {"name":"dev-server-1","domain":"dev.example.org","limits":{"max_workspaces":7},"usage":{"workspaces":1},"layout_version":4}'
 }
 
 @test "info: nothing configured gives null, no state directory gives 0 workspaces" {
   lifecycle_setup
-  unset DEV_DOMAIN; rm "$LAYOUT_VERSION_FILE"
+  unset SPILLWAY_DEV_DOMAIN; rm "$SPILLWAY_LAYOUT_VERSION_FILE"
   bash "$SE" info --json 2>/dev/null | python3 -c 'import json,sys
 assert json.load(sys.stdin) == {"name":None,"domain":None,"limits":{"max_workspaces":4},"usage":{"workspaces":0},"layout_version":None}'
 }
@@ -385,17 +385,17 @@ assert json.load(sys.stdin) == {"name":None,"domain":None,"limits":{"max_workspa
   [ "$(json_string '')" = null ]
 }
 
-@test "DEV_DOMAIN: from the settings file, the environment wins, up fails with neither" {
+@test "SPILLWAY_DEV_DOMAIN: from the settings file, the environment wins, up fails with neither" {
   lifecycle_setup
-  echo 'DEV_DOMAIN=dev.example.org' > "$LIMITS_FILE"
+  echo 'SPILLWAY_DEV_DOMAIN=dev.example.org' > "$SPILLWAY_LIMITS_FILE"
   run --separate-stderr bash "$SE" workspace up demo a
   [ "$output" = "https://a.dev.example.com" ]
-  unset DEV_DOMAIN
+  unset SPILLWAY_DEV_DOMAIN
   run --separate-stderr bash "$SE" workspace up demo b
   [ "$output" = "https://b.dev.example.org" ]
-  : > "$LIMITS_FILE"
+  : > "$SPILLWAY_LIMITS_FILE"
   run bash "$SE" workspace up demo c
-  [ "$status" -eq 1 ]; [[ "$output" == *"DEV_DOMAIN"* ]]
+  [ "$status" -eq 1 ]; [[ "$output" == *"SPILLWAY_DEV_DOMAIN"* ]]
   run bash "$SE" workspace ls   # needs no domain
   [ "$status" -eq 0 ]
 }
@@ -409,7 +409,7 @@ assert json.load(sys.stdin) == {"name":None,"domain":None,"limits":{"max_workspa
   grep -qx 'SPILLWAY_WORKSPACE_URL=https://a.dev.example.com' "$HOME/hook.env"
   grep -qx 'SPILLWAY_EDGE_NETWORK=edge' "$HOME/hook.env"
   grep -qx 'SPILLWAY_ENV_NAME=' "$HOME/hook.env"
-  echo 'ENV_NAME=dev-server-1' > "$LIMITS_FILE"
+  echo 'SPILLWAY_ENV_NAME=dev-server-1' > "$SPILLWAY_LIMITS_FILE"
   bash "$SE" workspace up demo a 2>/dev/null
   grep -qx 'SPILLWAY_ENV_NAME=dev-server-1' "$HOME/hook.env"
 }
@@ -436,7 +436,7 @@ teardown() { [ ! -d "$BATS_TEST_TMPDIR/closed" ] || chmod 755 "$BATS_TEST_TMPDIR
 
 @test "max_workspaces: an unreadable file gives the default and a warning on stderr only" {
   [ "$EUID" -ne 0 ] || skip "root reads everything"
-  f="$BATS_TEST_TMPDIR/conf"; echo MAX_WORKSPACES=9 > "$f"; chmod 000 "$f"
+  f="$BATS_TEST_TMPDIR/conf"; echo SPILLWAY_MAX_WORKSPACES=9 > "$f"; chmod 000 "$f"
   run --separate-stderr max_workspaces "$f"
   [ "$status" -eq 0 ]; [ "$output" = 4 ]
   [[ "$stderr" == *"WARNING"*"$f"* ]]
@@ -445,7 +445,7 @@ teardown() { [ ! -d "$BATS_TEST_TMPDIR/closed" ] || chmod 755 "$BATS_TEST_TMPDIR
 @test "max_workspaces: a directory that is not searchable gives the default and a warning" {
   [ "$EUID" -ne 0 ] || skip "root reads everything"
   mkdir "$BATS_TEST_TMPDIR/closed"; f="$BATS_TEST_TMPDIR/closed/conf"
-  echo MAX_WORKSPACES=9 > "$f"; chmod 000 "$BATS_TEST_TMPDIR/closed"
+  echo SPILLWAY_MAX_WORKSPACES=9 > "$f"; chmod 000 "$BATS_TEST_TMPDIR/closed"
   run --separate-stderr max_workspaces "$f"
   [ "$status" -eq 0 ]; [ "$output" = 4 ]
   [[ "$stderr" == *"WARNING"*"$f"* ]]
@@ -460,18 +460,18 @@ teardown() { [ ! -d "$BATS_TEST_TMPDIR/closed" ] || chmod 755 "$BATS_TEST_TMPDIR
 
 # --- setup ----------------------------------------------------------------------
 
-setup_scripts() { # fake setup scripts that log their name and DEV_DOMAIN
-  export SPILLWAY_LIB="$BATS_TEST_TMPDIR/lib" GITHUB_EMAIL=a@example.com GITLAB_EMAIL=b@example.com
+setup_scripts() { # fake setup scripts that log their name and SPILLWAY_DEV_DOMAIN
+  export SPILLWAY_LIB="$BATS_TEST_TMPDIR/lib" SPILLWAY_GITHUB_EMAIL=a@example.com SPILLWAY_GITLAB_EMAIL=b@example.com
   mkdir -p "$SPILLWAY_LIB/setup" "$SPILLWAY_LIB/verify"
   local n
   for n in setup/traefik-setup setup/git-identity-setup verify/verify-workspaces; do
-    printf 'echo "%s $DEV_DOMAIN" >> "$HOME/setup.log"\n' "$n" > "$SPILLWAY_LIB/$n.sh"
+    printf 'echo "%s $SPILLWAY_DEV_DOMAIN" >> "$HOME/setup.log"\n' "$n" > "$SPILLWAY_LIB/$n.sh"
   done
 }
 
-@test "setup: runs traefik-setup then git-identity-setup, with DEV_DOMAIN from the file" {
+@test "setup: runs traefik-setup then git-identity-setup, with SPILLWAY_DEV_DOMAIN from the file" {
   lifecycle_setup; setup_scripts
-  unset DEV_DOMAIN; echo 'DEV_DOMAIN=dev.example.org' > "$LIMITS_FILE"
+  unset SPILLWAY_DEV_DOMAIN; echo 'SPILLWAY_DEV_DOMAIN=dev.example.org' > "$SPILLWAY_LIMITS_FILE"
   run bash "$SE" setup
   [ "$status" -eq 0 ]
   [ "$(cat "$HOME/setup.log")" = "setup/traefik-setup dev.example.org
@@ -480,8 +480,8 @@ setup/git-identity-setup dev.example.org" ]
 
 @test "setup: stops at the first failing script, and before any when a value is missing" {
   lifecycle_setup; setup_scripts
-  run env -u GITLAB_EMAIL bash "$SE" setup
-  [ "$status" -eq 1 ]; [[ "$output" == *"GITLAB_EMAIL"* ]]; [ ! -e "$HOME/setup.log" ]
+  run env -u SPILLWAY_GITLAB_EMAIL bash "$SE" setup
+  [ "$status" -eq 1 ]; [[ "$output" == *"SPILLWAY_GITLAB_EMAIL"* ]]; [ ! -e "$HOME/setup.log" ]
   echo 'exit 7' > "$SPILLWAY_LIB/setup/traefik-setup.sh"
   run bash "$SE" setup
   [ "$status" -eq 1 ]; [[ "$output" == *"traefik-setup failed"* ]]; [ ! -e "$HOME/setup.log" ]

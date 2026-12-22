@@ -9,7 +9,7 @@
 #   runq log <task>                             log of a task
 #   runq clean <project>                        reset the working directory (git clean -fdx)
 #
-# State: $RUNQ_HOME (default ~/runq)
+# State: $SPILLWAY_RUNQ_HOME (default ~/runq)
 #   queue/seq            last ticket number handed out
 #   queue/tickets/<n>    one file per live task, number on 12 digits: the order of the names is the
 #                        arrival order; the task at the head is the only one allowed to run
@@ -23,21 +23,38 @@
 # 2 invalid request.
 set -euo pipefail
 
-RUNQ_HOME="${RUNQ_HOME:-$HOME/runq}"
-export RUNQ_HOME
+# Settings helper: installed next to this script, or in the repo.
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+for settings_lib in "$here/spillway-settings" "$here/../../bin/spillway-settings.sh"; do
+  [ ! -r "$settings_lib" ] || break
+done
+# shellcheck source=../../bin/spillway-settings.sh
+. "$settings_lib" || {
+  echo "runq: spillway-settings missing, install it in $here" >&2
+  exit 2
+}
+
+adopt_former SPILLWAY_RUNQ_HOME
+export SPILLWAY_RUNQ_HOME="${SPILLWAY_RUNQ_HOME:-$HOME/runq}"
+# env.sh and the projects' own scripts may still read the former name.
+export RUNQ_HOME="$SPILLWAY_RUNQ_HOME"
 # Runner environment (PATH of the project's tools): an SSH session with a forced command does not
 # read .bashrc.
-if [ -f "$RUNQ_HOME/env.sh" ]; then
+if [ -f "$SPILLWAY_RUNQ_HOME/env.sh" ]; then
   # shellcheck disable=SC1091
-  . "$RUNQ_HOME/env.sh"
+  . "$SPILLWAY_RUNQ_HOME/env.sh"
 fi
 
-Q="$RUNQ_HOME/queue"
+# After env.sh, which may set them.
+adopt_former SPILLWAY_RUNQ_POLL SPILLWAY_RUNQ_JOB_TIMEOUT SPILLWAY_RUNQ_KILL_GRACE \
+  SPILLWAY_RUNQ_LOG_KEEP
+
+Q="$SPILLWAY_RUNQ_HOME/queue"
 T="$Q/tickets"
-POLL="${RUNQ_POLL:-1}"
-JOB_TIMEOUT="${RUNQ_JOB_TIMEOUT:-10800}"
-KILL_GRACE="${RUNQ_KILL_GRACE:-15}"
-LOG_KEEP="${RUNQ_LOG_KEEP:-50}"
+POLL="${SPILLWAY_RUNQ_POLL:-1}"
+JOB_TIMEOUT="${SPILLWAY_RUNQ_JOB_TIMEOUT:-10800}"
+KILL_GRACE="${SPILLWAY_RUNQ_KILL_GRACE:-15}"
+LOG_KEEP="${SPILLWAY_RUNQ_LOG_KEEP:-50}"
 
 say() { printf 'runq: %s\n' "$*" >&2; }
 die() {
@@ -51,7 +68,7 @@ valid_sha() { [[ "$1" =~ ^[0-9a-f]{40}$ ]]; }
 # One line, no control character, 200 characters at most (values written into a ticket).
 clean_line() { printf '%s' "$1" | tr -d '\000-\037\177' | cut -c1-200; }
 
-ensure_dirs() { mkdir -p "$T" "$Q/term" "$Q/tmp" "$RUNQ_HOME"/{repos,work,projects,logs}; }
+ensure_dirs() { mkdir -p "$T" "$Q/term" "$Q/tmp" "$SPILLWAY_RUNQ_HOME"/{repos,work,projects,logs}; }
 
 lock() {
   exec 8>>"$Q/.lock"
@@ -131,7 +148,7 @@ cmd_init() {
   shift
   if [ "${1:-}" = "--seed" ]; then seed="${2:-}"; fi
   ensure_dirs
-  local repo="$RUNQ_HOME/repos/$name.git" proj="$RUNQ_HOME/projects/$name"
+  local repo="$SPILLWAY_RUNQ_HOME/repos/$name.git" proj="$SPILLWAY_RUNQ_HOME/projects/$name"
   if [ ! -d "$repo" ]; then
     git init -q --bare "$repo"
   fi
@@ -210,27 +227,27 @@ cmd_cancel() {
 cmd_log() {
   local job="${1:-}"
   valid_job "$job" || die "usage: runq log <task>"
-  [ -f "$RUNQ_HOME/logs/$job.log" ] || die "no log for $job" 1
-  cat "$RUNQ_HOME/logs/$job.log"
+  [ -f "$SPILLWAY_RUNQ_HOME/logs/$job.log" ] || die "no log for $job" 1
+  cat "$SPILLWAY_RUNQ_HOME/logs/$job.log"
 }
 
 cmd_clean() {
   local name="${1:-}"
   valid_name "$name" || die "usage: runq clean <project>"
-  [ -d "$RUNQ_HOME/repos/$name.git" ] || die "unknown project: $name"
+  [ -d "$SPILLWAY_RUNQ_HOME/repos/$name.git" ] || die "unknown project: $name"
   # Goes through the queue: the cleanup never runs during a task.
   local sha
-  sha="$(git -C "$RUNQ_HOME/work/$name" rev-parse HEAD 2>/dev/null)" || die "no working directory for $name" 1
+  sha="$(git -C "$SPILLWAY_RUNQ_HOME/work/$name" rev-parse HEAD 2>/dev/null)" || die "no working directory for $name" 1
   cmd_run --project "$name" --sha "$sha" --label "clean" -- git clean -q -fdx
 }
 
 # --- run --------------------------------------------------------------------------------------------
 # Script of the task, started in its own session (setsid): preparation of the working directory, then
 # the command. $1 bare repo, $2 working directory, $3 commit, $4 project folder, $5 sub-folder,
-# $6 base commit sent by the client (empty: none).
+# $6 base commit sent by the client (empty: none), $7 settings helper.
 JOB_SCRIPT='
 set -euo pipefail
-repo="$1"; work="$2"; sha="$3"; proj="$4"; sub="$5"; base="$6"; shift 6
+repo="$1"; work="$2"; sha="$3"; proj="$4"; sub="$5"; base="$6"; settings_lib="$7"; shift 7
 # Independent working repo, which reads the objects of the bare repo (alternates) without sharing its
 # configuration: a project tool that writes to the git configuration (husky sets core.hooksPath)
 # does not touch the bare repo nor its pre-receive hook.
@@ -244,12 +261,14 @@ git checkout -q -f --detach "$sha"
 git clean -q -fd
 if [ -f "$proj/dotenv" ]; then cp "$proj/dotenv" .env; fi
 if [ -f "$proj/project.conf" ]; then set -a; . "$proj/project.conf"; set +a; fi
-# Client base (origin/develop by default, RUNQ_BASE_REF in project.conf): the remote refs of the
+. "$settings_lib"
+adopt_former SPILLWAY_RUNQ_BASE_REF
+# Client base (origin/develop by default, SPILLWAY_RUNQ_BASE_REF in project.conf): the remote refs of the
 # previous task are removed, then the received base is set (none when the client sends no base).
 git for-each-ref --format="%(refname)" refs/remotes | while IFS= read -r r; do git update-ref -d "$r"; done
 if [ -n "$base" ]; then
-  git check-ref-format "refs/remotes/${RUNQ_BASE_REF:-origin/develop}"
-  git update-ref "refs/remotes/${RUNQ_BASE_REF:-origin/develop}" "$base"
+  git check-ref-format "refs/remotes/${SPILLWAY_RUNQ_BASE_REF:-origin/develop}"
+  git update-ref "refs/remotes/${SPILLWAY_RUNQ_BASE_REF:-origin/develop}" "$base"
 fi
 if [ -x "$proj/prepare" ]; then "$proj/prepare"; fi
 if [ -n "$sub" ]; then cd "$sub"; fi
@@ -307,9 +326,9 @@ cmd_run() {
   case "/$sub/" in */../* | */./*) die "invalid sub-folder" ;; esac
   case "$sub" in /*) die "invalid sub-folder" ;; esac
 
-  local work="$RUNQ_HOME/work/$project"
-  repo="$RUNQ_HOME/repos/$project.git"
-  local proj="$RUNQ_HOME/projects/$project" log="$RUNQ_HOME/logs/$job.log"
+  local work="$SPILLWAY_RUNQ_HOME/work/$project"
+  repo="$SPILLWAY_RUNQ_HOME/repos/$project.git"
+  local proj="$SPILLWAY_RUNQ_HOME/projects/$project" log="$SPILLWAY_RUNQ_HOME/logs/$job.log"
   [ -d "$repo" ] || die "unknown project on the runner: $project (runq init $project)"
   git -C "$repo" cat-file -e "$sha^{commit}" 2>/dev/null || die "commit $sha missing from the runner's repo"
   if [ "$need_ref" = 1 ]; then
@@ -404,8 +423,10 @@ cmd_run() {
   teepid=$!
   # Descriptors 5, 7 and 8 closed for the task: a daemon it detaches keeps neither the client's
   # input nor the queue lock.
-  RUNQ_JOB="$job" RUNQ_PROJECT="$project" setsid bash -c "$JOB_SCRIPT" runq-job \
-    "$repo" "$work" "$sha" "$proj" "$sub" "$base_sha" "${cmd[@]}" </dev/null >&3 2>&1 5<&- 8>&- &
+  # RUNQ_JOB and RUNQ_PROJECT: former names, for the projects' scripts that still read them.
+  SPILLWAY_RUNQ_JOB="$job" SPILLWAY_RUNQ_PROJECT="$project" RUNQ_JOB="$job" RUNQ_PROJECT="$project" \
+    setsid bash -c "$JOB_SCRIPT" runq-job \
+    "$repo" "$work" "$sha" "$proj" "$sub" "$base_sha" "$settings_lib" "${cmd[@]}" </dev/null >&3 2>&1 5<&- 8>&- &
   jobpid=$!
   trap 'on_signal cancelled' TERM INT
   trap 'on_signal disconnected' HUP USR1
@@ -457,11 +478,11 @@ cmd_run() {
   end="$(date +%s)"
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -d "@$enq" '+%Y-%m-%d %H:%M:%S')" "$job" "$project" \
     "$(clean_line "$label")" "$(clean_line "$client")" "$((run_since - enq))" "$((end - run_since))" "$rc" \
-    "${reason:-done}" >>"$RUNQ_HOME/history.tsv"
+    "${reason:-done}" >>"$SPILLWAY_RUNQ_HOME/history.tsv"
   say "end of $job: code $rc, ${reason:-done}, $((end - run_since)) s"
   # Logs: the LOG_KEEP most recent ones are kept.
   # shellcheck disable=SC2012
-  ls -1t "$RUNQ_HOME/logs"/*.log 2>/dev/null | tail -n "+$((LOG_KEEP + 1))" | xargs -r rm -f
+  ls -1t "$SPILLWAY_RUNQ_HOME/logs"/*.log 2>/dev/null | tail -n "+$((LOG_KEEP + 1))" | xargs -r rm -f
   exit "$rc"
 }
 

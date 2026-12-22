@@ -12,10 +12,18 @@
 # Run as spillway-agent, with a TTY (it waits while you add the key on the forge).
 set -euo pipefail
 
-LIMITS_FILE="${LIMITS_FILE:-/etc/spillway/environment.conf}"
-KEYS_DIR="${KEYS_DIR:-$HOME/.ssh/repos}"
-SSH_CONF_DIR="${SSH_CONF_DIR:-$HOME/.ssh/config.d}"
-KNOWN_HOSTS_FILE="${KNOWN_HOSTS_FILE:-$HOME/.ssh/known_hosts.forges}"
+# Settings helper: next to this script, in the repo and once installed.
+SETTINGS_LIB="$(dirname "${BASH_SOURCE[0]}")/spillway-settings"
+[[ -r "$SETTINGS_LIB" ]] || SETTINGS_LIB="$SETTINGS_LIB.sh"
+# shellcheck source=spillway-settings.sh
+. "$SETTINGS_LIB"
+adopt_former SPILLWAY_LIMITS_FILE SPILLWAY_KEYS_DIR SPILLWAY_SSH_CONF_DIR \
+  SPILLWAY_KNOWN_HOSTS_FILE SPILLWAY_LAYOUT_VERSION_FILE SPILLWAY_MIGRATE_LOCK_FILE
+
+SPILLWAY_LIMITS_FILE="${SPILLWAY_LIMITS_FILE:-/etc/spillway/environment.conf}"
+SPILLWAY_KEYS_DIR="${SPILLWAY_KEYS_DIR:-$HOME/.ssh/repos}"
+SPILLWAY_SSH_CONF_DIR="${SPILLWAY_SSH_CONF_DIR:-$HOME/.ssh/config.d}"
+SPILLWAY_KNOWN_HOSTS_FILE="${SPILLWAY_KNOWN_HOSTS_FILE:-$HOME/.ssh/known_hosts.forges}"
 
 # Host keys pinned from the forges' documentation (ED25519), so the first
 # connection cannot be intercepted:
@@ -27,9 +35,9 @@ gitlab.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfuCHKVTjquxvt6CM6tdG4SLp1Btn/nO
 # --- Layout guard (see spillway-migrate) -------------------------------------
 # These tools refuse to run (exit code 3) when the machine's layout version differs
 # from LAYOUT_VERSION; read-only subcommands still run, with a warning on stderr.
-LAYOUT_VERSION=3
-LAYOUT_VERSION_FILE="${LAYOUT_VERSION_FILE:-/etc/spillway/layout-version}"
-MIGRATE_LOCK_FILE="${MIGRATE_LOCK_FILE:-/run/spillway/spillway-migrate.lock}"
+LAYOUT_VERSION=4
+SPILLWAY_LAYOUT_VERSION_FILE="${SPILLWAY_LAYOUT_VERSION_FILE:-/etc/spillway/layout-version}"
+SPILLWAY_MIGRATE_LOCK_FILE="${SPILLWAY_MIGRATE_LOCK_FILE:-/run/spillway/spillway-migrate.lock}"
 LAYOUT_EXIT_CODE=3
 
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
@@ -69,16 +77,11 @@ deploy_key_url() {
   esac
 }
 
-# conf_get <file> <key> -> value of the last KEY=value line ([A-Za-z0-9._/-]+), empty if none
-conf_get() {
-  sed -n "s/^$2=\\([A-Za-z0-9._/-][A-Za-z0-9._/-]*\\)$/\\1/p" "$1" 2>/dev/null | tail -n1
-}
-
 # spillway_root -> projects root: $SPILLWAY_ROOT, then SPILLWAY_ROOT in the conf
 # file, then $HOME/spillway. Must be an absolute path without "..".
 spillway_root() {
   local root="${SPILLWAY_ROOT:-}"
-  [[ -n "$root" ]] || root=$(conf_get "$LIMITS_FILE" SPILLWAY_ROOT)
+  [[ -n "$root" ]] || root=$(conf_get "$SPILLWAY_LIMITS_FILE" SPILLWAY_ROOT)
   root="${root:-$HOME/spillway}"
   case "$root" in /*) ;; *) return 1 ;; esac
   [[ "$root" != *".."* ]] || return 1
@@ -119,18 +122,18 @@ compare_layout() {
 
 # migration_lock_held -> 0 when another process holds the spillway-migrate lock
 migration_lock_held() {
-  [[ -e "$MIGRATE_LOCK_FILE" ]] || return 1
-  ! ( flock -n 9 ) 9<"$MIGRATE_LOCK_FILE" 2>/dev/null
+  [[ -e "$SPILLWAY_MIGRATE_LOCK_FILE" ]] || return 1
+  ! ( flock -n 9 ) 9<"$SPILLWAY_MIGRATE_LOCK_FILE" 2>/dev/null
 }
 
 # require_layout <expected> -> 0 when the machine layout matches, 3 + a message otherwise
 require_layout() {
   local expected=$1 current cmp
   if migration_lock_held; then
-    printf 'layout check: migration in progress (%s held)\n' "$MIGRATE_LOCK_FILE" >&2
+    printf 'layout check: migration in progress (%s held)\n' "$SPILLWAY_MIGRATE_LOCK_FILE" >&2
     return "$LAYOUT_EXIT_CODE"
   fi
-  current=$(cat "$LAYOUT_VERSION_FILE" 2>/dev/null || true)
+  current=$(cat "$SPILLWAY_LAYOUT_VERSION_FILE" 2>/dev/null || true)
   cmp=$(compare_layout "$current" "$expected")
   case "$cmp" in
     equal) return 0 ;;
@@ -144,30 +147,30 @@ require_layout() {
 # --- Side effects ----------------------------------------------------------
 
 ensure_ssh_layout() {
-  install -d -m 700 "$HOME/.ssh" "$KEYS_DIR" "$SSH_CONF_DIR"
-  printf '%s\n' "$PINNED_HOST_KEYS" > "$KNOWN_HOSTS_FILE"
-  chmod 600 "$KNOWN_HOSTS_FILE"
+  install -d -m 700 "$HOME/.ssh" "$SPILLWAY_KEYS_DIR" "$SPILLWAY_SSH_CONF_DIR"
+  printf '%s\n' "$PINNED_HOST_KEYS" > "$SPILLWAY_KNOWN_HOSTS_FILE"
+  chmod 600 "$SPILLWAY_KNOWN_HOSTS_FILE"
   touch "$HOME/.ssh/config"; chmod 600 "$HOME/.ssh/config"
   # Include must come first in ~/.ssh/config to apply to every host.
-  if ! grep -qxF "Include $SSH_CONF_DIR/*.conf" "$HOME/.ssh/config"; then
-    { echo "Include $SSH_CONF_DIR/*.conf"; cat "$HOME/.ssh/config"; } > "$HOME/.ssh/config.tmp"
+  if ! grep -qxF "Include $SPILLWAY_SSH_CONF_DIR/*.conf" "$HOME/.ssh/config"; then
+    { echo "Include $SPILLWAY_SSH_CONF_DIR/*.conf"; cat "$HOME/.ssh/config"; } > "$HOME/.ssh/config.tmp"
     mv "$HOME/.ssh/config.tmp" "$HOME/.ssh/config"
   fi
 }
 
 write_ssh_alias() { # alias host
-  cat > "$SSH_CONF_DIR/$1.conf" <<EOF
+  cat > "$SPILLWAY_SSH_CONF_DIR/$1.conf" <<EOF
 # Managed by repo-add.
 Host $1
     HostName $2
     User git
-    IdentityFile $KEYS_DIR/$1
+    IdentityFile $SPILLWAY_KEYS_DIR/$1
     IdentitiesOnly yes
-    UserKnownHostsFile $KNOWN_HOSTS_FILE
+    UserKnownHostsFile $SPILLWAY_KNOWN_HOSTS_FILE
     StrictHostKeyChecking yes
     HostKeyAlgorithms ssh-ed25519
 EOF
-  chmod 600 "$SSH_CONF_DIR/$1.conf"
+  chmod 600 "$SPILLWAY_SSH_CONF_DIR/$1.conf"
 }
 
 list_repos() {
@@ -218,7 +221,7 @@ main() {
   parsed=$(parse_url "$url") || die "unsupported URL: $url (github.com or gitlab.com, owner/repo)"
   read -r host path <<<"$parsed"
   alias=$(repo_alias "$host" "$path")
-  key="$KEYS_DIR/$alias"
+  key="$SPILLWAY_KEYS_DIR/$alias"
   remote="git@$alias:$path.git"
   project=$(project_name "$path")
 

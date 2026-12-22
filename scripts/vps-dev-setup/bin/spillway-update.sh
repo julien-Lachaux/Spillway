@@ -25,8 +25,8 @@
 # with a TTY it offers to run `spillway-migrate apply`.
 #
 # Test switch: SPILLWAY_TEST_MODE=1 (bats only) is the only way to override paths
-# (SPILLWAY_FORCE_PATH, SPILLWAY_ETC, BIN_INSTALL_DIR, LIB_INSTALL_DIR, AGENT_USER,
-# AGENT_HOME) and to run as non-root (SPILLWAY_ALLOW_NON_ROOT=1). Without it every
+# (SPILLWAY_FORCE_PATH, _ETC, _BIN_INSTALL_DIR, _LIB_INSTALL_DIR, _AGENT_USER, _AGENT_HOME,
+# each prefixed with SPILLWAY) and to run as non-root (SPILLWAY_ALLOW_NON_ROOT=1). Without it every
 # value is a fixed root-owned default and the environment is ignored.
 set -euo pipefail
 
@@ -41,10 +41,10 @@ setting() {
 # Root script: force a system PATH (a plain su keeps the caller's PATH).
 PATH=$(setting SPILLWAY_FORCE_PATH "$SYSTEM_PATH")
 SPILLWAY_ETC=$(setting SPILLWAY_ETC /etc/spillway)
-BIN_INSTALL_DIR=$(setting BIN_INSTALL_DIR /usr/local/bin)
-LIB_INSTALL_DIR=$(setting LIB_INSTALL_DIR /usr/local/lib/spillway)
-AGENT_USER=$(setting AGENT_USER spillway-agent)
-AGENT_HOME=$(setting AGENT_HOME "$(getent passwd "$AGENT_USER" | cut -d: -f6 || true)")
+BIN_INSTALL_DIR=$(setting SPILLWAY_BIN_INSTALL_DIR /usr/local/bin)
+LIB_INSTALL_DIR=$(setting SPILLWAY_LIB_INSTALL_DIR /usr/local/lib/spillway)
+AGENT_USER=$(setting SPILLWAY_AGENT_USER spillway-agent)
+AGENT_HOME=$(setting SPILLWAY_AGENT_HOME "$(getent passwd "$AGENT_USER" | cut -d: -f6 || true)")
 TOOLS_VERSION_FILE="$SPILLWAY_ETC/tools-version"
 LAYOUT_FILE="$SPILLWAY_ETC/layout-version"
 WORK_DIR=""    # private copy of the archive + extraction dir (700), removed on exit
