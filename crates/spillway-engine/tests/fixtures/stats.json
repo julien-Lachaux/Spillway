@@ -1,0 +1,14 @@
+[
+ {
+  "id": "6e0ab36f1bb9",
+  "name": "ws-demo-web",
+  "cpu_time": "15.524ms",
+  "cpu_percent": "1.00%",
+  "avg_cpu": "1.00%",
+  "mem_usage": "53.25kB / 67.11MB",
+  "mem_percent": "0.08%",
+  "net_io": "966B / 558B",
+  "block_io": "1.393MB / 0B",
+  "pids": "1"
+ }
+]

@@ -1,0 +1,665 @@
+//! Reading the CLI's answers. Containers run project code, so everything here may have been
+//! written by an attacker: strict types, unknown fields ignored, no panic.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde::de::DeserializeOwned;
+use serde::Deserialize;
+
+use super::{Facts, PODMAN_KIND};
+use crate::{
+    clean_text, Capabilities, ContainerId, ContainerInfo, ContainerName, ContainerPosture,
+    ContainerState, ContainerStats, EngineError, ExitOutcome, ImageId, Isolation, LabelSupport,
+    LimitSupport, LogLine, LogQuery, NetworkInfo, NetworkName, ObservedLimits, Selector, Timestamp,
+    VolumeInfo, VolumeName, MAX_LOG_LINE_CHARS,
+};
+
+/// Longest engine-provided text kept in an error or a detail.
+const MAX_TEXT: usize = 500;
+
+fn untrusted(what: &str) -> EngineError {
+    EngineError::UntrustedOutput(what.to_string())
+}
+
+fn json<T: DeserializeOwned>(what: &str, bytes: &[u8]) -> Result<T, EngineError> {
+    // The position is enough to investigate; the content is not echoed.
+    serde_json::from_slice(bytes).map_err(|e| {
+        untrusted(&format!(
+            "{what}: unexpected JSON at line {}, column {}",
+            e.line(),
+            e.column()
+        ))
+    })
+}
+
+type LabelMap = BTreeMap<String, String>;
+
+/// Labels for display and matching by the caller: cleaned, and capped in length.
+fn clean_labels(labels: LabelMap) -> LabelMap {
+    labels
+        .into_iter()
+        .map(|(k, v)| (clean_text(&k, 1024), clean_text(&v, 4096)))
+        .collect()
+}
+
+/// Turn the CLI's error output into an [`EngineError`]. Only the last `Error:` line counts:
+/// warnings may come before it.
+pub(super) fn error(stderr: &str) -> EngineError {
+    let line = stderr
+        .lines()
+        .rev()
+        .find_map(|l| l.trim_start().strip_prefix("Error:"))
+        .or_else(|| stderr.lines().rev().find(|l| !l.trim().is_empty()))
+        .unwrap_or("no message");
+    let message = clean_text(line.trim(), MAX_TEXT);
+    let says = |needles: &[&str]| needles.iter().any(|n| message.contains(n));
+    if says(&[
+        "no such container",
+        "no such volume",
+        "no such network",
+        "network not found",
+        "image not known",
+        "no such image",
+    ]) {
+        EngineError::NotFound(message)
+    } else if says(&[
+        "already in use",
+        "already exists",
+        "already used",
+        "is being used",
+        "already connected",
+        "as it is running",
+        "container state improper",
+        "has dependent containers",
+    ]) {
+        EngineError::Conflict(message)
+    } else {
+        EngineError::Runtime { message }
+    }
+}
+
+// --- Discovery -------------------------------------------------------------
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct VersionAnswer {
+    client: ClientVersion,
+}
+
+#[derive(Deserialize)]
+struct ClientVersion {
+    #[serde(rename = "Version")]
+    version: String,
+    #[serde(rename = "APIVersion")]
+    api_version: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct InfoAnswer {
+    host: HostInfo,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct HostInfo {
+    security: SecurityInfo,
+    cgroup_version: String,
+    #[serde(default)]
+    cgroup_manager: String,
+    #[serde(default)]
+    cgroup_controllers: Option<Vec<String>>,
+    #[serde(default)]
+    network_backend: String,
+    #[serde(default)]
+    network_backend_info: Option<NetworkBackendInfo>,
+    #[serde(default)]
+    remote_socket: Option<RemoteSocket>,
+    #[serde(default)]
+    rootless_network_cmd: String,
+    #[serde(default)]
+    service_is_remote: bool,
+}
+
+#[derive(Deserialize)]
+struct SecurityInfo {
+    rootless: bool,
+}
+
+#[derive(Deserialize)]
+struct NetworkBackendInfo {
+    #[serde(default)]
+    dns: Option<DnsInfo>,
+}
+
+#[derive(Deserialize)]
+struct DnsInfo {
+    #[serde(default)]
+    path: String,
+}
+
+#[derive(Deserialize)]
+struct RemoteSocket {
+    #[serde(default)]
+    path: String,
+}
+
+pub(super) fn major(version: &str) -> Option<u32> {
+    version.split('.').next()?.parse().ok()
+}
+
+pub(super) fn facts(version: &[u8], info: &[u8]) -> Result<Facts, EngineError> {
+    let client = json::<VersionAnswer>("version", version)?.client;
+    let host = json::<InfoAnswer>("info", info)?.host;
+    if host.service_is_remote {
+        return Err(EngineError::Unavailable(
+            "the CLI drives a remote engine; only the local one is supported".into(),
+        ));
+    }
+    let cgroup_version = match host.cgroup_version.as_str() {
+        "v1" => Some(1),
+        "v2" => Some(2),
+        _ => None,
+    };
+    // Rootless limits need cgroup v2 and the controller delegated to the user.
+    let controllers = host.cgroup_controllers.unwrap_or_default();
+    let enforced = |name: &str| cgroup_version == Some(2) && controllers.iter().any(|c| c == name);
+    let resolver = host.network_backend_info.and_then(|b| b.dns);
+    let rootless = host.security.rootless;
+    let details = [
+        ("cgroup_manager", host.cgroup_manager.as_str()),
+        ("network_backend", host.network_backend.as_str()),
+        ("rootless_network", host.rootless_network_cmd.as_str()),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_string(), clean_text(v, MAX_TEXT)))
+    .collect();
+    let capabilities = Capabilities {
+        kind: PODMAN_KIND,
+        version: clean_text(&client.version, 64),
+        api_version: client.api_version.map(|v| clean_text(&v, 64)),
+        rootless,
+        isolation: if rootless {
+            Isolation::UserNamespace
+        } else {
+            Isolation::Rootful
+        },
+        cgroup_version,
+        limits: LimitSupport {
+            cpu: enforced("cpu"),
+            memory: enforced("memory"),
+            pids: enforced("pids"),
+        },
+        network_aliases: host.network_backend == "netavark"
+            && resolver.is_some_and(|dns| !dns.path.is_empty()),
+        labels: LabelSupport {
+            containers: true,
+            networks: true,
+            volumes: true,
+        },
+        read_only_rootfs: true,
+        stats: cgroup_version == Some(2),
+        log_timestamps: true,
+        details,
+    };
+    let socket = host
+        .remote_socket
+        .map(|s| s.path)
+        .filter(|p| !p.is_empty())
+        .map(|p| PathBuf::from(p.strip_prefix("unix://").unwrap_or(&p)));
+    Ok(Facts {
+        capabilities,
+        socket,
+    })
+}
+
+// --- Images and identifiers ------------------------------------------------
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct ImageAnswer {
+    id: String,
+}
+
+pub(super) fn image_id(stdout: &[u8]) -> Result<ImageId, EngineError> {
+    let images: Vec<ImageAnswer> = json("image inspect", stdout)?;
+    match images.into_iter().next() {
+        Some(image) => ImageId::new(image.id),
+        None => Err(EngineError::NotFound("image".into())),
+    }
+}
+
+fn full_id(id: &str) -> Result<ContainerId, EngineError> {
+    if id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        ContainerId::new(id)
+    } else {
+        Err(untrusted("container id: 64 hexadecimal digits expected"))
+    }
+}
+
+/// The identifier printed by `create`, on the last line.
+pub(super) fn container_id(stdout: &[u8]) -> Result<ContainerId, EngineError> {
+    let text = std::str::from_utf8(stdout).map_err(|_| untrusted("container id: not UTF-8"))?;
+    full_id(text.trim_end().lines().next_back().unwrap_or(""))
+}
+
+// --- Listings --------------------------------------------------------------
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct ListedContainer {
+    id: String,
+    names: Vec<String>,
+    labels: Option<LabelMap>,
+    state: String,
+    networks: Option<Vec<String>>,
+    created: i64,
+}
+
+fn state(text: &str) -> ContainerState {
+    match text {
+        "created" | "configured" | "initialized" => ContainerState::Created,
+        "running" | "stopping" => ContainerState::Running,
+        "exited" | "stopped" => ContainerState::Exited,
+        _ => ContainerState::Unknown,
+    }
+}
+
+/// Objects that do not match the selector are ignored before their other fields are judged, so
+/// that a strange object elsewhere on the environment does not get in the way.
+pub(super) fn containers(stdout: &[u8], sel: &Selector) -> Result<Vec<ContainerInfo>, EngineError> {
+    let listed: Vec<ListedContainer> = json("container list", stdout)?;
+    listed
+        .into_iter()
+        .filter_map(|c| {
+            let labels = c.labels.unwrap_or_default();
+            let name = c.names.into_iter().next().unwrap_or_default();
+            if !sel.matches(&name, &labels) {
+                return None;
+            }
+            Some((|| {
+                Ok(ContainerInfo {
+                    id: full_id(&c.id)?,
+                    name: ContainerName::observed(name)?,
+                    labels: clean_labels(labels),
+                    state: state(&c.state),
+                    networks: c
+                        .networks
+                        .unwrap_or_default()
+                        .iter()
+                        .map(|n| clean_text(n, MAX_TEXT))
+                        .collect(),
+                    created_at: Timestamp::from_unix(c.created),
+                })
+            })())
+        })
+        .collect()
+}
+
+#[derive(Deserialize)]
+struct ListedNetwork {
+    name: String,
+    labels: Option<LabelMap>,
+}
+
+pub(super) fn networks(stdout: &[u8], sel: &Selector) -> Result<Vec<NetworkInfo>, EngineError> {
+    let listed: Vec<ListedNetwork> = json("network list", stdout)?;
+    listed
+        .into_iter()
+        .map(|n| (n.name, n.labels.unwrap_or_default()))
+        .filter(|(name, labels)| sel.matches(name, labels))
+        .map(|(name, labels)| {
+            Ok(NetworkInfo {
+                name: NetworkName::observed(name)?,
+                labels: clean_labels(labels),
+            })
+        })
+        .collect()
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct ListedVolume {
+    name: String,
+    labels: Option<LabelMap>,
+    options: Option<BTreeMap<String, String>>,
+}
+
+pub(super) fn volumes(stdout: &[u8], sel: &Selector) -> Result<Vec<VolumeInfo>, EngineError> {
+    let listed: Vec<ListedVolume> = json("volume list", stdout)?;
+    listed
+        .into_iter()
+        .map(|v| (v.name, v.labels.unwrap_or_default()))
+        .filter(|(name, labels)| sel.matches(name, labels))
+        .map(|(name, labels)| {
+            Ok(VolumeInfo {
+                name: VolumeName::observed(name)?,
+                labels: clean_labels(labels),
+            })
+        })
+        .collect()
+}
+
+/// The path or device a volume was told to mount, if any: such a volume is a bind mount in
+/// disguise.
+pub(super) fn volume_device(stdout: &[u8]) -> Result<Option<String>, EngineError> {
+    let volumes: Vec<ListedVolume> = json("volume inspect", stdout)?;
+    let volume = volumes
+        .into_iter()
+        .next()
+        .ok_or_else(|| untrusted("volume inspect: empty answer"))?;
+    Ok(volume
+        .options
+        .unwrap_or_default()
+        .into_iter()
+        .find(|(key, value)| key.eq_ignore_ascii_case("device") && !value.is_empty())
+        .map(|(_, value)| value))
+}
+
+// --- Inspection ------------------------------------------------------------
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub(super) struct Inspected {
+    name: String,
+    state: InspectedState,
+    effective_caps: Option<Vec<String>>,
+    #[serde(default)]
+    mounts: Option<Vec<InspectedMount>>,
+    host_config: HostConfig,
+}
+
+#[derive(Debug, Deserialize)]
+struct InspectedState {
+    #[serde(rename = "OOMKilled")]
+    oom_killed: bool,
+    #[serde(rename = "ExitCode")]
+    exit_code: i32,
+}
+
+#[derive(Debug, Deserialize)]
+struct InspectedMount {
+    #[serde(rename = "Type")]
+    kind: String,
+    #[serde(rename = "Name", default)]
+    name: String,
+    #[serde(rename = "Source", default)]
+    source: String,
+    #[serde(rename = "RW")]
+    writable: bool,
+}
+
+/// No default on the fields the audit relies on: if one is missing, the answer is refused
+/// rather than read as "safe".
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct HostConfig {
+    privileged: bool,
+    network_mode: String,
+    pid_mode: String,
+    ipc_mode: String,
+    #[serde(rename = "UTSMode")]
+    uts_mode: String,
+    cap_add: Option<Vec<String>>,
+    security_opt: Option<Vec<String>>,
+    readonly_rootfs: bool,
+    memory: i64,
+    memory_swap: i64,
+    nano_cpus: i64,
+    pids_limit: i64,
+    devices: Option<Vec<serde_json::Value>>,
+    port_bindings: Option<BTreeMap<String, serde_json::Value>>,
+}
+
+pub(super) fn inspect(stdout: &[u8]) -> Result<Inspected, EngineError> {
+    let containers: Vec<Inspected> = json("inspect", stdout)?;
+    containers
+        .into_iter()
+        .next()
+        .ok_or_else(|| EngineError::NotFound("container".into()))
+}
+
+/// Whether mounting `source` gives access to an engine socket: the socket itself, a directory
+/// above it, or a socket that has an engine's usual name.
+pub(super) fn exposes_socket(source: &Path, engine_socket: Option<&Path>) -> bool {
+    let known = ["podman.sock", "docker.sock", "containerd.sock", "crio.sock"];
+    let named = source
+        .file_name()
+        .is_some_and(|name| known.iter().any(|k| name == *k));
+    // The directories where the sockets of the user and of the system live.
+    let above = ["/run/podman/podman.sock", "/run/docker.sock"]
+        .iter()
+        .map(Path::new)
+        .chain(engine_socket)
+        .any(|socket| socket.starts_with(source));
+    named || above
+}
+
+impl Inspected {
+    pub fn name(&self) -> Result<ContainerName, EngineError> {
+        ContainerName::observed(self.name.as_str())
+    }
+
+    /// Exit codes above 128 mean "ended by a signal". A program can also return them itself:
+    /// 137 and 143 are read as a stop, which is what they are in practice.
+    pub fn outcome(&self) -> ExitOutcome {
+        match self.state {
+            InspectedState {
+                oom_killed: true, ..
+            } => ExitOutcome::OomKilled,
+            InspectedState {
+                exit_code: 137 | 143,
+                ..
+            } => ExitOutcome::Killed,
+            InspectedState { exit_code, .. } => ExitOutcome::Exited(exit_code),
+        }
+    }
+
+    pub fn volume_names(&self) -> Result<Vec<VolumeName>, EngineError> {
+        self.mounts
+            .iter()
+            .flatten()
+            .filter(|m| m.kind == "volume")
+            .map(|m| VolumeName::observed(m.name.as_str()))
+            .collect()
+    }
+
+    /// `volume_devices`: for each volume that is a bind mount in disguise, what it mounts.
+    pub fn posture(
+        &self,
+        volume_devices: &BTreeMap<String, String>,
+        engine_socket: Option<&Path>,
+    ) -> ContainerPosture {
+        let config = &self.host_config;
+        let limit = |value: i64| u64::try_from(value).ok().filter(|v| *v > 0);
+        let memory = limit(config.memory);
+        let mut writable_binds = Vec::new();
+        let mut engine_socket_mounted = false;
+        for mount in self.mounts.iter().flatten() {
+            let source = match mount.kind.as_str() {
+                "volume" => match volume_devices.get(&mount.name) {
+                    Some(device) => device,
+                    None => continue,
+                },
+                _ => &mount.source,
+            };
+            // The engine reports the path as given: follow symbolic links when possible.
+            let given = Path::new(source);
+            let real = std::fs::canonicalize(given);
+            engine_socket_mounted |= exposes_socket(given, engine_socket)
+                || real.is_ok_and(|path| exposes_socket(&path, engine_socket));
+            if mount.writable {
+                writable_binds.push(clean_text(source, 4096));
+            }
+        }
+        let network = config.network_mode.as_str();
+        ContainerPosture {
+            privileged: config.privileged,
+            // `ns:<path>` joins an arbitrary namespace: nothing proves it is not this one.
+            shares_environment_network: network == "host" || network.starts_with("ns:"),
+            environment_namespaces: [
+                ("pid", &config.pid_mode),
+                ("ipc", &config.ipc_mode),
+                ("uts", &config.uts_mode),
+            ]
+            .into_iter()
+            .filter(|(_, mode)| *mode == "host" || mode.starts_with("ns:"))
+            .map(|(name, _)| name.to_string())
+            .collect(),
+            joined_container: network
+                .strip_prefix("container:")
+                .map(|id| clean_text(id, MAX_TEXT)),
+            capabilities_added: clean_list(config.cap_add.as_deref()),
+            effective_capabilities: clean_list(self.effective_caps.as_deref()),
+            no_new_privileges: config
+                .security_opt
+                .iter()
+                .flatten()
+                .any(|o| matches!(o.as_str(), "no-new-privileges" | "no-new-privileges:true")),
+            read_only_rootfs: config.readonly_rootfs,
+            limits: ObservedLimits {
+                #[allow(clippy::cast_precision_loss)]
+                cpus: limit(config.nano_cpus).map(|n| n as f64 / 1e9),
+                memory_bytes: memory,
+                pids: limit(config.pids_limit),
+            },
+            // The value is memory plus swap; -1 is unlimited.
+            swap_beyond_memory: memory.is_some() && config.memory_swap != config.memory,
+            devices: config
+                .devices
+                .iter()
+                .flatten()
+                .map(|d| {
+                    let path = d.get("PathOnHost").and_then(|p| p.as_str());
+                    clean_text(path.unwrap_or("unknown"), MAX_TEXT)
+                })
+                .collect(),
+            published_ports: config
+                .port_bindings
+                .iter()
+                .flatten()
+                .map(|(port, _)| clean_text(port, MAX_TEXT))
+                .collect(),
+            writable_binds,
+            engine_socket_mounted,
+        }
+    }
+}
+
+fn clean_list(list: Option<&[String]>) -> Vec<String> {
+    list.unwrap_or_default()
+        .iter()
+        .map(|text| clean_text(text, MAX_TEXT))
+        .collect()
+}
+
+// --- Stats -----------------------------------------------------------------
+
+#[derive(Deserialize)]
+struct ListedStats {
+    id: String,
+    name: String,
+    cpu_percent: String,
+    mem_usage: String,
+    pids: String,
+}
+
+/// `--` is what the CLI prints for a value it does not have.
+fn percent(text: &str) -> Option<f64> {
+    if text == "--" {
+        return Some(0.0);
+    }
+    let value: f64 = text.strip_suffix('%')?.parse().ok()?;
+    (value.is_finite() && value >= 0.0).then_some(value)
+}
+
+/// `53.25kB`, `67.11MB`, `1.5GiB`.
+fn size(text: &str) -> Option<u64> {
+    if text == "--" {
+        return Some(0);
+    }
+    let split = text.find(|c: char| !c.is_ascii_digit() && c != '.')?;
+    let (number, unit) = text.split_at(split);
+    let factor: f64 = match unit {
+        "B" => 1.0,
+        "kB" | "KB" => 1e3,
+        "MB" => 1e6,
+        "GB" => 1e9,
+        "TB" => 1e12,
+        "PB" => 1e15,
+        "KiB" => 1024.0,
+        "MiB" => 1_048_576.0,
+        "GiB" => 1_073_741_824.0,
+        "TiB" => 1_099_511_627_776.0,
+        _ => return None,
+    };
+    let value = number.parse::<f64>().ok()? * factor;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    (value.is_finite() && (0.0..=9e18).contains(&value)).then_some(value.round() as u64)
+}
+
+/// Entries for containers that were not asked for are ignored.
+pub(super) fn stats(
+    stdout: &[u8],
+    asked: &[ContainerId],
+) -> Result<Vec<ContainerStats>, EngineError> {
+    let listed: Vec<ListedStats> = json("stats", stdout)?;
+    listed
+        .into_iter()
+        // The CLI prints a short identifier; a caller may also have asked by name.
+        .filter(|s| {
+            asked.iter().any(|id| {
+                id.as_str() == s.name || (s.id.len() >= 12 && id.as_str().starts_with(&s.id))
+            })
+        })
+        .map(|s| {
+            let bad = || untrusted("stats: unexpected number");
+            let (used, limit) = match s.mem_usage.split_once(" / ") {
+                Some(pair) => pair,
+                None if s.mem_usage == "--" => ("--", "--"),
+                None => return Err(bad()),
+            };
+            Ok(ContainerStats {
+                name: ContainerName::observed(s.name)?,
+                cpu_percent: percent(&s.cpu_percent).ok_or_else(bad)?,
+                mem_bytes: size(used).ok_or_else(bad)?,
+                mem_limit_bytes: size(limit).ok_or_else(bad)?,
+                pids: match s.pids.as_str() {
+                    "--" => 0,
+                    n => n.parse().map_err(|_| bad())?,
+                },
+            })
+        })
+        .collect()
+}
+
+// --- Logs ------------------------------------------------------------------
+
+/// Merge the container's two output streams by time. A line without a timestamp is a warning of
+/// the CLI itself, not of the container: it is dropped.
+pub(super) fn logs(
+    container: &ContainerName,
+    streams: [Vec<String>; 2],
+    query: &LogQuery,
+) -> Vec<LogLine> {
+    let mut lines: Vec<LogLine> = streams
+        .iter()
+        .flatten()
+        .filter_map(|line| {
+            let (time, text) = line.split_once(' ').unwrap_or((line, ""));
+            Some(LogLine {
+                container: container.clone(),
+                time: Timestamp::parse(time.trim_end())?,
+                text: clean_text(text, MAX_LOG_LINE_CHARS),
+            })
+        })
+        .collect();
+    lines.sort_by_key(|line| line.time);
+    let excess = lines.len().saturating_sub(query.lines());
+    lines.drain(..excess);
+    lines
+}
+
+#[cfg(test)]
+#[path = "parse_tests.rs"]
+mod tests;
