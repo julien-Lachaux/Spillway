@@ -106,7 +106,8 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
         | Invocation::MetricsInstall => {}
     }
     let mut machine = Machine::current();
-    if machine.is_root() {
+    // `setup` of a remote environment writes a file of root: it sorts that out itself.
+    if machine.is_root() && !matches!(invocation, Invocation::Setup(_)) {
         return Err(ContractError::new(
             ErrorCode::NotPermitted,
             "spillway-env does not run as root: use the agent account",
