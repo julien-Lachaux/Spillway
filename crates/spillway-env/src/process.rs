@@ -5,7 +5,7 @@ use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
 
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::{Child, Command};
 
 use crate::machine::{Machine, SEARCH_PATH};
@@ -26,6 +26,8 @@ pub struct Finished {
     /// `None`: ended by a signal.
     pub code: Option<i32>,
     pub stdout: String,
+    /// Empty unless asked for.
+    pub stderr: String,
 }
 
 /// Run to the end, or give the reason why there is no result. On a time-out the program and
@@ -35,6 +37,18 @@ pub async fn run(
     program: &Path,
     args: &[&str],
     limit: Duration,
+) -> Result<Finished, String> {
+    run_with(machine, program, args, limit, &[], false).await
+}
+
+/// [`run`] with added variables, and the error output when `errors` is set.
+pub async fn run_with(
+    machine: &Machine,
+    program: &Path,
+    args: &[&str],
+    limit: Duration,
+    variables: &[(&str, &str)],
+    errors: bool,
 ) -> Result<Finished, String> {
     let mut command = Command::new(program);
     command
@@ -49,7 +63,12 @@ pub async fn run(
         .current_dir("/")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(if errors {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .envs(variables.iter().copied())
         .kill_on_drop(true);
     if let Some(home) = &machine.home {
         command.env("HOME", home);
@@ -72,14 +91,22 @@ pub async fn run(
 }
 
 async fn finish(child: &mut Child) -> std::io::Result<Finished> {
-    let mut bytes = Vec::new();
-    if let Some(stdout) = child.stdout.take() {
-        stdout.take(MAX_OUTPUT).read_to_end(&mut bytes).await?;
-    }
+    // Both at once: a program blocked on a full pipe never ends.
+    let (stdout, stderr) = tokio::join!(read(child.stdout.take()), read(child.stderr.take()));
+    let (stdout, stderr) = (stdout?, stderr?);
     Ok(Finished {
         code: child.wait().await?.code(),
-        stdout: String::from_utf8_lossy(&bytes).into_owned(),
+        stdout,
+        stderr,
     })
+}
+
+async fn read(pipe: Option<impl AsyncRead + Unpin>) -> std::io::Result<String> {
+    let mut bytes = Vec::new();
+    if let Some(pipe) = pipe {
+        pipe.take(MAX_OUTPUT).read_to_end(&mut bytes).await?;
+    }
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 #[cfg(unix)]

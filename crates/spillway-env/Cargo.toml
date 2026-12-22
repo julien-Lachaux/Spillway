@@ -5,6 +5,7 @@ edition.workspace = true
 description = "CLI of one environment (dev, runner or orchestrator role), installed on each environment. Entry point for control by `spillway` over SSH. Will replace the Bash spillway-env under the same name."
 
 [dependencies]
+semver = "1"
 serde_json = "1"
 spillway-common = { path = "../spillway-common" }
 spillway-engine = { path = "../spillway-engine", features = ["podman"] }

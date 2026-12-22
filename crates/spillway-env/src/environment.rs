@@ -11,12 +11,11 @@ use spillway_engine::{clean_text, ContainerEngine, EngineCheck, EngineError};
 
 use crate::machine::Machine;
 use crate::settings::{self, Settings, Source};
-use crate::{linux, process, projects};
+use crate::{identity, linux, process, projects};
 
 /// The engine's entry about the network shared with the proxy.
 const EDGE_NETWORK_CHECK: &str = "edge-network";
 const PROXY_SERVICE: &str = "traefik.service";
-const GIT_LIMIT: Duration = Duration::from_secs(10);
 /// The runner is reached over SSH.
 const RUNNER_LIMIT: Duration = Duration::from_secs(20);
 /// Exit status of `runq-remote` when the runner does not answer.
@@ -250,41 +249,22 @@ fn check_proxy(
     }
 }
 
-/// What `git-identity-setup` leaves. The addresses are never shown.
+/// What `identity.setup` leaves. The addresses are never shown.
 async fn check_identity(machine: &Machine, settings: &Settings) -> Check {
     let id = CheckId::Identity;
-    let (Some(git), Some(home)) = (machine.program("git"), &machine.home) else {
-        return entry(id, false, "Git or the home folder cannot be found");
+    let status = match identity::status(machine, settings).await {
+        Ok(status) => status,
+        Err(error) => return entry(id, false, error.message),
     };
-    let mut missing = Vec::new();
-    if settings.get(settings::OPERATOR).is_none() {
-        missing.push("the operator's name".to_string());
-    }
-    let global = [
-        "config",
-        "--global",
-        "--type=bool",
-        "--get",
-        "user.useConfigOnly",
-    ];
-    match process::run(machine, &git, &global, GIT_LIMIT).await {
-        Ok(done) if done.stdout.trim() == "true" => {}
-        Ok(_) => missing.push("user.useConfigOnly".into()),
-        Err(why) => return entry(id, false, format!("git: {why}")),
-    }
-    for forge in ["github", "gitlab"] {
-        let file = home.join(format!(".config/git/{forge}.gitconfig"));
-        let email = match file.to_str() {
-            Some(file) => {
-                let args = ["config", "--file", file, "--get", "user.email"];
-                process::run(machine, &git, &args, GIT_LIMIT).await
-            }
-            None => Err("the home folder has an unusual name".into()),
-        };
-        if !email.is_ok_and(|done| !done.stdout.trim().is_empty()) {
-            missing.push(format!("the {forge} e-mail address"));
-        }
-    }
+    let missing: Vec<_> = [
+        (status.operator_set, "the operator's name"),
+        (status.use_config_only, "user.useConfigOnly"),
+        (status.emails.github, "the github e-mail address"),
+        (status.emails.gitlab, "the gitlab e-mail address"),
+    ]
+    .into_iter()
+    .filter_map(|(set, what)| (!set).then_some(what))
+    .collect();
     if missing.is_empty() {
         entry(id, true, "the operator's Git identity is configured")
     } else {

@@ -73,7 +73,7 @@ fn folders(dir: &Path) -> Vec<PathBuf> {
 }
 
 /// The clones, at the root and one level down in the groups.
-fn repos(root: &Path) -> Vec<PathBuf> {
+pub fn repos(root: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     for folder in folders(root) {
         if folder.join(".spillway-group").is_file() {

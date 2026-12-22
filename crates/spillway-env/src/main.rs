@@ -8,12 +8,15 @@
 
 mod cli;
 mod command;
+mod command_line;
 mod engine;
 mod environment;
+mod identity;
 mod linux;
 mod machine;
 mod process;
 mod projects;
+mod repo;
 mod settings;
 
 use std::ffi::OsString;
@@ -102,7 +105,15 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
     }
     let request = match invocation {
         Invocation::Run(request) => request,
-        _ => read_request()?,
+        _ => {
+            let request = read_request()?;
+            if request.command == "identity.export" {
+                return Err(ContractError::invalid(
+                    "identity.export prints shell code: command line only (use identity.show)",
+                ));
+            }
+            request
+        }
     };
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()

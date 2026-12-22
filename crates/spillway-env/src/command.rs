@@ -8,17 +8,27 @@ use spillway_engine::clean_text;
 
 use crate::machine::Machine;
 use crate::settings::Settings;
-use crate::{engine, environment};
+use crate::{engine, environment, identity, repo};
 
-const KNOWN: [&str; 4] = [
+const KNOWN: [&str; 14] = [
     "version",
     "environment.info",
     "environment.check",
     "environment.stats",
+    "repo.prepare",
+    "repo.clone",
+    "repo.list",
+    "repo.check",
+    "repo.remove",
+    "repo.move",
+    "identity.show",
+    "identity.export",
+    "identity.status",
+    "identity.setup",
 ];
 
 /// In the contract, but not in this version.
-const PLANNED: [&str; 28] = [
+const PLANNED: [&str; 18] = [
     "environment.request-update",
     "environment.request-limit",
     "environment.request-roles",
@@ -35,16 +45,6 @@ const PLANNED: [&str; 28] = [
     "worktree.remove",
     "route.list",
     "route.remove",
-    "repo.prepare",
-    "repo.clone",
-    "repo.list",
-    "repo.check",
-    "repo.remove",
-    "repo.move",
-    "identity.show",
-    "identity.export",
-    "identity.status",
-    "identity.setup",
     "log.list",
     "log.show",
 ];
@@ -62,6 +62,11 @@ pub enum Answer {
     Info(Box<EnvironmentInfo>),
     Check(CheckReport),
     Stats(EnvironmentStats),
+    /// A result that renders itself.
+    Other {
+        json: Value,
+        text: String,
+    },
 }
 
 pub async fn run(machine: &Machine, request: &Request) -> Result<Answer, ContractError> {
@@ -74,7 +79,14 @@ pub async fn run(machine: &Machine, request: &Request) -> Result<Answer, Contrac
         };
         return Err(ContractError::new(ErrorCode::UnknownCommand, why));
     }
-    request.allow_args(&[])?;
+    // These check their own arguments.
+    match command.split_once('.') {
+        Some(("repo", _)) => return repo::run(machine, &load_settings(machine), request).await,
+        Some(("identity", _)) => {
+            return identity::run(machine, &load_settings(machine), request).await
+        }
+        _ => request.allow_args(&[])?,
+    }
     match command {
         "version" => Ok(Answer::Version(VersionInfo::current())),
         "environment.stats" => environment::stats(machine).await.map(Answer::Stats),
@@ -112,12 +124,14 @@ impl Answer {
             Self::Info(i) => json!(i),
             Self::Check(c) => json!(c),
             Self::Stats(s) => json!(s),
+            Self::Other { json, .. } => json.clone(),
         }
     }
 
     /// Plain text, readable without colour. Ends with a line ending.
     pub fn to_text(&self) -> String {
         match self {
+            Self::Other { text, .. } => text.clone(),
             Self::Version(v) => format!("{}\n", json!(v)),
             Self::Info(i) => info_text(i),
             Self::Check(report) => report
@@ -141,7 +155,7 @@ impl Answer {
     }
 }
 
-fn row(name: &str, value: &str) -> String {
+pub fn row(name: &str, value: &str) -> String {
     format!("{name:<20}{}\n", clean_text(value, MAX_TEXT_CHARS))
 }
 

@@ -3,8 +3,8 @@
 One binary per environment, run under the agent account, never as root. It never asks a
 question. Results go to stdout, messages to stderr.
 
-Implemented today: `version`, `environment info`, `environment check`, `environment stats`.
-The other commands of the contract answer `unknown_command`. Until they exist, workspaces are
+Implemented today: `version`, `environment info`, `environment check`, `environment stats`,
+the [`repo`](#repositories-and-deploy-keys) and [`identity`](#git-identity) commands. The other commands of the contract answer `unknown_command`. Until they exist, workspaces are
 managed by the Bash tool of [scripts/vps-dev-setup/](../scripts/vps-dev-setup/README.md).
 
 ## Command line
@@ -17,6 +17,47 @@ spillway-env environment info [--json] [--actor <actor>]
 The output is plain text; `--json` prints the result line described below. `<actor>` is
 `operator`, `orchestrator` or `provider/model@version`; without the option it is
 `$SPILLWAY_MODEL`, else `unknown`. It is declared, not verified.
+
+## Repositories and deploy keys
+
+One deploy key per repository and environment, with **write** access, added on the forge by
+hand. `spillway-env` calls no forge API and holds no token. github.com and gitlab.com (with
+subgroups).
+
+```bash
+spillway-env repo prepare https://github.com/acme/demo-site   # prints the public key and the page
+spillway-env repo clone https://github.com/acme/demo-site     # once the key is added
+spillway-env repo list
+spillway-env repo check demo-site            # what the forge accepts now
+spillway-env repo move demo-site shop        # into the group "shop"; --root to move it back
+spillway-env repo remove shop/demo-site      # the answer names the key to delete on the forge
+```
+
+`prepare --rotate` replaces a revoked key. A project is `<project>` or `<group>/<project>`
+([layout](../specs/spec-spillway-layout.md)); a bare name must be unique. A project with
+workspaces is neither moved nor removed. `remove` also refuses uncommitted changes, commits
+missing from the remote and stashes, unless `--force`; documents in `briefs/` stay.
+
+The keys (`~/.ssh/repos/`), aliases (`~/.ssh/config.d/`) and pinned forge host keys are those
+of `repo-add`. Commands that change something are refused while a migration runs or when the
+machine is not at layout version 4.
+
+RPC arguments: `url`, `rotate`, `project`, `force`, `group` (`null` for the root).
+
+## Git identity
+
+```bash
+spillway-env identity setup --github-email <address> --gitlab-email <address>
+spillway-env identity status
+eval "$(spillway-env identity export mistral/devstral-2@25.12)"   # or --human (operator)
+```
+
+`setup` makes Git refuse a commit without a declared name (`user.useConfigOnly`) and take the
+e-mail address from the forge of the remote. Addresses are never printed back. The operator's
+name is `SPILLWAY_OPERATOR` in the settings file.
+
+RPC arguments: `model` or `human` (`identity.show`), `emails.github` and `emails.gitlab`
+(`identity.setup`). `identity export` exists on the command line only.
 
 ## RPC form
 
