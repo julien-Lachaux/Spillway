@@ -1,0 +1,268 @@
+//! `spillway-env install` through the built binary. A fake `curl` serves releases from a folder:
+//! nothing reaches the network, and nothing outside a temporary folder is written.
+#![cfg(all(unix, debug_assertions, target_os = "linux"))]
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+use std::process::{Command, Output};
+
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use tempfile::TempDir;
+
+const BIN: &str = env!("CARGO_BIN_EXE_spillway-env");
+
+/// Serves `release/<version>/<asset>` and logs what was asked.
+const FAKE_CURL: &str = r#"#!/bin/sh
+here=${0%/*}
+for url; do :; done
+echo "$url" >>"$here/asked"
+case "$url" in
+  */download/v*) exec /bin/cat "$here/release/${url##*/download/v}" 2>/dev/null ;;
+esac
+exit 22
+"#;
+
+fn asset(name: &str) -> String {
+    match std::env::consts::ARCH {
+        "x86_64" if !cfg!(target_env = "musl") => name.into(),
+        arch => {
+            let libc = if cfg!(target_env = "musl") {
+                "musl"
+            } else {
+                "gnu"
+            };
+            format!("{name}-{arch}-unknown-linux-{libc}")
+        }
+    }
+}
+
+struct Machine {
+    dir: TempDir,
+}
+
+impl Machine {
+    fn new() -> Self {
+        let m = Self {
+            dir: tempfile::tempdir().unwrap(),
+        };
+        for folder in ["root", "home", "programs/release"] {
+            fs::create_dir_all(m.path(folder)).unwrap();
+        }
+        m.executable("programs/curl", FAKE_CURL);
+        m
+    }
+
+    fn path(&self, relative: &str) -> PathBuf {
+        self.dir.path().join(relative)
+    }
+
+    fn write(&self, relative: &str, text: &str) {
+        let file = self.path(relative);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, text).unwrap();
+    }
+
+    fn executable(&self, relative: &str, text: &str) {
+        self.write(relative, text);
+        fs::set_permissions(self.path(relative), fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    fn read(&self, relative: &str) -> String {
+        fs::read_to_string(self.path(relative)).unwrap_or_default()
+    }
+
+    /// A release whose binaries say their name and version.
+    fn publish(&self, version: &str) {
+        let mut sums = String::new();
+        for name in [
+            "spillway",
+            "spillway-env",
+            "spillway-orchestrator",
+            "spillway-project",
+            "spillway-log",
+        ] {
+            let text = format!("#!/bin/sh\necho '{name} {version}'\n");
+            let hash: String = Sha256::digest(&text)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            sums += &format!("{hash}  {}\n", asset(name));
+            self.write(
+                &format!("programs/release/{version}/{}", asset(name)),
+                &text,
+            );
+        }
+        self.write(&format!("programs/release/{version}/checksums.txt"), &sums);
+    }
+
+    fn run(&self, uid: u32, args: &str) -> Output {
+        Command::new(BIN)
+            .args(args.split_whitespace())
+            .env_clear()
+            .env("HOME", self.path("home"))
+            .env("SPILLWAY_TEST_ROOT", self.path("root"))
+            .env("SPILLWAY_TEST_PROGRAMS", self.path("programs"))
+            .env("SPILLWAY_TEST_UID", uid.to_string())
+            .output()
+            .unwrap()
+    }
+
+    fn ok(&self, uid: u32, args: &str) -> Value {
+        let o = self.run(uid, &format!("{args} --json"));
+        let text = String::from_utf8_lossy(&o.stdout);
+        assert_eq!(
+            o.status.code(),
+            Some(0),
+            "{text}{}",
+            String::from_utf8_lossy(&o.stderr)
+        );
+        serde_json::from_str::<Value>(&text).unwrap()["data"].clone()
+    }
+
+    /// The error code and message of a refused install.
+    fn refused(&self, uid: u32, args: &str) -> (String, String) {
+        let o = self.run(uid, &format!("{args} --json"));
+        assert_ne!(o.status.code(), Some(0));
+        let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+        let text = |key: &str| v["error"][key].as_str().unwrap().to_string();
+        (text("code"), text("message"))
+    }
+
+    fn files(&self, relative: &str) -> Vec<String> {
+        let Ok(entries) = fs::read_dir(self.path(relative)) else {
+            return Vec::new();
+        };
+        let mut names: Vec<_> = entries
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+}
+
+const USER: u32 = 1000;
+const LOCAL_BIN: &str = "home/.local/bin";
+const SYSTEM_BIN: &str = "root/usr/local/bin";
+
+#[test]
+fn a_workstation_installs_then_updates() {
+    let m = Machine::new();
+    m.publish("1.0.0");
+    m.publish("1.1.0");
+    let done = m.ok(USER, "install --version 1.0.0 --roles sensei,dev");
+    assert_eq!(done["installed"].as_array().unwrap().len(), 4);
+    let names = [
+        "spillway",
+        "spillway-env",
+        "spillway-log",
+        "spillway-project",
+    ];
+    assert_eq!(m.files(LOCAL_BIN), names);
+    let mode = fs::metadata(m.path("home/.local/bin/spillway")).unwrap();
+    assert_eq!(mode.permissions().mode() & 0o777, 0o755);
+
+    // Nothing to do, nothing downloaded but the checksums.
+    m.write("programs/asked", "");
+    let again = m.ok(USER, "install --version 1.0.0 --roles sensei,dev");
+    assert_eq!(again["installed"].as_array().unwrap().len(), 0);
+    assert_eq!(m.read("programs/asked").lines().count(), 1);
+
+    m.ok(USER, "install --version 1.1.0 --roles sensei,dev");
+    assert!(m.read("home/.local/bin/spillway").contains("1.1.0"));
+    assert_eq!(m.files(LOCAL_BIN), names, "no temporary file is left");
+
+    let (code, _) = m.refused(USER, "install --version 1.0.0 --roles sensei,dev");
+    assert_eq!(code, "update_refused");
+    assert!(m.read("home/.local/bin/spillway").contains("1.1.0"));
+}
+
+#[test]
+fn root_installs_the_declared_roles_of_a_remote_environment() {
+    let m = Machine::new();
+    m.publish("1.0.0");
+    m.write(
+        "root/etc/spillway/environment.conf",
+        "SPILLWAY_ROLES=dev,orchestrator\n",
+    );
+    let (code, message) = m.refused(USER, "install --version 1.0.0");
+    assert_eq!(code, "not_permitted", "{message}");
+    let (code, _) = m.refused(0, "install --version 1.0.0 --roles sensei");
+    assert_eq!(code, "invalid_request");
+    m.ok(0, "install --version 1.0.0");
+    assert_eq!(
+        m.files(SYSTEM_BIN),
+        ["spillway-env", "spillway-log", "spillway-orchestrator"]
+    );
+    assert!(m.files(LOCAL_BIN).is_empty());
+
+    // A role goes away: its binary stays, and is named.
+    m.write("root/etc/spillway/environment.conf", "SPILLWAY_ROLES=dev\n");
+    let done = m.ok(0, "install --version 1.0.0");
+    assert_eq!(done["unneeded"][0], "spillway-orchestrator");
+}
+
+#[test]
+fn a_wrong_checksum_installs_nothing_and_keeps_what_was_there() {
+    let m = Machine::new();
+    m.publish("1.0.0");
+    m.publish("1.1.0");
+    m.ok(USER, "install --version 1.0.0 --roles dev");
+    // The second binary of the list is not the published one.
+    m.write(
+        &format!("programs/release/1.1.0/{}", asset("spillway-log")),
+        "#!/bin/sh\ntouch ran\n",
+    );
+    let (code, message) = m.refused(USER, "install --version 1.1.0 --roles dev");
+    assert_eq!(code, "runtime_error");
+    assert!(
+        message.contains("checksum mismatch for spillway-log"),
+        "{message}"
+    );
+    for name in ["spillway-env", "spillway-log"] {
+        assert!(m.read(&format!("{LOCAL_BIN}/{name}")).contains("1.0.0"));
+    }
+    assert_eq!(m.files(LOCAL_BIN), ["spillway-env", "spillway-log"]);
+}
+
+#[test]
+fn a_binary_that_does_not_answer_as_asked_is_not_installed() {
+    let m = Machine::new();
+    m.publish("1.0.0");
+    // The release folder of 2.0.0 holds the binaries of 1.0.0.
+    for name in m.files("programs/release/1.0.0") {
+        let text = m.read(&format!("programs/release/1.0.0/{name}"));
+        m.write(&format!("programs/release/2.0.0/{name}"), &text);
+    }
+    let (_, message) = m.refused(USER, "install --version 2.0.0 --roles dev");
+    assert!(message.contains("does not answer"), "{message}");
+    assert!(m.files(LOCAL_BIN).is_empty());
+}
+
+#[test]
+fn a_file_of_someone_else_is_neither_replaced_nor_run() {
+    let m = Machine::new();
+    m.publish("1.0.0");
+    let ran = m.path("ran");
+    let script = format!("#!/bin/sh\n: > '{}'\n", ran.display());
+    m.executable(&format!("{SYSTEM_BIN}/spillway-env"), &script);
+    let (code, message) = m.refused(0, "install --version 1.0.0 --roles dev");
+    assert_eq!(code, "not_permitted");
+    assert!(message.contains("move it away"), "{message}");
+    assert_eq!(m.read(&format!("{SYSTEM_BIN}/spillway-env")), script);
+    assert_eq!(m.files(SYSTEM_BIN), ["spillway-env"]);
+    assert!(!ran.exists());
+}
+
+#[test]
+fn what_cannot_be_installed_says_why() {
+    let m = Machine::new();
+    let (_, message) = m.refused(USER, "install --version 9.9.9 --roles dev");
+    assert!(message.contains("checksums of Spillway 9.9.9"), "{message}");
+    let (code, message) = m.refused(USER, "install --version 9.9.9");
+    assert_eq!(code, "invalid_request", "{message}");
+    let (code, _) = m.refused(USER, "install --version latest --roles dev");
+    assert_eq!(code, "invalid_request");
+    assert!(!m.read("programs/asked").contains("latest"));
+}

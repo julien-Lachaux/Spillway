@@ -3,59 +3,28 @@
 
 use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
-use std::process::{Command, Stdio};
 
 use semver::Version;
 use serde_json::Value;
+pub use spillway_common::release::Http;
+use spillway_common::release::{asset_name, Curl, DOWNLOADS, UNSUFFIXED_TARGET};
 
 use crate::cache::ReleaseSource;
 use crate::fingerprint::is_sha256;
 use crate::lock::exact_version;
 use crate::output::Problem;
 
-/// Compiled in: nothing a project or an environment says can change it.
-const DOWNLOADS: &str = "https://github.com/julien-Lachaux/Spillway/releases/download";
 const RELEASES: &str = "https://api.github.com/repos/julien-Lachaux/Spillway/releases?per_page=100";
-
-/// The asset without a target in its name: what the release job publishes today.
-const UNSUFFIXED_TARGET: &str = "x86_64-unknown-linux-gnu";
 
 /// Largest checksum file or release list read.
 const MAX_TEXT: usize = 8 * 1024 * 1024;
 
-pub trait Http {
-    /// Write the body found at `url` to `out`. Anything but a success is an error.
-    fn get(&self, url: &str, out: &mut dyn Write) -> io::Result<()>;
-}
-
-/// The system's `curl`: it brings TLS, the system certificates and `HTTPS_PROXY`.
-pub struct Curl;
-
-impl Http for Curl {
-    fn get(&self, url: &str, out: &mut dyn Write) -> io::Result<()> {
-        let mut child = Command::new("curl")
-            // `-q` first: a `.curlrc` must not change what is fetched or how.
-            .args(["-q", "--fail", "--silent", "--show-error", "--location"])
-            .args(["--proto", "=https", "--proto-redir", "=https"])
-            .args(["--connect-timeout", "20", "--max-time", "600"])
-            .args(["--user-agent", "spillway-project", "--url", url])
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| io::Error::other(format!("cannot run curl: {e}")))?;
-        let mut stdout = child.stdout.take().expect("stdout is piped");
-        if let Err(e) = io::copy(&mut stdout, out) {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(e);
-        }
-        let o = child.wait_with_output()?;
-        if o.status.success() {
-            return Ok(());
-        }
-        let why = String::from_utf8_lossy(&o.stderr);
-        Err(io::Error::other(why.trim().to_string()))
+/// The system's `curl`, as this binary announces itself.
+pub fn curl() -> Curl {
+    Curl {
+        program: "curl".into(),
+        user_agent: "spillway-project",
+        clean_env: false,
     }
 }
 
@@ -146,11 +115,7 @@ fn target_of(asset: &str) -> Option<String> {
 }
 
 fn asset_of(target: &str) -> String {
-    match target {
-        UNSUFFIXED_TARGET => "spillway-project".into(),
-        t if t.contains("windows") => format!("spillway-project-{t}.exe"),
-        t => format!("spillway-project-{t}"),
-    }
+    asset_name("spillway-project", target)
 }
 
 impl ReleaseSource for GitHub<'_> {

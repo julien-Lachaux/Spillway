@@ -74,7 +74,19 @@ spillway-project check --rev <commit>    # each commit being pushed
 ## CI
 
 Download the release binary of the pinned version, compare its SHA-256 with the lock's entry
-for the CI's target, then run `spillway-project check`.
+for the CI's target, then run `spillway-project check`. Both values come from the lock, never
+from "latest". For a `x86_64` Linux job:
+
+```bash
+version=$(sed -n 's/^version = "\([0-9A-Za-z.-]*\)"$/\1/p' .spillway/lock.toml)
+sum=$(sed -n 's/^"\{0,1\}x86_64-unknown-linux-gnu"\{0,1\} = "\([0-9a-f]\{64\}\)"$/\1/p' .spillway/lock.toml)
+dir=$(mktemp -d)
+curl --fail --location -o "$dir/spillway-project" \
+  "https://github.com/julien-Lachaux/Spillway/releases/download/v$version/spillway-project" &&
+  echo "$sum  $dir/spillway-project" | sha256sum --check --strict &&
+  chmod +x "$dir/spillway-project" &&
+  "$dir/spillway-project" check
+```
 
 ## Upgrading
 

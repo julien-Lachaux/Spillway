@@ -9,6 +9,7 @@ The Rust binaries are being written: today the reference tooling is the Bash scr
 The first read commands of the Rust `spillway-env` are described in
 [docs/spillway-env.md](docs/spillway-env.md).
 Adopting Spillway in a project: [docs/spillway-project.md](docs/spillway-project.md).
+Installing and updating the binaries: [docs/install.md](docs/install.md).
 Recording agent attempts: [docs/spillway-log.md](docs/spillway-log.md).
 The model matrix: [docs/model-routing.md](docs/model-routing.md).
 
