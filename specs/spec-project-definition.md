@@ -98,7 +98,8 @@ without NUL.
 **Workspace commands.** `spillway-env` runs `up` and `down` as specified in its contract:
 without a shell, from the worktree, with `SPILLWAY_WORKSPACE_SLUG`, `SPILLWAY_WORKSPACE_NAME`,
 `SPILLWAY_WORKSPACE_HOST`, `SPILLWAY_WORKSPACE_URL`, `SPILLWAY_ENV_NAME`,
-`SPILLWAY_EDGE_NETWORK`, and a time limit (`timeout_seconds` capped by the environment). The
+`SPILLWAY_EDGE_NETWORK`, `SPILLWAY_CONTAINER_CPUS`, `SPILLWAY_CONTAINER_MEMORY`,
+`SPILLWAY_CONTAINER_PIDS`, `SPILLWAY_CONTAINER_CAPABILITIES`, and a time limit (`timeout_seconds` capped by the environment). The
 definition only declares them; this spec does not change how they run.
 
 **Agents and conventions.** Reserved as maps of enable flags, with an optional `overlay` (a file
