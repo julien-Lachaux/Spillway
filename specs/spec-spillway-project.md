@@ -20,12 +20,15 @@ Decisions that this spec implements and does not reopen:
   verified.
 - **2026-12-11.** Spillway carries the method, the project carries the technology. Managed
   files are **limited to the method**: agent instructions and agent definitions, `.claude/`,
-  the `spillway-project check` hook, the project-definition schema and the brief prompt. No
+  the `spillway-project check` hook, the project-definition schema and the brief prompt (the
+  prompt was taken out of this list on 2026-12-22, see below). No
   lints, no business CI. The project definition (JSON Schema, `schema_version`) is a separate
   file from the lock: the lock is machine-managed, the definition is written by a person or a
   model and reviewed. `upgrade` migrates the definition when the schema changes. A project may
   add an overlay on top of the provided agents without modifying them. An update is always an
   explicit gesture, visible in review.
+- **2026-12-22.** The brief prompt is **not** a managed file: `spillway-project brief prompt`
+  generates it on demand from the schema of the pinned version (`spec-project-brief.md`).
 - **2026-12-21, corrected by the operator the same day.** `check` runs in the **pre-push** hook
   and in CI, not at pre-commit. **Pushes are made from the workstation (`sensei`) only**, and
   the **pre-push hooks run first as a run on a runner** (operator decision, 2026-12-21, later
@@ -83,7 +86,7 @@ Machine-written only; never edited by hand. It holds:
 | `lock_format` | Integer, frozen field. Raised only on a breaking change of the lock itself. |
 | `version` | Exact semver of Spillway (`0.4.0`), frozen field. Never a range, never `latest`. |
 | Binary checksums | SHA-256 of the release binary **for every target published by that release**, so a Windows workstation and a Linux CI job both verify. Taken from the release's checksum file at `init` or `upgrade`. |
-| Managed files | One entry per file: path relative to the project root, SHA-256 of its normalised content (see "Hashing"), and its kind (`agent-instructions`, `agent-definition`, `claude-config`, `hook`, `schema`, `brief-prompt`). Sorted by path. |
+| Managed files | One entry per file: path relative to the project root, SHA-256 of its normalised content (see "Hashing"), and its kind (`agent-instructions`, `agent-definition`, `claude-config`, `hook`, `schema`). Sorted by path. |
 
 It does not hold: the definition (separate file, decided), the definition's path (fixed by
 `specs/spec-project-definition.md`), any secret, any URL, any command. Writing is
@@ -96,7 +99,7 @@ deterministic (same input, same bytes) so that a no-op `sync` leaves Git clean a
   from the binary, so the checksum of the binary covers the files too and `sync` needs no
   network once the version is cached.
 - **Restricted to the method** (decided): agent instructions, agent definitions, Spillway's
-  files under `.claude/`, the hook script, the definition JSON Schema, the brief prompt. No
+  files under `.claude/`, the hook script, the definition JSON Schema. No
   lints, no formatter configuration, no business CI, nothing tied to a language. The detailed
   list is open (Q3).
 - **Ownership is by listing.** A file is managed if and only if the lock lists it. Every other
@@ -411,8 +414,8 @@ agent catalogue).
   file under `.spillway/` referenced from the project's own instructions, or a managed section
   in a shared file, which breaks "ownership by listing"); which files under `.claude/` (only
   `.claude/agents/` and Spillway-named skills, or also a settings file, which projects also
-  want to edit); where the schema and the brief prompt go (`.spillway/schema/`, ...); whether
-  the brief prompt is a managed file or generated on demand by the brief command.
+  want to edit); where the schema goes (`.spillway/schema/`, ...). Settled on 2026-12-22: the
+  brief prompt is not a managed file, it is generated on demand.
 - **Q4 (closed 2026-12-21). How the pinned version reaches the machines that run `check`.** On the workstation: `init`, `sync` and `upgrade` fetch it; a
   missing version at pre-push fails with exit 4 and says to run `sync`. On runners: a runner
   serves a project through its runq project configuration, installed with the runner account

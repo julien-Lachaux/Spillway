@@ -207,12 +207,10 @@ would create a marker file); a secret in the starting prompt never shown.
 - **Q1 (closed 2026-12-22). Names**: `brief prompt` and `brief import`.
 - **Q2. Name of the kept prompt**: `.spillway/starting-prompt.md`, to confirm. It is committed by
   default, so it is public in a public repository.
-- **Q3. Brief prompt as a managed file.** `spec-spillway-project.md` lists it among the managed
-  files and leaves the choice open (its Q3). It is generated on demand here, which needs no copy;
-  proposed answer: remove it from the managed set.
-- **Q4. Wording of the schema.** Two descriptions end up in the prompt with text that means nothing
-  to a model: "DRAFT (see specs/...)" and "(specs/spec-container-engine.md, section 5)". To reword
-  in the schema.
+- **Q3 (closed 2026-12-22). Brief prompt as a managed file**: it is not one; it is generated on
+  demand.
+- **Q4 (closed 2026-12-22). Wording of the schema**: no description refers to a file of this
+  repository, since all of them can end up in the prompt.
 - **Q5. Before `init`.** A lock is required, so the brief comes after `init`. If the interface must
   brief before adopting Spillway, the rule on projects without a lock has to change.
 

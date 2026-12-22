@@ -38,7 +38,6 @@ pub enum Kind {
     ClaudeConfig,
     Hook,
     Schema,
-    BriefPrompt,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
