@@ -76,6 +76,9 @@ the local one too if it must count. An event present in several files counts onc
 journal can be given twice, or an old and a new copy of it. Attempts are told apart by their
 identifier; a second, different start or finish of one is reported and left out.
 
+The workstation collects the journals of the other environments itself during the
+[weekly review](weekly-review.md).
+
 ## Values
 
 | Option | Accepted |

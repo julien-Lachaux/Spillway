@@ -11,10 +11,11 @@ use std::process::ExitCode;
 
 use serde::Serialize;
 use serde_json::{json, Value};
-use spillway_log::review::{review, Proposal, Report};
+use spillway_log::review::{review, Proposal, Report, FIGURES_WEEKS};
 use spillway_log::{journal, stats, view};
 use spillway_routing::{default_path, load, plain, LoadError, Matrix};
 
+use crate::collect::{self, Collected};
 use crate::routing::{emit, CONTRACT, EXIT_INTERNAL, EXIT_INVALID};
 
 /// A report is far smaller than this.
@@ -25,12 +26,15 @@ spillway routing review: proposals of changes to the model matrix, from the atte
 
 Usage:
   spillway routing review [--since YYYY-MM-DD] [--format table|markdown|json | --json]
-        [--file <journal>]... [--matrix <path>]
+        [--env <ssh destination>]... [--file <journal>]... [--matrix <path>]
   spillway routing proposals [--json]
 
 Options:
   --file <journal>   a journal to read, repeatable: the journals of several machines make one
                      report. Without it, the journal of this machine
+  --env <dest>       collect the journal of this environment over SSH too, repeatable. Those
+                     listed in environments.toml, next to the matrix file, are always collected
+                     (not when --file is given)
   --matrix <path>    matrix file (default: the one of 'spillway routing check')
   --since <date>     figures from this day, UTC (default: the last 8 weeks)
   --format <f>       table (default), markdown or json
@@ -40,7 +44,9 @@ Options:
 No model is called and the matrix is never written. Each review is saved as <date>.md and
 <date>.json under ~/.local/state/spillway/routing-reviews, and 'proposals' lists them.
 
-Exit status: 0 done, 2 invalid usage, matrix or journal, 1 internal error.
+An environment that cannot be collected is named in the report; the status stays 0.
+
+Exit status: 0 done, 2 invalid usage, matrix, environment list or journal, 1 internal error.
 ";
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -56,6 +62,7 @@ struct Options {
     files: Vec<PathBuf>,
     matrix: Option<PathBuf>,
     since: Option<String>,
+    environments: Vec<String>,
 }
 
 enum Failure {
@@ -70,6 +77,7 @@ fn options(
 ) -> Result<Option<Options>, String> {
     let mut format = None;
     let (mut files, mut matrix, mut since) = (Vec::new(), None, None);
+    let mut environments = Vec::new();
     let choose = |format: &mut Option<Format>, wanted| match format.replace(wanted) {
         Some(before) if before != wanted => Err("two different output formats".to_string()),
         _ => Ok(()),
@@ -89,6 +97,7 @@ fn options(
                 };
                 choose(&mut format, wanted)?;
             }
+            "--env" if !list => environments.push(value()?.to_string_lossy().into_owned()),
             "--file" if !list => files.push(PathBuf::from(value()?)),
             "--matrix" if !list && matrix.is_none() => matrix = Some(value()?.into()),
             "--since" if !list && since.is_none() => {
@@ -102,6 +111,7 @@ fn options(
         files,
         matrix,
         since,
+        environments,
     }))
 }
 
@@ -150,6 +160,8 @@ struct Output {
     journals: usize,
     attempts_read: usize,
     skipped_lines: usize,
+    /// The environments asked for their journal, collected or not.
+    environments: Vec<Collected>,
     #[serde(flatten)]
     report: Report,
 }
@@ -165,9 +177,16 @@ fn weekly(o: &Options) -> Result<String, Failure> {
     let read = |path: &Path| {
         journal::read(path).map_err(|e| Failure::Internal(format!("cannot read a journal: {e}")))
     };
+    // Refused before anything is contacted.
+    let destinations =
+        collect::destinations(&o.environments, o.files.is_empty()).map_err(Failure::Invalid)?;
+    let now = jiff::Timestamp::now();
     let mut journals = Vec::new();
+    // What each journal is called in messages.
+    let mut names = Vec::new();
     if o.files.is_empty() {
         journals.push(read(&journal::default_path().map_err(Failure::Invalid)?)?);
+        names.push("of this machine".to_string());
     }
     for (index, file) in o.files.iter().enumerate() {
         // A missing local journal means no attempt; a named one that is missing is a mistake.
@@ -178,23 +197,47 @@ fn weekly(o: &Options) -> Result<String, Failure> {
             )));
         }
         journals.push(read(file)?);
+        names.push(format!("number {}", index + 1));
+    }
+    // At least the period of the figures, which the waits also look at.
+    let weeks = jiff::SignedDuration::from_hours(FIGURES_WEEKS * 7 * 24);
+    let from = since.map_or(now - weeks, |since| since.min(now - weeks));
+    let mut environments = Vec::new();
+    let mut remote_skipped = 0usize;
+    for (collected, content) in collect::collect(&destinations, from) {
+        if let Some(content) = content {
+            // The events refused here are counted by the merge; these are the other lines.
+            let unreadable = collected
+                .skipped_lines
+                .saturating_sub(content.skipped.len());
+            remote_skipped = remote_skipped.saturating_add(unreadable);
+            names.push(format!("of {}", collected.destination));
+            journals.push(content);
+        } else {
+            eprintln!(
+                "spillway routing: {} not collected: {}",
+                plain(&collected.destination),
+                plain(collected.error.as_deref().unwrap_or_default())
+            );
+        }
+        environments.push(collected);
     }
     let count = journals.len();
     let (attempts, skipped) = stats::merge(journals);
     for s in &skipped {
         eprintln!(
             "spillway routing: journal {} line {} ignored: {}",
-            s.journal + 1,
+            plain(&names[s.journal]),
             s.line,
             plain(&s.why)
         );
     }
-    let now = jiff::Timestamp::now();
     let output = Output {
         contract: CONTRACT,
         journals: count,
         attempts_read: attempts.len(),
-        skipped_lines: skipped.len(),
+        skipped_lines: skipped.len().saturating_add(remote_skipped),
+        environments,
         report: review(&matrix, &attempts, since, now),
     };
     let as_json = view::json(&output)
@@ -241,9 +284,16 @@ fn save(folder: &Path, name: &str, content: &str) -> io::Result<()> {
     written
 }
 
+const MISSING: &str = "the attempts of these environments are missing from this report";
+
+fn unreachable(o: &Output) -> Vec<&Collected> {
+    o.environments.iter().filter(|e| !e.collected).collect()
+}
+
 fn header(o: &Output) -> Vec<String> {
     let r = &o.report;
-    vec![
+    let missing = unreachable(o).len();
+    let mut lines = vec![
         format!("Generated: {}", r.generated_at),
         format!("Figures: attempts started since {}", r.since),
         format!("Week: since {}", r.week_since),
@@ -254,7 +304,17 @@ fn header(o: &Output) -> Vec<String> {
         "The matrix was not changed: edit routing.toml to apply a proposal, then run \
          'spillway routing check'."
             .to_string(),
-    ]
+    ];
+    if !o.environments.is_empty() {
+        lines.insert(
+            3,
+            format!(
+                "Environments: {} collected, {missing} not collected",
+                o.environments.len() - missing
+            ),
+        );
+    }
+    lines
 }
 
 fn name(p: &Proposal) -> String {
@@ -293,7 +353,20 @@ fn columns(rows: &[Vec<String>]) -> String {
 fn table(o: &Output) -> String {
     let r = &o.report;
     let mut out = header(o).join("\n");
-    out.push_str("\n\nPROPOSALS\n");
+    out.push('\n');
+    let missing = unreachable(o);
+    if !missing.is_empty() {
+        let _ = writeln!(out, "\nNOT COLLECTED ({MISSING})");
+        for e in missing {
+            let _ = writeln!(
+                out,
+                "- {}: {}",
+                view::escape(&e.destination),
+                view::escape(e.error.as_deref().unwrap_or_default())
+            );
+        }
+    }
+    out.push_str("\nPROPOSALS\n");
     if r.proposals.is_empty() {
         out.push_str("No proposal.\n");
     } else {
@@ -381,6 +454,18 @@ fn markdown(o: &Output) -> String {
     let mut out = String::from("# Routing review\n\n");
     for line in header(o) {
         let _ = writeln!(out, "- {line}");
+    }
+    let missing = unreachable(o);
+    if !missing.is_empty() {
+        let _ = writeln!(out, "\n## Not collected\n\n{MISSING}.\n");
+        for e in missing {
+            let _ = writeln!(
+                out,
+                "- {}: {}",
+                code(&e.destination),
+                code(e.error.as_deref().unwrap_or_default())
+            );
+        }
     }
     out.push_str("\n## Proposals\n\n");
     if r.proposals.is_empty() {
@@ -484,8 +569,14 @@ fn saved(folder: &Path) -> io::Result<Vec<String>> {
     Ok(dates)
 }
 
-/// The proposals of a saved report; `None` if it cannot be read as one.
-fn read_saved(path: &Path) -> Option<Vec<Value>> {
+/// What `proposals` shows of a saved report.
+struct Saved {
+    proposals: Vec<Value>,
+    not_collected: Vec<String>,
+}
+
+/// The proposals of a saved report and the environments it could not collect; `None` if it cannot be read as one.
+fn read_saved(path: &Path) -> Option<Saved> {
     // Checked before opening: opening a named pipe would block.
     if !fs::symlink_metadata(path).ok()?.is_file() {
         return None;
@@ -504,22 +595,32 @@ fn read_saved(path: &Path) -> Option<Vec<Value>> {
         return None;
     }
     let proposals = report["proposals"].as_array()?;
-    Some(
-        proposals
-            .iter()
-            .map(|p| {
-                json!({"kind": p["kind"], "model": p["model"], "level": p["level"],
-                       "lane": p["lane"], "change": p["change"]})
-            })
-            .collect(),
-    )
+    let proposals = proposals
+        .iter()
+        .map(|p| {
+            json!({"kind": p["kind"], "model": p["model"], "level": p["level"],
+                   "lane": p["lane"], "change": p["change"]})
+        })
+        .collect();
+    // Reports saved before the collection have no environment.
+    let missing = report["environments"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|e| e["collected"] == json!(false))
+        .filter_map(|e| e["destination"].as_str().map(str::to_string))
+        .collect();
+    Some(Saved {
+        proposals,
+        not_collected: missing,
+    })
 }
 
 fn proposals(as_json: bool) -> Result<String, Failure> {
     let folder = folder()?;
     let dates =
         saved(&folder).map_err(|e| Failure::Internal(format!("cannot list the reports: {e}")))?;
-    let reviews: Vec<(String, Option<Vec<Value>>)> = dates
+    let reviews: Vec<(String, Option<Saved>)> = dates
         .into_iter()
         .map(|date| {
             let found = read_saved(&folder.join(format!("{date}.json")));
@@ -538,7 +639,8 @@ fn proposals(as_json: bool) -> Result<String, Failure> {
             .map(|(date, found)| {
                 json!({"date": date, "readable": found.is_some(),
                        "json": shown("json", date), "markdown": shown("md", date),
-                       "proposals": found})
+                       "proposals": found.as_ref().map(|f| &f.proposals),
+                       "not_collected": found.as_ref().map(|f| &f.not_collected)})
             })
             .collect();
         return view::json(&json!({"contract": CONTRACT, "reviews": list}))
@@ -551,11 +653,18 @@ fn proposals(as_json: bool) -> Result<String, Failure> {
     let mut out = String::new();
     for (date, found) in reviews {
         let path = view::escape(&shown("md", &date));
-        let Some(found) = found else {
+        let Some(Saved {
+            proposals: found,
+            not_collected: missing,
+        }) = found
+        else {
             let _ = writeln!(out, "{date}: the report cannot be read ({path})");
             continue;
         };
         let _ = writeln!(out, "{date}: {} proposal(s), {path}", found.len());
+        if !missing.is_empty() {
+            let _ = writeln!(out, "  not collected: {}", view::escape(&missing.join(" ")));
+        }
         for p in found {
             let word = |key: &str| match &p[key] {
                 Value::String(s) => view::escape(s),

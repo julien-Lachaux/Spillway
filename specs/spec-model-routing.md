@@ -229,6 +229,20 @@ environments it could not reach.
 - Scheduling: a weekly timer on the workstation. The report is written to
   the state directory, listed by `routing proposals`.
 
+Implementation note (2026-12-22, task M6):
+
+- `spillway-env journal export [--since YYYY-MM-DD]` (RPC `journal.export`, class **R**)
+  returns `{"events":[...],"skipped":<unreadable lines>}`; no journal gives an empty list, and
+  the contract number does not move. `--since` keeps or leaves out an attempt as a whole, by
+  the day it started.
+- The environments are SSH destinations given by `--env` and listed in `environments.toml`
+  (workstation only, mode 600, never copied: `routing.toml` is pushed to environments and
+  readable by agents).
+- What they return is untrusted: bounded in size and time, every event validated again.
+- `spillway routing schedule install|remove|status` installs a systemd user timer.
+
+See [docs/weekly-review.md](../docs/weekly-review.md).
+
 Known limits: two models never get the same task, so only large gaps are meaningful; a level
 that sees few tasks stays on its benchmark placement, which is the right behaviour.
 
@@ -249,8 +263,9 @@ spillway-orchestrator routing pick --level <n> --lane agent|single --project <id
        [--exclude <model>,...] [--json]
 
 # Weekly review
-spillway routing review [--since YYYY-MM-DD] [--format table|markdown|json]
+spillway routing review [--since YYYY-MM-DD] [--format table|markdown|json] [--env <dest>]...
 spillway routing proposals [--json]
+spillway routing schedule install|remove|status
 ```
 
 - `routing pick` prints one model identifier on stdout and the reason on stderr.
@@ -354,18 +369,18 @@ These tasks are in Spillway's repository, so they are done with level 5 models b
    `proposals` in `spillway`; the logic in a shared library. The journal commands are in
    `spillway-log`.
 7. Inside a level, free access first, then subscription.
+8. A project is private unless `routing.toml` says `private = false` in `[projects.<id>]`. A
+   private project only gets models with `private_code = true`.
 
 ## Choices made while building `routing pick` (operator confirmation pending)
 
-1. **Private by default.** A project is private unless `routing.toml` says `private = false`
-   in `[projects.<id>]`. A private project only gets models with `private_code = true`.
-2. **Level 5 by default** puts every task of the project or role at level 5, whatever level
+1. **Level 5 by default** puts every task of the project or role at level 5, whatever level
    the brief says. If no level 5 model is left in the lane, the task waits.
-3. **Going up into level 5.** A task under level 5 may go up into it only with that default
+2. **Going up into level 5.** A task under level 5 may go up into it only with that default
    or an approval of the task.
-4. **Approval check.** `pick` reads the approval in the local journal and takes `--task` to
+3. **Approval check.** `pick` reads the approval in the local journal and takes `--task` to
    match it. `--agent` gives the role, `--failures` applies rule 7.
-5. Guards that raise a level (rule 1) stay with the brief writer: `pick` sees no code.
+4. Guards that raise a level (rule 1) stay with the brief writer: `pick` sees no code.
 
 ## Choices made while building `routing review` (operator confirmation pending)
 

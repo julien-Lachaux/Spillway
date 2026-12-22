@@ -895,6 +895,7 @@ dependencies = [
  "spillway-log",
  "spillway-routing",
  "tempfile",
+ "toml",
 ]
 
 [[package]]
