@@ -10,12 +10,12 @@ bats_require_minimum_version 1.5.0
 
 setup() {
   export SPILLWAY_TEST_MODE=1 SPILLWAY_ALLOW_NON_ROOT=1
-  export SPILLWAY_ETC="$BATS_TEST_TMPDIR/etc" BIN_INSTALL_DIR="$BATS_TEST_TMPDIR/bin"
-  export LIB_INSTALL_DIR="$BATS_TEST_TMPDIR/lib/spillway"
-  export MIGRATIONS_DIR="$LIB_INSTALL_DIR/migrations" MIGRATE_LOG="$BATS_TEST_TMPDIR/migrations.log"
-  export LOCK_DIR="$BATS_TEST_TMPDIR/run-spillway"
-  export AGENT_USER=agent AGENT_HOME="$BATS_TEST_TMPDIR/agent-home" RUNUSER_LOG="$BATS_TEST_TMPDIR/runuser.log"
-  mkdir -p "$SPILLWAY_ETC" "$AGENT_HOME" "$BATS_TEST_TMPDIR/stub"
+  export SPILLWAY_ETC="$BATS_TEST_TMPDIR/etc" SPILLWAY_BIN_INSTALL_DIR="$BATS_TEST_TMPDIR/bin"
+  export SPILLWAY_LIB_INSTALL_DIR="$BATS_TEST_TMPDIR/lib/spillway"
+  export SPILLWAY_MIGRATIONS_DIR="$SPILLWAY_LIB_INSTALL_DIR/migrations" SPILLWAY_MIGRATE_LOG="$BATS_TEST_TMPDIR/migrations.log"
+  export SPILLWAY_LOCK_DIR="$BATS_TEST_TMPDIR/run-spillway"
+  export SPILLWAY_AGENT_USER=agent SPILLWAY_AGENT_HOME="$BATS_TEST_TMPDIR/agent-home" RUNUSER_LOG="$BATS_TEST_TMPDIR/runuser.log"
+  mkdir -p "$SPILLWAY_ETC" "$SPILLWAY_AGENT_HOME" "$BATS_TEST_TMPDIR/stub"
   cat > "$BATS_TEST_TMPDIR/stub/runuser" <<'EOF'
 #!/bin/sh
 echo "runuser $*" >> "$RUNUSER_LOG"
@@ -29,12 +29,12 @@ done
 if [ "$1" = env ]; then
   shift
   while [ $# -gt 0 ]; do case "$1" in -i|*=*) shift ;; *) break ;; esac; done
-  set -- env -i HOME="$AGENT_HOME" PATH="$PATH" "$@"
+  set -- env -i HOME="$SPILLWAY_AGENT_HOME" PATH="$PATH" "$@"
   [ "$5" = cp ] && check_cp=1
 fi
 if [ "${check_cp:-}" = 1 ]; then
   for a in "$@"; do
-    case "$a" in env|cp|-*|*=*|"$AGENT_HOME"*) continue ;; esac
+    case "$a" in env|cp|-*|*=*|"$SPILLWAY_AGENT_HOME"*) continue ;; esac
     p=$a
     [ -f "$p" ] && { [ "$(( 0$(stat -c %a "$p") & 4 ))" -ne 0 ] || { echo "agent cannot read $p" >&2; exit 1; }; }
     while [ "$p" != / ] && [ "$p" != /tmp ]; do
@@ -51,7 +51,8 @@ EOF
   # A fake tooling archive, shaped like `git archive <ref> scripts/vps-dev-setup`.
   local src="$BATS_TEST_TMPDIR/archive-src"
   mkdir -p "$src/scripts/vps-dev-setup/bin" "$src/scripts/vps-dev-setup/migrations" "$src/scripts/vps-dev-setup/skills/spillway-workspace"
-  cp "$BATS_TEST_DIRNAME/../bin/spillway-env.sh" "$BATS_TEST_DIRNAME/../bin/spillway-migrate.sh" "$src/scripts/vps-dev-setup/bin/"
+  cp "$BATS_TEST_DIRNAME/../bin/spillway-env.sh" "$BATS_TEST_DIRNAME/../bin/spillway-migrate.sh" \
+    "$BATS_TEST_DIRNAME/../bin/spillway-settings.sh" "$src/scripts/vps-dev-setup/bin/"
   cp "$BATS_TEST_DIRNAME/../migrations/0001-baseline.sh" "$src/scripts/vps-dev-setup/migrations/"
   printf '#!/usr/bin/env bash\n# run-as: root\nset -euo pipefail\ncase "${1:-}" in plan|check|apply) : ;; *) exit 2 ;; esac\n' \
     > "$src/scripts/vps-dev-setup/migrations/0002-fake.sh"
@@ -70,22 +71,25 @@ EOF
   run bash "$SU" "$ARCHIVE" --sha256 "$(printf '0%.0s' $(seq 64))"
   [ "$status" -ne 0 ]
   [[ "$output" == *"sha256 mismatch"* ]]
-  [ ! -e "$BIN_INSTALL_DIR/spillway-env" ]
+  [ ! -e "$SPILLWAY_BIN_INSTALL_DIR/spillway-env" ]
   [ ! -e "$SPILLWAY_ETC/tools-version" ]
 }
 
 @test "installs bin without .sh, replaces migrations, installs skills as the agent, records the hash, ends with migrate status" {
-  mkdir -p "$LIB_INSTALL_DIR/migrations"; touch "$LIB_INSTALL_DIR/migrations/9999-stale.sh"
+  mkdir -p "$SPILLWAY_LIB_INSTALL_DIR/migrations"; touch "$SPILLWAY_LIB_INSTALL_DIR/migrations/9999-stale.sh"
   run bash "$SU" "$ARCHIVE" --sha256 "$HASH"
   [ "$status" -eq 0 ]
-  [ -x "$BIN_INSTALL_DIR/spillway-env" ]
-  [ -x "$BIN_INSTALL_DIR/spillway-migrate" ]
-  [ ! -e "$BIN_INSTALL_DIR/spillway-env.sh" ]
-  [ -e "$LIB_INSTALL_DIR/migrations/0001-baseline.sh" ]
-  [ -e "$LIB_INSTALL_DIR/migrations/0002-fake.sh" ]
-  [ ! -e "$LIB_INSTALL_DIR/migrations/9999-stale.sh" ]
+  [ -x "$SPILLWAY_BIN_INSTALL_DIR/spillway-env" ]
+  [ -x "$SPILLWAY_BIN_INSTALL_DIR/spillway-migrate" ]
+  [ ! -e "$SPILLWAY_BIN_INSTALL_DIR/spillway-env.sh" ]
+  # The installed tools find the settings helper next to them.
+  echo SPILLWAY_ENV_NAME=dev-server-1 > "$BATS_TEST_TMPDIR/limits"
+  [ "$(SPILLWAY_LIMITS_FILE="$BATS_TEST_TMPDIR/limits" SPILLWAY_ALLOW_ROOT=1 "$SPILLWAY_BIN_INSTALL_DIR/spillway-env" name 2>/dev/null)" = dev-server-1 ]
+  [ -e "$SPILLWAY_LIB_INSTALL_DIR/migrations/0001-baseline.sh" ]
+  [ -e "$SPILLWAY_LIB_INSTALL_DIR/migrations/0002-fake.sh" ]
+  [ ! -e "$SPILLWAY_LIB_INSTALL_DIR/migrations/9999-stale.sh" ]
   grep -qx "SHA256=$HASH" "$SPILLWAY_ETC/tools-version"
-  [ -e "$AGENT_HOME/.claude/skills/spillway-workspace/SKILL.md" ]
+  [ -e "$SPILLWAY_AGENT_HOME/.claude/skills/spillway-workspace/SKILL.md" ]
   grep -q 'runuser -u agent' "$RUNUSER_LOG"
   [[ "$output" == *"layout version"* ]]   # ends with spillway-migrate status
 }
@@ -97,7 +101,7 @@ EOF
 }
 
 @test "machine that already has agent projects starts at layout version 1" {
-  mkdir -p "$AGENT_HOME/repos"
+  mkdir -p "$SPILLWAY_AGENT_HOME/repos"
   run bash "$SU" "$ARCHIVE" --sha256 "$HASH"
   [ "$status" -eq 0 ]
   [ "$(cat "$SPILLWAY_ETC/layout-version")" = "1" ]
@@ -123,11 +127,11 @@ EOF
   run env -u SPILLWAY_TEST_MODE bash "$SU" "$ARCHIVE" --sha256 "$HASH"
   [ "$status" -ne 0 ]
   [[ "$output" == *"root only"* ]]
-  [ ! -e "$BIN_INSTALL_DIR/spillway-env" ]
+  [ ! -e "$SPILLWAY_BIN_INSTALL_DIR/spillway-env" ]
 }
 
 @test "without the test switch, path overrides from the environment are ignored" {
-  run env -u SPILLWAY_TEST_MODE SPILLWAY_FORCE_PATH=/evil AGENT_USER=evil AGENT_HOME=/tmp/evil \
+  run env -u SPILLWAY_TEST_MODE SPILLWAY_FORCE_PATH=/evil SPILLWAY_AGENT_USER=evil SPILLWAY_AGENT_HOME=/tmp/evil \
     bash -c 'source "$1"; printf "%s\n" "$PATH" "$SPILLWAY_ETC" "$BIN_INSTALL_DIR" "$LIB_INSTALL_DIR" "$AGENT_USER" "$AGENT_HOME"' _ "$SU"
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin ]
@@ -148,7 +152,7 @@ EOF
 
 @test "a layout-version that is not a number is reset (1 when agent projects exist)" {
   printf 'garbage\n' > "$SPILLWAY_ETC/layout-version"
-  mkdir -p "$AGENT_HOME/repos"
+  mkdir -p "$SPILLWAY_AGENT_HOME/repos"
   run bash "$SU" "$ARCHIVE" --sha256 "$HASH"
   [ "$status" -eq 0 ]
   [ "$(cat "$SPILLWAY_ETC/layout-version")" = "1" ]
@@ -181,7 +185,7 @@ EOF
   run bash "$SU" "$ARCHIVE" --sha256 "$HASH"
   [ "$status" -eq 0 ]
   [[ "$output" != *"agent cannot read"* ]]
-  [ -e "$AGENT_HOME/.claude/skills/spillway-workspace/SKILL.md" ]
+  [ -e "$SPILLWAY_AGENT_HOME/.claude/skills/spillway-workspace/SKILL.md" ]
   grep -qx "SHA256=$HASH" "$SPILLWAY_ETC/tools-version"
 }
 
@@ -200,41 +204,41 @@ EOF
   run bash "$SU" "$ARCHIVE" --sha256 "$HASH"
   [ "$status" -eq 0 ]
   cmp -s "$ARCHIVE" "$BATS_TEST_TMPDIR/evil.tar"   # the swap did happen
-  run ! grep -q EVIL "$BIN_INSTALL_DIR/spillway-env"
-  [ -e "$LIB_INSTALL_DIR/migrations/0002-fake.sh" ]
+  run ! grep -q EVIL "$SPILLWAY_BIN_INSTALL_DIR/spillway-env"
+  [ -e "$SPILLWAY_LIB_INSTALL_DIR/migrations/0002-fake.sh" ]
 }
 
 @test "unknown agent user fails explicitly" {
-  run env -u AGENT_HOME AGENT_USER=no-such-user-spillway bash "$SU" "$ARCHIVE" --sha256 "$HASH"
+  run env -u SPILLWAY_AGENT_HOME SPILLWAY_AGENT_USER=no-such-user-spillway bash "$SU" "$ARCHIVE" --sha256 "$HASH"
   [ "$status" -ne 0 ]
   [[ "$output" == *"cannot find the home of the agent user"* ]]
-  [ ! -e "$BIN_INSTALL_DIR/spillway-env" ]
+  [ ! -e "$SPILLWAY_BIN_INSTALL_DIR/spillway-env" ]
 }
 
 @test "installs the agent setup scripts and the on-machine check, stale files removed" {
-  mkdir -p "$LIB_INSTALL_DIR/setup"; touch "$LIB_INSTALL_DIR/setup/stale.sh"
+  mkdir -p "$SPILLWAY_LIB_INSTALL_DIR/setup"; touch "$SPILLWAY_LIB_INSTALL_DIR/setup/stale.sh"
   run bash "$SU" "$ARCHIVE" --sha256 "$HASH"
   [ "$status" -eq 0 ]
-  [ -x "$LIB_INSTALL_DIR/setup/traefik-setup.sh" ]
-  [ -x "$LIB_INSTALL_DIR/setup/git-identity-setup.sh" ]
-  [ ! -e "$LIB_INSTALL_DIR/setup/stale.sh" ]
-  [ "$(ls "$LIB_INSTALL_DIR/verify")" = verify-workspaces.sh ]
+  [ -x "$SPILLWAY_LIB_INSTALL_DIR/setup/traefik-setup.sh" ]
+  [ -x "$SPILLWAY_LIB_INSTALL_DIR/setup/git-identity-setup.sh" ]
+  [ ! -e "$SPILLWAY_LIB_INSTALL_DIR/setup/stale.sh" ]
+  [ "$(ls "$SPILLWAY_LIB_INSTALL_DIR/verify")" = verify-workspaces.sh ]
 }
 
 @test "same archive recorded by an older spillway-update (no setup/): installed again" {
   bash "$SU" "$ARCHIVE" --sha256 "$HASH" >/dev/null 2>&1
-  rm -r "$LIB_INSTALL_DIR/setup"
+  rm -r "$SPILLWAY_LIB_INSTALL_DIR/setup"
   run bash "$SU" "$ARCHIVE" --sha256 "$HASH"
   [ "$status" -eq 0 ]
-  [ -x "$LIB_INSTALL_DIR/setup/traefik-setup.sh" ]
+  [ -x "$SPILLWAY_LIB_INSTALL_DIR/setup/traefik-setup.sh" ]
 }
 
 @test "installs runq-remote where runq-client-setup.sh looks for it" {
   bash "$SU" "$ARCHIVE" --sha256 "$HASH" >/dev/null 2>&1
-  [ -x "$LIB_INSTALL_DIR/setup/../runq/client/runq-remote" ]
+  [ -x "$SPILLWAY_LIB_INSTALL_DIR/setup/../runq/client/runq-remote" ]
   # Recorded by an older spillway-update, without runq/: installed again.
-  rm -r "$LIB_INSTALL_DIR/runq"
+  rm -r "$SPILLWAY_LIB_INSTALL_DIR/runq"
   run bash "$SU" "$ARCHIVE" --sha256 "$HASH"
   [ "$status" -eq 0 ]
-  [ -x "$LIB_INSTALL_DIR/runq/client/runq-remote" ]
+  [ -x "$SPILLWAY_LIB_INSTALL_DIR/runq/client/runq-remote" ]
 }

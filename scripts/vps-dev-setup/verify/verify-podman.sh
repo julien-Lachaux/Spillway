@@ -5,9 +5,17 @@
 #   ./verify-podman.sh
 set -uo pipefail
 
-HOST="${HOST:-vps-dev-1}"
-TEST_IMAGE="${TEST_IMAGE:-docker.io/library/alpine:3.22}"
-MIN_SWAP_GB="${MIN_SWAP_GB:-4}"
+# Settings helper: next to this script when it was copied alone, else in the repo or installed.
+for SETTINGS_LIB in "$(dirname "${BASH_SOURCE[0]}")"/{.,../bin}/spillway-settings.sh /usr/local/bin/spillway-settings; do
+  [[ ! -r "$SETTINGS_LIB" ]] || break
+done
+# shellcheck source=../bin/spillway-settings.sh
+. "$SETTINGS_LIB" || { echo "ERROR: copy bin/spillway-settings.sh next to this script" >&2; exit 1; }
+adopt_former SPILLWAY_HOST SPILLWAY_TEST_IMAGE SPILLWAY_MIN_SWAP_GB
+
+HOST="${SPILLWAY_HOST:-vps-dev-1}"
+SPILLWAY_TEST_IMAGE="${SPILLWAY_TEST_IMAGE:-docker.io/library/alpine:3.22}"
+SPILLWAY_MIN_SWAP_GB="${SPILLWAY_MIN_SWAP_GB:-4}"
 
 fails=0
 check() {
@@ -29,21 +37,21 @@ check "netavark network backend"           info_is '{{.Host.NetworkBackend}}' ne
 check "subordinate UID range mapped"       remote 'test "$(podman unshare cat /proc/self/uid_map | wc -l)" -ge 2'
 
 echo "== Swap"
-check "swap >= ${MIN_SWAP_GB}G active"      remote "awk 'NR > 1 { total += \$3 } END { exit !(total >= $MIN_SWAP_GB * 1024 * 1024 - 1024) }' /proc/swaps"
+check "swap >= ${SPILLWAY_MIN_SWAP_GB}G active"      remote "awk 'NR > 1 { total += \$3 } END { exit !(total >= $SPILLWAY_MIN_SWAP_GB * 1024 * 1024 - 1024) }' /proc/swaps"
 
-echo "== Limits (pulls $TEST_IMAGE once)"
-remote "podman pull -q $TEST_IMAGE" >/dev/null || echo "WARN  image pull failed, limit checks will fail"
+echo "== Limits (pulls $SPILLWAY_TEST_IMAGE once)"
+remote "podman pull -q $SPILLWAY_TEST_IMAGE" >/dev/null || echo "WARN  image pull failed, limit checks will fail"
 
 check "CPU limit applied (--cpus 0.5)" \
-  remote "test \"\$(podman run --rm --cpus 0.5 $TEST_IMAGE cat /sys/fs/cgroup/cpu.max)\" = '50000 100000'"
+  remote "test \"\$(podman run --rm --cpus 0.5 $SPILLWAY_TEST_IMAGE cat /sys/fs/cgroup/cpu.max)\" = '50000 100000'"
 
 check "pids limit applied (--pids-limit 64)" \
-  remote "test \"\$(podman run --rm --pids-limit 64 $TEST_IMAGE cat /sys/fs/cgroup/pids.max)\" = 64"
+  remote "test \"\$(podman run --rm --pids-limit 64 $SPILLWAY_TEST_IMAGE cat /sys/fs/cgroup/pids.max)\" = 64"
 
 # Allocate ~200 MB in a 64 MB container without swap: the kernel must kill it.
 oom_killed() {
   remote "podman rm -f spillway-oom-test >/dev/null 2>&1
-    podman run --name spillway-oom-test --memory 64m --memory-swap 64m $TEST_IMAGE \
+    podman run --name spillway-oom-test --memory 64m --memory-swap 64m $SPILLWAY_TEST_IMAGE \
       sh -c 'head -c 200m /dev/zero | tail' >/dev/null 2>&1
     state=\$(podman inspect -f '{{.State.OOMKilled}}' spillway-oom-test)
     podman rm -f spillway-oom-test >/dev/null 2>&1

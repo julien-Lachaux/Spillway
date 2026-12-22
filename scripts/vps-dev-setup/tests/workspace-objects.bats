@@ -7,13 +7,13 @@ bats_require_minimum_version 1.5.0
 # $FAKE/{containers,volumes,networks}: "<id> <name> <state>|<kind label>|<workspace label>".
 # rm and stop are logged and change nothing real.
 setup() {
-  export HOME="$BATS_TEST_TMPDIR/home" DEV_DOMAIN=dev.example.com SPILLWAY_ALLOW_ROOT=1
-  export LIMITS_FILE="$BATS_TEST_TMPDIR/limits" STATE_DIR="$HOME/state" ROUTES_DIR="$HOME/routes"
+  export HOME="$BATS_TEST_TMPDIR/home" SPILLWAY_DEV_DOMAIN=dev.example.com SPILLWAY_ALLOW_ROOT=1
+  export SPILLWAY_LIMITS_FILE="$BATS_TEST_TMPDIR/limits" SPILLWAY_STATE_DIR="$HOME/state" SPILLWAY_ROUTES_DIR="$HOME/routes"
   export SPILLWAY_ROOT="$BATS_TEST_TMPDIR/root" SPILLWAY_WORKSPACE_WAIT=5 FAKE="$BATS_TEST_TMPDIR/fake"
-  export LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
+  export SPILLWAY_LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" SPILLWAY_MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
   SE="$BATS_TEST_DIRNAME/../bin/spillway-env.sh"
-  echo 3 > "$LAYOUT_VERSION_FILE"
-  mkdir -p "$STATE_DIR" "$ROUTES_DIR" "$FAKE" "$BATS_TEST_TMPDIR/bin"
+  echo 4 > "$SPILLWAY_LAYOUT_VERSION_FILE"
+  mkdir -p "$SPILLWAY_STATE_DIR" "$SPILLWAY_ROUTES_DIR" "$FAKE" "$BATS_TEST_TMPDIR/bin"
   touch "$FAKE/log" "$FAKE/containers" "$FAKE/volumes" "$FAKE/networks"
   cat > "$BATS_TEST_TMPDIR/bin/podman" <<'FAKEEOF'
 #!/bin/bash
@@ -68,8 +68,8 @@ called() { sed -n "s/^$1 //p" "$FAKE/log" | xargs; }
   run bash "$SE" workspace down demo
   [ "$status" -eq 0 ]
   [ "$(called 'container rm -f')" = "c1 c2 c3 c9" ]
-  [ ! -e "$STATE_DIR/demo.workspace" ]; [ ! -e "$ROUTES_DIR/ws-demo.yml" ]
-  [ -e "$STATE_DIR/demo-2.workspace" ]; [ -e "$ROUTES_DIR/ws-demo-2.yml" ]
+  [ ! -e "$SPILLWAY_STATE_DIR/demo.workspace" ]; [ ! -e "$SPILLWAY_ROUTES_DIR/ws-demo.yml" ]
+  [ -e "$SPILLWAY_STATE_DIR/demo-2.workspace" ]; [ -e "$SPILLWAY_ROUTES_DIR/ws-demo-2.yml" ]
 }
 
 @test "down: the middle slug takes neither the shorter nor the longer one" {
@@ -107,7 +107,7 @@ called() { sed -n "s/^$1 //p" "$FAKE/log" | xargs; }
   [[ "$stderr" == *"WARNING"*".spillway/workspace.sh missing"* ]]
   [ -z "$output" ]
   [ "$(called 'container rm -f')" = "c1 c2 c3 c9" ]
-  [ ! -e "$ROUTES_DIR/ws-demo.yml" ]; [ ! -e "$STATE_DIR/demo.workspace" ]
+  [ ! -e "$SPILLWAY_ROUTES_DIR/ws-demo.yml" ]; [ ! -e "$SPILLWAY_STATE_DIR/demo.workspace" ]
   [ ! -d "$SPILLWAY_ROOT/app/worktrees/demo" ]
   run ! grep -q '^down' "$HOME/hook.log"
 }
@@ -118,10 +118,10 @@ called() { sed -n "s/^$1 //p" "$FAKE/log" | xargs; }
   run bash "$SE" workspace down demo
   [ "$status" -eq 1 ]; [[ "$output" == *"not fully removed"* ]]
   [ "$(called 'volume rm')" = "ws-demo_data" ]
-  [ -e "$STATE_DIR/demo.workspace" ]; [ -d "$SPILLWAY_ROOT/app/worktrees/demo" ]
+  [ -e "$SPILLWAY_STATE_DIR/demo.workspace" ]; [ -d "$SPILLWAY_ROOT/app/worktrees/demo" ]
   rm "$FAKE/fail-container"
   run bash "$SE" workspace down demo
-  [ "$status" -eq 0 ]; [ ! -e "$STATE_DIR/demo.workspace" ]
+  [ "$status" -eq 0 ]; [ ! -e "$SPILLWAY_STATE_DIR/demo.workspace" ]
 }
 
 @test "ls: counts the running containers of each workspace" {

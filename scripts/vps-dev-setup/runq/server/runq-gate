@@ -3,14 +3,24 @@
 # authorized_keys). Only five requests pass; everything else is refused. Values are validated
 # by regular expression and never re-evaluated by a shell. See specs/spec-runq.md.
 set -euo pipefail
-export RUNQ_HOME="${RUNQ_HOME:-$HOME/runq}"
+# Settings helper: installed next to this script, or in the repo.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+for settings_lib in "$here/spillway-settings" "$here/../../bin/spillway-settings.sh"; do
+  [ ! -r "$settings_lib" ] || break
+done
+# shellcheck source=../../bin/spillway-settings.sh
+. "$settings_lib" || {
+  echo "runq-gate: spillway-settings missing, install it in $here" >&2
+  exit 2
+}
+adopt_former SPILLWAY_RUNQ_HOME
+export SPILLWAY_RUNQ_HOME="${SPILLWAY_RUNQ_HOME:-$HOME/runq}"
 c="${SSH_ORIGINAL_COMMAND:-}"
 client="${SSH_CLIENT:-unknown}"
 client="${client%% *}"
 
 if [[ "$c" =~ ^git-receive-pack\ \'/?([a-z0-9][a-z0-9_-]{0,63})\.git\'$ ]]; then
-  repo="$RUNQ_HOME/repos/${BASH_REMATCH[1]}.git"
+  repo="$SPILLWAY_RUNQ_HOME/repos/${BASH_REMATCH[1]}.git"
   [ -d "$repo" ] || { echo "runq: unknown project on the runner: ${BASH_REMATCH[1]}" >&2; exit 2; }
   exec git-receive-pack "$repo"
 elif [[ "$c" =~ ^runq\ run\ ([a-z0-9][a-z0-9_-]{0,63})\ ([A-Za-z0-9][A-Za-z0-9_-]{0,99})\ ([0-9a-f]{40})$ ]]; then

@@ -39,6 +39,6 @@ AREA="$BATS_TEST_DIRNAME/.."
 @test "the guarded tools default to the root-owned migration lock" {
   local script
   for script in repo-add spillway-env spillway-group; do
-    grep -q '^MIGRATE_LOCK_FILE="${MIGRATE_LOCK_FILE:-/run/spillway/spillway-migrate.lock}"$' "$AREA/bin/$script.sh"
+    grep -q '^SPILLWAY_MIGRATE_LOCK_FILE="${SPILLWAY_MIGRATE_LOCK_FILE:-/run/spillway/spillway-migrate.lock}"$' "$AREA/bin/$script.sh"
   done
 }

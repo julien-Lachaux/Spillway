@@ -12,14 +12,21 @@
 # without this name, so a session that forgot to declare its model cannot commit.
 set -euo pipefail
 
+# Settings helper: next to this script, in the repo and once installed.
+SETTINGS_LIB="$(dirname "${BASH_SOURCE[0]}")/spillway-settings"
+[[ -r "$SETTINGS_LIB" ]] || SETTINGS_LIB="$SETTINGS_LIB.sh"
+# shellcheck source=spillway-settings.sh
+. "$SETTINGS_LIB"
+adopt_former SPILLWAY_LIMITS_FILE
+
 # Root-owned settings of the environment. SPILLWAY_OPERATOR in the environment wins.
-LIMITS_FILE="${LIMITS_FILE:-/etc/spillway/environment.conf}"
+SPILLWAY_LIMITS_FILE="${SPILLWAY_LIMITS_FILE:-/etc/spillway/environment.conf}"
 
 # operator_name <limits-file> -> $SPILLWAY_OPERATOR, then SPILLWAY_OPERATOR in the file
 # (rest of the line, one pair of surrounding double quotes removed), empty otherwise
 operator_name() {
   local value="${SPILLWAY_OPERATOR:-}"
-  [[ -n "$value" ]] || value=$(sed -n 's/^SPILLWAY_OPERATOR=//p' "$1" 2>/dev/null | tail -n1)
+  [[ -n "$value" ]] || value=$(conf_raw "$1" SPILLWAY_OPERATOR)
   if [[ "$value" == \"*\" && ${#value} -ge 2 ]]; then value=${value:1:-1}; fi
   printf '%s\n' "$value"
 }
@@ -41,8 +48,8 @@ main() {
   [[ $# -eq 1 ]] || { echo "usage: spillway-git-identity <provider/model@version> | --human" >&2; return 2; }
   local label name operator
   label=$(model_label "$1") || { echo "invalid model id '$1': expected provider/model@version" >&2; return 2; }
-  operator=$(operator_name "$LIMITS_FILE")
-  [[ -n "$operator" ]] || { echo "set SPILLWAY_OPERATOR in $LIMITS_FILE (as root) to the operator name, e.g. Jane Doe" >&2; return 1; }
+  operator=$(operator_name "$SPILLWAY_LIMITS_FILE")
+  [[ -n "$operator" ]] || { echo "set SPILLWAY_OPERATOR in $SPILLWAY_LIMITS_FILE (as root) to the operator name, e.g. Jane Doe" >&2; return 1; }
   [[ "$operator" =~ ^[^\<\>[:cntrl:]]+$ ]] || { echo "invalid SPILLWAY_OPERATOR" >&2; return 2; }
   name=$(identity_name "$operator" "$label")
   printf 'export GIT_AUTHOR_NAME=%q GIT_COMMITTER_NAME=%q SPILLWAY_MODEL=%q\n' "$name" "$name" "$label"

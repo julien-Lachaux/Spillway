@@ -4,9 +4,9 @@
 bats_require_minimum_version 1.5.0
 
 setup() {
-  export DEV_DOMAIN=dev.example.com HOME="$BATS_TEST_TMPDIR/home" SPILLWAY_ALLOW_ROOT=1
-  export LIMITS_FILE="$BATS_TEST_TMPDIR/limits" STATE_DIR="$HOME/state" ROUTES_DIR="$HOME/routes"
-  mkdir -p "$STATE_DIR"
+  export SPILLWAY_DEV_DOMAIN=dev.example.com HOME="$BATS_TEST_TMPDIR/home" SPILLWAY_ALLOW_ROOT=1
+  export SPILLWAY_LIMITS_FILE="$BATS_TEST_TMPDIR/limits" SPILLWAY_STATE_DIR="$HOME/state" SPILLWAY_ROUTES_DIR="$HOME/routes"
+  mkdir -p "$SPILLWAY_STATE_DIR"
   SE="$BATS_TEST_DIRNAME/../bin/spillway-env.sh"
   source "$SE"
   SOCKET=/run/user/1000/podman/podman.sock
@@ -81,10 +81,10 @@ EOF
 
 @test "container_limits: settings file, else the default; zero is not a limit" {
   [ "$(container_limits /nonexistent)" = "1 512m 256" ]
-  printf 'WORKSPACE_CONTAINER_CPUS=0.5\nWORKSPACE_CONTAINER_MEMORY=1g\nWORKSPACE_CONTAINER_PIDS=100\n' > "$LIMITS_FILE"
-  [ "$(container_limits "$LIMITS_FILE")" = "0.5 1g 100" ]
-  printf 'WORKSPACE_CONTAINER_CPUS=0.0\nWORKSPACE_CONTAINER_MEMORY=lots\nWORKSPACE_CONTAINER_PIDS=0\n' > "$LIMITS_FILE"
-  [ "$(container_limits "$LIMITS_FILE")" = "1 512m 256" ]
+  printf 'SPILLWAY_WORKSPACE_CONTAINER_CPUS=0.5\nSPILLWAY_WORKSPACE_CONTAINER_MEMORY=1g\nSPILLWAY_WORKSPACE_CONTAINER_PIDS=100\n' > "$SPILLWAY_LIMITS_FILE"
+  [ "$(container_limits "$SPILLWAY_LIMITS_FILE")" = "0.5 1g 100" ]
+  printf 'SPILLWAY_WORKSPACE_CONTAINER_CPUS=0.0\nSPILLWAY_WORKSPACE_CONTAINER_MEMORY=lots\nSPILLWAY_WORKSPACE_CONTAINER_PIDS=0\n' > "$SPILLWAY_LIMITS_FILE"
+  [ "$(container_limits "$SPILLWAY_LIMITS_FILE")" = "1 512m 256" ]
 }
 
 declare_limits() { # <dir> <toml lines...>
@@ -93,8 +93,8 @@ declare_limits() { # <dir> <toml lines...>
 }
 
 @test "container_limits: a value too long for the arithmetic gives the default" {
-  printf 'WORKSPACE_CONTAINER_CPUS=99999\nWORKSPACE_CONTAINER_MEMORY=9999999999g\nWORKSPACE_CONTAINER_PIDS=9999999999\n' > "$LIMITS_FILE"
-  [ "$(container_limits "$LIMITS_FILE")" = "1 512m 256" ]
+  printf 'SPILLWAY_WORKSPACE_CONTAINER_CPUS=99999\nSPILLWAY_WORKSPACE_CONTAINER_MEMORY=9999999999g\nSPILLWAY_WORKSPACE_CONTAINER_PIDS=9999999999\n' > "$SPILLWAY_LIMITS_FILE"
+  [ "$(container_limits "$SPILLWAY_LIMITS_FILE")" = "1 512m 256" ]
 }
 
 @test "project_limits: declared values, in any TOML form; the environment fills the rest" {
@@ -106,8 +106,8 @@ declare_limits() { # <dir> <toml lines...>
   [ "$(project_limits "$w" 2>&1)" = "0.5 1g 1000" ]
   declare_limits "$w" 'workspace = { limits = { cpus = 2 } }'
   [ "$(project_limits "$w" 2>&1)" = "2 - -" ]
-  printf 'WORKSPACE_CONTAINER_CPUS=4\nWORKSPACE_CONTAINER_PIDS=100\n' > "$LIMITS_FILE"
-  [ "$(applicable_limits "$LIMITS_FILE" "$w")" = "2 512m 100" ]
+  printf 'SPILLWAY_WORKSPACE_CONTAINER_CPUS=4\nSPILLWAY_WORKSPACE_CONTAINER_PIDS=100\n' > "$SPILLWAY_LIMITS_FILE"
+  [ "$(applicable_limits "$SPILLWAY_LIMITS_FILE" "$w")" = "2 512m 100" ]
   # The bounds of the schema.
   declare_limits "$w" '[workspace.limits]' 'cpus = 0.01' 'memory = "8m"' 'pids = 1'
   [ "$(project_limits "$w" 2>&1)" = "0.01 8m 1" ]
@@ -210,7 +210,7 @@ EOF
     [ "$(sed -n "/^$k() {/,/^}/p" "$SE")" = "$(sed -n "/^$k() {/,/^}/p" "$group")" ]
   done
   for k in CPUS MEMORY PIDS; do
-    [ "$(sed -n "s/^DEFAULT_CONTAINER_$k=//p" "$SE")" = "$(sed -n "s/^WORKSPACE_CONTAINER_$k=//p" "$boot")" ]
+    [ "$(sed -n "s/^DEFAULT_CONTAINER_$k=//p" "$SE")" = "$(sed -n "s/^SPILLWAY_WORKSPACE_CONTAINER_$k=//p" "$boot")" ]
   done
   [ -f "$spec" ] || skip "engine crate not here"
   [ "$(grep -o '"CAP_[A-Z_]*"' "$spec" | tr -d '"' | sed 's/^CAP_//' | sort -u | xargs)" \
@@ -223,8 +223,8 @@ EOF
 
 fake_setup() {
   export FAKE="$BATS_TEST_TMPDIR/fake" SPILLWAY_WORKSPACE_WAIT=5 SPILLWAY_ROOT="$BATS_TEST_TMPDIR/root"
-  export LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
-  echo 3 > "$LAYOUT_VERSION_FILE"
+  export SPILLWAY_LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" SPILLWAY_MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
+  echo 4 > "$SPILLWAY_LAYOUT_VERSION_FILE"
   mkdir -p "$FAKE" "$BATS_TEST_TMPDIR/bin"; touch "$FAKE/ps" "$FAKE/gone" "$FAKE/log"
   cat > "$BATS_TEST_TMPDIR/bin/podman" <<'EOF'
 #!/bin/bash
@@ -259,7 +259,7 @@ stops() { sed -n 's/^stop -t [0-9]* //p' "$FAKE/log" | xargs; }
 
 @test "up: compliant containers pass, nothing is stopped, the hook gets the limits" {
   fake_setup
-  echo WORKSPACE_CONTAINER_CPUS=2 > "$LIMITS_FILE"
+  echo SPILLWAY_WORKSPACE_CONTAINER_CPUS=2 > "$SPILLWAY_LIMITS_FILE"
   container a1 ws-a-web; container a2 ws-a-db
   run --separate-stderr bash "$SE" workspace up demo a
   [ "$status" -eq 0 ]; [ "$output" = "https://a.dev.example.com" ]
@@ -278,7 +278,7 @@ stops() { sed -n 's/^stop -t [0-9]* //p' "$FAKE/log" | xargs; }
   [[ "$stderr" == *"WARNING: limit_exceeded: ws-a-db: CPU limit 2 is above the applicable limit 1 (criterion 4)"* ]]
   [[ "$stderr" == *"WARNING: limit_exceeded: ws-a-db: memory limit 1024m is above the applicable limit 512m (criterion 4)"* ]]
   [[ "$stderr" != *posture_violation* && "$stderr" != *"ws-a-web:"* ]]
-  [ -z "$(stops)" ]; [ -e "$ROUTES_DIR/ws-a.yml" ]
+  [ -z "$(stops)" ]; [ -e "$SPILLWAY_ROUTES_DIR/ws-a.yml" ]
 }
 
 @test "up and down: the project's limits reach the hook and replace the environment's in the check" {
@@ -320,13 +320,13 @@ stops() { sed -n 's/^stop -t [0-9]* //p' "$FAKE/log" | xargs; }
   fake_setup
   container a1 ws-a-web; container a2 ws-a-db 's/^cpus.*/cpus 0/'
   container b1 ws-a-b-web 's/^cpus.*/cpus 0/'; container t1 traefik '/^security/d'
-  touch "$STATE_DIR/a-b.workspace"
+  touch "$SPILLWAY_STATE_DIR/a-b.workspace"
   run bash "$SE" workspace up demo a
   [ "$status" -eq 1 ]
   [[ "$output" == *"posture_violation: ws-a-db: no CPU limit (criterion 4)"* ]]
   [[ "$output" != *ws-a-b-web* && "$output" != *"ws-a-web:"* && "$output" != *traefik* ]]
   [ "$(stops)" = "a1 a2" ]
-  [ ! -e "$ROUTES_DIR/ws-a.yml" ]
+  [ ! -e "$SPILLWAY_ROUTES_DIR/ws-a.yml" ]
 }
 
 @test "up: a hook that fails does not escape the check" {

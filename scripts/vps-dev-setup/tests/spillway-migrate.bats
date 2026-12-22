@@ -34,11 +34,11 @@ PY
 
 setup() {
   export SPILLWAY_TEST_MODE=1 SPILLWAY_ALLOW_NON_ROOT=1
-  export SPILLWAY_ETC="$BATS_TEST_TMPDIR/etc" MIGRATIONS_DIR="$BATS_TEST_TMPDIR/migrations"
-  export MIGRATE_LOG="$BATS_TEST_TMPDIR/migrations.log" LOCK_DIR="$BATS_TEST_TMPDIR/run-spillway"
-  LOCK_FILE="$LOCK_DIR/spillway-migrate.lock"
-  export AGENT_USER=agent AGENT_HOME="$BATS_TEST_TMPDIR/agent-home" RUNUSER_LOG="$BATS_TEST_TMPDIR/runuser.log"
-  mkdir -p "$SPILLWAY_ETC" "$MIGRATIONS_DIR" "$AGENT_HOME" "$BATS_TEST_TMPDIR/stub"
+  export SPILLWAY_ETC="$BATS_TEST_TMPDIR/etc" SPILLWAY_MIGRATIONS_DIR="$BATS_TEST_TMPDIR/migrations"
+  export SPILLWAY_MIGRATE_LOG="$BATS_TEST_TMPDIR/migrations.log" SPILLWAY_LOCK_DIR="$BATS_TEST_TMPDIR/run-spillway"
+  LOCK_FILE="$SPILLWAY_LOCK_DIR/spillway-migrate.lock"
+  export SPILLWAY_AGENT_USER=agent SPILLWAY_AGENT_HOME="$BATS_TEST_TMPDIR/agent-home" RUNUSER_LOG="$BATS_TEST_TMPDIR/runuser.log"
+  mkdir -p "$SPILLWAY_ETC" "$SPILLWAY_MIGRATIONS_DIR" "$SPILLWAY_AGENT_HOME" "$BATS_TEST_TMPDIR/stub"
   # Stub runuser: log the call, drop "-u <user>" and "--", exec the rest.
   cat > "$BATS_TEST_TMPDIR/stub/runuser" <<'EOF'
 #!/bin/sh
@@ -54,8 +54,8 @@ exec "$@"
 EOF
   chmod +x "$BATS_TEST_TMPDIR/stub/runuser"
   export SPILLWAY_FORCE_PATH="$BATS_TEST_TMPDIR/stub:$PATH"
-  cp "$BATS_TEST_DIRNAME/../migrations/0001-baseline.sh" "$MIGRATIONS_DIR/"
-  cat > "$MIGRATIONS_DIR/0002-fake-agent.sh" <<'EOF'
+  cp "$BATS_TEST_DIRNAME/../migrations/0001-baseline.sh" "$SPILLWAY_MIGRATIONS_DIR/"
+  cat > "$SPILLWAY_MIGRATIONS_DIR/0002-fake-agent.sh" <<'EOF'
 #!/usr/bin/env bash
 # run-as: agent
 set -euo pipefail
@@ -66,7 +66,7 @@ case "${1:-}" in
   *) exit 2 ;;
 esac
 EOF
-  cat > "$MIGRATIONS_DIR/0003-fake-root.sh" <<'EOF'
+  cat > "$SPILLWAY_MIGRATIONS_DIR/0003-fake-root.sh" <<'EOF'
 #!/usr/bin/env bash
 # run-as: root
 set -euo pipefail
@@ -78,7 +78,7 @@ case "${1:-}" in
   *) exit 2 ;;
 esac
 EOF
-  chmod +x "$MIGRATIONS_DIR"/*.sh
+  chmod +x "$SPILLWAY_MIGRATIONS_DIR"/*.sh
   SM="$BATS_TEST_DIRNAME/../bin/spillway-migrate.sh"
   printf '1\n' > "$SPILLWAY_ETC/layout-version"
 }
@@ -102,7 +102,7 @@ EOF
   [ "$status" -eq 0 ]
   [[ "$output" == *"== 0002-fake-agent.sh =="* && "$output" == *"== 0003-fake-root.sh =="* ]]
   [ "$(cat "$SPILLWAY_ETC/layout-version")" = "1" ]
-  [ ! -e "$AGENT_HOME/applied-0002" ]
+  [ ! -e "$SPILLWAY_AGENT_HOME/applied-0002" ]
 }
 
 @test "apply: refused without a TTY" {
@@ -116,7 +116,7 @@ EOF
   run run_tty $'y\n' bash "$SM" apply
   [ "$status" -eq 0 ]
   [ "$(cat "$SPILLWAY_ETC/layout-version")" = "3" ]
-  [ -e "$AGENT_HOME/applied-0002" ]   # ran as the agent (HOME forced to AGENT_HOME)
+  [ -e "$SPILLWAY_AGENT_HOME/applied-0002" ]   # ran as the agent (HOME forced to SPILLWAY_AGENT_HOME)
   [ -e "$SPILLWAY_ETC/applied-0003" ]
   grep -q 'runuser -u agent' "$RUNUSER_LOG"
   run bash "$SM" log
@@ -128,11 +128,11 @@ EOF
   run run_tty $'n\n' bash "$SM" apply
   [ "$status" -ne 0 ]
   [ "$(cat "$SPILLWAY_ETC/layout-version")" = "1" ]
-  [ ! -e "$AGENT_HOME/applied-0002" ]
+  [ ! -e "$SPILLWAY_AGENT_HOME/applied-0002" ]
 }
 
 @test "apply: a failing check stops everything before any change" {
-  touch "$AGENT_HOME/blocker"
+  touch "$SPILLWAY_AGENT_HOME/blocker"
   run run_tty $'y\n' bash "$SM" apply
   [ "$status" -ne 0 ]
   [ "$(cat "$SPILLWAY_ETC/layout-version")" = "1" ]
@@ -144,7 +144,7 @@ EOF
   run run_tty $'y\n' bash "$SM" apply
   [ "$status" -ne 0 ]
   [ "$(cat "$SPILLWAY_ETC/layout-version")" = "2" ]
-  [ -e "$AGENT_HOME/applied-0002" ]
+  [ -e "$SPILLWAY_AGENT_HOME/applied-0002" ]
   run bash "$SM" log
   [[ "$output" == *"end 3 FAILED"* ]]
 }
@@ -169,7 +169,7 @@ EOF
 
 @test "without the test switch, path overrides from the environment are ignored" {
   run env -u SPILLWAY_TEST_MODE SPILLWAY_FORCE_PATH=/evil SPILLWAY_AGENT_PATH=/evil \
-    LOCK_DIR=/tmp/evil LOCK_FILE=/tmp/evil.lock AGENT_USER=evil \
+    SPILLWAY_LOCK_DIR=/tmp/evil LOCK_FILE=/tmp/evil.lock SPILLWAY_AGENT_USER=evil \
     bash -c 'source "$1"; printf "%s\n" "$PATH" "$AGENT_PATH" "$SPILLWAY_ETC" "$MIGRATIONS_DIR" "$MIGRATE_LOG" "$LOCK_FILE" "$AGENT_USER"' _ "$SM"
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin ]
@@ -182,7 +182,7 @@ EOF
 }
 
 @test "apply: refuses when the lock is held by another process" {
-  mkdir -m 755 "$LOCK_DIR"; : > "$LOCK_FILE"
+  mkdir -m 755 "$SPILLWAY_LOCK_DIR"; : > "$LOCK_FILE"
   flock "$LOCK_FILE" -c 'sleep 10' & local holder=$!
   sleep 0.3
   run run_tty $'y\n' bash "$SM" apply
@@ -192,23 +192,23 @@ EOF
 }
 
 @test "lock: lives in its own 755 dir, created when missing" {
-  [ ! -e "$LOCK_DIR" ]
+  [ ! -e "$SPILLWAY_LOCK_DIR" ]
   run run_tty $'n\n' bash "$SM" apply
-  [ "$(stat -c %a "$LOCK_DIR")" = 755 ]
-  [ -f "$LOCK_DIR/spillway-migrate.lock" ]
+  [ "$(stat -c %a "$SPILLWAY_LOCK_DIR")" = 755 ]
+  [ -f "$SPILLWAY_LOCK_DIR/spillway-migrate.lock" ]
 }
 
 @test "lock: refuses a group/other-writable lock dir before changing anything" {
-  mkdir "$LOCK_DIR"; chmod 1777 "$LOCK_DIR"
+  mkdir "$SPILLWAY_LOCK_DIR"; chmod 1777 "$SPILLWAY_LOCK_DIR"
   run run_tty $'y\n' bash "$SM" apply
   [ "$status" -ne 0 ]
   [[ "$output" == *"not group/other-writable"* ]]
   [ "$(cat "$SPILLWAY_ETC/layout-version")" = "1" ]
-  [ ! -e "$AGENT_HOME/applied-0002" ]
+  [ ! -e "$SPILLWAY_AGENT_HOME/applied-0002" ]
 }
 
 @test "lock: refuses a lock dir that is a symlink" {
-  mkdir -m 755 "$BATS_TEST_TMPDIR/elsewhere"; ln -s "$BATS_TEST_TMPDIR/elsewhere" "$LOCK_DIR"
+  mkdir -m 755 "$BATS_TEST_TMPDIR/elsewhere"; ln -s "$BATS_TEST_TMPDIR/elsewhere" "$SPILLWAY_LOCK_DIR"
   run run_tty $'y\n' bash "$SM" apply
   [ "$status" -ne 0 ]
   [[ "$output" == *"refusing"* ]]
@@ -237,8 +237,8 @@ agent_path_without() {
 }
 
 @test "check: refuses a pending migration whose dependency (python3) is missing, nothing applied" {
-  rm "$MIGRATIONS_DIR/0002-fake-agent.sh" "$MIGRATIONS_DIR/0003-fake-root.sh"
-  cp "$BATS_TEST_DIRNAME/../migrations/0002-project-folders.sh" "$MIGRATIONS_DIR/"
+  rm "$SPILLWAY_MIGRATIONS_DIR/0002-fake-agent.sh" "$SPILLWAY_MIGRATIONS_DIR/0003-fake-root.sh"
+  cp "$BATS_TEST_DIRNAME/../migrations/0002-project-folders.sh" "$SPILLWAY_MIGRATIONS_DIR/"
   export SPILLWAY_AGENT_PATH; SPILLWAY_AGENT_PATH=$(agent_path_without python3)
   run bash "$SM" check
   [ "$status" -ne 0 ]
@@ -256,26 +256,26 @@ agent_path_without() {
   run bash "$SM" check
   [ "$status" -eq 0 ]
   [[ "$output" == *"all checks passed"* ]]
-  touch "$AGENT_HOME/blocker"
+  touch "$SPILLWAY_AGENT_HOME/blocker"
   run bash "$SM" check
   [ "$status" -ne 0 ]
   [[ "$output" == *"preconditions of 0002-fake-agent.sh failed"* ]]
 }
 
 @test "plan: migration 0002 announces the restarts and the project hooks run as the agent" {
-  rm "$MIGRATIONS_DIR/0002-fake-agent.sh" "$MIGRATIONS_DIR/0003-fake-root.sh"
-  cp "$BATS_TEST_DIRNAME/../migrations/0002-project-folders.sh" "$MIGRATIONS_DIR/"
+  rm "$SPILLWAY_MIGRATIONS_DIR/0002-fake-agent.sh" "$SPILLWAY_MIGRATIONS_DIR/0003-fake-root.sh"
+  cp "$BATS_TEST_DIRNAME/../migrations/0002-project-folders.sh" "$SPILLWAY_MIGRATIONS_DIR/"
   # v1 fixture in the agent home: one clone, one worktree with a live environment
-  git init -q -b main "$AGENT_HOME/repos/github/owner/proj"
-  git -C "$AGENT_HOME/repos/github/owner/proj" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
-  git -C "$AGENT_HOME/repos/github/owner/proj" worktree add -q -b wa "$AGENT_HOME/worktrees/proj/wa"
-  mkdir -p "$AGENT_HOME/.local/state/spillway/envs"
-  printf 'REPO=%s\nWORKTREE=%s\nHOST=wa.dev.example.com\n' "$AGENT_HOME/repos/github/owner/proj" \
-    "$AGENT_HOME/worktrees/proj/wa" > "$AGENT_HOME/.local/state/spillway/envs/wa.env"
+  git init -q -b main "$SPILLWAY_AGENT_HOME/repos/github/owner/proj"
+  git -C "$SPILLWAY_AGENT_HOME/repos/github/owner/proj" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+  git -C "$SPILLWAY_AGENT_HOME/repos/github/owner/proj" worktree add -q -b wa "$SPILLWAY_AGENT_HOME/worktrees/proj/wa"
+  mkdir -p "$SPILLWAY_AGENT_HOME/.local/state/spillway/envs"
+  printf 'REPO=%s\nWORKTREE=%s\nHOST=wa.dev.example.com\n' "$SPILLWAY_AGENT_HOME/repos/github/owner/proj" \
+    "$SPILLWAY_AGENT_HOME/worktrees/proj/wa" > "$SPILLWAY_AGENT_HOME/.local/state/spillway/envs/wa.env"
   run bash "$SM" plan
   [ "$status" -eq 0 ]
   [[ "$output" == *"restart wa"* ]]
   [[ "$output" == *"1 live environment(s) whose worktree moves will be restarted"* ]]
   [[ "$output" == *".spillway/env.sh up hook (code from the project's repository"*"runs as $(id -un)"* ]]
-  [ -d "$AGENT_HOME/repos/github/owner/proj" ]   # plan changed nothing
+  [ -d "$SPILLWAY_AGENT_HOME/repos/github/owner/proj" ]   # plan changed nothing
 }

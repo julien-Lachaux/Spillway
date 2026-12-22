@@ -8,9 +8,18 @@
 # their databases are independent -> down -> nothing left behind.
 set -uo pipefail
 
-LIMITS_FILE="${LIMITS_FILE:-/etc/spillway/environment.conf}"
-DEV_DOMAIN="${DEV_DOMAIN:-$(sed -n 's/^DEV_DOMAIN=//p' "$LIMITS_FILE" 2>/dev/null | tail -n1)}"
-DEV_DOMAIN="${DEV_DOMAIN:?set DEV_DOMAIN in $LIMITS_FILE to the dev domain, e.g. dev.example.com}"
+# Settings helper: next to this script when it was copied alone, else in the repo or installed.
+for SETTINGS_LIB in "$(dirname "${BASH_SOURCE[0]}")"/{.,../bin}/spillway-settings.sh /usr/local/bin/spillway-settings; do
+  [[ ! -r "$SETTINGS_LIB" ]] || break
+done
+# shellcheck source=../bin/spillway-settings.sh
+. "$SETTINGS_LIB" || { echo "ERROR: copy bin/spillway-settings.sh next to this script" >&2; exit 1; }
+adopt_former SPILLWAY_LIMITS_FILE SPILLWAY_DEV_DOMAIN
+
+SPILLWAY_LIMITS_FILE="${SPILLWAY_LIMITS_FILE:-/etc/spillway/environment.conf}"
+[[ -n "${SPILLWAY_DEV_DOMAIN:-}" ]] || conf_warn "$SPILLWAY_LIMITS_FILE" SPILLWAY_DEV_DOMAIN
+SPILLWAY_DEV_DOMAIN="${SPILLWAY_DEV_DOMAIN:-$(conf_raw "$SPILLWAY_LIMITS_FILE" SPILLWAY_DEV_DOMAIN)}"
+SPILLWAY_DEV_DOMAIN="${SPILLWAY_DEV_DOMAIN:?set SPILLWAY_DEV_DOMAIN in $SPILLWAY_LIMITS_FILE to the dev domain, e.g. dev.example.com}"
 SPILLWAY_ENV="${SPILLWAY_ENV:-spillway-env}"
 PG_IMAGE="docker.io/library/postgres:16-alpine"
 WEB_IMAGE="docker.io/traefik/whoami:latest"
@@ -35,7 +44,7 @@ check() {
   else printf 'FAIL  %s\n' "$desc"; fails=$((fails + 1)); fi
 }
 not() { ! "$@"; }
-https_ok() { curl -fsS --max-time 10 --resolve "$1.$DEV_DOMAIN:443:127.0.0.1" "https://$1.$DEV_DOMAIN/" | grep -q '^Hostname:'; }
+https_ok() { curl -fsS --max-time 10 --resolve "$1.$SPILLWAY_DEV_DOMAIN:443:127.0.0.1" "https://$1.$SPILLWAY_DEV_DOMAIN/" | grep -q '^Hostname:'; }
 psql_in() { podman exec "ws-$1-db" psql -U demo -d demo -tAc "$2"; }
 no_leftovers() {
   [[ -z "$(podman ps -aq --filter "name=^ws-$1-")" ]] \

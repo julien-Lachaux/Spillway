@@ -9,10 +9,10 @@ bats_require_minimum_version 1.5.0
 setup() {
   export HOME="$BATS_TEST_TMPDIR/home"; mkdir -p "$HOME"
   export SPILLWAY_ROOT="$BATS_TEST_TMPDIR/root"
-  export LIMITS_FILE="$BATS_TEST_TMPDIR/limits"
-  export STATE_DIR="$HOME/state"
-  export LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
-  printf '3\n' > "$LAYOUT_VERSION_FILE"
+  export SPILLWAY_LIMITS_FILE="$BATS_TEST_TMPDIR/limits"
+  export SPILLWAY_STATE_DIR="$HOME/state"
+  export SPILLWAY_LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" SPILLWAY_MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
+  printf '4\n' > "$SPILLWAY_LAYOUT_VERSION_FILE"
   SG="$BATS_TEST_DIRNAME/../bin/spillway-group.sh"
   # shellcheck source=../bin/spillway-group.sh
   source "$SG"
@@ -30,9 +30,9 @@ make_project() { # <name> — a project at the root with a live workspace and a 
   install -d "$SPILLWAY_ROOT/$name/worktrees" "$SPILLWAY_ROOT/$name/briefs"
   git -C "$SPILLWAY_ROOT/$name/repo" worktree add -q -b "wt-$name" "$SPILLWAY_ROOT/$name/worktrees/wt-$name" 2>/dev/null
   git -C "$SPILLWAY_ROOT/$name/repo" worktree add -q -b "bare-$name" "$SPILLWAY_ROOT/$name/worktrees/bare-$name" 2>/dev/null
-  mkdir -p "$STATE_DIR"
+  mkdir -p "$SPILLWAY_STATE_DIR"
   printf 'REPO=%s\nBRANCH=wt-%s\nWORKTREE=%s\nHOST=wt-%s.dev.example.com\n' \
-    "$SPILLWAY_ROOT/$name/repo" "$name" "$SPILLWAY_ROOT/$name/worktrees/wt-$name" "$name" > "$STATE_DIR/wt-$name.workspace"
+    "$SPILLWAY_ROOT/$name/repo" "$name" "$SPILLWAY_ROOT/$name/worktrees/wt-$name" "$name" > "$SPILLWAY_STATE_DIR/wt-$name.workspace"
 }
 
 @test "valid_name, project_dir, ref_of, resolve_project" {
@@ -85,7 +85,7 @@ make_project() { # <name> — a project at the root with a live workspace and a 
   local wt="$SPILLWAY_ROOT/demo/worktrees/wt-demo"
   printf '[workspace.limits]\npids = 99\n' > "$wt/.spillway/project.toml"
   git -C "$wt" add . && git -C "$wt" -c user.name=t -c user.email=t@t commit -qm limits
-  echo 'ENV_NAME=dev-server-1' > "$LIMITS_FILE"
+  echo 'SPILLWAY_ENV_NAME=dev-server-1' > "$SPILLWAY_LIMITS_FILE"
   run bash "$SG" move demo grp
   [ "$status" -eq 0 ]
   [ -d "$SPILLWAY_ROOT/grp/demo/repo" ]
@@ -93,8 +93,8 @@ make_project() { # <name> — a project at the root with a live workspace and a 
   # git worktree list points at the new paths
   git -C "$SPILLWAY_ROOT/grp/demo/repo" worktree list --porcelain | grep -q "worktree $SPILLWAY_ROOT/grp/demo/worktrees/wt-demo"
   # state rewritten
-  grep -q "^REPO=$SPILLWAY_ROOT/grp/demo/repo$" "$STATE_DIR/wt-demo.workspace"
-  grep -q "^WORKTREE=$SPILLWAY_ROOT/grp/demo/worktrees/wt-demo$" "$STATE_DIR/wt-demo.workspace"
+  grep -q "^REPO=$SPILLWAY_ROOT/grp/demo/repo$" "$SPILLWAY_STATE_DIR/wt-demo.workspace"
+  grep -q "^WORKTREE=$SPILLWAY_ROOT/grp/demo/worktrees/wt-demo$" "$SPILLWAY_STATE_DIR/wt-demo.workspace"
   # hook re-run for the live workspace
   grep -q '^up wt-demo ws-wt-demo dev-server-1$' "$HOME/hook.log"
   [ "$(grep -c . "$HOME/hook.env")" -eq 4 ]
@@ -125,9 +125,9 @@ make_project() { # <name> — a project at the root with a live workspace and a 
   run bash "$SG" move demo grp --dry-run
   [ "$status" -eq 0 ]
   [[ "$output" == *"mv $SPILLWAY_ROOT/demo $SPILLWAY_ROOT/grp/demo"* ]]
-  [[ "$output" == *"rewrite $STATE_DIR/wt-demo.workspace"* ]]
+  [[ "$output" == *"rewrite $SPILLWAY_STATE_DIR/wt-demo.workspace"* ]]
   [ -d "$SPILLWAY_ROOT/demo/repo" ]
-  grep -q "^REPO=$SPILLWAY_ROOT/demo/repo$" "$STATE_DIR/wt-demo.workspace"
+  grep -q "^REPO=$SPILLWAY_ROOT/demo/repo$" "$SPILLWAY_STATE_DIR/wt-demo.workspace"
 }
 
 @test "move: refused when a process has its cwd inside the project" {

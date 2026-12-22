@@ -4,6 +4,10 @@ Area: `scripts/vps-dev-setup/`. Scope `vps`. Spillway is developed with Anthropi
 2026-12-19 (see the area's `CLAUDE.md`). Status: **implemented** (2026-12-22), migration 0003 to be
 run by the operator on each machine.
 
+Setting names are those in force since migration 0004 (2026-12-22: every setting is named
+`SPILLWAY_<NAME>`). The naming table and the migration section below keep the names of migration
+0003, which is frozen: `ENV_NAME`, `DEV_DOMAIN`, `MAX_WORKSPACES`...
+
 Depends on task 1 (`spec-spillway-migrations.md`: layout version, `spillway-migrate`) and comes
 after task 2 (`spec-spillway-layout.md`, migration 0002). This task ships migration 0003. If the
 operator prefers to ship it before tasks 1 and 2, the migration becomes a one-off script run by
@@ -34,7 +38,7 @@ containers, the state and the limit all say `env` for a workspace.
 | `spillway-env ls [--json]` | `spillway-env workspace ls [--json]` |
 | `spillway-env stats <slug>` | `spillway-env workspace stats <slug>` |
 | (none) | `spillway-env name`: prints the environment name |
-| (none) | `spillway-env info [--json]`: name, domain, `MAX_WORKSPACES`, workspaces in use, layout version |
+| (none) | `spillway-env info [--json]`: name, domain, `SPILLWAY_MAX_WORKSPACES`, workspaces in use, layout version |
 | (none) | `spillway-env setup`: see "Setup" below |
 | hook `.spillway/env.sh up\|down` | `.spillway/workspace.sh up\|down` |
 | `SPILLWAY_ENV_SLUG` | `SPILLWAY_WORKSPACE_SLUG` |
@@ -55,7 +59,7 @@ containers, the state and the limit all say `env` for a workspace.
 
 Kept: the command name `spillway-env`, `/etc/spillway/environment.conf` (it is the machine's file,
 which now matches its name), the Tailscale tag `tag:spillway-env` (it tags the machine),
-`SPILLWAY_EDGE_NETWORK`, `DEV_DOMAIN`.
+`SPILLWAY_EDGE_NETWORK`, `SPILLWAY_DEV_DOMAIN`.
 
 **Slug length.** Container, volume, network, alias, router and route names use the short
 prefix `ws-` (operator's decision, 2026-12-19), one character shorter than `env-`. The alias
@@ -76,10 +80,10 @@ names the new one (`'spillway-env up' is now 'spillway-env workspace up'`), exit
 
 ## Environment name
 
-- `ENV_NAME=<name>` in `/etc/spillway/environment.conf` (root-owned, 644: see "Machine settings
+- `SPILLWAY_ENV_NAME=<name>` in `/etc/spillway/environment.conf` (root-owned, 644: see "Machine settings
   file"). Same character rules as a DNS label. Missing: `spillway-env name` fails with
   "not configured" (exit 1); `workspace up` still works and passes an empty `SPILLWAY_ENV_NAME`.
-- `vps/bootstrap.sh` gets an `ENV_NAME` variable with no default (like `DEV_DOMAIN`): it refuses
+- `vps/bootstrap.sh` gets an `SPILLWAY_ENV_NAME` variable with no default (like `SPILLWAY_DEV_DOMAIN`): it refuses
   to run without it and writes it to the file.
 - The name is an operator value: never hard-coded, examples use `dev-server-1`.
 
@@ -98,14 +102,14 @@ a Spillway environment", so that one task owns `/etc/spillway/environment.conf`.
   mode 644 (no window with looser modes), and never rewrites an existing file: the operator edits
   it by hand, and the migration handles existing files. Content: a short comment (what the file
   is, that `spillway-env` reads it, root-owned so agents cannot raise their own limits, edit as
-  root), then `ENV_NAME`, `DEV_DOMAIN`, `SPILLWAY_OPERATOR`, `MAX_WORKSPACES`, and, without Bash behaviour
-  attached (the Rust binary will use them), `MAX_WORKSPACES_CEILING` (4, never below
-  `MAX_WORKSPACES`), `AUTO_UPDATE` (`patch`), `MAX_RUNS` (1) and `MAX_RUNS_CEILING` (4).
+  root), then `SPILLWAY_ENV_NAME`, `SPILLWAY_DEV_DOMAIN`, `SPILLWAY_OPERATOR`, `SPILLWAY_MAX_WORKSPACES`, and, without Bash behaviour
+  attached (the Rust binary will use them), `SPILLWAY_MAX_WORKSPACES_CEILING` (4, never below
+  `SPILLWAY_MAX_WORKSPACES`), `SPILLWAY_AUTO_UPDATE` (`patch`), `SPILLWAY_MAX_RUNS` (1) and `SPILLWAY_MAX_RUNS_CEILING` (4).
   `bootstrap.sh` takes
-  `ENV_NAME`, `DEV_DOMAIN` and `SPILLWAY_OPERATOR` with no default and refuses to run without
+  `SPILLWAY_ENV_NAME`, `SPILLWAY_DEV_DOMAIN` and `SPILLWAY_OPERATOR` with no default and refuses to run without
   them; `SPILLWAY_MAX_WORKSPACES` defaults to 4, validated as a positive integer, and must match
   `DEFAULT_MAX_WORKSPACES` in `bin/spillway-env.sh` (comment on both lines).
-- **Reading.** `spillway-env` and `spillway-git-identity` read `DEV_DOMAIN` and
+- **Reading.** `spillway-env` and `spillway-git-identity` read `SPILLWAY_DEV_DOMAIN` and
   `SPILLWAY_OPERATOR` from the file. A variable exported in the environment still overrides the
   file (tests, transition); with neither, they fail as today. The migration removes the exports
   from the agent's `.bashrc` once the file holds the values.
@@ -114,7 +118,7 @@ a Spillway environment", so that one task owns `/etc/spillway/environment.conf`.
   not searchable; stdout carries only the number. A file genuinely missing: default, no warning.
 - **Checks.** `verify/verify-access.sh`, section "Privileges": `/etc/spillway` searchable and not
   writable by the agent; `environment.conf` exists, readable, not writable, with
-  `^MAX_WORKSPACES=[0-9]+$` and `^ENV_NAME=`. `README.md` of the area, section "Limits": remove the
+  `^SPILLWAY_MAX_WORKSPACES=[0-9]+$` and `^SPILLWAY_ENV_NAME=`. `README.md` of the area, section "Limits": remove the
   "known issue" on mode 700, state the modes and that a re-run keeps the file.
 - **Tests.** In `tests/spillway-env.bats`, with `run --separate-stderr`, skipped as root: file mode
   `000` and directory mode `000` both give the default on stdout and the warning on stderr (the
@@ -175,7 +179,7 @@ Worktrees and branches are not touched.
 ## Tests
 
 - `tests/spillway-env.bats`: dispatch (`workspace up` works, old `up` fails with exit 2 and the new
-  name), `name` with and without `ENV_NAME`, `info --json`, `max_workspaces` parser, slug at 53,
+  name), `name` with and without `SPILLWAY_ENV_NAME`, `info --json`, `max_workspaces` parser, slug at 53,
   hook receives `SPILLWAY_WORKSPACE_*` and `SPILLWAY_ENV_NAME`, route file and container prefix
   `ws-`.
 - `tests/migration-0003.bats` on a throwaway `HOME` with a fixture of the old names and a stub
@@ -186,7 +190,7 @@ Worktrees and branches are not touched.
 
 ## Security
 
-- `ENV_NAME`, `DEV_DOMAIN`, `SPILLWAY_OPERATOR` and `MAX_WORKSPACES` stay in the root-owned file:
+- `SPILLWAY_ENV_NAME`, `SPILLWAY_DEV_DOMAIN`, `SPILLWAY_OPERATOR` and `SPILLWAY_MAX_WORKSPACES` stay in the root-owned file:
   agents can read, not change them. The file holds no secret: it is world-readable by design.
 - The migration runs project hooks: same trust rule as `workspace up` (trusted repos only).
 - `spillway-env` keeps refusing root; `setup` never escalates.

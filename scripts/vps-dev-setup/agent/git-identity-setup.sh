@@ -10,24 +10,32 @@
 #     without exposing your personal address. Forge noreply addresses also work.
 #
 # Run as spillway-agent, through `spillway-env setup` or alone:
-#   GITHUB_EMAIL=spillway-agent@<domain> \
-#   GITLAB_EMAIL=spillway-agent@<domain> bash git-identity-setup.sh
+#   SPILLWAY_GITHUB_EMAIL=spillway-agent@<domain> \
+#   SPILLWAY_GITLAB_EMAIL=spillway-agent@<domain> bash git-identity-setup.sh
 set -euo pipefail
 
-GITHUB_EMAIL="${GITHUB_EMAIL:?GitHub noreply e-mail (GitHub > Settings > Emails)}"
-GITLAB_EMAIL="${GITLAB_EMAIL:?GitLab noreply e-mail (GitLab > Preferences > Profile > Commit email)}"
+# Settings helper: next to this script when it was copied alone, else in the repo or installed.
+for SETTINGS_LIB in "$(dirname "${BASH_SOURCE[0]}")"/{.,../bin}/spillway-settings.sh /usr/local/bin/spillway-settings; do
+  [[ ! -r "$SETTINGS_LIB" ]] || break
+done
+# shellcheck source=../bin/spillway-settings.sh
+. "$SETTINGS_LIB" || { echo "ERROR: copy bin/spillway-settings.sh next to this script" >&2; exit 1; }
+adopt_former SPILLWAY_GITHUB_EMAIL SPILLWAY_GITLAB_EMAIL
+
+SPILLWAY_GITHUB_EMAIL="${SPILLWAY_GITHUB_EMAIL:?GitHub noreply e-mail (GitHub > Settings > Emails)}"
+SPILLWAY_GITLAB_EMAIL="${SPILLWAY_GITLAB_EMAIL:?GitLab noreply e-mail (GitLab > Preferences > Profile > Commit email)}"
 CONF_DIR="$HOME/.config/git"
 
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 # SPILLWAY_ALLOW_ROOT=1 only for the test suite (throwaway HOME, CI running as root).
 [[ $EUID -ne 0 || "${SPILLWAY_ALLOW_ROOT:-}" == 1 ]] || die "run as the agent user, not root"
-for e in "$GITHUB_EMAIL" "$GITLAB_EMAIL"; do
+for e in "$SPILLWAY_GITHUB_EMAIL" "$SPILLWAY_GITLAB_EMAIL"; do
   [[ "$e" =~ ^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+$ ]] || die "invalid e-mail: $e"
 done
 
 install -d -m 700 "$CONF_DIR"
-printf '# Managed by git-identity-setup.sh\n[user]\n\temail = %s\n' "$GITHUB_EMAIL" > "$CONF_DIR/github.gitconfig"
-printf '# Managed by git-identity-setup.sh\n[user]\n\temail = %s\n' "$GITLAB_EMAIL" > "$CONF_DIR/gitlab.gitconfig"
+printf '# Managed by git-identity-setup.sh\n[user]\n\temail = %s\n' "$SPILLWAY_GITHUB_EMAIL" > "$CONF_DIR/github.gitconfig"
+printf '# Managed by git-identity-setup.sh\n[user]\n\temail = %s\n' "$SPILLWAY_GITLAB_EMAIL" > "$CONF_DIR/gitlab.gitconfig"
 
 git config --global user.useConfigOnly true
 git config --global --unset-all user.name  2>/dev/null || true

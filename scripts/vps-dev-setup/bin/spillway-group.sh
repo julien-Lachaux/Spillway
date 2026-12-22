@@ -17,14 +17,22 @@
 # Run as spillway-agent. Guarded by LAYOUT_VERSION like the other layout tools.
 set -euo pipefail
 
-EDGE_NETWORK="${EDGE_NETWORK:-edge}"
-LIMITS_FILE="${LIMITS_FILE:-/etc/spillway/environment.conf}"
-STATE_DIR="${STATE_DIR:-$HOME/.local/state/spillway/workspaces}"
+# Settings helper: next to this script, in the repo and once installed.
+SETTINGS_LIB="$(dirname "${BASH_SOURCE[0]}")/spillway-settings"
+[[ -r "$SETTINGS_LIB" ]] || SETTINGS_LIB="$SETTINGS_LIB.sh"
+# shellcheck source=spillway-settings.sh
+. "$SETTINGS_LIB"
+adopt_former SPILLWAY_EDGE_NETWORK SPILLWAY_LIMITS_FILE SPILLWAY_STATE_DIR \
+  SPILLWAY_LAYOUT_VERSION_FILE SPILLWAY_MIGRATE_LOCK_FILE
+
+SPILLWAY_EDGE_NETWORK="${SPILLWAY_EDGE_NETWORK:-edge}"
+SPILLWAY_LIMITS_FILE="${SPILLWAY_LIMITS_FILE:-/etc/spillway/environment.conf}"
+SPILLWAY_STATE_DIR="${SPILLWAY_STATE_DIR:-$HOME/.local/state/spillway/workspaces}"
 
 # --- Layout guard (see spillway-migrate) -------------------------------------
-LAYOUT_VERSION=3
-LAYOUT_VERSION_FILE="${LAYOUT_VERSION_FILE:-/etc/spillway/layout-version}"
-MIGRATE_LOCK_FILE="${MIGRATE_LOCK_FILE:-/run/spillway/spillway-migrate.lock}"
+LAYOUT_VERSION=4
+SPILLWAY_LAYOUT_VERSION_FILE="${SPILLWAY_LAYOUT_VERSION_FILE:-/etc/spillway/layout-version}"
+SPILLWAY_MIGRATE_LOCK_FILE="${SPILLWAY_MIGRATE_LOCK_FILE:-/run/spillway/spillway-migrate.lock}"
 LAYOUT_EXIT_CODE=3
 
 # Handed to the project hook; same values as in bin/spillway-env.sh (a bats test compares them).
@@ -38,15 +46,10 @@ die() { printf '[spillway-group] ERROR: %s\n' "$*" >&2; exit 1; }
 
 # --- Pure helpers (unit-tested in tests/spillway-group.bats) ------------------
 
-# conf_get <file> <key> -> value of the last KEY=value line ([A-Za-z0-9._/-]+), empty if none
-conf_get() {
-  sed -n "s/^$2=\\([A-Za-z0-9._/-][A-Za-z0-9._/-]*\\)$/\\1/p" "$1" 2>/dev/null | tail -n1
-}
-
-# env_name <limits-file> -> ENV_NAME from the file (a DNS label), empty otherwise
+# env_name <limits-file> -> SPILLWAY_ENV_NAME from the file (a DNS label), empty otherwise
 env_name() {
   local value
-  value=$(conf_get "$1" ENV_NAME)
+  value=$(conf_get "$1" SPILLWAY_ENV_NAME)
   [[ "$value" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || value=""
   printf '%s\n' "$value"
 }
@@ -55,9 +58,9 @@ env_name() {
 # (same function and defaults as in bin/spillway-env.sh)
 container_limits() {
   local cpus memory pids
-  cpus=$(conf_get "$1" WORKSPACE_CONTAINER_CPUS)
-  memory=$(conf_get "$1" WORKSPACE_CONTAINER_MEMORY)
-  pids=$(conf_get "$1" WORKSPACE_CONTAINER_PIDS)
+  cpus=$(conf_get "$1" SPILLWAY_WORKSPACE_CONTAINER_CPUS)
+  memory=$(conf_get "$1" SPILLWAY_WORKSPACE_CONTAINER_MEMORY)
+  pids=$(conf_get "$1" SPILLWAY_WORKSPACE_CONTAINER_PIDS)
   [[ "$cpus" =~ ^[0-9]{1,4}(\.[0-9]+)?$ && "$cpus" =~ [1-9] ]] || cpus=$DEFAULT_CONTAINER_CPUS
   [[ "$memory" =~ ^[1-9][0-9]{0,8}[kmg]$ ]] || memory=$DEFAULT_CONTAINER_MEMORY
   [[ "$pids" =~ ^[1-9][0-9]{0,8}$ ]] || pids=$DEFAULT_CONTAINER_PIDS
@@ -134,7 +137,7 @@ applicable_limits() {
 # file, then $HOME/spillway. Must be an absolute path without "..".
 spillway_root() {
   local root="${SPILLWAY_ROOT:-}"
-  [[ -n "$root" ]] || root=$(conf_get "$LIMITS_FILE" SPILLWAY_ROOT)
+  [[ -n "$root" ]] || root=$(conf_get "$SPILLWAY_LIMITS_FILE" SPILLWAY_ROOT)
   root="${root:-$HOME/spillway}"
   case "$root" in /*) ;; *) return 1 ;; esac
   [[ "$root" != *".."* ]] || return 1
@@ -301,15 +304,15 @@ PY
 # rerun_hook <state-file> <new-worktree> — re-run the project hook for a live workspace
 rerun_hook() {
   local sf=$1 wt=$2 slug host cpus memory pids
-  read -r cpus memory pids <<< "$(applicable_limits "$LIMITS_FILE" "$wt")"
+  read -r cpus memory pids <<< "$(applicable_limits "$SPILLWAY_LIMITS_FILE" "$wt")"
   slug=$(basename "$sf" .workspace)
   host=$(sed -n 's/^HOST=//p' "$sf")
   ( cd "$wt" && SPILLWAY_WORKSPACE_SLUG="$slug" SPILLWAY_WORKSPACE_NAME="ws-$slug" \
       SPILLWAY_WORKSPACE_HOST="$host" SPILLWAY_WORKSPACE_URL="https://$host" \
-      SPILLWAY_ENV_NAME="$(env_name "$LIMITS_FILE")" \
+      SPILLWAY_ENV_NAME="$(env_name "$SPILLWAY_LIMITS_FILE")" \
       SPILLWAY_CONTAINER_CPUS="$cpus" SPILLWAY_CONTAINER_MEMORY="$memory" \
       SPILLWAY_CONTAINER_PIDS="$pids" SPILLWAY_CONTAINER_CAPABILITIES="$ALLOWED_CAPABILITIES" \
-      SPILLWAY_EDGE_NETWORK="$EDGE_NETWORK" ./.spillway/workspace.sh up ) \
+      SPILLWAY_EDGE_NETWORK="$SPILLWAY_EDGE_NETWORK" ./.spillway/workspace.sh up ) \
     || log "hook re-run failed for $slug (it may need 'spillway-env workspace up' by hand)"
 }
 
@@ -404,7 +407,7 @@ cmd_move() {
     done < <(worktrees_of "$src/repo")
     local sf
     shopt -s nullglob
-    for sf in "$STATE_DIR"/*.workspace; do
+    for sf in "$SPILLWAY_STATE_DIR"/*.workspace; do
       [[ "$(sed -n 's/^REPO=//p' "$sf")" == "$src/repo" ]] || continue
       printf 'rewrite %s\n' "$sf"
       printf 'restart %s\n' "$(basename "$sf" .workspace)"
@@ -437,7 +440,7 @@ cmd_move() {
   # workspace state files: rewrite REPO=/WORKTREE=, re-run the hook for live workspaces
   local sf slug old_wt
   shopt -s nullglob
-  for sf in "$STATE_DIR"/*.workspace; do
+  for sf in "$SPILLWAY_STATE_DIR"/*.workspace; do
     [[ "$(sed -n 's/^REPO=//p' "$sf")" == "$src/repo" ]] || continue
     slug=$(basename "$sf" .workspace)
     old_wt=$(sed -n 's/^WORKTREE=//p' "$sf")
@@ -469,18 +472,18 @@ compare_layout() {
 
 # migration_lock_held -> 0 when another process holds the spillway-migrate lock
 migration_lock_held() {
-  [[ -e "$MIGRATE_LOCK_FILE" ]] || return 1
-  ! ( flock -n 9 ) 9<"$MIGRATE_LOCK_FILE" 2>/dev/null
+  [[ -e "$SPILLWAY_MIGRATE_LOCK_FILE" ]] || return 1
+  ! ( flock -n 9 ) 9<"$SPILLWAY_MIGRATE_LOCK_FILE" 2>/dev/null
 }
 
 # require_layout <expected> -> 0 when the machine layout matches, 3 + a message otherwise
 require_layout() {
   local expected=$1 current cmp
   if migration_lock_held; then
-    printf '[spillway-group] layout check: migration in progress (%s held)\n' "$MIGRATE_LOCK_FILE" >&2
+    printf '[spillway-group] layout check: migration in progress (%s held)\n' "$SPILLWAY_MIGRATE_LOCK_FILE" >&2
     return "$LAYOUT_EXIT_CODE"
   fi
-  current=$(cat "$LAYOUT_VERSION_FILE" 2>/dev/null || true)
+  current=$(cat "$SPILLWAY_LAYOUT_VERSION_FILE" 2>/dev/null || true)
   cmp=$(compare_layout "$current" "$expected")
   case "$cmp" in
     equal) return 0 ;;
@@ -503,6 +506,8 @@ main() {
       exit "$LAYOUT_EXIT_CODE"
     fi
   fi
+  (( read_only )) || conf_warn "$SPILLWAY_LIMITS_FILE" SPILLWAY_ENV_NAME \
+    SPILLWAY_WORKSPACE_CONTAINER_CPUS SPILLWAY_WORKSPACE_CONTAINER_MEMORY SPILLWAY_WORKSPACE_CONTAINER_PIDS
   case "$cmd" in
     ls) cmd_ls ;;
     create) [[ $# -eq 1 ]] || die "usage: spillway-group create <group>"; cmd_create "$1" ;;

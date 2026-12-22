@@ -39,6 +39,7 @@ runner executes; a **task** is one queued request, identified by its task id (`<
 | `runq/server/runq` | runner, work account | `~/runq/bin/runq` | queue, working directory, run |
 | `runq/server/runq-gate` | runner, work account | `~/runq/bin/runq-gate` | SSH forced command: filters requests |
 | `runq/client/runq-remote` | dev environment, operator workstation | `~/.local/bin/runq-remote` | snapshot, push, follow-up, exit code |
+| `bin/spillway-settings.sh` | both | `spillway-settings`, next to the programs above | reads the settings, former names included; without it they stop with code 2 |
 
 Dependencies: `bash`, `git`, `flock`, `setsid`, `base64`, `ssh`. No daemon: the queue exists only
 through the live `runq run` processes and their tickets.
@@ -77,9 +78,13 @@ The three scripts go in `runq/server/` and `runq/client/`, not in `bin/` and `cl
 - Exit codes of `runq-remote`: the remote command's when it ran; `69` (`EX_UNAVAILABLE`) runner
   unreachable or snapshot not transferred, **nothing ran** (the caller may fall back); `124`
   timeout; `130` cancelled or client disconnected; `2` usage or refused request.
-- Client settings, strongest first: option, environment `RUNQ_HOST`, `RUNQ_PROJECT`, `RUNQ_SSH`,
-  then `git config runq.host`, `git config runq.project`, then the file
-  `${XDG_CONFIG_HOME:-~/.config}/runq/config`. Also `RUNQ_BASE` / `git config runq.base`.
+- Client settings, strongest first: option, environment `SPILLWAY_RUNQ_HOST`,
+  `SPILLWAY_RUNQ_PROJECT`, `SPILLWAY_RUNQ_SSH`, then `git config runq.host`, `git config runq.project`, then the file
+  `${XDG_CONFIG_HOME:-~/.config}/runq/config`. Also `SPILLWAY_RUNQ_BASE` / `git config runq.base`.
+- Former names (operator's decision, 2026-12-22: every setting is named `SPILLWAY_<NAME>`): the same
+  settings without `SPILLWAY_`, on the client, on the runner and in `project.conf`, still work with
+  a warning on stderr when the new name is not set. A run receives its task and project as
+  `SPILLWAY_RUNQ_JOB` and `SPILLWAY_RUNQ_PROJECT`, and still as `RUNQ_JOB` and `RUNQ_PROJECT`.
 - Wire protocol: the five requests accepted by `runq-gate` (below) and the stdin header.
 
 Messages and comments were translated to English when the scripts entered the repo; the
@@ -88,7 +93,7 @@ else changed (exit codes, protocol, file layout, timings).
 
 ## Queue
 
-State in `$RUNQ_HOME` (default `~/runq`) on the runner:
+State in `$SPILLWAY_RUNQ_HOME` (default `~/runq`) on the runner:
 
 - `queue/seq`: last ticket number handed out.
 - `queue/tickets/<number on 12 digits>`: one file per live task (task, project, pid and start
@@ -98,11 +103,11 @@ State in `$RUNQ_HOME` (default `~/runq`) on the runner:
   during a run, never inherited by the command.
 
 Single rule: **only the ticket at the head may run.** Each waiting `runq run` re-reads the queue
-every `RUNQ_POLL` seconds (default 1) under the lock and reaps on the way:
+every `SPILLWAY_RUNQ_POLL` seconds (default 1) under the lock and reaps on the way:
 
 - owner alive (same pid **and** same start time, from `/proc/<pid>/stat`): the ticket stays;
 - owner dead, command still alive: the command's group gets `TERM`, then `KILL` after
-  `RUNQ_KILL_GRACE` seconds (default 15); the ticket stays at the head while a process of the
+  `SPILLWAY_RUNQ_KILL_GRACE` seconds (default 15); the ticket stays at the head while a process of the
   group lives, so the next task never starts next to an orphan;
 - owner dead, no command left: the ticket is removed.
 
@@ -134,16 +139,16 @@ dependency install) landed in the bare repo's config and disarmed its `pre-recei
 `git clean -fd`; ignored files (dependencies, caches, build output) stay, which keeps runs fast.
 `runq clean <project>` resets everything through the queue.
 
-`$RUNQ_HOME/env.sh`, if present, is sourced first (tool `PATH`): a forced-command SSH session does
+`$SPILLWAY_RUNQ_HOME/env.sh`, if present, is sourced first (tool `PATH`): a forced-command SSH session does
 not read `.bashrc`.
 
 ### Base (`origin/develop` of the client)
 
 The base comes from the client, not from the forge, so a run compares the snapshot with the base
-of the environment that sent it. `runq-remote` sends the commit of `refs/remotes/$RUNQ_BASE`
+of the environment that sent it. `runq-remote` sends the commit of `refs/remotes/$SPILLWAY_RUNQ_BASE`
 (default `origin/develop`; empty: none) in the same push, as `refs/runq/<task>.base`. The run
 removes every `refs/remotes/*` of the working directory, then sets the received base as
-`refs/remotes/$RUNQ_BASE_REF` (`project.conf`, default `origin/develop`). Base missing on the
+`refs/remotes/$SPILLWAY_RUNQ_BASE_REF` (`project.conf`, default `origin/develop`). Base missing on the
 client: the run starts without one.
 
 ## Stops
@@ -153,7 +158,7 @@ client: the run starts without one.
 | `runq-remote cancel <task>` or `runq cancel` | `TERM` to the owner | 130 |
 | client killed (Ctrl-C, agent stopped) | the SSH session's input closes; the watcher sends **`USR1`** (not `HUP`: a launcher under `nohup` would hide it) | 130 |
 | network cut | `ServerAliveInterval` on the client (1 min); `ClientAliveInterval` on the runner | 69 on the client |
-| timeout (`RUNQ_JOB_TIMEOUT`, default 3 h) | internal guard, `ALRM` | 124 |
+| timeout (`SPILLWAY_RUNQ_JOB_TIMEOUT`, default 3 h) | internal guard, `ALRM` | 124 |
 | `runq` killed by `kill -9` | reaping by the next waiting task | n/a |
 
 The command runs in its own session: stops target the whole group. Containers started by the
@@ -192,7 +197,7 @@ command are not in the group and stay up between runs, on purpose.
 5. The order is the arrival of `runq run`, after the push: two requests less than a second apart
    may swap.
 6. First push of a project sends the whole history unless the bare repo was seeded (`--seed`).
-7. Logs: the 50 most recent (`RUNQ_LOG_KEEP`) are kept; `history.tsv` has one line per task.
+7. Logs: the 50 most recent (`SPILLWAY_RUNQ_LOG_KEEP`) are kept; `history.tsv` has one line per task.
 
 ## Divergence from decisions
 
@@ -203,9 +208,9 @@ command are not in the group and stay up between runs, on purpose.
   `sensei`; a refused cancel exits 2 with a message, and a bats case covers both paths.
 
 - **Parallel runs.** The prototype runs one task at a time per runner. The decision of 2026-12-19
-  is `MAX_RUNS` runs in parallel per runner (default 1), capped by a root-owned
-  `MAX_RUNS_CEILING`. Future work, not implemented here: the head rule becomes "the first
-  `MAX_RUNS` tickets may run", which needs one working directory per slot.
+  is `SPILLWAY_MAX_RUNS` runs in parallel per runner (default 1), capped by a root-owned
+  `SPILLWAY_MAX_RUNS_CEILING`. Future work, not implemented here: the head rule becomes "the first
+  `SPILLWAY_MAX_RUNS` tickets may run", which needs one working directory per slot.
 - **Containers.** The decisions say declared commands run only in containers, never directly on
   the environment (runs stay in containers; only workspace commands are exempt, 2026-12-21).
   `runq` runs them directly under the work account, with the environment's isolation as
@@ -218,15 +223,15 @@ command are not in the group and stay up between runs, on purpose.
 
 ## Open questions (not decided here)
 
-None left. The base support (`RUNQ_BASE`) is kept (operator decision, 2026-12-21).
+None left. The base support (`SPILLWAY_RUNQ_BASE`) is kept (operator decision, 2026-12-21).
 
 ## Tests (`tests/runq.bats`)
 
-No network: `RUNQ_SSH` points to `tests/runq-fake-ssh`, which drops the options and hands the
-request to `runq-gate` as sshd would. Each test has its own `RUNQ_HOME` and source repo. Ids P01-P29
+No network: `SPILLWAY_RUNQ_SSH` points to `tests/runq-fake-ssh`, which drops the options and hands the
+request to `runq-gate` as sshd would. Each test has its own `SPILLWAY_RUNQ_HOME` and source repo. Ids P01-P29
 are the 29 checks of the prototype's `tests/test-runq.sh` as of 2026-12-17; B1-B6 the 6 checks
 added on 2026-12-18 with the base. None is dropped. S1-S3 were added on
-2026-12-22, each with its fix.
+2026-12-22, each with its fix; N1-N4, the same day, cover the former setting names.
 
 | Prototype section | Checks | bats tests |
 |---|---|---|
@@ -243,10 +248,11 @@ added on 2026-12-18 with the base. None is dropped. S1-S3 were added on
 | 11. gate: free command, interactive, injection, path, upload-pack, branch push (husky), no snapshot | 7 | P20-P26 |
 | 12. runner unreachable 69 | 1 | P27 |
 | 13. history, refs removed | 2 | P28, P29 |
-| 13 bis. base: set, merge-base, empty `RUNQ_BASE`, missing, invalid, `RUNQ_BASE_REF` | 6 | B1-B6 |
+| 13 bis. base: set, merge-base, empty `SPILLWAY_RUNQ_BASE`, missing, invalid, `SPILLWAY_RUNQ_BASE_REF` | 6 | B1-B6 |
 | (new) same-size edit in the second of the last index write | 1 | S1 |
 | (new) ticket removed under the queue lock | 1 | S2 |
 | (new) ticket and refs removed after an internal error | 1 | S3 |
+| (new) former names: environment, config file, `project.conf`; settings helper missing | 4 | N1-N4 |
 
 Adaptations: tests no longer share state, so P17-P19 and P26 push their commit first (the
 prototype relied on an earlier test), P26 also checks the "snapshot not received" message, P25
@@ -255,7 +261,7 @@ column instead of a line count over the whole suite.
 
 ## Done when
 
-- `bats scripts/<area>/tests/runq.bats`: 38 tests pass.
+- `bats scripts/<area>/tests/runq.bats`: 42 tests pass.
 - `shellcheck -S warning` clean on `runq/server/runq`, `runq/server/runq-gate`,
   `runq/client/runq-remote`, `tests/runq-fake-ssh`, `tests/runq.bats`.
 
@@ -265,4 +271,4 @@ column instead of a line count over the whole suite.
   The client side is done: `agent/runq-client-setup.sh` (dedicated key, pinned host key, SSH alias,
   `~/.config/runq/config`, `runq-remote`) and the run queue checks of `verify-access.sh`.
 - `spillway-env`: `runq init` on the first workspace of a project, `git config runq.project`.
-- `MAX_RUNS`, `cancel` ownership.
+- `SPILLWAY_MAX_RUNS`, `cancel` ownership.

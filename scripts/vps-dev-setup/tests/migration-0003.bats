@@ -243,10 +243,11 @@ alias x=y' ]
   grep -q 'agent-check$' "$T/runuser.log"; grep -q 'agent-apply$' "$T/runuser.log"
 }
 
-@test "0003 through spillway-migrate apply on a terminal: questions answered, layout v3" {
+@test "0003 then 0004 through spillway-migrate apply on a terminal: questions answered, layout v4" {
   export SPILLWAY_TEST_MODE=1 SPILLWAY_ALLOW_NON_ROOT=1 SPILLWAY_FORCE_PATH="$PATH" SPILLWAY_AGENT_PATH="$PATH"
-  export MIGRATIONS_DIR="$T/migrations" MIGRATE_LOG="$T/log/migrations.log" LOCK_DIR="$T/run"
-  mkdir "$MIGRATIONS_DIR"; cp "$BATS_TEST_DIRNAME"/../migrations/*.sh "$MIGRATIONS_DIR/"
+  export SPILLWAY_MIGRATIONS_DIR="$T/migrations" SPILLWAY_MIGRATE_LOG="$T/log/migrations.log" SPILLWAY_LOCK_DIR="$T/run"
+  export SPILLWAY_AGENT_USER="$AGENT_USER" SPILLWAY_AGENT_HOME="$AGENT_HOME"
+  mkdir "$SPILLWAY_MIGRATIONS_DIR"; cp "$BATS_TEST_DIRNAME"/../migrations/*.sh "$SPILLWAY_MIGRATIONS_DIR/"
   echo 2 > "$SPILLWAY_ETC/layout-version"
   run python3 - "$BATS_TEST_DIRNAME/../bin/spillway-migrate.sh" <<'PY'
 import os, pty, sys
@@ -273,8 +274,9 @@ sys.stdout.buffer.write(out)
 sys.exit(os.waitstatus_to_exitcode(status))
 PY
   [ "$status" -eq 0 ]
-  [ "$(cat "$SPILLWAY_ETC/layout-version")" = 3 ]
-  grep -qx 'SPILLWAY_OPERATOR=Jane Doe' "$CONF"
+  [ "$(cat "$SPILLWAY_ETC/layout-version")" = 4 ]
+  grep -qx 'SPILLWAY_OPERATOR=Jane Doe' "$CONF"; grep -qx 'SPILLWAY_ENV_NAME=dev-server-1' "$CONF"
+  grep -qx 'SPILLWAY_MAX_WORKSPACES=6' "$CONF"; run ! grep -vE '^(#|SPILLWAY_)' "$CONF"
   [ -e "$ROUTES/ws-a.yml" ]
-  grep -q 'end 3 ok (layout v3)' "$MIGRATE_LOG"
+  grep -q 'end 3 ok (layout v3)' "$SPILLWAY_MIGRATE_LOG"; grep -q 'end 4 ok (layout v4)' "$SPILLWAY_MIGRATE_LOG"
 }

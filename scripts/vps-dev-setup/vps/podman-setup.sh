@@ -9,9 +9,17 @@ set -euo pipefail
 # which would let agent-controlled directories shadow system binaries.
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
-AGENT_USER="${AGENT_USER:-spillway-agent}"
-SWAP_SIZE_GB="${SWAP_SIZE_GB:-4}"
-SWAP_FILE="${SWAP_FILE:-/swapfile}"
+# Settings helper: next to this script when it was copied alone, else in the repo or installed.
+for SETTINGS_LIB in "$(dirname "${BASH_SOURCE[0]}")"/{.,../bin}/spillway-settings.sh /usr/local/bin/spillway-settings; do
+  [[ ! -r "$SETTINGS_LIB" ]] || break
+done
+# shellcheck source=../bin/spillway-settings.sh
+. "$SETTINGS_LIB" || { echo "ERROR: copy bin/spillway-settings.sh next to this script" >&2; exit 1; }
+adopt_former SPILLWAY_AGENT_USER SPILLWAY_SWAP_SIZE_GB SPILLWAY_SWAP_FILE
+
+AGENT_USER="${SPILLWAY_AGENT_USER:-spillway-agent}"
+SPILLWAY_SWAP_SIZE_GB="${SPILLWAY_SWAP_SIZE_GB:-4}"
+SPILLWAY_SWAP_FILE="${SPILLWAY_SWAP_FILE:-/swapfile}"
 SUBID_COUNT=65536
 
 log() { printf '\n==> %s\n' "$*"; }
@@ -52,37 +60,37 @@ fi
 grep "^$AGENT_USER:" /etc/subuid /etc/subgid
 
 # --- Swap ------------------------------------------------------------------
-log "Swap (${SWAP_SIZE_GB}G at $SWAP_FILE)"
+log "Swap (${SPILLWAY_SWAP_SIZE_GB}G at $SPILLWAY_SWAP_FILE)"
 swap_total_kb() { awk 'NR > 1 { total += $3 } END { print total + 0 }' /proc/swaps; }
-wanted_kb=$((SWAP_SIZE_GB * 1024 * 1024 - 1024))   # small tolerance for the swap header
+wanted_kb=$((SPILLWAY_SWAP_SIZE_GB * 1024 * 1024 - 1024))   # small tolerance for the swap header
 
 if (( $(swap_total_kb) >= wanted_kb )); then
   echo "Enough swap already active, leaving it as is."
   # Make sure our swap file, if it is the active one, survives a reboot.
-  if swapon --show=NAME --noheadings | grep -qx "$SWAP_FILE"; then
-    grep -q "^$SWAP_FILE " /etc/fstab || echo "$SWAP_FILE none swap sw 0 0" >> /etc/fstab
+  if swapon --show=NAME --noheadings | grep -qx "$SPILLWAY_SWAP_FILE"; then
+    grep -q "^$SPILLWAY_SWAP_FILE " /etc/fstab || echo "$SPILLWAY_SWAP_FILE none swap sw 0 0" >> /etc/fstab
   fi
 else
-  if swapon --show=NAME --noheadings | grep -qx "$SWAP_FILE"; then
-    swapoff "$SWAP_FILE"   # active but too small: recreate it
-    rm -f "$SWAP_FILE"
-  elif [[ -e "$SWAP_FILE" ]]; then
+  if swapon --show=NAME --noheadings | grep -qx "$SPILLWAY_SWAP_FILE"; then
+    swapoff "$SPILLWAY_SWAP_FILE"   # active but too small: recreate it
+    rm -f "$SPILLWAY_SWAP_FILE"
+  elif [[ -e "$SPILLWAY_SWAP_FILE" ]]; then
     # Leftover file (provider image or interrupted run): reuse it only if it is
     # a valid swap area of the right size, otherwise recreate it.
-    size_kb=$(( $(stat -c %s "$SWAP_FILE") / 1024 ))
-    if [[ "$(blkid -p -s TYPE -o value "$SWAP_FILE" 2>/dev/null)" != "swap" ]] || (( size_kb < wanted_kb )); then
-      rm -f "$SWAP_FILE"
+    size_kb=$(( $(stat -c %s "$SPILLWAY_SWAP_FILE") / 1024 ))
+    if [[ "$(blkid -p -s TYPE -o value "$SPILLWAY_SWAP_FILE" 2>/dev/null)" != "swap" ]] || (( size_kb < wanted_kb )); then
+      rm -f "$SPILLWAY_SWAP_FILE"
     fi
   fi
-  if [[ ! -e "$SWAP_FILE" ]]; then
-    fallocate -l "${SWAP_SIZE_GB}G" "$SWAP_FILE" \
-      || dd if=/dev/zero of="$SWAP_FILE" bs=1M count=$((SWAP_SIZE_GB * 1024)) status=none
-    chmod 600 "$SWAP_FILE"
-    mkswap "$SWAP_FILE" >/dev/null
+  if [[ ! -e "$SPILLWAY_SWAP_FILE" ]]; then
+    fallocate -l "${SPILLWAY_SWAP_SIZE_GB}G" "$SPILLWAY_SWAP_FILE" \
+      || dd if=/dev/zero of="$SPILLWAY_SWAP_FILE" bs=1M count=$((SPILLWAY_SWAP_SIZE_GB * 1024)) status=none
+    chmod 600 "$SPILLWAY_SWAP_FILE"
+    mkswap "$SPILLWAY_SWAP_FILE" >/dev/null
   fi
-  chmod 600 "$SWAP_FILE"
-  swapon "$SWAP_FILE"
-  grep -q "^$SWAP_FILE " /etc/fstab || echo "$SWAP_FILE none swap sw 0 0" >> /etc/fstab
+  chmod 600 "$SPILLWAY_SWAP_FILE"
+  swapon "$SPILLWAY_SWAP_FILE"
+  grep -q "^$SPILLWAY_SWAP_FILE " /etc/fstab || echo "$SPILLWAY_SWAP_FILE none swap sw 0 0" >> /etc/fstab
 fi
 # Swap is a safety net against OOM during builds, not extra working memory.
 echo 'vm.swappiness = 10' > /etc/sysctl.d/60-spillway-swap.conf

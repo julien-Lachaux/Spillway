@@ -5,7 +5,7 @@
 #   spillway-env name                     print the environment name
 #   spillway-env info [--json]            name, domain, limit, workspaces in use, layout version
 #   spillway-env setup [--check]          agent-side setup (Traefik, Git identity, run queue
-#                                         when RUNQ_RUNNER_* are set); --check verifies it
+#                                         when SPILLWAY_RUNQ_RUNNER_* are set); --check verifies it
 #   spillway-env workspace up <project-ref|repo-dir> <branch> [--base <ref>]
 #                                         create worktree + workspace, print its URL
 #   spillway-env workspace down <slug>    remove workspace, route and worktree (branch kept)
@@ -38,12 +38,25 @@
 # Run as spillway-agent.
 set -euo pipefail
 
-EDGE_NETWORK="${EDGE_NETWORK:-edge}"
-ROUTES_DIR="${ROUTES_DIR:-$HOME/.config/spillway/traefik/routes}"
-STATE_DIR="${STATE_DIR:-$HOME/.local/state/spillway/workspaces}"
+# Settings helper: next to this script, in the repo and once installed.
+SETTINGS_LIB="$(dirname "${BASH_SOURCE[0]}")/spillway-settings"
+[[ -r "$SETTINGS_LIB" ]] || SETTINGS_LIB="$SETTINGS_LIB.sh"
+# shellcheck source=spillway-settings.sh
+. "$SETTINGS_LIB"
+adopt_former SPILLWAY_DEV_DOMAIN SPILLWAY_EDGE_NETWORK SPILLWAY_ROUTES_DIR SPILLWAY_STATE_DIR \
+  SPILLWAY_LIMITS_FILE SPILLWAY_LAYOUT_VERSION_FILE SPILLWAY_MIGRATE_LOCK_FILE \
+  SPILLWAY_GITHUB_EMAIL SPILLWAY_GITLAB_EMAIL SPILLWAY_RUNQ_RUNNER_HOST SPILLWAY_RUNQ_RUNNER_USER \
+  SPILLWAY_RUNQ_RUNNER_HOSTKEY
+
+SPILLWAY_EDGE_NETWORK="${SPILLWAY_EDGE_NETWORK:-edge}"
+SPILLWAY_ROUTES_DIR="${SPILLWAY_ROUTES_DIR:-$HOME/.config/spillway/traefik/routes}"
+SPILLWAY_STATE_DIR="${SPILLWAY_STATE_DIR:-$HOME/.local/state/spillway/workspaces}"
 # Settings and limits of this environment (shared by all projects), in a root-owned
 # file so agents cannot raise their own limits. Parsed, never sourced.
-LIMITS_FILE="${LIMITS_FILE:-/etc/spillway/environment.conf}"
+SPILLWAY_LIMITS_FILE="${SPILLWAY_LIMITS_FILE:-/etc/spillway/environment.conf}"
+# The ones read here.
+CONF_KEYS=(SPILLWAY_ENV_NAME SPILLWAY_DEV_DOMAIN SPILLWAY_MAX_WORKSPACES
+  SPILLWAY_WORKSPACE_CONTAINER_CPUS SPILLWAY_WORKSPACE_CONTAINER_MEMORY SPILLWAY_WORKSPACE_CONTAINER_PIDS)
 DEFAULT_MAX_WORKSPACES=4   # same value as SPILLWAY_MAX_WORKSPACES in vps/bootstrap.sh
 # Agent setup scripts and on-machine checks, installed by spillway-update.
 SPILLWAY_LIB="${SPILLWAY_LIB:-/usr/local/lib/spillway}"
@@ -63,9 +76,9 @@ HOOK=".spillway/workspace.sh"
 # --- Layout guard (see spillway-migrate) -------------------------------------
 # These tools refuse to run (exit code 3) when the machine's layout version differs
 # from LAYOUT_VERSION; read-only subcommands still run, with a warning on stderr.
-LAYOUT_VERSION=3
-LAYOUT_VERSION_FILE="${LAYOUT_VERSION_FILE:-/etc/spillway/layout-version}"
-MIGRATE_LOCK_FILE="${MIGRATE_LOCK_FILE:-/run/spillway/spillway-migrate.lock}"
+LAYOUT_VERSION=4
+SPILLWAY_LAYOUT_VERSION_FILE="${SPILLWAY_LAYOUT_VERSION_FILE:-/etc/spillway/layout-version}"
+SPILLWAY_MIGRATE_LOCK_FILE="${SPILLWAY_MIGRATE_LOCK_FILE:-/run/spillway/spillway-migrate.lock}"
 LAYOUT_EXIT_CODE=3
 
 log() { printf '[spillway-env] %s\n' "$*" >&2; }
@@ -116,32 +129,33 @@ conf_unreadable() {
   [[ -d "$dir" && ! -x "$dir" ]]
 }
 
-# max_workspaces <limits-file> -> MAX_WORKSPACES from the file, default otherwise
+# max_workspaces <limits-file> -> SPILLWAY_MAX_WORKSPACES from the file, default otherwise
 # (with a warning on stderr when the file is there but unreadable)
 max_workspaces() {
   local value
   if conf_unreadable "$1"; then
-    log "WARNING: cannot read $1, using the default MAX_WORKSPACES=$DEFAULT_MAX_WORKSPACES"
+    log "WARNING: cannot read $1, using the default SPILLWAY_MAX_WORKSPACES=$DEFAULT_MAX_WORKSPACES"
   fi
-  value=$(sed -n 's/^MAX_WORKSPACES=\([0-9][0-9]*\)$/\1/p' "$1" 2>/dev/null | tail -n1)
+  value=$(sed -n "s/^$(conf_key "$1" SPILLWAY_MAX_WORKSPACES)=\\([0-9][0-9]*\\)$/\\1/p" "$1" 2>/dev/null | tail -n1)
   printf '%s\n' "${value:-$DEFAULT_MAX_WORKSPACES}"
 }
 
-# env_name <limits-file> -> ENV_NAME from the file (a DNS label), empty otherwise
+# env_name <limits-file> -> SPILLWAY_ENV_NAME from the file (a DNS label), empty otherwise
 env_name() {
   local value
-  value=$(conf_get "$1" ENV_NAME)
+  value=$(conf_get "$1" SPILLWAY_ENV_NAME)
   [[ "$value" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || value=""
   printf '%s\n' "$value"
 }
 
 # container_limits <limits-file> -> "<cpus> <memory> <pids>" for each workspace container: the
-# WORKSPACE_CONTAINER_* settings, the default for a missing, malformed or zero ("unlimited") one
+# SPILLWAY_WORKSPACE_CONTAINER_* settings, the default for a missing, malformed or zero
+# ("unlimited") one
 container_limits() {
   local cpus memory pids
-  cpus=$(conf_get "$1" WORKSPACE_CONTAINER_CPUS)
-  memory=$(conf_get "$1" WORKSPACE_CONTAINER_MEMORY)
-  pids=$(conf_get "$1" WORKSPACE_CONTAINER_PIDS)
+  cpus=$(conf_get "$1" SPILLWAY_WORKSPACE_CONTAINER_CPUS)
+  memory=$(conf_get "$1" SPILLWAY_WORKSPACE_CONTAINER_MEMORY)
+  pids=$(conf_get "$1" SPILLWAY_WORKSPACE_CONTAINER_PIDS)
   [[ "$cpus" =~ ^[0-9]{1,4}(\.[0-9]+)?$ && "$cpus" =~ [1-9] ]] || cpus=$DEFAULT_CONTAINER_CPUS
   [[ "$memory" =~ ^[1-9][0-9]{0,8}[kmg]$ ]] || memory=$DEFAULT_CONTAINER_MEMORY
   [[ "$pids" =~ ^[1-9][0-9]{0,8}$ ]] || pids=$DEFAULT_CONTAINER_PIDS
@@ -346,8 +360,8 @@ posture_violations() {
   [[ -z "$ports" ]] || printf 'published ports: %s (criterion 5)\n' "$ports"
 }
 
-# dev_domain <limits-file> -> $DEV_DOMAIN, then DEV_DOMAIN in the file, empty otherwise
-dev_domain() { printf '%s\n' "${DEV_DOMAIN:-$(conf_get "$1" DEV_DOMAIN)}"; }
+# dev_domain <limits-file> -> $SPILLWAY_DEV_DOMAIN, then the one in the file, empty otherwise
+dev_domain() { printf '%s\n' "${SPILLWAY_DEV_DOMAIN:-$(conf_get "$1" SPILLWAY_DEV_DOMAIN)}"; }
 
 # json_string <value> -> JSON string, or null when empty
 json_string() {
@@ -371,18 +385,18 @@ compare_layout() {
 
 # migration_lock_held -> 0 when another process holds the spillway-migrate lock
 migration_lock_held() {
-  [[ -e "$MIGRATE_LOCK_FILE" ]] || return 1
-  ! ( flock -n 9 ) 9<"$MIGRATE_LOCK_FILE" 2>/dev/null
+  [[ -e "$SPILLWAY_MIGRATE_LOCK_FILE" ]] || return 1
+  ! ( flock -n 9 ) 9<"$SPILLWAY_MIGRATE_LOCK_FILE" 2>/dev/null
 }
 
 # require_layout <expected> -> 0 when the machine layout matches, 3 + a message otherwise
 require_layout() {
   local expected=$1 current cmp
   if migration_lock_held; then
-    printf '[spillway-env] layout check: migration in progress (%s held)\n' "$MIGRATE_LOCK_FILE" >&2
+    printf '[spillway-env] layout check: migration in progress (%s held)\n' "$SPILLWAY_MIGRATE_LOCK_FILE" >&2
     return "$LAYOUT_EXIT_CODE"
   fi
-  current=$(cat "$LAYOUT_VERSION_FILE" 2>/dev/null || true)
+  current=$(cat "$SPILLWAY_LAYOUT_VERSION_FILE" 2>/dev/null || true)
   cmp=$(compare_layout "$current" "$expected")
   case "$cmp" in
     equal) return 0 ;;
@@ -393,16 +407,11 @@ require_layout() {
   return "$LAYOUT_EXIT_CODE"
 }
 
-# conf_get <file> <key> -> value of the last KEY=value line ([A-Za-z0-9._/-]+), empty if none
-conf_get() {
-  sed -n "s/^$2=\\([A-Za-z0-9._/-][A-Za-z0-9._/-]*\\)$/\\1/p" "$1" 2>/dev/null | tail -n1
-}
-
 # spillway_root -> projects root: $SPILLWAY_ROOT, then SPILLWAY_ROOT in the conf
 # file, then $HOME/spillway. Must be an absolute path without "..".
 spillway_root() {
   local root="${SPILLWAY_ROOT:-}"
-  [[ -n "$root" ]] || root=$(conf_get "$LIMITS_FILE" SPILLWAY_ROOT)
+  [[ -n "$root" ]] || root=$(conf_get "$SPILLWAY_LIMITS_FILE" SPILLWAY_ROOT)
   root="${root:-$HOME/spillway}"
   case "$root" in /*) ;; *) return 1 ;; esac
   [[ "$root" != *".."* ]] || return 1
@@ -480,14 +489,14 @@ project_of_repo() {
 
 # --- State -----------------------------------------------------------------
 
-state_file() { printf '%s/%s.workspace\n' "$STATE_DIR" "$1"; }
+state_file() { printf '%s/%s.workspace\n' "$SPILLWAY_STATE_DIR" "$1"; }
 state_get() { sed -n "s/^$2=//p" "$(state_file "$1")"; }
-workspace_count() { { find "$STATE_DIR" -maxdepth 1 -name '*.workspace' 2>/dev/null || true; } | wc -l; }
+workspace_count() { { find "$SPILLWAY_STATE_DIR" -maxdepth 1 -name '*.workspace' 2>/dev/null || true; } | wc -l; }
 
 # other_slugs <slug> -> every other workspace known on this environment
 other_slugs() {
   local f s
-  for f in "$STATE_DIR"/*.workspace; do
+  for f in "$SPILLWAY_STATE_DIR"/*.workspace; do
     s=$(basename "$f" .workspace)
     [[ ! -f "$f" || "$s" == "$1" ]] || printf '%s\n' "$s"
   done
@@ -545,7 +554,7 @@ workspace_objects() {
   mapfile -t others < <(other_slugs "$slug")
   while read -r id name kind label; do
     [[ -n "$id" ]] || continue
-    [[ "$type" != network || "$name" != "$EDGE_NETWORK" ]] || continue
+    [[ "$type" != network || "$name" != "$SPILLWAY_EDGE_NETWORK" ]] || continue
     kind=${kind#\"}; label=${label#\"}
     ! owns_object "$slug" "$name" "${kind%\"}" "${label%\"}" "${others[@]}" || printf '%s %s\n' "$id" "$name"
   done <<< "$list"
@@ -609,11 +618,11 @@ check_posture() {
 # --- Project hook ------------------------------------------------------------
 
 run_hook() { # action slug worktree cpus memory pids
-  local host="$2.$DEV_DOMAIN"
+  local host="$2.$SPILLWAY_DEV_DOMAIN"
   [[ -x "$3/$HOOK" ]] || die "$3/$HOOK missing or not executable (see contract in spillway-env --help)"
   ( cd "$3" && SPILLWAY_WORKSPACE_SLUG="$2" SPILLWAY_WORKSPACE_NAME="ws-$2" \
       SPILLWAY_WORKSPACE_HOST="$host" SPILLWAY_WORKSPACE_URL="https://$host" \
-      SPILLWAY_ENV_NAME="$(env_name "$LIMITS_FILE")" SPILLWAY_EDGE_NETWORK="$EDGE_NETWORK" \
+      SPILLWAY_ENV_NAME="$(env_name "$SPILLWAY_LIMITS_FILE")" SPILLWAY_EDGE_NETWORK="$SPILLWAY_EDGE_NETWORK" \
       SPILLWAY_CONTAINER_CPUS="$4" SPILLWAY_CONTAINER_MEMORY="$5" \
       SPILLWAY_CONTAINER_PIDS="$6" SPILLWAY_CONTAINER_CAPABILITIES="$ALLOWED_CAPABILITIES" \
       "./$HOOK" "$1" )
@@ -650,8 +659,8 @@ cmd_up() {
   git check-ref-format --branch "$branch" >/dev/null || die "invalid branch name: $branch"
 
   slug=$(slugify "$branch")
-  host="$slug.$DEV_DOMAIN"
-  install -d -m 700 "$STATE_DIR" "$ROUTES_DIR" "$pdir/worktrees"
+  host="$slug.$SPILLWAY_DEV_DOMAIN"
+  install -d -m 700 "$SPILLWAY_STATE_DIR" "$SPILLWAY_ROUTES_DIR" "$pdir/worktrees"
 
   if [[ -f "$(state_file "$slug")" ]]; then
     [[ "$(state_get "$slug" BRANCH)" == "$branch" && "$(state_get "$slug" REPO)" == "$repo" ]] \
@@ -659,8 +668,8 @@ cmd_up() {
     log "workspace $slug already exists, re-running the project hook"
     worktree=$(state_get "$slug" WORKTREE)
   else
-    local limit; limit=$(max_workspaces "$LIMITS_FILE")
-    (( $(workspace_count) < limit )) || die "limit reached: $limit workspaces (MAX_WORKSPACES in $LIMITS_FILE); remove one with 'spillway-env workspace down <slug>'"
+    local limit; limit=$(max_workspaces "$SPILLWAY_LIMITS_FILE")
+    (( $(workspace_count) < limit )) || die "limit reached: $limit workspaces (SPILLWAY_MAX_WORKSPACES in $SPILLWAY_LIMITS_FILE); remove one with 'spillway-env workspace down <slug>'"
 
     worktree="$pdir/worktrees/$slug"
     git -C "$repo" remote get-url origin &>/dev/null && git -C "$repo" fetch -q origin
@@ -684,15 +693,15 @@ cmd_up() {
   log "starting the workspace ($HOOK up)"
   local hook_ok=1 cpus memory pids
   # Read once, before the hook: it must not change what its containers are checked against.
-  read -r cpus memory pids <<< "$(applicable_limits "$LIMITS_FILE" "$worktree")"
+  read -r cpus memory pids <<< "$(applicable_limits "$SPILLWAY_LIMITS_FILE" "$worktree")"
   run_hook up "$slug" "$worktree" "$cpus" "$memory" "$pids" || hook_ok=0
   # Even when the hook failed: what it started before failing is still running.
   check_posture "$slug" "$cpus" "$memory" "$pids" \
     || die "posture_violation: the containers of ws-$slug were stopped (see above); fix the project's container settings, then re-run 'spillway-env workspace up' (what a project must declare: README, 'Project contract')"
   (( hook_ok )) || die "project hook failed; inspect, then 'spillway-env workspace down $slug'"
 
-  route_yaml "$slug" "$host" > "$ROUTES_DIR/ws-$slug.yml.tmp"
-  mv "$ROUTES_DIR/ws-$slug.yml.tmp" "$ROUTES_DIR/ws-$slug.yml"
+  route_yaml "$slug" "$host" > "$SPILLWAY_ROUTES_DIR/ws-$slug.yml.tmp"
+  mv "$SPILLWAY_ROUTES_DIR/ws-$slug.yml.tmp" "$SPILLWAY_ROUTES_DIR/ws-$slug.yml"
 
   log "waiting for https://$host (up to ${WAIT_SECONDS}s)"
   local status="" waited=0
@@ -713,9 +722,9 @@ cmd_down() {
   local repo worktree cpus memory pids
   repo=$(state_get "$slug" REPO); worktree=$(state_get "$slug" WORKTREE)
 
-  rm -f "$ROUTES_DIR/ws-$slug.yml"
+  rm -f "$SPILLWAY_ROUTES_DIR/ws-$slug.yml"
   if [[ -x "$worktree/$HOOK" ]]; then
-    read -r cpus memory pids <<< "$(applicable_limits "$LIMITS_FILE" "$worktree")"
+    read -r cpus memory pids <<< "$(applicable_limits "$SPILLWAY_LIMITS_FILE" "$worktree")"
     run_hook down "$slug" "$worktree" "$cpus" "$memory" "$pids" || log "project hook 'down' failed, removing leftover containers"
   else
     log "WARNING: $worktree/$HOOK missing or not executable: skipping the project's 'down', removing the workspace's own containers, volumes and networks"
@@ -736,7 +745,7 @@ cmd_ls() {
   shopt -s nullglob
   [[ "$json" == --json ]] && printf '['
   [[ "$json" == --json ]] || printf '%-42s %-30s %-10s %s\n' SLUG BRANCH CONTAINERS URL
-  for f in "$STATE_DIR"/*.workspace; do
+  for f in "$SPILLWAY_STATE_DIR"/*.workspace; do
     slug=$(basename "$f" .workspace)
     running=$(workspace_objects "$slug" running | wc -l)
     if [[ "$json" == --json ]]; then
@@ -765,19 +774,19 @@ cmd_stats() {
 
 cmd_name() {
   local name
-  name=$(env_name "$LIMITS_FILE")
-  [[ -n "$name" ]] || die "not configured: no valid ENV_NAME in $LIMITS_FILE (the operator sets it, as root)"
+  name=$(env_name "$SPILLWAY_LIMITS_FILE")
+  [[ -n "$name" ]] || die "not configured: no valid SPILLWAY_ENV_NAME in $SPILLWAY_LIMITS_FILE (the operator sets it, as root)"
   printf '%s\n' "$name"
 }
 
 cmd_info() {
   local json=${1:-} name domain limit used layout
   [[ $# -le 1 && ( -z "$json" || "$json" == --json ) ]] || usage "usage: spillway-env info [--json]"
-  name=$(env_name "$LIMITS_FILE")
-  domain=$(dev_domain "$LIMITS_FILE")
-  limit=$(max_workspaces "$LIMITS_FILE")
+  name=$(env_name "$SPILLWAY_LIMITS_FILE")
+  domain=$(dev_domain "$SPILLWAY_LIMITS_FILE")
+  limit=$(max_workspaces "$SPILLWAY_LIMITS_FILE")
   used=$(workspace_count)
-  layout=$(cat "$LAYOUT_VERSION_FILE" 2>/dev/null || true)
+  layout=$(cat "$SPILLWAY_LAYOUT_VERSION_FILE" 2>/dev/null || true)
   [[ "$layout" =~ ^[0-9]+$ ]] || layout=""
   if [[ "$json" == --json ]]; then
     printf '{"name":%s,"domain":%s,"limits":{"max_workspaces":%d},"usage":{"workspaces":%d},"layout_version":%s}\n' \
@@ -790,7 +799,7 @@ cmd_info() {
 
 # Agent side only: the root side (vps/*.sh) stays in root scripts, setup never escalates.
 cmd_setup() {
-  local script v scripts=(traefik-setup git-identity-setup) required=(GITHUB_EMAIL GITLAB_EMAIL)
+  local script v scripts=(traefik-setup git-identity-setup) required=(SPILLWAY_GITHUB_EMAIL SPILLWAY_GITLAB_EMAIL)
   [[ $# -eq 0 || ( $# -eq 1 && "$1" == --check ) ]] || usage "usage: spillway-env setup [--check]"
   if [[ "${1:-}" == --check ]]; then
     script="$SPILLWAY_LIB/verify/verify-workspaces.sh"
@@ -799,9 +808,9 @@ cmd_setup() {
     return
   fi
   # The run queue is optional: an environment may have no runner.
-  if [[ -n "${RUNQ_RUNNER_HOST:-}${RUNQ_RUNNER_USER:-}${RUNQ_RUNNER_HOSTKEY:-}" ]]; then
+  if [[ -n "${SPILLWAY_RUNQ_RUNNER_HOST:-}${SPILLWAY_RUNQ_RUNNER_USER:-}${SPILLWAY_RUNQ_RUNNER_HOSTKEY:-}" ]]; then
     scripts+=(runq-client-setup)
-    required+=(RUNQ_RUNNER_HOST RUNQ_RUNNER_USER RUNQ_RUNNER_HOSTKEY)
+    required+=(SPILLWAY_RUNQ_RUNNER_HOST SPILLWAY_RUNQ_RUNNER_USER SPILLWAY_RUNQ_RUNNER_HOSTKEY)
   fi
   for script in "${scripts[@]}"; do
     [[ -r "$SPILLWAY_LIB/setup/$script.sh" ]] || die "$SPILLWAY_LIB/setup/$script.sh missing: the operator must run spillway-update"
@@ -815,16 +824,16 @@ cmd_setup() {
     bash "$SPILLWAY_LIB/setup/$script.sh" || die "$script failed; fix the cause and re-run 'spillway-env setup'"
   done
   [[ " ${scripts[*]} " == *" runq-client-setup "* ]] \
-    || log "run queue: RUNQ_RUNNER_HOST, RUNQ_RUNNER_USER and RUNQ_RUNNER_HOSTKEY not set, left as it is"
+    || log "run queue: SPILLWAY_RUNQ_RUNNER_HOST, SPILLWAY_RUNQ_RUNNER_USER and SPILLWAY_RUNQ_RUNNER_HOSTKEY not set, left as it is"
   log "setup done; check it with 'spillway-env setup --check'"
 }
 
-# need_domain: resolve DEV_DOMAIN (environment, then settings file) and export it for the
+# need_domain: resolve SPILLWAY_DEV_DOMAIN (environment, then settings file) and export it for the
 # scripts started from here; fail when neither has it.
 need_domain() {
-  DEV_DOMAIN=$(dev_domain "$LIMITS_FILE")
-  [[ -n "$DEV_DOMAIN" ]] || die "set DEV_DOMAIN in $LIMITS_FILE (as root) to the dev domain, e.g. dev.example.com"
-  export DEV_DOMAIN
+  SPILLWAY_DEV_DOMAIN=$(dev_domain "$SPILLWAY_LIMITS_FILE")
+  [[ -n "$SPILLWAY_DEV_DOMAIN" ]] || die "set SPILLWAY_DEV_DOMAIN in $SPILLWAY_LIMITS_FILE (as root) to the dev domain, e.g. dev.example.com"
+  export SPILLWAY_DEV_DOMAIN
 }
 
 main() {
@@ -842,6 +851,10 @@ main() {
       esac ;;
     *) if renamed_command "$cmd"; then usage "'spillway-env $cmd' is now 'spillway-env workspace $cmd'"; fi
        usage "unknown command: $cmd (name, info, setup, workspace)" ;;
+  esac
+  case "$cmd" in
+    "workspace ls"|"workspace stats") ;; # read none of them
+    *) conf_warn "$SPILLWAY_LIMITS_FILE" "${CONF_KEYS[@]}" ;;
   esac
   # Commands that only read keep answering during a pending layout migration, so the
   # operator and the client do not lose sight of the workspaces meanwhile.

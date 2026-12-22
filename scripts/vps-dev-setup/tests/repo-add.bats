@@ -91,23 +91,23 @@ setup() {
 }
 
 @test "require_layout: 0 when equal, exit 3 with a message otherwise" {
-  export LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
-  printf '1\n' > "$LAYOUT_VERSION_FILE"
+  export SPILLWAY_LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" SPILLWAY_MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
+  printf '1\n' > "$SPILLWAY_LAYOUT_VERSION_FILE"
   run require_layout 1; [ "$status" -eq 0 ]
   run require_layout 2
   [ "$status" -eq 3 ]; [[ "$output" == *"spillway-migrate apply"* ]]
-  printf '3\n' > "$LAYOUT_VERSION_FILE"
+  printf '4\n' > "$SPILLWAY_LAYOUT_VERSION_FILE"
   run require_layout 2
   [ "$status" -eq 3 ]; [[ "$output" == *"spillway-update"* ]]
-  rm -f "$LAYOUT_VERSION_FILE"
+  rm -f "$SPILLWAY_LAYOUT_VERSION_FILE"
   run require_layout 2
   [ "$status" -eq 3 ]; [[ "$output" == *"unknown"* ]]
 }
 
 @test "require_layout: refuses while the migration lock is held" {
-  export LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
-  printf '1\n' > "$LAYOUT_VERSION_FILE"; : > "$MIGRATE_LOCK_FILE"
-  flock "$MIGRATE_LOCK_FILE" -c 'sleep 10' & local holder=$!
+  export SPILLWAY_LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" SPILLWAY_MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
+  printf '1\n' > "$SPILLWAY_LAYOUT_VERSION_FILE"; : > "$SPILLWAY_MIGRATE_LOCK_FILE"
+  flock "$SPILLWAY_MIGRATE_LOCK_FILE" -c 'sleep 10' & local holder=$!
   sleep 0.3
   run require_layout 1
   [ "$status" -eq 3 ]; [[ "$output" == *"migration in progress"* ]]
@@ -115,8 +115,8 @@ setup() {
 }
 
 @test "guard: a layout mismatch blocks repo-add with exit 3, but --list still answers" {
-  export LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
-  printf '9\n' > "$LAYOUT_VERSION_FILE"   # the tools expect v3
+  export SPILLWAY_LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" SPILLWAY_MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
+  printf '9\n' > "$SPILLWAY_LAYOUT_VERSION_FILE"   # the tools expect v4
   run bash "$BATS_TEST_DIRNAME/../bin/repo-add.sh" git@github.com:a/b.git
   [ "$status" -eq 3 ]
   run --separate-stderr bash "$BATS_TEST_DIRNAME/../bin/repo-add.sh" --list
@@ -139,12 +139,12 @@ setup() {
 }
 
 @test "spillway_root: env, conf file, default; absolute without .. required" {
-  export LIMITS_FILE="$BATS_TEST_TMPDIR/limits" HOME="$BATS_TEST_TMPDIR/home"; mkdir -p "$HOME"
+  export SPILLWAY_LIMITS_FILE="$BATS_TEST_TMPDIR/limits" HOME="$BATS_TEST_TMPDIR/home"; mkdir -p "$HOME"
   unset SPILLWAY_ROOT
   [ "$(spillway_root)" = "$HOME/spillway" ]
-  printf 'SPILLWAY_ROOT=/srv/spillway\n' > "$LIMITS_FILE"
+  printf 'SPILLWAY_ROOT=/srv/spillway\n' > "$SPILLWAY_LIMITS_FILE"
   [ "$(spillway_root)" = "/srv/spillway" ]
-  run bash -c "source '$BATS_TEST_DIRNAME/../bin/repo-add.sh'; LIMITS_FILE='$LIMITS_FILE'; SPILLWAY_ROOT=/a/../b; spillway_root"
+  run bash -c "source '$BATS_TEST_DIRNAME/../bin/repo-add.sh'; SPILLWAY_LIMITS_FILE='$SPILLWAY_LIMITS_FILE'; SPILLWAY_ROOT=/a/../b; spillway_root"
   [ "$status" -ne 0 ]
 }
 
@@ -153,8 +153,8 @@ setup() {
 repo_add_env() {
   export HOME="$BATS_TEST_TMPDIR/home"; mkdir -p "$HOME"
   export SPILLWAY_ROOT="$BATS_TEST_TMPDIR/root"; mkdir -p "$SPILLWAY_ROOT"
-  export LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
-  printf '3\n' > "$LAYOUT_VERSION_FILE"
+  export SPILLWAY_LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" SPILLWAY_MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
+  printf '4\n' > "$SPILLWAY_LAYOUT_VERSION_FILE"
   mkdir -p "$BATS_TEST_TMPDIR/bin"
   printf '#!/bin/sh\nexit 255\n' > "$BATS_TEST_TMPDIR/bin/ssh"
   chmod +x "$BATS_TEST_TMPDIR/bin/ssh"

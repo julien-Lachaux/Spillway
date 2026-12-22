@@ -5,7 +5,7 @@ bats_require_minimum_version 1.5.0
 
 setup() {
   export HOME="$BATS_TEST_TMPDIR/home"; mkdir -p "$HOME"
-  unset CLAUDE_JSON
+  unset SPILLWAY_CLAUDE_JSON
   CT="$BATS_TEST_DIRNAME/../bin/claude-trust.sh"
   CJ="$HOME/.claude.json"
   mkdir -p "$BATS_TEST_TMPDIR/a" "$BATS_TEST_TMPDIR/b"

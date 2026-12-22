@@ -9,15 +9,18 @@
 #
 # Settings, strongest first: option, environment, `git config runq.<key>`, file
 # ${XDG_CONFIG_HOME:-~/.config}/runq/config (shell assignments).
-#   RUNQ_HOST     SSH address of the runner (an alias of ~/.ssh/config is advised)  git config runq.host
-#   RUNQ_PROJECT  name of the project on the runner                                  git config runq.project
-#   RUNQ_SSH      ssh command (default: ssh), for the tests
-#   RUNQ_BASE     base sent with the snapshot (default: origin/develop; empty: none)
-#                                                                                    git config runq.base
+#   SPILLWAY_RUNQ_HOST     SSH address of the runner (an alias of ~/.ssh/config is advised);
+#                          git config runq.host
+#   SPILLWAY_RUNQ_PROJECT  name of the project on the runner; git config runq.project
+#   SPILLWAY_RUNQ_SSH      ssh command (default: ssh), for the tests
+#   SPILLWAY_RUNQ_BASE     base sent with the snapshot (default: origin/develop; empty: none);
+#                          git config runq.base
 #                 Its commit leaves as refs/runq/<task>.base; the runner sets it in the working
-#                 directory as refs/remotes/$RUNQ_BASE_REF (runner's project.conf, default
+#                 directory as refs/remotes/$SPILLWAY_RUNQ_BASE_REF (runner's project.conf, default
 #                 origin/develop), for the tools that compare with the base. Missing on the client:
 #                 the task starts without a base.
+#   SPILLWAY_RUNQ_CONFIG   another path for the file (environment only)
+# The former names, without SPILLWAY_, still work with a warning (see spillway-settings).
 #
 # Exit codes: the remote command's; 124 timeout on the runner; 130 cancelled;
 # 69 (EX_UNAVAILABLE) runner unreachable or snapshot not transferred (nothing ran: the caller may
@@ -30,30 +33,46 @@ die() {
   exit "${2:-2}"
 }
 
-env_host="${RUNQ_HOST-}" env_project="${RUNQ_PROJECT-}" env_ssh="${RUNQ_SSH-}"
-env_base_set="${RUNQ_BASE+x}" env_base="${RUNQ_BASE-}"
-conf="${RUNQ_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/runq/config}"
+# Settings helper: installed next to this script, or in the repo.
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+for settings_lib in "$here/spillway-settings" /usr/local/bin/spillway-settings "$here/../../bin/spillway-settings.sh"; do
+  [ ! -r "$settings_lib" ] || break
+done
+# shellcheck source=../../bin/spillway-settings.sh
+. "$settings_lib" || {
+  echo "runq-remote: spillway-settings missing, install it in $here" >&2
+  exit 2
+}
+adopt_former SPILLWAY_RUNQ_HOST SPILLWAY_RUNQ_PROJECT SPILLWAY_RUNQ_SSH SPILLWAY_RUNQ_BASE \
+  SPILLWAY_RUNQ_CONFIG
+
+env_host="${SPILLWAY_RUNQ_HOST-}" env_project="${SPILLWAY_RUNQ_PROJECT-}" env_ssh="${SPILLWAY_RUNQ_SSH-}"
+env_base_set="${SPILLWAY_RUNQ_BASE+x}" env_base="${SPILLWAY_RUNQ_BASE-}"
+conf="${SPILLWAY_RUNQ_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/runq/config}"
 if [ -f "$conf" ]; then
+  # The environment is read above: what follows comes from the file alone, whichever name it uses.
+  unset {SPILLWAY_,}RUNQ_{HOST,PROJECT,SSH,BASE}
   # shellcheck disable=SC1090
   . "$conf"
+  adopt_former SPILLWAY_RUNQ_{HOST,PROJECT,SSH,BASE}
 fi
 gitconf() { git config --get "runq.$1" 2>/dev/null || true; }
 host="${env_host:-$(gitconf host)}"
-host="${host:-${RUNQ_HOST-}}"
+host="${host:-${SPILLWAY_RUNQ_HOST-}}"
 project="${env_project:-$(gitconf project)}"
-project="${project:-${RUNQ_PROJECT-}}"
-ssh_cmd="${env_ssh:-${RUNQ_SSH:-ssh}}"
-# Base: the environment wins, even empty (RUNQ_BASE= : no base), then git config, file, default.
+project="${project:-${SPILLWAY_RUNQ_PROJECT-}}"
+ssh_cmd="${env_ssh:-${SPILLWAY_RUNQ_SSH:-ssh}}"
+# Base: the environment wins, even empty (SPILLWAY_RUNQ_BASE= : no base), then git config, file, default.
 if [ -n "$env_base_set" ]; then
   base_name="$env_base"
 elif ! base_name="$(git config --get runq.base 2>/dev/null)"; then
-  base_name="${RUNQ_BASE-origin/develop}"
+  base_name="${SPILLWAY_RUNQ_BASE-origin/develop}"
 fi
 read -ra ssh <<<"$ssh_cmd"
 ssh+=(-T -o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
 
 remote() { # requests without the queue: status, cancel, log
-  [ -n "$host" ] || die "RUNQ_HOST missing"
+  [ -n "$host" ] || die "SPILLWAY_RUNQ_HOST missing"
   local rc=0
   "${ssh[@]}" "$host" "$@" </dev/null || rc=$?
   [ "$rc" -ne 255 ] || die "runner $host unreachable" 69
@@ -77,8 +96,8 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 [ "$#" -gt 0 ] || die "missing command"
-[ -n "$host" ] || die "RUNQ_HOST missing (environment, git config runq.host or $conf)"
-[[ "$project" =~ ^[a-z0-9][a-z0-9_-]{0,63}$ ]] || die "RUNQ_PROJECT missing or invalid"
+[ -n "$host" ] || die "SPILLWAY_RUNQ_HOST missing (environment, git config runq.host or $conf)"
+[[ "$project" =~ ^[a-z0-9][a-z0-9_-]{0,63}$ ]] || die "SPILLWAY_RUNQ_PROJECT missing or invalid"
 
 top="$(git rev-parse --show-toplevel 2>/dev/null)" || die "not inside a git repo"
 sub="$(git rev-parse --show-prefix)"
@@ -120,7 +139,7 @@ job="$(hostname -s | tr -c 'A-Za-z0-9\n' '-')-$(date +%Y%m%dT%H%M%S)-$$"
 refs=("$sha:refs/runq/$job")
 if [ -n "$base_name" ]; then
   [[ "$base_name" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$ ]] &&
-    git check-ref-format "refs/remotes/$base_name" || die "invalid RUNQ_BASE: $base_name"
+    git check-ref-format "refs/remotes/$base_name" || die "invalid SPILLWAY_RUNQ_BASE: $base_name"
   if base_sha="$(git rev-parse -q --verify "refs/remotes/$base_name^{commit}")"; then
     refs+=("$base_sha:refs/runq/$job.base")
   else

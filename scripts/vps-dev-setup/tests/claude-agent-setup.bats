@@ -6,7 +6,7 @@ bats_require_minimum_version 1.5.0
 setup() {
   export SPILLWAY_ALLOW_ROOT=1
   export HOME="$BATS_TEST_TMPDIR/home"; mkdir -p "$HOME"
-  unset CLAUDE_SETTINGS BIN_DIR
+  unset SPILLWAY_CLAUDE_SETTINGS SPILLWAY_BIN_DIR
   SETUP="$BATS_TEST_DIRNAME/../agent/claude-agent-setup.sh"
   S="$HOME/.claude/settings.json"
 }
@@ -101,11 +101,14 @@ EOF
 @test "installed by spillway-update (no ../bin): takes claude-trust from the installed tools" {
   mkdir -p "$BATS_TEST_TMPDIR/lib/setup" "$BATS_TEST_TMPDIR/bin"
   cp "$SETUP" "$BATS_TEST_TMPDIR/lib/setup/"
-  export CLAUDE_TRUST_INSTALLED="$BATS_TEST_TMPDIR/bin/claude-trust"
+  export SPILLWAY_CLAUDE_TRUST_INSTALLED="$BATS_TEST_TMPDIR/bin/claude-trust"
+  cp "$BATS_TEST_DIRNAME/../bin/spillway-settings.sh" "$BATS_TEST_TMPDIR/lib/setup/"
   run bash "$BATS_TEST_TMPDIR/lib/setup/claude-agent-setup.sh"
   [ "$status" -ne 0 ]; [[ "$output" == *"spillway-update"* ]]; [ ! -e "$S" ]
-  cp "$BATS_TEST_DIRNAME/../bin/claude-trust.sh" "$CLAUDE_TRUST_INSTALLED"
+  cp "$BATS_TEST_DIRNAME/../bin/claude-trust.sh" "$SPILLWAY_CLAUDE_TRUST_INSTALLED"
   run bash "$BATS_TEST_TMPDIR/lib/setup/claude-agent-setup.sh"
   [ "$status" -eq 0 ]
-  cmp "$HOME/.local/bin/claude-trust" "$CLAUDE_TRUST_INSTALLED"
+  cmp "$HOME/.local/bin/claude-trust" "$SPILLWAY_CLAUDE_TRUST_INSTALLED"
+  # The installed copy works alone: its settings helper is next to it.
+  "$HOME/.local/bin/claude-trust" "$BATS_TEST_TMPDIR"
 }
