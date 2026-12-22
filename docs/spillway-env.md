@@ -5,7 +5,8 @@ remote environment). It never asks a
 question. Results go to stdout, messages to stderr.
 
 Implemented today: `version`, `environment info|check|stats|history`,
-[`metrics collect|install`](#cpu-and-memory-history), the
+[`metrics collect|install`](#cpu-and-memory-history),
+[`journal export`](#attempt-journal), the
 [`repo`](#repositories-and-deploy-keys) and [`identity`](#git-identity) commands,
 `workspace list|show|up|down|stats|logs`, `worktree list|remove`, `route list|remove` and
 [`project approve`](#approval-of-project-commands).
@@ -230,6 +231,26 @@ the first at `from`; it gathers the minutes that start in that span, means weigh
 samples. A span without any has no point. `step` is 60 at least and by default. There are at
 most 2000 points: a step too small for the period is not refused but raised to the smallest
 whole number of minutes that fits, and `step` in the answer is the one used.
+
+## Attempt journal
+
+```bash
+spillway-env journal export [--since YYYY-MM-DD] [--json]
+```
+
+RPC: `journal.export`, argument `since` (optional). It returns the events of the
+[attempt journal](spillway-log.md) of this account, for the
+[weekly review](weekly-review.md) on the workstation:
+
+```json
+{"events": [{"v": 1, "event": "start", "...": "..."}], "skipped": 0}
+```
+
+It is read-only. `skipped` counts the unreadable lines of the whole journal. With `since`, an
+attempt is returned whole or not at all, by the day it started (UTC); an event whose start is
+not in this journal, and an approval, go by their own day. Without a journal the list is
+empty; a journal that cannot be read is a `runtime_error`. Without `--json`, the events are
+printed as journal lines.
 
 ## RPC form
 

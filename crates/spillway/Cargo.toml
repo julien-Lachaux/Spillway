@@ -4,6 +4,9 @@ version.workspace = true
 edition.workspace = true
 description = "The management interface of Spillway, installed on the operator's workstation (the sensei environment). Drives the other binaries, the environments and the projects."
 
+# `std::fs::File::lock`, through `spillway-log`.
+rust-version = "1.89"
+
 [dependencies]
 jiff = { version = "1", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
@@ -12,6 +15,8 @@ spillway-common = { path = "../spillway-common" }
 # The journals, the follow-up table and the rules of the review.
 spillway-log = { path = "../spillway-log" }
 spillway-routing = { path = "../spillway-routing" }
+# The list of environments.
+toml = "1"
 
 [[bin]]
 name = "spillway"

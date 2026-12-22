@@ -3,8 +3,10 @@
 //! other binaries, the environments (dev / runner / orchestrator roles) and the
 //! projects.
 
+mod collect;
 mod review;
 mod routing;
+mod schedule;
 
 use std::ffi::OsString;
 use std::process::ExitCode;
@@ -19,7 +21,7 @@ Commands (implemented progressively, see specs/):
   workspace ...  manage the workspaces of the projects
   project ...    manage the projects on an environment
   orchestrator   run the orchestrator
-  routing ...    the model matrix (show, check, review, proposals)
+  routing ...    the model matrix (show, check, review, proposals, schedule)
 
 Options:
   -h, --help     print this help

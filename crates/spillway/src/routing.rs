@@ -1,5 +1,6 @@
 //! `spillway routing show` and `spillway routing check`: reading commands over the model
-//! matrix. `review` and `proposals` are in `review.rs`. Plain text, one row per model, everything said in words.
+//! matrix. `review` and `proposals` are in `review.rs`,
+//! `schedule` in `schedule.rs`. Plain text, one row per model, everything said in words.
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -25,6 +26,8 @@ Commands:
   review  propose changes to the matrix from the attempt journal (see 'review --help')
   proposals
           list the saved reviews
+  schedule install|remove|status
+          run 'review' every week (systemd user timer, see 'schedule --help')
 
 Options:
   --file <path>         matrix file (default: spillway/routing.toml under
@@ -105,6 +108,10 @@ pub fn run(args: impl Iterator<Item = OsString>) -> ExitCode {
     } {
         args.next();
         return crate::review::run(args, list);
+    }
+    if first == Some("schedule") {
+        args.next();
+        return crate::schedule::run(args);
     }
     let usage = |message: &str| {
         eprintln!("spillway routing: {message} (see 'spillway routing --help')");
