@@ -22,10 +22,13 @@
 #     name, empty when not configured) and SPILLWAY_EDGE_NETWORK (edge);
 #   - it receives the limits to set on each container, SPILLWAY_CONTAINER_CPUS,
 #     SPILLWAY_CONTAINER_MEMORY and SPILLWAY_CONTAINER_PIDS, and the only capabilities a
-#     container may hold, SPILLWAY_CONTAINER_CAPABILITIES (space-separated);
+#     container may hold, SPILLWAY_CONTAINER_CAPABILITIES (space-separated). The limits are the
+#     environment's, or those the project declares in [workspace.limits] of
+#     .spillway/project.toml;
 #   - after `up`, each container is checked: CPU, memory and PIDs limits, no other capability,
 #     no-new-privileges, no published port, nothing shared with the environment. Otherwise
-#     `workspace up` fails with "posture_violation" and stops the workspace's containers;
+#     `workspace up` fails with "posture_violation" and stops the workspace's containers.
+#     A limit that is set but above the one received is only a warning ("limit_exceeded");
 #   - every container it starts is named "ws-<slug>-..." (compose: project name ws-<slug>);
 #   - the web entry point joins the edge network with the alias "ws-<slug>-web" and serves
 #     plain HTTP on port 80 (Traefik terminates TLS);
@@ -51,7 +54,7 @@ SLUG_MAX=40
 DEFAULT_CONTAINER_CPUS=1
 DEFAULT_CONTAINER_MEMORY=512m
 DEFAULT_CONTAINER_PIDS=256
-# TO CONFIRM BY THE OPERATOR: the only capabilities a workspace container may hold. Same list
+# The only capabilities a workspace container may hold (operator decision, 2026-12-22). Same list
 # as AddedCapability in crates/spillway-engine/src/spec.rs (a bats test compares them).
 ALLOWED_CAPABILITIES="CHOWN DAC_OVERRIDE FOWNER KILL NET_BIND_SERVICE SETGID SETUID"
 STOP_GRACE_SECONDS=10
@@ -139,10 +142,127 @@ container_limits() {
   cpus=$(conf_get "$1" WORKSPACE_CONTAINER_CPUS)
   memory=$(conf_get "$1" WORKSPACE_CONTAINER_MEMORY)
   pids=$(conf_get "$1" WORKSPACE_CONTAINER_PIDS)
-  [[ "$cpus" =~ ^[0-9]+(\.[0-9]+)?$ && "$cpus" =~ [1-9] ]] || cpus=$DEFAULT_CONTAINER_CPUS
-  [[ "$memory" =~ ^[1-9][0-9]*[kmg]$ ]] || memory=$DEFAULT_CONTAINER_MEMORY
-  [[ "$pids" =~ ^[1-9][0-9]*$ ]] || pids=$DEFAULT_CONTAINER_PIDS
+  [[ "$cpus" =~ ^[0-9]{1,4}(\.[0-9]+)?$ && "$cpus" =~ [1-9] ]] || cpus=$DEFAULT_CONTAINER_CPUS
+  [[ "$memory" =~ ^[1-9][0-9]{0,8}[kmg]$ ]] || memory=$DEFAULT_CONTAINER_MEMORY
+  [[ "$pids" =~ ^[1-9][0-9]{0,8}$ ]] || pids=$DEFAULT_CONTAINER_PIDS
   printf '%s %s %s\n' "$cpus" "$memory" "$pids"
+}
+
+# project_limits <worktree> -> "<cpus> <memory> <pids>" declared in [workspace.limits] of its
+# .spillway/project.toml, "-" for each one not declared. The file is untrusted: a real TOML parser
+# reads it as data (never sourced or evaluated), its size is bounded, and only values of the
+# expected type and bounds (those of specs/project-definition.schema.json) are printed. Anything
+# else is ignored with a warning that does not repeat it.
+# (same function in bin/spillway-env.sh and bin/spillway-group.sh)
+project_limits() {
+  local file="$1/.spillway/project.toml" out="" line
+  if [[ -e "$file" ]]; then
+    out=$(python3 -I - "$file" 2>/dev/null <<'PY'
+import os, re, stat, sys, tomllib
+MAX_BYTES = 64 * 1024
+fd = os.open(sys.argv[1], os.O_RDONLY | os.O_NONBLOCK)  # a named pipe must not block
+if not stat.S_ISREG(os.fstat(fd).st_mode):
+    sys.exit(1)
+with os.fdopen(fd, "rb") as f:
+    data = f.read(MAX_BYTES + 1)
+if len(data) > MAX_BYTES:
+    sys.exit(1)
+workspace = tomllib.loads(data.decode("utf-8")).get("workspace", {})
+limits = workspace.get("limits", {}) if isinstance(workspace, dict) else None
+if not isinstance(limits, dict):
+    sys.exit(1)
+def cpus(v):
+    if type(v) in (int, float) and 0.01 <= v <= 1024:
+        return f"{v:.9f}".rstrip("0").rstrip(".")
+def memory(v):
+    if type(v) is str and re.fullmatch(r"[89]m|[1-9][0-9]{1,5}m|[1-9][0-9]{0,2}g", v):
+        return v
+def pids(v):
+    if type(v) is int and 1 <= v <= 4194304:
+        return str(v)
+out = []
+for name, check in (("cpus", cpus), ("memory", memory), ("pids", pids)):
+    value = check(limits[name]) if name in limits else "-"
+    if value is None:
+        print(f"invalid {name}")
+    out.append(value or "-")
+if set(limits) - {"cpus", "memory", "pids"}:
+    print("unknown field")
+print("limits", *out)
+PY
+    ) || { log "WARNING: cannot read the limits of $file (see 'spillway-project check'), using the environment's"; out=""; }
+  fi
+  while IFS= read -r line; do
+    case "$line" in
+      "limits "*) printf '%s\n' "${line#limits }"; return 0 ;;
+      ?*) log "WARNING: $file: [workspace.limits]: $line, ignored (see 'spillway-project check')" ;;
+    esac
+  done <<< "$out"
+  printf -- '- - -\n'
+}
+
+# applicable_limits <limits-file> <worktree> -> "<cpus> <memory> <pids>" for each container of
+# this workspace: what the project declares, else the environment's value
+# (same function in bin/spillway-env.sh and bin/spillway-group.sh)
+applicable_limits() {
+  local cpus memory pids p_cpus p_memory p_pids
+  read -r cpus memory pids <<< "$(container_limits "$1")"
+  read -r p_cpus p_memory p_pids <<< "$(project_limits "$2")"
+  [[ "$p_cpus" == - ]] || cpus=$p_cpus
+  [[ "$p_memory" == - ]] || memory=$p_memory
+  [[ "$p_pids" == - ]] || pids=$p_pids
+  printf '%s %s %s\n' "$cpus" "$memory" "$pids"
+}
+
+# nano_cpus <decimal> -> billionths of a CPU, the engine's unit; digits beyond are dropped
+nano_cpus() {
+  local whole=${1%%.*} part=""
+  [[ "$1" != *.* ]] || part=${1#*.}
+  part="${part}000000000"
+  printf '%s\n' "$(( 10#$whole * 1000000000 + 10#${part:0:9} ))"
+}
+
+# memory_bytes <n>k|m|g -> bytes
+memory_bytes() {
+  case "$1" in
+    *k) printf '%s\n' "$(( ${1%k} << 10 ))" ;;
+    *m) printf '%s\n' "$(( ${1%m} << 20 ))" ;;
+    *) printf '%s\n' "$(( ${1%g} << 30 ))" ;;
+  esac
+}
+
+# cpus_text <nano-cpus> -> decimal number of CPUs (1500000000 -> 1.5)
+cpus_text() {
+  local part
+  printf -v part '%09d' "$(( $1 % 1000000000 ))"
+  while [[ "$part" == *0 ]]; do part=${part%0}; done
+  printf '%s\n' "$(( $1 / 1000000000 ))${part:+.$part}"
+}
+
+# memory_text <bytes> -> "512m" for a whole number of MiB, else "<n> bytes"
+memory_text() {
+  if (( $1 % 1048576 )); then printf '%s bytes\n' "$1"; else printf '%sm\n' "$(( $1 / 1048576 ))"; fi
+}
+
+# limit_excesses <cpus> <memory> <pids>: reads the facts of one container on stdin (see
+# container_facts), prints one line per limit above these applicable ones. Same rules and wording
+# as the Rust posture::excesses. A missing or unreadable limit is not listed here: it is a
+# violation (posture_violations).
+limit_excesses() {
+  local key value cpus memory pids=$3
+  cpus=$(nano_cpus "$1"); memory=$(memory_bytes "$2")
+  while read -r key value; do
+    # At most 18 digits: more could overflow the arithmetic, and no kernel limit is that large.
+    [[ "$value" =~ ^[1-9][0-9]{0,17}$ ]] || continue
+    case "$key" in
+      cpus) (( value <= cpus )) \
+        || printf 'CPU limit %s is above the applicable limit %s (criterion 4)\n' "$(cpus_text "$value")" "$(cpus_text "$cpus")" ;;
+      memory) (( value <= memory )) \
+        || printf 'memory limit %s is above the applicable limit %s (criterion 4)\n' "$(memory_text "$value")" "$(memory_text "$memory")" ;;
+      pids) (( value <= pids )) \
+        || printf 'PIDs limit %s is above the applicable limit %s (criterion 4)\n' "$value" "$pids" ;;
+    esac
+  done
 }
 
 # owns_object <slug> <name> <kind-label> <workspace-label> [<other-slug>...] -> 0 when the
@@ -449,8 +569,9 @@ remove_leftovers() {
   return "$failed"
 }
 
-# check_posture <slug>: audit the workspace's containers. On a violation, name each container
-# and criterion on stderr, stop all the workspace's containers and return 1.
+# check_posture <slug> <cpus> <memory> <pids>: audit the workspace's containers. On a violation,
+# name each container and criterion on stderr, stop all the workspace's containers and return 1.
+# A limit above the given (applicable) one is only a warning on stderr.
 check_posture() {
   local slug=$1 list socket facts found id name line violated=0 ids=() names=() i
   list=$(workspace_objects "$slug" container) || { log "posture check: cannot list the containers"; return 1; }
@@ -462,6 +583,9 @@ check_posture() {
     || { log "posture check: cannot read the engine's settings"; socket=""; violated=1; }
   for i in "${!ids[@]}"; do
     if facts=$(container_facts "${ids[$i]}"); then
+      while IFS= read -r line; do
+        [[ -z "$line" ]] || log "WARNING: limit_exceeded: ${names[$i]}: $line"
+      done <<< "$(limit_excesses "$2" "$3" "$4" <<< "$facts")"
       found=$(posture_violations "${socket#unix://}" "${ids[@]}" <<< "$facts")
     elif podman container exists "${ids[$i]}"; then
       found="cannot be inspected (criterion 8)"
@@ -484,15 +608,14 @@ check_posture() {
 
 # --- Project hook ------------------------------------------------------------
 
-run_hook() { # action slug worktree
-  local host="$2.$DEV_DOMAIN" cpus memory pids
-  read -r cpus memory pids <<< "$(container_limits "$LIMITS_FILE")"
+run_hook() { # action slug worktree cpus memory pids
+  local host="$2.$DEV_DOMAIN"
   [[ -x "$3/$HOOK" ]] || die "$3/$HOOK missing or not executable (see contract in spillway-env --help)"
   ( cd "$3" && SPILLWAY_WORKSPACE_SLUG="$2" SPILLWAY_WORKSPACE_NAME="ws-$2" \
       SPILLWAY_WORKSPACE_HOST="$host" SPILLWAY_WORKSPACE_URL="https://$host" \
       SPILLWAY_ENV_NAME="$(env_name "$LIMITS_FILE")" SPILLWAY_EDGE_NETWORK="$EDGE_NETWORK" \
-      SPILLWAY_CONTAINER_CPUS="$cpus" SPILLWAY_CONTAINER_MEMORY="$memory" \
-      SPILLWAY_CONTAINER_PIDS="$pids" SPILLWAY_CONTAINER_CAPABILITIES="$ALLOWED_CAPABILITIES" \
+      SPILLWAY_CONTAINER_CPUS="$4" SPILLWAY_CONTAINER_MEMORY="$5" \
+      SPILLWAY_CONTAINER_PIDS="$6" SPILLWAY_CONTAINER_CAPABILITIES="$ALLOWED_CAPABILITIES" \
       "./$HOOK" "$1" )
 }
 
@@ -559,10 +682,12 @@ cmd_up() {
   fi
 
   log "starting the workspace ($HOOK up)"
-  local hook_ok=1
-  run_hook up "$slug" "$worktree" || hook_ok=0
+  local hook_ok=1 cpus memory pids
+  # Read once, before the hook: it must not change what its containers are checked against.
+  read -r cpus memory pids <<< "$(applicable_limits "$LIMITS_FILE" "$worktree")"
+  run_hook up "$slug" "$worktree" "$cpus" "$memory" "$pids" || hook_ok=0
   # Even when the hook failed: what it started before failing is still running.
-  check_posture "$slug" \
+  check_posture "$slug" "$cpus" "$memory" "$pids" \
     || die "posture_violation: the containers of ws-$slug were stopped (see above); fix the project's container settings, then re-run 'spillway-env workspace up' (what a project must declare: README, 'Project contract')"
   (( hook_ok )) || die "project hook failed; inspect, then 'spillway-env workspace down $slug'"
 
@@ -585,12 +710,13 @@ cmd_down() {
   local slug=${1:-}
   [[ $# -eq 1 && -n "$slug" ]] || usage "usage: spillway-env workspace down <slug>"
   [[ -f "$(state_file "$slug")" ]] || die "unknown workspace: $slug (see spillway-env workspace ls)"
-  local repo worktree
+  local repo worktree cpus memory pids
   repo=$(state_get "$slug" REPO); worktree=$(state_get "$slug" WORKTREE)
 
   rm -f "$ROUTES_DIR/ws-$slug.yml"
   if [[ -x "$worktree/$HOOK" ]]; then
-    run_hook down "$slug" "$worktree" || log "project hook 'down' failed, removing leftover containers"
+    read -r cpus memory pids <<< "$(applicable_limits "$LIMITS_FILE" "$worktree")"
+    run_hook down "$slug" "$worktree" "$cpus" "$memory" "$pids" || log "project hook 'down' failed, removing leftover containers"
   else
     log "WARNING: $worktree/$HOOK missing or not executable: skipping the project's 'down', removing the workspace's own containers, volumes and networks"
   fi

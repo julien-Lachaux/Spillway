@@ -346,8 +346,29 @@ project declares the settings itself. On **each** container:
 | No new privileges | | `security_opt: ["no-new-privileges:true"]` | `--security-opt=no-new-privileges` |
 | No published port, device, engine socket, privileged mode, or network, PID, IPC or UTS namespace of the environment | | no `ports`, `devices`, `privileged`, `network_mode: host`... | |
 
-The three limits are the values this environment suggests; a project may set others, but not
-leave one out. Give them a default (`${SPILLWAY_CONTAINER_CPUS:-1}`) in files also used outside
+The three limits are the environment's values (`WORKSPACE_CONTAINER_*`). A project whose containers
+need others declares them in its definition, `.spillway/project.toml`; each one replaces the
+environment's value, lower or higher, for this project's workspace containers only:
+
+```toml
+[workspace.limits]
+cpus = 2          # 0.01 to 1024
+memory = "1g"     # <n>m (8 to 999999) or <n>g (1 to 999)
+pids = 512        # 1 to 4194304
+```
+
+A container without a limit is a violation. A container whose limit is above the value the hook
+received is only a warning on stderr, and the workspace runs:
+
+```
+[spillway-env] WARNING: limit_exceeded: ws-dark-mode-db: CPU limit 2 is above the applicable limit 1 (criterion 4)
+```
+
+The definition is untrusted: `python3` (3.11 or later, for its TOML parser) reads it as data, before
+the hook runs. A value that is invalid or out of bounds, or a file that cannot be read, gives a
+warning and the environment's value.
+
+Give the variables a default (`${SPILLWAY_CONTAINER_CPUS:-1}`) in files also used outside
 Spillway. A read-only root filesystem is recommended, not checked. An image whose entry point
 starts as root and changes user (most databases) typically needs `CHOWN`, `DAC_OVERRIDE`, `FOWNER`,
 `SETGID` and `SETUID`; a server on port 80 needs `NET_BIND_SERVICE`.
@@ -500,7 +521,8 @@ Security notes:
   - `MAX_WORKSPACES`, the number of simultaneous workspaces (default 4);
   - `WORKSPACE_CONTAINER_CPUS` (default 1), `WORKSPACE_CONTAINER_MEMORY` (`512m`; `k`, `m` or
     `g`) and `WORKSPACE_CONTAINER_PIDS` (256): the limits handed to the project hooks for each
-    container. A missing, malformed or zero value gives the default;
+    container, unless the project declares its own (see "Security of the containers" above). A
+    missing, malformed or zero value gives the default;
   - `SPILLWAY_ROOT`, the projects root (default `~/spillway`; the environment variable
     `SPILLWAY_ROOT` wins over the file, used by `verify-workspaces.sh`). It must be an absolute
     path without `..`. It replaces the old `~/repos` / `~/worktrees` layout (layout v2,

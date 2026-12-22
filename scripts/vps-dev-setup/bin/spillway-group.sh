@@ -58,9 +58,75 @@ container_limits() {
   cpus=$(conf_get "$1" WORKSPACE_CONTAINER_CPUS)
   memory=$(conf_get "$1" WORKSPACE_CONTAINER_MEMORY)
   pids=$(conf_get "$1" WORKSPACE_CONTAINER_PIDS)
-  [[ "$cpus" =~ ^[0-9]+(\.[0-9]+)?$ && "$cpus" =~ [1-9] ]] || cpus=$DEFAULT_CONTAINER_CPUS
-  [[ "$memory" =~ ^[1-9][0-9]*[kmg]$ ]] || memory=$DEFAULT_CONTAINER_MEMORY
-  [[ "$pids" =~ ^[1-9][0-9]*$ ]] || pids=$DEFAULT_CONTAINER_PIDS
+  [[ "$cpus" =~ ^[0-9]{1,4}(\.[0-9]+)?$ && "$cpus" =~ [1-9] ]] || cpus=$DEFAULT_CONTAINER_CPUS
+  [[ "$memory" =~ ^[1-9][0-9]{0,8}[kmg]$ ]] || memory=$DEFAULT_CONTAINER_MEMORY
+  [[ "$pids" =~ ^[1-9][0-9]{0,8}$ ]] || pids=$DEFAULT_CONTAINER_PIDS
+  printf '%s %s %s\n' "$cpus" "$memory" "$pids"
+}
+
+# project_limits <worktree> -> "<cpus> <memory> <pids>" declared in [workspace.limits] of its
+# .spillway/project.toml, "-" for each one not declared. The file is untrusted: a real TOML parser
+# reads it as data (never sourced or evaluated), its size is bounded, and only values of the
+# expected type and bounds (those of specs/project-definition.schema.json) are printed. Anything
+# else is ignored with a warning that does not repeat it.
+# (same function in bin/spillway-env.sh and bin/spillway-group.sh)
+project_limits() {
+  local file="$1/.spillway/project.toml" out="" line
+  if [[ -e "$file" ]]; then
+    out=$(python3 -I - "$file" 2>/dev/null <<'PY'
+import os, re, stat, sys, tomllib
+MAX_BYTES = 64 * 1024
+fd = os.open(sys.argv[1], os.O_RDONLY | os.O_NONBLOCK)  # a named pipe must not block
+if not stat.S_ISREG(os.fstat(fd).st_mode):
+    sys.exit(1)
+with os.fdopen(fd, "rb") as f:
+    data = f.read(MAX_BYTES + 1)
+if len(data) > MAX_BYTES:
+    sys.exit(1)
+workspace = tomllib.loads(data.decode("utf-8")).get("workspace", {})
+limits = workspace.get("limits", {}) if isinstance(workspace, dict) else None
+if not isinstance(limits, dict):
+    sys.exit(1)
+def cpus(v):
+    if type(v) in (int, float) and 0.01 <= v <= 1024:
+        return f"{v:.9f}".rstrip("0").rstrip(".")
+def memory(v):
+    if type(v) is str and re.fullmatch(r"[89]m|[1-9][0-9]{1,5}m|[1-9][0-9]{0,2}g", v):
+        return v
+def pids(v):
+    if type(v) is int and 1 <= v <= 4194304:
+        return str(v)
+out = []
+for name, check in (("cpus", cpus), ("memory", memory), ("pids", pids)):
+    value = check(limits[name]) if name in limits else "-"
+    if value is None:
+        print(f"invalid {name}")
+    out.append(value or "-")
+if set(limits) - {"cpus", "memory", "pids"}:
+    print("unknown field")
+print("limits", *out)
+PY
+    ) || { log "WARNING: cannot read the limits of $file (see 'spillway-project check'), using the environment's"; out=""; }
+  fi
+  while IFS= read -r line; do
+    case "$line" in
+      "limits "*) printf '%s\n' "${line#limits }"; return 0 ;;
+      ?*) log "WARNING: $file: [workspace.limits]: $line, ignored (see 'spillway-project check')" ;;
+    esac
+  done <<< "$out"
+  printf -- '- - -\n'
+}
+
+# applicable_limits <limits-file> <worktree> -> "<cpus> <memory> <pids>" for each container of
+# this workspace: what the project declares, else the environment's value
+# (same function in bin/spillway-env.sh and bin/spillway-group.sh)
+applicable_limits() {
+  local cpus memory pids p_cpus p_memory p_pids
+  read -r cpus memory pids <<< "$(container_limits "$1")"
+  read -r p_cpus p_memory p_pids <<< "$(project_limits "$2")"
+  [[ "$p_cpus" == - ]] || cpus=$p_cpus
+  [[ "$p_memory" == - ]] || memory=$p_memory
+  [[ "$p_pids" == - ]] || pids=$p_pids
   printf '%s %s %s\n' "$cpus" "$memory" "$pids"
 }
 
@@ -235,7 +301,7 @@ PY
 # rerun_hook <state-file> <new-worktree> — re-run the project hook for a live workspace
 rerun_hook() {
   local sf=$1 wt=$2 slug host cpus memory pids
-  read -r cpus memory pids <<< "$(container_limits "$LIMITS_FILE")"
+  read -r cpus memory pids <<< "$(applicable_limits "$LIMITS_FILE" "$wt")"
   slug=$(basename "$sf" .workspace)
   host=$(sed -n 's/^HOST=//p' "$sf")
   ( cd "$wt" && SPILLWAY_WORKSPACE_SLUG="$slug" SPILLWAY_WORKSPACE_NAME="ws-$slug" \

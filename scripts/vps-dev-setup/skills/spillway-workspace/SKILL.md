@@ -41,6 +41,9 @@ own URL `https://<slug>.<DEV_DOMAIN>` (printed by `spillway-env workspace up`), 
 - If `up` fails with "posture_violation", its containers were stopped: each line names the
   container and what it lacks. Fix the project's container settings (README of the tooling,
   "Security of the containers"); never work around the check.
+- A "limit_exceeded" warning does not stop anything: a container's limit is above the one it should
+  use. Use the `SPILLWAY_CONTAINER_*` values, or propose `[workspace.limits]` in
+  `.spillway/project.toml` if the project really needs more.
 - If `up` fails with "limit reached", do not remove someone else's workspace: report it to
   the operator.
 

@@ -81,6 +81,10 @@ make_project() { # <name> — a project at the root with a live workspace and a 
   printf '{"projects":{"%s":{},"%s":{}}}' "$SPILLWAY_ROOT/demo/repo" "$SPILLWAY_ROOT/demo/worktrees/wt-demo" > "$HOME/.claude.json"
   cp "$HOME/.claude.json" "$BATS_TEST_TMPDIR/claude.json.orig"
   run bash "$SG" create grp
+  # the project's own limits, declared in the live workspace's worktree (committed: not dirty)
+  local wt="$SPILLWAY_ROOT/demo/worktrees/wt-demo"
+  printf '[workspace.limits]\npids = 99\n' > "$wt/.spillway/project.toml"
+  git -C "$wt" add . && git -C "$wt" -c user.name=t -c user.email=t@t commit -qm limits
   echo 'ENV_NAME=dev-server-1' > "$LIMITS_FILE"
   run bash "$SG" move demo grp
   [ "$status" -eq 0 ]
@@ -95,6 +99,7 @@ make_project() { # <name> — a project at the root with a live workspace and a 
   grep -q '^up wt-demo ws-wt-demo dev-server-1$' "$HOME/hook.log"
   [ "$(grep -c . "$HOME/hook.env")" -eq 4 ]
   grep -qx 'SPILLWAY_CONTAINER_CPUS=1' "$HOME/hook.env"
+  grep -qx 'SPILLWAY_CONTAINER_PIDS=99' "$HOME/hook.env"
   # Claude history renamed (folders + json keys), json backed up
   new_enc=$(python3 -c 'import re,sys; print(re.sub(r"[^A-Za-z0-9]","-",sys.argv[1]))' "$SPILLWAY_ROOT/grp/demo/repo")
   [ -d "$HOME/.claude/projects/$new_enc" ]
