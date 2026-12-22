@@ -54,6 +54,8 @@ pub struct Pick<'m> {
     pub level_5: Option<Level5>,
     /// Only models allowed for private code were considered.
     pub private: bool,
+    /// The failures would move the task above the highest level: it stays there.
+    pub capped: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,7 +99,9 @@ impl Matrix {
             request.level
         };
         let steps = request.failures / self.parameters.max_failures.max(1) as u32;
-        let from = base.saturating_add(steps);
+        let asked = base.saturating_add(steps);
+        // There is nothing above the highest level.
+        let from = asked.min(top);
         if from >= top && level_5.is_none() {
             return Err(Refusal::ApprovalRequired { level: top });
         }
@@ -113,13 +117,14 @@ impl Matrix {
                     model,
                     picked_by: if level > from {
                         PickedBy::FallbackUp
-                    } else if steps > 0 {
+                    } else if from > base {
                         PickedBy::Escalation
                     } else {
                         PickedBy::Matrix
                     },
                     level_5: level_5.filter(|_| level == top),
                     private,
+                    capped: asked > top,
                 });
             }
         }

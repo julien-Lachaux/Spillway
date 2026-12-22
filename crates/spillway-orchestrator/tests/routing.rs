@@ -138,6 +138,24 @@ fn the_top_level_with_an_approval_of_the_task_or_by_default() {
 }
 
 #[test]
+fn failures_at_the_top_level_stay_there() {
+    let home = Home::new();
+    let reason = home.picks(
+        "--level 1 --lane agent --project own --failures 2",
+        "acme/top@1",
+    );
+    assert!(reason.contains("above the highest level"), "{reason}");
+    let message = home.exits(
+        "--level 1 --lane agent --project own --failures 4 --exclude acme/top@1",
+        4,
+    );
+    assert!(
+        message.contains("no model available from level 2"),
+        "{message}"
+    );
+}
+
+#[test]
 fn json_output_and_failures() {
     let home = Home::new();
     let o = home.run("--level 1 --lane agent --project open --json");

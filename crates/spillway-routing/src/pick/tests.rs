@@ -145,15 +145,40 @@ fn failures_move_the_task_up_under_the_same_rules() {
         Err(Refusal::ApprovalRequired { level: 3 })
     );
     assert_eq!(id(m.pick(&after(4, 1, Some(3)))), "top");
-    // The top level failed too: nothing is left.
+}
+
+#[test]
+fn failures_never_move_a_task_above_the_top_level() {
+    let m = matrix();
+    for (failures, level, capped) in [(4, 1, false), (6, 1, true), (u32::MAX, 3, true)] {
+        let request = PickRequest {
+            failures,
+            approved_level: Some(3),
+            ..request(level, "open")
+        };
+        let pick = m.pick(&request).unwrap();
+        assert_eq!((pick.model.id.as_str(), pick.capped), ("top", capped));
+    }
+    // A default project is at the top from the start: failures do not move it.
+    let pick = m
+        .pick(&PickRequest {
+            failures: 2,
+            ..request(1, "own")
+        })
+        .unwrap();
+    assert_eq!((pick.model.level, pick.picked_by), (3, PickedBy::Matrix));
+    let exclude = names(&["top"]);
     assert_eq!(
-        m.pick(&after(6, 1, Some(3))),
+        m.pick(&PickRequest {
+            failures: 9,
+            exclude: &exclude,
+            ..request(1, "own")
+        }),
         Err(Refusal::NoModel {
-            from: 4,
-            private: false
+            from: 3,
+            private: true
         })
     );
-    assert!(m.pick(&after(u32::MAX, 3, Some(3))).is_err());
 }
 
 #[test]
@@ -273,7 +298,7 @@ proptest! {
         if let Ok(pick) = case.matrix.pick(&case.request()) {
             let model = pick.model;
             let steps = case.failures / case.matrix.parameters.max_failures as u32;
-            prop_assert!(model.level >= case.level + steps);
+            prop_assert!(model.level >= (case.level + steps).min(case.matrix.top_level()));
             prop_assert_eq!(model.lane, case.lane);
             prop_assert!(!case.exclude.contains(&model.id));
             prop_assert!(model.level < case.matrix.top_level() || case.authorised());

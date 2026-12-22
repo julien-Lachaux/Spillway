@@ -381,6 +381,8 @@ These tasks are in Spillway's repository, so they are done with level 5 models b
 3. **Approval check.** `pick` reads the approval in the local journal and takes `--task` to
    match it. `--agent` gives the role, `--failures` applies rule 7.
 4. Guards that raise a level (rule 1) stay with the brief writer: `pick` sees no code.
+5. **No level above the highest**: failures leave a task there; the caller excludes the models
+   that failed.
 
 ## Choices made while building `routing review` (operator confirmation pending)
 

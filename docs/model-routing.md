@@ -17,9 +17,8 @@ Specification: [spec-model-routing.md](../specs/spec-model-routing.md).
 
 Also: [private projects](#private-projects), [security limits](#security-limits).
 
-Not built yet: the session wrapper that records attempts by itself, the collection of the
-journals of the environments, the copy of `routing.toml` to them and the weekly timer. No
-command calls a model.
+Not built yet: the session wrapper that records attempts by itself and the copy of
+`routing.toml` to the environments. No command calls a model.
 
 The examples use the placeholder names of the
 [example matrix](../crates/spillway-routing/examples/routing.toml) and can be run in order from
@@ -153,8 +152,9 @@ The rules:
 5. The highest level is used only with a `default_level_5` or with an
    [approval](#approve-a-task-of-the-highest-level). Without one of them the pick stops under it.
 
-A task already at the highest level has nowhere to go up: once `--failures` reaches
-`max_failures`, the pick exits `4`, and the message then names a level above the highest one.
+A task already at the highest level has nowhere to go up: more failures leave it there, and the
+reason says so. The pick can then return the model that just failed: name it in `--exclude` to
+get the next one. When none is left, the pick exits `4`.
 
 | Exit status | Meaning |
 | --- | --- |
@@ -209,17 +209,19 @@ read the journals of several machines.
 
 ```text
 spillway routing review [--since YYYY-MM-DD] [--format table|markdown|json | --json]
-       [--file <journal>]... [--matrix <path>]
+       [--file <journal>]... [--matrix <path>] [--env <destination>]...
 spillway routing proposals [--json]
+spillway routing schedule install|remove|status
 ```
 
 `review` proposes changes to the matrix from the journal. It calls no model and never writes
 `routing.toml`.
 
-- **Journals.** Without `--file`, the journal of this machine. With `--file`, only the files
-  named: copy the journal of each machine here (`~/.local/state/spillway/attempts.jsonl`), give
-  them all, and you get one report. An event present in two files counts once. A line that
-  cannot be read is reported and left out. `--file` is a journal; the matrix is `--matrix`.
+- **Journals.** Without `--file`, the journal of this machine and those of the environments,
+  collected over SSH (see [the weekly review](weekly-review.md), which also covers
+  `schedule`). With `--file`, the files named replace the local journal. An event present twice
+  counts once. A line that cannot be read is reported and left out. `--file` is a journal; the
+  matrix is `--matrix`.
 - **Period.** The figures cover the attempts started in the last 8 weeks, or since `--since`.
   "The week" is the last 7 days.
 - **Saved reports.** Each run writes `<date>.md` and `<date>.json` (UTC date, mode 600) in
@@ -250,7 +252,7 @@ per agent and language. The example gives:
 
 ```text
 NUMBER  PROPOSAL   LEVEL  LANE   MODEL                       CHANGE
-1       move down  3      agent  provider-b/example-large@1  move from level 3 to level 2
+1       move down  3      agent  provider-b/example-large@1  move from level 3 to level 2 (it is the only model of its level: add another one first)
 ```
 
 Before applying one, look at its attempts (`spillway-log show <id>`): the journal can be
@@ -298,7 +300,8 @@ The review takes the cautious side:
 Then run `spillway routing check` and `spillway routing show`, and copy the file to the other
 machines that pick.
 
-A level must keep at least one model in the agent lane. In the example,
+A level must keep at least one model in the agent lane. A move or a retirement that would leave
+a level without one, alone or together with the others, says so in its change. In the example,
 `provider-b/example-large@1` is alone at level 3, so moving it down as proposed is refused until
 another model takes its place. Change its `level` to `2`, and add:
 

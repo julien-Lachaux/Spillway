@@ -173,6 +173,10 @@ fn missing_file_and_usage_errors_exit_2() {
         assert!(o.stdout.is_empty(), "{args:?}");
         assert!(!o.stderr.is_empty(), "{args:?}");
     }
+    let message = run(&[], &[]).stderr;
+    for command in ["show", "check", "review", "proposals", "schedule"] {
+        assert!(text(&message).contains(command), "{command}");
+    }
     let o = run(&["--help"], &[]);
     assert_eq!(o.status.code(), Some(0));
     assert!(text(&o.stdout).contains("Usage: spillway routing"));

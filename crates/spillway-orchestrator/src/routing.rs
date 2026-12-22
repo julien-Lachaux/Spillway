@@ -205,6 +205,9 @@ fn reason(o: &Options, pick: &Pick) -> String {
         PickedBy::Escalation => "; moved up after failures",
         PickedBy::Matrix => "; first available of the level",
     });
+    if pick.capped {
+        reason.push_str("; failures cannot move it above the highest level");
+    }
     reason.push_str(&match pick.level_5 {
         Some(Level5::ProjectDefault) => "; top level by default of the project".into(),
         Some(Level5::RoleDefault) => "; top level by default of the agent role".into(),
