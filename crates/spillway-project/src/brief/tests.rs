@@ -272,3 +272,10 @@ fn the_order_of_the_answer_does_not_matter() {
     assert_eq!(read(one).unwrap(), expected);
     assert_eq!(read(other).unwrap(), expected);
 }
+
+/// The model has none of Spillway's repository: the prompt must stand on its own.
+#[test]
+fn the_prompt_refers_to_no_file_of_the_repository() {
+    let prompt = prompt();
+    assert!(!prompt.contains("specs/") && !prompt.contains("DRAFT"));
+}
