@@ -35,7 +35,8 @@ journal and `environments.toml` is not read.
 For each destination, at the same time:
 
 ```bash
-ssh -o BatchMode=yes -o ConnectTimeout=15 -- <destination> spillway-env rpc
+ssh -a -x -T -o ClearAllForwardings=yes -o BatchMode=yes -o ConnectTimeout=15 \
+    -- <destination> spillway-env rpc
 ```
 
 with a [`journal.export`](spillway-env.md#attempt-journal) request on standard input. SSH asks

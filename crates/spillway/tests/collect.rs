@@ -156,7 +156,10 @@ fn environments_are_collected_merged_and_deduplicated() {
     );
     let args = home.read("ssh.args");
     assert!(
-        args.contains("-o BatchMode=yes -o ConnectTimeout=15 -- dev-server-1 spillway-env rpc\n"),
+        args.contains(
+            "-a -x -T -o ClearAllForwardings=yes -o BatchMode=yes -o ConnectTimeout=15 \
+             -- dev-server-1 spillway-env rpc\n"
+        ),
         "{args}"
     );
     assert_eq!(args.lines().count(), 2, "each destination once");

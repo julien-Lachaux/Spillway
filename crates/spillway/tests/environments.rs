@@ -36,6 +36,7 @@ impl Home {
             "ssh",
             "printf '%s\\n' \"$*\" >> \"$HOME/ssh.args\"\n\
              file= learn=\n\
+             while [ \"$1\" = -a ] || [ \"$1\" = -x ] || [ \"$1\" = -T ]; do shift; done\n\
              while [ \"$1\" = -o ]; do\n\
              case \"$2\" in\n\
              UserKnownHostsFile=*) file=${2#*=}; file=${file#?}; file=${file%?} ;;\n\
@@ -221,7 +222,10 @@ fn a_machine_is_added_only_with_its_confirmed_host_key() {
     let calls = home.read("ssh.args");
     assert_eq!(calls.lines().count(), 3, "{calls}");
     for call in calls.lines() {
+        // Nothing of the workstation is lent to the environment: no agent, no display, no port.
+        assert!(call.starts_with("-a -x -T "), "{call}");
         for option in [
+            "ClearAllForwardings=yes",
             "StrictHostKeyChecking=yes",
             "HostKeyAlias=spillway-dev-server-1",
             "GlobalKnownHostsFile=/dev/null",
