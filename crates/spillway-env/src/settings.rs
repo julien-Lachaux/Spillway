@@ -192,6 +192,11 @@ impl Settings {
         self.values.get(key).map(String::as_str)
     }
 
+    /// Whether the key is there with a refused value.
+    pub fn is_invalid(&self, key: &str) -> bool {
+        self.invalid.contains(&key)
+    }
+
     /// A limit, or its default when it is missing or invalid.
     pub fn count(&self, key: &str) -> u32 {
         let default = if key == MAX_RUNS { 1 } else { 4 };

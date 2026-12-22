@@ -18,12 +18,29 @@ Commands:
   environment info    name, roles, limits and use of this environment
   environment check   what works and what does not on this environment
   environment stats   CPU and memory in use, one sample
+  repo prepare <url> [--rotate]
+                      deploy key of a repository, to add on the forge
+  repo clone <url>    clone or fetch with that key, and test write access
+  repo list           repositories of this environment
+  repo check <project>
+                      test what the forge accepts now
+  repo remove <project> [--force]
+                      delete the clone, its worktrees, key and SSH alias
+  repo move <project> <group>|--root
+                      move a project into a group, or back to the root
+  identity show <model>|--human
+                      Git identity of a model or of the operator
+  identity export <model>|--human
+                      the same as a shell line: eval \"$(spillway-env identity export ...)\"
+  identity status     whether the Git identity is configured
+  identity setup --github-email <address> --gitlab-email <address>
+                      configure Git to use it
   version             version and supported contracts, one JSON line
   rpc                 read one JSON request on stdin, answer in JSON lines
 
 Not implemented yet (see specs/):
   environment request-update|request-limit|request-roles|request-runner
-  workspace, worktree, route, repo, identity, run
+  workspace, worktree, route, run
 
 Options:
   --json              print the result as JSON (the same as rpc)
@@ -74,10 +91,13 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
             option if option.starts_with("--actor=") => {
                 actor = Some(option["--actor=".len()..].parse()?);
             }
-            option if option.starts_with('-') => {
-                return Err(usage(format!("unknown option {option:?}")));
-            }
+            // Words and the options of a command, sorted out below.
             word => words.push(word),
+        }
+    }
+    if !matches!(words.first(), Some(&("repo" | "identity"))) {
+        if let Some(option) = words.iter().find(|w| w.starts_with('-')) {
+            return Err(usage(format!("unknown option {option:?}")));
         }
     }
     match words[..] {
@@ -93,12 +113,16 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
             format!("unknown command {word:?}, or its verb is missing (see spillway-env --help)"),
         )),
         [group, verb, ref rest @ ..] => {
-            let request = Request {
+            let mut request = Request {
                 command: format!("{group}.{verb}"),
                 actor: actor.unwrap_or_else(|| declared_actor(model)),
                 args: Map::new(),
             };
-            // No command takes a positional argument yet; an unknown command says so itself.
+            if matches!(group, "repo" | "identity") && crate::command::is_known(&request.command) {
+                request.args = crate::command_line::args(&request.command, rest).map_err(usage)?;
+                return Ok(Invocation::Run(request));
+            }
+            // The other commands take no positional argument yet; an unknown command says so itself.
             match rest.first() {
                 Some(extra) if crate::command::is_known(&request.command) => {
                     Err(usage(format!("unexpected argument {extra:?}")))

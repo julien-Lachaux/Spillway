@@ -713,6 +713,7 @@ name = "spillway-env"
 version = "0.1.0"
 dependencies = [
  "rustix",
+ "semver",
  "serde_json",
  "spillway-common",
  "spillway-engine",

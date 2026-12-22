@@ -33,6 +33,14 @@ fn parse_os_name(text: &str) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
+/// The machine's own name, as `hostname` prints it, when it is one.
+pub fn host_name(machine: &Machine) -> Option<String> {
+    let bytes = read_bounded(&machine.path("proc/sys/kernel/hostname"), 256).ok()?;
+    let name = String::from_utf8(bytes).ok()?.trim().to_string();
+    let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_');
+    (!name.is_empty() && name.chars().all(plain)).then_some(name)
+}
+
 /// Whether a service of this account runs.
 pub async fn service_active(machine: &Machine, unit: &str) -> Result<bool, String> {
     let program = machine
