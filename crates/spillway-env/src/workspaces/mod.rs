@@ -4,6 +4,7 @@
 //! Requests, repository content and state files are untrusted. Nothing here runs a shell, and
 //! only the engine adapter knows which engine it is.
 
+pub(crate) mod approval;
 pub mod args;
 mod down;
 mod events;
@@ -35,7 +36,8 @@ use crate::repo::layout;
 use crate::settings::{self, Settings};
 use store::{Store, Stored};
 
-pub const COMMANDS: [&str; 10] = [
+pub const COMMANDS: [&str; 11] = [
+    "project.approve",
     "workspace.list",
     "workspace.show",
     "workspace.up",
@@ -48,7 +50,7 @@ pub const COMMANDS: [&str; 10] = [
     "route.remove",
 ];
 
-const STATE_DIR: &str = ".local/state/spillway";
+pub(crate) const STATE_DIR: &str = ".local/state/spillway";
 pub(crate) const ROUTES_DIR: &str = ".config/spillway/traefik/routes";
 
 pub fn handles(command: &str) -> bool {
@@ -63,6 +65,7 @@ pub enum Output {
         workspaces: Vec<Workspace>,
     },
     Workspace(Box<Workspace>),
+    Approval(approval::Approval),
     Down(down::Removal),
     Stats {
         containers: Vec<ContainerUsage>,
@@ -144,7 +147,7 @@ pub async fn run(
     // As the `repo` commands: nothing changes during a migration or on another layout.
     if matches!(
         command,
-        "workspace.up" | "workspace.down" | "worktree.remove" | "route.remove"
+        "workspace.up" | "workspace.down" | "worktree.remove" | "route.remove" | "project.approve"
     ) {
         layout::check_layout(machine, &settings)?;
     }
@@ -161,6 +164,12 @@ pub async fn run(
         routes: route::Routes::new(routes),
     };
     match command {
+        "project.approve" => approval::approve(
+            &context,
+            &request.actor,
+            args.required("project")?,
+            args.text("workspace")?,
+        ),
         "workspace.list" => read::list(&context, args.text("project")?).await,
         "workspace.show" => read::show(&context, args.required("slug")?).await,
         "workspace.stats" => read::stats(&context, args.required("slug")?).await,

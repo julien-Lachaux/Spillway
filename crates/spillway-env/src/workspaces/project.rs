@@ -18,9 +18,6 @@ use crate::repo::layout;
 
 const LOCK_PATH: &str = ".spillway/lock.toml";
 const MAX_LOCK_BYTES: u64 = 1 << 20;
-/// Time limits of a project command, unless the project asks for less or more.
-const DEFAULT_TIMEOUT: u64 = 300;
-const MAX_TIMEOUT: u64 = 1800;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Project {
@@ -103,9 +100,10 @@ pub struct Definition {
 }
 
 impl Definition {
-    pub fn timeout(&self) -> std::time::Duration {
-        let seconds = self.timeout_seconds.unwrap_or(DEFAULT_TIMEOUT);
-        std::time::Duration::from_secs(seconds.min(MAX_TIMEOUT))
+    /// What the project asks for, else the environment's default; never above its maximum.
+    pub fn timeout(&self, default: u32, max: u32) -> std::time::Duration {
+        let seconds = self.timeout_seconds.unwrap_or(default.into());
+        std::time::Duration::from_secs(seconds.min(max.into()))
     }
 }
 
@@ -344,7 +342,7 @@ memory = "1g"
     fn the_definition_gives_the_commands_and_limits() {
         let found = parse_definition(FULL).unwrap();
         assert_eq!(found.up.as_deref().unwrap(), [".spillway/up", "a b"]);
-        assert_eq!(found.timeout().as_secs(), 7);
+        assert_eq!(found.timeout(300, 1800).as_secs(), 7);
         assert_eq!(found.limits.memory_bytes, Some(1 << 30));
 
         let (shown, applicable) = limits([None, Some("256m"), Some("10")], &found.limits).unwrap();
@@ -360,6 +358,18 @@ memory = "1g"
             (0.5, "512m", 256)
         );
         assert_eq!(shown.origin, LimitOrigin::Environment);
+    }
+
+    #[test]
+    fn the_environment_gives_the_time_limit_and_caps_it() {
+        let asks = |seconds| Definition {
+            timeout_seconds: seconds,
+            ..Definition::default()
+        };
+        assert_eq!(asks(None).timeout(300, 1800).as_secs(), 300);
+        assert_eq!(asks(None).timeout(300, 60).as_secs(), 60);
+        assert_eq!(asks(Some(1800)).timeout(300, 600).as_secs(), 600);
+        assert_eq!(asks(Some(7)).timeout(300, 1800).as_secs(), 7);
     }
 
     #[test]

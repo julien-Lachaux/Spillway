@@ -24,6 +24,7 @@ use crate::command::{row, Answer};
 use crate::linux;
 use crate::machine::{read_bounded, Machine};
 use crate::settings::Settings;
+use crate::workspaces::approval;
 
 use files::{is_real_folder, private_folder};
 use git::{Git, Read, TRANSFER_LIMIT};
@@ -123,6 +124,8 @@ pub async fn run(
             let (project, source) = context.existing(text(request, "project")?).await?;
             let force = flag(request, "force")?;
             let removed = context.remove(&project, &source, force).await?;
+            // Another repository may take this name: it starts with nothing approved.
+            approval::forget_project(machine, &project.id())?;
             Ok(Answer::Other {
                 text: [
                     row("REMOVED", &removed.project),
@@ -147,6 +150,9 @@ pub async fn run(
                 }
             };
             let moved = context.move_to(&project, group).await?;
+            if moved != project {
+                approval::forget_project(machine, &project.id())?;
+            }
             Ok(repository_answer(
                 context.describe(&moved, &source, None).await,
             ))

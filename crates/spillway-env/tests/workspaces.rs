@@ -59,7 +59,20 @@ impl Machine {
             &format!("cat '{}' 2>/dev/null || printf 200", m.text("status")),
         );
         m.project("demo", Some(DEFINITION));
+        data(&m.approve(&[]));
         m
+    }
+
+    /// `project approve demo`, as the operator.
+    fn approve(&self, more: &[&str]) -> Output {
+        let args = [
+            "project", "approve", "demo", "--actor", "operator", "--json",
+        ];
+        self.cli(&[&args[..], more].concat())
+    }
+
+    fn forget_approvals(&self) {
+        fs::remove_file(self.path("home/.local/state/spillway/approvals.json")).unwrap();
     }
 
     fn path(&self, relative: &str) -> PathBuf {
@@ -570,6 +583,8 @@ fn a_branch_checked_out_elsewhere_reserves_nothing() {
 #[test]
 fn nothing_changes_on_a_machine_at_another_layout() {
     let m = Machine::new();
+    // Without the approval the other tests start from.
+    fs::remove_dir_all(m.path("home/.local/state")).unwrap();
     m.write("root/etc/spillway/layout-version", "3\n");
     for (command, args) in [
         ("workspace.up", json!({"repo": "demo", "branch": "feat"})),
@@ -885,4 +900,140 @@ fn routes_are_listed_probed_and_only_orphans_removed() {
             .len(),
         1
     );
+}
+
+#[test]
+fn a_command_never_approved_is_not_run_until_the_operator_approves_it() {
+    let m = Machine::new();
+    m.forget_approvals();
+    let error = failure(&m.up("feat"), "command_not_approved");
+    assert!(!m.path("received").exists(), "nothing ran");
+    assert_eq!(error["details"]["command"], "workspace.up");
+    assert_eq!(
+        error["details"]["argv"],
+        json!([".spillway/up", "one two", "$HOME;x"])
+    );
+    let message = error["message"].as_str().unwrap();
+    assert!(
+        message.contains("spillway-env project approve demo --workspace demo-feat"),
+        "{message}"
+    );
+    assert_eq!(m.show("demo-feat")["state"], "failed");
+
+    // Agents and the orchestrator cannot approve.
+    for actor in [&[][..], &["--actor", "orchestrator"], &["--actor", "a/b@1"]] {
+        let args = [&["project", "approve", "demo", "--json"][..], actor].concat();
+        failure(&m.cli(&args), "not_permitted");
+    }
+    failure(
+        &m.rpc("project.approve", json!({"project": "demo"})),
+        "not_permitted",
+    );
+    failure(&m.up("feat"), "command_not_approved");
+
+    let o = m.cli(&[
+        "project",
+        "approve",
+        "demo",
+        "--workspace",
+        "demo-feat",
+        "--actor",
+        "operator",
+    ]);
+    text(
+        &o,
+        &[
+            "approved for  demo",
+            "workspace.up",
+            "argv[0]  \".spillway/up\"",
+            "argv[2]  \"$HOME;x\"",
+            "workspace.down",
+        ],
+    );
+    data(&m.up("feat"));
+    assert!(m.path("received").exists());
+}
+
+#[test]
+fn a_changed_command_is_refused_until_approved_again() {
+    let m = Machine::new();
+    data(&m.up("feat"));
+    let definition = m.worktree("demo-feat").join(".spillway/project.toml");
+    fs::write(&definition, DEFINITION.replace("\"one two\"", "\"three\"")).unwrap();
+    fs::remove_file(m.path("received")).unwrap();
+    failure(&m.up("feat"), "command_not_approved");
+    assert!(!m.path("received").exists());
+
+    // The clone still declares the old command: approving it does not approve the new one.
+    data(&m.approve(&[]));
+    failure(&m.up("feat"), "command_not_approved");
+    let done = data(&m.approve(&["--workspace", "demo-feat"]));
+    assert_eq!(done["commands"][0]["argv"][1], "three");
+    assert_eq!(
+        done["commands"][0]["fingerprint"].as_str().unwrap().len(),
+        64
+    );
+    data(&m.up("feat"));
+}
+
+#[test]
+fn an_unapproved_down_command_changes_nothing() {
+    let m = Machine::new();
+    data(&m.up("feat"));
+    let definition = m.worktree("demo-feat").join(".spillway/project.toml");
+    let changed = DEFINITION.replace(
+        "down = [\".spillway/down\"]",
+        "down = [\".spillway/down\", \"-v\"]",
+    );
+    fs::write(definition, changed).unwrap();
+    m.commit(&m.worktree("demo-feat").display().to_string());
+    for force in [false, true] {
+        let o = m.rpc(
+            "workspace.down",
+            json!({"slug": "demo-feat", "force": force}),
+        );
+        let error = failure(&o, "command_not_approved");
+        assert_eq!(error["details"]["command"], "workspace.down");
+        assert!(m.route("demo-feat").exists());
+        assert_eq!(m.containers(), 1);
+        assert_eq!(m.show("demo-feat")["state"], "running");
+    }
+    data(&m.approve(&["--workspace", "demo-feat"]));
+    let o = m.rpc(
+        "workspace.down",
+        json!({"slug": "demo-feat", "force": true}),
+    );
+    data(&o);
+    assert_eq!(m.containers(), 0);
+}
+
+#[test]
+fn the_environment_caps_the_time_limit_of_a_command() {
+    let m = Machine::new();
+    m.write(
+        "root/etc/spillway/environment.conf",
+        &format!("{SETTINGS}SPILLWAY_HOOK_TIMEOUT_MAX_SECONDS=1\n"),
+    );
+    m.hooks("demo", "sleep 60");
+    m.commit(&m.repo("demo"));
+    let error = failure(&m.up("feat"), "hook_failed");
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains("after 1 s"), "{message}");
+}
+
+#[test]
+fn the_environment_gives_the_default_time_limit() {
+    let m = Machine::new();
+    m.write(
+        "root/etc/spillway/environment.conf",
+        &format!("{SETTINGS}SPILLWAY_HOOK_TIMEOUT_SECONDS=1\n"),
+    );
+    m.write(
+        "home/spillway/demo/repo/.spillway/project.toml",
+        &DEFINITION.replace("timeout_seconds = 20\n", ""),
+    );
+    m.hooks("demo", "sleep 60");
+    m.commit(&m.repo("demo"));
+    let error = failure(&m.up("feat"), "hook_failed");
+    assert!(error["message"].as_str().unwrap().contains("after 1 s"));
 }

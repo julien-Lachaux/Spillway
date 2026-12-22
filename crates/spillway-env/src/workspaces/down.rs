@@ -7,6 +7,7 @@ use spillway_common::envelope::{ContractError, ErrorCode};
 use spillway_common::workspace::WorkspaceState;
 use spillway_engine::workspace::{self, ObjectType};
 
+use super::approval::{self, Hook};
 use super::git::Git;
 use super::project::{self, Definition};
 use super::store::{canonical, Record};
@@ -60,11 +61,19 @@ pub async fn run(context: &Context<'_>, slug: &str, force: bool) -> Result<Outpu
     if present && !force && git.dirty_files(&worktree).await? > 0 {
         return Err(dirty(slug));
     }
+    // Read once: what is checked here is what runs.
+    let definition = present.then(|| project::definition(&record.worktree));
+    if let Some(Ok(Definition {
+        down: Some(argv), ..
+    })) = &definition
+    {
+        approval::check(context.store.dir(), &record.project, slug, Hook::Down, argv)?;
+    }
 
     record.state = WorkspaceState::Removing;
     record.error = None;
     context.store.save(&record)?;
-    match remove(context, &git, &mut record, present, force).await {
+    match remove(context, &git, &mut record, definition, force).await {
         Ok(removed) => {
             if let Some(project) = &project {
                 git.prune_worktrees(&project.repo).await?;
@@ -87,7 +96,7 @@ async fn remove(
     context: &Context<'_>,
     git: &Git<'_>,
     record: &mut Record,
-    present: bool,
+    definition: Option<Result<Definition, ContractError>>,
     force: bool,
 ) -> Result<Vec<RemovedObject>, ContractError> {
     context.events.step("route", "removing the route");
@@ -96,8 +105,9 @@ async fn remove(
         .remove(&record.slug)
         .map_err(|e| runtime(format!("cannot remove the route: {e}")))?;
 
-    if present {
-        run_down(context, record).await;
+    let present = definition.is_some();
+    if let Some(definition) = definition {
+        run_down(context, record, definition).await?;
     } else {
         context.events.warning(
             "no_worktree",
@@ -154,27 +164,35 @@ fn kind(object: ObjectType) -> &'static str {
     }
 }
 
-/// A failing `down` command does not keep a workspace: the leftovers are removed anyway.
-async fn run_down(context: &Context<'_>, record: &mut Record) {
-    let definition: Result<Definition, _> = project::definition(&record.worktree);
+/// A failing `down` command does not keep a workspace: the leftovers are removed anyway. One
+/// that is not approved does.
+async fn run_down(
+    context: &Context<'_>,
+    record: &mut Record,
+    definition: Result<Definition, ContractError>,
+) -> Result<(), ContractError> {
     let result = match definition {
         Ok(definition) => match definition.down.clone() {
             Some(argv) => {
                 context
                     .events
                     .step("hook", "running the project's down command");
-                up::run_command(context, record, &definition, &argv).await
+                up::run_command(context, record, &definition, Hook::Down, &argv).await
             }
             None => Ok(()),
         },
         Err(error) => Err(error),
     };
     if let Err(error) = result {
+        if error.code == ErrorCode::CommandNotApproved {
+            return Err(error);
+        }
         context.events.warning(
             error.code.as_str(),
             &format!("{}: removing the leftovers anyway", error.message),
         );
     }
+    Ok(())
 }
 
 async fn remove_worktree(

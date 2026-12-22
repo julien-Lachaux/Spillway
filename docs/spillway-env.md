@@ -1,13 +1,16 @@
 # `spillway-env` (Rust): command line and RPC
 
-One binary per environment, run under the agent account, never as root. It never asks a
+One binary per environment, run under the agent account, never as root (except `setup` on a
+remote environment). It never asks a
 question. Results go to stdout, messages to stderr.
 
 Implemented today: `version`, `environment info|check|stats|history`,
 [`metrics collect|install`](#cpu-and-memory-history), the
 [`repo`](#repositories-and-deploy-keys) and [`identity`](#git-identity) commands,
-`workspace list|show|up|down|stats|logs`, `worktree list|remove` and `route list|remove`.
-On a [local environment](#local-environment): `setup` and `environment request-limit`.
+`workspace list|show|up|down|stats|logs`, `worktree list|remove`, `route list|remove` and
+[`project approve`](#approval-of-project-commands).
+On a [local environment](#local-environment): `setup` and `environment request-limit`. On a
+remote one, root runs [`setup`](#settings) for the roles and the runner.
 The other commands of the contract answer `unknown_command`. The Bash tool of
 [scripts/vps-dev-setup/](../scripts/vps-dev-setup/README.md) stays the reference until this
 binary is delivered.
@@ -34,15 +37,17 @@ It needs Git, `curl`, rootless Podman 5 and a systemd user session (on WSL, `sys
 `/etc/wsl.conf`). Then:
 
 ```bash
-spillway-env setup --operator "Jane Doe"     # [--name <name>] [--port <port>] [--image <ref>]
+spillway-env setup --operator "Jane Doe"     # [--name] [--port] [--image] [--runner]
 spillway-env environment check
 spillway-env repo prepare https://github.com/acme/demo-site   # then add the key, and repo clone
+spillway-env project approve demo-site --actor operator       # if it declares commands
 spillway-env workspace up demo-site fix/login
 ```
 
 `setup` can be run again; it keeps what it is not asked to change. It
 
-- writes the missing settings: name `local`, roles `sensei,dev`;
+- writes the missing settings: name `local`, roles `sensei,dev`, and the runner given with
+  `--runner <name>` (a runner or roles already set are kept, with a warning for a runner);
 - creates the edge network and pulls the Traefik image if it is absent;
 - writes `~/.config/spillway/traefik/traefik.yml` and the user unit
   `~/.config/containers/systemd/traefik.container` (`traefik.service`, container
@@ -53,7 +58,7 @@ spillway-env workspace up demo-site fix/login
 The proxy listens on the loopback address only, over plain HTTP, has no API and no access to
 Podman. The port is `SPILLWAY_PROXY_PORT`, 8880 by default, since a rootless proxy cannot take
 80; run `setup --port <port>` to change it, then `workspace up` on existing workspaces to renew
-their URLs. `setup` refuses (`not_permitted`) on a remote environment, or when a
+their URLs. Run without root; it refuses (`not_permitted`) as root, or when a
 `traefik.service`, a unit (the collector's included) or a proxy configuration that it did not
 write is there.
 
@@ -140,11 +145,13 @@ containers, writes the route and waits for the URL. Calling it again runs the co
 The command receives `SPILLWAY_WORKSPACE_SLUG|NAME|HOST|URL`, `SPILLWAY_ENV_NAME`,
 `SPILLWAY_EDGE_NETWORK` and `SPILLWAY_CONTAINER_CPUS|MEMORY|PIDS|CAPABILITIES`, plus a
 minimal environment (`HOME`, `PATH` of the system, the user session): nothing else of the
-caller's. Its time limit is `timeout_seconds`, 300 by default, 1800 at most. Without a
-`workspace.up`, the workspace is a worktree only and has no URL.
+caller's. Its time limit is the project's `timeout_seconds`, else
+`SPILLWAY_HOOK_TIMEOUT_SECONDS` (300), and never more than
+`SPILLWAY_HOOK_TIMEOUT_MAX_SECONDS` (1800). Without a `workspace.up`, the workspace is a
+worktree only and has no URL.
 
-The project's command is run as it is declared: no approval of a new or changed command is
-asked for yet.
+`up` and `down` run a command only once the operator has
+[approved it](#approval-of-project-commands).
 
 `up` and `down` print progress before the result: event lines with `--json` or `rpc`, else
 messages on stderr. They go on when the caller stops reading; `workspace show` gives the
@@ -165,6 +172,31 @@ Like the `repo` commands that change something, `up`, `down`, `worktree remove` 
 State is in `~/.local/state/spillway/`. Workspaces made by the Bash tool are not listed or
 taken over, but they count toward the limit and nothing of theirs is touched: remove them with
 the Bash tool.
+
+## Approval of project commands
+
+```bash
+spillway-env project approve <project> [--workspace <slug>] --actor operator
+```
+
+A `workspace.up` or `workspace.down` command runs on an environment only if its exact argv was
+approved there. Otherwise `up` and `down` fail with `command_not_approved`; `details` holds
+`project`, `command`, `argv` and `fingerprint`, and the message gives the command to run. A
+refused `up` leaves a `failed` workspace with its worktree; a refused `down` changes nothing,
+also with `--force`.
+
+`project approve` reads the definition of the clone's checkout, or with `--workspace` that of
+the workspace's worktree. It prints every argument of both commands, whole, in ASCII (other
+characters as `\u{...}`), and stores a SHA-256 fingerprint of each argv. Read what it prints:
+it approves at once. The last 16 approvals of each command are kept, so that branches may
+declare different commands. Removing or moving a repository forgets them. The fingerprint
+covers the argv only, not the content of a script it names, nor of the program found in
+`PATH`. RPC arguments: `project`, `workspace`.
+
+Only the operator may run it (`not_permitted` otherwise): `--actor operator`, or the identity
+of `identity export --human`. The actor is declared, not verified, and the approvals are in
+`~/.local/state/spillway/approvals.json`, which the agent account can write: this stops an
+unreviewed change from running, not an agent that sets out to forge an approval.
 
 ## CPU and memory history
 
@@ -253,6 +285,8 @@ do not replace them.
 | `SPILLWAY_MAX_RUNS`, `..._CEILING` | 1, 4 | parallel runs (`runner` role) |
 | `SPILLWAY_AUTO_UPDATE` | `patch` | `off`, `patch` or `minor` |
 | `SPILLWAY_ROLES` | not declared | `dev`, `runner`, `orchestrator`, `sensei`, comma-separated |
+| `SPILLWAY_HOOK_TIMEOUT_SECONDS` | 300 | time limit of a project command that asks for none, 1 to 86400 |
+| `SPILLWAY_HOOK_TIMEOUT_MAX_SECONDS` | 1800 | most a project command gets, 1 to 86400 |
 | `SPILLWAY_RUNNER` | none | runner a `dev` environment offloads its runs to |
 | `SPILLWAY_ROOT` | `~/spillway` | folder of the projects |
 | `SPILLWAY_EDGE_NETWORK` | `edge` | network shared with the proxy |
@@ -262,7 +296,14 @@ do not replace them.
 The names used before the `SPILLWAY_` prefix (`ENV_NAME`, `MAX_WORKSPACES`...) are still read,
 with a warning on stderr; the new name wins.
 
-`SPILLWAY_RUNNER` is not written by any tool yet, and `SPILLWAY_ROLES` only by the local
-`setup`. While no role is
-declared, `environment info` answers `roles: null` and `environment check` runs the `proxy`
-and `isolation` checks.
+`setup` writes `SPILLWAY_ROLES` when it is missing (`sensei,dev` on a local environment, `dev`
+on a remote one) and `SPILLWAY_RUNNER` with `--runner <name>`; it never replaces either. On a
+remote environment it is run by root, on a file root has already made, and touches nothing
+else:
+
+```bash
+sudo spillway-env setup --runner runner-1     # --runner is optional
+```
+
+While no role is declared, `environment info` answers `roles: null` and `environment check`
+runs the `proxy` and `isolation` checks.

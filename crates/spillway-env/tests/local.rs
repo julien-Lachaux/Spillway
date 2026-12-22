@@ -277,6 +277,71 @@ fn setup_is_for_local_environments_and_the_command_line() {
 }
 
 #[test]
+fn setup_writes_the_runner_only_when_given_and_never_replaces_a_value() {
+    let m = Machine::new();
+    data(&m.cli(&["setup", "--json"]));
+    assert!(!m.settings().contains("SPILLWAY_RUNNER"));
+    data(&m.cli(&["setup", "--runner", "runner-1", "--json"]));
+    assert!(m.settings().contains("SPILLWAY_RUNNER=runner-1\n"));
+    let o = m.cli(&["setup", "--runner", "runner-2", "--json"]);
+    data(&o);
+    assert!(String::from_utf8_lossy(&o.stderr).contains("kept"));
+    assert!(m.settings().contains("SPILLWAY_RUNNER=runner-1\n"));
+
+    m.write(m.home(SETTINGS), "SPILLWAY_ROLES=runner\n");
+    data(&m.cli(&["setup", "--json"]));
+    assert!(m.settings().contains("SPILLWAY_ROLES=runner\n"));
+    failure(
+        &m.cli(&["setup", "--runner", "Not Valid", "--json"]),
+        "invalid_request",
+    );
+}
+
+#[test]
+fn root_adds_the_missing_roles_and_runner_of_a_remote_environment() {
+    let m = Machine::new();
+    let file = m.path("root/etc/spillway/environment.conf");
+    m.write(file.clone(), "# mine\nSPILLWAY_ENV_NAME=dev-server-1\n");
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+    let root = |args: &[&str]| {
+        let mut command = m.command(args);
+        command.env("SPILLWAY_TEST_UID", "0").output().unwrap()
+    };
+    let done = data(&root(&["setup", "--json"]));
+    assert_eq!(
+        (&done["roles"], &done["runner"]),
+        (&json!("dev"), &json!(null))
+    );
+    let text = "# mine\nSPILLWAY_ENV_NAME=dev-server-1\nSPILLWAY_ROLES=dev\n";
+    assert_eq!(m.read(file.clone()), text);
+    let mode = fs::metadata(&file).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o644);
+
+    data(&root(&["setup", "--runner", "runner-1", "--json"]));
+    data(&root(&["setup", "--runner", "runner-2", "--json"]));
+    assert_eq!(
+        m.read(file.clone()),
+        format!("{text}SPILLWAY_RUNNER=runner-1\n")
+    );
+    failure(
+        &root(&["setup", "--name", "other", "--json"]),
+        "invalid_request",
+    );
+    // Nothing of a workstation is made, and the account cannot do it.
+    assert!(!m.home(SETTINGS).exists() && !m.home(UNIT).exists());
+    failure(&m.cli(&["setup", "--json"]), "not_permitted");
+}
+
+#[test]
+fn root_does_not_set_up_a_local_environment() {
+    let m = Machine::new();
+    let mut command = m.command(&["setup", "--json"]);
+    let o = command.env("SPILLWAY_TEST_UID", "0").output().unwrap();
+    failure(&o, "not_permitted");
+    assert!(!m.home(SETTINGS).exists() && !m.home(UNIT).exists());
+}
+
+#[test]
 fn a_proxy_that_does_not_answer_is_a_failure() {
     let m = Machine::new();
     m.program("curl", "printf 000");
@@ -292,6 +357,9 @@ fn a_workspace_gets_a_local_url_with_the_port_without_a_domain() {
     let m = Machine::new();
     m.write(m.home(SETTINGS), "SPILLWAY_ENV_NAME=local\n");
     m.project();
+    data(&m.cli(&[
+        "project", "approve", "demo", "--actor", "operator", "--json",
+    ]));
     m.program(
         "curl",
         &format!("echo \"$*\" >> '{}'; printf 200", m.path("log").display()),

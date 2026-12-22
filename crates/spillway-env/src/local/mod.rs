@@ -37,6 +37,25 @@ fn read_settings(file: &Path) -> Result<String, ContractError> {
     }
 }
 
+fn with_values(text: &str, values: &[(&str, String)]) -> String {
+    values.iter().fold(text.to_string(), |text, (key, value)| {
+        settings::with_value(&text, key, value)
+    })
+}
+
+/// Set `values` in the file of a remote environment, as root. It stays readable by all, whatever
+/// the umask.
+fn write_remote_settings(file: &Path, values: &[(&str, String)]) -> Result<(), ContractError> {
+    let file = canonical(file);
+    let after = with_values(&read_settings(&file)?, values);
+    let failed = |e| internal(format!("cannot write {}: {e}", file.display()));
+    write_atomically(&file, after.as_bytes(), 0o644).map_err(failed)?;
+    #[cfg(unix)]
+    std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o644))
+        .map_err(failed)?;
+    Ok(())
+}
+
 /// Set `values` in the settings file, keeping its other lines. A link to a file elsewhere is
 /// followed, not replaced.
 fn write_settings(machine: &Machine, values: &[(&str, String)]) -> Result<(), ContractError> {
@@ -44,9 +63,7 @@ fn write_settings(machine: &Machine, values: &[(&str, String)]) -> Result<(), Co
         .ok_or_else(|| internal("the home folder of the account is not known"))?;
     let file = canonical(&file);
     let before = read_settings(&file)?;
-    let after = values.iter().fold(before.clone(), |text, (key, value)| {
-        settings::with_value(&text, key, value)
-    });
+    let after = with_values(&before, values);
     if after == before {
         return Ok(());
     }

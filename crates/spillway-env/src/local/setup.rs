@@ -1,6 +1,7 @@
-//! `spillway-env setup` on a workstation: the settings file, the proxy and the metrics
-//! collector, as user units. Nothing here needs root, and nothing made by someone else is replaced. A remote environment
-//! is set up by root, not by this.
+//! `spillway-env setup`. On a workstation: the settings file, the proxy and the metrics
+//! collector, as user units; nothing there needs root, and nothing made by someone else is
+//! replaced. On a remote environment, run by root: the missing roles and runner settings of the
+//! file root has made, and nothing else.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -31,6 +32,7 @@ pub struct Options {
     operator: Option<String>,
     port: Option<String>,
     image: Option<String>,
+    runner: Option<String>,
 }
 
 impl Options {
@@ -44,6 +46,7 @@ impl Options {
                 "--operator" => &mut options.operator,
                 "--port" => &mut options.port,
                 "--image" => &mut options.image,
+                "--runner" => &mut options.runner,
                 other => return Err(format!("unexpected argument {other:?}")),
             };
             let value = words
@@ -57,6 +60,7 @@ impl Options {
             ("--name", settings::ENV_NAME, &options.name),
             ("--operator", settings::OPERATOR, &options.operator),
             ("--port", settings::PROXY_PORT, &options.port),
+            ("--runner", settings::RUNNER, &options.runner),
         ] {
             if value.as_ref().is_some_and(|v| !settings::is_valid(key, v)) {
                 return Err(format!("{option}: invalid value"));
@@ -86,7 +90,48 @@ fn ours(file: &Path) -> Result<bool, ContractError> {
     }
 }
 
-/// The settings to write: what is asked, and what a local environment needs and does not have.
+fn invalid_setting(key: &str) -> ContractError {
+    ContractError::new(
+        ErrorCode::NotConfigured,
+        format!("invalid {key} in the settings file: correct it first"),
+    )
+}
+
+/// The roles and the runner to add. An existing value is never replaced.
+fn role_values(
+    current: &Settings,
+    runner: Option<&str>,
+) -> Result<Vec<(&'static str, String)>, ContractError> {
+    let mut values = Vec::new();
+    if current.is_invalid(settings::ROLES) {
+        return Err(invalid_setting(settings::ROLES));
+    }
+    if current.get(settings::ROLES).is_none() {
+        let roles = match current.kind {
+            Kind::Remote => Role::Dev.as_str().to_string(),
+            // The workstation holds the interface, and carries projects.
+            Kind::Local => format!("{},{}", Role::Sensei.as_str(), Role::Dev.as_str()),
+        };
+        values.push((settings::ROLES, roles));
+    }
+    if let Some(runner) = runner {
+        if current.is_invalid(settings::RUNNER) {
+            return Err(invalid_setting(settings::RUNNER));
+        }
+        match current.get(settings::RUNNER) {
+            None => values.push((settings::RUNNER, runner.to_string())),
+            Some(kept) if kept != runner => crate::log(&format!(
+                "warning: {} is already set: it is kept",
+                settings::RUNNER
+            )),
+            Some(_) => {}
+        }
+    }
+    Ok(values)
+}
+
+/// The settings to write on a local environment: what is asked, and what it needs and does not
+/// have.
 fn values(
     current: &Settings,
     options: &Options,
@@ -96,32 +141,78 @@ fn values(
         (settings::ENV_NAME, &options.name, Some(DEFAULT_NAME)),
         (settings::OPERATOR, &options.operator, None),
         (settings::PROXY_PORT, &options.port, None),
-        (settings::ROLES, &None, Some("")),
     ] {
         if let Some(value) = asked {
             values.push((key, value.clone()));
         } else if current.is_invalid(key) {
-            return Err(ContractError::new(
-                ErrorCode::NotConfigured,
-                format!("invalid {key} in the settings file: correct it first"),
-            ));
+            return Err(invalid_setting(key));
         } else if let (None, Some(default)) = (current.get(key), default) {
-            let value = match key {
-                // The workstation holds the interface, and carries projects.
-                settings::ROLES => format!("{},{}", Role::Sensei.as_str(), Role::Dev.as_str()),
-                _ => default.to_string(),
-            };
-            values.push((key, value));
+            values.push((key, default.to_string()));
         }
     }
+    values.extend(role_values(current, options.runner.as_deref())?);
     Ok(values)
+}
+
+/// A remote environment: the file belongs to root, and every account reads it.
+fn remote(
+    machine: &Machine,
+    current: &Settings,
+    options: &Options,
+) -> Result<Answer, ContractError> {
+    if !machine.is_root() {
+        return Err(refused(
+            "this is a remote environment: run setup as root to set it up",
+        ));
+    }
+    let local_only = [
+        &options.name,
+        &options.operator,
+        &options.port,
+        &options.image,
+    ];
+    if local_only.iter().any(|o| o.is_some()) {
+        return Err(ContractError::invalid(
+            "only --runner applies to a remote environment",
+        ));
+    }
+    let file = match &current.source {
+        Source::Read(file) => file,
+        Source::Unreadable(file, why) => {
+            return Err(ContractError::new(
+                ErrorCode::NotConfigured,
+                format!("cannot read {}: {why}", file.display()),
+            ))
+        }
+        Source::Missing => return Err(super::internal("a remote environment without a file")),
+    };
+    let values = role_values(current, options.runner.as_deref())?;
+    if !values.is_empty() {
+        super::write_remote_settings(file, &values)?;
+    }
+    let settings = Settings::load(machine);
+    let roles = settings.get(settings::ROLES).unwrap_or_default();
+    let runner = settings.get(settings::RUNNER);
+    let file = file.display().to_string();
+    Ok(Answer::Other {
+        json: json!({ "settings": file, "roles": roles, "runner": runner }),
+        text: [
+            row("SETTINGS", &file),
+            row("ROLES", roles),
+            row("RUNNER", runner.unwrap_or("(none)")),
+        ]
+        .concat(),
+    })
 }
 
 pub async fn run(machine: &Machine, options: &Options) -> Result<Answer, ContractError> {
     let current = Settings::load(machine);
     if current.kind == Kind::Remote {
+        return remote(machine, &current, options);
+    }
+    if machine.is_root() {
         return Err(refused(
-            "this is a remote environment: root sets it up, not this command",
+            "spillway-env does not run as root on a local environment: use your account",
         ));
     }
     if let Source::Unreadable(file, why) = &current.source {

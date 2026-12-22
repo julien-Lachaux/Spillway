@@ -34,6 +34,9 @@ pub const EDGE_NETWORK: &str = "SPILLWAY_EDGE_NETWORK";
 pub const PROXY_PORT: &str = "SPILLWAY_PROXY_PORT";
 pub const DEFAULT_PROXY_PORT: u16 = 8880;
 pub const METRICS_RETENTION_DAYS: &str = "SPILLWAY_METRICS_RETENTION_DAYS";
+/// Time limit of a project command whose project asks for none, and the most one may get.
+pub const HOOK_TIMEOUT: &str = "SPILLWAY_HOOK_TIMEOUT_SECONDS";
+pub const HOOK_TIMEOUT_MAX: &str = "SPILLWAY_HOOK_TIMEOUT_MAX_SECONDS";
 
 struct Key {
     name: &'static str,
@@ -67,6 +70,8 @@ const KEYS: &[Key] = &[
     key(METRICS_RETENTION_DAYS, None, |v| {
         v.parse().is_ok_and(|days: u32| (1..=365).contains(&days))
     }),
+    key(HOOK_TIMEOUT, None, is_timeout),
+    key(HOOK_TIMEOUT_MAX, None, is_timeout),
     key(ROOT, None, is_root_path),
     key(PROXY_PORT, None, is_port),
     key(EDGE_NETWORK, Some("EDGE_NETWORK"), |v| {
@@ -214,6 +219,8 @@ impl Settings {
         let default = match key {
             MAX_RUNS => 1,
             METRICS_RETENTION_DAYS => 30,
+            HOOK_TIMEOUT => 300,
+            HOOK_TIMEOUT_MAX => 1800,
             _ => 4,
         };
         self.get(key)
@@ -398,6 +405,11 @@ fn is_count(value: &str) -> bool {
     is_digits(value) && value.parse::<u32>().is_ok()
 }
 
+/// Seconds, a day at most.
+fn is_timeout(value: &str) -> bool {
+    is_digits(value) && value.parse().is_ok_and(|s: u32| (1..=86_400).contains(&s))
+}
+
 fn is_cpus(value: &str) -> bool {
     let (whole, part) = value.split_once('.').unwrap_or((value, "0"));
     whole.len() <= 4
@@ -542,6 +554,24 @@ mod tests {
             s.problems,
             ["SPILLWAY_MAX_WORKSPACES (5) is above SPILLWAY_MAX_WORKSPACES_CEILING (4)"]
         );
+    }
+
+    #[test]
+    fn hook_time_limits_have_defaults_and_bounds() {
+        let s = parse("");
+        assert_eq!(
+            (s.count(HOOK_TIMEOUT), s.count(HOOK_TIMEOUT_MAX)),
+            (300, 1800)
+        );
+        let s = parse("SPILLWAY_HOOK_TIMEOUT_SECONDS=60\nSPILLWAY_HOOK_TIMEOUT_MAX_SECONDS=3600\n");
+        assert_eq!(
+            (s.count(HOOK_TIMEOUT), s.count(HOOK_TIMEOUT_MAX)),
+            (60, 3600)
+        );
+        for bad in ["0", "86401", "-1", "5m"] {
+            assert!(!is_valid(HOOK_TIMEOUT, bad), "{bad}");
+            assert!(!is_valid(HOOK_TIMEOUT_MAX, bad), "{bad}");
+        }
     }
 
     #[test]

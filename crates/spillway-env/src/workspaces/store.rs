@@ -139,6 +139,10 @@ impl Store {
         Self { dir }
     }
 
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
     fn states(&self) -> PathBuf {
         self.dir.join("workspaces")
     }

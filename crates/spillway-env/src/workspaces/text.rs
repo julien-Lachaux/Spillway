@@ -4,12 +4,38 @@
 use spillway_common::workspace::Workspace;
 use spillway_engine::clean_text;
 
+use super::approval::Approval;
 use super::Output;
 
 const MAX_CHARS: usize = 2000;
 
 fn line(parts: &[&str]) -> String {
     format!("{}\n", clean_text(&parts.join("  "), MAX_CHARS))
+}
+
+/// An argument as it is, in ASCII: nothing is cut, hidden or made to look like something else,
+/// since the operator approves what they read.
+fn quoted(argument: &str) -> String {
+    let mut text = String::from("\"");
+    for c in argument.chars() {
+        match c {
+            '"' | '\\' => text.extend(['\\', c]),
+            ' '..='~' => text.push(c),
+            _ => text.extend(c.escape_unicode()),
+        }
+    }
+    text + "\""
+}
+
+fn approval(a: &Approval) -> String {
+    let mut text = line(&["approved for", &a.project]) + &line(&["read from", &a.source]);
+    for command in &a.commands {
+        text += &line(&[command.command, &command.fingerprint]);
+        for (at, argument) in command.argv.iter().enumerate() {
+            text += &format!("  argv[{at}]  {}\n", quoted(argument));
+        }
+    }
+    text
 }
 
 fn workspace(w: &Workspace) -> String {
@@ -33,6 +59,7 @@ fn workspace(w: &Workspace) -> String {
 impl Output {
     pub fn to_text(&self) -> String {
         match self {
+            Self::Approval(a) => approval(a),
             Self::Workspaces { workspaces } => workspaces.iter().map(workspace).collect(),
             Self::Workspace(w) => {
                 workspace(w)
@@ -92,5 +119,20 @@ impl Output {
                     .collect()
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_argument_to_approve_is_shown_whole_and_in_ascii() {
+        assert_eq!(quoted("a b"), "\"a b\"");
+        assert_eq!(
+            quoted("\u{1b}[2J\n\u{202e}\"\\"),
+            "\"\\u{1b}[2J\\u{a}\\u{202e}\\\"\\\\\""
+        );
+        assert_eq!(quoted(&"x".repeat(4000)).len(), 4002);
     }
 }

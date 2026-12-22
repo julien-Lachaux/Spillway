@@ -716,6 +716,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
+ "sha2",
  "spillway-common",
  "spillway-engine",
  "spillway-project",
