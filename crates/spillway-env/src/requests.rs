@@ -394,6 +394,19 @@ pub fn read_request(file: &Path) -> Result<Value, String> {
     Ok(request.value)
 }
 
+/// `update` of `environment.info` on a local environment: the last direct update.
+pub fn local_update_status(machine: &Machine) -> Option<UpdateStatus> {
+    let file = machine.in_home(crate::update::local::STATUS_FILE)?;
+    let bytes = read_untrusted(&file, MAX_BYTES).ok()?;
+    let status = serde_json::from_slice::<Status>(&bytes).ok()?;
+    let version = Version::parse(status.value.as_str()?).ok()?.to_string();
+    Some(UpdateStatus {
+        version,
+        state: status.state,
+        message: status.message.map(|m| clean_text(&m, 500)),
+    })
+}
+
 /// `update` of `environment.info`: the request not yet handled, else the last outcome.
 pub fn update_status(machine: &Machine) -> Option<UpdateStatus> {
     let file = machine.path(REQUESTS_DIR).join(Kind::Update.file_name());

@@ -12,8 +12,8 @@ Implemented today: `version`, `environment info|check|stats|history`,
 `environment request-limit|request-update|request-roles|request-runner`
 ([requests](#requests-and-the-update-service)),
 [`install`](install.md) and `self-update`.
-On a [local environment](#local-environment): `setup`, and of the requests only
-`request-limit`. On a remote one, root runs [`setup`](#settings).
+On a [local environment](#local-environment): `setup`, and the requests are applied at once.
+On a remote one, root runs [`setup`](#settings).
 The other commands of the contract answer `unknown_command`. The Bash tool of
 [scripts/vps-dev-setup/](../scripts/vps-dev-setup/README.md) stays the reference until this
 binary is delivered. Calls that change something are not recorded in the
@@ -83,6 +83,22 @@ role) writes the limit into the settings file, keeping its other lines. It refus
 workspaces than exist, and more runs than `SPILLWAY_MAX_RUNS_CEILING`. RPC arguments:
 `max_workspaces` or `max_runs`, one of them; the answer is `{"limits":{...}}`, as in
 `environment info`. On a remote environment it is a [request](#requests-and-the-update-service).
+
+The other requests are applied at once too, under the same refusal rules as on a remote
+environment; the answer is `{"request":{"kind","value","state":"done"}}`.
+
+- `request-roles <role,...>` writes `SPILLWAY_ROLES`; a declared `sensei` stays. Adding
+  `orchestrator` first downloads `spillway-orchestrator`, at the installed version, to
+  `~/.local/bin`; removing it deletes that file if Spillway installed it.
+- `request-runner <name>|--none` writes or removes `SPILLWAY_RUNNER`.
+- `request-update <version>` replaces, in `~/.local/bin`, the binaries recorded by
+  [`install`](install.md), and only those. A file changed since is never replaced. While an
+  agent or a workspace command runs, it answers `busy`: ask again later. `environment info`
+  gives the last one as `update`. There is no daily automatic update on a local environment.
+
+Downloads made by `request-update` and `request-roles` must be signed, as for the
+[update service](#the-service): without `/etc/spillway/release.pub`, which only root writes,
+they answer `not_configured`.
 
 ## Repositories and deploy keys
 

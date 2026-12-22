@@ -3,6 +3,7 @@
 //! verified official release when nothing runs.
 
 mod idle;
+pub mod local;
 mod release;
 mod swap;
 
@@ -279,7 +280,8 @@ impl Service<'_> {
     /// Put the downloaded binaries in place and tell `install` about them.
     async fn replace(&self, version: &Version, names: &[&str]) -> Result<(), String> {
         let _install = install::system_lock(self.machine)?;
-        swap::install(self.machine, version, names, &self.work).await?;
+        let folder = self.machine.path(BIN_DIR);
+        swap::install(self.machine, &folder, version, names, &self.work).await?;
         // The binaries are in place: the update is done even if the record is not.
         if let Err(why) = install::record_system(self.machine, version, names) {
             crate::log(&format!("the install record is not updated: {why}"));

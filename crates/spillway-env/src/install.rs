@@ -456,12 +456,10 @@ impl Report {
     }
 }
 
-/// Held while the binaries of a remote environment are replaced, by `install` or by the update
-/// service.
-pub fn system_lock(machine: &Machine) -> Result<File, String> {
-    let state = machine.path(SYSTEM_STATE);
+/// Held while binaries are replaced, by `install` or by an update.
+fn lock_state(state: &Path) -> Result<File, String> {
     let lock = state.join(LOCK);
-    let guard = fs::create_dir_all(&state)
+    let guard = fs::create_dir_all(state)
         .and_then(|()| lock_file(&lock))
         .map_err(|e| format!("cannot write {}: {e}", lock.display()))?;
     guard
@@ -470,13 +468,16 @@ pub fn system_lock(machine: &Machine) -> Result<File, String> {
     Ok(guard)
 }
 
-/// Record the binaries the update service has put in place, under [`system_lock`]: without it,
-/// `install` would take them for files it did not write.
-pub fn record_system(machine: &Machine, version: &Version, names: &[&str]) -> Result<(), String> {
-    let state = machine.path(SYSTEM_STATE);
-    let mut record = read_record(&state).map_err(|e| e.message)?;
+fn record_in(
+    dir: &Path,
+    state: &Path,
+    mode: u32,
+    version: &Version,
+    names: &[&str],
+) -> Result<(), String> {
+    let mut record = read_record(state).map_err(|e| e.message)?;
     for &name in names {
-        let file = machine.path(SYSTEM_DIR).join(name);
+        let file = dir.join(name);
         let sha256 =
             file_sha256(&file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
         let installed = Installed {
@@ -487,8 +488,73 @@ pub fn record_system(machine: &Machine, version: &Version, names: &[&str]) -> Re
     }
     let text = serde_json::to_vec_pretty(&record).expect("a map of strings");
     let file = state.join(RECORD);
-    write_atomically(&file, &text, 0o644)
+    write_atomically(&file, &text, mode)
         .map_err(|e| format!("cannot write {}: {e}", file.display()))
+}
+
+/// The lock of a remote environment.
+pub fn system_lock(machine: &Machine) -> Result<File, String> {
+    lock_state(&machine.path(SYSTEM_STATE))
+}
+
+/// Record the binaries the update service has put in place, under [`system_lock`]: without it,
+/// `install` would take them for files it did not write.
+pub fn record_system(machine: &Machine, version: &Version, names: &[&str]) -> Result<(), String> {
+    let dir = machine.path(SYSTEM_DIR);
+    record_in(&dir, &machine.path(SYSTEM_STATE), 0o644, version, names)
+}
+
+/// Where the operator of a local environment installs, and what is remembered there.
+pub struct Local {
+    pub dir: PathBuf,
+    state: PathBuf,
+}
+
+impl Local {
+    pub fn of(machine: &Machine) -> Option<Self> {
+        Some(Self {
+            dir: machine.in_home(USER_DIR)?,
+            state: machine.in_home(USER_STATE)?,
+        })
+    }
+
+    pub fn lock(&self) -> Result<File, String> {
+        lock_state(&self.state)
+    }
+
+    /// The installed binaries `install` or an update wrote. A file that is not the one recorded
+    /// is an error: it is never replaced.
+    pub fn ours(&self) -> Result<Vec<&'static str>, ContractError> {
+        let record = read_record(&self.state)?;
+        let mut found = Vec::new();
+        for name in binaries(&Role::ALL) {
+            let Some(installed) = record.get(name) else {
+                continue;
+            };
+            let file = self.dir.join(name);
+            match fs::symlink_metadata(&file) {
+                Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                Err(e) => return Err(cannot("look at", &file, e)),
+                Ok(meta) => {
+                    let same = meta.is_file()
+                        && file_sha256(&file).map_err(|e| cannot("read", &file, e))?
+                            == installed.sha256;
+                    if !same {
+                        return Err(refused(format!(
+                            "{} was changed since it was installed: move it away first",
+                            file.display()
+                        )));
+                    }
+                }
+            }
+            found.push(name);
+        }
+        Ok(found)
+    }
+
+    pub fn record(&self, version: &Version, names: &[&str]) -> Result<(), String> {
+        record_in(&self.dir, &self.state, 0o600, version, names)
+    }
 }
 
 pub fn run(machine: &Machine, options: &Options) -> Result<Report, ContractError> {

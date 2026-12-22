@@ -64,7 +64,7 @@ pub fn info(
         auto_update: settings.auto_update(),
         update: match remote {
             true => requests::update_status(machine),
-            false => None,
+            false => requests::local_update_status(machine),
         },
         operator_set: settings.get(settings::OPERATOR).is_some(),
         warnings,

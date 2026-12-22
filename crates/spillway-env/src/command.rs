@@ -82,7 +82,7 @@ pub async fn run(
     }
     // These check their own arguments.
     if command.starts_with("environment.request-") {
-        return request_change(machine, &load_settings(machine), request);
+        return request_change(machine, &load_settings(machine), request).await;
     }
     match command.split_once('.') {
         Some(("repo", _)) => return repo::run(machine, &load_settings(machine), request).await,
@@ -120,22 +120,19 @@ pub async fn run(
     }
 }
 
-/// The `environment.request-*` commands. A local environment owns its settings and only has
-/// `request-limit`; a remote one drops a request for the root service.
-fn request_change(
+/// The `environment.request-*` commands. A local environment owns its files and applies them at
+/// once; a remote one drops a request for the root service.
+async fn request_change(
     machine: &Machine,
     settings: &Settings,
     request: &Request,
 ) -> Result<Answer, ContractError> {
     if settings.kind == Kind::Local {
         if request.command != "environment.request-limit" {
-            return Err(ContractError::new(
-                ErrorCode::UnknownCommand,
-                format!(
-                    "{} is not implemented for local environments in this version",
-                    request.command
-                ),
-            ));
+            let (kind, value) = local::requests::run(machine, settings, request).await?;
+            let text = row("APPLIED", &format!("{kind} {value}"));
+            let json = json!({ "request": { "kind": kind, "value": value, "state": "done" } });
+            return Ok(Answer::Other { json, text });
         }
         let limits = local::limit::run(machine, settings, request)?;
         let text = limit_rows(&limits);

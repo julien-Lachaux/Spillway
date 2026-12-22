@@ -25,7 +25,7 @@ Commands:
   environment request-update <version>
   environment request-roles <role,...>
   environment request-runner <name>|--none
-                      remote environment: requests for the root service
+                      remote: requests for the root service; local: applied at once
   install --version <x.y.z> [--roles <role,...>]
                       the binaries of this environment's roles, from the release, checksum
                       verified: as root on a remote environment, without root on a local one

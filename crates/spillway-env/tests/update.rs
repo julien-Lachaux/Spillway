@@ -525,3 +525,186 @@ fn a_refused_update_request_does_not_put_off_the_daily_look() {
     assert_eq!(handled[1]["state"], "done", "{handled}");
     assert!(m.installed("spillway-log").contains("0.1.9"));
 }
+
+const LOCAL_SETTINGS: &str = "home/.config/spillway/environment.conf";
+
+/// The same machine as a local environment: the operator's own files, no root.
+struct Local {
+    m: Machine,
+    uid: String,
+}
+
+impl Local {
+    fn new() -> Self {
+        let m = Machine::new();
+        fs::remove_file(m.path(SETTINGS_FILE)).unwrap();
+        m.write(
+            LOCAL_SETTINGS,
+            "# mine\nSPILLWAY_ENV_NAME=local\nSPILLWAY_ROLES=sensei,dev\n",
+        );
+        let mut record = serde_json::Map::new();
+        for name in INSTALLED {
+            let file = format!("home/.local/bin/{name}");
+            m.executable(&file, "echo old");
+            let sha256: String = Sha256::digest(m.read(&file))
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            record.insert(name.into(), json!({"version": "0.0.1", "sha256": sha256}));
+        }
+        m.write(
+            "home/.local/state/spillway/installed.json",
+            &Value::Object(record).to_string(),
+        );
+        let uid = fs::metadata(m.path("home")).unwrap().uid().to_string();
+        Self { m, uid }
+    }
+
+    fn request(&self, command: &str, args: Value) -> Value {
+        let request = json!({"contract":1,"command":command,"args":args}).to_string();
+        last_line(&self.m.run_as(&self.uid, &["rpc"], Some(&request)))
+    }
+
+    fn update(&self) -> Value {
+        self.request("environment.request-update", json!({"version": NEXT}))
+    }
+
+    fn installed(&self, name: &str) -> String {
+        self.m.read(&format!("home/.local/bin/{name}"))
+    }
+
+    fn info(&self) -> Value {
+        self.m.program("engine", "exit 1");
+        self.request("environment.info", json!({}))["data"].clone()
+    }
+}
+
+#[test]
+fn a_local_environment_updates_at_once_when_nothing_runs() {
+    let l = Local::new();
+    l.m.publish(NEXT, NEXT);
+    l.m.write("root/proc/42/comm", "claude\n");
+    l.m.write("root/proc/42/environ", "");
+    let answer = l.update();
+    assert_eq!(answer["error"]["code"], "busy", "{answer}");
+    assert_eq!(l.info()["update"], Value::Null);
+
+    fs::remove_dir_all(l.m.path("root/proc/42")).unwrap();
+    let answer = l.update();
+    assert_eq!(answer["data"]["request"]["state"], "done", "{answer}");
+    for name in INSTALLED {
+        assert!(l.installed(name).contains(NEXT), "{name}");
+    }
+    assert_eq!(l.info()["update"]["state"], "done");
+    // `install` still knows the files as its own.
+    let record = l.m.read("home/.local/state/spillway/installed.json");
+    assert!(
+        record.contains(NEXT) && !record.contains("0.0.1"),
+        "{record}"
+    );
+}
+
+#[test]
+fn a_local_update_replaces_nothing_it_cannot_verify_or_did_not_write() {
+    let untouched = |l: &Local, but: &str| {
+        for name in INSTALLED.into_iter().filter(|n| *n != but) {
+            assert!(l.installed(name).contains("echo old"), "{name}");
+        }
+    };
+
+    let l = Local::new();
+    l.m.publish(NEXT, "0.0.1");
+    let answer = l.update();
+    assert_eq!(answer["error"]["code"], "runtime_error", "{answer}");
+    untouched(&l, "");
+    assert_eq!(l.info()["update"]["state"], "failed");
+
+    l.m.publish(NEXT, NEXT);
+    fs::remove_file(l.m.path("root/etc/spillway/release.pub")).unwrap();
+    assert_eq!(l.update()["error"]["code"], "not_configured");
+    untouched(&l, "");
+
+    let l = Local::new();
+    l.m.publish(NEXT, NEXT);
+    l.m.executable("home/.local/bin/spillway-log", "echo mine");
+    assert_eq!(l.update()["error"]["code"], "not_permitted");
+    assert!(l.installed("spillway-log").contains("echo mine"));
+    untouched(&l, "spillway-log");
+
+    let old = l.request("environment.request-update", json!({"version": "0.0.1"}));
+    assert_eq!(old["error"]["code"], "update_refused", "{old}");
+}
+
+#[test]
+fn local_roles_are_written_and_the_orchestrator_follows() {
+    let l = Local::new();
+    let version = env!("CARGO_PKG_VERSION");
+    l.m.publish(version, version);
+    let file = l.m.path("home/.local/bin/spillway-orchestrator");
+
+    let answer = l.request(
+        "environment.request-roles",
+        json!({"roles": ["dev", "orchestrator"]}),
+    );
+    assert_eq!(answer["data"]["request"]["state"], "done", "{answer}");
+    assert!(l
+        .m
+        .read(LOCAL_SETTINGS)
+        .contains("SPILLWAY_ROLES=sensei,dev,orchestrator\n"));
+    assert!(file.is_file());
+
+    l.request("environment.request-roles", json!({"roles": ["dev"]}));
+    assert!(l
+        .m
+        .read(LOCAL_SETTINGS)
+        .contains("SPILLWAY_ROLES=sensei,dev\n"));
+    assert!(!file.exists());
+
+    // A file Spillway did not install stays.
+    l.m.executable("home/.local/bin/spillway-orchestrator", "echo mine");
+    l.request("environment.request-roles", json!({"roles": ["dev"]}));
+    assert!(file.is_file());
+
+    l.m.write("home/.local/state/spillway/workspaces/a.workspace", "");
+    let refused = l.request("environment.request-roles", json!({"roles": ["runner"]}));
+    assert_eq!(refused["error"]["code"], "invalid_request", "{refused}");
+    let refused = l.request("environment.request-roles", json!({"roles": ["sensei"]}));
+    assert_eq!(refused["error"]["code"], "invalid_request", "{refused}");
+    assert!(l
+        .m
+        .read(LOCAL_SETTINGS)
+        .contains("SPILLWAY_ROLES=sensei,dev\n"));
+}
+
+#[test]
+fn without_the_release_key_the_orchestrator_role_is_not_declared() {
+    let l = Local::new();
+    fs::remove_file(l.m.path("root/etc/spillway/release.pub")).unwrap();
+    let answer = l.request(
+        "environment.request-roles",
+        json!({"roles": ["dev", "orchestrator"]}),
+    );
+    assert_eq!(answer["error"]["code"], "not_configured", "{answer}");
+    assert!(l
+        .m
+        .read(LOCAL_SETTINGS)
+        .contains("SPILLWAY_ROLES=sensei,dev\n"));
+}
+
+#[test]
+fn a_local_runner_is_written_and_removed() {
+    let l = Local::new();
+    let ask = |runner: Value| l.request("environment.request-runner", json!({"runner": runner}));
+    // This environment, without the runner role; then one it cannot check.
+    assert_eq!(ask(json!("local"))["error"]["code"], "invalid_request");
+    assert_eq!(ask(json!("other"))["error"]["code"], "update_refused");
+
+    l.m.write(
+        LOCAL_SETTINGS,
+        "SPILLWAY_ENV_NAME=local\nSPILLWAY_ROLES=sensei,dev,runner\n",
+    );
+    assert_eq!(ask(json!("local"))["data"]["request"]["state"], "done");
+    assert!(l.m.read(LOCAL_SETTINGS).contains("SPILLWAY_RUNNER=local\n"));
+    assert_eq!(ask(Value::Null)["data"]["request"]["state"], "done");
+    assert!(!l.m.read(LOCAL_SETTINGS).contains("SPILLWAY_RUNNER"));
+}
