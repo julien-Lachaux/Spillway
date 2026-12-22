@@ -34,6 +34,14 @@ setup() {
   TRACE="$T/trace"
 }
 
+# Nothing survives a test, even a failed one whose tasks are still held.
+teardown() {
+  local pids
+  pids="$(runq_procs)" # listed first: in a pipe, the killer would be on the list
+  # shellcheck disable=SC2086 # one word per pid
+  [ -z "$pids" ] || kill -9 $pids 2>/dev/null || true
+}
+
 # The scripts never get bats' fd 3: a process left in the background would hang the suite.
 remote() { "$REMOTE" "$@" 3>&-; }
 runq() { "$RUNQ" "$@" 3>&-; }
@@ -45,6 +53,39 @@ pushed_head() {
   git push -q "$RUNQ_HOME/repos/toy.git" HEAD:refs/runq/seed 2>/dev/null
   git rev-parse HEAD
 }
+
+# Waiting on explicit conditions, never on a fixed delay: polls until the command succeeds, fails the
+# test after 30 s. The deadline only bounds a broken run; it is never part of what a case proves.
+wait_until() {
+  local end=$((SECONDS + 30))
+  until "$@"; do
+    [ "$SECONDS" -lt "$end" ] || {
+      echo "timed out waiting for: $*" >&2
+      return 1
+    }
+    sleep 0.05
+  done
+}
+# queued <label>: the task has its ticket, so its place in the arrival order is settled.
+queued() { grep -qsx "label=$1" "$RUNQ_HOME"/queue/tickets/*; }
+# started <label> <line>: the command wrote <line> to the trace, and its ticket has the process group.
+# runq writes the group after it installed its signal handlers: from here on, a cancellation, a
+# disconnection or a kill -9 is one of a running task.
+started() {
+  local f
+  f="$(grep -lsx "label=$1" "$RUNQ_HOME"/queue/tickets/*)" || return 1
+  grep -qs '^jobpg=' "$f" && grep -qsx "$2" "$TRACE"
+}
+# Pids of every process started with this test's RUNQ_HOME (unique per test, so other copies of the
+# suite are not seen). The probe itself runs without the variable.
+runq_procs() {
+  local key="RUNQ_HOME=$RUNQ_HOME"
+  (
+    unset RUNQ_HOME
+    grep -lszxF -- "$key" /proc/[0-9]*/environ | cut -d/ -f3
+  ) || true
+}
+no_runq_procs() { [ -z "$(runq_procs)" ]; }
 
 # --- 1. exit code and output ----------------------------------------------------------------------
 
@@ -115,15 +156,24 @@ pushed_head() {
 
 # --- 6. one task at a time, arrival order ---------------------------------------------------------
 
-# Four tasks of 1 s each, submitted 0.5 s apart. The queue is read during task 1, task 2 waiting.
+# Four tasks, each submitted once the previous one has its ticket. Task 1 is held until the three
+# others have seen that they must wait; the queue is read with task 1 running and task 2 waiting.
+# The `sleep 1` in a task leaves time for a task wrongly started next to it to show in the trace.
 four_tasks() {
-  local i
+  local i hold
+  hold="n=0; until [ -e $T/go ] || [ \$((n += 1)) -gt 1200 ]; do sleep 0.05; done"
   for i in 1 2 3 4; do
-    remote --label "t$i" -- sh -c "echo start $i >>$TRACE; sleep 1; echo end $i >>$TRACE" \
+    remote --label "t$i" -- sh -c "echo start $i >>$TRACE; $hold; sleep 1; echo end $i >>$TRACE" \
       >/dev/null 2>"$T/err.$i" &
-    sleep 0.5
+    wait_until queued "t$i"
+    if [ "$i" = 1 ]; then
+      wait_until started t1 "start 1"
+    else
+      wait_until grep -q 'waiting, ' "$T/err.$i"
+    fi
     [ "$i" != 2 ] || runq status >"$T/status"
   done
+  touch "$T/go"
   wait
 }
 
@@ -152,15 +202,15 @@ four_tasks() {
 
 # --- 7. cancellation ------------------------------------------------------------------------------
 
-# Task A (30 s) is cancelled while B waits behind it. Exit codes go to $T/rc.a and $T/rc.b.
+# Task A (60 s) is cancelled while B waits behind it. Exit codes go to $T/rc.a and $T/rc.b.
 cancel_scenario() {
   local pa pb job rc
-  remote -- sh -c "echo start A >>$TRACE; sleep 30; echo end A >>$TRACE" >/dev/null 2>&1 &
+  remote --label A -- sh -c "echo start A >>$TRACE; sleep 60; echo end A >>$TRACE" >/dev/null 2>&1 &
   pa=$!
-  sleep 0.8
-  remote -- sh -c "echo B >>$TRACE" >/dev/null 2>&1 &
+  wait_until started A "start A"
+  remote --label B -- sh -c "echo B >>$TRACE" >/dev/null 2>&1 &
   pb=$!
-  sleep 0.8
+  wait_until queued B
   job="$(runq status | sed -n '1s/^1\. \([^ ]*\).*/\1/p')"
   remote cancel "$job" 2>/dev/null
   rc=0; wait "$pa" || rc=$?; echo "$rc" >"$T/rc.a"
@@ -194,11 +244,12 @@ disconnect_scenario() {
   pd=$!
   exec 4>"$T/in"
   {
+    printf 'L %s\n' "$(b64 D)"
     printf 'A %s\n' "$(b64 sh)" "$(b64 -c)" \
-      "$(b64 "echo start >>$TRACE; sleep 30; echo end >>$TRACE")"
+      "$(b64 "echo start >>$TRACE; sleep 60; echo end >>$TRACE")"
     echo GO
   } >&4
-  sleep 1
+  wait_until started D start
   exec 4>&-
   wait "$pd" || rc=$?
   echo "$rc" >"$T/rc.d"
@@ -216,16 +267,18 @@ disconnect_scenario() {
 
 # --- 9. owner killed with kill -9 -----------------------------------------------------------------
 
-# "sleep 29.7": a duration no other process of the machine is likely to use (checked by pgrep).
+# The command outlives every deadline of the test: only runq can stop it.
 orphan_scenario() {
   local sha po
   sha="$(pushed_head)"
-  "$RUNQ" run --project toy --sha "$sha" -- sh -c "echo start O >>$TRACE; sleep 29.7; echo end O >>$TRACE" \
+  "$RUNQ" run --project toy --sha "$sha" --label O -- \
+    sh -c "echo start O >>$TRACE; sleep 300; echo end O >>$TRACE" \
     >/dev/null 2>&1 3>&- &
   po=$!
-  sleep 0.8
+  wait_until started O "start O"
   kill -9 "$po"
   wait "$po" 2>/dev/null || true
+  [ -n "$(runq_procs)" ] # the orphan is there, and the probe of P18 sees it
   runq run --project toy --sha "$sha" -- sh -c "echo next >>$TRACE" >/dev/null 2>&1
 }
 
@@ -236,8 +289,7 @@ orphan_scenario() {
 
 @test "P18 no orphan process left (command, guards)" {
   orphan_scenario
-  sleep 2.5
-  [ "$(pgrep -fc "sleep 29.7|$RUNQ_BIN/runq run" || true)" = 0 ]
+  wait_until no_runq_procs
 }
 
 # --- 10. timeout ----------------------------------------------------------------------------------
