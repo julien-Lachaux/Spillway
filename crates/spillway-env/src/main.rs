@@ -15,6 +15,7 @@ mod identity;
 mod linux;
 mod local;
 mod machine;
+mod metrics;
 mod process;
 mod projects;
 mod repo;
@@ -98,7 +99,11 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
                 Answer::Version(VersionInfo::current()).to_text(),
             ));
         }
-        Invocation::Rpc | Invocation::Setup(_) | Invocation::Run(_) => {}
+        Invocation::Rpc
+        | Invocation::Setup(_)
+        | Invocation::Run(_)
+        | Invocation::MetricsCollect
+        | Invocation::MetricsInstall => {}
     }
     let machine = Machine::current();
     if machine.is_root() {
@@ -107,17 +112,17 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
             "spillway-env does not run as root: use the agent account",
         ));
     }
-    let tokio = || {
-        tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .map_err(|e| ContractError::new(ErrorCode::Internal, format!("cannot start: {e}")))
-    };
     let request = match invocation {
+        Invocation::MetricsCollect => {
+            return metrics::collect::run(&machine).map(|()| Output::Text(String::new()));
+        }
+        Invocation::MetricsInstall => {
+            return block_on(linux::install_collector(&machine))?
+                .map(Output::Text)
+                .map_err(|why| ContractError::new(ErrorCode::RuntimeError, why));
+        }
         Invocation::Setup(options) => {
-            return tokio()?
-                .block_on(local::setup::run(&machine, &options))
-                .map(Output::Answer);
+            return block_on(local::setup::run(&machine, &options))?.map(Output::Answer);
         }
         Invocation::Run(request) => request,
         _ => {
@@ -130,12 +135,17 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
             request
         }
     };
-    let runtime = tokio()?;
     // Dropped before the result is printed: every event line comes first.
     let events = Events::new(wants_json);
-    runtime
-        .block_on(command::run(&machine, &request, &events))
-        .map(Output::Answer)
+    block_on(command::run(&machine, &request, &events))?.map(Output::Answer)
+}
+
+fn block_on<T>(work: impl std::future::Future<Output = T>) -> Result<T, ContractError> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| ContractError::new(ErrorCode::Internal, format!("cannot start: {e}")))?;
+    Ok(runtime.block_on(work))
 }
 
 /// One request, up to the end of stdin.

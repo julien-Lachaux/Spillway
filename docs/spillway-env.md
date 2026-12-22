@@ -3,7 +3,8 @@
 One binary per environment, run under the agent account, never as root. It never asks a
 question. Results go to stdout, messages to stderr.
 
-Implemented today: `version`, `environment info|check|stats`, the
+Implemented today: `version`, `environment info|check|stats|history`,
+[`metrics collect|install`](#cpu-and-memory-history), the
 [`repo`](#repositories-and-deploy-keys) and [`identity`](#git-identity) commands,
 `workspace list|show|up|down|stats|logs`, `worktree list|remove` and `route list|remove`.
 On a [local environment](#local-environment): `setup` and `environment request-limit`.
@@ -46,13 +47,15 @@ spillway-env workspace up demo-site fix/login
 - writes `~/.config/spillway/traefik/traefik.yml` and the user unit
   `~/.config/containers/systemd/traefik.container` (`traefik.service`, container
   `spillway-proxy`, pinned to the image that was pulled);
-- starts it and waits for it to answer on `127.0.0.1:<port>`.
+- starts it and waits for it to answer on `127.0.0.1:<port>`;
+- installs and starts the [metrics collector](#cpu-and-memory-history).
 
 The proxy listens on the loopback address only, over plain HTTP, has no API and no access to
 Podman. The port is `SPILLWAY_PROXY_PORT`, 8880 by default, since a rootless proxy cannot take
 80; run `setup --port <port>` to change it, then `workspace up` on existing workspaces to renew
 their URLs. `setup` refuses (`not_permitted`) on a remote environment, or when a
-`traefik.service`, a unit or a proxy configuration that it did not write is there.
+`traefik.service`, a unit (the collector's included) or a proxy configuration that it did not
+write is there.
 
 The unit starts with the user session; `loginctl enable-linger` starts it at boot. To update
 Traefik, run `setup --image docker.io/library/traefik:<version>`. To remove the proxy:
@@ -156,6 +159,39 @@ State is in `~/.local/state/spillway/`. Workspaces made by the Bash tool are not
 taken over, but they count toward the limit and nothing of theirs is touched: remove them with
 the Bash tool.
 
+## CPU and memory history
+
+```bash
+spillway-env metrics install
+spillway-env environment history --from 2026-12-21T00:00:00Z --to 2026-12-22T00:00:00Z [--step 300]
+```
+
+`setup` installs the collector on a local environment; elsewhere, run `metrics install`. It
+writes the user unit `~/.config/systemd/user/spillway-env-metrics.service`,
+enables it and (re)starts it. No root is needed. The unit runs the binary that installed it:
+run it again if the binary moves. A user service stops when the account's last session ends:
+on a server, enable lingering for the account (`loginctl enable-linger`), as for the proxy.
+
+The service runs `spillway-env metrics collect`: one sample every 10 s, one line per minute in
+`~/.local/state/spillway/metrics/YYYY-MM-DD` (UTC, mode 600):
+
+```text
+<minute, Unix seconds> <cpu mean %> <cpu max %> <memory mean bytes> <memory max bytes> <samples>
+```
+
+Stopping or restarting it loses the minute being sampled. Day files older than
+`SPILLWAY_METRICS_RETENTION_DAYS` are removed, counted from the previous day of collection, so
+that a wrong clock does not erase the history. `environment check` has the check `metrics`,
+which fails while the service is not active; it blocks nothing.
+
+`environment history` (`from`, `to` and `step` in a request) answers
+`{"from","to","step","points":[{"time","cpu_percent_mean","cpu_percent_max",
+"mem_used_bytes_mean","mem_used_bytes_max"}]}`. A point covers `step` seconds from its `time`,
+the first at `from`; it gathers the minutes that start in that span, means weighted by their
+samples. A span without any has no point. `step` is 60 at least and by default. There are at
+most 2000 points: a step too small for the period is not refused but raised to the smallest
+whole number of minutes that fits, and `step` in the answer is the one used.
+
 ## RPC form
 
 `spillway-env rpc` reads one JSON request on stdin (64 KiB at most), up to its end. Over SSH
@@ -214,6 +250,7 @@ do not replace them.
 | `SPILLWAY_ROOT` | `~/spillway` | folder of the projects |
 | `SPILLWAY_EDGE_NETWORK` | `edge` | network shared with the proxy |
 | `SPILLWAY_PROXY_PORT` | 8880 | local only: port of the proxy, in the URLs |
+| `SPILLWAY_METRICS_RETENTION_DAYS` | 30 | days of CPU and memory history, 1 to 365 |
 
 The names used before the `SPILLWAY_` prefix (`ENV_NAME`, `MAX_WORKSPACES`...) are still read,
 with a warning on stderr; the new name wins.

@@ -209,6 +209,7 @@ fn setup_writes_the_settings_and_a_loopback_proxy_unit_and_can_run_again() {
         "pull --quiet docker.io/library/traefik:v3",
         "systemctl --user daemon-reload",
         "systemctl --user restart traefik.service",
+        "systemctl --user restart spillway-env-metrics.service",
         "localhost:8880:127.0.0.1",
     ] {
         assert!(log.contains(part), "{part}: {log}");
@@ -242,6 +243,10 @@ fn setup_refuses_what_it_did_not_make_and_changes_nothing() {
         (UNIT, "[Container]\nImage=mine\n"),
         (CONFIG, "entryPoints: {}\n"),
         (".config/systemd/user/traefik.service", "[Service]\n"),
+        (
+            ".config/systemd/user/spillway-env-metrics.service",
+            "[Service]\n",
+        ),
     ] {
         let m = Machine::new();
         m.write(m.home(file), text);

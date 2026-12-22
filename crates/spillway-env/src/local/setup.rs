@@ -1,5 +1,5 @@
-//! `spillway-env setup` on a workstation: the settings file and the proxy, as a user unit.
-//! Nothing here needs root, and nothing made by someone else is replaced. A remote environment
+//! `spillway-env setup` on a workstation: the settings file, the proxy and the metrics
+//! collector, as user units. Nothing here needs root, and nothing made by someone else is replaced. A remote environment
 //! is set up by root, not by this.
 
 use std::path::{Path, PathBuf};
@@ -142,6 +142,8 @@ pub async fn run(machine: &Machine, options: &Options) -> Result<Answer, Contrac
     let hand_made = in_home(".config/systemd/user")?.join(proxy::SERVICE);
     let installed = ours(&unit_file)?;
     ours(&config)?;
+    // Refused now, before anything is done.
+    linux::collector_file(machine).map_err(refused)?;
     let running = || linux::service_active(machine, proxy::SERVICE);
     if hand_made.symlink_metadata().is_ok() || (!installed && running().await == Ok(true)) {
         return Err(refused(format!(
@@ -214,6 +216,7 @@ pub async fn run(machine: &Machine, options: &Options) -> Result<Answer, Contrac
     write(&config, &proxy::static_config())?;
     write(&unit_file, &unit.content)?;
     start(machine, &unit.service, port).await?;
+    linux::install_collector(machine).await.map_err(runtime)?;
 
     let url = settings.url("localhost");
     let settings_file = match &settings.source {
@@ -222,12 +225,19 @@ pub async fn run(machine: &Machine, options: &Options) -> Result<Answer, Contrac
     };
     let unit_file = unit_file.display().to_string();
     Ok(Answer::Other {
-        json: json!({"name": name, "settings": settings_file, "unit": unit_file, "proxy": url}),
+        json: json!({
+            "name": name,
+            "settings": settings_file,
+            "unit": unit_file,
+            "proxy": url,
+            "collector": linux::COLLECTOR_UNIT,
+        }),
         text: [
             row("NAME", name),
             row("SETTINGS", &settings_file),
             row("UNIT", &unit_file),
             row("PROXY", &url),
+            row("COLLECTOR", linux::COLLECTOR_UNIT),
         ]
         .concat(),
     })

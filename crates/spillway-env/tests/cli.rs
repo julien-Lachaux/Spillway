@@ -436,7 +436,14 @@ fn a_working_environment_passes_every_check_that_applies() {
         .collect();
     assert_eq!(
         ids,
-        ["settings", "engine", "proxy", "identity", "isolation"]
+        [
+            "settings",
+            "engine",
+            "proxy",
+            "identity",
+            "isolation",
+            "metrics"
+        ]
     );
     assert_eq!(failed(&report), Vec::<&str>::new(), "{report}");
     assert!(!report.to_string().contains("agent@example.com"));
@@ -453,7 +460,7 @@ fn a_broken_environment_still_answers() {
     let report = data(&o);
     assert_eq!(
         failed(&report),
-        ["settings", "engine", "proxy", "identity"],
+        ["settings", "engine", "proxy", "identity", "metrics"],
         "{report}"
     );
     let o = m.run(&["environment", "check"]);
@@ -471,7 +478,7 @@ fn the_proxy_check_needs_the_service_and_the_edge_network() {
     m.engine("other");
     assert_eq!(failed(&data(&m.call("environment.check"))), ["proxy"]);
     m.engine("edge");
-    m.program("systemctl", "exit 3");
+    m.program("systemctl", "case \"$*\" in *traefik*) exit 3 ;; esac");
     assert_eq!(failed(&data(&m.call("environment.check"))), ["proxy"]);
 }
 
