@@ -4,9 +4,9 @@ The matrix says which models exist and at which level of difficulty each one may
 It is one file, `routing.toml`, written by the operator only. No Spillway command changes it.
 Specification: [spec-model-routing.md](../specs/spec-model-routing.md).
 
-Available today: `spillway routing show`, `spillway routing check`,
-`spillway-orchestrator routing pick` and the journal ([`spillway-log`](spillway-log.md)). The
-weekly review is not built yet.
+Available today: `spillway routing show`, `check`, `review` and `proposals`,
+`spillway-orchestrator routing pick` and the journal ([`spillway-log`](spillway-log.md)).
+Collecting the journals of the environments and the weekly timer are not built yet.
 
 ## The file
 
@@ -93,6 +93,53 @@ With `--json`, stdout is one object with `contract: 1` and `ok`: `model`, `provi
 The pick trusts the matrix and the journal as they are on disk, found through `HOME` and
 `XDG_CONFIG_HOME`. An agent that runs under the same account can change them, so this stops
 a mistake, not a hostile process.
+
+## Weekly review
+
+```bash
+spillway routing review [--since YYYY-MM-DD] [--format table|markdown|json | --json] \
+       [--file <journal>]... [--matrix <path>]
+spillway routing proposals [--json]
+```
+
+`review` proposes changes to the matrix from the journal. It calls no model and never writes
+`routing.toml`: you apply a proposal by editing the file, then run `check`.
+
+- **Journals.** Without `--file`, the journal of this machine. With `--file`, only the files
+  named: copy the journal of each machine here, give them all, and you get one report. An
+  event present in two files counts once. `--file` is a journal; the matrix is `--matrix`.
+- **Period.** The figures cover the attempts started in the last 8 weeks, or since `--since`.
+  "The week" is the last 7 days.
+- **Saved reports.** Each run writes `<date>.md` and `<date>.json` (UTC date, mode 600) in
+  `~/.local/state/spillway/routing-reviews`, over those of the same day. `proposals` lists
+  them, latest first.
+
+Each proposal carries its reason, its figures and the identifiers of the attempts behind it.
+The report ends with the follow-up table per model, then per agent and language. "Attempts"
+below are finished ones, without `quota` and `error`, at the level and lane of the model.
+
+| Proposal | Made when |
+| --- | --- |
+| move down | at least `min_attempts`, and the upper bound of the 95 % interval of success is under `min_success` |
+| move up | at least `min_attempts`; the lower bound of the interval is above the median success of the models of the level (two or more with `min_attempts`); first pass at least equal to the best model of the level above (one or more with `min_attempts`) |
+| reorder | two models of the same level, lane and access, each with `min_attempts` that report tokens: the later one costs less per success than the earlier one by more than `swap_margin`, as a share of the earlier cost |
+| place | a model the matrix does not have in that lane, with `min_attempts` picked by the operator at a level, and success of at least `min_success`; the lowest such level |
+| retire | at least `min_attempts` started (all levels of the lane) and more than `max_unavailable` of them ended by `quota`; or at least `min_attempts` finished in the week, none `done` (`error` left aside) |
+| raise load | in the week, a task ended by `quota` started again more than `max_wait_hours` later |
+| not enough data | a model with fewer than `min_attempts`, listed with its count |
+
+The review takes the cautious side:
+
+- An attempt `done`, not escalated and never reviewed counts as a success against a move
+  down, and as a failure for a move up, a placement or the cheaper side of a reorder.
+- Nothing is moved into the highest level, or out of it, and nothing is placed there. A
+  model under the floor at level 1 or at the highest level is reported as a note.
+- A wait is seen only once the task has started again, so a task still waiting, or one the
+  pick refused before any attempt, does not show.
+- A model listed in the matrix without the `provider/model@version` form never matches the
+  journal.
+
+Exit status: `0` done, `2` invalid usage, matrix or journal file, `1` internal error.
 
 ## Reading the matrix
 

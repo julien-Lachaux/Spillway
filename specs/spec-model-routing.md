@@ -366,3 +366,20 @@ These tasks are in Spillway's repository, so they are done with level 5 models b
 4. **Approval check.** `pick` reads the approval in the local journal and takes `--task` to
    match it. `--agent` gives the role, `--failures` applies rule 7.
 5. Guards that raise a level (rule 1) stay with the brief writer: `pick` sees no code.
+
+## Choices made while building `routing review` (operator confirmation pending)
+
+1. **Unreviewed attempts** (`done`, not escalated) count as successes against a move down, and
+   as failures for a move up, a placement or a cheaper cost.
+2. **Level 5** is never the source or the target of a move or a placement.
+3. **Move up** needs two models of the level with `min_attempts` (for the median) and one in
+   the level above. "Clearly above" is the lower bound of the Wilson interval.
+4. **Reorder** compares models of the same level, lane and access; the margin is a share of
+   the dearer cost.
+5. **Place** needs `min_attempts` picked by the operator and success of at least
+   `min_success`; the lowest such level is proposed.
+6. **Retire**: both tests need `min_attempts`; an answer is an outcome `done`.
+7. **Raise load**: one wait over `max_wait_hours`, ended in the week, is enough.
+8. `--since` moves the start of the figures; the week stays 7 days. `--file` names journals,
+   so the matrix file of `review` is `--matrix`.
+

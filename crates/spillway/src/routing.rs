@@ -1,5 +1,5 @@
 //! `spillway routing show` and `spillway routing check`: reading commands over the model
-//! matrix. Plain text, one row per model, everything said in words.
+//! matrix. `review` and `proposals` are in `review.rs`. Plain text, one row per model, everything said in words.
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -10,9 +10,9 @@ use serde_json::{json, Value};
 use spillway_routing::{default_path, load, plain, Lane, LoadError, Matrix, Model, Problem};
 
 /// Version of the `--json` output of these commands.
-const CONTRACT: u32 = 1;
-const EXIT_INTERNAL: u8 = 1;
-const EXIT_INVALID: u8 = 2;
+pub const CONTRACT: u32 = 1;
+pub const EXIT_INTERNAL: u8 = 1;
+pub const EXIT_INVALID: u8 = 2;
 
 const HELP: &str = "\
 spillway routing: the model matrix (routing.toml)
@@ -22,6 +22,9 @@ Usage: spillway routing <command> [options]
 Commands:
   show    print the models by level, in the order of the pick
   check   verify the matrix file
+  review  propose changes to the matrix from the attempt journal (see 'review --help')
+  proposals
+          list the saved reviews
 
 Options:
   --file <path>         matrix file (default: spillway/routing.toml under
@@ -81,7 +84,7 @@ fn options(mut args: impl Iterator<Item = OsString>) -> Result<Option<Options>, 
 }
 
 /// Print the output. A reader that stops early (`| head`) is not an error.
-fn emit(text: &str, code: u8) -> ExitCode {
+pub fn emit(text: &str, code: u8) -> ExitCode {
     let mut out = std::io::stdout().lock();
     match out.write_all(text.as_bytes()).and_then(|()| out.flush()) {
         Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => {
@@ -93,6 +96,16 @@ fn emit(text: &str, code: u8) -> ExitCode {
 }
 
 pub fn run(args: impl Iterator<Item = OsString>) -> ExitCode {
+    let mut args = args.peekable();
+    let first = args.peek().and_then(|a| a.to_str());
+    if let Some(list) = match first {
+        Some("review") => Some(false),
+        Some("proposals") => Some(true),
+        _ => None,
+    } {
+        args.next();
+        return crate::review::run(args, list);
+    }
     let usage = |message: &str| {
         eprintln!("spillway routing: {message} (see 'spillway routing --help')");
         ExitCode::from(EXIT_INVALID)

@@ -3,6 +3,7 @@
 //! other binaries, the environments (dev / runner / orchestrator roles) and the
 //! projects.
 
+mod review;
 mod routing;
 
 use std::ffi::OsString;
@@ -18,7 +19,7 @@ Commands (implemented progressively, see specs/):
   workspace ...  manage the workspaces of the projects
   project ...    manage the projects on an environment
   orchestrator   run the orchestrator
-  routing ...    read and check the model matrix (show, check)
+  routing ...    the model matrix (show, check, review, proposals)
 
 Options:
   -h, --help     print this help
