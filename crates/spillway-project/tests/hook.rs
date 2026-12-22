@@ -269,3 +269,32 @@ fn the_test_delays_can_only_shorten_the_real_ones() {
         "{text}"
     );
 }
+
+#[test]
+fn the_runner_is_named_from_the_new_settings_then_the_former_ones() {
+    let p = project();
+    p.git(&["config", "--unset", "runq.host"]);
+    let conf = p.dir.path().join("runq-config");
+    let named = |file: &str, env: &[(&str, &str)]| {
+        fs::write(&conf, file).unwrap();
+        answers(&p, &["7"]);
+        let out = p
+            .command("git")
+            .args(["push", "origin", "HEAD:main"])
+            .env("SPILLWAY_RUNQ_CONFIG", &conf)
+            .envs(env.iter().copied())
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stderr).into_owned();
+        let (_, rest) = text.split_once("failed on runner ").unwrap();
+        rest.split_once(" (exit 7)").unwrap().0.to_string()
+    };
+    let both = "RUNQ_HOST=former\nSPILLWAY_RUNQ_HOST=new\n";
+    assert_eq!(named("SPILLWAY_RUNQ_HOST='new'\n", &[]), "new");
+    assert_eq!(named("RUNQ_HOST=former\n", &[]), "former");
+    assert_eq!(named(both, &[]), "new");
+    assert_eq!(named("", &[]), "(no name configured)");
+    assert_eq!(named(both, &[("RUNQ_HOST", "env")]), "env");
+    let env = [("RUNQ_HOST", "env"), ("SPILLWAY_RUNQ_HOST", "env-new")];
+    assert_eq!(named(both, &env), "env-new");
+}

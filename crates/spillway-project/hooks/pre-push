@@ -31,11 +31,16 @@ trap 'stop 130' INT
 trap 'stop 143' TERM
 trap 'stop 129' HUP
 
-# The name of the runner, for the messages only (same order as runq-remote).
-runner=${RUNQ_HOST:-$(git config --get runq.host 2>/dev/null)}
+# The name of the runner, for the messages only (same order as runq-remote, which also warns about
+# the former names, without SPILLWAY_).
+runner=${SPILLWAY_RUNQ_HOST:-${RUNQ_HOST:-}}
+runner=${runner:-$(git config --get runq.host 2>/dev/null)}
 if [ -z "$runner" ]; then
-  conf=${RUNQ_CONFIG:-${XDG_CONFIG_HOME:-${HOME:-}/.config}/runq/config}
-  [ ! -f "$conf" ] || runner=$(sed -n "s/^RUNQ_HOST=[\"']\{0,1\}\([A-Za-z0-9._@:-]*\).*/\1/p" "$conf" | tail -n 1)
+  conf=${SPILLWAY_RUNQ_CONFIG:-${RUNQ_CONFIG:-${XDG_CONFIG_HOME:-${HOME:-}/.config}/runq/config}}
+  for key in SPILLWAY_RUNQ_HOST RUNQ_HOST; do
+    [ -z "$runner" ] && [ -f "$conf" ] || continue
+    runner=$(sed -n "s/^$key=[\"']\{0,1\}\([A-Za-z0-9._@:-]*\).*/\1/p" "$conf" | tail -n 1)
+  done
 fi
 runner=${runner:-(no name configured)}
 
