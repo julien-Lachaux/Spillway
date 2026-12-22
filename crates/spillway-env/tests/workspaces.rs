@@ -3,9 +3,12 @@
 //! proxy probe and `claude-trust`. No real container, repository or setting is touched.
 #![cfg(all(unix, debug_assertions))]
 
+#[path = "../../spillway-common/tests/support/executable.rs"]
+mod executable;
+
+use executable::write_executable;
 use std::fs;
 use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 
@@ -94,8 +97,7 @@ impl Machine {
     }
 
     fn script(&self, relative: &str, body: &str) {
-        self.write(relative, &format!("#!/bin/sh\n{body}\n"));
-        fs::set_permissions(self.path(relative), fs::Permissions::from_mode(0o755)).unwrap();
+        write_executable(&self.path(relative), &format!("#!/bin/sh\n{body}\n"));
     }
 
     fn program(&self, name: &str, body: &str) {

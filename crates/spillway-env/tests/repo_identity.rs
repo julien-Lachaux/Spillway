@@ -5,6 +5,10 @@
 //! `git-identity.bats`.
 #![cfg(all(unix, debug_assertions))]
 
+#[path = "../../spillway-common/tests/support/executable.rs"]
+mod executable;
+
+use executable::write_executable;
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
@@ -81,9 +85,8 @@ impl Machine {
     }
 
     fn program(&self, name: &str, body: &str) {
-        let relative = format!("programs/{name}");
-        self.write(&relative, &format!("#!/bin/sh\n{body}\n"));
-        fs::set_permissions(self.path(&relative), fs::Permissions::from_mode(0o755)).unwrap();
+        let file = self.path(&format!("programs/{name}"));
+        write_executable(&file, &format!("#!/bin/sh\n{body}\n"));
     }
 
     fn environment(&self, mut command: Command) -> Command {

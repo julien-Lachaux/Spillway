@@ -3,6 +3,10 @@
 //! server behind a fake `curl`. Nothing is run as root and nothing real is installed.
 #![cfg(all(unix, target_os = "linux", target_arch = "x86_64", debug_assertions))]
 
+#[path = "../../spillway-common/tests/support/executable.rs"]
+mod executable;
+
+use executable::write_executable;
 use std::fs;
 use std::io::{Cursor, Write};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
@@ -94,8 +98,7 @@ impl Machine {
     }
 
     fn executable(&self, relative: &str, body: &str) {
-        self.write(relative, &format!("#!/bin/sh\n{body}\n"));
-        fs::set_permissions(self.path(relative), fs::Permissions::from_mode(0o755)).unwrap();
+        write_executable(&self.path(relative), &format!("#!/bin/sh\n{body}\n"));
     }
 
     fn program(&self, name: &str, body: &str) {

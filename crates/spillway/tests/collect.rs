@@ -2,6 +2,10 @@
 //! a fake `ssh` and `systemctl` on `PATH` and a throwaway home folder.
 #![cfg(unix)]
 
+#[path = "../../spillway-common/tests/support/executable.rs"]
+mod executable;
+
+use executable::write_executable;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
@@ -55,9 +59,8 @@ impl Home {
     }
 
     fn program(&self, name: &str, body: &str) {
-        let relative = format!("bin/{name}");
-        self.write(&relative, &format!("#!/bin/sh\n{body}\n"));
-        fs::set_permissions(self.path(&relative), fs::Permissions::from_mode(0o755)).unwrap();
+        let file = self.path(&format!("bin/{name}"));
+        write_executable(&file, &format!("#!/bin/sh\n{body}\n"));
     }
 
     fn list(&self, text: &str) {

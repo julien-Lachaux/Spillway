@@ -76,7 +76,25 @@ lock() {
 }
 unlock() { flock -u 8; }
 
-tget() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -n 1; }
+# Reading the queue starts no process (no sed, cat or $(…) in tread, proc_start, alive, describe and
+# reap): every waiting task does it at each poll with the queue lock held, and on a loaded runner a
+# few processes per ticket kept the lock busy so long that new tasks could not enter the queue.
+tread() { # file key -> REPLY (empty: no file or no such key)
+  local line
+  REPLY=""
+  {
+    while IFS= read -r line; do
+      [[ "$line" != "$2="* ]] || {
+        REPLY="${line#*=}"
+        break
+      }
+    done <"$1"
+  } 2>/dev/null || true
+}
+tget() {
+  tread "$1" "$2"
+  printf '%s' "$REPLY"
+}
 tset() { # file key value; call with the lock held
   local tmp="$Q/tmp/${1##*/}.$$"
   {
@@ -88,19 +106,20 @@ tset() { # file key value; call with the lock held
 
 # Start time of the process (field 22 of /proc/<pid>/stat): with the pid, it identifies the process
 # without any confusion when the kernel reuses a pid.
-proc_start() {
-  local s
-  s="$(cat "/proc/$1/stat" 2>/dev/null)" || return 1
+proc_start() { # pid -> REPLY
+  local s=""
+  REPLY=""
+  # The whole file: a process name may hold a newline. `read` then fails at the end of the file.
+  { IFS= read -r -d '' s <"/proc/$1/stat" || [ -n "$s" ]; } 2>/dev/null || return 1
   s="${s##*) }"
   # shellcheck disable=SC2086
   set -- $s
-  printf '%s' "${20}"
+  REPLY="${20}"
 }
 alive() {
-  local st
   [ -n "$1" ] || return 1
-  st="$(proc_start "$1")" || return 1
-  [ "$st" = "$2" ]
+  proc_start "$1" || return 1
+  [ "$REPLY" = "$2" ]
 }
 
 # Call with the lock held. Removes the tickets whose owner is dead; if the command of a dead owner
@@ -112,13 +131,16 @@ reap() {
   local f pid start pg mark now
   for f in "$T"/[0-9]*; do
     [ -e "$f" ] || continue
-    pid="$(tget "$f" pid)"
-    start="$(tget "$f" start)"
+    tread "$f" pid
+    pid="$REPLY"
+    tread "$f" start
+    start="$REPLY"
     if alive "$pid" "$start"; then
       [ -n "$HEAD" ] || HEAD="$f"
       continue
     fi
-    pg="$(tget "$f" jobpg)"
+    tread "$f" jobpg
+    pg="$REPLY"
     if [ -n "$pg" ] && kill -0 -- "-$pg" 2>/dev/null; then
       mark="$Q/term/${f##*/}"
       now="$(date +%s)"
@@ -135,10 +157,12 @@ reap() {
   done
 }
 
-describe() { # ticket -> "task (label)"
-  local l
-  l="$(tget "$1" label)"
-  printf '%s%s' "$(tget "$1" job)" "${l:+ ($l)}"
+describe() { # ticket -> REPLY: "task (label)"
+  local job
+  tread "$1" job
+  job="$REPLY"
+  tread "$1" label
+  REPLY="$job${REPLY:+ ($REPLY)}"
 }
 
 # --- init -----------------------------------------------------------------------------------------
@@ -185,20 +209,30 @@ CONF
 cmd_status() {
   ensure_dirs
   local f n=0 now state since
-  now="$(date +%s)"
+  printf -v now '%(%s)T' -1
   lock
   reap
+  local task project client
   for f in "$T"/[0-9]*; do
     [ -e "$f" ] || continue
     n=$((n + 1))
-    state="$(tget "$f" state)"
+    tread "$f" state
+    state="$REPLY"
     if [ "$state" = running ]; then
-      since="running for $(((now - $(tget "$f" run_since)) / 60)) min"
+      tread "$f" run_since
+      since="running for $(((now - REPLY) / 60)) min"
     else
-      since="waiting for $(((now - $(tget "$f" enq)) / 60)) min"
+      tread "$f" enq
+      since="waiting for $(((now - REPLY) / 60)) min"
     fi
-    printf '%d. %s | project %s | %s | client %s | %s\n' "$n" "$(describe "$f")" \
-      "$(tget "$f" project)" "$since" "$(tget "$f" client)" "$(tget "$f" cmd)"
+    describe "$f"
+    task="$REPLY"
+    tread "$f" project
+    project="$REPLY"
+    tread "$f" client
+    client="$REPLY"
+    tread "$f" cmd
+    printf '%d. %s | project %s | %s | client %s | %s\n' "$n" "$task" "$project" "$since" "$client" "$REPLY"
   done
   unlock
   [ "$n" -gt 0 ] || echo "queue empty"
@@ -375,7 +409,7 @@ cmd_run() {
   ticket="$T/$(printf '%012d' "$n")"
   {
     printf 'job=%s\nproject=%s\npid=%s\nstart=%s\nenq=%s\nstate=waiting\n' \
-      "$job" "$project" "$main" "$(proc_start "$main")" "$enq"
+      "$job" "$project" "$main" "$(proc_start "$main" && printf '%s' "$REPLY")" "$enq"
     printf 'client=%s\nlabel=%s\ncmd=%s\n' "$(clean_line "$client")" "$(clean_line "$label")" "$(clean_line "${cmd[*]}")"
   } >"$Q/tmp/t.$$"
   mv "$Q/tmp/t.$$" "$ticket"
@@ -399,7 +433,8 @@ cmd_run() {
       [ "$f" \< "$ticket" ] && ahead=$((ahead + 1))
     done
     local head_desc
-    head_desc="$(describe "$HEAD")"
+    describe "$HEAD"
+    head_desc="$REPLY"
     unlock
     if [ "$ahead" != "$last" ]; then
       say "waiting, $ahead task(s) ahead; at the head: $head_desc"
