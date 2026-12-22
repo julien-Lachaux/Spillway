@@ -79,6 +79,13 @@ EOF
   run ! owns_object demo ws-demo-web infra demo
 }
 
+@test "audits_object: the name or this workspace's label, whatever the other labels" {
+  audits_object demo ws-demo-web demo-2 demo-2
+  audits_object demo custom demo demo-2
+  run ! audits_object demo traefik "" demo-2
+  run ! audits_object demo ws-demo-2-web demo-2 demo-2
+}
+
 @test "container_limits: settings file, else the default; zero is not a limit" {
   [ "$(container_limits /nonexistent)" = "1 512m 256" ]
   printf 'SPILLWAY_WORKSPACE_CONTAINER_CPUS=0.5\nSPILLWAY_WORKSPACE_CONTAINER_MEMORY=1g\nSPILLWAY_WORKSPACE_CONTAINER_PIDS=100\n' > "$SPILLWAY_LIMITS_FILE"
@@ -252,7 +259,7 @@ EOF
 }
 
 container() { # id name [sed-edit of the safe facts]
-  printf '%s %s "" ""\n' "$1" "$2" >> "$FAKE/ps"
+  printf '%s\t%s\t""\t""\n' "$1" "$2" >> "$FAKE/ps"
   safe_facts | sed "${3:-}" > "$FAKE/$1"
 }
 stops() { sed -n 's/^stop -t [0-9]* //p' "$FAKE/log" | xargs; }

@@ -18,10 +18,11 @@ setup() {
   cat > "$BATS_TEST_TMPDIR/bin/podman" <<'FAKEEOF'
 #!/bin/bash
 list() { # <file> [running]
-  local id name state kind label
-  while IFS='| ' read -r id name state kind label; do
+  local head id name state kind label
+  while IFS='|' read -r head kind label; do
+    read -r id name state <<< "$head"
     [[ "${2:-}" != running || "$state" == up ]] || continue
-    printf '%s %s "%s" "%s"\n' "$id" "$name" "${kind#-}" "${label#-}"
+    printf '%s\t%s\t"%s"\t"%s"\n' "$id" "$name" "${kind#-}" "${label#-}"
   done < "$FAKE/$1"
 }
 printf '%s\n' "${*//$'\n'/ }" >> "$FAKE/log"
@@ -145,11 +146,25 @@ demo-2-x c6
 EOF2
 }
 
-@test "posture: a violation stops the containers of exactly that workspace" {
+@test "posture: a violation stops what bears the name or the label, whatever the other labels" {
   run bash "$SE" workspace up app demo     # inspect fails: every container is a violation
   [ "$status" -eq 1 ]; [[ "$output" == *"posture_violation: ws-demo_db_1:"* ]]
-  [ "$(sed -n 's/^stop -t [0-9]* //p' "$FAKE/log" | xargs)" = "c1 c2 c3 c9" ]
+  # c8 (labelled demo-2) and c10 (infra) bear the name of demo; traefik (c11) is the proxy.
+  [ "$(sed -n 's/^stop -t [0-9]* //p' "$FAKE/log" | xargs)" = "c1 c2 c3 c8 c9 c10" ]
   : > "$FAKE/log"
   run bash "$SE" workspace up app demo-2
   [ "$(sed -n 's/^stop -t [0-9]* //p' "$FAKE/log" | xargs)" = "c4 c5 c8" ]
+}
+
+@test "labels with spaces: they neither hide a container nor lend it to another workspace" {
+  cat > "$FAKE/containers" <<'LIST'
+s1 custom-a up|two words|demo
+s2 custom-b up|-|demo extra
+s3 ws-demo-c up|x demo-2|-
+LIST
+  run bash "$SE" workspace up app demo
+  [ "$(sed -n 's/^stop -t [0-9]* //p' "$FAKE/log" | xargs)" = "s1 s3" ]
+  run bash "$SE" workspace down demo
+  [ "$status" -eq 0 ]
+  [ "$(called 'container rm -f')" = "s1 s3" ]
 }
