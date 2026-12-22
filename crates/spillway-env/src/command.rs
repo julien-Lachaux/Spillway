@@ -2,21 +2,22 @@
 
 use serde_json::{json, Value};
 use spillway_common::envelope::{ContractError, ErrorCode, VersionInfo};
-use spillway_common::environment::{CheckReport, EnvironmentInfo, EnvironmentStats};
+use spillway_common::environment::{CheckReport, EnvironmentInfo, EnvironmentStats, History};
 use spillway_common::request::Request;
 use spillway_engine::clean_text;
 
 use crate::machine::Machine;
 use crate::settings::Settings;
 use crate::workspaces::{self, Events};
-use crate::{engine, environment, identity, local, repo};
+use crate::{engine, environment, identity, local, metrics, repo};
 
-const KNOWN: [&str; 15] = [
+const KNOWN: [&str; 16] = [
     "version",
     "environment.info",
     "environment.check",
     "environment.stats",
     "environment.request-limit",
+    "environment.history",
     "repo.prepare",
     "repo.clone",
     "repo.list",
@@ -53,6 +54,7 @@ pub enum Answer {
     Info(Box<EnvironmentInfo>),
     Check(CheckReport),
     Stats(EnvironmentStats),
+    History(History),
     /// A result that renders itself.
     Other {
         json: Value,
@@ -97,6 +99,9 @@ pub async fn run(
         Some(("identity", _)) => {
             return identity::run(machine, &load_settings(machine), request).await
         }
+        _ if command == "environment.history" => {
+            return metrics::history::run(machine, request).map(Answer::History)
+        }
         _ => request.allow_args(&[])?,
     }
     match command {
@@ -136,6 +141,7 @@ impl Answer {
             Self::Info(i) => json!(i),
             Self::Check(c) => json!(c),
             Self::Stats(s) => json!(s),
+            Self::History(h) => json!(h),
             Self::Other { json, .. } => json.clone(),
             Self::Workspaces(w) => json!(w),
         }
@@ -148,6 +154,7 @@ impl Answer {
             Self::Version(v) => format!("{}\n", json!(v)),
             Self::Info(i) => info_text(i),
             Self::Workspaces(w) => w.to_text(),
+            Self::History(h) => history_text(h),
             Self::Check(report) => report
                 .checks
                 .iter()
@@ -175,6 +182,23 @@ pub fn row(name: &str, value: &str) -> String {
 
 fn gib(bytes: u64) -> String {
     format!("{:.1} GiB", bytes as f64 / f64::from(1u32 << 30))
+}
+
+fn history_text(history: &History) -> String {
+    let mut text = row("STEP", &format!("{} s", history.step));
+    for point in &history.points {
+        text += &row(
+            &format!("{} ", point.time),
+            &format!(
+                "CPU {} % (max {} %), memory {} (max {})",
+                point.cpu_percent_mean,
+                point.cpu_percent_max,
+                gib(point.mem_used_bytes_mean),
+                gib(point.mem_used_bytes_max),
+            ),
+        );
+    }
+    text
 }
 
 fn info_text(info: &EnvironmentInfo) -> String {

@@ -33,6 +33,7 @@ pub const EDGE_NETWORK: &str = "SPILLWAY_EDGE_NETWORK";
 /// Local environments only: the loopback port of the proxy. A rootless proxy cannot take 80.
 pub const PROXY_PORT: &str = "SPILLWAY_PROXY_PORT";
 pub const DEFAULT_PROXY_PORT: u16 = 8880;
+pub const METRICS_RETENTION_DAYS: &str = "SPILLWAY_METRICS_RETENTION_DAYS";
 
 struct Key {
     name: &'static str,
@@ -63,6 +64,9 @@ const KEYS: &[Key] = &[
     }),
     key(ROLES, None, |v| parse_roles(v).is_some()),
     key(RUNNER, None, is_dns_label),
+    key(METRICS_RETENTION_DAYS, None, |v| {
+        v.parse().is_ok_and(|days: u32| (1..=365).contains(&days))
+    }),
     key(ROOT, None, is_root_path),
     key(PROXY_PORT, None, is_port),
     key(EDGE_NETWORK, Some("EDGE_NETWORK"), |v| {
@@ -205,9 +209,13 @@ impl Settings {
         self.invalid.contains(&key)
     }
 
-    /// A limit, or its default when it is missing or invalid.
+    /// A limit or a duration, or its default when it is missing or invalid.
     pub fn count(&self, key: &str) -> u32 {
-        let default = if key == MAX_RUNS { 1 } else { 4 };
+        let default = match key {
+            MAX_RUNS => 1,
+            METRICS_RETENTION_DAYS => 30,
+            _ => 4,
+        };
         self.get(key)
             .and_then(|v| v.parse().ok())
             .unwrap_or(default)

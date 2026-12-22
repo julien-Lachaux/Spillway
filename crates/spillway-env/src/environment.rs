@@ -149,7 +149,7 @@ pub async fn check(
     engine: &dyn ContainerEngine,
 ) -> CheckReport {
     let runner = attached_runner(settings);
-    let (engine, service, identity, runner) = tokio::join!(
+    let (engine, service, identity, runner, collector) = tokio::join!(
         engine.check(),
         async {
             match settings.may_have_role(Role::Dev) {
@@ -164,6 +164,7 @@ pub async fn check(
                 None => None,
             }
         },
+        linux::service_active(machine, linux::COLLECTOR_UNIT),
     );
     let isolation = isolation_root(machine, settings).map(|root| {
         let modes = projects::isolation_modes(&root);
@@ -190,6 +191,7 @@ pub async fn check(
             .into_iter()
             .flatten(),
     );
+    checks.push(check_collector(collector));
     CheckReport { checks }
 }
 
@@ -266,6 +268,21 @@ fn check_proxy(
     match entries.iter().find(|e| e.id == EDGE_NETWORK_CHECK && !e.ok) {
         Some(network) => entry(id, false, &network.message),
         None => entry(id, true, format!("{PROXY_SERVICE} is active")),
+    }
+}
+
+/// A stopped collector leaves gaps in `environment.history`; nothing else depends on it.
+fn check_collector(service: Result<bool, String>) -> Check {
+    let id = CheckId::Metrics;
+    let unit = linux::COLLECTOR_UNIT;
+    match service {
+        Ok(true) => entry(id, true, format!("{unit} is active")),
+        Ok(false) => entry(
+            id,
+            false,
+            format!("{unit} is not active (install it with `spillway-env metrics install`)"),
+        ),
+        Err(why) => entry(id, false, format!("{unit}: {why}")),
     }
 }
 

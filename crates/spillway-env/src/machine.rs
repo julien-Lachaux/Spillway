@@ -64,12 +64,12 @@ impl Machine {
 }
 
 #[cfg(debug_assertions)]
-fn test_seam(name: &str) -> Option<String> {
+pub fn test_seam(name: &str) -> Option<String> {
     std::env::var(name).ok()
 }
 
 #[cfg(not(debug_assertions))]
-fn test_seam(_name: &str) -> Option<String> {
+pub fn test_seam(_name: &str) -> Option<String> {
     None
 }
 

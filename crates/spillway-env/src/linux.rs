@@ -1,7 +1,7 @@
 //! The Linux adapter: `/proc`, `/etc/os-release` and systemd. Nothing else in the crate knows
 //! about them.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use spillway_common::environment::EnvironmentStats;
@@ -9,6 +9,7 @@ use spillway_engine::{clean_text, Timestamp};
 
 use crate::machine::{read_bounded, Machine};
 use crate::process;
+use crate::workspaces::store::write_atomically;
 
 /// `/proc/stat` has one line per CPU and per interrupt: large on a large machine.
 const MAX_PROC_BYTES: u64 = 4 << 20;
@@ -71,6 +72,86 @@ pub async fn service_control(machine: &Machine, args: &[&str]) -> Result<(), Str
     }
 }
 
+const COLLECTOR_DIR: &str = ".config/systemd/user";
+/// The user service of the metrics collector.
+pub const COLLECTOR_UNIT: &str = "spillway-env-metrics.service";
+/// First line of the unit: a file without it is someone else's.
+const COLLECTOR_MARKER: &str = "# Managed by spillway-env - do not edit by hand.";
+const MAX_UNIT_BYTES: u64 = 64 * 1024;
+
+/// Where the unit of the collector goes. A file there that this program did not write is
+/// refused: it is not ours to replace.
+pub fn collector_file(machine: &Machine) -> Result<PathBuf, String> {
+    let file = machine
+        .in_home(COLLECTOR_DIR)
+        .ok_or("the home folder of the account is not known")?
+        .join(COLLECTOR_UNIT);
+    match read_bounded(&file, MAX_UNIT_BYTES) {
+        Ok(bytes) if bytes.starts_with(COLLECTOR_MARKER.as_bytes()) => Ok(file),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(file),
+        _ => Err(format!(
+            "{} was not written by spillway-env: move it away first",
+            file.display()
+        )),
+    }
+}
+
+/// Write the user unit of the collector, enable it and (re)start it. Nothing needs root.
+pub async fn install_collector(machine: &Machine) -> Result<String, String> {
+    let program = std::env::current_exe()
+        .map_err(|e| format!("cannot find the path of spillway-env: {e}"))?;
+    let unit = collector_unit(&program)?;
+    let file = collector_file(machine)?;
+    write_atomically(&file, unit.as_bytes(), 0o644)
+        .map_err(|e| format!("cannot write {}: {e}", file.display()))?;
+    for args in [
+        &["daemon-reload"][..],
+        &["enable", COLLECTOR_UNIT],
+        // Also replaces a collector of an earlier version.
+        &["restart", COLLECTOR_UNIT],
+    ] {
+        service_control(machine, args).await?;
+    }
+    Ok(format!("{COLLECTOR_UNIT} is installed and started\n"))
+}
+
+fn collector_unit(program: &Path) -> Result<String, String> {
+    let path = program
+        .to_str()
+        .filter(|p| !p.chars().any(char::is_control))
+        .ok_or("the path of spillway-env cannot be written in a unit")?;
+    // Quoted for systemd, which also expands `%` and `$`.
+    let path = path
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('%', "%%")
+        .replace('$', "$$");
+    Ok(format!(
+        "{COLLECTOR_MARKER}\n\
+         [Unit]\n\
+         Description=Spillway: CPU and memory history of this environment\n\
+         \n\
+         [Service]\n\
+         ExecStart=\"{path}\" metrics collect\n\
+         Restart=always\n\
+         RestartSec=10\n\
+         Nice=10\n\
+         \n\
+         [Install]\n\
+         WantedBy=default.target\n"
+    ))
+}
+
+/// The CPU counters since the machine started.
+pub fn cpu(machine: &Machine) -> Result<Cpu, String> {
+    read(&machine.path("proc"), "stat", parse_cpu)
+}
+
+/// The memory in use now.
+pub fn memory(machine: &Machine) -> Result<Memory, String> {
+    read(&machine.path("proc"), "meminfo", parse_memory)
+}
+
 /// One sample of the whole machine.
 pub async fn stats(machine: &Machine) -> Result<EnvironmentStats, String> {
     let proc = machine.path("proc");
@@ -101,7 +182,7 @@ fn read<T>(proc: &Path, name: &str, parse: fn(&str) -> Option<T>) -> Result<T, S
 
 /// Counters since the machine started, in ticks, all CPUs together.
 #[derive(Debug, PartialEq, Eq)]
-struct Cpu {
+pub struct Cpu {
     busy: u64,
     idle: u64,
     cpus: u32,
@@ -129,7 +210,7 @@ fn parse_cpu(text: &str) -> Option<Cpu> {
 }
 
 /// One decimal. The kernel's idle counters may go back a little: never below 0.
-fn cpu_percent(before: &Cpu, after: &Cpu) -> f64 {
+pub fn cpu_percent(before: &Cpu, after: &Cpu) -> f64 {
     let busy = after.busy.saturating_sub(before.busy) as f64;
     let idle = after.idle.saturating_sub(before.idle) as f64;
     if busy + idle == 0.0 {
@@ -139,8 +220,8 @@ fn cpu_percent(before: &Cpu, after: &Cpu) -> f64 {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-struct Memory {
-    used: u64,
+pub struct Memory {
+    pub used: u64,
     total: u64,
 }
 
@@ -223,6 +304,16 @@ mod tests {
         ] {
             assert_eq!(parse_memory(bad), None, "{bad:?}");
         }
+    }
+
+    #[test]
+    fn the_unit_runs_this_program_whatever_its_path() {
+        let unit = collector_unit(Path::new("/opt/a b/%h$X\"/spillway-env")).unwrap();
+        assert!(
+            unit.contains("ExecStart=\"/opt/a b/%%h$$X\\\"/spillway-env\" metrics collect\n"),
+            "{unit}"
+        );
+        assert!(collector_unit(Path::new("/a\nExecStartPre=x")).is_err());
     }
 
     #[test]

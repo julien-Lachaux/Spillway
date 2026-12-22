@@ -23,7 +23,11 @@ Commands:
   environment request-limit --max-workspaces <n>|--max-runs <n>
                       local environment: change a limit
   setup [--name <name>] [--operator <name>] [--port <port>] [--image <ref>]
-                      local environment: settings and proxy, without root
+                      local environment: settings, proxy and metrics, without root
+  environment history --from <time> --to <time> [--step <seconds>]
+                      CPU and memory over a period, 2000 points at most
+  metrics install     user service that collects that history (no root)
+  metrics collect     what the service runs: one record per minute
   repo prepare <url> [--rotate]
                       deploy key of a repository, to add on the forge
   repo clone <url>    clone or fetch with that key, and test write access
@@ -80,6 +84,10 @@ pub enum Invocation {
     Rpc,
     /// `setup`: the command line only, never a request.
     Setup(local::setup::Options),
+    /// `metrics collect`, on the command line only.
+    MetricsCollect,
+    /// `metrics install`, on the command line only.
+    MetricsInstall,
     Run(Request),
 }
 
@@ -123,7 +131,8 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
     let own_options = matches!(
         words.first(),
         Some(&("repo" | "identity" | "workspace" | "worktree" | "route"))
-    ) || matches!(words[..], ["environment", "request-limit", ..]);
+    ) || matches!(words[..], ["environment", "request-limit", ..])
+        || words.starts_with(&["environment", "history"]);
     if !own_options {
         if let Some(option) = words.iter().find(|w| w.starts_with('-')) {
             return Err(usage(format!("unknown option {option:?}")));
@@ -136,6 +145,8 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
             "the actor of an rpc call is in the request",
         )),
         ["rpc"] => Ok(Invocation::Rpc),
+        ["metrics", "collect"] => Ok(Invocation::MetricsCollect),
+        ["metrics", "install"] => Ok(Invocation::MetricsInstall),
         ["version" | "rpc", extra, ..] => Err(usage(format!("unexpected argument {extra:?}"))),
         [word] => Err(ContractError::new(
             ErrorCode::UnknownCommand,
@@ -151,6 +162,10 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
                 || request.command == "environment.request-limit";
             if flags && crate::command::is_known(&request.command) {
                 request.args = crate::command_line::args(&request.command, rest).map_err(usage)?;
+                return Ok(Invocation::Run(request));
+            }
+            if request.command == "environment.history" {
+                request.args = crate::metrics::history::from_cli(rest).map_err(usage)?;
                 return Ok(Invocation::Run(request));
             }
             if crate::workspaces::handles(&request.command) {
