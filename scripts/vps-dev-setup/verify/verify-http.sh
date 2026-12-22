@@ -70,7 +70,7 @@ EOF
 }
 
 echo "== Demo workspace ($DEMO_URL)"
-remote "podman rm -f $DEMO >/dev/null 2>&1; podman run -d --name $DEMO --network edge --memory 64m --pids-limit 64 $WHOAMI_IMAGE >/dev/null" \
+remote "podman rm -f $DEMO >/dev/null 2>&1; podman run -d --name $DEMO --network edge --cpus 1 --memory 64m --memory-swap 64m --pids-limit 64 --cap-drop=ALL --cap-add=NET_BIND_SERVICE --security-opt=no-new-privileges $WHOAMI_IMAGE >/dev/null" \
   || echo "WARN  demo container failed to start"
 # Write to a temp file then rename, so Traefik never reads a half-written route.
 route_yaml | remote "cat > ~/.config/spillway/traefik/routes/$DEMO.yml.tmp && mv ~/.config/spillway/traefik/routes/$DEMO.yml.tmp ~/.config/spillway/traefik/routes/$DEMO.yml" \

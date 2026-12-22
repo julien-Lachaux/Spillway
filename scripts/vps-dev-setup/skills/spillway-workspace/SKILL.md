@@ -38,6 +38,9 @@ own URL `https://<slug>.<DEV_DOMAIN>` (printed by `spillway-env workspace up`), 
   <branch>`: it is idempotent and re-runs the project's `.spillway/workspace.sh up` (rebuild, restart).
 - `spillway-env workspace ls` lists workspaces; `spillway-env workspace stats <slug>` shows CPU
   and RAM. `spillway-env name` and `spillway-env info` describe the environment.
+- If `up` fails with "posture_violation", its containers were stopped: each line names the
+  container and what it lacks. Fix the project's container settings (README of the tooling,
+  "Security of the containers"); never work around the check.
 - If `up` fails with "limit reached", do not remove someone else's workspace: report it to
   the operator.
 

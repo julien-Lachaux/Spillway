@@ -63,7 +63,9 @@ impl ResourceLimits {
     }
 }
 
-/// The only Linux capabilities a container may be given back.
+/// The only Linux capabilities a container may hold, whoever creates it: the one list of the
+/// engine, read by the posture audit too. **To confirm by the operator.** The Bash tooling has
+/// the same list (`ALLOWED_CAPABILITIES`); one of its tests compares them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AddedCapability {
     Chown,

@@ -182,6 +182,7 @@ async fn one_violation_stops_the_whole_workspace_only() {
     add(&engine, "ws-other-web");
     let mut posture = safe();
     posture.privileged = true;
+    posture.limits.cpus = None;
     engine
         .add_container(FakeContainer::running("ws-demo-db", posture))
         .unwrap();
@@ -191,7 +192,15 @@ async fn one_violation_stops_the_whole_workspace_only() {
     assert!(report.violated());
     assert_eq!(report.findings.len(), 1);
     assert_eq!(report.findings[0].container.as_str(), "ws-demo-db");
-    assert_eq!(report.findings[0].violations, [Violation::Privileged]);
+    assert_eq!(
+        report.findings[0].violations,
+        [Violation::Privileged, Violation::NoCpuLimit]
+    );
+    assert_eq!(
+        report.error_message().unwrap(),
+        "posture_violation: ws-demo-db: privileged container (criterion 3); \
+         ws-demo-db: no CPU limit (criterion 4)"
+    );
     let stopped: Vec<_> = report.stopped.iter().map(|n| n.as_str()).collect();
     assert_eq!(stopped, ["ws-demo-db", "ws-demo-web"]);
     let stops = engine.calls().into_iter().filter(|c| c.op == Op::Stop);
@@ -210,6 +219,7 @@ async fn advisories_do_not_fail_the_workspace() {
         .await
         .unwrap();
     assert!(!report.violated() && report.stopped.is_empty());
+    assert_eq!(report.error_message(), None);
     assert_eq!(report.findings[0].advisories.len(), 1);
 }
 

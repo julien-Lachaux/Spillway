@@ -19,6 +19,12 @@
 #   - it receives SPILLWAY_WORKSPACE_SLUG, SPILLWAY_WORKSPACE_NAME (ws-<slug>),
 #     SPILLWAY_WORKSPACE_HOST, SPILLWAY_WORKSPACE_URL, SPILLWAY_ENV_NAME (the environment
 #     name, empty when not configured) and SPILLWAY_EDGE_NETWORK (edge);
+#   - it receives the limits to set on each container, SPILLWAY_CONTAINER_CPUS,
+#     SPILLWAY_CONTAINER_MEMORY and SPILLWAY_CONTAINER_PIDS, and the only capabilities a
+#     container may hold, SPILLWAY_CONTAINER_CAPABILITIES (space-separated);
+#   - after `up`, each container is checked: CPU, memory and PIDs limits, no other capability,
+#     no-new-privileges, no published port, nothing shared with the environment. Otherwise
+#     `workspace up` fails with "posture_violation" and stops the workspace's containers;
 #   - every container it starts is named "ws-<slug>-..." (compose: project name ws-<slug>);
 #   - the web entry point joins the edge network with the alias "ws-<slug>-web" and serves
 #     plain HTTP on port 80 (Traefik terminates TLS);
@@ -39,6 +45,15 @@ DEFAULT_MAX_WORKSPACES=4   # same value as SPILLWAY_MAX_WORKSPACES in vps/bootst
 SPILLWAY_LIB="${SPILLWAY_LIB:-/usr/local/lib/spillway}"
 WAIT_SECONDS="${SPILLWAY_WORKSPACE_WAIT:-600}"
 SLUG_MAX=40
+# Limits handed to the project hook for each container, when the settings file has none
+# (same values in bin/spillway-group.sh and vps/bootstrap.sh).
+DEFAULT_CONTAINER_CPUS=1
+DEFAULT_CONTAINER_MEMORY=512m
+DEFAULT_CONTAINER_PIDS=256
+# TO CONFIRM BY THE OPERATOR: the only capabilities a workspace container may hold. Same list
+# as AddedCapability in crates/spillway-engine/src/spec.rs (a bats test compares them).
+ALLOWED_CAPABILITIES="CHOWN DAC_OVERRIDE FOWNER KILL NET_BIND_SERVICE SETGID SETUID"
+STOP_GRACE_SECONDS=10
 HOOK=".spillway/workspace.sh"
 
 # --- Layout guard (see spillway-migrate) -------------------------------------
@@ -114,6 +129,100 @@ env_name() {
   value=$(conf_get "$1" ENV_NAME)
   [[ "$value" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || value=""
   printf '%s\n' "$value"
+}
+
+# container_limits <limits-file> -> "<cpus> <memory> <pids>" for each workspace container: the
+# WORKSPACE_CONTAINER_* settings, the default for a missing, malformed or zero ("unlimited") one
+container_limits() {
+  local cpus memory pids
+  cpus=$(conf_get "$1" WORKSPACE_CONTAINER_CPUS)
+  memory=$(conf_get "$1" WORKSPACE_CONTAINER_MEMORY)
+  pids=$(conf_get "$1" WORKSPACE_CONTAINER_PIDS)
+  [[ "$cpus" =~ ^[0-9]+(\.[0-9]+)?$ && "$cpus" =~ [1-9] ]] || cpus=$DEFAULT_CONTAINER_CPUS
+  [[ "$memory" =~ ^[1-9][0-9]*[kmg]$ ]] || memory=$DEFAULT_CONTAINER_MEMORY
+  [[ "$pids" =~ ^[1-9][0-9]*$ ]] || pids=$DEFAULT_CONTAINER_PIDS
+  printf '%s %s %s\n' "$cpus" "$memory" "$pids"
+}
+
+# owns_container <slug> <name> <kind-label> <workspace-label> [<other-slug>...] -> 0 when the
+# container belongs to the workspace. A label wins over the name; a name that also matches a
+# longer known slug (ws-demo-2-web for "demo" and "demo-2") belongs to that one.
+owns_container() {
+  local slug=$1 name=$2 kind=$3 label=$4 other
+  shift 4
+  [[ "$kind" != infra ]] || return 1
+  if [[ -n "$label" ]]; then [[ "$label" == "$slug" ]]; return; fi
+  [[ "$name" == "ws-$slug" || "$name" == "ws-$slug"[-_]* ]] || return 1
+  for other in "$@"; do
+    (( ${#other} > ${#slug} )) || continue
+    [[ "$name" != "ws-$other" && "$name" != "ws-$other"[-_]* ]] || return 1
+  done
+}
+
+# exposes_socket <path> <engine-socket> -> 0 when mounting <path> gives access to an engine
+# socket: the socket itself, a directory above it, or a file with an engine's usual name
+exposes_socket() {
+  local path=${1%/} socket
+  case "${path##*/}" in podman.sock|docker.sock|containerd.sock|crio.sock) return 0 ;; esac
+  for socket in /run/podman/podman.sock /run/docker.sock "$2"; do
+    [[ -z "$socket" || "$socket/" != "$path"/* ]] || return 0
+  done
+  return 1
+}
+
+# posture_violations <engine-socket> [<sibling-id>...]: reads the facts of one container on
+# stdin (see container_facts), prints one line per broken criterion of section 9 of
+# specs/spec-container-engine.md. Same rules and wording as the Rust posture::audit. Facts that
+# are missing or not understood are a violation, never "safe".
+posture_violations() {
+  local socket=$1 key value id real nnp=0 complete=0 mounted=0 devices=0 known
+  local caps="" spaces="" ports="" privileged="" network="" cpus="" memory="" pids="" odd=""
+  shift
+  while read -r key value; do
+    # Free text comes quoted by the engine; an escape in it is not decoded.
+    if [[ "$value" == \"*\" ]]; then value=${value#\"}; value=${value%\"}; fi
+    case "$key" in
+      "") ;;
+      privileged) privileged=$value ;;
+      network) network=$value ;;
+      pid|ipc|uts) case "$value" in host|ns:*) spaces+="${spaces:+, }$key" ;; esac ;;
+      cap) [[ " $ALLOWED_CAPABILITIES " == *" ${value#CAP_} "* || ", $caps," == *", $value,"* ]] \
+             || caps+="${caps:+, }$value" ;;
+      security) case "$value" in no-new-privileges|no-new-privileges:true) nnp=1 ;; esac ;;
+      cpus) cpus=$value ;;
+      memory) memory=$value ;;
+      pids) pids=$value ;;
+      device) devices=1 ;;
+      port) ports+="${ports:+, }$value" ;;
+      mount)
+        if [[ "$value" == *\\* ]]; then odd="a mount path has special characters"; continue; fi
+        [[ -n "$value" ]] || continue
+        real=$(realpath -m -- "$value" 2>/dev/null) || real=$value
+        if exposes_socket "$value" "$socket" || exposes_socket "$real" "$socket"; then mounted=1; fi ;;
+      end) complete=1 ;;
+      *) odd="unexpected answer of the engine" ;;
+    esac
+  done
+  (( complete )) || odd="incomplete answer of the engine"
+  [[ "$privileged" == true || "$privileged" == false ]] || odd=${odd:-"incomplete answer of the engine"}
+  [[ -z "$odd" ]] || printf 'cannot be inspected: %s (criterion 8)\n' "$odd"
+  (( ! mounted )) || printf 'the container engine socket is mounted (criterion 2)\n'
+  if [[ "$privileged" == true ]]; then printf 'privileged container (criterion 3)\n'
+  elif [[ -n "$caps" ]]; then printf 'capabilities not allowed: %s (criterion 3)\n' "$caps"; fi
+  (( nnp )) || printf 'no-new-privileges is off (criterion 3)\n'
+  (( ! devices )) || printf 'access to devices of the environment (criterion 3)\n'
+  [[ "$cpus" =~ ^[1-9][0-9]*$ ]] || printf 'no CPU limit (criterion 4)\n'
+  [[ "$memory" =~ ^[1-9][0-9]*$ ]] || printf 'no memory limit (criterion 4)\n'
+  [[ "$pids" =~ ^[1-9][0-9]*$ ]] || printf 'no PIDs limit (criterion 4)\n'
+  case "$network" in
+    host|ns:*) printf "shares the environment's network (criterion 5)\n" ;;
+    container:*)
+      known=0
+      for id in "$@"; do [[ "$network" != "container:$id" ]] || known=1; done
+      (( known )) || printf 'shares the network of a container outside the workspace (criterion 5)\n' ;;
+  esac
+  [[ -z "$spaces" ]] || printf 'shares environment namespaces: %s (criterion 5)\n' "$spaces"
+  [[ -z "$ports" ]] || printf 'published ports: %s (criterion 5)\n' "$ports"
 }
 
 # dev_domain <limits-file> -> $DEV_DOMAIN, then DEV_DOMAIN in the file, empty otherwise
@@ -254,12 +363,108 @@ state_file() { printf '%s/%s.workspace\n' "$STATE_DIR" "$1"; }
 state_get() { sed -n "s/^$2=//p" "$(state_file "$1")"; }
 workspace_count() { { find "$STATE_DIR" -maxdepth 1 -name '*.workspace' 2>/dev/null || true; } | wc -l; }
 
+# other_slugs <slug> -> every other workspace known on this environment
+other_slugs() {
+  local f s
+  for f in "$STATE_DIR"/*.workspace; do
+    s=$(basename "$f" .workspace)
+    [[ ! -f "$f" || "$s" == "$1" ]] || printf '%s\n' "$s"
+  done
+}
+
+# --- Podman helpers (posture check) ------------------------------------------
+
+# One "key value" line per fact. Free text that a project chooses is quoted (%q), so it cannot
+# add a line. A field the engine does not have makes the call fail.
+FACTS_FORMAT='privileged {{.HostConfig.Privileged}}
+network {{printf "%q" .HostConfig.NetworkMode}}
+pid {{printf "%q" .HostConfig.PidMode}}
+ipc {{printf "%q" .HostConfig.IpcMode}}
+uts {{printf "%q" .HostConfig.UTSMode}}
+cpus {{.HostConfig.NanoCpus}}
+memory {{.HostConfig.Memory}}
+pids {{.HostConfig.PidsLimit}}
+{{range .HostConfig.CapAdd}}cap {{.}}
+{{end}}{{range .EffectiveCaps}}cap {{.}}
+{{end}}{{range .HostConfig.SecurityOpt}}security {{printf "%q" .}}
+{{end}}{{range .HostConfig.Devices}}device {{printf "%q" .PathOnHost}}
+{{end}}{{range $port, $to := .HostConfig.PortBindings}}port {{$port}}
+{{end}}{{range .Mounts}}{{if eq .Type "volume"}}volume {{.Name}}{{else}}mount {{printf "%q" .Source}}{{end}}
+{{end}}end'
+
+# container_facts <id> -> facts for posture_violations. A volume counts for what it mounts: one
+# with a "device" option is a bind mount in disguise.
+container_facts() {
+  local facts key value options option device
+  facts=$(podman inspect --type container --format "$FACTS_FORMAT" "$1" 2>/dev/null) || return 1
+  while read -r key value; do
+    if [[ "$key" != volume ]]; then printf '%s %s\n' "$key" "$value"; continue; fi
+    options=$(podman volume inspect --format '{{range $k, $v := .Options}}{{$k}} {{printf "%q" $v}}
+{{end}}' "$value" 2>/dev/null) || return 1
+    while read -r option device; do
+      [[ "${option,,}" != device ]] || printf 'mount %s\n' "$device"
+    done <<< "$options"
+  done <<< "$facts"
+}
+
+# workspace_containers <slug> -> "<id> <name>" of its containers, in any state
+workspace_containers() {
+  local slug=$1 list id name kind label others
+  list=$(podman ps -a --no-trunc --format \
+    '{{.ID}} {{.Names}} {{printf "%q" (index .Labels "io.spillway.kind")}} {{printf "%q" (index .Labels "io.spillway.workspace")}}') || return 1
+  mapfile -t others < <(other_slugs "$slug")
+  while read -r id name kind label; do
+    [[ -n "$id" ]] || continue
+    kind=${kind#\"}; label=${label#\"}
+    ! owns_container "$slug" "$name" "${kind%\"}" "${label%\"}" "${others[@]}" || printf '%s %s\n' "$id" "$name"
+  done <<< "$list"
+}
+
+# check_posture <slug>: audit the workspace's containers. On a violation, name each container
+# and criterion on stderr, stop all the workspace's containers and return 1.
+check_posture() {
+  local slug=$1 list socket facts found id name line violated=0 ids=() names=() i
+  list=$(workspace_containers "$slug") || { log "posture check: cannot list the containers"; return 1; }
+  while read -r id name; do
+    [[ -z "$id" ]] || { ids+=("$id"); names+=("$name"); }
+  done <<< "$list"
+  (( ${#ids[@]} )) || return 0
+  socket=$(podman info --format '{{.Host.RemoteSocket.Path}}') \
+    || { log "posture check: cannot read the engine's settings"; socket=""; violated=1; }
+  for i in "${!ids[@]}"; do
+    if facts=$(container_facts "${ids[$i]}"); then
+      found=$(posture_violations "${socket#unix://}" "${ids[@]}" <<< "$facts")
+    elif podman container exists "${ids[$i]}"; then
+      found="cannot be inspected (criterion 8)"
+    elif (( $? == 1 )); then
+      continue   # removed since it was listed
+    else
+      found="cannot be inspected (criterion 8)"
+    fi
+    [[ -n "$found" ]] || continue
+    violated=1
+    while IFS= read -r line; do log "posture_violation: ${names[$i]}: $line"; done <<< "$found"
+  done
+  (( violated )) || return 0
+  for i in "${!ids[@]}"; do
+    podman stop -t "$STOP_GRACE_SECONDS" "${ids[$i]}" >/dev/null \
+      || log "could not stop ${names[$i]}: it may still run"
+  done
+  return 1
+}
+
+# --- Project hook ------------------------------------------------------------
+
 run_hook() { # action slug worktree
-  local host="$2.$DEV_DOMAIN"
+  local host="$2.$DEV_DOMAIN" cpus memory pids
+  read -r cpus memory pids <<< "$(container_limits "$LIMITS_FILE")"
   [[ -x "$3/$HOOK" ]] || die "$3/$HOOK missing or not executable (see contract in spillway-env --help)"
   ( cd "$3" && SPILLWAY_WORKSPACE_SLUG="$2" SPILLWAY_WORKSPACE_NAME="ws-$2" \
       SPILLWAY_WORKSPACE_HOST="$host" SPILLWAY_WORKSPACE_URL="https://$host" \
-      SPILLWAY_ENV_NAME="$(env_name "$LIMITS_FILE")" SPILLWAY_EDGE_NETWORK="$EDGE_NETWORK" "./$HOOK" "$1" )
+      SPILLWAY_ENV_NAME="$(env_name "$LIMITS_FILE")" SPILLWAY_EDGE_NETWORK="$EDGE_NETWORK" \
+      SPILLWAY_CONTAINER_CPUS="$cpus" SPILLWAY_CONTAINER_MEMORY="$memory" \
+      SPILLWAY_CONTAINER_PIDS="$pids" SPILLWAY_CONTAINER_CAPABILITIES="$ALLOWED_CAPABILITIES" \
+      "./$HOOK" "$1" )
 }
 
 # HTTP status of the workspace as Traefik serves it, from the machine itself (nftables
@@ -325,7 +530,12 @@ cmd_up() {
   fi
 
   log "starting the workspace ($HOOK up)"
-  run_hook up "$slug" "$worktree" || die "project hook failed; inspect, then 'spillway-env workspace down $slug'"
+  local hook_ok=1
+  run_hook up "$slug" "$worktree" || hook_ok=0
+  # Even when the hook failed: what it started before failing is still running.
+  check_posture "$slug" \
+    || die "posture_violation: the containers of ws-$slug were stopped (see above); fix the project's container settings, then re-run 'spillway-env workspace up' (what a project must declare: README, 'Project contract')"
+  (( hook_ok )) || die "project hook failed; inspect, then 'spillway-env workspace down $slug'"
 
   route_yaml "$slug" "$host" > "$ROUTES_DIR/ws-$slug.yml.tmp"
   mv "$ROUTES_DIR/ws-$slug.yml.tmp" "$ROUTES_DIR/ws-$slug.yml"
@@ -458,7 +668,7 @@ main() {
   local cmd=${1:-}; shift || true
   # Help and usage errors read nothing on the machine: answer before the layout guard.
   case "$cmd" in
-    -h|--help|help|"") sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; return 0 ;;
+    -h|--help|help|"") sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; return 0 ;;
     name|info|setup) ;;
     workspace)
       cmd="workspace ${1:-}"; shift || true

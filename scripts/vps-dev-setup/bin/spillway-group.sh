@@ -27,6 +27,12 @@ LAYOUT_VERSION_FILE="${LAYOUT_VERSION_FILE:-/etc/spillway/layout-version}"
 MIGRATE_LOCK_FILE="${MIGRATE_LOCK_FILE:-/run/spillway/spillway-migrate.lock}"
 LAYOUT_EXIT_CODE=3
 
+# Handed to the project hook; same values as in bin/spillway-env.sh (a bats test compares them).
+DEFAULT_CONTAINER_CPUS=1
+DEFAULT_CONTAINER_MEMORY=512m
+DEFAULT_CONTAINER_PIDS=256
+ALLOWED_CAPABILITIES="CHOWN DAC_OVERRIDE FOWNER KILL NET_BIND_SERVICE SETGID SETUID"
+
 log() { printf '[spillway-group] %s\n' "$*" >&2; }
 die() { printf '[spillway-group] ERROR: %s\n' "$*" >&2; exit 1; }
 
@@ -43,6 +49,19 @@ env_name() {
   value=$(conf_get "$1" ENV_NAME)
   [[ "$value" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || value=""
   printf '%s\n' "$value"
+}
+
+# container_limits <limits-file> -> "<cpus> <memory> <pids>" for each workspace container
+# (same function and defaults as in bin/spillway-env.sh)
+container_limits() {
+  local cpus memory pids
+  cpus=$(conf_get "$1" WORKSPACE_CONTAINER_CPUS)
+  memory=$(conf_get "$1" WORKSPACE_CONTAINER_MEMORY)
+  pids=$(conf_get "$1" WORKSPACE_CONTAINER_PIDS)
+  [[ "$cpus" =~ ^[0-9]+(\.[0-9]+)?$ && "$cpus" =~ [1-9] ]] || cpus=$DEFAULT_CONTAINER_CPUS
+  [[ "$memory" =~ ^[1-9][0-9]*[kmg]$ ]] || memory=$DEFAULT_CONTAINER_MEMORY
+  [[ "$pids" =~ ^[1-9][0-9]*$ ]] || pids=$DEFAULT_CONTAINER_PIDS
+  printf '%s %s %s\n' "$cpus" "$memory" "$pids"
 }
 
 # spillway_root -> projects root: $SPILLWAY_ROOT, then SPILLWAY_ROOT in the conf
@@ -215,12 +234,15 @@ PY
 
 # rerun_hook <state-file> <new-worktree> — re-run the project hook for a live workspace
 rerun_hook() {
-  local sf=$1 wt=$2 slug host
+  local sf=$1 wt=$2 slug host cpus memory pids
+  read -r cpus memory pids <<< "$(container_limits "$LIMITS_FILE")"
   slug=$(basename "$sf" .workspace)
   host=$(sed -n 's/^HOST=//p' "$sf")
   ( cd "$wt" && SPILLWAY_WORKSPACE_SLUG="$slug" SPILLWAY_WORKSPACE_NAME="ws-$slug" \
       SPILLWAY_WORKSPACE_HOST="$host" SPILLWAY_WORKSPACE_URL="https://$host" \
       SPILLWAY_ENV_NAME="$(env_name "$LIMITS_FILE")" \
+      SPILLWAY_CONTAINER_CPUS="$cpus" SPILLWAY_CONTAINER_MEMORY="$memory" \
+      SPILLWAY_CONTAINER_PIDS="$pids" SPILLWAY_CONTAINER_CAPABILITIES="$ALLOWED_CAPABILITIES" \
       SPILLWAY_EDGE_NETWORK="$EDGE_NETWORK" ./.spillway/workspace.sh up ) \
     || log "hook re-run failed for $slug (it may need 'spillway-env workspace up' by hand)"
 }

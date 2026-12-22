@@ -23,6 +23,8 @@ if [[ -z "${SPILLWAY_ROOT:-}" ]]; then
 fi
 export SPILLWAY_ROOT
 DEMO="$SPILLWAY_ROOT/spillway-demo/repo"
+# Options of the one-off probe container.
+LIMITS=(--cpus 1 --memory 128m --memory-swap 128m --pids-limit 64 --cap-drop=ALL --security-opt=no-new-privileges)
 BRANCH_A="check/ws-a"
 BRANCH_B="check/ws-b"
 
@@ -49,15 +51,18 @@ cat > "$DEMO/.spillway/workspace.sh" <<EOF
 # Demo project hook: PostgreSQL on a private network + a web container on edge.
 set -euo pipefail
 name="\$SPILLWAY_WORKSPACE_NAME"
+# What spillway-env checks after up: limits, capabilities, no-new-privileges, no published port.
+safe=(--cpus "\$SPILLWAY_CONTAINER_CPUS" --cap-drop=ALL --security-opt=no-new-privileges)
+db_caps=(--cap-add=CHOWN --cap-add=DAC_OVERRIDE --cap-add=FOWNER --cap-add=SETGID --cap-add=SETUID)
 case "\$1" in
   up)
     podman network exists "\$name-data" || podman network create --internal "\$name-data" >/dev/null
-    podman container exists "\$name-db" || podman run -d --name "\$name-db" --network "\$name-data" \\
+    podman container exists "\$name-db" || podman run -d --name "\$name-db" "\${safe[@]}" "\${db_caps[@]}" --network "\$name-data" \\
       -e POSTGRES_USER=demo -e POSTGRES_PASSWORD=demo -e POSTGRES_DB=demo \\
-      -v "\$name-db:/var/lib/postgresql/data" --memory 256m --pids-limit 200 $PG_IMAGE >/dev/null
-    podman container exists "\$name-web" || podman run -d --name "\$name-web" \\
+      -v "\$name-db:/var/lib/postgresql/data" --memory 256m --memory-swap 256m --pids-limit 200 $PG_IMAGE >/dev/null
+    podman container exists "\$name-web" || podman run -d --name "\$name-web" "\${safe[@]}" --cap-add=NET_BIND_SERVICE \\
       --network "\$SPILLWAY_EDGE_NETWORK" --network-alias "\$name-web" \\
-      --memory 64m --pids-limit 64 $WEB_IMAGE >/dev/null
+      --memory 64m --memory-swap 64m --pids-limit 64 $WEB_IMAGE >/dev/null
     for _ in \$(seq 1 30); do podman exec "\$name-db" pg_isready -U demo -q && exit 0; sleep 1; done
     exit 1 ;;
   down)
@@ -94,7 +99,7 @@ echo "== Independent databases"
 check "write a row in A's database"         psql_in "$slug_a" "CREATE TABLE marker(v text); INSERT INTO marker VALUES ('only-in-a');"
 check "A sees its row"                      test "$(psql_in "$slug_a" 'SELECT v FROM marker')" = only-in-a
 check "B does not have A's table"           not psql_in "$slug_b" 'SELECT v FROM marker'
-check "database not reachable from edge"    not podman run --rm --network edge "$PG_IMAGE" pg_isready -h "ws-$slug_a-db" -t 3
+check "database not reachable from edge"    not podman run --rm --network edge "${LIMITS[@]}" "$PG_IMAGE" pg_isready -h "ws-$slug_a-db" -t 3
 
 echo "== Teardown"
 check "down A"                              "$SPILLWAY_ENV" workspace down "$slug_a"
