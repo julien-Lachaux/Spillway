@@ -32,43 +32,43 @@ number = 5
 meaning = "critical"
 
 # Inside a level and lane: free models first, then subscription ones, each kind in the
-# order written here. `lane` is "agent" (default) or "single". `private_code` is false
+# order written here. Write `id` as the journal records it: "provider/model@version". `lane` is "agent" (default) or "single". `private_code` is false
 # unless written. Models of the highest level need `validation = true`.
 
 [[models]]
-id = "example-small"
+id = "provider-a/example-small@1"
 provider = "provider-a"
 access = "free"
 level = 1
 
 [[models]]
-id = "example-medium"
+id = "provider-b/example-medium@1"
 provider = "provider-b"
 access = "subscription"
 level = 2
 private_code = true
 
 [[models]]
-id = "example-medium-free"
+id = "provider-a/example-medium-free@1"
 provider = "provider-a"
 access = "free"
 level = 2
 
 [[models]]
-id = "example-large"
+id = "provider-b/example-large@1"
 provider = "provider-b"
 access = "subscription"
 level = 3
 private_code = true
 
 [[models]]
-id = "example-xlarge"
+id = "provider-c/example-xlarge@1"
 provider = "provider-c"
 access = "free"
 level = 4
 
 [[models]]
-id = "example-top"
+id = "provider-d/example-top@1"
 provider = "provider-d"
 access = "subscription"
 level = 5
@@ -76,7 +76,7 @@ validation = true
 private_code = true
 
 [[models]]
-id = "example-single"
+id = "provider-c/example-single@1"
 provider = "provider-c"
 access = "free"
 level = 3

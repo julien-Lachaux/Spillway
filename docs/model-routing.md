@@ -36,7 +36,10 @@ Default place: `$XDG_CONFIG_HOME/spillway/routing.toml`, else
 - **`private_code`** says the model may receive private code. Leave it off for any provider
   that may record prompts.
 - **Identifiers** (`id`, `provider`, project): 1 to 128 letters, digits or `. _ : / -`,
-  starting with a letter or digit. A project identifier has no `/`.
+  starting with a letter or digit. A model `id` may also have `@`; a project identifier has
+  no `/`.
+- Write a model `id` as `provider/model@version`, the only form
+  [`spillway-log`](spillway-log.md) records. `check` does not require it yet.
 - Never put a provider key in this file. Unknown keys are refused.
 
 | Parameter | Default | Accepted | Meaning |

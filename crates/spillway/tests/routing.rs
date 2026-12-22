@@ -66,7 +66,7 @@ fn show_lists_free_first_and_says_everything_in_words() {
             "2",
             "agent",
             "1",
-            "example-medium-free",
+            "provider-a/example-medium-free@1",
             "provider-a",
             "free",
             "not",
@@ -75,7 +75,7 @@ fn show_lists_free_first_and_says_everything_in_words() {
             "allowed"
         ]
     );
-    assert_eq!(lines[2][3], "example-medium");
+    assert_eq!(lines[2][3], "provider-b/example-medium@1");
     assert!(!out.contains('\u{1b}'));
     assert!(out.contains("projects: example-project\n"));
     assert!(out.contains("agent roles: project-lead, review-release\n"));
@@ -91,7 +91,7 @@ fn show_json_filters_by_level_and_lane() {
     assert_eq!(json["contract"], 1);
     assert_eq!(
         json["models"],
-        json!([{"level": 3, "lane": "single", "order": 1, "id": "example-single",
+        json!([{"level": 3, "lane": "single", "order": 1, "id": "provider-c/example-single@1",
                 "provider": "provider-c", "access": "free", "validation": false,
                 "private_code": false}])
     );

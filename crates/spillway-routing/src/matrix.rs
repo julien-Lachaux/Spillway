@@ -234,10 +234,19 @@ fn enabled(map: &BTreeMap<String, bool>) -> Vec<&str> {
 /// Identifiers are printed, compared and later passed on a command line: no space, no
 /// leading dash, a bounded length.
 fn is_identifier(s: &str) -> bool {
+    is_name(s, "._:/-")
+}
+
+/// As an identifier, plus `@`: the journal names a model `provider/model@version`.
+fn is_model_id(s: &str) -> bool {
+    is_name(s, "._:/-@")
+}
+
+fn is_name(s: &str, extra: &str) -> bool {
     s.len() <= 128
         && s.starts_with(|c: char| c.is_ascii_alphanumeric())
         && s.chars()
-            .all(|c| c.is_ascii_alphanumeric() || "._:/-".contains(c))
+            .all(|c| c.is_ascii_alphanumeric() || extra.contains(c))
 }
 
 /// A refused value, quoted and cut short.
@@ -314,10 +323,13 @@ fn refusals(raw: &Raw) -> Vec<Problem> {
     let mut seen = HashSet::new();
     for model in &raw.models {
         let name = quoted(&model.id);
-        for (value, what) in [(&model.id, "identifier"), (&model.provider, "provider")] {
-            if !is_identifier(value) {
+        for (ok, what, extra) in [
+            (is_model_id(&model.id), "identifier", ". _ : / - @"),
+            (is_identifier(&model.provider), "provider", ". _ : / -"),
+        ] {
+            if !ok {
                 refuse(format!(
-                    "model {name}: {what} must be 1 to 128 letters, digits or . _ : / -, starting with a letter or digit."
+                    "model {name}: {what} must be 1 to 128 letters, digits or {extra}, starting with a letter or digit."
                 ));
             }
         }
@@ -549,6 +561,12 @@ validation = true
             &with("[projects.\"a/b\"]\ndefault_level_5 = true\n"),
             "project",
         );
+    }
+
+    #[test]
+    fn a_model_identifier_may_carry_a_version_as_the_journal_writes_it() {
+        assert!(Matrix::parse(&changed("\"model-a\"", "\"provider-a/model-a@1\"")).is_ok());
+        refused(&changed("\"provider-a\"", "\"a@1\""), "provider");
     }
 
     #[test]
