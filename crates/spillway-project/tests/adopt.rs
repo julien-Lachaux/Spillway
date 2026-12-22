@@ -1,0 +1,313 @@
+//! End-to-end tests of `init`, `sync`, `upgrade` and `prune`. A fake `curl` serves the releases
+//! from a folder: nothing reaches the network.
+#![cfg(unix)]
+
+mod common;
+
+use common::*;
+use std::fs;
+use std::path::PathBuf;
+
+/// Serves `release/<version>/<asset>` and `release/releases.json`, and logs what was asked.
+const FAKE_CURL: &str = r#"#!/bin/sh
+here=$(dirname "$0")
+for url; do :; done
+echo "$url" >>"$here/asked"
+case "$url" in
+  */releases\?*) exec cat "$here/release/releases.json" ;;
+  */download/v*) exec cat "$here/release/${url##*/download/v}" 2>/dev/null ;;
+esac
+exit 22
+"#;
+
+const SCHEMA: &str = ".spillway/schema/project-definition.schema.json";
+const PLACEHOLDER: &str = ".claude/agents/spillway-placeholder.md";
+
+fn target() -> String {
+    let system = if cfg!(target_os = "macos") {
+        "apple-darwin"
+    } else if cfg!(target_env = "musl") {
+        "unknown-linux-musl"
+    } else {
+        "unknown-linux-gnu"
+    };
+    format!("{}-{system}", std::env::consts::ARCH)
+}
+
+fn asset() -> String {
+    match target().as_str() {
+        "x86_64-unknown-linux-gnu" => "spillway-project".into(),
+        t => format!("spillway-project-{t}"),
+    }
+}
+
+/// Publish `binary` as the release `version`.
+fn publish(p: &Project, version: &str, binary: &str) {
+    let dir = p.bin().join("release").join(version);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join(asset()), binary).unwrap();
+    let sums = format!("{}  {}\n", sha256(binary.as_bytes()), asset());
+    fs::write(dir.join("checksums.txt"), sums).unwrap();
+}
+
+/// A repository with one commit, and a release server that has this version.
+fn empty() -> Project {
+    let p = Project::bare();
+    p.write_executable(&p.bin().join("curl"), FAKE_CURL);
+    publish(&p, VERSION, "this release");
+    p.write("README.md", "hello\n");
+    p.commit("start");
+    p
+}
+
+fn adopted() -> Project {
+    let p = empty();
+    let o = p.run(&["init", "--version", VERSION]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    p.write(".spillway/project.toml", DEFINITION_TEXT);
+    p.commit("adopt");
+    p
+}
+
+fn asked(p: &Project) -> String {
+    fs::read_to_string(p.bin().join("asked")).unwrap_or_default()
+}
+
+fn read(p: &Project, path: &str) -> String {
+    fs::read_to_string(p.root().join(path)).unwrap()
+}
+
+fn cached(p: &Project, version: &str) -> PathBuf {
+    p.dir
+        .path()
+        .join("cache/spillway/project")
+        .join(version)
+        .join("spillway-project")
+}
+
+#[test]
+fn init_then_check_passes_offline() {
+    use std::os::unix::fs::PermissionsExt;
+    let p = adopted();
+    for f in [PLACEHOLDER, ".spillway/agent-instructions.md", HOOK, SCHEMA] {
+        assert!(p.root().join(f).is_file(), "{f}");
+    }
+    let mode = fs::metadata(p.root().join(HOOK))
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o100, 0o100);
+    assert_eq!(p.git(&["config", "core.hooksPath"]), ".spillway/hooks");
+    let lock = read(&p, ".spillway/lock.toml");
+    assert!(lock.contains(&format!("version = \"{VERSION}\"")), "{lock}");
+    assert!(lock.contains(&sha256(b"this release")), "{lock}");
+    assert!(!lock.contains("brief"), "{lock}");
+    assert_eq!(fs::read(cached(&p, VERSION)).unwrap(), b"this release");
+
+    let before = asked(&p);
+    let o = p.run(&["check"]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert_eq!(asked(&p), before, "check never downloads");
+    assert_eq!(p.git(&["status", "--porcelain"]), "");
+
+    let o = p.run(&["init", "--version", VERSION]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(stderr(&o).contains("already_initialised"));
+}
+
+#[test]
+fn init_latest_records_the_exact_number_and_needs_no_prompt() {
+    let p = empty();
+    let list = format!(r#"[{{"tag_name":"v{VERSION}","draft":false,"prerelease":false}}]"#);
+    fs::write(p.bin().join("release/releases.json"), list).unwrap();
+    let o = p.run(&["init", "--version", "latest", "--json"]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let v = json(&o);
+    assert_eq!(v["data"]["version"], VERSION);
+    assert!(read(&p, ".spillway/lock.toml").contains(&format!("version = \"{VERSION}\"")));
+}
+
+#[test]
+fn init_lists_every_conflict_and_writes_nothing() {
+    let p = empty();
+    p.write(PLACEHOLDER, "mine\n");
+    p.write(HOOK, "mine\n");
+    let o = p.run(&["init", "--version", VERSION]);
+    assert_eq!(o.status.code(), Some(1));
+    let text = stderr(&o);
+    for f in [PLACEHOLDER, HOOK] {
+        assert!(text.contains(&format!("{f}: path_conflict")), "{text}");
+    }
+    assert!(!p.root().join(".spillway/lock.toml").exists());
+    assert_eq!(read(&p, HOOK), "mine\n");
+    assert_eq!(asked(&p), "");
+}
+
+#[test]
+fn init_refuses_the_submodule_and_leaves_existing_hooks_alone() {
+    let p = empty();
+    p.write(
+        ".gitmodules",
+        "[submodule \"s\"]\n\tpath = base\n\turl = https://github.com/julien-Lachaux/Spillway.git\n",
+    );
+    let o = p.run(&["init", "--version", VERSION]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(stderr(&o).contains("base: submodule_present"));
+
+    fs::remove_file(p.root().join(".gitmodules")).unwrap();
+    p.write_executable(&p.root().join(".git/hooks/pre-commit"), "#!/bin/sh\n");
+    let o = p.run(&["init", "--version", VERSION]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert!(stderr(&o).contains("warning: this clone already has its own hooks"));
+    let config = read(&p, ".git/config");
+    assert!(!config.contains("hooksPath"), "{config}");
+}
+
+#[test]
+fn a_download_that_fails_leaves_the_project_untouched() {
+    let p = empty();
+    fs::remove_file(p.bin().join("release").join(VERSION).join(asset())).unwrap();
+    let o = p.run(&["init", "--version", VERSION]);
+    assert_eq!(o.status.code(), Some(4));
+    assert!(stderr(&o).contains("network_error"), "{}", stderr(&o));
+    assert_eq!(p.git(&["status", "--porcelain"]), "");
+}
+
+#[test]
+fn sync_restores_what_was_edited_and_nothing_else() {
+    let p = adopted();
+    p.write(PLACEHOLDER, "edited\n");
+    fs::remove_file(p.root().join(SCHEMA)).unwrap();
+    p.write(".claude/agents/mine.md", "mine\n");
+    assert_eq!(p.run(&["check"]).status.code(), Some(1));
+    let o = p.run(&["sync"]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert_eq!(
+        stdout(&o),
+        format!("ok: restored {PLACEHOLDER}\nok: restored {SCHEMA}\n")
+    );
+    assert_eq!(read(&p, ".claude/agents/mine.md"), "mine\n");
+    assert_eq!(p.run(&["check"]).status.code(), Some(0));
+    assert_eq!(stdout(&p.run(&["sync"])), "ok: nothing to restore.\n");
+}
+
+#[test]
+fn sync_fixes_the_lock_but_not_over_a_file_it_does_not_list() {
+    let p = adopted();
+    let lock = read(&p, ".spillway/lock.toml");
+    let cut = lock.find("\n[[managed_files]]").unwrap();
+    p.write(".spillway/lock.toml", &lock[..cut]);
+    let o = p.run(&["sync"]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert_eq!(read(&p, ".spillway/lock.toml"), lock);
+
+    p.write(".spillway/lock.toml", &lock[..cut]);
+    p.write(PLACEHOLDER, "now mine\n");
+    let o = p.run(&["sync"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(stderr(&o).contains("path_conflict"));
+    assert_eq!(read(&p, PLACEHOLDER), "now mine\n");
+}
+
+#[test]
+fn sync_hands_over_to_the_pinned_version() {
+    let p = adopted();
+    let fake = "#!/bin/sh\necho \"pinned $*\"\n";
+    publish(&p, "99.0.0", fake);
+    let text = lock("99.0.0", &[(&target(), &sha256(fake.as_bytes()))]);
+    p.write(".spillway/lock.toml", &text);
+    let o = p.run(&["sync"]);
+    assert_eq!(stdout(&o), "pinned sync\n", "{}", stderr(&o));
+}
+
+/// A project adopted by an older version: an older hook, and a file this version drops.
+fn old_project() -> Project {
+    let p = empty();
+    let (old_hook, gone) = ("#!/bin/sh\n", "old\n");
+    p.write_executable(&p.root().join(HOOK), old_hook);
+    p.write(".claude/agents/old.md", gone);
+    let entry = |path: &str, content: &str, kind: &str| {
+        let sum = sha256(content.as_bytes());
+        format!("\n[[managed_files]]\npath = \"{path}\"\nsha256 = \"{sum}\"\nkind = \"{kind}\"\n")
+    };
+    p.write(
+        ".spillway/lock.toml",
+        &format!(
+            "lock_format = 1\nversion = \"0.0.1\"\n\n[checksums]\n{}{}",
+            entry(".claude/agents/old.md", gone, "agent-definition"),
+            entry(HOOK, old_hook, "hook"),
+        ),
+    );
+    p.write(".spillway/project.toml", DEFINITION_TEXT);
+    p.commit("old");
+    p
+}
+
+#[test]
+fn upgrade_shows_what_it_changes() {
+    let p = old_project();
+    let o = p.run(&["upgrade", "--to", VERSION]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let out = stdout(&o);
+    for line in [
+        format!("ok: 0.0.1 -> {VERSION}"),
+        format!("ok: added {PLACEHOLDER}"),
+        format!("ok: changed {HOOK}"),
+        "ok: removed .claude/agents/old.md".to_string(),
+    ] {
+        assert!(out.contains(&line), "{line} in {out}");
+    }
+    assert!(!p.root().join(".claude/agents/old.md").exists());
+    assert_eq!(read(&p, HOOK), HOOK_TEXT);
+    assert_eq!(p.run(&["check"]).status.code(), Some(0));
+    assert_eq!(
+        p.git(&["diff", "--cached", "--name-only"]),
+        "",
+        "nothing staged"
+    );
+}
+
+#[test]
+fn upgrade_refuses_drift_and_uncommitted_changes() {
+    let p = old_project();
+    p.write(".claude/agents/old.md", "edited\n");
+    let o = p.run(&["upgrade", "--to", VERSION]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(stderr(&o).contains("managed_file_modified"));
+
+    p.write(".claude/agents/old.md", "old\n");
+    p.write(
+        ".spillway/project.toml",
+        &format!("# note\n{DEFINITION_TEXT}"),
+    );
+    let o = p.run(&["upgrade", "--to", VERSION]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(stderr(&o).contains("uncommitted_changes"), "{}", stderr(&o));
+    assert!(read(&p, ".spillway/lock.toml").contains("0.0.1"));
+}
+
+#[test]
+fn upgrade_does_not_delete_a_project_file_listed_by_a_forged_lock() {
+    let p = old_project();
+    let sum = sha256(b"hello\n");
+    let forged = format!(
+        "{}\n[[managed_files]]\npath = \"README.md\"\nsha256 = \"{sum}\"\nkind = \"hook\"\n",
+        read(&p, ".spillway/lock.toml")
+    );
+    p.write(".spillway/lock.toml", &forged);
+    p.commit("forged");
+    let o = p.run(&["upgrade", "--to", VERSION]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(stderr(&o).contains("lock_mismatch"), "{}", stderr(&o));
+    assert_eq!(read(&p, "README.md"), "hello\n");
+}
+
+#[test]
+fn prune_keeps_this_version_and_the_pinned_one() {
+    let p = adopted();
+    p.write_executable(&cached(&p, "0.0.1"), "old");
+    let o = p.run(&["prune"]);
+    assert_eq!(stdout(&o), "ok: removed 0.0.1\n", "{}", stderr(&o));
+    assert!(cached(&p, VERSION).exists());
+    assert!(!cached(&p, "0.0.1").exists());
+}

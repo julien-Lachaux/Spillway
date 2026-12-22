@@ -8,7 +8,7 @@ use crate::paths::LOCK;
 use crate::tree::{Entry, Tree};
 
 /// Largest managed file read.
-const MAX_MANAGED: u64 = 16 * 1024 * 1024;
+pub const MAX_MANAGED: u64 = 16 * 1024 * 1024;
 
 /// The text of the lock in `tree`.
 pub fn read_lock(tree: &dyn Tree) -> Result<String, Problem> {
@@ -35,8 +35,8 @@ pub fn check(tree: &dyn Tree, lock_text: &str) -> Report {
         Err(p) => return Report::new(String::new(), 0, vec![p]),
     };
     let version = lock.header.version.to_string();
-    // Q3: the list of managed files is open, so the list recorded in the lock is the reference.
-    // Once each release embeds its own set, compare the two here and report `lock_mismatch`.
+    // Q3: the embedded set holds placeholders, so the list recorded in the lock is still the
+    // reference. Once the set is decided, compare the two here and report `lock_mismatch`.
     let mut problems: Vec<_> = lock
         .managed_files
         .iter()
@@ -46,8 +46,8 @@ pub fn check(tree: &dyn Tree, lock_text: &str) -> Report {
     Report::new(version, lock.managed_files.len(), problems)
 }
 
-fn managed_file(tree: &dyn Tree, file: &ManagedFile, version: &str) -> Option<Problem> {
-    const FIX: &str = "Restore it from Git (or run 'spillway-project sync' when available) and \
+pub fn managed_file(tree: &dyn Tree, file: &ManagedFile, version: &str) -> Option<Problem> {
+    const FIX: &str = "Restore it from Git (or run 'spillway-project sync') and \
                        put project changes in the overlay.";
     let modified = |why: String| Problem::error("managed_file_modified", &file.path, why).fix(FIX);
     match tree.read(&file.path, MAX_MANAGED) {

@@ -27,10 +27,19 @@ pub trait ReleaseSource {
     fn binary(&self, version: &Version, target: &str, out: &mut dyn Write) -> io::Result<()>;
 }
 
-/// The cache folder. The ONLY place that decides it.
-///
-/// TODO(Q2): the operator has not settled the location. This is option (a), per user everywhere;
-/// a root-owned system folder on environments (options b and c) would be looked up here.
+/// The system cache of runners: owned by root, looked up before the user's. Nothing here fills it.
+#[cfg(unix)]
+const SYSTEM: &str = "/var/cache/spillway/project";
+
+/// The caches of this machine: the root-owned system one first, then the user's.
+pub fn on_this_machine() -> Result<Cache, Problem> {
+    let cache = Cache::new(cache_dir(&|name| std::env::var_os(name))?);
+    #[cfg(unix)]
+    let cache = cache.with_system(PathBuf::from(SYSTEM), 0);
+    Ok(cache)
+}
+
+/// The user's cache folder. The ONLY place that decides it.
 pub fn cache_dir(var: &dyn Fn(&str) -> Option<OsString>) -> Result<PathBuf, Problem> {
     // A relative value is ignored, as the XDG specification asks.
     let absolute = |name: &str| var(name).map(PathBuf::from).filter(|p| p.is_absolute());
@@ -71,11 +80,82 @@ pub fn target() -> String {
 
 pub struct Cache {
     dir: PathBuf,
+    /// A read-only cache and the user id that must own it.
+    system: Option<(PathBuf, u32)>,
 }
 
 impl Cache {
     pub fn new(dir: PathBuf) -> Self {
-        Self { dir }
+        Self { dir, system: None }
+    }
+
+    #[cfg(unix)]
+    pub fn with_system(mut self, dir: PathBuf, owner: u32) -> Self {
+        self.system = Some((dir, owner));
+        self
+    }
+
+    /// The binary of `version` in the system cache, after checking who can change it and what it
+    /// is. A wrong one is refused, never replaced by the user's.
+    #[cfg(unix)]
+    fn find_in_system(&self, version: &Version, sha256: &str) -> Result<Option<PathBuf>, Problem> {
+        use std::os::unix::fs::MetadataExt;
+        let Some((dir, owner)) = &self.system else {
+            return Ok(None);
+        };
+        let folder = dir.join(version.to_string());
+        let path = folder.join(BINARY);
+        for p in [dir, &folder, &path] {
+            let shown = p.display().to_string();
+            let meta = match fs::symlink_metadata(p) {
+                Ok(m) => m,
+                Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+                Err(e) => return Err(Problem::io(&shown, format!("cannot read the cache: {e}."))),
+            };
+            if meta.is_symlink() || meta.uid() != *owner || meta.mode() & 0o022 != 0 {
+                return Err(Problem::io(
+                    &shown,
+                    "the system cache must belong to root and be writable by root only.",
+                ));
+            }
+        }
+        verify(&path, version, sha256).map(Some)
+    }
+
+    #[cfg(not(unix))]
+    fn find_in_system(&self, _: &Version, _: &str) -> Result<Option<PathBuf>, Problem> {
+        Ok(None)
+    }
+
+    /// Remove every version of the user's cache that `keep` does not name. Manual only.
+    pub fn prune(&self, keep: &[Version]) -> Result<Vec<Version>, Problem> {
+        let shown = self.dir.display().to_string();
+        let io = |e: io::Error| Problem::io(&shown, format!("cannot clean the cache: {e}."));
+        if !self.dir.is_dir() {
+            return Ok(Vec::new());
+        }
+        let guard = File::create(self.dir.join(".install.lock")).map_err(io)?;
+        guard.lock().map_err(io)?;
+        let mut removed = Vec::new();
+        for entry in fs::read_dir(&self.dir).map_err(io)? {
+            let entry = entry.map_err(io)?;
+            // Only what this program created: a real folder named by an exact version.
+            let name = entry.file_name();
+            let Some(version) = name.to_str().and_then(crate::lock::exact_version) else {
+                continue;
+            };
+            if keep.contains(&version) || !entry.file_type().map_err(io)?.is_dir() {
+                continue;
+            }
+            match fs::remove_file(entry.path().join(BINARY)) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(io(e)),
+                _ => {}
+            }
+            fs::remove_dir(entry.path()).map_err(io)?;
+            removed.push(version);
+        }
+        removed.sort();
+        Ok(removed)
     }
 
     fn binary(&self, version: &Version) -> PathBuf {
@@ -85,27 +165,22 @@ impl Cache {
     /// The cached binary of `version`, after checking it against `sha256`. Reads only.
     /// `Ok(None)` when it is not installed.
     pub fn find(&self, version: &Version, sha256: &str) -> Result<Option<PathBuf>, Problem> {
+        if let Some(path) = self.find_in_system(version, sha256)? {
+            return Ok(Some(path));
+        }
         let path = self.binary(version);
-        let shown = path.display().to_string();
-        let file = match File::open(&path) {
-            Ok(f) => f,
+        match fs::metadata(&path) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(e) => {
                 return Err(Problem::io(
-                    &shown,
+                    &path.display().to_string(),
                     format!("cannot read the cached binary: {e}."),
                 ))
             }
-        };
-        self.refuse_shared(&path)?;
-        let actual = fingerprint::of_reader(file)
-            .map_err(|e| Problem::io(&shown, format!("cannot read the cached binary: {e}.")))?;
-        if actual != sha256 {
-            return Err(mismatch(&shown, version).fix(
-                "It was not run. Delete it, install the pinned version again, and report it.",
-            ));
+            Ok(_) => {}
         }
-        Ok(Some(path))
+        self.refuse_shared(&path)?;
+        verify(&path, version, sha256).map(Some)
     }
 
     /// Refuse a cache that any account could change between the check and the start.
@@ -135,7 +210,6 @@ impl Cache {
 
     /// The cached binary of `version`, downloaded first when it is missing. A download goes to a
     /// temporary file, is checked, then renamed; a lock file serialises concurrent installs.
-    #[cfg_attr(not(test), allow(dead_code))] // Its callers are init, sync and upgrade.
     pub fn find_or_install(
         &self,
         version: &Version,
@@ -165,7 +239,6 @@ impl Cache {
         result
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     fn download(
         &self,
         version: &Version,
@@ -199,6 +272,18 @@ impl Cache {
         fs::rename(tmp, &path).map_err(io)?;
         Ok(path)
     }
+}
+
+fn verify(path: &Path, version: &Version, sha256: &str) -> Result<PathBuf, Problem> {
+    let shown = path.display().to_string();
+    let actual = File::open(path)
+        .and_then(fingerprint::of_reader)
+        .map_err(|e| Problem::io(&shown, format!("cannot read the cached binary: {e}.")))?;
+    if actual != sha256 {
+        return Err(mismatch(&shown, version)
+            .fix("It was not run. Delete it, install the pinned version again, and report it."));
+    }
+    Ok(path.to_path_buf())
 }
 
 fn mismatch(path: &str, version: &Version) -> Problem {
@@ -384,5 +469,39 @@ pub mod tests {
         assert_eq!(cache.find(&V, &sha()).unwrap_err().code, "io_error");
         mode(0o755);
         assert!(cache.find(&V, &sha()).unwrap().is_some());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_system_cache_comes_first_and_must_belong_to_its_owner() {
+        use std::os::unix::fs::MetadataExt;
+        let (_d, system) = cache();
+        let path = system
+            .find_or_install(&V, "t", &sha(), &FakeSource::default())
+            .unwrap();
+        let me = fs::metadata(&path).unwrap().uid();
+        let user = |owner| {
+            let dir = system.dir.with_file_name("user");
+            Cache::new(dir).with_system(system.dir.clone(), owner)
+        };
+        assert_eq!(user(me).find(&V, &sha()).unwrap(), Some(path.clone()));
+        let e = user(me + 1).find(&V, &sha()).unwrap_err();
+        assert_eq!(e.code, "io_error");
+        fs::write(&path, "tampered").unwrap();
+        let e = user(me).find(&V, &sha()).unwrap_err();
+        assert_eq!(e.code, "binary_checksum_mismatch");
+    }
+
+    #[test]
+    fn prune_removes_only_the_versions_not_kept() {
+        let (_d, cache) = cache();
+        for v in [V, Version::new(2, 0, 0)] {
+            cache
+                .find_or_install(&v, "t", &sha(), &FakeSource::default())
+                .unwrap();
+        }
+        fs::create_dir(cache.dir.join("not-a-version")).unwrap();
+        assert_eq!(cache.prune(&[V]).unwrap(), [Version::new(2, 0, 0)]);
+        assert_eq!(files(&cache), [".install.lock", "1.2.3", "not-a-version"]);
     }
 }
