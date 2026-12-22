@@ -64,6 +64,7 @@ macro_rules! error_codes {
 
 error_codes! {
     InvalidRequest => "invalid_request",
+    SessionMismatch => "session_mismatch",
     PostureViolation => "posture_violation",
     UnknownCommand => "unknown_command",
     IncompatibleContract => "incompatible_contract",
@@ -255,7 +256,7 @@ mod tests {
             };
             assert_eq!(code.exit_status(), status, "{code}");
         }
-        assert_eq!(ErrorCode::ALL.len(), 27);
+        assert_eq!(ErrorCode::ALL.len(), 28);
         assert_eq!(
             serde_json::from_str::<ErrorCode>(r#""added_later""#).unwrap(),
             ErrorCode::Unrecognised

@@ -12,6 +12,7 @@ mod git;
 mod project;
 mod read;
 pub(crate) mod route;
+mod session;
 pub(crate) mod store;
 mod text;
 mod up;
@@ -168,6 +169,7 @@ pub async fn run(
             read::logs(&context, slug, args.text("container")?, args.tail()?).await
         }
         "workspace.up" => {
+            session::check_up(&context, args.required("repo")?, args.required("branch")?).await?;
             let input = up::Input {
                 repo: args.required("repo")?,
                 branch: args.required("branch")?,
@@ -176,7 +178,11 @@ pub async fn run(
             };
             up::run(&context, &input).await
         }
-        "workspace.down" => down::run(&context, args.required("slug")?, args.flag("force")?).await,
+        "workspace.down" => {
+            let slug = args.required("slug")?;
+            session::check_down(&context, slug).await?;
+            down::run(&context, slug, args.flag("force")?).await
+        }
         "worktree.list" => worktree::list(&context, args.text("project")?).await,
         "worktree.remove" => {
             worktree::remove(&context, args.required("path")?, args.flag("force")?).await

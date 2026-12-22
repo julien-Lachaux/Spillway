@@ -21,6 +21,8 @@ pub struct Machine {
     pub programs: Option<PathBuf>,
     /// Effective user id; `None` where the notion does not exist.
     pub uid: Option<u32>,
+    /// The folder a command line was run from; `None` for `rpc`, which has no session.
+    pub session: Option<PathBuf>,
 }
 
 impl Machine {
@@ -35,6 +37,7 @@ impl Machine {
                 Some(uid) => uid.parse().ok(),
                 None => effective_uid(),
             },
+            session: None,
         }
     }
 

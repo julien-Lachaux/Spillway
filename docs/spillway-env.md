@@ -151,6 +151,13 @@ messages on stderr. They go on when the caller stops reading; `workspace show` g
 outcome. `down` refuses a worktree with uncommitted or untracked files unless `--force`, and
 keeps the branch. Exit status and error codes are those of the contract.
 
+On the command line, `up` and `down` run from the target workspace's worktree, from the main
+clone of its project, or from a folder outside every clone and worktree (subfolders count,
+links are resolved). From another project or another workspace they are refused with
+`session_mismatch` before anything changes; `details.session` and `details.target` give both
+sides. `rpc` calls are not checked. This catches an agent's mistake, not a hostile agent,
+which can change folder. Refusals are not journalled yet.
+
 Like the `repo` commands that change something, `up`, `down`, `worktree remove` and
 `route remove` are refused while a migration runs or when the machine is not at layout version
 4. While `up` creates a worktree, the `repo` commands that change something answer `busy`.

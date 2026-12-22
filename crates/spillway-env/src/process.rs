@@ -131,6 +131,7 @@ mod tests {
             home: Some("/nonexistent".into()),
             programs: None,
             uid: Some(1000),
+            session: None,
         };
         run(&machine, Path::new("/bin/sh"), &["-c", script], limit).await
     }
@@ -177,6 +178,7 @@ mod tests {
             home: None,
             programs: None,
             uid: None,
+            session: None,
         };
         let error = run(&machine, Path::new("/nonexistent/x"), &[], LIMIT).await;
         assert!(error.unwrap_err().starts_with("cannot run"));

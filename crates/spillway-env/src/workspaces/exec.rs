@@ -205,6 +205,7 @@ mod tests {
             home: None,
             programs: None,
             uid: Some(1000),
+            session: None,
         }
     }
 
