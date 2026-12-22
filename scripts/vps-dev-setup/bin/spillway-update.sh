@@ -13,6 +13,8 @@
 #   bin/*.sh     -> /usr/local/bin/<name>            (755, root)
 #   migrations/  -> /usr/local/lib/spillway/migrations/  (replaced as a whole)
 #   agent/*.sh   -> /usr/local/lib/spillway/setup/   (755, root; run by spillway-env setup)
+#   runq/client/runq-remote -> /usr/local/lib/spillway/runq/client/  (755, root; copied to the
+#                   agent's ~/.local/bin by setup/runq-client-setup.sh)
 #   verify/verify-workspaces.sh -> /usr/local/lib/spillway/verify/  (spillway-env setup --check)
 #   skills/*     -> the agent's ~/.claude/skills/     (as the agent, via runuser,
 #                   from a root-owned read-only staging copy the agent can read)
@@ -86,7 +88,7 @@ main() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --sha256) expected=${2:?--sha256 needs a hash}; shift 2 ;;
-      -h|--help) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+      -h|--help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
       *) [[ -z "$archive" ]] || die "unexpected argument: $1"; archive=$1; shift ;;
     esac
   done
@@ -108,9 +110,9 @@ main() {
     die "archive contains unsafe paths (absolute or ..), refusing"
   fi
 
-  # An older spillway-update recorded the hash without installing setup/: install again.
+  # An older spillway-update recorded the hash without installing setup/ or runq/: install again.
   if [[ -f "$TOOLS_VERSION_FILE" ]] && grep -qx "SHA256=$actual" "$TOOLS_VERSION_FILE" \
-     && [[ -d "$LIB_INSTALL_DIR/setup" ]]; then
+     && [[ -d "$LIB_INSTALL_DIR/setup" && -d "$LIB_INSTALL_DIR/runq" ]]; then
     log "tooling already at this version, nothing to install"
   else
     local src f name dir
@@ -128,13 +130,15 @@ main() {
     install -d -m 755 "$LIB_INSTALL_DIR/migrations"
     for f in "$src"/migrations/*.sh; do install -m 755 "$f" "$LIB_INSTALL_DIR/migrations/"; done
     # Agent-side setup scripts and the on-machine check, replaced as a whole.
-    for dir in setup verify; do
+    for dir in setup verify runq runq/client; do
       rm -rf "${LIB_INSTALL_DIR:?}/$dir"
       install -d -m 755 "$LIB_INSTALL_DIR/$dir"
     done
     for f in "$src"/agent/*.sh; do
       [[ ! -f "$f" ]] || install -m 755 "$f" "$LIB_INSTALL_DIR/setup/"
     done
+    f="$src/runq/client/runq-remote"
+    [[ ! -f "$f" ]] || install -m 755 "$f" "$LIB_INSTALL_DIR/runq/client/"
     f="$src/verify/verify-workspaces.sh"
     [[ ! -f "$f" ]] || install -m 755 "$f" "$LIB_INSTALL_DIR/verify/"
     if compgen -G "$src/skills/*" >/dev/null; then
