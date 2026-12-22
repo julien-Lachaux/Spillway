@@ -422,15 +422,6 @@ assert json.load(sys.stdin) == {"name":None,"domain":None,"limits":{"max_workspa
   [ "$status" -ne 0 ]; [[ "$output" == *".spillway/workspace.sh missing"* ]]
 }
 
-@test "down: the leftover filter uses the ws- prefix" {
-  lifecycle_setup
-  printf '#!/bin/sh\necho "$*" >> "$HOME/podman.log"\n' > "$BATS_TEST_TMPDIR/bin/podman"
-  bash "$SE" workspace up demo a 2>/dev/null
-  bash "$SE" workspace down a 2>/dev/null
-  grep -q '^ps -aq --filter name=^ws-a-$' "$HOME/podman.log"
-  run ! grep -q 'env-' "$HOME/podman.log"
-}
-
 @test "a 53-character slug keeps the web alias within a DNS label" {
   local slug alias
   slug=$(printf 'a%.0s' $(seq 53))

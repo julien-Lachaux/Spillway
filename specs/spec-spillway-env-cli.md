@@ -62,6 +62,14 @@ prefix `ws-` (operator's decision, 2026-12-19), one character shorter than `env-
 `ws-<slug>-web` must fit a 63-character DNS label: slug at most 53, as in the Rust
 `spillway-env` contract. Today's `SLUG_MAX=40` is unaffected.
 
+**What belongs to a workspace** (2026-12-22). `workspace down`, `ls`, `stats` and the posture check
+use one helper (`workspace_objects`), with the rule of `spec-container-engine.md` section 7.1: the
+label `io.spillway.workspace` decides when present; otherwise the name is `ws-<slug>` or starts with
+`ws-<slug>-` or `ws-<slug>_`, and matches no longer known slug (`ws-demo-2-web` is never part of
+`demo`). Migration 0003 carries its own copy for the `env-` names. `down` works without the project
+hook (warning on stderr); if something cannot be removed it reports it, keeps the state and the
+worktree, and exits 1, so that it can be run again.
+
 **No compatibility layer.** No alias for the old subcommands, no fallback on `MAX_ENVS` or
 `.spillway/env.sh` (operator's decision: break and migrate). The old forms fail with a message that
 names the new one (`'spillway-env up' is now 'spillway-env workspace up'`), exit 2.

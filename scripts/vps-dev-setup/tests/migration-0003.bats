@@ -16,12 +16,13 @@ setup() {
     "$AGENT_HOME/.claude/skills/spillway-workspace"
   # Stub runuser: log the call, drop "-u <user> --", exec the rest.
   printf '#!/bin/sh\necho "$*" >> "%s/runuser.log"\nshift 3\nexec "$@"\n' "$T" > "$STUB/runuser"
-  # Stub podman: log the call; one leftover object per old workspace a.
+  # Stub podman: log the call; the leftovers listed in $T/objects.
   cat > "$STUB/podman" <<STUBEOF
 #!/bin/sh
 echo "\$*" >> "$T/podman.log"
-case "\$*" in *"ls -q --filter name=^env-a["*|"ps -aq --filter name=^env-a["*) echo left-a ;; esac
+case "\$*" in "ps -a "*|"volume ls "*|"network ls "*) cat "$T/objects" ;; esac
 STUBEOF
+  printf 'left-a env-a_db_1 "" ""\n' > "$T/objects"
   chmod +x "$STUB"/*
   export AGENT_PATH="$STUB:$PATH" PATH="$STUB:$PATH"
   local s
@@ -96,9 +97,19 @@ up b ws-b https://b.dev.example.com env=dev-server-1 edge-test" ]
   [ "$(ls "$ROUTES" | tr '\n' ' ')" = "_defaults.yml ws-a.yml ws-b.yml " ]
   grep -q 'http://ws-a-web:80' "$ROUTES/ws-a.yml"
   grep -q '^rm -f left-a$' "$T/podman.log"
-  grep -q '^volume rm -f left-a$' "$T/podman.log"
-  grep -q '^network rm -f left-a$' "$T/podman.log"
+  grep -q '^volume rm left-a$' "$T/podman.log"
+  grep -q '^network rm left-a$' "$T/podman.log"
   [ -d "$T/wt/a" ]
+}
+
+@test "0003 apply: each workspace removes its own objects only" {
+  make_worktree a-2
+  printf '%s\n' 'i1 env-a-web "" ""' 'i2 env-a-2-web "" ""' 'i3 env-a-2_db_1 "" ""' 'i4 env-ab-web "" ""' \
+    'i5 env-a-job "" "other"' 'i6 env-a-infra "infra" ""' 'i7 custom "" "a"' > "$T/objects"
+  run apply
+  [ "$status" -eq 0 ]
+  [ "$(grep '^rm -f' "$T/podman.log" | sort)" = "rm -f i1 i7
+rm -f i2 i3" ]
 }
 
 @test "0003 apply: the route is the one spillway-env writes" {

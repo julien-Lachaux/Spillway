@@ -250,6 +250,36 @@ agent_plan() {
   if old_skill; then printf 'rm %s\n' "$HOME/.claude/skills/spillway-env"; fi
 }
 
+# old_objects <slug> container|volume|network -> the objects of exactly this old workspace, one
+# per line: a label io.spillway.workspace wins over the name, and a name that also matches a
+# longer known slug (env-a-2-web for "a" and "a-2") belongs to that one. Same rule as spillway-env.
+old_objects() {
+  local slug=$1 type=$2 list id name kind label f other others=()
+  local labels='{{printf "%q" (index .Labels "io.spillway.kind")}} {{printf "%q" (index .Labels "io.spillway.workspace")}}'
+  case "$type" in
+    container) list=$(podman ps -a --format "{{.ID}} {{.Names}} $labels") || return 1 ;;
+    volume) list=$(podman volume ls --format "{{.Name}} {{.Name}} $labels") || return 1 ;;
+    network) list=$(podman network ls --format "{{.Name}} {{.Name}} ${labels//.Labels/.Network.Labels}") || return 1 ;;
+  esac
+  for f in "$STATE"/envs/*.env "$STATE"/workspaces/*.workspace; do
+    other=$(basename "$f"); other=${other%.*}
+    if (( ${#other} > ${#slug} )); then others+=("$other"); fi
+  done
+  while read -r id name kind label; do
+    [[ -n "$id" && "$kind" != '"infra"' ]] || continue
+    [[ "$type" != network || "$name" != "$EDGE_NETWORK" ]] || continue
+    if [[ -n "$label" && "$label" != '""' ]]; then
+      [[ "$label" == "\"$slug\"" ]] || continue
+    else
+      [[ "$name" == "env-$slug" || "$name" == "env-$slug"[-_]* ]] || continue
+      for other in "${others[@]}"; do
+        [[ "$name" != "env-$other" && "$name" != "env-$other"[-_]* ]] || continue 2
+      done
+    fi
+    printf '%s\n' "$id"
+  done <<< "$list"
+}
+
 # stop_old <slug> <worktree> <host>: the hook's down with the old names, then whatever is
 # left. The hook may already be renamed in the worktree: whichever file is there gets both
 # sets of variables, all naming env-<slug>.
@@ -265,11 +295,10 @@ stop_old() {
       || printf "hook 'down' failed for %s, removing what is left\n" "$slug" >&2
     break
   done
-  # Compose separates its names with "_". A longer slug starting with <slug>- also
-  # matches: it is being recreated too.
-  podman ps -aq --filter "name=^${name}[-_]" | xargs -r podman rm -f >/dev/null
-  podman volume ls -q --filter "name=^${name}[-_]" | xargs -r podman volume rm -f >/dev/null
-  podman network ls -q --filter "name=^${name}[-_]" | xargs -r podman network rm -f >/dev/null
+  # No -f on volumes and networks: it would also remove the containers of others using them.
+  old_objects "$slug" container | xargs -r podman rm -f >/dev/null
+  old_objects "$slug" volume | xargs -r podman volume rm >/dev/null
+  old_objects "$slug" network | xargs -r podman network rm >/dev/null
 }
 
 # start_new <state-file>: hook up with the new names, then the route (its presence marks
