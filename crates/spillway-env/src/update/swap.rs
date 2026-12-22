@@ -67,15 +67,15 @@ fn executable(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Install the `names` downloaded in `work`. The previous files are kept as `<name>.previous`;
+/// Install in `folder` the `names` downloaded in `work`. The previous files are kept as `<name>.previous`;
 /// they come back if a new one does not answer as `version`.
 pub async fn install(
     machine: &Machine,
+    folder: &Path,
     version: &Version,
     names: &[&str],
     work: &Path,
 ) -> Result<(), String> {
-    let folder = machine.path(BIN_DIR);
     let new = |name: &str| folder.join(format!(".{name}.new"));
     // Everything is next to its destination and has answered before anything is replaced.
     for name in names {
@@ -165,7 +165,7 @@ mod tests {
             &work.join("spillway-project"),
             "case $0 in *.new) echo spillway-project 2.0.0 ;; *) exit 1 ;; esac",
         );
-        assert!(install(&machine, &v, &names, &work).await.is_err());
+        assert!(install(&machine, &bin, &v, &names, &work).await.is_err());
         for name in names {
             let text = fs::read_to_string(bin.join(name)).unwrap();
             assert!(text.contains("echo old"), "{name}: {text}");
@@ -175,7 +175,7 @@ mod tests {
             &work.join("spillway-project"),
             "echo spillway-project 2.0.0",
         );
-        install(&machine, &v, &names, &work).await.unwrap();
+        install(&machine, &bin, &v, &names, &work).await.unwrap();
         let text = fs::read_to_string(bin.join("spillway-log")).unwrap();
         assert!(text.contains("2.0.0"));
         assert!(bin.join("spillway-log.previous").is_file());

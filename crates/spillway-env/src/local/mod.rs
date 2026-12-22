@@ -3,6 +3,7 @@
 
 pub mod limit;
 mod proxy;
+pub mod requests;
 pub mod setup;
 
 use std::path::Path;
@@ -65,6 +66,16 @@ fn replace_remote(file: &Path, after: &str) -> Result<(), ContractError> {
     std::fs::set_permissions(file, std::os::unix::fs::PermissionsExt::from_mode(0o644))
         .map_err(failed)?;
     Ok(())
+}
+
+/// Take `key` out of the local settings file.
+fn remove_setting(machine: &Machine, key: &str) -> Result<(), ContractError> {
+    let file = settings::local_file(machine)
+        .ok_or_else(|| internal("the home folder of the account is not known"))?;
+    let file = canonical(&file);
+    let after = settings::without(&read_settings(&file)?, key);
+    write_atomically(&file, after.as_bytes(), 0o600)
+        .map_err(|e| internal(format!("cannot write {}: {e}", file.display())))
 }
 
 /// Set `values` in the settings file, keeping its other lines. A link to a file elsewhere is
