@@ -81,6 +81,24 @@ pub(super) fn check_env_file(text: &str) -> Vec<(u32, String)> {
     found
 }
 
+/// Numbers of the lines of a free text that seem to hold a secret. Nothing of the values.
+pub fn suspicious_lines(text: &str) -> Vec<u32> {
+    let suspect = |word: &str| {
+        // Punctuation and Markdown around a word.
+        let word = word.trim_matches(|c: char| c.is_ascii_punctuation() && !"-_/+=".contains(c));
+        let assigned = word.split_once('=').is_some_and(|(key, value)| {
+            let value = value.trim_matches(['"', '\'', '`']);
+            !value.is_empty() && suspicion(Some(key), value).is_some()
+        });
+        assigned || suspicion(None, word).is_some()
+    };
+    (1..)
+        .zip(text.lines())
+        .filter(|(_, line)| is_private_key(line) || line.split_whitespace().any(suspect))
+        .map(|(number, _)| number)
+        .collect()
+}
+
 fn suspicion(key: Option<&str>, value: &str) -> Option<String> {
     let named = key.is_some_and(|key| {
         let key = key.to_ascii_uppercase();
@@ -108,10 +126,15 @@ fn is_token_char(c: char) -> bool {
 }
 
 fn has_credential_shape(value: &str) -> bool {
-    let private_key = value
+    is_private_key(value)
+        || has_url_password(value)
+        || PREFIXES.iter().any(|&(p, n)| has_token(value, p, n))
+}
+
+fn is_private_key(value: &str) -> bool {
+    value
         .split_once("-----BEGIN ")
-        .is_some_and(|(_, rest)| rest.contains("PRIVATE KEY-----"));
-    private_key || has_url_password(value) || PREFIXES.iter().any(|&(p, n)| has_token(value, p, n))
+        .is_some_and(|(_, rest)| rest.contains("PRIVATE KEY-----"))
 }
 
 /// `prefix` at the start of a word, followed by at least `least` token characters.

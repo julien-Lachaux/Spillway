@@ -1,0 +1,9 @@
+```json
+{
+  "schema_version": 7,
+  "project": { "name": "demo site", "team": "web" },
+  "languages": 3,
+  "workspace": { "up": "podman compose up && echo done", "timeout_seconds": null },
+  "conventions": { "unit-tests": { "enabled": true } }
+}
+```

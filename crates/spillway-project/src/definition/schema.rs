@@ -4,14 +4,14 @@ use std::sync::OnceLock;
 
 use jsonschema::error::{TypeKind, ValidationError, ValidationErrorKind as Kind};
 use jsonschema::{PatternOptions, Validator};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use super::{shorten, Report, Severity, MAX_LISTED};
 
 /// The one copy of the schema, embedded so that validation needs no file besides the definition.
 const SCHEMA: &str = include_str!("../../../../specs/project-definition.schema.json");
 
-pub(super) fn schema() -> &'static Value {
+pub(crate) fn schema() -> &'static Value {
     static PARSED: OnceLock<Value> = OnceLock::new();
     PARSED.get_or_init(|| serde_json::from_str(SCHEMA).expect("the embedded schema is JSON"))
 }
@@ -294,6 +294,16 @@ fn step(node: &'static Value, segment: &str) -> Option<(&'static Value, bool)> {
         .find_map(|branch| step(branch, segment))
 }
 
+/// The subschema of one key or index.
+pub(crate) fn child(node: &'static Value, segment: &str) -> Option<&'static Value> {
+    step(node, segment).map(|(child, _)| child)
+}
+
+/// The declared fields of a table, in the order of the schema.
+pub(crate) fn properties(node: &'static Value) -> Option<&'static Map<String, Value>> {
+    resolve(node)["properties"].as_object()
+}
+
 /// The declared fields of the table at `path`, as a list for a hint.
 fn known_fields(path: &[String]) -> String {
     let mut node = schema();
@@ -303,8 +313,7 @@ fn known_fields(path: &[String]) -> String {
             None => return String::new(),
         }
     }
-    resolve(node)["properties"]
-        .as_object()
+    properties(node)
         .map(|fields| fields.keys().cloned().collect::<Vec<_>>().join(", "))
         .unwrap_or_default()
 }

@@ -8,7 +8,7 @@
 mod files;
 mod migrate;
 mod render;
-mod schema;
+pub(crate) mod schema;
 mod secrets;
 mod semantic;
 mod source;
@@ -23,7 +23,9 @@ use serde_json::Value;
 
 pub use files::{DiskFiles, FileStatus, ProjectFiles};
 pub use migrate::{add_open_question, upgrade_tree, Upgraded, CURRENT_SCHEMA_VERSION};
+pub(crate) use render::hidden;
 pub use render::{render_for_model, render_human, render_json};
+pub use secrets::suspicious_lines;
 
 /// Path of the definition, relative to the project root.
 pub const DEFINITION_PATH: &str = ".spillway/project.toml";
@@ -212,9 +214,10 @@ pub fn validate_tree(
     report.finish()
 }
 
-const TOO_DEEP_HINT: &str = "no field of the definition needs this much nesting; flatten it";
+pub(crate) const TOO_DEEP_HINT: &str =
+    "no field of the definition needs this much nesting; flatten it";
 
-fn too_deep_message() -> String {
+pub(crate) fn too_deep_message() -> String {
     format!("tables and lists are nested more than {MAX_DEPTH} levels deep")
 }
 
@@ -296,13 +299,13 @@ fn read_definition(path: &Path) -> Result<String, ReadError> {
     String::from_utf8(bytes).map_err(|_| ReadError::NotUtf8)
 }
 
-fn file_problem(file: &str, code: &str, message: &str, hint: &str) -> Problem {
+pub(crate) fn file_problem(file: &str, code: &str, message: &str, hint: &str) -> Problem {
     let mut report = Report::new(file, None);
     report.error(&[], code, message, hint);
     report.problems.remove(0)
 }
 
-fn too_large(file: &str) -> Problem {
+pub(crate) fn too_large(file: &str) -> Problem {
     file_problem(
         file,
         "definition_too_large",
@@ -410,7 +413,7 @@ fn pointer(path: &[String]) -> String {
     out
 }
 
-fn shorten(name: &str) -> String {
+pub(crate) fn shorten(name: &str) -> String {
     match name.char_indices().nth(100) {
         Some((end, _)) => format!("{}…", &name[..end]),
         None => name.to_string(),

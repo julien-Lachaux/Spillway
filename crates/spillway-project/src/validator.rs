@@ -126,7 +126,7 @@ impl ProjectFiles for CommitFiles<'_> {
     }
 }
 
-fn convert(p: definition::Problem) -> Problem {
+pub fn convert(p: definition::Problem) -> Problem {
     Problem {
         severity: match p.severity {
             definition::Severity::Error => Severity::Error,

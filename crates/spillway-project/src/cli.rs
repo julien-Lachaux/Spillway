@@ -17,15 +17,30 @@ Commands (implemented progressively, see specs/):
   upgrade    update them to a newer pinned Spillway version (not implemented yet)
   version    print name, version and formats as one line of JSON
 
+  brief-prompt     print the prompt that has a model describe the project
+  validate <file>  check the model's JSON answer ('-' for stdin) and write
+                   it to .spillway/project.toml
+
+Options of brief-prompt:
+  --starting-prompt <file>  keep your own prompt ('-' for stdin) in .spillway/
+  --force                   replace the one already kept
+
+Options of validate:
+  --for-llm  when the answer is not valid, print the message to send back to
+             the model on stdout; otherwise print nothing there
+  --force    replace an existing .spillway/project.toml
+
 Options of check:
   --rev <commit>        check this commit instead of the working tree
+
+Options of check, brief-prompt and validate:
   --project-dir <path>  use the project containing this folder (default: current folder)
   --json                print one JSON object on stdout, nothing else
   --quiet               do not print the success line
 
-Exit status of check:
-  0  everything matches
-  1  the project has problems to fix
+Exit status of these commands:
+  0  everything matches; the prompt is printed; the answer is valid and written
+  1  the project or the answer has problems to fix
   2  usage error
   3  the files are newer than this version can read
   4  this machine is at fault: pinned version missing or corrupt, unreadable file
@@ -43,6 +58,11 @@ pub struct Args {
     pub rev: Option<String>,
     pub json: bool,
     pub quiet: bool,
+    /// The model's answer (`validate`).
+    pub file: Option<OsString>,
+    pub starting_prompt: Option<OsString>,
+    pub for_llm: bool,
+    pub force: bool,
     pub help: bool,
     /// The first thing this version does not understand.
     pub error: Option<String>,
@@ -60,11 +80,12 @@ impl Args {
                 _ => (arg.to_string(), None),
             };
             match name.as_str() {
-                "--project-dir" | "--rev" => {
+                "--project-dir" | "--rev" | "--starting-prompt" => {
                     let value = inline.or_else(|| it.next().cloned());
                     match value.filter(|v| !v.is_empty()) {
                         None => a.note(format!("Option {name} needs a value.")),
                         Some(v) if name == "--project-dir" => a.project_dir = Some(v),
+                        Some(v) if name == "--starting-prompt" => a.starting_prompt = Some(v),
                         Some(v) => match v.into_string() {
                             Ok(v) if !v.starts_with('-') => a.rev = Some(v),
                             _ => a.note("Option --rev needs a commit.".into()),
@@ -73,9 +94,16 @@ impl Args {
                 }
                 "--json" if inline.is_none() => a.json = true,
                 "--quiet" if inline.is_none() => a.quiet = true,
+                "--for-llm" if inline.is_none() => a.for_llm = true,
+                "--force" if inline.is_none() => a.force = true,
                 "--help" | "-h" if inline.is_none() => a.help = true,
-                _ if arg.starts_with('-') => a.note(format!("Unknown option '{arg}'.")),
+                _ if arg.starts_with('-') && arg != "-" => {
+                    a.note(format!("Unknown option '{arg}'."))
+                }
                 _ if a.command.is_none() => a.command = Some(arg.into_owned()),
+                _ if a.file.is_none() && a.command.as_deref() == Some("validate") => {
+                    a.file = Some(raw.clone());
+                }
                 _ => a.note(format!("Unexpected argument '{arg}'.")),
             }
         }
@@ -86,9 +114,23 @@ impl Args {
         self.error.get_or_insert(message);
     }
 
+    /// An option of another command: ignoring it would hide a mistake.
+    fn misplaced(&self) -> Option<String> {
+        let command = self.command.as_deref()?;
+        let brief = matches!(command, "brief-prompt" | "validate");
+        let name = match command {
+            _ if self.starting_prompt.is_some() && command != "brief-prompt" => "--starting-prompt",
+            _ if self.for_llm && command != "validate" => "--for-llm",
+            _ if self.force && !brief => "--force",
+            _ if self.rev.is_some() && brief => "--rev",
+            _ => return None,
+        };
+        Some(format!("Option {name} does not apply to {command}."))
+    }
+
     /// The strict reading: anything unknown is a usage error.
     pub fn strict(&self) -> Result<(), Problem> {
-        match &self.error {
+        match self.error.clone().or_else(|| self.misplaced()) {
             None => Ok(()),
             Some(e) => Err(Problem::usage(e).fix("See 'spillway-project --help'.")),
         }
@@ -105,7 +147,15 @@ mod tests {
 
     #[test]
     fn help_lists_the_commands() {
-        for cmd in ["init", "sync", "check", "upgrade", "version"] {
+        for cmd in [
+            "init",
+            "sync",
+            "check",
+            "upgrade",
+            "version",
+            "brief-prompt",
+            "validate",
+        ] {
             assert!(HELP.contains(&format!("\n  {cmd}")), "help misses {cmd}");
         }
     }
@@ -155,6 +205,17 @@ mod tests {
     }
 
     #[test]
+    fn the_brief_commands() {
+        let a = read(&["validate", "--for-llm", "-", "--force"]);
+        assert!(a.strict().is_ok());
+        assert!(a.for_llm && a.force);
+        assert_eq!(a.file, Some("-".into()));
+        let a = read(&["brief-prompt", "--starting-prompt", "-"]);
+        assert!(a.strict().is_ok());
+        assert_eq!(a.starting_prompt, Some("-".into()));
+    }
+
+    #[test]
     fn usage_errors() {
         for args in [
             &["check", "extra"][..],
@@ -164,6 +225,18 @@ mod tests {
             &["check", "--project-dir"],
             &["check", "--json=1"],
             &["check", "-x"],
+            &["check", "-"],
+            &["check", "--force"],
+            &["check", "--for-llm"],
+            &["check", "--starting-prompt", "f"],
+            &["version", "--force"],
+            &["brief-prompt", "f"],
+            &["brief-prompt", "--starting-prompt"],
+            &["brief-prompt", "--for-llm"],
+            &["brief-prompt", "--rev", "HEAD"],
+            &["validate", "f", "g"],
+            &["validate", "f", "--rev", "HEAD"],
+            &["validate", "f", "--starting-prompt", "g"],
         ] {
             assert!(read(args).strict().is_err(), "{args:?}");
         }

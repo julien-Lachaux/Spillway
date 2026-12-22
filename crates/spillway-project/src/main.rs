@@ -6,6 +6,7 @@
 // Errors are rare and end the program: their size does not matter, readable signatures do.
 #![allow(clippy::result_large_err)]
 
+mod brief_command;
 mod cache;
 mod check;
 mod cli;
@@ -87,6 +88,10 @@ fn run(raw: &[OsString]) -> u8 {
             Err(p) if p.code == "invalid_usage" => output::print_failure(&p, args.json),
             Err(p) => Report::new(String::new(), 0, vec![p]).print(args.json, args.quiet),
         },
+        Some("brief-prompt" | "validate") => {
+            in_project(&args, raw, |_, _| brief_command::run(&args))
+                .unwrap_or_else(|p| output::print_failure(&p, args.json))
+        }
         Some(cmd) => {
             // The pinned version may know a command that this launcher does not.
             if let Ok((_, _, plan @ Plan::Start(_), version)) = open_project(&args) {
@@ -151,6 +156,17 @@ fn hand_over(plan: &Plan, version: &Version, raw: &[OsString]) -> Result<Option<
 }
 
 fn check_command(args: &Args, raw: &[OsString]) -> Result<u8, Problem> {
+    in_project(args, raw, |tree, lock_text| {
+        Ok(check::check(tree, lock_text).print(args.json, args.quiet))
+    })
+}
+
+/// Run a command at the version the project pins: `run` when it is this one.
+fn in_project(
+    args: &Args,
+    raw: &[OsString],
+    run: impl FnOnce(&dyn Tree, &str) -> Result<u8, Problem>,
+) -> Result<u8, Problem> {
     let opened = open_project(args);
     if let Ok((_, _, plan, version)) = &opened {
         if let Some(status) = hand_over(plan, version, raw)? {
@@ -160,7 +176,7 @@ fn check_command(args: &Args, raw: &[OsString]) -> Result<u8, Problem> {
     // Options are judged by the version that runs the command; a usage error comes first.
     args.strict()?;
     let (tree, lock_text, _, _) = opened?;
-    Ok(check::check(tree.as_ref(), &lock_text).print(args.json, args.quiet))
+    run(tree.as_ref(), &lock_text)
 }
 
 #[cfg(test)]
