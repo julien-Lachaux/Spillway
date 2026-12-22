@@ -266,3 +266,46 @@ fn what_cannot_be_installed_says_why() {
     assert_eq!(code, "invalid_request");
     assert!(!m.read("programs/asked").contains("latest"));
 }
+
+#[test]
+fn what_root_writes_during_an_install_is_closed_to_other_accounts() {
+    let m = Machine::new();
+    m.publish("1.0.0");
+    // The fake curl notes the permissions of the files being downloaded.
+    let noting = FAKE_CURL.replacen(
+        "case \"$url\" in",
+        "/bin/ls -l \"$here/../root/usr/local/bin\"/.*.new >>\"$here/staged\" 2>/dev/null\n\
+         case \"$url\" in",
+        1,
+    );
+    assert_ne!(noting, FAKE_CURL);
+    m.executable("programs/curl", &noting);
+    // A lock that another account can open is one it can hold, and no install runs any more.
+    m.write("root/var/lib/spillway/install.lock", "");
+    let lock = m.path("root/var/lib/spillway/install.lock");
+    fs::set_permissions(&lock, fs::Permissions::from_mode(0o644)).unwrap();
+
+    let out = Command::new("/bin/sh")
+        .args(["-c", "umask 000; exec \"$0\" \"$@\"", BIN])
+        .args(["install", "--version", "1.0.0", "--roles", "dev"])
+        .env_clear()
+        .env("HOME", m.path("home"))
+        .env("SPILLWAY_TEST_ROOT", m.path("root"))
+        .env("SPILLWAY_TEST_PROGRAMS", m.path("programs"))
+        .env("SPILLWAY_TEST_UID", "0")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let staged = m.read("programs/staged");
+    assert!(!staged.is_empty());
+    for line in staged.lines() {
+        // `-rwxrwxrwx`: no write for the group (column 5) nor the others (column 8).
+        assert!(&line[5..6] != "w" && &line[8..9] != "w", "{line}");
+    }
+    assert_eq!(fs::metadata(&lock).unwrap().permissions().mode() & 0o077, 0);
+}
