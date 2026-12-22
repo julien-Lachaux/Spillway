@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# runq-gate: forced command of the SSH key of the dev environments (command="…" in
+# authorized_keys). Only five requests pass; everything else is refused. Values are validated
+# by regular expression and never re-evaluated by a shell. See specs/spec-runq.md.
+set -euo pipefail
+export RUNQ_HOME="${RUNQ_HOME:-$HOME/runq}"
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+c="${SSH_ORIGINAL_COMMAND:-}"
+client="${SSH_CLIENT:-unknown}"
+client="${client%% *}"
+
+if [[ "$c" =~ ^git-receive-pack\ \'/?([a-z0-9][a-z0-9_-]{0,63})\.git\'$ ]]; then
+  repo="$RUNQ_HOME/repos/${BASH_REMATCH[1]}.git"
+  [ -d "$repo" ] || { echo "runq: unknown project on the runner: ${BASH_REMATCH[1]}" >&2; exit 2; }
+  exec git-receive-pack "$repo"
+elif [[ "$c" =~ ^runq\ run\ ([a-z0-9][a-z0-9_-]{0,63})\ ([A-Za-z0-9][A-Za-z0-9_-]{0,99})\ ([0-9a-f]{40})$ ]]; then
+  exec "$here/runq" run --project "${BASH_REMATCH[1]}" --job "${BASH_REMATCH[2]}" \
+    --sha "${BASH_REMATCH[3]}" --client "$client" --stdin
+elif [ "$c" = "runq status" ]; then
+  exec "$here/runq" status
+elif [[ "$c" =~ ^runq\ (cancel|log)\ ([A-Za-z0-9][A-Za-z0-9_-]{0,99})$ ]]; then
+  exec "$here/runq" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+fi
+echo "runq: request refused (key reserved for the run queue)" >&2
+exit 2

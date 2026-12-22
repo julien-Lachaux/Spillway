@@ -1,0 +1,25 @@
+[
+ {
+  "name": "ws-demo_app",
+  "id": "6e8e082721b7ad61dc838f33428bea30c906cfb6bd4820912918eec528bf1be7",
+  "driver": "bridge",
+  "network_interface": "podman10",
+  "created": "2026-12-21T21:21:40.275119533Z",
+  "subnets": [
+   {
+    "subnet": "10.89.9.0/24",
+    "gateway": "10.89.9.1"
+   }
+  ],
+  "ipv6_enabled": false,
+  "internal": false,
+  "dns_enabled": true,
+  "labels": {
+   "io.spillway.test": "fixture",
+   "io.spillway.workspace": "demo"
+  },
+  "ipam_options": {
+   "driver": "host-local"
+  }
+ }
+]

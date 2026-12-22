@@ -33,6 +33,7 @@ they all refer to workspaces. `environment.conf` is the machine's file and keeps
 | `bin/` | installed in `/usr/local/bin` on the VPS | `repo-add.sh`, `spillway-env.sh`, `spillway-group.sh`, `spillway-git-identity.sh`, `spillway-migrate.sh`, `spillway-update.sh` |
 | `client/` | on the operator's workstation | `spillway-agent-run.sh`: starts an agent with the read-only GitHub token only (see [docs/agents-github-readonly.md](../../docs/agents-github-readonly.md)) |
 | `migrations/` | installed in `/usr/local/lib/spillway/migrations/` on the VPS | `NNNN-<name>.sh` layout migrations, applied by `spillway-migrate` (root) |
+| `runq/` | `server/`: on a runner, as its work account; `client/`: on dev environments and the operator workstation | run queue for heavy runs (`runq`, `runq-gate`, `runq-remote`), see [specs/spec-runq.md](../../specs/spec-runq.md) |
 | `verify/` | from a client on the Tailnet, except `verify-envs.sh` (on the VPS) | `verify-access.sh`, `verify-podman.sh`, `verify-http.sh`, `verify-envs.sh` |
 | `tests/` | anywhere with `bats` | unit and lifecycle tests |
 | `skills/spillway-env/` | `~/.claude/skills/` on the VPS | agent skill for `spillway-env` |
@@ -168,6 +169,9 @@ As `spillway-agent` on the VPS:
 # Commit e-mail per forge: a dedicated alias on your own domain, verified on each forge
 GITHUB_EMAIL=spillway-agent@<your-domain> \
 GITLAB_EMAIL=spillway-agent@<your-domain> bash git-identity-setup.sh
+
+# Claude Code: auto mode, allowlist, claude-trust (see "Claude Code config of the agent account")
+bash claude-agent-setup.sh            # --dry-run to print the merged settings first
 
 # Agent skill
 mkdir -p ~/.claude/skills/spillway-env
@@ -306,6 +310,44 @@ GitLab, so commits are linked to your accounts without exposing your personal ad
 Forge noreply addresses also work. On GitHub, mind the "Block command line pushes that expose
 my email" setting.
 
+### Claude Code config of the agent account
+
+Agents launched by the operator must not stop on "Trust this repository" or on routine
+permission prompts. As `spillway-agent`, `agent/claude-agent-setup.sh` (idempotent, needs
+`python3`):
+
+- merges into `~/.claude/settings.json` `permissions.defaultMode = "auto"` and an allowlist
+  of local commands: `cargo` build/test/check/clippy/fmt/metadata/tree, `bats`,
+  `shellcheck`, local Git (status, diff, log, show, add, commit, mv, rm, switch, checkout,
+  branch, fetch, worktree list, rev-parse, ls-files, grep) and read-only Podman (ps,
+  inspect, info, version, network ls/inspect, volume ls, images, logs). Existing keys and
+  rules are kept, nothing is removed; the previous file is saved as
+  `settings.json.bak-<UTC timestamp>` before any change; the write is atomic, mode 600;
+- installs `claude-trust` as `~/.local/bin/claude-trust` (keep `~/.local/bin` on `PATH`,
+  see above).
+
+`claude-trust <absolute-dir>...` sets `projects[<realpath>].hasTrustDialogAccepted = true`
+in `~/.claude.json`, keeping everything else (exclusive lock on `~/.claude.json.lock`,
+atomic write, mode 600; exit 2 on a relative path, 1 on a missing directory).
+`spillway-env up` calls it on the worktree when it is installed. To trust another folder
+before launching an agent there, run it by hand:
+
+```bash
+claude-trust <environment-worktree>
+```
+
+Security notes:
+
+- The agent account is non-root, Podman is rootless, the GitHub token on the environment is
+  read-only, and no secret is stored in these settings. Pushes stay on the operator
+  workstation, after review.
+- The allowlist has no network-writing command: no `git push`, no `podman run`/`rm`, no
+  package installs. `git fetch` only reads from the remote.
+- Auto mode still asks for, or blocks, risky actions that are not on the allowlist. The
+  script never sets `bypassPermissions`.
+- Claude Code itself writes `~/.claude.json` without taking the lock: avoid running
+  `claude-trust` while an agent is starting on the same account.
+
 ## Security model
 
 - **No inbound public port.** nftables (own table `inet spillway`, never `flush ruleset`, so
@@ -360,3 +402,5 @@ See [CLAUDE.md](CLAUDE.md) for conventions. From the repo root:
 shellcheck -S warning scripts/vps-dev-setup/*/*.sh
 bats scripts/vps-dev-setup/tests/
 ```
+
+The `runq/` scripts have no `.sh` suffix; from this folder: `shellcheck -S warning runq/*/* tests/runq-fake-ssh`.

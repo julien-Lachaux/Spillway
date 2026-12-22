@@ -271,6 +271,11 @@ cmd_up() {
       "$repo" "$branch" "$worktree" "$host" "$(date -u +%FT%TZ)" > "$(state_file "$slug")"
   fi
 
+  # Pre-accept Claude Code's "Trust this repository" for agents started in the worktree.
+  if command -v claude-trust >/dev/null; then
+    claude-trust "$worktree" >/dev/null || log "claude-trust failed; agents will ask to trust $worktree"
+  fi
+
   log "starting the project environment ($HOOK up)"
   run_hook up "$slug" "$worktree" || die "project hook failed; inspect, then 'spillway-env down $slug'"
 
@@ -349,7 +354,9 @@ main() {
     -h|--help|help|"") sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; return 0 ;;
   esac
   local read_only=0
-  [[ "$cmd" == "ls" ]] && read_only=1
+  # ls and stats only read: they keep answering during a pending layout migration,
+  # so the client does not lose an environment's workspaces and figures meanwhile.
+  [[ "$cmd" == "ls" || "$cmd" == "stats" ]] && read_only=1
   if ! require_layout "$LAYOUT_VERSION"; then
     if (( read_only )); then
       log "WARNING: read-only command, continuing despite the layout message above"

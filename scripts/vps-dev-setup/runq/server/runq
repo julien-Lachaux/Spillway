@@ -1,0 +1,467 @@
+#!/usr/bin/env bash
+# runq: run queue of a runner environment. One task runs at a time; the others wait in arrival order
+# (FIFO). See specs/spec-runq.md.
+#
+#   runq init <project> [--seed <local repo>]   create the bare repo and the project settings
+#   runq run --project P --sha S [--job J] [--client C] [--label L] [--stdin] [-- command…]
+#   runq status                                 queue (running task and waiting tasks)
+#   runq cancel <task>                          stop a running or waiting task
+#   runq log <task>                             log of a task
+#   runq clean <project>                        reset the working directory (git clean -fdx)
+#
+# State: $RUNQ_HOME (default ~/runq)
+#   queue/seq            last ticket number handed out
+#   queue/tickets/<n>    one file per live task, number on 12 digits: the order of the names is the
+#                        arrival order; the task at the head is the only one allowed to run
+#   queue/.lock          short lock (flock) guarding seq and tickets; never held during a run
+#   repos/<project>.git  bare repo that receives the snapshots (refs/runq/<task>)
+#   work/<project>       single working directory of the project, reused from one task to the next
+#   projects/<project>/  project.conf (environment variables), dotenv (copied to .env), prepare
+#   logs/<task>.log      output of the task; history.tsv: one line per finished task
+#
+# Exit codes of `run`: the command's; 124 timeout; 130 cancelled or client disconnected;
+# 2 invalid request.
+set -euo pipefail
+
+RUNQ_HOME="${RUNQ_HOME:-$HOME/runq}"
+export RUNQ_HOME
+# Runner environment (PATH of the project's tools): an SSH session with a forced command does not
+# read .bashrc.
+if [ -f "$RUNQ_HOME/env.sh" ]; then
+  # shellcheck disable=SC1091
+  . "$RUNQ_HOME/env.sh"
+fi
+
+Q="$RUNQ_HOME/queue"
+T="$Q/tickets"
+POLL="${RUNQ_POLL:-1}"
+JOB_TIMEOUT="${RUNQ_JOB_TIMEOUT:-10800}"
+KILL_GRACE="${RUNQ_KILL_GRACE:-15}"
+LOG_KEEP="${RUNQ_LOG_KEEP:-50}"
+
+say() { printf 'runq: %s\n' "$*" >&2; }
+die() {
+  say "$1"
+  exit "${2:-2}"
+}
+
+valid_name() { [[ "$1" =~ ^[a-z0-9][a-z0-9_-]{0,63}$ ]]; }
+valid_job() { [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$ ]]; }
+valid_sha() { [[ "$1" =~ ^[0-9a-f]{40}$ ]]; }
+# One line, no control character, 200 characters at most (values written into a ticket).
+clean_line() { printf '%s' "$1" | tr -d '\000-\037\177' | cut -c1-200; }
+
+ensure_dirs() { mkdir -p "$T" "$Q/term" "$Q/tmp" "$RUNQ_HOME"/{repos,work,projects,logs}; }
+
+lock() {
+  exec 8>>"$Q/.lock"
+  flock 8
+}
+unlock() { flock -u 8; }
+
+tget() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -n 1; }
+tset() { # file key value; call with the lock held
+  local tmp="$Q/tmp/${1##*/}.$$"
+  {
+    grep -v "^$2=" "$1" || true
+    printf '%s=%s\n' "$2" "$3"
+  } >"$tmp"
+  mv "$tmp" "$1"
+}
+
+# Start time of the process (field 22 of /proc/<pid>/stat): with the pid, it identifies the process
+# without any confusion when the kernel reuses a pid.
+proc_start() {
+  local s
+  s="$(cat "/proc/$1/stat" 2>/dev/null)" || return 1
+  s="${s##*) }"
+  # shellcheck disable=SC2086
+  set -- $s
+  printf '%s' "${20}"
+}
+alive() {
+  local st
+  [ -n "$1" ] || return 1
+  st="$(proc_start "$1")" || return 1
+  [ "$st" = "$2" ]
+}
+
+# Call with the lock held. Removes the tickets whose owner is dead; if the command of a dead owner
+# still runs, it is stopped (TERM, then KILL after KILL_GRACE seconds) and its ticket stays at the
+# head while it lives: the next task never starts next to an orphan.
+# Sets HEAD (ticket at the head, empty if the queue is empty).
+reap() {
+  HEAD=""
+  local f pid start pg mark now
+  for f in "$T"/[0-9]*; do
+    [ -e "$f" ] || continue
+    pid="$(tget "$f" pid)"
+    start="$(tget "$f" start)"
+    if alive "$pid" "$start"; then
+      [ -n "$HEAD" ] || HEAD="$f"
+      continue
+    fi
+    pg="$(tget "$f" jobpg)"
+    if [ -n "$pg" ] && kill -0 -- "-$pg" 2>/dev/null; then
+      mark="$Q/term/${f##*/}"
+      now="$(date +%s)"
+      if [ ! -e "$mark" ]; then
+        echo "$now" >"$mark"
+        kill -TERM -- "-$pg" 2>/dev/null || true
+      elif [ $((now - $(cat "$mark"))) -ge "$KILL_GRACE" ]; then
+        kill -KILL -- "-$pg" 2>/dev/null || true
+      fi
+      [ -n "$HEAD" ] || HEAD="$f"
+      continue
+    fi
+    rm -f "$f" "$Q/term/${f##*/}"
+  done
+}
+
+describe() { # ticket -> "task (label)"
+  local l
+  l="$(tget "$1" label)"
+  printf '%s%s' "$(tget "$1" job)" "${l:+ ($l)}"
+}
+
+# --- init -----------------------------------------------------------------------------------------
+cmd_init() {
+  local name="${1:-}" seed=""
+  valid_name "$name" || die "usage: runq init <project> [--seed <local repo>] (name: a-z 0-9 _ -)"
+  shift
+  if [ "${1:-}" = "--seed" ]; then seed="${2:-}"; fi
+  ensure_dirs
+  local repo="$RUNQ_HOME/repos/$name.git" proj="$RUNQ_HOME/projects/$name"
+  if [ ! -d "$repo" ]; then
+    git init -q --bare "$repo"
+  fi
+  # The repo only accepts task snapshots: no branch, no tag.
+  cat >"$repo/hooks/pre-receive" <<'HOOK'
+#!/bin/sh
+while read -r _old _new ref; do
+  case "$ref" in
+    refs/runq/*) ;;
+    *)
+      echo "runq: only refs/runq/* references are accepted ($ref refused)" >&2
+      exit 1
+      ;;
+  esac
+done
+HOOK
+  chmod +x "$repo/hooks/pre-receive"
+  git -C "$repo" config gc.auto 200
+  git -C "$repo" config core.hooksPath "$repo/hooks"
+  if [ -n "$seed" ]; then
+    git -C "$repo" fetch -q "$seed" '+refs/heads/*:refs/seed/heads/*' '+refs/remotes/*:refs/seed/remotes/*'
+  fi
+  mkdir -p "$proj"
+  if [ ! -f "$proj/project.conf" ]; then
+    cat >"$proj/project.conf" <<'CONF'
+# Environment variables of every task of the project (file read by bash, one assignment per line).
+# Example: TEST_MAX_WORKERS=2
+CONF
+  fi
+  say "project $name ready: $repo"
+}
+
+# --- status / cancel / log / clean ------------------------------------------------------------------
+cmd_status() {
+  ensure_dirs
+  local f n=0 now state since
+  now="$(date +%s)"
+  lock
+  reap
+  for f in "$T"/[0-9]*; do
+    [ -e "$f" ] || continue
+    n=$((n + 1))
+    state="$(tget "$f" state)"
+    if [ "$state" = running ]; then
+      since="running for $(((now - $(tget "$f" run_since)) / 60)) min"
+    else
+      since="waiting for $(((now - $(tget "$f" enq)) / 60)) min"
+    fi
+    printf '%d. %s | project %s | %s | client %s | %s\n' "$n" "$(describe "$f")" \
+      "$(tget "$f" project)" "$since" "$(tget "$f" client)" "$(tget "$f" cmd)"
+  done
+  unlock
+  [ "$n" -gt 0 ] || echo "queue empty"
+}
+
+cmd_cancel() {
+  local job="${1:-}" f pid found=0
+  valid_job "$job" || die "usage: runq cancel <task>"
+  ensure_dirs
+  lock
+  for f in "$T"/[0-9]*; do
+    [ -e "$f" ] || continue
+    if [ "$(tget "$f" job)" = "$job" ]; then
+      pid="$(tget "$f" pid)"
+      if alive "$pid" "$(tget "$f" start)"; then
+        kill -TERM "$pid" 2>/dev/null || true
+      fi
+      found=1
+    fi
+  done
+  unlock
+  [ "$found" = 1 ] || die "task $job not found in the queue" 1
+  say "stop requested for $job"
+}
+
+cmd_log() {
+  local job="${1:-}"
+  valid_job "$job" || die "usage: runq log <task>"
+  [ -f "$RUNQ_HOME/logs/$job.log" ] || die "no log for $job" 1
+  cat "$RUNQ_HOME/logs/$job.log"
+}
+
+cmd_clean() {
+  local name="${1:-}"
+  valid_name "$name" || die "usage: runq clean <project>"
+  [ -d "$RUNQ_HOME/repos/$name.git" ] || die "unknown project: $name"
+  # Goes through the queue: the cleanup never runs during a task.
+  local sha
+  sha="$(git -C "$RUNQ_HOME/work/$name" rev-parse HEAD 2>/dev/null)" || die "no working directory for $name" 1
+  cmd_run --project "$name" --sha "$sha" --label "clean" -- git clean -q -fdx
+}
+
+# --- run --------------------------------------------------------------------------------------------
+# Script of the task, started in its own session (setsid): preparation of the working directory, then
+# the command. $1 bare repo, $2 working directory, $3 commit, $4 project folder, $5 sub-folder,
+# $6 base commit sent by the client (empty: none).
+JOB_SCRIPT='
+set -euo pipefail
+repo="$1"; work="$2"; sha="$3"; proj="$4"; sub="$5"; base="$6"; shift 6
+# Independent working repo, which reads the objects of the bare repo (alternates) without sharing its
+# configuration: a project tool that writes to the git configuration (husky sets core.hooksPath)
+# does not touch the bare repo nor its pre-receive hook.
+if [ ! -d "$work/.git" ]; then
+  rm -f "$work/.git"
+  git init -q "$work"
+fi
+printf "%s\n" "$repo/objects" >"$work/.git/objects/info/alternates"
+cd "$work"
+git checkout -q -f --detach "$sha"
+git clean -q -fd
+if [ -f "$proj/dotenv" ]; then cp "$proj/dotenv" .env; fi
+if [ -f "$proj/project.conf" ]; then set -a; . "$proj/project.conf"; set +a; fi
+# Client base (origin/develop by default, RUNQ_BASE_REF in project.conf): the remote refs of the
+# previous task are removed, then the received base is set (none when the client sends no base).
+git for-each-ref --format="%(refname)" refs/remotes | while IFS= read -r r; do git update-ref -d "$r"; done
+if [ -n "$base" ]; then
+  git check-ref-format "refs/remotes/${RUNQ_BASE_REF:-origin/develop}"
+  git update-ref "refs/remotes/${RUNQ_BASE_REF:-origin/develop}" "$base"
+fi
+if [ -x "$proj/prepare" ]; then "$proj/prepare"; fi
+if [ -n "$sub" ]; then cd "$sub"; fi
+exec "$@"
+'
+
+cmd_run() {
+  local project="" sha="" job="" client="local" label="" from_stdin=0 sub=""
+  local -a cmd=()
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --project) project="$2"; shift 2 ;;
+      --sha) sha="$2"; shift 2 ;;
+      --job) job="$2"; shift 2 ;;
+      --client) client="$2"; shift 2 ;;
+      --label) label="$2"; shift 2 ;;
+      --stdin) from_stdin=1; shift ;;
+      --) shift; cmd=("$@"); break ;;
+      *) die "unknown option: $1" ;;
+    esac
+  done
+  valid_name "$project" || die "invalid project"
+  valid_sha "$sha" || die "invalid commit (40 hexadecimal characters expected)"
+  local need_ref=1 base_sha=""
+  if [ -z "$job" ]; then
+    job="local-$(date +%Y%m%dT%H%M%S)-$$"
+    need_ref=0
+  fi
+  valid_job "$job" || die "invalid task id"
+  ensure_dirs
+
+  # --stdin mode (call over SSH): label, sub-folder and arguments arrive on the input, one line each,
+  # base64-encoded, then "GO". The input then stays open: its closing signals that the client is
+  # gone. None of these values goes through a shell.
+  if [ "$from_stdin" = 1 ]; then
+    local line
+    while IFS= read -r line; do
+      case "$line" in
+        "L "*) label="$(printf '%s' "${line#L }" | base64 -d)" ;;
+        "D "*) sub="$(printf '%s' "${line#D }" | base64 -d)" ;;
+        "A "* | "A")
+          line="${line#A}"
+          cmd+=("$(printf '%s' "${line# }" | base64 -d)")
+          ;;
+        GO) break ;;
+        *) die "invalid header" ;;
+      esac
+    done
+  fi
+  [ "${#cmd[@]}" -gt 0 ] || die "missing command"
+  sub="${sub%/}"
+  case "/$sub/" in */../* | */./*) die "invalid sub-folder" ;; esac
+  case "$sub" in /*) die "invalid sub-folder" ;; esac
+
+  local repo="$RUNQ_HOME/repos/$project.git" work="$RUNQ_HOME/work/$project"
+  local proj="$RUNQ_HOME/projects/$project" log="$RUNQ_HOME/logs/$job.log"
+  [ -d "$repo" ] || die "unknown project on the runner: $project (runq init $project)"
+  git -C "$repo" cat-file -e "$sha^{commit}" 2>/dev/null || die "commit $sha missing from the runner's repo"
+  if [ "$need_ref" = 1 ]; then
+    [ "$(git -C "$repo" rev-parse -q --verify "refs/runq/$job" 2>/dev/null)" = "$sha" ] ||
+      die "refs/runq/$job does not point to $sha: snapshot not received"
+    base_sha="$(git -C "$repo" rev-parse -q --verify "refs/runq/$job.base^{commit}" 2>/dev/null || true)"
+  fi
+  [ ! -e "$log" ] || die "task $job already known"
+
+  local main=$$ ticket="" jobpid="" watch_in="" watch_to="" reason="" teepid=""
+  local enq run_since rc=0
+  enq="$(date +%s)"
+
+  cleanup() {
+    [ -z "$watch_in" ] || kill "$watch_in" 2>/dev/null || true
+    [ -z "$watch_to" ] || kill "$watch_to" 2>/dev/null || true
+    [ -z "$ticket" ] || rm -f "$ticket"
+    git -C "$repo" update-ref -d "refs/runq/$job" 2>/dev/null || true
+    git -C "$repo" update-ref -d "refs/runq/$job.base" 2>/dev/null || true
+  }
+  trap cleanup EXIT
+  trap 'exit 130' TERM INT HUP USR1
+
+  if [ "$from_stdin" = 1 ]; then
+    exec 5<&0
+    (
+      while IFS= read -r -u 5 _; do :; done
+      # USR1 and not HUP: a launcher that ignores HUP (nohup) does not hide the disconnection.
+      kill -USR1 "$main" 2>/dev/null
+    ) &
+    watch_in=$!
+  fi
+
+  # Entering the queue: the number is handed out under the lock, on arrival.
+  lock
+  local n
+  n=$(($(cat "$Q/seq" 2>/dev/null || echo 0) + 1))
+  echo "$n" >"$Q/seq"
+  ticket="$T/$(printf '%012d' "$n")"
+  {
+    printf 'job=%s\nproject=%s\npid=%s\nstart=%s\nenq=%s\nstate=waiting\n' \
+      "$job" "$project" "$main" "$(proc_start "$main")" "$enq"
+    printf 'client=%s\nlabel=%s\ncmd=%s\n' "$(clean_line "$client")" "$(clean_line "$label")" "$(clean_line "${cmd[*]}")"
+  } >"$Q/tmp/t.$$"
+  mv "$Q/tmp/t.$$" "$ticket"
+  unlock
+
+  # Waiting: the task starts only when its ticket is at the head.
+  local last="" ahead f
+  while :; do
+    [ -e "$ticket" ] || die "ticket removed from the queue" 130
+    lock
+    reap
+    if [ "$HEAD" = "$ticket" ]; then
+      run_since="$(date +%s)"
+      tset "$ticket" state running
+      tset "$ticket" run_since "$run_since"
+      unlock
+      break
+    fi
+    ahead=0
+    for f in "$T"/[0-9]*; do
+      [ "$f" \< "$ticket" ] && ahead=$((ahead + 1))
+    done
+    local head_desc
+    head_desc="$(describe "$HEAD")"
+    unlock
+    if [ "$ahead" != "$last" ]; then
+      say "waiting, $ahead task(s) ahead; at the head: $head_desc"
+      last="$ahead"
+    fi
+    sleep "$POLL" &
+    wait $! || true
+  done
+
+  say "starting $job${label:+ ($label)} after $((run_since - enq)) s of waiting: ${cmd[*]}"
+
+  on_signal() {
+    [ -n "$reason" ] || reason="$1"
+    kill -TERM -- "-$jobpid" 2>/dev/null || true
+    (
+      sleep "$KILL_GRACE"
+      kill -KILL -- "-$jobpid" 2>/dev/null
+    ) >/dev/null 2>&1 3>&- &
+  }
+  exec 3> >(exec tee -a "$log")
+  teepid=$!
+  # Descriptors 5, 7 and 8 closed for the task: a daemon it detaches keeps neither the client's
+  # input nor the queue lock.
+  RUNQ_JOB="$job" RUNQ_PROJECT="$project" setsid bash -c "$JOB_SCRIPT" runq-job \
+    "$repo" "$work" "$sha" "$proj" "$sub" "$base_sha" "${cmd[@]}" </dev/null >&3 2>&1 5<&- 8>&- &
+  jobpid=$!
+  trap 'on_signal cancelled' TERM INT
+  trap 'on_signal disconnected' HUP USR1
+  trap 'on_signal timeout' ALRM
+  lock
+  tset "$ticket" jobpg "$jobpid"
+  unlock
+  # Timeout guard: stops by itself if this process disappears (kill -9).
+  (
+    end=$((SECONDS + JOB_TIMEOUT))
+    while [ "$SECONDS" -lt "$end" ]; do
+      kill -0 "$main" 2>/dev/null || exit 0
+      sleep 1
+    done
+    kill -ALRM "$main" 2>/dev/null
+  ) >/dev/null 2>&1 3>&- &
+  watch_to=$!
+
+  while :; do
+    rc=0
+    wait "$jobpid" || rc=$?
+    kill -0 "$jobpid" 2>/dev/null || break
+  done
+  # Leftovers of the group, if any (processes left in the background by the command).
+  if kill -0 -- "-$jobpid" 2>/dev/null; then
+    kill -TERM -- "-$jobpid" 2>/dev/null || true
+    sleep 2
+    kill -KILL -- "-$jobpid" 2>/dev/null || true
+  fi
+  trap 'exit 130' TERM INT HUP USR1
+  trap - ALRM
+  kill "$watch_to" 2>/dev/null || true
+  watch_to=""
+  # The log closes when nobody writes to it any more; 5 s at most if a daemon kept the output.
+  exec 3>&-
+  (
+    sleep 5
+    kill "$teepid" 2>/dev/null
+  ) >/dev/null 2>&1 &
+  local teekill=$!
+  wait "$teepid" 2>/dev/null || true
+  kill "$teekill" 2>/dev/null || true
+
+  case "$reason" in
+    timeout) rc=124 ;;
+    cancelled | disconnected) rc=130 ;;
+  esac
+  local end
+  end="$(date +%s)"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -d "@$enq" '+%Y-%m-%d %H:%M:%S')" "$job" "$project" \
+    "$(clean_line "$label")" "$(clean_line "$client")" "$((run_since - enq))" "$((end - run_since))" "$rc" \
+    "${reason:-done}" >>"$RUNQ_HOME/history.tsv"
+  say "end of $job: code $rc, ${reason:-done}, $((end - run_since)) s"
+  # Logs: the LOG_KEEP most recent ones are kept.
+  # shellcheck disable=SC2012
+  ls -1t "$RUNQ_HOME/logs"/*.log 2>/dev/null | tail -n "+$((LOG_KEEP + 1))" | xargs -r rm -f
+  exit "$rc"
+}
+
+case "${1:-}" in
+  init) shift; cmd_init "$@" ;;
+  run) shift; cmd_run "$@" ;;
+  status) cmd_status ;;
+  cancel) shift; cmd_cancel "$@" ;;
+  log) shift; cmd_log "$@" ;;
+  clean) shift; cmd_clean "$@" ;;
+  *) die "usage: runq init|run|status|cancel|log|clean (see the header of the script)" ;;
+esac

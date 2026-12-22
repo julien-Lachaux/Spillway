@@ -155,6 +155,14 @@ lifecycle_setup() {
   bash "$SE" ls --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert {e["slug"] for e in d} == {"a","b"}'
 }
 
+@test "lifecycle: up calls claude-trust on the new worktree when it is installed" {
+  lifecycle_setup
+  printf '#!/bin/sh\necho "$@" >> "$HOME/trust.log"\n' > "$BATS_TEST_TMPDIR/bin/claude-trust"
+  chmod +x "$BATS_TEST_TMPDIR/bin/claude-trust"
+  bash "$SE" up demo trusted 2>/dev/null
+  grep -qx "$SPILLWAY_ROOT/demo/worktrees/trusted" "$HOME/trust.log"
+}
+
 # --- Layout guard (see spillway-migrate) -----------------------------------
 
 @test "compare_layout: equal, lower, higher, unknown" {
@@ -197,6 +205,15 @@ lifecycle_setup() {
   run --separate-stderr bash "$SE" ls
   [ "$status" -eq 0 ]
   [[ "$stderr" == *"WARNING"* ]]
+}
+
+@test "guard: stats is read-only and still runs during a layout mismatch" {
+  lifecycle_setup
+  printf '9\n' > "$LAYOUT_VERSION_FILE"   # the tools expect v2
+  run --separate-stderr bash "$SE" stats no-such-env
+  [ "$status" -ne 3 ]                      # not stopped by the guard
+  [[ "$stderr" == *"WARNING"* ]]
+  [[ "$stderr" == *"unknown environment"* ]]
 }
 
 # --- Projects root and project references (layout v2) ------------------------
