@@ -50,12 +50,15 @@ EOF
   SU="$BATS_TEST_DIRNAME/../bin/spillway-update.sh"
   # A fake tooling archive, shaped like `git archive <ref> scripts/vps-dev-setup`.
   local src="$BATS_TEST_TMPDIR/archive-src"
-  mkdir -p "$src/scripts/vps-dev-setup/bin" "$src/scripts/vps-dev-setup/migrations" "$src/scripts/vps-dev-setup/skills/spillway-env"
+  mkdir -p "$src/scripts/vps-dev-setup/bin" "$src/scripts/vps-dev-setup/migrations" "$src/scripts/vps-dev-setup/skills/spillway-workspace"
   cp "$BATS_TEST_DIRNAME/../bin/spillway-env.sh" "$BATS_TEST_DIRNAME/../bin/spillway-migrate.sh" "$src/scripts/vps-dev-setup/bin/"
   cp "$BATS_TEST_DIRNAME/../migrations/0001-baseline.sh" "$src/scripts/vps-dev-setup/migrations/"
   printf '#!/usr/bin/env bash\n# run-as: root\nset -euo pipefail\ncase "${1:-}" in plan|check|apply) : ;; *) exit 2 ;; esac\n' \
     > "$src/scripts/vps-dev-setup/migrations/0002-fake.sh"
-  echo "# fake skill" > "$src/scripts/vps-dev-setup/skills/spillway-env/SKILL.md"
+  echo "# fake skill" > "$src/scripts/vps-dev-setup/skills/spillway-workspace/SKILL.md"
+  mkdir -p "$src/scripts/vps-dev-setup/agent" "$src/scripts/vps-dev-setup/verify"
+  cp "$BATS_TEST_DIRNAME"/../agent/*.sh "$src/scripts/vps-dev-setup/agent/"
+  cp "$BATS_TEST_DIRNAME"/../verify/*.sh "$src/scripts/vps-dev-setup/verify/"
   ARCHIVE="$BATS_TEST_TMPDIR/tools.tar"
   tar -cf "$ARCHIVE" -C "$src" scripts
   HASH=$(sha256sum "$ARCHIVE" | cut -d' ' -f1)
@@ -80,7 +83,7 @@ EOF
   [ -e "$LIB_INSTALL_DIR/migrations/0002-fake.sh" ]
   [ ! -e "$LIB_INSTALL_DIR/migrations/9999-stale.sh" ]
   grep -qx "SHA256=$HASH" "$SPILLWAY_ETC/tools-version"
-  [ -e "$AGENT_HOME/.claude/skills/spillway-env/SKILL.md" ]
+  [ -e "$AGENT_HOME/.claude/skills/spillway-workspace/SKILL.md" ]
   grep -q 'runuser -u agent' "$RUNUSER_LOG"
   [[ "$output" == *"layout version"* ]]   # ends with spillway-migrate status
 }
@@ -176,7 +179,7 @@ EOF
   run bash "$SU" "$ARCHIVE" --sha256 "$HASH"
   [ "$status" -eq 0 ]
   [[ "$output" != *"agent cannot read"* ]]
-  [ -e "$AGENT_HOME/.claude/skills/spillway-env/SKILL.md" ]
+  [ -e "$AGENT_HOME/.claude/skills/spillway-workspace/SKILL.md" ]
   grep -qx "SHA256=$HASH" "$SPILLWAY_ETC/tools-version"
 }
 
@@ -204,4 +207,22 @@ EOF
   [ "$status" -ne 0 ]
   [[ "$output" == *"cannot find the home of the agent user"* ]]
   [ ! -e "$BIN_INSTALL_DIR/spillway-env" ]
+}
+
+@test "installs the agent setup scripts and the on-machine check, stale files removed" {
+  mkdir -p "$LIB_INSTALL_DIR/setup"; touch "$LIB_INSTALL_DIR/setup/stale.sh"
+  run bash "$SU" "$ARCHIVE" --sha256 "$HASH"
+  [ "$status" -eq 0 ]
+  [ -x "$LIB_INSTALL_DIR/setup/traefik-setup.sh" ]
+  [ -x "$LIB_INSTALL_DIR/setup/git-identity-setup.sh" ]
+  [ ! -e "$LIB_INSTALL_DIR/setup/stale.sh" ]
+  [ "$(ls "$LIB_INSTALL_DIR/verify")" = verify-workspaces.sh ]
+}
+
+@test "same archive recorded by an older spillway-update (no setup/): installed again" {
+  bash "$SU" "$ARCHIVE" --sha256 "$HASH" >/dev/null 2>&1
+  rm -r "$LIB_INSTALL_DIR/setup"
+  run bash "$SU" "$ARCHIVE" --sha256 "$HASH"
+  [ "$status" -eq 0 ]
+  [ -x "$LIB_INSTALL_DIR/setup/traefik-setup.sh" ]
 }

@@ -59,6 +59,22 @@ setup() {
   [ "$status" -eq 2 ]; [ -z "$output" ]
 }
 
+@test "operator: from the settings file, the environment wins, an error with neither" {
+  export LIMITS_FILE="$BATS_TEST_TMPDIR/conf"
+  echo 'SPILLWAY_OPERATOR=John Smith' > "$LIMITS_FILE"
+  [ "$(operator_name "$LIMITS_FILE")" = "Jane Doe" ]
+  unset SPILLWAY_OPERATOR
+  run bash "$IDENTITY" --human
+  [ "$status" -eq 0 ]
+  eval "$output"
+  [ "$GIT_AUTHOR_NAME" = "John Smith via Spillway Agent (human)" ]
+  echo 'SPILLWAY_OPERATOR="John Smith"' > "$LIMITS_FILE"   # quotes tolerated
+  [ "$(operator_name "$LIMITS_FILE")" = "John Smith" ]
+  rm "$LIMITS_FILE"
+  run --separate-stderr bash "$IDENTITY" --human
+  [ "$status" -ne 0 ]; [ -z "$output" ]; [[ "$stderr" == *"SPILLWAY_OPERATOR"* ]]
+}
+
 # --- end-to-end (throwaway HOME) --------------------------------------------
 
 e2e_setup() {

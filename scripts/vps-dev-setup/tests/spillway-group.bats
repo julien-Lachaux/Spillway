@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # Tests for bin/spillway-group.sh: pure helpers, create, and the move lifecycle on
-# a throwaway HOME/root with a live environment (state rewritten, hook re-run,
+# a throwaway HOME/root with a live workspace (state rewritten, hook re-run,
 # git worktrees relinked, Claude Code history renamed), --dry-run, --root, and the
 # preconditions (cwd inside the project, dirty worktree).
 
@@ -12,19 +12,19 @@ setup() {
   export LIMITS_FILE="$BATS_TEST_TMPDIR/limits"
   export STATE_DIR="$HOME/state"
   export LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
-  printf '2\n' > "$LAYOUT_VERSION_FILE"
+  printf '3\n' > "$LAYOUT_VERSION_FILE"
   SG="$BATS_TEST_DIRNAME/../bin/spillway-group.sh"
   # shellcheck source=../bin/spillway-group.sh
   source "$SG"
   # an origin repo with a stub project hook
   git init -q -b main "$BATS_TEST_TMPDIR/origin"
   mkdir -p "$BATS_TEST_TMPDIR/origin/.spillway"
-  printf '#!/bin/sh\necho "$1 $SPILLWAY_ENV_SLUG" >> "$HOME/hook.log"\n' > "$BATS_TEST_TMPDIR/origin/.spillway/env.sh"
-  chmod +x "$BATS_TEST_TMPDIR/origin/.spillway/env.sh"
+  printf '#!/bin/sh\necho "$1 $SPILLWAY_WORKSPACE_SLUG $SPILLWAY_WORKSPACE_NAME $SPILLWAY_ENV_NAME" >> "$HOME/hook.log"\n' > "$BATS_TEST_TMPDIR/origin/.spillway/workspace.sh"
+  chmod +x "$BATS_TEST_TMPDIR/origin/.spillway/workspace.sh"
   git -C "$BATS_TEST_TMPDIR/origin" add . && git -C "$BATS_TEST_TMPDIR/origin" -c user.name=t -c user.email=t@t commit -qm init
 }
 
-make_project() { # <name> — a project at the root with a live env and a bare worktree
+make_project() { # <name> — a project at the root with a live workspace and a bare worktree
   local name=$1
   git clone -q "$BATS_TEST_TMPDIR/origin" "$SPILLWAY_ROOT/$name/repo"
   install -d "$SPILLWAY_ROOT/$name/worktrees" "$SPILLWAY_ROOT/$name/briefs"
@@ -32,7 +32,7 @@ make_project() { # <name> — a project at the root with a live env and a bare w
   git -C "$SPILLWAY_ROOT/$name/repo" worktree add -q -b "bare-$name" "$SPILLWAY_ROOT/$name/worktrees/bare-$name" 2>/dev/null
   mkdir -p "$STATE_DIR"
   printf 'REPO=%s\nBRANCH=wt-%s\nWORKTREE=%s\nHOST=wt-%s.dev.example.com\n' \
-    "$SPILLWAY_ROOT/$name/repo" "$name" "$SPILLWAY_ROOT/$name/worktrees/wt-$name" "$name" > "$STATE_DIR/wt-$name.env"
+    "$SPILLWAY_ROOT/$name/repo" "$name" "$SPILLWAY_ROOT/$name/worktrees/wt-$name" "$name" > "$STATE_DIR/wt-$name.workspace"
 }
 
 @test "valid_name, project_dir, ref_of, resolve_project" {
@@ -81,6 +81,7 @@ make_project() { # <name> — a project at the root with a live env and a bare w
   printf '{"projects":{"%s":{},"%s":{}}}' "$SPILLWAY_ROOT/demo/repo" "$SPILLWAY_ROOT/demo/worktrees/wt-demo" > "$HOME/.claude.json"
   cp "$HOME/.claude.json" "$BATS_TEST_TMPDIR/claude.json.orig"
   run bash "$SG" create grp
+  echo 'ENV_NAME=dev-server-1' > "$LIMITS_FILE"
   run bash "$SG" move demo grp
   [ "$status" -eq 0 ]
   [ -d "$SPILLWAY_ROOT/grp/demo/repo" ]
@@ -88,10 +89,10 @@ make_project() { # <name> — a project at the root with a live env and a bare w
   # git worktree list points at the new paths
   git -C "$SPILLWAY_ROOT/grp/demo/repo" worktree list --porcelain | grep -q "worktree $SPILLWAY_ROOT/grp/demo/worktrees/wt-demo"
   # state rewritten
-  grep -q "^REPO=$SPILLWAY_ROOT/grp/demo/repo$" "$STATE_DIR/wt-demo.env"
-  grep -q "^WORKTREE=$SPILLWAY_ROOT/grp/demo/worktrees/wt-demo$" "$STATE_DIR/wt-demo.env"
-  # hook re-run for the live env
-  grep -q '^up wt-demo$' "$HOME/hook.log"
+  grep -q "^REPO=$SPILLWAY_ROOT/grp/demo/repo$" "$STATE_DIR/wt-demo.workspace"
+  grep -q "^WORKTREE=$SPILLWAY_ROOT/grp/demo/worktrees/wt-demo$" "$STATE_DIR/wt-demo.workspace"
+  # hook re-run for the live workspace
+  grep -q '^up wt-demo ws-wt-demo dev-server-1$' "$HOME/hook.log"
   # Claude history renamed (folders + json keys), json backed up
   new_enc=$(python3 -c 'import re,sys; print(re.sub(r"[^A-Za-z0-9]","-",sys.argv[1]))' "$SPILLWAY_ROOT/grp/demo/repo")
   [ -d "$HOME/.claude/projects/$new_enc" ]
@@ -117,9 +118,9 @@ make_project() { # <name> — a project at the root with a live env and a bare w
   run bash "$SG" move demo grp --dry-run
   [ "$status" -eq 0 ]
   [[ "$output" == *"mv $SPILLWAY_ROOT/demo $SPILLWAY_ROOT/grp/demo"* ]]
-  [[ "$output" == *"rewrite $STATE_DIR/wt-demo.env"* ]]
+  [[ "$output" == *"rewrite $STATE_DIR/wt-demo.workspace"* ]]
   [ -d "$SPILLWAY_ROOT/demo/repo" ]
-  grep -q "^REPO=$SPILLWAY_ROOT/demo/repo$" "$STATE_DIR/wt-demo.env"
+  grep -q "^REPO=$SPILLWAY_ROOT/demo/repo$" "$STATE_DIR/wt-demo.workspace"
 }
 
 @test "move: refused when a process has its cwd inside the project" {

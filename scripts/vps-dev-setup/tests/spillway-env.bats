@@ -4,6 +4,8 @@ bats_require_minimum_version 1.5.0
 
 setup() {
   export DEV_DOMAIN=dev.example.com
+  # Never the settings of the machine that runs the tests.
+  export LIMITS_FILE="$BATS_TEST_TMPDIR/limits"
   # shellcheck source=../bin/spillway-env.sh
   source "$BATS_TEST_DIRNAME/../bin/spillway-env.sh"
 }
@@ -45,8 +47,8 @@ setup() {
 @test "route_yaml: router, host rule and upstream follow the contract" {
   run route_yaml dark-mode dark-mode.dev.example.fr
   [[ "$output" == *'rule: "Host(`dark-mode.dev.example.fr`)"'* ]]
-  [[ "$output" == *'url: "http://env-dark-mode-web:80"'* ]]
-  [[ "$output" == *"env-dark-mode:"* ]]
+  [[ "$output" == *'url: "http://ws-dark-mode-web:80"'* ]]
+  [[ "$output" == *"ws-dark-mode:"* ]]
 }
 
 @test "route_yaml: output is valid YAML" {
@@ -55,14 +57,14 @@ setup() {
   route_yaml s s.dev.example.fr | python3 -c 'import sys, yaml; yaml.safe_load(sys.stdin)'
 }
 
-@test "max_envs: default when the file is missing" {
-  [ "$(max_envs /nonexistent)" = "4" ]
+@test "max_workspaces: default when the file is missing" {
+  [ "$(max_workspaces /nonexistent)" = "4" ]
 }
 
-@test "max_envs: reads MAX_ENVS, ignores junk" {
+@test "max_workspaces: reads MAX_WORKSPACES, ignores junk" {
   f="$BATS_TEST_TMPDIR/limits"
-  printf 'MAX_ENVS=7\nMAX_ENVS=abc\n# MAX_ENVS=99\n' > "$f"
-  [ "$(max_envs "$f")" = "7" ]
+  printf 'MAX_WORKSPACES=7\nMAX_WORKSPACES=abc\n# MAX_WORKSPACES=99\n' > "$f"
+  [ "$(max_workspaces "$f")" = "7" ]
 }
 
 # --- Lifecycle with Podman and curl stubbed (Git for real) -----------------
@@ -71,9 +73,9 @@ lifecycle_setup() {
   export SPILLWAY_ALLOW_ROOT=1
   export HOME="$BATS_TEST_TMPDIR/home"; mkdir -p "$HOME"
   export STATE_DIR="$HOME/state" ROUTES_DIR="$HOME/routes"
-  export LIMITS_FILE="$BATS_TEST_TMPDIR/limits" SPILLWAY_ENV_WAIT=5
+  export LIMITS_FILE="$BATS_TEST_TMPDIR/limits" SPILLWAY_WORKSPACE_WAIT=5
   export LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/layout-version" MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/migrate.lock"
-  printf '2\n' > "$LAYOUT_VERSION_FILE"
+  printf '3\n' > "$LAYOUT_VERSION_FILE"
   export SPILLWAY_ROOT="$BATS_TEST_TMPDIR/root"; mkdir -p "$SPILLWAY_ROOT"
   mkdir -p "$BATS_TEST_TMPDIR/bin"
   printf '#!/bin/sh\nexit 0\n' > "$BATS_TEST_TMPDIR/bin/podman"
@@ -83,8 +85,8 @@ lifecycle_setup() {
   # "origin" with a remote-only branch, then the project clone at $SPILLWAY_ROOT/demo/repo
   git init -q -b main "$BATS_TEST_TMPDIR/origin"
   mkdir -p "$BATS_TEST_TMPDIR/origin/.spillway"
-  printf '#!/bin/sh\necho "$1 $SPILLWAY_ENV_SLUG $SPILLWAY_ENV_URL" >> "$HOME/hook.log"\n' > "$BATS_TEST_TMPDIR/origin/.spillway/env.sh"
-  chmod +x "$BATS_TEST_TMPDIR/origin/.spillway/env.sh"
+  printf '#!/bin/sh\necho "$1 $SPILLWAY_WORKSPACE_SLUG $SPILLWAY_WORKSPACE_URL" >> "$HOME/hook.log"\nenv | grep ^SPILLWAY_ > "$HOME/hook.env"\n' > "$BATS_TEST_TMPDIR/origin/.spillway/workspace.sh"
+  chmod +x "$BATS_TEST_TMPDIR/origin/.spillway/workspace.sh"
   git -C "$BATS_TEST_TMPDIR/origin" add . && git -C "$BATS_TEST_TMPDIR/origin" -c user.name=t -c user.email=t@t commit -qm init
   git -C "$BATS_TEST_TMPDIR/origin" branch remote-only
   git clone -q "$BATS_TEST_TMPDIR/origin" "$SPILLWAY_ROOT/demo/repo"
@@ -95,47 +97,47 @@ lifecycle_setup() {
 
 @test "lifecycle: new branch -> worktree, route, state, hook called, URL printed" {
   lifecycle_setup
-  run --separate-stderr bash "$SE" up "$REPO" feature/Dark_Mode
+  run --separate-stderr bash "$SE" workspace up "$REPO" feature/Dark_Mode
   [ "$status" -eq 0 ]
   [ "$output" = "https://feature-dark-mode.dev.example.com" ]
   [ "$(git -C "$SPILLWAY_ROOT/demo/worktrees/feature-dark-mode" branch --show-current)" = "feature/Dark_Mode" ]
-  grep -q 'env-feature-dark-mode-web:80' "$ROUTES_DIR/env-feature-dark-mode.yml"
+  grep -q 'ws-feature-dark-mode-web:80' "$ROUTES_DIR/ws-feature-dark-mode.yml"
   grep -q '^up feature-dark-mode https://feature-dark-mode.dev.example.com$' "$HOME/hook.log"
 }
 
 @test "lifecycle: branch existing only on origin is tracked, not recreated" {
   lifecycle_setup
-  bash "$SE" up "$REPO" remote-only 2>/dev/null
+  bash "$SE" workspace up "$REPO" remote-only 2>/dev/null
   [ "$(git -C "$REPO" rev-parse --abbrev-ref "remote-only@{upstream}")" = "origin/remote-only" ]
 }
 
 @test "lifecycle: down removes route, worktree and state, keeps the branch, repo and briefs" {
   lifecycle_setup
-  bash "$SE" up "$REPO" fix-1 2>/dev/null
-  run bash "$SE" down fix-1
+  bash "$SE" workspace up "$REPO" fix-1 2>/dev/null
+  run bash "$SE" workspace down fix-1
   [ "$status" -eq 0 ]
-  [ ! -e "$ROUTES_DIR/env-fix-1.yml" ]
+  [ ! -e "$ROUTES_DIR/ws-fix-1.yml" ]
   [ ! -d "$SPILLWAY_ROOT/demo/worktrees/fix-1" ]
-  [ ! -e "$STATE_DIR/fix-1.env" ]
+  [ ! -e "$STATE_DIR/fix-1.workspace" ]
   [ -d "$SPILLWAY_ROOT/demo/repo" ]
   [ -d "$SPILLWAY_ROOT/demo/briefs" ]
   git -C "$REPO" show-ref -q --verify refs/heads/fix-1
   grep -q '^down fix-1 ' "$HOME/hook.log"
 }
 
-@test "lifecycle: MAX_ENVS from the limits file is enforced" {
+@test "lifecycle: MAX_WORKSPACES from the limits file is enforced" {
   lifecycle_setup
-  echo MAX_ENVS=1 > "$LIMITS_FILE"
-  bash "$SE" up "$REPO" one 2>/dev/null
-  run bash "$SE" up "$REPO" two
+  echo MAX_WORKSPACES=1 > "$LIMITS_FILE"
+  bash "$SE" workspace up "$REPO" one 2>/dev/null
+  run bash "$SE" workspace up "$REPO" two
   [ "$status" -ne 0 ]
   [[ "$output" == *"limit reached: 1"* ]]
 }
 
-@test "lifecycle: up on an existing env is idempotent" {
+@test "lifecycle: up on an existing workspace is idempotent" {
   lifecycle_setup
-  bash "$SE" up "$REPO" same 2>/dev/null
-  run bash "$SE" up "$REPO" same
+  bash "$SE" workspace up "$REPO" same 2>/dev/null
+  run bash "$SE" workspace up "$REPO" same
   [ "$status" -eq 0 ]
   [ "$(grep -c '^up same ' "$HOME/hook.log")" -eq 2 ]
 }
@@ -143,16 +145,16 @@ lifecycle_setup() {
 @test "lifecycle: a project without hook is refused with a clear message" {
   lifecycle_setup
   git -C "$REPO" rm -q -r .spillway && git -C "$REPO" -c user.name=t -c user.email=t@t commit -qm nohook
-  run bash "$SE" up "$REPO" nohook-branch --base main
+  run bash "$SE" workspace up "$REPO" nohook-branch --base main
   [ "$status" -ne 0 ]
-  [[ "$output" == *".spillway/env.sh missing"* ]]
+  [[ "$output" == *".spillway/workspace.sh missing"* ]]
 }
 
 @test "lifecycle: ls --json is valid JSON" {
   lifecycle_setup
-  bash "$SE" up "$REPO" a 2>/dev/null
-  bash "$SE" up "$REPO" b 2>/dev/null
-  bash "$SE" ls --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert {e["slug"] for e in d} == {"a","b"}'
+  bash "$SE" workspace up "$REPO" a 2>/dev/null
+  bash "$SE" workspace up "$REPO" b 2>/dev/null
+  bash "$SE" workspace ls --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert {e["slug"] for e in d} == {"a","b"}'
 }
 
 # --- Layout guard (see spillway-migrate) -----------------------------------
@@ -191,10 +193,10 @@ lifecycle_setup() {
 
 @test "guard: a layout mismatch blocks up with exit 3, but ls still answers" {
   lifecycle_setup
-  printf '9\n' > "$LAYOUT_VERSION_FILE"   # the tools expect v2
-  run bash "$SE" up "$REPO" fix-x
+  printf '9\n' > "$LAYOUT_VERSION_FILE"   # the tools expect v3
+  run bash "$SE" workspace up "$REPO" fix-x
   [ "$status" -eq 3 ]
-  run --separate-stderr bash "$SE" ls
+  run --separate-stderr bash "$SE" workspace ls
   [ "$status" -eq 0 ]
   [[ "$stderr" == *"WARNING"* ]]
 }
@@ -203,7 +205,7 @@ lifecycle_setup() {
 
 @test "conf_get: key present, absent, junk values, commented lines" {
   f="$BATS_TEST_TMPDIR/conf"
-  printf 'SPILLWAY_ROOT=/srv/spillway\nSPILLWAY_ROOT=junk value\n# SPILLWAY_ROOT=/nope\nMAX_ENVS=7\n' > "$f"
+  printf 'SPILLWAY_ROOT=/srv/spillway\nSPILLWAY_ROOT=junk value\n# SPILLWAY_ROOT=/nope\nMAX_WORKSPACES=7\n' > "$f"
   [ "$(conf_get "$f" SPILLWAY_ROOT)" = "/srv/spillway" ]
   [ -z "$(conf_get "$f" MISSING)" ]
   [ "$(conf_get /nonexistent KEY)" = "" ]
@@ -252,10 +254,10 @@ lifecycle_setup() {
   lifecycle_setup
   mkdir -p "$SPILLWAY_ROOT/grp"; touch "$SPILLWAY_ROOT/grp/.spillway-group"
   git clone -q "$BATS_TEST_TMPDIR/origin" "$SPILLWAY_ROOT/grp/other/repo"
-  run bash "$SE" up demo feature-x
+  run bash "$SE" workspace up demo feature-x
   [ "$status" -eq 0 ]
   [ -d "$SPILLWAY_ROOT/demo/worktrees/feature-x" ]
-  run bash "$SE" up grp/other feature-y
+  run bash "$SE" workspace up grp/other feature-y
   [ "$status" -eq 0 ]
   [ -d "$SPILLWAY_ROOT/grp/other/worktrees/feature-y" ]
 }
@@ -264,26 +266,26 @@ lifecycle_setup() {
   lifecycle_setup
   mkdir -p "$SPILLWAY_ROOT/grp"; touch "$SPILLWAY_ROOT/grp/.spillway-group"
   git clone -q "$BATS_TEST_TMPDIR/origin" "$SPILLWAY_ROOT/grp/demo/repo"
-  run bash "$SE" up demo fix-1
+  run bash "$SE" workspace up demo fix-1
   [ "$status" -ne 0 ]
   [[ "$output" == *"ambiguous"* ]]
 }
 
 @test "lifecycle: up on a repo outside the layout is refused" {
   lifecycle_setup
-  run bash "$SE" up "$BATS_TEST_TMPDIR/origin" fix-1
+  run bash "$SE" workspace up "$BATS_TEST_TMPDIR/origin" fix-1
   [ "$status" -ne 0 ]
   [[ "$output" == *"not a Spillway project"* ]]
 }
 
 @test "guard: help (no argument, -h, --help) exits 0 even when the layout needs migrating" {
   lifecycle_setup
-  printf '1\n' > "$LAYOUT_VERSION_FILE"   # the tools expect v2
+  printf '1\n' > "$LAYOUT_VERSION_FILE"   # the tools expect v3
   local a
   for a in "" -h --help; do
     if [ -z "$a" ]; then run --separate-stderr bash "$SE"; else run --separate-stderr bash "$SE" "$a"; fi
     [ "$status" -eq 0 ]
-    [[ "$output" == *"spillway-env up"* ]]
+    [[ "$output" == *"spillway-env workspace up"* ]]
     [[ "$stderr" != *"layout"* ]]
   done
 }
@@ -296,9 +298,208 @@ lifecycle_setup() {
   run bash "$SE" --help
   kill "$holder" 2>/dev/null || true
   [ "$status" -eq 0 ]
-  [[ "$output" == *"spillway-env up"* ]]
+  [[ "$output" == *"spillway-env workspace up"* ]]
 }
 
 @test "the default migration lock is in /run/spillway (root-owned), not /run/lock" {
   [ "$(env -u MIGRATE_LOCK_FILE bash -c 'DEV_DOMAIN=x; source "$1"; printf "%s" "$MIGRATE_LOCK_FILE"' _ "$BATS_TEST_DIRNAME/../bin/spillway-env.sh")" = /run/spillway/spillway-migrate.lock ]
+}
+
+# --- Environment commands: name, info, setup, workspace ----------------------
+
+@test "guard: stats is read-only and still runs during a layout mismatch" {
+  lifecycle_setup
+  printf '9\n' > "$LAYOUT_VERSION_FILE"   # the tools expect v3
+  run --separate-stderr bash "$SE" workspace stats no-such-workspace
+  [ "$status" -eq 1 ]                      # not stopped by the guard
+  [[ "$stderr" == *"WARNING"* ]]
+  [[ "$stderr" == *"unknown workspace"* ]]
+}
+
+@test "dispatch: the old forms fail with exit 2 and name the new command, whatever the layout" {
+  lifecycle_setup
+  local v
+  for v in up down ls stats; do
+    run bash "$SE" "$v" demo x
+    [ "$status" -eq 2 ]
+    [[ "$output" == *"'spillway-env $v' is now 'spillway-env workspace $v'"* ]]
+  done
+  printf '1\n' > "$LAYOUT_VERSION_FILE"
+  run bash "$SE" up demo x
+  [ "$status" -eq 2 ]
+  [ ! -e "$HOME/hook.log" ]
+}
+
+@test "dispatch: usage errors exit 2" {
+  lifecycle_setup
+  run bash "$SE" nonsense; [ "$status" -eq 2 ]
+  run bash "$SE" workspace; [ "$status" -eq 2 ]
+  run bash "$SE" workspace nonsense; [ "$status" -eq 2 ]
+  run bash "$SE" workspace up demo; [ "$status" -eq 2 ]
+  run bash "$SE" workspace down; [ "$status" -eq 2 ]
+  run bash "$SE" workspace stats; [ "$status" -eq 2 ]
+  run bash "$SE" info --yaml; [ "$status" -eq 2 ]
+}
+
+@test "name: prints ENV_NAME; not configured (exit 1) without it or with an invalid one" {
+  lifecycle_setup
+  run --separate-stderr bash "$SE" name
+  [ "$status" -eq 1 ]; [ -z "$output" ]; [[ "$stderr" == *"not configured"* ]]
+  echo 'ENV_NAME=Not_A_Label' > "$LIMITS_FILE"
+  run bash "$SE" name
+  [ "$status" -eq 1 ]
+  echo 'ENV_NAME=dev-server-1' > "$LIMITS_FILE"
+  run --separate-stderr bash "$SE" name
+  [ "$status" -eq 0 ]; [ "$output" = dev-server-1 ]
+}
+
+@test "info: table and --json, configured" {
+  lifecycle_setup
+  unset DEV_DOMAIN
+  printf 'ENV_NAME=dev-server-1\nDEV_DOMAIN=dev.example.org\nMAX_WORKSPACES=7\n' > "$LIMITS_FILE"
+  bash "$SE" workspace up demo a 2>/dev/null
+  run --separate-stderr bash "$SE" info
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"dev-server-1"* && "$output" == *"dev.example.org"* ]]
+  bash "$SE" info --json | python3 -c 'import json,sys
+assert json.load(sys.stdin) == {"name":"dev-server-1","domain":"dev.example.org","limits":{"max_workspaces":7},"usage":{"workspaces":1},"layout_version":3}'
+}
+
+@test "info: nothing configured gives null, no state directory gives 0 workspaces" {
+  lifecycle_setup
+  unset DEV_DOMAIN; rm "$LAYOUT_VERSION_FILE"
+  bash "$SE" info --json 2>/dev/null | python3 -c 'import json,sys
+assert json.load(sys.stdin) == {"name":None,"domain":None,"limits":{"max_workspaces":4},"usage":{"workspaces":0},"layout_version":None}'
+}
+
+@test "json_string: quotes and backslashes are escaped" {
+  [ "$(json_string 'a"b\c')" = '"a\"b\\c"' ]
+  [ "$(json_string '')" = null ]
+}
+
+@test "DEV_DOMAIN: from the settings file, the environment wins, up fails with neither" {
+  lifecycle_setup
+  echo 'DEV_DOMAIN=dev.example.org' > "$LIMITS_FILE"
+  run --separate-stderr bash "$SE" workspace up demo a
+  [ "$output" = "https://a.dev.example.com" ]
+  unset DEV_DOMAIN
+  run --separate-stderr bash "$SE" workspace up demo b
+  [ "$output" = "https://b.dev.example.org" ]
+  : > "$LIMITS_FILE"
+  run bash "$SE" workspace up demo c
+  [ "$status" -eq 1 ]; [[ "$output" == *"DEV_DOMAIN"* ]]
+  run bash "$SE" workspace ls   # needs no domain
+  [ "$status" -eq 0 ]
+}
+
+@test "hook: receives SPILLWAY_WORKSPACE_* and SPILLWAY_ENV_NAME, empty when not configured" {
+  lifecycle_setup
+  bash "$SE" workspace up demo a 2>/dev/null
+  grep -qx 'SPILLWAY_WORKSPACE_SLUG=a' "$HOME/hook.env"
+  grep -qx 'SPILLWAY_WORKSPACE_NAME=ws-a' "$HOME/hook.env"
+  grep -qx 'SPILLWAY_WORKSPACE_HOST=a.dev.example.com' "$HOME/hook.env"
+  grep -qx 'SPILLWAY_WORKSPACE_URL=https://a.dev.example.com' "$HOME/hook.env"
+  grep -qx 'SPILLWAY_EDGE_NETWORK=edge' "$HOME/hook.env"
+  grep -qx 'SPILLWAY_ENV_NAME=' "$HOME/hook.env"
+  echo 'ENV_NAME=dev-server-1' > "$LIMITS_FILE"
+  bash "$SE" workspace up demo a 2>/dev/null
+  grep -qx 'SPILLWAY_ENV_NAME=dev-server-1' "$HOME/hook.env"
+}
+
+@test "no fallback on the old hook name" {
+  lifecycle_setup
+  git -C "$REPO" mv .spillway/workspace.sh .spillway/env.sh
+  git -C "$REPO" -c user.name=t -c user.email=t@t commit -qm old
+  run bash "$SE" workspace up demo old --base main
+  [ "$status" -ne 0 ]; [[ "$output" == *".spillway/workspace.sh missing"* ]]
+}
+
+@test "down: the leftover filter uses the ws- prefix" {
+  lifecycle_setup
+  printf '#!/bin/sh\necho "$*" >> "$HOME/podman.log"\n' > "$BATS_TEST_TMPDIR/bin/podman"
+  bash "$SE" workspace up demo a 2>/dev/null
+  bash "$SE" workspace down a 2>/dev/null
+  grep -q '^ps -aq --filter name=^ws-a-$' "$HOME/podman.log"
+  run ! grep -q 'env-' "$HOME/podman.log"
+}
+
+@test "a 53-character slug keeps the web alias within a DNS label" {
+  local slug alias
+  slug=$(printf 'a%.0s' $(seq 53))
+  alias=$(route_yaml "$slug" h.example.com | sed -n 's|.*http://\(.*\):80.*|\1|p')
+  [ "$alias" = "ws-$slug-web" ]
+  [ "${#alias}" -le 63 ]
+}
+
+# --- Unreadable settings file -------------------------------------------------
+
+teardown() { [ ! -d "$BATS_TEST_TMPDIR/closed" ] || chmod 755 "$BATS_TEST_TMPDIR/closed"; }
+
+@test "max_workspaces: an unreadable file gives the default and a warning on stderr only" {
+  [ "$EUID" -ne 0 ] || skip "root reads everything"
+  f="$BATS_TEST_TMPDIR/conf"; echo MAX_WORKSPACES=9 > "$f"; chmod 000 "$f"
+  run --separate-stderr max_workspaces "$f"
+  [ "$status" -eq 0 ]; [ "$output" = 4 ]
+  [[ "$stderr" == *"WARNING"*"$f"* ]]
+}
+
+@test "max_workspaces: a directory that is not searchable gives the default and a warning" {
+  [ "$EUID" -ne 0 ] || skip "root reads everything"
+  mkdir "$BATS_TEST_TMPDIR/closed"; f="$BATS_TEST_TMPDIR/closed/conf"
+  echo MAX_WORKSPACES=9 > "$f"; chmod 000 "$BATS_TEST_TMPDIR/closed"
+  run --separate-stderr max_workspaces "$f"
+  [ "$status" -eq 0 ]; [ "$output" = 4 ]
+  [[ "$stderr" == *"WARNING"*"$f"* ]]
+}
+
+@test "max_workspaces: a genuinely missing file gives no warning" {
+  run --separate-stderr max_workspaces "$BATS_TEST_TMPDIR/conf"
+  [ "$output" = 4 ]; [ -z "$stderr" ]
+  run --separate-stderr max_workspaces "$BATS_TEST_TMPDIR/no-dir/conf"
+  [ "$output" = 4 ]; [ -z "$stderr" ]
+}
+
+# --- setup ----------------------------------------------------------------------
+
+setup_scripts() { # fake setup scripts that log their name and DEV_DOMAIN
+  export SPILLWAY_LIB="$BATS_TEST_TMPDIR/lib" GITHUB_EMAIL=a@example.com GITLAB_EMAIL=b@example.com
+  mkdir -p "$SPILLWAY_LIB/setup" "$SPILLWAY_LIB/verify"
+  local n
+  for n in setup/traefik-setup setup/git-identity-setup verify/verify-workspaces; do
+    printf 'echo "%s $DEV_DOMAIN" >> "$HOME/setup.log"\n' "$n" > "$SPILLWAY_LIB/$n.sh"
+  done
+}
+
+@test "setup: runs traefik-setup then git-identity-setup, with DEV_DOMAIN from the file" {
+  lifecycle_setup; setup_scripts
+  unset DEV_DOMAIN; echo 'DEV_DOMAIN=dev.example.org' > "$LIMITS_FILE"
+  run bash "$SE" setup
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOME/setup.log")" = "setup/traefik-setup dev.example.org
+setup/git-identity-setup dev.example.org" ]
+}
+
+@test "setup: stops at the first failing script, and before any when a value is missing" {
+  lifecycle_setup; setup_scripts
+  run env -u GITLAB_EMAIL bash "$SE" setup
+  [ "$status" -eq 1 ]; [[ "$output" == *"GITLAB_EMAIL"* ]]; [ ! -e "$HOME/setup.log" ]
+  echo 'exit 7' > "$SPILLWAY_LIB/setup/traefik-setup.sh"
+  run bash "$SE" setup
+  [ "$status" -eq 1 ]; [[ "$output" == *"traefik-setup failed"* ]]; [ ! -e "$HOME/setup.log" ]
+}
+
+@test "setup --check: runs the on-machine check and returns its status" {
+  lifecycle_setup; setup_scripts
+  run bash "$SE" setup --check
+  [ "$status" -eq 0 ]; [ "$(cat "$HOME/setup.log")" = "verify/verify-workspaces dev.example.com" ]
+  echo 'exit 1' > "$SPILLWAY_LIB/verify/verify-workspaces.sh"
+  run bash "$SE" setup --check
+  [ "$status" -eq 1 ]
+}
+
+@test "setup: scripts not installed -> points to spillway-update" {
+  lifecycle_setup
+  export SPILLWAY_LIB="$BATS_TEST_TMPDIR/none"
+  run bash "$SE" setup
+  [ "$status" -eq 1 ]; [[ "$output" == *"spillway-update"* ]]
 }

@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # End-to-end test of spillway-env on the VPS, with a throwaway demo project that
-# has its own PostgreSQL per environment. Run as spillway-agent ON the VPS:
+# has its own PostgreSQL per workspace. Run as spillway-agent ON the environment:
 #
-#   bash verify-envs.sh
+#   spillway-env setup --check      (or: bash verify-workspaces.sh)
 #
-# Two envs in parallel -> both reachable over HTTPS with the wildcard cert ->
+# Two workspaces in parallel -> both reachable over HTTPS with the wildcard cert ->
 # their databases are independent -> down -> nothing left behind.
 set -uo pipefail
 
-DEV_DOMAIN="${DEV_DOMAIN:?set DEV_DOMAIN to the dev domain, e.g. dev.example.com}"
+LIMITS_FILE="${LIMITS_FILE:-/etc/spillway/environment.conf}"
+DEV_DOMAIN="${DEV_DOMAIN:-$(sed -n 's/^DEV_DOMAIN=//p' "$LIMITS_FILE" 2>/dev/null | tail -n1)}"
+DEV_DOMAIN="${DEV_DOMAIN:?set DEV_DOMAIN in $LIMITS_FILE to the dev domain, e.g. dev.example.com}"
 SPILLWAY_ENV="${SPILLWAY_ENV:-spillway-env}"
 PG_IMAGE="docker.io/library/postgres:16-alpine"
 WEB_IMAGE="docker.io/traefik/whoami:latest"
@@ -21,8 +23,8 @@ if [[ -z "${SPILLWAY_ROOT:-}" ]]; then
 fi
 export SPILLWAY_ROOT
 DEMO="$SPILLWAY_ROOT/spillway-demo/repo"
-BRANCH_A="check/env-a"
-BRANCH_B="check/env-b"
+BRANCH_A="check/ws-a"
+BRANCH_B="check/ws-b"
 
 fails=0
 check() {
@@ -32,21 +34,21 @@ check() {
 }
 not() { ! "$@"; }
 https_ok() { curl -fsS --max-time 10 --resolve "$1.$DEV_DOMAIN:443:127.0.0.1" "https://$1.$DEV_DOMAIN/" | grep -q '^Hostname:'; }
-psql_in() { podman exec "env-$1-db" psql -U demo -d demo -tAc "$2"; }
+psql_in() { podman exec "ws-$1-db" psql -U demo -d demo -tAc "$2"; }
 no_leftovers() {
-  [[ -z "$(podman ps -aq --filter "name=^env-$1-")" ]] \
-    && [[ -z "$(podman volume ls -q --filter "name=^env-$1-")" ]] \
-    && [[ ! -e "$HOME/.config/spillway/traefik/routes/env-$1.yml" ]] \
+  [[ -z "$(podman ps -aq --filter "name=^ws-$1-")" ]] \
+    && [[ -z "$(podman volume ls -q --filter "name=^ws-$1-")" ]] \
+    && [[ ! -e "$HOME/.config/spillway/traefik/routes/ws-$1.yml" ]] \
     && [[ ! -d "$SPILLWAY_ROOT/spillway-demo/worktrees/$1" ]]
 }
 
 # --- Demo project: hook that follows the spillway-env contract ----------------
 mkdir -p "$DEMO/.spillway"
-cat > "$DEMO/.spillway/env.sh" <<EOF
+cat > "$DEMO/.spillway/workspace.sh" <<EOF
 #!/usr/bin/env bash
 # Demo project hook: PostgreSQL on a private network + a web container on edge.
 set -euo pipefail
-name="\$SPILLWAY_ENV_NAME"
+name="\$SPILLWAY_WORKSPACE_NAME"
 case "\$1" in
   up)
     podman network exists "\$name-data" || podman network create --internal "\$name-data" >/dev/null
@@ -64,7 +66,7 @@ case "\$1" in
     podman network rm -f "\$name-data" >/dev/null 2>&1 || true ;;
 esac
 EOF
-chmod +x "$DEMO/.spillway/env.sh"
+chmod +x "$DEMO/.spillway/workspace.sh"
 git -C "$DEMO" init -q -b main
 git -C "$DEMO" add .
 git -C "$DEMO" -c user.name="Spillway check" -c user.email=check@invalid commit -qm "demo project"
@@ -73,32 +75,32 @@ slug_a=$(bash -c "source $(command -v "$SPILLWAY_ENV"); slugify $BRANCH_A")
 slug_b=$(bash -c "source $(command -v "$SPILLWAY_ENV"); slugify $BRANCH_B")
 
 cleanup() {
-  "$SPILLWAY_ENV" down "$slug_a" &>/dev/null
-  "$SPILLWAY_ENV" down "$slug_b" &>/dev/null
+  "$SPILLWAY_ENV" workspace down "$slug_a" &>/dev/null
+  "$SPILLWAY_ENV" workspace down "$slug_b" &>/dev/null
   [[ "$CREATED_ROOT" == 1 ]] && rm -rf "$SPILLWAY_ROOT"
 }
 trap cleanup EXIT
 
-echo "== Two environments in parallel ($slug_a, $slug_b)"
-check "up $BRANCH_A"                        "$SPILLWAY_ENV" up "$DEMO" "$BRANCH_A"
-check "up $BRANCH_B"                        "$SPILLWAY_ENV" up "$DEMO" "$BRANCH_B"
+echo "== Two workspaces in parallel ($slug_a, $slug_b)"
+check "up $BRANCH_A"                        "$SPILLWAY_ENV" workspace up "$DEMO" "$BRANCH_A"
+check "up $BRANCH_B"                        "$SPILLWAY_ENV" workspace up "$DEMO" "$BRANCH_B"
 check "worktree of A is on its branch"      test "$(git -C "$SPILLWAY_ROOT/spillway-demo/worktrees/$slug_a" branch --show-current)" = "$BRANCH_A"
 check "A answers over HTTPS (wildcard cert)" https_ok "$slug_a"
 check "B answers over HTTPS (wildcard cert)" https_ok "$slug_b"
-check "ls --json lists both"                bash -c "\"$SPILLWAY_ENV\" ls --json | grep -q '\"slug\":\"$slug_a\"' && \"$SPILLWAY_ENV\" ls --json | grep -q '\"slug\":\"$slug_b\"'"
-check "re-running up on A is idempotent"    "$SPILLWAY_ENV" up "$DEMO" "$BRANCH_A"
+check "ls --json lists both"                bash -c "\"$SPILLWAY_ENV\" workspace ls --json | grep -q '\"slug\":\"$slug_a\"' && \"$SPILLWAY_ENV\" workspace ls --json | grep -q '\"slug\":\"$slug_b\"'"
+check "re-running up on A is idempotent"    "$SPILLWAY_ENV" workspace up "$DEMO" "$BRANCH_A"
 
 echo "== Independent databases"
 check "write a row in A's database"         psql_in "$slug_a" "CREATE TABLE marker(v text); INSERT INTO marker VALUES ('only-in-a');"
 check "A sees its row"                      test "$(psql_in "$slug_a" 'SELECT v FROM marker')" = only-in-a
 check "B does not have A's table"           not psql_in "$slug_b" 'SELECT v FROM marker'
-check "database not reachable from edge"    not podman run --rm --network edge "$PG_IMAGE" pg_isready -h "env-$slug_a-db" -t 3
+check "database not reachable from edge"    not podman run --rm --network edge "$PG_IMAGE" pg_isready -h "ws-$slug_a-db" -t 3
 
 echo "== Teardown"
-check "down A"                              "$SPILLWAY_ENV" down "$slug_a"
+check "down A"                              "$SPILLWAY_ENV" workspace down "$slug_a"
 check "nothing left from A"                 no_leftovers "$slug_a"
 check "B still answers after A is gone"     https_ok "$slug_b"
-check "down B"                              "$SPILLWAY_ENV" down "$slug_b"
+check "down B"                              "$SPILLWAY_ENV" workspace down "$slug_b"
 check "nothing left from B"                 no_leftovers "$slug_b"
 check "branches kept after down"            git -C "$DEMO" show-ref -q --verify "refs/heads/$BRANCH_A"
 

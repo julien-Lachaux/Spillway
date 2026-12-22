@@ -43,6 +43,10 @@ check "not in sudo/adm groups"                not remote 'id -nG | grep -qwE "su
 check "su requires the root password"         not remote 'su -c true root </dev/null'
 check "su restricted by pam_wheel"            remote 'grep -qE "^auth\s+required\s+pam_wheel\.so" /etc/pam.d/su'
 check "authorized keys not writable"          remote "test ! -w /etc/ssh/authorized_keys/$AGENT_USER"
+check "/etc/spillway readable, not writable"  remote 'test -x /etc/spillway && test ! -w /etc/spillway'
+check "environment.conf readable, not writable" remote 'test -r /etc/spillway/environment.conf && test ! -w /etc/spillway/environment.conf'
+check "environment.conf sets MAX_WORKSPACES"  remote 'grep -qE "^MAX_WORKSPACES=[0-9]+\$" /etc/spillway/environment.conf'
+check "environment.conf sets ENV_NAME"        remote 'grep -q "^ENV_NAME=" /etc/spillway/environment.conf'
 check "ptrace restricted (yama scope >= 1)"   remote 'test "$(cat /proc/sys/kernel/yama/ptrace_scope)" -ge 1'
 local_forward_works() { # VS Code Remote-SSH / OpenCode need a tunnel to the VPS itself
   ssh "${ssh_opts[@]}" -i "$KEY" -W 127.0.0.1:22 "$AGENT_USER@$HOST" </dev/null 2>/dev/null | head -c 4 | grep -q '^SSH-'

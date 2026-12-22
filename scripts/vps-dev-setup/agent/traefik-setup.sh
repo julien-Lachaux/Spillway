@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# Phase 4 of the Spillway VPS setup: Traefik as the HTTPS entry point for dev
-# environments, https://<slug>.dev.<domain>, reachable from the Tailnet only.
+# Phase 4 of the Spillway VPS setup: Traefik as the HTTPS entry point for the
+# workspaces, https://<slug>.dev.<domain>, reachable from the Tailnet only.
 #
 #   - rootless container under the agent user, managed by Quadlet (systemd --user);
-#   - wildcard Let's Encrypt certificate via OVH DNS-01 (one cert for all envs);
+#   - wildcard Let's Encrypt certificate via OVH DNS-01 (one cert for all workspaces);
 #   - routes are YAML files in ~/.config/spillway/traefik/routes/ (file provider):
 #     no Podman socket is exposed to Traefik;
 #   - listens on 8443; nftables (bootstrap.sh) redirects Tailnet 443 to it.
 #
-# Run as spillway-agent, NOT root, with a TTY (it prompts for the OVH keys once):
-#   scp traefik-setup.sh vps-dev-1: && ssh -t vps-dev-1 bash traefik-setup.sh
+# Run as spillway-agent, NOT root, with a TTY (it prompts for the OVH keys once), through
+# `spillway-env setup`, or alone before the tooling is installed:
+#   scp traefik-setup.sh vps-dev-1: && ssh -t vps-dev-1 DEV_DOMAIN=dev.<domain> bash traefik-setup.sh
 set -euo pipefail
 
 DEV_DOMAIN="${DEV_DOMAIN:?set DEV_DOMAIN to the dev domain, e.g. dev.example.com}"
@@ -120,7 +121,7 @@ EOF
 # --- Quadlet units ---------------------------------------------------------
 log "Quadlet units ($QUADLET_DIR)"
 cat > "$QUADLET_DIR/edge.network" <<'EOF'
-# Managed by traefik-setup.sh. Shared by Traefik and the web container of each env.
+# Managed by traefik-setup.sh. Shared by Traefik and the web container of each workspace.
 [Network]
 NetworkName=edge
 EOF
@@ -129,7 +130,7 @@ EOF
   cat <<EOF
 # Managed by traefik-setup.sh - re-run it to update the image.
 [Unit]
-Description=Traefik, HTTPS entry point for Spillway dev environments
+Description=Traefik, HTTPS entry point for the Spillway workspaces
 
 [Container]
 ContainerName=traefik

@@ -12,6 +12,8 @@
 # Installed from the archive:
 #   bin/*.sh     -> /usr/local/bin/<name>            (755, root)
 #   migrations/  -> /usr/local/lib/spillway/migrations/  (replaced as a whole)
+#   agent/*.sh   -> /usr/local/lib/spillway/setup/   (755, root; run by spillway-env setup)
+#   verify/verify-workspaces.sh -> /usr/local/lib/spillway/verify/  (spillway-env setup --check)
 #   skills/*     -> the agent's ~/.claude/skills/     (as the agent, via runuser,
 #                   from a root-owned read-only staging copy the agent can read)
 # The archive hash and date are recorded in /etc/spillway/tools-version. When
@@ -84,7 +86,7 @@ main() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --sha256) expected=${2:?--sha256 needs a hash}; shift 2 ;;
-      -h|--help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+      -h|--help) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
       *) [[ -z "$archive" ]] || die "unexpected argument: $1"; archive=$1; shift ;;
     esac
   done
@@ -106,10 +108,12 @@ main() {
     die "archive contains unsafe paths (absolute or ..), refusing"
   fi
 
-  if [[ -f "$TOOLS_VERSION_FILE" ]] && grep -qx "SHA256=$actual" "$TOOLS_VERSION_FILE"; then
+  # An older spillway-update recorded the hash without installing setup/: install again.
+  if [[ -f "$TOOLS_VERSION_FILE" ]] && grep -qx "SHA256=$actual" "$TOOLS_VERSION_FILE" \
+     && [[ -d "$LIB_INSTALL_DIR/setup" ]]; then
     log "tooling already at this version, nothing to install"
   else
-    local src f name
+    local src f name dir
     mkdir "$WORK_DIR/x"
     tar -xf "$copy" -C "$WORK_DIR/x" --no-same-owner
     src="$WORK_DIR/x/scripts/vps-dev-setup"
@@ -123,6 +127,16 @@ main() {
     rm -rf "$LIB_INSTALL_DIR/migrations"
     install -d -m 755 "$LIB_INSTALL_DIR/migrations"
     for f in "$src"/migrations/*.sh; do install -m 755 "$f" "$LIB_INSTALL_DIR/migrations/"; done
+    # Agent-side setup scripts and the on-machine check, replaced as a whole.
+    for dir in setup verify; do
+      rm -rf "${LIB_INSTALL_DIR:?}/$dir"
+      install -d -m 755 "$LIB_INSTALL_DIR/$dir"
+    done
+    for f in "$src"/agent/*.sh; do
+      [[ ! -f "$f" ]] || install -m 755 "$f" "$LIB_INSTALL_DIR/setup/"
+    done
+    f="$src/verify/verify-workspaces.sh"
+    [[ ! -f "$f" ]] || install -m 755 "$f" "$LIB_INSTALL_DIR/verify/"
     if compgen -G "$src/skills/*" >/dev/null; then
       # The agent cannot read WORK_DIR (700): stage skills/ in a root-owned folder it
       # can read but not write, then copy as the agent (never write into its home as

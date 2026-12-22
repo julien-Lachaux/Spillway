@@ -84,7 +84,8 @@ run_migration() { # <file> <subcommand> — honors the "# run-as:" header, clean
   run_as=$(run_as_of "$file")
   case "$run_as" in
     agent) runuser -u "$AGENT_USER" -- env -i HOME="$AGENT_HOME" PATH="$AGENT_PATH" bash "$file" "$sub" ;;
-    root|"") env -i HOME=/root PATH="$PATH" SPILLWAY_ETC="$SPILLWAY_ETC" bash "$file" "$sub" ;;
+    root|"") env -i HOME=/root PATH="$PATH" SPILLWAY_ETC="$SPILLWAY_ETC" \
+      AGENT_USER="$AGENT_USER" AGENT_HOME="$AGENT_HOME" AGENT_PATH="$AGENT_PATH" bash "$file" "$sub" ;;
     *) die "invalid run-as header in $(basename "$file"): '$run_as'" ;;
   esac
 }

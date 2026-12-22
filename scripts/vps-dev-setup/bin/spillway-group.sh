@@ -10,8 +10,8 @@
 # A group is a folder directly under the root holding a .spillway-group marker; one
 # level only, and a group name must not be a project name at the root (and vice
 # versa). move relocates the whole project folder and relinks what points at the old
-# path: git worktrees (worktree repair), env state files (REPO=/WORKTREE=) with the
-# project hook re-run for each live environment, and the Claude Code history
+# path: git worktrees (worktree repair), workspace state files (REPO=/WORKTREE=) with
+# the project hook re-run for each live workspace, and the Claude Code history
 # (~/.claude/projects folders + projects keys of ~/.claude.json).
 #
 # Run as spillway-agent. Guarded by LAYOUT_VERSION like the other layout tools.
@@ -19,10 +19,10 @@ set -euo pipefail
 
 EDGE_NETWORK="${EDGE_NETWORK:-edge}"
 LIMITS_FILE="${LIMITS_FILE:-/etc/spillway/environment.conf}"
-STATE_DIR="${STATE_DIR:-$HOME/.local/state/spillway/envs}"
+STATE_DIR="${STATE_DIR:-$HOME/.local/state/spillway/workspaces}"
 
 # --- Layout guard (see spillway-migrate) -------------------------------------
-LAYOUT_VERSION=2
+LAYOUT_VERSION=3
 LAYOUT_VERSION_FILE="${LAYOUT_VERSION_FILE:-/etc/spillway/layout-version}"
 MIGRATE_LOCK_FILE="${MIGRATE_LOCK_FILE:-/run/spillway/spillway-migrate.lock}"
 LAYOUT_EXIT_CODE=3
@@ -35,6 +35,14 @@ die() { printf '[spillway-group] ERROR: %s\n' "$*" >&2; exit 1; }
 # conf_get <file> <key> -> value of the last KEY=value line ([A-Za-z0-9._/-]+), empty if none
 conf_get() {
   sed -n "s/^$2=\\([A-Za-z0-9._/-][A-Za-z0-9._/-]*\\)$/\\1/p" "$1" 2>/dev/null | tail -n1
+}
+
+# env_name <limits-file> -> ENV_NAME from the file (a DNS label), empty otherwise
+env_name() {
+  local value
+  value=$(conf_get "$1" ENV_NAME)
+  [[ "$value" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || value=""
+  printf '%s\n' "$value"
 }
 
 # spillway_root -> projects root: $SPILLWAY_ROOT, then SPILLWAY_ROOT in the conf
@@ -205,15 +213,16 @@ if os.path.isfile(cj):
 PY
 }
 
-# rerun_hook <state-file> <new-worktree> — re-run the project hook for a live env
+# rerun_hook <state-file> <new-worktree> — re-run the project hook for a live workspace
 rerun_hook() {
   local sf=$1 wt=$2 slug host
-  slug=$(basename "$sf" .env)
+  slug=$(basename "$sf" .workspace)
   host=$(sed -n 's/^HOST=//p' "$sf")
-  ( cd "$wt" && SPILLWAY_ENV_SLUG="$slug" SPILLWAY_ENV_NAME="env-$slug" \
-      SPILLWAY_ENV_HOST="$host" SPILLWAY_ENV_URL="https://$host" \
-      SPILLWAY_EDGE_NETWORK="$EDGE_NETWORK" ./.spillway/env.sh up ) \
-    || log "hook re-run failed for $slug (env $slug may need 'spillway-env up' by hand)"
+  ( cd "$wt" && SPILLWAY_WORKSPACE_SLUG="$slug" SPILLWAY_WORKSPACE_NAME="ws-$slug" \
+      SPILLWAY_WORKSPACE_HOST="$host" SPILLWAY_WORKSPACE_URL="https://$host" \
+      SPILLWAY_ENV_NAME="$(env_name "$LIMITS_FILE")" \
+      SPILLWAY_EDGE_NETWORK="$EDGE_NETWORK" ./.spillway/workspace.sh up ) \
+    || log "hook re-run failed for $slug (it may need 'spillway-env workspace up' by hand)"
 }
 
 # --- Commands ----------------------------------------------------------------
@@ -307,10 +316,10 @@ cmd_move() {
     done < <(worktrees_of "$src/repo")
     local sf
     shopt -s nullglob
-    for sf in "$STATE_DIR"/*.env; do
+    for sf in "$STATE_DIR"/*.workspace; do
       [[ "$(sed -n 's/^REPO=//p' "$sf")" == "$src/repo" ]] || continue
       printf 'rewrite %s\n' "$sf"
-      printf 'restart %s\n' "$(basename "$sf" .env)"
+      printf 'restart %s\n' "$(basename "$sf" .workspace)"
     done
     shopt -u nullglob
     printf 'rename-claude-history %s %s\n' "$src/repo" "$dst/repo"
@@ -337,12 +346,12 @@ cmd_move() {
   fi
   git -C "$dst/repo" worktree prune
 
-  # env state files: rewrite REPO=/WORKTREE=, re-run the hook for live environments
+  # workspace state files: rewrite REPO=/WORKTREE=, re-run the hook for live workspaces
   local sf slug old_wt
   shopt -s nullglob
-  for sf in "$STATE_DIR"/*.env; do
+  for sf in "$STATE_DIR"/*.workspace; do
     [[ "$(sed -n 's/^REPO=//p' "$sf")" == "$src/repo" ]] || continue
-    slug=$(basename "$sf" .env)
+    slug=$(basename "$sf" .workspace)
     old_wt=$(sed -n 's/^WORKTREE=//p' "$sf")
     newwt=${old_wt/#$src/$dst}
     sed -i "s|^REPO=.*|REPO=$dst/repo|; s|^WORKTREE=.*|WORKTREE=$newwt|" "$sf"

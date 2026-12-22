@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Verify the HTTPS entry point of the Spillway VPS. Run from a client machine on
-# the Tailnet. Deploys a throwaway "whoami" env, checks it, then removes it.
+# the Tailnet. Deploys a throwaway "whoami" container, checks it, then removes it.
 #
 #   PUBLIC_IP=203.0.113.10 PUBLIC_IP6=2001:db8::10 ./verify-http.sh
 set -uo pipefail
@@ -69,7 +69,7 @@ http:
 EOF
 }
 
-echo "== Demo environment ($DEMO_URL)"
+echo "== Demo workspace ($DEMO_URL)"
 remote "podman rm -f $DEMO >/dev/null 2>&1; podman run -d --name $DEMO --network edge --memory 64m --pids-limit 64 $WHOAMI_IMAGE >/dev/null" \
   || echo "WARN  demo container failed to start"
 # Write to a temp file then rename, so Traefik never reads a half-written route.
@@ -89,7 +89,7 @@ check "demo answers over IPv4"                            demo_answers_over 4
 check "demo answers over IPv6"                            demo_answers_over 6
 check "served certificate is the wildcard *.${DEV_DOMAIN}"  wildcard_cert_served
 check "X-Robots-Tag: noindex header present"              noindex_header
-check "unknown subdomain returns 404"                     status_is "https://no-such-env-$RANDOM.$DEV_DOMAIN" 404
+check "unknown subdomain returns 404"                     status_is "https://no-such-workspace-$RANDOM.$DEV_DOMAIN" 404
 
 cleanup
 sleep 3

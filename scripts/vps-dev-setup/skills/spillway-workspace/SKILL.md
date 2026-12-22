@@ -1,16 +1,17 @@
 ---
-name: spillway-env
+name: spillway-workspace
 description: Start every new branch in its own isolated workspace on this environment (Git worktree + running app + HTTPS URL), and tear it down when the branch is done. Use whenever you start work on a new branch, fix or feature, or when asked for the URL of a workspace.
 ---
 
-# One branch = one workspace (spillway-env)
+# One branch = one workspace (spillway-env workspace)
 
 A *workspace* is what a branch runs on this machine (the *environment*): its worktree, its app
-and its URL. The command is still named `spillway-env`.
+and its URL. `spillway-env` is the CLI of the environment; `spillway-env workspace ...` manages
+its workspaces.
 
 On this machine, never work on a feature or fix in the main checkout. Each branch gets its
 own Git worktree, its own running copy of the app (with its own disposable database) and its
-own URL `https://<slug>.<DEV_DOMAIN>` (printed by `spillway-env up`), reachable from the Tailnet only.
+own URL `https://<slug>.<DEV_DOMAIN>` (printed by `spillway-env workspace up`), reachable from the Tailnet only.
 
 ## Starting work on a branch
 
@@ -18,8 +19,8 @@ own URL `https://<slug>.<DEV_DOMAIN>` (printed by `spillway-env up`), reachable 
 2. Create the workspace from the project (clone at `<root>/[<group>/]<project>/repo`,
    root default `~/spillway`):
    ```bash
-   spillway-env up <project> <branch>            # or <group>/<project>, or the repo dir
-   spillway-env up <project> <branch> --base <ref>
+   spillway-env workspace up <project> <branch>            # or <group>/<project>, or the repo dir
+   spillway-env workspace up <project> <branch> --base <ref>
    ```
    The last line printed is the workspace URL. The worktree is
    `<project-dir>/worktrees/<slug>`: **do all the work for this branch there**, not in the
@@ -33,9 +34,10 @@ own URL `https://<slug>.<DEV_DOMAIN>` (printed by `spillway-env up`), reachable 
 
 ## While working
 
-- After changes that affect the running app, re-run `spillway-env up <repo> <branch>`: it is
-  idempotent and re-runs the project's `.spillway/env.sh up` (rebuild, restart).
-- `spillway-env ls` lists workspaces; `spillway-env stats <slug>` shows CPU and RAM.
+- After changes that affect the running app, re-run `spillway-env workspace up <project>
+  <branch>`: it is idempotent and re-runs the project's `.spillway/workspace.sh up` (rebuild, restart).
+- `spillway-env workspace ls` lists workspaces; `spillway-env workspace stats <slug>` shows CPU
+  and RAM. `spillway-env name` and `spillway-env info` describe the environment.
 - If `up` fails with "limit reached", do not remove someone else's workspace: report it to
   the operator.
 
@@ -43,18 +45,20 @@ own URL `https://<slug>.<DEV_DOMAIN>` (printed by `spillway-env up`), reachable 
 
 When the branch is merged or abandoned, and only if the operator agrees:
 ```bash
-spillway-env down <slug>
+spillway-env workspace down <slug>
 ```
 It removes the containers, the database, the route and the worktree. The branch itself is kept.
 
 ## Rules
 
+- Exit code 2 with "is now 'spillway-env workspace ...'" means you used a former command: run the
+  one the message names.
 - Exit code 3 with a message about the layout version means the machine needs an update
   or a migration: stop and report it to the operator. Never try to migrate, move folders
   or edit `/etc/spillway` yourself.
 - Never edit `~/.config/spillway/traefik/routes/` by hand: `spillway-env` owns it.
 - Never publish a container port on the machine: workspaces are reached through Traefik only.
-- A project without `.spillway/env.sh` is not ready for workspaces: say so instead of
+- A project without `.spillway/workspace.sh` is not ready for workspaces: say so instead of
   improvising one, unless the task is precisely to add it.
 - Documents written for or by agents about a project (briefs, test reports, logs, mockups)
   go in `<project-dir>/briefs/`, never in the home root or in a worktree. Reference
