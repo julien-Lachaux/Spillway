@@ -1,0 +1,10 @@
+#! level draft
+#! schema_violation 10 /workspace/up must be a list of strings or "to-be-decided"
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+
+[workspace]
+up = "podman compose up"

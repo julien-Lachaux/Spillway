@@ -1,0 +1,8 @@
+#! level draft
+#! schema_violation 4 /schema_version must be an integer, found a string
+#! schema_violation 4 /schema_version must be 1
+schema_version = "1"
+languages = ["C"]
+
+[project]
+name = "demo-lib"

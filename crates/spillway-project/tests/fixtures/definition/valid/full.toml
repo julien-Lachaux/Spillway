@@ -1,0 +1,33 @@
+# Comments are allowed: say why, not what.
+schema_version = 1
+languages = ["TypeScript", "Python"]
+
+[project]
+name = "demo-site"
+group = "shop"
+remote = "github/acme/demo-site"
+description = "Marketing site of a small bakery, with an order form."
+
+[workspace]
+up = ["podman", "compose", "up", "--detach", "--build"]
+down = ["podman", "compose", "down", "--volumes"]
+timeout_seconds = 300
+
+[tests]
+unit = { tool = "vitest", command = ["npx", "vitest", "run"] }
+e2e = { tool = "to-be-decided", command = "to-be-decided" }
+
+[container]
+requires = ["network-aliases"]
+
+[agents]
+code-review = { enabled = true, overlay = ".spillway/overlays/code-review.md" }
+back-dev = { enabled = false }
+
+[conventions]
+unit-tests = { enabled = true }
+e2e-tests = { enabled = true }
+
+[[open_questions]]
+field = "/tests/e2e/tool"
+question = "Which end-to-end test tool should the project use?"

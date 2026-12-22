@@ -157,6 +157,14 @@ lifecycle_setup() {
   bash "$SE" workspace ls --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert {e["slug"] for e in d} == {"a","b"}'
 }
 
+@test "lifecycle: up calls claude-trust on the new worktree when it is installed" {
+  lifecycle_setup
+  printf '#!/bin/sh\necho "$@" >> "$HOME/trust.log"\n' > "$BATS_TEST_TMPDIR/bin/claude-trust"
+  chmod +x "$BATS_TEST_TMPDIR/bin/claude-trust"
+  bash "$SE" workspace up demo trusted 2>/dev/null
+  grep -qx "$SPILLWAY_ROOT/demo/worktrees/trusted" "$HOME/trust.log"
+}
+
 # --- Layout guard (see spillway-migrate) -----------------------------------
 
 @test "compare_layout: equal, lower, higher, unknown" {

@@ -1,0 +1,5 @@
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"

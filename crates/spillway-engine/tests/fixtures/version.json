@@ -1,0 +1,13 @@
+{
+ "Client": {
+  "APIVersion": "5.4.2",
+  "Version": "5.4.2",
+  "GoVersion": "go1.24.4",
+  "GitCommit": "",
+  "BuiltTime": "Sun Dec 21 16:42:01 2025",
+  "Built": 1766335321,
+  "BuildOrigin": "Debian",
+  "OsArch": "linux/amd64",
+  "Os": "linux"
+ }
+}

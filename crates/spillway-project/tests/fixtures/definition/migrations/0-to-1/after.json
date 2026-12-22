@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "project": {
+    "name": "demo-lib"
+  },
+  "languages": "to-be-decided",
+  "open_questions": [
+    {
+      "field": "/languages",
+      "question": "Which programming languages does the repository use?"
+    },
+    {
+      "question": "The field owner_note no longer exists. Where should its value go: \"Ask the shop team\"?"
+    }
+  ]
+}

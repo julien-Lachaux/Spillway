@@ -226,8 +226,8 @@ ranges, `podman secret`) stay in the adapter or in setup; no type of section 4 m
   (`SPILLWAY_WORKSPACE_NAME=ws-<slug>`, `SPILLWAY_EDGE_NETWORK`...). After it, it lists the
   workspace's containers (selector of this section) and `inspect`s each: a container that breaks
   the baseline of section 9 (privileged, environment network, engine socket, no limit) is
-  reported in the workspace `error` with its reason. Whether that fails the `up` or only warns is
-  an open question (section 11).
+  reported in the workspace `error` with its reason, and fails the `up` (`posture_violation`,
+  containers stopped; decision of 2026-12-21, section 11).
 - **`workspace.list` / `show`.** `containers.running` and `containers.total` from
   `list_containers`.
 - **`workspace.stats`.** `stats` on the workspace's containers; the result is the trait's
@@ -237,9 +237,18 @@ ranges, `podman secret`) stay in the adapter or in setup; no type of section 4 m
   `spillway-env` removes, in this order, **containers, then volumes, then networks** that belong
   to the workspace, and reports what it removed (event lines). An object belongs to the workspace
   when it has the label `io.spillway.workspace=<slug>`, **or** its name is `ws-<slug>` or starts
-  with `ws-<slug>-` or `ws-<slug>_` (Compose's separator). The separator after the slug is
-  mandatory, so `ws-demo` never sweeps `ws-demo-2-...`'s objects through a looser prefix; the slug
-  rule (≤ 53, collision suffix) keeps names unique. The edge network and objects labelled
+  with `ws-<slug>-` or `ws-<slug>_` (Compose's separator), **and it belongs to no other known
+  workspace**. The separator alone is not enough: slugs may contain `-`, so `ws-demo-` also
+  matches `ws-demo-2-web`, and cleaning `demo` would remove `demo-2`'s objects (error in the first
+  version of this spec, found while implementing it, 2026-12-21). Therefore:
+  1. the caller passes the list of all workspaces known on the environment, and the cleanup
+     scope (`Scope::new`) refuses to build without it;
+  2. a name that matches another known workspace's prefix with a longer slug (`ws-demo-2-...`
+     when cleaning `demo`) is left alone;
+  3. a label `io.spillway.workspace=<other>` always wins over the name: an object labelled for
+     another workspace is never removed, whatever its name;
+  4. a test covers each case (`tests/workspace_rules.rs`).
+  The edge network and objects labelled
   `io.spillway.kind=infra` are never removed. A failed removal is reported and does not stop the
   others; re-running `down` finishes the job (removes are idempotent).
 - **`environment.check`**: includes the engine's `check()` entries.
