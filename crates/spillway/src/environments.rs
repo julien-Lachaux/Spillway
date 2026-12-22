@@ -1,0 +1,271 @@
+//! The environments the workstation knows: `environments.toml`, next to the matrix file, and the
+//! host key confirmed for each of them. A file of the workstation only, never copied to an
+//! environment. The local environment is implicit: it is not listed.
+//!
+//! An entry is an SSH destination (a string, read by the weekly review only) or a table
+//! `{ name, address, fingerprint }`, added by `spillway env add`, whose host key is checked at
+//! every connection.
+
+use std::fs;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+use spillway_routing::{default_path, plain};
+
+/// The name of the environment `spillway-env` answers for without SSH.
+pub const LOCAL: &str = "local";
+const LIST_FILE: &str = "environments.toml";
+const KEYS_FOLDER: &str = "known_hosts.d";
+const MAX_LIST_BYTES: u64 = 64 * 1024;
+const MAX_NAME_CHARS: usize = 63;
+const MAX_ADDRESS_CHARS: usize = 255;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Named {
+    pub name: String,
+    pub address: String,
+    pub fingerprint: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Entry {
+    /// An SSH destination without a name: no host key has been confirmed here.
+    Destination(String),
+    Named(Named),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct File {
+    #[serde(default)]
+    environments: Vec<toml::Value>,
+}
+
+/// The folder of the client's configuration.
+pub fn folder() -> Result<PathBuf, String> {
+    let matrix = default_path(&|name| std::env::var_os(name))?;
+    matrix
+        .parent()
+        .map(Path::to_path_buf)
+        .ok_or_else(|| "cannot find the configuration folder".into())
+}
+
+/// The file holding the confirmed host key of `name`.
+pub fn key_file(folder: &Path, name: &str) -> PathBuf {
+    folder.join(KEYS_FOLDER).join(name)
+}
+
+/// The name under which `ssh` looks the host key up, whatever the address resolves to.
+pub fn key_alias(name: &str) -> String {
+    format!("spillway-{name}")
+}
+
+pub fn check_name(name: &str) -> Result<(), String> {
+    let good = !name.is_empty()
+        && name.len() <= MAX_NAME_CHARS
+        && !name.starts_with('-')
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+    if !good {
+        return Err(format!(
+            "refused name '{}': lowercase letters, digits and '-' only, not starting with '-'",
+            short(name)
+        ));
+    }
+    if name == LOCAL {
+        return Err(format!("'{LOCAL}' is this workstation: it is always known"));
+    }
+    Ok(())
+}
+
+/// `user@server`. A port or a key belongs in `~/.ssh/config`.
+pub fn check_address(address: &str) -> Result<(), String> {
+    let part = |s: &str| {
+        !s.is_empty()
+            && !s.starts_with('-')
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+    };
+    let good = address.len() <= MAX_ADDRESS_CHARS
+        && address
+            .split_once('@')
+            .is_some_and(|(user, server)| part(user) && part(server));
+    if good {
+        Ok(())
+    } else {
+        Err(format!(
+            "refused address '{}': expected user@server",
+            short(address)
+        ))
+    }
+}
+
+fn short(text: &str) -> String {
+    plain(&text.chars().take(40).collect::<String>())
+}
+
+fn entry(value: toml::Value) -> Result<Entry, String> {
+    match value {
+        toml::Value::String(destination) => Ok(Entry::Destination(destination)),
+        toml::Value::Table(mut table) => {
+            let mut take = |key: &str| match table.remove(key) {
+                Some(toml::Value::String(text)) => Ok(text),
+                _ => Err(format!("an environment needs a '{key}' text")),
+            };
+            let named = Named {
+                name: take("name")?,
+                address: take("address")?,
+                fingerprint: take("fingerprint")?,
+            };
+            if !table.is_empty() {
+                return Err("an environment has an unknown key".into());
+            }
+            check_name(&named.name)?;
+            check_address(&named.address)?;
+            Ok(Entry::Named(named))
+        }
+        _ => Err("an environment is a text or a table".into()),
+    }
+}
+
+/// The entries of the list; a missing file is an empty list.
+pub fn read(folder: &Path) -> Result<Vec<Entry>, String> {
+    let path = folder.join(LIST_FILE);
+    let shown = plain(&path.display().to_string());
+    let cannot = |e: io::Error| format!("cannot read {shown}: {e}");
+    // Checked before opening: opening a named pipe would block.
+    let meta = match fs::metadata(&path) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(cannot(e)),
+    };
+    if !meta.is_file() || meta.len() > MAX_LIST_BYTES {
+        return Err(format!("{shown} is not a file of a reasonable size"));
+    }
+    #[cfg(unix)]
+    if std::os::unix::fs::PermissionsExt::mode(&meta.permissions()) & 0o077 != 0 {
+        return Err(format!(
+            "{shown} is open to other accounts: run 'chmod 600' on it"
+        ));
+    }
+    let text = fs::read_to_string(&path).map_err(cannot)?;
+    let refused = |why: &str| format!("{shown} is refused: {why}");
+    // The parser's message only, not the source line.
+    let file: File = toml::from_str(&text).map_err(|e| refused(&plain(e.message())))?;
+    let mut names = Vec::new();
+    let mut entries = Vec::new();
+    for value in file.environments {
+        let entry = entry(value).map_err(|why| refused(&why))?;
+        if let Entry::Named(named) = &entry {
+            if names.contains(&named.name) {
+                return Err(refused("a name is used twice"));
+            }
+            names.push(named.name.clone());
+        }
+        entries.push(entry);
+    }
+    Ok(entries)
+}
+
+fn render(entries: &[Entry]) -> String {
+    let text = |s: &str| toml::Value::String(s.into()).to_string();
+    let mut out = String::from(
+        "# Environments of this workstation. Written by 'spillway env'.\nenvironments = [\n",
+    );
+    for entry in entries {
+        match entry {
+            Entry::Destination(destination) => out += &format!("  {},\n", text(destination)),
+            Entry::Named(n) => {
+                out += &format!(
+                    "  {{ name = {}, address = {}, fingerprint = {} }},\n",
+                    text(&n.name),
+                    text(&n.address),
+                    text(&n.fingerprint)
+                );
+            }
+        }
+    }
+    out + "]\n"
+}
+
+/// Write `text` to a file of this account only, in one step.
+pub fn write_private(path: &Path, text: &str) -> Result<(), String> {
+    let cannot = |e: io::Error| format!("cannot write {}: {e}", plain(&path.display().to_string()));
+    let parent = path.parent().ok_or("a file without a folder")?;
+    fs::create_dir_all(parent).map_err(cannot)?;
+    let mut temporary = path.as_os_str().to_owned();
+    temporary.push(format!(".{}.tmp", std::process::id()));
+    let temporary = PathBuf::from(temporary);
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let written = options
+        .open(&temporary)
+        .and_then(|mut file| file.write_all(text.as_bytes()))
+        .and_then(|()| fs::rename(&temporary, path));
+    if written.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    written.map_err(cannot)
+}
+
+/// Change the list under a lock, so that two commands do not lose each other's entry.
+pub fn update(
+    folder: &Path,
+    change: impl FnOnce(&mut Vec<Entry>) -> Result<(), String>,
+) -> Result<(), String> {
+    let cannot = |e: io::Error| format!("cannot lock the list of environments: {e}");
+    fs::create_dir_all(folder).map_err(cannot)?;
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(folder.join("environments.lock"))
+        .map_err(cannot)?;
+    lock.lock().map_err(cannot)?;
+    let mut entries = read(folder)?;
+    change(&mut entries)?;
+    write_private(&folder.join(LIST_FILE), &render(&entries))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_and_addresses_are_strict() {
+        for good in ["dev-server-1", "a"] {
+            assert!(check_name(good).is_ok(), "{good}");
+        }
+        for bad in ["", "local", "-a", "A", "a b", "a/b", "..", &"a".repeat(64)] {
+            assert!(check_name(bad).is_err(), "{bad:?}");
+        }
+        assert!(check_address("agent@dev-server-1.example.com").is_ok());
+        for bad in [
+            "dev", "@h", "u@", "-u@h", "u@-h", "u@h x", "u@h:22", "a@b@c", "u@$(id)",
+        ] {
+            assert!(check_address(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn the_list_is_read_back_as_written_and_keeps_bare_destinations() {
+        let dir = tempfile::tempdir().unwrap();
+        let entries = vec![
+            Entry::Destination("old \"one\"".into()),
+            Entry::Named(Named {
+                name: "dev-1".into(),
+                address: "agent@dev-1".into(),
+                fingerprint: "SHA256:x".into(),
+            }),
+        ];
+        update(dir.path(), |list| {
+            list.clone_from(&entries);
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(read(dir.path()).unwrap(), entries);
+    }
+}

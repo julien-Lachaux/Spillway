@@ -1,0 +1,66 @@
+# Environments and workspaces from the workstation
+
+`spillway env` and `spillway workspace` send the same commands to every environment: a direct
+call of `spillway-env` for `local` (this workstation, always listed), SSH for the others. The
+commands of the environment are those of [its contract](spillway-env.md).
+
+## Adding a machine
+
+```bash
+spillway env add dev-server-1 agent@dev-server-1
+```
+
+The name is unique (lowercase letters, digits, `-`), the address is `user@server`. Reach the
+machine over your private network (Tailscale), with a key: no password is ever asked, and SSH
+must not need a prompt. A port or a key file is set in `~/.ssh/config` for the server name.
+
+The command connects, shows the fingerprint of the machine's host key and adds it once you
+confirm. Compare it with what `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` prints on the
+machine. Without a terminal, give it with `--fingerprint SHA256:...`. That key is then required
+at every connection; if the machine is reinstalled, `env rm` then `env add` again.
+
+The connection test happens before the confirmation: your key authenticates to the machine,
+and nothing but `spillway-env version` is run.
+
+## Commands
+
+```bash
+spillway env ls                      # state, version, roles, use and last contact
+spillway env info dev-server-1       # roles and limits
+spillway env set-limit local --max-workspaces 6
+spillway env set-roles dev-server-1 dev,runner
+spillway env rm dev-server-1         # nothing is erased on the machine
+spillway workspace ls                # every environment; --env for one
+spillway workspace up acme/demo fix/login --env dev-server-1
+spillway workspace down demo-fix-login --env dev-server-1
+```
+
+`--json` prints JSON on stdout. Messages go to stderr. Exit status: 0 done, 1 failure,
+2 invalid usage, 3 incompatible contract, 4 environment unreachable.
+
+The version of an environment is asked before any action. It is blocked when the contract
+ranges do not meet; a different version alone blocks nothing. Limits and roles are requests:
+the environment decides, and answers with its reason when it refuses. A version of
+`spillway-env` that does not implement one says so.
+
+When the client is run with `$SPILLWAY_MODEL` set (an agent), requests declare that model, and
+`env add`, `env rm`, `env set-*` and `--force` are refused. This guards against mistakes, not
+against an agent that unsets the variable.
+
+## When a machine cannot be reached
+
+The connection is given up after 10 s. The environment is shown `stale` with what was last read
+and when; `ls` still exits 0. An `up` or `down` that loses its connection goes on on the
+environment: read the outcome with `spillway workspace ls`.
+
+## Files on the workstation
+
+| File | Content |
+| --- | --- |
+| `~/.config/spillway/environments.toml` | the list, mode 600, shared with the [weekly review](weekly-review.md) |
+| `~/.config/spillway/known_hosts.d/<name>` | the confirmed host key |
+| `~/.local/state/spillway/client/<name>.json` | the last state read |
+
+`spillway env` rewrites the list: comments added by hand are not kept. A destination written by
+hand as a text (`"dev-server-2"`) is still read by the weekly review, but the other commands do
+not act on it until `env add` has confirmed its key.
