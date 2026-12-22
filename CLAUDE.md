@@ -1,7 +1,7 @@
 # Spillway
 
-A reusable multi-agent dev system, written in Rust: four binaries (`spillway`, `spillway-env`,
-`spillway-orchestrator`, `spillway-project`) from one repository, with one version.
+A reusable multi-agent dev system, written in Rust: five binaries (`spillway`, `spillway-env`,
+`spillway-orchestrator`, `spillway-project`, `spillway-log`) from one repository, with one version.
 Each project receives Spillway's managed files (method only: agent definitions and
 instructions, hooks) through `spillway-project` (`init`, `sync`, `check`, `upgrade`), with the
 Spillway version pinned in a lock file in the project. Updating it is an explicit step,
@@ -16,7 +16,7 @@ agents without editing the managed files.
 ## Repository layout
 
 - `Cargo.toml` + `crates/`: the Rust workspace (one repo, one workspace, one version;
-  four binaries + the `spillway-common` library). `.github/`: Spillway's own CI.
+  five binaries + the `spillway-common` and `spillway-engine` libraries). `.github/`: Spillway's own CI.
 - `docs/`: documentation of the software (how to use and run it).
 - `specs/`: task specifications, one file per task (`spec-<topic>.md`), handed to the
   implementing model. Specs written before 2026-12-11 stay in the claude.ai Project.

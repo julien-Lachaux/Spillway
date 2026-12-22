@@ -1,0 +1,309 @@
+//! `spillway-log`: the journal of agent attempts. Each machine writes its own; the figures of the
+//! model rotation are computed from it (`specs/spec-model-routing.md`).
+//!
+//! Exit codes: 0 done, 2 invalid input (nothing written), 1 internal error.
+
+mod cli;
+mod event;
+mod fields;
+mod journal;
+mod view;
+
+use std::io::Write;
+use std::path::Path;
+use std::process::ExitCode;
+
+use serde_json::json;
+
+use cli::Args;
+use event::{Approval, Event, Finish, Review, Start, Tokens, Unknown};
+use journal::{Content, Journal};
+use view::Attempt;
+
+enum Failure {
+    /// Nothing was written.
+    Invalid(String),
+    Internal(String),
+}
+
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Failure::Invalid(message)
+    }
+}
+
+impl From<&str> for Failure {
+    fn from(message: &str) -> Self {
+        Failure::Invalid(message.into())
+    }
+}
+
+fn internal(e: impl std::fmt::Display) -> Failure {
+    Failure::Internal(e.to_string())
+}
+
+/// A closed pipe (`| head`) is not an error.
+fn out(text: &str) {
+    let _ = std::io::stdout().write_all(text.as_bytes());
+}
+
+fn warn(message: &str) {
+    let _ = writeln!(std::io::stderr(), "spillway-log: {message}");
+}
+
+fn main() -> ExitCode {
+    let words: Result<Vec<String>, _> = std::env::args_os()
+        .skip(1)
+        .map(std::ffi::OsString::into_string)
+        .collect();
+    let result = match words {
+        Ok(words) => run(&words),
+        Err(_) => Err("the arguments must be UTF-8".into()),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(Failure::Invalid(message)) => {
+            warn(&message);
+            ExitCode::from(2)
+        }
+        Err(Failure::Internal(message)) => {
+            warn(&view::escape(&message));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(words: &[String]) -> Result<(), Failure> {
+    let Some((command, rest)) = words.split_first() else {
+        out(cli::HELP);
+        return Ok(());
+    };
+    if words.iter().any(|w| w == "-h" || w == "--help") {
+        out(cli::HELP);
+        return Ok(());
+    }
+    let command: fn(Args, &Path) -> Result<(), Failure> = match command.as_str() {
+        "-V" | "--version" => {
+            out(&format!(
+                "{} {}\n",
+                env!("CARGO_PKG_NAME"),
+                spillway_common::version()
+            ));
+            return Ok(());
+        }
+        "start" => start,
+        "finish" => finish,
+        "review" => review,
+        "approve" => approve,
+        "show" => show,
+        "chain" => chain,
+        _ => return Err("unknown command (see spillway-log --help)".into()),
+    };
+    let args = Args::read(rest)?;
+    command(args, &journal::default_path().map_err(internal)?)
+}
+
+fn warn_skipped(content: &Content) {
+    for (number, why) in &content.skipped {
+        warn(&format!("journal line {number} ignored: {why}"));
+    }
+}
+
+/// Now, as written in the journal and as used in a new identifier.
+fn now() -> (jiff::Timestamp, String) {
+    let now = jiff::Timestamp::now();
+    (now, format!("{now:.3}"))
+}
+
+/// The id alone, so that `id=$(spillway-log start ...)` works.
+fn print_id(id: &str, json: bool) {
+    if json {
+        out(&format!("{}\n", json!({ "id": id })));
+    } else {
+        out(&format!("{id}\n"));
+    }
+}
+
+fn start(mut args: Args, path: &Path) -> Result<(), Failure> {
+    let (at, text) = now();
+    let start = Start {
+        id: journal::new_id(at).map_err(internal)?,
+        at: text,
+        task: args.required("task")?,
+        repo: args.required("repo")?,
+        kind: args.required("type")?,
+        level: args.level()?,
+        model: args.required("model")?,
+        agent: args.required("agent")?,
+        language: args.required("language")?,
+        lane: args.required("lane")?,
+        picked_by: args.required("picked-by")?,
+        escalated_from: args.optional("escalated-from"),
+        approval: args.optional("approval"),
+    };
+    args.done()?;
+    let event = Event::Start(start.clone());
+    // Before the journal is opened: a refusal leaves no trace, not even an empty file.
+    event.validate()?;
+
+    let mut journal = Journal::open(path).map_err(internal)?;
+    warn_skipped(&journal.content);
+    let events = || journal.content.events.iter().map(|(_, e)| e);
+    if let Some(from) = &start.escalated_from {
+        let found = events().any(
+            |e| matches!(e, Event::Start(s) if s.id == *from && s.task == start.task && s.repo == start.repo),
+        );
+        if !found {
+            return Err("--escalated-from is not an attempt of this task".into());
+        }
+    }
+    if let Some(approval) = &start.approval {
+        let found = events().any(|e| {
+            matches!(e, Event::Approve(a)
+                if a.id == *approval && a.task == start.task && a.level >= start.level)
+        });
+        if !found {
+            return Err("--approval is not an approval of this task at this level".into());
+        }
+    }
+    journal.append(&event).map_err(internal)?;
+    print_id(&start.id, args.json);
+    Ok(())
+}
+
+/// Open the journal to add to the attempt `id`, which must exist.
+fn open_attempt(path: &Path, id: &str) -> Result<(Journal, Attempt), Failure> {
+    fields::id(id)?;
+    // Do not create a journal only to say that the attempt is unknown.
+    if !path.exists() {
+        return Err("unknown attempt id".into());
+    }
+    let mut journal = Journal::open(path).map_err(internal)?;
+    let attempt = view::attempts(&mut journal.content).remove(id);
+    warn_skipped(&journal.content);
+    let attempt = attempt.ok_or("unknown attempt id")?;
+    Ok((journal, attempt))
+}
+
+fn yes_no(args: &mut Args, name: &str) -> Result<bool, String> {
+    let value = args.required(name)?;
+    fields::one_of(&format!("--{name}"), &value, &fields::YES_NO)?;
+    Ok(value == "yes")
+}
+
+fn tokens(args: &mut Args, name: &str) -> Result<Tokens, String> {
+    let value = args.required(name)?;
+    if value == "unknown" {
+        return Ok(Tokens::Unknown(Unknown::Unknown));
+    }
+    cli::digits(&value)
+        .map(Tokens::Count)
+        .ok_or_else(|| format!("--{name} must be a whole number or unknown"))
+}
+
+fn finish(mut args: Args, path: &Path) -> Result<(), Failure> {
+    let finish = Finish {
+        id: args.one("attempt id")?,
+        at: now().1,
+        outcome: args.required("outcome")?,
+        tests_first_pass: yes_no(&mut args, "tests-first-pass")?,
+        attempts: args.number("attempts")?,
+        escalated: yes_no(&mut args, "escalated")?,
+        tokens_in: tokens(&mut args, "tokens-in")?,
+        tokens_out: tokens(&mut args, "tokens-out")?,
+    };
+    args.done()?;
+    let id = finish.id.clone();
+    let event = Event::Finish(finish);
+    event.validate()?;
+    let (mut journal, attempt) = open_attempt(path, &id)?;
+    if attempt.finish.is_some() {
+        return Err("this attempt is already finished".into());
+    }
+    journal.append(&event).map_err(internal)?;
+    if args.json {
+        print_id(&id, true);
+    }
+    Ok(())
+}
+
+fn review(mut args: Args, path: &Path) -> Result<(), Failure> {
+    let review = Review {
+        id: args.one("attempt id")?,
+        at: now().1,
+        verdict: args.required("verdict")?,
+        reviewer: args.required("reviewer")?,
+    };
+    args.done()?;
+    let id = review.id.clone();
+    let event = Event::Review(review);
+    event.validate()?;
+    let (mut journal, _) = open_attempt(path, &id)?;
+    journal.append(&event).map_err(internal)?;
+    if args.json {
+        print_id(&id, true);
+    }
+    Ok(())
+}
+
+fn approve(mut args: Args, path: &Path) -> Result<(), Failure> {
+    let (at, text) = now();
+    let id = format!("apr-{}", journal::new_id(at).map_err(internal)?);
+    let event = Event::Approve(Approval {
+        id: id.clone(),
+        at: text,
+        task: args.required("task")?,
+        level: args.level()?,
+        by: args.required("by")?,
+        reason: args.optional("reason"),
+    });
+    args.done()?;
+    event.validate()?;
+    let mut journal = Journal::open(path).map_err(internal)?;
+    warn_skipped(&journal.content);
+    journal.append(&event).map_err(internal)?;
+    print_id(&id, args.json);
+    Ok(())
+}
+
+fn read_attempts(path: &Path) -> Result<std::collections::BTreeMap<String, Attempt>, Failure> {
+    let mut content = journal::read(path).map_err(internal)?;
+    let all = view::attempts(&mut content);
+    warn_skipped(&content);
+    Ok(all)
+}
+
+fn show(mut args: Args, path: &Path) -> Result<(), Failure> {
+    let id = args.one("attempt id")?;
+    args.done()?;
+    fields::id(&id)?;
+    let attempt = read_attempts(path)?
+        .remove(&id)
+        .ok_or("unknown attempt id")?;
+    if args.json {
+        out(&format!("{}\n", view::json(&attempt).map_err(internal)?));
+    } else {
+        out(&view::text(&attempt));
+    }
+    Ok(())
+}
+
+fn chain(mut args: Args, path: &Path) -> Result<(), Failure> {
+    let task = args.one("task id")?;
+    args.done()?;
+    fields::task(&task)?;
+    let attempts: Vec<Attempt> = read_attempts(path)?
+        .into_values()
+        .filter(|a| a.start.task == task)
+        .collect();
+    if args.json {
+        let value = json!({ "task": task, "attempts": attempts });
+        out(&format!("{}\n", view::json(&value).map_err(internal)?));
+    } else if attempts.is_empty() {
+        out("No attempt for this task.\n");
+    } else {
+        let blocks: Vec<String> = attempts.iter().map(view::text).collect();
+        out(&blocks.join("\n"));
+    }
+    Ok(())
+}

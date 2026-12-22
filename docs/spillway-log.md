@@ -1,0 +1,91 @@
+# `spillway-log`: the attempt journal
+
+`spillway-log` records each attempt of an agent at a task: which model, at which level, how it
+ended and what the reviews said. The figures that correct the model matrix are computed from it
+(see [the routing spec](../specs/spec-model-routing.md)). Every machine writes its own journal.
+
+It records metadata only. Never put a prompt, code, a key or a private address in a value.
+
+## One attempt
+
+```bash
+id=$(spillway-log start --task T-12 --repo acme/demo --type code --level 2 \
+       --model provider/model@version --agent dev-back --language rust \
+       --lane agent --picked-by matrix)
+
+spillway-log finish "$id" --outcome done --tests-first-pass yes --attempts 1 \
+       --escalated no --tokens-in 52000 --tokens-out unknown
+
+spillway-log review "$id" --verdict accepted --reviewer provider/other-model@version
+spillway-log show "$id"
+```
+
+Run the commands as follows, so that an agent does not grade itself:
+
+- `start` and `finish`: the session wrapper; until it exists, the operator, or from the test
+  output.
+- `review` and `approve`: the reviewer or the operator, never the agent that did the task.
+
+The program cannot tell who calls it: this is a rule, not an enforcement.
+
+## Commands
+
+| Command | Effect | Prints |
+| --- | --- | --- |
+| `start` | a new attempt | its identifier |
+| `finish <attempt-id>` | the result of the run, once | nothing |
+| `review <attempt-id>` | one review round; all are kept, the last verdict counts | nothing |
+| `approve --task <id> --level <n> --by <who> [--reason <text>]` | the operator's validation | the approval identifier |
+| `show <attempt-id>` | one attempt, with its duration and reviews | the attempt |
+| `chain <task-id>` | the attempts of one task, in the order they started | the attempts |
+
+`--json` works with every command. `spillway-log --help` lists the options.
+
+`stats` is not written yet.
+
+## Values
+
+| Option | Accepted |
+| --- | --- |
+| `--task` | 1 to 100 letters, digits, `.` `_` `#` `-`; starts with a letter or a digit |
+| `--repo` | `owner/repo`, nested groups allowed |
+| `--type` | `planning`, `code`, `tests`, `refactor`, `docs`, `commit-message`, `debug`, `deploy`, `env-setup`, `misc` |
+| `--level` | 1 to 99, until the matrix file declares the levels |
+| `--model` | `provider/model@version` |
+| `--agent` | `project-lead`, `lead-architect`, `dev-back`, `dev-front`, `qa-back`, `qa-front`, `fixer`, `review-code`, `review-pr`, `review-security`, `review-release` |
+| `--language` | a lower-case identifier; `none` when the task has no language |
+| `--lane` | `agent`, `single` |
+| `--picked-by` | `matrix`, `escalation`, `fallback-up`, `operator` |
+| `--escalated-from` | an earlier attempt of the same task and repository |
+| `--approval` | an approval of the same task, at this level or above |
+| `--outcome` | `done`, `gave-up`, `quota`, `error` |
+| `--attempts` | number of tries in the session, up to 10000 |
+| `--tokens-in`, `--tokens-out` | a number, or `unknown` when the runner does not report it (never 0 for that) |
+| `--reviewer` | `provider/model@version`, or `operator` |
+| `--by`, `--reason` | one line of printable characters (64 and 500 at most) |
+
+Until the matrix exists, `--approval` is optional at every level.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | done |
+| `2` | invalid input or unknown identifier; nothing was written |
+| `1` | internal error (the journal cannot be read or written) |
+
+Error messages never repeat the value that was refused.
+
+## The journal file
+
+`~/.local/state/spillway/attempts.jsonl`, mode `600`: one JSON object per line and per event,
+with the format version `v`.
+
+- Append-only. A correction is a new event; nothing is rewritten.
+- Writes take an exclusive file lock, so parallel agents are safe.
+- A line that cannot be read (cut write, edit by hand) is reported on standard error with its
+  number, kept in the file and left out of the results.
+- Identifiers are a UTC time and 6 random characters: they sort by time, and journals of several
+  machines can be merged.
+
+Any process of the same account can write the file. It is a measuring tool, not a proof.

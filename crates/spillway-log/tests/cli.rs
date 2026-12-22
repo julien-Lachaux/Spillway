@@ -1,0 +1,329 @@
+//! End-to-end tests of `spillway-log`, run against the built binary with a throwaway home.
+
+use std::fs;
+use std::path::PathBuf;
+use std::process::{Command, Output, Stdio};
+
+use serde_json::Value;
+use tempfile::TempDir;
+
+const BIN: &str = env!("CARGO_BIN_EXE_spillway-log");
+
+struct Home(TempDir);
+
+impl Home {
+    fn new() -> Self {
+        Home(tempfile::tempdir().unwrap())
+    }
+
+    fn journal(&self) -> PathBuf {
+        self.0.path().join(".local/state/spillway/attempts.jsonl")
+    }
+
+    fn command(&self, args: &[&str]) -> Command {
+        let mut command = Command::new(BIN);
+        command.args(args).env_clear().env("HOME", self.0.path());
+        command
+    }
+
+    fn run(&self, args: &[&str]) -> Output {
+        self.command(args).output().expect("the binary runs")
+    }
+
+    /// Run a command that must succeed; its standard output.
+    #[track_caller]
+    fn ok(&self, args: &[&str]) -> String {
+        let o = self.run(args);
+        assert_eq!(o.status.code(), Some(0), "{args:?}: {}", stderr(&o));
+        String::from_utf8(o.stdout).unwrap()
+    }
+
+    #[track_caller]
+    fn refused(&self, args: &[&str]) -> String {
+        let before = fs::read(self.journal()).ok();
+        let o = self.run(args);
+        assert_eq!(o.status.code(), Some(2), "{args:?}: {}", stderr(&o));
+        assert!(o.stdout.is_empty(), "{args:?}");
+        assert_eq!(fs::read(self.journal()).ok(), before, "{args:?} wrote");
+        stderr(&o)
+    }
+
+    fn start(&self) -> String {
+        self.ok(&START).trim().to_string()
+    }
+
+    fn json(&self, args: &[&str]) -> Value {
+        serde_json::from_str(&self.ok(args)).expect("JSON")
+    }
+}
+
+fn stderr(o: &Output) -> String {
+    String::from_utf8_lossy(&o.stderr).into_owned()
+}
+
+const START: [&str; 19] = [
+    "start",
+    "--task",
+    "T1",
+    "--repo",
+    "acme/demo",
+    "--type",
+    "code",
+    "--level",
+    "2",
+    "--model",
+    "acme/model-a@1",
+    "--agent",
+    "dev-back",
+    "--language",
+    "rust",
+    "--lane",
+    "agent",
+    "--picked-by",
+    "matrix",
+];
+
+/// `START` with the value of one option replaced.
+fn start_with(option: &str, value: &'static str) -> Vec<&'static str> {
+    let mut args = START.to_vec();
+    let at = args.iter().position(|a| *a == option).unwrap();
+    args[at + 1] = value;
+    args
+}
+
+fn finish(id: &str) -> Vec<&str> {
+    vec![
+        "finish",
+        id,
+        "--outcome",
+        "done",
+        "--tests-first-pass",
+        "yes",
+        "--attempts",
+        "1",
+        "--escalated",
+        "no",
+        "--tokens-in",
+        "1200",
+        "--tokens-out",
+        "unknown",
+    ]
+}
+
+fn review<'a>(id: &'a str, verdict: &'a str) -> [&'a str; 6] {
+    [
+        "review",
+        id,
+        "--verdict",
+        verdict,
+        "--reviewer",
+        "acme/model-b@2",
+    ]
+}
+
+#[test]
+fn version_and_help() {
+    let home = Home::new();
+    assert_eq!(
+        home.ok(&["--version"]),
+        format!("spillway-log {}\n", env!("CARGO_PKG_VERSION"))
+    );
+    assert!(home.ok(&["--help"]).starts_with("spillway-log: "));
+    assert!(home.ok(&[]).contains("Usage:"));
+}
+
+#[test]
+fn start_finish_review_show() {
+    let home = Home::new();
+    let id = home.start();
+    assert!(home.ok(&["show", &id]).contains("(not finished)"));
+    assert_eq!(home.ok(&finish(&id)), "");
+    home.ok(&review(&id, "changes"));
+    home.ok(&review(&id, "accepted"));
+
+    let shown = home.json(&["show", &id, "--json"]);
+    assert_eq!(shown["id"], id.as_str());
+    assert_eq!(shown["type"], "code");
+    assert_eq!(shown["level"], 2);
+    assert_eq!(shown["finish"]["tokens_in"], 1200);
+    assert_eq!(shown["finish"]["tokens_out"], "unknown");
+    assert_eq!(shown["finish"]["tests_first_pass"], true);
+    assert_eq!(shown["reviews"].as_array().unwrap().len(), 2);
+    assert_eq!(shown["verdict"], "accepted");
+    assert!(shown["duration_seconds"].as_i64().unwrap() >= 0);
+
+    let text = home.ok(&["show", &id]);
+    assert!(text.contains("TOKENS OUT        unknown"), "{text}");
+    assert!(!text.contains('\u{1b}'));
+
+    let journal = fs::read_to_string(home.journal()).unwrap();
+    assert_eq!(journal.lines().count(), 4);
+    assert!(journal.lines().all(|l| l.starts_with(r#"{"v":1,"#)));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(home.journal()).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+}
+
+#[test]
+fn approve_escalate_chain() {
+    let home = Home::new();
+    let first = home.start();
+    let approval = home
+        .ok(&[
+            "approve", "--task", "T1", "--level", "5", "--by", "Jane Doe", "--reason", "secrets",
+        ])
+        .trim()
+        .to_string();
+    assert!(approval.starts_with("apr-"));
+
+    let mut escalated = start_with("--level", "5");
+    escalated.extend(["--escalated-from", &first, "--approval", &approval]);
+    let second = home.ok(&escalated).trim().to_string();
+
+    let chain = home.json(&["chain", "T1", "--json"]);
+    let ids: Vec<&str> = chain["attempts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids.len(), 2);
+    assert!(ids.contains(&first.as_str()) && ids.contains(&second.as_str()));
+    assert!(ids.is_sorted());
+    assert!(home.ok(&["chain", "T1"]).contains("ESCALATED FROM"));
+    assert!(home.ok(&["chain", "T2"]).starts_with("No attempt"));
+
+    // References of another task, or above the approved level.
+    let mut other = start_with("--task", "T2");
+    other.extend(["--escalated-from", &first]);
+    home.refused(&other);
+    let mut other = start_with("--task", "T2");
+    other.extend(["--approval", &approval]);
+    home.refused(&other);
+    let mut above = start_with("--level", "6");
+    above.extend(["--approval", &approval]);
+    home.refused(&above);
+}
+
+#[test]
+fn invalid_input_exits_2_and_writes_nothing() {
+    let home = Home::new();
+    for (option, value) in [
+        ("--task", "a b"),
+        ("--repo", "demo"),
+        ("--type", "review"),
+        ("--level", "0"),
+        ("--level", "100"),
+        ("--level", "N2"),
+        ("--model", "model-a"),
+        ("--agent", "boss"),
+        ("--language", "Rust"),
+        ("--lane", "both"),
+        ("--picked-by", "me"),
+    ] {
+        home.refused(&start_with(option, value));
+    }
+    home.refused(&START[..START.len() - 2]);
+    home.refused(&["start", "--prompt", "hello"]);
+    home.refused(&["stats"]);
+    assert!(!home.journal().exists(), "a refusal creates nothing");
+
+    let secret = start_with("--model", "hunter2\u{1b}[2J");
+    let message = home.refused(&secret);
+    assert!(
+        !message.contains("hunter2") && !message.contains('\u{1b}'),
+        "{message}"
+    );
+
+    home.refused(&finish("unknown-id"));
+    let id = home.start();
+    home.refused(&finish("unknown-id"));
+    home.refused(&review("unknown-id", "accepted"));
+    home.refused(&review(&id, "fine"));
+    home.refused(&["show", "unknown-id"]);
+    home.ok(&finish(&id));
+    home.refused(&finish(&id));
+}
+
+#[test]
+fn concurrent_starts_give_twenty_valid_lines() {
+    let home = Home::new();
+    let children: Vec<_> = (0..20)
+        .map(|_| {
+            home.command(&START)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    let mut ids: Vec<String> = children
+        .into_iter()
+        .map(|child| {
+            let o = child.wait_with_output().unwrap();
+            assert!(o.status.success(), "{}", stderr(&o));
+            String::from_utf8(o.stdout).unwrap().trim().to_string()
+        })
+        .collect();
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), 20);
+    let journal = fs::read_to_string(home.journal()).unwrap();
+    assert_eq!(journal.lines().count(), 20);
+    for line in journal.lines() {
+        let value: Value = serde_json::from_str(line).unwrap();
+        assert!(ids.iter().any(|id| value["id"] == id.as_str()));
+    }
+}
+
+#[test]
+fn a_corrupt_line_is_reported_kept_and_skipped() {
+    let home = Home::new();
+    let first = home.start();
+    // A cut write: no final newline.
+    let mut journal = fs::read(home.journal()).unwrap();
+    journal.extend_from_slice(b"\xff{\"v\":1,\"event\":\"st");
+    fs::write(home.journal(), &journal).unwrap();
+
+    let second = home.start();
+    let after = fs::read(home.journal()).unwrap();
+    assert!(after.starts_with(&journal), "nothing is rewritten");
+
+    for id in [&first, &second] {
+        let o = home.run(&["show", id]);
+        assert!(o.status.success());
+        assert!(
+            stderr(&o).contains("journal line 2 ignored"),
+            "{}",
+            stderr(&o)
+        );
+    }
+}
+
+#[test]
+fn a_forged_line_cannot_reach_the_terminal() {
+    let home = Home::new();
+    let id = home.start();
+    let journal = fs::read_to_string(home.journal()).unwrap();
+    let forged = journal.replace("acme/demo", "acme/\\u001b[2J");
+    fs::write(home.journal(), forged).unwrap();
+    let o = home.run(&["show", &id]);
+    assert_eq!(o.status.code(), Some(2));
+    assert!(!stderr(&o).contains('\u{1b}'));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_in_place_of_the_journal_is_refused() {
+    let home = Home::new();
+    let target = home.0.path().join("elsewhere");
+    fs::write(&target, "").unwrap();
+    fs::create_dir_all(home.journal().parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(&target, home.journal()).unwrap();
+    let o = home.run(&START);
+    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+    assert_eq!(fs::read(&target).unwrap(), b"");
+}
