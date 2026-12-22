@@ -99,7 +99,14 @@ impl Project {
 
     /// A command with a clean environment: only this project's home, cache and fake programs.
     pub fn command(&self, program: &str) -> Command {
-        let path = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".into());
+        // Drop every inherited directory that holds a real queue client, so a machine with
+        // runq-remote installed runs the same tests as one without it.
+        let inherited = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".into());
+        let path = inherited
+            .split(':')
+            .filter(|d| !d.is_empty() && !std::path::Path::new(d).join("runq-remote").exists())
+            .collect::<Vec<_>>()
+            .join(":");
         let mut c = Command::new(program);
         c.current_dir(self.root())
             .env_clear()
