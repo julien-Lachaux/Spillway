@@ -19,7 +19,7 @@ setup() {
   # an origin repo with a stub project hook
   git init -q -b main "$BATS_TEST_TMPDIR/origin"
   mkdir -p "$BATS_TEST_TMPDIR/origin/.spillway"
-  printf '#!/bin/sh\necho "$1 $SPILLWAY_WORKSPACE_SLUG $SPILLWAY_WORKSPACE_NAME $SPILLWAY_ENV_NAME" >> "$HOME/hook.log"\n' > "$BATS_TEST_TMPDIR/origin/.spillway/workspace.sh"
+  printf '#!/bin/sh\necho "$1 $SPILLWAY_WORKSPACE_SLUG $SPILLWAY_WORKSPACE_NAME $SPILLWAY_ENV_NAME" >> "$HOME/hook.log"\nenv | grep ^SPILLWAY_CONTAINER_ > "$HOME/hook.env"\n' > "$BATS_TEST_TMPDIR/origin/.spillway/workspace.sh"
   chmod +x "$BATS_TEST_TMPDIR/origin/.spillway/workspace.sh"
   git -C "$BATS_TEST_TMPDIR/origin" add . && git -C "$BATS_TEST_TMPDIR/origin" -c user.name=t -c user.email=t@t commit -qm init
 }
@@ -93,6 +93,8 @@ make_project() { # <name> — a project at the root with a live workspace and a 
   grep -q "^WORKTREE=$SPILLWAY_ROOT/grp/demo/worktrees/wt-demo$" "$STATE_DIR/wt-demo.workspace"
   # hook re-run for the live workspace
   grep -q '^up wt-demo ws-wt-demo dev-server-1$' "$HOME/hook.log"
+  [ "$(grep -c . "$HOME/hook.env")" -eq 4 ]
+  grep -qx 'SPILLWAY_CONTAINER_CPUS=1' "$HOME/hook.env"
   # Claude history renamed (folders + json keys), json backed up
   new_enc=$(python3 -c 'import re,sys; print(re.sub(r"[^A-Za-z0-9]","-",sys.argv[1]))' "$SPILLWAY_ROOT/grp/demo/repo")
   [ -d "$HOME/.claude/projects/$new_enc" ]
