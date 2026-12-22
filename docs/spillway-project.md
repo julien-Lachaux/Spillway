@@ -78,6 +78,12 @@ for the CI's target, then run `spillway-project check`.
 
 ## Upgrading
 
+`upgrade --list` shows the published stable releases (the 100 latest), newest first, and marks
+the pinned one. It needs the network and changes nothing.
+
+`check` reports `lock_mismatch` when the lock does not list exactly the managed files of the
+version it pins, or records one differently: run `sync` and review the diff.
+
 `upgrade` refuses a downgrade (revert the upgrade commit instead), a modified or missing
 managed file, and uncommitted changes to the lock, the managed files or the definition. It
 prints what it added, changed and removed; review the diff and commit it.

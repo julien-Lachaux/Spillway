@@ -82,6 +82,8 @@ fn network(what: &str, why: impl std::fmt::Display) -> Problem {
         .fix("Check the version, the connection to github.com and HTTPS_PROXY.")
 }
 
+const WHAT: &str = "find the releases of Spillway";
+
 pub struct GitHub<'a>(pub &'a dyn Http);
 
 impl GitHub<'_> {
@@ -98,15 +100,24 @@ impl GitHub<'_> {
 
     /// The newest release that is neither a draft nor a pre-release.
     pub fn latest(&self) -> Result<Version, Problem> {
-        let what = "find the latest release of Spillway";
+        let newest = self.stable()?.into_iter().next();
+        newest.ok_or_else(|| network(WHAT, "no stable release is published"))
+    }
+
+    /// The releases that are neither drafts nor pre-releases, newest first: those of the first
+    /// page of the list, the 100 latest.
+    pub fn stable(&self) -> Result<Vec<Version>, Problem> {
+        let what = WHAT;
         let list: Vec<Value> = serde_json::from_str(&self.text(RELEASES, what)?)
             .map_err(|_| network(what, "the list of releases is not understood"))?;
-        list.iter()
+        let mut versions: Vec<_> = list
+            .iter()
             .filter(|r| r["draft"] == false && r["prerelease"] == false)
             .filter_map(|r| exact_version(r["tag_name"].as_str()?.strip_prefix('v')?))
             .filter(|v| v.pre.is_empty())
-            .max()
-            .ok_or_else(|| network(what, "no stable release is published"))
+            .collect();
+        versions.sort_by(|a, b| b.cmp(a));
+        Ok(versions)
     }
 
     /// The SHA-256 of the binary of `version` for every target the release publishes.

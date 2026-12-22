@@ -47,7 +47,7 @@ fn a_clean_project_passes() {
     assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
     assert_eq!(
         stdout(&o),
-        format!("ok: 2 managed files checked (spillway-project {VERSION}).\n")
+        format!("ok: 5 managed files checked (spillway-project {VERSION}).\n")
     );
     assert!(p.run(&["check", "--quiet"]).stdout.is_empty());
 
@@ -57,7 +57,7 @@ fn a_clean_project_passes() {
     assert_eq!(v["ok"], true);
     assert_eq!(v["contract"], 1);
     assert_eq!(v["data"]["version"], VERSION);
-    assert_eq!(v["data"]["managed_files"], 2);
+    assert_eq!(v["data"]["managed_files"], 5);
 }
 
 #[test]
@@ -508,4 +508,25 @@ fn an_unreadable_definition_is_the_fault_of_the_machine() {
     let o = p.run(&["check"]);
     assert_eq!(o.status.code(), Some(4), "{}", stderr(&o));
     assert!(stderr(&o).starts_with("error: .spillway/project.toml: io_error: "));
+}
+
+#[test]
+fn a_lock_that_does_not_list_the_set_of_its_version_is_a_mismatch() {
+    let p = Project::new();
+    // Taking the hook out of the lock must not take it out of the check.
+    let text = lock(VERSION, &[]);
+    let from = text
+        .find(&format!("\n[[managed_files]]\npath = \"{HOOK}\""))
+        .unwrap();
+    let to = from + text[from + 1..].find("\n[[managed_files]]").unwrap() + 1;
+    let mut edited = text.clone();
+    edited.replace_range(from..to, "");
+    p.write(".spillway/lock.toml", &edited);
+    let o = p.run(&["check"]);
+    assert_eq!(o.status.code(), Some(1));
+    let text = stderr(&o);
+    assert!(
+        text.contains(&format!("error: {HOOK}: lock_mismatch: ")),
+        "{text}"
+    );
 }

@@ -20,7 +20,6 @@ esac
 exit 22
 "#;
 
-const SCHEMA: &str = ".spillway/schema/project-definition.schema.json";
 const PLACEHOLDER: &str = ".claude/agents/spillway-placeholder.md";
 
 fn target() -> String {
@@ -125,6 +124,33 @@ fn init_latest_records_the_exact_number_and_needs_no_prompt() {
     let v = json(&o);
     assert_eq!(v["data"]["version"], VERSION);
     assert!(read(&p, ".spillway/lock.toml").contains(&format!("version = \"{VERSION}\"")));
+}
+
+#[test]
+fn upgrade_list_shows_the_stable_releases_and_changes_nothing() {
+    let p = adopted();
+    let entry = |tag: &str, pre: bool| {
+        format!(r#"{{"tag_name":"{tag}","draft":false,"prerelease":{pre}}}"#)
+    };
+    let list = [
+        entry(&format!("v{VERSION}"), false),
+        entry("v99.0.0", false),
+        entry("v100.0.0", true),
+    ];
+    fs::write(
+        p.bin().join("release/releases.json"),
+        format!("[{}]", list.join(",")),
+    )
+    .unwrap();
+    let o = p.run(&["upgrade", "--list"]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert_eq!(stdout(&o), format!("ok: 99.0.0\nok: {VERSION} (pinned)\n"));
+    let v = json(&p.run(&["upgrade", "--list", "--json"]));
+    assert_eq!(v["data"]["pinned"], VERSION);
+    assert_eq!(v["data"]["versions"][0], "99.0.0");
+    assert_eq!(p.git(&["status", "--porcelain"]), "");
+    let o = p.run(&["upgrade", "--list", "--to", VERSION]);
+    assert_eq!(o.status.code(), Some(2));
 }
 
 #[test]

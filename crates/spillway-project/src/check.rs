@@ -3,6 +3,7 @@
 
 use crate::fingerprint;
 use crate::lock::{self, Lock, ManagedFile};
+use crate::managed;
 use crate::output::{Problem, Report};
 use crate::paths::LOCK;
 use crate::tree::{Entry, Tree};
@@ -35,15 +36,54 @@ pub fn check(tree: &dyn Tree, lock_text: &str) -> Report {
         Err(p) => return Report::new(String::new(), 0, vec![p]),
     };
     let version = lock.header.version.to_string();
-    // Q3: the embedded set holds placeholders, so the list recorded in the lock is still the
-    // reference. Once the set is decided, compare the two here and report `lock_mismatch`.
-    let mut problems: Vec<_> = lock
-        .managed_files
-        .iter()
-        .filter_map(|f| managed_file(tree, f, &version))
-        .collect();
+    // The launcher runs the pinned version, so its embedded set is the one the lock must list.
+    let mut problems = if version == spillway_common::version() {
+        mismatches(&lock)
+    } else {
+        Vec::new()
+    };
+    let mismatched: Vec<String> = problems.iter().map(|p| p.path.clone()).collect();
+    problems.extend(
+        lock.managed_files
+            .iter()
+            .filter(|f| !mismatched.contains(&f.path))
+            .filter_map(|f| managed_file(tree, f, &version)),
+    );
     problems.extend(tree.definition());
     Report::new(version, lock.managed_files.len(), problems)
+}
+
+/// Where the lock differs from the managed set of this version: a lock edited by hand could
+/// otherwise take a file out of the check, or make a changed one pass.
+fn mismatches(lock: &Lock) -> Vec<Problem> {
+    let version = &lock.header.version;
+    let problem = |path: &str, why: String| {
+        Problem::error("lock_mismatch", path, why)
+            .fix("Run 'spillway-project sync' and review the lock's diff.")
+    };
+    let mut problems = Vec::new();
+    for file in managed::SET {
+        match lock.managed_files.iter().find(|f| f.path == file.path) {
+            None => problems.push(problem(
+                file.path,
+                format!("Spillway {version} manages this file, and the lock does not list it."),
+            )),
+            Some(listed) if *listed != file.entry() => problems.push(problem(
+                file.path,
+                format!("the lock does not record this file as Spillway {version} has it."),
+            )),
+            Some(_) => {}
+        }
+    }
+    for f in &lock.managed_files {
+        if !managed::SET.iter().any(|m| m.path == f.path) {
+            problems.push(problem(
+                &f.path,
+                format!("the lock lists this file, and Spillway {version} does not manage it."),
+            ));
+        }
+    }
+    problems
 }
 
 pub fn managed_file(tree: &dyn Tree, file: &ManagedFile, version: &str) -> Option<Problem> {
@@ -163,6 +203,41 @@ mod tests {
                 ("b.md", "managed_file_missing"),
             ])
         );
+    }
+
+    #[test]
+    fn a_lock_of_this_version_must_list_its_managed_set() {
+        let mut lock = Lock::parse(&lock()).unwrap();
+        lock.header.version = Version::parse(spillway_common::version()).unwrap();
+        lock.managed_files = managed::SET.iter().map(|f| f.entry()).collect();
+        assert_eq!(mismatches(&lock), []);
+
+        let dropped = lock.managed_files.remove(0).path;
+        lock.managed_files[0].sha256 = "0".repeat(64);
+        let edited = lock.managed_files[0].path.clone();
+        lock.managed_files.push(ManagedFile {
+            path: "a.md".into(),
+            sha256: "0".repeat(64),
+            kind: Kind::AgentDefinition,
+        });
+        let found: Vec<_> = mismatches(&lock)
+            .into_iter()
+            .map(|p| (p.path, p.code))
+            .collect();
+        assert_eq!(
+            found,
+            pairs(&[
+                (&dropped, "lock_mismatch"),
+                (&edited, "lock_mismatch"),
+                ("a.md", "lock_mismatch"),
+            ])
+        );
+        // Each is reported once, as a mismatch, not again as a changed file.
+        let r = check(&tree(), &lock.to_toml());
+        assert!(!r
+            .problems()
+            .iter()
+            .any(|p| p.path == edited && p.code != "lock_mismatch"));
     }
 
     #[test]

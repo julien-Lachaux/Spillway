@@ -35,6 +35,9 @@ Options of init and upgrade (required):
   --to <x.y.z|latest>       upgrade: the version to move to
   'latest' is the newest stable release; the lock records its exact number.
 
+Options of upgrade:
+  --list                show the published stable versions instead of upgrading
+
 Options of check:
   --rev <commit>        check this commit instead of the working tree
 
@@ -71,6 +74,8 @@ pub struct Args {
     pub file: Option<OsString>,
     pub starting_prompt: Option<OsString>,
     pub force: bool,
+    /// `upgrade --list`.
+    pub list: bool,
     pub help: bool,
     /// The first thing this version does not understand.
     pub error: Option<String>,
@@ -107,6 +112,7 @@ impl Args {
                 "--json" if inline.is_none() => a.json = true,
                 "--quiet" if inline.is_none() => a.quiet = true,
                 "--force" if inline.is_none() => a.force = true,
+                "--list" if inline.is_none() => a.list = true,
                 "--help" | "-h" if inline.is_none() => a.help = true,
                 _ if arg.starts_with('-') && arg != "-" => {
                     a.note(format!("Unknown option '{arg}'."))
@@ -137,6 +143,7 @@ impl Args {
         let name = match command {
             _ if self.starting_prompt.is_some() && command != "brief prompt" => "--starting-prompt",
             _ if self.force && !brief => "--force",
+            _ if self.list && command != "upgrade" => "--list",
             _ if self.rev.is_some() && (brief || writes) => "--rev",
             _ if self.version.is_some() && command != "init" => "--version",
             _ if self.to.is_some() && command != "upgrade" => "--to",
@@ -147,7 +154,16 @@ impl Args {
 
     /// The strict reading: anything unknown is a usage error.
     pub fn strict(&self) -> Result<(), Problem> {
-        match self.error.clone().or_else(|| self.misplaced()) {
+        let both = || {
+            (self.list && self.to.is_some())
+                .then(|| "Options --list and --to do not go together.".to_string())
+        };
+        match self
+            .error
+            .clone()
+            .or_else(|| self.misplaced())
+            .or_else(both)
+        {
             None => Ok(()),
             Some(e) => Err(Problem::usage(e).fix("See 'spillway-project --help'.")),
         }
@@ -246,6 +262,8 @@ mod tests {
             &["check", "-x"],
             &["check", "-"],
             &["check", "--force"],
+            &["check", "--list"],
+            &["upgrade", "--list", "--to", "1.0.0"],
             &["check", "--starting-prompt", "f"],
             &["version", "--force"],
             &["brief", "prompt", "f"],
