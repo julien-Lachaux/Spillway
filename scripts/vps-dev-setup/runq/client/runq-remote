@@ -97,8 +97,10 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
+# -p: git compares the index's mtime with its entries to spot files edited in the same second as the
+# last index write; a newer copy would hide a same-size edit and send the old content.
 cur_index="${GIT_INDEX_FILE:-$(git rev-parse --git-path index)}"
-[ ! -f "$cur_index" ] || cp "$cur_index" "$tmp/index"
+[ ! -f "$cur_index" ] || cp -p "$cur_index" "$tmp/index"
 sha="$(
   export GIT_INDEX_FILE="$tmp/index"
   export GIT_AUTHOR_NAME=runq GIT_AUTHOR_EMAIL=runq@localhost

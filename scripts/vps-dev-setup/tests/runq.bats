@@ -4,7 +4,8 @@
 # network. Each test gets its own runner state (RUNQ_HOME) and its own source repo.
 #
 # Port of the prototype's tests/test-runq.sh: 29 original checks (P01-P29) plus the 6 checks of
-# the client base (B1-B6). Each @test name starts with its id; the mapping is in specs/spec-runq.md.
+# the client base (B1-B6), and later additions (S1). Each @test name starts with its id; the mapping
+# is in specs/spec-runq.md.
 
 bats_require_minimum_version 1.5.0
 
@@ -72,6 +73,18 @@ pushed_head() {
   echo new >new.txt
   remote -- true 2>/dev/null
   [ "$(git status --porcelain | tr '\n' ' ')" = " M tracked.txt ?? new.txt " ]
+}
+
+@test "S1 snapshot: same-size edit made in the second of the last index write is sent" {
+  # Git only re-reads such a file when the index is not newer than the entry: the temporary index
+  # must keep the mtime of the original. Times are forced, so the case does not depend on the clock.
+  git config core.trustctime false
+  touch -d @1000000000 tracked.txt
+  git add tracked.txt
+  echo two >tracked.txt
+  touch -d @1000000000 tracked.txt .git/index
+  run --separate-stderr remote -- cat tracked.txt
+  [ "$output" = two ]
 }
 
 # --- 3-5. arguments, sub-folder, project settings -------------------------------------------------
