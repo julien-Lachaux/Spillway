@@ -21,7 +21,7 @@ use crate::lock::{exact_version, Header, Lock};
 use crate::managed::{self, Embedded, HOOKS_DIR};
 use crate::output::{self, Problem, CONTRACT};
 use crate::paths::{DEFINITION, LOCK};
-use crate::release::{Curl, GitHub, Http};
+use crate::release::{curl, GitHub, Http};
 use crate::tree::{Entry, Tree, WorkTree};
 
 /// What the commands take from the machine; replaced in tests.
@@ -70,7 +70,7 @@ pub fn run(command: &str, args: &Args, raw: &[OsString]) -> u8 {
         dispatched: std::env::var_os(launcher::DISPATCHED).is_some(),
         target: cache::target(),
         cache: &cache::on_this_machine,
-        http: &Curl,
+        http: &curl(),
         quiet: args.quiet,
     };
     match execute(&context, command, args, raw) {
