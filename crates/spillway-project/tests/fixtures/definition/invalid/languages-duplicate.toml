@@ -1,0 +1,7 @@
+#! level draft
+#! schema_violation 4 /languages uniqueItems
+schema_version = 1
+languages = ["C", "C"]
+
+[project]
+name = "demo-lib"

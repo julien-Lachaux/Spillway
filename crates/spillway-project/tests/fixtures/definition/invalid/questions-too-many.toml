@@ -1,0 +1,160 @@
+#! level draft
+#! schema_violation 9 /open_questions maxItems 50
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"
+
+[[open_questions]]
+question = "Which one?"

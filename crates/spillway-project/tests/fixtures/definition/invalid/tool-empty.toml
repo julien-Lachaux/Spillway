@@ -1,0 +1,10 @@
+#! level draft
+#! schema_violation 10 /tests/unit/tool must not be empty (rule: minLength 1)
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+
+[tests]
+unit = { tool = "", command = ["ctest"] }

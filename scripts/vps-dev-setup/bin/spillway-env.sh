@@ -349,7 +349,9 @@ main() {
     -h|--help|help|"") sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; return 0 ;;
   esac
   local read_only=0
-  [[ "$cmd" == "ls" ]] && read_only=1
+  # ls and stats only read: they keep answering during a pending layout migration,
+  # so the client does not lose an environment's workspaces and figures meanwhile.
+  [[ "$cmd" == "ls" || "$cmd" == "stats" ]] && read_only=1
   if ! require_layout "$LAYOUT_VERSION"; then
     if (( read_only )); then
       log "WARNING: read-only command, continuing despite the layout message above"

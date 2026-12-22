@@ -1,0 +1,388 @@
+//! The cache of pinned versions on this machine. FROZEN CONTRACT, shared with every other version
+//! of the launcher: `<cache>/<version>/spillway-project` (`.exe` on Windows).
+
+use std::ffi::OsString;
+use std::fs::{self, File};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+
+use semver::Version;
+
+use crate::fingerprint::{self, Hasher};
+use crate::output::Problem;
+
+const BINARY: &str = if cfg!(windows) {
+    "spillway-project.exe"
+} else {
+    "spillway-project"
+};
+
+/// Largest release binary accepted.
+const MAX_BINARY: u64 = 512 * 1024 * 1024;
+
+/// Where releases come from. Only init, sync and upgrade may be given one: `check` never
+/// downloads anything.
+pub trait ReleaseSource {
+    /// Write the release binary of `version` for `target` to `out`.
+    fn binary(&self, version: &Version, target: &str, out: &mut dyn Write) -> io::Result<()>;
+}
+
+/// The cache folder. The ONLY place that decides it.
+///
+/// TODO(Q2): the operator has not settled the location. This is option (a), per user everywhere;
+/// a root-owned system folder on environments (options b and c) would be looked up here.
+pub fn cache_dir(var: &dyn Fn(&str) -> Option<OsString>) -> Result<PathBuf, Problem> {
+    // A relative value is ignored, as the XDG specification asks.
+    let absolute = |name: &str| var(name).map(PathBuf::from).filter(|p| p.is_absolute());
+    let (base, needed) = if cfg!(windows) {
+        (absolute("LOCALAPPDATA"), "LOCALAPPDATA")
+    } else {
+        let home = || absolute("HOME").map(|h| h.join(".cache"));
+        (
+            absolute("XDG_CACHE_HOME").or_else(home),
+            "XDG_CACHE_HOME or HOME",
+        )
+    };
+    base.map(|b| b.join("spillway").join("project"))
+        .ok_or_else(|| {
+            Problem::io(
+                "",
+                format!("cannot find the cache folder: set {needed} to an absolute path."),
+            )
+        })
+}
+
+/// The target triple this binary was built for, as named in the lock.
+pub fn target() -> String {
+    let arch = std::env::consts::ARCH;
+    let system = if cfg!(target_os = "macos") {
+        "apple-darwin"
+    } else if cfg!(all(windows, target_env = "gnu")) {
+        "pc-windows-gnu"
+    } else if cfg!(windows) {
+        "pc-windows-msvc"
+    } else if cfg!(target_env = "musl") {
+        "unknown-linux-musl"
+    } else {
+        "unknown-linux-gnu"
+    };
+    format!("{arch}-{system}")
+}
+
+pub struct Cache {
+    dir: PathBuf,
+}
+
+impl Cache {
+    pub fn new(dir: PathBuf) -> Self {
+        Self { dir }
+    }
+
+    fn binary(&self, version: &Version) -> PathBuf {
+        self.dir.join(version.to_string()).join(BINARY)
+    }
+
+    /// The cached binary of `version`, after checking it against `sha256`. Reads only.
+    /// `Ok(None)` when it is not installed.
+    pub fn find(&self, version: &Version, sha256: &str) -> Result<Option<PathBuf>, Problem> {
+        let path = self.binary(version);
+        let shown = path.display().to_string();
+        let file = match File::open(&path) {
+            Ok(f) => f,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => {
+                return Err(Problem::io(
+                    &shown,
+                    format!("cannot read the cached binary: {e}."),
+                ))
+            }
+        };
+        self.refuse_shared(&path)?;
+        let actual = fingerprint::of_reader(file)
+            .map_err(|e| Problem::io(&shown, format!("cannot read the cached binary: {e}.")))?;
+        if actual != sha256 {
+            return Err(mismatch(&shown, version).fix(
+                "It was not run. Delete it, install the pinned version again, and report it.",
+            ));
+        }
+        Ok(Some(path))
+    }
+
+    /// Refuse a cache that any account could change between the check and the start.
+    #[cfg(unix)]
+    fn refuse_shared(&self, binary: &Path) -> Result<(), Problem> {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = binary.parent().unwrap_or(&self.dir);
+        for p in [self.dir.as_path(), folder, binary] {
+            let shown = p.display().to_string();
+            let meta = fs::metadata(p)
+                .map_err(|e| Problem::io(&shown, format!("cannot read the cache: {e}.")))?;
+            if meta.permissions().mode() & 0o002 != 0 {
+                return Err(Problem::io(
+                    &shown,
+                    "every account can write to this part of the cache.",
+                )
+                .fix("Remove that permission: chmod o-w."));
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg(not(unix))]
+    fn refuse_shared(&self, _binary: &Path) -> Result<(), Problem> {
+        Ok(())
+    }
+
+    /// The cached binary of `version`, downloaded first when it is missing. A download goes to a
+    /// temporary file, is checked, then renamed; a lock file serialises concurrent installs.
+    #[cfg_attr(not(test), allow(dead_code))] // Its callers are init, sync and upgrade.
+    pub fn find_or_install(
+        &self,
+        version: &Version,
+        target: &str,
+        sha256: &str,
+        source: &dyn ReleaseSource,
+    ) -> Result<PathBuf, Problem> {
+        if let Some(path) = self.find(version, sha256)? {
+            return Ok(path);
+        }
+        let shown = self.dir.display().to_string();
+        let io = |e: io::Error| Problem::io(&shown, format!("cannot write to the cache: {e}."));
+        create_private(&self.dir).map_err(io)?;
+        // Held until the end of the function, released even if the process dies.
+        let guard = File::create(self.dir.join(".install.lock")).map_err(io)?;
+        guard.lock().map_err(io)?;
+        // Another process may have installed it while this one waited.
+        if let Some(path) = self.find(version, sha256)? {
+            return Ok(path);
+        }
+
+        let tmp = self.dir.join(format!(".download-{version}"));
+        let result = self.download(version, target, sha256, source, &tmp);
+        if result.is_err() {
+            let _ = fs::remove_file(&tmp);
+        }
+        result
+    }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    fn download(
+        &self,
+        version: &Version,
+        target: &str,
+        sha256: &str,
+        source: &dyn ReleaseSource,
+        tmp: &Path,
+    ) -> Result<PathBuf, Problem> {
+        let shown = tmp.display().to_string();
+        let io = |e: io::Error| Problem::io(&shown, format!("cannot write to the cache: {e}."));
+        let mut out = Hashed {
+            file: File::create(tmp).map_err(io)?,
+            hasher: Hasher::default(),
+            left: MAX_BINARY,
+        };
+        source.binary(version, target, &mut out).map_err(|e| {
+            Problem::error(
+                "network_error",
+                "",
+                format!("cannot download spillway-project {version} for {target}: {e}."),
+            )
+        })?;
+        if out.hasher.hex() != sha256 {
+            return Err(mismatch("", version).fix("The download was deleted. Report it."));
+        }
+        make_executable(&out.file).map_err(io)?;
+        out.file.sync_all().map_err(io)?;
+        drop(out.file);
+        let path = self.binary(version);
+        create_private(path.parent().expect("a binary is in a folder")).map_err(io)?;
+        fs::rename(tmp, &path).map_err(io)?;
+        Ok(path)
+    }
+}
+
+fn mismatch(path: &str, version: &Version) -> Problem {
+    Problem::error(
+        "binary_checksum_mismatch",
+        path,
+        format!("this is not the spillway-project {version} that the project's lock pins."),
+    )
+}
+
+struct Hashed {
+    file: File,
+    hasher: Hasher,
+    left: u64,
+}
+
+impl Write for Hashed {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let n = self.file.write(buf)?;
+        self.left = self
+            .left
+            .checked_sub(n as u64)
+            .ok_or_else(|| io::Error::other("the binary is too large"))?;
+        self.hasher.update(&buf[..n]);
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.file.flush()
+    }
+}
+
+fn create_private(dir: &Path) -> io::Result<()> {
+    let mut b = fs::DirBuilder::new();
+    b.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
+    b.create(dir)
+}
+
+#[cfg(unix)]
+fn make_executable(file: &File) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    file.set_permissions(fs::Permissions::from_mode(0o755))
+}
+
+#[cfg(not(unix))]
+fn make_executable(_file: &File) -> io::Result<()> {
+    Ok(())
+}
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    pub const CONTENT: &[u8] = b"a release binary";
+
+    /// A local release server: serves `CONTENT`, or fails, and counts the downloads.
+    #[derive(Default)]
+    pub struct FakeSource {
+        pub fail: bool,
+        pub downloads: AtomicUsize,
+    }
+
+    impl ReleaseSource for FakeSource {
+        fn binary(&self, _: &Version, _: &str, out: &mut dyn Write) -> io::Result<()> {
+            self.downloads.fetch_add(1, Ordering::SeqCst);
+            out.write_all(&CONTENT[..5])?;
+            if self.fail {
+                return Err(io::Error::other("connection lost"));
+            }
+            out.write_all(&CONTENT[5..])
+        }
+    }
+
+    pub fn sha() -> String {
+        fingerprint::of_reader(CONTENT).unwrap()
+    }
+
+    const V: Version = Version::new(1, 2, 3);
+
+    fn cache() -> (tempfile::TempDir, Cache) {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = Cache::new(dir.path().join("cache"));
+        (dir, cache)
+    }
+
+    fn files(cache: &Cache) -> Vec<String> {
+        let mut names: Vec<_> = fs::read_dir(&cache.dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn location_per_user() {
+        let dir = |vars: &'static [(&str, &str)]| {
+            cache_dir(&move |n| vars.iter().find(|v| v.0 == n).map(|v| v.1.into()))
+        };
+        assert_eq!(
+            dir(&[("XDG_CACHE_HOME", "/c"), ("HOME", "/h")]).unwrap(),
+            Path::new("/c/spillway/project")
+        );
+        let home = Path::new("/h/.cache/spillway/project");
+        assert_eq!(dir(&[("HOME", "/h")]).unwrap(), home);
+        assert_eq!(
+            dir(&[("XDG_CACHE_HOME", "rel"), ("HOME", "/h")]).unwrap(),
+            home
+        );
+        assert_eq!(dir(&[]).unwrap_err().code, "io_error");
+    }
+
+    #[test]
+    fn a_missing_version_is_installed_once() {
+        let (_d, cache) = cache();
+        let source = FakeSource::default();
+        assert_eq!(cache.find(&V, &sha()).unwrap(), None);
+        for _ in 0..2 {
+            let path = cache.find_or_install(&V, "t", &sha(), &source).unwrap();
+            assert_eq!(fs::read(&path).unwrap(), CONTENT);
+            assert!(path.ends_with(Path::new("1.2.3").join(BINARY)));
+        }
+        assert_eq!(source.downloads.load(Ordering::SeqCst), 1);
+        assert_eq!(files(&cache), [".install.lock", "1.2.3"]);
+    }
+
+    #[test]
+    fn a_wrong_or_broken_download_leaves_nothing() {
+        let (_d, cache) = cache();
+        let wrong = cache.find_or_install(&V, "t", &"0".repeat(64), &FakeSource::default());
+        assert_eq!(wrong.unwrap_err().code, "binary_checksum_mismatch");
+        let broken = FakeSource {
+            fail: true,
+            ..Default::default()
+        };
+        let e = cache.find_or_install(&V, "t", &sha(), &broken).unwrap_err();
+        assert_eq!(e.code, "network_error");
+        assert!(e.message.contains("1.2.3"), "{}", e.message);
+        assert_eq!(files(&cache), [".install.lock"]);
+    }
+
+    #[test]
+    fn a_changed_cached_binary_is_refused_and_not_replaced_silently() {
+        let (_d, cache) = cache();
+        let source = FakeSource::default();
+        let path = cache.find_or_install(&V, "t", &sha(), &source).unwrap();
+        fs::write(&path, "tampered").unwrap();
+        for e in [
+            cache.find(&V, &sha()).unwrap_err(),
+            cache.find_or_install(&V, "t", &sha(), &source).unwrap_err(),
+        ] {
+            assert_eq!(e.code, "binary_checksum_mismatch");
+        }
+        assert_eq!(source.downloads.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn concurrent_installs_download_once() {
+        let (_d, cache) = cache();
+        let source = FakeSource::default();
+        std::thread::scope(|s| {
+            for _ in 0..8 {
+                s.spawn(|| cache.find_or_install(&V, "t", &sha(), &source).unwrap());
+            }
+        });
+        assert_eq!(source.downloads.load(Ordering::SeqCst), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_world_writable_cache_is_refused() {
+        use std::os::unix::fs::PermissionsExt;
+        let (_d, cache) = cache();
+        cache
+            .find_or_install(&V, "t", &sha(), &FakeSource::default())
+            .unwrap();
+        let mode = |m| fs::set_permissions(&cache.dir, fs::Permissions::from_mode(m)).unwrap();
+        mode(0o777);
+        assert_eq!(cache.find(&V, &sha()).unwrap_err().code, "io_error");
+        mode(0o755);
+        assert!(cache.find(&V, &sha()).unwrap().is_some());
+    }
+}

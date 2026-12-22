@@ -1,0 +1,10 @@
+#! level draft
+#! schema_violation 10 /tests/unit/tool maxLength 100
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+
+[tests]
+unit = { tool = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", command = ["ctest"] }

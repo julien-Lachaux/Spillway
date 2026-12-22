@@ -1,0 +1,8 @@
+#! level draft
+#! definition_parse_error 8 /project/description dates and times are not accepted
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+description = 2026-12-21
