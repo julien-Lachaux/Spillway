@@ -209,6 +209,11 @@ pub enum Event {
         stream: String,
         line: String,
     },
+    /// Something that does not stop the command (`limit_exceeded`).
+    Warning {
+        code: String,
+        message: String,
+    },
     /// A kind added by a newer `spillway-env`: to be ignored. Only ever read, never sent.
     #[serde(other)]
     Unrecognised,
