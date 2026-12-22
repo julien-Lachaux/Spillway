@@ -80,6 +80,9 @@ A "name" is 1 to 100 characters of `A-Z a-z 0-9 . _ -`, not starting with `.` or
 | `/workspace/up` | argv, or TBD | Starts one workspace. **Absent: the workspace is a worktree only** (no URL). |
 | `/workspace/down` | argv, or TBD | Stops and removes what `up` created. |
 | `/workspace/timeout_seconds` | integer 1–1800 | Omitted: the environment's default (300 s). Capped by the environment's maximum (1800 s), both settable per environment (decision 2026-12-21). |
+| `/workspace/limits/cpus` | number 0.01–1024 | CPUs of each workspace container. Omitted: the environment's value (see "Container limits"). |
+| `/workspace/limits/memory` | `<n>m` (8–999999) or `<n>g` (1–999) | Memory of each workspace container, in MiB or GiB. Omitted: the environment's value. |
+| `/workspace/limits/pids` | integer 1–4194304 | Processes and threads of each workspace container. Omitted: the environment's value. |
 | `/tests/unit` | test tool | `{ "tool": <free name or TBD>, "command": <argv or TBD> }` |
 | `/tests/e2e` | test tool | Same shape; run against a started workspace. |
 | `/container/requires` | list of capability names | Engine capabilities the project needs (`network-aliases`, `memory-limit`…, list in `specs/spec-container-engine.md` section 5). The engine is chosen per environment, never by the project; compatibility is judged on capabilities, never on the engine kind (decisions of 2026-12-21). Absent: any engine. |
@@ -101,6 +104,15 @@ without a shell, from the worktree, with `SPILLWAY_WORKSPACE_SLUG`, `SPILLWAY_WO
 `SPILLWAY_EDGE_NETWORK`, `SPILLWAY_CONTAINER_CPUS`, `SPILLWAY_CONTAINER_MEMORY`,
 `SPILLWAY_CONTAINER_PIDS`, `SPILLWAY_CONTAINER_CAPABILITIES`, and a time limit (`timeout_seconds` capped by the environment). The
 definition only declares them; this spec does not change how they run.
+
+**Container limits** (operator decision, 2026-12-22). The optional table `[workspace.limits]`
+replaces, field by field, the values the environment suggests for each workspace container
+(`WORKSPACE_CONTAINER_CPUS`, `_MEMORY`, `_PIDS`; defaults 1, `512m`, 256). A declared value may be
+lower or higher than the environment's. The result is the *applicable limit*: `spillway-env` hands
+it to the workspace commands in `SPILLWAY_CONTAINER_*`, and warns about a container whose own limit
+is above it (`spec-container-engine.md`, section 7.1). The exception covers workspace containers
+only: the environment's quotas (workspaces, runs) stay per environment, and there is no quota per
+project.
 
 **Agents and conventions.** Reserved as maps of enable flags, with an optional `overlay` (a file
 of project-specific instructions added to the agent or convention). Keys are lowercase
@@ -165,6 +177,10 @@ description = "Marketing site of a small bakery, with an order form."
 up = ["podman", "compose", "up", "--detach", "--build"]
 down = ["podman", "compose", "down", "--volumes"]
 timeout_seconds = 300
+
+[workspace.limits]
+cpus = 2
+memory = "1g"
 
 [tests]
 unit = { tool = "vitest", command = ["npx", "vitest", "run"] }
@@ -286,7 +302,9 @@ Codes are stable; messages may change.
 - `schema_version` is an integer tied to the Spillway version: each Spillway release reads and
   writes **exactly one** schema version, listed in its release notes. Because the schema is
   strict (`additionalProperties: false`), **any** change to the schema, even adding an optional
-  field, bumps `schema_version`.
+  field, bumps `schema_version`. Exception: until the first Spillway release, version 1 is a draft
+  and optional fields are added to it in place (`workspace.limits`, 2026-12-22), so that existing
+  definitions stay valid without a migration.
 - `check` with an older version fails with `definition_outdated`; with a newer one, with
   `definition_too_new`. It never migrates on its own.
 - `spillway-project upgrade` migrates the definition (together with the managed files, see
@@ -347,6 +365,7 @@ End-to-end tests on `spillway-project check` (temporary Git repository):
   removes leftover `ws-<slug>-*` containers, volumes and networks.
 - **Default and maximum `timeout_seconds`** (closed 2026-12-21): 300 s and 1800 s, settable per
   environment.
+- **Container limits per project** (closed 2026-12-22): optional `[workspace.limits]`.
 - **`runs` section** (closed 2026-12-21): kept in the definition.
 - **Minimum Spillway version**: lives in the lock file (`spec-spillway-project.md`), not here;
   to confirm when that spec lands.

@@ -82,6 +82,34 @@
           "minimum": 1,
           "maximum": 1800,
           "examples": [300]
+        },
+        "limits": {
+          "description": "Limits of each container of this project's workspaces, when the environment's own values do not suit it. Declare only the ones that must differ: each one replaces the environment's value (1 CPU, 512m, 256 PIDs unless the environment sets others). They are per container, not a total for the workspace.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cpus": {
+              "description": "CPUs one container may use, 0.01 to 1024; fractions are allowed.",
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 1024,
+              "examples": [2, 0.5]
+            },
+            "memory": {
+              "description": "Memory one container may use: a whole number followed by `m` (MiB, 8 to 999999) or `g` (GiB, 1 to 999).",
+              "type": "string",
+              "maxLength": 7,
+              "pattern": "^([89]m|[1-9][0-9]{1,5}m|[1-9][0-9]{0,2}g)$",
+              "examples": ["1g", "768m"]
+            },
+            "pids": {
+              "description": "Processes and threads one container may have, 1 to 4194304.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4194304,
+              "examples": [512]
+            }
+          }
         }
       }
     },

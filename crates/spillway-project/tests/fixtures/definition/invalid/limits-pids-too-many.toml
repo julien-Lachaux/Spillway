@@ -1,0 +1,10 @@
+#! level draft
+#! schema_violation 10 /workspace/limits/pids maximum 4194304
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+
+[workspace.limits]
+pids = 4194305

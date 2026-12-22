@@ -1,0 +1,10 @@
+#! level draft
+#! schema_violation 10 /workspace/limits/cpus must be a number
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+
+[workspace.limits]
+cpus = "2"
