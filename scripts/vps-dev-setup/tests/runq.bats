@@ -4,7 +4,7 @@
 # network. Each test gets its own runner state (RUNQ_HOME) and its own source repo.
 #
 # Port of the prototype's tests/test-runq.sh: 29 original checks (P01-P29) plus the 6 checks of
-# the client base (B1-B6), and later additions (S1). Each @test name starts with its id; the mapping
+# the client base (B1-B6), and later additions (S1, S2). Each @test name starts with its id; the mapping
 # is in specs/spec-runq.md.
 
 bats_require_minimum_version 1.5.0
@@ -198,6 +198,30 @@ four_tasks() {
 @test "P11 queue empty at the end" {
   four_tasks
   [ "$(runq status)" = "queue empty" ]
+}
+
+flock_waiting() {
+  local p
+  for p in $(runq_procs); do
+    [ "$(cat "/proc/$p/comm" 2>/dev/null)" != flock ] || return 0
+  done
+  return 1
+}
+
+@test "S2 a finished task removes its ticket under the queue lock" {
+  # Otherwise the ticket can vanish while a waiting task reads the queue, which made that task exit
+  # without running its command.
+  remote --label L -- sh -c "echo start >>$TRACE; until [ -e $T/go ]; do sleep 0.05; done" \
+    >/dev/null 2>&1 &
+  wait_until started L start
+  exec 9>>"$RUNQ_HOME/queue/.lock"
+  flock 9
+  touch "$T/go"
+  wait_until flock_waiting
+  queued L
+  exec 9>&-
+  wait $!
+  run ! queued L
 }
 
 # --- 7. cancellation ------------------------------------------------------------------------------

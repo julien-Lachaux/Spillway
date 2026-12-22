@@ -322,7 +322,12 @@ cmd_run() {
   cleanup() {
     [ -z "$watch_in" ] || kill "$watch_in" 2>/dev/null || true
     [ -z "$watch_to" ] || kill "$watch_to" 2>/dev/null || true
-    [ -z "$ticket" ] || rm -f "$ticket"
+    # Under the lock: a ticket that vanishes while a waiting task reads the queue makes it exit.
+    if [ -n "$ticket" ]; then
+      lock
+      rm -f "$ticket"
+      unlock
+    fi
     git -C "$repo" update-ref -d "refs/runq/$job" 2>/dev/null || true
     git -C "$repo" update-ref -d "refs/runq/$job.base" 2>/dev/null || true
   }
