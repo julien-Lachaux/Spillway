@@ -28,6 +28,8 @@ Bash tooling that sets up a Spillway remote dev environment (`vps-dev-1`) and ru
 - `migrations/`: installed as `/usr/local/lib/spillway/migrations/` (no `.sh` change), applied
   by `spillway-migrate` (root only). One `NNNN-<name>.sh` per layout change, frozen once
   released.
+- `runq/`: the run queue (`server/` on a runner, `client/` on its clients), installed per account
+  under final names without `.sh`; whole programs, not sourceable. See `specs/spec-runq.md`.
 - `verify/`: end-to-end checks, from the client except `verify-envs.sh` (on the VPS).
 - `tests/`: bats. `skills/`: agent skills copied to `~/.claude/skills/` on the VPS.
 
@@ -63,6 +65,8 @@ From the repo root:
 shellcheck -S warning scripts/vps-dev-setup/*/*.sh
 bats scripts/vps-dev-setup/tests/
 ```
+
+Also, from this folder: `shellcheck -S warning runq/*/* tests/runq-fake-ssh`.
 
 The bats suite needs `git` and `python3` with PyYAML. It never touches Podman, the network or
 the real `HOME`. Machine-level checks are the `verify/` scripts and need the real VPS.
