@@ -41,7 +41,15 @@ spillway workspace down demo-fix-login --env dev-server-1
 The version of an environment is asked before any action. It is blocked when the contract
 ranges do not meet; a different version alone blocks nothing. Limits and roles are requests:
 the environment decides, and answers with its reason when it refuses. A version of
-`spillway-env` that does not implement one says so.
+`spillway-env` that does not implement one says so. On a remote environment, `request accepted`
+means the request is filed: the root service applies or refuses it afterwards, and `env info`
+shows the result. `local` takes `set-limit` only, from 1 to 16 workspaces; `set-roles local` is
+refused. A workstation that has `/etc/spillway/environment.conf` counts as a remote environment
+for its own `spillway-env`, with root's ceilings.
+
+The client has no command to choose a runner or to ask for an update: use
+[`spillway-env environment request-runner|request-update`](spillway-env.md#requests-and-the-update-service)
+on the environment.
 
 When the client is run with `$SPILLWAY_MODEL` set (an agent), requests declare that model, and
 `env add`, `env rm`, `env set-*` and `--force` are refused. This guards against mistakes, not

@@ -54,7 +54,12 @@ spillway-env install --version x.y.z      # as root on a remote environment
 Releases are not signed: the checksum catches a damaged or swapped download, not a release
 that was itself tampered with.
 
-Unattended updates (`spillway-env self-update`, signature check, roll-back after start) are not
-implemented yet.
+## Unattended updates
+
+On a remote environment, the root service set up by `spillway-env setup` runs
+`spillway-env self-update`, which checks a signature, then the checksums, and rolls back a
+binary that does not answer. It installs nothing until the public key of the releases is in
+`/etc/spillway/release.pub`, and the release job does not sign yet. See
+[requests and the update service](spillway-env.md#requests-and-the-update-service).
 
 For a project's CI, see [spillway-project](spillway-project.md#ci).

@@ -5,13 +5,33 @@ A reusable multi-agent development system, written in Rust (five binaries: `spil
 managed files through `spillway-project`, which pins the Spillway version per project in a
 lock file; upgrading is an explicit command.
 
-The Rust binaries are being written: today the reference tooling is the Bash scripts below.
-The first read commands of the Rust `spillway-env` are described in
-[docs/spillway-env.md](docs/spillway-env.md).
-Adopting Spillway in a project: [docs/spillway-project.md](docs/spillway-project.md).
-Installing and updating the binaries: [docs/install.md](docs/install.md).
-Recording agent attempts: [docs/spillway-log.md](docs/spillway-log.md).
-The model matrix: [docs/model-routing.md](docs/model-routing.md).
+The Rust binaries are being written. Until they are delivered, the reference tooling of an
+environment is the Bash scripts of [scripts/vps-dev-setup/](scripts/vps-dev-setup/README.md).
+
+| Binary | Where it runs | What works today |
+| --- | --- | --- |
+| `spillway` | the operator's workstation | `env`, `workspace`, `github`, `project`, `routing`; `orchestrator` is not implemented |
+| `spillway-env` | every environment | workspaces, worktrees, routes, repositories, identity, metrics, requests, `install` and `self-update`; `run` is not implemented |
+| `spillway-orchestrator` | environments with that role | `routing pick` only |
+| `spillway-project` | workstation, runners, CI | `init`, `sync`, `check`, `upgrade`, `prune`, `brief` |
+| `spillway-log` | every environment | the attempt journal |
+
+`--help` on each lists its commands.
+
+## Documentation
+
+| Guide | About |
+| --- | --- |
+| [Installing and updating](docs/install.md) | the binaries of an environment |
+| [`spillway-env`](docs/spillway-env.md) | command line, RPC, settings, update service |
+| [Environments and workspaces](docs/environments.md) | `spillway env` and `spillway workspace` |
+| [Creating and deploying a project](docs/projects.md) | `spillway github` and `spillway project` |
+| [`spillway-project`](docs/spillway-project.md) | adopting Spillway in a project |
+| [`spillway-log`](docs/spillway-log.md) | recording agent attempts |
+| [Model routing](docs/model-routing.md) | the model matrix, the pick, the review |
+| [Weekly review](docs/weekly-review.md) | collecting the journals and scheduling the review |
+| [Read-only GitHub for agents](docs/agents-github-readonly.md) | the agents' token |
+| [Glossary](docs/glossary.md) | environment, project, workspace |
 
 ## Contents
 

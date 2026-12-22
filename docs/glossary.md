@@ -14,9 +14,10 @@ at `https://ticket-47.dev.example.com`.
 ## Notes
 
 - The word "host" is not used for the machine. The binary that runs on each environment is
-  `spillway-env` (formerly planned as `spillway-host`): `spillway-env setup`, `spillway-env name`,
-  `spillway-env workspace up|down|ls|stats`. The interim Bash tooling
-  ([scripts/vps-dev-setup/](../scripts/vps-dev-setup/README.md)) already uses these names.
+  `spillway-env` (formerly planned as `spillway-host`): `spillway-env setup`,
+  `spillway-env workspace up|down|list|stats`. The interim Bash tooling
+  ([scripts/vps-dev-setup/](../scripts/vps-dev-setup/README.md)) has the same program name, with
+  `workspace ls` for `list`.
 - "Workspace" replaced "space" on 2026-12-19, to avoid confusion with the spaces of other
   tools (such as herdr) used alongside Spillway.
 - "VPS" is not used either: an environment is not necessarily a VPS.
