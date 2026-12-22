@@ -22,6 +22,9 @@ Commands:
   environment stats   CPU and memory in use, one sample
   environment request-limit --max-workspaces <n>|--max-runs <n>
                       local environment: change a limit
+  install --version <x.y.z> [--roles <role,...>]
+                      the binaries of this environment's roles, from the release, checksum
+                      verified: as root on a remote environment, without root on a local one
   setup [--name <name>] [--operator <name>] [--port <port>] [--image <ref>]
         [--runner <name>]
                       local environment: settings, proxy and metrics, without root
@@ -80,7 +83,7 @@ Options:
 
 Exit status: 0 success, 1 failure, 2 invalid request or usage, 3 incompatible contract.
 Results go to stdout, messages to stderr. Never run it as root,
-except setup on a remote environment.
+except setup and install on a remote environment.
 ";
 
 #[derive(Debug, PartialEq)]
@@ -93,6 +96,8 @@ pub enum Invocation {
     Rpc,
     /// `setup`: the command line only, never a request.
     Setup(local::setup::Options),
+    /// `install`: the command line only, never a request.
+    Install(crate::install::Options),
     /// `metrics collect`, on the command line only.
     MetricsCollect,
     /// `metrics install`, on the command line only.
@@ -116,7 +121,10 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
     while let Some(arg) = args.next() {
         match arg? {
             "-h" | "--help" => return Ok(Invocation::Help),
-            "-V" | "--version" => return Ok(Invocation::Version),
+            // `install --version` names the release to install.
+            "-V" | "--version" if words.first() != Some(&"install") => {
+                return Ok(Invocation::Version)
+            }
             "--json" => {}
             "--actor" => {
                 let value = args
@@ -134,6 +142,11 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
     if let ["setup", ref rest @ ..] = words[..] {
         return local::setup::Options::parse(rest)
             .map(Invocation::Setup)
+            .map_err(usage);
+    }
+    if let ["install", ref rest @ ..] = words[..] {
+        return crate::install::Options::parse(rest)
+            .map(Invocation::Install)
             .map_err(usage);
     }
     // These groups and command sort their own options out.

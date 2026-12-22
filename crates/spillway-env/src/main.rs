@@ -12,6 +12,7 @@ mod command_line;
 mod engine;
 mod environment;
 mod identity;
+mod install;
 mod journal;
 mod linux;
 mod local;
@@ -102,13 +103,15 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
         }
         Invocation::Rpc
         | Invocation::Setup(_)
+        | Invocation::Install(_)
         | Invocation::Run(_)
         | Invocation::MetricsCollect
         | Invocation::MetricsInstall => {}
     }
     let mut machine = Machine::current();
-    // `setup` of a remote environment writes a file of root: it sorts that out itself.
-    if machine.is_root() && !matches!(invocation, Invocation::Setup(_)) {
+    // `setup` and `install` write files of root on a remote environment: they sort that out.
+    let as_root = matches!(invocation, Invocation::Setup(_) | Invocation::Install(_));
+    if machine.is_root() && !as_root {
         return Err(ContractError::new(
             ErrorCode::NotPermitted,
             "spillway-env does not run as root: use the agent account",
@@ -125,6 +128,14 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
         }
         Invocation::Setup(options) => {
             return block_on(local::setup::run(&machine, &options))?.map(Output::Answer);
+        }
+        Invocation::Install(options) => {
+            let report = install::run(&machine, &options)?;
+            return Ok(Output::Text(if wants_json {
+                Reply::Success(report.to_json()).to_line() + "\n"
+            } else {
+                report.to_text()
+            }));
         }
         Invocation::Run(request) => {
             // A folder that no longer exists cannot be told apart: it is not checked.
