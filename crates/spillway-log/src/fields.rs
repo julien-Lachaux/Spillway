@@ -40,12 +40,9 @@ pub const MAX_ATTEMPTS: u64 = 10_000;
 pub const MAX_TOKENS: u64 = 1_000_000_000_000;
 const MAX_REASON_CHARS: usize = 500;
 
-/// Whether `level` may be recorded.
-///
-/// HOOK for the model matrix: the number of levels is whatever the matrix file declares, so once
-/// the matrix library exists, `start` and `approve` must also refuse a level it does not declare
-/// (and `start` require `--approval` for a level that needs validation). Reading the journal
-/// keeps this bound only: an old level stays readable after the matrix changes.
+/// The bound of any level. `start` and `approve` also check it against the matrix file when there
+/// is one; reading the journal keeps this bound only, so that an old level stays readable after
+/// the matrix changes.
 pub fn level(level: u32) -> Result<(), String> {
     if (1..=MAX_LEVEL).contains(&level) {
         Ok(())
@@ -79,6 +76,14 @@ pub fn task(value: &str) -> Result<(), String> {
     check(
         is_name(value, 100, "._#-"),
         "the task id must be 1 to 100 letters, digits or . _ # -, starting with a letter or a digit",
+    )
+}
+
+/// A project of the matrix: `[projects.<id>]`.
+pub fn project(value: &str) -> Result<(), String> {
+    check(
+        spillway_routing::is_project_id(value),
+        "the project must be 1 to 128 letters, digits or . _ : -, starting with a letter or a digit",
     )
 }
 

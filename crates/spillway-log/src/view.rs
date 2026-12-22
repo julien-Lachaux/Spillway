@@ -133,6 +133,9 @@ pub fn text(a: &Attempt) -> String {
     row("ATTEMPT", &s.id);
     row("TASK", &s.task);
     row("REPOSITORY", &s.repo);
+    if let Some(project) = &s.project {
+        row("PROJECT", project);
+    }
     row("TYPE", &s.kind);
     row("LEVEL", &s.level.to_string());
     row("MODEL", &s.model);

@@ -17,6 +17,7 @@ use spillway_log::fields;
 use spillway_log::journal::{self, Content, Journal};
 use spillway_log::stats::{self, Filter};
 use spillway_log::view::{self, Attempt};
+use spillway_routing::{default_path, load, Lane, LoadError, Matrix};
 
 enum Failure {
     /// Nothing was written.
@@ -102,6 +103,49 @@ fn run(words: &[String]) -> Result<(), Failure> {
     command(args, &journal::default_path().map_err(internal)?)
 }
 
+/// The matrix of this machine; `None` when there is no file. A file that is there and cannot be
+/// used refuses the command: ignoring it would drop the rules it carries.
+fn matrix() -> Result<Option<Matrix>, Failure> {
+    let Ok(path) = default_path(&|name| std::env::var_os(name)) else {
+        return Ok(None);
+    };
+    if matches!(path.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
+        return Ok(None);
+    }
+    load(&path).map(Some).map_err(|e| match e {
+        LoadError::Io(message) => Failure::Internal(message),
+        LoadError::Unusable(_) | LoadError::Invalid(_) => {
+            "the matrix file is refused: run 'spillway routing check'".into()
+        }
+    })
+}
+
+fn declared(matrix: &Matrix, level: u32) -> Result<(), Failure> {
+    let top = matrix.top_level();
+    if level > top {
+        return Err(format!("the matrix declares levels 1 to {top}").into());
+    }
+    Ok(())
+}
+
+/// The level an approval must reach for this attempt, if it needs one: the highest level, asked
+/// by the task or carried by the model, without a default of the project or the agent role.
+fn approval_needed(matrix: &Matrix, start: &Start) -> Option<u32> {
+    let top = matrix.top_level();
+    let top_model = [Lane::Agent, Lane::Single].into_iter().any(|lane| {
+        matrix
+            .models_at(top, lane)
+            .iter()
+            .any(|m| m.id == start.model)
+    });
+    let by_default = start
+        .project
+        .as_deref()
+        .is_some_and(|p| matrix.project_is_level_5_by_default(p))
+        || matrix.agent_is_level_5_by_default(&start.agent);
+    ((start.level == top || top_model) && !by_default).then_some(top)
+}
+
 fn warn_skipped(content: &Content) {
     for (number, why) in &content.skipped {
         warn(&format!("journal line {number} ignored: {why}"));
@@ -130,6 +174,7 @@ fn start(mut args: Args, path: &Path) -> Result<(), Failure> {
         at: text,
         task: args.required("task")?,
         repo: args.required("repo")?,
+        project: args.optional("project"),
         kind: args.required("type")?,
         level: args.level()?,
         model: args.required("model")?,
@@ -144,6 +189,20 @@ fn start(mut args: Args, path: &Path) -> Result<(), Failure> {
     let event = Event::Start(start.clone());
     // Before the journal is opened: a refusal leaves no trace, not even an empty file.
     event.validate()?;
+    let mut approved = start.level;
+    if let Some(matrix) = matrix()? {
+        declared(&matrix, start.level)?;
+        if let Some(needed) = approval_needed(&matrix, &start) {
+            if start.approval.is_none() {
+                return Err(format!(
+                    "--approval is required at level {needed} (the level or the model), unless \
+                     the project (--project) or the agent role has it by default"
+                )
+                .into());
+            }
+            approved = needed;
+        }
+    }
 
     let mut journal = Journal::open(path).map_err(internal)?;
     warn_skipped(&journal.content);
@@ -159,7 +218,7 @@ fn start(mut args: Args, path: &Path) -> Result<(), Failure> {
     if let Some(approval) = &start.approval {
         let found = events().any(|e| {
             matches!(e, Event::Approve(a)
-                if a.id == *approval && a.task == start.task && a.level >= start.level)
+                if a.id == *approval && a.task == start.task && a.level >= approved)
         });
         if !found {
             return Err("--approval is not an approval of this task at this level".into());
@@ -258,6 +317,9 @@ fn approve(mut args: Args, path: &Path) -> Result<(), Failure> {
     });
     args.done()?;
     event.validate()?;
+    if let (Some(matrix), Event::Approve(approval)) = (matrix()?, &event) {
+        declared(&matrix, approval.level)?;
+    }
     let mut journal = Journal::open(path).map_err(internal)?;
     warn_skipped(&journal.content);
     journal.append(&event).map_err(internal)?;

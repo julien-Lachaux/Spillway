@@ -245,7 +245,8 @@ spillway-log approve --task <task-id> --level <n> --by <who> [--reason <text>]
 spillway routing show [--level <n>] [--lane agent|single] [--json]
 spillway routing check
 spillway-orchestrator routing pick --level <n> --lane agent|single --project <id> \
-       [--approval <id>] [--exclude <model>,...] [--json]
+       [--agent <role>] [--task <id> --approval <id>] [--failures <n>] \
+       [--exclude <model>,...] [--json]
 
 # Weekly review
 spillway routing review [--since YYYY-MM-DD] [--format table|markdown|json]
@@ -353,3 +354,15 @@ These tasks are in Spillway's repository, so they are done with level 5 models b
    `proposals` in `spillway`; the logic in a shared library. The journal commands are in
    `spillway-log`.
 7. Inside a level, free access first, then subscription.
+
+## Choices made while building `routing pick` (operator confirmation pending)
+
+1. **Private by default.** A project is private unless `routing.toml` says `private = false`
+   in `[projects.<id>]`. A private project only gets models with `private_code = true`.
+2. **Level 5 by default** puts every task of the project or role at level 5, whatever level
+   the brief says. If no level 5 model is left in the lane, the task waits.
+3. **Going up into level 5.** A task under level 5 may go up into it only with that default
+   or an approval of the task.
+4. **Approval check.** `pick` reads the approval in the local journal and takes `--task` to
+   match it. `--agent` gives the role, `--failures` applies rule 7.
+5. Guards that raise a level (rule 1) stay with the brief writer: `pick` sees no code.

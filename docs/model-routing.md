@@ -4,8 +4,9 @@ The matrix says which models exist and at which level of difficulty each one may
 It is one file, `routing.toml`, written by the operator only. No Spillway command changes it.
 Specification: [spec-model-routing.md](../specs/spec-model-routing.md).
 
-Available today: `spillway routing show` and `spillway routing check`. Picking a model
-(`spillway-orchestrator routing pick`), the journal and the weekly review are not built yet.
+Available today: `spillway routing show`, `spillway routing check`,
+`spillway-orchestrator routing pick` and the journal ([`spillway-log`](spillway-log.md)). The
+weekly review is not built yet.
 
 ## The file
 
@@ -20,7 +21,7 @@ Default place: `$XDG_CONFIG_HOME/spillway/routing.toml`, else
 | `[parameters]` (optional) | see below |
 | `[[levels]]` | `number` (from 1, no gap), `meaning` (1 to 200 characters) |
 | `[[models]]` | `id`, `provider`, `access` (`free` or `subscription`), `level`, `lane` (`agent` by default, or `single`), `validation` (false by default), `private_code` (false by default) |
-| `[projects.<id>]` | `default_level_5` |
+| `[projects.<id>]` | `default_level_5` (false by default), `private` (true by default) |
 | `[agents.<role>]` | `default_level_5` |
 
 - **Order inside a level and lane**: free models first, then subscription ones; inside each
@@ -35,6 +36,8 @@ Default place: `$XDG_CONFIG_HOME/spillway/routing.toml`, else
   `review-release`.
 - **`private_code`** says the model may receive private code. Leave it off for any provider
   that may record prompts.
+- **A project is private** unless `[projects.<id>]` says `private = false`, so a project the
+  file does not list is private. A private project only gets models with `private_code`.
 - **Identifiers** (`id`, `provider`, project): 1 to 128 letters, digits or `. _ : / -`,
   starting with a letter or digit. A model `id` may also have `@`; a project identifier has
   no `/`.
@@ -51,7 +54,47 @@ Default place: `$XDG_CONFIG_HOME/spillway/routing.toml`, else
 | `max_unavailable` | 0.5 | above 0, up to 1 | share of quota failures that retires a model |
 | `max_wait_hours` | 24 | 1 to 720 | longest acceptable wait for a quota |
 
-## Commands
+## Picking a model
+
+```bash
+spillway-orchestrator routing pick --level <n> --lane agent|single --project <id> \
+       [--agent <role>] [--task <id> --approval <approval-id>] [--failures <n>] \
+       [--exclude <model>,...] [--json]
+```
+
+It prints one model identifier on stdout and the reason on stderr. It reads the matrix at the
+default place only, and calls no model.
+
+1. The level is the one of the brief (`--level`). A project or an agent role with
+   `default_level_5` has every task at the highest level.
+2. `--failures` is the number of failed attempts of the task so far (red tests or a refused
+   review): the level goes up by one for each `max_failures` of them. Keep passing the level
+   of the brief, not the level of the last attempt.
+3. Inside the level and lane: the first model in the order above that is not in `--exclude`
+   (out of quota, unreachable, already failed) and, for a private project, that has
+   `private_code`.
+4. Nothing left: the next level up, never a lower one.
+5. The highest level is used only with a `default_level_5`, or with `--approval`: an approval
+   of `--task`, at that level, recorded in this machine's journal by `spillway-log approve`.
+   Without one of them the pick stops under it.
+
+| Exit status | Meaning |
+| --- | --- |
+| `0` | a model was picked |
+| `2` | invalid input, matrix or approval reference |
+| `4` | no model available: the task waits |
+| `5` | the task is at the highest level and nothing allows it: ask for approval |
+| `1` | internal error |
+
+With `--json`, stdout is one object with `contract: 1` and `ok`: `model`, `provider`,
+`access`, `level`, `lane`, `picked_by` (the value for `spillway-log start --picked-by`),
+`private` and `reason`; or `code` and `message` on a refusal (a usage error is plain text).
+
+The pick trusts the matrix and the journal as they are on disk, found through `HOME` and
+`XDG_CONFIG_HOME`. An agent that runs under the same account can change them, so this stops
+a mistake, not a hostile process.
+
+## Reading the matrix
 
 ```bash
 spillway routing check [--file <path>] [--json]
