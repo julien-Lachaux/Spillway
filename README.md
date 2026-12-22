@@ -1,7 +1,7 @@
 # Spillway
 
-A reusable multi-agent development system, written in Rust (four binaries: `spillway`,
-`spillway-env`, `spillway-orchestrator`, `spillway-project`). Projects receive Spillway's
+A reusable multi-agent development system, written in Rust (five binaries: `spillway`,
+`spillway-env`, `spillway-orchestrator`, `spillway-project`, `spillway-log`). Projects receive Spillway's
 managed files through `spillway-project`, which pins the Spillway version per project in a
 lock file; upgrading is an explicit command.
 
@@ -9,16 +9,17 @@ The Rust binaries are being written: today the reference tooling is the Bash scr
 The first read commands of the Rust `spillway-env` are described in
 [docs/spillway-env.md](docs/spillway-env.md).
 Adopting Spillway in a project: [docs/spillway-project.md](docs/spillway-project.md).
+Recording agent attempts: [docs/spillway-log.md](docs/spillway-log.md).
 
 ## Contents
 
 - Rust workspace (`Cargo.toml`, `crates/`): one repository, one Cargo workspace, one
-  version. Six crates: the four binaries `spillway`, `spillway-env`,
-  `spillway-orchestrator`, `spillway-project`, and the shared library `spillway-common`
+  version. Seven crates: the five binaries `spillway`, `spillway-env`,
+  `spillway-orchestrator`, `spillway-project`, `spillway-log`, and the shared library `spillway-common`
   (contract types between client, orchestrator and `spillway-env`) and `spillway-engine`
   (container engine abstraction). CI
   (`.github/workflows/ci.yml`) builds, tests and lints on every push, and publishes the
-  four Linux binaries with their SHA-256 checksums on a version tag (`v*`).
+  five Linux binaries with their SHA-256 checksums on a version tag (`v*`).
 - [scripts/vps-dev-setup/](scripts/vps-dev-setup/README.md): set up and run a remote
   development environment (Tailscale-only SSH, rootless Podman, Traefik with a wildcard
   certificate, one workspace per branch). Interim Bash tooling; the Rust `spillway-env` will

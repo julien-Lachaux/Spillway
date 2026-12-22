@@ -8,5 +8,5 @@ version = "0.1.0"
 edition = "2021"
 
 # One version for the whole workspace: every crate inherits it, so `--version`
-# prints the same version for spillway, spillway-env, spillway-orchestrator and
-# spillway-project.
+# prints the same version for spillway, spillway-env, spillway-orchestrator,
+# spillway-project and spillway-log.

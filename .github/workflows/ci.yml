@@ -34,10 +34,10 @@ jobs:
       # tests stay ignored: they need a real engine.
       - name: Test spillway-engine (all features)
         run: cargo test --locked -p spillway-engine --all-features
-      - name: Same version for the four binaries
+      - name: Same version for the five binaries
         run: |
           set -euo pipefail
-          versions=$(for b in spillway spillway-env spillway-orchestrator spillway-project; do
+          versions=$(for b in spillway spillway-env spillway-orchestrator spillway-project spillway-log; do
             "target/debug/$b" --version | cut -d' ' -f2
           done | sort -u)
           echo "$versions"
@@ -83,7 +83,7 @@ jobs:
       - name: SHA-256 checksums
         run: |
           cd target/release
-          sha256sum spillway spillway-env spillway-orchestrator spillway-project > checksums.txt
+          sha256sum spillway spillway-env spillway-orchestrator spillway-project spillway-log > checksums.txt
       - name: Publish the GitHub release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
@@ -92,7 +92,8 @@ jobs:
             target/release/spillway-env
             target/release/spillway-orchestrator
             target/release/spillway-project
+            target/release/spillway-log
             target/release/checksums.txt
           body: |
-            Linux binaries of Spillway `${{ github.ref_name }}` (one version for all four).
+            Linux binaries of Spillway `${{ github.ref_name }}` (one version for all five).
             Verify with `sha256sum -c checksums.txt`.

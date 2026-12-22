@@ -24,7 +24,7 @@ fn stderr(o: &Output) -> String {
 #[test]
 fn version_prints_the_shared_workspace_version() {
     // Every binary inherits the workspace version: same output shape everywhere,
-    // so the four binaries print the same version.
+    // so the five binaries print the same version.
     for flag in ["--version", "-V"] {
         let o = run(&[flag]);
         assert!(o.status.success(), "{flag}");
