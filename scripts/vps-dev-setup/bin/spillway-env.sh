@@ -271,6 +271,11 @@ cmd_up() {
       "$repo" "$branch" "$worktree" "$host" "$(date -u +%FT%TZ)" > "$(state_file "$slug")"
   fi
 
+  # Pre-accept Claude Code's "Trust this repository" for agents started in the worktree.
+  if command -v claude-trust >/dev/null; then
+    claude-trust "$worktree" >/dev/null || log "claude-trust failed; agents will ask to trust $worktree"
+  fi
+
   log "starting the project environment ($HOOK up)"
   run_hook up "$slug" "$worktree" || die "project hook failed; inspect, then 'spillway-env down $slug'"
 

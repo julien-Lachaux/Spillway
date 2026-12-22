@@ -170,6 +170,9 @@ As `spillway-agent` on the VPS:
 GITHUB_EMAIL=spillway-agent@<your-domain> \
 GITLAB_EMAIL=spillway-agent@<your-domain> bash git-identity-setup.sh
 
+# Claude Code: auto mode, allowlist, claude-trust (see "Claude Code config of the agent account")
+bash claude-agent-setup.sh            # --dry-run to print the merged settings first
+
 # Agent skill
 mkdir -p ~/.claude/skills/spillway-env
 cp skills/spillway-env/SKILL.md ~/.claude/skills/spillway-env/
@@ -306,6 +309,44 @@ commit. The e-mail is chosen per forge from the remote (`includeIf`). Use
 GitLab, so commits are linked to your accounts without exposing your personal address.
 Forge noreply addresses also work. On GitHub, mind the "Block command line pushes that expose
 my email" setting.
+
+### Claude Code config of the agent account
+
+Agents launched by the operator must not stop on "Trust this repository" or on routine
+permission prompts. As `spillway-agent`, `agent/claude-agent-setup.sh` (idempotent, needs
+`python3`):
+
+- merges into `~/.claude/settings.json` `permissions.defaultMode = "auto"` and an allowlist
+  of local commands: `cargo` build/test/check/clippy/fmt/metadata/tree, `bats`,
+  `shellcheck`, local Git (status, diff, log, show, add, commit, mv, rm, switch, checkout,
+  branch, fetch, worktree list, rev-parse, ls-files, grep) and read-only Podman (ps,
+  inspect, info, version, network ls/inspect, volume ls, images, logs). Existing keys and
+  rules are kept, nothing is removed; the previous file is saved as
+  `settings.json.bak-<UTC timestamp>` before any change; the write is atomic, mode 600;
+- installs `claude-trust` as `~/.local/bin/claude-trust` (keep `~/.local/bin` on `PATH`,
+  see above).
+
+`claude-trust <absolute-dir>...` sets `projects[<realpath>].hasTrustDialogAccepted = true`
+in `~/.claude.json`, keeping everything else (exclusive lock on `~/.claude.json.lock`,
+atomic write, mode 600; exit 2 on a relative path, 1 on a missing directory).
+`spillway-env up` calls it on the worktree when it is installed. To trust another folder
+before launching an agent there, run it by hand:
+
+```bash
+claude-trust <environment-worktree>
+```
+
+Security notes:
+
+- The agent account is non-root, Podman is rootless, the GitHub token on the environment is
+  read-only, and no secret is stored in these settings. Pushes stay on the operator
+  workstation, after review.
+- The allowlist has no network-writing command: no `git push`, no `podman run`/`rm`, no
+  package installs. `git fetch` only reads from the remote.
+- Auto mode still asks for, or blocks, risky actions that are not on the allowlist. The
+  script never sets `bypassPermissions`.
+- Claude Code itself writes `~/.claude.json` without taking the lock: avoid running
+  `claude-trust` while an agent is starting on the same account.
 
 ## Security model
 
