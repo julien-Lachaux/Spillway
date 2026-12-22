@@ -10,7 +10,7 @@ Usage:
   spillway-log start --task <id> --repo <owner/repo> --type <type> --level <n>
         --model <provider/model@version> --agent <agent> --language <id>
         --lane agent|single --picked-by matrix|escalation|fallback-up|operator
-        [--escalated-from <attempt-id>] [--approval <approval-id>]
+        [--project <id>] [--escalated-from <attempt-id>] [--approval <approval-id>]
   spillway-log finish <attempt-id> --outcome done|gave-up|quota|error
         --tests-first-pass yes|no --attempts <n> --escalated yes|no
         --tokens-in <n|unknown> --tokens-out <n|unknown>
@@ -27,6 +27,10 @@ Options:
       --json     print JSON
   -h, --help     print this help
   -V, --version  print the version (shared by all Spillway binaries)
+
+When the matrix file exists (spillway/routing.toml under $XDG_CONFIG_HOME or ~/.config,
+%APPDATA% on Windows), start and approve refuse a level it does not declare, and start needs
+--approval at the highest level unless the project or the agent role has it by default.
 
 The journal is ~/.local/state/spillway/attempts.jsonl (metadata only: no prompt, code or key).
 ";

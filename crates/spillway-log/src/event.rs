@@ -27,6 +27,9 @@ pub struct Start {
     pub at: String,
     pub task: String,
     pub repo: String,
+    /// The project, as the matrix names it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
     #[serde(rename = "type")]
     pub kind: String,
     pub level: u32,
@@ -129,6 +132,7 @@ impl Event {
                 instant(&s.at)?;
                 fields::task(&s.task)?;
                 fields::repo(&s.repo)?;
+                s.project.as_deref().map_or(Ok(()), fields::project)?;
                 fields::one_of("--type", &s.kind, &fields::TYPES)?;
                 fields::level(s.level)?;
                 fields::model(&s.model)?;

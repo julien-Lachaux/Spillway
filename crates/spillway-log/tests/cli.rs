@@ -16,13 +16,23 @@ impl Home {
         Home(tempfile::tempdir().unwrap())
     }
 
+    fn matrix(&self, text: &str) {
+        let folder = self.0.path().join(".config/spillway");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("routing.toml"), text).unwrap();
+    }
+
     fn journal(&self) -> PathBuf {
         self.0.path().join(".local/state/spillway/attempts.jsonl")
     }
 
     fn command(&self, args: &[&str]) -> Command {
         let mut command = Command::new(BIN);
-        command.args(args).env_clear().env("HOME", self.0.path());
+        command
+            .args(args)
+            .env_clear()
+            .env("HOME", self.0.path())
+            .env("APPDATA", self.0.path().join(".config"));
         command
     }
 
@@ -383,4 +393,85 @@ fn stats_of_a_scripted_history() {
     assert_eq!(merged["cells"][0]["started"], 3);
     assert_eq!(merged["cells"][0]["attempts"], 2);
     assert_eq!(merged["cells"][0]["unreviewed"], 1);
+}
+
+/// Two levels, the second one needing validation.
+const MATRIX: &str = r#"
+format = 1
+[[levels]]
+number = 1
+meaning = "low"
+[[levels]]
+number = 2
+meaning = "high"
+[[models]]
+id = "acme/model-a@1"
+provider = "acme"
+access = "free"
+level = 1
+[[models]]
+id = "acme/top@1"
+provider = "acme"
+access = "subscription"
+level = 2
+validation = true
+[projects.own]
+default_level_5 = true
+"#;
+
+#[test]
+fn a_matrix_refuses_undeclared_levels() {
+    let home = Home::new();
+    home.matrix(MATRIX);
+    home.ok(&start_with("--level", "1"));
+    let message = home.refused(&start_with("--level", "3"));
+    assert!(message.contains("levels 1 to 2"), "{message}");
+    home.refused(&["approve", "--task", "T1", "--level", "3", "--by", "me"]);
+    home.ok(&["approve", "--task", "T1", "--level", "2", "--by", "me"]);
+}
+
+#[test]
+fn the_top_level_needs_an_approval_or_a_default() {
+    let home = Home::new();
+    home.matrix(MATRIX);
+    // Asked by the level, or carried by the model.
+    let top_level = start_with("--level", "2");
+    let mut top_model = start_with("--level", "1");
+    top_model[10] = "acme/top@1";
+    for args in [&top_level, &top_model] {
+        assert!(home.refused(args).contains("--approval is required"));
+        let mut other = args.clone();
+        other.extend(["--project", "other"]);
+        home.refused(&other);
+        let mut own = args.clone();
+        own.extend(["--project", "own"]);
+        let id = home.ok(&own);
+        assert_eq!(home.json(&["show", id.trim(), "--json"])["project"], "own");
+    }
+    let mut by_role = top_level.clone();
+    by_role[12] = "review-release";
+    home.ok(&by_role);
+
+    // An approval under the top level does not cover a model of it.
+    let low = home.ok(&["approve", "--task", "T1", "--level", "1", "--by", "me"]);
+    let mut args = top_model.clone();
+    args.extend(["--approval", low.trim()]);
+    home.refused(&args);
+    let high = home.ok(&["approve", "--task", "T1", "--level", "2", "--by", "me"]);
+    for base in [&top_level, &top_model] {
+        let mut args = base.clone();
+        args.extend(["--approval", high.trim()]);
+        home.ok(&args);
+    }
+}
+
+#[test]
+fn an_unusable_matrix_refuses_and_no_matrix_changes_nothing() {
+    let home = Home::new();
+    home.ok(&start_with("--level", "9"));
+    home.matrix("format = 9");
+    home.refused(&START);
+    home.refused(&["approve", "--task", "T1", "--level", "1", "--by", "me"]);
+    // Reading stays possible.
+    home.ok(&["chain", "T1"]);
 }

@@ -11,7 +11,7 @@ It records metadata only. Never put a prompt, code, a key or a private address i
 ```bash
 id=$(spillway-log start --task T-12 --repo acme/demo --type code --level 2 \
        --model provider/model@version --agent dev-back --language rust \
-       --lane agent --picked-by matrix)
+       --lane agent --picked-by matrix --project demo)
 
 spillway-log finish "$id" --outcome done --tests-first-pass yes --attempts 1 \
        --escalated no --tokens-in 52000 --tokens-out unknown
@@ -82,7 +82,8 @@ identifier; a second, different start or finish of one is reported and left out.
 | `--task` | 1 to 100 letters, digits, `.` `_` `#` `-`; starts with a letter or a digit |
 | `--repo` | `owner/repo`, nested groups allowed |
 | `--type` | `planning`, `code`, `tests`, `refactor`, `docs`, `commit-message`, `debug`, `deploy`, `env-setup`, `misc` |
-| `--level` | 1 to 99, until the matrix file declares the levels |
+| `--level` | 1 to 99; with a matrix file, a level it declares |
+| `--project` | optional; the project as `[projects.<id>]` names it |
 | `--model` | `provider/model@version` |
 | `--agent` | `project-lead`, `lead-architect`, `dev-back`, `dev-front`, `qa-back`, `qa-front`, `fixer`, `review-code`, `review-pr`, `review-security`, `review-release` |
 | `--language` | a lower-case identifier; `none` when the task has no language |
@@ -96,7 +97,16 @@ identifier; a second, different start or finish of one is reported and left out.
 | `--reviewer` | `provider/model@version`, or `operator` |
 | `--by`, `--reason` | one line of printable characters (64 and 500 at most) |
 
-Until the matrix exists, `--approval` is optional at every level.
+## With a matrix file
+
+When [`routing.toml`](model-routing.md) exists at its default place, `start` and `approve`
+refuse a level it does not declare. `start` also needs `--approval` when the level, or the
+model, is of the highest level, unless the project (`--project`) or the agent role has it by
+default; that approval must be for the highest level. A matrix file that is refused by
+`spillway routing check` makes both commands exit `2`.
+
+Without a file, any level from 1 to 99 is accepted and `--approval` is optional. Reading the
+journal never depends on the matrix.
 
 ## Exit codes
 
