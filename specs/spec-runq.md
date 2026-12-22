@@ -225,7 +225,7 @@ None left. The base support (`RUNQ_BASE`) is kept (operator decision, 2026-12-21
 No network: `RUNQ_SSH` points to `tests/runq-fake-ssh`, which drops the options and hands the
 request to `runq-gate` as sshd would. Each test has its own `RUNQ_HOME` and source repo. Ids P01-P29
 are the 29 checks of the prototype's `tests/test-runq.sh` as of 2026-12-17; B1-B6 the 6 checks
-added on 2026-12-18 with the base. None is dropped. S1 and S2 were added on
+added on 2026-12-18 with the base. None is dropped. S1-S3 were added on
 2026-12-22, each with its fix.
 
 | Prototype section | Checks | bats tests |
@@ -246,6 +246,7 @@ added on 2026-12-18 with the base. None is dropped. S1 and S2 were added on
 | 13 bis. base: set, merge-base, empty `RUNQ_BASE`, missing, invalid, `RUNQ_BASE_REF` | 6 | B1-B6 |
 | (new) same-size edit in the second of the last index write | 1 | S1 |
 | (new) ticket removed under the queue lock | 1 | S2 |
+| (new) ticket and refs removed after an internal error | 1 | S3 |
 
 Adaptations: tests no longer share state, so P17-P19 and P26 push their commit first (the
 prototype relied on an earlier test), P26 also checks the "snapshot not received" message, P25
@@ -254,7 +255,7 @@ column instead of a line count over the whole suite.
 
 ## Done when
 
-- `bats scripts/<area>/tests/runq.bats`: 37 tests pass.
+- `bats scripts/<area>/tests/runq.bats`: 38 tests pass.
 - `shellcheck -S warning` clean on `runq/server/runq`, `runq/server/runq-gate`,
   `runq/client/runq-remote`, `tests/runq-fake-ssh`, `tests/runq.bats`.
 

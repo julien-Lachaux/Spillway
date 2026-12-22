@@ -4,7 +4,7 @@
 # network. Each test gets its own runner state (RUNQ_HOME) and its own source repo.
 #
 # Port of the prototype's tests/test-runq.sh: 29 original checks (P01-P29) plus the 6 checks of
-# the client base (B1-B6), and later additions (S1, S2). Each @test name starts with its id; the mapping
+# the client base (B1-B6), and later additions (S1-S3). Each @test name starts with its id; the mapping
 # is in specs/spec-runq.md.
 
 bats_require_minimum_version 1.5.0
@@ -222,6 +222,22 @@ flock_waiting() {
   exec 9>&-
   wait $!
   run ! queued L
+}
+
+@test "S3 a task that dies on an internal error still removes its ticket and its refs" {
+  # A ticket that cannot be read (a directory) makes the queue reading fail, and set -e ends runq.
+  local sha
+  sha="$(git rev-parse HEAD)"
+  git push -q "$RUNQ_HOME/repos/toy.git" "$sha:refs/runq/err-1" "$sha:refs/runq/err-1.base" 2>/dev/null
+  mkdir -p "$RUNQ_HOME/queue/tickets/000000000000"
+  run --separate-stderr runq run --project toy --job err-1 --sha "$sha" -- sh -c "echo ran >>$TRACE"
+  [ "$status" -ne 0 ]
+  # shellcheck disable=SC2154 # $stderr is set by run --separate-stderr
+  [[ "$stderr" != *"unbound variable"* ]]
+  [ ! -e "$TRACE" ]
+  [ "$(cat "$RUNQ_HOME/queue/seq")" = 1 ] # it did enter the queue
+  [ "$(ls "$RUNQ_HOME/queue/tickets")" = 000000000000 ]
+  [ -z "$(git -C "$RUNQ_HOME/repos/toy.git" for-each-ref refs/runq)" ]
 }
 
 # --- 7. cancellation ------------------------------------------------------------------------------
