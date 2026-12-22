@@ -5,8 +5,13 @@ edition.workspace = true
 description = "The management interface of Spillway, installed on the operator's workstation (the sensei environment). Drives the other binaries, the environments and the projects."
 
 [dependencies]
+serde_json = "1"
 spillway-common = { path = "../spillway-common" }
+spillway-routing = { path = "../spillway-routing" }
 
 [[bin]]
 name = "spillway"
 path = "src/main.rs"
+
+[dev-dependencies]
+tempfile = "3"

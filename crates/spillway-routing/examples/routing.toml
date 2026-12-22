@@ -1,0 +1,94 @@
+# Example of routing.toml, the model matrix. Names are placeholders.
+# Copy it to ~/.config/spillway/routing.toml (%APPDATA%\spillway\routing.toml on Windows),
+# then run `spillway routing check`. Never put a provider key in this file.
+format = 1
+
+[parameters]
+max_failures = 2      # failures before a task moves up one level
+min_success = 0.5     # weekly review: floor of a level
+min_attempts = 10     # weekly review: below this, "not enough data"
+swap_margin = 0.15    # weekly review: cost difference that reorders two models
+max_unavailable = 0.5 # weekly review: share of quota failures that retires a model
+max_wait_hours = 24   # weekly review: longest acceptable wait for a quota
+
+[[levels]]
+number = 1
+meaning = "trivial"
+
+[[levels]]
+number = 2
+meaning = "standard"
+
+[[levels]]
+number = 3
+meaning = "complex"
+
+[[levels]]
+number = 4
+meaning = "hard"
+
+[[levels]]
+number = 5
+meaning = "critical"
+
+# Inside a level and lane: free models first, then subscription ones, each kind in the
+# order written here. Write `id` as the journal records it: "provider/model@version". `lane` is "agent" (default) or "single". `private_code` is false
+# unless written. Models of the highest level need `validation = true`.
+
+[[models]]
+id = "provider-a/example-small@1"
+provider = "provider-a"
+access = "free"
+level = 1
+
+[[models]]
+id = "provider-b/example-medium@1"
+provider = "provider-b"
+access = "subscription"
+level = 2
+private_code = true
+
+[[models]]
+id = "provider-a/example-medium-free@1"
+provider = "provider-a"
+access = "free"
+level = 2
+
+[[models]]
+id = "provider-b/example-large@1"
+provider = "provider-b"
+access = "subscription"
+level = 3
+private_code = true
+
+[[models]]
+id = "provider-c/example-xlarge@1"
+provider = "provider-c"
+access = "free"
+level = 4
+
+[[models]]
+id = "provider-d/example-top@1"
+provider = "provider-d"
+access = "subscription"
+level = 5
+validation = true
+private_code = true
+
+[[models]]
+id = "provider-c/example-single@1"
+provider = "provider-c"
+access = "free"
+level = 3
+lane = "single"
+
+# Projects whose tasks use the highest level without a per-task approval.
+[projects.example-project]
+default_level_5 = true
+
+# The same for agent roles. These two are on even when not written.
+[agents.project-lead]
+default_level_5 = true
+
+[agents.review-release]
+default_level_5 = true
