@@ -3,12 +3,16 @@
 
 use std::fmt;
 
-use crate::{AddedCapability, ContainerPosture};
+use crate::{AddedCapability, ContainerPosture, ResourceLimits};
 
 /// Error code of a workspace whose containers break the baseline.
 pub const POSTURE_VIOLATION: &str = "posture_violation";
 
-/// A broken criterion. Any violation fails the workspace; none is a warning.
+/// Code of the warning about a limit above the applicable one.
+pub const LIMIT_EXCEEDED: &str = "limit_exceeded";
+
+/// A broken criterion. Any violation fails the workspace; none is a warning. A limit that exists
+/// but is too high is not one: see [`Excess`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Violation {
     EngineSocketMounted,
@@ -71,6 +75,46 @@ impl fmt::Display for Violation {
             Self::PublishedPorts(ports) => write!(f, "published ports: {}", ports.join(", ")),
             Self::NotInspectable(why) => write!(f, "cannot be inspected: {why}"),
         }
+    }
+}
+
+/// A limit that is set, but above the applicable one (the project's declared value, else the
+/// environment's). A warning: it never fails the workspace (operator decision, 2026-12-22).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Excess {
+    Cpus { value: f64, limit: f64 },
+    Memory { value: u64, limit: u64 },
+    Pids { value: u64, limit: u64 },
+}
+
+impl Excess {
+    /// Number of the criterion in section 9 of the spec.
+    pub fn criterion(&self) -> u8 {
+        4
+    }
+}
+
+impl fmt::Display for Excess {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (what, value, limit) = match self {
+            Self::Cpus { value, limit } => ("CPU", value.to_string(), limit.to_string()),
+            Self::Memory { value, limit } => ("memory", memory_text(*value), memory_text(*limit)),
+            Self::Pids { value, limit } => ("PIDs", value.to_string(), limit.to_string()),
+        };
+        write!(
+            f,
+            "{what} limit {value} is above the applicable limit {limit}"
+        )
+    }
+}
+
+/// `512m` for a whole number of MiB, else the number of bytes.
+fn memory_text(bytes: u64) -> String {
+    const MIB: u64 = 1 << 20;
+    if bytes.is_multiple_of(MIB) {
+        format!("{}m", bytes / MIB)
+    } else {
+        format!("{bytes} bytes")
     }
 }
 
@@ -137,6 +181,33 @@ pub fn audit(posture: &ContainerPosture, siblings: &[&str]) -> Vec<Violation> {
         !posture.published_ports.is_empty(),
         Violation::PublishedPorts(posture.published_ports.clone()),
     );
+    found
+}
+
+/// The limits of a container that are above the applicable ones. A missing limit is not listed
+/// here: it is a [`Violation`].
+pub fn excesses(posture: &ContainerPosture, applicable: &ResourceLimits) -> Vec<Excess> {
+    // Engines count in billionths of a CPU: compare at that precision.
+    let nano = |cpus: f64| (cpus * 1e9).round();
+    let mut found = Vec::new();
+    if let Some(value) = posture.limits.cpus {
+        let limit = applicable.cpus();
+        if nano(value) > nano(limit) {
+            found.push(Excess::Cpus { value, limit });
+        }
+    }
+    if let Some(value) = posture.limits.memory_bytes {
+        let limit = applicable.memory_bytes();
+        if value > limit {
+            found.push(Excess::Memory { value, limit });
+        }
+    }
+    if let Some(value) = posture.limits.pids {
+        let limit = u64::from(applicable.pids());
+        if value > limit {
+            found.push(Excess::Pids { value, limit });
+        }
+    }
     found
 }
 
@@ -257,6 +328,47 @@ mod tests {
         assert_eq!(
             audit(&posture, &["def"]),
             [Violation::ForeignContainerNetwork]
+        );
+    }
+
+    #[test]
+    fn a_limit_above_the_applicable_one_is_a_warning_not_a_violation() {
+        let applicable = ResourceLimits::new(1.0, 64 << 20, 64).unwrap();
+        assert_eq!(excesses(&safe(), &applicable), []);
+
+        let mut posture = safe();
+        posture.limits = ObservedLimits {
+            cpus: Some(1.5),
+            memory_bytes: Some((64 << 20) + 1),
+            pids: Some(65),
+        };
+        assert_eq!(audit(&posture, &[]), []);
+        let found = excesses(&posture, &applicable);
+        let text: Vec<_> = found.iter().map(ToString::to_string).collect();
+        assert_eq!(
+            text,
+            [
+                "CPU limit 1.5 is above the applicable limit 1",
+                "memory limit 67108865 bytes is above the applicable limit 64m",
+                "PIDs limit 65 is above the applicable limit 64",
+            ]
+        );
+        assert!(found.iter().all(|e| e.criterion() == 4));
+    }
+
+    #[test]
+    fn a_missing_limit_is_a_violation_not_an_excess() {
+        let applicable = ResourceLimits::new(0.01, 8 << 20, 1).unwrap();
+        let mut posture = safe();
+        posture.limits = ObservedLimits::default();
+        assert_eq!(excesses(&posture, &applicable), []);
+        assert_eq!(
+            audit(&posture, &[]),
+            [
+                Violation::NoCpuLimit,
+                Violation::NoMemoryLimit,
+                Violation::NoPidsLimit
+            ]
         );
     }
 

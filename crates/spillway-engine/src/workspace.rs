@@ -4,11 +4,11 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use crate::posture::{self, Advisory, Violation};
+use crate::posture::{self, Advisory, Excess, Violation};
 use crate::{
     ContainerEngine, ContainerId, ContainerInfo, ContainerName, ContainerState, ContainerStats,
     EngineError, LogLine, LogQuery, NameRule, NetworkName, ObjectKind, RemoveOpts, Removed,
-    Selector, WorkspaceNames, LABEL_KIND, LABEL_WORKSPACE,
+    ResourceLimits, Selector, WorkspaceNames, LABEL_KIND, LABEL_WORKSPACE,
 };
 
 /// `-` is Spillway's separator after the prefix, `_` the one Compose uses.
@@ -128,17 +128,19 @@ pub async fn logs(
     Ok(lines)
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ContainerAudit {
     pub container: ContainerName,
     pub violations: Vec<Violation>,
+    /// Limits above the applicable ones: to show as warnings, the workspace does not fail.
+    pub excesses: Vec<Excess>,
     pub advisories: Vec<Advisory>,
 }
 
 /// Result of [`audit`].
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct AuditReport {
-    /// Containers with at least one violation or advisory.
+    /// Containers with at least one violation, excess or advisory.
     pub findings: Vec<ContainerAudit>,
     /// Containers stopped because of a violation.
     pub stopped: Vec<ContainerName>,
@@ -150,6 +152,22 @@ impl AuditReport {
     /// `true`: the workspace fails with [`posture::POSTURE_VIOLATION`].
     pub fn violated(&self) -> bool {
         self.findings.iter().any(|f| !f.violations.is_empty())
+    }
+
+    /// One line per limit above the applicable one, for the caller to print as warnings.
+    pub fn warnings(&self) -> Vec<String> {
+        self.findings
+            .iter()
+            .flat_map(|f| f.excesses.iter().map(move |e| (&f.container, e)))
+            .map(|(name, e)| {
+                format!(
+                    "{}: {}: {e} (criterion {})",
+                    posture::LIMIT_EXCEEDED,
+                    name.as_str(),
+                    e.criterion()
+                )
+            })
+            .collect()
     }
 
     /// The workspace's `error` in plain text: the code, then each container with the criteria it
@@ -168,31 +186,36 @@ impl AuditReport {
 
 /// Audit the workspace's containers after `workspace.up`. One violation in any of them stops
 /// them all. A container that cannot be inspected counts as a violation; one that vanished in
-/// the meantime does not.
+/// the meantime does not. `applicable`: the limits a container may not exceed without a warning,
+/// the environment's values or those the project declares ([`ResourceLimits::with_declared`]).
 pub async fn audit(
     engine: &dyn ContainerEngine,
     scope: &Scope,
+    applicable: &ResourceLimits,
     stop_grace: Duration,
 ) -> Result<AuditReport, EngineError> {
     let containers = containers(engine, scope).await?;
     let siblings: Vec<&str> = containers.iter().map(|c| c.id.as_str()).collect();
     let mut report = AuditReport::default();
     for container in &containers {
-        let (violations, advisories) = match engine.inspect(&container.id).await {
+        let (violations, excesses, advisories) = match engine.inspect(&container.id).await {
             Ok(posture) => (
                 posture::audit(&posture, &siblings),
+                posture::excesses(&posture, applicable),
                 posture::advisories(&posture),
             ),
             Err(EngineError::NotFound(_)) => continue,
             Err(error) => (
                 vec![Violation::NotInspectable(error.to_string())],
                 Vec::new(),
+                Vec::new(),
             ),
         };
-        if !violations.is_empty() || !advisories.is_empty() {
+        if !violations.is_empty() || !excesses.is_empty() || !advisories.is_empty() {
             report.findings.push(ContainerAudit {
                 container: container.name.clone(),
                 violations,
+                excesses,
                 advisories,
             });
         }

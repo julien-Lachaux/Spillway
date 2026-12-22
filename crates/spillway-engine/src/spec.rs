@@ -50,6 +50,16 @@ impl ResourceLimits {
         })
     }
 
+    /// The applicable limits of a project's workspace containers: what the project declares, and
+    /// `self` (the environment's values) for the rest. Refuses a declared value out of bounds.
+    pub fn with_declared(&self, declared: &DeclaredLimits) -> Result<Self, EngineError> {
+        Self::new(
+            declared.cpus.unwrap_or(self.cpus),
+            declared.memory_bytes.unwrap_or(self.memory_bytes),
+            declared.pids.unwrap_or(self.pids),
+        )
+    }
+
     pub fn cpus(&self) -> f64 {
         self.cpus
     }
@@ -63,9 +73,18 @@ impl ResourceLimits {
     }
 }
 
+/// The limits a project declares for its workspace containers (`[workspace.limits]` of its
+/// definition). `None`: not declared. Untrusted until [`ResourceLimits::with_declared`].
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct DeclaredLimits {
+    pub cpus: Option<f64>,
+    pub memory_bytes: Option<u64>,
+    pub pids: Option<u32>,
+}
+
 /// The only Linux capabilities a container may hold, whoever creates it: the one list of the
-/// engine, read by the posture audit too. **To confirm by the operator.** The Bash tooling has
-/// the same list (`ALLOWED_CAPABILITIES`); one of its tests compares them.
+/// engine, read by the posture audit too (operator decision, 2026-12-22). The Bash tooling has the
+/// same list (`ALLOWED_CAPABILITIES`); one of its tests compares them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AddedCapability {
     Chown,
@@ -400,6 +419,38 @@ mod tests {
             (1.0, 64 << 20, u32::MAX),
         ] {
             assert!(ResourceLimits::new(cpus, mem, pids).is_err());
+        }
+    }
+
+    #[test]
+    fn declared_limits_replace_the_environment_values_one_by_one() {
+        let environment = ResourceLimits::new(1.0, 512 << 20, 256).unwrap();
+        let none = DeclaredLimits::default();
+        assert_eq!(environment.with_declared(&none), Ok(environment));
+        let declared = DeclaredLimits {
+            cpus: Some(2.0),
+            pids: Some(100),
+            ..none
+        };
+        assert_eq!(
+            environment.with_declared(&declared),
+            ResourceLimits::new(2.0, 512 << 20, 100)
+        );
+        for bad in [
+            DeclaredLimits {
+                cpus: Some(f64::NAN),
+                ..none
+            },
+            DeclaredLimits {
+                memory_bytes: Some(0),
+                ..none
+            },
+            DeclaredLimits {
+                pids: Some(0),
+                ..none
+            },
+        ] {
+            assert!(environment.with_declared(&bad).is_err(), "{bad:?}");
         }
     }
 
