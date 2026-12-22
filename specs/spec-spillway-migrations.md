@@ -116,7 +116,7 @@ spillway-update <archive.tar> --sha256 <hash>
   - missing: `layout version unknown: the operator must run spillway-update`;
   - migration lock held: `migration in progress`.
   Exit code 3 in all these cases, so agents and scripts can tell it from other errors.
-- Read-only subcommands (`spillway-env ls`, `repo-add --list`) still run, with the warning on
+- Read-only subcommands (`spillway-env workspace ls`, `repo-add --list`) still run, with the warning on
   stderr: the operator must be able to look before migrating.
 - A pure helper `compare_layout <current> <expected>` unit-tested in each script's bats file.
 - A bats test checks that every guarded `bin/` script declares the same `LAYOUT_VERSION` and that
@@ -125,7 +125,7 @@ spillway-update <archive.tar> --sha256 <hash>
 
 ## Docs and rules
 
-- `skills/spillway-env/SKILL.md`, Rules: "Exit code 3 / a message about the layout version means the
+- `skills/spillway-workspace/SKILL.md`, Rules: "Exit code 3 / a message about the layout version means the
   machine needs an update or a migration: stop and report it to the operator. Never try to migrate,
   move folders or edit `/etc/spillway` yourself."
 - `README.md`: phase 5 installs with `spillway-update` instead of the manual `install` lines. A
@@ -159,7 +159,7 @@ without it the root scripts use fixed root-owned defaults and ignore the environ
 - `shellcheck -S warning scripts/vps-dev-setup/*/*.sh` and `bats scripts/vps-dev-setup/tests/`
   pass.
 - On the VPS: `spillway-update` installs the tooling from an archive, writes `layout-version`
-  = 1, `spillway-migrate status` says "up to date", `spillway-env ls` and `verify-envs.sh` work
+  = 1, `spillway-migrate status` says "up to date", `spillway-env workspace ls` and `verify-workspaces.sh` work
   as before.
 
 ## Out of scope

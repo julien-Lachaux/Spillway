@@ -14,7 +14,7 @@ different layouts:
 | What | Today | Set by |
 | --- | --- | --- |
 | Clones | `~/repos/<forge>/<owner>/<repo>` | `repo-add` |
-| Worktrees | `~/worktrees/<repo>/<slug>` | `spillway-env up` |
+| Worktrees | `~/worktrees/<repo>/<slug>` | `spillway-env workspace up` |
 | Briefs, test reports, logs, mockups | `~/briefs/` (flat, every project mixed) | nobody: improvised by an orchestrator session |
 
 Operator's decisions (2026-12-10): one working folder per project, with no forge or owner
@@ -35,10 +35,10 @@ level, optionally inside a group, under a configurable root:
 ## Rules
 
 - **Root.** New key `SPILLWAY_ROOT` in `/etc/spillway/environment.conf` (root-owned, already
-  holds `MAX_ENVS`), parsed like `MAX_ENVS`, never sourced. Precedence: `SPILLWAY_ROOT` in the
-  environment (tests, `verify-envs.sh`), then the file, then `$HOME/spillway`. It must be an
+  holds `MAX_WORKSPACES`), parsed like `MAX_WORKSPACES`, never sourced. Precedence: `SPILLWAY_ROOT` in the
+  environment (tests, `verify-workspaces.sh`), then the file, then `$HOME/spillway`. It must be an
   absolute path without `..`; anything else is an error. It replaces `REPOS_DIR` (repo-add)
-  and `WORKTREES_DIR` (spillway-env). Generalise the `max_envs` parser into a
+  and `WORKTREES_DIR` (spillway-env). Generalise the `max_workspaces` parser into a
   `conf_get <file> <key>` pure helper, copied in each `bin/` script that needs it (they are
   installed standalone and cannot source each other).
 - **Project name.** The last segment of the forge path, unchanged (`git@github.com:o/my_site.git`
@@ -89,7 +89,7 @@ idempotent. Group removal is out of scope (an empty group can be removed by hand
 
 ### `bin/spillway-env.sh`
 
-- `up` accepts a project reference or a path: `spillway-env up <project-ref|repo-dir> <branch>`.
+- `up` accepts a project reference or a path: `spillway-env workspace up <project-ref|repo-dir> <branch>`.
 - The resolved toplevel must be `<root>/<project>/repo` or `<root>/<group>/<project>/repo`
   (group with its marker); anything else is refused ("not a Spillway project, clone it with
   repo-add").
@@ -97,7 +97,7 @@ idempotent. Group removal is out of scope (an empty group can be removed by hand
 - State files keep `REPO=` and `WORKTREE=` (now the new paths). Slugs and URLs do not change
   (still global, `https://<slug>.<DEV_DOMAIN>`), including after a `spillway-group move`.
 
-### `verify/verify-envs.sh`
+### `verify/verify-workspaces.sh`
 
 - Run with `SPILLWAY_ROOT` set to a `mktemp -d` and the demo repo created at
   `$SPILLWAY_ROOT/spillway-demo/repo`, so the check never writes into the real root.
@@ -122,8 +122,8 @@ idempotent. Group removal is out of scope (an empty group can be removed by hand
 ### Docs
 
 - `README.md` (repo-add, spillway-env, new spillway-group section, Limits section for the new
-  `SPILLWAY_ROOT` key) and `skills/spillway-env/SKILL.md`: new paths, project references,
-  `spillway-env up <project> <branch>`.
+  `SPILLWAY_ROOT` key) and `skills/spillway-workspace/SKILL.md`: new paths, project references,
+  `spillway-env workspace up <project> <branch>`.
 - `SKILL.md`, new rule under "Rules": documents written for or by agents about a project
   (briefs, test reports, logs, mockups) go in `<project-dir>/briefs/`, never in the home root
   or in a worktree. Reference worktrees in a brief by their full path.
@@ -141,7 +141,7 @@ afterwards with `spillway-group move`. It reads `SPILLWAY_ROOT` and `EDGE_NETWOR
 `edge`) from `/etc/spillway/environment.conf` like the `bin/` scripts (copy of `conf_get`):
 it runs under `env -i`. Header `# requires: git python3 find sed`. `plan` warns that each
 live environment whose worktree moves is restarted by running the project's own
-`.spillway/env.sh up` hook (code from the project's repository) as the agent user.
+`up` hook (code from the project's repository) as the agent user.
 
 **`check`** (refuses otherwise, with the reason):
 - No process of the agent has its working directory under `~/repos` or `~/worktrees`
@@ -159,7 +159,7 @@ live environment whose worktree moves is restarted by running the project's own
    one from `~/worktrees/<project>/<slug>` to `<root>/<project>/worktrees/<slug>`, then
    `git -C <root>/<project>/repo worktree repair <new paths...>` and `git worktree prune`.
 3. For the worktrees that have a state file in `~/.local/state/spillway/envs/` (and only those),
-   rewrite `REPO=` and `WORKTREE=`, then run the project hook `.spillway/env.sh up` from the new
+   rewrite `REPO=` and `WORKTREE=`, then run the project hook (`up`) from the new
    worktree with the same environment variables `spillway-env` passes (rebuilt from the state
    file), so the containers restart from the new path. Do not call `spillway-env`: frozen.
 4. Claude Code history is keyed by path: rename each `~/.claude/projects/<old>` folder to the
@@ -172,7 +172,7 @@ live environment whose worktree moves is restarted by running the project's own
 5. Create `<root>/<project>/worktrees/` and `briefs/`.
 
 Then remove `~/repos/<forge>/...` and `~/worktrees/` once empty (including the leftover empty
-`~/worktrees/spillway-demo` from an earlier `verify-envs` run).
+`~/worktrees/spillway-demo` from an earlier `verify-workspaces` run).
 
 `~/briefs/` is not moved (the migration cannot know which project it belongs to). `plan` and
 `apply` print a line about it if it exists. On today's VPS everything in it belongs to the
@@ -210,8 +210,8 @@ project's Claude hooks (`.claude/hooks/state`, `audit.log`), which is history an
 - `shellcheck -S warning scripts/vps-dev-setup/*/*.sh` and `bats scripts/vps-dev-setup/tests/`
   pass.
 - On the VPS, after `spillway-update` and `spillway-migrate apply`: `spillway-migrate status`
-  says version 2, up to date; `repo-add --list` and `spillway-env ls` show every repo and
-  workspace, each workspace URL answers, `verify-envs.sh` passes, `~/repos`, `~/worktrees`
+  says version 2, up to date; `repo-add --list` and `spillway-env workspace ls` show every repo and
+  workspace, each workspace URL answers, `verify-workspaces.sh` passes, `~/repos`, `~/worktrees`
   and `~/briefs` are gone, and `claude --resume` from a project's `repo/` lists its old sessions.
 
 ## Out of scope

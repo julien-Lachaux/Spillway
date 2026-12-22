@@ -1,8 +1,8 @@
 # Task 3: `spillway-env`, the environment CLI, with `workspace` subcommands
 
-Area: `scripts/vps-dev-setup/`. Scope `vps`. Implementation by a rotation model, review by Claude
-(see the area's `CLAUDE.md`), unless the operator grants an exception. Tier: to be assigned by the
-operator. Status: **proposed**, to confirm with the operator before implementation.
+Area: `scripts/vps-dev-setup/`. Scope `vps`. Spillway is developed with Anthropic models since
+2026-12-19 (see the area's `CLAUDE.md`). Status: **implemented** (2026-12-22), migration 0003 to be
+run by the operator on each machine.
 
 Depends on task 1 (`spec-spillway-migrations.md`: layout version, `spillway-migrate`) and comes
 after task 2 (`spec-spillway-layout.md`, migration 0002). This task ships migration 0003. If the
@@ -90,7 +90,10 @@ a Spillway environment", so that one task owns `/etc/spillway/environment.conf`.
   mode 644 (no window with looser modes), and never rewrites an existing file: the operator edits
   it by hand, and the migration handles existing files. Content: a short comment (what the file
   is, that `spillway-env` reads it, root-owned so agents cannot raise their own limits, edit as
-  root), then `ENV_NAME`, `DEV_DOMAIN`, `SPILLWAY_OPERATOR`, `MAX_WORKSPACES`. `bootstrap.sh` takes
+  root), then `ENV_NAME`, `DEV_DOMAIN`, `SPILLWAY_OPERATOR`, `MAX_WORKSPACES`, and, without Bash behaviour
+  attached (the Rust binary will use them), `MAX_WORKSPACES_CEILING` (4, never below
+  `MAX_WORKSPACES`), `AUTO_UPDATE` (`patch`), `MAX_RUNS` (1) and `MAX_RUNS_CEILING` (4).
+  `bootstrap.sh` takes
   `ENV_NAME`, `DEV_DOMAIN` and `SPILLWAY_OPERATOR` with no default and refuses to run without
   them; `SPILLWAY_MAX_WORKSPACES` defaults to 4, validated as a positive integer, and must match
   `DEFAULT_MAX_WORKSPACES` in `bin/spillway-env.sh` (comment on both lines).
@@ -120,9 +123,7 @@ scripts: `spillway-env` refuses root and must not gain a root mode. Installing t
 scripts next to `spillway-env` (in `/usr/local/lib/spillway/setup/`) is part of this task.
 `setup --check` runs the matching `verify/` checks that work on the machine itself.
 
-Open point for the operator: whether the root side should also become a command (for example
-`spillway-env setup --system`, refused unless root, only valid on that path). Proposed: no, keep
-root and agent tools separate.
+Decided: the root side does not become a command; root and agent tools stay separate.
 
 ## Changes
 
@@ -139,25 +140,27 @@ root and agent tools separate.
 
 ## Migration `migrations/0003-workspaces.sh`
 
-`# run-as: agent`, frozen, idempotent, with `plan`/`check`/`apply` (task 1 contract). Root-side
-part (`MAX_ENVS` → `MAX_WORKSPACES`, add `ENV_NAME`) in `migrations/0003-workspaces-root.sh`, `# run-as:
-root`, or in the same migration if task 1 allows one migration to have both parts (to settle in
-task 1).
+`# run-as: root`, frozen, idempotent, with `plan`/`check`/`apply` (task 1 contract). One file holds
+both parts, because `spillway-migrate` records the version after each file: the root part edits
+`/etc/spillway` first, then the file starts itself again as the agent (`runuser`, clean
+environment) for everything in the agent's home.
 
 1. `check`: refuses while a project of a live workspace has no `.spillway/workspace.sh` (the operator
    renames the hook in each project repo first: it is project code, the migration never commits
    in a project).
 2. For each live workspace (state file present): run the **old** hook `down` with the old variables
-   (containers `env-<slug>-...` removed, volumes included: databases are disposable), remove
+   (or the renamed hook, with the old names, when only that one is left; containers
+   `env-<slug>-...` removed, volumes included: databases are disposable), remove
    `routes/env-<slug>.yml`.
 3. Move `envs/<slug>.env` to `workspaces/<slug>.workspace`.
 4. Run the **new** hook `up` from the same worktree with the new variables, write
    `routes/ws-<slug>.yml`.
-5. Root part: fix the modes of `/etc/spillway` and `environment.conf`, rename `MAX_ENVS` to
-   `MAX_WORKSPACES`, add `ENV_NAME`, `DEV_DOMAIN` and `SPILLWAY_OPERATOR` if missing (values asked by
-   `spillway-migrate`, never guessed), then remove the `DEV_DOMAIN` and `SPILLWAY_OPERATOR`
+5. Root part (runs first): fix the modes of `/etc/spillway` and `environment.conf`, rename `MAX_ENVS` to
+   `MAX_WORKSPACES`, add `ENV_NAME`, `DEV_DOMAIN` and `SPILLWAY_OPERATOR` if missing (values asked on
+   the terminal during `apply`, never guessed), then remove the `DEV_DOMAIN` and `SPILLWAY_OPERATOR`
    exports from the agent's `.bashrc`.
-6. Remove `~/.claude/skills/spillway-env`, install `~/.claude/skills/spillway-workspace`.
+6. Remove `~/.claude/skills/spillway-env` once `~/.claude/skills/spillway-workspace` is there
+   (`spillway-update` installs it before the migration).
 
 Worktrees and branches are not touched.
 
@@ -193,7 +196,8 @@ Worktrees and branches are not touched.
   `spillway-env workspace ls` lists every workspace, each workspace URL answers, `verify-workspaces.sh` passes,
   no container, route or state file is left with the `env-` prefix.
 - `grep -rnE 'SPILLWAY_ENV_(SLUG|HOST|URL|WAIT)|MAX_ENVS|env-\$|\.spillway/env\.sh'
-  scripts/ docs/ specs/` returns only the frozen migration 0003 and its test.
+  scripts/ docs/ specs/` returns only the frozen migrations 0002 and 0003, their tests, the refusal test in
+  `tests/spillway-env.bats`, and this spec.
 
 ## Out of scope
 
