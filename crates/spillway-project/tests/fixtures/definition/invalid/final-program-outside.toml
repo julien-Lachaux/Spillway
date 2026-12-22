@@ -1,0 +1,12 @@
+#! level final
+#! command_not_found 11 /workspace/up/0 outside the repository
+#! command_not_found 12 /workspace/down/0 outside the repository
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+
+[workspace]
+up = ["../up.sh"]
+down = ["/usr/bin/true"]

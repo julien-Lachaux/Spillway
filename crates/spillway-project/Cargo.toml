@@ -6,6 +6,15 @@ description = "The base layer inside every project (init, sync, check, upgrade).
 
 [dependencies]
 spillway-common = { path = "../spillway-common" }
+jsonschema = { version = "0.64", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = { version = "1", default-features = false, features = ["std", "parse"] }
+toml_parser = "1"
+
+[lib]
+name = "spillway_project"
+path = "src/lib.rs"
 
 [[bin]]
 name = "spillway-project"

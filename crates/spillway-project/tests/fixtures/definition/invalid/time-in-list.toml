@@ -1,0 +1,10 @@
+#! level draft
+#! definition_parse_error 6 /languages/1 dates and times are not accepted
+schema_version = 1
+languages = [
+  "C",
+  07:32:00,
+]
+
+[project]
+name = "demo-lib"

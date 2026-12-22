@@ -1,0 +1,10 @@
+#! level draft
+#! schema_violation 10 /container/requires/1 rule: enum
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+
+[container]
+requires = ["stats", "podman"]
