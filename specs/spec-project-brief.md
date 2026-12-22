@@ -23,10 +23,10 @@ Spillway never calls a model: both commands are offline and only exchange text w
 
 ```bash
 # 1. Keep the starting prompt, and get the brief prompt.
-spillway-project brief-prompt --starting-prompt idea.md > brief.md
+spillway-project brief prompt --starting-prompt idea.md > brief.md
 # 2. Give brief.md and idea.md to a model; save its answer in answer.json.
-# 3. Validate the answer. Exit 1: send correction.md back to the model, and start again from 2.
-spillway-project validate --for-llm answer.json > correction.md
+# 3. Import the answer. Exit 1: send correction.md back to the model, and start again from 2.
+spillway-project brief import answer.json > correction.md
 # 4. Exit 0: .spillway/project.toml is written. Settle the points listed, then:
 spillway-project check
 ```
@@ -41,7 +41,7 @@ validation and the later `check` use the same schema. A missing pinned version i
 
 `<file>` is a path relative to the current folder, or `-` for standard input.
 
-### `brief-prompt [--starting-prompt <file>] [--force]`
+### `brief prompt [--starting-prompt <file>] [--force]`
 
 Prints the brief prompt on stdout, and nothing else there.
 
@@ -59,19 +59,18 @@ The starting prompt is **not** repeated in the output: the person gives both tex
 So the output depends on the Spillway version only, and a secret in the starting prompt is not
 copied to a terminal or a log.
 
-### `validate [--for-llm] [--force] <file>`
+### `brief import [--force] <file>`
 
 Reads the model's JSON answer, validates it at the **draft** level (undecided facts and open
 questions are accepted) and, when it is valid, writes `.spillway/project.toml`.
 
 | Case | stdout | stderr |
 | --- | --- | --- |
-| Not valid | nothing | one line per problem, then a summary |
-| Not valid, `--for-llm` | the correction message, nothing else | a summary |
-| Valid | the success line | what is left to settle |
-| Valid, `--for-llm` | nothing | the success line, what is left to settle |
+| Not valid | the correction message, nothing else | a summary |
+| Valid | nothing | the success line, what is left to settle |
 
-With `--for-llm`, stdout is therefore either empty or a message to paste.
+Stdout is therefore either empty or a message to paste. The problems themselves are in the
+correction message; `--json` also gives them one by one.
 
 **What is left to settle** is what `check` would say about the file just written: undecided
 fields, open questions, a declared script that does not exist yet, a value that looks like a
@@ -157,13 +156,13 @@ It never repeats a rejected value, lists at most 200 problems and says how many 
 
 ## `--json`
 
-One object on stdout, same envelope as `check`, with or without `--for-llm`:
+One object on stdout, same envelope as `check`:
 
-- `brief-prompt`: `data` has `version`, `prompt`, `starting_prompt` (the path when the option was
+- `brief prompt`: `data` has `version`, `prompt`, `starting_prompt` (the path when the option was
   given, else `null`) and `warnings`.
-- `validate`, valid: `data` has `version`, `path`, `written` (`false` when the content was already
+- `brief import`, valid: `data` has `version`, `path`, `written` (`false` when the content was already
   there), `to_complete` and `warnings`.
-- `validate`, not valid: `error.code` is `definition_invalid`; `error.details` has `version`,
+- `brief import`, not valid: `error.code` is `definition_invalid`; `error.details` has `version`,
   `problems` and `correction` (the message for the model).
 
 ## Security
@@ -205,17 +204,13 @@ would create a marker file); a secret in the starting prompt never shown.
 
 ## Open questions
 
-- **Q1. Names** of the commands and options, to confirm: `brief-prompt` and `validate --for-llm`
-  are proposals. `validate` also writes the definition, which its name does not say; an alternative
-  is `brief prompt` and `brief import`.
+- **Q1 (closed 2026-12-22). Names**: `brief prompt` and `brief import`.
 - **Q2. Name of the kept prompt**: `.spillway/starting-prompt.md`, to confirm. It is committed by
   default, so it is public in a public repository.
-- **Q3. Brief prompt as a managed file.** `spec-spillway-project.md` lists it among the managed
-  files and leaves the choice open (its Q3). It is generated on demand here, which needs no copy;
-  proposed answer: remove it from the managed set.
-- **Q4. Wording of the schema.** Two descriptions end up in the prompt with text that means nothing
-  to a model: "DRAFT (see specs/...)" and "(specs/spec-container-engine.md, section 5)". To reword
-  in the schema.
+- **Q3 (closed 2026-12-22). Brief prompt as a managed file**: it is not one; it is generated on
+  demand.
+- **Q4 (closed 2026-12-22). Wording of the schema**: no description refers to a file of this
+  repository, since all of them can end up in the prompt.
 - **Q5. Before `init`.** A lock is required, so the brief comes after `init`. If the interface must
   brief before adopting Spillway, the rule on projects without a lock has to change.
 

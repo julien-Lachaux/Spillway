@@ -1,4 +1,4 @@
-//! `brief-prompt` and `validate`: the files and the output around the library
+//! `brief prompt` and `brief import`: the files and the output around the library
 //! `spillway_project::brief`. Results on stdout, everything else on stderr.
 
 use std::ffi::OsStr;
@@ -24,12 +24,12 @@ pub fn run(args: &Args) -> Result<u8, Problem> {
         root: git::project_root(Path::new(dir))?,
     };
     match args.command.as_deref() {
-        Some("validate") => validate(args, &project),
-        _ => brief_prompt(args, &project),
+        Some("brief import") => import(args, &project),
+        _ => prompt(args, &project),
     }
 }
 
-fn brief_prompt(args: &Args, project: &WorkTree) -> Result<u8, Problem> {
+fn prompt(args: &Args, project: &WorkTree) -> Result<u8, Problem> {
     let mut warnings = Vec::new();
     if let Some(file) = &args.starting_prompt {
         let bytes = read_input(file)?;
@@ -104,9 +104,9 @@ fn secret_warnings(text: &str) -> Vec<Problem> {
     warnings
 }
 
-fn validate(args: &Args, project: &WorkTree) -> Result<u8, Problem> {
+fn import(args: &Args, project: &WorkTree) -> Result<u8, Problem> {
     let file = args.file.as_deref().ok_or_else(|| {
-        Problem::usage("The command validate needs the file of the model's answer, or '-'.")
+        Problem::usage("The command brief import needs the file of the model's answer, or '-'.")
             .fix("See 'spillway-project --help'.")
     })?;
     let label = match file.to_str() {
@@ -143,13 +143,8 @@ fn validate(args: &Args, project: &WorkTree) -> Result<u8, Problem> {
         return Ok(0);
     }
     if !args.quiet {
-        let line = placed(DEFINITION, written);
-        // With --for-llm, stdout only ever holds a message to paste.
-        if args.for_llm {
-            output::err(&line);
-        } else {
-            output::out(&line);
-        }
+        // Stdout only ever holds a message to paste to the model.
+        output::err(&placed(DEFINITION, written));
     }
     for problem in &left {
         let line = problem.render();
@@ -167,7 +162,7 @@ fn refused(args: &Args, problems: &[Problem], correction: &str) -> u8 {
     const CODE: &str = "definition_invalid";
     let count = problems.len();
     let mut summary = format!(
-        "validate failed: {count} problem{} in the answer.",
+        "brief import failed: {count} problem{} in the answer.",
         if count == 1 { "" } else { "s" }
     );
     if args.json {
@@ -185,14 +180,8 @@ fn refused(args: &Args, problems: &[Problem], correction: &str) -> u8 {
         );
         return output::exit_status(CODE);
     }
-    if args.for_llm {
-        output::out(correction.trim_end());
-        summary.push_str(" Send the correction message back to the model.");
-    } else {
-        for problem in problems {
-            output::err(&problem.render());
-        }
-    }
+    output::out(correction.trim_end());
+    summary.push_str(" Send the correction message back to the model.");
     output::err(&summary);
     output::exit_status(CODE)
 }

@@ -1,4 +1,4 @@
-//! End-to-end tests of `brief-prompt` and `validate`, on the built binary.
+//! End-to-end tests of `brief prompt` and `brief import`, on the built binary.
 
 mod common;
 
@@ -28,9 +28,9 @@ fn exists(p: &Project, path: &str) -> bool {
 }
 
 /// Run with an answer in a file; checks what holds for every run.
-fn validate(p: &Project, answer: &str, options: &[&str]) -> Output {
+fn import(p: &Project, answer: &str, options: &[&str]) -> Output {
     p.write("answer.json", answer);
-    run(p, &[&["validate", "answer.json"], options].concat())
+    run(p, &[&["brief", "import", "answer.json"], options].concat())
 }
 
 fn run(p: &Project, args: &[&str]) -> Output {
@@ -59,19 +59,19 @@ fn status(o: &Output) -> i32 {
     o.status.code().unwrap()
 }
 
-// brief-prompt
+// brief prompt
 
 #[test]
 fn the_prompt_is_the_only_thing_on_stdout() {
     let p = project();
-    let o = run(&p, &["brief-prompt"]);
+    let o = run(&p, &["brief", "prompt"]);
     assert_eq!(status(&o), 0);
     assert!(stdout(&o).starts_with("# Describe a project for Spillway\n"));
     assert!(stdout(&o).contains("### `/project/name` (required)"));
     assert_eq!(stderr(&o), "");
     assert!(!exists(&p, KEPT));
 
-    let j = json(&run(&p, &["brief-prompt", "--json"]));
+    let j = json(&run(&p, &["brief", "prompt", "--json"]));
     assert_eq!(j["ok"], true);
     assert_eq!(j["contract"], 1);
     assert_eq!(j["data"]["version"], VERSION);
@@ -83,9 +83,9 @@ fn the_prompt_is_the_only_thing_on_stdout() {
 #[test]
 fn the_starting_prompt_is_kept_as_it_is() {
     let p = project();
-    let plain = stdout(&run(&p, &["brief-prompt"]));
+    let plain = stdout(&run(&p, &["brief", "prompt"]));
     p.write("idea.md", "An idea.\r\nété");
-    let args = ["brief-prompt", "--starting-prompt", "idea.md"];
+    let args = ["brief", "prompt", "--starting-prompt", "idea.md"];
     let o = run(&p, &args);
     assert_eq!(status(&o), 0);
     assert_eq!(stdout(&o), plain, "the starting prompt is not repeated");
@@ -110,7 +110,7 @@ fn the_starting_prompt_is_kept_as_it_is() {
     assert_eq!((status(&o), stderr(&o)), (0, String::new()));
     assert_eq!(read(&p, KEPT), "Another idea.");
 
-    let args = ["brief-prompt", "--starting-prompt", "-", "--force"];
+    let args = ["brief", "prompt", "--starting-prompt", "-", "--force"];
     assert_eq!(status(&run_with_stdin(&p, &args, b"From stdin.")), 0);
     assert_eq!(read(&p, KEPT), "From stdin.");
 }
@@ -123,7 +123,7 @@ fn a_secret_in_the_starting_prompt_is_announced_and_never_shown() {
         "idea.md",
         &format!("An idea.\nUse API_TOKEN={secret} for it.\n"),
     );
-    let args = ["brief-prompt", "--starting-prompt", "idea.md"];
+    let args = ["brief", "prompt", "--starting-prompt", "idea.md"];
     let o = run(&p, &args);
     assert_eq!(status(&o), 0);
     let warning = format!("warning: {KEPT}:2: secret_suspected: ");
@@ -140,7 +140,7 @@ fn a_secret_in_the_starting_prompt_is_announced_and_never_shown() {
 #[test]
 fn a_bad_starting_prompt_is_refused() {
     let p = project();
-    let args = ["brief-prompt", "--starting-prompt", "-"];
+    let args = ["brief", "prompt", "--starting-prompt", "-"];
     for bad in [
         &b" \n"[..],
         b"\xff",
@@ -155,19 +155,18 @@ fn a_bad_starting_prompt_is_refused() {
     }
 }
 
-// validate
+// brief import
 
 #[test]
 fn a_valid_answer_becomes_the_definition() {
     let p = project();
-    let o = validate(&p, ANSWER, &[]);
-    assert_eq!(status(&o), 0, "{}", stderr(&o));
-    assert_eq!(stdout(&o), format!("ok: {DEFINITION} written.\n"));
-    assert_eq!(stderr(&o), "");
+    let o = import(&p, ANSWER, &[]);
+    assert_eq!((status(&o), stdout(&o)), (0, String::new()));
+    assert_eq!(stderr(&o), format!("ok: {DEFINITION} written.\n"));
     assert_eq!(read(&p, DEFINITION), DEFINITION_TEXT);
 
     let p = project();
-    let o = run_with_stdin(&p, &["validate", "-", "--for-llm"], ANSWER.as_bytes());
+    let o = run_with_stdin(&p, &["brief", "import", "-"], ANSWER.as_bytes());
     assert_eq!((status(&o), stdout(&o)), (0, String::new()));
     assert_eq!(stderr(&o), format!("ok: {DEFINITION} written.\n"));
     assert_eq!(read(&p, DEFINITION), DEFINITION_TEXT);
@@ -177,7 +176,7 @@ fn a_valid_answer_becomes_the_definition() {
 fn check_accepts_the_result() {
     let p = Project::new();
     p.write(DEFINITION, "old");
-    assert_eq!(status(&validate(&p, ANSWER, &["--force"])), 0);
+    assert_eq!(status(&import(&p, ANSWER, &["--force"])), 0);
     let o = run(&p, &["check"]);
     assert_eq!(status(&o), 0, "{}", stderr(&o));
 }
@@ -191,7 +190,7 @@ fn what_is_left_to_a_person_is_listed_and_is_not_a_failure() {
         "workspace": {"up": [".spillway/up.sh"]},
         "runs": {"env": {"API_TOKEN": "hunter2"}},
         "open_questions": [{"field": "/languages", "question": "Which language?"}]}"#;
-    let o = validate(&p, answer, &[]);
+    let o = import(&p, answer, &[]);
     assert_eq!(status(&o), 0);
     let err = stderr(&o);
     for part in [
@@ -205,7 +204,7 @@ fn what_is_left_to_a_person_is_listed_and_is_not_a_failure() {
     }
     assert!(!err.contains("error:") && !err.contains("hunter2"), "{err}");
 
-    let j = json(&validate(&p, answer, &["--json"]));
+    let j = json(&import(&p, answer, &["--json"]));
     assert_eq!(j["ok"], true);
     assert_eq!(j["data"]["path"], DEFINITION);
     assert_eq!(j["data"]["written"], false);
@@ -217,12 +216,7 @@ fn what_is_left_to_a_person_is_listed_and_is_not_a_failure() {
 fn an_invalid_answer_is_reported_and_nothing_is_written() {
     let p = project();
     let bad = ANSWER.replace("[\"C\"]", "3");
-    let o = validate(&p, &bad, &[]);
-    assert_eq!((status(&o), stdout(&o)), (1, String::new()));
-    assert!(stderr(&o).starts_with("error: answer.json:/languages: schema_violation: must be "));
-    assert!(stderr(&o).ends_with("validate failed: 1 problem in the answer.\n"));
-
-    let o = validate(&p, &bad, &["--for-llm"]);
+    let o = import(&p, &bad, &[]);
     assert_eq!(status(&o), 1);
     let correction = stdout(&o);
     assert!(
@@ -233,10 +227,10 @@ fn an_invalid_answer_is_reported_and_nothing_is_written() {
     );
     assert_eq!(
         stderr(&o),
-        "validate failed: 1 problem in the answer. Send the correction message back to the model.\n"
+        "brief import failed: 1 problem in the answer. Send the correction message back to the model.\n"
     );
 
-    let o = validate(&p, &bad, &["--for-llm", "--json"]);
+    let o = import(&p, &bad, &["--json"]);
     assert_eq!((status(&o), stderr(&o)), (1, String::new()));
     let error = &json(&o)["error"];
     assert_eq!(error["code"], "definition_invalid");
@@ -250,19 +244,19 @@ fn an_existing_definition_is_only_replaced_with_force() {
     let p = project();
     let old = format!("# A decision of a person.\n{DEFINITION_TEXT}");
     p.write(DEFINITION, &old);
-    let o = validate(&p, ANSWER, &[]);
+    let o = import(&p, ANSWER, &[]);
     assert_eq!((status(&o), stdout(&o)), (1, String::new()));
     assert!(stderr(&o).contains("definition_exists"));
     assert_eq!(read(&p, DEFINITION), old);
-    let o = validate(&p, ANSWER, &["--json"]);
+    let o = import(&p, ANSWER, &["--json"]);
     assert_eq!(json(&o)["error"]["code"], "definition_exists");
 
-    assert_eq!(status(&validate(&p, ANSWER, &["--force"])), 0);
+    assert_eq!(status(&import(&p, ANSWER, &["--force"])), 0);
     assert_eq!(read(&p, DEFINITION), DEFINITION_TEXT);
-    let o = validate(&p, ANSWER, &[]);
-    assert_eq!(status(&o), 0);
+    let o = import(&p, ANSWER, &[]);
+    assert_eq!((status(&o), stdout(&o)), (0, String::new()));
     assert_eq!(
-        stdout(&o),
+        stderr(&o),
         format!("ok: {DEFINITION} already has this content.\n")
     );
     let files = fs::read_dir(p.root().join(".spillway")).unwrap().count();
@@ -280,8 +274,8 @@ fn a_symbolic_link_is_never_written_through() {
     }
     p.write("idea.md", "An idea.");
     for args in [
-        &["validate", "answer.json", "--force"][..],
-        &["brief-prompt", "--starting-prompt", "idea.md", "--force"],
+        &["brief", "import", "answer.json", "--force"][..],
+        &["brief", "prompt", "--starting-prompt", "idea.md", "--force"],
     ] {
         p.write("answer.json", ANSWER);
         let o = run(&p, args);
@@ -312,7 +306,7 @@ fn a_hostile_answer_is_refused_quickly_and_briefly() {
         ),
         (format!("{marker} \x1b[31m"), "definition_parse_error"),
     ] {
-        let o = validate(&p, &answer, &["--for-llm"]);
+        let o = import(&p, &answer, &[]);
         assert_eq!(status(&o), 1, "{code}");
         let text = stdout(&o);
         assert!(text.contains(code), "{code}: {text}");
@@ -340,7 +334,7 @@ fn nothing_of_the_answer_is_executed() {
         "tests": {"unit": {"tool": "sh", "command": ["sh", "-c", touch]}},
         "runs": {"prepare": ["./run.sh"], "env": {"X": format!("$({touch})")}},
     });
-    let o = validate(&p, &answer.to_string(), &[]);
+    let o = import(&p, &answer.to_string(), &[]);
     assert_eq!(status(&o), 0, "{}", stderr(&o));
     assert!(read(&p, DEFINITION).contains("$(touch "));
     assert!(!marker.exists());
@@ -352,13 +346,17 @@ fn nothing_of_the_answer_is_executed() {
 fn usage_errors_and_unreadable_files() {
     let p = project();
     for args in [
-        &["validate"][..],
-        &["validate", "none.json"],
-        &["validate", "a", "b"],
-        &["validate", "a", "--rev", "HEAD"],
-        &["brief-prompt", "a"],
-        &["brief-prompt", "--starting-prompt", "none.md"],
-        &["brief-prompt", "--for-llm"],
+        &["brief"][..],
+        &["brief", "other"],
+        &["brief", "import"],
+        &["brief", "import", "none.json"],
+        &["brief", "import", "a", "b"],
+        &["brief", "import", "a", "--rev", "HEAD"],
+        &["brief", "import", "a", "--for-llm"],
+        &["brief", "prompt", "a"],
+        &["brief", "prompt", "--starting-prompt", "none.md"],
+        &["brief-prompt"],
+        &["validate", "a"],
         &["check", "--force"],
     ] {
         let o = run(&p, args);
@@ -370,7 +368,7 @@ fn usage_errors_and_unreadable_files() {
     }
     #[cfg(unix)]
     {
-        let o = run(&p, &["validate", "."]);
+        let o = run(&p, &["brief", "import", "."]);
         assert_eq!(status(&o), 4);
         assert!(stderr(&o).contains("io_error"));
     }
@@ -380,7 +378,10 @@ fn usage_errors_and_unreadable_files() {
 fn a_lock_is_needed_and_its_version_decides() {
     let p = Project::bare();
     p.write("answer.json", ANSWER);
-    let commands = [&["brief-prompt"][..], &["validate", "answer.json"]];
+    let commands = [
+        &["brief", "prompt"][..],
+        &["brief", "import", "answer.json"],
+    ];
     let expect = |code: &str, exit: i32| {
         for args in commands {
             let o = run(&p, args);
