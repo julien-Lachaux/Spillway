@@ -199,6 +199,15 @@ lifecycle_setup() {
   [[ "$stderr" == *"WARNING"* ]]
 }
 
+@test "guard: stats is read-only and still runs during a layout mismatch" {
+  lifecycle_setup
+  printf '9\n' > "$LAYOUT_VERSION_FILE"   # the tools expect v2
+  run --separate-stderr bash "$SE" stats no-such-env
+  [ "$status" -ne 3 ]                      # not stopped by the guard
+  [[ "$stderr" == *"WARNING"* ]]
+  [[ "$stderr" == *"unknown environment"* ]]
+}
+
 # --- Projects root and project references (layout v2) ------------------------
 
 @test "conf_get: key present, absent, junk values, commented lines" {
