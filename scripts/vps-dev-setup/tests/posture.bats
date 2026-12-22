@@ -67,16 +67,16 @@ EOF
   [[ "$output" == *"no CPU limit"* ]]
 }
 
-@test "owns_container: separators, longer slugs and labels" {
+@test "owns_object: separators, longer slugs and labels" {
   local n
-  for n in ws-demo ws-demo-web ws-demo_web_1 ws-demo-22; do owns_container demo "$n" "" "" demo-2; done
+  for n in ws-demo ws-demo-web ws-demo_web_1 ws-demo-22; do owns_object demo "$n" "" "" demo-2; done
   for n in ws-demo2 ws-demo-2 ws-demo-2-web ws-demo-2_db edge; do
-    run ! owns_container demo "$n" "" "" demo-2
+    run ! owns_object demo "$n" "" "" demo-2
   done
-  owns_container demo-2 ws-demo-2-web "" "" demo
-  owns_container demo anything "" demo
-  run ! owns_container demo ws-demo-web "" other
-  run ! owns_container demo ws-demo-web infra demo
+  owns_object demo-2 ws-demo-2-web "" "" demo
+  owns_object demo anything "" demo
+  run ! owns_object demo ws-demo-web "" other
+  run ! owns_object demo ws-demo-web infra demo
 }
 
 @test "container_limits: settings file, else the default; zero is not a limit" {

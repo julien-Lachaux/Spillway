@@ -144,10 +144,10 @@ container_limits() {
   printf '%s %s %s\n' "$cpus" "$memory" "$pids"
 }
 
-# owns_container <slug> <name> <kind-label> <workspace-label> [<other-slug>...] -> 0 when the
-# container belongs to the workspace. A label wins over the name; a name that also matches a
-# longer known slug (ws-demo-2-web for "demo" and "demo-2") belongs to that one.
-owns_container() {
+# owns_object <slug> <name> <kind-label> <workspace-label> [<other-slug>...] -> 0 when the
+# container, volume or network belongs to the workspace. A label wins over the name; a name that
+# also matches a longer known slug (ws-demo-2-web for "demo" and "demo-2") belongs to that one.
+owns_object() {
   local slug=$1 name=$2 kind=$3 label=$4 other
   shift 4
   [[ "$kind" != infra ]] || return 1
@@ -372,7 +372,7 @@ other_slugs() {
   done
 }
 
-# --- Podman helpers (posture check) ------------------------------------------
+# --- Podman helpers ----------------------------------------------------------
 
 # One "key value" line per fact. Free text that a project chooses is quoted (%q), so it cannot
 # add a line. A field the engine does not have makes the call fail.
@@ -407,24 +407,52 @@ container_facts() {
   done <<< "$facts"
 }
 
-# workspace_containers <slug> -> "<id> <name>" of its containers, in any state
-workspace_containers() {
-  local slug=$1 list id name kind label others
-  list=$(podman ps -a --no-trunc --format \
-    '{{.ID}} {{.Names}} {{printf "%q" (index .Labels "io.spillway.kind")}} {{printf "%q" (index .Labels "io.spillway.workspace")}}') || return 1
+# workspace_objects <slug> container|running|volume|network -> "<id> <name>" of each such object
+# of exactly this workspace (see owns_object). The only place that decides what a command on a
+# workspace may touch: never filter by name elsewhere. "container" is any state.
+workspace_objects() {
+  local slug=$1 type=$2 list id name kind label others
+  local labels='{{printf "%q" (index .Labels "io.spillway.kind")}} {{printf "%q" (index .Labels "io.spillway.workspace")}}'
+  case "$type" in
+    container) list=$(podman ps -a --no-trunc --format "{{.ID}} {{.Names}} $labels") || return 1 ;;
+    running) list=$(podman ps --no-trunc --format "{{.ID}} {{.Names}} $labels") || return 1 ;;
+    volume) list=$(podman volume ls --format "{{.Name}} {{.Name}} $labels") || return 1 ;;
+    # Here .Labels is the printed text; the map is one level down.
+    network) list=$(podman network ls --format "{{.Name}} {{.Name}} ${labels//.Labels/.Network.Labels}") || return 1 ;;
+    *) return 1 ;;
+  esac
   mapfile -t others < <(other_slugs "$slug")
   while read -r id name kind label; do
     [[ -n "$id" ]] || continue
+    [[ "$type" != network || "$name" != "$EDGE_NETWORK" ]] || continue
     kind=${kind#\"}; label=${label#\"}
-    ! owns_container "$slug" "$name" "${kind%\"}" "${label%\"}" "${others[@]}" || printf '%s %s\n' "$id" "$name"
+    ! owns_object "$slug" "$name" "${kind%\"}" "${label%\"}" "${others[@]}" || printf '%s %s\n' "$id" "$name"
   done <<< "$list"
+}
+
+# remove_leftovers <slug>: remove its containers, then volumes, then networks. A failure is
+# reported and does not stop the others; returns 1 when something may be left. No -f on volumes
+# and networks: it would also remove the containers of others that use them.
+remove_leftovers() {
+  local slug=$1 type list ids force failed=0
+  for type in container volume network; do
+    if ! list=$(workspace_objects "$slug" "$type"); then
+      log "cannot list the ${type}s of ws-$slug"; failed=1; continue
+    fi
+    [[ -n "$list" ]] || continue
+    mapfile -t ids < <(cut -d' ' -f1 <<< "$list")
+    force=(); [[ "$type" != container ]] || force=(-f)
+    podman "$type" rm "${force[@]}" "${ids[@]}" >/dev/null \
+      || { log "could not remove every $type of ws-$slug (see above)"; failed=1; }
+  done
+  return "$failed"
 }
 
 # check_posture <slug>: audit the workspace's containers. On a violation, name each container
 # and criterion on stderr, stop all the workspace's containers and return 1.
 check_posture() {
   local slug=$1 list socket facts found id name line violated=0 ids=() names=() i
-  list=$(workspace_containers "$slug") || { log "posture check: cannot list the containers"; return 1; }
+  list=$(workspace_objects "$slug" container) || { log "posture check: cannot list the containers"; return 1; }
   while read -r id name; do
     [[ -z "$id" ]] || { ids+=("$id"); names+=("$name"); }
   done <<< "$list"
@@ -560,13 +588,14 @@ cmd_down() {
   repo=$(state_get "$slug" REPO); worktree=$(state_get "$slug" WORKTREE)
 
   rm -f "$ROUTES_DIR/ws-$slug.yml"
-  if [[ -d "$worktree" ]]; then
+  if [[ -x "$worktree/$HOOK" ]]; then
     run_hook down "$slug" "$worktree" || log "project hook 'down' failed, removing leftover containers"
+  else
+    log "WARNING: $worktree/$HOOK missing or not executable: skipping the project's 'down', removing the workspace's own containers, volumes and networks"
   fi
-  # Safety net: whatever the hook left behind under the workspace's name prefix.
-  podman ps -aq --filter "name=^ws-$slug-" | xargs -r podman rm -f >/dev/null
-  podman volume ls -q --filter "name=^ws-$slug-" | xargs -r podman volume rm -f >/dev/null
-  podman network ls -q --filter "name=^ws-$slug-" | xargs -r podman network rm -f >/dev/null
+  # Safety net: whatever the hook left behind. State and worktree stay until it is all gone, so
+  # that 'down' can be run again.
+  remove_leftovers "$slug" || die "workspace $slug is not fully removed; fix the cause above, then re-run 'spillway-env workspace down $slug'"
   if [[ -d "$worktree" ]]; then
     git -C "$repo" worktree remove --force "$worktree" || log "could not remove worktree $worktree"
   fi
@@ -582,7 +611,7 @@ cmd_ls() {
   [[ "$json" == --json ]] || printf '%-42s %-30s %-10s %s\n' SLUG BRANCH CONTAINERS URL
   for f in "$STATE_DIR"/*.workspace; do
     slug=$(basename "$f" .workspace)
-    running=$(podman ps -q --filter "name=^ws-$slug-" | wc -l)
+    running=$(workspace_objects "$slug" running | wc -l)
     if [[ "$json" == --json ]]; then
       (( first )) || printf ','
       first=0
@@ -600,9 +629,10 @@ cmd_stats() {
   local slug=${1:-}
   [[ $# -eq 1 && -n "$slug" ]] || usage "usage: spillway-env workspace stats <slug>"
   [[ -f "$(state_file "$slug")" ]] || die "unknown workspace: $slug (see spillway-env workspace ls)"
-  local ids
-  mapfile -t ids < <(podman ps -q --filter "name=^ws-$slug-")
-  (( ${#ids[@]} )) || { log "no running container for $slug"; return 0; }
+  local list ids
+  list=$(workspace_objects "$slug" running) || die "cannot list the containers of $slug"
+  [[ -n "$list" ]] || { log "no running container for $slug"; return 0; }
+  mapfile -t ids < <(cut -d' ' -f1 <<< "$list")
   podman stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.PIDs}}' "${ids[@]}"
 }
 
