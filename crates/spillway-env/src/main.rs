@@ -21,7 +21,9 @@ mod metrics;
 mod process;
 mod projects;
 mod repo;
+mod requests;
 mod settings;
+mod update;
 mod workspaces;
 
 use std::ffi::OsString;
@@ -106,11 +108,16 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
         | Invocation::Install(_)
         | Invocation::Run(_)
         | Invocation::MetricsCollect
-        | Invocation::MetricsInstall => {}
+        | Invocation::MetricsInstall
+        | Invocation::SelfUpdate { .. } => {}
     }
     let mut machine = Machine::current();
     // `setup` and `install` write files of root on a remote environment: they sort that out.
-    let as_root = matches!(invocation, Invocation::Setup(_) | Invocation::Install(_));
+    // `self-update` is the service of root.
+    let as_root = matches!(
+        invocation,
+        Invocation::Setup(_) | Invocation::Install(_) | Invocation::SelfUpdate { .. }
+    );
     if machine.is_root() && !as_root {
         return Err(ContractError::new(
             ErrorCode::NotPermitted,
@@ -125,6 +132,9 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
             return block_on(linux::install_collector(&machine))?
                 .map(Output::Text)
                 .map_err(|why| ContractError::new(ErrorCode::RuntimeError, why));
+        }
+        Invocation::SelfUpdate { agent_user } => {
+            return block_on(update::run(&machine, &agent_user))?.map(Output::Answer);
         }
         Invocation::Setup(options) => {
             return block_on(local::setup::run(&machine, &options))?.map(Output::Answer);

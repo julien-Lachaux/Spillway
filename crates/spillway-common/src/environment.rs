@@ -2,7 +2,6 @@
 //! does not apply, or is not known yet, is present with `null`.
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -81,6 +80,27 @@ pub struct Warning {
     pub message: String,
 }
 
+/// Where a request to the root service stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UpdateState {
+    /// Dropped, not seen yet.
+    Pending,
+    /// Waits for a moment when nothing runs.
+    Waiting,
+    Done,
+    Refused,
+    /// Tried and undone.
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateStatus {
+    pub version: String,
+    pub state: UpdateState,
+    pub message: Option<String>,
+}
+
 /// `environment.info`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EnvironmentInfo {
@@ -98,8 +118,8 @@ pub struct EnvironmentInfo {
     pub limits: Limits,
     pub usage: Usage,
     pub auto_update: Option<AutoUpdate>,
-    /// Requested version and state. Its shape comes with `environment.request-update`.
-    pub update: Option<Value>,
+    /// The last update asked for, or made by the service itself.
+    pub update: Option<UpdateStatus>,
     pub operator_set: bool,
     pub warnings: Vec<Warning>,
 }

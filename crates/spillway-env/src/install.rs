@@ -437,6 +437,41 @@ impl Report {
     }
 }
 
+/// Held while the binaries of a remote environment are replaced, by `install` or by the update
+/// service.
+pub fn system_lock(machine: &Machine) -> Result<File, String> {
+    let state = machine.path(SYSTEM_STATE);
+    let lock = state.join(LOCK);
+    let guard = fs::create_dir_all(&state)
+        .and_then(|()| File::create(&lock))
+        .map_err(|e| format!("cannot write {}: {e}", lock.display()))?;
+    guard
+        .try_lock()
+        .map_err(|_| "an install is running".to_string())?;
+    Ok(guard)
+}
+
+/// Record the binaries the update service has put in place, under [`system_lock`]: without it,
+/// `install` would take them for files it did not write.
+pub fn record_system(machine: &Machine, version: &Version, names: &[&str]) -> Result<(), String> {
+    let state = machine.path(SYSTEM_STATE);
+    let mut record = read_record(&state).map_err(|e| e.message)?;
+    for &name in names {
+        let file = machine.path(SYSTEM_DIR).join(name);
+        let sha256 =
+            file_sha256(&file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+        let installed = Installed {
+            version: version.to_string(),
+            sha256,
+        };
+        record.insert(name.to_string(), installed);
+    }
+    let text = serde_json::to_vec_pretty(&record).expect("a map of strings");
+    let file = state.join(RECORD);
+    write_atomically(&file, &text, 0o644)
+        .map_err(|e| format!("cannot write {}: {e}", file.display()))
+}
+
 pub fn run(machine: &Machine, options: &Options) -> Result<Report, ContractError> {
     let program = machine
         .program("curl")

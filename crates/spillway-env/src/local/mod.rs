@@ -45,13 +45,24 @@ fn with_values(text: &str, values: &[(&str, String)]) -> String {
 
 /// Set `values` in the file of a remote environment, as root. It stays readable by all, whatever
 /// the umask.
-fn write_remote_settings(file: &Path, values: &[(&str, String)]) -> Result<(), ContractError> {
+pub fn write_remote_settings(file: &Path, values: &[(&str, String)]) -> Result<(), ContractError> {
     let file = canonical(file);
     let after = with_values(&read_settings(&file)?, values);
+    replace_remote(&file, &after)
+}
+
+/// Take `key` out of the file of a remote environment, as root.
+pub fn remove_remote_setting(file: &Path, key: &str) -> Result<(), ContractError> {
+    let file = canonical(file);
+    let after = settings::without(&read_settings(&file)?, key);
+    replace_remote(&file, &after)
+}
+
+fn replace_remote(file: &Path, after: &str) -> Result<(), ContractError> {
     let failed = |e| internal(format!("cannot write {}: {e}", file.display()));
-    write_atomically(&file, after.as_bytes(), 0o644).map_err(failed)?;
+    write_atomically(file, after.as_bytes(), 0o644).map_err(failed)?;
     #[cfg(unix)]
-    std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o644))
+    std::fs::set_permissions(file, std::os::unix::fs::PermissionsExt::from_mode(0o644))
         .map_err(failed)?;
     Ok(())
 }

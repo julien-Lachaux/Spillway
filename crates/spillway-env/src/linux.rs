@@ -142,6 +142,109 @@ fn collector_unit(program: &Path) -> Result<String, String> {
     ))
 }
 
+const SYSTEM_UNIT_DIR: &str = "etc/systemd/system";
+/// The root service that applies requests and updates.
+pub const UPDATE_UNIT: &str = "spillway-env-update.service";
+const UPDATE_PATH: &str = "spillway-env-update.path";
+const UPDATE_TIMER: &str = "spillway-env-update.timer";
+
+/// The three units: the service, started when a request arrives and by a timer. The timer also
+/// retries what waits for an idle moment; releases are looked up once a day.
+fn update_units(agent_user: &str) -> Result<[(&'static str, String); 3], String> {
+    let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_');
+    if agent_user.is_empty() || !agent_user.chars().all(plain) {
+        return Err("the name of the agent account cannot be written in a unit".into());
+    }
+    let unit = |text: String| format!("{COLLECTOR_MARKER}\n{text}");
+    Ok([
+        (
+            UPDATE_UNIT,
+            unit(format!(
+                "[Unit]\n\
+                 Description=Spillway: requests and updates of this environment\n\
+                 Wants=network-online.target\n\
+                 After=network-online.target\n\
+                 \n\
+                 [Service]\n\
+                 Type=oneshot\n\
+                 ExecStart=/{}/spillway-env self-update --agent-user {agent_user}\n",
+                crate::update::BIN_DIR
+            )),
+        ),
+        (
+            UPDATE_PATH,
+            unit(format!(
+                "[Unit]\n\
+                 Description=Spillway: a request was dropped\n\
+                 \n\
+                 [Path]\n\
+                 PathChanged=/{}\n\
+                 \n\
+                 [Install]\n\
+                 WantedBy=multi-user.target\n",
+                crate::requests::REQUESTS_DIR
+            )),
+        ),
+        (
+            UPDATE_TIMER,
+            unit(
+                "[Unit]\n\
+                 Description=Spillway: look for updates\n\
+                 \n\
+                 [Timer]\n\
+                 OnBootSec=5min\n\
+                 OnUnitInactiveSec=5min\n\
+                 \n\
+                 [Install]\n\
+                 WantedBy=timers.target\n"
+                    .into(),
+            ),
+        ),
+    ])
+}
+
+/// Write and enable the units of the update service, as root. A file that this program did not
+/// write is not replaced.
+pub async fn install_update_service(machine: &Machine, agent_user: &str) -> Result<(), String> {
+    let folder = machine.path(SYSTEM_UNIT_DIR);
+    let units = update_units(agent_user)?;
+    for (name, _) in &units {
+        let file = folder.join(name);
+        match read_bounded(&file, MAX_UNIT_BYTES) {
+            Ok(bytes) if bytes.starts_with(COLLECTOR_MARKER.as_bytes()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            _ => {
+                return Err(format!(
+                    "{} was not written by spillway-env: move it away first",
+                    file.display()
+                ))
+            }
+        }
+    }
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    for (name, text) in units {
+        let file = folder.join(name);
+        std::fs::write(&file, text).map_err(|e| format!("cannot write {}: {e}", file.display()))?;
+    }
+    let program = machine
+        .program("systemctl")
+        .ok_or("systemctl is not installed")?;
+    for args in [
+        &["daemon-reload"][..],
+        &["enable", "--now", UPDATE_PATH, UPDATE_TIMER],
+    ] {
+        let done = process::run_with(machine, &program, args, CONTROL_LIMIT, &[], true).await?;
+        if done.code != Some(0) {
+            return Err(format!(
+                "systemctl {} failed: {}",
+                args.join(" "),
+                clean_text(done.stderr.trim(), 300)
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// The CPU counters since the machine started.
 pub fn cpu(machine: &Machine) -> Result<Cpu, String> {
     read(&machine.path("proc"), "stat", parse_cpu)

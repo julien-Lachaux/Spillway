@@ -2,21 +2,26 @@
 
 use serde_json::{json, Value};
 use spillway_common::envelope::{ContractError, ErrorCode, VersionInfo};
-use spillway_common::environment::{CheckReport, EnvironmentInfo, EnvironmentStats, History};
+use spillway_common::environment::{
+    CheckReport, EnvironmentInfo, EnvironmentStats, History, Kind, Limits,
+};
 use spillway_common::request::Request;
 use spillway_engine::clean_text;
 
 use crate::machine::Machine;
-use crate::settings::Settings;
+use crate::settings::{Settings, Source};
 use crate::workspaces::{self, Events};
-use crate::{engine, environment, identity, journal, local, metrics, repo};
+use crate::{engine, environment, identity, journal, local, metrics, repo, requests};
 
-const KNOWN: [&str; 17] = [
+const KNOWN: [&str; 20] = [
     "version",
     "environment.info",
     "environment.check",
     "environment.stats",
     "environment.request-limit",
+    "environment.request-update",
+    "environment.request-roles",
+    "environment.request-runner",
     "environment.history",
     "repo.prepare",
     "repo.clone",
@@ -32,15 +37,7 @@ const KNOWN: [&str; 17] = [
 ];
 
 /// In the contract, but not in this version.
-const PLANNED: &[&str] = &[
-    "environment.request-update",
-    "environment.request-roles",
-    "environment.request-runner",
-    "run.list",
-    "run.output",
-    "log.list",
-    "log.show",
-];
+const PLANNED: &[&str] = &["run.list", "run.output", "log.list", "log.show"];
 
 /// Longest text of a value printed for people.
 const MAX_TEXT_CHARS: usize = 1000;
@@ -84,16 +81,8 @@ pub async fn run(
         return output.map(Answer::Workspaces);
     }
     // These check their own arguments.
-    if command == "environment.request-limit" {
-        let limits = local::limit::run(machine, &load_settings(machine), request)?;
-        let mut text = row("MAX WORKSPACES", &limits.max_workspaces.to_string());
-        if let Some(max) = limits.max_runs {
-            text += &row("MAX RUNS", &max.to_string());
-        }
-        return Ok(Answer::Other {
-            json: json!({ "limits": limits }),
-            text,
-        });
+    if command.starts_with("environment.request-") {
+        return request_change(machine, &load_settings(machine), request);
     }
     match command.split_once('.') {
         Some(("repo", _)) => return repo::run(machine, &load_settings(machine), request).await,
@@ -129,6 +118,59 @@ pub async fn run(
             format!("{other} has no implementation"),
         )),
     }
+}
+
+/// The `environment.request-*` commands. A local environment owns its settings and only has
+/// `request-limit`; a remote one drops a request for the root service.
+fn request_change(
+    machine: &Machine,
+    settings: &Settings,
+    request: &Request,
+) -> Result<Answer, ContractError> {
+    if settings.kind == Kind::Local {
+        if request.command != "environment.request-limit" {
+            return Err(ContractError::new(
+                ErrorCode::UnknownCommand,
+                format!(
+                    "{} is not implemented for local environments in this version",
+                    request.command
+                ),
+            ));
+        }
+        let limits = local::limit::run(machine, settings, request)?;
+        let text = limit_rows(&limits);
+        return Ok(Answer::Other {
+            json: json!({ "limits": limits }),
+            text,
+        });
+    }
+    let asked = requests::asked(request)?;
+    if !matches!(settings.source, Source::Read(_)) {
+        return Err(ContractError::new(
+            ErrorCode::NotConfigured,
+            "the settings file cannot be read",
+        ));
+    }
+    requests::submit(machine, settings, &asked)?;
+    let kind = asked.kind().name();
+    let value = asked.value();
+    let mut answer = json!({ "request": { "kind": kind, "value": value, "state": "pending" } });
+    let mut text = row("REQUESTED", &format!("{kind} {value}"));
+    if request.command == "environment.request-limit" {
+        // Still the old ones: the service applies the request.
+        let limits = environment::limits(settings);
+        text += &limit_rows(&limits);
+        answer["limits"] = json!(limits);
+    }
+    Ok(Answer::Other { json: answer, text })
+}
+
+fn limit_rows(limits: &Limits) -> String {
+    let mut text = row("MAX WORKSPACES", &limits.max_workspaces.to_string());
+    if let Some(max) = limits.max_runs {
+        text += &row("MAX RUNS", &max.to_string());
+    }
+    text
 }
 
 fn load_settings(machine: &Machine) -> Settings {
@@ -241,6 +283,14 @@ fn info_text(info: &EnvironmentInfo) -> String {
     }
     let update = info.auto_update.map(|u| u.as_str().to_string());
     text += &row("AUTO UPDATE", &or(update, "(invalid setting)"));
+    if let Some(update) = &info.update {
+        let state = json!(update.state);
+        let mut value = format!("{} {}", update.version, state.as_str().unwrap_or_default());
+        if let Some(why) = &update.message {
+            value = format!("{value}: {why}");
+        }
+        text += &row("UPDATE", &value);
+    }
     let operator = if info.operator_set {
         "set"
     } else {

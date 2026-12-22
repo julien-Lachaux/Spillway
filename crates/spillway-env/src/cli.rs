@@ -21,15 +21,22 @@ Commands:
   environment check   what works and what does not on this environment
   environment stats   CPU and memory in use, one sample
   environment request-limit --max-workspaces <n>|--max-runs <n>
-                      local environment: change a limit
+                      change a limit (remote: request for the root service)
+  environment request-update <version>
+  environment request-roles <role,...>
+  environment request-runner <name>|--none
+                      remote environment: requests for the root service
   install --version <x.y.z> [--roles <role,...>]
                       the binaries of this environment's roles, from the release, checksum
                       verified: as root on a remote environment, without root on a local one
   setup [--name <name>] [--operator <name>] [--port <port>] [--image <ref>]
         [--runner <name>]
                       local environment: settings, proxy and metrics, without root
-  setup [--runner <name>]
-                      remote environment, as root: missing roles and runner settings
+  setup [--runner <name>] [--agent-user <name>]
+                      remote environment, as root: missing roles and runner settings,
+                      and the update service
+  self-update [--agent-user <name>]
+                      as root, run by that service: requests and verified releases
   environment history --from <time> --to <time> [--step <seconds>]
                       CPU and memory over a period, 2000 points at most
   metrics install     user service that collects that history (no root)
@@ -71,7 +78,6 @@ Commands:
   rpc                 read one JSON request on stdin, answer in JSON lines
 
 Not implemented yet (see specs/):
-  environment request-update|request-roles|request-runner
   run
 
 Options:
@@ -83,7 +89,7 @@ Options:
 
 Exit status: 0 success, 1 failure, 2 invalid request or usage, 3 incompatible contract.
 Results go to stdout, messages to stderr. Never run it as root,
-except setup and install on a remote environment.
+except setup, install and self-update on a remote environment.
 ";
 
 #[derive(Debug, PartialEq)]
@@ -102,6 +108,10 @@ pub enum Invocation {
     MetricsCollect,
     /// `metrics install`, on the command line only.
     MetricsInstall,
+    /// `self-update`, run by the root service: the command line only.
+    SelfUpdate {
+        agent_user: String,
+    },
     Run(Request),
 }
 
@@ -149,11 +159,23 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
             .map(Invocation::Install)
             .map_err(usage);
     }
+    if let ["self-update", ref rest @ ..] = words[..] {
+        let agent_user = match rest {
+            [] => local::setup::DEFAULT_AGENT_USER,
+            ["--agent-user", name] => name,
+            _ => return Err(usage("self-update takes --agent-user <name>".into())),
+        };
+        return Ok(Invocation::SelfUpdate {
+            agent_user: agent_user.into(),
+        });
+    }
     // These groups and command sort their own options out.
     let own_options = matches!(
         words.first(),
         Some(&("repo" | "identity" | "project" | "workspace" | "worktree" | "route"))
-    ) || matches!(words[..], ["environment", "request-limit", ..])
+    ) || words
+        .get(..2)
+        .is_some_and(|w| w[0] == "environment" && w[1].starts_with("request-"))
         || words.starts_with(&["environment", "history"])
         || words.starts_with(&["journal", "export"]);
     if !own_options {
@@ -182,7 +204,7 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
                 args: Map::new(),
             };
             let flags = matches!(group, "repo" | "identity")
-                || request.command == "environment.request-limit";
+                || request.command.starts_with("environment.request-");
             if flags && crate::command::is_known(&request.command) {
                 request.args = crate::command_line::args(&request.command, rest).map_err(usage)?;
                 return Ok(Invocation::Run(request));

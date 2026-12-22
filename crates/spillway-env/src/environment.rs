@@ -12,7 +12,7 @@ use spillway_engine::{clean_text, ContainerEngine, EngineCheck, EngineError};
 use crate::machine::Machine;
 use crate::settings::{self, Settings, Source};
 use crate::workspaces::route;
-use crate::{identity, linux, process, projects};
+use crate::{identity, linux, process, projects, requests};
 
 /// The engine's entry about the network shared with the proxy.
 const EDGE_NETWORK_CHECK: &str = "edge-network";
@@ -62,8 +62,10 @@ pub fn info(
             workspaces: stored_workspaces(machine),
         },
         auto_update: settings.auto_update(),
-        // Update requests do not exist yet.
-        update: None,
+        update: match remote {
+            true => requests::update_status(machine),
+            false => None,
+        },
         operator_set: settings.get(settings::OPERATOR).is_some(),
         warnings,
     })

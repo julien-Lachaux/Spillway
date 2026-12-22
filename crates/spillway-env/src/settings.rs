@@ -138,6 +138,11 @@ impl Settings {
         }
     }
 
+    #[cfg(test)]
+    pub fn from_text(kind: Kind, text: &str) -> Self {
+        Self::parse(kind, "/conf".into(), text)
+    }
+
     fn empty(kind: Kind, source: Source) -> Self {
         Self {
             kind,
@@ -358,6 +363,16 @@ pub fn with_value(text: &str, key: &str, value: &str) -> String {
         lines.push(format!("{key}={value}"));
     }
     lines.join("\n") + "\n"
+}
+
+/// The text of a settings file without `key`, under the new or the old name.
+pub fn without(text: &str, key: &str) -> String {
+    let old = KEYS.iter().find(|k| k.name == key).and_then(|k| k.old);
+    let kept = text.lines().filter(|line| {
+        let name = line.split_once('=').map(|(name, _)| name);
+        !name.is_some_and(|n| n == key || Some(n) == old)
+    });
+    kept.map(|line| format!("{line}\n")).collect()
 }
 
 /// The file of a local environment.
@@ -659,6 +674,7 @@ mod tests {
             "# mine\nSPILLWAY_MAX_WORKSPACES=6\nX=1\n"
         );
         assert_eq!(with_value("", MAX_RUNS, "2"), "SPILLWAY_MAX_RUNS=2\n");
+        assert_eq!(without(text, MAX_WORKSPACES), "# mine\nX=1\n");
     }
 
     #[test]
