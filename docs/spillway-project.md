@@ -41,13 +41,15 @@ On Windows, mark the hook executable before committing:
 
 ## Managed files
 
-**The list is not decided yet.** Apart from the pre-push hook, these are placeholders:
+**The list is not decided yet.** Apart from the pre-push hook, these are placeholders, or
+hold only what is decided:
 
 | File | State |
 | --- | --- |
 | `.spillway/hooks/pre-push` | The real hook. |
 | `.claude/agents/spillway-placeholder.md` | Placeholder. |
-| `.spillway/agent-instructions.md` | Placeholder. |
+| `.claude/agents/spillway-project-lead.md` | The brief writer. Only [the level 5 rule](model-routing.md#approve-a-task-of-the-highest-level) is written. |
+| `.spillway/agent-instructions.md` | Placeholder, with the same rule. |
 | `.spillway/schema/project-definition.schema.json` | Real schema, placeholder location. |
 
 The brief prompt is not managed. Do not edit a managed file: `check` reports it and `sync`

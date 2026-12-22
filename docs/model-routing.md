@@ -338,6 +338,17 @@ spillway-log start --task T-20 --repo acme/demo --type code --level 5 \
 - To refuse, approve nothing: lower the level in the brief and pick with that level. A lower
   level still reaches the highest one through failures only with an approval.
 
+### Projects with their own agents
+
+The managed definition of the brief writer carries this rule. A project that already has agents
+of its own, or does not use Spillway yet, gets it by adding this to its agent instructions:
+
+```markdown
+- Whoever writes a task brief never chooses level 5 of the model matrix, nor asks for an
+  Anthropic model, on their own. For a critical task they write why in the brief and mark it
+  `awaiting-approval`. They never write the approval themselves.
+```
+
 ## Private projects
 
 A project is private unless the matrix says otherwise, and so is a project the file does not

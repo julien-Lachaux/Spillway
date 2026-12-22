@@ -26,7 +26,14 @@ pub const SET: &[Embedded] = &[
         content: include_str!("../placeholders/agent-definition.md"),
         executable: false,
     },
-    // PLACEHOLDER (Q3).
+    // The brief writer. Only its level 5 rule is written yet (`spec-model-routing.md`).
+    Embedded {
+        path: ".claude/agents/spillway-project-lead.md",
+        kind: Kind::AgentDefinition,
+        content: include_str!("../placeholders/project-lead.md"),
+        executable: false,
+    },
+    // PLACEHOLDER (Q3), but for the level 5 rule.
     Embedded {
         path: ".spillway/agent-instructions.md",
         kind: Kind::AgentInstructions,
@@ -72,6 +79,25 @@ pub fn removable(path: &str) -> bool {
 mod tests {
     use super::*;
     use crate::paths::check_managed;
+
+    #[test]
+    fn whoever_writes_briefs_is_told_to_wait_for_the_approval_of_level_5() {
+        for path in [
+            ".claude/agents/spillway-project-lead.md",
+            ".spillway/agent-instructions.md",
+        ] {
+            let file = SET.iter().find(|f| f.path == path).unwrap();
+            for rule in [
+                "Never choose level 5",
+                "awaiting-approval",
+                "Never write the approval yourself",
+            ] {
+                assert!(file.content.contains(rule), "{path}: {rule}");
+            }
+            // The matrix picks the model, not a definition.
+            assert!(!file.content.contains("\nmodel:"), "{path}");
+        }
+    }
 
     #[test]
     fn the_set_is_sorted_valid_and_without_the_brief_prompt() {
