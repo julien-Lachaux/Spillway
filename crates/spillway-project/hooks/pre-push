@@ -1,0 +1,98 @@
+#!/bin/sh
+# Managed by Spillway: do not edit, local changes are reported as drift.
+#
+# Before a push, runs `spillway-project check --rev <commit>` on the project's runner, through the
+# run queue client (runq-remote), once for each commit being pushed. The push fails if a check
+# fails. There is no local fallback: when no runner answers, the hook waits for it.
+#
+# Exit status: 0 every check passed; 69 no runner answered in time; 130 interrupted; otherwise the
+# status of the first check that failed.
+
+say() { printf 'pre-push: %s\n' "$*" >&2; }
+
+# For the tests only: these variables can shorten the two delays, never lengthen them.
+shorter() { # <value> <default>
+  case "$1" in
+    '' | *[!0-9]* | ?????*) echo "$2" ;;
+    *) if [ "$1" -lt "$2" ]; then echo "$1"; else echo "$2"; fi ;;
+  esac
+}
+interval=$(shorter "${SPILLWAY_TEST_HOOK_INTERVAL:-}" 30)
+limit=$(shorter "${SPILLWAY_TEST_HOOK_LIMIT:-}" 3600)
+
+sleeper=
+stop() { # <status>
+  trap '' INT TERM HUP
+  [ -z "$sleeper" ] || kill "$sleeper" 2>/dev/null
+  say "interrupted, nothing was pushed."
+  exit "$1"
+}
+trap 'stop 130' INT
+trap 'stop 143' TERM
+trap 'stop 129' HUP
+
+# The name of the runner, for the messages only (same order as runq-remote).
+runner=${RUNQ_HOST:-$(git config --get runq.host 2>/dev/null)}
+if [ -z "$runner" ]; then
+  conf=${RUNQ_CONFIG:-${XDG_CONFIG_HOME:-${HOME:-}/.config}/runq/config}
+  [ ! -f "$conf" ] || runner=$(sed -n "s/^RUNQ_HOST=[\"']\{0,1\}\([A-Za-z0-9._@:-]*\).*/\1/p" "$conf" | tail -n 1)
+fi
+runner=${runner:-(no name configured)}
+
+# Git gives one line per ref: <local ref> <local commit> <remote ref> <remote commit>.
+# A deleted ref has an all-zero local commit: there is nothing to check.
+commits=
+while read -r _ commit _ _; do
+  case "$commit" in
+    *[!0]*) ;;
+    *) continue ;;
+  esac
+  case " $commits " in
+    *" $commit "*) ;;
+    *) commits="$commits $commit" ;;
+  esac
+done
+[ -n "$commits" ] || exit 0
+
+if ! command -v runq-remote >/dev/null 2>&1; then
+  say "error: runq-remote is not installed on this machine, so the check cannot run on the runner. Nothing was pushed."
+  exit 127
+fi
+
+waited=0 # seconds spent waiting for the runner, over the whole push
+check() { # <commit>
+  while :; do
+    begin=$(date +%s)
+    status=0
+    runq-remote --label pre-push -- spillway-project check --rev "$1" </dev/null || status=$?
+    [ "$status" -eq 69 ] || return "$status"
+
+    waited=$((waited + $(date +%s) - begin))
+    if [ "$waited" -ge "$limit" ]; then
+      say "error: runner $runner did not answer for $waited s (limit $limit s). Nothing was pushed."
+      say "Check that the runner is up, then retry the push from the Spillway interface or the command line."
+      exit 69
+    fi
+    pause=$interval
+    [ "$pause" -le $((limit - waited)) ] || pause=$((limit - waited))
+    say "waiting for runner $runner: no answer. Next try in $pause s, giving up after $limit s ($waited s so far). Press Ctrl-C to stop and cancel the push."
+    # In the background with wait, so that a signal is handled at once.
+    sleep "$pause" &
+    sleeper=$!
+    wait "$sleeper"
+    sleeper=
+    waited=$((waited + pause))
+  done
+}
+
+result=0
+for commit in $commits; do
+  status=0
+  check "$commit" || status=$?
+  [ "$status" -ne 130 ] || stop 130
+  if [ "$status" -ne 0 ]; then
+    say "error: the check of commit $commit failed on runner $runner (exit $status). Nothing was pushed."
+    [ "$result" -ne 0 ] || result=$status
+  fi
+done
+exit "$result"

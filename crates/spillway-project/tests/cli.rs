@@ -51,7 +51,7 @@ fn help_goes_to_stdout_with_exit_0() {
 #[test]
 fn help_lists_every_command() {
     let out = stdout(&run(&["--help"]));
-    for cmd in ["init", "sync", "check", "upgrade"] {
+    for cmd in ["init", "sync", "check", "upgrade", "version"] {
         assert!(
             out.contains(&format!("\n  {cmd}")),
             "{cmd} missing from help"
@@ -61,7 +61,7 @@ fn help_lists_every_command() {
 
 #[test]
 fn not_implemented_commands_exit_2_on_stderr() {
-    for cmd in ["init", "sync", "check", "upgrade"] {
+    for cmd in ["init", "sync", "upgrade"] {
         let o = run(&[cmd]);
         assert_eq!(o.status.code(), Some(2), "{cmd}");
         assert!(o.stdout.is_empty(), "{cmd}: nothing on stdout");
@@ -77,5 +77,33 @@ fn unknown_command_exits_2_on_stderr() {
     let o = run(&["no-such-command"]);
     assert_eq!(o.status.code(), Some(2));
     assert!(o.stdout.is_empty());
-    assert!(stderr(&o).starts_with("spillway-project: 'no-such-command'"));
+    assert_eq!(
+        stderr(&o),
+        "error: invalid_usage: Unknown command 'no-such-command'. See 'spillway-project --help'.\n"
+    );
+}
+
+#[test]
+fn version_command_is_one_frozen_line_of_json_without_a_project() {
+    let o = Command::new(BIN)
+        .arg("version")
+        .current_dir(std::env::temp_dir())
+        .env_clear()
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(0));
+    assert_eq!(
+        stdout(&o),
+        format!(
+            "{{\"name\":\"spillway-project\",\"version\":\"{}\",\"lock_format_max\":1,\"contract\":1}}\n",
+            env!("CARGO_PKG_VERSION")
+        )
+    );
+}
+
+#[test]
+fn an_option_without_a_command_is_a_usage_error() {
+    let o = run(&["--json"]);
+    assert_eq!(o.status.code(), Some(2));
+    assert!(stdout(&o).contains("invalid_usage"));
 }
