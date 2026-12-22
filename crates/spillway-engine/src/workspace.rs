@@ -20,6 +20,10 @@ const SEPARATORS: [char; 2] = ['-', '_'];
 /// `ws-<slug>` or starts with `ws-<slug>-` or `ws-<slug>_`. The name alone is ambiguous when one
 /// slug extends another (`ws-demo-2-web` starts with `ws-demo-`), hence `others`: a name that
 /// matches a longer known slug, or a label naming another workspace, belongs to that one.
+///
+/// That is the scope of cleanup, stats and logs ([`Scope::owns`]). The posture audit has a wider
+/// one ([`Scope::audits`]): a project sets the labels, so none of them exempts a container that
+/// bears the workspace's name.
 #[derive(Debug, Clone)]
 pub struct Scope {
     names: WorkspaceNames,
@@ -69,11 +73,24 @@ impl Scope {
         }
         match labels.get(LABEL_WORKSPACE) {
             Some(slug) => slug == self.names.slug(),
-            None => {
-                self.rule().is_ok_and(|rule| rule.matches(name))
-                    && !self.others.iter().any(|other| other.matches(name))
-            }
+            None => self.bears_name(name),
         }
+    }
+
+    /// Whether the posture audit covers this container: it bears the workspace's name, whatever
+    /// its labels, or it is labelled for this workspace. It may then be stopped, never removed:
+    /// removal is decided by [`Scope::owns`].
+    ///
+    /// Spillway's proxy needs no exemption: its fixed name, `traefik`, is not a workspace name
+    /// and it carries no workspace label.
+    pub fn audits(&self, name: &str, labels: &BTreeMap<String, String>) -> bool {
+        labels.get(LABEL_WORKSPACE).map(String::as_str) == Some(self.names.slug())
+            || self.bears_name(name)
+    }
+
+    fn bears_name(&self, name: &str) -> bool {
+        self.rule().is_ok_and(|rule| rule.matches(name))
+            && !self.others.iter().any(|other| other.matches(name))
     }
 }
 
@@ -82,10 +99,19 @@ pub async fn containers(
     engine: &dyn ContainerEngine,
     scope: &Scope,
 ) -> Result<Vec<ContainerInfo>, EngineError> {
+    select(engine, scope, Scope::owns).await
+}
+
+/// The containers of the two queries of the scope that `covers` keeps.
+async fn select(
+    engine: &dyn ContainerEngine,
+    scope: &Scope,
+    covers: fn(&Scope, &str, &BTreeMap<String, String>) -> bool,
+) -> Result<Vec<ContainerInfo>, EngineError> {
     let mut found = BTreeMap::new();
     for selector in scope.selectors()? {
         for info in engine.list_containers(&selector).await? {
-            if scope.owns(info.name.as_str(), &info.labels) {
+            if covers(scope, info.name.as_str(), &info.labels) {
                 found.insert(info.name.clone(), info);
             }
         }
@@ -184,7 +210,7 @@ impl AuditReport {
     }
 }
 
-/// Audit the workspace's containers after `workspace.up`. One violation in any of them stops
+/// Audit the containers of [`Scope::audits`] after `workspace.up`. One violation in any of them stops
 /// them all. A container that cannot be inspected counts as a violation; one that vanished in
 /// the meantime does not. `applicable`: the limits a container may not exceed without a warning,
 /// the environment's values or those the project declares ([`ResourceLimits::with_declared`]).
@@ -194,7 +220,7 @@ pub async fn audit(
     applicable: &ResourceLimits,
     stop_grace: Duration,
 ) -> Result<AuditReport, EngineError> {
-    let containers = containers(engine, scope).await?;
+    let containers = select(engine, scope, Scope::audits).await?;
     let siblings: Vec<&str> = containers.iter().map(|c| c.id.as_str()).collect();
     let mut report = AuditReport::default();
     for container in &containers {
@@ -412,6 +438,27 @@ mod tests {
         }
         // A shorter slug does not take anything away from a longer one.
         assert!(scope("demo-2", &["demo"]).owns("ws-demo-2-web", &none));
+    }
+
+    #[test]
+    fn no_label_takes_a_container_out_of_the_audit() {
+        let demo = scope("demo", &["demo-2"]);
+        let infra = labels(&[(LABEL_KIND, "infra")]);
+        let foreign = labels(&[(LABEL_WORKSPACE, "demo-2")]);
+        for found in [&infra, &foreign] {
+            assert!(demo.audits("ws-demo-web", found));
+            assert!(!demo.owns("ws-demo-web", found));
+        }
+        // Labelled for this workspace: audited whatever its name and kind.
+        assert!(demo.audits("custom", &labels(&[(LABEL_WORKSPACE, "demo")])));
+        assert!(demo.audits(
+            "custom",
+            &labels(&[(LABEL_WORKSPACE, "demo"), (LABEL_KIND, "infra")])
+        ));
+        // Not ours: the proxy, and the names of a longer slug.
+        assert!(!demo.audits("traefik", &labels(&[])));
+        assert!(!demo.audits("ws-demo-2-web", &foreign));
+        assert!(!demo.audits("ws-demo-2-web", &infra));
     }
 
     #[test]

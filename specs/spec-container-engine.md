@@ -224,10 +224,18 @@ ranges, `podman secret`) stay in the adapter or in setup; no type of section 4 m
 - **`workspace.up`.** `spillway-env` checks the engine (`capabilities`), ensures the edge
   network, then runs the project's declared `workspace.up` command with the contract's variables
   (`SPILLWAY_WORKSPACE_NAME=ws-<slug>`, `SPILLWAY_EDGE_NETWORK`...). After it, it lists the
-  workspace's containers (selector of this section) and `inspect`s each: a container that breaks
+  containers to audit (next item) and `inspect`s each: a container that breaks
   the baseline of section 9 (privileged, environment network, engine socket, no limit) is
   reported in the workspace `error` with its reason, and fails the `up` (`posture_violation`,
   containers stopped; decision of 2026-12-21, section 11).
+- **What the audit covers** (operator decision, 2026-12-22). Every container that bears the
+  workspace's name (the name rules of `workspace.down` below) **whatever its labels**, plus every
+  container labelled `io.spillway.workspace=<slug>`. A project sets the labels, so neither
+  `io.spillway.kind=infra` nor another workspace's label exempts a container. Only the containers
+  Spillway itself creates are exempt, identified by their fixed names, never by a label: the proxy
+  is `traefik`, which is not a workspace name, so the rule above never reaches it. Audited
+  containers are stopped on a violation, **never removed** on that basis: `down` keeps the
+  narrower scope below (`Scope::audits` and `Scope::owns`).
 - **What the project declares for its containers** (2026-12-22). Spillway never rewrites the
   containers a project command creates; it hands over values and checks the result. The command
   receives, whatever the project's stack, `SPILLWAY_CONTAINER_CPUS`, `SPILLWAY_CONTAINER_MEMORY`,
