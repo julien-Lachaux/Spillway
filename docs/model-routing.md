@@ -153,8 +153,9 @@ The rules:
 5. The highest level is used only with a `default_level_5` or with an
    [approval](#approve-a-task-of-the-highest-level). Without one of them the pick stops under it.
 
-A task already at the highest level has nowhere to go up: once `--failures` reaches
-`max_failures`, the pick exits `4`, and the message then names a level above the highest one.
+A task already at the highest level has nowhere to go up: more failures leave it there, and the
+reason says so. The pick can then return the model that just failed: name it in `--exclude` to
+get the next one. When none is left, the pick exits `4`.
 
 | Exit status | Meaning |
 | --- | --- |
@@ -250,7 +251,7 @@ per agent and language. The example gives:
 
 ```text
 NUMBER  PROPOSAL   LEVEL  LANE   MODEL                       CHANGE
-1       move down  3      agent  provider-b/example-large@1  move from level 3 to level 2
+1       move down  3      agent  provider-b/example-large@1  move from level 3 to level 2 (it is the only model of its level: add another one first)
 ```
 
 Before applying one, look at its attempts (`spillway-log show <id>`): the journal can be
@@ -298,7 +299,8 @@ The review takes the cautious side:
 Then run `spillway routing check` and `spillway routing show`, and copy the file to the other
 machines that pick.
 
-A level must keep at least one model in the agent lane. In the example,
+A level must keep at least one model in the agent lane. A move or a retirement that would leave
+a level without one, alone or together with the others, says so in its change. In the example,
 `provider-b/example-large@1` is alone at level 3, so moving it down as proposed is refused until
 another model takes its place. Change its `level` to `2`, and add:
 
