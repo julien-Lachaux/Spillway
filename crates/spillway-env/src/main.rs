@@ -13,6 +13,7 @@ mod engine;
 mod environment;
 mod identity;
 mod linux;
+mod local;
 mod machine;
 mod process;
 mod projects;
@@ -97,7 +98,7 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
                 Answer::Version(VersionInfo::current()).to_text(),
             ));
         }
-        Invocation::Rpc | Invocation::Run(_) => {}
+        Invocation::Rpc | Invocation::Setup(_) | Invocation::Run(_) => {}
     }
     let machine = Machine::current();
     if machine.is_root() {
@@ -106,7 +107,18 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
             "spillway-env does not run as root: use the agent account",
         ));
     }
+    let tokio = || {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| ContractError::new(ErrorCode::Internal, format!("cannot start: {e}")))
+    };
     let request = match invocation {
+        Invocation::Setup(options) => {
+            return tokio()?
+                .block_on(local::setup::run(&machine, &options))
+                .map(Output::Answer);
+        }
         Invocation::Run(request) => request,
         _ => {
             let request = read_request()?;
@@ -118,10 +130,7 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
             request
         }
     };
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|e| ContractError::new(ErrorCode::Internal, format!("cannot start: {e}")))?;
+    let runtime = tokio()?;
     // Dropped before the result is printed: every event line comes first.
     let events = Events::new(wants_json);
     runtime

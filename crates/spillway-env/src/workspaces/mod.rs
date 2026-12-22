@@ -11,8 +11,8 @@ mod exec;
 mod git;
 mod project;
 mod read;
-mod route;
-mod store;
+pub(crate) mod route;
+pub(crate) mod store;
 mod text;
 mod up;
 mod worktree;
@@ -48,7 +48,7 @@ pub const COMMANDS: [&str; 10] = [
 ];
 
 const STATE_DIR: &str = ".local/state/spillway";
-const ROUTES_DIR: &str = ".config/spillway/traefik/routes";
+pub(crate) const ROUTES_DIR: &str = ".config/spillway/traefik/routes";
 
 pub fn handles(command: &str) -> bool {
     COMMANDS.contains(&command)

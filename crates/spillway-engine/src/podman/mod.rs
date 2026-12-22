@@ -6,6 +6,7 @@
 mod args;
 mod exec;
 mod parse;
+mod unit;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -21,6 +22,7 @@ use crate::{
     NetworkSpec, PullPolicy, RemoveOpts, Removed, Selector, VolumeInfo, VolumeName, VolumeSpec,
 };
 use exec::{Exec, ProcessExec};
+pub use unit::{proxy_unit, unit_path, ProxyUnit, UnitFile};
 
 pub const PODMAN_KIND: EngineKind = EngineKind::new("podman");
 
@@ -243,15 +245,19 @@ impl ContainerEngine for PodmanEngine {
         policy: PullPolicy,
     ) -> Result<ImageId, EngineError> {
         self.require(&[CapabilityName::Rootless]).await?;
-        let policy = match policy {
-            PullPolicy::Never => {
-                let stdout = self.call(args::image_inspect(image)).await?;
-                return parse::image_id(&stdout);
+        // `pull --policy` does not exist in every supported version: look first.
+        if policy != PullPolicy::Always {
+            let found = match self.call(args::image_inspect(image)).await {
+                Ok(stdout) => parse::image_id(&stdout),
+                Err(error) => Err(error),
+            };
+            match found {
+                Err(EngineError::NotFound(_)) if policy == PullPolicy::Missing => {}
+                found => return found,
             }
-            PullPolicy::Missing => "missing",
-            PullPolicy::Always => "always",
-        };
-        let pull = args::strings(["pull", "--quiet", "--policy", policy, image.as_str()]);
+        }
+        // A plain pull asks the registry again.
+        let pull = args::strings(["pull", "--quiet", image.as_str()]);
         self.call_within(pull, Some(self.config.pull_timeout))
             .await?;
         // What was pulled is read back in a format with a schema.

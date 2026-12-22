@@ -9,13 +9,14 @@ use spillway_engine::clean_text;
 use crate::machine::Machine;
 use crate::settings::Settings;
 use crate::workspaces::{self, Events};
-use crate::{engine, environment, identity, repo};
+use crate::{engine, environment, identity, local, repo};
 
-const KNOWN: [&str; 14] = [
+const KNOWN: [&str; 15] = [
     "version",
     "environment.info",
     "environment.check",
     "environment.stats",
+    "environment.request-limit",
     "repo.prepare",
     "repo.clone",
     "repo.list",
@@ -31,7 +32,6 @@ const KNOWN: [&str; 14] = [
 /// In the contract, but not in this version.
 const PLANNED: &[&str] = &[
     "environment.request-update",
-    "environment.request-limit",
     "environment.request-roles",
     "environment.request-runner",
     "run.list",
@@ -81,6 +81,17 @@ pub async fn run(
         return output.map(Answer::Workspaces);
     }
     // These check their own arguments.
+    if command == "environment.request-limit" {
+        let limits = local::limit::run(machine, &load_settings(machine), request)?;
+        let mut text = row("MAX WORKSPACES", &limits.max_workspaces.to_string());
+        if let Some(max) = limits.max_runs {
+            text += &row("MAX RUNS", &max.to_string());
+        }
+        return Ok(Answer::Other {
+            json: json!({ "limits": limits }),
+            text,
+        });
+    }
     match command.split_once('.') {
         Some(("repo", _)) => return repo::run(machine, &load_settings(machine), request).await,
         Some(("identity", _)) => {

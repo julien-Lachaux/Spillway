@@ -383,15 +383,17 @@ async fn pulling() {
     let image = include_str!("../../tests/fixtures/image-inspect.json");
     let (engine, exec) = engine(vec![
         ("image inspect", fail("localhost/app: image not known")),
+        ("image inspect", fail("localhost/app: image not known")),
         ("pull", ok("anything\n")),
+        ("image inspect", ok(image)),
         ("image inspect", ok(image)),
     ]);
     let app = ImageRef::new("localhost/app").unwrap();
     let error = engine.ensure_image(&app, PullPolicy::Never).await;
     assert_eq!(error.unwrap_err().variant(), "not_found");
     assert!(engine.ensure_image(&app, PullPolicy::Missing).await.is_ok());
-    assert_eq!(
-        commands(&exec)[1],
-        "pull --quiet --policy missing localhost/app"
-    );
+    assert_eq!(commands(&exec)[2], "pull --quiet localhost/app");
+    // Present: the registry is not asked.
+    assert!(engine.ensure_image(&app, PullPolicy::Missing).await.is_ok());
+    assert_eq!(commands(&exec).len(), 5);
 }

@@ -1,4 +1,4 @@
-//! The arguments of the `repo` and `identity` commands on the command line, turned into the
+//! The arguments of the `repo`, `identity` and `environment request-limit` commands on the command line, turned into the
 //! arguments of the RPC form.
 
 use serde_json::{json, Map, Value};
@@ -35,6 +35,18 @@ pub fn args(command: &str, rest: &[&str]) -> Result<Map<String, Value>, String> 
                 set(&mut emails, forge, json!(value))?;
             }
             // What is typed here may be an address: it is not repeated.
+            ("environment.request-limit", "--max-workspaces" | "--max-runs") => {
+                let name = if *word == "--max-runs" {
+                    "max_runs"
+                } else {
+                    "max_workspaces"
+                };
+                let value = words
+                    .next()
+                    .and_then(|v| v.parse::<u32>().ok())
+                    .ok_or_else(|| format!("{word} needs a number"))?;
+                set(&mut args, name, json!(value))?;
+            }
             ("identity.setup", _) => {
                 return Err("identity setup takes --github-email and --gitlab-email".into());
             }

@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use spillway_common::envelope::{ContractError, ErrorCode};
-use spillway_engine::podman::{PodmanConfig, PodmanEngine};
+use spillway_engine::podman::{self, PodmanConfig, PodmanEngine};
 use spillway_engine::{ContainerEngine, EngineError, NetworkName};
 
 use crate::machine::Machine;
@@ -29,6 +29,18 @@ pub fn build(
     }
     let engine = PodmanEngine::new(config).map_err(|e| failure(&e))?;
     Ok(Box::new(engine))
+}
+
+pub use podman::{ProxyUnit, UnitFile};
+
+/// The unit that keeps the proxy running, in the form of the engine in use.
+pub fn proxy_unit(unit: &ProxyUnit<'_>) -> Result<UnitFile, ContractError> {
+    podman::proxy_unit(unit).map_err(|e| failure(&e))
+}
+
+/// Where [`proxy_unit`] puts the unit of `name`, from the home folder.
+pub fn proxy_unit_path(name: &str) -> String {
+    podman::unit_path(name)
 }
 
 /// Failures of any engine have one code; the variant is a detail.

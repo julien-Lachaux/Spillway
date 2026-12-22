@@ -6,6 +6,7 @@ question. Results go to stdout, messages to stderr.
 Implemented today: `version`, `environment info|check|stats`, the
 [`repo`](#repositories-and-deploy-keys) and [`identity`](#git-identity) commands,
 `workspace list|show|up|down|stats|logs`, `worktree list|remove` and `route list|remove`.
+On a [local environment](#local-environment): `setup` and `environment request-limit`.
 The other commands of the contract answer `unknown_command`. The Bash tool of
 [scripts/vps-dev-setup/](../scripts/vps-dev-setup/README.md) stays the reference until this
 binary is delivered.
@@ -20,6 +21,56 @@ spillway-env environment info [--json] [--actor <actor>]
 The output is plain text; `--json` prints the result line described below. `<actor>` is
 `operator`, `orchestrator` or `provider/model@version`; without the option it is
 `$SPILLWAY_MODEL`, else `unknown`. It is declared, not verified.
+
+## Local environment
+
+A workstation is an environment like a server: same commands, workspaces and layout, all under
+the operator's account, without root. Its settings are
+`~/.config/spillway/environment.conf`, and its URLs are `http://<slug>.localhost:<port>`: use
+the `url` a command returns, never build one.
+
+It needs Git, `curl`, rootless Podman 5 and a systemd user session (on WSL, `systemd=true` in
+`/etc/wsl.conf`). Then:
+
+```bash
+spillway-env setup --operator "Jane Doe"     # [--name <name>] [--port <port>] [--image <ref>]
+spillway-env environment check
+spillway-env repo prepare https://github.com/acme/demo-site   # then add the key, and repo clone
+spillway-env workspace up demo-site fix/login
+```
+
+`setup` can be run again; it keeps what it is not asked to change. It
+
+- writes the missing settings: name `local`, roles `sensei,dev`;
+- creates the edge network and pulls the Traefik image if it is absent;
+- writes `~/.config/spillway/traefik/traefik.yml` and the user unit
+  `~/.config/containers/systemd/traefik.container` (`traefik.service`, container
+  `spillway-proxy`, pinned to the image that was pulled);
+- starts it and waits for it to answer on `127.0.0.1:<port>`.
+
+The proxy listens on the loopback address only, over plain HTTP, has no API and no access to
+Podman. The port is `SPILLWAY_PROXY_PORT`, 8880 by default, since a rootless proxy cannot take
+80; run `setup --port <port>` to change it, then `workspace up` on existing workspaces to renew
+their URLs. `setup` refuses (`not_permitted`) on a remote environment, or when a
+`traefik.service`, a unit or a proxy configuration that it did not write is there.
+
+The unit starts with the user session; `loginctl enable-linger` starts it at boot. To update
+Traefik, run `setup --image docker.io/library/traefik:<version>`. To remove the proxy:
+
+```bash
+systemctl --user stop traefik.service
+rm ~/.config/containers/systemd/traefik.container
+systemctl --user daemon-reload
+```
+
+Browsers resolve `*.localhost` to the machine itself. Some other programs do not: for those,
+`curl --resolve <host>:<port>:127.0.0.1 <url>`.
+
+`spillway-env environment request-limit --max-workspaces <n>` (or `--max-runs <n>`, `runner`
+role) writes the limit into the settings file, keeping its other lines. It refuses fewer
+workspaces than exist, and more runs than `SPILLWAY_MAX_RUNS_CEILING`. RPC arguments:
+`max_workspaces` or `max_runs`, one of them; the answer is `{"limits":{...}}`, as in
+`environment info`. Remote environments do not have this command yet (`unknown_command`).
 
 ## Repositories and deploy keys
 
@@ -162,10 +213,12 @@ do not replace them.
 | `SPILLWAY_RUNNER` | none | runner a `dev` environment offloads its runs to |
 | `SPILLWAY_ROOT` | `~/spillway` | folder of the projects |
 | `SPILLWAY_EDGE_NETWORK` | `edge` | network shared with the proxy |
+| `SPILLWAY_PROXY_PORT` | 8880 | local only: port of the proxy, in the URLs |
 
 The names used before the `SPILLWAY_` prefix (`ENV_NAME`, `MAX_WORKSPACES`...) are still read,
 with a warning on stderr; the new name wins.
 
-`SPILLWAY_ROLES` and `SPILLWAY_RUNNER` are not written by any tool yet. While no role is
+`SPILLWAY_RUNNER` is not written by any tool yet, and `SPILLWAY_ROLES` only by the local
+`setup`. While no role is
 declared, `environment info` answers `roles: null` and `environment check` runs the `proxy`
 and `isolation` checks.
