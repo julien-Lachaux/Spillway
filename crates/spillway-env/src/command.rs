@@ -1,0 +1,223 @@
+//! Runs a [`Request`], whichever form it came in, and renders its result.
+
+use serde_json::{json, Value};
+use spillway_common::envelope::{ContractError, ErrorCode, VersionInfo};
+use spillway_common::environment::{CheckReport, EnvironmentInfo, EnvironmentStats};
+use spillway_common::request::Request;
+use spillway_engine::clean_text;
+
+use crate::machine::Machine;
+use crate::settings::Settings;
+use crate::{engine, environment};
+
+const KNOWN: [&str; 4] = [
+    "version",
+    "environment.info",
+    "environment.check",
+    "environment.stats",
+];
+
+/// In the contract, but not in this version.
+const PLANNED: [&str; 28] = [
+    "environment.request-update",
+    "environment.request-limit",
+    "environment.request-roles",
+    "environment.request-runner",
+    "workspace.list",
+    "workspace.show",
+    "workspace.up",
+    "workspace.down",
+    "workspace.stats",
+    "workspace.logs",
+    "run.list",
+    "run.output",
+    "worktree.list",
+    "worktree.remove",
+    "route.list",
+    "route.remove",
+    "repo.prepare",
+    "repo.clone",
+    "repo.list",
+    "repo.check",
+    "repo.remove",
+    "repo.move",
+    "identity.show",
+    "identity.export",
+    "identity.status",
+    "identity.setup",
+    "log.list",
+    "log.show",
+];
+
+/// Longest text of a value printed for people.
+const MAX_TEXT_CHARS: usize = 1000;
+
+pub fn is_known(command: &str) -> bool {
+    KNOWN.contains(&command)
+}
+
+#[derive(Debug)]
+pub enum Answer {
+    Version(VersionInfo),
+    Info(Box<EnvironmentInfo>),
+    Check(CheckReport),
+    Stats(EnvironmentStats),
+}
+
+pub async fn run(machine: &Machine, request: &Request) -> Result<Answer, ContractError> {
+    let command = request.command.as_str();
+    if !is_known(command) {
+        let why = if PLANNED.contains(&command) {
+            format!("{command} is not implemented in this version")
+        } else {
+            format!("unknown command {command:?}")
+        };
+        return Err(ContractError::new(ErrorCode::UnknownCommand, why));
+    }
+    request.allow_args(&[])?;
+    match command {
+        "version" => Ok(Answer::Version(VersionInfo::current())),
+        "environment.stats" => environment::stats(machine).await.map(Answer::Stats),
+        "environment.info" => {
+            let settings = load_settings(machine);
+            let engine = engine::build(machine, &settings)?;
+            environment::info(machine, &settings, engine.as_ref())
+                .map(|info| Answer::Info(Box::new(info)))
+        }
+        "environment.check" => {
+            let settings = load_settings(machine);
+            let engine = engine::build(machine, &settings)?;
+            let report = environment::check(machine, &settings, engine.as_ref()).await;
+            Ok(Answer::Check(report))
+        }
+        other => Err(ContractError::new(
+            ErrorCode::Internal,
+            format!("{other} has no implementation"),
+        )),
+    }
+}
+
+fn load_settings(machine: &Machine) -> Settings {
+    let settings = Settings::load(machine);
+    for line in settings.log_lines() {
+        crate::log(&line);
+    }
+    settings
+}
+
+impl Answer {
+    pub fn to_json(&self) -> Value {
+        match self {
+            Self::Version(v) => json!(v),
+            Self::Info(i) => json!(i),
+            Self::Check(c) => json!(c),
+            Self::Stats(s) => json!(s),
+        }
+    }
+
+    /// Plain text, readable without colour. Ends with a line ending.
+    pub fn to_text(&self) -> String {
+        match self {
+            Self::Version(v) => format!("{}\n", json!(v)),
+            Self::Info(i) => info_text(i),
+            Self::Check(report) => report
+                .checks
+                .iter()
+                .map(|c| {
+                    let state = if c.ok { "ok" } else { "FAILED" };
+                    row(&format!("{state:<8}{}", c.id.as_str()), &c.message)
+                })
+                .collect(),
+            Self::Stats(s) => [
+                row("CPU", &format!("{} % of {} CPUs", s.cpu_percent, s.cpus)),
+                row(
+                    "MEMORY",
+                    &format!("{} of {}", gib(s.mem_used_bytes), gib(s.mem_total_bytes)),
+                ),
+                row("SAMPLED AT", &s.sampled_at),
+            ]
+            .concat(),
+        }
+    }
+}
+
+fn row(name: &str, value: &str) -> String {
+    format!("{name:<20}{}\n", clean_text(value, MAX_TEXT_CHARS))
+}
+
+fn gib(bytes: u64) -> String {
+    format!("{:.1} GiB", bytes as f64 / f64::from(1u32 << 30))
+}
+
+fn info_text(info: &EnvironmentInfo) -> String {
+    let or = |value: Option<String>, none: &str| value.unwrap_or_else(|| none.to_string());
+    let limit = |max: u32, ceiling: Option<u32>| match ceiling {
+        Some(ceiling) => format!("{max} (ceiling {ceiling})"),
+        None => max.to_string(),
+    };
+    let kind = json!(info.kind);
+    let roles = info.roles.as_ref().map(|roles| {
+        let names: Vec<_> = roles.iter().map(|r| r.as_str()).collect();
+        names.join(", ")
+    });
+    let mut text = [
+        row("NAME", &info.name),
+        row("KIND", kind.as_str().unwrap_or_default()),
+        row("ROLES", &or(roles, "(not declared)")),
+        row("RUNNER", &or(info.runner.clone(), "(none)")),
+        row("OS", &or(info.os.clone(), "(unknown)")),
+        row("ENGINE", &or(info.engine.clone(), "(none)")),
+        row("VERSION", &info.version),
+        row("DOMAIN", &format!("{} ({})", info.domain, info.url_scheme)),
+        row(
+            "WORKSPACES",
+            &or(info.usage.workspaces.map(|n| n.to_string()), "(unknown)"),
+        ),
+        row(
+            "MAX WORKSPACES",
+            &limit(info.limits.max_workspaces, info.limits.ceiling),
+        ),
+    ]
+    .concat();
+    if let Some(max) = info.limits.max_runs {
+        text += &row("MAX RUNS", &limit(max, info.limits.runs_ceiling));
+    }
+    let update = info.auto_update.map(|u| u.as_str().to_string());
+    text += &row("AUTO UPDATE", &or(update, "(invalid setting)"));
+    let operator = if info.operator_set {
+        "set"
+    } else {
+        "(not set)"
+    };
+    text += &row("OPERATOR", operator);
+    for warning in &info.warnings {
+        text += &row("WARNING", &warning.message);
+    }
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use spillway_common::environment::{Check, CheckId};
+
+    #[test]
+    fn text_for_people_cannot_drive_the_terminal_or_forge_a_line() {
+        let answer = Answer::Check(CheckReport {
+            checks: vec![Check {
+                id: CheckId::Engine,
+                ok: false,
+                message: "down\u{1b}[2J\nok      proxy".into(),
+            }],
+        });
+        assert_eq!(
+            answer.to_text(),
+            "FAILED  engine      down[2Jok      proxy\n"
+        );
+    }
+
+    #[test]
+    fn a_command_is_known_or_planned_not_both() {
+        assert!(PLANNED.iter().all(|c| !is_known(c)));
+    }
+}

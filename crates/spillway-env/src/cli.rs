@@ -1,0 +1,200 @@
+//! The command line: `spillway-env <group> <verb> [args]`, turned into the same [`Request`] as
+//! an RPC call.
+
+use std::ffi::OsString;
+
+use serde_json::Map;
+use spillway_common::envelope::{ContractError, ErrorCode};
+use spillway_common::request::{Actor, Request};
+
+pub const HELP: &str = "\
+spillway-env: CLI of one Spillway environment
+
+Usage: spillway-env <group> <verb> [--json] [--actor <actor>]
+       spillway-env version
+       spillway-env rpc
+
+Commands:
+  environment info    name, roles, limits and use of this environment
+  environment check   what works and what does not on this environment
+  environment stats   CPU and memory in use, one sample
+  version             version and supported contracts, one JSON line
+  rpc                 read one JSON request on stdin, answer in JSON lines
+
+Not implemented yet (see specs/):
+  environment request-update|request-limit|request-roles|request-runner
+  workspace, worktree, route, repo, identity, run
+
+Options:
+  --json              print the result as JSON (the same as rpc)
+  --actor <actor>     who is calling: operator, orchestrator or provider/model@version
+                      (default: $SPILLWAY_MODEL, else unknown)
+  -h, --help          print this help
+  -V, --version       print the version (shared by all Spillway binaries)
+
+Exit status: 0 success, 1 failure, 2 invalid request or usage, 3 incompatible contract.
+Results go to stdout, messages to stderr. Never run it as root.
+";
+
+#[derive(Debug, PartialEq)]
+pub enum Invocation {
+    Help,
+    /// `--version`: the line shared by all the binaries.
+    Version,
+    /// `version`: the frozen line of the contract.
+    ContractVersion,
+    Rpc,
+    Run(Request),
+}
+
+/// Whether results and failures are printed as JSON. Known even when the rest is wrong.
+pub fn wants_json(args: &[OsString]) -> bool {
+    args.first().is_some_and(|a| a == "rpc") || args.iter().any(|a| a == "--json")
+}
+
+/// `model` is `$SPILLWAY_MODEL`.
+pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, ContractError> {
+    let mut words = Vec::new();
+    let mut actor = None;
+    let mut args = args.iter().map(|a| {
+        a.to_str()
+            .ok_or_else(|| ContractError::invalid("an argument is not valid UTF-8"))
+    });
+    while let Some(arg) = args.next() {
+        match arg? {
+            "-h" | "--help" => return Ok(Invocation::Help),
+            "-V" | "--version" => return Ok(Invocation::Version),
+            "--json" => {}
+            "--actor" => {
+                let value = args
+                    .next()
+                    .ok_or_else(|| ContractError::invalid("--actor needs a value"))??;
+                actor = Some(value.parse()?);
+            }
+            option if option.starts_with("--actor=") => {
+                actor = Some(option["--actor=".len()..].parse()?);
+            }
+            option if option.starts_with('-') => {
+                return Err(usage(format!("unknown option {option:?}")));
+            }
+            word => words.push(word),
+        }
+    }
+    match words[..] {
+        [] | ["help"] => Ok(Invocation::Help),
+        ["version"] => Ok(Invocation::ContractVersion),
+        ["rpc"] if actor.is_some() => Err(ContractError::invalid(
+            "the actor of an rpc call is in the request",
+        )),
+        ["rpc"] => Ok(Invocation::Rpc),
+        ["version" | "rpc", extra, ..] => Err(usage(format!("unexpected argument {extra:?}"))),
+        [word] => Err(ContractError::new(
+            ErrorCode::UnknownCommand,
+            format!("unknown command {word:?}, or its verb is missing (see spillway-env --help)"),
+        )),
+        [group, verb, ref rest @ ..] => {
+            let request = Request {
+                command: format!("{group}.{verb}"),
+                actor: actor.unwrap_or_else(|| declared_actor(model)),
+                args: Map::new(),
+            };
+            // No command takes a positional argument yet; an unknown command says so itself.
+            match rest.first() {
+                Some(extra) if crate::command::is_known(&request.command) => {
+                    Err(usage(format!("unexpected argument {extra:?}")))
+                }
+                _ => Ok(Invocation::Run(request)),
+            }
+        }
+    }
+}
+
+/// `$SPILLWAY_MODEL`, set by the Git identity: a model id, or `human` for the operator. A wrong
+/// value declares nothing.
+fn declared_actor(model: Option<&str>) -> Actor {
+    match model {
+        Some("human") => Actor::Operator,
+        Some(model) => model.parse().unwrap_or_default(),
+        None => Actor::Unknown,
+    }
+}
+
+fn usage(message: String) -> ContractError {
+    ContractError::invalid(format!("{message} (see spillway-env --help)"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(line: &str) -> Vec<OsString> {
+        line.split_whitespace().map(OsString::from).collect()
+    }
+
+    fn run(line: &str, model: Option<&str>) -> Request {
+        match parse(&args(line), model) {
+            Ok(Invocation::Run(request)) => request,
+            other => panic!("{line}: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn group_and_verb_make_the_command() {
+        let r = run("environment info --json", None);
+        assert_eq!(
+            (r.command.as_str(), r.actor),
+            ("environment.info", Actor::Unknown)
+        );
+        assert!(wants_json(&args("environment info --json")));
+        assert!(!wants_json(&args("environment info")));
+        assert!(wants_json(&args("rpc")));
+    }
+
+    #[test]
+    fn the_actor_is_the_option_then_the_model_then_unknown() {
+        let id = "mistral/devstral-2@25.12";
+        let model = Some(id);
+        let info = "environment info";
+        assert_eq!(run(info, model).actor.to_string(), id);
+        assert_eq!(run(info, Some("human")).actor, Actor::Operator);
+        assert_eq!(run(info, Some("$(id)")).actor, Actor::Unknown);
+        for line in [
+            "--actor operator environment info",
+            "environment info --actor=operator",
+        ] {
+            assert_eq!(run(line, model).actor, Actor::Operator);
+        }
+    }
+
+    #[test]
+    fn special_words() {
+        for (line, expected) in [
+            ("", Invocation::Help),
+            ("help", Invocation::Help),
+            ("environment --help", Invocation::Help),
+            ("-V", Invocation::Version),
+            ("version", Invocation::ContractVersion),
+            ("version --json", Invocation::ContractVersion),
+            ("rpc", Invocation::Rpc),
+        ] {
+            assert_eq!(parse(&args(line), None), Ok(expected), "{line}");
+        }
+    }
+
+    #[test]
+    fn wrong_usage_has_the_code_of_its_cause() {
+        for (line, code) in [
+            ("environment", ErrorCode::UnknownCommand),
+            ("up", ErrorCode::UnknownCommand),
+            ("environment info extra", ErrorCode::InvalidRequest),
+            ("environment info --force", ErrorCode::InvalidRequest),
+            ("environment info --actor", ErrorCode::InvalidRequest),
+            ("environment info --actor root", ErrorCode::InvalidRequest),
+            ("rpc extra", ErrorCode::InvalidRequest),
+            ("rpc --actor operator", ErrorCode::InvalidRequest),
+            ("version extra", ErrorCode::InvalidRequest),
+        ] {
+            assert_eq!(parse(&args(line), None).unwrap_err().code, code, "{line}");
+        }
+    }
+}

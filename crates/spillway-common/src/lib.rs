@@ -2,6 +2,9 @@
 //! `spillway`, `spillway-orchestrator` and `spillway-env`, and the version.
 
 pub mod contract;
+pub mod envelope;
+pub mod environment;
+pub mod request;
 
 /// The version shared by every binary of the workspace (one repo, one version).
 pub fn version() -> &'static str {
