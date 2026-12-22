@@ -15,6 +15,8 @@ It needs `git`, and `curl` for the commands that download.
 | `check [--rev <commit>]` | Verify the project. Read-only. | Never |
 | `upgrade --to <x.y.z\|latest>` | Move to a newer version. | Yes |
 | `prune` | Remove old versions from your cache. | Never |
+| `brief prompt` | Print the prompt that has a model describe the project. | Never |
+| `brief import <file>` | Check the model's answer and write `.spillway/project.toml`. | Never |
 | `version` | One line of JSON. | Never |
 
 All accept `--project-dir <path>`, `--json` and `--quiet`. None asks a question, commits,
@@ -31,6 +33,8 @@ spillway-project init --version latest
 spillway-project brief prompt            # then 'brief import', to write .spillway/project.toml
 git add -A && git commit
 ```
+
+Until `.spillway/project.toml` exists, `check` fails with `definition_missing`.
 
 `init` refuses, and writes nothing, when the project already has a lock
 (`already_initialised`), still has the Spillway submodule (`submodule_present`, with the steps

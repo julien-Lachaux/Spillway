@@ -1,8 +1,7 @@
 # `spillway-env` (Rust): command line and RPC
 
-One binary per environment, run under the agent account, never as root (except `setup` on a
-remote environment). It never asks a
-question. Results go to stdout, messages to stderr.
+One binary per environment, run under the agent account, never as root (except `setup`,
+`install` and `self-update` on a remote environment). It never asks a question. Results go to stdout, messages to stderr.
 
 Implemented today: `version`, `environment info|check|stats|history`,
 [`metrics collect|install`](#cpu-and-memory-history),
@@ -11,12 +10,14 @@ Implemented today: `version`, `environment info|check|stats|history`,
 `workspace list|show|up|down|stats|logs`, `worktree list|remove`, `route list|remove` and
 [`project approve`](#approval-of-project-commands), and
 `environment request-limit|request-update|request-roles|request-runner`
-([requests](#requests-and-the-update-service)).
+([requests](#requests-and-the-update-service)),
+[`install`](install.md) and `self-update`.
 On a [local environment](#local-environment): `setup`, and of the requests only
 `request-limit`. On a remote one, root runs [`setup`](#settings).
 The other commands of the contract answer `unknown_command`. The Bash tool of
 [scripts/vps-dev-setup/](../scripts/vps-dev-setup/README.md) stays the reference until this
-binary is delivered.
+binary is delivered. Calls that change something are not recorded in the
+[attempt journal](spillway-log.md) yet.
 
 ## Command line
 

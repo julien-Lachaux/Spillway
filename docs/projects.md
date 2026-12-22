@@ -39,7 +39,8 @@ spillway project ls
 Running the command again resumes: the repository, the adoption and the key are not made
 twice; the clone is fetched and the project's `up` command runs again. A deployment that
 stopped shows as incomplete in `project ls`. If the project declares commands, the environment asks you to
-approve them first (`spillway-env project approve`, on that environment).
+approve them first, on that environment:
+`spillway-env project approve <project> --actor operator`.
 
 On another environment, the same `deploy` command skips the adoption.
 
