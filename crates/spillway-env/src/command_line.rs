@@ -1,5 +1,5 @@
-//! The arguments of the `repo`, `identity` and `environment request-limit` commands on the command line, turned into the
-//! arguments of the RPC form.
+//! The arguments of the `repo`, `identity` and `environment request-*` commands on the command
+//! line, turned into the arguments of the RPC form.
 
 use serde_json::{json, Map, Value};
 
@@ -11,12 +11,15 @@ pub fn args(command: &str, rest: &[&str]) -> Result<Map<String, Value>, String> 
         "repo.check" | "repo.remove" => &["project"],
         "repo.move" => &["project", "group"],
         "identity.show" | "identity.export" => &["model"],
+        "environment.request-update" => &["version"],
+        "environment.request-runner" => &["runner"],
         _ => &[],
     };
     let mut emails = Map::new();
     let mut words = rest.iter();
     while let Some(word) = words.next() {
         match (command, *word) {
+            ("environment.request-runner", "--none") => set(&mut args, "runner", Value::Null)?,
             ("repo.prepare", "--rotate") => set(&mut args, "rotate", json!(true))?,
             ("repo.remove", "--force") => set(&mut args, "force", json!(true))?,
             ("repo.move", "--root") => set(&mut args, "group", Value::Null)?,
@@ -52,6 +55,10 @@ pub fn args(command: &str, rest: &[&str]) -> Result<Map<String, Value>, String> 
             }
             (_, option) if option.starts_with('-') => {
                 return Err(format!("unknown option {option:?}"));
+            }
+            ("environment.request-roles", value) if !value.starts_with('-') => {
+                let roles: Vec<_> = value.split(',').collect();
+                set(&mut args, "roles", json!(roles))?;
             }
             (_, value) => {
                 let (name, others) = names
@@ -100,6 +107,16 @@ mod tests {
             ("repo.move", "p g", json!({"project":"p","group":"g"})),
             ("repo.move", "p --root", json!({"project":"p","group":null})),
             ("identity.export", "--human", json!({"human":true})),
+            (
+                "environment.request-roles",
+                "dev,runner",
+                json!({"roles":["dev","runner"]}),
+            ),
+            (
+                "environment.request-runner",
+                "--none",
+                json!({"runner":null}),
+            ),
             (
                 "identity.setup",
                 "--github-email a@b --gitlab-email c@d",

@@ -54,6 +54,22 @@ impl Machine {
         Some(self.home.as_ref()?.join(relative))
     }
 
+    /// A local account by name; never root.
+    pub fn account(&self, name: &str) -> Option<Account> {
+        let bytes = read_bounded(&self.path("etc/passwd"), 1 << 20).ok()?;
+        let text = String::from_utf8_lossy(&bytes);
+        let fields: Vec<&str> = text
+            .lines()
+            .map(|l| l.split(':').collect::<Vec<_>>())
+            .find(|f| f.len() == 7 && f[0] == name)?;
+        let account = Account {
+            uid: fields[2].parse().ok()?,
+            gid: fields[3].parse().ok()?,
+            home: PathBuf::from(fields[5]),
+        };
+        (account.uid != 0 && account.home.is_absolute()).then_some(account)
+    }
+
     /// A program of the system, by name.
     pub fn program(&self, name: &str) -> Option<PathBuf> {
         match &self.programs {
@@ -64,6 +80,44 @@ impl Machine {
                 .find(|p| p.is_file()),
         }
     }
+}
+
+/// Open a file of another account without being led elsewhere or made to wait: no link at its
+/// place, no blocking pipe, and a regular file only.
+pub fn open_untrusted(path: &Path) -> io::Result<File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use rustix::fs::OFlags;
+        let flags = OFlags::NOFOLLOW | OFlags::NONBLOCK;
+        std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, flags.bits() as i32);
+    }
+    let file = options.open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::other("not a regular file"));
+    }
+    Ok(file)
+}
+
+/// [`read_bounded`] for a file that another account controls.
+pub fn read_untrusted(path: &Path, max: u64) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    open_untrusted(path)?
+        .take(max + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > max {
+        return Err(io::Error::other(format!("larger than {max} bytes")));
+    }
+    Ok(bytes)
+}
+
+/// An account of the machine, as `/etc/passwd` has it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Account {
+    pub uid: u32,
+    pub gid: u32,
+    pub home: PathBuf,
 }
 
 #[cfg(debug_assertions)]

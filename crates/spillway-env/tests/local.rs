@@ -428,5 +428,6 @@ fn request_limit_writes_the_local_file_within_the_usage_and_the_ceiling() {
         m.path("root/etc/spillway/environment.conf"),
         "SPILLWAY_ENV_NAME=dev-server-1\n",
     );
-    failure(&limit(json!({"max_workspaces": 1})), "unknown_command");
+    // A remote one only takes a request, and here the service is not installed.
+    failure(&limit(json!({"max_workspaces": 4})), "not_configured");
 }

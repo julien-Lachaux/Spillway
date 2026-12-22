@@ -19,7 +19,7 @@ use crate::repo::layout;
 use crate::settings::{self, Settings, Source};
 use crate::workspaces::route;
 use crate::workspaces::store::{create_private_dir, write_atomically};
-use crate::{linux, workspaces};
+use crate::{linux, requests, update, workspaces};
 
 const DEFAULT_NAME: &str = "local";
 /// Time the proxy has to answer once its unit is started.
@@ -33,7 +33,11 @@ pub struct Options {
     port: Option<String>,
     image: Option<String>,
     runner: Option<String>,
+    agent_user: Option<String>,
 }
+
+/// The account the agents run under on a remote environment.
+pub const DEFAULT_AGENT_USER: &str = "spillway-agent";
 
 impl Options {
     /// What follows `setup`. The error is a usage message.
@@ -47,6 +51,7 @@ impl Options {
                 "--port" => &mut options.port,
                 "--image" => &mut options.image,
                 "--runner" => &mut options.runner,
+                "--agent-user" => &mut options.agent_user,
                 other => return Err(format!("unexpected argument {other:?}")),
             };
             let value = words
@@ -155,7 +160,7 @@ fn values(
 }
 
 /// A remote environment: the file belongs to root, and every account reads it.
-fn remote(
+async fn remote(
     machine: &Machine,
     current: &Settings,
     options: &Options,
@@ -173,7 +178,7 @@ fn remote(
     ];
     if local_only.iter().any(|o| o.is_some()) {
         return Err(ContractError::invalid(
-            "only --runner applies to a remote environment",
+            "only --runner and --agent-user apply to a remote environment",
         ));
     }
     let file = match &current.source {
@@ -190,25 +195,67 @@ fn remote(
     if !values.is_empty() {
         super::write_remote_settings(file, &values)?;
     }
+    let agent_user = options.agent_user.as_deref();
+    let agent_user = agent_user.unwrap_or(DEFAULT_AGENT_USER);
+    let service = install_service(machine, agent_user).await?;
     let settings = Settings::load(machine);
     let roles = settings.get(settings::ROLES).unwrap_or_default();
     let runner = settings.get(settings::RUNNER);
     let file = file.display().to_string();
     Ok(Answer::Other {
-        json: json!({ "settings": file, "roles": roles, "runner": runner }),
+        json: json!({
+            "settings": file, "roles": roles, "runner": runner, "service": service,
+        }),
         text: [
             row("SETTINGS", &file),
             row("ROLES", roles),
             row("RUNNER", runner.unwrap_or("(none)")),
+            row("SERVICE", service.unwrap_or("(not installed)")),
         ]
         .concat(),
     })
 }
 
+/// The folders and units of `spillway-env-update`. It runs the binary that root installed: without
+/// it, or without the agent account, there is nothing to install.
+async fn install_service(
+    machine: &Machine,
+    agent_user: &str,
+) -> Result<Option<&'static str>, ContractError> {
+    let binary = machine.path(update::BIN_DIR).join("spillway-env");
+    let account = machine.account(agent_user);
+    let (true, Some(account)) = (binary.is_file(), account) else {
+        crate::log(&format!(
+            "warning: the update service is not installed: it needs {} and the account \
+             {agent_user}",
+            binary.display()
+        ));
+        return Ok(None);
+    };
+    let failed = |e: std::io::Error| runtime(format!("cannot create the service folders: {e}"));
+    update::create_dir(&machine.path(update::SERVICE_DIR), 0o755).map_err(failed)?;
+    update::create_dir(&machine.path(requests::STATUS_DIR), 0o755).map_err(failed)?;
+    let folder = machine.path(requests::REQUESTS_DIR);
+    update::create_dir(&folder, 0o700).map_err(failed)?;
+    #[cfg(unix)]
+    std::os::unix::fs::chown(&folder, Some(account.uid), Some(account.gid)).map_err(failed)?;
+    #[cfg(not(unix))]
+    let _ = account;
+    linux::install_update_service(machine, agent_user)
+        .await
+        .map_err(runtime)?;
+    Ok(Some(linux::UPDATE_UNIT))
+}
+
 pub async fn run(machine: &Machine, options: &Options) -> Result<Answer, ContractError> {
     let current = Settings::load(machine);
     if current.kind == Kind::Remote {
-        return remote(machine, &current, options);
+        return remote(machine, &current, options).await;
+    }
+    if options.agent_user.is_some() {
+        return Err(ContractError::invalid(
+            "--agent-user applies to a remote environment only",
+        ));
     }
     if machine.is_root() {
         return Err(refused(

@@ -9,9 +9,11 @@ Implemented today: `version`, `environment info|check|stats|history`,
 [`journal export`](#attempt-journal), the
 [`repo`](#repositories-and-deploy-keys) and [`identity`](#git-identity) commands,
 `workspace list|show|up|down|stats|logs`, `worktree list|remove`, `route list|remove` and
-[`project approve`](#approval-of-project-commands).
-On a [local environment](#local-environment): `setup` and `environment request-limit`. On a
-remote one, root runs [`setup`](#settings) for the roles and the runner.
+[`project approve`](#approval-of-project-commands), and
+`environment request-limit|request-update|request-roles|request-runner`
+([requests](#requests-and-the-update-service)).
+On a [local environment](#local-environment): `setup`, and of the requests only
+`request-limit`. On a remote one, root runs [`setup`](#settings).
 The other commands of the contract answer `unknown_command`. The Bash tool of
 [scripts/vps-dev-setup/](../scripts/vps-dev-setup/README.md) stays the reference until this
 binary is delivered.
@@ -79,7 +81,7 @@ Browsers resolve `*.localhost` to the machine itself. Some other programs do not
 role) writes the limit into the settings file, keeping its other lines. It refuses fewer
 workspaces than exist, and more runs than `SPILLWAY_MAX_RUNS_CEILING`. RPC arguments:
 `max_workspaces` or `max_runs`, one of them; the answer is `{"limits":{...}}`, as in
-`environment info`. Remote environments do not have this command yet (`unknown_command`).
+`environment info`. On a remote environment it is a [request](#requests-and-the-update-service).
 
 ## Repositories and deploy keys
 
@@ -252,6 +254,64 @@ not in this journal, and an approval, go by their own day. Without a journal the
 empty; a journal that cannot be read is a `runtime_error`. Without `--json`, the events are
 printed as journal lines.
 
+## Requests and the update service
+
+On a remote environment the settings and binaries belong to root. The agent account can only
+drop a request, which the root service `spillway-env-update` checks again and applies:
+
+```bash
+spillway-env environment request-limit --max-workspaces 3     # or --max-runs
+spillway-env environment request-update 1.2.3
+spillway-env environment request-roles dev,runner
+spillway-env environment request-runner --none                # or a name
+```
+
+RPC arguments: `max_workspaces` or `max_runs`, `version`, `roles`, `runner` (or `null`). The
+answer is `{"request":{"kind","value","state":"pending"}}`, with the current `limits` for
+`request-limit`. A new request replaces the one of its kind. `environment info` gives
+`update`: `{"version","state","message"}` of the last update asked for or made by the service,
+with `state` one of `pending`, `waiting`, `done`, `refused`, `failed`; else `null`. The
+outcome of the other requests is in `/var/lib/spillway/status/` and in the service's journal
+(`journalctl -u spillway-env-update`).
+
+Refusals, with their reason:
+
+- a limit above its ceiling (`limit_above_ceiling`), fewer workspaces than exist, no run
+  allowed while runs are queued;
+- a version that is not newer, or a pre-release (`update_refused`);
+- roles: none left, `sensei`, removing `dev` while workspaces exist, removing `runner` while
+  its queue is not empty or `~/.ssh/authorized_keys` of the agent account holds a `runq-gate`
+  key (a `dev` environment is attached);
+- a runner: an environment cannot check the role of another, so only `null`, the runner
+  already attached, or itself (with the `runner` role) is accepted. To attach another one,
+  root runs `runq-client-setup.sh` for the key and edits `SPILLWAY_RUNNER`.
+
+Adding the `orchestrator` role installs `spillway-orchestrator` at the version in place;
+removing it deletes the binary.
+
+### The service
+
+Root's `setup` installs `spillway-env-update.service`, `.path` (a request arrived) and
+`.timer` (every 5 minutes), when `/usr/local/bin/spillway-env` and the agent account
+(`--agent-user`, `spillway-agent` by default) exist. The service runs
+`spillway-env self-update` as root.
+
+It installs **nothing** until root puts the public
+[minisign](https://jedisct1.github.io/minisign/) key of the releases in
+`/etc/spillway/release.pub`. A release must then carry `checksums.txt.minisig`, a signature of
+`checksums.txt` whose trusted comment holds `v<version>`. The release job does not sign yet.
+
+- The signature is checked, then the checksum of each binary. Only binaries already in
+  `/usr/local/bin` are updated, never to an older version. Releases exist for Linux x86_64.
+- It switches only when no agent runs and no workspace command is in progress. An agent is a
+  process of the agent account named `claude`, `codex`, `gemini`, `vibe`, `aider` or
+  `opencode`, or with `SPILLWAY_MODEL` set to a model.
+- Each new binary must answer with its version before and after the switch, else all come
+  back. The previous files stay as `<name>.previous`.
+- Once a day, `SPILLWAY_AUTO_UPDATE` decides what it takes by itself: `patch` (default) the
+  newest of the same minor version, `minor` of the same major, `off` nothing. A release that
+  failed is not retried by itself.
+
 ## RPC form
 
 `spillway-env rpc` reads one JSON request on stdin (64 KiB at most), up to its end. Over SSH
@@ -319,11 +379,11 @@ with a warning on stderr; the new name wins.
 
 `setup` writes `SPILLWAY_ROLES` when it is missing (`sensei,dev` on a local environment, `dev`
 on a remote one) and `SPILLWAY_RUNNER` with `--runner <name>`; it never replaces either. On a
-remote environment it is run by root, on a file root has already made, and touches nothing
-else:
+remote environment it is run by root, on a file root has already made, and also installs the
+[update service](#requests-and-the-update-service):
 
 ```bash
-sudo spillway-env setup --runner runner-1     # --runner is optional
+spillway-env setup --runner runner-1     # as root; --runner and --agent-user are optional
 ```
 
 While no role is declared, `environment info` answers `roles: null` and `environment check`

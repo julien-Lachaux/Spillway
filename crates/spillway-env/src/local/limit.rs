@@ -1,9 +1,9 @@
 //! `environment.request-limit` on a local environment: the settings file is the operator's own,
-//! so the limit is written directly, after the checks the root service makes elsewhere.
+//! so the limit is written directly. A remote environment goes through [`crate::requests`].
 
 use serde_json::Value;
 use spillway_common::envelope::{ContractError, ErrorCode};
-use spillway_common::environment::{Kind, Limits, Role};
+use spillway_common::environment::{Limits, Role};
 use spillway_common::request::Request;
 
 use crate::machine::Machine;
@@ -47,12 +47,6 @@ pub fn run(
     settings: &Settings,
     request: &Request,
 ) -> Result<Limits, ContractError> {
-    if settings.kind == Kind::Remote {
-        return Err(ContractError::new(
-            ErrorCode::UnknownCommand,
-            "environment.request-limit is not implemented for remote environments in this version",
-        ));
-    }
     let asked = asked(request)?;
     if !matches!(settings.source, Source::Read(_)) {
         return Err(ContractError::new(
