@@ -4,6 +4,8 @@
 pub mod contract;
 pub mod envelope;
 pub mod environment;
+pub mod identity;
+pub mod repository;
 pub mod request;
 
 /// The version shared by every binary of the workspace (one repo, one version).
