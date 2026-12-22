@@ -290,7 +290,9 @@ fn short(text: &str) -> String {
 /// Every event is read as a journal line is: same format, same rules.
 fn events(mut data: Value) -> Result<(journal::Content, usize), String> {
     let unreadable = data["skipped"].as_u64();
-    let (Value::Array(list), Some(unreadable)) = (data["events"].take(), unreadable) else {
+    // `get_mut`, not an index: indexing anything but an object for writing panics.
+    let list = data.get_mut("events").map(Value::take);
+    let (Some(Value::Array(list)), Some(unreadable)) = (list, unreadable) else {
         return Err("the answer is not a journal export".into());
     };
     let mut content = journal::Content::default();
@@ -345,6 +347,9 @@ mod tests {
             json!({}),
             json!({"events": []}),
             json!({"events": {}, "skipped": 0}),
+            json!([]),
+            json!("events"),
+            json!(7),
         ] {
             assert!(events(wrong).is_err());
         }
