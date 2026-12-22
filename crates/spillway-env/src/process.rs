@@ -12,7 +12,7 @@ use crate::machine::{Machine, SEARCH_PATH};
 
 const MAX_OUTPUT: u64 = 64 * 1024;
 /// What a user-level program needs; nothing else of the caller's environment reaches it.
-const PASSED_VARIABLES: [&str; 6] = [
+pub const PASSED_VARIABLES: [&str; 6] = [
     "USER",
     "LOGNAME",
     "XDG_RUNTIME_DIR",
@@ -110,7 +110,7 @@ async fn read(pipe: Option<impl AsyncRead + Unpin>) -> std::io::Result<String> {
 }
 
 #[cfg(unix)]
-fn kill_group(child: &Child) {
+pub fn kill_group(child: &Child) {
     use rustix::process::{kill_process_group, Pid, Signal};
     let pid = child.id().and_then(|id| i32::try_from(id).ok());
     if let Some(group) = pid.and_then(Pid::from_raw) {
@@ -119,7 +119,7 @@ fn kill_group(child: &Child) {
 }
 
 #[cfg(not(unix))]
-fn kill_group(_child: &Child) {}
+pub fn kill_group(_child: &Child) {}
 
 #[cfg(all(test, unix))]
 mod tests {

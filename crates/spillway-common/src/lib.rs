@@ -7,6 +7,7 @@ pub mod environment;
 pub mod identity;
 pub mod repository;
 pub mod request;
+pub mod workspace;
 
 /// The version shared by every binary of the workspace (one repo, one version).
 pub fn version() -> &'static str {

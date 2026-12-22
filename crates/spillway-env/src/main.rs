@@ -18,6 +18,7 @@ mod process;
 mod projects;
 mod repo;
 mod settings;
+mod workspaces;
 
 use std::ffi::OsString;
 use std::io::{IsTerminal, Read, Write};
@@ -31,6 +32,7 @@ use spillway_engine::clean_text;
 use cli::Invocation;
 use command::Answer;
 use machine::Machine;
+use workspaces::Events;
 
 const MAX_LOG_CHARS: usize = 2000;
 
@@ -75,6 +77,7 @@ fn main() -> ExitCode {
 }
 
 fn execute(args: &[OsString]) -> Result<Output, ContractError> {
+    let wants_json = cli::wants_json(args);
     let model = std::env::var("SPILLWAY_MODEL").ok();
     let invocation = cli::parse(args, model.as_deref())?;
     // These read nothing on the machine and answer anywhere, also for root: the update service
@@ -119,8 +122,10 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
         .enable_all()
         .build()
         .map_err(|e| ContractError::new(ErrorCode::Internal, format!("cannot start: {e}")))?;
+    // Dropped before the result is printed: every event line comes first.
+    let events = Events::new(wants_json);
     runtime
-        .block_on(command::run(&machine, &request))
+        .block_on(command::run(&machine, &request, &events))
         .map(Output::Answer)
 }
 

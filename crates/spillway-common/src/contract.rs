@@ -105,6 +105,13 @@ pub fn workspace_slug(repo: &str, project_id: &str, branch: &str) -> String {
     }
 }
 
+/// The slug to use when [`workspace_slug`] is already taken by another branch or repository:
+/// the same, with the 6-character hash of the project id and the branch name as a suffix.
+pub fn suffixed_workspace_slug(repo: &str, project_id: &str, branch: &str) -> String {
+    let key = format!("{project_id}\n{branch}");
+    with_hash_suffix(dns_safe(&format!("{repo}-{branch}")), key.as_bytes())
+}
+
 /// The base name of everything a workspace owns: `ws-<slug>`.
 pub fn workspace_name(slug: &str) -> String {
     format!("{WORKSPACE_PREFIX}{slug}")
@@ -197,6 +204,21 @@ mod tests {
         let s = workspace_slug("r", "r", &branch);
         assert_eq!(s.len(), SLUG_MAX);
         assert_eq!(s, format!("r-{branch}"));
+    }
+
+    #[test]
+    fn a_taken_slug_gets_a_deterministic_suffix() {
+        let taken = workspace_slug("demo", "demo", "feat/x");
+        assert_eq!(taken, workspace_slug("demo", "demo", "feat-x"));
+        let a = suffixed_workspace_slug("demo", "demo", "feat-x");
+        assert!(
+            a.starts_with("demo-feat-x-") && a.len() == taken.len() + 7,
+            "{a}"
+        );
+        assert_eq!(a, suffixed_workspace_slug("demo", "demo", "feat-x"));
+        assert_ne!(a, suffixed_workspace_slug("demo", "demo", "feat/x"));
+        let long = suffixed_workspace_slug("demo", "demo", &"b".repeat(80));
+        assert!(long.len() <= SLUG_MAX && is_dns_label(&long));
     }
 
     #[test]

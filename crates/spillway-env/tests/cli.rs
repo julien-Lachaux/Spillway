@@ -244,7 +244,7 @@ fn wrong_command_lines_exit_2() {
     for args in [
         &["no-such-command"][..],
         &["workspace"],
-        &["workspace", "up"],
+        &["run", "list"],
         &["environment", "info", "extra"],
         &["environment", "info", "--force"],
         &["environment", "info", "--actor", "root"],
@@ -254,7 +254,7 @@ fn wrong_command_lines_exit_2() {
         assert!(o.stdout.is_empty(), "{args:?}: nothing on stdout");
         assert!(stderr(&o).starts_with("spillway-env: error: "), "{args:?}");
     }
-    let error = failure(&m.run(&["workspace", "up", "--json"]), "unknown_command", 2);
+    let error = failure(&m.run(&["run", "list", "--json"]), "unknown_command", 2);
     assert!(error["message"]
         .as_str()
         .unwrap()
@@ -315,7 +315,7 @@ fn oversized_requests_are_refused() {
 fn unknown_commands_and_other_contracts_have_their_own_status() {
     let m = Machine::new();
     failure(&m.call("environment.destroy"), "unknown_command", 2);
-    failure(&m.call("workspace.list"), "unknown_command", 2);
+    failure(&m.call("run.list"), "unknown_command", 2);
     let o = m.rpc(br#"{"contract":2,"command":"environment.info","args":7}"#);
     let error = failure(&o, "incompatible_contract", 3);
     assert_eq!(error["details"], json!({"contract_min":1,"contract_max":1}));

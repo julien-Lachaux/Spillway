@@ -3,7 +3,7 @@
 
 pub mod files;
 mod git;
-mod layout;
+pub(crate) mod layout;
 mod ssh;
 mod url;
 

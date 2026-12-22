@@ -1,0 +1,500 @@
+//! `workspace.up`: slug, limit, worktree, the project's command, posture audit, route, wait.
+//!
+//! The environment lock covers the limit and the slug; the workspace lock covers the rest. The
+//! state is stored at every step, so that a caller that lost its connection can read it.
+
+use std::collections::VecDeque;
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use spillway_common::contract::{suffixed_workspace_slug, workspace_slug};
+use spillway_common::envelope::{ContractError, ErrorCode};
+use spillway_common::environment::Kind;
+use spillway_common::workspace::{ApplicableLimits, LimitWarning, WorkspaceState};
+use spillway_engine::posture::{self, Excess};
+use spillway_engine::workspace::{self, AuditReport};
+use spillway_engine::{
+    clean_text, AddedCapability, Labels, NetworkName, NetworkSpec, ObjectKind, ResourceLimits,
+    Timestamp,
+};
+
+use super::exec::{self, Spec};
+use super::git::Git;
+use super::project::{self, Definition, Project};
+use super::store::{canonical, create_private_dir, Record};
+use super::{engine_error, internal, read, route, runtime, Context, Output};
+use crate::machine::{Machine, SEARCH_PATH};
+use crate::settings;
+
+/// Time between a container being asked to stop and being killed.
+const STOP_GRACE: Duration = Duration::from_secs(10);
+/// Time the URL has to answer.
+const URL_WAIT: Duration = Duration::from_secs(600);
+const URL_RETRY: Duration = Duration::from_secs(5);
+const TRUST_LIMIT: Duration = Duration::from_secs(30);
+/// Lines of a failed command kept for `workspace.logs`.
+const KEPT_LINES: usize = 200;
+const KEPT_LINE_CHARS: usize = 1000;
+/// Output events of one command; its end is kept in any case.
+const MAX_OUTPUT_EVENTS: usize = 10_000;
+
+pub struct Input<'a> {
+    pub repo: &'a str,
+    pub branch: &'a str,
+    pub base: Option<&'a str>,
+    pub actor: String,
+}
+
+pub async fn run(context: &Context<'_>, input: &Input<'_>) -> Result<Output, ContractError> {
+    let settings = &context.settings;
+    if !settings.missing(&[settings::DEV_DOMAIN]).is_empty() {
+        return Err(ContractError::new(
+            ErrorCode::NotConfigured,
+            format!("{} is not set on this environment", settings::DEV_DOMAIN),
+        ));
+    }
+    // Until the worktree exists, so that the project is not removed or moved meanwhile.
+    let repositories = context.store.lock_repositories()?;
+    let project = project::resolve(&context.root, input.repo)?;
+    let git = Git::new(context.machine)?;
+    git.check_branch(&project.repo, input.branch).await?;
+
+    let (mut record, new, _lock) = reserve(context, &project, input)?;
+    let made = ensure_worktree(context, &git, &project, input, &record, new).await;
+    drop(repositories);
+    let result = match made {
+        Ok(()) => start(context, &mut record).await,
+        // Nothing of ours was made: do not keep a slot for it.
+        Err(error) if new => {
+            context.store.delete(&record.slug)?;
+            return Err(error);
+        }
+        Err(error) => Err(error),
+    };
+    match result {
+        Ok(()) => {
+            record.state = WorkspaceState::Running;
+            record.error = None;
+            record.hook_output.clear();
+            context.store.save(&record)?;
+            let engine = context.engine()?;
+            let shown = read::show_record(context, engine.as_ref(), record).await?;
+            Ok(Output::Workspace(Box::new(shown)))
+        }
+        Err(error) => {
+            record.fail(&error);
+            context.store.save(&record)?;
+            Err(error.detail("slug", record.slug))
+        }
+    }
+}
+
+fn exists(path: &Path) -> bool {
+    path.symlink_metadata().is_ok()
+}
+
+fn now() -> Result<String, ContractError> {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|d| Timestamp::from_unix(i64::try_from(d.as_secs()).ok()?))
+        .map(|t| t.to_string())
+        .ok_or_else(|| internal("the clock of the environment is wrong"))
+}
+
+/// Under the environment lock: find the workspace of this branch, or reserve a slug within the
+/// limit. Returns it in `starting`, with its own lock held.
+fn reserve(
+    context: &Context<'_>,
+    project: &Project,
+    input: &Input<'_>,
+) -> Result<(Record, bool, super::store::Lock), ContractError> {
+    let _environment = context.store.lock_environment()?;
+    let stored = context.store.load_all()?;
+    let existing = stored
+        .records
+        .iter()
+        .find(|r| r.project == project.id && r.branch == input.branch);
+    if let Some(found) = existing {
+        let lock = context.store.lock_workspace(&found.slug)?;
+        let mut record = context.store.load(&found.slug)?;
+        record.state = WorkspaceState::Starting;
+        record.error = None;
+        context.store.save(&record)?;
+        return Ok((record, false, lock));
+    }
+    let taken = |slug: &str| stored.slugs().any(|s| s == slug);
+    let mut slug = workspace_slug(&project.name, &project.id, input.branch);
+    if taken(&slug) {
+        slug = suffixed_workspace_slug(&project.name, &project.id, input.branch);
+    }
+    if taken(&slug) {
+        return Err(internal("no free slug for this branch"));
+    }
+    let max = context.settings.count(settings::MAX_WORKSPACES);
+    if stored.count() >= max as usize {
+        return Err(ContractError::new(
+            ErrorCode::LimitReached,
+            format!("{max} workspaces at most on this environment: remove one first"),
+        )
+        .detail("max_workspaces", max)
+        .detail("workspaces", stored.count()));
+    }
+    let lock = context.store.lock_workspace(&slug)?;
+    let worktree = project.worktrees().join(&slug);
+    let mut record = Record::new(&slug, &project.id, input.branch, worktree);
+    record.created_at = now()?;
+    record.created_by = input.actor.clone();
+    context.store.save(&record)?;
+    Ok((record, true, lock))
+}
+
+/// Everything once the worktree is there.
+async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), ContractError> {
+    trust(context, &record.worktree).await;
+    project::check_version(&record.worktree, spillway_common::version())?;
+    let definition = project::definition(&record.worktree)?;
+    let Some(argv) = definition.up.clone() else {
+        // An earlier definition may have had an application.
+        context
+            .routes
+            .remove(&record.slug)
+            .map_err(|e| runtime(format!("cannot remove the route: {e}")))?;
+        record.url = None;
+        record.warnings.clear();
+        record.limits = None;
+        return Ok(());
+    };
+
+    let remote = context.settings.kind == Kind::Remote;
+    let domain = match context.settings.get(settings::DEV_DOMAIN) {
+        Some(domain) if remote => domain,
+        _ => "localhost",
+    };
+    let host = format!("{}.{domain}", record.slug);
+    if !route::is_host(&host) {
+        return Err(internal(
+            "the URL of the workspace is not a valid host name",
+        ));
+    }
+    let scheme = if remote { "https" } else { "http" };
+    record.url = Some(format!("{scheme}://{host}"));
+    // Read before the command: it must not change what its containers are checked against.
+    let (limits, applicable) = environment_limits(context, &definition)?;
+    record.limits = Some(limits);
+    context.store.save(record)?;
+
+    let engine = context.engine()?;
+    engine.capabilities().await.map_err(engine_error)?;
+    let edge = NetworkName::new(context.edge()).map_err(engine_error)?;
+    let environment = context.settings.get(settings::ENV_NAME).unwrap_or_default();
+    let owner = if environment.is_empty() {
+        "local"
+    } else {
+        environment
+    };
+    let labels = Labels::new(ObjectKind::Infra, owner).map_err(engine_error)?;
+    let network = NetworkSpec {
+        name: edge,
+        labels,
+        internal: false,
+    };
+    engine
+        .ensure_network(&network)
+        .await
+        .map_err(engine_error)?;
+
+    context
+        .events
+        .step("hook", "running the project's up command");
+    let hook = run_command(context, record, &definition, &argv).await;
+
+    // Even when the command failed: what it started before failing is still running.
+    let report = {
+        // No slug is reserved meanwhile, so no object of a new workspace can be taken for ours.
+        let _environment = context.store.lock_environment()?;
+        let scope = context.scope(&record.slug, &context.store.load_all()?)?;
+        workspace::audit(engine.as_ref(), &scope, &applicable, STOP_GRACE)
+            .await
+            .map_err(engine_error)?
+    };
+    record.warnings = warnings(&report);
+    for line in report.warnings() {
+        context.events.warning(posture::LIMIT_EXCEEDED, &line);
+    }
+    if let Some(message) = report.error_message() {
+        let mut message = message;
+        for (name, _) in &report.stop_failures {
+            message.push_str(&format!("; {name} could not be stopped and may still run"));
+        }
+        return Err(ContractError::new(ErrorCode::PostureViolation, message));
+    }
+    hook?;
+
+    context.events.step("route", &format!("routing {host}"));
+    context
+        .routes
+        .write(&record.slug, &host, remote)
+        .map_err(|e| runtime(format!("cannot write the route: {e}")))?;
+    wait(context, &host, remote).await
+}
+
+async fn ensure_worktree(
+    context: &Context<'_>,
+    git: &Git<'_>,
+    project: &Project,
+    input: &Input<'_>,
+    record: &Record,
+    new: bool,
+) -> Result<(), ContractError> {
+    let folder = project.worktrees();
+    create_private_dir(&folder).map_err(|e| runtime(format!("cannot create {e}")))?;
+    let elsewhere =
+        || runtime("the worktrees folder of the project is a link: nothing is created through it");
+    if canonical(&folder) != canonical(&project.dir).join("worktrees") {
+        return Err(elsewhere());
+    }
+    let target = folder.join(&record.slug);
+    if record.worktree != target {
+        return Err(runtime(
+            "the stored worktree is not at its place in the project",
+        ));
+    }
+    let registered = git.worktrees(&project.repo).await?;
+    let here = canonical(&target);
+    let at_target = registered
+        .iter()
+        .skip(1)
+        .find(|w| canonical(&w.path) == here);
+    if exists(&target) {
+        return match at_target {
+            // An existing workspace keeps its worktree, whatever is checked out in it now.
+            Some(found) if !new || found.branch.as_deref() == Some(input.branch) => Ok(()),
+            _ => Err(
+                runtime("something else is already at the place of the worktree")
+                    .detail("path", target.display().to_string()),
+            ),
+        };
+    }
+    context.events.step(
+        "worktree",
+        &format!("creating worktree for {}", input.branch),
+    );
+    // A worktree deleted by hand is still registered.
+    git.prune_worktrees(&project.repo).await?;
+    let registered = git.worktrees(&project.repo).await?;
+    if let Some(used) = registered
+        .iter()
+        .find(|w| w.branch.as_deref() == Some(input.branch))
+    {
+        return Err(ContractError::new(
+            ErrorCode::WorktreeInUse,
+            format!("{} is already checked out elsewhere", input.branch),
+        )
+        .detail("path", used.path.display().to_string()));
+    }
+    if !git.fetch(&project.repo).await? {
+        context.events.warning(
+            "fetch_failed",
+            "could not fetch origin: using what is known",
+        );
+    }
+    let local = format!("refs/heads/{}", input.branch);
+    let remote = format!("refs/remotes/origin/{}", input.branch);
+    let repo = &project.repo;
+    if git.has_ref(repo, &local).await? {
+        git.add_worktree(repo, &target, input.branch, None).await
+    } else if git.has_ref(repo, &remote).await? {
+        let from = Some((remote.as_str(), true));
+        git.add_worktree(repo, &target, input.branch, from).await
+    } else {
+        let start = match input.base {
+            Some(base) => git.commit_of(repo, base).await?,
+            None => git.default_start(repo).await?,
+        };
+        let from = Some((start.as_str(), false));
+        git.add_worktree(repo, &target, input.branch, from).await
+    }
+}
+
+/// Accept Claude Code's "trust this folder" for the agents started in the worktree.
+async fn trust(context: &Context<'_>, worktree: &Path) {
+    let program = match &context.machine.programs {
+        Some(dir) => Some(dir.join("claude-trust")),
+        None => context.machine.in_home(".local/bin/claude-trust"),
+    };
+    let Some(program) = program.filter(|p| p.is_file()) else {
+        return;
+    };
+    let args = [worktree.as_os_str()];
+    let spec = Spec {
+        program: &program,
+        args: &args,
+        cwd: Path::new("/"),
+        env: &[],
+        limit: TRUST_LIMIT,
+    };
+    let done = exec::capture(context.machine, &spec, 4096).await;
+    if !done.is_ok_and(|d| d.code == Some(0)) {
+        context.events.warning(
+            "trust_failed",
+            "claude-trust failed: agents will ask to trust the worktree",
+        );
+    }
+}
+
+fn environment_limits(
+    context: &Context<'_>,
+    definition: &Definition,
+) -> Result<(ApplicableLimits, ResourceLimits), ContractError> {
+    let get = |key: &str| context.settings.get(key);
+    let environment = [
+        get("SPILLWAY_WORKSPACE_CONTAINER_CPUS"),
+        get("SPILLWAY_WORKSPACE_CONTAINER_MEMORY"),
+        get("SPILLWAY_WORKSPACE_CONTAINER_PIDS"),
+    ];
+    project::limits(environment, &definition.limits)
+}
+
+/// The program of a declared command: a name looked up in the system folders, or a file of the
+/// worktree.
+fn program(machine: &Machine, worktree: &Path, name: &str) -> Result<PathBuf, ContractError> {
+    let failed = |why: &str| ContractError::new(ErrorCode::HookFailed, format!("{name}: {why}"));
+    let name_only = !name.contains('/');
+    if name_only {
+        machine
+            .program(name)
+            .filter(|p| p.is_file())
+            .ok_or_else(|| failed(&format!("not found in {SEARCH_PATH}")))
+    } else if Path::new(name).is_absolute() {
+        Err(failed("must be a path relative to the repository"))
+    } else {
+        project::inside(worktree, name)
+            .filter(|p| p.is_file())
+            .ok_or_else(|| failed("no such file in the worktree"))
+    }
+}
+
+/// Run `workspace.up` or `workspace.down` of the project, from the worktree, without a shell.
+pub async fn run_command(
+    context: &Context<'_>,
+    record: &mut Record,
+    definition: &Definition,
+    argv: &[String],
+) -> Result<(), ContractError> {
+    let failed = |message: String| ContractError::new(ErrorCode::HookFailed, message);
+    let Some((name, rest)) = argv.split_first() else {
+        return Err(failed("the declared command is empty".into()));
+    };
+    let program = program(context.machine, &record.worktree, name)?;
+    let limits = match &record.limits {
+        Some(limits) => limits.clone(),
+        None => environment_limits(context, definition)?.0,
+    };
+    let url = record.url.clone().unwrap_or_default();
+    let host = url.split_once("://").map_or("", |(_, host)| host);
+    let workspace_name = format!("ws-{}", record.slug);
+    let (cpus, pids) = (limits.cpus.to_string(), limits.pids.to_string());
+    let capabilities: Vec<&str> = AddedCapability::ALL
+        .iter()
+        .map(|c| c.as_str().trim_start_matches("CAP_"))
+        .collect();
+    let capabilities = capabilities.join(" ");
+    let env = [
+        ("SPILLWAY_WORKSPACE_SLUG", record.slug.as_str()),
+        ("SPILLWAY_WORKSPACE_NAME", workspace_name.as_str()),
+        ("SPILLWAY_WORKSPACE_HOST", host),
+        ("SPILLWAY_WORKSPACE_URL", url.as_str()),
+        (
+            "SPILLWAY_ENV_NAME",
+            context.settings.get(settings::ENV_NAME).unwrap_or_default(),
+        ),
+        ("SPILLWAY_EDGE_NETWORK", context.edge()),
+        ("SPILLWAY_CONTAINER_CPUS", cpus.as_str()),
+        ("SPILLWAY_CONTAINER_MEMORY", limits.memory.as_str()),
+        ("SPILLWAY_CONTAINER_PIDS", pids.as_str()),
+        ("SPILLWAY_CONTAINER_CAPABILITIES", capabilities.as_str()),
+    ];
+    let args: Vec<&OsStr> = rest.iter().map(OsStr::new).collect();
+    let spec = Spec {
+        program: &program,
+        args: &args,
+        cwd: &record.worktree,
+        env: &env,
+        limit: definition.timeout(),
+    };
+    let mut kept = VecDeque::new();
+    let mut sent = 0;
+    let done = exec::stream(context.machine, &spec, &mut |line| {
+        if sent < MAX_OUTPUT_EVENTS {
+            context.events.output("hook", line);
+            sent += 1;
+        }
+        if kept.len() == KEPT_LINES {
+            kept.pop_front();
+        }
+        kept.push_back(clean_text(line, KEPT_LINE_CHARS));
+    })
+    .await;
+    let message = match done {
+        Ok(Some(0)) => return Ok(()),
+        Ok(Some(code)) => format!("{name} exited with status {code}"),
+        Ok(None) => format!("{name} was ended by a signal"),
+        Err(why) => format!("{name}: {why}"),
+    };
+    record.hook_output = kept.into();
+    Err(failed(message))
+}
+
+fn warnings(report: &AuditReport) -> Vec<LimitWarning> {
+    let mut found = Vec::new();
+    for audit in &report.findings {
+        for excess in &audit.excesses {
+            let (resource, value, limit) = match *excess {
+                Excess::Cpus { value, limit } => ("cpus", value, limit),
+                Excess::Memory { value, limit } => ("memory", value as f64, limit as f64),
+                Excess::Pids { value, limit } => ("pids", value as f64, limit as f64),
+            };
+            found.push(LimitWarning {
+                code: posture::LIMIT_EXCEEDED.into(),
+                container: audit.container.to_string(),
+                criterion: excess.criterion(),
+                resource: resource.into(),
+                value,
+                limit,
+            });
+        }
+    }
+    found
+}
+
+/// Debug builds let the tests shorten the wait.
+fn url_wait() -> Duration {
+    #[cfg(debug_assertions)]
+    if let Ok(seconds) = std::env::var("SPILLWAY_TEST_WAIT_SECONDS") {
+        if let Ok(seconds) = seconds.parse() {
+            return Duration::from_secs(seconds);
+        }
+    }
+    URL_WAIT
+}
+
+async fn wait(context: &Context<'_>, host: &str, tls: bool) -> Result<(), ContractError> {
+    context.events.step("wait", &format!("waiting for {host}"));
+    let (started, limit) = (Instant::now(), url_wait());
+    loop {
+        let status = route::probe(context.machine, host, tls).await;
+        if route::responds(status) {
+            return Ok(());
+        }
+        if started.elapsed() >= limit {
+            let answer = status.map_or("nothing".into(), |s| s.to_string());
+            return Err(ContractError::new(
+                ErrorCode::WorkspaceNotReady,
+                format!("{host} still answers {answer}: check the containers of the workspace"),
+            ));
+        }
+        tokio::time::sleep(URL_RETRY.min(limit)).await;
+    }
+}
