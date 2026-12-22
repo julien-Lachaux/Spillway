@@ -208,7 +208,8 @@ fn ask(
     limit: Duration,
 ) -> Result<(journal::Content, usize), String> {
     let mut ssh = Command::new("ssh");
-    ssh.args(["-o", "BatchMode=yes", "-o", "ConnectTimeout=15"]);
+    ssh.args(transport::NOTHING_LENT)
+        .args(["-o", "BatchMode=yes", "-o", "ConnectTimeout=15"]);
     if let Some((file, name)) = &destination.key {
         for option in transport::pinned(file, name)? {
             ssh.arg("-o").arg(option);

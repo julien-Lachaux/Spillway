@@ -6,9 +6,10 @@ mod idle;
 mod release;
 mod swap;
 
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use semver::Version;
 use serde_json::{json, Value};
@@ -74,11 +75,8 @@ pub async fn run(machine: &Machine, agent_user: &str) -> Result<Answer, Contract
             format!("no account {agent_user} on this environment"),
         )
     })?;
-    let lock = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(machine.path(LOCK_FILE))
+    // Closed to the agent account, which could otherwise hold it for ever.
+    let lock = install::lock_file(&machine.path(LOCK_FILE))
         .map_err(|e| failure(format!("cannot open the lock of the service: {e}")))?;
     lock.try_lock()
         .map_err(|_| ContractError::new(ErrorCode::Busy, "an update is already running"))?;
@@ -99,8 +97,13 @@ pub async fn run(machine: &Machine, agent_user: &str) -> Result<Answer, Contract
             handled.push(entry);
         }
     }
-    let asked_update = handled.iter().any(|h| h["kind"] == Kind::Update.name());
-    if !asked_update {
+    // Only a request that is being honoured replaces the daily look: a refused or a failed one
+    // could be dropped before every run.
+    let updating = handled.iter().any(|h| {
+        h["kind"] == Kind::Update.name()
+            && (h["state"] == json!(UpdateState::Done) || h["state"] == json!(UpdateState::Waiting))
+    });
+    if !updating {
         if let Some(entry) = service.automatic().await? {
             handled.push(entry);
         }
@@ -114,6 +117,20 @@ pub async fn run(machine: &Machine, agent_user: &str) -> Result<Answer, Contract
         json: json!({ "handled": handled }),
         text,
     })
+}
+
+/// Take away what the agent account left at `path`, without ever walking a tree: it can make one
+/// deeper than the stack of this process. A folder that is not empty is only set aside.
+fn discard(path: &Path) {
+    if fs::remove_file(path).is_ok() || fs::remove_dir(path).is_ok() {
+        return;
+    }
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let mut aside = path.as_os_str().to_owned();
+    aside.push(format!(".discarded-{nanos}"));
+    let _ = fs::rename(path, aside);
 }
 
 pub fn create_dir(dir: &Path, mode: u32) -> io::Result<()> {
@@ -154,6 +171,10 @@ impl Service<'_> {
         let file = folder.join(kind.file_name());
         // Taken out of the way first: a newer request is never removed with this one.
         let claimed = folder.join(format!(".{}.claimed", kind.name()));
+        // A folder cannot be renamed over: one left here would stop every run.
+        if claimed.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+            discard(&claimed);
+        }
         match fs::rename(&file, &claimed) {
             Ok(()) => {}
             // One left by a run that was stopped is still to be done.
@@ -175,11 +196,7 @@ impl Service<'_> {
             // Put back, unless a newer one has arrived.
             let _ = fs::hard_link(&claimed, &file);
         }
-        // A folder in the place of a request must not stop the service. Removing a tree does not
-        // follow the links in it.
-        if fs::remove_file(&claimed).is_err() {
-            let _ = fs::remove_dir_all(&claimed);
-        }
+        discard(&claimed);
         self.report(kind, &value, &outcome).map(Some)
     }
 

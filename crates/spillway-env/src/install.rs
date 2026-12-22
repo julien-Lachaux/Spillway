@@ -368,7 +368,7 @@ fn owner_only() -> OpenOptions {
 }
 
 /// The lock file of an install, closed to other accounts even if an earlier version left it open.
-fn lock_file(path: &Path) -> io::Result<File> {
+pub fn lock_file(path: &Path) -> io::Result<File> {
     let file = owner_only().create(true).truncate(false).open(path)?;
     #[cfg(unix)]
     file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(OWNER_ONLY))?;
@@ -462,7 +462,7 @@ pub fn system_lock(machine: &Machine) -> Result<File, String> {
     let state = machine.path(SYSTEM_STATE);
     let lock = state.join(LOCK);
     let guard = fs::create_dir_all(&state)
-        .and_then(|()| File::create(&lock))
+        .and_then(|()| lock_file(&lock))
         .map_err(|e| format!("cannot write {}: {e}", lock.display()))?;
     guard
         .try_lock()

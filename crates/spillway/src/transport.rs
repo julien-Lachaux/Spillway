@@ -36,6 +36,10 @@ pub enum Target {
     Remote { address: String, pin: Pin },
 }
 
+/// Lend nothing of the workstation to an environment, whatever the `ssh` configuration says: no
+/// agent, no display, no forwarded port, no terminal. Goes before the other arguments.
+pub const NOTHING_LENT: [&str; 5] = ["-a", "-x", "-T", "-o", "ClearAllForwardings=yes"];
+
 /// The `-o` options that make `ssh` accept one host key only.
 pub fn pinned(file: &Path, name: &str) -> Result<Vec<String>, String> {
     Pin {
@@ -95,7 +99,6 @@ fn command(target: &Target, verb: Verb) -> Result<Command, String> {
         "PreferredAuthentications=publickey",
         "ForwardAgent=no",
         "ForwardX11=no",
-        "ClearAllForwardings=yes",
         "PermitLocalCommand=no",
         // A connection opened earlier would skip the check of the host key.
         "ControlMaster=no",
@@ -108,6 +111,7 @@ fn command(target: &Target, verb: Verb) -> Result<Command, String> {
     options.push(format!("ConnectTimeout={CONNECT_SECONDS}"));
     options.extend(pin.options()?);
     let mut command = Command::new("ssh");
+    command.args(NOTHING_LENT);
     for option in options {
         command.arg("-o").arg(option);
     }
