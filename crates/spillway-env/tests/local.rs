@@ -3,6 +3,10 @@
 //! temporary `/` and home folder, real Git, and a fake engine, systemd and probe.
 #![cfg(all(unix, debug_assertions))]
 
+#[path = "../../spillway-common/tests/support/executable.rs"]
+mod executable;
+
+use executable::write_executable;
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
@@ -90,8 +94,7 @@ impl Machine {
 
     fn program(&self, name: &str, body: &str) {
         let path = self.path(&format!("programs/{name}"));
-        self.write(path.clone(), &format!("#!/bin/sh\n{body}\n"));
-        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+        write_executable(&path, &format!("#!/bin/sh\n{body}\n"));
     }
 
     fn command(&self, args: &[&str]) -> Command {
@@ -137,8 +140,7 @@ impl Machine {
         );
         let up = repo.join(".spillway/up");
         let record = self.path("received").display().to_string();
-        self.write(up.clone(), &format!("#!/bin/sh\nenv > '{record}'\n"));
-        fs::set_permissions(up, fs::Permissions::from_mode(0o755)).unwrap();
+        write_executable(&up, &format!("#!/bin/sh\nenv > '{record}'\n"));
         for args in [
             &["init", "--quiet", "--initial-branch=main"][..],
             &["add", "--all"],

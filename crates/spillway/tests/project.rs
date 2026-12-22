@@ -2,8 +2,11 @@
 //! `secret-tool`, `git`, `spillway-project` and `spillway-env` are all fakes. No network.
 #![cfg(target_os = "linux")]
 
+#[path = "../../spillway-common/tests/support/executable.rs"]
+mod executable;
+
+use executable::write_executable;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 
@@ -100,9 +103,8 @@ impl Home {
     }
 
     fn program(&self, name: &str, body: &str) {
-        let relative = format!("bin/{name}");
-        self.write(&relative, &format!("#!/bin/sh\n{body}\n"));
-        fs::set_permissions(self.path(&relative), fs::Permissions::from_mode(0o755)).unwrap();
+        let file = self.path(&format!("bin/{name}"));
+        write_executable(&file, &format!("#!/bin/sh\n{body}\n"));
     }
 
     fn api(&self, call: &str, status: u16, body: Value) {

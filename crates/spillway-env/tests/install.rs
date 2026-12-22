@@ -2,6 +2,10 @@
 //! nothing reaches the network, and nothing outside a temporary folder is written.
 #![cfg(all(unix, debug_assertions, target_os = "linux"))]
 
+#[path = "../../spillway-common/tests/support/executable.rs"]
+mod executable;
+
+use executable::write_executable;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
@@ -65,8 +69,7 @@ impl Machine {
     }
 
     fn executable(&self, relative: &str, text: &str) {
-        self.write(relative, text);
-        fs::set_permissions(self.path(relative), fs::Permissions::from_mode(0o755)).unwrap();
+        write_executable(&self.path(relative), text);
     }
 
     fn read(&self, relative: &str) -> String {

@@ -2,6 +2,10 @@
 //! `/proc`, home folder and `systemctl`. No real service is touched.
 #![cfg(all(unix, debug_assertions))]
 
+#[path = "../../spillway-common/tests/support/executable.rs"]
+mod executable;
+
+use executable::write_executable;
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
@@ -50,9 +54,8 @@ impl Machine {
     }
 
     fn systemctl(&self, body: &str) {
-        self.write("programs/systemctl", &format!("#!/bin/sh\n{body}\n"));
-        let mode = fs::Permissions::from_mode(0o755);
-        fs::set_permissions(self.path("programs/systemctl"), mode).unwrap();
+        let file = self.path("programs/systemctl");
+        write_executable(&file, &format!("#!/bin/sh\n{body}\n"));
     }
 
     fn command(&self, args: &[&str]) -> Command {

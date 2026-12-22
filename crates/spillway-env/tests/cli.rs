@@ -5,9 +5,12 @@
 //! The test seams only exist in debug builds, and so do these tests.
 #![cfg(all(unix, debug_assertions))]
 
+#[path = "../../spillway-common/tests/support/executable.rs"]
+mod executable;
+
+use executable::write_executable;
 use std::fs;
 use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 
@@ -76,9 +79,8 @@ impl Machine {
     }
 
     fn program(&self, name: &str, body: &str) {
-        let relative = format!("programs/{name}");
-        self.write(&relative, &format!("#!/bin/sh\n{body}\n"));
-        fs::set_permissions(self.path(&relative), fs::Permissions::from_mode(0o755)).unwrap();
+        let file = self.path(&format!("programs/{name}"));
+        write_executable(&file, &format!("#!/bin/sh\n{body}\n"));
     }
 
     /// An engine answering as Podman does, with one network.
