@@ -1,8 +1,8 @@
 # Spec: model matrix and routing, corrected from the attempt journal
 
 Date: 2026-12-19. Requested by the operator. Status: **matrix validated by the operator
-(2026-12-19)**; commands and file formats to be confirmed (see "Open questions"). Area: Rust
-workspace (not created yet, see "Prerequisites").
+(2026-12-19)**, open questions settled by the operator on 2026-12-22 (see "Decisions of
+2026-12-22"). Area: Rust workspace. The journal is its own binary, `spillway-log` (2026-12-21).
 
 Two earlier drafts of the same day are dropped: a dedicated evaluation on reference cases
 (token cost not worth the gain) and a matrix reordering itself at every read (replaced by a
@@ -20,8 +20,9 @@ models are kept for what needs them. The operator's decisions (2026-12-19):
    back-and-forths, the escalations and the tokens. Once a week a job re-reads the week's
    journal and **proposes** changes. The operator decides. No token is spent on measuring.
 4. **Anthropic models** are the top level. Outside Spillway's own repository, using one
-   requires the operator's validation, asked **when the brief is written**. Spillway itself is
-   developed with Anthropic models by default.
+   requires the operator's validation, asked **when the brief is written**, except for the agent
+   roles that use it by default (orchestration and the last review before a release). Spillway
+   itself is developed with Anthropic models by default.
 
 ## Architecture
 
@@ -103,9 +104,9 @@ generation score.
 
 | Level | Model | Access | Kind | Score |
 | --- | --- | --- | --- | --- |
-| 5 | Claude Fable 5.2 | Anthropic | subscription, on validation | 58.5 |
-| 5 | Claude Opus 5.5 | Anthropic | subscription, on validation | 58.2 |
-| 5 | Claude Sonnet 5.5 | Anthropic | subscription, on validation | 56.3 |
+| 5 | Claude Fable 5.2 | Anthropic | subscription, on validation | none |
+| 5 | Claude Opus 5.6 | Anthropic | subscription, on validation | none |
+| 5 | Claude Sonnet 5.6 | Anthropic | subscription, on validation | none |
 | 4 | Kimi K3.1 Pro | NVIDIA | free | 48.6 |
 | 3 | Mistral 5 Flash | Mistral | subscription | 43.1 |
 | 3 | Mistral Large 4 | Mistral | subscription | 40.6 |
@@ -130,14 +131,14 @@ does not belong in the code: the binaries name no model and no provider.
 
 1. **Level.** The task's level comes from the brief. Guards can only raise it (rotation
    policy: infrastructure, secrets, authentication, migrations, deployment).
-2. **Inside a level**, order by kind of access: **subscription first, then free**. Inside a
-   kind, the order written in the file.
+2. **Inside a level**, order by kind of access: **free first, then subscription**
+   (2026-12-22). Inside a kind, the order written in the file.
 3. **Unavailable** (quota exhausted, rate limit, provider unreachable): next model of the
-   level.
+   level. Subscription quotas are not estimated: the journal counts the tokens used.
 4. **Level exhausted: go up**, one level at a time, up to the highest level that needs no
    validation. **Never down.**
 5. **Level 5** is picked only with an approval reference recorded on the task, or when the
-   project is declared as developed with level 5 by default. Without it, a level 5 task
+   project or the task's agent role uses level 5 by default. Without it, a level 5 task
    waits; it is never silently given to level 4.
 6. **Nothing left**: the task waits for a quota reset or the operator.
 7. **Escalation on failure**: after `max_failures` (default 2: red tests or a refused review),
@@ -150,8 +151,9 @@ does not belong in the code: the binaries name no model and no provider.
 - The operator approves or lowers the level. The approval is recorded in the journal
   (`log approve`), with who approved and when; `routing pick` requires its identifier.
 - A project can be declared `default_level_5 = true` in the matrix file (Spillway's own
-  repository): its tasks are picked at level 5 without a per-task approval, and the journal
-  still says why.
+  repository), and so can an agent role: by default `project-lead` and `review-release` (the
+  last review before a release). Those tasks are picked at level 5 without a per-task
+  approval, and the journal still says why.
 - The instruction "ask for validation before using an Anthropic model" is part of the brief
   writer's agent definition, shipped as a managed file.
 
@@ -176,8 +178,9 @@ The journal spec is not implemented yet: these are amendments to its first task.
 
 - `--agent` values: `project-lead`, `lead-architect`, `dev-back`, `dev-front`, `qa-back`,
   `qa-front`, `fixer`, `review-code`, `review-pr`, `review-security` (list set by the operator,
-  2026-12-19).
-- `--language` is a free identifier validated by pattern. Spillway keeps no list of languages.
+  2026-12-19), `review-release` (2026-12-22).
+- `--language` is set **per task** by the brief writer; a project with one language gives it
+  from its definition. It is a free identifier validated by pattern. Spillway keeps no list of languages.
 - `--trial` and `log trial-report` of the journal spec are removed: the trial of two models at
   one tier is replaced by the weekly review.
 
@@ -201,8 +204,11 @@ A model identifier carries its version: a new version starts with no figures of 
 
 ## Weekly review
 
-`routing review` reads the journal of the last 7 days and the figures of the last 8 weeks,
-and writes a report. It calls no model.
+`spillway routing review` runs on the workstation and writes **one report for all
+environments**. It collects each machine's journal through `spillway-env` over SSH, reads the
+last 7 days and the figures of the last 8 weeks, and calls no model. Attempt identifiers are
+unique across machines, so merging never counts an attempt twice. The report names the
+environments it could not reach.
 
 | Proposal | When |
 | --- | --- |
@@ -220,7 +226,7 @@ and writes a report. It calls no model.
   agent**.
 - The operator applies a proposal by editing `routing.toml`; `routing check` validates the
   file. There is no command that applies a proposal by itself.
-- Scheduling: a weekly timer on the machine that holds the journal. The report is written to
+- Scheduling: a weekly timer on the workstation. The report is written to
   the state directory, listed by `routing proposals`.
 
 Known limits: two models never get the same task, so only large gaps are meaningful; a level
@@ -229,21 +235,21 @@ that sees few tasks stays on its benchmark placement, which is the right behavio
 ## Interface
 
 ```bash
-# Follow-up table (extends `log stats` of the journal spec)
-spillway-orchestrator log stats [--agent <a>] [--language <l>] [--level 2] [--model <m>] \
+# Follow-up table (on the workstation, over the collected journals)
+spillway-log stats [--agent <a>] [--language <l>] [--level 2] [--model <m>] \
        [--since YYYY-MM-DD] [--json]
-spillway-orchestrator log chain <task-id> [--json]      # attempts of one task, in order
-spillway-orchestrator log approve --task <task-id> --level <n> --by <who> [--reason <text>]
+spillway-log chain <task-id> [--json]      # attempts of one task, in order
+spillway-log approve --task <task-id> --level <n> --by <who> [--reason <text>]
 
 # Matrix
-spillway-orchestrator routing show [--level <n>] [--lane agent|single] [--json]
-spillway-orchestrator routing check
+spillway routing show [--level <n>] [--lane agent|single] [--json]
+spillway routing check
 spillway-orchestrator routing pick --level <n> --lane agent|single --project <id> \
        [--approval <id>] [--exclude <model>,...] [--json]
 
 # Weekly review
-spillway-orchestrator routing review [--since YYYY-MM-DD] [--format table|markdown|json]
-spillway-orchestrator routing proposals [--json]
+spillway routing review [--since YYYY-MM-DD] [--format table|markdown|json]
+spillway routing proposals [--json]
 ```
 
 - `routing pick` prints one model identifier on stdout and the reason on stderr.
@@ -259,9 +265,9 @@ spillway-orchestrator routing proposals [--json]
 
 | File | Owner | Content |
 | --- | --- | --- |
-| `routing.toml` | operator | levels, models (identifier, provider, kind of access, lane, order), projects at level 5 by default, parameters |
+| `routing.toml` (workstation, copied to environments) | operator | levels, models (identifier, provider, kind of access, lane, order), projects at level 5 by default, parameters |
 | `~/.local/state/spillway/attempts.jsonl` | writers | the journal |
-| `~/.local/state/spillway/routing-reviews/<date>.{md,json}` | weekly job | proposal reports |
+| `~/.local/state/spillway/routing-reviews/<date>.{md,json}` (workstation) | weekly job | proposal reports |
 
 `routing.toml` is the machine-readable form of the rotation policy. `routing check` refuses:
 an unknown level, a level 5 model without the validation flag, a model listed twice in a
@@ -270,8 +276,10 @@ lane, an empty level, a parameter out of range.
 ## Security
 
 - **A model can never promote itself.** The matrix is changed by the operator only; the
-  weekly job writes reports, never the matrix. On a remote environment `routing.toml` belongs
-  with the root-owned configuration, readable by the agents and not writable.
+  weekly job writes reports, never the matrix. The one `routing.toml` is edited on the
+  workstation and copied to each environment, where it belongs with the root-owned
+  configuration, readable by the agents and not writable. Until a root service can write it,
+  the copy is writable by the agent account.
 - **Level 5 is enforced by the chooser, not by the brief**: `pick` refuses without a recorded
   approval, whatever the brief says. A brief is model output and is not trusted on this.
 - **The journal feeds the proposals**, so its integrity matters: `start` and `finish` are
@@ -309,13 +317,11 @@ lane, an empty level, a parameter out of range.
 
 - A dedicated evaluation on reference cases, and automatic changes of the matrix.
 - Quota tracking inside the chooser.
-- Merging journals of several machines (open question 1).
 - Local models.
 - The desktop application view (the JSON outputs are designed for it).
 
 ## Prerequisites
 
-- The Cargo workspace and the release CI (not in the repository yet).
 - The journal's first task (`start`, `finish`, `review`, `show`), with the amendments above.
 - A way to fill the journal before the orchestrator exists: by the operator or by the agent
   launcher, as the journal spec already says.
@@ -329,23 +335,21 @@ lane, an empty level, a parameter out of range.
 | M3 | Chooser: `routing pick`, rules 1 to 7, property tests | code + tests | 4 (it enforces level 5) |
 | M4 | Follow-up table: statistics per cell, `log stats`, tests | code + tests | 3 |
 | M5 | Weekly review: proposal rules, report formats, `routing proposals`, tests | code + tests | 3 |
-| M6 | Weekly timer and report location on an environment | code + tests | 2 |
+| M6 | Journal collection over SSH, weekly timer on the workstation | code + tests | 2 |
 | M7 | Brief writer's instruction: validation before level 5 (managed agent definition) | docs | 2 |
 | M8 | User documentation (`docs/model-routing.md`) | docs | 2 |
 
 M1 and M2 are independent; M3 needs both; M4 needs M2; M5 needs M1 and M4; M6 needs M5.
 These tasks are in Spillway's repository, so they are done with level 5 models by default.
 
-## Open questions
+## Decisions of 2026-12-22 (operator)
 
-1. **Several machines.** One journal per machine means one weekly report per machine. Merge
-   the journals on the workstation, or accept a report per machine at first?
-2. **Where `routing.toml` lives**: one file on the workstation pushed to the environments, or
-   one per environment.
-3. **Subscription quota of unknown size.** The size of a subscription's included API usage is
-   not published; the journal's token counts and the provider's gauge will give it.
-4. **Level 5 by default**: per project (proposed) or also per agent (for instance the project
-   lead of every project).
-5. **Language granularity**: one value per project, or per task in a project with several
-   languages.
-6. **Place of the commands**: `spillway-orchestrator routing`, next to `log`.
+1. One report for all environments, produced on the workstation from the collected journals.
+2. One `routing.toml`, on the workstation, copied to the environments.
+3. No quota estimate: on a quota error, take the next model; the journal counts tokens.
+4. Level 5 by default per project and per agent role (`project-lead`, `review-release`).
+5. One language per task.
+6. `routing pick` in `spillway-orchestrator`; `routing show`, `check`, `review` and
+   `proposals` in `spillway`; the logic in a shared library. The journal commands are in
+   `spillway-log`.
+7. Inside a level, free access first, then subscription.
