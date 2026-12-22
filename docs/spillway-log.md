@@ -39,9 +39,41 @@ The program cannot tell who calls it: this is a rule, not an enforcement.
 | `show <attempt-id>` | one attempt, with its duration and reviews | the attempt |
 | `chain <task-id>` | the attempts of one task, in the order they started | the attempts |
 
+| `stats` | the follow-up table (below) | one row per cell |
+
 `--json` works with every command. `spillway-log --help` lists the options.
 
-`stats` is not written yet.
+## Follow-up table
+
+```bash
+spillway-log stats [--agent <a>] [--language <l>] [--level <n>] [--model <m>] \
+       [--type <t>] [--since YYYY-MM-DD] [--file <journal>]... [--json]
+```
+
+One row per (agent, language, level, lane, model). `--since` keeps the attempts started that day
+(UTC) or later. Figures are over finished attempts, without those ended by `quota` or `error`:
+
+| Figure | Definition |
+| --- | --- |
+| attempts | finished attempts |
+| success | last review is `accepted` and no escalation; with its Wilson 95 % interval. An attempt without a review is not a success, and is counted as `unreviewed` |
+| first pass | tests green first time, and no review with `changes` or `rejected` |
+| back-and-forths | mean of the `changes` and `rejected` reviews plus the retries (`--attempts` minus 1) |
+| escalations | attempts finished with `--escalated yes` |
+| median tokens | median of input + output; an attempt with either `unknown` is left out and counted |
+| tokens per success | tokens of the attempts that report them, divided by the successes among those |
+| unavailability | attempts ended by `quota` / all attempts started, unfinished ones included |
+
+A figure with nothing to divide by is `n/a` (`null` in JSON). `--json` prints
+`{"cells": [...]}`, rates from 0 to 1, with the counts `started`, `unfinished`, `quota` and
+`errors`.
+
+### Journals of several machines
+
+Without `--file`, the local journal is read. With `--file`, only the files named are read: name
+the local one too if it must count. An event present in several files counts once, so the same
+journal can be given twice, or an old and a new copy of it. Attempts are told apart by their
+identifier; a second, different start or finish of one is reported and left out.
 
 ## Values
 
