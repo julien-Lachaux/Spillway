@@ -447,3 +447,81 @@ fn setup_as_root_installs_the_service() {
     assert_eq!(last_line(&o)["error"]["code"], "runtime_error");
     assert_eq!(unit("timer"), "mine\n");
 }
+
+#[test]
+fn another_account_cannot_hold_the_locks_of_the_service() {
+    let m = Machine::new();
+    m.publish(NEXT, NEXT);
+    // Who can open a file can lock it, for ever: left open by an earlier version.
+    let locks = ["self-update.lock", "install.lock"].map(|name| {
+        let relative = format!("root/var/lib/spillway/{name}");
+        m.write(&relative, "");
+        let file = m.path(&relative);
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
+        file
+    });
+    m.request("environment.request-update", json!({"version": NEXT}));
+    assert_eq!(m.service()[0]["state"], "done");
+    for lock in locks {
+        let mode = fs::metadata(&lock).unwrap().permissions().mode();
+        assert_eq!(mode & 0o077, 0, "{}", lock.display());
+    }
+}
+
+#[test]
+fn a_folder_left_where_requests_are_taken_does_not_stop_the_service() {
+    let m = Machine::new();
+    let folder = "root/var/lib/spillway/requests";
+    m.write(&format!("{folder}/.max_workspaces.claimed/x"), "");
+    m.request("environment.request-limit", json!({"max_workspaces": 2}));
+    let handled = m.service();
+    assert_eq!(handled[0]["state"], "done", "{handled}");
+    assert!(m.read(SETTINGS_FILE).contains("SPILLWAY_MAX_WORKSPACES=2"));
+}
+
+/// The tree of the agent is deeper than a recursive removal can follow.
+#[test]
+fn a_deep_tree_in_the_place_of_a_request_does_not_stop_the_service() {
+    let m = Machine::new();
+    let folder = m.path("root/var/lib/spillway/requests");
+    let (chain, outer) = (m.path("chain"), m.path("outer"));
+    fs::create_dir(&chain).unwrap();
+    // One level at a time, so that no path is ever long.
+    for _ in 0..100_000 {
+        fs::create_dir(&outer).unwrap();
+        fs::rename(&chain, outer.join("d")).unwrap();
+        fs::rename(&outer, &chain).unwrap();
+    }
+    fs::rename(&chain, folder.join("max_runs.json")).unwrap();
+    m.request("environment.request-limit", json!({"max_workspaces": 2}));
+    let o = m.run_as("0", &["self-update", "--json"], None);
+    // Taken apart again before anything can fail: removing the temporary folder would recurse.
+    for entry in fs::read_dir(&folder).unwrap() {
+        let mut top = entry.unwrap().path();
+        while top.join("d").is_dir() {
+            fs::rename(top.join("d"), &outer).unwrap();
+            fs::remove_dir(&top).unwrap();
+            fs::rename(&outer, &chain).unwrap();
+            top = chain.clone();
+        }
+    }
+    assert!(o.status.success(), "{:?}", o.status);
+    assert!(m.read(SETTINGS_FILE).contains("SPILLWAY_MAX_WORKSPACES=2"));
+}
+
+#[test]
+fn a_refused_update_request_does_not_put_off_the_daily_look() {
+    let m = Machine::new();
+    let list = json!([{"tag_name": "v0.1.9", "draft": false, "prerelease": false}]);
+    m.write("server/list.json", &list.to_string());
+    m.publish("0.1.9", "0.1.9");
+    // Older than what is installed: an agent could drop one before every run.
+    m.write(
+        "root/var/lib/spillway/requests/update.json",
+        r#"{"format":1,"value":"0.0.1"}"#,
+    );
+    let handled = m.service();
+    assert_eq!(handled[0]["state"], "refused", "{handled}");
+    assert_eq!(handled[1]["state"], "done", "{handled}");
+    assert!(m.installed("spillway-log").contains("0.1.9"));
+}
