@@ -5,6 +5,7 @@
 //! never executes anything, bounds the size and depth of what it reads, and never repeats a
 //! rejected value in a message.
 
+mod agents;
 mod files;
 mod migrate;
 mod render;
@@ -21,6 +22,7 @@ use std::path::Path;
 use serde::Serialize;
 use serde_json::Value;
 
+pub use agents::{agent_settings, AgentSettings};
 pub use files::{DiskFiles, FileStatus, ProjectFiles};
 pub use migrate::{add_open_question, upgrade_tree, Upgraded, CURRENT_SCHEMA_VERSION};
 pub(crate) use render::hidden;

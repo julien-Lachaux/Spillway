@@ -290,6 +290,13 @@ group, the group's shared context mounted read-only. What this card needs from t
 `create` with bind mounts and `read_only`, labels `io.spillway.kind=agent`, resource limits,
 its own network (not `edge`), and no engine socket inside. Everything else is that card's.
 
+Built so far (`spillway_engine::agent`): the plan and the start of one agent. Container and network
+`agent-<slug>`, both labelled for the workspace (so `workspace.down` removes them and the audit
+covers the container). Mounts: the worktree at `/workspace` (read-write), its `.git` file read-only
+over it (Git on the environment follows that file), `/tmp` and `HOME` in memory. A folder that is
+not a linked worktree is refused. The image must already be on the environment. No command starts
+an agent yet.
+
 ### 7.3 Runner runs (reference: runq, not specified yet)
 
 A run executes a project's declared command in a container: `ensure_image` (image declared by the

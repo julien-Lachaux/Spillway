@@ -15,6 +15,9 @@ const COMMANDS: [(&[&str], &str); 5] = [
     (&["runs", "prepare"], "container"),
 ];
 
+/// Keys of `agents` that are settings, not agents of the catalog.
+const AGENT_SETTINGS: [&str; 3] = ["isolation", "image", "roles"];
+
 /// The tree may be schema-invalid: every check skips what does not have the expected type.
 pub(super) fn check(tree: &Value, context: &Context<'_>, report: &mut Report<'_>) {
     undecided(tree, &mut Vec::new(), report);
@@ -26,6 +29,7 @@ pub(super) fn check(tree: &Value, context: &Context<'_>, report: &mut Report<'_>
     for map in ["agents", "conventions"] {
         toggles(tree, map, context, report);
     }
+    isolation(tree, context, report);
     secrets::check_tree(tree, report);
     env_template(tree, context, report);
 }
@@ -176,6 +180,9 @@ fn toggles(tree: &Value, map: &str, context: &Context<'_>, report: &mut Report<'
         return;
     };
     for (key, entry) in entries {
+        if map == "agents" && AGENT_SETTINGS.contains(&key.as_str()) {
+            continue;
+        }
         let mut path = vec![map.to_string(), key.clone()];
         if let Some(catalog) = context.catalog {
             let (known, code) = match map {
@@ -193,6 +200,33 @@ fn toggles(tree: &Value, map: &str, context: &Context<'_>, report: &mut Report<'
         }
         path.push("overlay".into());
         referenced_file(&entry["overlay"], &path, context, report);
+    }
+}
+
+fn isolation(tree: &Value, context: &Context<'_>, report: &mut Report<'_>) {
+    let agents = &tree["agents"];
+    let roles = agents["roles"].as_object();
+    if agents["isolation"] == "container"
+        && agents.get("image").is_none()
+        && roles.is_none_or(|roles| roles.is_empty())
+    {
+        report.error(
+            &owned(&["agents", "image"]),
+            "agent_image_missing",
+            "agents run in containers, but no image is declared",
+            "declare agents.image, or one image per role in agents.roles",
+        );
+    }
+    let (Some(catalog), Some(roles)) = (context.catalog, roles) else {
+        return;
+    };
+    for role in roles.keys().filter(|role| !catalog.agents.contains(role)) {
+        report.error(
+            &owned(&["agents", "roles", role]),
+            "unknown_agent",
+            "the installed catalog does not have this role",
+            &format!("remove it, or use one of: {}", catalog.agents.join(", ")),
+        );
     }
 }
 

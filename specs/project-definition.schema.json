@@ -146,8 +146,47 @@
       }
     },
     "agents": {
-      "description": "Spillway agents enabled or disabled for this project. Keys are defined by the Spillway agent catalog; an agent not listed follows the catalog's activation rules.",
-      "$ref": "#/$defs/toggleMap",
+      "description": "How this project's agents run, and which Spillway agents are enabled or disabled. `isolation`, `image` and `roles` are settings; every other key is an agent of the Spillway agent catalog, and an agent not listed follows the catalog's activation rules.",
+      "type": "object",
+      "maxProperties": 100,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]{0,63}$"
+      },
+      "properties": {
+        "isolation": {
+          "description": "`shared` (default): agents run under the environment's shared agent account. `container`: one container per agent, with only its workspace's worktree mounted.",
+          "enum": ["shared", "container"],
+          "default": "shared",
+          "examples": ["container"]
+        },
+        "image": {
+          "description": "Container image of this project's agents when `isolation` is `container`, unless a role declares its own: `registry/path[:tag][@sha256:digest]`, registry included. The image comes from the project; Spillway only adds the agent and its settings.",
+          "$ref": "#/$defs/imageOrTbd",
+          "examples": ["docker.io/library/node:22"]
+        },
+        "roles": {
+          "description": "Images of the agent roles that need another one than `image`.",
+          "type": "object",
+          "maxProperties": 100,
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9-]{0,63}$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "required": ["image"],
+            "additionalProperties": false,
+            "properties": {
+              "image": {
+                "description": "Container image of this role's agents.",
+                "$ref": "#/$defs/imageOrTbd",
+                "examples": ["docker.io/library/rust:1"]
+              }
+            }
+          },
+          "examples": [{ "back-dev": { "image": "docker.io/library/rust:1" } }]
+        }
+      },
+      "additionalProperties": { "$ref": "#/$defs/toggle" },
       "examples": [{ "code-review": { "enabled": true }, "front-dev": { "enabled": false } }]
     },
     "conventions": {
@@ -312,28 +351,39 @@
         }
       }
     },
+    "imageOrTbd": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "^(localhost|[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+|[A-Za-z0-9.-]+:[0-9]{1,5})(/[a-z0-9]+([._-]+[a-z0-9]+)*)+(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?(@sha256:[0-9a-f]{64})?$"
+        },
+        { "$ref": "#/$defs/tbd" }
+      ]
+    },
+    "toggle": {
+      "type": "object",
+      "required": ["enabled"],
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "description": "true to enable, false to disable.",
+          "type": "boolean"
+        },
+        "overlay": {
+          "description": "Optional project overlay for this agent or convention: path, relative to the repository root, of a file that adds project-specific instructions.",
+          "$ref": "#/$defs/relativePath",
+          "examples": [".spillway/overlays/code-review.md"]
+        }
+      }
+    },
     "toggleMap": {
       "type": "object",
       "maxProperties": 100,
       "propertyNames": {
         "pattern": "^[a-z][a-z0-9-]{0,63}$"
       },
-      "additionalProperties": {
-        "type": "object",
-        "required": ["enabled"],
-        "additionalProperties": false,
-        "properties": {
-          "enabled": {
-            "description": "true to enable, false to disable.",
-            "type": "boolean"
-          },
-          "overlay": {
-            "description": "Optional project overlay for this agent or convention: path, relative to the repository root, of a file that adds project-specific instructions.",
-            "$ref": "#/$defs/relativePath",
-            "examples": [".spillway/overlays/code-review.md"]
-          }
-        }
-      }
+      "additionalProperties": { "$ref": "#/$defs/toggle" }
     }
   }
 }
