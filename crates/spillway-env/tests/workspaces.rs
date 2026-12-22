@@ -610,7 +610,10 @@ fn a_failing_command_leaves_a_failed_workspace_with_its_output() {
     assert_eq!(workspace["error"]["code"], "hook_failed");
     assert!(!m.route("demo-feat").exists());
     let logs = data(&m.rpc("workspace.logs", json!({"slug": "demo-feat"})));
-    assert_eq!(logs["hook_output"], json!(["building", "boom"]));
+    // The two streams are read side by side: their lines have no set order.
+    let mut output = logs["hook_output"].as_array().unwrap().clone();
+    output.sort_by_key(ToString::to_string);
+    assert_eq!(output, [json!("boom"), json!("building")]);
 }
 
 #[test]
