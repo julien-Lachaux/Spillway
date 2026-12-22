@@ -1,0 +1,10 @@
+#! level draft
+#! schema_violation 10 /agents/Code_Review propertyNames pattern
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+
+[agents]
+Code_Review = { enabled = true }

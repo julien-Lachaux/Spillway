@@ -1,0 +1,14 @@
+#! level draft
+#! schema_violation 12 /workspace/up/0 must not be empty (rule: minLength 1)
+#! schema_violation 12 /workspace/up/0 rule: pattern
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+
+[workspace]
+up = [
+  "",
+  "up",
+]

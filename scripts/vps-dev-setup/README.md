@@ -2,21 +2,27 @@
 
 Bash tooling that sets up and runs a **Spillway remote dev environment**: an always-on
 Debian 13 VPS with no inbound public port, where agents and the human operator work through
-one locked-down user, and where every Git branch gets its own isolated environment (app +
+one locked-down user, and where every Git branch gets its own isolated workspace (app +
 database) at `https://<slug>.dev.<your-domain>`.
 
 It follows the "remote dev server" pattern (private network, zero open ports, one
-environment per branch), adapted to Spillway's decisions:
+workspace per branch), adapted to Spillway's decisions:
 
 | Usual setup | Here | Why |
 |---|---|---|
 | Tailscale SSH | OpenSSH on the Tailscale interface | Root-owned authorized keys, per-key options, independent of the Tailscale account |
 | K3s + ingress controller | Rootless Podman + Traefik | Isolation decision: Podman. `podman kube play` keeps K3s possible later |
-| Ingress that discovers apps | Traefik file provider (one route file per env) | No Podman socket exposed to Traefik |
+| Ingress that discovers apps | Traefik file provider (one route file per workspace) | No Podman socket exposed to Traefik |
 | Cloudflare Tunnel + Cloudflare DNS | OVH DNS + Tailscale | No DNS migration; a free Cloudflare cert does not cover `*.dev.<domain>` |
 
 The full plan, decisions and lessons learned live in the Spillway project docs
 (`claude/plan-setup-vps-dev.md`, `contexte.md`). This README is the practical summary.
+
+**Vocabulary.** The machine is the *environment*; each branch of a project runs in a *workspace*
+(worktree, running app, URL). See [docs/glossary.md](../../docs/glossary.md). The script and
+variable names (`spillway-env`, `verify-envs.sh`, `SPILLWAY_ENV_*`, `MAX_ENVS`, `env-<slug>`
+containers, the `.spillway/env.sh` hook) predate the term and keep their names for now:
+they all refer to workspaces. `environment.conf` is the machine's file and keeps its name.
 
 ## Layout
 
@@ -24,8 +30,10 @@ The full plan, decisions and lessons learned live in the Spillway project docs
 |------|---------------------|---------|
 | `vps/` | on the VPS, as **root** | `bootstrap.sh`, `podman-setup.sh` |
 | `agent/` | on the VPS, as **spillway-agent** | `traefik-setup.sh`, `git-identity-setup.sh` |
-| `bin/` | installed in `/usr/local/bin` on the VPS | `repo-add.sh`, `spillway-env.sh`, `spillway-git-identity.sh` |
+| `bin/` | installed in `/usr/local/bin` on the VPS | `repo-add.sh`, `spillway-env.sh`, `spillway-group.sh`, `spillway-git-identity.sh`, `spillway-migrate.sh`, `spillway-update.sh` |
 | `client/` | on the operator's workstation | `spillway-agent-run.sh`: starts an agent with the read-only GitHub token only (see [docs/agents-github-readonly.md](../../docs/agents-github-readonly.md)) |
+| `migrations/` | installed in `/usr/local/lib/spillway/migrations/` on the VPS | `NNNN-<name>.sh` layout migrations, applied by `spillway-migrate` (root) |
+| `runq/` | `server/`: on a runner, as its work account; `client/`: on dev environments and the operator workstation | run queue for heavy runs (`runq`, `runq-gate`, `runq-remote`), see [specs/spec-runq.md](../../specs/spec-runq.md) |
 | `verify/` | from a client on the Tailnet, except `verify-envs.sh` (on the VPS) | `verify-access.sh`, `verify-podman.sh`, `verify-http.sh`, `verify-envs.sh` |
 | `tests/` | anywhere with `bats` | unit and lifecycle tests |
 | `skills/spillway-env/` | `~/.claude/skills/` on the VPS | agent skill for `spillway-env` |
@@ -49,7 +57,7 @@ The full plan, decisions and lessons learned live in the Spillway project docs
 Personal values are never committed. Two variables are **required** (scripts stop with a
 clear message when they are missing):
 
-- `DEV_DOMAIN`: the dev domain, e.g. `dev.example.com` (environments are
+- `DEV_DOMAIN`: the dev domain, e.g. `dev.example.com` (workspaces are
   `<slug>.$DEV_DOMAIN`). Used by `traefik-setup.sh`, `spillway-env`, `verify-http.sh`,
   `verify-envs.sh`.
 - `SPILLWAY_OPERATOR`: the operator's name, shown in every commit made on the VPS. Used by
@@ -138,17 +146,21 @@ swap active).
 If HTTPS gives "connection refused" on 443, the 443 → 8443 redirect is missing: re-run the
 current `bootstrap.sh`.
 
-### Phase 5: one branch = one environment
+### Phase 5: one branch = one workspace
 
-As root on the VPS, install the shared tools (root-owned, so agents cannot modify them):
+As root on the VPS, bootstrap the updater by hand **once** (root-owned, so agents
+cannot modify the tools):
 
 ```bash
-install -m 755 repo-add.sh              /usr/local/bin/repo-add
-install -m 755 spillway-env.sh          /usr/local/bin/spillway-env
-install -m 755 spillway-git-identity.sh /usr/local/bin/spillway-git-identity
+install -m 755 bin/spillway-update.sh /usr/local/bin/spillway-update
+install -d -m 755 /usr/local/lib/spillway/migrations
+install -m 755 migrations/*.sh /usr/local/lib/spillway/migrations/
 ```
 
-The cap on simultaneous environments is `MAX_ENVS` in the root-owned
+From then on, every update goes through `spillway-update` with a hashed archive — see
+[Updating the tooling](#updating-the-tooling-root-on-the-vps).
+
+The cap on simultaneous workspaces is `MAX_ENVS` in the root-owned
 `/etc/spillway/environment.conf` (default 4). See [Limits](#limits).
 
 As `spillway-agent` on the VPS:
@@ -169,7 +181,7 @@ cp skills/spillway-env/SKILL.md ~/.claude/skills/spillway-env/
 bash verify-envs.sh
 ```
 
-`verify-envs.sh` starts two environments of a throwaway demo project (each with its own
+`verify-envs.sh` starts two workspaces of a throwaway demo project (each with its own
 PostgreSQL), checks both over HTTPS with the wildcard certificate, checks that their
 databases are independent and unreachable from `edge`, that `up` is idempotent, then tears
 them down and checks nothing is left and the branches are kept.
@@ -178,31 +190,102 @@ Tools installed in the agent's home (e.g. `~/.local/bin`) must be added to `PATH
 top** of `~/.bashrc`: Debian's `.bashrc` returns early for non-interactive SSH commands.
 Never link agent-writable binaries into `/usr/local/bin`.
 
+### Updating the tooling (root, on the VPS)
+
+The tooling is installed from a hashed archive produced on the operator's workstation
+from a ref they chose — never from a folder the agent can write:
+
+```bash
+# workstation, from the Spillway repo:
+git archive <ref> scripts/vps-dev-setup > spillway-tools.tar
+sha256sum spillway-tools.tar     # note the hash
+scp spillway-tools.tar vps-dev-1:
+# VPS, as root (/bin/su -):
+spillway-update ~/spillway-tools.tar --sha256 <hash>
+```
+
+`spillway-update` checks the hash before reading any archive content, extracts into a
+fresh root-owned temporary directory, installs `bin/*.sh` into `/usr/local/bin`,
+replaces `/usr/local/lib/spillway/migrations/` as a whole, copies `skills/*` into the
+agent's `~/.claude/skills/`, records the hash and date in `/etc/spillway/tools-version`,
+and ends with `spillway-migrate status`. Running the same archive twice changes nothing.
+A `layout-version` that is missing, empty or not a number is (re)initialised; both files
+are written atomically (temporary file in the same folder, then `mv`).
+
+**Layout version and migrations.** The machine's layout version lives in
+`/etc/spillway/layout-version` (root-owned, readable by the agent). After an update the
+layout commands (`repo-add`, `spillway-env`) refuse to run — exit code 3 — until the
+operator applies the pending migrations:
+
+```bash
+spillway-migrate status    # current vs expected version, pending migrations
+spillway-migrate plan      # plan of every pending migration, changes nothing
+spillway-migrate check     # dependencies (`# requires:` header) and preconditions
+spillway-migrate apply     # checks, full plan, confirmation (TTY required), journal
+spillway-migrate log       # /var/log/spillway/migrations.log
+```
+
+`apply` is interactive only (there is no `--yes`): agents must not migrate unattended.
+It runs `check` first: a missing command (e.g. `python3` for migration 0002) or a failed
+precondition stops it before anything changes. Migrations run with a clean environment.
+The lock is `/run/spillway/spillway-migrate.lock`; `spillway-migrate` creates
+`/run/spillway` (root, 755) and refuses to run if it exists with another owner or is
+group/other-writable. Migration 0002's plan warns that each live workspace whose worktree
+moves is restarted by running the project's own `.spillway/env.sh up` hook (code from the
+project's repository) as the agent user: review those hooks before confirming.
+
+`spillway-migrate` and `spillway-update` ignore every environment override (paths, `PATH`,
+agent user) unless `SPILLWAY_TEST_MODE=1` is set, which only the bats suite does; under
+that switch `SPILLWAY_ALLOW_NON_ROOT=1` lets them run as non-root. `SPILLWAY_ALLOW_ROOT=1`
+is a different switch, for the agent tools (`spillway-env`) only.
+The version is written after each successful migration, so a failure leaves the machine at
+the last good version. Read-only commands (`spillway-env ls`, `repo-add --list`) still
+answer, with a warning on stderr.
+
 ## Day-to-day usage (as spillway-agent, on the VPS)
 
 ### `repo-add`: give the VPS access to a repo
 
 ```bash
-repo-add git@github.com:<owner>/<repo>.git   # or https://..., GitLab subgroups supported
-repo-add --list
+repo-add git@github.com:<owner>/<repo>.git [--group <group>]   # or https://..., GitLab subgroups supported
+repo-add --list                                                 # one line per project: <project>|<group>/<project> + SSH alias
 ```
 
 Generates one deploy key per repo and a dedicated SSH host alias, prints the key and waits
 while you add it on the forge ("Allow write access" if needed), checks read access, clones
-into `~/repos/<forge>/<owner>/<repo>`, then checks write access with a dry-run push. Forge
+into `<root>/[<group>/]<project>/repo` (root: `SPILLWAY_ROOT`, default `~/spillway`), creates
+the project's `worktrees/` and `briefs/`, then checks write access with a dry-run push. Forge
 host keys are pinned (`StrictHostKeyChecking yes`). A leaked key only exposes its own repo.
+Two projects with the same name cannot live in the same place: use `--group`.
 
-### `spillway-env`: one branch = one environment
+### `spillway-env`: one branch = one workspace
 
 ```bash
-spillway-env up ~/repos/github/<owner>/<repo> <branch> [--base <ref>]   # prints the URL
+spillway-env up <project-ref|repo-dir> <branch> [--base <ref>]   # prints the URL
 spillway-env ls [--json]
 spillway-env stats <slug>
-spillway-env down <slug>          # removes env, route and worktree; keeps the branch
+spillway-env down <slug>          # removes the workspace, route and worktree; keeps the branch
 ```
 
-Each environment gets a worktree in `~/worktrees/<repo>/<slug>` and the URL
+`<project-ref>` is `<project>` or `<group>/<project>` (a bare name must resolve to exactly
+one project); a repo dir also works but must be `<root>/[<group>/]<project>/repo`. Each
+workspace gets a worktree in `<project-dir>/worktrees/<slug>` and the URL
 `https://<slug>.dev.<your-domain>` (Tailnet only). `up` is idempotent: re-run it to rebuild.
+
+### `spillway-group`: groups of projects
+
+```bash
+spillway-group ls
+spillway-group create <group>
+spillway-group move <project-ref> <group>      # --dry-run, --allow-dirty
+spillway-group move <project-ref> --root
+```
+
+A group is a folder directly under the root with a `.spillway-group` marker (one level only;
+a group name must not be a project name at the root). `move` relocates the whole project
+folder and relinks everything: git worktrees, env state files (project hook re-run for live
+workspaces) and the Claude Code history. It refuses while a process has its working
+directory inside the project or a worktree is dirty (unless `--allow-dirty`).
 
 **Project contract.** The repo provides an executable hook `.spillway/env.sh up|down`, run
 from the worktree. It receives `SPILLWAY_ENV_SLUG`, `SPILLWAY_ENV_NAME` (`env-<slug>`),
@@ -282,7 +365,7 @@ Security notes:
   needed by VS Code Remote-SSH and OpenCode Desktop. No remote forwarding, sockets, tunnels,
   agent or X11 forwarding: the VPS cannot reach back to the client or relay to other hosts.
 - **Containers** are rootless (root in a container is an unprivileged subordinate UID).
-  Environment containers never publish host ports.
+  Workspace containers never publish ports on the machine.
 - **Traefik**: file routes, no Podman socket, no dashboard, read-only container with all
   capabilities dropped, image pinned by digest, `X-Robots-Tag: noindex`.
 - **Secrets**: OVH keys are Podman secrets of the agent; deploy keys have no passphrase.
@@ -295,11 +378,18 @@ Security notes:
 
 ## Limits
 
-- `/etc/spillway/environment.conf` (root-owned, agents cannot raise it): `MAX_ENVS`, the
-  number of simultaneous environments (default 4).
-  **Known issue:** `bootstrap.sh` creates `/etc/spillway` with mode 700, so `spillway-env`
-  (running as `spillway-agent`) cannot read the file and silently falls back to the default
-  of 4. A fix is pending.
+- `/etc/spillway/environment.conf` (root-owned, agents cannot raise it):
+  - `MAX_ENVS`, the number of simultaneous workspaces (default 4);
+  - `SPILLWAY_ROOT`, the projects root (default `~/spillway`; the environment variable
+    `SPILLWAY_ROOT` wins over the file, used by `verify-envs.sh`). It must be an absolute
+    path without `..`. It replaces the old `~/repos` / `~/worktrees` layout (layout v2,
+    migration `0002-project-folders.sh`).
+  - `EDGE_NETWORK`, the Podman network shared with Traefik (default `edge`; read by
+    migration 0002, which runs with a clean environment).
+  `spillway-update` and `spillway-migrate`
+  keep `/etc/spillway` at mode 755 with 644 files (root-owned): the agent can read the
+  configuration but not change it. Machines bootstrapped before this still have mode 700
+  and silently fall back to the default: `chmod 755 /etc/spillway` once.
 - Traefik is capped at 256 MiB RAM, 1 CPU, 256 PIDs.
 - Swap (default 4 GiB, `vm.swappiness = 10`) is a safety net against OOM during builds, not
   extra working memory.
@@ -312,3 +402,5 @@ See [CLAUDE.md](CLAUDE.md) for conventions. From the repo root:
 shellcheck -S warning scripts/vps-dev-setup/*/*.sh
 bats scripts/vps-dev-setup/tests/
 ```
+
+The `runq/` scripts have no `.sh` suffix; from this folder: `shellcheck -S warning runq/*/* tests/runq-fake-ssh`.

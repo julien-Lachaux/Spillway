@@ -64,7 +64,7 @@ setup() {
 e2e_setup() {
   export HOME="$BATS_TEST_TMPDIR/home"; mkdir -p "$HOME"
   GITHUB_EMAIL=1+jane@users.noreply.github.com GITLAB_EMAIL=2-jane@users.noreply.gitlab.com bash "$SETUP" >/dev/null
-  git init -q "$BATS_TEST_TMPDIR/repo"; cd "$BATS_TEST_TMPDIR/repo"
+  git init -q "$BATS_TEST_TMPDIR/repo"; cd "$BATS_TEST_TMPDIR/repo" || exit
   echo a > f; git add f
 }
 

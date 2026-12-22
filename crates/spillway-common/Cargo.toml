@@ -1,0 +1,8 @@
+[package]
+name = "spillway-common"
+version.workspace = true
+edition.workspace = true
+description = "Types and helpers shared by the Spillway binaries (the contract between spillway, spillway-orchestrator and spillway-env)"
+
+[lib]
+path = "src/lib.rs"

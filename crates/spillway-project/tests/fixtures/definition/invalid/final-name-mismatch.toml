@@ -1,0 +1,8 @@
+#! level final
+#! project_name_mismatch 8 /project/remote last segment
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+remote = "github/acme/demo-site"

@@ -1,0 +1,11 @@
+#! level draft
+#! schema_violation 11 /conventions/docs/extra unknown field "extra"
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+
+[conventions.docs]
+enabled = true
+extra = 1

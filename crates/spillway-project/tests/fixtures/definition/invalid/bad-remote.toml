@@ -1,0 +1,8 @@
+#! level draft
+#! schema_violation 8 /project/remote rule: pattern
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+remote = "https://forge.example/acme/demo-lib"
