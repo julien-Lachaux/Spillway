@@ -280,7 +280,7 @@ limit_excesses() {
 }
 
 # owns_object <slug> <name> <kind-label> <workspace-label> [<other-slug>...] -> 0 when the
-# container, volume or network belongs to the workspace. A label wins over the name; a name that
+# container, volume or network belongs to the workspace: what a command may act on. A label wins over the name; a name that
 # also matches a longer known slug (ws-demo-2-web for "demo" and "demo-2") belongs to that one.
 owns_object() {
   local slug=$1 name=$2 kind=$3 label=$4 other
@@ -292,6 +292,16 @@ owns_object() {
     (( ${#other} > ${#slug} )) || continue
     [[ "$name" != "ws-$other" && "$name" != "ws-$other"[-_]* ]] || return 1
   done
+}
+
+# audits_object <slug> <name> <workspace-label> [<other-slug>...] -> 0 when the posture check
+# covers the container: it bears the workspace's name, whatever its labels, or it is labelled for
+# this workspace. The project sets the labels, so none of them exempts it. Spillway's proxy needs
+# no exemption: its fixed name, traefik, is not a workspace name and it has no workspace label.
+audits_object() {
+  local slug=$1 name=$2 label=$3
+  shift 3
+  [[ "$label" == "$slug" ]] || owns_object "$slug" "$name" "" "" "$@"
 }
 
 # exposes_socket <path> <engine-socket> -> 0 when mounting <path> gives access to an engine
@@ -537,26 +547,34 @@ container_facts() {
   done <<< "$facts"
 }
 
-# workspace_objects <slug> container|running|volume|network -> "<id> <name>" of each such object
-# of exactly this workspace (see owns_object). The only place that decides what a command on a
-# workspace may touch: never filter by name elsewhere. "container" is any state.
+# workspace_objects <slug> container|running|volume|network|audit -> "<id> <name>" of each such
+# object of exactly this workspace (see owns_object); "audit": the containers the posture check
+# covers (see audits_object), never to be removed on that basis. The only place that decides what
+# a command on a workspace may touch: never filter by name elsewhere. "container" is any state.
 workspace_objects() {
   local slug=$1 type=$2 list id name kind label others
-  local labels='{{printf "%q" (index .Labels "io.spillway.kind")}} {{printf "%q" (index .Labels "io.spillway.workspace")}}'
+  # Tabs between the fields: a label may hold spaces, and %q escapes the tabs it holds.
+  local labels=$'{{printf "%q" (index .Labels "io.spillway.kind")}}\t{{printf "%q" (index .Labels "io.spillway.workspace")}}'
   case "$type" in
-    container) list=$(podman ps -a --no-trunc --format "{{.ID}} {{.Names}} $labels") || return 1 ;;
-    running) list=$(podman ps --no-trunc --format "{{.ID}} {{.Names}} $labels") || return 1 ;;
-    volume) list=$(podman volume ls --format "{{.Name}} {{.Name}} $labels") || return 1 ;;
+    container|audit) list=$(podman ps -a --no-trunc --format "{{.ID}}"$'\t'"{{.Names}}"$'\t'"$labels") || return 1 ;;
+    running) list=$(podman ps --no-trunc --format "{{.ID}}"$'\t'"{{.Names}}"$'\t'"$labels") || return 1 ;;
+    volume) list=$(podman volume ls --format "{{.Name}}"$'\t'"{{.Name}}"$'\t'"$labels") || return 1 ;;
     # Here .Labels is the printed text; the map is one level down.
-    network) list=$(podman network ls --format "{{.Name}} {{.Name}} ${labels//.Labels/.Network.Labels}") || return 1 ;;
+    network) list=$(podman network ls --format "{{.Name}}"$'\t'"{{.Name}}"$'\t'"${labels//.Labels/.Network.Labels}") || return 1 ;;
     *) return 1 ;;
   esac
   mapfile -t others < <(other_slugs "$slug")
-  while read -r id name kind label; do
+  while IFS=$'\t' read -r id name kind label; do
     [[ -n "$id" ]] || continue
     [[ "$type" != network || "$name" != "$SPILLWAY_EDGE_NETWORK" ]] || continue
     kind=${kind#\"}; label=${label#\"}
-    ! owns_object "$slug" "$name" "${kind%\"}" "${label%\"}" "${others[@]}" || printf '%s %s\n' "$id" "$name"
+    kind=${kind%\"}; label=${label%\"}
+    if [[ "$type" == audit ]]; then
+      audits_object "$slug" "$name" "$label" "${others[@]}" || continue
+    else
+      owns_object "$slug" "$name" "$kind" "$label" "${others[@]}" || continue
+    fi
+    printf '%s %s\n' "$id" "$name"
   done <<< "$list"
 }
 
@@ -578,12 +596,13 @@ remove_leftovers() {
   return "$failed"
 }
 
-# check_posture <slug> <cpus> <memory> <pids>: audit the workspace's containers. On a violation,
-# name each container and criterion on stderr, stop all the workspace's containers and return 1.
+# check_posture <slug> <cpus> <memory> <pids>: audit the containers of audits_object. On a
+# violation, name each container and criterion on stderr, stop all the audited containers and
+# return 1.
 # A limit above the given (applicable) one is only a warning on stderr.
 check_posture() {
   local slug=$1 list socket facts found id name line violated=0 ids=() names=() i
-  list=$(workspace_objects "$slug" container) || { log "posture check: cannot list the containers"; return 1; }
+  list=$(workspace_objects "$slug" audit) || { log "posture check: cannot list the containers"; return 1; }
   while read -r id name; do
     [[ -z "$id" ]] || { ids+=("$id"); names+=("$name"); }
   done <<< "$list"

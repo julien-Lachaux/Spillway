@@ -649,6 +649,21 @@ fn a_container_without_a_limit_fails_the_workspace_and_is_stopped() {
 }
 
 #[test]
+fn an_infra_label_does_not_exempt_a_container_from_the_audit() {
+    let m = Machine::new();
+    let loose = Container { memory: 0, ..WEB };
+    let start = m
+        .start("demo-feat", &loose)
+        .replace(r#""Labels":{}"#, r#""Labels":{"io.spillway.kind":"infra"}"#);
+    assert!(start.contains("infra"));
+    m.hooks("demo", &start);
+    m.commit(&m.repo("demo"));
+    failure(&m.up("feat"), "posture_violation");
+    let id = id_of("ws-demo-feat-web");
+    assert_eq!(m.read("engine/log"), format!("stop {id}\n"));
+}
+
+#[test]
 fn a_limit_above_the_applicable_one_is_a_warning() {
     let m = Machine::new();
     let big = Container {

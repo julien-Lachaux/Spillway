@@ -264,6 +264,51 @@ async fn advisories_do_not_fail_the_workspace() {
     assert_eq!(report.findings[0].advisories.len(), 1);
 }
 
+/// Privileged, so that the audit reports and stops whatever it covers.
+fn labelled(engine: &FakeEngine, name: &str, labels: &[(&str, &str)]) {
+    let mut posture = safe();
+    posture.privileged = true;
+    let mut container = FakeContainer::running(name, posture);
+    container.labels = labels
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+    engine.add_container(container).unwrap();
+}
+
+#[tokio::test]
+async fn the_audit_covers_the_workspace_name_whatever_the_labels_but_cleanup_does_not() {
+    let engine = fake();
+    labelled(&engine, "ws-demo-infra", &[(LABEL_KIND, "infra")]);
+    labelled(&engine, "ws-demo-moved", &[(LABEL_WORKSPACE, "demo-2")]);
+    labelled(
+        &engine,
+        "custom-name",
+        &[(LABEL_WORKSPACE, "demo"), (LABEL_KIND, "infra")],
+    );
+    labelled(&engine, "traefik", &[]);
+    labelled(&engine, "ws-demo-2-web", &[(LABEL_KIND, "infra")]);
+
+    let demo = scope("demo", &["demo-2"]);
+    let report = workspace::audit(&engine, &demo, &applicable(), GRACE)
+        .await
+        .unwrap();
+    let audited = ["custom-name", "ws-demo-infra", "ws-demo-moved"];
+    let found: Vec<_> = report
+        .findings
+        .iter()
+        .map(|f| f.container.as_str())
+        .collect();
+    assert_eq!(found, audited);
+    let stopped: Vec<_> = report.stopped.iter().map(|n| n.as_str()).collect();
+    assert_eq!(stopped, audited);
+
+    let before = engine.objects();
+    let report = workspace::cleanup(&engine, &demo).await.unwrap();
+    assert_eq!(report, workspace::CleanupReport::default());
+    assert_eq!(engine.objects(), before);
+}
+
 #[tokio::test]
 async fn the_audit_fails_closed() {
     let engine = fake();
