@@ -4,7 +4,7 @@
 # network. Each test gets its own runner state (SPILLWAY_RUNQ_HOME) and its own source repo.
 #
 # Port of the prototype's tests/test-runq.sh: 29 original checks (P01-P29) plus the 6 checks of
-# the client base (B1-B6), and later additions (S1-S3). Each @test name starts with its id; the mapping
+# the client base (B1-B6), and later additions (S1-S4). Each @test name starts with its id; the mapping
 # is in specs/spec-runq.md.
 
 bats_require_minimum_version 1.5.0
@@ -158,10 +158,12 @@ no_runq_procs() { [ -z "$(runq_procs)" ]; }
 
 # Four tasks, each submitted once the previous one has its ticket. Task 1 is held until the three
 # others have seen that they must wait; the queue is read with task 1 running and task 2 waiting.
+# The hold only frees the runner if the test dies: it must outlast the seven 30 s waits below (210 s),
+# or a loaded machine releases task 1 early and the case fails for nothing. 6000 sleeps: 300 s or more.
 # The `sleep 1` in a task leaves time for a task wrongly started next to it to show in the trace.
 four_tasks() {
   local i hold
-  hold="n=0; until [ -e $T/go ] || [ \$((n += 1)) -gt 1200 ]; do sleep 0.05; done"
+  hold="n=0; until [ -e $T/go ] || [ \$((n += 1)) -gt 6000 ]; do sleep 0.05; done"
   for i in 1 2 3 4; do
     remote --label "t$i" -- sh -c "echo start $i >>$TRACE; $hold; sleep 1; echo end $i >>$TRACE" \
       >/dev/null 2>"$T/err.$i" &
@@ -238,6 +240,26 @@ flock_waiting() {
   [ "$(cat "$SPILLWAY_RUNQ_HOME/queue/seq")" = 1 ] # it did enter the queue
   [ "$(ls "$SPILLWAY_RUNQ_HOME/queue/tickets")" = 000000000000 ]
   [ -z "$(git -C "$SPILLWAY_RUNQ_HOME/repos/toy.git" for-each-ref refs/runq)" ]
+}
+
+@test "S4 reading the queue starts no program per ticket" {
+  # Waiting tasks read it at every poll with the lock held: on a loaded runner, the sed, head and cat
+  # of each ticket kept the lock busy so long that a new task could not enter the queue (P10).
+  remote --label L -- sh -c "until [ -e $T/go ]; do sleep 0.05; done" >/dev/null 2>&1 &
+  wait_until queued L
+  mkdir "$T/bin"
+  local program
+  for program in sed head cat grep date; do
+    printf '#!/bin/sh\necho "%s $*" >>"%s"\nexec %s "$@"\n' \
+      "$program" "$T/spawned" "$(command -v "$program")" >"$T/bin/$program"
+  done
+  chmod +x "$T"/bin/*
+  PATH="$T/bin:$PATH" run runq status
+  [[ "$output" == *"(L)"* ]]
+  run grep -e "$SPILLWAY_RUNQ_HOME/queue" -e /proc/ "$T/spawned"
+  [ "$status" -ne 0 ] # no line, or no file: none of them ran at all
+  touch "$T/go"
+  wait
 }
 
 # --- 7. cancellation ------------------------------------------------------------------------------

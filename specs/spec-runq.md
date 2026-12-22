@@ -252,6 +252,7 @@ added on 2026-12-18 with the base. None is dropped. S1-S3 were added on
 | (new) same-size edit in the second of the last index write | 1 | S1 |
 | (new) ticket removed under the queue lock | 1 | S2 |
 | (new) ticket and refs removed after an internal error | 1 | S3 |
+| (new) reading the queue starts no program per ticket | 1 | S4 |
 | (new) former names: environment, config file, `project.conf`; settings helper missing | 4 | N1-N4 |
 
 Adaptations: tests no longer share state, so P17-P19 and P26 push their commit first (the
