@@ -78,7 +78,7 @@ fn options(mut args: impl Iterator<Item = OsString>) -> Result<Option<Options>, 
     o.show = match command.as_deref() {
         Some("show") => true,
         Some(_) => false,
-        None => return Err("expected 'show' or 'check'".into()),
+        None => return Err("expected 'show', 'check', 'review' or 'proposals'".into()),
     };
     if !o.show && (o.level.is_some() || o.lane.is_some()) {
         return Err("--level and --lane are options of 'show'".into());
