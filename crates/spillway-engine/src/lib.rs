@@ -46,7 +46,7 @@ pub use observed::{
 pub use sanitize::{clean_text, MAX_LOG_LINE_CHARS};
 pub use selector::{NameRule, Selector};
 pub use spec::{
-    AddedCapability, ContainerSpec, LogQuery, Mount, NetworkAttachment, NetworkSpec, PullPolicy,
-    RemoveOpts, ResourceLimits, Security, VolumeSpec, MAX_LOG_TAIL,
+    AddedCapability, ContainerSpec, DeclaredLimits, LogQuery, Mount, NetworkAttachment,
+    NetworkSpec, PullPolicy, RemoveOpts, ResourceLimits, Security, VolumeSpec, MAX_LOG_TAIL,
 };
 pub use timestamp::Timestamp;

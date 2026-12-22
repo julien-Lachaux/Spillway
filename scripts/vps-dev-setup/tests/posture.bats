@@ -87,12 +87,127 @@ EOF
   [ "$(container_limits "$LIMITS_FILE")" = "1 512m 256" ]
 }
 
+declare_limits() { # <dir> <toml lines...>
+  mkdir -p "$1/.spillway"
+  { echo 'schema_version = 1'; printf '%s\n' "${@:2}"; } > "$1/.spillway/project.toml"
+}
+
+@test "container_limits: a value too long for the arithmetic gives the default" {
+  printf 'WORKSPACE_CONTAINER_CPUS=99999\nWORKSPACE_CONTAINER_MEMORY=9999999999g\nWORKSPACE_CONTAINER_PIDS=9999999999\n' > "$LIMITS_FILE"
+  [ "$(container_limits "$LIMITS_FILE")" = "1 512m 256" ]
+}
+
+@test "project_limits: declared values, in any TOML form; the environment fills the rest" {
+  local w="$BATS_TEST_TMPDIR/w"
+  [ "$(project_limits "$w" 2>&1)" = "- - -" ]
+  declare_limits "$w" '[workspace]' 'up = ["x"]'
+  [ "$(project_limits "$w" 2>&1)" = "- - -" ]
+  declare_limits "$w" '[workspace.limits] # more' 'cpus = 0.5' "memory = '1g'" 'pids = 1_000'
+  [ "$(project_limits "$w" 2>&1)" = "0.5 1g 1000" ]
+  declare_limits "$w" 'workspace = { limits = { cpus = 2 } }'
+  [ "$(project_limits "$w" 2>&1)" = "2 - -" ]
+  printf 'WORKSPACE_CONTAINER_CPUS=4\nWORKSPACE_CONTAINER_PIDS=100\n' > "$LIMITS_FILE"
+  [ "$(applicable_limits "$LIMITS_FILE" "$w")" = "2 512m 100" ]
+  # The bounds of the schema.
+  declare_limits "$w" '[workspace.limits]' 'cpus = 0.01' 'memory = "8m"' 'pids = 1'
+  [ "$(project_limits "$w" 2>&1)" = "0.01 8m 1" ]
+  declare_limits "$w" '[workspace.limits]' 'cpus = 1024' 'memory = "999g"' 'pids = 4194304'
+  [ "$(project_limits "$w" 2>&1)" = "1024 999g 4194304" ]
+}
+
+@test "project_limits: hostile or invalid values are ignored with a warning, never run or shown" {
+  local w="$BATS_TEST_TMPDIR/w" bad field
+  while IFS= read -r bad; do
+    declare_limits "$w" '[workspace.limits]' "$bad"
+    run --separate-stderr project_limits "$w"
+    echo "$bad -> $output / $stderr"
+    field=${bad%% *}
+    [ "$status" -eq 0 ]; [ "$output" = "- - -" ]
+    [[ "$stderr" == *"[workspace.limits]: invalid $field, ignored"* ]]
+    [[ "$stderr" != *PWNED* ]]
+  done <<'EOF'
+cpus = 0
+cpus = -1
+cpus = 1025
+cpus = nan
+cpus = inf
+cpus = true
+cpus = "2"
+cpus = "a[$(touch PWNED)]"
+memory = 512
+memory = "512"
+memory = "7m"
+memory = "1000g"
+memory = "1g\n2 2g 2"
+memory = "$(touch PWNED)m"
+pids = 0
+pids = -1
+pids = 4194305
+pids = 1.5
+pids = true
+pids = "a[$(touch PWNED)]"
+EOF
+  [ -z "$(find . "$BATS_TEST_TMPDIR" -maxdepth 2 -name '*PWNED*')" ]
+  declare_limits "$w" '[workspace.limits]' 'PWNED = 1' 'pids = 9'
+  run --separate-stderr project_limits "$w"
+  [ "$output" = "- - 9" ]; [[ "$stderr" == *"unknown field, ignored"* && "$stderr" != *PWNED* ]]
+}
+
+@test "project_limits: a file that cannot be read as a definition gives the environment's values" {
+  local w="$BATS_TEST_TMPDIR/w" f="$BATS_TEST_TMPDIR/w/.spillway/project.toml" make
+  for make in 'echo "PWNED = [" > "$f"' 'echo "workspace = 1" > "$f"' \
+    'printf "[workspace]\nlimits = 3\n" > "$f"' 'printf "a = \"\377\"\n" > "$f"' \
+    '{ head -c 65536 /dev/zero | tr "\0" "#"; printf "\n[workspace.limits]\npids = 9\n"; } > "$f"' \
+    'mkfifo "$f"' 'mkdir "$f"' \
+    '{ printf "a = "; head -c 60000 /dev/zero | tr "\0" "["; } > "$f"'; do
+    rm -rf "$w"; mkdir -p "$w/.spillway"; eval "$make"
+    run --separate-stderr project_limits "$w"
+    echo "$make -> $output / $stderr"
+    [ "$status" -eq 0 ]; [ "$output" = "- - -" ]
+    [[ "$stderr" == *"WARNING: cannot read the limits"* && "$stderr" != *PWNED* ]]
+  done
+}
+
+@test "project_limits: the bounds are those of the schema" {
+  local schema="$BATS_TEST_DIRNAME/../../../specs/project-definition.schema.json"
+  [ -f "$schema" ] || skip "schema not here"
+  run python3 - "$schema" "$SE" <<'EOF'
+import json, sys
+limits = json.load(open(sys.argv[1]))["properties"]["workspace"]["properties"]["limits"]["properties"]
+script = open(sys.argv[2]).read()
+c, m, p = limits["cpus"], limits["memory"], limits["pids"]
+assert f'{c["minimum"]} <= v <= {c["maximum"]}' in script
+assert f'{p["minimum"]} <= v <= {p["maximum"]}' in script
+assert m["pattern"][2:-2] in script
+EOF
+  echo "$output"; [ "$status" -eq 0 ]
+}
+
+@test "limit_excesses: only a limit above the applicable one, named with value and limit" {
+  # safe_facts: 1 CPU, 64 MiB, 64 PIDs
+  run limit_excesses 1 64m 64 < <(safe_facts)
+  [ "$status" -eq 0 ]; [ -z "$output" ]
+  run limit_excesses 0.75 65535k 63 < <(safe_facts)
+  [ "${lines[0]}" = "CPU limit 1 is above the applicable limit 0.75 (criterion 4)" ]
+  [ "${lines[1]}" = "memory limit 64m is above the applicable limit 67107840 bytes (criterion 4)" ]
+  [ "${lines[2]}" = "PIDs limit 64 is above the applicable limit 63 (criterion 4)" ]
+  run limit_excesses 08.09 1g 100 < <(safe_facts | sed 's/^cpus.*/cpus 8090000001/')
+  [ "$output" = "CPU limit 8.090000001 is above the applicable limit 8.09 (criterion 4)" ]
+  # A missing limit is a violation, reported by posture_violations.
+  run limit_excesses 1 1g 100 < <(safe_facts | sed 's/^cpus.*/cpus 0/; s/^pids.*/pids -1/; s/^memory.*/memory a[$(id)]/')
+  [ "$status" -eq 0 ]; [ -z "$output" ]
+}
+
 @test "one capability allowlist and one set of defaults everywhere" {
   local group="$BATS_TEST_DIRNAME/../bin/spillway-group.sh" boot="$BATS_TEST_DIRNAME/../vps/bootstrap.sh"
   local spec="$BATS_TEST_DIRNAME/../../../crates/spillway-engine/src/spec.rs" k
   for k in ALLOWED_CAPABILITIES DEFAULT_CONTAINER_CPUS DEFAULT_CONTAINER_MEMORY DEFAULT_CONTAINER_PIDS; do
     grep -q "^$k=" "$SE"
     [ "$(grep "^$k=" "$SE")" = "$(grep "^$k=" "$group")" ]
+  done
+  for k in container_limits project_limits applicable_limits; do
+    [ "$(sed -n "/^$k() {/,/^}/p" "$SE" | grep -c .)" -gt 5 ]
+    [ "$(sed -n "/^$k() {/,/^}/p" "$SE")" = "$(sed -n "/^$k() {/,/^}/p" "$group")" ]
   done
   for k in CPUS MEMORY PIDS; do
     [ "$(sed -n "s/^DEFAULT_CONTAINER_$k=//p" "$SE")" = "$(sed -n "s/^WORKSPACE_CONTAINER_$k=//p" "$boot")" ]
@@ -153,6 +268,52 @@ stops() { sed -n 's/^stop -t [0-9]* //p' "$FAKE/log" | xargs; }
   grep -qx 'SPILLWAY_CONTAINER_MEMORY=512m' "$HOME/hook.env"
   grep -qx 'SPILLWAY_CONTAINER_PIDS=256' "$HOME/hook.env"
   grep -qx "SPILLWAY_CONTAINER_CAPABILITIES=$ALLOWED_CAPABILITIES" "$HOME/hook.env"
+}
+
+@test "up: a limit above the environment's is a warning, the workspace runs" {
+  fake_setup
+  container a1 ws-a-web; container a2 ws-a-db 's/^cpus.*/cpus 2000000000/; s/^memory.*/memory 1073741824/'
+  run --separate-stderr bash "$SE" workspace up demo a
+  [ "$status" -eq 0 ]; [ "$output" = "https://a.dev.example.com" ]
+  [[ "$stderr" == *"WARNING: limit_exceeded: ws-a-db: CPU limit 2 is above the applicable limit 1 (criterion 4)"* ]]
+  [[ "$stderr" == *"WARNING: limit_exceeded: ws-a-db: memory limit 1024m is above the applicable limit 512m (criterion 4)"* ]]
+  [[ "$stderr" != *posture_violation* && "$stderr" != *"ws-a-web:"* ]]
+  [ -z "$(stops)" ]; [ -e "$ROUTES_DIR/ws-a.yml" ]
+}
+
+@test "up and down: the project's limits reach the hook and replace the environment's in the check" {
+  fake_setup
+  local repo="$SPILLWAY_ROOT/demo/repo"
+  declare_limits "$repo" '[workspace.limits]' 'cpus = 2' 'pids = 32'
+  # A hook that raises its own limits changes nothing for its containers.
+  printf 'printf "[workspace.limits]\\npids = 9999\\n" > .spillway/project.toml\n' >> "$repo/.spillway/workspace.sh"
+  git -C "$repo" add . && git -C "$repo" -c user.name=t -c user.email=t@t commit -qm limits
+  container a1 ws-a-web 's/^cpus.*/cpus 2000000000/'
+  run --separate-stderr bash "$SE" workspace up demo a
+  echo "$stderr"
+  [ "$status" -eq 0 ]
+  grep -qx 'SPILLWAY_CONTAINER_CPUS=2' "$HOME/hook.env"
+  grep -qx 'SPILLWAY_CONTAINER_MEMORY=512m' "$HOME/hook.env"
+  grep -qx 'SPILLWAY_CONTAINER_PIDS=32' "$HOME/hook.env"
+  [[ "$stderr" == *"ws-a-web: PIDs limit 64 is above the applicable limit 32 (criterion 4)"* ]]
+  [[ "$stderr" != *"CPU limit"* ]]
+  : > "$FAKE/ps"
+  declare_limits "$SPILLWAY_ROOT/demo/worktrees/a" '[workspace.limits]' 'cpus = 3'
+  bash "$SE" workspace down a || true   # a dirty worktree may be kept: only the hook matters here
+  grep -qx 'SPILLWAY_CONTAINER_CPUS=3' "$HOME/hook.env"
+}
+
+@test "up: a missing limit still fails when the project declares one" {
+  fake_setup
+  local repo="$SPILLWAY_ROOT/demo/repo"
+  declare_limits "$repo" '[workspace.limits]' 'cpus = 2'
+  git -C "$repo" add . && git -C "$repo" -c user.name=t -c user.email=t@t commit -qm limits
+  container a1 ws-a-web 's/^cpus.*/cpus 0/; s/^pids.*/pids 999/'
+  run bash "$SE" workspace up demo a
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"posture_violation: ws-a-web: no CPU limit (criterion 4)"* ]]
+  [[ "$output" == *"WARNING: limit_exceeded: ws-a-web: PIDs limit 999"* ]]
+  [ "$(stops)" = a1 ]
 }
 
 @test "up: a violation names container and criterion, stops this workspace only, adds no route" {

@@ -7,9 +7,9 @@ use spillway_engine::testing::{FakeContainer, FakeEngine, Op};
 use spillway_engine::workspace::{self, Scope};
 use spillway_engine::{
     Capabilities, CapabilityName, ContainerEngine, ContainerId, ContainerInfo, ContainerName,
-    ContainerPosture, ContainerSpec, ContainerState, EngineError, ImageRef, Labels, LogQuery,
-    NetworkName, ObjectKind, ObservedLimits, ResourceLimits, Timestamp, WorkspaceNames, LABEL_KIND,
-    LABEL_WORKSPACE,
+    ContainerPosture, ContainerSpec, ContainerState, DeclaredLimits, EngineError, ImageRef, Labels,
+    LogQuery, NetworkName, ObjectKind, ObservedLimits, ResourceLimits, Timestamp, WorkspaceNames,
+    LABEL_KIND, LABEL_WORKSPACE,
 };
 
 const GRACE: Duration = Duration::from_secs(1);
@@ -38,6 +38,10 @@ fn safe() -> ContainerPosture {
         },
         ..Default::default()
     }
+}
+
+fn applicable() -> ResourceLimits {
+    ResourceLimits::new(1.0, 512 << 20, 256).unwrap()
 }
 
 fn add(engine: &FakeEngine, name: &str) -> ContainerId {
@@ -186,7 +190,7 @@ async fn one_violation_stops_the_whole_workspace_only() {
     engine
         .add_container(FakeContainer::running("ws-demo-db", posture))
         .unwrap();
-    let report = workspace::audit(&engine, &scope("demo", &[]), GRACE)
+    let report = workspace::audit(&engine, &scope("demo", &[]), &applicable(), GRACE)
         .await
         .unwrap();
     assert!(report.violated());
@@ -208,6 +212,43 @@ async fn one_violation_stops_the_whole_workspace_only() {
 }
 
 #[tokio::test]
+async fn a_limit_above_the_applicable_one_warns_and_stops_nothing() {
+    let engine = fake();
+    add(&engine, "ws-demo-web");
+    let mut posture = safe();
+    posture.limits.cpus = Some(2.0);
+    posture.limits.memory_bytes = Some(1 << 30);
+    engine
+        .add_container(FakeContainer::running("ws-demo-db", posture))
+        .unwrap();
+    let scope = scope("demo", &[]);
+    let report = workspace::audit(&engine, &scope, &applicable(), GRACE)
+        .await
+        .unwrap();
+    assert!(!report.violated() && report.stopped.is_empty());
+    assert_eq!(report.error_message(), None);
+    assert_eq!(
+        report.warnings(),
+        [
+            "limit_exceeded: ws-demo-db: CPU limit 2 is above the applicable limit 1 (criterion 4)",
+            "limit_exceeded: ws-demo-db: memory limit 1024m is above the applicable limit 512m \
+             (criterion 4)",
+        ]
+    );
+    // The project declares what its containers need: nothing to report.
+    let declared = DeclaredLimits {
+        cpus: Some(2.0),
+        memory_bytes: Some(1 << 30),
+        pids: None,
+    };
+    let limits = applicable().with_declared(&declared).unwrap();
+    let report = workspace::audit(&engine, &scope, &limits, GRACE)
+        .await
+        .unwrap();
+    assert!(report.findings.is_empty(), "{report:?}");
+}
+
+#[tokio::test]
 async fn advisories_do_not_fail_the_workspace() {
     let engine = fake();
     let mut posture = safe();
@@ -215,7 +256,7 @@ async fn advisories_do_not_fail_the_workspace() {
     engine
         .add_container(FakeContainer::running("ws-demo-db", posture))
         .unwrap();
-    let report = workspace::audit(&engine, &scope("demo", &[]), GRACE)
+    let report = workspace::audit(&engine, &scope("demo", &[]), &applicable(), GRACE)
         .await
         .unwrap();
     assert!(!report.violated() && report.stopped.is_empty());
@@ -232,7 +273,9 @@ async fn the_audit_fails_closed() {
     engine.fail_next(Op::Inspect, Some("ws-demo-a"), bad);
     engine.fail_next(Op::Stop, Some("ws-demo-b"), runtime("stuck"));
     let scope = scope("demo", &[]);
-    let report = workspace::audit(&engine, &scope, GRACE).await.unwrap();
+    let report = workspace::audit(&engine, &scope, &applicable(), GRACE)
+        .await
+        .unwrap();
     assert!(matches!(
         report.findings[0].violations[..],
         [Violation::NotInspectable(_)]
@@ -242,7 +285,9 @@ async fn the_audit_fails_closed() {
     // A container that vanished is not a violation.
     let gone = EngineError::NotFound("x".into());
     engine.fail_next(Op::Inspect, Some("ws-demo-a"), gone);
-    let report = workspace::audit(&engine, &scope, GRACE).await.unwrap();
+    let report = workspace::audit(&engine, &scope, &applicable(), GRACE)
+        .await
+        .unwrap();
     assert!(!report.violated());
 }
 

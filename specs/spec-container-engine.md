@@ -232,14 +232,21 @@ ranges, `podman secret`) stay in the adapter or in setup; no type of section 4 m
   containers a project command creates; it hands over values and checks the result. The command
   receives, whatever the project's stack, `SPILLWAY_CONTAINER_CPUS`, `SPILLWAY_CONTAINER_MEMORY`,
   `SPILLWAY_CONTAINER_PIDS` (settings `WORKSPACE_CONTAINER_*` of the environment, defaults 1,
-  `512m`, 256) and `SPILLWAY_CONTAINER_CAPABILITIES` (the allowlist, space-separated, without
-  `CAP_`). The project must set on every container, one-off ones included: a CPU, a memory and a
+  `512m`, 256; each replaced by the project's own value when its definition declares one in
+  `[workspace.limits]`) and `SPILLWAY_CONTAINER_CAPABILITIES` (the allowlist, space-separated,
+  without `CAP_`). The project must set on every container, one-off ones included: a CPU, a memory and a
   PIDs limit, all capabilities dropped but the allowed ones it needs, `no-new-privileges`; and must
-  not publish a port. It accepts that the workspace is stopped otherwise. The values are
-  suggestions: the audit requires that a limit exists, not that it equals them (question 9).
+  not publish a port. It accepts that the workspace is stopped otherwise.
+- **Missing limit or limit too high** (operator decision, 2026-12-22). The *applicable limit* is
+  the project's value if declared, else the environment's. A container with no CPU, memory or PIDs
+  limit is a violation. A container whose limit is above the applicable one is a **warning**: the
+  report (`AuditReport::warnings`) and stderr name the container, the criterion, the value and the
+  limit, and the workspace runs: `limit_exceeded: <container>: CPU limit 2 is above the applicable
+  limit 1 (criterion 4)`. The project's limits are read before its command runs, so the command
+  cannot change what it is checked against.
 - **The Bash `spillway-env` applies the same audit** until the Rust one replaces it
-  (`check_posture`; rules and wording of `posture::audit`), also when the project command failed,
-  and reports `posture_violation: <container>: <reason> (criterion <n>)`.
+  (`check_posture`; rules and wording of `posture::audit` and `posture::excesses`), also when the
+  project command failed, and reports `posture_violation: <container>: <reason> (criterion <n>)`.
 - **`workspace.list` / `show`.** `containers.running` and `containers.total` from
   `list_containers`.
 - **`workspace.stats`.** `stats` on the workspace's containers; the result is the trait's
@@ -318,12 +325,13 @@ Each criterion is a test of the conformance suite (section 10), run against ever
    socket or API; the proxy reads routes from files. `inspect` reports a socket mount as a
    violation for containers created by project commands.
 3. **No privileged container**, no added capability outside the allowlist, `no_new_privileges`
-   on. The allowlist, **to confirm by the operator**: CHOWN, DAC_OVERRIDE, FOWNER, KILL,
+   on. The allowlist (operator decision, 2026-12-22): CHOWN, DAC_OVERRIDE, FOWNER, KILL,
    NET_BIND_SERVICE, SETGID, SETUID (`AddedCapability` in the engine crate; the Bash copy is
    compared with it by a test).
 4. **Limits always.** CPU, memory (no swap beyond it) and PIDs are set on every container
    created through the trait, and **enforced** (the end-to-end tests check the kernel values and
-   an OOM kill, as `verify-podman.sh` does).
+   an OOM kill, as `verify-podman.sh` does). On a container that a project command created, a
+   missing limit is a violation; a limit above the applicable one is a warning (section 7.1).
 5. **No environment network namespace** (no `--network host` or equivalent), no published port
    except the proxy's, which setup owns.
 6. **Read-only where possible**: read-only root filesystem by default; read-only mounts for
@@ -335,7 +343,8 @@ Each criterion is a test of the conformance suite (section 10), run against ever
    environment under the agent account, after the first human validation; the containers they
    create are still audited against this section (posture check after `up`). A violation fails
    the workspace (`posture_violation`) and stops its containers; it is never a mere warning
-   (operator decision, 2026-12-21).
+   (operator decision, 2026-12-21). A limit that exists but is too high is not a violation
+   (criterion 4).
 8. **Engine output is untrusted.** Containers run project code, so names, labels, log lines and
    stats are attacker-controllable. The adapter: parses JSON with size limits and a strict schema
    (unknown fields ignored, wrong types → `UntrustedOutput`); never passes engine output to a
@@ -383,8 +392,9 @@ Each criterion is a test of the conformance suite (section 10), run against ever
 8. **Orphan sweep**: whether `spillway-env` offers an operator command to list and remove
    engine objects that no stored workspace owns (the orphaned volumes of section 3), beside
    `route.remove`.
-9. **Ceilings**: whether a project may set limits above the `WORKSPACE_CONTAINER_*` values, and
-   whether a workspace has a total. Today the audit only requires a limit.
+9. **Closed (2026-12-22):** a project may declare its own limits, above or below the
+   `WORKSPACE_CONTAINER_*` values, for its workspace containers only; exceeding the applicable limit
+   is a warning (section 7.1). Environment quotas stay per environment, with no quota per project.
 10. **Engine-wide defaults (`containers.conf` of the agent account)**: `default_capabilities` could
     remove the capabilities outside the allowlist from every container that does not say
     otherwise. Not done, because: it also applies to image builds and to containers that are not
