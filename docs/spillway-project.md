@@ -28,7 +28,7 @@ The command on your `PATH` hands over to the version that must do the work: the 
 
 ```bash
 spillway-project init --version latest
-spillway-project brief-prompt            # then 'validate', to write .spillway/project.toml
+spillway-project brief prompt            # then 'brief import', to write .spillway/project.toml
 git add -A && git commit
 ```
 
