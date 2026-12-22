@@ -3,6 +3,8 @@
 //! work between the agents of the projects, choosing the model of each task from the
 //! level matrix.
 
+mod routing;
+
 use std::process::ExitCode;
 
 const HELP: &str = "\
@@ -11,6 +13,7 @@ spillway-orchestrator: distribute the work between the agents of the projects
 Usage: spillway-orchestrator <command>
 
 Commands (implemented progressively, see specs/):
+  routing pick   choose the model of a task from the matrix
   run            run an orchestration session
   serve          run as a service on an environment
 
@@ -20,8 +23,9 @@ Options:
 ";
 
 fn main() -> ExitCode {
-    let mut args = std::env::args().skip(1);
-    match args.next().as_deref() {
+    let mut args = std::env::args_os().skip(1);
+    let first = args.next().map(|a| a.to_string_lossy().into_owned());
+    match first.as_deref() {
         None | Some("-h") | Some("--help") => {
             print!("{HELP}");
             ExitCode::SUCCESS
@@ -30,6 +34,7 @@ fn main() -> ExitCode {
             println!("{} {}", env!("CARGO_PKG_NAME"), spillway_common::version());
             ExitCode::SUCCESS
         }
+        Some("routing") => routing::run(args.collect()),
         Some(cmd) => {
             eprintln!("spillway-orchestrator: '{cmd}' is not implemented yet (see specs/)");
             ExitCode::from(2)

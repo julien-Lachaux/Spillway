@@ -118,6 +118,20 @@ struct Flags {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Project {
+    #[serde(default)]
+    default_level_5: bool,
+    /// Private unless the file says `private = false`.
+    #[serde(default = "yes")]
+    private: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Raw {
     format: u32,
     #[serde(default)]
@@ -127,7 +141,7 @@ struct Raw {
     #[serde(default)]
     models: Vec<Model>,
     #[serde(default)]
-    projects: BTreeMap<String, Flags>,
+    projects: BTreeMap<String, Project>,
     #[serde(default)]
     agents: BTreeMap<String, Flags>,
 }
@@ -141,6 +155,8 @@ pub struct Matrix {
     /// In the order of the file.
     models: Vec<Model>,
     projects: BTreeMap<String, bool>,
+    /// The projects declared `private = false`.
+    public: HashSet<String>,
     agents: BTreeMap<String, bool>,
 }
 
@@ -174,11 +190,23 @@ impl Matrix {
             .map(|r| (r.to_string(), true))
             .collect();
         agents.extend(flags(raw.agents));
+        let public = raw
+            .projects
+            .iter()
+            .filter(|(_, p)| !p.private)
+            .map(|(name, _)| name.clone())
+            .collect();
+        let projects = raw
+            .projects
+            .into_iter()
+            .map(|(name, p)| (name, p.default_level_5))
+            .collect();
         Ok(Self {
             parameters: raw.parameters,
             levels,
             models: raw.models,
-            projects: flags(raw.projects),
+            projects,
+            public,
             agents,
         })
     }
@@ -213,6 +241,11 @@ impl Matrix {
         self.agents.get(role).copied().unwrap_or(false)
     }
 
+    /// A project is private unless the file declares `private = false` for it.
+    pub fn project_is_private(&self, project: &str) -> bool {
+        !self.public.contains(project)
+    }
+
     /// Projects at level 5 by default, by name.
     pub fn level_5_projects(&self) -> Vec<&str> {
         enabled(&self.projects)
@@ -235,6 +268,11 @@ fn enabled(map: &BTreeMap<String, bool>) -> Vec<&str> {
 /// leading dash, a bounded length.
 fn is_identifier(s: &str) -> bool {
     is_name(s, "._:/-")
+}
+
+/// The identifier of a project, as `[projects.<id>]` writes it: no `/`.
+pub fn is_project_id(s: &str) -> bool {
+    is_identifier(s) && !s.contains('/')
 }
 
 /// As an identifier, plus `@`: the journal names a model `provider/model@version`.
@@ -364,7 +402,7 @@ fn refusals(raw: &Raw) -> Vec<Problem> {
     }
 
     for project in raw.projects.keys() {
-        if !is_identifier(project) || project.contains('/') {
+        if !is_project_id(project) {
             refuse(format!("project {}: invalid identifier.", quoted(project)));
         }
     }

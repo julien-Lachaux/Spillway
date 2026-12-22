@@ -82,9 +82,13 @@ access = "free"
 level = 3
 lane = "single"
 
-# Projects whose tasks use the highest level without a per-task approval.
+# Projects whose tasks use the highest level without a per-task approval. A project is private
+# (only models with `private_code`) unless it says `private = false`; so is one not listed.
 [projects.example-project]
 default_level_5 = true
+
+[projects.example-public-project]
+private = false
 
 # The same for agent roles. These two are on even when not written.
 [agents.project-lead]
