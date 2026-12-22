@@ -4,11 +4,13 @@
 //! builds the engine from the configuration names an adapter. Compatibility is judged on
 //! [`Capabilities`], never on the engine kind.
 //!
+//! - [`agent`]: the container of a containerised agent.
 //! - [`posture`]: the security audit of containers that a project command started.
 //! - [`workspace`]: which objects belong to a workspace, their audit, cleanup, stats, logs.
 //! - `podman` (feature `podman`): the only module that knows Podman.
 //! - `testing` (feature `testing`): `FakeEngine` and the conformance suite.
 
+pub mod agent;
 mod capabilities;
 mod engine;
 mod error;

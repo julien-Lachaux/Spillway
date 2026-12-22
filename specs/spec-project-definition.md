@@ -86,7 +86,10 @@ A "name" is 1 to 100 characters of `A-Z a-z 0-9 . _ -`, not starting with `.` or
 | `/tests/unit` | test tool | `{ "tool": <free name or TBD>, "command": <argv or TBD> }` |
 | `/tests/e2e` | test tool | Same shape; run against a started workspace. |
 | `/container/requires` | list of capability names | Engine capabilities the project needs (`network-aliases`, `memory-limit`…, list in `specs/spec-container-engine.md` section 5). The engine is chosen per environment, never by the project; compatibility is judged on capabilities, never on the engine kind (decisions of 2026-12-21). Absent: any engine. |
-| `/agents/<key>` | `{ "enabled": bool, "overlay"?: path }` | Keys defined by the agent catalog spec. |
+| `/agents/isolation` | `shared` or `container` | Default `shared`: agents run under the shared agent account. `container`: one container per agent, only its workspace's worktree mounted (`spec-spillway-env`, section 6; decision of 2026-12-22). |
+| `/agents/image` | image reference, or TBD | Image of the agents in containers, registry included. Final validation: `agent_image_missing` when `isolation` is `container` and no image is declared at all. |
+| `/agents/roles/<role>` | `{ "image": image reference or TBD }` | Image of one role, instead of `/agents/image`. A role still to be decided does not fall back to the default. |
+| `/agents/<key>` | `{ "enabled": bool, "overlay"?: path }` | Keys defined by the agent catalog spec. `isolation`, `image` and `roles` are not agent names. |
 | `/conventions/<key>` | same | Keys defined by the agent catalog spec. |
 | `/runs/...` | object | Optional; how runners prepare the project's runs (see below). |
 | `/open_questions` | list of `{ "field"?: pointer, "question": string }` | At most 50. Must be empty before final validation. |
@@ -294,7 +297,8 @@ Codes: `definition_missing`, `definition_ambiguous`, `definition_too_large`,
 `definition_too_new` (newer `schema_version`: update `spillway-project`), `schema_violation`
 (with the failing keyword in the message), `definition_undecided`, `open_questions_pending`,
 `project_name_mismatch`, `command_not_found`, `file_not_found`,
-`unknown_agent`, `unknown_convention`; warnings `command_unverified`, `secret_suspected`.
+`unknown_agent`, `unknown_convention`,
+`agent_image_missing`; warnings `command_unverified`, `secret_suspected`.
 Codes are stable; messages may change.
 
 ## Migration rules
