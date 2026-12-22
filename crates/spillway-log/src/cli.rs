@@ -19,6 +19,9 @@ Usage:
   spillway-log approve --task <id> --level <n> --by <who> [--reason <text>]
   spillway-log show <attempt-id>
   spillway-log chain <task-id>
+  spillway-log stats [--agent <agent>] [--language <id>] [--level <n>]
+        [--model <provider/model@version>] [--type <type>] [--since YYYY-MM-DD]
+        [--file <journal>]...
 
 Options:
       --json     print JSON
@@ -31,6 +34,8 @@ The journal is ~/.local/state/spillway/attempts.jsonl (metadata only: no prompt,
 #[derive(Debug, Default)]
 pub struct Args {
     pub json: bool,
+    /// `--file` is the one option that can be repeated.
+    pub files: Vec<String>,
     positionals: Vec<String>,
     options: BTreeMap<String, String>,
 }
@@ -54,7 +59,9 @@ impl Args {
                         (option, value.clone())
                     }
                 };
-                if args.options.insert(name.to_string(), value).is_some() {
+                if name == "file" {
+                    args.files.push(value);
+                } else if args.options.insert(name.to_string(), value).is_some() {
                     return Err("an option is given twice".into());
                 }
             } else {
@@ -92,9 +99,17 @@ impl Args {
         Ok(level)
     }
 
+    pub fn optional_level(&mut self) -> Result<Option<u32>, String> {
+        if self.options.contains_key("level") {
+            self.level().map(Some)
+        } else {
+            Ok(None)
+        }
+    }
+
     /// Once everything expected was taken: anything left is a mistake.
     pub fn done(&self) -> Result<(), String> {
-        if self.options.is_empty() && self.positionals.is_empty() {
+        if self.options.is_empty() && self.positionals.is_empty() && self.files.is_empty() {
             Ok(())
         } else {
             Err("unknown option or extra argument (see --help)".into())
@@ -129,6 +144,13 @@ mod tests {
         assert!(args.done().is_err(), "--reviewer is left");
         assert_eq!(args.required("reviewer").unwrap(), "operator");
         assert!(args.done().is_ok());
+    }
+
+    #[test]
+    fn only_file_can_be_repeated() {
+        let args = read("--file a --file=b").unwrap();
+        assert_eq!(args.files, ["a", "b"]);
+        assert!(args.done().is_err(), "a command that takes no file");
     }
 
     #[test]

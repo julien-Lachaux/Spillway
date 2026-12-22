@@ -228,7 +228,11 @@ fn invalid_input_exits_2_and_writes_nothing() {
     }
     home.refused(&START[..START.len() - 2]);
     home.refused(&["start", "--prompt", "hello"]);
-    home.refused(&["stats"]);
+    home.refused(&["stats", "--level", "0"]);
+    home.refused(&["stats", "--agent", "boss"]);
+    home.refused(&["stats", "--since", "today"]);
+    home.refused(&["stats", "--lane", "agent"]);
+    home.refused(&["stats", "--file", "nowhere.jsonl"]);
     assert!(!home.journal().exists(), "a refusal creates nothing");
 
     let secret = start_with("--model", "hunter2\u{1b}[2J");
@@ -246,6 +250,7 @@ fn invalid_input_exits_2_and_writes_nothing() {
     home.refused(&["show", "unknown-id"]);
     home.ok(&finish(&id));
     home.refused(&finish(&id));
+    home.refused(&["show", &id, "--file", "x"]);
 }
 
 #[test]
@@ -326,4 +331,56 @@ fn a_link_in_place_of_the_journal_is_refused() {
     let o = home.run(&START);
     assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
     assert_eq!(fs::read(&target).unwrap(), b"");
+}
+
+#[test]
+fn stats_of_a_scripted_history() {
+    let home = Home::new();
+    assert_eq!(home.ok(&["stats"]), "No attempt matches.\n");
+    assert!(!home.journal().exists(), "reading creates nothing");
+
+    let first = home.start();
+    home.ok(&finish(&first));
+    home.ok(&review(&first, "accepted"));
+    let second = home.start();
+    let mut quota = finish(&second);
+    quota[3] = "quota";
+    home.ok(&quota);
+
+    let stats = home.json(&["stats", "--json"]);
+    let cell = &stats["cells"][0];
+    assert_eq!(cell["model"], "acme/model-a@1");
+    assert_eq!(cell["started"], 2);
+    assert_eq!(cell["attempts"], 1);
+    assert_eq!(cell["successes"], 1);
+    assert_eq!(cell["success_rate"], 1.0);
+    assert!(cell["success_interval"]["low"].as_f64().unwrap() > 0.2);
+    assert_eq!(cell["tokens_median"], Value::Null);
+    assert_eq!(cell["tokens_unknown"], 1);
+    assert_eq!(cell["unavailability"], 0.5);
+
+    let table = home.ok(&["stats", "--level", "2", "--type", "code"]);
+    let lines: Vec<&str> = table.lines().collect();
+    assert_eq!(lines.len(), 2, "{table}");
+    assert!(lines[0].starts_with("AGENT"), "{table}");
+    assert!(lines[1].contains("100% (1/1)"), "{table}");
+    assert!(lines[1].contains("50% (1/2)"), "{table}");
+    assert!(!table.contains('\u{1b}'));
+    assert_eq!(
+        home.ok(&["stats", "--since", "2999-01-01"]),
+        "No attempt matches.\n"
+    );
+
+    // The same journal collected twice, and one from another machine.
+    let other = Home::new();
+    let third = other.start();
+    other.ok(&finish(&third));
+    let (mine, theirs) = (home.journal(), other.journal());
+    let (mine, theirs) = (mine.to_str().unwrap(), theirs.to_str().unwrap());
+    let merged = home.json(&[
+        "stats", "--file", mine, "--file", theirs, "--file", mine, "--json",
+    ]);
+    assert_eq!(merged["cells"][0]["started"], 3);
+    assert_eq!(merged["cells"][0]["attempts"], 2);
+    assert_eq!(merged["cells"][0]["unreviewed"], 1);
 }

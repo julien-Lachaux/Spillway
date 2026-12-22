@@ -4,10 +4,6 @@
 //! Exit codes: 0 done, 2 invalid input (nothing written), 1 internal error.
 
 mod cli;
-mod event;
-mod fields;
-mod journal;
-mod view;
 
 use std::io::Write;
 use std::path::Path;
@@ -16,9 +12,11 @@ use std::process::ExitCode;
 use serde_json::json;
 
 use cli::Args;
-use event::{Approval, Event, Finish, Review, Start, Tokens, Unknown};
-use journal::{Content, Journal};
-use view::Attempt;
+use spillway_log::event::{Approval, Event, Finish, Review, Start, Tokens, Unknown};
+use spillway_log::fields;
+use spillway_log::journal::{self, Content, Journal};
+use spillway_log::stats::{self, Filter};
+use spillway_log::view::{self, Attempt};
 
 enum Failure {
     /// Nothing was written.
@@ -97,6 +95,7 @@ fn run(words: &[String]) -> Result<(), Failure> {
         "approve" => approve,
         "show" => show,
         "chain" => chain,
+        "stats" => figures,
         _ => return Err("unknown command (see spillway-log --help)".into()),
     };
     let args = Args::read(rest)?;
@@ -304,6 +303,66 @@ fn chain(mut args: Args, path: &Path) -> Result<(), Failure> {
     } else {
         let blocks: Vec<String> = attempts.iter().map(view::text).collect();
         out(&blocks.join("\n"));
+    }
+    Ok(())
+}
+
+/// The value of a filter, checked like the same value in the journal.
+fn filter_value(
+    args: &mut Args,
+    name: &str,
+    check: impl Fn(&str) -> Result<(), String>,
+) -> Result<Option<String>, String> {
+    let value = args.optional(name);
+    value.as_deref().map_or(Ok(()), check)?;
+    Ok(value)
+}
+
+/// The follow-up table of the local journal, or of the journals named with `--file`.
+fn figures(mut args: Args, path: &Path) -> Result<(), Failure> {
+    let filter = Filter {
+        agent: filter_value(&mut args, "agent", |v| {
+            fields::one_of("--agent", v, &fields::AGENTS)
+        })?,
+        language: filter_value(&mut args, "language", fields::language)?,
+        level: args.optional_level()?,
+        model: filter_value(&mut args, "model", fields::model)?,
+        kind: filter_value(&mut args, "type", |v| {
+            fields::one_of("--type", v, &fields::TYPES)
+        })?,
+        since: args.optional("since").map(|v| stats::day(&v)).transpose()?,
+    };
+    let files = std::mem::take(&mut args.files);
+    args.done()?;
+
+    let mut journals = Vec::new();
+    if files.is_empty() {
+        journals.push(journal::read(path).map_err(internal)?);
+    }
+    for (index, file) in files.iter().enumerate() {
+        let file = Path::new(file);
+        // A missing local journal means no attempt; a named one that is missing is a mistake.
+        if !file.exists() {
+            return Err(format!("--file number {} does not exist", index + 1).into());
+        }
+        journals.push(journal::read(file).map_err(internal)?);
+    }
+    let (attempts, skipped) = stats::merge(journals);
+    for s in &skipped {
+        let of = if files.len() > 1 {
+            format!(" of --file number {}", s.journal + 1)
+        } else {
+            String::new()
+        };
+        warn(&format!("journal line {}{of} ignored: {}", s.line, s.why));
+    }
+
+    let cells = stats::table(attempts.values(), &filter);
+    if args.json {
+        let value = json!({ "cells": cells });
+        out(&format!("{}\n", view::json(&value).map_err(internal)?));
+    } else {
+        out(&stats::text(&cells));
     }
     Ok(())
 }
