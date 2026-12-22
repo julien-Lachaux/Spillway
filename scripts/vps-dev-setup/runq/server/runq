@@ -257,7 +257,10 @@ exec "$@"
 '
 
 cmd_run() {
-  local project="" sha="" job="" client="local" label="" from_stdin=0 sub=""
+  local project="" sha="" client="local" label="" from_stdin=0 sub=""
+  # Read by the EXIT trap (cleanup), so not local: when `set -e` ends the script inside a function,
+  # bash drops the function's local variables before it runs the trap.
+  job="" repo="" ticket="" watch_in="" watch_to=""
   local -a cmd=()
   while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -304,7 +307,8 @@ cmd_run() {
   case "/$sub/" in */../* | */./*) die "invalid sub-folder" ;; esac
   case "$sub" in /*) die "invalid sub-folder" ;; esac
 
-  local repo="$RUNQ_HOME/repos/$project.git" work="$RUNQ_HOME/work/$project"
+  local work="$RUNQ_HOME/work/$project"
+  repo="$RUNQ_HOME/repos/$project.git"
   local proj="$RUNQ_HOME/projects/$project" log="$RUNQ_HOME/logs/$job.log"
   [ -d "$repo" ] || die "unknown project on the runner: $project (runq init $project)"
   git -C "$repo" cat-file -e "$sha^{commit}" 2>/dev/null || die "commit $sha missing from the runner's repo"
@@ -315,14 +319,19 @@ cmd_run() {
   fi
   [ ! -e "$log" ] || die "task $job already known"
 
-  local main=$$ ticket="" jobpid="" watch_in="" watch_to="" reason="" teepid=""
+  local main=$$ jobpid="" reason="" teepid=""
   local enq run_since rc=0
   enq="$(date +%s)"
 
   cleanup() {
     [ -z "$watch_in" ] || kill "$watch_in" 2>/dev/null || true
     [ -z "$watch_to" ] || kill "$watch_to" 2>/dev/null || true
-    [ -z "$ticket" ] || rm -f "$ticket"
+    # Under the lock: a ticket that vanishes while a waiting task reads the queue makes it exit.
+    if [ -n "$ticket" ]; then
+      lock
+      rm -f "$ticket"
+      unlock
+    fi
     git -C "$repo" update-ref -d "refs/runq/$job" 2>/dev/null || true
     git -C "$repo" update-ref -d "refs/runq/$job.base" 2>/dev/null || true
   }
