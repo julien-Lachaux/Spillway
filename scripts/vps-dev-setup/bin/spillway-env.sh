@@ -4,7 +4,8 @@
 #
 #   spillway-env name                     print the environment name
 #   spillway-env info [--json]            name, domain, limit, workspaces in use, layout version
-#   spillway-env setup [--check]          agent-side setup (Traefik, Git identity); --check verifies it
+#   spillway-env setup [--check]          agent-side setup (Traefik, Git identity, run queue
+#                                         when RUNQ_RUNNER_* are set); --check verifies it
 #   spillway-env workspace up <project-ref|repo-dir> <branch> [--base <ref>]
 #                                         create worktree + workspace, print its URL
 #   spillway-env workspace down <slug>    remove workspace, route and worktree (branch kept)
@@ -633,7 +634,7 @@ cmd_info() {
 
 # Agent side only: the root side (vps/*.sh) stays in root scripts, setup never escalates.
 cmd_setup() {
-  local script v
+  local script v scripts=(traefik-setup git-identity-setup) required=(GITHUB_EMAIL GITLAB_EMAIL)
   [[ $# -eq 0 || ( $# -eq 1 && "$1" == --check ) ]] || usage "usage: spillway-env setup [--check]"
   if [[ "${1:-}" == --check ]]; then
     script="$SPILLWAY_LIB/verify/verify-workspaces.sh"
@@ -641,17 +642,24 @@ cmd_setup() {
     bash "$script"
     return
   fi
-  for script in traefik-setup git-identity-setup; do
+  # The run queue is optional: an environment may have no runner.
+  if [[ -n "${RUNQ_RUNNER_HOST:-}${RUNQ_RUNNER_USER:-}${RUNQ_RUNNER_HOSTKEY:-}" ]]; then
+    scripts+=(runq-client-setup)
+    required+=(RUNQ_RUNNER_HOST RUNQ_RUNNER_USER RUNQ_RUNNER_HOSTKEY)
+  fi
+  for script in "${scripts[@]}"; do
     [[ -r "$SPILLWAY_LIB/setup/$script.sh" ]] || die "$SPILLWAY_LIB/setup/$script.sh missing: the operator must run spillway-update"
   done
   # Checked up front, so a missing value does not stop the setup half-way.
-  for v in GITHUB_EMAIL GITLAB_EMAIL; do
-    [[ -n "${!v:-}" ]] || die "set $v (commit e-mail, see git-identity-setup.sh)"
+  for v in "${required[@]}"; do
+    [[ -n "${!v:-}" ]] || die "set $v (commit e-mails: see git-identity-setup.sh; runner: see runq-client-setup.sh)"
   done
-  for script in traefik-setup git-identity-setup; do
+  for script in "${scripts[@]}"; do
     log "setup: $script"
     bash "$SPILLWAY_LIB/setup/$script.sh" || die "$script failed; fix the cause and re-run 'spillway-env setup'"
   done
+  [[ " ${scripts[*]} " == *" runq-client-setup "* ]] \
+    || log "run queue: RUNQ_RUNNER_HOST, RUNQ_RUNNER_USER and RUNQ_RUNNER_HOSTKEY not set, left as it is"
   log "setup done; check it with 'spillway-env setup --check'"
 }
 
@@ -668,7 +676,7 @@ main() {
   local cmd=${1:-}; shift || true
   # Help and usage errors read nothing on the machine: answer before the layout guard.
   case "$cmd" in
-    -h|--help|help|"") sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; return 0 ;;
+    -h|--help|help|"") sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'; return 0 ;;
     name|info|setup) ;;
     workspace)
       cmd="workspace ${1:-}"; shift || true

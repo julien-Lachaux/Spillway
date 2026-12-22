@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # Tests for the verify/ scripts that can run with fakes: the settings checks of
-# verify-access.sh (stub ssh) and verify-workspaces.sh against the real spillway-env.sh
+# verify-access.sh and its run queue checks (stub ssh, real runq-gate) and verify-workspaces.sh against the real spillway-env.sh
 # (stub podman and curl).
 
 bats_require_minimum_version 1.5.0
@@ -63,4 +63,90 @@ STUBEOF
   # Every container it starts has the options that `workspace up` checks.
   run ! grep -vE -- '--cpus [0-9.]+ .*--pids-limit' <(grep '^run ' "$PODMAN_LOG")
   run ! grep -v -- '--cap-drop=ALL .*--security-opt=no-new-privileges' <(grep '^run ' "$PODMAN_LOG")
+}
+
+# --- verify-access: run queue ----------------------------------------------
+
+# Stub ssh for both hops: client -> environment runs the command here, environment -> runner
+# (alias runq-runner) hands the request to the real runq-gate, as sshd would with `restrict`.
+# RUNNER_MODE: ok, open (key without restriction), down (does not answer).
+runq_setup() {
+  export RUNQ_HOME="$BATS_TEST_TMPDIR/runq" RUNNER_MODE=ok GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  export RUNQ_SERVER="$BATS_TEST_DIRNAME/../runq/server"
+  unset RUNQ_HOST RUNQ_SSH RUNQ_CONFIG XDG_CONFIG_HOME RUNQ_PROJECT
+  "$RUNQ_SERVER/runq" init toy 2>/dev/null
+  mkdir -p "$HOME/.ssh/config.d" "$HOME/.config/runq" "$HOME/.local/bin"
+  touch "$HOME/.ssh/config.d/runq.conf"
+  echo RUNQ_HOST=runq-runner > "$HOME/.config/runq/config"
+  cp "$BATS_TEST_DIRNAME/../runq/client/runq-remote" "$HOME/.local/bin/"
+  cat > "$STUB/ssh" <<'STUBEOF'
+#!/bin/bash
+tty=0 fwd=0 args=("$@")
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -tt) tty=1; shift ;;
+    -W) fwd=1; shift 2 ;;
+    -o|-F|-i|-R) shift 2 ;;
+    -*) shift ;;
+    *) break ;;
+  esac
+done
+dest=$1; shift
+if [ "$dest" != runq-runner ]; then
+  case "$*" in *runq_probe*) exec bash -c "$*" ;; *) exit 1 ;; esac
+fi
+[ "$RUNNER_MODE" != down ] || { echo "ssh: connect: Connection refused" >&2; exit 255; }
+if [ "$RUNNER_MODE" = open ]; then
+  [ $fwd = 0 ] || { echo SSH-2.0-x; exit 0; }
+  case "$*" in
+    git-receive-pack*) repo=${*#*\'}; exec git-receive-pack "$RUNQ_HOME/repos/${repo%\'}" ;;
+    git-upload-pack*) repo=${*#*\'}; exec git-upload-pack "$RUNQ_HOME/repos/${repo%\'}" ;;
+    "runq status") exec "$RUNQ_SERVER/runq" status ;;
+    *) exit 0 ;;
+  esac
+fi
+[ $fwd = 0 ] || { echo "channel 0: open failed: administratively prohibited: open failed" >&2; exit 255; }
+[ $tty = 0 ] || echo "PTY allocation request failed on channel 0" >&2
+SSH_ORIGINAL_COMMAND="$*" SSH_CLIENT="127.0.0.1 0 22" exec "$RUNQ_SERVER/runq-gate"
+STUBEOF
+  chmod +x "$STUB/ssh"
+  A="$BATS_TEST_DIRNAME/../verify/verify-access.sh"
+}
+queue_section() { sed -n '/^== Run queue/,/^$/p' <<< "$output"; }
+
+@test "verify-access: the seven run queue checks pass on a restricted key" {
+  runq_setup
+  RUNQ_PROJECT=toy run bash "$A"
+  [ "$(queue_section | grep -c '^PASS')" -eq 7 ]
+  [ "$(queue_section | grep -cE '^(FAIL|SKIP)')" -eq 0 ]
+}
+
+@test "verify-access: no runner configured, one skip line and no failure" {
+  runq_setup
+  rm "$HOME/.ssh/config.d/runq.conf"
+  RUNQ_PROJECT=toy run bash "$A"
+  [[ "$(queue_section)" == *"SKIP  7 run queue checks: no runner configured"* ]]
+  [ "$(queue_section | grep -cE '^(PASS|FAIL)')" -eq 0 ]
+}
+
+@test "verify-access: without RUNQ_PROJECT only the push check is skipped" {
+  runq_setup
+  run bash "$A"
+  [ "$(queue_section | grep -c '^PASS')" -eq 6 ]
+  [[ "$(queue_section)" == *"SKIP  push to refs/heads/* refused: set RUNQ_PROJECT"* ]]
+}
+
+@test "verify-access: a runner that does not answer is not taken for a refusal" {
+  runq_setup
+  RUNNER_MODE=down RUNQ_PROJECT=toy run bash "$A"
+  [ "$(queue_section | grep -c '^FAIL')" -eq 7 ]
+}
+
+@test "verify-access: an unrestricted key fails the six refusals and leaves no branch" {
+  runq_setup
+  git -C "$RUNQ_HOME/repos/toy.git" config --unset core.hooksPath
+  rm "$RUNQ_HOME/repos/toy.git/hooks/pre-receive"
+  RUNNER_MODE=open RUNQ_PROJECT=toy run bash "$A"
+  [ "$(queue_section | grep -c '^FAIL')" -eq 6 ]
+  [ -z "$(git -C "$RUNQ_HOME/repos/toy.git" for-each-ref)" ]
 }

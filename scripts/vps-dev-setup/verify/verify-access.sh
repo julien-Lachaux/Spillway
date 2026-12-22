@@ -3,19 +3,23 @@
 #
 #   ./verify-access.sh                          # Tailnet checks
 #   PUBLIC_IP=203.0.113.10 ./verify-access.sh   # + public exposure checks
+#   RUNQ_PROJECT=<project> ./verify-access.sh   # + push check of the run queue; the project
+#                                               # must be initialised on the runner
 set -uo pipefail
 
 HOST="${HOST:-vps-dev-1}"
 PUBLIC_IP="${PUBLIC_IP:-}"
 AGENT_USER="${AGENT_USER:-spillway-agent}"
 KEY="${KEY:-$HOME/.ssh/spillway_vps}"
+RUNQ_PROJECT="${RUNQ_PROJECT:-}"
 
-fails=0
+fails=0 skips=0
 check() {
   local desc=$1; shift
   if "$@" &>/dev/null; then printf 'PASS  %s\n' "$desc"
   else printf 'FAIL  %s\n' "$desc"; fails=$((fails + 1)); fi
 }
+skip() { printf 'SKIP  %s\n' "$*"; skips=$((skips + 1)); }
 not() { ! "$@"; }
 
 ssh_opts=(-F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=5
@@ -67,6 +71,65 @@ check "lingering enabled"                     remote 'loginctl show-user "$USER"
 check "cgroup cpu controller delegated"       remote 'grep -qw cpu "/sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/cgroup.controllers"'
 check "firewall table loaded"                 remote 'test -r /etc/nftables.conf && grep -q "table inet spillway" /etc/nftables.conf'
 
+# Runs on the environment (sent with declare -f), which connects to its runner through the alias
+# of runq-client-setup.sh. A refusal only counts with the runner's own message: a runner that
+# does not answer fails every check instead of looking like a refusal.
+runq_probe() { # check [project]
+  local alias=runq-runner refused='runq: request refused' project=${2:-spillway-verify} out rc=0 tmp ref
+  local ssh=(timeout 20 ssh -o BatchMode=yes -o ConnectTimeout=5)
+  export GIT_SSH_COMMAND='ssh -o BatchMode=yes -o ConnectTimeout=5'
+  case "$1" in
+    configured) if [[ -f "$HOME/.ssh/config.d/runq.conf" ]]; then echo yes; else echo no; fi ;;
+    status) "$HOME/.local/bin/runq-remote" status </dev/null ;;
+    interactive)
+      out=$("${ssh[@]}" -T "$alias" </dev/null 2>&1) || rc=$?
+      [[ $rc -ne 0 && "$out" == *"$refused"* ]] ;;
+    command)
+      out=$("${ssh[@]}" "$alias" id </dev/null 2>&1) || rc=$?
+      [[ $rc -ne 0 && "$out" == *"$refused"* ]] ;;
+    terminal) # an accepted request, so that only the terminal is refused
+      out=$("${ssh[@]}" -tt "$alias" 'runq status' </dev/null 2>&1) || rc=$?
+      [[ "$out" == *"PTY allocation request failed"* ]] ;;
+    forwarding) # -W connects through the tunnel at once; the refusal shows on the channel
+      out=$("${ssh[@]}" -W 127.0.0.1:22 "$alias" </dev/null 2>&1) || rc=$?
+      [[ $rc -ne 0 && "$out" == *"administratively prohibited"* ]] ;;
+    read)
+      out=$(timeout 20 git ls-remote "$alias:$project.git" </dev/null 2>&1) || rc=$?
+      [[ $rc -ne 0 && "$out" == *"$refused"* ]] ;;
+    push)
+      tmp=$(mktemp -d) || return 1
+      ref="refs/heads/spillway-verify-$$"
+      git init -q "$tmp"
+      git -C "$tmp" -c user.name=verify -c user.email=verify@localhost -c core.hooksPath=/dev/null \
+        commit -q --allow-empty -m verify
+      out=$(timeout 60 git -C "$tmp" push --no-verify "$alias:$project.git" "HEAD:$ref" </dev/null 2>&1) || rc=$?
+      # Wrongly accepted: do not leave the branch on the runner.
+      [[ $rc -ne 0 ]] || git -C "$tmp" push -q --no-verify "$alias:$project.git" ":$ref" </dev/null
+      rm -rf "$tmp"
+      [[ $rc -ne 0 && "$out" == *"only refs/runq/* references are accepted"* ]] ;;
+    *) return 2 ;;
+  esac
+}
+runq_remote_probe() { remote "$(declare -f runq_probe); runq_probe $(printf '%q ' "$@")"; }
+
+echo "== Run queue (from the environment to its runner)"
+case "$(runq_remote_probe configured 2>/dev/null)" in
+  yes)
+    check "runq status accepted"                runq_remote_probe status
+    check "interactive session refused"         runq_remote_probe interactive
+    check "free command refused"                runq_remote_probe command
+    check "terminal refused"                    runq_remote_probe terminal
+    check "port forwarding refused"             runq_remote_probe forwarding
+    check "repository read refused"             runq_remote_probe read "$RUNQ_PROJECT"
+    if [[ -n "$RUNQ_PROJECT" ]]; then
+      check "push to refs/heads/* refused"      runq_remote_probe push "$RUNQ_PROJECT"
+    else
+      skip "push to refs/heads/* refused: set RUNQ_PROJECT to a project initialised on the runner"
+    fi ;;
+  no) skip "7 run queue checks: no runner configured on $HOST (see runq-client-setup.sh)" ;;
+  *) check "run queue configuration readable"   false ;;
+esac
+
 if [[ -n "$PUBLIC_IP" ]]; then
   echo "== Public exposure ($PUBLIC_IP)"
   check "port 22 closed on public IP"         not timeout 5 bash -c "exec 3<>/dev/tcp/$PUBLIC_IP/22"
@@ -75,4 +138,4 @@ fi
 
 echo
 if (( fails > 0 )); then echo "$fails check(s) failed"; exit 1; fi
-echo "All checks passed"
+if (( skips > 0 )); then echo "All checks run passed, $skips line(s) skipped"; else echo "All checks passed"; fi

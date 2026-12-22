@@ -59,6 +59,8 @@ EOF
   mkdir -p "$src/scripts/vps-dev-setup/agent" "$src/scripts/vps-dev-setup/verify"
   cp "$BATS_TEST_DIRNAME"/../agent/*.sh "$src/scripts/vps-dev-setup/agent/"
   cp "$BATS_TEST_DIRNAME"/../verify/*.sh "$src/scripts/vps-dev-setup/verify/"
+  mkdir -p "$src/scripts/vps-dev-setup/runq/client"
+  cp "$BATS_TEST_DIRNAME/../runq/client/runq-remote" "$src/scripts/vps-dev-setup/runq/client/"
   ARCHIVE="$BATS_TEST_TMPDIR/tools.tar"
   tar -cf "$ARCHIVE" -C "$src" scripts
   HASH=$(sha256sum "$ARCHIVE" | cut -d' ' -f1)
@@ -225,4 +227,14 @@ EOF
   run bash "$SU" "$ARCHIVE" --sha256 "$HASH"
   [ "$status" -eq 0 ]
   [ -x "$LIB_INSTALL_DIR/setup/traefik-setup.sh" ]
+}
+
+@test "installs runq-remote where runq-client-setup.sh looks for it" {
+  bash "$SU" "$ARCHIVE" --sha256 "$HASH" >/dev/null 2>&1
+  [ -x "$LIB_INSTALL_DIR/setup/../runq/client/runq-remote" ]
+  # Recorded by an older spillway-update, without runq/: installed again.
+  rm -r "$LIB_INSTALL_DIR/runq"
+  run bash "$SU" "$ARCHIVE" --sha256 "$HASH"
+  [ "$status" -eq 0 ]
+  [ -x "$LIB_INSTALL_DIR/runq/client/runq-remote" ]
 }
