@@ -23,7 +23,10 @@ Commands:
   environment request-limit --max-workspaces <n>|--max-runs <n>
                       local environment: change a limit
   setup [--name <name>] [--operator <name>] [--port <port>] [--image <ref>]
+        [--runner <name>]
                       local environment: settings, proxy and metrics, without root
+  setup [--runner <name>]
+                      remote environment, as root: missing roles and runner settings
   environment history --from <time> --to <time> [--step <seconds>]
                       CPU and memory over a period, 2000 points at most
   metrics install     user service that collects that history (no root)
@@ -45,6 +48,9 @@ Commands:
   identity status     whether the Git identity is configured
   identity setup --github-email <address> --gitlab-email <address>
                       configure Git to use it
+  project approve <project> [--workspace <slug>]
+                      operator only (--actor operator): show the project's up and down
+                      commands and approve them on this environment
   workspace list [--project <project>]
   workspace show <slug>
   workspace up <project> <branch> [--base <ref>]
@@ -71,7 +77,8 @@ Options:
   -V, --version       print the version (shared by all Spillway binaries)
 
 Exit status: 0 success, 1 failure, 2 invalid request or usage, 3 incompatible contract.
-Results go to stdout, messages to stderr. Never run it as root.
+Results go to stdout, messages to stderr. Never run it as root,
+except setup on a remote environment.
 ";
 
 #[derive(Debug, PartialEq)]
@@ -130,7 +137,7 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
     // These groups and command sort their own options out.
     let own_options = matches!(
         words.first(),
-        Some(&("repo" | "identity" | "workspace" | "worktree" | "route"))
+        Some(&("repo" | "identity" | "project" | "workspace" | "worktree" | "route"))
     ) || matches!(words[..], ["environment", "request-limit", ..])
         || words.starts_with(&["environment", "history"]);
     if !own_options {

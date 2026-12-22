@@ -19,6 +19,7 @@ use spillway_engine::{
     Timestamp,
 };
 
+use super::approval::{self, Hook};
 use super::exec::{self, Spec};
 use super::git::Git;
 use super::project::{self, Definition, Project};
@@ -213,7 +214,7 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
     context
         .events
         .step("hook", "running the project's up command");
-    let hook = run_command(context, record, &definition, &argv).await;
+    let hook = run_command(context, record, &definition, Hook::Up, &argv).await;
 
     // Even when the command failed: what it started before failing is still running.
     let report = {
@@ -386,6 +387,7 @@ pub async fn run_command(
     context: &Context<'_>,
     record: &mut Record,
     definition: &Definition,
+    hook: Hook,
     argv: &[String],
 ) -> Result<(), ContractError> {
     let failed = |message: String| ContractError::new(ErrorCode::HookFailed, message);
@@ -427,10 +429,21 @@ pub async fn run_command(
         args: &args,
         cwd: &record.worktree,
         env: &env,
-        limit: definition.timeout(),
+        limit: definition.timeout(
+            context.settings.count(settings::HOOK_TIMEOUT),
+            context.settings.count(settings::HOOK_TIMEOUT_MAX),
+        ),
     };
     let mut kept = VecDeque::new();
     let mut sent = 0;
+    // Last thing before the execution, on the very arguments that are run.
+    approval::check(
+        context.store.dir(),
+        &record.project,
+        &record.slug,
+        hook,
+        argv,
+    )?;
     let done = exec::stream(context.machine, &spec, &mut |line| {
         if sent < MAX_OUTPUT_EVENTS {
             context.events.output("hook", line);

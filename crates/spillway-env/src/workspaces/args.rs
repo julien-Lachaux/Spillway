@@ -15,7 +15,8 @@ type Shape = (
     &'static [&'static str],
 );
 
-const SHAPES: [Shape; 10] = [
+const SHAPES: [Shape; 11] = [
+    ("project.approve", &["project"], &["workspace"], &[]),
     ("workspace.list", &[], &["project"], &[]),
     ("workspace.show", &["slug"], &[], &[]),
     ("workspace.up", &["repo", "branch"], &["base"], &[]),
