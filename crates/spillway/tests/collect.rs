@@ -314,3 +314,26 @@ fn a_unit_written_by_someone_else_is_left_alone() {
     assert!(!home.path(SERVICE).exists());
     assert_eq!(home.run(&["schedule"]).status.code(), Some(2));
 }
+
+#[test]
+fn a_flood_of_refused_events_is_summed_up() {
+    let home = Home::new();
+    let mut events = vec![json!(0); 1000];
+    events.push(start("a-one"));
+    home.write("answers/hostile", &answer(&events, 0));
+    home.write("answers/other", &answer(&[json!(0)], 0));
+    let o = home.run(&["review", "--json", "--env", "hostile", "--env", "other"]);
+    let report: Value = serde_json::from_str(ok(&o)).unwrap();
+    assert_eq!(report["skipped_lines"], 1001);
+    let warnings = text(&o.stderr);
+    assert!(
+        warnings.lines().count() < 40,
+        "{}",
+        warnings.lines().count()
+    );
+    assert!(
+        warnings.contains("of hostile: 980 more lines ignored"),
+        "{warnings}"
+    );
+    assert!(warnings.contains("of other line 1 ignored"), "{warnings}");
+}
