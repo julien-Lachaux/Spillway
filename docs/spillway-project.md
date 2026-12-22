@@ -1,0 +1,115 @@
+# spillway-project
+
+The base layer inside each project: it copies the files Spillway manages, pins the Spillway
+version in `.spillway/lock.toml`, and checks that both are intact. Specification:
+[spec-spillway-project.md](../specs/spec-spillway-project.md).
+
+It needs `git`, and `curl` for the commands that download.
+
+## Commands
+
+| Command | What it does | Network |
+| --- | --- | --- |
+| `init --version <x.y.z\|latest>` | Adopt Spillway: managed files, lock, hook. | Yes |
+| `sync` | Restore the managed files of the pinned version. | Only if that version is not cached |
+| `check [--rev <commit>]` | Verify the project. Read-only. | Never |
+| `upgrade --to <x.y.z\|latest>` | Move to a newer version. | Yes |
+| `prune` | Remove old versions from your cache. | Never |
+| `version` | One line of JSON. | Never |
+
+All accept `--project-dir <path>`, `--json` and `--quiet`. None asks a question, commits,
+stages or pushes. `latest` is the newest release that is not a pre-release, resolved when the
+command runs; the lock records the exact number. `stable`, `lts` and ranges are refused.
+
+The command on your `PATH` hands over to the version that must do the work: the pinned one for
+`sync` and `check`, the requested one for `init` and `upgrade`.
+
+## Adopting a project
+
+```bash
+spillway-project init --version latest
+spillway-project brief-prompt            # then 'validate', to write .spillway/project.toml
+git add -A && git commit
+```
+
+`init` refuses, and writes nothing, when the project already has a lock
+(`already_initialised`), still has the Spillway submodule (`submodule_present`, with the steps
+to remove it), or has something else where a managed file goes (`path_conflict`, all listed).
+
+On Windows, mark the hook executable before committing:
+`git add --chmod=+x .spillway/hooks/pre-push`.
+
+## Managed files
+
+**The list is not decided yet.** Apart from the pre-push hook, these are placeholders:
+
+| File | State |
+| --- | --- |
+| `.spillway/hooks/pre-push` | The real hook. |
+| `.claude/agents/spillway-placeholder.md` | Placeholder. |
+| `.spillway/agent-instructions.md` | Placeholder. |
+| `.spillway/schema/project-definition.schema.json` | Real schema, placeholder location. |
+
+The brief prompt is not managed. Do not edit a managed file: `check` reports it and `sync`
+restores it, losing the edit. A file the lock does not list is yours; `sync` and `upgrade` do
+not overwrite it.
+
+`sync` needs a lock it can read. After a merge conflict inside `.spillway/lock.toml`, restore
+one side of the lock from Git first, then run `sync`.
+
+## The pre-push hook
+
+`init`, `sync` and `upgrade` set `core.hooksPath` to `.spillway/hooks` in the clone when that
+switches nothing else off. They leave Git alone, with a warning, if `core.hooksPath` points
+elsewhere or the clone already has its own hooks.
+
+With your own hook manager, add one pre-push step, run from the project root:
+
+```bash
+spillway-project check --rev <commit>    # each commit being pushed
+```
+
+## CI
+
+Download the release binary of the pinned version, compare its SHA-256 with the lock's entry
+for the CI's target, then run `spillway-project check`.
+
+## Upgrading
+
+`upgrade` refuses a downgrade (revert the upgrade commit instead), a modified or missing
+managed file, and uncommitted changes to the lock, the managed files or the definition. It
+prints what it added, changed and removed; review the diff and commit it.
+
+It only removes files under `.claude/` and `.spillway/`.
+
+Definition migrations: the framework is in place, but there is only one schema version, so
+there is no migration step yet. An older definition is refused (`definition_outdated`), and a
+rewritten definition would lose its comments.
+
+## Releases and cache
+
+Downloads come only from the GitHub releases of `julien-Lachaux/Spillway`, without
+credentials. `HTTPS_PROXY` is honoured. The release's `checksums.txt` gives the SHA-256 per
+target: the asset `spillway-project` is `x86_64-unknown-linux-gnu`, other targets are
+`spillway-project-<target>` (`.exe` on Windows). A binary is checked before it can run, at
+download and at every start from the cache. Releases are not signed yet.
+
+| Cache | Used on | Filled by |
+| --- | --- | --- |
+| `/var/cache/spillway/project/` | Runners (Unix). Looked up first. | Root. Not by this command yet. |
+| `$XDG_CACHE_HOME/spillway/project/` or `~/.cache/...`; `%LOCALAPPDATA%` on Windows | Workstation | `init`, `sync`, `upgrade` |
+
+The system cache must belong to root and be writable by root only, or it is refused.
+
+Nothing is removed automatically. `prune` keeps the running version and the one the current
+project pins; another project's version is downloaded again by its next `sync`.
+
+## Exit status
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Done, or everything matches. |
+| 1 | The project has something to fix. |
+| 2 | Usage error. |
+| 3 | The files are newer than this binary can read. |
+| 4 | The machine is at fault: missing or corrupt version, network, unreadable file. |

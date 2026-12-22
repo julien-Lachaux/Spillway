@@ -8,6 +8,17 @@ workspace, crate `crates/spillway-project/` (binary) plus shared helpers in
 This spec settles how the base reaches a project and how it is checked. It does **not** settle
 the points listed in "Open questions": they are listed with their options for the operator.
 
+## Operator decisions of 2026-12-22
+
+- `init --version latest` and `upgrade --to latest` resolve, at run time, to the newest stable
+  release (drafts and pre-releases excluded). The lock always records the exact number. `latest`
+  is the only alias: `stable`, `lts` and ranges are refused. This replaces "no `latest`" on the
+  command line; a lock still never holds `latest`.
+- Cache: per user on the workstation; on runners a root-owned system cache, looked up first.
+  Cleanup is a manual prune command only. Closes Q2.
+- Q3 is still open: the managed set embedded today is made of marked placeholders (plus the
+  pre-push hook). The brief prompt is **not** a managed file.
+
 ## Why
 
 Until 2026-12-09 the base was a Git submodule in each project. It is gone (friction with
@@ -49,7 +60,7 @@ Decisions that this spec implements and does not reopen:
 | Definition | The project-definition file in `.spillway/`, specified in `specs/spec-project-definition.md`. |
 | Managed file | A file of the base copied into the project and listed, with its hash, in the lock. |
 | Overlay | The project's own additions on top of the provided agents. Never a managed file. |
-| Cache | Where the pinned versions of the binary are kept on a machine. Location open (Q2); written `<cache>` below. |
+| Cache | Where the pinned versions of the binary are kept on a machine, written `<cache>` below: `$XDG_CACHE_HOME/spillway/project/` (`%LOCALAPPDATA%` on Windows), and on runners `/var/cache/spillway/project/`, owned by root and looked up first. |
 | Launcher | The `spillway-project` found on `PATH`. It hands over to the pinned version. |
 
 ## Design
@@ -142,6 +153,8 @@ fields. What `spillway-project` does with it:
   managed files and the definition from that commit's tree (Git objects), not from the working
   tree: an uncommitted fix cannot make a bad push pass, and uncommitted noise cannot block a good
   one. Without `--rev` (CI, manual run), it checks the working tree.
+- **Clones that already have hooks** in Git's own hooks folder are left alone too, with a
+  warning: setting `core.hooksPath` would switch those hooks off.
 - **Projects without a hook manager:** `init` and `sync` point the clone at the managed hooks
   folder (`git config core.hooksPath <hooks-dir>`, local config) only if `core.hooksPath` is
   unset or already points there; otherwise they print what to do and leave Git config alone.
@@ -162,8 +175,10 @@ fields. What `spillway-project` does with it:
 Only `init`, `sync` and `upgrade` may reach the network, and only when the version they need is
 not in the cache.
 
-- Source: the GitHub releases of the Spillway repository, URL compiled into the binary. A test
-  build may override it (Cargo feature off in releases); a release build cannot.
+- Source: the GitHub releases of the Spillway repository, URL compiled into the binary and never
+  overridden. The download is done by the system's `curl` (HTTPS only, `.curlrc` ignored), which
+  tests replace on `PATH`. The asset `spillway-project` is `x86_64-unknown-linux-gnu` (what the
+  release job publishes today); other targets are `spillway-project-<target>`.
 - `init --version X` and `upgrade --to X`: download the release's checksum file, check its
   signature when the release publishes one (see the publication card), take the hashes for
   every target, download the binary for this machine, check it, install it in the cache.
@@ -181,16 +196,17 @@ All commands: human output by default, `--json` for programs, `--project-dir <pa
 diagnostics and progress on stderr. They never commit, push or stage anything.
 
 ```bash
-spillway-project init --version <x.y.z>   # workstation: adopt Spillway in a project
+spillway-project init --version <x.y.z|latest>   # workstation: adopt Spillway in a project
 spillway-project sync                     # restore the managed files of the pinned version
 spillway-project check [--rev <commit>]   # offline, read-only; the pre-push and CI check
-spillway-project upgrade --to <x.y.z>     # workstation: move to another version
+spillway-project upgrade --to <x.y.z|latest>     # workstation: move to another version
+spillway-project prune                    # remove old versions from the user cache
 spillway-project version                  # frozen one-line JSON, no project needed
 ```
 
-### `init --version <x.y.z>`
+### `init --version <x.y.z|latest>`
 
-- `--version` is required; there is no default and no `latest` (exit 2 without it, the message
+- `--version <x.y.z|latest>` is required; there is no default (exit 2 without it, the message
   shows the launcher's own version as an example).
 - Refuses if `<lock>` already exists (`already_initialised`), if a managed path already exists
   with other content (`path_conflict`, every conflict listed), or if the project still has the
@@ -251,9 +267,9 @@ check failed: 2 problems (spillway-project 0.4.0).
 on success `{"ok":true,"contract":1,"data":{"version":"0.4.0","managed_files":12}}`. Same exit
 statuses as above. Messages are English and may change; `code` values are stable.
 
-### `upgrade --to <x.y.z>`
+### `upgrade --to <x.y.z|latest>`
 
-- `--to` is required; no `latest`. `upgrade --list` may show the published versions (network,
+- `--to <x.y.z|latest>` is required. `upgrade --list` may show the published versions (network,
   information only, changes nothing).
 - Refuses a downgrade (`downgrade_refused`): definition migrations only go forward; to go back,
   revert the upgrade commit.
@@ -319,8 +335,8 @@ had copied or linked out of the submodule show up as `path_conflict` and are lis
   the managed files and the definition, reviewed like any change. A pull request that pins
   another version can only make machines fetch an official release that matches its published
   checksums.
-- **Cache integrity.** The cache is not world-writable. Who may write it on environments, where
-  binaries belong to root, is part of Q2.
+- **Cache integrity.** The cache is not world-writable. The system cache of runners, and every
+  binary in it, belongs to root and is writable by root only; otherwise it is refused.
 
 ## Accessibility of the CLI output
 
@@ -345,7 +361,7 @@ Unit tests on each logic module (`cargo test`):
 - **Hashing:** `CRLF`/`LF` give the same hash, empty file, non-UTF-8 refused, ordering.
 - **Paths:** absolute paths, `..`, symlink escape, case-only differences.
 - **Cache:** lookup, atomic install, concurrent install, checksum mismatch deletes and refuses,
-  cleanup policy (once Q2 is settled).
+  manual prune.
 - **Launcher:** same version runs in place, other version dispatches, loop guard, missing
   version on `check` vs other commands.
 - **Managed set:** diff between two sets (added, changed, removed), drift detection, files not
@@ -356,7 +372,7 @@ Unit tests on each logic module (`cargo test`):
   stdout is not a TTY, `--json` envelope shape.
 
 End-to-end tests on each command of the built binary, in a temporary Git repository with a fake
-release server (test feature):
+release server (a fake `curl` on `PATH`; no test-only override is compiled in):
 
 - `init`, `sync`, `check`, `upgrade`, `version`: exit status, stdout, stderr and `--json` output
   for the success case and each refusal listed above.
@@ -383,7 +399,7 @@ Each task is one pull request with its tests; scope `project`.
 2. **Managed set.** Embedding of the managed files in the build, set diffing, drift detection.
    The first content may be placeholders until Q3 is settled.
 3. **Fetch, cache, launcher.** Release download, checksum file, cache install, dispatch, loop
-   guard. Blocked on Q2 for the cache location.
+   guard. Cache location: see Q2.
 4. **`check` and the output layer.** Problem codes, exit statuses, human and `--json` output,
    colour rules. Uses the schema validation from the definition card.
 5. **`init` and `sync`.** Hook script, hook installation (Q6), submodule detection.
@@ -401,14 +417,10 @@ Q4 and Q6 confirmed the same day as written below. Q3 and Q5 need more material 
 agent catalogue).
 
 - **Q1 (closed 2026-12-21).** The lock is `.spillway/lock.toml`.
-- **Q2. Cache location and cleanup.** Location: (a) per user (`$XDG_CACHE_HOME/spillway/project/`,
-  `%LOCALAPPDATA%` on Windows) everywhere: simple, but on environments the agent user could
-  write it; (b) system-wide, root-owned, filled by the `spillway-env` root service on
-  environments, per user on the workstation: matches "binaries belong to root on environments";
-  (c) per user everywhere, with the root-owned system folder looked up first. Cleanup:
-  (1) never automatic, a manual prune command; (2) remove versions unused for N days (last use
-  recorded at dispatch); (3) keep only versions pinned by projects known on the machine (needs
-  the list of projects, which `spillway-env` has).
+- **Q2 (closed 2026-12-22). Cache location and cleanup.** Per user on the workstation; a
+  root-owned system cache on runners, looked up first. Cleanup is manual only:
+  `spillway-project prune` removes the versions of the user's cache, except the running one and
+  the one the current project pins. It never touches the system cache.
 - **Q3. Detailed list of managed files** (depends on the extraction of rules from the existing
   projects). To decide per category: which agent instructions file(s) and where (a dedicated
   file under `.spillway/` referenced from the project's own instructions, or a managed section
