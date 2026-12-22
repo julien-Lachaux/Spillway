@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use serde::Serialize;
 
-use crate::event::{self, Tokens};
+use crate::event::{self, Start, Tokens};
 use crate::journal::Content;
 use crate::view::{self, Attempt};
 
@@ -221,11 +221,25 @@ fn median(values: &mut [u64]) -> Option<f64> {
 
 /// The cells of the attempts kept by `filter`, sorted by agent, language, level, lane and model.
 pub fn table<'a>(attempts: impl IntoIterator<Item = &'a Attempt>, filter: &Filter) -> Vec<Cell> {
+    cells(attempts, filter, |s| (&s.agent, &s.language))
+}
+
+/// As `table`, with every agent and language together: one row per level, lane and model.
+pub fn by_model<'a>(attempts: impl IntoIterator<Item = &'a Attempt>, filter: &Filter) -> Vec<Cell> {
+    cells(attempts, filter, |_| ("all", "all"))
+}
+
+fn cells<'a>(
+    attempts: impl IntoIterator<Item = &'a Attempt>,
+    filter: &Filter,
+    who: fn(&'a Start) -> (&'a str, &'a str),
+) -> Vec<Cell> {
     let mut tallies: BTreeMap<(&str, &str, u32, &str, &str), Tally> = BTreeMap::new();
     for attempt in attempts.into_iter().filter(|a| filter.keeps(a)) {
         let s = &attempt.start;
+        let (agent, language) = who(s);
         tallies
-            .entry((&s.agent, &s.language, s.level, &s.lane, &s.model))
+            .entry((agent, language, s.level, &s.lane, &s.model))
             .or_default()
             .add(attempt);
     }
@@ -262,7 +276,8 @@ pub fn table<'a>(attempts: impl IntoIterator<Item = &'a Attempt>, filter: &Filte
         .collect()
 }
 
-const HEADERS: [&str; 14] = [
+/// The column names of the follow-up table.
+pub const HEADERS: [&str; 14] = [
     "AGENT",
     "LANGUAGE",
     "LEVEL",
@@ -288,7 +303,8 @@ fn share(rate: Option<f64>, part: u64, whole: u64) -> String {
     )
 }
 
-fn row(c: &Cell) -> [String; 14] {
+/// The printed values of a cell, escaped, in the order of `HEADERS`.
+pub fn row(c: &Cell) -> [String; 14] {
     let success = share(c.success_rate, c.successes, c.attempts);
     let success = if c.unreviewed > 0 {
         format!("{success}, {} unreviewed", c.unreviewed)
