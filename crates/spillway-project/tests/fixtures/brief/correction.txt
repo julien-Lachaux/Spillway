@@ -1,0 +1,17 @@
+Your JSON is not valid. Fix only these fields:
+- /schema_version: schema_violation: must be 1 (rule: const)
+  hint: write "schema_version": 1
+- /project/name: schema_violation: must match ^[A-Za-z0-9_][A-Za-z0-9._-]*$ (rule: pattern)
+  hint: Project name: the repository name, i.e. the last segment of the forge path (`git@github.com:acme/demo-site.git` gives `demo-site`); e.g. "demo-site"
+- /project/team: schema_violation: unknown field "team" (rule: additionalProperties)
+  hint: remove it; the fields accepted here are name, group, remote, description
+- /languages: schema_violation: must be a list of strings or "to-be-decided", found an integer (rule: anyOf)
+  hint: Programming languages used in the repository, most important first; e.g. ["TypeScript"]
+- /workspace/up: schema_violation: must be a list of strings or "to-be-decided", found a string (rule: anyOf)
+  hint: Command that builds and starts the workspace's containers and serves the web entry point as `ws-<slug>-web` on port 80; e.g. ["podman","compose","up","--detach","--build"]
+- /workspace/timeout_seconds: schema_violation: must be an integer, found null (rule: type)
+  hint: leave an optional field out instead of setting it to null
+- /: schema_violation: missing required field "tests", because conventions/unit-tests is enabled
+  hint: declare tests.unit, or disable the convention
+
+Reply with the whole corrected JSON object, and nothing else.

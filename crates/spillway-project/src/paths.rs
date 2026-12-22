@@ -7,6 +7,9 @@ pub use spillway_project::definition::{
     DEFINITION_PATH as DEFINITION, STRAY_JSON_PATH as DEFINITION_JSON,
 };
 
+/// The person's own prompt, kept by `brief-prompt`.
+pub const STARTING_PROMPT: &str = ".spillway/starting-prompt.md";
+
 /// Check the path of a managed file: relative to the project root, `/` separators, no way out.
 pub fn check_managed(path: &str) -> Result<(), &'static str> {
     if path.is_empty() || path.len() > 1024 {
@@ -34,11 +37,11 @@ pub fn check_managed(path: &str) -> Result<(), &'static str> {
             return Err("must not be inside a .git folder");
         }
     }
-    if [LOCK, DEFINITION, DEFINITION_JSON]
+    if [LOCK, DEFINITION, DEFINITION_JSON, STARTING_PROMPT]
         .iter()
         .any(|p| p.eq_ignore_ascii_case(path))
     {
-        return Err("is the lock or the project definition, never a managed file");
+        return Err("is the lock or a file written by people, never a managed file");
     }
     Ok(())
 }
@@ -80,6 +83,7 @@ mod tests {
             ".spillway/lock.toml",
             ".spillway/Project.toml",
             ".spillway/project.json",
+            ".spillway/starting-prompt.md",
         ] {
             assert!(check_managed(p).is_err(), "{p:?}");
         }

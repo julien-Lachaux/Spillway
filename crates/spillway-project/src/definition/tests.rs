@@ -579,3 +579,23 @@ fn upgrade_refuses_what_it_cannot_migrate() {
         assert_eq!(codes(&upgrade_tree(FILE, value).unwrap_err()), [code]);
     }
 }
+
+#[test]
+fn secrets_are_found_in_free_text() {
+    let token = format!("ghp_{}", "a1B2".repeat(9));
+    for line in [
+        format!("Use the token {token}."),
+        format!("(`{token}`)"),
+        "clone https://user:hunter2@example.com/x".to_string(),
+        "set API_TOKEN=hunter2 first".to_string(),
+        "export DB_PASSWORD='hunter2'".to_string(),
+        "-----BEGIN OPENSSH PRIVATE KEY-----".to_string(),
+    ] {
+        let text = format!("An idea.\n\n{line}\nEnd.\n");
+        assert_eq!(suspicious_lines(&text), [3], "{line}");
+    }
+    let prose = "A site for a bakery: the token is created by the user, the password is hashed.\n\
+        See https://example.com/a/b?c=d and mail team@example.com.\nNODE_ENV=test API_TOKEN=\n\
+        - `internationalisation-of-the-user-interface-in-three-languages`\n";
+    assert_eq!(suspicious_lines(prose), [0u32; 0]);
+}

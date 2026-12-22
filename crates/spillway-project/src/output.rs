@@ -116,7 +116,7 @@ impl Problem {
         ))
     }
 
-    fn to_json(&self) -> Value {
+    pub fn to_json(&self) -> Value {
         let mut o = Map::new();
         o.insert("severity".into(), json!(self.severity.word()));
         o.insert("code".into(), json!(self.code));
