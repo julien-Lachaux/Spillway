@@ -9,7 +9,7 @@
 #     secondary e-mail on GitHub and GitLab so commits are linked to your accounts
 #     without exposing your personal address. Forge noreply addresses also work.
 #
-# Run as spillway-agent:
+# Run as spillway-agent, through `spillway-env setup` or alone:
 #   GITHUB_EMAIL=spillway-agent@<domain> \
 #   GITLAB_EMAIL=spillway-agent@<domain> bash git-identity-setup.sh
 set -euo pipefail

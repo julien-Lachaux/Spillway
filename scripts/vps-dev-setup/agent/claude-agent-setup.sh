@@ -16,7 +16,10 @@ set -euo pipefail
 
 SETTINGS="${CLAUDE_SETTINGS:-$HOME/.claude/settings.json}"
 BIN_DIR="${BIN_DIR:-$HOME/.local/bin}"
-TRUST_SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/../bin" && pwd)/claude-trust.sh"
+# Next to this script in the repository; once installed by spillway-update (this script in
+# /usr/local/lib/spillway/setup/), the root-owned copy in /usr/local/bin.
+TRUST_SRC="$(dirname "${BASH_SOURCE[0]}")/../bin/claude-trust.sh"
+[[ -f "$TRUST_SRC" ]] || TRUST_SRC="${CLAUDE_TRUST_INSTALLED:-/usr/local/bin/claude-trust}"
 
 # Local, non network-writing commands only: never `git push`, never bypassPermissions.
 ALLOW_RULES=(
@@ -109,6 +112,8 @@ main() {
   # SPILLWAY_ALLOW_ROOT=1 only for the test suite (throwaway HOME, CI running as root).
   [[ $EUID -ne 0 || "${SPILLWAY_ALLOW_ROOT:-}" == 1 ]] || die "run as the agent user, not root"
   command -v python3 >/dev/null || die "python3 is required"
+
+  [[ -f "$TRUST_SRC" ]] || die "claude-trust not found ($TRUST_SRC): the operator must run spillway-update"
 
   merge_settings "$SETTINGS" "$dry_run" "$DEFAULT_MODE" "${ALLOW_RULES[@]}"
   (( dry_run )) && return 0

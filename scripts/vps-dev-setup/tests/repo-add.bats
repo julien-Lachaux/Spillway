@@ -116,7 +116,7 @@ setup() {
 
 @test "guard: a layout mismatch blocks repo-add with exit 3, but --list still answers" {
   export LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
-  printf '9\n' > "$LAYOUT_VERSION_FILE"   # the tools expect v2
+  printf '9\n' > "$LAYOUT_VERSION_FILE"   # the tools expect v3
   run bash "$BATS_TEST_DIRNAME/../bin/repo-add.sh" git@github.com:a/b.git
   [ "$status" -eq 3 ]
   run --separate-stderr bash "$BATS_TEST_DIRNAME/../bin/repo-add.sh" --list
@@ -154,7 +154,7 @@ repo_add_env() {
   export HOME="$BATS_TEST_TMPDIR/home"; mkdir -p "$HOME"
   export SPILLWAY_ROOT="$BATS_TEST_TMPDIR/root"; mkdir -p "$SPILLWAY_ROOT"
   export LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
-  printf '2\n' > "$LAYOUT_VERSION_FILE"
+  printf '3\n' > "$LAYOUT_VERSION_FILE"
   mkdir -p "$BATS_TEST_TMPDIR/bin"
   printf '#!/bin/sh\nexit 255\n' > "$BATS_TEST_TMPDIR/bin/ssh"
   chmod +x "$BATS_TEST_TMPDIR/bin/ssh"

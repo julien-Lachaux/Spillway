@@ -97,3 +97,15 @@ EOF
   run bash "$SETUP" --force
   [ "$status" -eq 2 ]
 }
+
+@test "installed by spillway-update (no ../bin): takes claude-trust from the installed tools" {
+  mkdir -p "$BATS_TEST_TMPDIR/lib/setup" "$BATS_TEST_TMPDIR/bin"
+  cp "$SETUP" "$BATS_TEST_TMPDIR/lib/setup/"
+  export CLAUDE_TRUST_INSTALLED="$BATS_TEST_TMPDIR/bin/claude-trust"
+  run bash "$BATS_TEST_TMPDIR/lib/setup/claude-agent-setup.sh"
+  [ "$status" -ne 0 ]; [[ "$output" == *"spillway-update"* ]]; [ ! -e "$S" ]
+  cp "$BATS_TEST_DIRNAME/../bin/claude-trust.sh" "$CLAUDE_TRUST_INSTALLED"
+  run bash "$BATS_TEST_TMPDIR/lib/setup/claude-agent-setup.sh"
+  [ "$status" -eq 0 ]
+  cmp "$HOME/.local/bin/claude-trust" "$CLAUDE_TRUST_INSTALLED"
+}

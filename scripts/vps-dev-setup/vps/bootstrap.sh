@@ -2,12 +2,17 @@
 # Bootstrap a Spillway VPS (Debian 13): user, SSH hardening, firewall, Tailscale.
 #
 # Single SSH user (AGENT_USER), shared by agents and the human operator:
-#   - key-only, Tailnet-only, no forwarding, no sudo;
+#   - key-only, Tailnet-only, no sudo; SSH forwarding is local only, to services on the
+#     machine itself (no remote, agent or X11 forwarding);
 #   - root is reached with `su -` on the box (root password required);
 #   - only AGENT_USER may use su (pam_wheel);
 #   - root SSH login is disabled.
 # Authorized keys live in /etc/ssh/authorized_keys/<user>, owned by root, so the
 # user cannot add its own keys.
+#
+# Also creates the environment's settings file, /etc/spillway/environment.conf (root-owned,
+# world-readable), from ENV_NAME, DEV_DOMAIN and SPILLWAY_OPERATOR (required). An existing
+# file is never rewritten: edit it by hand, as root.
 #
 # Run as root and keep that session open until verify-access.sh passes.
 # Idempotent: re-run with ALLOW_PUBLIC_SSH=no once access over Tailscale works.
@@ -18,6 +23,10 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 AGENT_USER="${AGENT_USER:-spillway-agent}"
 PUBKEY_FILE="${PUBKEY_FILE:?path to the public key(s) allowed to log in}"
+ENV_NAME="${ENV_NAME:?set ENV_NAME to the name of this environment, e.g. dev-server-1}"
+DEV_DOMAIN="${DEV_DOMAIN:?set DEV_DOMAIN to the dev domain, e.g. dev.example.com}"
+SPILLWAY_OPERATOR="${SPILLWAY_OPERATOR:?set SPILLWAY_OPERATOR to the operator name, e.g. Jane Doe}"
+SPILLWAY_MAX_WORKSPACES="${SPILLWAY_MAX_WORKSPACES:-4}"   # same value as DEFAULT_MAX_WORKSPACES in bin/spillway-env.sh
 ALLOW_PUBLIC_SSH="${ALLOW_PUBLIC_SSH:-yes}"
 TS_HOSTNAME="${TS_HOSTNAME:-vps-dev-1}"
 TS_TAG="${TS_TAG:-tag:spillway-env}"
@@ -31,8 +40,61 @@ KEYS_DIR="/etc/ssh/authorized_keys"
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
+# --- Settings file helpers (tested in tests/bootstrap.bats) ----------------
+
+# validate_settings -> 0, or the first invalid value on stderr and 1
+validate_settings() {
+  local label='[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?'
+  [[ "$ENV_NAME" =~ ^$label$ ]] \
+    || { echo "invalid ENV_NAME (lowercase letters, digits and dashes, 63 at most): $ENV_NAME" >&2; return 1; }
+  [[ "$DEV_DOMAIN" =~ ^$label(\.$label)+$ ]] || { echo "invalid DEV_DOMAIN: $DEV_DOMAIN" >&2; return 1; }
+  [[ "$SPILLWAY_OPERATOR" =~ ^[^\<\>\"[:cntrl:]]+$ ]] || { echo "invalid SPILLWAY_OPERATOR" >&2; return 1; }
+  [[ "$SPILLWAY_MAX_WORKSPACES" =~ ^[1-9][0-9]*$ ]] \
+    || { echo "SPILLWAY_MAX_WORKSPACES must be a positive integer: $SPILLWAY_MAX_WORKSPACES" >&2; return 1; }
+}
+
+# environment_conf -> content of a new environment.conf
+environment_conf() {
+  local default_ceiling=4
+  cat <<EOF
+# Settings of this Spillway environment (the machine), read by spillway-env.
+# Owned by root so agents can read it but not raise their own limits: edit it as root.
+# One KEY=value per line, no quotes. No secret here: the file is world-readable.
+ENV_NAME=$ENV_NAME
+DEV_DOMAIN=$DEV_DOMAIN
+SPILLWAY_OPERATOR=$SPILLWAY_OPERATOR
+# Simultaneous workspaces.
+MAX_WORKSPACES=$SPILLWAY_MAX_WORKSPACES
+# Not used by the Bash tooling, reserved for the Rust spillway-env: highest MAX_WORKSPACES
+# a request may set, automatic updates (off, patch or minor), parallel runs and their ceiling.
+MAX_WORKSPACES_CEILING=$(( SPILLWAY_MAX_WORKSPACES > default_ceiling ? SPILLWAY_MAX_WORKSPACES : default_ceiling ))
+AUTO_UPDATE=patch
+MAX_RUNS=1
+MAX_RUNS_CEILING=4
+EOF
+}
+
+# create_environment_conf <file>: create it (mode 644) only when missing; an existing file
+# is left untouched. Written aside then moved: never seen half-written or with a looser mode.
+create_environment_conf() {
+  local tmp
+  if [[ -e "$1" ]]; then
+    echo "$1: already present, content kept"
+    return 0
+  fi
+  tmp=$(mktemp "$1.tmp.XXXXXX")
+  environment_conf > "$tmp"
+  chmod 644 "$tmp"
+  mv "$tmp" "$1"
+  echo "$1: created"
+}
+
+# Sourced by the tests: stop here, only the helpers are wanted.
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then return 0; fi
+
 # --- Preconditions ---------------------------------------------------------
 [[ $EUID -eq 0 ]] || die "run as root"
+validate_settings || die "invalid settings, nothing changed"
 [[ "$ALLOW_PUBLIC_SSH" =~ ^(yes|no)$ ]] || die "ALLOW_PUBLIC_SSH must be yes or no"
 . /etc/os-release
 [[ "${VERSION_CODENAME:-}" == "trixie" ]] || die "expected Debian 13 (trixie), got ${PRETTY_NAME:-unknown}"
@@ -55,12 +117,23 @@ EOF
 # --- Root: password for su, never reachable over SSH -----------------------
 # The provider's initial root password was sent by e-mail: replace it once.
 log "Root"
-install -d -m 700 /etc/spillway
+# Traversable by the agent, which reads environment.conf and layout-version; root-owned,
+# so it cannot change them. The marker below stays private.
+install -d -m 755 -o root -g root /etc/spillway
 if [[ ! -e /etc/spillway/root-password-rotated ]]; then
   echo "Set a new strong, unique root password (used with '/bin/su -' on the box):"
   passwd root
   touch /etc/spillway/root-password-rotated
 fi
+# Outside the block: machines bootstrapped earlier converge too.
+chown root:root /etc/spillway/root-password-rotated
+chmod 600 /etc/spillway/root-password-rotated
+
+# --- Settings of the environment -------------------------------------------
+log "Settings (/etc/spillway/environment.conf)"
+create_environment_conf /etc/spillway/environment.conf
+chown root:root /etc/spillway/environment.conf
+chmod 644 /etc/spillway/environment.conf
 
 # --- User ------------------------------------------------------------------
 log "User $AGENT_USER"

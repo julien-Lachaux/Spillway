@@ -81,7 +81,7 @@ never reaches a stored operator credential (covered by a test). 19 bats tests in
 |---|---|
 | herdr tabs (workstation, defined in each project, not in Spillway) | `GH_TOKEN` read-only, no SSH agent; but Git HTTPS helpers and on-disk SSH keys were not neutralised. Switch to `spillway-agent-run` |
 | `spillway-agent` sessions on the VPS (SSH, VS Code Remote) | No token, no `gh` (decision 2026-12-07). **One deploy key per repo, with write access** (`repo-add` asks for it and checks it with a dry-run push) |
-| `skills/spillway-env` | Starts no agent; uses the repo's deploy key through `git` |
+| `skills/spillway-workspace` | Starts no agent; uses the repo's deploy key through `git` |
 | `agent/*.sh`, `verify/*.sh` | Setup and checks; start no agent, no GitHub credential |
 
 **VPS status.** Not checked on the machine (no access from this session); from the code, no

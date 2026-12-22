@@ -51,16 +51,16 @@ environment, project, workspace, runner, run.
 | --- | --- | --- |
 | `vps/podman-setup.sh` (root) | Installs Podman, pasta, uidmap, catatonit; subordinate UID/GID ranges for the agent account; checks cgroup v2 and cgroup delegation; prints `rootless`, `cgroup`, `manager`, `network` from `podman info`. | Setup stays outside the trait. What it prints becomes **capability discovery** (section 5) and `environment.check`. |
 | `agent/traefik-setup.sh` (agent) | Refuses unless `podman info` says rootless. Creates the shared **edge network** (Quadlet `edge.network`, name `edge`). Runs the proxy as a rootless Quadlet container on `edge`, image pinned by digest, read-only root filesystem, `DropCapability=ALL`, `NoNewPrivileges`, `--memory=256m --cpus=1 --pids-limit=256`, secrets mounted as files. Routes are files: **no engine socket is exposed to the proxy**. | The edge network: `ensure_network` (section 4) and a check. Quadlet and systemd units are Podman-specific: they stay in the Podman adapter's setup part. The proxy's hardening is the security baseline of section 9. |
-| `bin/spillway-env.sh` `up` | Runs the project hook with `SPILLWAY_EDGE_NETWORK`; the project names its containers with the workspace prefix and attaches its web entry point to the edge network with the alias of the web container (`ws-<slug>-web` since 2026-12-19). | Unchanged contract for projects. `spillway-env` reads back what was started with `list_containers` by selector. |
-| `bin/spillway-env.sh` `down` | After the hook: `podman rm -f`, `podman volume rm -f`, `podman network rm -f` on every object whose name matches `^<prefix>-<slug>-`. | `Workspace cleanup` (section 7.1), on the trait. |
-| `bin/spillway-env.sh` `ls` | Counts running containers by name prefix. | `list_containers`. |
-| `bin/spillway-env.sh` `stats` | `podman stats --no-stream`, table of name, CPU %, memory, PIDs. | `stats`. |
+| `bin/spillway-env.sh` `workspace up` | Runs the project hook with `SPILLWAY_EDGE_NETWORK`; the project names its containers with the workspace prefix and attaches its web entry point to the edge network with the alias of the web container (`ws-<slug>-web` since 2026-12-19). | Unchanged contract for projects. `spillway-env` reads back what was started with `list_containers` by selector. |
+| `bin/spillway-env.sh` `workspace down` | After the hook: `podman rm -f`, `podman volume rm -f`, `podman network rm -f` on every object whose name matches `^<prefix>-<slug>-`. | `Workspace cleanup` (section 7.1), on the trait. |
+| `bin/spillway-env.sh` `workspace ls` | Counts running containers by name prefix. | `list_containers`. |
+| `bin/spillway-env.sh` `workspace stats` | `podman stats --no-stream`, table of name, CPU %, memory, PIDs. | `stats`. |
 | `verify/verify-podman.sh` | Podman ≥ 5, rootless, cgroup v2, systemd cgroup manager, netavark, subordinate range mapped; CPU (`cpu.max`), PID (`pids.max`) and memory (OOM kill) limits really enforced. | End-to-end tests of the adapter (section 10). |
 
 Gaps between this worktree's Bash and the decisions, noted for the Rust version (not fixed by this
 spec):
 
-- The Bash in the repository still uses the prefix `env-<slug>` and a 40-character slug; the
+- The Bash in the repository uses the prefix `ws-<slug>` with a 40-character slug; the
   decision (2026-12-19) is `ws-<slug>`, slug **at most 53 characters**, so that the alias
   `ws-<slug>-web` fits in one 63-character DNS label.
 - Observed read-only on a running environment (2026-12-21): Compose names networks and volumes
