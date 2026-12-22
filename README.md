@@ -8,6 +8,7 @@ lock file; upgrading is an explicit command.
 The Rust binaries are being written: today the reference tooling is the Bash scripts below.
 The first read commands of the Rust `spillway-env` are described in
 [docs/spillway-env.md](docs/spillway-env.md).
+Adopting Spillway in a project: [docs/spillway-project.md](docs/spillway-project.md).
 
 ## Contents
 

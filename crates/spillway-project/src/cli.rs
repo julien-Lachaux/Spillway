@@ -11,10 +11,11 @@ spillway-project: the base layer inside every Spillway project
 Usage: spillway-project <command>
 
 Commands (implemented progressively, see specs/):
-  init       install the Spillway-managed files in this project (not implemented yet)
-  sync       re-apply them after a Spillway update (not implemented yet)
+  init       adopt Spillway in this project: managed files, lock and hook
+  sync       restore the managed files of the pinned version
   check      verify they are intact (offline, read-only)
-  upgrade    update them to a newer pinned Spillway version (not implemented yet)
+  upgrade    move the project to a newer Spillway version
+  prune      remove cached versions from your cache (never automatic)
   version    print name, version and formats as one line of JSON
 
   brief prompt         print the prompt that has a model describe the project
@@ -29,16 +30,21 @@ Options of brief prompt:
 Options of brief import:
   --force  replace an existing .spillway/project.toml
 
+Options of init and upgrade (required):
+  --version <x.y.z|latest>  init: the version to pin
+  --to <x.y.z|latest>       upgrade: the version to move to
+  'latest' is the newest stable release; the lock records its exact number.
+
 Options of check:
   --rev <commit>        check this commit instead of the working tree
 
-Options of check, brief prompt and brief import:
+Options of init, sync, upgrade, prune, check, brief prompt and brief import:
   --project-dir <path>  use the project containing this folder (default: current folder)
   --json                print one JSON object on stdout, nothing else
   --quiet               do not print the success line
 
 Exit status of these commands:
-  0  everything matches; the prompt is printed; the answer is valid and written
+  0  done, or everything matches; the prompt is printed; the answer is valid and written
   1  the project or the answer has problems to fix
   2  usage error
   3  the files are newer than this version can read
@@ -55,6 +61,10 @@ pub struct Args {
     pub command: Option<String>,
     pub project_dir: Option<OsString>,
     pub rev: Option<String>,
+    /// `init --version`.
+    pub version: Option<String>,
+    /// `upgrade --to`.
+    pub to: Option<String>,
     pub json: bool,
     pub quiet: bool,
     /// The model's answer (`brief import`).
@@ -78,12 +88,16 @@ impl Args {
                 _ => (arg.to_string(), None),
             };
             match name.as_str() {
-                "--project-dir" | "--rev" | "--starting-prompt" => {
+                "--project-dir" | "--rev" | "--starting-prompt" | "--version" | "--to" => {
                     let value = inline.or_else(|| it.next().cloned());
                     match value.filter(|v| !v.is_empty()) {
                         None => a.note(format!("Option {name} needs a value.")),
                         Some(v) if name == "--project-dir" => a.project_dir = Some(v),
                         Some(v) if name == "--starting-prompt" => a.starting_prompt = Some(v),
+                        Some(v) if name == "--version" => {
+                            a.version = Some(v.to_string_lossy().into_owned());
+                        }
+                        Some(v) if name == "--to" => a.to = Some(v.to_string_lossy().into_owned()),
                         Some(v) => match v.into_string() {
                             Ok(v) if !v.starts_with('-') => a.rev = Some(v),
                             _ => a.note("Option --rev needs a commit.".into()),
@@ -119,10 +133,13 @@ impl Args {
     fn misplaced(&self) -> Option<String> {
         let command = self.command.as_deref()?;
         let brief = matches!(command, "brief prompt" | "brief import");
+        let writes = matches!(command, "init" | "sync" | "upgrade" | "prune");
         let name = match command {
             _ if self.starting_prompt.is_some() && command != "brief prompt" => "--starting-prompt",
             _ if self.force && !brief => "--force",
-            _ if self.rev.is_some() && brief => "--rev",
+            _ if self.rev.is_some() && (brief || writes) => "--rev",
+            _ if self.version.is_some() && command != "init" => "--version",
+            _ if self.to.is_some() && command != "upgrade" => "--to",
             _ => return None,
         };
         Some(format!("Option {name} does not apply to {command}."))
@@ -152,6 +169,7 @@ mod tests {
             "sync",
             "check",
             "upgrade",
+            "prune",
             "version",
             "brief prompt",
             "brief import",
@@ -237,6 +255,11 @@ mod tests {
             &["brief", "import", "f", "--for-llm"],
             &["brief", "import", "f", "--rev", "HEAD"],
             &["brief", "import", "f", "--starting-prompt", "g"],
+            &["check", "--version", "1.0.0"],
+            &["sync", "--to", "1.0.0"],
+            &["upgrade", "--version", "1.0.0"],
+            &["init", "--version"],
+            &["sync", "--rev", "HEAD"],
         ] {
             assert!(read(args).strict().is_err(), "{args:?}");
         }

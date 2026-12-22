@@ -51,7 +51,7 @@ fn help_goes_to_stdout_with_exit_0() {
 #[test]
 fn help_lists_every_command() {
     let out = stdout(&run(&["--help"]));
-    for cmd in ["init", "sync", "check", "upgrade", "version"] {
+    for cmd in ["init", "sync", "check", "upgrade", "prune", "version"] {
         assert!(
             out.contains(&format!("\n  {cmd}")),
             "{cmd} missing from help"
@@ -60,15 +60,13 @@ fn help_lists_every_command() {
 }
 
 #[test]
-fn not_implemented_commands_exit_2_on_stderr() {
-    for cmd in ["init", "sync", "upgrade"] {
+fn a_missing_version_option_is_a_usage_error_with_an_example() {
+    for (cmd, option) in [("init", "--version"), ("upgrade", "--to")] {
         let o = run(&[cmd]);
         assert_eq!(o.status.code(), Some(2), "{cmd}");
         assert!(o.stdout.is_empty(), "{cmd}: nothing on stdout");
-        assert_eq!(
-            stderr(&o),
-            format!("spillway-project: '{cmd}' is not implemented yet (see specs/)\n")
-        );
+        let text = stderr(&o);
+        assert!(text.contains(&format!("{option} latest")), "{text}");
     }
 }
 

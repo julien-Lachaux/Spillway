@@ -1,5 +1,5 @@
-//! Read-only Git calls. Git runs without its inherited repository variables (a hook sets them),
-//! never writes an index and never fetches a missing object from the network.
+//! Git calls, read-only except `set_hooks_path`. Git runs without its inherited repository
+//! variables (a hook sets them), never writes an index and never fetches a missing object.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -197,4 +197,102 @@ pub fn blob_start(root: &Path, id: &str, limit: usize) -> Result<Vec<u8>, Proble
         return Err(Problem::io("", "cannot read an object of the commit."));
     }
     Ok(bytes)
+}
+
+/// The paths among `paths` that differ from the last commit: modified, untracked or ignored.
+pub fn uncommitted(root: &Path, paths: &[&str]) -> Result<Vec<String>, Problem> {
+    let mut args = vec![
+        "status",
+        "--porcelain",
+        "-z",
+        "--no-renames",
+        "--untracked-files=all",
+        "--ignored=matching",
+        "--",
+    ];
+    args.extend_from_slice(paths);
+    let o = git(root, &args)?;
+    if !o.status.success() {
+        return Err(failed("cannot read the state of the project", &o));
+    }
+    // `XY <path>` for each entry.
+    Ok(o.stdout
+        .split(|&b| b == 0)
+        .filter_map(|e| e.get(3..))
+        .map(|p| String::from_utf8_lossy(p).into_owned())
+        .collect())
+}
+
+/// `(path, url)` of each submodule that `.gitmodules` declares.
+pub fn submodules(root: &Path) -> Result<Vec<(String, String)>, Problem> {
+    if !root.join(".gitmodules").is_file() {
+        return Ok(Vec::new());
+    }
+    let o = git(
+        root,
+        &[
+            "config",
+            "-z",
+            "-f",
+            ".gitmodules",
+            "--get-regexp",
+            "^submodule\\.",
+        ],
+    )?;
+    // 1: no such entry.
+    if !o.status.success() && o.status.code() != Some(1) {
+        return Err(failed("cannot read .gitmodules", &o));
+    }
+    let text = String::from_utf8_lossy(&o.stdout);
+    let entries: Vec<_> = text
+        .split('\0')
+        .filter_map(|e| e.split_once('\n'))
+        .collect();
+    let value = |key: &str| entries.iter().find(|e| e.0 == key).map(|e| e.1);
+    Ok(entries
+        .iter()
+        .filter_map(|(key, url)| {
+            let name = key.strip_suffix(".url")?;
+            let path = value(&format!("{name}.path")).unwrap_or(name);
+            Some((path.to_string(), url.to_string()))
+        })
+        .collect())
+}
+
+/// `core.hooksPath` as Git would apply it, from any configuration file.
+pub fn hooks_path(root: &Path) -> Result<Option<String>, Problem> {
+    let o = git(root, &["config", "--get", "core.hooksPath"])?;
+    match o.status.code() {
+        Some(0) => Ok(Some(
+            String::from_utf8_lossy(&o.stdout)
+                .trim_end_matches('\n')
+                .to_string(),
+        )),
+        Some(1) => Ok(None),
+        _ => Err(failed("cannot read the Git configuration", &o)),
+    }
+}
+
+/// Whether the clone's own hooks folder holds hooks that `core.hooksPath` would switch off.
+pub fn has_local_hooks(root: &Path) -> Result<bool, Problem> {
+    let o = git(root, &["rev-parse", "--git-path", "hooks"])?;
+    if !o.status.success() {
+        return Err(failed("cannot find the hooks folder", &o));
+    }
+    let dir = o.stdout.strip_suffix(b"\n").unwrap_or(&o.stdout);
+    let Ok(entries) = std::fs::read_dir(root.join(path_from_git(dir)?)) else {
+        return Ok(false);
+    };
+    Ok(entries
+        .flatten()
+        .any(|e| !e.file_name().to_string_lossy().ends_with(".sample")))
+}
+
+/// Set `core.hooksPath` in the configuration of this clone only.
+pub fn set_hooks_path(root: &Path, value: &str) -> Result<(), Problem> {
+    let o = git(root, &["config", "--local", "core.hooksPath", value])?;
+    if !o.status.success() {
+        return Err(failed("cannot set core.hooksPath", &o));
+    }
+    Ok(())
 }

@@ -160,7 +160,6 @@ impl Lock {
     }
 
     /// The bytes of the lock: the same lock always gives the same ones.
-    #[cfg_attr(not(test), allow(dead_code))] // Its callers are init, sync and upgrade.
     pub fn to_toml(&self) -> String {
         #[derive(Serialize)]
         struct Doc<'a> {
@@ -183,7 +182,6 @@ impl Lock {
 
     /// Write the lock of the project at `root`: whole or not at all, and only if it changes.
     /// Returns whether the file changed.
-    #[cfg_attr(not(test), allow(dead_code))] // Its callers are init, sync and upgrade.
     pub fn write(&self, root: &Path) -> Result<bool, Problem> {
         let text = self.to_toml();
         Self::parse(&text)?;

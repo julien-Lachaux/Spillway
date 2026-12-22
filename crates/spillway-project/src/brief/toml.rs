@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 use crate::definition::{hidden, schema};
 
 /// Write a schema-valid definition: fields in the order of the schema, free names sorted.
-pub(super) fn to_toml(tree: &Value) -> String {
+pub fn to_toml(tree: &Value) -> String {
     let mut out = String::new();
     if let Some(map) = tree.as_object() {
         table(map, Some(schema::schema()), "", &mut out);

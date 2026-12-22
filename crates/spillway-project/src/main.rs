@@ -10,12 +10,16 @@ mod brief_command;
 mod cache;
 mod check;
 mod cli;
+mod commands;
+mod files;
 mod fingerprint;
 mod git;
 mod launcher;
 mod lock;
+mod managed;
 mod output;
 mod paths;
+mod release;
 mod tree;
 mod validator;
 
@@ -25,7 +29,6 @@ use std::process::ExitCode;
 
 use semver::Version;
 
-use cache::Cache;
 use cli::Args;
 use launcher::Plan;
 use output::{Problem, Report};
@@ -77,12 +80,7 @@ fn run(raw: &[OsString]) -> u8 {
             }
             Err(p) => output::print_failure(&p, args.json),
         },
-        Some(cmd @ ("init" | "sync" | "upgrade")) => {
-            output::err(&format!(
-                "spillway-project: '{cmd}' is not implemented yet (see specs/)"
-            ));
-            output::EXIT_USAGE
-        }
+        Some(cmd @ ("init" | "sync" | "upgrade" | "prune")) => commands::run(cmd, &args, raw),
         Some("check") => match check_command(&args, raw) {
             Ok(status) => status,
             Err(p) if p.code == "invalid_usage" => output::print_failure(&p, args.json),
@@ -146,10 +144,10 @@ fn open_project(args: &Args) -> Result<(Box<dyn Tree>, String, Plan, Version), P
         &own,
         std::env::var_os(launcher::DISPATCHED).is_some(),
         &header,
-        &|| cache::cache_dir(&|name| std::env::var_os(name)).map(Cache::new),
+        &cache::on_this_machine,
         &cache::target(),
-        // No release source: nothing implemented here may download a version. The commands that
-        // may (init, sync, upgrade) will pass one.
+        // No release source: the commands that open a project this way never download. Those that
+        // may (init, sync, upgrade) are in `commands`.
         None,
     )?;
     Ok((tree, lock_text, plan, header.version))

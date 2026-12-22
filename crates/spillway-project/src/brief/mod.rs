@@ -10,3 +10,4 @@ mod toml;
 
 pub use answer::{correction, read_answer};
 pub use prompt::prompt;
+pub use toml::to_toml;
