@@ -31,6 +31,9 @@ const USER_STATE: &str = ".local/state/spillway";
 /// What was installed here, by name.
 const RECORD: &str = "installed.json";
 const LOCK: &str = "install.lock";
+/// Only its owner can open these: who can open a file can also lock it, or write to it.
+#[cfg(unix)]
+const OWNER_ONLY: u32 = 0o600;
 
 /// Largest release binary accepted.
 const MAX_BINARY: u64 = 512 * 1024 * 1024;
@@ -332,8 +335,8 @@ fn download(
 ) -> Result<(), ContractError> {
     // Left by an interrupted install.
     let _ = fs::remove_file(file);
-    let out = OpenOptions::new()
-        .write(true)
+    // Closed to others until the content is checked, whatever the umask.
+    let out = owner_only()
         .create_new(true)
         .open(file)
         .map_err(|e| cannot("write", file, e))?;
@@ -354,6 +357,22 @@ fn download(
         .set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o755))
         .map_err(|e| cannot("make executable", file, e))?;
     out.out.sync_all().map_err(|e| cannot("write", file, e))
+}
+
+fn owner_only() -> OpenOptions {
+    let mut options = OpenOptions::new();
+    options.write(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, OWNER_ONLY);
+    options
+}
+
+/// The lock file of an install, closed to other accounts even if an earlier version left it open.
+fn lock_file(path: &Path) -> io::Result<File> {
+    let file = owner_only().create(true).truncate(false).open(path)?;
+    #[cfg(unix)]
+    file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(OWNER_ONLY))?;
+    Ok(file)
 }
 
 fn staged(dir: &Path, name: &str) -> PathBuf {
@@ -496,7 +515,7 @@ fn install(machine: &Machine, options: &Options, http: &dyn Http) -> Result<Repo
         fs::create_dir_all(folder).map_err(|e| cannot("create", folder, e))?;
     }
     let lock = state.join(LOCK);
-    let guard = File::create(&lock).map_err(|e| cannot("write", &lock, e))?;
+    let guard = lock_file(&lock).map_err(|e| cannot("write", &lock, e))?;
     guard
         .try_lock()
         .map_err(|_| ContractError::new(ErrorCode::Busy, "another install is running"))?;

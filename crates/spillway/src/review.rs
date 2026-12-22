@@ -18,6 +18,9 @@ use spillway_routing::{default_path, load, plain, LoadError, Matrix};
 use crate::collect::{self, Collected};
 use crate::routing::{emit, CONTRACT, EXIT_INTERNAL, EXIT_INVALID};
 
+/// Lines of one journal named on stderr before they are only counted.
+const MAX_WARNINGS: usize = 20;
+
 /// A report is far smaller than this.
 const MAX_REPORT_BYTES: u64 = 16 * 1024 * 1024;
 
@@ -224,13 +227,19 @@ fn weekly(o: &Options) -> Result<String, Failure> {
     }
     let count = journals.len();
     let (attempts, skipped) = stats::merge(journals);
-    for s in &skipped {
-        eprintln!(
-            "spillway routing: journal {} line {} ignored: {}",
-            plain(&names[s.journal]),
-            s.line,
-            plain(&s.why)
-        );
+    // An environment may send millions of bad events: the report counts them all.
+    for lines in skipped.chunk_by(|a, b| a.journal == b.journal) {
+        let name = plain(&names[lines[0].journal]);
+        for s in lines.iter().take(MAX_WARNINGS) {
+            eprintln!(
+                "spillway routing: journal {name} line {} ignored: {}",
+                s.line,
+                plain(&s.why)
+            );
+        }
+        if let Some(more @ 1..) = lines.len().checked_sub(MAX_WARNINGS) {
+            eprintln!("spillway routing: journal {name}: {more} more lines ignored");
+        }
     }
     let output = Output {
         contract: CONTRACT,

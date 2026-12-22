@@ -41,7 +41,8 @@ ssh -o BatchMode=yes -o ConnectTimeout=15 -- <destination> spillway-env rpc
 with a [`journal.export`](spillway-env.md#attempt-journal) request on standard input. SSH asks
 nothing: the host key must already be known and the key usable without a prompt. An answer is
 limited to 16 MiB and 60 seconds. Every event is validated again on the workstation; an event
-found in two journals counts once.
+found in two journals counts once. The standard error output names at most 20 ignored lines per
+journal and counts the others.
 
 The events are written by agents, so treat them as claims. An environment can add attempts or
 reviews that change a proposal, including reviews of attempts made elsewhere. Each proposal
