@@ -88,7 +88,14 @@ fn run(raw: &[OsString]) -> u8 {
             Err(p) if p.code == "invalid_usage" => output::print_failure(&p, args.json),
             Err(p) => Report::new(String::new(), 0, vec![p]).print(args.json, args.quiet),
         },
-        Some("brief-prompt" | "validate") => {
+        Some("brief") => {
+            let p = args
+                .strict()
+                .err()
+                .unwrap_or_else(|| Problem::usage("The command brief needs 'prompt' or 'import'."));
+            output::print_failure(&p.fix("See 'spillway-project --help'."), args.json)
+        }
+        Some("brief prompt" | "brief import") => {
             in_project(&args, raw, |_, _| brief_command::run(&args))
                 .unwrap_or_else(|p| output::print_failure(&p, args.json))
         }

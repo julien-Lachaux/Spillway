@@ -209,8 +209,8 @@ and an open question.
 
 Three levels, each a superset of the previous one. None of them runs a declared command.
 
-1. **Draft** (brief loop, `spillway-project brief validate` or equivalent, see
-   `spec-spillway-project.md` for the command names): size limits, parse, JSON Schema.
+1. **Draft** (brief loop, `spillway-project brief import`, see
+   `spec-project-brief.md`): size limits, parse, JSON Schema.
    `"to-be-decided"` and open questions are accepted.
 2. **Final** (`spillway-project check`, also in the pre-push run): draft, plus no
    `"to-be-decided"` anywhere (`definition_undecided`, one error per occurrence) and an empty

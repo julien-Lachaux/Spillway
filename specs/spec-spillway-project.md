@@ -437,7 +437,7 @@ agent catalogue).
 
 - **Project definition** (`specs/spec-project-definition.md`, in progress): name, format,
   fields, `schema_version`, semantic checks. This spec only uses it.
-- **Brief commands** (`brief-prompt`, `validate --for-llm`): another card. They will be
+- **Brief commands** (`brief prompt`, `brief import`): another card. They will be
   `spillway-project` subcommands and reuse the output layer of task 4.
 - **`spillway-env`**: reads `min_version` from `.spillway/`; whether that follows from the pinned
   version is for its spec. Possible owner of Q6 (a), and of installing the binary on runners

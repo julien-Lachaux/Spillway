@@ -7,7 +7,7 @@ pub use spillway_project::definition::{
     DEFINITION_PATH as DEFINITION, STRAY_JSON_PATH as DEFINITION_JSON,
 };
 
-/// The person's own prompt, kept by `brief-prompt`.
+/// The person's own prompt, kept by `brief prompt`.
 pub const STARTING_PROMPT: &str = ".spillway/starting-prompt.md";
 
 /// Check the path of a managed file: relative to the project root, `/` separators, no way out.

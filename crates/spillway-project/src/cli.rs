@@ -17,23 +17,22 @@ Commands (implemented progressively, see specs/):
   upgrade    update them to a newer pinned Spillway version (not implemented yet)
   version    print name, version and formats as one line of JSON
 
-  brief-prompt     print the prompt that has a model describe the project
-  validate <file>  check the model's JSON answer ('-' for stdin) and write
-                   it to .spillway/project.toml
+  brief prompt         print the prompt that has a model describe the project
+  brief import <file>  check the model's JSON answer ('-' for stdin) and write
+                       it to .spillway/project.toml; when it is not valid, print
+                       the message to send back to the model
 
-Options of brief-prompt:
+Options of brief prompt:
   --starting-prompt <file>  keep your own prompt ('-' for stdin) in .spillway/
   --force                   replace the one already kept
 
-Options of validate:
-  --for-llm  when the answer is not valid, print the message to send back to
-             the model on stdout; otherwise print nothing there
-  --force    replace an existing .spillway/project.toml
+Options of brief import:
+  --force  replace an existing .spillway/project.toml
 
 Options of check:
   --rev <commit>        check this commit instead of the working tree
 
-Options of check, brief-prompt and validate:
+Options of check, brief prompt and brief import:
   --project-dir <path>  use the project containing this folder (default: current folder)
   --json                print one JSON object on stdout, nothing else
   --quiet               do not print the success line
@@ -58,10 +57,9 @@ pub struct Args {
     pub rev: Option<String>,
     pub json: bool,
     pub quiet: bool,
-    /// The model's answer (`validate`).
+    /// The model's answer (`brief import`).
     pub file: Option<OsString>,
     pub starting_prompt: Option<OsString>,
-    pub for_llm: bool,
     pub force: bool,
     pub help: bool,
     /// The first thing this version does not understand.
@@ -94,14 +92,17 @@ impl Args {
                 }
                 "--json" if inline.is_none() => a.json = true,
                 "--quiet" if inline.is_none() => a.quiet = true,
-                "--for-llm" if inline.is_none() => a.for_llm = true,
                 "--force" if inline.is_none() => a.force = true,
                 "--help" | "-h" if inline.is_none() => a.help = true,
                 _ if arg.starts_with('-') && arg != "-" => {
                     a.note(format!("Unknown option '{arg}'."))
                 }
                 _ if a.command.is_none() => a.command = Some(arg.into_owned()),
-                _ if a.file.is_none() && a.command.as_deref() == Some("validate") => {
+                // `brief` is a group: its command is the two words.
+                _ if a.command.as_deref() == Some("brief") => {
+                    a.command = Some(format!("brief {arg}"));
+                }
+                _ if a.file.is_none() && a.command.as_deref() == Some("brief import") => {
                     a.file = Some(raw.clone());
                 }
                 _ => a.note(format!("Unexpected argument '{arg}'.")),
@@ -117,10 +118,9 @@ impl Args {
     /// An option of another command: ignoring it would hide a mistake.
     fn misplaced(&self) -> Option<String> {
         let command = self.command.as_deref()?;
-        let brief = matches!(command, "brief-prompt" | "validate");
+        let brief = matches!(command, "brief prompt" | "brief import");
         let name = match command {
-            _ if self.starting_prompt.is_some() && command != "brief-prompt" => "--starting-prompt",
-            _ if self.for_llm && command != "validate" => "--for-llm",
+            _ if self.starting_prompt.is_some() && command != "brief prompt" => "--starting-prompt",
             _ if self.force && !brief => "--force",
             _ if self.rev.is_some() && brief => "--rev",
             _ => return None,
@@ -153,8 +153,8 @@ mod tests {
             "check",
             "upgrade",
             "version",
-            "brief-prompt",
-            "validate",
+            "brief prompt",
+            "brief import",
         ] {
             assert!(HELP.contains(&format!("\n  {cmd}")), "help misses {cmd}");
         }
@@ -206,11 +206,12 @@ mod tests {
 
     #[test]
     fn the_brief_commands() {
-        let a = read(&["validate", "--for-llm", "-", "--force"]);
+        let a = read(&["brief", "import", "-", "--force"]);
         assert!(a.strict().is_ok());
-        assert!(a.for_llm && a.force);
+        assert_eq!(a.command.as_deref(), Some("brief import"));
+        assert!(a.force);
         assert_eq!(a.file, Some("-".into()));
-        let a = read(&["brief-prompt", "--starting-prompt", "-"]);
+        let a = read(&["brief", "--json", "prompt", "--starting-prompt", "-"]);
         assert!(a.strict().is_ok());
         assert_eq!(a.starting_prompt, Some("-".into()));
     }
@@ -227,16 +228,15 @@ mod tests {
             &["check", "-x"],
             &["check", "-"],
             &["check", "--force"],
-            &["check", "--for-llm"],
             &["check", "--starting-prompt", "f"],
             &["version", "--force"],
-            &["brief-prompt", "f"],
-            &["brief-prompt", "--starting-prompt"],
-            &["brief-prompt", "--for-llm"],
-            &["brief-prompt", "--rev", "HEAD"],
-            &["validate", "f", "g"],
-            &["validate", "f", "--rev", "HEAD"],
-            &["validate", "f", "--starting-prompt", "g"],
+            &["brief", "prompt", "f"],
+            &["brief", "prompt", "--starting-prompt"],
+            &["brief", "prompt", "--rev", "HEAD"],
+            &["brief", "import", "f", "g"],
+            &["brief", "import", "f", "--for-llm"],
+            &["brief", "import", "f", "--rev", "HEAD"],
+            &["brief", "import", "f", "--starting-prompt", "g"],
         ] {
             assert!(read(args).strict().is_err(), "{args:?}");
         }
