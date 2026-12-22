@@ -150,6 +150,17 @@ async fn remove(
         .detail("engine_error", failure.error.variant()));
     }
 
+    // What bears the name and is not provably the workspace's stays: say so.
+    for line in up::kept_containers(context, &record.slug).await {
+        context.events.warning(
+            "container_kept",
+            &format!(
+                "{line}: not removed, and it may make a later up fail; if it is left over, \
+                 remove it with the container engine"
+            ),
+        );
+    }
+
     if present {
         remove_worktree(context, git, record, force).await?;
     }

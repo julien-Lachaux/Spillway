@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use crate::posture::{self, Advisory, Excess, Violation};
 use crate::{
-    ContainerEngine, ContainerId, ContainerInfo, ContainerName, ContainerState, ContainerStats,
-    EngineError, LogLine, LogQuery, NameRule, NetworkName, ObjectKind, RemoveOpts, Removed,
-    ResourceLimits, Selector, WorkspaceNames, LABEL_KIND, LABEL_WORKSPACE,
+    clean_text, ContainerEngine, ContainerId, ContainerInfo, ContainerName, ContainerState,
+    ContainerStats, EngineError, LogLine, LogQuery, NameRule, NetworkName, ObjectKind, RemoveOpts,
+    Removed, ResourceLimits, Selector, WorkspaceNames, LABEL_KIND, LABEL_WORKSPACE,
 };
 
 /// `-` is Spillway's separator after the prefix, `_` the one Compose uses.
@@ -117,6 +117,32 @@ async fn select(
         }
     }
     Ok(found.into_values().collect())
+}
+
+/// The containers that bear the workspace's name and that [`cleanup`] never removes, with why:
+/// their labels say they are not this workspace's. One of them can make a later `workspace.up`
+/// fail, so the caller names them for a person to remove.
+pub async fn kept(
+    engine: &dyn ContainerEngine,
+    scope: &Scope,
+) -> Result<Vec<(ContainerName, String)>, EngineError> {
+    Ok(select(engine, scope, Scope::audits)
+        .await?
+        .into_iter()
+        .filter(|c| !scope.owns(c.name.as_str(), &c.labels))
+        .map(|c| {
+            let why = match c.labels.get(LABEL_WORKSPACE) {
+                _ if c.labels.get(LABEL_KIND).map(String::as_str)
+                    == Some(ObjectKind::Infra.as_str()) =>
+                {
+                    "labelled as shared infrastructure".to_string()
+                }
+                Some(other) => format!("labelled for workspace {}", clean_text(other, 80)),
+                None => "not this workspace's".to_string(),
+            };
+            (c.name, why)
+        })
+        .collect())
 }
 
 /// Stats of the running containers of the workspace.
