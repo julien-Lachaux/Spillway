@@ -339,7 +339,8 @@ fn up_and_down_act_on_the_chosen_environment() {
         let branch = "fix/$(id); x";
         let o = home.run(&["workspace", "up", "acme/demo", branch, "--env", name]);
         assert_eq!(ok(&o), "new-app running http://new-app.localhost\n");
-        assert!(text(&o.stderr).contains("running\\u{1b}[2J"));
+        // Marked as the words of the environment.
+        assert!(text(&o.stderr).contains("environment | running\\u{1b}[2J"));
         ok(&home.run(&["workspace", "down", "new-app", "--force", "--env", name]));
         let asked = home.requests(env);
         for expected in [
@@ -485,4 +486,22 @@ fn the_weekly_review_checks_the_confirmed_key_and_bare_destinations_still_work()
     };
     assert!(call(REMOTE).contains("StrictHostKeyChecking=yes"));
     assert!(!call("bare-one").contains("StrictHostKeyChecking"));
+}
+
+#[test]
+fn a_malformed_answer_does_not_panic_and_json_escapes_controls() {
+    let home = Home::with_remote();
+    let mut hostile = workspace("new-app");
+    hostile["url"] = json!("http://a\u{9b}2J\u{202e}b");
+    home.reply(REMOTE, "workspace.list", json!({"workspaces": [hostile]}));
+    let o = home.run(&["workspace", "ls", "--json"]);
+    let out = ok(&o);
+    assert!(!out.contains(['\u{9b}', '\u{202e}']), "{out:?}");
+    let listed: Value = serde_json::from_str(out).expect("still the same JSON");
+    assert!(listed.to_string().contains('\u{9b}'));
+
+    home.reply(REMOTE, "workspace.up", workspace("new-app"));
+    home.reply(REMOTE, "workspace.list", json!([]));
+    let o = home.run(&["workspace", "up", "acme/demo", "x", "--env", "dev-server-1"]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
 }

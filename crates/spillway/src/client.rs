@@ -148,7 +148,12 @@ impl Environment {
 
     pub fn workspaces(&self, actor: &Actor) -> Result<Vec<Workspace>, Problem> {
         let mut data = self.read("workspace.list", Map::new(), actor)?;
-        typed(data["workspaces"].take())
+        // `get_mut`, not an index: indexing anything but an object for writing panics.
+        typed(
+            data.get_mut("workspaces")
+                .map(Value::take)
+                .unwrap_or_default(),
+        )
     }
 }
 
