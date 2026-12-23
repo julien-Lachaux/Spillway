@@ -112,6 +112,8 @@ impl Machine {
             &format!(
                 r#"E='{engine}'
 for last; do :; done
+# A busy machine: one kind of call takes longer than a read may.
+[ "$(cat "$E/slow" 2>/dev/null)" != "$1" ] || sleep 16
 case "$1 $2" in
   "version "*) cat '{FIXTURES}/version.json' ;;
   "info "*) cat '{FIXTURES}/info.json' ;;
@@ -450,6 +452,17 @@ fn list_show_stats_and_logs_answer_in_both_forms() {
     // No container left: ready, but stopped.
     fs::remove_file(m.path(&format!("engine/containers/{id}"))).unwrap();
     assert_eq!(m.show("demo-feat")["state"], "stopped");
+}
+
+#[test]
+fn a_slow_engine_does_not_fail_up_or_down() {
+    let m = Machine::new();
+    // Past the limit of a read, the audit would call a healthy container unsafe.
+    m.write("engine/slow", "inspect");
+    assert_eq!(data(&m.up("feat"))["state"], "running");
+    m.write("engine/slow", "rm");
+    data(&m.rpc("workspace.down", json!({"slug": "demo-feat"})));
+    assert_eq!(m.containers(), 0);
 }
 
 #[test]

@@ -118,7 +118,7 @@ async fn remove(
     context
         .events
         .step("cleanup", "removing the workspace's leftovers");
-    let engine = context.engine()?;
+    let engine = context.engine_for_changes()?;
     let report = {
         let _environment = context.store.lock_environment()?;
         let scope = context.scope(&record.slug, &context.store.load_all()?)?;

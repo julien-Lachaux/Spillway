@@ -12,18 +12,38 @@ use crate::settings::{self, Settings};
 
 pub const DEFAULT_EDGE_NETWORK: &str = "edge";
 /// Reads only, and a person or an interface waits for the answer.
-const CALL_LIMIT: Duration = Duration::from_secs(15);
+const READ_LIMIT: Duration = Duration::from_secs(15);
 
-/// Does not contact the engine.
+/// The engine to read with. Does not contact it.
 pub fn build(
     machine: &Machine,
     settings: &Settings,
+) -> Result<Box<dyn ContainerEngine>, ContractError> {
+    build_with(machine, settings, Some(READ_LIMIT))
+}
+
+/// The engine to change a workspace or the environment with: the adapter's own time limit. A
+/// busy machine is slow, and giving up there fails an `up` or a `down`, or makes the audit
+/// take a healthy container for one it cannot inspect.
+pub fn build_for_changes(
+    machine: &Machine,
+    settings: &Settings,
+) -> Result<Box<dyn ContainerEngine>, ContractError> {
+    build_with(machine, settings, None)
+}
+
+fn build_with(
+    machine: &Machine,
+    settings: &Settings,
+    call_limit: Option<Duration>,
 ) -> Result<Box<dyn ContainerEngine>, ContractError> {
     let edge = settings
         .get(settings::EDGE_NETWORK)
         .unwrap_or(DEFAULT_EDGE_NETWORK);
     let mut config = PodmanConfig::new(NetworkName::new(edge).map_err(|e| failure(&e))?);
-    config.call_timeout = CALL_LIMIT;
+    if let Some(limit) = call_limit {
+        config.call_timeout = limit;
+    }
     if let Some(dir) = &machine.programs {
         config.program = dir.join("engine");
     }
