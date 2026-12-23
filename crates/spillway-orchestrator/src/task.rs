@@ -17,6 +17,14 @@ pub enum State {
     Failed,
 }
 
+fn is_zero(n: &u64) -> bool {
+    *n == 0
+}
+
+fn is_zero_usize(n: &usize) -> bool {
+    *n == 0
+}
+
 impl State {
     pub const ALL: [Self; 5] = [
         Self::Waiting,
@@ -82,6 +90,8 @@ pub enum Change {
     Retry,
     /// The state stays; this is what it waits for.
     Wait(WaitingReason),
+    /// The state stays; it waits for nothing any more.
+    Proceed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -173,6 +183,28 @@ pub struct Task {
     pub pull_request: Option<PullRequest>,
     pub card: Option<Card>,
     pub review: Option<Review>,
+    /// Raised at each change: the scheduler changes only the task it looked at.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub revision: u64,
+    /// The approval of the operator, in the journal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval: Option<String>,
+    /// The session that runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active: Option<Active>,
+    /// Attempts made before the last `task.retry`: the cap counts the later ones.
+    #[serde(default, skip_serializing_if = "is_zero_usize")]
+    pub retried_from: usize,
+    /// Not looked at again before this time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_before: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Active {
+    pub started_at: String,
+    /// The branch the work is compared with.
+    pub base: String,
 }
 
 impl Task {
@@ -187,6 +219,7 @@ impl Task {
             (Change::Fail(_), Waiting | Running | Review) => Failed,
             (Change::Retry, Failed) => Waiting,
             (Change::Wait(reason), state) if reason.state() == state => state,
+            (Change::Proceed, state @ Running) => state,
             _ => {
                 return Err(Failure::new(
                     "invalid_state",
@@ -237,6 +270,11 @@ pub(crate) fn sample() -> Task {
         pull_request: None,
         card: None,
         review: None,
+        revision: 0,
+        approval: None,
+        active: None,
+        retried_from: 0,
+        not_before: None,
     }
 }
 

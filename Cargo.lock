@@ -1150,6 +1150,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "spillway",
  "spillway-common",
  "spillway-log",
  "spillway-routing",

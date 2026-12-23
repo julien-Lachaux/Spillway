@@ -71,10 +71,13 @@ mod unix {
     use std::net::Shutdown;
     use std::os::unix::fs::PermissionsExt;
     use std::os::unix::net::{UnixListener, UnixStream};
+    use std::sync::{Mutex, PoisonError};
     use std::time::Duration;
 
     use spillway_common::envelope::Reply;
-    use spillway_log::journal::new_id;
+    use spillway_log::journal::{default_path as journal_path, new_id};
+    use spillway_orchestrator::environments::Remote;
+    use spillway_orchestrator::scheduler::Scheduler;
     use spillway_routing::{default_path, load, Matrix};
 
     use super::*;
@@ -90,28 +93,67 @@ mod unix {
             .map_err(|_| refused("the matrix cannot be used: run 'spillway routing check'".into()))
     }
 
-    fn answer(store: &Store, input: &[u8]) -> Result<serde_json::Value, Failure> {
+    /// Time between two looks at the tasks. Debug builds read a shorter one, for the tests.
+    fn pause() -> Duration {
+        cfg!(debug_assertions)
+            .then(|| std::env::var("SPILLWAY_TEST_TICK_MS").ok()?.parse().ok())
+            .flatten()
+            .map_or(Duration::from_secs(5), Duration::from_millis)
+    }
+
+    fn schedule(store: &Store, writer: &Mutex<()>, journal: &std::path::Path) {
+        let scheduler = Scheduler {
+            store,
+            writer,
+            environments: &Remote,
+            matrix: &matrix,
+            journal,
+            now: &jiff::Timestamp::now,
+        };
+        loop {
+            if let Err(f) = scheduler.tick() {
+                eprintln!("spillway-orchestrator serve: {}", f.message);
+            }
+            std::thread::sleep(pause());
+        }
+    }
+
+    fn answer(
+        store: &Store,
+        writer: &Mutex<()>,
+        journal: &std::path::Path,
+        input: &[u8],
+    ) -> Result<serde_json::Value, Failure> {
         let request = Request::parse(input)?;
         if !api::is_mutation(&request.command)? {
             return api::read(store, &request);
         }
+        let _writing = writer.lock().unwrap_or_else(PoisonError::into_inner);
         let now = jiff::Timestamp::now();
         let cx = api::Context {
             now: &now.to_string(),
+            time: now,
             new_id: &|| new_id(now),
             matrix: &matrix,
+            environments: &Remote,
+            journal,
         };
         api::mutate(store, &cx, &request)
     }
 
-    fn handle(store: &Store, mut stream: UnixStream) -> std::io::Result<()> {
+    fn handle(
+        store: &Store,
+        writer: &Mutex<()>,
+        journal: &std::path::Path,
+        mut stream: UnixStream,
+    ) -> std::io::Result<()> {
         stream.set_read_timeout(Some(CLIENT_TIMEOUT))?;
         stream.set_write_timeout(Some(CLIENT_TIMEOUT))?;
         let mut input = Vec::new();
         (&mut stream)
             .take(MAX_REQUEST_BYTES as u64 + 1)
             .read_to_end(&mut input)?;
-        let (line, _) = error::line(&answer(store, &input));
+        let (line, _) = error::line(&answer(store, writer, journal, &input));
         writeln!(stream, "{line}")
     }
 
@@ -133,12 +175,17 @@ mod unix {
         }
         let listener = UnixListener::bind(&socket).map_err(failed)?;
         fs::set_permissions(&socket, fs::Permissions::from_mode(0o600)).map_err(failed)?;
+        let journal = journal_path().map_err(|why| Failure::new("not_configured", why))?;
+        let writer = Mutex::new(());
         eprintln!("serving {}", store.root.display());
-        for stream in listener.incoming() {
-            if let Err(e) = stream.and_then(|s| handle(store, s)) {
-                eprintln!("spillway-orchestrator serve: a request was lost: {e}");
+        std::thread::scope(|threads| {
+            threads.spawn(|| schedule(store, &writer, &journal));
+            for stream in listener.incoming() {
+                if let Err(e) = stream.and_then(|s| handle(store, &writer, &journal, s)) {
+                    eprintln!("spillway-orchestrator serve: a request was lost: {e}");
+                }
             }
-        }
+        });
         Ok(())
     }
 

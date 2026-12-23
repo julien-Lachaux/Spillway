@@ -1,20 +1,31 @@
 //! The `rpc` commands. Reads answer from the state files; mutations are for `serve`, the only
 //! writer. Every value of a request is untrusted and checked here.
 
+use std::path::Path;
+
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 use spillway_common::contract::is_dns_label;
-use spillway_common::envelope::{CONTRACT_MAX, CONTRACT_MIN};
+use spillway_common::envelope::{ErrorCode, CONTRACT_MAX, CONTRACT_MIN};
 use spillway_common::request::{Actor, Request};
 use spillway_log::fields;
 use spillway_routing::{is_project_id, Matrix};
 
+use crate::environments::{CallError, Environments};
 use crate::error::Failure;
+use crate::journal;
+use crate::scheduler::{self, note};
 use crate::store::{Project, Store};
-use crate::task::{Card, Progress, State, Task, FORMAT};
+use crate::task::{Card, Change, Progress, State, Task, FORMAT};
 
 const READS: [&str; 5] = ["version", "status", "task.list", "task.show", "task.log"];
-const MUTATIONS: [&str; 2] = ["project.assign", "task.create"];
+const MUTATIONS: [&str; 5] = [
+    "project.assign",
+    "task.create",
+    "task.approve",
+    "task.stop",
+    "task.retry",
+];
 
 const MAX_TITLE_CHARS: usize = 200;
 const MAX_INSTRUCTIONS_BYTES: usize = 48 * 1024;
@@ -162,9 +173,14 @@ fn status(store: &Store) -> Result<Value, Failure> {
 /// What a mutation takes from the machine.
 pub struct Context<'a> {
     pub now: &'a str,
+    /// The same instant.
+    pub time: jiff::Timestamp,
     pub new_id: &'a dyn Fn() -> Result<String, String>,
     /// The operator's matrix, as it is now.
     pub matrix: &'a dyn Fn() -> Result<Matrix, Failure>,
+    pub environments: &'a dyn Environments,
+    /// The attempt journal of this machine.
+    pub journal: &'a Path,
 }
 
 /// Run a mutation. Only `serve` calls this: there is one writer.
@@ -172,12 +188,20 @@ pub fn mutate(store: &Store, cx: &Context, request: &Request) -> Result<Value, F
     match request.command.as_str() {
         "project.assign" => assign(store, cx, request),
         "task.create" => create(store, cx, request),
+        "task.approve" => approve(store, cx, request),
+        "task.stop" => stop(store, cx, request),
+        "task.retry" => retry(store, cx, request),
         _ => Err(Failure::new("internal", "this command is not a mutation")),
     }
 }
 
 fn assign(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failure> {
-    request.allow_args(&["project", "environments"])?;
+    request.allow_args(&[
+        "project",
+        "environments",
+        "max_attempts",
+        "session_timeout_seconds",
+    ])?;
     if request.actor != Actor::Operator {
         return Err(Failure::new(
             "not_permitted",
@@ -212,6 +236,16 @@ fn assign(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failu
     if environments.is_empty() || environments.len() > MAX_ENVIRONMENTS {
         return Err(wrong());
     }
+    let bounded = |name: &str, low: u64, high: u64| match request.args.get(name) {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => value
+            .as_u64()
+            .filter(|n| (low..=high).contains(n))
+            .map(Some)
+            .ok_or_else(|| Failure::invalid(format!("`{name}` must be from {low} to {high}"))),
+    };
+    let max_attempts = bounded("max_attempts", 1, 100)?.and_then(|n| u32::try_from(n).ok());
+    let session_timeout_seconds = bounded("session_timeout_seconds", 60, 86_400)?;
     let mut projects = store.projects()?;
     if projects.contains_key(project) {
         return Err(Failure::new(
@@ -222,6 +256,8 @@ fn assign(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failu
     let assigned = Project {
         environments,
         assigned_at: cx.now.into(),
+        max_attempts,
+        session_timeout_seconds,
     };
     projects.insert(project.into(), assigned.clone());
     store.save_projects(&projects)?;
@@ -333,7 +369,132 @@ fn create(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failu
         pull_request: None,
         card,
         review: None,
+        revision: 0,
+        approval: None,
+        active: None,
+        retried_from: 0,
+        not_before: None,
     };
     store.save_task(&task)?;
     Ok(json!({ "task": task }))
+}
+
+fn approve(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failure> {
+    request.allow_args(&["task", "level", "by", "reason"])?;
+    if request.actor != Actor::Operator {
+        return Err(Failure::new(
+            "not_permitted",
+            "task.approve is for the operator",
+        ));
+    }
+    let args = &request.args;
+    let mut task = store.task(required(args, "task")?)?;
+    if matches!(task.state, State::Done | State::Failed) {
+        return Err(Failure::new("invalid_state", "the task is over"));
+    }
+    let top = (cx.matrix)()?.top_level();
+    let level = args
+        .get("level")
+        .and_then(Value::as_u64)
+        .and_then(|l| u32::try_from(l).ok())
+        .ok_or_else(|| Failure::invalid("`level` must be a whole number"))?;
+    if !(1..=top).contains(&level) {
+        return Err(Failure::new(
+            "unknown_level",
+            format!("the matrix has levels 1 to {top}"),
+        ));
+    }
+    let by = required(args, "by")?;
+    fields::approver(by).map_err(Failure::invalid)?;
+    let reason = optional(args, "reason")?;
+    if let Some(reason) = reason {
+        fields::reason(reason)
+            .and_then(|()| fields::secret_free("`reason`", reason))
+            .map_err(Failure::invalid)?;
+    }
+    fields::secret_free("`by`", by).map_err(Failure::invalid)?;
+    let on = store
+        .projects()?
+        .remove(&task.project)
+        .map(|p| p.environments)
+        .unwrap_or_default();
+    let repo = scheduler::repository_of(cx.environments, &on, &task.project).ok_or_else(|| {
+        Failure::runtime(
+            "the repository of the task is not known: no environment of its project answers",
+        )
+    })?;
+    let id = journal::approve(cx.journal, cx.time, &task.id, &repo, level, by, reason)
+        .map_err(|why| Failure::new("journal_unavailable", why))?;
+    task.approval = Some(id);
+    task.not_before = None;
+    note(&mut task, cx.now, format!("level {level} approved"));
+    save(store, &mut task)?;
+    Ok(json!({ "task": task }))
+}
+
+fn stop(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failure> {
+    request.allow_args(&["task"])?;
+    let mut task = store.task(required(&request.args, "task")?)?;
+    let was_running = task.state == State::Running;
+    let mut next = task.clone();
+    next.apply(Change::Fail("stopped".into()))?;
+    if was_running {
+        if let (Some(slug), environment) = (&task.workspace, &task.environment) {
+            match cx
+                .environments
+                .call(environment, "agent.stop", json!({ "slug": slug }))
+            {
+                Ok(_) => {}
+                // Nothing is left to stop.
+                Err(CallError::Refused(e)) if e.code == ErrorCode::UnknownWorkspace => {}
+                Err(_) => {
+                    return Err(Failure::runtime(
+                        "the session could not be stopped: the task is left as it was",
+                    ))
+                }
+            }
+        }
+    }
+    task = next;
+    task.active = None;
+    note(&mut task, cx.now, format!("stopped by {}", request.actor));
+    let open = task
+        .attempts
+        .last()
+        .filter(|a| a.outcome.is_none())
+        .and_then(|a| a.journal_id.clone());
+    let attempts = task.attempts.len() as u64;
+    if let Some(attempt) = task.attempts.last_mut().filter(|a| a.outcome.is_none()) {
+        attempt.outcome = Some("error".into());
+    }
+    save(store, &mut task)?;
+    if let Some(id) = open {
+        let ended = journal::Ended {
+            id: &id,
+            outcome: "error",
+            tests_first_pass: false,
+            attempts,
+            escalated: false,
+            tokens: (None, None),
+        };
+        journal::finish(cx.journal, cx.time, ended)
+            .map_err(|why| Failure::new("journal_unavailable", why))?;
+    }
+    Ok(json!({ "task": task }))
+}
+
+fn retry(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failure> {
+    request.allow_args(&["task"])?;
+    let mut task = store.task(required(&request.args, "task")?)?;
+    task.apply(Change::Retry)?;
+    task.retried_from = task.attempts.len();
+    task.not_before = None;
+    note(&mut task, cx.now, format!("retried by {}", request.actor));
+    save(store, &mut task)?;
+    Ok(json!({ "task": task }))
+}
+
+fn save(store: &Store, task: &mut Task) -> Result<(), Failure> {
+    task.revision += 1;
+    store.save_task(task)
 }

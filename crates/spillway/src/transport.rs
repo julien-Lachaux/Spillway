@@ -189,11 +189,14 @@ pub fn call(
         stop(&mut child);
         return Err("cannot talk to the program".into());
     };
-    if let Some(input) = input {
-        // Far smaller than a pipe holds. If the program already stopped, its status says why.
-        let _ = stdin.write_all(input.as_bytes());
-    }
-    drop(stdin);
+    // Never waited for either: a long request fills the pipe of a connection that is slow to
+    // open. If the program already stopped, its status says why.
+    let input = input.map(str::to_string);
+    thread::spawn(move || {
+        if let Some(input) = input {
+            let _ = stdin.write_all(input.as_bytes());
+        }
+    });
     // Threads that are never waited for: a process started by ssh may keep a pipe open.
     let (lines, output) = mpsc::sync_channel::<Vec<u8>>(64);
     thread::spawn(move || {

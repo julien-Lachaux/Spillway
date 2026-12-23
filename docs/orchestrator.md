@@ -4,7 +4,8 @@ Distributes the work between the agents of the projects. Specification:
 [spec-orchestrator.md](../specs/spec-orchestrator.md). Choosing a model is described in
 [model-routing.md](model-routing.md).
 
-**Only the first step is built:** tasks can be created and read. Nothing starts them yet.
+**Built so far:** tasks are created, given a workspace, a model and an agent session, and go to
+`review` when the session says `done`. Nothing tests, reviews or publishes them yet.
 
 ## Commands
 
@@ -30,12 +31,55 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | `version`, `status` | none | No |
 | `task.list` | `project?`, `state?` | No |
 | `task.show`, `task.log` | `task` | No |
-| `project.assign` (operator) | `project`, `environments[]` | Yes |
+| `project.assign` (operator) | `project`, `environments[]`, `max_attempts?` (1 to 100, default 6), `session_timeout_seconds?` (60 to 86400, default 7200) | Yes |
+| `task.approve` (operator) | `task`, `level`, `by`, `reason?` | Yes |
+| `task.stop`, `task.retry` | `task` | Yes |
 | `task.create` | `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | Yes |
 
 `task.create` needs the matrix (`routing.toml`) of this machine, to check the level. `type` and
 `agent` take the values of the journal. Whether the agent is active in the project is not checked
 yet.
+
+## Environments
+
+The environments of a project are reached by name: `local` runs `spillway-env` on this machine,
+any other name is read in `environments.toml`, next to the matrix, with its confirmed host key
+(the file `spillway env add` writes). A remote orchestrator needs that file and `known_hosts.d/`,
+and an SSH key that each environment restricts to `spillway-env`.
+
+A project is named as in the matrix; it matches the repository `[<group>/]<project>` of an
+environment by its last part.
+
+## What `serve` does
+
+Every 5 seconds, oldest task first:
+
+- **A waiting task** takes the first environment of its project that answers, has the role `dev`,
+  holds the repository, has a free place and a configured provider for a pickable model. Then
+  `workspace.up` on the branch `task/<day>-<id>`, a `start` in the journal, and `agent.start`.
+  A task keeps its environment once its work is there.
+- **A running task** is read with `agent.show`. A session that is gone is a failed attempt
+  (`interrupted`). Past the time limit it is stopped.
+- **An ended session** closes the attempt (`finish` in the journal). `done` goes to `review`;
+  anything else makes a new attempt, until `max_attempts` since the last `task.retry`. After a
+  quota or a provider error the model is left aside for an hour.
+
+| Waits for | Meaning |
+| --- | --- |
+| `approval` | the top level: `task.approve` |
+| `no_environment`, `limit`, `no_model` | looked at again after 30 seconds |
+| `operator` | something was refused (see the task's log), tried again after 5 minutes |
+| `environment_unreachable` | still running there; never restarted elsewhere |
+
+An environment that has both the roles `orchestrator` and `dev` runs no top level by default of a
+project or a role without `task.approve`: its agents can read what the orchestrator holds.
+
+Not yet checked: that the agent is active in the project, and the Spillway version the project
+pins (the orchestrator has no way to read a project's definition). A task without a `language` is
+journalled with `none`.
+
+Requests that change something are answered one at a time, and `task.stop` calls the
+environment. One `workspace.up` at a time: a long one delays the other tasks.
 
 ## State
 
