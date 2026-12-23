@@ -131,7 +131,9 @@ fn recorded(name: &str, value: &Value) -> Value {
             };
             // A model is `provider/model@version`, and a local one may name a tag after `:`.
             let plain = |c: char| {
-                c.is_ascii_alphanumeric() || "._/+#-".contains(c) || (name == "model" && "@:".contains(c))
+                c.is_ascii_alphanumeric()
+                    || "._/+#-".contains(c)
+                    || (name == "model" && "@:".contains(c))
             };
             if has_credential_shape(text) {
                 "[redacted]".into()

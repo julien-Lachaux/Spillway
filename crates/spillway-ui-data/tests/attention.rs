@@ -134,8 +134,8 @@ fn wide_characters_do_not_make_an_identifier_the_store_refuses() {
 fn an_unanswered_measure_or_check_keeps_the_occurrence() {
     let failing = || {
         let mut one = environment("a", "ok", "running");
-        one.checks = serde_json::from_value(json!([{"id": "engine", "ok": false, "message": "m"}]))
-            .unwrap();
+        one.checks =
+            serde_json::from_value(json!([{"id": "engine", "ok": false, "message": "m"}])).unwrap();
         one.stats = serde_json::from_value(json!({
             "cpu_percent": 99.0, "cpus": 4, "mem_used_bytes": 99, "mem_total_bytes": 100,
             "sampled_at": "2026-12-23T08:00:00Z",

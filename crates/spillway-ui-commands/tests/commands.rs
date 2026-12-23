@@ -374,11 +374,9 @@ fn a_task_that_cannot_be_read_does_not_hide_the_others() {
     let mut odd = a_task("failed", Value::Null);
     odd["state"] = json!("a-state-of-a-newer-version");
     // One answer serves every id of an environment: the odd one is on `local`.
-    setup.fleet.answer(
-        "local",
-        "task.list",
-        json!({"tasks": listed("failed", 1)}),
-    );
+    setup
+        .fleet
+        .answer("local", "task.list", json!({"tasks": listed("failed", 1)}));
     setup
         .fleet
         .answer("local", "task.show", json!({ "task": odd }));

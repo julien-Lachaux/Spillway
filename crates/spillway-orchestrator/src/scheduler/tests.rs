@@ -678,7 +678,10 @@ fn an_approval_names_the_repository_the_attempt_names() {
 fn a_task_file_that_cannot_be_read_does_not_stop_the_others() {
     let w = World::new();
     let id = w.add(2, 1);
-    let damaged = w.dir.path().join("state/tasks/20261223T000000001Z-abc121.json");
+    let damaged = w
+        .dir
+        .path()
+        .join("state/tasks/20261223T000000001Z-abc121.json");
     std::fs::write(damaged, "{").unwrap();
     let now = || w.clock.get();
     let matrix = || Matrix::parse(MATRIX).map_err(|_| Failure::runtime("matrix"));

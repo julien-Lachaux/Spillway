@@ -234,7 +234,10 @@ mod tests {
         assert_eq!(commit.read("d/link", 9).unwrap(), Entry::NotAFile);
         assert_eq!(work.read("linkdir/f", 9).unwrap(), Entry::NotAFile);
         assert_eq!(commit.read("linkdir/f", 9).unwrap(), Entry::NotAFile);
-        assert_eq!(commit.read("d/f/x", 9).unwrap(), work.read("d/f/x", 9).unwrap());
+        assert_eq!(
+            commit.read("d/f/x", 9).unwrap(),
+            work.read("d/f/x", 9).unwrap()
+        );
     }
 
     #[cfg(unix)]

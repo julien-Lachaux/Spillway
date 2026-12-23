@@ -213,8 +213,7 @@ impl<F: Fleet> App<F> {
     /// that cannot be read is left out, and the list is said to be incomplete.
     fn tasks_of(&self, name: &str) -> Option<(Vec<TrackedTask>, bool)> {
         self.fleet.version(name, Program::Orchestrator).ok()?;
-        let ask =
-            |command: &str, args| self.fleet.call(name, Program::Orchestrator, command, args);
+        let ask = |command: &str, args| self.fleet.call(name, Program::Orchestrator, command, args);
         let listed = list(ask("task.list", Map::new()).ok()?, "tasks")?;
         let mut complete = listed.len() <= MAX_TASKS;
         let mut tasks = Vec::new();
