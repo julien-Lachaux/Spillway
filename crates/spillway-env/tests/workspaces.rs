@@ -1167,7 +1167,7 @@ fn a_mount_of_keys_runtime_folders_or_spillways_folders_fails_the_workspace() {
         "home/.config/spillway/environment.conf",
         "home/.local/state/spillway",
         "home/spillway",
-        "home/spillway/demo/repo/.git",
+        "home/spillway/demo/repo",
         "home/spillway/demo/worktrees",
         "root/etc/spillway",
     ] {
@@ -1279,4 +1279,16 @@ fn a_command_changed_after_it_was_read_is_not_approved() {
     assert_eq!(shown["args"].get("fingerprint"), None);
     assert_eq!(approved["args"]["fingerprint"], done["fingerprint"]);
     data(&m.up("feat"));
+}
+
+#[test]
+fn a_mount_of_the_clones_git_folder_warns_and_stops_nothing() {
+    let m = Machine::new();
+    let source = m.text("home/spillway/demo/repo/.git");
+    let o = up_mounting(&m, &source);
+    data(&o);
+    let printed = format!("{}{}", stdout(&o), String::from_utf8_lossy(&o.stderr));
+    assert!(printed.contains("shared_mount"), "{printed}");
+    assert!(printed.contains(&source), "{printed}");
+    assert!(m.route("demo-feat").is_file());
 }

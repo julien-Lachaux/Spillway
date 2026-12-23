@@ -18,7 +18,8 @@ Operator's decisions of 2026-12-22 ("interface data and history") and section 15
   built here.
 - `environment.history`: `from`, `to`, `step?` (60 s at least), at most 2000 points per answer; a
   gap stays a gap.
-- Notifications are computed by the client (2026-12-19): no contract change.
+- Notifications are computed by the client (2026-12-19): no contract change. The computation is
+  in the Rust core, not in the view.
 
 Everything below this line is an implementation choice, open to change.
 
@@ -35,9 +36,10 @@ Everything below this line is an implementation choice, open to change.
 ### Tables
 
 - `last_state(environment, kind, observed_at, body)`: one row per environment and kind (`info`,
-  `stats`, `workspaces`, `repositories`, `checks`), replaced at each save. `body` is the JSON of
+  `stats`, `workspaces`, `repositories`, `checks`, `runs`, `worktrees`), replaced at each save. `body` is the JSON of
   the contract type, 1 MiB at most. A body that no longer decodes (the types changed) counts as
   absent.
+- `open_issue(key, since)`: when each condition that is still true was first seen (see below).
 - `read_notification(id, read_at)`: the identifiers the caller marked as read. The caller defines
   them (opaque text, 200 bytes at most); they must be stable from one computation to the next.
 
@@ -64,7 +66,89 @@ A cache per environment and step:
   stays).
 - Nothing is written to disk.
 
+## What the core computes
+
+The view derives nothing that must stay the same from one run to the next.
+
+### What needs attention
+
+The core takes the snapshots of the environments, the alert thresholds and the time, and returns
+the issues, most severe first. Current measures and states are only judged on a reachable
+environment: a silent one raises nothing but its status.
+
+An issue is `{id, severity, environment, read, type, ...}`, `severity` being `danger` or `warning`; the
+view writes the text from `type` and the values.
+
+`id` is the notification identifier: `<environment>/<kind>/<object>/<occurrence>`.
+
+| Part | Value |
+| --- | --- |
+| `environment` | its name, or its address when it has none |
+| `kind` | `status`, `limit`, `cpu`, `memory`, `workspace-failed`, `workspace-containers`, `check`, `warning`, `update`, `task-failed`, `task-approval`, `task-review` |
+| `object` | the workspace, check, warning code, version or task concerned; `-` when the kind has one only |
+| `occurrence` | when the workstation first saw the condition (UTC, RFC 3339) |
+
+No contract field says since when a condition holds, so the core keeps the time of the first
+observation in the database (`open_issue`). A condition that ends is forgotten, so that it comes
+back as a new, unread notification. While an environment is silent, what it had raised is kept.
+
+### Projects
+
+The projects of every environment, grouped by `[<group>/]<project>`, from repositories and
+workspaces; each clone and workspace names its environment.
+
+### Last known runs and worktrees
+
+The database also keeps `runs` and `worktrees`. A silent environment answers with what was read
+last and when (`observed_at`); it is shown as old, with no action on it. "Unknown" is only said
+when nothing was ever read (decision of 2026-12-22 about the last known state).
+
+## Tauri commands
+
+One command per method of the view's `DataClient` (`crates/spillway/ui/src/data/client.ts`),
+with the JSON names of the contract. They are not built yet: the view uses a fake client.
+
+A reading that can be old is `{items, observed_at}`: `observed_at` is null for a current answer,
+and the time of the reading for a remembered one. A command that has nothing to give fails.
+
+### Reads
+
+| Command | Arguments | Result | Source |
+| --- | --- | --- | --- |
+| `list_environments` | | snapshots | `spillway env ls`, last state |
+| `attention` | | issues | core |
+| `projects` | | project groups | core |
+| `history` | `environment`, `from`, `to`, `step` | curve | `environment.history`, memory cache |
+| `list_runs`, `list_worktrees` | `environment` | reading | `run.list`, `worktree.list`, last state |
+| `list_routes` | `environment` | routes | `route.list` |
+| `containers`, `logs` | `environment`, `slug` | usage, lines | `workspace.stats`, `workspace.logs` |
+| `orchestrators` | | processes and per-project place | orchestrator `status` |
+| `list_tasks` | | tasks | orchestrator `task.list`, `task.show` |
+| `activity` | | events, newest first | orchestrator `event.list` |
+| `journal` | | attempt events | `journal.export` of each environment |
+| `configuration` | | thresholds, shortcuts, providers, versions | client settings, `provider.list` |
+
+`orchestrators`, `activity` and the providers depend on orchestrator commands that do not exist
+yet.
+
+### Actions
+
+Each runs one command and answers once it is done, or fails with its code and message. The core
+refuses an action on an environment that is not reachable and compatible, whatever the view shows.
+
+| Command | Arguments | Runs |
+| --- | --- | --- |
+| `workspace_down` | `environment`, `slug` | `workspace.down`, never with `force` |
+| `check_environment` | `environment` | `environment.check` |
+| `task_stop`, `task_retry` | `orchestrator`, `task` | `task.stop`, `task.retry` |
+| `task_approve` | `orchestrator`, `task` | `task.approve`, the level of the task, by `operator` |
+| `save_configuration` | `shortcuts_enabled` | client settings |
+| `mark_read` | `ids` | the database |
+
+An action that removes or stops something is confirmed in the view first. The actor is
+`operator`.
+
 ## Not here
 
-SSH transport, the queries themselves, the computation of notifications, alert thresholds (client
-configuration), the Tauri commands and the view.
+SSH transport, the queries themselves, alert thresholds (client configuration), the Tauri
+commands themselves and the view.

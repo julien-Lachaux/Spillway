@@ -98,6 +98,18 @@ describe("the environment screen", () => {
     expect(await screen.findByText(/le runner ne répond pas/)).toBeTruthy();
   });
 
+  it("shows the last known runs of a silent runner, dated and not counted as running", async () => {
+    const [, one] = fake.environments as unknown as EnvironmentSnapshot[];
+    const environments = [{ ...one!, status: "stale" as const }];
+    const screen = mount(fakeClient({ environments }), `#/environments/${one!.name}`);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("tab", { name: "File" }));
+    const panel = await screen.findByRole("tabpanel");
+    await expect.poll(() => panel.textContent).toContain("run-1");
+    expect(panel.textContent).toContain("Périmé : lu le");
+    expect(screen.queryByRole("img", { name: /runs en cours/ })).toBeNull();
+  });
+
   it("says when the environment is not known", async () => {
     const screen = mount(fakeClient(), "#/environments/nowhere");
     expect(await screen.findByText("Cet environnement n'est pas connu.")).toBeTruthy();

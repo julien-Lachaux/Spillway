@@ -1,5 +1,13 @@
-// What the view derives from the data: nothing here comes from an environment as such.
-import type { EnvironmentSnapshot, Repository, Role, Workspace } from "./data/types";
+// What the view derives to display the data. What needs attention and the grouping of projects
+// are computed by the Rust core.
+import type {
+  EnvironmentSnapshot,
+  Issue,
+  ProjectGroup,
+  Repository,
+  Role,
+  Workspace,
+} from "./data/types";
 import { href } from "./route";
 import { text } from "./strings";
 
@@ -34,74 +42,47 @@ export function workspaceLoad(environments: EnvironmentSnapshot[]) {
   return { used, limit, count };
 }
 
-export interface Issue {
-  key: string;
-  severity: "danger" | "warning";
-  title: string;
-  detail: string;
-  href: string | null;
-}
-
-/**
- * What waits for the operator. Current measures and states are only judged on a reachable
- * environment: old data raises nothing but "unreachable".
- */
-export function attention(environments: EnvironmentSnapshot[]): Issue[] {
-  const issues: Issue[] = [];
-  for (const environment of environments) {
-    const name = environmentName(environment);
-    const link = environment.name === null ? null : href("environments", environment.name);
-    const add = (severity: Issue["severity"], kind: string, title: string, detail: string) =>
-      issues.push({ key: `${name}/${kind}`, severity, title, detail, href: link });
-
-    if (environment.status !== "ok") {
-      const severity = environment.status === "unconfirmed" ? "warning" : "danger";
-      add(severity, "status", text.issue[environment.status](name), environment.reason ?? "");
-      continue;
-    }
-    const { info, stats, workspaces } = environment;
-    if (info && workspaces && hasRole(environment, "dev")) {
-      const limit = info.limits.max_workspaces;
-      if (workspaces.length >= limit) {
-        add("warning", "limit", text.issue.limit(name), text.issue.limitDetail(workspaces.length, limit));
-      }
-    }
-    if (stats) {
-      const measures = [
-        ["cpu", Math.round(stats.cpu_percent)],
-        ["memory", memoryPercent(stats.mem_used_bytes, stats.mem_total_bytes)],
-      ] as const;
-      for (const [measure, value] of measures) {
-        if (value < thresholds[measure]) continue;
-        add(
-          value >= 100 ? "danger" : "warning",
-          measure,
-          text.issue.threshold(text.measure[measure], name),
-          text.issue.thresholdDetail(value, thresholds[measure]),
-        );
-      }
-    }
-    for (const workspace of workspaces ?? []) {
-      if (workspace.state === "failed") {
-        add("danger", `failed/${workspace.slug}`, text.issue.failed(workspace.slug), workspace.error?.message ?? name);
-      }
-      if (workspace.warnings.length > 0) {
-        add("warning", `limits/${workspace.slug}`, text.issue.containers(workspace.slug), name);
-      }
-    }
-    for (const check of environment.checks ?? []) {
-      if (!check.ok) add("warning", `check/${check.id}`, text.issue.check(name), check.message);
-    }
-    for (const warning of info?.warnings ?? []) {
-      add("warning", `warning/${warning.code}`, text.issue.warning(name), warning.message);
-    }
-    const update = info?.update;
-    if (update && (update.state === "refused" || update.state === "failed")) {
-      add("warning", "update", text.issue.update(name, update.version), update.message ?? "");
-    }
+/** An issue of the core, in the words of the interface. */
+export function describe(issue: Issue) {
+  const name = issue.environment;
+  const words = (title: string, detail: string, task?: string) => ({
+    title,
+    detail,
+    href:
+      task !== undefined
+        ? href("tasks", `${name}/${task}`)
+        : issue.named
+          ? href("environments", name)
+          : null,
+  });
+  switch (issue.type) {
+    case "status":
+      return words(text.issue[issue.status](name), issue.reason ?? "");
+    case "limit":
+      return words(text.issue.limit(name), text.issue.limitDetail(issue.used, issue.limit));
+    case "cpu":
+    case "memory":
+      return words(
+        text.issue.threshold(text.measure[issue.type], name),
+        text.issue.thresholdDetail(issue.value, issue.threshold),
+      );
+    case "workspace-failed":
+      return words(text.issue.failed(issue.slug), issue.message ?? name);
+    case "workspace-containers":
+      return words(text.issue.containers(issue.slug), name);
+    case "check":
+      return words(text.issue.check(name), issue.message);
+    case "warning":
+      return words(text.issue.warning(name), issue.message);
+    case "update":
+      return words(text.issue.update(name, issue.version), issue.message ?? "");
+    case "task-failed":
+      return words(text.issue.taskFailed(issue.title), issue.error ?? name, issue.task);
+    case "task-approval":
+      return words(text.issue.taskApproval(issue.title), name, issue.task);
+    case "task-review":
+      return words(text.issue.taskReview(issue.title), name, issue.task);
   }
-  // Most severe first; the sort keeps the order of the environments otherwise.
-  return issues.sort((a, b) => Number(b.severity === "danger") - Number(a.severity === "danger"));
 }
 
 /** The `dev` environments whose runs go to this one. */
@@ -109,37 +90,23 @@ export function feeders(environments: EnvironmentSnapshot[], runner: string): En
   return environments.filter((e) => e.info?.runner === runner);
 }
 
+type Named = EnvironmentSnapshot & { name: string };
+
 export interface Project {
-  /** `[<group>/]<project>`: the same project on every environment. */
   id: string;
   group: string | null;
-  clones: { environment: EnvironmentSnapshot & { name: string }; repository: Repository }[];
-  workspaces: { environment: EnvironmentSnapshot & { name: string }; workspace: Workspace }[];
+  clones: { environment: Named; repository: Repository }[];
+  workspaces: { environment: Named; workspace: Workspace }[];
 }
 
-/** The projects of every environment, from their repositories and workspaces. */
-export function projects(environments: EnvironmentSnapshot[]): Project[] {
-  const found = new Map<string, Project>();
-  const project = (id: string) => {
-    let known = found.get(id);
-    if (!known) {
-      const slash = id.indexOf("/");
-      known = { id, group: slash < 0 ? null : id.slice(0, slash), clones: [], workspaces: [] };
-      found.set(id, known);
-    }
-    return known;
-  };
-  for (const environment of environments) {
-    if (environment.name === null) continue;
-    const named = environment as EnvironmentSnapshot & { name: string };
-    for (const repository of environment.repositories ?? []) {
-      project(repository.project).clones.push({ environment: named, repository });
-    }
-    for (const workspace of environment.workspaces ?? []) {
-      project(workspace.project).workspaces.push({ environment: named, workspace });
-    }
-  }
-  return [...found.values()].sort((a, b) => a.id.localeCompare(b.id));
+/** The core's project, with the snapshot of each environment it names. */
+export function linked(project: ProjectGroup, environments: EnvironmentSnapshot[]): Project {
+  const named = <T extends { environment: string }>(items: T[]) =>
+    items.flatMap((item) => {
+      const found = environments.find((e): e is Named => e.name === item.environment);
+      return found ? [{ ...item, environment: found }] : [];
+    });
+  return { ...project, clones: named(project.clones), workspaces: named(project.workspaces) };
 }
 
 /** Named environments that run workspaces but never said which repositories they hold. */

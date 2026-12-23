@@ -2,13 +2,12 @@
 import { computed } from "vue";
 
 import type { EnvironmentSnapshot } from "../data/types";
-import { projects, unreadRepositories, type Project } from "../model";
+import { unreadRepositories, type Project } from "../model";
 import { href } from "../route";
 import { text } from "../strings";
 
-const props = defineProps<{ environments: EnvironmentSnapshot[] }>();
+const props = defineProps<{ environments: EnvironmentSnapshot[]; projects: Project[] }>();
 
-const all = computed(() => projects(props.environments));
 const unread = computed(() => unreadRepositories(props.environments));
 const distinct = (values: (string | null)[]) => [...new Set(values.filter((v) => v !== null))].join(", ");
 const remote = (project: Project) => distinct(project.clones.map((c) => c.repository.remote));
@@ -19,7 +18,7 @@ const withoutCommand = (project: Project) =>
 
 <template>
   <p v-if="unread.length" class="reason">{{ text.repositoriesNotRead(unread.join(", ")) }}</p>
-  <p v-if="all.length === 0" class="detail">{{ text.noProject }}</p>
+  <p v-if="projects.length === 0" class="detail">{{ text.noProject }}</p>
   <div v-else class="scroll" role="region" tabindex="0" :aria-label="text.sections.projects">
     <table>
       <caption class="visually-hidden">{{ text.sections.projects }}</caption>
@@ -27,7 +26,7 @@ const withoutCommand = (project: Project) =>
         <tr><th v-for="column in text.projectColumns" :key="column" scope="col">{{ column }}</th></tr>
       </thead>
       <tbody>
-        <tr v-for="project in all" :key="project.id">
+        <tr v-for="project in projects" :key="project.id">
           <th scope="row">
             <a :href="href('projects', project.id)">{{ project.id }}</a>
             <span v-if="withoutCommand(project)" class="detail">{{ text.noUpCommand }}</span>

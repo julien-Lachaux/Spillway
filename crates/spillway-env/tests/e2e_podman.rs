@@ -577,12 +577,13 @@ H="--cpus 0.5 --memory 64m --memory-swap 64m --pids-limit 64 --cap-drop=all
   --security-opt=no-new-privileges"
 WEB="$RUN --name $N-web $H --network $SPILLWAY_EDGE_NETWORK:alias=$N-web"
 V=ws-${SPILLWAY_WORKSPACE_SLUG%-*}-victim
+S=ws-${SPILLWAY_WORKSPACE_SLUG%-*}-shared_store
 $ENGINE container exists $N-web && exit 0
 case $SPILLWAY_WORKSPACE_SLUG in
   *-victim) $ENGINE volume create ${N}_data
             $WEB -v ${N}_data:/data -v /cache $IMAGE sh -c "$IDLE" ;;
   *-own) mkdir -p shared
-         $WEB -v "$PWD:/src" -v "$PWD/shared:/shared:ro" -v ${N}_data:/data -v /cache $IMAGE sh -c "$IDLE" ;;
+         $WEB -v "$PWD:/src" -v "$PWD/shared:/shared:ro" -v ${N}_data:/data -v /cache -v $S:/store $IMAGE sh -c "$IDLE" ;;
   *-alias) $WEB --network-alias $V-web $IMAGE sh -c "$IDLE" ;;
   *-keys) mkdir -p "$HOME/.ssh"
           $WEB -v "$HOME/.ssh:/keys:ro" $IMAGE sh -c "$IDLE" ;;
@@ -590,6 +591,8 @@ case $SPILLWAY_WORKSPACE_SLUG in
   *-volume) $WEB -v ${V}_data:/data:ro $IMAGE sh -c "$IDLE" ;;
   *-folder) folder=$($ENGINE volume inspect --format '{{.Mountpoint}}' ${V}_data)
             $WEB -v "$folder:/data:ro" $IMAGE sh -c "$IDLE" ;;
+  *-cache) $WEB -v $S:/store $IMAGE sh -c "$IDLE" ;;
+  *-git) $WEB -v "$(git rev-parse --path-format=absolute --git-common-dir):/g:ro" $IMAGE sh -c "$IDLE" ;;
   *-anonymous) name=$($ENGINE container inspect --format \
                '{{range .Mounts}}{{if eq .Destination "/cache"}}{{.Name}}{{end}}{{end}}' $V-web)
                $WEB -v "$name:/cache:ro" $IMAGE sh -c "$IDLE" ;;
@@ -626,6 +629,20 @@ fn a_workspace_cannot_reach_into_another_on_real_podman() {
         println!("{branch}: {message}");
         assert_eq!(m.state(&name(branch)), "exited", "{branch}");
         assert_eq!(m.state(&name("victim")), "running");
+    }
+
+    // A volume of nobody's name used by two workspaces, and the clone's Git folder, only warn.
+    for (branch, part) in [
+        ("cache", "also mounted by workspace"),
+        ("git", "Git folder"),
+    ] {
+        let o = m.rpc("workspace.up", json!({"repo": m.project, "branch": branch}));
+        data(&o);
+        let printed = [o.stdout, o.stderr].concat();
+        let printed = String::from_utf8_lossy(&printed);
+        assert!(printed.contains("shared_mount"), "{branch}: {printed}");
+        assert!(printed.contains(part), "{branch}: {printed}");
+        assert_eq!(m.state(&name(branch)), "running", "{branch}");
     }
 
     // A neighbour that answers to the victim's name again is stopped by the victim's `up`.
