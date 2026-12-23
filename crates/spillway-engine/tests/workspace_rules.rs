@@ -608,6 +608,9 @@ fn volume(name: &str, labels: &[(&str, &str)]) -> ObservedMount {
     }
 }
 
+/// As the engine names a volume that was given no name.
+const ANONYMOUS: &str = "0f1e2d3c4b5a69780f1e2d3c4b5a69780f1e2d3c4b5a69780f1e2d3c4b5a6978";
+
 fn rules() -> MountRules {
     let mut rules = MountRules::default();
     rules.forbid("/home/a/.ssh", "the SSH folder of the account");
@@ -615,6 +618,10 @@ fn rules() -> MountRules {
     rules.forbid("/home/a/spillway", "a Spillway folder");
     rules.allow("/home/a/spillway/demo/worktrees/demo");
     rules.allow_read_only("/home/a/spillway/shop/context");
+    rules.warn_only(
+        "/home/a/spillway/demo/repo/.git",
+        "the Git folder of the clone",
+    );
     rules
 }
 
@@ -628,7 +635,9 @@ async fn protected_folders_cannot_be_mounted_even_read_only() {
         "/run",
         "/run/user/1000/bus",
         "/home/a/spillway",
-        "/home/a/spillway/demo/repo/.git",
+        "/home/a/spillway/demo/repo",
+        "/home/a/spillway/other/repo/.git",
+        "/home/a/spillway/demo/repo/.git/../../../other",
         "/home/a/spillway/demo/worktrees/demo-2",
         "/home/a/spillway/demo/worktrees",
         "/home/a/spillway/shop/context/../../demo",
@@ -725,17 +734,17 @@ async fn the_volume_of_another_workspace_cannot_be_mounted() {
 #[tokio::test]
 async fn a_volume_that_another_workspaces_container_mounts_is_its_own() {
     let engine = fake();
-    // An anonymous volume, or one with a name that says nothing.
-    let mut theirs = mounting("ws-other-db", vec![volume("abc123", &[])]);
+    // An anonymous volume is of the workspace whose container made it.
+    let mut theirs = mounting("ws-other-db", vec![volume(ANONYMOUS, &[])]);
     theirs.state = ContainerState::Exited;
     engine.add_container(theirs).unwrap();
     engine
-        .add_container(mounting("ws-demo-web", vec![volume("abc123", &[])]))
+        .add_container(mounting("ws-demo-web", vec![volume(ANONYMOUS, &[])]))
         .unwrap();
     let report = audit_of(&engine, "demo", &["other"], &MountRules::default()).await;
     let message = report.error_message().expect("refused");
     assert!(
-        message.contains("abc123") && message.contains("other"),
+        message.contains(ANONYMOUS) && message.contains("other"),
         "{message}"
     );
     assert_eq!(names_of(&report).1, ["ws-demo-web"]);
@@ -767,10 +776,10 @@ async fn a_neighbour_that_cannot_be_inspected_fails_closed() {
 async fn a_later_borrower_does_not_take_a_volume_from_its_owner() {
     let engine = fake();
     engine
-        .add_container(mounting("ws-demo-db", vec![volume("abc123", &[])]))
+        .add_container(mounting("ws-demo-db", vec![volume(ANONYMOUS, &[])]))
         .unwrap();
     // Refused and stopped since, but still there.
-    let mut borrower = mounting("ws-other-web", vec![volume("abc123", &[])]);
+    let mut borrower = mounting("ws-other-web", vec![volume(ANONYMOUS, &[])]);
     borrower.state = ContainerState::Exited;
     engine.add_container(borrower).unwrap();
     let report = audit_of(&engine, "demo", &["other"], &MountRules::default()).await;
@@ -779,4 +788,65 @@ async fn a_later_borrower_does_not_take_a_volume_from_its_owner() {
     let report = audit_of(&engine, "other", &["demo"], &MountRules::default()).await;
     let message = report.error_message().expect("refused");
     assert!(message.contains("ws-demo-db"), "{message}");
+}
+
+#[tokio::test]
+async fn the_git_folder_of_the_clone_only_warns() {
+    for writable in [true, false] {
+        for source in [
+            "/home/a/spillway/demo/repo/.git",
+            "/home/a/spillway/demo/repo/.git/objects",
+        ] {
+            let engine = fake();
+            let web = mounting("ws-demo-web", vec![path(source, writable)]);
+            engine.add_container(web).unwrap();
+            let report = audit_of(&engine, "demo", &[], &rules()).await;
+            assert!(!report.violated(), "{report:?}");
+            assert!(report.stopped.is_empty());
+            let lines = report.shared_warnings();
+            assert_eq!(lines.len(), 1, "{lines:?}");
+            assert!(
+                lines[0].starts_with("shared_mount: ws-demo-web: "),
+                "{lines:?}"
+            );
+            assert!(lines[0].contains(source), "{lines:?}");
+        }
+    }
+    // A link to a protected folder is still refused.
+    let engine = fake();
+    let link = ObservedMount::Path {
+        paths: vec![
+            "/home/a/spillway/demo/repo/.git/keys".into(),
+            "/home/a/.ssh".into(),
+        ],
+        writable: false,
+    };
+    engine
+        .add_container(mounting("ws-demo-web", vec![link]))
+        .unwrap();
+    assert!(audit_of(&engine, "demo", &[], &rules()).await.violated());
+}
+
+#[tokio::test]
+async fn a_volume_shared_between_workspaces_only_warns() {
+    let engine = fake();
+    engine
+        .add_container(mounting("ws-other-web", vec![volume("npm-cache", &[])]))
+        .unwrap();
+    engine
+        .add_container(mounting("ws-demo-web", vec![volume("npm-cache", &[])]))
+        .unwrap();
+    let report = audit_of(&engine, "demo", &["other"], &MountRules::default()).await;
+    assert!(!report.violated(), "{report:?}");
+    assert!(report.stopped.is_empty());
+    let lines = report.shared_warnings();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    for part in [
+        "ws-demo-web",
+        "npm-cache",
+        "workspace other",
+        "ws-other-web",
+    ] {
+        assert!(lines[0].contains(part), "{part}: {lines:?}");
+    }
 }

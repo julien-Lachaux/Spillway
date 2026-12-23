@@ -244,13 +244,15 @@ ranges, `podman secret`) stay in the adapter or in setup; no type of section 4 m
   is a violation and is stopped with the workspace's containers. One that cannot be inspected
   fails the `up` and is left running. Mounts are judged on the path given and on the path its
   links lead to (`posture::MountRules`, filled by `spillway-env`); a bind of a volume's folder
-  is that volume. A volume is another workspace's when its label or name says so, or, when
-  neither says it is this one's, when a container of another workspace mounted it first (one
-  created no later than the audited one: the creator keeps its volume although a refused
-  borrower is still there). An owner that recreates its containers while a borrower's is left
-  over is refused too, with that container named, until it is removed.
-  **A project that uses such a mount, a volume shared between workspaces or such an alias must
-  adapt**: its next `up` fails.
+  is that volume. A volume is another workspace's when its label or name says so, or, for an
+  anonymous one (named by the engine, 64 hexadecimal digits), when a container of another
+  workspace mounted it first (one created no later than the audited one: the creator keeps its
+  volume although a refused borrower is still there). An owner that recreates its containers
+  while a borrower's is left over is refused too, with that container named, until it is removed.
+  **Shared mounts only warn** (operator decision, 2026-12-23; `shared_mount`): the `.git` folder
+  of the project's own clone (`MountRules::warn_only`), and a volume with a name that says no
+  owner, mounted by another workspace's container. **A project that uses a refused mount or
+  alias must adapt**: its next `up` fails.
 - **What the project declares for its containers** (2026-12-22). Spillway never rewrites the
   containers a project command creates; it hands over values and checks the result. The command
   receives, whatever the project's stack, `SPILLWAY_CONTAINER_CPUS`, `SPILLWAY_CONTAINER_MEMORY`,
@@ -389,7 +391,8 @@ Each criterion is a test of the conformance suite (section 10), run against ever
 11. **No mount of what protects the environment or belongs to others** (operator decision,
     2026-12-23), read-only mounts included: `~/.ssh`, anything under `/run`, a Spillway folder,
     the engine's storage, the volume of another workspace. Excepted: the workspace's worktree,
-    and its group's shared context, read-only (section 7.1).
+    and its group's shared context, read-only. The clone's `.git` folder and volumes shared
+    between workspaces only warn (section 7.1).
 
 ## 10. Tests expected
 

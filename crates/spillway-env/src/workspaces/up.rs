@@ -293,6 +293,9 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
     for line in report.warnings() {
         context.events.warning(posture::LIMIT_EXCEEDED, &line);
     }
+    for line in report.shared_warnings() {
+        context.events.warning(posture::SHARED_MOUNT, &line);
+    }
     if let Some(message) = report.error_message() {
         let mut message = message;
         for (name, _) in &report.stop_failures {
@@ -456,6 +459,15 @@ fn mount_rules(context: &Context<'_>, record: &Record) -> MountRules {
         forbid(machine.path(folder), SPILLWAY);
     }
     forbid(context.root.clone(), SPILLWAY);
+    // The Git folder of the project's clone is inside the root, and only warns (operator
+    // decision, 2026-12-23). Like the worktree below, it is taken where the layout puts it.
+    let git = Path::new(&record.project).join("repo").join(".git");
+    for base in [&context.root, &canonical(&context.root)] {
+        rules.warn_only(
+            base.join(&git),
+            "the Git folder of the clone, shared by the project's workspaces and by Spillway",
+        );
+    }
     // The worktree and the context are allowed where the layout puts them, not where a link
     // planted at their place would lead.
     let root = canonical(&context.root);

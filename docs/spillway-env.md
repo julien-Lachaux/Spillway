@@ -194,18 +194,27 @@ takes a name of another one, is stopped too.
   `/var/cache/spillway`, `/var/log/spillway`, `/usr/local/lib/spillway`;
 - a folder that holds one of these (the home folder, `/`), or a link that leads to one;
 - the engine's storage, or the volume of another workspace: one named or labelled for it, or
-  one that its containers mounted first. If a refused workspace's container is left over and
-  still holds such a volume, the message names it: remove it.
+  an anonymous one that its containers mounted first. If a refused workspace's container is left
+  over and still holds such a volume, the message names it: remove it.
 
 The exceptions are the workspace's own worktree and, for a project of a group, the group's
 `context/` folder, read-only.
 
-**A project that uses such a mount or name must adapt** before its next `up`: copy what it
-needs into the worktree instead of mounting it from the home folder, keep its Compose volumes
-prefixed with the workspace's name (the default when the Compose project is
-`SPILLWAY_WORKSPACE_NAME`), and give each workspace its own volume instead of one shared
-between workspaces (a package cache, for example). The clone's `.git` folder is one of the
-protected ones: a worktree mounted alone has no Git history inside the container.
+**Shared, with a warning only.** These two do not fail the workspace: `up` prints a
+`shared_mount` warning and goes on.
+
+- The `.git` folder of the project's own clone (`<root>/<project>/repo/.git`), although it is
+  inside a Spillway folder. A container that can write there can change what the other
+  workspaces of the project and your own Git commands use (hooks, configuration). Spillway's Git
+  commands ignore hooks, not the whole configuration: mount it read-only when you can.
+- A volume that no name or label gives to a workspace, mounted by several of them (a package
+  cache, for example). Each can read and change what the others put there.
+
+**A project that uses a refused mount or name must adapt** before its next `up`: copy what it
+needs into the worktree instead of mounting it from the home folder, and keep its Compose
+volumes prefixed with the workspace's name (the default when the Compose project is
+`SPILLWAY_WORKSPACE_NAME`). A volume shared on purpose needs a name that does not start with
+`ws-`.
 
 `up` and `down` print progress before the result: event lines with `--json` or `rpc`, else
 messages on stderr. They go on when the caller stops reading; `workspace show` gives the
