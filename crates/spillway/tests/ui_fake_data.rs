@@ -15,15 +15,6 @@ fn round_trip<T: DeserializeOwned + Serialize>(value: &Value) {
     assert_eq!(&serde_json::to_value(typed).unwrap(), value);
 }
 
-/// `repo.list` has no `key.read` / `key.write`, but the Rust type writes them back as `null`.
-fn listed_repository(value: &Value) {
-    let typed: Repository = serde_json::from_value(value.clone()).expect("a contract value");
-    let mut written = serde_json::to_value(typed).unwrap();
-    let key = written["key"].as_object_mut().unwrap();
-    key.retain(|name, field| !(["read", "write"].contains(&name.as_str()) && field.is_null()));
-    assert_eq!(&written, value);
-}
-
 #[test]
 fn the_fake_data_of_the_view_follows_the_contract() {
     let fake: Value = serde_json::from_str(FAKE).unwrap();
@@ -41,7 +32,7 @@ fn the_fake_data_of_the_view_follows_the_contract() {
             checks.iter().for_each(round_trip::<Check>);
         }
         if let Some(list) = environment["repositories"].as_array() {
-            list.iter().for_each(listed_repository);
+            list.iter().for_each(round_trip::<Repository>);
         }
         if let Some(list) = environment["workspaces"].as_array() {
             list.iter().for_each(round_trip::<Workspace>);
