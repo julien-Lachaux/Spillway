@@ -32,6 +32,7 @@ environment is the Bash scripts of [scripts/vps-dev-setup/](scripts/vps-dev-setu
 | [Weekly review](docs/weekly-review.md) | collecting the journals and scheduling the review |
 | [Read-only GitHub for agents](docs/agents-github-readonly.md) | the agents' token |
 | [Glossary](docs/glossary.md) | environment, project, workspace |
+| [Desktop view](crates/spillway/ui/README.md) | skeleton of the future desktop interface (fake data) |
 
 ## Contents
 

@@ -70,6 +70,34 @@ jobs:
           git config --global user.email ci@example.invalid
           bats scripts/vps-dev-setup/tests/
 
+  # The view of the desktop interface. Alone here to use Node: the Rust jobs do not.
+  ui:
+    name: typecheck, test, build (desktop view)
+    runs-on: ubuntu-latest
+    # Official Node image, pinned by digest (24.24.0-trixie-slim).
+    container:
+      image: docker.io/library/node@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6
+    defaults:
+      run:
+        working-directory: crates/spillway/ui
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false # nothing after the checkout needs them
+      - name: No JavaScript sources
+        run: |
+          found=$(find . \( -name node_modules -o -name dist \) -prune -o \
+            \( -name '*.js' -o -name '*.mjs' -o -name '*.cjs' -o -name '*.jsx' \) -print)
+          if [ -n "$found" ]; then echo "$found"; exit 1; fi
+      - name: Install (lockfile, no install scripts)
+        run: npm ci --no-audit
+      - name: Type check
+        run: npm run typecheck
+      - name: Test
+        run: npm test
+      - name: Build
+        run: npm run build
+
   release:
     name: release (Linux binaries + checksums)
     needs: [build-test-lint, bash-tooling]

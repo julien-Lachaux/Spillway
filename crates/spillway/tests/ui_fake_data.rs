@@ -1,0 +1,33 @@
+//! The fake data of the desktop view (`ui/`) must keep the shape of the contract types: read into
+//! them and written back, it must not lose or gain a field. Needs no Node.
+
+use serde::de::DeserializeOwned;
+use serde::Serialize;
+use serde_json::Value;
+use spillway_common::environment::EnvironmentInfo;
+use spillway_common::workspace::Workspace;
+
+const FAKE: &str = include_str!("../ui/src/data/fake.json");
+
+fn round_trip<T: DeserializeOwned + Serialize>(value: &Value) {
+    let typed: T = serde_json::from_value(value.clone()).expect("a contract value");
+    assert_eq!(&serde_json::to_value(typed).unwrap(), value);
+}
+
+#[test]
+fn the_fake_data_of_the_view_follows_the_contract() {
+    let fake: Value = serde_json::from_str(FAKE).unwrap();
+    let environments = fake["environments"].as_array().unwrap();
+    let (mut infos, mut workspaces) = (0, 0);
+    for environment in environments {
+        if !environment["info"].is_null() {
+            round_trip::<EnvironmentInfo>(&environment["info"]);
+            infos += 1;
+        }
+        if let Some(list) = environment["workspaces"].as_array() {
+            list.iter().for_each(round_trip::<Workspace>);
+            workspaces += list.len();
+        }
+    }
+    assert!(infos > 0 && workspaces > 0);
+}
