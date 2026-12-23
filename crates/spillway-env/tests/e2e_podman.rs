@@ -208,14 +208,17 @@ exec {PODMAN} "$@""#
         self.git(&repo, &["commit", "--quiet", "-m", "c"]);
         self.git(&repo, &["push", "--quiet", "-u", "origin", "main"]);
         self.git(&repo, &["remote", "set-head", "origin", "main"]);
-        data(&self.cli(&[
+        let mut args = vec![
             "project",
             "approve",
             &self.project,
             "--actor",
             "operator",
             "--json",
-        ]));
+        ];
+        let shown = data(&self.cli(&args));
+        args.extend(["--fingerprint", shown["fingerprint"].as_str().unwrap()]);
+        data(&self.cli(&args));
     }
 
     fn command(&self, args: &[&str]) -> Command {

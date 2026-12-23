@@ -44,7 +44,8 @@ It needs Git, `curl`, rootless Podman 5 and a systemd user session (on WSL, `sys
 spillway-env setup --operator "Jane Doe"     # [--name] [--port] [--image] [--runner]
 spillway-env environment check
 spillway-env repo prepare https://github.com/acme/demo-site   # then add the key, and repo clone
-spillway-env project approve demo-site --actor operator       # if it declares commands
+spillway-env project approve demo-site --actor operator       # if it declares commands: read
+spillway-env project approve demo-site --actor operator --fingerprint <shown>    # then approve
 spillway-env workspace up demo-site fix/login
 ```
 
@@ -247,7 +248,14 @@ the Bash tool.
 
 ```bash
 spillway-env project approve <project> [--workspace <slug>] --actor operator
+spillway-env project approve <project> [--workspace <slug>] --fingerprint <fingerprint> --actor operator
 ```
+
+Approval takes two steps. The first command shows the commands and one fingerprint of what it
+shows (the project and every argv), and approves nothing. Read them, then run the second with
+that fingerprint: the definition is read once, compared, and what was compared is saved. If the
+commands changed since you read them, nothing is approved (`command_not_approved`): read them
+again. Approvals recorded before this two-step flow stay valid.
 
 A `workspace.up` or `workspace.down` command runs on an environment only if its exact argv was
 approved there. Otherwise `up` and `down` fail with `command_not_approved`; `details` holds
@@ -257,11 +265,11 @@ also with `--force`.
 
 `project approve` reads the definition of the clone's checkout, or with `--workspace` that of
 the workspace's worktree. It prints every argument of both commands, whole, in ASCII (other
-characters as `\u{...}`), and stores a SHA-256 fingerprint of each argv. Read what it prints:
-it approves at once. The last 16 approvals of each command are kept, so that branches may
-declare different commands. Removing or moving a repository forgets them. The fingerprint
-covers the argv only, not the content of a script it names, nor of the program found in
-`PATH`. RPC arguments: `project`, `workspace`.
+characters as `\u{...}`), and once approved stores a SHA-256 fingerprint of each argv. The last
+16 approvals of each command are kept, so that branches may declare different commands.
+Removing or moving a repository forgets them. The fingerprint covers the argv only, not the
+content of a script it names, nor of the program found in `PATH`. RPC arguments: `project`,
+`workspace`, `fingerprint`; the result holds `commands`, `fingerprint` and `approved`.
 
 Only the operator may run it (`not_permitted` otherwise): `--actor operator`, or the identity
 of `identity export --human`. The actor is declared, not verified, and the approvals are in
@@ -324,7 +332,8 @@ printed as journal lines.
 ## Call journal
 
 Every call that changes something or is the operator's only adds one line to the call journal
-when it ends, refusals and failures included. Reads are not recorded. It is not the
+when it ends, refusals and failures included. Reads are not recorded. A `project approve` line with a `fingerprint` in
+its arguments is an approval; without one, the commands were only shown. It is not the
 [attempt journal](#attempt-journal), and no command reads or collects it.
 
 | Caller | File |

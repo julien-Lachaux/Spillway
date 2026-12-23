@@ -40,7 +40,7 @@ const RECORDED: [(&str, &[&str]); 18] = [
     ("repo.remove", &["project", "force"]),
     ("repo.move", &["project", "group"]),
     ("identity.setup", &[]),
-    ("project.approve", &["project", "workspace"]),
+    ("project.approve", &["project", "workspace", "fingerprint"]),
     ("setup", &["name", "port", "runner"]),
     ("install", &["version", "roles"]),
     ("metrics.install", &[]),

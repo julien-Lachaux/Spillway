@@ -66,12 +66,19 @@ impl Machine {
         m
     }
 
-    /// `project approve demo`, as the operator.
+    /// `project approve demo`, as the operator: read the commands, then approve what was read.
     fn approve(&self, more: &[&str]) -> Output {
+        self.approve_project("demo", more)
+    }
+
+    fn approve_project(&self, project: &str, more: &[&str]) -> Output {
         let args = [
-            "project", "approve", "demo", "--actor", "operator", "--json",
+            "project", "approve", project, "--actor", "operator", "--json",
         ];
-        self.cli(&[&args[..], more].concat())
+        let args = [&args[..], more].concat();
+        let shown = data(&self.cli(&args));
+        let fingerprint = shown["fingerprint"].as_str().unwrap().to_string();
+        self.cli(&[&args[..], &["--fingerprint", &fingerprint]].concat())
     }
 
     fn forget_approvals(&self) {
@@ -996,7 +1003,7 @@ fn a_command_never_approved_is_not_run_until_the_operator_approves_it() {
     );
     failure(&m.up("feat"), "command_not_approved");
 
-    let o = m.cli(&[
+    let args = [
         "project",
         "approve",
         "demo",
@@ -1004,7 +1011,18 @@ fn a_command_never_approved_is_not_run_until_the_operator_approves_it() {
         "demo-feat",
         "--actor",
         "operator",
-    ]);
+    ];
+    // Shown first: nothing is approved yet.
+    let o = m.cli(&args);
+    text(
+        &o,
+        &["NOT approved", "argv[0]  \".spillway/up\"", "--fingerprint"],
+    );
+    failure(&m.up("feat"), "command_not_approved");
+    let shown = stdout(&o);
+    let after = shown.split("--fingerprint ").nth(1).unwrap();
+    let fingerprint = after.split_whitespace().next().unwrap();
+    let o = m.cli(&[&args[..], &["--fingerprint", fingerprint]].concat());
     text(
         &o,
         &[
@@ -1195,14 +1213,7 @@ fn a_grouped_project_may_read_its_groups_shared_context() {
             "shop/front",
             Some(&DEFINITION.replace("\"demo\"", "\"front\"")),
         );
-        data(&m.cli(&[
-            "project",
-            "approve",
-            "shop/front",
-            "--actor",
-            "operator",
-            "--json",
-        ]));
+        data(&m.approve_project("shop/front", &[]));
         let source = m.text("home/spillway/shop/context");
         let mount =
             json!([{"Type": "bind", "Source": source, "Destination": "/c", "RW": writable}]);
@@ -1221,6 +1232,53 @@ fn a_grouped_project_may_read_its_groups_shared_context() {
             failure(&output, "posture_violation");
         }
     }
+}
+
+#[test]
+fn a_command_changed_after_it_was_read_is_not_approved() {
+    let m = Machine::new();
+    m.forget_approvals();
+    failure(&m.up("feat"), "command_not_approved");
+    let args = [
+        "project",
+        "approve",
+        "demo",
+        "--workspace",
+        "demo-feat",
+        "--actor",
+        "operator",
+        "--json",
+    ];
+    let shown = data(&m.cli(&args));
+    assert_eq!(shown["approved"], false);
+    let fingerprint = shown["fingerprint"].as_str().unwrap();
+    // Edited between the reading and the approval.
+    let definition = m.worktree("demo-feat").join(".spillway/project.toml");
+    fs::write(&definition, DEFINITION.replace("\"one two\"", "\"three\"")).unwrap();
+    let of_one_command = shown["commands"][0]["fingerprint"].as_str().unwrap();
+    for wrong in [fingerprint, "0", of_one_command] {
+        let o = m.cli(&[&args[..], &["--fingerprint", wrong]].concat());
+        let error = failure(&o, "command_not_approved");
+        assert!(error["message"].as_str().unwrap().contains("changed"));
+    }
+    assert!(!m.path("home/.local/state/spillway/approvals.json").exists());
+    failure(&m.up("feat"), "command_not_approved");
+    // The new one, read and then approved.
+    let done = data(&m.approve(&["--workspace", "demo-feat"]));
+    assert_eq!(done["approved"], true);
+    // The call journal tells an approval from a reading: it has the fingerprint.
+    let journal = m.read("home/.local/state/spillway/calls.jsonl");
+    let approvals: Vec<Value> = journal
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .filter(|l: &Value| l["command"] == "project.approve" && l["code"] == "ok")
+        .collect();
+    let [.., shown, approved] = &approvals[..] else {
+        panic!("{journal}")
+    };
+    assert_eq!(shown["args"].get("fingerprint"), None);
+    assert_eq!(approved["args"]["fingerprint"], done["fingerprint"]);
+    data(&m.up("feat"));
 }
 
 #[test]

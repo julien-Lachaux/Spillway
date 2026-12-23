@@ -16,7 +16,8 @@ Usage:
         --tokens-in <n|unknown> --tokens-out <n|unknown>
   spillway-log review <attempt-id> --verdict accepted|changes|rejected
         --reviewer <provider/model@version|operator>
-  spillway-log approve --task <id> --level <n> --by <who> [--reason <text>]
+  spillway-log approve --task <id> --repo <owner/repo> --level <n> --by <who>
+        [--reason <text>]
   spillway-log show <attempt-id>
   spillway-log chain <task-id>
   spillway-log stats [--agent <agent>] [--language <id>] [--level <n>]
@@ -31,6 +32,7 @@ Options:
 When the matrix file exists (spillway/routing.toml under $XDG_CONFIG_HOME or ~/.config,
 %APPDATA% on Windows), start and approve refuse a level it does not declare, and start needs
 --approval at the highest level unless the project or the agent role has it by default.
+An approval is of one task of one repository; it serves every attempt of that task.
 
 The journal is ~/.local/state/spillway/attempts.jsonl (metadata only: no prompt, code or key).
 ";

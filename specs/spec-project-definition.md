@@ -246,7 +246,8 @@ The definition is **untrusted input**: it may come straight from a model.
   are constrained by `propertyNames`. Unknown fields are errors, not ignored.
 - **Never executed by validation.** No level runs, sources or evaluates anything from the
   definition. Declared commands run later (in a container, except workspace commands), and the
-  first run of each command (and of each changed command) waits for a human's approval; that approval flow
+  first run of each command (and of each changed command) waits for a human's approval, given for the
+  exact commands the human reviewed (by their fingerprint); that approval flow
   belongs to the runner and `spillway-env` specs.
 - **No shell**: argv lists only, so no quoting or injection surface in Spillway itself.
 - **Paths** cannot escape the repository (no absolute path, no `..`).
