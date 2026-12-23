@@ -216,12 +216,18 @@ fn start(mut args: Args, path: &Path) -> Result<(), Failure> {
         }
     }
     if let Some(approval) = &start.approval {
-        let found = events().any(|e| {
-            matches!(e, Event::Approve(a)
-                if a.id == *approval && a.task == start.task && a.level >= approved)
+        let found = events().find_map(|e| match e {
+            Event::Approve(a) if a.id == *approval => Some(a),
+            _ => None,
         });
-        if !found {
-            return Err("--approval is not an approval of this task at this level".into());
+        if let Some(a) = found.filter(|a| a.repo.is_none() && a.task == start.task) {
+            return Err(a.without_repo_advice(&start.repo).into());
+        }
+        if !found.is_some_and(|a| a.is_of(&start.task, &start.repo) && a.level >= approved) {
+            return Err(
+                "--approval is not an approval of this task of this repository at this level"
+                    .into(),
+            );
         }
     }
     journal.append(&event).map_err(internal)?;
@@ -311,6 +317,7 @@ fn approve(mut args: Args, path: &Path) -> Result<(), Failure> {
         id: id.clone(),
         at: text,
         task: args.required("task")?,
+        repo: Some(args.required("repo")?),
         level: args.level()?,
         by: args.required("by")?,
         reason: args.optional("reason"),

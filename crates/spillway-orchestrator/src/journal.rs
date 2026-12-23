@@ -79,6 +79,7 @@ pub fn approve(
     path: &Path,
     now: jiff::Timestamp,
     task: &str,
+    repo: &str,
     level: u32,
     by: &str,
     reason: Option<&str>,
@@ -90,6 +91,7 @@ pub fn approve(
             id: id.clone(),
             at: now_text(now),
             task: task.into(),
+            repo: Some(repo.into()),
             level,
             by: by.into(),
             reason: reason.map(String::from),
@@ -98,11 +100,16 @@ pub fn approve(
     Ok(id)
 }
 
-/// The level of the approval recorded under this id for this task.
-pub fn approved_level(path: &Path, id: &str, task: &str) -> Result<Option<u32>, String> {
+/// The level of the approval recorded under this id for this task of this repository.
+pub fn approved_level(
+    path: &Path,
+    id: &str,
+    task: &str,
+    repo: &str,
+) -> Result<Option<u32>, String> {
     let content = journal::read(path).map_err(|e| format!("cannot read the journal: {e}"))?;
     Ok(content.events.iter().find_map(|(_, event)| match event {
-        Event::Approve(a) if a.id == id && a.task == task => Some(a.level),
+        Event::Approve(a) if a.id == id && a.is_of(task, repo) => Some(a.level),
         _ => None,
     }))
 }

@@ -1,0 +1,388 @@
+//! The commands over a made-up fleet: what reaches an environment, and what the view gets back.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex};
+
+use serde_json::{json, Map, Value};
+use spillway_common::envelope::{ContractError, ErrorCode, VersionInfo};
+use spillway_ui_commands::{App, Fleet, Member, Problem, Program, COMMANDS};
+
+const FAKE: &str = include_str!("../../spillway/ui/src/data/fake.json");
+
+#[derive(Default)]
+struct World {
+    /// `environment` -> `command` -> the data answered.
+    answers: HashMap<(String, String), Value>,
+    silent: HashSet<String>,
+    incompatible: HashSet<String>,
+    /// Orchestrators that do not answer while their environment does.
+    no_orchestrator: HashSet<String>,
+    refused: HashMap<String, ErrorCode>,
+    /// Every command sent: `environment command args`.
+    sent: Vec<(String, String, Value)>,
+}
+
+#[derive(Clone, Default)]
+struct Fake(Arc<Mutex<World>>);
+
+impl Fake {
+    fn world(&self) -> std::sync::MutexGuard<'_, World> {
+        self.0.lock().unwrap()
+    }
+
+    fn answer(&self, environment: &str, command: &str, data: Value) {
+        let key = (environment.into(), command.into());
+        self.world().answers.insert(key, data);
+    }
+
+    fn silence(&self, environment: &str) {
+        self.world().silent.insert(environment.into());
+    }
+
+    fn sent(&self, command: &str) -> Vec<(String, Value)> {
+        let world = self.world();
+        let of = world.sent.iter().filter(|(_, c, _)| c == command);
+        of.map(|(e, _, a)| (e.clone(), a.clone())).collect()
+    }
+}
+
+impl Fleet for Fake {
+    fn members(&self) -> Result<Vec<Member>, String> {
+        let named = |name: &str, address: Option<&str>| Member {
+            name: Some(name.into()),
+            address: address.map(String::from),
+        };
+        Ok(vec![
+            named("local", None),
+            named("dev-1", Some("agent@dev-1")),
+            Member {
+                name: None,
+                address: Some("agent@bare".into()),
+            },
+        ])
+    }
+
+    fn version(&self, environment: &str, program: Program) -> Result<VersionInfo, Problem> {
+        let world = self.world();
+        if world.silent.contains(environment) {
+            return Err(Problem::Unreachable("no route".into()));
+        }
+        if world.incompatible.contains(environment) {
+            return Err(Problem::Incompatible("incompatible: update".into()));
+        }
+        if program == Program::Orchestrator && world.no_orchestrator.contains(environment) {
+            return Err(Problem::Unreachable("not running".into()));
+        }
+        Ok(VersionInfo::current())
+    }
+
+    fn call(
+        &self,
+        environment: &str,
+        _: Program,
+        command: &str,
+        args: Map<String, Value>,
+    ) -> Result<Value, Problem> {
+        let mut world = self.world();
+        world
+            .sent
+            .push((environment.into(), command.into(), Value::Object(args)));
+        if world.silent.contains(environment) {
+            return Err(Problem::Unreachable("no route".into()));
+        }
+        if let Some(code) = world.refused.get(command) {
+            return Err(Problem::Refused(ContractError::new(
+                *code,
+                "refused\u{1b}[2J",
+            )));
+        }
+        world
+            .answers
+            .get(&(environment.into(), command.into()))
+            .cloned()
+            .ok_or_else(|| {
+                let code = ErrorCode::UnknownCommand;
+                Problem::Refused(ContractError::new(code, "unknown command"))
+            })
+    }
+}
+
+/// The first environment of the view's fake data that answers with workspaces.
+fn sample() -> Value {
+    let fake: Value = serde_json::from_str(FAKE).unwrap();
+    fake["environments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["status"] == "ok" && e["workspaces"][0].is_object())
+        .unwrap()
+        .clone()
+}
+
+fn a_task(state: &str, waiting_reason: Value) -> Value {
+    let fake: Value = serde_json::from_str(FAKE).unwrap();
+    let mut task = fake["tasks"][0]["task"].clone();
+    task["id"] = json!("t1");
+    task["level"] = json!(3);
+    task["state"] = json!(state);
+    task["waiting_reason"] = waiting_reason;
+    task
+}
+
+struct Setup {
+    fleet: Fake,
+    app: App<Fake>,
+    folder: tempfile::TempDir,
+}
+
+fn setup() -> Setup {
+    let fleet = Fake::default();
+    let mut sample = sample();
+    sample["info"]["roles"] = json!(["dev", "orchestrator"]);
+    for name in ["local", "dev-1"] {
+        fleet.answer(name, "environment.info", sample["info"].clone());
+        let workspaces = json!({"workspaces": sample["workspaces"]});
+        fleet.answer(name, "workspace.list", workspaces);
+        fleet.answer(name, "environment.stats", sample["stats"].clone());
+        fleet.answer(name, "environment.check", json!({"checks": []}));
+        fleet.answer(name, "repo.list", json!({"repositories": []}));
+        fleet.answer(name, "task.list", json!({"tasks": []}));
+        fleet.answer(name, "workspace.down", json!({}));
+    }
+    let folder = tempfile::tempdir().unwrap();
+    let database = folder.path().join("state/ui.sqlite");
+    let app = App::new(fleet.clone(), &database, folder.path()).unwrap();
+    Setup { fleet, app, folder }
+}
+
+impl Setup {
+    fn run(&self, command: &str, args: Value) -> Value {
+        self.app.dispatch(command, args).unwrap()
+    }
+
+    fn code(&self, command: &str, args: Value) -> String {
+        self.app.dispatch(command, args).unwrap_err().code
+    }
+
+    /// The same application after a restart: nothing left in memory.
+    fn restart(&mut self) {
+        let database = self.folder.path().join("state/ui.sqlite");
+        self.app = App::new(self.fleet.clone(), &database, self.folder.path()).unwrap();
+    }
+}
+
+fn actions() -> Vec<(&'static str, Value)> {
+    let task = json!({"orchestrator": "dev-1", "task": "t1"});
+    vec![
+        (
+            "workspace_down",
+            json!({"environment": "dev-1", "slug": "a"}),
+        ),
+        ("check_environment", json!({"environment": "dev-1"})),
+        ("task_stop", task.clone()),
+        ("task_retry", task.clone()),
+        ("task_approve", task),
+    ]
+}
+
+#[test]
+fn no_action_reaches_a_silent_or_incompatible_environment() {
+    for (incompatible, code) in [(false, "unreachable"), (true, "incompatible_contract")] {
+        let setup = setup();
+        // Collected while it answered: what was seen then must not open the gate.
+        setup.run("list_environments", json!({}));
+        if incompatible {
+            setup.fleet.world().incompatible.insert("dev-1".into());
+        } else {
+            setup.fleet.silence("dev-1");
+        }
+        setup.fleet.world().sent.clear();
+        for (command, args) in actions() {
+            assert_eq!(setup.code(command, args), code, "{command}");
+        }
+        assert!(setup.fleet.world().sent.is_empty(), "nothing was sent");
+    }
+}
+
+#[test]
+fn an_action_needs_a_listed_name_and_task_actions_need_the_orchestrator() {
+    let setup = setup();
+    for name in ["elsewhere", "agent@bare", ""] {
+        let args = json!({"environment": name, "slug": "a"});
+        assert_eq!(setup.code("workspace_down", args), "unknown_environment");
+    }
+    setup.fleet.world().no_orchestrator.insert("dev-1".into());
+    let args = json!({"orchestrator": "dev-1", "task": "t1"});
+    assert_eq!(setup.code("task_stop", args), "unreachable");
+    assert!(setup.fleet.world().sent.is_empty());
+}
+
+#[test]
+fn actions_send_exactly_their_command() {
+    let setup = setup();
+    let shown = json!({"task": a_task("waiting", json!("approval"))});
+    setup.fleet.answer("dev-1", "task.show", shown);
+    for command in ["task.approve", "task.stop", "task.retry"] {
+        setup.fleet.answer("dev-1", command, json!({}));
+    }
+    for (command, args) in actions() {
+        setup.run(command, args);
+    }
+    let one = |command| setup.fleet.sent(command).pop().unwrap().1;
+    // Never `force`.
+    assert_eq!(one("workspace.down"), json!({"slug": "a"}));
+    let approval = json!({"task": "t1", "level": 3, "by": "operator"});
+    assert_eq!(one("task.approve"), approval);
+    assert_eq!(one("task.stop"), json!({"task": "t1"}));
+    assert_eq!(one("task.retry"), json!({"task": "t1"}));
+    let forced = json!({"environment": "dev-1", "slug": "a", "force": true});
+    assert_eq!(setup.code("workspace_down", forced), "invalid_request");
+}
+
+#[test]
+fn a_silent_environment_shows_what_was_read_last() {
+    let mut setup = setup();
+    let worktrees = json!({"worktrees": []});
+    setup.fleet.answer("dev-1", "worktree.list", worktrees);
+    let named = json!({"environment": "dev-1"});
+    assert_eq!(
+        setup.run("list_worktrees", named.clone())["observed_at"],
+        Value::Null
+    );
+    let before = setup.run("list_environments", json!({}));
+    assert_eq!(before[1]["status"], "ok");
+    assert_eq!(before[2]["status"], "unconfirmed");
+
+    setup.fleet.silence("dev-1");
+    setup.restart();
+    let after = setup.run("list_environments", json!({}));
+    assert_eq!(after[1]["status"], "stale");
+    for kept in [
+        "info",
+        "stats",
+        "workspaces",
+        "checks",
+        "repositories",
+        "version",
+    ] {
+        assert!(!after[1][kept].is_null(), "{kept}");
+    }
+    assert!(after[1]["last_contact"].is_string());
+    assert!(setup.run("list_worktrees", named.clone())["observed_at"].is_string());
+    // Nothing was ever read of its runs.
+    assert_eq!(setup.code("list_runs", named.clone()), "unreachable");
+    assert_eq!(setup.code("list_routes", named), "unreachable");
+}
+
+#[test]
+fn an_environment_that_answers_shows_nothing_old() {
+    let mut setup = setup();
+    setup.run("list_environments", json!({}));
+    let key = ("dev-1".to_string(), "environment.stats".to_string());
+    setup.fleet.world().answers.remove(&key);
+    setup.restart();
+    let after = setup.run("list_environments", json!({}));
+    assert_eq!(
+        (&after[1]["status"], &after[1]["stats"]),
+        (&json!("ok"), &Value::Null)
+    );
+}
+
+#[test]
+fn a_refusal_is_an_error_with_clean_text() {
+    let setup = setup();
+    setup.run("list_environments", json!({}));
+    let code = ErrorCode::NotPermitted;
+    setup.fleet.world().refused.insert("run.list".into(), code);
+    let refused = setup
+        .app
+        .dispatch("list_runs", json!({"environment": "dev-1"}))
+        .unwrap_err();
+    assert_eq!(refused.code, "not_permitted");
+    assert!(!refused.message.contains('\u{1b}'));
+}
+
+#[test]
+fn a_silent_orchestrator_keeps_its_notifications_read() {
+    let mut setup = setup();
+    let listed = json!({"tasks": [{"id": "t1"}]});
+    setup.fleet.answer("dev-1", "task.list", listed);
+    let shown = json!({"task": a_task("failed", Value::Null)});
+    setup.fleet.answer("dev-1", "task.show", shown);
+    let failed = |issues: Value| {
+        let all = issues.as_array().unwrap().clone();
+        all.into_iter().find(|i| i["type"] == "task-failed")
+    };
+    let issue = failed(setup.run("attention", json!({}))).unwrap();
+    setup.run("mark_read", json!({"ids": [issue["id"]]}));
+    assert_eq!(
+        failed(setup.run("attention", json!({}))).unwrap()["read"],
+        true
+    );
+
+    setup.fleet.world().no_orchestrator.insert("dev-1".into());
+    setup.restart();
+    assert_eq!(setup.run("tasks", json!({}))["missing"], json!(["dev-1"]));
+    assert!(failed(setup.run("attention", json!({}))).is_none());
+
+    setup.fleet.world().no_orchestrator.clear();
+    setup.restart();
+    let again = failed(setup.run("attention", json!({}))).unwrap();
+    assert_eq!((&again["id"], &again["read"]), (&issue["id"], &json!(true)));
+}
+
+#[test]
+fn history_asks_only_what_is_missing_and_checks_it() {
+    let setup = setup();
+    let answer = json!({
+        "from": "2026-12-22T00:00:00Z", "to": "2026-12-22T01:00:00Z", "step": 60,
+        "points": [{"time": "2026-12-22T00:05:00Z", "cpu_percent_mean": 1.0,
+                    "cpu_percent_max": 2.0, "mem_used_bytes_mean": 3, "mem_used_bytes_max": 4}]
+    });
+    setup.fleet.answer("dev-1", "environment.history", answer);
+    let args = json!({"environment": "dev-1", "from": "2026-12-22T00:00:00Z",
+                      "to": "2026-12-22T01:00:00Z", "step": 60});
+    for _ in 0..2 {
+        let curve = setup.run("history", args.clone());
+        assert_eq!(curve["points"].as_array().unwrap().len(), 1);
+    }
+    assert_eq!(setup.fleet.sent("environment.history").len(), 1);
+}
+
+#[test]
+fn the_shortcuts_setting_survives_a_restart() {
+    let mut setup = setup();
+    let first = setup.run("configuration", json!({}));
+    assert_eq!(first["shortcuts_enabled"], true);
+    setup.run("save_configuration", json!({"shortcuts_enabled": false}));
+    setup.restart();
+    let again = setup.run("configuration", json!({}));
+    assert_eq!(again["shortcuts_enabled"], false);
+    assert_eq!(again["thresholds"], json!({"cpu": 85, "memory": 85}));
+}
+
+#[test]
+fn every_command_is_dispatched() {
+    let setup = setup();
+    for command in COMMANDS {
+        // Arguments are checked per command: a wrong one is never an unknown command.
+        let code = setup.code(command, json!({"nonsense": 1}));
+        assert_eq!(code, "invalid_request", "{command}");
+    }
+    assert_eq!(setup.code("rm", json!({})), "unknown_command");
+}
+
+/// The TypeScript client invokes the names the core answers, all of them.
+#[test]
+fn the_view_invokes_exactly_these_commands() {
+    let client = include_str!("../../spillway/ui/src/data/tauri.ts");
+    let mut invoked: Vec<&str> = client
+        .split("call(\"")
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+        .collect();
+    invoked.sort_unstable();
+    let mut known = COMMANDS.to_vec();
+    known.sort_unstable();
+    assert_eq!(invoked, known);
+}

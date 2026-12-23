@@ -11,8 +11,8 @@ use super::{Facts, PODMAN_KIND};
 use crate::{
     clean_text, Capabilities, ContainerId, ContainerInfo, ContainerName, ContainerPosture,
     ContainerState, ContainerStats, EngineError, ExitOutcome, ImageId, Isolation, LabelSupport,
-    LimitSupport, LogLine, LogQuery, NetworkInfo, NetworkName, ObservedLimits, Selector, Timestamp,
-    VolumeInfo, VolumeName, MAX_LOG_LINE_CHARS,
+    LimitSupport, LogLine, LogQuery, NetworkInfo, NetworkName, ObservedLimits, ObservedMount,
+    Selector, Timestamp, VolumeInfo, VolumeName, MAX_LOG_LINE_CHARS,
 };
 
 /// Longest engine-provided text kept in an error or a detail.
@@ -98,6 +98,8 @@ struct ClientVersion {
 #[derive(Deserialize)]
 struct InfoAnswer {
     host: HostInfo,
+    #[serde(default)]
+    store: StoreInfo,
 }
 
 #[derive(Deserialize)]
@@ -119,6 +121,51 @@ struct HostInfo {
     rootless_network_cmd: String,
     #[serde(default)]
     service_is_remote: bool,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct StoreInfo {
+    #[serde(default)]
+    graph_root: String,
+    #[serde(default)]
+    volume_path: String,
+}
+
+/// Where the engine keeps what it stores: images and layers, and the volumes.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct Storage {
+    graph_root: Option<PathBuf>,
+    volume_path: Option<PathBuf>,
+}
+
+impl Storage {
+    fn new(info: StoreInfo) -> Self {
+        let folder = |text: String| Some(PathBuf::from(text)).filter(|p| p.is_absolute());
+        Self {
+            graph_root: folder(info.graph_root),
+            volume_path: folder(info.volume_path),
+        }
+    }
+
+    /// The volume whose folder `path` is, or is inside.
+    fn volume_of(&self, path: &Path) -> Option<String> {
+        let inside = path.strip_prefix(self.volume_path.as_deref()?).ok()?;
+        inside
+            .components()
+            .next()?
+            .as_os_str()
+            .to_str()
+            .map(str::to_string)
+    }
+
+    /// Whether `path` is, holds or is part of the engine's storage.
+    fn touches(&self, path: &Path) -> bool {
+        [&self.graph_root, &self.volume_path]
+            .into_iter()
+            .flatten()
+            .any(|folder| path.starts_with(folder) || folder.starts_with(path))
+    }
 }
 
 #[derive(Deserialize)]
@@ -150,7 +197,7 @@ pub(super) fn major(version: &str) -> Option<u32> {
 
 pub(super) fn facts(version: &[u8], info: &[u8]) -> Result<Facts, EngineError> {
     let client = json::<VersionAnswer>("version", version)?.client;
-    let host = json::<InfoAnswer>("info", info)?.host;
+    let InfoAnswer { host, store } = json::<InfoAnswer>("info", info)?;
     if host.service_is_remote {
         return Err(EngineError::Unavailable(
             "the CLI drives a remote engine; only the local one is supported".into(),
@@ -210,6 +257,7 @@ pub(super) fn facts(version: &[u8], info: &[u8]) -> Result<Facts, EngineError> {
     Ok(Facts {
         capabilities,
         socket,
+        storage: Storage::new(store),
     })
 }
 
@@ -340,20 +388,29 @@ pub(super) fn volumes(stdout: &[u8], sel: &Selector) -> Result<Vec<VolumeInfo>, 
         .collect()
 }
 
-/// The path or device a volume was told to mount, if any: such a volume is a bind mount in
-/// disguise.
-pub(super) fn volume_device(stdout: &[u8]) -> Result<Option<String>, EngineError> {
+/// What one volume is: the path or device it was told to mount, if any (such a volume is a bind
+/// mount in disguise), and its labels.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct VolumeDetails {
+    pub device: Option<String>,
+    pub labels: LabelMap,
+}
+
+pub(super) fn volume_details(stdout: &[u8]) -> Result<VolumeDetails, EngineError> {
     let volumes: Vec<ListedVolume> = json("volume inspect", stdout)?;
     let volume = volumes
         .into_iter()
         .next()
         .ok_or_else(|| untrusted("volume inspect: empty answer"))?;
-    Ok(volume
-        .options
-        .unwrap_or_default()
-        .into_iter()
-        .find(|(key, value)| key.eq_ignore_ascii_case("device") && !value.is_empty())
-        .map(|(_, value)| value))
+    Ok(VolumeDetails {
+        device: volume
+            .options
+            .unwrap_or_default()
+            .into_iter()
+            .find(|(key, value)| key.eq_ignore_ascii_case("device") && !value.is_empty())
+            .map(|(_, value)| value),
+        labels: clean_labels(volume.labels.unwrap_or_default()),
+    })
 }
 
 // --- Inspection ------------------------------------------------------------
@@ -367,6 +424,29 @@ pub(super) struct Inspected {
     #[serde(default)]
     mounts: Option<Vec<InspectedMount>>,
     host_config: HostConfig,
+    config: InspectedConfig,
+    network_settings: NetworkSettings,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct InspectedConfig {
+    hostname: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct NetworkSettings {
+    /// Absent without a network of its own.
+    #[serde(default)]
+    networks: Option<BTreeMap<String, JoinedNetwork>>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct JoinedNetwork {
+    #[serde(default)]
+    aliases: Option<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -464,34 +544,72 @@ impl Inspected {
             .collect()
     }
 
-    /// `volume_devices`: for each volume that is a bind mount in disguise, what it mounts.
+    /// The volumes whose folder is mounted by its path rather than by their name.
+    pub fn volume_paths(&self, storage: &Storage) -> Vec<VolumeName> {
+        self.mounts
+            .iter()
+            .flatten()
+            .filter(|m| m.kind != "volume")
+            .flat_map(|m| seen_paths(&m.source))
+            .filter_map(|path| VolumeName::observed(storage.volume_of(&path)?).ok())
+            .collect()
+    }
+
+    /// `volumes`: what is known of each volume of the two lists above.
     pub fn posture(
         &self,
-        volume_devices: &BTreeMap<String, String>,
+        volumes: &BTreeMap<String, VolumeDetails>,
         engine_socket: Option<&Path>,
+        storage: &Storage,
     ) -> ContainerPosture {
         let config = &self.host_config;
         let limit = |value: i64| u64::try_from(value).ok().filter(|v| *v > 0);
         let memory = limit(config.memory);
         let mut writable_binds = Vec::new();
         let mut engine_socket_mounted = false;
+        let mut engine_storage_mounted = false;
+        let mut mounts = Vec::new();
         for mount in self.mounts.iter().flatten() {
-            let source = match mount.kind.as_str() {
-                "volume" => match volume_devices.get(&mount.name) {
+            let volume = |name: &str| {
+                volumes.get(name).map(|details| ObservedMount::Volume {
+                    name: name.to_string(),
+                    labels: details.labels.clone(),
+                })
+            };
+            let source = if mount.kind == "volume" {
+                mounts.extend(volume(&mount.name));
+                match volumes.get(&mount.name).and_then(|v| v.device.as_ref()) {
                     Some(device) => device,
                     None => continue,
-                },
-                _ => &mount.source,
+                }
+            } else {
+                &mount.source
             };
-            // The engine reports the path as given: follow symbolic links when possible.
-            let given = Path::new(source);
-            let real = std::fs::canonicalize(given);
-            engine_socket_mounted |= exposes_socket(given, engine_socket)
-                || real.is_ok_and(|path| exposes_socket(&path, engine_socket));
+            let paths = seen_paths(source);
+            for path in &paths {
+                engine_socket_mounted |= exposes_socket(path, engine_socket);
+                match storage.volume_of(path).and_then(|name| volume(&name)) {
+                    Some(found) => mounts.push(found),
+                    None => engine_storage_mounted |= storage.touches(path),
+                }
+            }
             if mount.writable {
                 writable_binds.push(clean_text(source, 4096));
             }
+            mounts.push(ObservedMount::Path {
+                paths,
+                writable: mount.writable,
+            });
         }
+        let network_names = self
+            .network_settings
+            .networks
+            .iter()
+            .flat_map(BTreeMap::values)
+            .flat_map(|n| n.aliases.iter().flatten())
+            .chain(std::iter::once(&self.config.hostname))
+            .map(|name| clean_text(name, MAX_TEXT))
+            .collect();
         let network = config.network_mode.as_str();
         ContainerPosture {
             privileged: config.privileged,
@@ -547,8 +665,21 @@ impl Inspected {
                 .collect(),
             writable_binds,
             engine_socket_mounted,
+            engine_storage_mounted,
+            mounts,
+            network_names,
         }
     }
+}
+
+/// The path as the engine reports it, which is the one it was given, then with its symbolic
+/// links followed when that leads elsewhere.
+fn seen_paths(source: &str) -> Vec<PathBuf> {
+    let given = PathBuf::from(source);
+    let real = std::fs::canonicalize(&given)
+        .ok()
+        .filter(|real| *real != given);
+    std::iter::once(given).chain(real).collect()
 }
 
 fn clean_list(list: Option<&[String]>) -> Vec<String> {

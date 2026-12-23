@@ -165,9 +165,15 @@ async fn an_agent_sees_its_worktree_only_on_real_podman() {
     // It is audited and removed as part of its workspace.
     let scope = Scope::new(names, &[], NetworkName::new("edge").unwrap()).unwrap();
     let limits = ResourceLimits::new(1.0, 512 << 20, 256).unwrap();
-    let report = workspace::audit(&engine, &scope, &limits, Duration::from_secs(5))
-        .await
-        .unwrap();
+    let report = workspace::audit(
+        &engine,
+        &scope,
+        &limits,
+        Duration::from_secs(5),
+        &Default::default(),
+    )
+    .await
+    .unwrap();
     assert!(!report.violated(), "{:?}", report.error_message());
     assert_eq!(report.warnings(), Vec::<String>::new());
     let report = workspace::cleanup(&engine, &scope).await.unwrap();

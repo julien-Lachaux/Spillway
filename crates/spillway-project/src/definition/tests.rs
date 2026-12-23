@@ -599,3 +599,26 @@ fn secrets_are_found_in_free_text() {
         - `internationalisation-of-the-user-interface-in-three-languages`\n";
     assert_eq!(suspicious_lines(prose), [0u32; 0]);
 }
+
+#[test]
+fn surfaces_are_a_closed_list_or_still_to_be_decided() {
+    let with = |surfaces: &str| {
+        format!(
+            "schema_version = 1\nlanguages = [\"C\"]\n\n[project]\nname = \"demo\"\n\
+             surfaces = {surfaces}\n"
+        )
+    };
+    for good in [
+        r#"["ui"]"#,
+        r#"["ui", "service", "library", "cli"]"#,
+        r#""to-be-decided""#,
+    ] {
+        assert_eq!(validate_toml(FILE, &with(good), Level::Draft), [], "{good}");
+    }
+    for bad in [r#"[]"#, r#"["web"]"#, r#"["ui", "ui"]"#, r#""ui""#] {
+        assert!(
+            !validate_toml(FILE, &with(bad), Level::Draft).is_empty(),
+            "{bad}"
+        );
+    }
+}

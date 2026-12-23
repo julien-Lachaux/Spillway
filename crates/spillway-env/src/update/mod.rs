@@ -4,7 +4,7 @@
 
 mod idle;
 pub mod local;
-mod release;
+pub(crate) mod release;
 mod swap;
 
 use std::fs;

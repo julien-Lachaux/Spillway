@@ -14,6 +14,7 @@ Commands (implemented progressively, see specs/):
   init       adopt Spillway in this project: managed files, lock and hook
   sync       restore the managed files of the pinned version
   check      verify they are intact (offline, read-only)
+  agents     list the agents and conventions, active or not, and why
   upgrade    move the project to a newer Spillway version
   prune      remove cached versions from your cache (never automatic)
   version    print name, version and formats as one line of JSON
@@ -38,10 +39,10 @@ Options of init and upgrade (required):
 Options of upgrade:
   --list                show the published stable versions instead of upgrading
 
-Options of check:
-  --rev <commit>        check this commit instead of the working tree
+Options of check and agents:
+  --rev <commit>        read this commit instead of the working tree
 
-Options of init, sync, upgrade, prune, check, brief prompt and brief import:
+Options of init, sync, upgrade, prune, check, agents, brief prompt and brief import:
   --project-dir <path>  use the project containing this folder (default: current folder)
   --json                print one JSON object on stdout, nothing else
   --quiet               do not print the success line
@@ -184,6 +185,7 @@ mod tests {
             "init",
             "sync",
             "check",
+            "agents",
             "upgrade",
             "prune",
             "version",

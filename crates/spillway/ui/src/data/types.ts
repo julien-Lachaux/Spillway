@@ -63,6 +63,114 @@ export interface Workspace {
  */
 export type EnvironmentStatus = "ok" | "stale" | "incompatible" | "error" | "unconfirmed";
 
+/** `environment.stats`: one sample. */
+export interface EnvironmentStats {
+  cpu_percent: number;
+  cpus: number;
+  mem_used_bytes: number;
+  mem_total_bytes: number;
+  sampled_at: string;
+}
+
+/** `environment.history`: one point per step that has records; a gap has none. */
+export interface History {
+  from: string;
+  to: string;
+  step: number;
+  points: {
+    time: string;
+    cpu_percent_mean: number;
+    cpu_percent_max: number;
+    mem_used_bytes_mean: number;
+    mem_used_bytes_max: number;
+  }[];
+}
+
+export interface Check {
+  id: "settings" | "engine" | "proxy" | "identity" | "runner" | "isolation" | "metrics";
+  ok: boolean;
+  message: string;
+}
+
+export type RunState =
+  | "waiting"
+  | "running"
+  | "done"
+  | "failed"
+  | "cancelled"
+  | "timeout"
+  | "disconnected";
+
+/** One entry of `run.list` (runner role). The Rust types do not have it yet. */
+export interface Run {
+  id: string;
+  project: string;
+  commit: string;
+  task: string;
+  state: RunState;
+  exit_code: number | null;
+  started_at: string | null;
+  finished_at: string | null;
+  source: string;
+}
+
+/** One entry of `repo.list`. */
+export interface Repository {
+  /** `[<group>/]<project>`. */
+  project: string;
+  forge: string;
+  dir: string;
+  remote: string;
+  default_branch: string | null;
+  /** Only the fingerprint: `read` and `write` come from `repo.check`, not asked here. */
+  key: { fingerprint: string | null };
+  has_up_command: boolean;
+  min_version: string | null;
+  last_fetch: string | null;
+}
+
+/** One entry of `worktree.list`. */
+export interface Worktree {
+  path: string;
+  project: string;
+  branch: string | null;
+  workspace: string | null;
+  /** The clone itself. */
+  main: boolean;
+  dirty: boolean;
+  /** `null`: Git could not tell; the worktree then counts as dirty. */
+  dirty_files: number | null;
+  /** `null` without an upstream. */
+  ahead: number | null;
+}
+
+/** One entry of `route.list`; `host` is the HTTP host name, `null` for a file without one. */
+export interface Route {
+  host: string | null;
+  url: string | null;
+  workspace: string | null;
+  status: number | null;
+  responds: boolean | null;
+}
+
+/** One container of `workspace.stats`. The measures are `null` when it does not run. */
+export interface ContainerUsage {
+  name: string;
+  state: string;
+  cpu_percent: number | null;
+  mem_bytes: number | null;
+  mem_limit_bytes: number | null;
+  pids: number | null;
+  limits: { cpus: number; memory: string; pids: number; origin: "project" | "environment" } | null;
+}
+
+/** One line of `workspace.logs`. Untrusted text, shown as is. */
+export interface LogEntry {
+  container: string;
+  time: string;
+  text: string;
+}
+
 export interface EnvironmentSnapshot {
   /** `null` only when `unconfirmed`. */
   name: string | null;
@@ -75,6 +183,142 @@ export interface EnvironmentSnapshot {
   /** UTC, RFC 3339. */
   last_contact: string | null;
   info: EnvironmentInfo | null;
+  /** Last known sample and checks; `null`: never read. */
+  stats: EnvironmentStats | null;
+  checks: Check[] | null;
+  repositories: Repository[] | null;
   /** `null`: never read. */
   workspaces: Workspace[] | null;
+}
+
+/** What the core says needs attention (`spillway-ui-data`). The view only words it. */
+export type Issue = {
+  /** Notification identifier: environment, kind, object and occurrence. */
+  id: string;
+  severity: "danger" | "warning";
+  environment: string;
+  /** The environment has a name: it has a screen. */
+  named: boolean;
+  read: boolean;
+} & (
+  | { type: "status"; status: Exclude<EnvironmentStatus, "ok">; reason: string | null }
+  | { type: "limit"; used: number; limit: number }
+  | { type: "cpu" | "memory"; value: number; threshold: number }
+  | { type: "workspace-failed"; slug: string; message: string | null }
+  | { type: "workspace-containers"; slug: string }
+  | { type: "check"; check: Check["id"]; message: string }
+  | { type: "warning"; message: string }
+  | { type: "update"; version: string; message: string | null }
+  | { type: "task-failed"; task: string; title: string; error: string | null }
+  | { type: "task-approval" | "task-review"; task: string; title: string }
+);
+
+/** A list that can be old. `observed_at`: null for a current answer, else when it was read. */
+export interface Reading<T> {
+  items: T[];
+  observed_at: string | null;
+}
+
+/** A project of every environment, as the core groups them: environments by name. */
+export interface ProjectGroup {
+  id: string;
+  group: string | null;
+  clones: { environment: string; repository: Repository }[];
+  workspaces: { environment: string; workspace: Workspace }[];
+}
+
+export type TaskState = "waiting" | "running" | "review" | "done" | "failed";
+
+/** A task of the orchestrator (`task.show`), with the JSON names of `spillway-orchestrator`. */
+export interface Task {
+  id: string;
+  title: string;
+  project: string;
+  type: string;
+  instructions: string;
+  level: number;
+  agent: string;
+  language: string | null;
+  lane: string;
+  state: TaskState;
+  waiting_reason:
+    | "approval"
+    | "no_environment"
+    | "limit"
+    | "no_model"
+    | "runner"
+    | "operator"
+    | "environment_unreachable"
+    | "reviewer"
+    | "publication"
+    | null;
+  error: string | null;
+  model: string | null;
+  environment: string;
+  branch: string | null;
+  workspace: string | null;
+  created_at: string;
+  started_at: string | null;
+  progress: { percent: number; done: string[]; current: string | null };
+  log: { at: string; message: string }[];
+  result: { files: { path: string; added: number; removed: number }[]; tests: string | null } | null;
+  attempts: {
+    number: number;
+    agent: string;
+    model: string;
+    level: number;
+    tests: string | null;
+    outcome: string | null;
+  }[];
+  pull_request: { number: number; title: string; state: string } | null;
+  card: { id: string; title: string; list: string } | null;
+  review: { reviewer: string; state: string; remarks: string[] } | null;
+}
+
+/** A task and the environment of the orchestrator that manages it. */
+export interface TrackedTask {
+  orchestrator: string;
+  task: Task;
+}
+
+/** What was gathered from several environments, and those that did not answer. */
+export interface Collected<T> {
+  items: T[];
+  missing: string[];
+}
+
+export interface Orchestrator {
+  environment: string;
+  state: "running" | "stopped" | "unknown";
+  since: string | null;
+  version: string | null;
+  projects: string[];
+}
+
+export interface Activity {
+  type: "task.done" | "task.failed" | "task.review_waiting" | "environment.unreachable";
+  at: string;
+  environment: string;
+  project: string | null;
+  task: string | null;
+}
+
+/** A line of the journal of attempts (`spillway-log`). */
+export type JournalEntry = { id: string; at: string } & (
+  | { event: "start"; task: string; project?: string; level: number; model: string; agent: string }
+  | { event: "finish"; outcome: string; attempts: number }
+  | { event: "review"; verdict: string; reviewer: string }
+  | { event: "approve"; task: string; level: number; by: string }
+);
+
+export interface JournalLine {
+  environment: string;
+  entry: JournalEntry;
+}
+
+export interface Configuration {
+  thresholds: { cpu: number; memory: number };
+  /** The `g` then letter shortcuts, which can be turned off (WCAG 2.1.4). */
+  shortcuts_enabled: boolean;
+  providers: { provider: string; environment: string; configured: boolean; responds: boolean }[];
 }

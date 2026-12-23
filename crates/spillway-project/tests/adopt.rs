@@ -5,7 +5,9 @@
 mod common;
 
 use common::*;
+use minisign::{KeyAlgorithm, KeyPair};
 use std::fs;
+use std::io::Cursor;
 use std::path::PathBuf;
 
 /// Serves `release/<version>/<asset>` and `release/releases.json`, and logs what was asked.
@@ -19,8 +21,6 @@ case "$url" in
 esac
 exit 22
 "#;
-
-const PLACEHOLDER: &str = ".claude/agents/spillway-placeholder.md";
 
 fn target() -> String {
     let system = if cfg!(target_os = "macos") {
@@ -88,7 +88,7 @@ fn cached(p: &Project, version: &str) -> PathBuf {
 fn init_then_check_passes_offline() {
     use std::os::unix::fs::PermissionsExt;
     let p = adopted();
-    for f in [PLACEHOLDER, ".spillway/agent-instructions.md", HOOK, SCHEMA] {
+    for f in [AGENT, ".spillway/agent-instructions.md", HOOK, SCHEMA] {
         assert!(p.root().join(f).is_file(), "{f}");
     }
     let mode = fs::metadata(p.root().join(HOOK))
@@ -96,7 +96,12 @@ fn init_then_check_passes_offline() {
         .permissions()
         .mode();
     assert_eq!(mode & 0o100, 0o100);
-    assert_eq!(p.git(&["config", "core.hooksPath"]), ".spillway/hooks");
+    let installed = p.root().canonicalize().unwrap().join(".git/spillway-hooks");
+    assert_eq!(
+        p.git(&["config", "core.hooksPath"]),
+        installed.to_str().unwrap()
+    );
+    assert_eq!(read(&p, ".git/spillway-hooks/pre-push"), HOOK_TEXT);
     let lock = read(&p, ".spillway/lock.toml");
     assert!(lock.contains(&format!("version = \"{VERSION}\"")), "{lock}");
     assert!(lock.contains(&sha256(b"this release")), "{lock}");
@@ -156,12 +161,12 @@ fn upgrade_list_shows_the_stable_releases_and_changes_nothing() {
 #[test]
 fn init_lists_every_conflict_and_writes_nothing() {
     let p = empty();
-    p.write(PLACEHOLDER, "mine\n");
+    p.write(AGENT, "mine\n");
     p.write(HOOK, "mine\n");
     let o = p.run(&["init", "--version", VERSION]);
     assert_eq!(o.status.code(), Some(1));
     let text = stderr(&o);
-    for f in [PLACEHOLDER, HOOK] {
+    for f in [AGENT, HOOK] {
         assert!(text.contains(&format!("{f}: path_conflict")), "{text}");
     }
     assert!(!p.root().join(".spillway/lock.toml").exists());
@@ -202,7 +207,7 @@ fn a_download_that_fails_leaves_the_project_untouched() {
 #[test]
 fn sync_restores_what_was_edited_and_nothing_else() {
     let p = adopted();
-    p.write(PLACEHOLDER, "edited\n");
+    p.write(AGENT, "edited\n");
     fs::remove_file(p.root().join(SCHEMA)).unwrap();
     p.write(".claude/agents/mine.md", "mine\n");
     assert_eq!(p.run(&["check"]).status.code(), Some(1));
@@ -210,7 +215,7 @@ fn sync_restores_what_was_edited_and_nothing_else() {
     assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
     assert_eq!(
         stdout(&o),
-        format!("ok: restored {PLACEHOLDER}\nok: restored {SCHEMA}\n")
+        format!("ok: restored {AGENT}\nok: restored {SCHEMA}\n")
     );
     assert_eq!(read(&p, ".claude/agents/mine.md"), "mine\n");
     assert_eq!(p.run(&["check"]).status.code(), Some(0));
@@ -228,11 +233,11 @@ fn sync_fixes_the_lock_but_not_over_a_file_it_does_not_list() {
     assert_eq!(read(&p, ".spillway/lock.toml"), lock);
 
     p.write(".spillway/lock.toml", &lock[..cut]);
-    p.write(PLACEHOLDER, "now mine\n");
+    p.write(AGENT, "now mine\n");
     let o = p.run(&["sync"]);
     assert_eq!(o.status.code(), Some(1));
     assert!(stderr(&o).contains("path_conflict"));
-    assert_eq!(read(&p, PLACEHOLDER), "now mine\n");
+    assert_eq!(read(&p, AGENT), "now mine\n");
 }
 
 #[test]
@@ -277,7 +282,7 @@ fn upgrade_shows_what_it_changes() {
     let out = stdout(&o);
     for line in [
         format!("ok: 0.0.1 -> {VERSION}"),
-        format!("ok: added {PLACEHOLDER}"),
+        format!("ok: added {AGENT}"),
         format!("ok: changed {HOOK}"),
         "ok: removed .claude/agents/old.md".to_string(),
     ] {
@@ -291,6 +296,26 @@ fn upgrade_shows_what_it_changes() {
         "",
         "nothing staged"
     );
+}
+
+#[test]
+fn upgrade_fails_when_it_cannot_move_the_former_hook() {
+    let p = old_project();
+    p.git(&["config", "core.hooksPath", ".spillway/hooks"]);
+    fs::write(p.root().join(".git/spillway-hooks"), "in the way").unwrap();
+    let o = p.run(&["upgrade", "--to", VERSION]);
+    assert_eq!(o.status.code(), Some(4), "{}", stderr(&o));
+    assert!(stderr(&o).contains("hook_not_installed"), "{}", stderr(&o));
+    assert!(stdout(&o).contains(&format!("ok: changed {HOOK}")));
+    assert_eq!(read(&p, HOOK), HOOK_TEXT);
+
+    // What the message asks for.
+    fs::remove_file(p.root().join(".git/spillway-hooks")).unwrap();
+    let o = p.run(&["sync"]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert!(p
+        .git(&["config", "core.hooksPath"])
+        .ends_with("spillway-hooks"));
 }
 
 #[test]
@@ -336,4 +361,131 @@ fn prune_keeps_this_version_and_the_pinned_one() {
     assert_eq!(stdout(&o), "ok: removed 0.0.1\n", "{}", stderr(&o));
     assert!(cached(&p, VERSION).exists());
     assert!(!cached(&p, "0.0.1").exists());
+}
+
+/// What a case does to the published release.
+type Publish<'a> = &'a dyn Fn(&Project);
+
+/// A throwaway key, kept in memory only.
+fn key_pair() -> KeyPair {
+    KeyPair::generate_unencrypted_keypair(KeyAlgorithm::Ed25519).unwrap()
+}
+
+/// Where the operator puts the public key, and where root does.
+const USER_KEY: &str = "home/.config/spillway/release.pub";
+const SYSTEM_KEY: &str = "root/etc/spillway/release.pub";
+
+fn put(p: &Project, file: &str, text: &str) {
+    let file = p.dir.path().join(file);
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(file, text).unwrap();
+}
+
+fn trust(p: &Project, file: &str, key: &KeyPair) {
+    put(p, file, &key.pk.clone().to_box().unwrap().into_string());
+}
+
+/// Sign the checksums of a published release, with `signed_as` in the trusted comment.
+fn sign(p: &Project, version: &str, key: &KeyPair, signed_as: &str) {
+    let dir = p.bin().join("release").join(version);
+    let sums = fs::read(dir.join("checksums.txt")).unwrap();
+    let comment = format!("spillway v{signed_as}");
+    let signature = minisign::sign(None, &key.sk, Cursor::new(sums), Some(&comment), None);
+    let signature = signature.unwrap().into_string();
+    fs::write(dir.join("checksums.txt.minisig"), signature).unwrap();
+}
+
+fn untouched(p: &Project) {
+    assert!(!p.root().join(".spillway").exists());
+    assert!(!cached(p, VERSION).exists());
+    assert!(
+        !asked(p).lines().any(|l| l.ends_with(&asset())),
+        "{}",
+        asked(p)
+    );
+}
+
+#[test]
+fn with_a_release_key_init_takes_a_signed_release() {
+    for file in [USER_KEY, SYSTEM_KEY] {
+        let p = empty();
+        let key = key_pair();
+        trust(&p, file, &key);
+        sign(&p, VERSION, &key, VERSION);
+        let o = p.run(&["init", "--version", VERSION]);
+        assert_eq!(o.status.code(), Some(0), "{file}: {}", stderr(&o));
+        assert!(asked(&p).contains("checksums.txt.minisig"));
+        assert!(!stderr(&o).contains("not checked"), "{}", stderr(&o));
+    }
+}
+
+#[test]
+fn with_a_release_key_init_refuses_a_missing_or_wrong_signature() {
+    let key = key_pair();
+    let cases: [(&str, Publish); 3] = [
+        ("cannot download the signature", &|_| {}),
+        ("does not match the release key", &|p| {
+            sign(p, VERSION, &key_pair(), VERSION)
+        }),
+        ("the signature is not for", &|p| {
+            sign(p, VERSION, &key, "0.0.1")
+        }),
+    ];
+    for (why, publish) in cases {
+        let p = empty();
+        trust(&p, USER_KEY, &key);
+        publish(&p);
+        let o = p.run(&["init", "--version", VERSION]);
+        assert_eq!(o.status.code(), Some(4), "{why}: {}", stderr(&o));
+        assert!(stderr(&o).contains(why), "{why}: {}", stderr(&o));
+        untouched(&p);
+    }
+}
+
+#[test]
+fn the_key_of_root_wins_over_the_key_of_the_operator() {
+    let p = empty();
+    let operator = key_pair();
+    trust(&p, USER_KEY, &operator);
+    trust(&p, SYSTEM_KEY, &key_pair());
+    sign(&p, VERSION, &operator, VERSION);
+    let o = p.run(&["init", "--version", VERSION]);
+    assert_eq!(o.status.code(), Some(4), "{}", stderr(&o));
+    untouched(&p);
+}
+
+#[test]
+fn a_release_key_that_cannot_be_used_stops_init() {
+    for file in [USER_KEY, SYSTEM_KEY] {
+        let p = empty();
+        put(&p, file, "not a key\n");
+        sign(&p, VERSION, &key_pair(), VERSION);
+        let o = p.run(&["init", "--version", VERSION]);
+        assert_eq!(o.status.code(), Some(4), "{}", stderr(&o));
+        assert!(stderr(&o).contains("release key"), "{}", stderr(&o));
+        untouched(&p);
+    }
+}
+
+#[test]
+fn without_a_release_key_init_checks_the_checksums_only_and_says_so() {
+    let p = empty();
+    let o = p.run(&["init", "--version", VERSION]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert!(
+        stderr(&o).contains("signature of the release is not checked"),
+        "{}",
+        stderr(&o)
+    );
+    assert!(!asked(&p).contains("minisig"));
+}
+
+#[test]
+fn a_key_in_the_project_is_not_a_release_key() {
+    let p = empty();
+    trust(&p, "project/.spillway-release.pub", &key_pair());
+    trust(&p, "project/.config/spillway/release.pub", &key_pair());
+    let o = p.run(&["init", "--version", VERSION]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert!(stderr(&o).contains("is not checked"), "{}", stderr(&o));
 }

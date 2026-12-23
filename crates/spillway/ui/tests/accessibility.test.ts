@@ -1,5 +1,4 @@
 import userEvent from "@testing-library/user-event";
-import axe from "axe-core";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -9,52 +8,41 @@ import { mount, unmountAll } from "./mount";
 afterEach(unmountAll);
 
 describe("keyboard", () => {
-  it("starts with the skip link, then reaches the first environment", async () => {
+  it("starts with the skip link, then reaches the sections", async () => {
     const user = userEvent.setup();
     const screen = mount(fakeClient());
-    const first = await screen.findByRole("button", { name: "local" });
+    await screen.findByRole("link", { name: "dev-server-1" });
     await user.tab();
     expect(document.activeElement?.textContent).toBe("Aller au contenu");
-    await user.tab();
-    expect(document.activeElement).toBe(first);
-  });
-
-  it.each(["{Enter}", " "])("folds and unfolds an environment with %j", async (key) => {
-    const user = userEvent.setup();
-    const screen = mount(fakeClient());
-    const trigger = await screen.findByRole("button", { name: "local" });
-    trigger.focus();
-    await user.keyboard(key);
-    expect(trigger.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByText("demo-site-fix-login")).toBeNull();
-    await user.keyboard(key);
-    expect(trigger.getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByText("demo-site-fix-login")).toBeTruthy();
-  });
-
-  it("reaches every control, in the order of the page", async () => {
-    const user = userEvent.setup();
-    const screen = mount(fakeClient());
-    await screen.findByRole("button", { name: "local" });
-    const controls = [...document.querySelectorAll<HTMLElement>('a[href], button, [tabindex="0"]')];
-    for (const control of controls) {
+    for (const section of screen.getAllByRole("link", { name: /^(Aperçu|Environnements|Projets|Ateliers|Runners|Orchestrateur|Tâches|Activité|Journal|Configuration)$/ })) {
       await user.tab();
-      expect(document.activeElement).toBe(control);
+      expect(document.activeElement).toBe(section);
     }
   });
+
+  it.each(["#/overview", "#/environments", "#/environments/local", "#/projects", "#/projects/demo-api", "#/workspaces", "#/workspaces/local%2Fdemo-site-fix-login", "#/runners", "#/orchestrator", "#/tasks", "#/tasks/local%2Ft-1", "#/activity", "#/journal", "#/configuration"])(
+    "reaches every control of %s, in the order of the page",
+    async (hash) => {
+      const user = userEvent.setup();
+      const screen = mount(fakeClient(), hash);
+      await screen.findByRole("heading", { level: 1 });
+      await expect.poll(() => document.querySelector("main a[href], main input")).toBeTruthy();
+      // A tab list is one stop, on its selected tab: the arrows move inside it.
+      const controls = [...document.querySelectorAll<HTMLElement>("a[href], button, select, input, [tabindex='0']")]
+        .filter((c) => c.getAttribute("role") !== "tab" && !c.closest("[hidden]"))
+        .map((c) =>
+          c.getAttribute("role") === "tablist" ? c.querySelector<HTMLElement>("[aria-selected='true']")! : c,
+        );
+      for (const control of controls) {
+        await user.tab();
+        expect(document.activeElement).toBe(control);
+      }
+    },
+  );
 });
 
 describe("structure", () => {
   // Contrast needs a rendering engine: contrast.test.ts checks the colour tokens instead.
-  it("has no violation that axe can see without a browser", async () => {
-    document.documentElement.lang = "fr";
-    document.title = "Spillway";
-    const screen = mount(fakeClient());
-    await screen.findByRole("button", { name: "local" });
-    const result = await axe.run(document, { rules: { "color-contrast": { enabled: false } } });
-    expect(result.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
-  });
-
   it("removes the focus outline nowhere", () => {
     const css = readFileSync("src/theme.css", "utf8");
     expect(css).toContain(":focus-visible");

@@ -67,6 +67,7 @@ struct Facts {
     capabilities: Capabilities,
     /// Path of the engine's API socket, whether it listens or not.
     socket: Option<PathBuf>,
+    storage: parse::Storage,
 }
 
 impl PodmanEngine {
@@ -310,14 +311,24 @@ impl ContainerEngine for PodmanEngine {
     async fn inspect(&self, id: &ContainerId) -> Result<ContainerPosture, EngineError> {
         let facts = self.facts().await?;
         let inspected = self.inspect_one(id).await?;
-        // A named volume can itself be a bind mount: look at what each one points to.
-        let volumes = inspected.volume_names()?;
-        let mut devices = BTreeMap::new();
-        for name in volumes {
+        // A named volume can itself be a bind mount, and has an owner: look at each one.
+        let named = inspected.volume_names()?;
+        let by_path = inspected.volume_paths(&facts.storage);
+        let mut volumes = BTreeMap::new();
+        for (name, required) in named
+            .into_iter()
+            .map(|n| (n, true))
+            .chain(by_path.into_iter().map(|n| (n, false)))
+        {
+            if volumes.contains_key(name.as_str()) {
+                continue;
+            }
             let answer = self
                 .call(args::strings(["volume", "inspect", name.as_str()]))
                 .await;
             let stdout = match answer {
+                // Not a volume after all: the path is judged as part of the storage.
+                Err(EngineError::NotFound(_)) if !required => continue,
                 // Not "the container is gone", which an audit would skip.
                 Err(EngineError::NotFound(_)) => {
                     return Err(EngineError::UntrustedOutput(
@@ -326,11 +337,9 @@ impl ContainerEngine for PodmanEngine {
                 }
                 other => other?,
             };
-            if let Some(device) = parse::volume_device(&stdout)? {
-                devices.insert(name.to_string(), device);
-            }
+            volumes.insert(name.to_string(), parse::volume_details(&stdout)?);
         }
-        Ok(inspected.posture(&devices, facts.socket.as_deref()))
+        Ok(inspected.posture(&volumes, facts.socket.as_deref(), &facts.storage))
     }
 
     async fn stats(&self, ids: &[ContainerId]) -> Result<Vec<ContainerStats>, EngineError> {

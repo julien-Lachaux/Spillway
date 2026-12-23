@@ -23,4 +23,6 @@ name = "spillway-project"
 path = "src/main.rs"
 
 [dev-dependencies]
+minisign = "0.11"
+spillway-routing = { path = "../spillway-routing" }
 tempfile = "3"

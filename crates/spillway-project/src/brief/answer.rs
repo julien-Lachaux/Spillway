@@ -64,6 +64,8 @@ pub fn read_answer(label: &str, bytes: &[u8]) -> Result<String, Vec<Problem>> {
         Level::Draft,
         &Context::default(),
     ));
+    // A draft may miss decisions, but not name agents that nothing would ever write.
+    problems.extend(definition::unknown_keys(label, &tree));
     for problem in &mut problems {
         if problem.code == "schema_version_missing" {
             problem.hint = version_hint();

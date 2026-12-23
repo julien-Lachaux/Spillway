@@ -7,7 +7,7 @@ use std::io::{self, Read, Write};
 use semver::Version;
 use serde_json::Value;
 pub use spillway_common::release::Http;
-use spillway_common::release::{asset_name, Curl, DOWNLOADS, UNSUFFIXED_TARGET};
+use spillway_common::release::{asset_name, Curl, ReleaseKey, DOWNLOADS, UNSUFFIXED_TARGET};
 
 use crate::cache::ReleaseSource;
 use crate::fingerprint::is_sha256;
@@ -89,10 +89,33 @@ impl GitHub<'_> {
         Ok(versions)
     }
 
-    /// The SHA-256 of the binary of `version` for every target the release publishes.
-    pub fn checksums(&self, version: &Version) -> Result<BTreeMap<String, String>, Problem> {
+    /// The SHA-256 of the binary of `version` for every target the release publishes. With a
+    /// `key`, only from a list that carries its signature for this version.
+    pub fn checksums(
+        &self,
+        version: &Version,
+        key: Option<&ReleaseKey>,
+    ) -> Result<BTreeMap<String, String>, Problem> {
         let what = format!("download the checksums of Spillway {version}");
         let text = self.text(&format!("{DOWNLOADS}/v{version}/checksums.txt"), &what)?;
+        if let Some(key) = key {
+            let url = format!("{DOWNLOADS}/v{version}/checksums.txt.minisig");
+            let signature = self.text(
+                &url,
+                &format!(
+                    "download the signature of Spillway {version}, required by the release key"
+                ),
+            )?;
+            key.verify(&text, &signature, &version.to_string())
+                .map_err(|why| {
+                    Problem::error(
+                        "network_error",
+                        "",
+                        format!("cannot verify the checksums of Spillway {version}: {why}."),
+                    )
+                    .fix("Nothing was installed. Report it.")
+                })?;
+        }
         let mut sums = BTreeMap::new();
         // `sha256sum` format: the hash, then the name, with ` *` or two spaces between.
         for line in text.lines() {
@@ -194,7 +217,9 @@ pub mod tests {
              {b} *spillway-project-x86_64-pc-windows-msvc.exe\n{a}  spillway-env\n"
         );
         let http = serving("v1.2.3/checksums.txt", &body);
-        let sums = GitHub(&http).checksums(&Version::new(1, 2, 3)).unwrap();
+        let sums = GitHub(&http)
+            .checksums(&Version::new(1, 2, 3), None)
+            .unwrap();
         assert_eq!(
             sums,
             BTreeMap::from([
@@ -208,7 +233,9 @@ pub mod tests {
             format!("{a}  spillway-project\n{b}  spillway-project\n"),
         ] {
             let http = serving("checksums.txt", &bad);
-            assert!(GitHub(&http).checksums(&Version::new(1, 0, 0)).is_err());
+            assert!(GitHub(&http)
+                .checksums(&Version::new(1, 0, 0), None)
+                .is_err());
         }
     }
 

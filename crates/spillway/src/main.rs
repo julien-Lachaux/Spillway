@@ -3,7 +3,6 @@
 //! other binaries, the environments (dev / runner / orchestrator roles) and the
 //! projects.
 
-mod client;
 mod collect;
 mod env;
 mod github;
@@ -12,10 +11,9 @@ mod review;
 mod routing;
 mod schedule;
 
+use spillway::{client, environments, transport};
 use std::ffi::OsString;
 use std::process::ExitCode;
-
-use spillway_remote::{environments, transport};
 
 const HELP: &str = "\
 spillway: manage Spillway environments and projects
@@ -63,7 +61,6 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-
     use super::*;
 
     #[test]

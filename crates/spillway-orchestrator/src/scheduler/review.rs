@@ -76,8 +76,16 @@ fn start(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(),
         Err(e) => return later(scheduler, &task, RETRY_SECONDS, e.message),
     };
     let configured = scheduler.configured(&task.environment);
+    let Some((repo, base)) = repository(scheduler, &task) else {
+        return later(
+            scheduler,
+            &task,
+            RETRY_SECONDS,
+            "the repository cannot be read".into(),
+        );
+    };
     let approved_level = match &task.approval {
-        Some(id) => journal::approved_level(scheduler.journal, id, &task.id)
+        Some(id) => journal::approved_level(scheduler.journal, id, &task.id, &repo)
             .map_err(|why| Failure::new("journal_unavailable", why))?,
         None => None,
     };
@@ -116,7 +124,6 @@ fn start(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(),
             return later(scheduler, &task, RETRY_SECONDS, why.into());
         }
     };
-    let base = base_of(scheduler, &task)?;
     let commit = match head(scheduler, &task, &base) {
         Ok(commit) => commit,
         Err(e) => return later(scheduler, &task, RETRY_SECONDS, said(&e)),
@@ -181,19 +188,19 @@ fn said(error: &CallError) -> String {
     }
 }
 
-/// The branch the work is compared with: that of the repository, asked again.
-fn base_of(scheduler: &Scheduler<'_>, task: &Task) -> Result<String, Failure> {
-    Ok(scheduler
+/// The task's repository on its environment, asked again: `owner/repo` and the branch the work
+/// is compared with.
+fn repository(scheduler: &Scheduler<'_>, task: &Task) -> Option<(String, String)> {
+    let list = scheduler
         .call(&task.environment, "repo.list", json!({}))
-        .ok()
-        .and_then(|list| {
-            list["repositories"].as_array()?.iter().find_map(|r| {
-                let project = r["project"].as_str()?;
-                (project.rsplit('/').next() == Some(task.project.as_str()))
-                    .then(|| r["default_branch"].as_str().map(String::from))?
-            })
+        .ok()?;
+    list["repositories"].as_array()?.iter().find_map(|r| {
+        let project = r["project"].as_str()?;
+        (project.rsplit('/').next() == Some(task.project.as_str())).then(|| {
+            let base = r["default_branch"].as_str().unwrap_or("main");
+            (project.to_string(), base.to_string())
         })
-        .unwrap_or_else(|| "main".into()))
+    })
 }
 
 /// A session that gave no verdict: not a refusal. Try another, then ask the operator.
@@ -291,7 +298,10 @@ fn poll(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(), 
         return no_verdict(scheduler, &task, "no verdict line");
     };
     // A verdict is about what was given to read.
-    match head(scheduler, &task, &base_of(scheduler, &task)?) {
+    let Some((_, base)) = repository(scheduler, &task) else {
+        return Ok(());
+    };
+    match head(scheduler, &task, &base) {
         Ok(commit) if commit == reviewing.commit => {}
         Ok(_) => return no_verdict(scheduler, &task, "the branch changed during the review"),
         Err(_) => return Ok(()),

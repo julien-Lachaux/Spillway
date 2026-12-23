@@ -27,6 +27,10 @@ pub trait Tree {
     fn name(&self) -> String;
     /// Problems of the project definition, at the final level.
     fn definition(&self) -> Vec<Problem>;
+    /// Warnings about the clone that holds this tree; none for a commit.
+    fn clone_warnings(&self) -> Vec<Problem> {
+        Vec::new()
+    }
 }
 
 pub struct WorkTree {
@@ -67,6 +71,26 @@ impl Tree for WorkTree {
 
     fn definition(&self) -> Vec<Problem> {
         validator::work_tree(self)
+    }
+
+    /// Git runs no hook, and says nothing, when `core.hooksPath` names nothing: a moved clone.
+    fn clone_warnings(&self) -> Vec<Problem> {
+        let Ok(Some(value)) = git::hooks_path(&self.root) else {
+            return Vec::new();
+        };
+        match fs::metadata(self.root.join(&value)) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => vec![Problem::warning(
+                "hooks_path_missing",
+                "",
+                format!(
+                    "core.hooksPath names '{}', which does not exist: Git runs no hook in this \
+                     clone.",
+                    value.display()
+                ),
+            )
+            .fix("Run 'spillway-project sync', or correct core.hooksPath.")],
+            _ => Vec::new(),
+        }
     }
 }
 

@@ -18,7 +18,7 @@ function ratio(a: string, b: string): number {
 }
 
 const tokens = new Map(
-  [...css.matchAll(/--color-([a-z]+):\s*(#[0-9a-f]{6});/g)].map((m) => [m[1]!, m[2]!]),
+  [...css.matchAll(/--color-([a-z-]+):\s*(#[0-9a-f]{6});/g)].map((m) => [m[1]!, m[2]!]),
 );
 const token = (name: string) => tokens.get(name)!;
 
@@ -29,12 +29,13 @@ describe("WCAG AA contrast", () => {
   });
 
   it("uses no colour outside the tokens", () => {
-    const rules = css.replace(/--color-[a-z]+:\s*#[0-9a-f]{6};/g, "");
+    const rules = css.replace(/--color-[a-z-]+:\s*#[0-9a-f]{6};/g, "");
     expect(rules).not.toMatch(/#[0-9a-f]{3,8}\b|rgb|hsl/);
   });
 
-  for (const background of ["bg", "surface"]) {
-    for (const text of ["text", "muted", "accent", "ok", "warning", "danger"]) {
+  const texts = ["text", "muted", "accent", "ok", "warning", "danger", "info"];
+  for (const background of ["chrome", "bg", "surface", "raised"]) {
+    for (const text of texts) {
       it(`${text} on ${background}: 4.5 at least, as text`, () => {
         expect(ratio(token(text), token(background))).toBeGreaterThanOrEqual(4.5);
       });
@@ -45,4 +46,16 @@ describe("WCAG AA contrast", () => {
       }
     });
   }
+
+  it("keeps text readable on the tint of the current entry", () => {
+    for (const text of ["text", "muted", "accent"]) {
+      expect(ratio(token(text), token("accent-bg"))).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("keeps a gauge fill visible on its track", () => {
+    for (const fill of ["accent", "warning"]) {
+      expect(ratio(token(fill), token("track"))).toBeGreaterThanOrEqual(3);
+    }
+  });
 });

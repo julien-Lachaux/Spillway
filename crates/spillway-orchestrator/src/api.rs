@@ -14,7 +14,7 @@ use spillway_routing::{is_project_id, Matrix};
 use crate::environments::{CallError, Environments};
 use crate::error::Failure;
 use crate::journal;
-use crate::scheduler::note;
+use crate::scheduler::{self, note};
 use crate::store::{Project, Store};
 use crate::task::{Card, Change, Progress, State, Task, FORMAT};
 
@@ -414,7 +414,17 @@ fn approve(store: &Store, cx: &Context, request: &Request) -> Result<Value, Fail
             .map_err(Failure::invalid)?;
     }
     fields::secret_free("`by`", by).map_err(Failure::invalid)?;
-    let id = journal::approve(cx.journal, cx.time, &task.id, level, by, reason)
+    let on = store
+        .projects()?
+        .remove(&task.project)
+        .map(|p| p.environments)
+        .unwrap_or_default();
+    let repo = scheduler::repository_of(cx.environments, &on, &task.project).ok_or_else(|| {
+        Failure::runtime(
+            "the repository of the task is not known: no environment of its project answers",
+        )
+    })?;
+    let id = journal::approve(cx.journal, cx.time, &task.id, &repo, level, by, reason)
         .map_err(|why| Failure::new("journal_unavailable", why))?;
     task.approval = Some(id);
     task.not_before = None;

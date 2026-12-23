@@ -28,7 +28,8 @@ Commands:
                       remote: requests for the root service; local: applied at once
   install --version <x.y.z> [--roles <role,...>]
                       the binaries of this environment's roles, from the release, checksum
-                      verified: as root on a remote environment, without root on a local one
+                      verified, and signature when /etc/spillway/release.pub is there: as
+                      root on a remote environment, without root on a local one
   setup [--name <name>] [--operator <name>] [--port <port>] [--image <ref>]
         [--runner <name>]
                       local environment: settings, proxy and metrics, without root
@@ -58,9 +59,10 @@ Commands:
   identity status     whether the Git identity is configured
   identity setup --github-email <address> --gitlab-email <address>
                       configure Git to use it
-  project approve <project> [--workspace <slug>]
+  project approve <project> [--workspace <slug>] [--fingerprint <fingerprint>]
                       operator only (--actor operator): show the project's up and down
-                      commands and approve them on this environment
+                      commands and their fingerprint; with it, approve them on this
+                      environment
   workspace list [--project <project>]
   workspace show <slug>
   workspace up <project> <branch> [--base <ref>]
@@ -256,6 +258,21 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
             }
         }
     }
+}
+
+/// Who calls a command that is not a [`Request`]: as for one, on an already parsed line.
+pub fn actor(args: &[OsString], model: Option<&str>) -> Actor {
+    let mut args = args.iter().filter_map(|a| a.to_str());
+    let mut actor = None;
+    while let Some(arg) = args.next() {
+        let value = match arg.strip_prefix("--actor") {
+            Some("") => args.next(),
+            Some(attached) => attached.strip_prefix('='),
+            None => continue,
+        };
+        actor = value.and_then(|v| v.parse().ok());
+    }
+    actor.unwrap_or_else(|| declared_actor(model))
 }
 
 /// `$SPILLWAY_MODEL`, set by the Git identity: a model id, or `human` for the operator. A wrong

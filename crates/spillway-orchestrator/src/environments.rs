@@ -4,10 +4,10 @@
 use std::time::Duration;
 
 use serde_json::{Map, Value};
+use spillway::environments::{self, Entry, LOCAL};
+use spillway::transport::{self, Pin, Program, Target, Verb};
 use spillway_common::envelope::{ContractError, Reply};
 use spillway_common::request::{Actor, Request};
-use spillway_remote::environments::{self, Entry, LOCAL};
-use spillway_remote::transport::{self, Pin, Target, Verb};
 
 const LIMIT: Duration = Duration::from_secs(60);
 /// `workspace.up` runs the project's command and waits for its URL.
@@ -68,8 +68,15 @@ impl Environments for Remote {
         }
         .to_json();
         let target = target(environment).map_err(CallError::Unreachable)?;
-        let ended = transport::call(&target, Verb::Rpc, Some(&request), limit, |_| {})
-            .map_err(CallError::Unreachable)?;
+        let ended = transport::call(
+            &target,
+            Program::Env,
+            Verb::Rpc,
+            Some(&request),
+            limit,
+            |_| {},
+        )
+        .map_err(CallError::Unreachable)?;
         match ended.last.as_deref().and_then(Reply::parse_line) {
             Some(Reply::Success(data)) if ended.status == Some(0) => Ok(data),
             // 255 is SSH's own failure.
