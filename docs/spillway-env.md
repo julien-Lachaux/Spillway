@@ -322,7 +322,8 @@ Root's `setup` installs `spillway-env-update.service`, `.path` (a request arrive
 It installs **nothing** until root puts the public
 [minisign](https://jedisct1.github.io/minisign/) key of the releases in
 `/etc/spillway/release.pub`. A release must then carry `checksums.txt.minisig`, a signature of
-`checksums.txt` whose trusted comment holds `v<version>`. The release job does not sign yet.
+`checksums.txt` whose trusted comment holds `v<version>`. The operator signs it before
+publishing: see [releases](releases.md).
 
 - The signature is checked, then the checksum of each binary. Only binaries already in
   `/usr/local/bin` are updated, never to an older version. Releases exist for Linux x86_64.
