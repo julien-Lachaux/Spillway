@@ -142,6 +142,21 @@ fn command(target: &Target, program: Program, verb: Verb) -> Result<Command, Str
     Ok(command)
 }
 
+/// The `ssh` Git reaches a named environment with: its confirmed key, by key only.
+pub fn git_ssh(pin: &Pin) -> Result<String, String> {
+    let mut command = String::from("ssh");
+    for word in NOTHING_LENT {
+        command += &format!(" {word}");
+    }
+    let mut options = vec!["BatchMode=yes".to_string()];
+    options.extend(pin.options()?);
+    for option in options {
+        // Git gives the line to a shell.
+        command += &format!(" -o '{}'", option.replace('\'', "'\\''"));
+    }
+    Ok(command)
+}
+
 /// How a call ended.
 pub struct Ended {
     /// `None`: killed by a signal.

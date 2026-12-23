@@ -19,6 +19,7 @@ use spillway_log::fields;
 use spillway_routing::{Lane, Level5, Matrix, PickRequest, Refusal};
 
 mod definition;
+mod removal;
 mod review;
 mod tests_run;
 
@@ -78,7 +79,7 @@ pub fn note(task: &mut Task, at: &str, message: impl AsRef<str>) {
     task.log.drain(..excess);
 }
 
-fn progress(done: usize) -> Progress {
+pub(crate) fn progress(done: usize) -> Progress {
     Progress {
         percent: (done * 100 / STEPS.len()) as u8,
         done: STEPS[..done].iter().map(|s| (*s).to_string()).collect(),
@@ -200,7 +201,8 @@ impl Scheduler<'_> {
                 State::Waiting => self.start(task),
                 State::Running => self.poll(task),
                 State::Review => review::step(self, task),
-                State::Done | State::Failed => Ok(()),
+                State::Done => removal::step(self, task),
+                State::Failed => Ok(()),
             };
             if let Err(e) = done {
                 first.get_or_insert(e);
@@ -572,6 +574,8 @@ impl Scheduler<'_> {
                 testing: None,
             });
             t.tested = None;
+            t.accepted = None;
+            t.pull_request = None;
             t.attempts.push(Attempt {
                 number,
                 agent: agent.clone(),

@@ -10,6 +10,7 @@ mod project;
 mod review;
 mod routing;
 mod schedule;
+mod task;
 
 use spillway::{client, environments, transport};
 use std::ffi::OsString;
@@ -26,6 +27,7 @@ Commands (implemented progressively, see specs/):
   project ...    put a repository on an environment (create, deploy, key, ls)
   github ...     the link to GitHub (link, status, unlink, repos)
   orchestrator   run the orchestrator
+  task ...       publish the work of a task (publish, sync)
   routing ...    the model matrix (show, check, review, proposals, schedule)
 
 Options:
@@ -52,6 +54,7 @@ fn main() -> ExitCode {
         Some("github") => project::github(args),
         Some("project") => project::project(args),
         Some("routing") => routing::run(args),
+        Some("task") => task::task(args),
         Some(cmd) => {
             eprintln!("spillway: '{cmd}' is not implemented yet (see specs/)");
             ExitCode::from(2)

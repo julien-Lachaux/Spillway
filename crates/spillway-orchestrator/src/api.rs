@@ -14,17 +14,20 @@ use spillway_routing::{is_project_id, Matrix};
 use crate::environments::{CallError, Environments};
 use crate::error::Failure;
 use crate::journal;
+use crate::publication;
 use crate::scheduler::{self, note};
 use crate::store::{Project, Store};
 use crate::task::{Card, Change, Progress, State, Task, FORMAT};
 
 const READS: [&str; 5] = ["version", "status", "task.list", "task.show", "task.log"];
-const MUTATIONS: [&str; 5] = [
+const MUTATIONS: [&str; 7] = [
     "project.assign",
     "task.create",
     "task.approve",
     "task.stop",
     "task.retry",
+    "task.publication",
+    "task.pull-request",
 ];
 
 const MAX_TITLE_CHARS: usize = 200;
@@ -191,6 +194,8 @@ pub fn mutate(store: &Store, cx: &Context, request: &Request) -> Result<Value, F
         "task.approve" => approve(store, cx, request),
         "task.stop" => stop(store, cx, request),
         "task.retry" => retry(store, cx, request),
+        "task.publication" => publication::publication(store, cx.now, request),
+        "task.pull-request" => publication::pull_request(store, cx.now, request),
         _ => Err(Failure::new("internal", "this command is not a mutation")),
     }
 }
@@ -376,6 +381,8 @@ fn create(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failu
         not_before: None,
         reviewing: None,
         tested: None,
+        accepted: None,
+        removal: None,
         test_log: Vec::new(),
     };
     store.save_task(&task)?;

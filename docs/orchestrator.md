@@ -5,7 +5,7 @@ Distributes the work between the agents of the projects. Specification:
 [model-routing.md](model-routing.md).
 
 **Built so far:** tasks are created, worked on by an agent session, reviewed, and then wait for
-publication. Nothing publishes yet.
+publication. The workstation publishes it (below).
 
 ## Commands
 
@@ -34,6 +34,8 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | `project.assign` (operator) | `project`, `environments[]`, `max_attempts?` (1 to 100, default 6), `session_timeout_seconds?` (60 to 86400, default 7200) | Yes |
 | `task.approve` (operator) | `task`, `level`, `by`, `reason?` | Yes |
 | `task.stop`, `task.retry` | `task` | Yes |
+| `task.publication` (operator) | `task`, `number`, `title` | Yes |
+| `task.pull-request` (operator) | `task`, `state` (`open`, `merged`, `closed`) | Yes |
 | `task.create` | `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | Yes |
 
 `task.create` needs the matrix (`routing.toml`) of this machine, to check the level. `type` and
@@ -93,6 +95,25 @@ and the language of a task that names none. Not yet checked: the Spillway versio
 
 Requests that change something are answered one at a time, and `task.stop` calls the
 environment. One `workspace.up` at a time: a long one delays the other tasks.
+
+## Publication
+
+Only the workstation pushes. For a task that waits in `publication`:
+
+```bash
+spillway task publish <task-id> --clone <your clone> [--orchestrator <env>]
+spillway task sync <task-id> [--orchestrator <env>]
+```
+
+`publish` fetches the branch from the environment of the task into your clone, checks that it is
+still the commit the reviewers accepted, pushes that commit (your clone's `pre-push` hook runs; the
+branch is never checked out, so no hook of the branch runs), opens the pull request and reports it
+with `task.publication`. `sync` asks GitHub what became of the pull request and reports it with
+`task.pull-request`. Once `merged`, the task is `done` and `serve` removes its workspace with
+`workspace.down` without `force`: a worktree with changes stays, and the task's log says so. A pull
+request closed without merge leaves the task in review: stop it or leave it.
+
+Neither command runs by itself yet.
 
 ## State
 
