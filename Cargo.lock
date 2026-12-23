@@ -1091,6 +1091,8 @@ dependencies = [
 name = "spillway-common"
 version = "0.1.0"
 dependencies = [
+ "minisign",
+ "minisign-verify",
  "serde",
  "serde_json",
 ]
@@ -1159,6 +1161,7 @@ name = "spillway-project"
 version = "0.1.0"
 dependencies = [
  "jsonschema",
+ "minisign",
  "semver",
  "serde",
  "serde_json",

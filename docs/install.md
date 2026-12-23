@@ -51,10 +51,26 @@ spillway-env install --version x.y.z      # as root on a remote environment
   stops the install: move it away yourself.
 - A binary no role needs any more is named, not removed.
 
-`install` does not check the signature of the release: the checksum catches a damaged or
-swapped download, not a release that was itself tampered with. To check it by hand, with
-[minisign](https://jedisct1.github.io/minisign/) and the [release public key](releases.md)
-in `release.pub`, download `checksums.txt.minisig` too, then before anything else:
+## The signature of the release
+
+Once root has put the [release public key](releases.md#2-the-public-key-on-each-environment) in
+`/etc/spillway/release.pub`, `install` also wants `checksums.txt.minisig`: a signature of
+`checksums.txt` by that key, naming `v<version>`. It is the check `self-update` makes, on a
+workstation too.
+
+| `/etc/spillway/release.pub` | What `install` does |
+| --- | --- |
+| Holds the key | Installs a release signed with it. A missing or wrong signature installs nothing. |
+| There, but not a usable key | Installs nothing (`not_configured`). |
+| Absent | Checks the checksums only, and says `signature not checked` (`"signature": "not_checked"` with `--json`). |
+
+Without the signature, the checksum catches a damaged or swapped download, not a release that
+was itself tampered with. A release published without a signature cannot be installed on a
+machine that has the key.
+
+`install` cannot check the `spillway-env` you downloaded by hand to run it. To check that one
+too, with [minisign](https://jedisct1.github.io/minisign/) and the public key in `release.pub`,
+download `checksums.txt.minisig`, then before anything else:
 
 ```bash
 minisign -V -p release.pub -m checksums.txt   # the trusted comment must name v$VERSION

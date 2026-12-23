@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use semver::Version;
 use serde_json::{json, Map, Value};
+use spillway_common::release::ReleaseKey;
 use spillway_project::brief::to_toml;
 use spillway_project::definition::{upgrade_tree, MAX_BYTES as MAX_DEFINITION};
 
@@ -22,6 +23,7 @@ use crate::managed::{self, Embedded, HOOKS_DIR, INSTALLED_HOOKS};
 use crate::output::{self, Problem, CONTRACT};
 use crate::paths::{DEFINITION, LOCK};
 use crate::release::{curl, GitHub, Http};
+use crate::signature;
 use crate::tree::{Entry, Tree, WorkTree};
 
 /// What the commands take from the machine; replaced in tests.
@@ -31,6 +33,8 @@ struct Context<'a> {
     target: String,
     cache: &'a dyn Fn() -> Result<Cache, Problem>,
     http: &'a dyn Http,
+    /// The release key of this machine, when one is configured.
+    key: &'a dyn Fn() -> Result<Option<ReleaseKey>, Problem>,
     quiet: bool,
 }
 
@@ -73,6 +77,7 @@ pub fn run(command: &str, args: &Args, raw: &[OsString]) -> u8 {
         target: cache::target(),
         cache: &cache::on_this_machine,
         http: &curl(),
+        key: &|| signature::load(&signature::key_files()),
         quiet: args.quiet,
     };
     match execute(&context, command, args, raw) {
@@ -195,11 +200,26 @@ fn progress(cx: &Context, message: String) {
     }
 }
 
-/// The checksums of the release, with its binary for this machine checked and in the cache.
+/// The checksums of the release, signed when a key is configured, with its binary for this
+/// machine checked and in the cache.
 fn fetch(cx: &Context, version: &Version) -> Result<(Header, PathBuf), Problem> {
     progress(cx, format!("Fetching Spillway {version}."));
+    let key = (cx.key)()?;
+    if key.is_none() {
+        let files: Vec<_> = signature::key_files()
+            .iter()
+            .map(|f| f.display().to_string())
+            .collect();
+        progress(
+            cx,
+            format!(
+                "No release key in {}: the signature of the release is not checked.",
+                files.join(" or ")
+            ),
+        );
+    }
     let github = GitHub(cx.http);
-    let checksums = github.checksums(version)?;
+    let checksums = github.checksums(version, key.as_ref())?;
     let sha256 = checksums.get(&cx.target).ok_or_else(|| {
         Problem::error(
             "version_not_installed",

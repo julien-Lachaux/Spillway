@@ -5,7 +5,9 @@
 mod common;
 
 use common::*;
+use minisign::{KeyAlgorithm, KeyPair};
 use std::fs;
+use std::io::Cursor;
 use std::path::PathBuf;
 
 /// Serves `release/<version>/<asset>` and `release/releases.json`, and logs what was asked.
@@ -359,4 +361,131 @@ fn prune_keeps_this_version_and_the_pinned_one() {
     assert_eq!(stdout(&o), "ok: removed 0.0.1\n", "{}", stderr(&o));
     assert!(cached(&p, VERSION).exists());
     assert!(!cached(&p, "0.0.1").exists());
+}
+
+/// What a case does to the published release.
+type Publish<'a> = &'a dyn Fn(&Project);
+
+/// A throwaway key, kept in memory only.
+fn key_pair() -> KeyPair {
+    KeyPair::generate_unencrypted_keypair(KeyAlgorithm::Ed25519).unwrap()
+}
+
+/// Where the operator puts the public key, and where root does.
+const USER_KEY: &str = "home/.config/spillway/release.pub";
+const SYSTEM_KEY: &str = "root/etc/spillway/release.pub";
+
+fn put(p: &Project, file: &str, text: &str) {
+    let file = p.dir.path().join(file);
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(file, text).unwrap();
+}
+
+fn trust(p: &Project, file: &str, key: &KeyPair) {
+    put(p, file, &key.pk.clone().to_box().unwrap().into_string());
+}
+
+/// Sign the checksums of a published release, with `signed_as` in the trusted comment.
+fn sign(p: &Project, version: &str, key: &KeyPair, signed_as: &str) {
+    let dir = p.bin().join("release").join(version);
+    let sums = fs::read(dir.join("checksums.txt")).unwrap();
+    let comment = format!("spillway v{signed_as}");
+    let signature = minisign::sign(None, &key.sk, Cursor::new(sums), Some(&comment), None);
+    let signature = signature.unwrap().into_string();
+    fs::write(dir.join("checksums.txt.minisig"), signature).unwrap();
+}
+
+fn untouched(p: &Project) {
+    assert!(!p.root().join(".spillway").exists());
+    assert!(!cached(p, VERSION).exists());
+    assert!(
+        !asked(p).lines().any(|l| l.ends_with(&asset())),
+        "{}",
+        asked(p)
+    );
+}
+
+#[test]
+fn with_a_release_key_init_takes_a_signed_release() {
+    for file in [USER_KEY, SYSTEM_KEY] {
+        let p = empty();
+        let key = key_pair();
+        trust(&p, file, &key);
+        sign(&p, VERSION, &key, VERSION);
+        let o = p.run(&["init", "--version", VERSION]);
+        assert_eq!(o.status.code(), Some(0), "{file}: {}", stderr(&o));
+        assert!(asked(&p).contains("checksums.txt.minisig"));
+        assert!(!stderr(&o).contains("not checked"), "{}", stderr(&o));
+    }
+}
+
+#[test]
+fn with_a_release_key_init_refuses_a_missing_or_wrong_signature() {
+    let key = key_pair();
+    let cases: [(&str, Publish); 3] = [
+        ("cannot download the signature", &|_| {}),
+        ("does not match the release key", &|p| {
+            sign(p, VERSION, &key_pair(), VERSION)
+        }),
+        ("the signature is not for", &|p| {
+            sign(p, VERSION, &key, "0.0.1")
+        }),
+    ];
+    for (why, publish) in cases {
+        let p = empty();
+        trust(&p, USER_KEY, &key);
+        publish(&p);
+        let o = p.run(&["init", "--version", VERSION]);
+        assert_eq!(o.status.code(), Some(4), "{why}: {}", stderr(&o));
+        assert!(stderr(&o).contains(why), "{why}: {}", stderr(&o));
+        untouched(&p);
+    }
+}
+
+#[test]
+fn the_key_of_root_wins_over_the_key_of_the_operator() {
+    let p = empty();
+    let operator = key_pair();
+    trust(&p, USER_KEY, &operator);
+    trust(&p, SYSTEM_KEY, &key_pair());
+    sign(&p, VERSION, &operator, VERSION);
+    let o = p.run(&["init", "--version", VERSION]);
+    assert_eq!(o.status.code(), Some(4), "{}", stderr(&o));
+    untouched(&p);
+}
+
+#[test]
+fn a_release_key_that_cannot_be_used_stops_init() {
+    for file in [USER_KEY, SYSTEM_KEY] {
+        let p = empty();
+        put(&p, file, "not a key\n");
+        sign(&p, VERSION, &key_pair(), VERSION);
+        let o = p.run(&["init", "--version", VERSION]);
+        assert_eq!(o.status.code(), Some(4), "{}", stderr(&o));
+        assert!(stderr(&o).contains("release key"), "{}", stderr(&o));
+        untouched(&p);
+    }
+}
+
+#[test]
+fn without_a_release_key_init_checks_the_checksums_only_and_says_so() {
+    let p = empty();
+    let o = p.run(&["init", "--version", VERSION]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert!(
+        stderr(&o).contains("signature of the release is not checked"),
+        "{}",
+        stderr(&o)
+    );
+    assert!(!asked(&p).contains("minisig"));
+}
+
+#[test]
+fn a_key_in_the_project_is_not_a_release_key() {
+    let p = empty();
+    trust(&p, "project/.spillway-release.pub", &key_pair());
+    trust(&p, "project/.config/spillway/release.pub", &key_pair());
+    let o = p.run(&["init", "--version", VERSION]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert!(stderr(&o).contains("is not checked"), "{}", stderr(&o));
 }

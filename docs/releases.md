@@ -41,6 +41,11 @@ chmod 644 /etc/spillway/release.pub
 Until that file exists, `self-update` installs nothing. Only root writes it, so an agent
 cannot replace the key.
 
+With that file, [`install`](install.md#the-signature-of-the-release) and `spillway-project`
+also refuse a release that this key did not sign. On a workstation or in CI without root,
+`spillway-project` takes the same two lines from
+[your own configuration folder](spillway-project.md#signature).
+
 ### 3. The tags on the forge
 
 In the repository settings, add a tag ruleset for `v*` that restricts creation, update and
@@ -77,8 +82,8 @@ workflow live in the tagged commit itself.
    gh release edit vX.Y.Z --draft=false
    ```
 
-The signature's trusted comment is `spillway vX.Y.Z`: `self-update` refuses the signed list of
-one version served under another.
+The signature's trusted comment is `spillway vX.Y.Z`: the signed list of one version served
+under another is refused.
 
 If the CI job is run again, delete the unpublished draft first. A published release is never
 rewritten: release a new version.
@@ -86,16 +91,18 @@ rewritten: release a new version.
 ## What the signature covers
 
 It says the operator released these files. It does not say the build was sound: a
-compromised dependency of the build ends up in binaries that get signed. Only `self-update`
-checks the signature by itself; `install` and `spillway-project` check the checksums only.
+compromised dependency of the build ends up in binaries that get signed. `self-update` never
+installs without the key; `install` and `spillway-project` check the signature only where a
+key is configured, and the checksums alone elsewhere.
 
 ## Lost or exposed key
 
 There is one key, and no automatic rotation.
 
 1. Generate a new pair (step 1) under another file name.
-2. Replace `/etc/spillway/release.pub` on **every** remote environment (step 2). Until then an
-   environment refuses releases signed with the new key, and keeps what it runs.
+2. Replace `/etc/spillway/release.pub` on **every** remote environment (step 2), and every
+   other copy of the public key (workstation, CI). Until then an environment refuses releases
+   signed with the new key, and keeps what it runs.
 3. Sign the next release with the new key.
 
 A **lost** key changes nothing for the releases already published. An **exposed** key: do
