@@ -96,7 +96,12 @@ fn init_then_check_passes_offline() {
         .permissions()
         .mode();
     assert_eq!(mode & 0o100, 0o100);
-    assert_eq!(p.git(&["config", "core.hooksPath"]), ".spillway/hooks");
+    let installed = p.root().canonicalize().unwrap().join(".git/spillway-hooks");
+    assert_eq!(
+        p.git(&["config", "core.hooksPath"]),
+        installed.to_str().unwrap()
+    );
+    assert_eq!(read(&p, ".git/spillway-hooks/pre-push"), HOOK_TEXT);
     let lock = read(&p, ".spillway/lock.toml");
     assert!(lock.contains(&format!("version = \"{VERSION}\"")), "{lock}");
     assert!(lock.contains(&sha256(b"this release")), "{lock}");

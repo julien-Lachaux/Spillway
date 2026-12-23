@@ -18,7 +18,7 @@ use crate::fingerprint;
 use crate::git;
 use crate::launcher::{self, Plan};
 use crate::lock::{exact_version, Header, Lock};
-use crate::managed::{self, Embedded, HOOKS_DIR};
+use crate::managed::{self, Embedded, HOOKS_DIR, INSTALLED_HOOKS};
 use crate::output::{self, Problem, CONTRACT};
 use crate::paths::{DEFINITION, LOCK};
 use crate::release::{curl, GitHub, Http};
@@ -360,28 +360,79 @@ fn commit(root: &Path, changes: &[Change], lock: &Lock) -> Result<bool, Failure>
     }
 }
 
-/// Point the clone at the managed hook when that switches nothing else off.
+/// Install the managed hook in the clone's Git directory and point Git at it, when that switches
+/// nothing else off. Every work tree of the clone then runs the same file, whatever is checked
+/// out.
 fn hook(root: &Path, done: &mut Done) {
-    let install = || -> Result<Option<String>, Problem> {
-        match git::hooks_path(root)? {
-            Some(p) if root.join(&p) == root.join(HOOKS_DIR) => return Ok(None),
-            Some(p) => return Ok(Some(format!("core.hooksPath is already '{p}'"))),
-            None if git::has_local_hooks(root)? => {
-                return Ok(Some("this clone already has its own hooks".into()))
+    match install_hook(root) {
+        Ok(None) => {
+            let left = project_hooks(root);
+            if !left.is_empty() {
+                done.warnings.push(format!(
+                    "Git no longer runs hooks from {HOOKS_DIR}, so these do not run: {}.",
+                    left.join(", ")
+                ));
             }
-            None => git::set_hooks_path(root, HOOKS_DIR)?,
         }
-        Ok(None)
+        Ok(Some(why)) => done.warnings.push(format!(
+            "{why}: Git was left as it is. Add a pre-push step that runs 'spillway-project check \
+             --rev <commit>' (see docs/spillway-project.md)."
+        )),
+        Err(p) => done.warnings.push(format!(
+            "the pre-push hook is not installed: {} Fix this, then run 'spillway-project sync'.",
+            p.message
+        )),
+    }
+}
+
+/// `Some` says why this clone's Git configuration is not Spillway's to change.
+fn install_hook(root: &Path) -> Result<Option<String>, Problem> {
+    let common = git::common_dir(root)?;
+    let folder = common.join(INSTALLED_HOOKS);
+    match git::hooks_path(root)? {
+        Some(p) if is_spillways(root, &folder, &p) => {}
+        Some(p) => return Ok(Some(format!("core.hooksPath is already '{}'", p.display()))),
+        None if git::has_local_hooks(root)? => {
+            return Ok(Some("this clone already has its own hooks".into()))
+        }
+        None => {}
+    }
+    // Refuses a symbolic link, as the folder or as the hook.
+    let change = Change {
+        path: format!("{INSTALLED_HOOKS}/pre-push"),
+        content: Some(managed::PRE_PUSH.into()),
+        executable: true,
     };
-    let why = match install() {
-        Ok(None) => return,
-        Ok(Some(why)) => why,
-        Err(p) => p.message,
+    files::apply(&common, &[change])?;
+    git::set_hooks_path(root, &folder)?;
+    Ok(match git::hooks_path(root)? {
+        Some(p) if p == folder => None,
+        _ => Some("another Git configuration file sets core.hooksPath over the clone's".into()),
+    })
+}
+
+/// Whether the value of `core.hooksPath` is one that Spillway wrote.
+fn is_spillways(root: &Path, folder: &Path, value: &Path) -> bool {
+    let value = root.join(value);
+    let same = value == folder
+        || matches!((value.canonicalize(), folder.canonicalize()), (Ok(a), Ok(b)) if a == b);
+    // The former value, or the installed folder of a clone that was moved since.
+    same || value == root.join(HOOKS_DIR)
+        || (value.ends_with(INSTALLED_HOOKS) && value.symlink_metadata().is_err())
+}
+
+/// The hooks the project put beside the managed one.
+fn project_hooks(root: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(root.join(HOOKS_DIR)) else {
+        return Vec::new();
     };
-    done.warnings.push(format!(
-        "{why}: Git was left as it is. Add a pre-push step that runs 'spillway-project check \
-         --rev <commit>' (see docs/spillway-project.md)."
-    ));
+    let mut names: Vec<_> = entries
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n != "pre-push" && !n.ends_with(".sample"))
+        .collect();
+    names.sort();
+    names
 }
 
 /// The text and header of the project's lock.
