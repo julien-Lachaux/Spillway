@@ -33,6 +33,7 @@ environment is the Bash scripts of [scripts/vps-dev-setup/](scripts/vps-dev-setu
 | [Releases](docs/releases.md) | tag, sign, publish; the release key |
 | [Read-only GitHub for agents](docs/agents-github-readonly.md) | the agents' token |
 | [Glossary](docs/glossary.md) | environment, project, workspace |
+| [Desktop view](crates/spillway/ui/README.md) | skeleton of the future desktop interface (fake data) |
 
 ## Contents
 

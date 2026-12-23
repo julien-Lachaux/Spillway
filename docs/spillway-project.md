@@ -50,7 +50,7 @@ hold only what is decided:
 
 | File | State |
 | --- | --- |
-| `.spillway/hooks/pre-push` | The real hook. |
+| `.spillway/hooks/pre-push` | The real hook, for review. Git runs a copy (see below). |
 | `.claude/agents/spillway-placeholder.md` | Placeholder. |
 | `.claude/agents/spillway-project-lead.md` | The brief writer. Only [the level 5 rule](model-routing.md#approve-a-task-of-the-highest-level) is written. |
 | `.spillway/agent-instructions.md` | Placeholder, with the same rule. |
@@ -65,9 +65,25 @@ one side of the lock from Git first, then run `sync`.
 
 ## The pre-push hook
 
-`init`, `sync` and `upgrade` set `core.hooksPath` to `.spillway/hooks` in the clone when that
-switches nothing else off. They leave Git alone, with a warning, if `core.hooksPath` points
-elsewhere or the clone already has its own hooks.
+`init`, `sync` and `upgrade` write the hook into `spillway-hooks/` inside the clone's common Git
+directory (usually `.git/spillway-hooks/`) and set `core.hooksPath` to its absolute path. Every
+linked worktree runs that same file, and checking out a branch does not change it. The committed
+`.spillway/hooks/pre-push` is never executed.
+
+- They leave Git alone, with a warning, if `core.hooksPath` points elsewhere or the clone
+  already has its own hooks. A clone still set to `.spillway/hooks` by an earlier version is
+  moved to the new folder: run `spillway-project sync` in each such clone. Nothing does it for
+  you, and until then Git still runs the file of the work tree.
+- There is one installed hook per clone. When a pushed commit holds a different
+  `.spillway/hooks/pre-push`, the hook warns; run `spillway-project sync` from that branch.
+- A pushed commit with no `.spillway/lock.toml` is not checked. The hook says so; CI remains the
+  net.
+- After moving a clone, `core.hooksPath` names a folder that is gone and Git runs no hook.
+  `check` warns (`hooks_path_missing`) and `sync` repairs it.
+
+What this gives up: other hooks a project put in `.spillway/hooks` (`pre-commit`,
+`post-checkout`, ...) no longer run, and `sync` names them. A hook manager that reads versioned
+files is not protected: what it runs still follows the checkout.
 
 With your own hook manager, add one pre-push step, run from the project root:
 

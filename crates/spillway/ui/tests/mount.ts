@@ -1,0 +1,20 @@
+import { within } from "@testing-library/dom";
+import { createApp, type App as VueApp } from "vue";
+
+import App from "../src/App.vue";
+import type { DataClient } from "../src/data/client";
+
+const mounted: VueApp[] = [];
+
+export function mount(client: DataClient) {
+  const root = document.body.appendChild(document.createElement("div"));
+  const app = createApp(App, { client });
+  app.mount(root);
+  mounted.push(app);
+  return within(root);
+}
+
+export function unmountAll(): void {
+  mounted.splice(0).forEach((app) => app.unmount());
+  document.body.innerHTML = "";
+}
