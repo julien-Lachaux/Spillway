@@ -28,6 +28,8 @@ pub enum Violation {
     EnvironmentNamespace(Vec<String>),
     /// Joined the network namespace of a container outside the workspace.
     ForeignContainerNetwork,
+    /// Joined the process, IPC or host name namespace of a container outside the workspace.
+    ForeignContainerNamespace,
     PublishedPorts(Vec<String>),
     /// The engine could not describe the container, so nothing proves it is safe.
     NotInspectable(String),
@@ -46,6 +48,7 @@ impl Violation {
             Self::EnvironmentNetwork
             | Self::EnvironmentNamespace(_)
             | Self::ForeignContainerNetwork
+            | Self::ForeignContainerNamespace
             | Self::PublishedPorts(_) => 5,
             Self::NotInspectable(_) => 8,
         }
@@ -71,6 +74,9 @@ impl fmt::Display for Violation {
             }
             Self::ForeignContainerNetwork => {
                 f.write_str("shares the network of a container outside the workspace")
+            }
+            Self::ForeignContainerNamespace => {
+                f.write_str("shares a namespace of a container outside the workspace")
             }
             Self::PublishedPorts(ports) => write!(f, "published ports: {}", ports.join(", ")),
             Self::NotInspectable(why) => write!(f, "cannot be inspected: {why}"),
@@ -176,6 +182,13 @@ pub fn audit(posture: &ContainerPosture, siblings: &[&str]) -> Vec<Violation> {
             .as_deref()
             .is_some_and(|id| !siblings.contains(&id)),
         Violation::ForeignContainerNetwork,
+    );
+    check(
+        posture
+            .joined_namespaces
+            .iter()
+            .any(|id| !siblings.contains(&id.as_str())),
+        Violation::ForeignContainerNamespace,
     );
     check(
         !posture.published_ports.is_empty(),

@@ -55,6 +55,8 @@ pub struct ContainerPosture {
     pub environment_namespaces: Vec<String>,
     /// Identifier of the container whose network namespace this one joined.
     pub joined_container: Option<String>,
+    /// Identifiers of the containers whose other namespaces (`pid`, `ipc`, `uts`) it joined.
+    pub joined_namespaces: Vec<String>,
     /// Capabilities asked for on top of the engine's default set. One that is part of that set
     /// may not be listed here, only in `effective_capabilities`.
     pub capabilities_added: Vec<String>,
