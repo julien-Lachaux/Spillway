@@ -88,7 +88,7 @@ The workstation collects the journals of the other environments itself during th
 | `--level` | 1 to 99; with a matrix file, a level it declares |
 | `--project` | optional; the project as `[projects.<id>]` names it |
 | `--model` | `provider/model@version` |
-| `--agent` | `project-lead`, `lead-architect`, `dev-back`, `dev-front`, `qa-back`, `qa-front`, `fixer`, `review-code`, `review-pr`, `review-security`, `review-release` |
+| `--agent` | `project-lead`, `lead-architect`, `dev-back`, `dev-front`, `qa-back`, `qa-front`, `fixer`, `review-code`, `review-pr`, `review-security`, `review-accessibility`, `review-release` |
 | `--language` | a lower-case identifier; `none` when the task has no language |
 | `--lane` | `agent`, `single` |
 | `--picked-by` | `matrix`, `escalation`, `fallback-up`, `operator` |
