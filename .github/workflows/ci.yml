@@ -32,6 +32,12 @@ jobs:
       # The release scripts are tested with the real tool too (throwaway keys).
       - name: Install minisign
         run: sudo apt-get update -q && sudo apt-get install -y -q minisign
+      # The desktop shell locks the crates of the workspace too, in its own file: a change of
+      # their dependencies must refresh it (docs/desktop.md). Needs no webview library.
+      - name: Desktop shell lockfile is up to date
+        run: >-
+          cargo metadata --locked --format-version 1
+          --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
       - name: Build
         run: cargo build --locked --workspace --all-targets
       - name: Test (unit + CLI end-to-end)

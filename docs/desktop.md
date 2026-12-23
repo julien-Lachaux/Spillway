@@ -67,3 +67,12 @@ linked or run that way, tests included.
 
 `tauri` and `tauri-build` are pinned to an exact version. CI runs `cargo deny` on both lockfiles
 with `.github/deny.toml`.
+
+The shell's `Cargo.lock` also locks the dependencies of the workspace crates it uses, so a change
+in the root `Cargo.lock` can make it stale. CI checks it first. To refresh it, adding only what is
+missing, then check it (from the root):
+
+```sh
+cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
+cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
+```
