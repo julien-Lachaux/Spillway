@@ -2,15 +2,16 @@
 
 View of the future desktop application of `spillway`: Vue 3 + TypeScript (no
 JavaScript sources), Vite, Vitest, Reka UI for the accessible primitives. The interface is in
-French, with **fake data**. Screens: overview, environments, projects, workspaces, runners,
+French, with **fake data** in a browser. Screens: overview, environments, projects, workspaces, runners,
 orchestrator, tasks, activity, journal and configuration; `g` then a letter goes to a section, and
 the configuration screen turns these shortcuts off. Actions (remove a workspace, check an
 environment, approve, retry or stop a task, mark a notification as read) run against the fake
 client only, and none is offered on an environment that does not answer.
 
-Tauri 2 comes later: there is no Rust or Tauri code here, and the Rust build does not use Node.
-The view never reaches SSH or the database; it reads a `DataClient` (`src/data/client.ts`), which
-the Rust core will implement over the data layer (`specs/spec-ui-data.md`). What waits for the
+The Tauri 2 shell comes later: there is no Rust or Tauri code here, and the Rust build does not use
+Node. The view never reaches SSH or the database; it reads a `DataClient` (`src/data/client.ts`).
+Inside the application it is `src/data/tauri.ts`, which invokes the commands of the Rust core
+(`crates/spillway-ui-commands`, `specs/spec-ui-data.md`). What waits for the
 operator and the projects gathered across environments are computed by the core
 (`spillway-ui-data`); the fake client answers with `src/data/derived.json`, which a Rust test keeps
 equal to what the core computes from `fake.json` (`SPILLWAY_UPDATE_FIXTURES=1 cargo test -p
@@ -56,6 +57,7 @@ published less than 7 days ago is not picked.
 | File | What it checks |
 | --- | --- |
 | `tests/<screen>.test.ts` | each screen: what it shows for reachable, old, unknown and missing data |
+| `tests/tauri.test.ts` | the commands the Tauri client invokes, and their failures |
 | `tests/accessibility.test.ts` | keyboard order of every screen |
 | `tests/contrast.test.ts` | WCAG AA ratios of the colour tokens of `src/theme.css` |
 

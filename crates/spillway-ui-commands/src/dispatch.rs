@@ -1,0 +1,148 @@
+//! From the name of a command and its JSON arguments to its JSON result.
+
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::{App, CommandError, Fleet};
+
+/// The names the view invokes.
+pub const COMMANDS: [&str; 21] = [
+    "list_environments",
+    "attention",
+    "projects",
+    "orchestrators",
+    "tasks",
+    "activity",
+    "journal",
+    "configuration",
+    "save_configuration",
+    "workspace_down",
+    "check_environment",
+    "task_stop",
+    "task_retry",
+    "task_approve",
+    "mark_read",
+    "history",
+    "list_runs",
+    "list_worktrees",
+    "list_routes",
+    "containers",
+    "logs",
+];
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Nothing {}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Environment {
+    environment: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Workspace {
+    environment: String,
+    slug: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OfTask {
+    orchestrator: String,
+    task: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Period {
+    environment: String,
+    from: String,
+    to: String,
+    step: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Save {
+    shortcuts_enabled: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Marks {
+    ids: Vec<String>,
+}
+
+fn arguments<T: DeserializeOwned>(value: Value) -> Result<T, CommandError> {
+    serde_json::from_value(value).map_err(|e| CommandError::new("invalid_request", e.to_string()))
+}
+
+fn result<T: Serialize>(done: Result<T, CommandError>) -> Result<Value, CommandError> {
+    serde_json::to_value(done?).map_err(|e| CommandError::new("internal", e.to_string()))
+}
+
+impl<F: Fleet> App<F> {
+    /// Run one command. `args` is an object, empty for a command without arguments.
+    pub fn dispatch(&self, command: &str, args: Value) -> Result<Value, CommandError> {
+        match command {
+            "list_environments" | "attention" | "projects" | "orchestrators" | "tasks"
+            | "activity" | "journal" | "configuration" => {
+                let Nothing {} = arguments(args)?;
+                match command {
+                    "list_environments" => result(self.list_environments()),
+                    "attention" => result(self.attention()),
+                    "projects" => result(self.projects()),
+                    "orchestrators" => result(self.orchestrators()),
+                    "tasks" => result(self.tasks()),
+                    "activity" => result(self.activity()),
+                    "journal" => result(self.journal()),
+                    _ => result(self.configuration()),
+                }
+            }
+            "save_configuration" => {
+                let a: Save = arguments(args)?;
+                result(self.save_configuration(a.shortcuts_enabled))
+            }
+            "check_environment" | "list_runs" | "list_worktrees" | "list_routes" => {
+                let Environment { environment } = arguments(args)?;
+                match command {
+                    "check_environment" => result(self.check_environment(&environment)),
+                    "list_runs" => result(self.list_runs(&environment)),
+                    "list_worktrees" => result(self.list_worktrees(&environment)),
+                    _ => result(self.list_routes(&environment)),
+                }
+            }
+            "workspace_down" | "containers" | "logs" => {
+                let a: Workspace = arguments(args)?;
+                match command {
+                    "workspace_down" => result(self.workspace_down(&a.environment, &a.slug)),
+                    "containers" => result(self.containers(&a.environment, &a.slug)),
+                    _ => result(self.logs(&a.environment, &a.slug)),
+                }
+            }
+            "task_stop" | "task_retry" | "task_approve" => {
+                let a: OfTask = arguments(args)?;
+                match command {
+                    "task_stop" => result(self.task_stop(&a.orchestrator, &a.task)),
+                    "task_retry" => result(self.task_retry(&a.orchestrator, &a.task)),
+                    _ => result(self.task_approve(&a.orchestrator, &a.task)),
+                }
+            }
+            "mark_read" => {
+                let a: Marks = arguments(args)?;
+                result(self.mark_read(&a.ids))
+            }
+            "history" => {
+                let a: Period = arguments(args)?;
+                result(self.history(&a.environment, &a.from, &a.to, a.step))
+            }
+            _ => Err(CommandError::new(
+                "unknown_command",
+                format!("'{command}' is not a command of the interface"),
+            )),
+        }
+    }
+}
