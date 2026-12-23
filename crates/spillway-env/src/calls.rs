@@ -129,9 +129,9 @@ fn recorded(name: &str, value: &Value) -> Value {
                 "address" => host_of(text),
                 _ => text,
             };
-            // A model is `provider/model@version`.
+            // A model is `provider/model@version`, and a local one may name a tag after `:`.
             let plain = |c: char| {
-                c.is_ascii_alphanumeric() || "._/+#-".contains(c) || (name == "model" && c == '@')
+                c.is_ascii_alphanumeric() || "._/+#-".contains(c) || (name == "model" && "@:".contains(c))
             };
             if has_credential_shape(text) {
                 "[redacted]".into()
@@ -256,6 +256,8 @@ mod tests {
             ("base", json!("a".repeat(201)), json!("[invalid]")),
             ("force", json!(true), json!(true)),
             ("model", json!("acme/one@1"), json!("acme/one@1")),
+            ("model", json!("local/one:7b@1"), json!("local/one:7b@1")),
+            ("base", json!("a:b"), json!("[invalid]")),
             ("roles", json!(["dev", "runner"]), json!(["dev", "runner"])),
             ("slug", json!({"a": "b"}), json!("[invalid]")),
             (
