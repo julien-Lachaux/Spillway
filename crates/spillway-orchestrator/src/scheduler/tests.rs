@@ -48,6 +48,9 @@ struct Machine {
     providers: Vec<&'static str>,
     /// Slug to the session `agent.show` answers.
     workspaces: BTreeMap<String, Value>,
+    /// What the last session printed.
+    log: Vec<String>,
+    commit: String,
     /// Commands that answer this refusal.
     refuse: BTreeMap<&'static str, ErrorCode>,
 }
@@ -133,6 +136,7 @@ impl Environments for Fake {
             }
             "agent.start" => {
                 let session = json!({"state": "running", "attempt": args["attempt"],
+                                     "role": args["role"],
                                      "exit_code": null, "outcome": null});
                 machine.workspaces.insert(slug, session.clone());
                 session
@@ -141,7 +145,8 @@ impl Environments for Fake {
                 CallError::Refused(ContractError::new(ErrorCode::UnknownWorkspace, "none"))
             })?,
             "agent.stop" => json!({}),
-            "workspace.changes" => json!({"commit": "abc", "clean": true,
+            "agent.logs" => json!({"lines": machine.log}),
+            "workspace.changes" => json!({"commit": machine.commit, "clean": true,
                 "files": [{"path": "a\u{1b}b", "added": 3, "removed": null}]}),
             other => panic!("unexpected {other}"),
         })
@@ -608,4 +613,132 @@ fn a_change_made_meanwhile_is_not_overwritten() {
     assert_eq!(w.task(&id).state, State::Failed);
     // Its attempt is closed in the journal, and no session started.
     assert!(w.fake.called("agent.start").is_empty());
+}
+
+impl World {
+    /// The reviewer now at work ends with this verdict.
+    fn review(&self, id: &str, verdict: &str) {
+        let task = self.task(id);
+        let code = task.reviewing.unwrap().code;
+        self.fake.change("one", |m| {
+            m.log = vec![
+                "a remark\u{1b}[2J".into(),
+                format!("VERDICT-{code}: {verdict}"),
+            ];
+        });
+        self.fake
+            .end("one", &task.workspace.unwrap(), "done", Some(0));
+        self.tick();
+    }
+
+    /// A task whose first attempt is done and whose first reviewer is at work.
+    fn reviewed(&self) -> String {
+        let id = self.add(1, 1);
+        self.tick();
+        let slug = self.task(&id).workspace.unwrap();
+        self.fake.end("one", &slug, "done", Some(0));
+        self.tick();
+        self.tick();
+        id
+    }
+}
+
+#[test]
+fn an_accepted_work_is_read_by_each_reviewer_then_waits_for_publication() {
+    let w = World::new();
+    let id = w.reviewed();
+    let starts = w.fake.called("agent.start");
+    let review = &starts[1].1;
+    assert_eq!(
+        (&review["role"], &review["model"], &review["attempt"]),
+        (&json!("review-code"), &json!("other/two@1"), &json!(1))
+    );
+    assert!(review["brief"].as_str().unwrap().contains("from main"));
+    w.review(&id, "accepted");
+    w.tick();
+    assert_eq!(w.fake.called("agent.start")[2].1["role"], "review-security");
+    w.review(&id, "accepted");
+    let task = w.task(&id);
+    assert_eq!(
+        state(&task),
+        (State::Review, Some(WaitingReason::Publication))
+    );
+    assert_eq!(task.review.unwrap().state, "accepted");
+    let reviews = w
+        .events()
+        .into_iter()
+        .filter(|e| matches!(e, Event::Review(r) if r.verdict == "accepted"))
+        .count();
+    assert_eq!(reviews, 2);
+}
+
+#[test]
+fn a_refused_review_gives_a_fixer_the_remarks_and_counts_as_a_failure() {
+    let w = World::new();
+    let id = w.reviewed();
+    w.review(&id, "changes");
+    let task = w.task(&id);
+    assert_eq!(state(&task), (State::Waiting, None));
+    assert!(task.attempts[0].refused);
+    w.tick();
+    let start = &w.fake.called("agent.start")[2].1;
+    assert_eq!(
+        (&start["role"], &start["attempt"]),
+        (&json!("fixer"), &json!(2))
+    );
+    let brief = start["brief"].as_str().unwrap();
+    assert!(brief.contains("a remark[2J"), "{brief}");
+
+    // Two failures: the matrix moves the task up, which needs the operator.
+    let slug = w.task(&id).workspace.unwrap();
+    w.fake.end("one", &slug, "done", Some(0));
+    w.tick();
+    w.tick();
+    w.review(&id, "rejected");
+    w.tick();
+    assert_eq!(
+        state(&w.task(&id)),
+        (State::Waiting, Some(WaitingReason::Approval))
+    );
+}
+
+#[test]
+fn a_review_without_verdict_or_of_a_changed_branch_is_done_again() {
+    let w = World::new();
+    let id = w.reviewed();
+    let slug = w.task(&id).workspace.unwrap();
+    // No verdict line.
+    w.fake.end("one", &slug, "done", Some(0));
+    w.tick();
+    assert_eq!(
+        state(&w.task(&id)),
+        (State::Review, Some(WaitingReason::Reviewer))
+    );
+    w.tick();
+    w.fake.change("one", |m| m.commit = "moved".into());
+    w.review(&id, "accepted");
+    let task = w.task(&id);
+    assert_eq!(task.reviewing.as_ref().unwrap().step, 0);
+    assert_eq!(task.reviewing.as_ref().unwrap().silent, 2);
+    w.tick();
+    w.fake.end("one", &slug, "error", None);
+    w.tick();
+    // Three in a row: not at once again.
+    let starts = w.fake.called("agent.start").len();
+    w.tick();
+    assert_eq!(w.fake.called("agent.start").len(), starts);
+    assert!(w.events().iter().all(|e| !matches!(e, Event::Review(_))));
+}
+
+#[test]
+fn no_review_by_the_author_model() {
+    let w = World::new();
+    w.fake.change("one", |m| m.providers = vec!["acme"]);
+    let id = w.reviewed();
+    assert_eq!(w.fake.called("agent.start").len(), 1);
+    assert!(w
+        .task(&id)
+        .log
+        .iter()
+        .any(|e| e.message.contains("other than the author's")));
 }

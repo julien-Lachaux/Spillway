@@ -115,6 +115,9 @@ pub struct Attempt {
     pub tests: Option<String>,
     pub outcome: Option<String>,
     pub journal_id: Option<String>,
+    /// A reviewer refused this work.
+    #[serde(default)]
+    pub refused: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -190,6 +193,25 @@ pub struct Task {
     /// Not looked at again before this time.
     #[serde(default)]
     pub not_before: Option<String>,
+    /// The review of the last attempt, while there is one.
+    #[serde(default)]
+    pub reviewing: Option<Reviewing>,
+}
+
+/// One review: a session of each role in turn, on one commit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reviewing {
+    /// Which of the review roles is at it.
+    pub step: usize,
+    /// The model reviewing, while a session runs.
+    pub model: Option<String>,
+    pub started_at: Option<String>,
+    /// What the verdict line must carry, chosen after the author's session ended.
+    pub code: String,
+    /// The commit the reviewer was given.
+    pub commit: String,
+    /// Sessions in a row that gave no verdict.
+    pub silent: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -267,6 +289,7 @@ pub(crate) fn sample() -> Task {
         active: None,
         retried_from: 0,
         not_before: None,
+        reviewing: None,
     }
 }
 

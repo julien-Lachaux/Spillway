@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use spillway_log::event::{Approval, Event, Finish, Start, Tokens, Unknown};
+use spillway_log::event::{Approval, Event, Finish, Review, Start, Tokens, Unknown};
 use spillway_log::journal::{self, Journal};
 
 pub fn now_text(now: jiff::Timestamp) -> String {
@@ -51,6 +51,25 @@ pub fn finish(path: &Path, now: jiff::Timestamp, ended: Ended<'_>) -> Result<(),
             escalated: ended.escalated,
             tokens_in: tokens(ended.tokens.0),
             tokens_out: tokens(ended.tokens.1),
+        }),
+    )
+}
+
+/// `review`: one round on the attempt `id`.
+pub fn review(
+    path: &Path,
+    now: jiff::Timestamp,
+    id: &str,
+    verdict: &str,
+    reviewer: &str,
+) -> Result<(), String> {
+    append(
+        path,
+        &Event::Review(Review {
+            id: id.into(),
+            at: now_text(now),
+            verdict: verdict.into(),
+            reviewer: reviewer.into(),
         }),
     )
 }

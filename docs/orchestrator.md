@@ -4,8 +4,8 @@ Distributes the work between the agents of the projects. Specification:
 [spec-orchestrator.md](../specs/spec-orchestrator.md). Choosing a model is described in
 [model-routing.md](model-routing.md).
 
-**Built so far:** tasks are created, given a workspace, a model and an agent session, and go to
-`review` when the session says `done`. Nothing tests, reviews or publishes them yet.
+**Built so far:** tasks are created, worked on by an agent session, reviewed, and then wait for
+publication. **Nothing runs the project's tests yet**, and nothing publishes.
 
 ## Commands
 
@@ -64,12 +64,21 @@ Every 5 seconds, oldest task first:
   anything else makes a new attempt, until `max_attempts` since the last `task.retry`. After a
   quota or a provider error the model is left aside for an hour.
 
+- **A finished work is reviewed** by `review-code` then `review-security`, each a session in the
+  same workspace, with another model than the author's. The verdict is the reviewer's last line,
+  with a code chosen for that round. `changes` or `rejected` is a failure: a `fixer` gets the
+  remarks, and two failures move the task a level up (the matrix's `max_failures`). A session
+  without a verdict, or a branch that changed meanwhile, is not a failure: it is done again, and
+  after three in a row only every 5 minutes.
+
 | Waits for | Meaning |
 | --- | --- |
 | `approval` | the top level: `task.approve` |
 | `no_environment`, `limit`, `no_model` | looked at again after 30 seconds |
 | `operator` | something was refused (see the task's log), tried again after 5 minutes |
 | `environment_unreachable` | still running there; never restarted elsewhere |
+| `reviewer` | a review is due or running |
+| `publication` | accepted: to be pushed by the workstation |
 
 An environment that has both the roles `orchestrator` and `dev` runs no top level by default of a
 project or a role without `task.approve`: its agents can read what the orchestrator holds.

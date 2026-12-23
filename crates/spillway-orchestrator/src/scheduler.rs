@@ -18,6 +18,8 @@ use spillway_log::event::Start;
 use spillway_log::fields;
 use spillway_routing::{Lane, Level5, Matrix, PickRequest, Refusal};
 
+mod review;
+
 use crate::environments::{CallError, Environments};
 use crate::error::Failure;
 use crate::journal;
@@ -158,7 +160,8 @@ impl Scheduler<'_> {
             let done = match task.state {
                 State::Waiting => self.start(task),
                 State::Running => self.poll(task),
-                State::Review | State::Done | State::Failed => Ok(()),
+                State::Review => review::step(self, task),
+                State::Done | State::Failed => Ok(()),
             };
             if let Err(e) = done {
                 first.get_or_insert(e);
@@ -169,6 +172,18 @@ impl Scheduler<'_> {
 
     fn call(&self, environment: &str, command: &str, args: Value) -> Result<Value, CallError> {
         self.environments.call(environment, command, args)
+    }
+
+    /// The providers the environment can start an agent of.
+    fn configured(&self, environment: &str) -> Vec<String> {
+        self.call(environment, "provider.check", json!({}))
+            .ok()
+            .and_then(|v| v.get("providers")?.as_array().cloned())
+            .unwrap_or_default()
+            .iter()
+            .filter(|p| p.get("configured") == Some(&Value::Bool(true)))
+            .filter_map(|p| Some(p.get("provider")?.as_str()?.to_string()))
+            .collect()
     }
 
     /// Change the task if it is still as `seen`. `None`: someone else changed it meanwhile.
@@ -376,13 +391,7 @@ impl Scheduler<'_> {
                 missing = missing.max(Missing::Limit);
                 continue;
             }
-            let configured: Vec<String> = read("provider.check")
-                .and_then(|v| v.get("providers")?.as_array().cloned())
-                .unwrap_or_default()
-                .iter()
-                .filter(|p| p.get("configured") == Some(&Value::Bool(true)))
-                .filter_map(|p| Some(p.get("provider")?.as_str()?.to_string()))
-                .collect();
+            let configured = self.configured(&environment);
             let failures = failures(task);
             let mut exclude = excluded.clone();
             let pick = loop {
@@ -512,6 +521,7 @@ impl Scheduler<'_> {
                 tests: None,
                 outcome: None,
                 journal_id: Some(id.clone()),
+                refused: false,
             });
             note(
                 t,
@@ -669,6 +679,8 @@ impl Scheduler<'_> {
             if outcome == "done" {
                 task.result.clone_from(&ending.result);
                 task.progress = progress(3);
+                task.review = None;
+                task.reviewing = None;
                 task.apply(Change::Submit)?;
                 task.apply(Change::Wait(WaitingReason::Reviewer))
             } else if left {
@@ -712,16 +724,20 @@ impl Scheduler<'_> {
     }
 }
 
+fn failed(attempt: &Attempt) -> bool {
+    attempt.refused || attempt.tests.as_deref() == Some("red")
+}
+
 /// Red tests or a refused review so far; quota and errors are not failures.
 fn failures(task: &Task) -> u32 {
-    let red = |a: &&Attempt| a.tests.as_deref() == Some("red");
+    let red = |a: &&Attempt| failed(a);
     u32::try_from(task.attempts.iter().filter(red).count()).unwrap_or(u32::MAX)
 }
 
-/// The agent of the next attempt: after red tests, the fixer.
+/// The agent of the next attempt: after a failure, the fixer.
 fn agent_of(task: &Task) -> String {
     match task.attempts.last() {
-        Some(last) if last.tests.as_deref() == Some("red") => "fixer".into(),
+        Some(last) if failed(last) => "fixer".into(),
         _ => task.agent.clone(),
     }
 }
@@ -737,13 +753,21 @@ fn branch_of(id: &str) -> String {
 /// What the session is asked to do.
 fn brief(task: &Task, branch: &str) -> String {
     let attempt = task.attempts.len();
-    format!(
+    let mut brief = format!(
         "# Task: {}\n\n\
          Project: {}. Type: {}. Level: {}. Attempt {attempt}.\n\
          Work in the current folder, on the branch {branch}. Commit your work; do not push.\n\n\
          ## Instructions\n\n{}\n",
         task.title, task.project, task.kind, task.level, task.instructions
-    )
+    );
+    if let Some(review) = task.review.as_ref().filter(|r| r.state != "accepted") {
+        brief.push_str("\n## A reviewer refused the previous attempt\n\n");
+        for remark in &review.remarks {
+            brief.push_str(remark);
+            brief.push('\n');
+        }
+    }
+    brief
 }
 
 /// `workspace.changes`, bounded.
