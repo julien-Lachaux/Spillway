@@ -1082,3 +1082,29 @@ fn the_environment_gives_the_default_time_limit() {
     let error = failure(&m.up("feat"), "hook_failed");
     assert!(error["message"].as_str().unwrap().contains("after 1 s"));
 }
+
+/// A slug `<slug>-web` would make `ws-<slug>-web` belong to two workspaces.
+#[test]
+fn a_slug_never_extends_another_by_web() {
+    for (first, second) in [("feat", "feat-web"), ("feat-web", "feat")] {
+        let m = Machine::new();
+        let one = data(&m.up(first))["slug"].as_str().unwrap().to_string();
+        let two = data(&m.up(second))["slug"].as_str().unwrap().to_string();
+        assert_ne!(two, format!("{one}-web"), "{first} then {second}");
+        assert_ne!(one, format!("{two}-web"), "{first} then {second}");
+    }
+}
+
+#[test]
+fn a_workspace_that_fails_its_audit_loses_its_route() {
+    let m = Machine::new();
+    data(&m.up("feat"));
+    assert!(m.route("demo-feat").is_file());
+    let loose = Container { memory: 0, ..WEB };
+    m.script(
+        "home/spillway/demo/worktrees/demo-feat/.spillway/up",
+        &m.start("demo-feat", &loose),
+    );
+    failure(&m.up("feat"), "posture_violation");
+    assert!(!m.route("demo-feat").exists());
+}

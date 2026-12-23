@@ -171,7 +171,13 @@ fn reserve(
         context.store.save(&record)?;
         return Ok((record, false, lock));
     }
-    let taken = |slug: &str| stored.slugs().any(|s| s == slug);
+    // A workspace with the slug `<slug>-web` would own `ws-<slug>-web`, the web container of
+    // `<slug>`, which would then be left out of the audit and the cleanup of `<slug>`.
+    let taken = |slug: &str| {
+        stored
+            .slugs()
+            .any(|s| s == slug || s == format!("{slug}-web") || slug == format!("{s}-web"))
+    };
     let mut slug = workspace_slug(&project.name, &project.id, input.branch);
     if taken(&slug) {
         slug = suffixed_workspace_slug(&project.name, &project.id, input.branch);
@@ -263,14 +269,23 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
     let hook = run_command(context, record, &definition, Hook::Up, &argv).await;
 
     // Even when the command failed: what it started before failing is still running.
-    let report = {
+    let audited = async {
         // No slug is reserved meanwhile, so no object of a new workspace can be taken for ours.
         let _environment = context.store.lock_environment()?;
         let scope = context.scope(&record.slug, &context.store.load_all()?)?;
         workspace::audit(engine.as_ref(), &scope, &applicable, STOP_GRACE)
             .await
-            .map_err(engine_error)?
-    };
+            .map_err(engine_error)
+    }
+    .await;
+    // The route of an earlier `up` must not lead to containers that did not pass, or were not seen.
+    if !matches!(&audited, Ok(report) if report.error_message().is_none()) {
+        context
+            .routes
+            .remove(&record.slug)
+            .map_err(|e| runtime(format!("cannot remove the route: {e}")))?;
+    }
+    let report = audited?;
     record.warnings = warnings(&report);
     for line in report.warnings() {
         context.events.warning(posture::LIMIT_EXCEEDED, &line);
