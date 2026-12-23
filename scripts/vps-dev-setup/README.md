@@ -88,9 +88,38 @@ Every setup script is idempotent: re-running it is safe and converges to the sam
 Always become root with **`/bin/su -`**, never a plain `su`: without the dash, root keeps
 the agent's `PATH`.
 
+### The files root runs
+
+Root never runs or installs a file from a folder the agents' account can write.
+
+- **First run of `bootstrap.sh`** (that account does not exist yet): copy the files straight to
+  root, with the provider's root access.
+- **Afterwards**, take them from a hashed archive made on the workstation, from a ref you chose:
+
+  ```bash
+  # workstation, from the Spillway repo:
+  git archive <ref> scripts/vps-dev-setup > spillway-tools.tar
+  sha256sum spillway-tools.tar     # note the hash
+  scp spillway-tools.tar vps-dev-1:
+  ```
+
+  Then, as root, copy it, check the copy and unpack it in a new folder of root's. The
+  commands are chained: if one fails, stop there.
+
+<!-- root-files -->
+
+```bash
+dir=$(mktemp -d /root/spillway-setup.XXXXXX) &&
+  cp /home/spillway-agent/spillway-tools.tar "$dir/tools.tar" &&
+  echo "<hash>  $dir/tools.tar" | sha256sum -c - &&
+  tar -xf "$dir/tools.tar" -C "$dir" --no-same-owner &&
+  cd "$dir/scripts/vps-dev-setup"
+```
+
 ### Phases 1 and 2: system, SSH access, Tailscale (root, on the VPS)
 
-Copy `vps/bootstrap.sh`, `bin/spillway-settings.sh` and the client **public** key to the VPS, in the same folder, then as root:
+With the provider's root access, copy `vps/bootstrap.sh`, `bin/spillway-settings.sh` and the client
+**public** key to root's folder on the VPS (see [The files root runs](#the-files-root-runs)), then as root:
 
 ```bash
 export SPILLWAY_ENV_NAME=dev-server-1 SPILLWAY_DEV_DOMAIN=dev.<your-domain> SPILLWAY_OPERATOR="<Your Name>"
@@ -124,7 +153,8 @@ SPILLWAY_ALLOW_PUBLIC_SSH=no SPILLWAY_PUBKEY_FILE=/root/spillway_vps.pub bash bo
 ```bash
 ssh vps-dev-1
 /bin/su -
-bash podman-setup.sh        # copied with spillway-settings.sh, as above; SPILLWAY_SWAP_SIZE_GB=4 by default
+# in the verified folder, see "The files root runs"
+bash vps/podman-setup.sh    # SPILLWAY_SWAP_SIZE_GB=4 by default
 ```
 
 From the client: `verify/verify-podman.sh` (rootless, CPU / PID / memory limits enforced,
@@ -156,12 +186,12 @@ swap active).
    ```
 
 If HTTPS gives "connection refused" on 443, the 443 → 8443 redirect is missing: re-run the
-current `bootstrap.sh`.
+current `bootstrap.sh`, from the [verified folder](#the-files-root-runs).
 
 ### Phase 5: one branch = one workspace
 
 As root on the VPS, bootstrap the updater by hand **once** (root-owned, so agents
-cannot modify the tools):
+cannot modify the tools), from the [verified folder](#the-files-root-runs):
 
 ```bash
 install -m 755 bin/spillway-update.sh /usr/local/bin/spillway-update
@@ -214,7 +244,7 @@ git archive <ref> scripts/vps-dev-setup > spillway-tools.tar
 sha256sum spillway-tools.tar     # note the hash
 scp spillway-tools.tar vps-dev-1:
 # VPS, as root (/bin/su -):
-spillway-update ~/spillway-tools.tar --sha256 <hash>
+spillway-update /home/spillway-agent/spillway-tools.tar --sha256 <hash>
 ```
 
 `spillway-update` checks the hash before reading any archive content, extracts into a
