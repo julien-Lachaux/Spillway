@@ -299,6 +299,26 @@ fn upgrade_shows_what_it_changes() {
 }
 
 #[test]
+fn upgrade_fails_when_it_cannot_move_the_former_hook() {
+    let p = old_project();
+    p.git(&["config", "core.hooksPath", ".spillway/hooks"]);
+    fs::write(p.root().join(".git/spillway-hooks"), "in the way").unwrap();
+    let o = p.run(&["upgrade", "--to", VERSION]);
+    assert_eq!(o.status.code(), Some(4), "{}", stderr(&o));
+    assert!(stderr(&o).contains("hook_not_installed"), "{}", stderr(&o));
+    assert!(stdout(&o).contains(&format!("ok: changed {HOOK}")));
+    assert_eq!(read(&p, HOOK), HOOK_TEXT);
+
+    // What the message asks for.
+    fs::remove_file(p.root().join(".git/spillway-hooks")).unwrap();
+    let o = p.run(&["sync"]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert!(p
+        .git(&["config", "core.hooksPath"])
+        .ends_with("spillway-hooks"));
+}
+
+#[test]
 fn upgrade_refuses_drift_and_uncommitted_changes() {
     let p = old_project();
     p.write(".claude/agents/old.md", "edited\n");

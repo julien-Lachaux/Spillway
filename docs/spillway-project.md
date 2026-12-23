@@ -74,6 +74,10 @@ linked worktree runs that same file, and checking out a branch does not change i
   already has its own hooks. A clone still set to `.spillway/hooks` by an earlier version is
   moved to the new folder: run `spillway-project sync` in each such clone. Nothing does it for
   you, and until then Git still runs the file of the work tree.
+- On a clone that relies on Spillway's hook (`core.hooksPath` is `.spillway/hooks` or the
+  installed folder), `sync` and `upgrade` fail (`hook_not_installed`, exit 4) when they cannot
+  install it. The managed files are updated all the same. Remove the cause, then run `sync`.
+  Where the project runs its own hooks, this stays a warning.
 - There is one installed hook per clone. When a pushed commit holds a different
   `.spillway/hooks/pre-push`, the hook warns; run `spillway-project sync` from that branch.
 - A pushed commit with no `.spillway/lock.toml` is not checked. The hook says so; CI remains the
@@ -152,4 +156,4 @@ project pins; another project's version is downloaded again by its next `sync`.
 | 1 | The project has something to fix. |
 | 2 | Usage error. |
 | 3 | The files are newer than this binary can read. |
-| 4 | The machine is at fault: missing or corrupt version, network, unreadable file. |
+| 4 | The machine is at fault: missing or corrupt version, network, unreadable file, hook not installed. |
