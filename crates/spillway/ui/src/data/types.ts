@@ -63,6 +63,114 @@ export interface Workspace {
  */
 export type EnvironmentStatus = "ok" | "stale" | "incompatible" | "error" | "unconfirmed";
 
+/** `environment.stats`: one sample. */
+export interface EnvironmentStats {
+  cpu_percent: number;
+  cpus: number;
+  mem_used_bytes: number;
+  mem_total_bytes: number;
+  sampled_at: string;
+}
+
+/** `environment.history`: one point per step that has records; a gap has none. */
+export interface History {
+  from: string;
+  to: string;
+  step: number;
+  points: {
+    time: string;
+    cpu_percent_mean: number;
+    cpu_percent_max: number;
+    mem_used_bytes_mean: number;
+    mem_used_bytes_max: number;
+  }[];
+}
+
+export interface Check {
+  id: "settings" | "engine" | "proxy" | "identity" | "runner" | "isolation" | "metrics";
+  ok: boolean;
+  message: string;
+}
+
+export type RunState =
+  | "waiting"
+  | "running"
+  | "done"
+  | "failed"
+  | "cancelled"
+  | "timeout"
+  | "disconnected";
+
+/** One entry of `run.list` (runner role). The Rust types do not have it yet. */
+export interface Run {
+  id: string;
+  project: string;
+  commit: string;
+  task: string;
+  state: RunState;
+  exit_code: number | null;
+  started_at: string | null;
+  finished_at: string | null;
+  source: string;
+}
+
+/** One entry of `repo.list`. */
+export interface Repository {
+  /** `[<group>/]<project>`. */
+  project: string;
+  forge: string;
+  dir: string;
+  remote: string;
+  default_branch: string | null;
+  /** Only the fingerprint: `read` and `write` come from `repo.check`, not asked here. */
+  key: { fingerprint: string | null };
+  has_up_command: boolean;
+  min_version: string | null;
+  last_fetch: string | null;
+}
+
+/** One entry of `worktree.list`. */
+export interface Worktree {
+  path: string;
+  project: string;
+  branch: string | null;
+  workspace: string | null;
+  /** The clone itself. */
+  main: boolean;
+  dirty: boolean;
+  /** `null`: Git could not tell; the worktree then counts as dirty. */
+  dirty_files: number | null;
+  /** `null` without an upstream. */
+  ahead: number | null;
+}
+
+/** One entry of `route.list`; `host` is the HTTP host name, `null` for a file without one. */
+export interface Route {
+  host: string | null;
+  url: string | null;
+  workspace: string | null;
+  status: number | null;
+  responds: boolean | null;
+}
+
+/** One container of `workspace.stats`. The measures are `null` when it does not run. */
+export interface ContainerUsage {
+  name: string;
+  state: string;
+  cpu_percent: number | null;
+  mem_bytes: number | null;
+  mem_limit_bytes: number | null;
+  pids: number | null;
+  limits: { cpus: number; memory: string; pids: number; origin: "project" | "environment" } | null;
+}
+
+/** One line of `workspace.logs`. Untrusted text, shown as is. */
+export interface LogEntry {
+  container: string;
+  time: string;
+  text: string;
+}
+
 export interface EnvironmentSnapshot {
   /** `null` only when `unconfirmed`. */
   name: string | null;
@@ -75,6 +183,10 @@ export interface EnvironmentSnapshot {
   /** UTC, RFC 3339. */
   last_contact: string | null;
   info: EnvironmentInfo | null;
+  /** Last known sample and checks; `null`: never read. */
+  stats: EnvironmentStats | null;
+  checks: Check[] | null;
+  repositories: Repository[] | null;
   /** `null`: never read. */
   workspaces: Workspace[] | null;
 }

@@ -1,17 +1,96 @@
 import fake from "./fake.json";
-import type { EnvironmentSnapshot } from "./types";
+import type {
+  ContainerUsage,
+  EnvironmentSnapshot,
+  History,
+  LogEntry,
+  Route,
+  Run,
+  Worktree,
+} from "./types";
 
 /**
  * Where the view gets its data. The view never reaches SSH or the database: in the
- * application, an implementation will call the Rust core.
+ * application, an implementation will call the Rust core. A call for an environment that
+ * cannot be reached fails: only the snapshot holds last known data.
  */
 export interface DataClient {
   listEnvironments(): Promise<EnvironmentSnapshot[]>;
+  /** `environment.history`, cached in memory by the core. */
+  history(environment: string, from: string, to: string, step: number): Promise<History>;
+  /** `run.list`, asked to a runner. */
+  listRuns(environment: string): Promise<Run[]>;
+  /** `worktree.list`. */
+  listWorktrees(environment: string): Promise<Worktree[]>;
+  /** `route.list`, without probing. */
+  listRoutes(environment: string): Promise<Route[]>;
+  /** `workspace.stats`. */
+  containers(environment: string, slug: string): Promise<ContainerUsage[]>;
+  /** `workspace.logs`, its default of 200 lines. */
+  logs(environment: string, slug: string): Promise<LogEntry[]>;
+}
+
+export interface FakeData {
+  environments: EnvironmentSnapshot[];
+  runs: Record<string, Run[]>;
+  worktrees: Record<string, Worktree[]>;
+  routes: Record<string, Route[]>;
+  /** By workspace slug. */
+  containers: Record<string, ContainerUsage[]>;
+  logs: Record<string, LogEntry[]>;
+}
+
+const defaults = fake as unknown as FakeData;
+
+/** A made-up curve that ends on the last sample, with one gap. */
+function curve(end: EnvironmentSnapshot, from: string, to: string, step: number): History {
+  const stats = end.stats!;
+  const points: History["points"] = [];
+  const first = Date.parse(from);
+  const count = Math.floor((Date.parse(to) - first) / (step * 1000));
+  for (let i = 0; i <= count; i++) {
+    if (i === Math.floor(count / 3)) continue;
+    const wave = Math.round(Math.sin((count - i) * 0.9) * 6);
+    const cpu = Math.min(100, Math.max(0, stats.cpu_percent + wave));
+    const memory = Math.max(0, stats.mem_used_bytes + wave * 2 ** 24);
+    points.push({
+      time: new Date(first + i * step * 1000).toISOString(),
+      cpu_percent_mean: cpu,
+      cpu_percent_max: cpu,
+      mem_used_bytes_mean: memory,
+      mem_used_bytes_max: memory,
+    });
+  }
+  return { from, to, step, points };
 }
 
 /** Fake data. A Rust test checks that it still matches the contract types. */
-export function fakeClient(
-  environments: EnvironmentSnapshot[] = fake.environments as EnvironmentSnapshot[],
-): DataClient {
-  return { listEnvironments: () => Promise.resolve(structuredClone(environments)) };
+export function fakeClient(data: Partial<FakeData> = {}): DataClient {
+  const { environments, runs, worktrees, routes, containers, logs } = { ...defaults, ...data };
+
+  function reachable(name: string): EnvironmentSnapshot {
+    const found = environments.find((e) => e.name === name);
+    if (found?.status !== "ok") throw new Error(`cannot reach ${name}`);
+    return found;
+  }
+
+  async function answer<T>(value: () => T): Promise<T> {
+    return structuredClone(value());
+  }
+
+  return {
+    listEnvironments: () => answer(() => environments),
+    history: (name, from, to, step) =>
+      answer(() => {
+        const environment = reachable(name);
+        return environment.stats
+          ? curve(environment, from, to, step)
+          : { from, to, step, points: [] };
+      }),
+    listRuns: (name) => answer(() => (reachable(name), runs[name] ?? [])),
+    listWorktrees: (name) => answer(() => (reachable(name), worktrees[name] ?? [])),
+    listRoutes: (name) => answer(() => (reachable(name), routes[name] ?? [])),
+    containers: (name, slug) => answer(() => (reachable(name), containers[slug] ?? [])),
+    logs: (name, slug) => answer(() => (reachable(name), logs[slug] ?? [])),
+  };
 }
