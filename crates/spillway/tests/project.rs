@@ -13,7 +13,8 @@ use std::process::{Command, Output, Stdio};
 use serde_json::{json, Value};
 
 const BIN: &str = env!("CARGO_BIN_EXE_spillway");
-const TOKEN: &str = "gho_SECRETSECRET123";
+const TOKEN: &str = "ghu_SECRETSECRET123";
+const REFRESH: &str = "ghr_SECRETREFRESH123";
 const DEPLOY: [&str; 5] = ["project", "deploy", "acme/demo", "--env", "local"];
 
 struct Home(tempfile::TempDir);
@@ -84,8 +85,29 @@ impl Home {
 
     fn linked() -> Self {
         let home = Self::new();
-        home.write("keychain", TOKEN);
+        home.keep(9_999_999_999);
         home
+    }
+
+    /// A link whose access token ends at `expires_at`.
+    fn keep(&self, expires_at: u64) {
+        let kept = format!("app1:Iv1.abc:{expires_at}:{TOKEN}:{REFRESH}");
+        self.write("keychain", &kept);
+    }
+
+    /// The repositories the app has access to, on one account.
+    fn installed(&self, repositories: Value) {
+        self.api(
+            "GET api.github.com/user/installations",
+            200,
+            json!({"installations": [{"id": 7, "account": {"login": "octo"},
+                "html_url": "https://github.com/settings/installations/7"}]}),
+        );
+        self.api(
+            "GET api.github.com/user/installations/7/repositories",
+            200,
+            json!({"repositories": repositories}),
+        );
     }
 
     fn path(&self, relative: &str) -> PathBuf {
@@ -130,9 +152,9 @@ impl Home {
             .stdin(Stdio::null())
             .output()
             .expect("the binary runs");
-        // The token is nowhere but in the keychain and on the input of curl.
+        // A token is nowhere but in the keychain and on the input of curl.
         for bytes in [&o.stdout, &o.stderr] {
-            assert!(!String::from_utf8_lossy(bytes).contains(TOKEN));
+            assert!(!String::from_utf8_lossy(bytes).contains("SECRET"));
         }
         for file in [
             "curl.args",
@@ -142,7 +164,7 @@ impl Home {
             "requests",
             ".local/state/spillway/client/deployments.json",
         ] {
-            assert!(!self.read(file).contains(TOKEN), "{file}");
+            assert!(!self.read(file).contains("SECRET"), "{file}");
         }
         o
     }
@@ -196,13 +218,15 @@ fn the_device_flow_links_checks_and_unlinks() {
     home.api(
         "POST github.com/login/oauth/access_token",
         200,
-        json!({"access_token": TOKEN}),
+        json!({"access_token": TOKEN, "expires_in": 28800, "refresh_token": REFRESH}),
     );
     let o = home.run(&["github", "link", "--client-id", "Iv1.abc"]);
     assert_eq!(ok(&o), "linked as octo\n");
     assert!(text(&o.stderr).contains("ABCD-1234"));
-    assert_eq!(home.read("keychain"), TOKEN);
+    let kept = home.read("keychain");
+    assert!(kept.starts_with("app1:Iv1.abc:") && kept.ends_with(&format!(":{TOKEN}:{REFRESH}")));
     assert!(home.read("curl.config").contains(TOKEN));
+    assert!(!home.read("curl.config").contains("scope"));
     ok(&home.run(&["github", "status"]));
     home.api(
         "GET api.github.com/user",
@@ -216,6 +240,87 @@ fn the_device_flow_links_checks_and_unlinks() {
         "secret-tool",
         "case \"$1\" in clear) rm -f \"$HOME/keychain\" ;; lookup) cat \"$HOME/keychain\" 2>/dev/null ;; esac",
     );
+    let o = home.run(&["github", "unlink"]);
+    assert!(ok(&o).contains("Authorized GitHub Apps > Revoke"));
+    assert!(!home.path("keychain").exists());
+}
+
+#[test]
+fn an_app_whose_tokens_never_expire_is_refused() {
+    let home = Home::new();
+    home.api(
+        "POST github.com/login/device/code",
+        200,
+        json!({"device_code": "d", "user_code": "ABCD-1234", "interval": 1,
+               "verification_uri": "https://github.com/login/device"}),
+    );
+    home.api(
+        "POST github.com/login/oauth/access_token",
+        200,
+        json!({"access_token": TOKEN}),
+    );
+    let o = home.run(&["github", "link", "--client-id", "Iv1.abc"]);
+    fails(&o, "never expire");
+    assert!(!home.path("keychain").exists());
+}
+
+#[test]
+fn an_expired_token_is_renewed_and_both_are_replaced() {
+    let home = Home::linked();
+    home.keep(1);
+    home.api(
+        "POST github.com/login/oauth/access_token",
+        200,
+        json!({"access_token": "ghu_SECRETNEW", "expires_in": 28800,
+               "refresh_token": "ghr_SECRETNEWREFRESH"}),
+    );
+    ok(&home.run(&["github", "status"]));
+    let sent = home.read("curl.config");
+    assert!(
+        sent.contains(r#"\"grant_type\":\"refresh_token\""#),
+        "{sent}"
+    );
+    assert!(sent.contains(REFRESH) && !sent.contains("client_secret"));
+    assert!(sent.contains("Bearer ghu_SECRETNEW"));
+    assert!(home
+        .read("keychain")
+        .ends_with(":ghu_SECRETNEW:ghr_SECRETNEWREFRESH"));
+    // Still good: not renewed again.
+    fs::remove_file(home.path("curl.config")).unwrap();
+    ok(&home.run(&["github", "status"]));
+    assert!(!home.read("curl.config").contains("refresh_token"));
+}
+
+#[test]
+fn a_renewal_that_fails_keeps_the_link_as_it_is() {
+    let home = Home::linked();
+    home.keep(1);
+    let before = home.read("keychain");
+    home.api(
+        "POST github.com/login/oauth/access_token",
+        200,
+        json!({"error": "bad_refresh_token"}),
+    );
+    fails(&home.run(&["github", "status"]), "link' again");
+    assert_eq!(home.read("keychain"), before);
+    home.api("POST github.com/login/oauth/access_token", 502, json!({}));
+    fails(&home.run(&["github", "status"]), "GitHub answered 502");
+    assert_eq!(home.read("keychain"), before);
+    // A keychain that cannot be written to: the refresh token is not used.
+    fs::remove_file(home.path("curl.config")).unwrap();
+    home.program(
+        "secret-tool",
+        "case \"$1\" in lookup) cat \"$HOME/keychain\" ;; *) exit 1 ;; esac",
+    );
+    fails(&home.run(&["github", "status"]), "refused to keep");
+    assert_eq!(home.read("curl.config"), "");
+}
+
+#[test]
+fn a_link_of_an_earlier_version_is_made_again() {
+    let home = Home::new();
+    home.write("keychain", "gho_SECRETOLD");
+    fails(&home.run(&["github", "status"]), "earlier version");
     ok(&home.run(&["github", "unlink"]));
     assert!(!home.path("keychain").exists());
 }
@@ -223,12 +328,10 @@ fn the_device_flow_links_checks_and_unlinks() {
 #[test]
 fn repositories_say_whether_they_have_spillway() {
     let home = Home::linked();
-    home.api(
-        "GET api.github.com/user/repos",
-        200,
-        json!([{"full_name": "acme/demo", "private": true},
-               {"full_name": "acme/other", "private": false}]),
-    );
+    home.installed(json!([
+        {"full_name": "acme/other", "private": false, "pushed_at": "2026-01-01T00:00:00Z"},
+        {"full_name": "acme/demo", "private": true, "pushed_at": "2026-02-01T00:00:00Z"},
+    ]));
     home.api(
         "GET api.github.com/repos/acme/demo/contents/.spillway",
         200,
@@ -238,6 +341,37 @@ fn repositories_say_whether_they_have_spillway() {
         serde_json::from_str(ok(&home.run(&["github", "repos", "--json"]))).unwrap();
     assert_eq!(listed["repositories"][0]["spillway"], true);
     assert_eq!(listed["repositories"][1]["spillway"], false);
+    // Only what the installations list.
+    assert!(!home.read("curl.config").contains("/user/repos"));
+    let next: Value =
+        serde_json::from_str(ok(&home.run(&["github", "repos", "--page", "2", "--json"]))).unwrap();
+    assert_eq!(next["repositories"], json!([]));
+}
+
+#[test]
+fn a_refused_creation_says_how_to_do_it_by_hand() {
+    let home = Home::linked();
+    home.api(
+        "POST api.github.com/user/repos",
+        403,
+        json!({"message": "Resource not accessible by integration"}),
+    );
+    let o = home.run(&["project", "create", "fresh", "--env", "local"]);
+    fails(&o, "GitHub refuses the creation");
+    let said = text(&o.stderr);
+    assert!(said.contains("https://github.com/new"), "{said}");
+    assert!(said.contains("give the app access"), "{said}");
+    assert!(said.contains("spillway project deploy octo/fresh --env local"));
+}
+
+#[test]
+fn a_new_repository_the_app_cannot_reach_is_told() {
+    let home = Home::linked();
+    home.installed(json!([]));
+    home.api("POST api.github.com/user/repos", 201, json!({}));
+    let o = home.run(&["project", "create", "fresh", "--env", "local"]);
+    fails(&o, "the app has no");
+    assert!(text(&o.stderr).contains("https://github.com/settings/installations/7"));
 }
 
 #[test]
