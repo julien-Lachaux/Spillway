@@ -211,6 +211,9 @@ fn a_created_task_is_kept_and_read_back() {
     };
     assert_eq!(list(json!({"project": "demo", "state": "waiting"})), 1);
     assert_eq!(list(json!({"state": "done"})), 0);
+    // Whole tasks in one call.
+    let whole = home.ok("task.list", json!({"full": true}))["tasks"][0].clone();
+    assert!(whole["instructions"].is_string(), "{whole}");
     assert_eq!(list(json!({"project": "other"})), 0);
 
     let status = home.ok("status", json!({}));
@@ -338,6 +341,8 @@ fn fake_env(home: &Home) {
          *'\"agent.start\"'*) {running} ;;\n\
          *'\"agent.show\"'*) if [ -e \"$HOME/ended\" ]; then {done}; else {running}; fi ;;\n\
          *'\"workspace.changes\"'*) {changes} ;;\n\
+         *'\"project.definition\"'*) {definition} ;;\n\
+         *'\"workspace.tests-'*) {tested} ;;\n\
          *) exit 1 ;;\nesac\n",
         info = data(&info),
         repos = data(&repos),
@@ -346,6 +351,8 @@ fn fake_env(home: &Home) {
         running = session("running", Value::Null),
         done = session("exited", json!("done")),
         changes = data(&changes),
+        definition = data(&json!({"definition": null})),
+        tested = data(&json!({"state": "exited", "outcome": "none", "lines": []})),
     );
     let path = bin.join("spillway-env");
     executable::write_executable(&path, &script);

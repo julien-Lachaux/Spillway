@@ -8,6 +8,7 @@ mod agent;
 pub(crate) mod approval;
 pub mod args;
 mod changes;
+mod declared;
 mod down;
 mod events;
 mod exec;
@@ -18,6 +19,7 @@ mod read;
 pub(crate) mod route;
 mod session;
 pub(crate) mod store;
+mod tests_run;
 mod text;
 mod up;
 mod worktree;
@@ -39,7 +41,7 @@ use crate::repo::layout;
 use crate::settings::{self, Settings};
 use store::{Store, Stored};
 
-pub const COMMANDS: [&str; 17] = [
+pub const COMMANDS: [&str; 20] = [
     "project.approve",
     "workspace.list",
     "workspace.show",
@@ -57,6 +59,9 @@ pub const COMMANDS: [&str; 17] = [
     "agent.logs",
     "workspace.changes",
     "provider.check",
+    "project.definition",
+    "workspace.tests-start",
+    "workspace.tests-show",
 ];
 
 pub(crate) const STATE_DIR: &str = ".local/state/spillway";
@@ -96,6 +101,8 @@ pub enum Output {
         removed: Vec<Route>,
     },
     Agent(Box<agent::AgentStatus>),
+    Definition(Box<declared::ProjectDefinition>),
+    Tests(Box<tests_run::TestsStatus>),
     AgentLogs {
         lines: Vec<String>,
     },
@@ -185,6 +192,16 @@ pub async fn supervise(
     agent::supervise(&context(machine, settings, &events)?, slug).await
 }
 
+/// The process that watches a test run, started by `workspace.tests-start`.
+pub async fn supervise_tests(
+    machine: &Machine,
+    settings: Settings,
+    slug: &str,
+) -> Result<(), ContractError> {
+    let events = Events::new(false);
+    tests_run::supervise(&context(machine, settings, &events)?, slug).await
+}
+
 /// `request.command` is one of [`COMMANDS`].
 pub async fn run(
     machine: &Machine,
@@ -203,6 +220,7 @@ pub async fn run(
             | "route.remove"
             | "project.approve"
             | "agent.start"
+            | "workspace.tests-start"
     ) {
         layout::check_layout(machine, &settings)?;
     }
@@ -250,6 +268,14 @@ pub async fn run(
         "workspace.changes" => {
             changes::run(&context, args.required("slug")?, args.required("base")?).await
         }
+        "project.definition" => {
+            declared::run(&context, args.required("project")?, args.text("base")?).await
+        }
+        "workspace.tests-start" => {
+            let slug = args.required("slug")?;
+            tests_run::start(&context, request, slug, args.required("base")?).await
+        }
+        "workspace.tests-show" => tests_run::show(&context, args.required("slug")?, args.tail()?),
         "provider.check" => provider::check(&context, args.flag("test")?).await,
         other => Err(internal(format!("{other} has no implementation"))),
     }

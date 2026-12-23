@@ -4,7 +4,10 @@
 pub mod api;
 pub mod environments;
 pub mod error;
+pub mod events;
 pub mod journal;
+mod moving;
+mod publication;
 pub mod scheduler;
 pub mod store;
 pub mod task;

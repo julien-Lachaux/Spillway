@@ -80,6 +80,11 @@ Commands:
   agent show <slug>   state, outcome and tokens of the session
   agent stop <slug>   end the session and its processes (operator, orchestrator)
   agent logs <slug> [--tail <n>]
+  project definition <project> [--base <branch>]
+                      the definition and agent overlays of the base branch
+  workspace tests-start <slug> --base <branch>
+                      run the declared tests on the runner (operator, orchestrator)
+  workspace tests-show <slug> [--tail <n>]
   workspace changes <slug> --base <ref>
                       head commit, clean or not, files changed since the base
   provider check [--test]
@@ -120,6 +125,10 @@ pub enum Invocation {
     MetricsCollect,
     /// `metrics install`, on the command line only.
     MetricsInstall,
+    /// `tests supervise <slug>`, run by `workspace.tests-start`.
+    SuperviseTests {
+        slug: String,
+    },
     /// `agent supervise <slug>`, run by `agent.start`: the command line only.
     Supervise {
         slug: String,
@@ -187,6 +196,9 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
     }
     if let ["agent", "supervise", slug] = words[..] {
         return Ok(Invocation::Supervise { slug: slug.into() });
+    }
+    if let ["tests", "supervise", slug] = words[..] {
+        return Ok(Invocation::SuperviseTests { slug: slug.into() });
     }
     // These groups and command sort their own options out.
     let own_options = matches!(

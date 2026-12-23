@@ -5,6 +5,8 @@
 
 mod process;
 mod routing;
+#[cfg(unix)]
+mod service;
 
 use std::process::ExitCode;
 
@@ -17,6 +19,7 @@ Commands (implemented progressively, see specs/):
   routing pick   choose the model of a task from the matrix
   rpc            one JSON request on stdin, one JSON result line
   serve          keep the state of the tasks; the only one that writes it
+  service        install, remove or show 'serve' as a systemd user service
   version        name, version and contracts, as one line of JSON
   run            run an orchestration session
 
@@ -38,6 +41,8 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Some("routing") => routing::run(args.collect()),
+        #[cfg(unix)]
+        Some("service") => service::run(args),
         Some(cmd @ ("rpc" | "serve" | "version")) => {
             if args.next().is_some() {
                 eprintln!("spillway-orchestrator: '{cmd}' takes no argument");

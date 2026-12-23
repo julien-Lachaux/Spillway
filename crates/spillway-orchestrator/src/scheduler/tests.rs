@@ -48,6 +48,12 @@ struct Machine {
     providers: Vec<&'static str>,
     /// Slug to the session `agent.show` answers.
     workspaces: BTreeMap<String, Value>,
+    /// The outcome of the next test run, and the definition file.
+    tests: Option<&'static str>,
+    definition: Option<String>,
+    /// What the last session printed.
+    log: Vec<String>,
+    commit: String,
     /// Commands that answer this refusal.
     refuse: BTreeMap<&'static str, ErrorCode>,
     /// Slug to the branch of the workspace.
@@ -158,6 +164,7 @@ impl Environments for Fake {
             }
             "agent.start" => {
                 let session = json!({"state": "running", "attempt": args["attempt"],
+                                     "role": args["role"],
                                      "exit_code": null, "outcome": null});
                 machine.workspaces.insert(slug, session.clone());
                 session
@@ -166,7 +173,13 @@ impl Environments for Fake {
                 CallError::Refused(ContractError::new(ErrorCode::UnknownWorkspace, "none"))
             })?,
             "agent.stop" => json!({}),
-            "workspace.changes" => json!({"commit": "abc", "clean": true,
+            "project.definition" => json!({"definition": machine.definition}),
+            "workspace.tests-start" | "workspace.tests-show" => json!({
+                "state": "exited", "outcome": machine.tests.unwrap_or("none"),
+                "commit": machine.commit, "lines": ["assertion failed"]}),
+            "workspace.down" => json!({"slug": args["slug"]}),
+            "agent.logs" => json!({"lines": machine.log}),
+            "workspace.changes" => json!({"commit": machine.commit, "clean": true,
                 "files": [{"path": "a\u{1b}b", "added": 3, "removed": null}]}),
             other => panic!("unexpected {other}"),
         })
@@ -216,6 +229,7 @@ impl World {
             assigned_at: "2026-12-23T00:00:00Z".into(),
             max_attempts,
             session_timeout_seconds: timeout,
+            exported: false,
         };
         self.store
             .save_projects(&[("demo".to_string(), project)].into())
@@ -696,4 +710,371 @@ fn a_task_file_that_cannot_be_read_does_not_stop_the_others() {
     .tick();
     assert!(ticked.is_err(), "the damaged file is reported");
     assert_eq!(w.task(&id).state, State::Running);
+}
+
+impl World {
+    /// The reviewer now at work ends with this verdict.
+    fn review(&self, id: &str, verdict: &str) {
+        let task = self.task(id);
+        let code = task.reviewing.unwrap().code;
+        self.fake.change("one", |m| {
+            m.log = vec![
+                "a remark\u{1b}[2J".into(),
+                format!("VERDICT-{code}: {verdict}"),
+            ];
+        });
+        self.fake
+            .end("one", &task.workspace.unwrap(), "done", Some(0));
+        self.tick();
+    }
+
+    /// A task whose first attempt is done and whose first reviewer is at work.
+    fn reviewed(&self) -> String {
+        let id = self.add(1, 1);
+        self.tick();
+        let slug = self.task(&id).workspace.unwrap();
+        self.fake.end("one", &slug, "done", Some(0));
+        self.tick();
+        self.tick();
+        id
+    }
+}
+
+#[test]
+fn an_accepted_work_is_read_by_each_reviewer_then_waits_for_publication() {
+    let w = World::new();
+    let id = w.reviewed();
+    let starts = w.fake.called("agent.start");
+    let review = &starts[1].1;
+    assert_eq!(
+        (&review["role"], &review["model"], &review["attempt"]),
+        (&json!("review-code"), &json!("other/two@1"), &json!(1))
+    );
+    assert!(review["brief"].as_str().unwrap().contains("from main"));
+    w.review(&id, "accepted");
+    w.tick();
+    assert_eq!(w.fake.called("agent.start")[2].1["role"], "review-security");
+    w.review(&id, "accepted");
+    let task = w.task(&id);
+    assert_eq!(
+        state(&task),
+        (State::Review, Some(WaitingReason::Publication))
+    );
+    assert_eq!(task.review.unwrap().state, "accepted");
+    let reviews = w
+        .events()
+        .into_iter()
+        .filter(|e| matches!(e, Event::Review(r) if r.verdict == "accepted"))
+        .count();
+    assert_eq!(reviews, 2);
+}
+
+#[test]
+fn a_refused_review_gives_a_fixer_the_remarks_and_counts_as_a_failure() {
+    let w = World::new();
+    let id = w.reviewed();
+    w.review(&id, "changes");
+    let task = w.task(&id);
+    assert_eq!(state(&task), (State::Waiting, None));
+    assert!(task.attempts[0].refused);
+    w.tick();
+    let start = &w.fake.called("agent.start")[2].1;
+    assert_eq!(
+        (&start["role"], &start["attempt"]),
+        (&json!("fixer"), &json!(2))
+    );
+    let brief = start["brief"].as_str().unwrap();
+    assert!(brief.contains("a remark[2J"), "{brief}");
+
+    // Two failures: the matrix moves the task up, which needs the operator.
+    let slug = w.task(&id).workspace.unwrap();
+    w.fake.end("one", &slug, "done", Some(0));
+    w.tick();
+    w.tick();
+    w.review(&id, "rejected");
+    w.tick();
+    assert_eq!(
+        state(&w.task(&id)),
+        (State::Waiting, Some(WaitingReason::Approval))
+    );
+}
+
+#[test]
+fn a_review_without_verdict_or_of_a_changed_branch_is_done_again() {
+    let w = World::new();
+    let id = w.reviewed();
+    let slug = w.task(&id).workspace.unwrap();
+    // No verdict line.
+    w.fake.end("one", &slug, "done", Some(0));
+    w.tick();
+    assert_eq!(
+        state(&w.task(&id)),
+        (State::Review, Some(WaitingReason::Reviewer))
+    );
+    w.tick();
+    w.fake.change("one", |m| m.commit = "moved".into());
+    w.review(&id, "accepted");
+    let task = w.task(&id);
+    assert_eq!(task.reviewing.as_ref().unwrap().step, 0);
+    assert_eq!(task.reviewing.as_ref().unwrap().silent, 2);
+    w.tick();
+    w.fake.end("one", &slug, "error", None);
+    w.tick();
+    // Three in a row: not at once again.
+    let starts = w.fake.called("agent.start").len();
+    w.tick();
+    assert_eq!(w.fake.called("agent.start").len(), starts);
+    assert!(w.events().iter().all(|e| !matches!(e, Event::Review(_))));
+}
+
+#[test]
+fn no_review_by_the_author_model() {
+    let w = World::new();
+    w.fake.change("one", |m| m.providers = vec!["acme"]);
+    let id = w.reviewed();
+    assert_eq!(w.fake.called("agent.start").len(), 1);
+    assert!(w
+        .task(&id)
+        .log
+        .iter()
+        .any(|e| e.message.contains("other than the author's")));
+}
+
+#[test]
+fn declared_tests_must_pass_before_any_review() {
+    let w = World::new();
+    w.fake
+        .change("one", |m| m.tests = Some("runner_unreachable"));
+    let id = w.add(1, 1);
+    w.tick();
+    let slug = w.task(&id).workspace.unwrap();
+    w.fake.end("one", &slug, "done", Some(0));
+    w.tick();
+    let task = w.task(&id);
+    assert_eq!(state(&task), (State::Waiting, Some(WaitingReason::Runner)));
+    assert!(task.active.unwrap().testing.is_some());
+    assert_eq!(w.fake.called("agent.start").len(), 1);
+
+    // Red: the attempt fails and the fixer reads the output.
+    w.fake.change("one", |m| m.tests = Some("red"));
+    w.later(60);
+    w.tick();
+    let task = w.task(&id);
+    assert_eq!(task.attempts[0].tests.as_deref(), Some("red"));
+    assert_eq!(w.fake.called("agent.start").len(), 1);
+    w.tick();
+    let start = &w.fake.called("agent.start")[1].1;
+    assert_eq!(start["role"], "fixer");
+    assert!(start["brief"]
+        .as_str()
+        .unwrap()
+        .contains("assertion failed"));
+
+    w.fake.change("one", |m| m.tests = Some("passed"));
+    w.fake.end("one", &slug, "done", Some(0));
+    w.tick();
+    let task = w.task(&id);
+    assert_eq!(state(&task), (State::Review, Some(WaitingReason::Reviewer)));
+    assert_eq!(task.result.unwrap().tests.as_deref(), Some("green"));
+}
+
+#[test]
+fn giving_up_is_a_failure_that_the_fixer_takes_over() {
+    let w = World::new();
+    let id = w.add(1, 1);
+    w.tick();
+    let slug = w.task(&id).workspace.unwrap();
+    w.fake.end("one", &slug, "gave-up", Some(3));
+    w.tick();
+    w.tick();
+    assert_eq!(w.fake.called("agent.start")[1].1["role"], "fixer");
+}
+
+#[test]
+fn the_project_turns_agents_off() {
+    let w = World::new();
+    w.fake.change("one", |m| {
+        m.definition =
+            Some("languages = [\"rust\"]\n[agents]\ndev-back = { enabled = false }\n".into());
+    });
+    let id = w.add(1, 1);
+    w.tick();
+    assert_eq!(w.task(&id).error.as_deref(), Some("agent_inactive"));
+}
+
+#[test]
+fn a_published_and_merged_task_is_done_and_its_workspace_removed() {
+    let w = World::new();
+    let id = w.reviewed();
+    w.review(&id, "accepted");
+    w.tick();
+    w.review(&id, "accepted");
+    assert_eq!(w.task(&id).accepted.as_deref(), Some(""));
+    let early = json!({"task": id, "state": "merged"});
+    assert_eq!(
+        w.request("task.pull-request", early).unwrap_err().code,
+        "invalid_state"
+    );
+    w.request(
+        "task.publication",
+        json!({"task": id, "number": 7, "title": "A search field"}),
+    )
+    .unwrap();
+    assert_eq!(w.task(&id).pull_request.unwrap().state, "open");
+    w.request("task.pull-request", json!({"task": id, "state": "merged"}))
+        .unwrap();
+    let task = w.task(&id);
+    assert_eq!((task.state, task.progress.percent), (State::Done, 100));
+
+    w.tick();
+    w.tick();
+    let downs = w.fake.called("workspace.down");
+    assert_eq!(downs.len(), 1);
+    assert!(downs[0].1.get("force").is_none(), "{downs:?}");
+    assert_eq!(w.task(&id).removal.as_deref(), Some("removed"));
+}
+
+#[test]
+fn a_worktree_with_changes_keeps_its_workspace() {
+    let w = World::new();
+    let id = w.reviewed();
+    w.review(&id, "accepted");
+    w.tick();
+    w.review(&id, "accepted");
+    let report = json!({"task": id, "number": 7, "title": "t"});
+    w.request("task.publication", report).unwrap();
+    w.request("task.pull-request", json!({"task": id, "state": "merged"}))
+        .unwrap();
+    w.fake.change("one", |m| {
+        m.refuse.insert("workspace.down", ErrorCode::WorktreeDirty);
+    });
+    w.tick();
+    w.later(600);
+    w.tick();
+    assert_eq!(w.fake.called("workspace.down").len(), 1);
+    let task = w.task(&id);
+    assert_eq!(task.removal.as_deref(), Some("kept"));
+    assert!(task.log.last().unwrap().message.contains("has changes"));
+}
+
+#[test]
+fn a_project_is_exported_imported_and_released_with_events() {
+    let w = World::new();
+    let id = w.add(1, 1);
+    w.tick();
+    assert_eq!(w.task(&id).state, State::Running);
+    let release = json!({"project": "demo"});
+    let early = w.request("project.release", release.clone()).unwrap_err();
+    assert_eq!(early.code, "invalid_state");
+
+    let exported = w.request("project.export", release.clone()).unwrap();
+    assert_eq!(w.fake.called("agent.stop").len(), 1);
+    assert_eq!(exported["tasks"][0]["state"], "waiting");
+    assert_eq!(exported["tasks"][0]["attempts"][0]["outcome"], "error");
+    // Left alone while it moves.
+    w.later(600);
+    w.tick();
+    assert_eq!(w.fake.called("agent.start").len(), 1);
+
+    let other = World::new();
+    let mut projects = other.store.projects().unwrap();
+    projects.clear();
+    other.store.save_projects(&projects).unwrap();
+    let import = json!({"project": "demo", "tasks": exported["tasks"]});
+    other.request("project.import", import.clone()).unwrap();
+    assert_eq!(other.task(&id).state, State::Waiting);
+    other.tick();
+    assert!(other.fake.called("agent.start").is_empty());
+    let mut hostile = exported["tasks"].clone();
+    hostile[0]["id"] = json!("../../escape");
+    let refused = json!({"project": "demo", "tasks": hostile});
+    assert!(other.request("project.import", refused).is_err());
+
+    w.request("project.release", release).unwrap();
+    assert!(w.store.tasks().unwrap().is_empty());
+
+    // A transition worth telling is an event.
+    other.request("task.stop", json!({ "task": id })).unwrap();
+    let events = crate::events::list(&other.store.root, 0).unwrap();
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert_eq!((events[0].kind.as_str(), events[0].seq), ("task.failed", 1));
+    assert!(crate::events::list(&other.store.root, 1)
+        .unwrap()
+        .is_empty());
+}
+
+#[test]
+fn finished_tasks_are_purged_after_90_days() {
+    let w = World::new();
+    w.project(None, None);
+    let failed = w.add(1, 1);
+    let kept = w.add(2, 1);
+    let day = 24 * 3600;
+    let logged = |id: &str, state: State| {
+        let mut task = w.task(id);
+        task.state = state;
+        task.waiting_reason = None;
+        note(&mut task, &w.clock.get().to_string(), "ended");
+        w.store.save_task(&task).unwrap();
+    };
+    logged(&failed, State::Failed);
+    // Done, but its workspace is still to be removed.
+    let mut task = w.task(&kept);
+    task.workspace = Some("demo-x".into());
+    w.store.save_task(&task).unwrap();
+    logged(&kept, State::Done);
+    w.fake.change("one", |m| m.down = true);
+    w.later(89 * day);
+    w.tick();
+    assert_eq!(w.store.tasks().unwrap().len(), 2);
+    w.later(2 * day);
+    w.tick();
+    let left: Vec<_> = w.store.tasks().unwrap();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].id, kept);
+}
+
+#[test]
+fn the_operator_closes_a_task_as_done_and_links_its_card() {
+    let w = World::new();
+    w.project(None, None);
+    let id = w.add(1, 1);
+    let card = json!({"id": "c1", "title": "A card", "list": "Doing"});
+    w.request("task.link", json!({"task": id, "card": card}))
+        .unwrap();
+    assert_eq!(w.task(&id).card.unwrap().title, "A card");
+    assert!(w.request("task.link", json!({ "task": id })).is_err());
+
+    let mut task = w.task(&id);
+    task.state = State::Review;
+    task.waiting_reason = Some(WaitingReason::Publication);
+    w.store.save_task(&task).unwrap();
+    w.request(
+        "task.publication",
+        json!({"task": id, "number": 3, "title": "t"}),
+    )
+    .unwrap();
+    let report = |args: Value| w.request("task.pull-request", args);
+    assert!(report(json!({"task": id, "state": "open", "done": true})).is_err());
+    // Closed first, then closed as done.
+    report(json!({"task": id, "state": "closed"})).unwrap();
+    assert_eq!(w.task(&id).state, State::Review);
+    report(json!({"task": id, "state": "closed", "done": true})).unwrap();
+    assert_eq!(w.task(&id).state, State::Done);
+}
+
+#[test]
+fn the_machine_with_both_roles_is_warned_about() {
+    let w = World::new();
+    w.fake.machines.lock().unwrap().insert(
+        "local".into(),
+        Machine {
+            roles: vec!["dev"],
+            ..Machine::default()
+        },
+    );
+    assert_eq!(api::shared_environment(&w.fake), None);
+    w.fake
+        .change("local", |m| m.roles = vec!["dev", "orchestrator"]);
+    assert_eq!(api::shared_environment(&w.fake), Some(api::SHARED_WARNING));
 }

@@ -33,7 +33,7 @@ use crate::settings;
 
 const FORMAT: u32 = 1;
 /// The variable that marks the processes of a session.
-const MARKER: &str = "SPILLWAY_AGENT_SESSION";
+pub(super) const MARKER: &str = "SPILLWAY_AGENT_SESSION";
 const MAX_BRIEF_BYTES: usize = 64 * 1024;
 const MAX_TIMEOUT_SECONDS: u64 = 24 * 3600;
 const MAX_ATTEMPT: u64 = 1000;
@@ -88,7 +88,7 @@ pub struct AgentStatus {
     pub outcome: Option<String>,
 }
 
-fn now() -> String {
+pub(super) fn now() -> String {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .ok()
@@ -219,7 +219,7 @@ fn processes(_marker: &str, _leader: Option<i32>) -> Vec<i32> {
 }
 
 /// Ask every process of the session to end, then kill what is left.
-fn end_processes(marker: &str, leader: Option<i32>) {
+pub(super) fn end_processes(marker: &str, leader: Option<i32>) {
     #[cfg(unix)]
     {
         use rustix::process::{kill_process, Pid, Signal};
@@ -310,6 +310,18 @@ fn not_for_agents(request: &Request) -> Result<(), ContractError> {
 pub fn is_busy(context: &Context<'_>, slug: &str) -> Result<bool, ContractError> {
     let files = Files::new(context.store.dir(), slug);
     Ok(files.load()?.is_some_and(|s| files.alive(&s)))
+}
+
+/// Lock the file of a run that is over, waiting a little for its supervisor to leave.
+pub(super) fn lock_soon(file: &File) -> Result<(), ()> {
+    let started = Instant::now();
+    while file.try_lock().is_err() {
+        if started.elapsed() > STOP_WAIT {
+            return Err(());
+        }
+        std::thread::sleep(POLL);
+    }
+    Ok(())
 }
 
 /// Remove the files of the session of a removed workspace: they may hold private code.
@@ -415,7 +427,8 @@ pub async fn start(
         return Err(busy());
     }
     let lock = files.open_lock()?;
-    lock.try_lock().map_err(|_| busy())?;
+    // A supervisor that wrote its end holds the lock for an instant more.
+    lock_soon(&lock).map_err(|()| busy())?;
     for old in [files.log(), files.old_log(), files.report()] {
         match fs::remove_file(old) {
             Err(e) if e.kind() != io::ErrorKind::NotFound => {

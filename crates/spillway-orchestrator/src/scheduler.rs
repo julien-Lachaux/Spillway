@@ -18,12 +18,17 @@ use spillway_log::event::Start;
 use spillway_log::fields;
 use spillway_routing::{Lane, Level5, Matrix, PickRequest, Refusal};
 
+mod definition;
+mod removal;
+mod review;
+mod tests_run;
+
 use crate::environments::{CallError, Environments};
 use crate::error::Failure;
 use crate::journal;
 use crate::store::{Project, Store, DEFAULT_MAX_ATTEMPTS, DEFAULT_SESSION_TIMEOUT_SECONDS};
 use crate::task::{
-    Active, Attempt, Change, Entry, File, Outcome, Progress, State, Task, WaitingReason,
+    Active, Attempt, Change, Entry, File, Outcome, Progress, State, Task, Testing, WaitingReason,
 };
 
 /// Before a waiting task asks the environments again.
@@ -79,7 +84,7 @@ pub fn note(task: &mut Task, at: &str, message: impl AsRef<str>) {
     task.log.drain(..excess);
 }
 
-fn progress(done: usize) -> Progress {
+pub(crate) fn progress(done: usize) -> Progress {
     Progress {
         percent: (done * 100 / STEPS.len()) as u8,
         done: STEPS[..done].iter().map(|s| (*s).to_string()).collect(),
@@ -115,6 +120,9 @@ struct Chosen {
     level: u32,
     picked_by: &'static str,
     approval: Option<String>,
+    /// The agent is one the project turns off.
+    inactive: bool,
+    language: Option<String>,
 }
 
 /// Why nothing was chosen; the later of two says more.
@@ -148,6 +156,11 @@ struct Ending {
     why: String,
     /// The same would happen at once: the operator has to look first.
     hold: bool,
+    /// `green` or `red`; `None` when nothing was run.
+    tests: Option<&'static str>,
+    /// What a red run printed, and the commit a run was of.
+    log: Vec<String>,
+    commit: Option<String>,
 }
 
 impl Ending {
@@ -159,6 +172,9 @@ impl Ending {
             result: None,
             why: why.into(),
             hold: false,
+            tests: None,
+            log: Vec::new(),
+            commit: None,
         }
     }
 }
@@ -178,11 +194,28 @@ impl Scheduler<'_> {
     /// others.
     pub fn tick(&self) -> Result<(), Failure> {
         let (tasks, mut first) = self.store.tasks_and_failure()?;
+        let projects = self.store.projects()?;
         for task in tasks {
+            // Not assigned here, or being moved: hands off.
+            if projects.get(&task.project).is_none_or(|p| p.exported) {
+                continue;
+            }
             let done = match task.state {
+                // Waiting for its tests: the attempt is still open.
+                State::Waiting if task.active.as_ref().is_some_and(|a| a.testing.is_some()) => {
+                    match self.store.projects()?.remove(&task.project) {
+                        Some(project) => tests_run::step(self, task, &project),
+                        None => Ok(()),
+                    }
+                }
                 State::Waiting => self.start(task),
                 State::Running => self.poll(task),
-                State::Review | State::Done | State::Failed => Ok(()),
+                State::Review => review::step(self, task),
+                State::Done => match removal::purge(self, &task) {
+                    Ok(false) => removal::step(self, task),
+                    other => other.map(drop),
+                },
+                State::Failed => removal::purge(self, &task).map(drop),
             };
             if let Err(e) = done {
                 first.get_or_insert(e);
@@ -193,6 +226,18 @@ impl Scheduler<'_> {
 
     fn call(&self, environment: &str, command: &str, args: Value) -> Result<Value, CallError> {
         self.environments.call(environment, command, args)
+    }
+
+    /// The providers the environment can start an agent of.
+    fn configured(&self, environment: &str) -> Vec<String> {
+        self.call(environment, "provider.check", json!({}))
+            .ok()
+            .and_then(|v| v.get("providers")?.as_array().cloned())
+            .unwrap_or_default()
+            .iter()
+            .filter(|p| p.get("configured") == Some(&Value::Bool(true)))
+            .filter_map(|p| Some(p.get("provider")?.as_str()?.to_string()))
+            .collect()
     }
 
     /// Change the task if it is still as `seen`. `None`: someone else changed it meanwhile.
@@ -281,6 +326,10 @@ impl Scheduler<'_> {
                 return self.wait(&task, missing.reason(), RETRY_SECONDS, None, None);
             }
         };
+        if chosen.inactive {
+            let message = format!("the project turns the agent {} off", task.agent);
+            return self.fail(&task, "agent_inactive", message);
+        }
         let environment = chosen.environment.as_str();
         let branch = task.branch.clone().unwrap_or_else(|| branch_of(&task.id));
 
@@ -386,6 +435,11 @@ impl Scheduler<'_> {
             else {
                 continue;
             };
+            let base = repository.default_branch.as_deref().unwrap_or("main");
+            let Ok(definition) = definition::read(self, &environment, &repository.project, base)
+            else {
+                continue;
+            };
             // An approval is of a task of one repository.
             let approved_level = match &task.approval {
                 Some(id) => {
@@ -404,13 +458,7 @@ impl Scheduler<'_> {
                 missing = missing.max(Missing::Limit);
                 continue;
             }
-            let configured: Vec<String> = read("provider.check")
-                .and_then(|v| v.get("providers")?.as_array().cloned())
-                .unwrap_or_default()
-                .iter()
-                .filter(|p| p.get("configured") == Some(&Value::Bool(true)))
-                .filter_map(|p| Some(p.get("provider")?.as_str()?.to_string()))
-                .collect();
+            let configured = self.configured(&environment);
             let failures = failures(task);
             let mut exclude = excluded.clone();
             let pick = loop {
@@ -468,6 +516,8 @@ impl Scheduler<'_> {
                     .approval
                     .clone()
                     .filter(|_| pick.level_5 == Some(Level5::Approval)),
+                inactive: !definition.active(&task.agent),
+                language: definition.language,
                 environment,
                 repository,
             }));
@@ -518,7 +568,11 @@ impl Scheduler<'_> {
             level: task.level,
             model: chosen.model.clone(),
             agent: agent.clone(),
-            language: task.language.clone().unwrap_or_else(|| "none".into()),
+            language: task
+                .language
+                .clone()
+                .or_else(|| chosen.language.clone())
+                .unwrap_or_else(|| "none".into()),
             lane: task.lane.clone(),
             picked_by: chosen.picked_by.into(),
             escalated_from: task
@@ -549,7 +603,11 @@ impl Scheduler<'_> {
             t.active = Some(Active {
                 started_at: now.to_string(),
                 base,
+                testing: None,
             });
+            t.tested = None;
+            t.accepted = None;
+            t.pull_request = None;
             t.attempts.push(Attempt {
                 number,
                 agent: agent.clone(),
@@ -558,6 +616,7 @@ impl Scheduler<'_> {
                 tests: None,
                 outcome: None,
                 journal_id: Some(id.clone()),
+                refused: false,
             });
             note(
                 t,
@@ -638,6 +697,9 @@ impl Scheduler<'_> {
         let Some(project) = self.store.projects()?.remove(&task.project) else {
             return Ok(());
         };
+        if active.testing.is_some() {
+            return tests_run::step(self, task, &project);
+        }
         let session = match self.call(&task.environment, "agent.show", json!({ "slug": slug })) {
             Ok(session) => session,
             Err(CallError::Refused(e)) if e.code == ErrorCode::UnknownWorkspace => {
@@ -684,6 +746,30 @@ impl Scheduler<'_> {
             None
         };
         let count = |name: &str| session.get(name).and_then(Value::as_u64);
+        if outcome == "done" {
+            let now = (self.now)().to_string();
+            let testing = Testing {
+                started: false,
+                tokens_in: count("tokens_in"),
+                tokens_out: count("tokens_out"),
+                result,
+            };
+            let committed = self.commit(&task, |t| {
+                if t.waiting_reason.is_some() {
+                    t.apply(Change::Proceed)?;
+                }
+                t.progress = progress(2);
+                if let Some(active) = &mut t.active {
+                    active.testing = Some(testing);
+                }
+                note(t, &now, "the session is done: running the tests");
+                Ok(())
+            })?;
+            return match committed {
+                Some(task) => tests_run::step(self, task, &project),
+                None => Ok(()),
+            };
+        }
         let ending = Ending {
             outcome,
             exited: session.get("exit_code").is_some_and(Value::is_i64),
@@ -691,6 +777,9 @@ impl Scheduler<'_> {
             result,
             why: format!("the session ended: {outcome}"),
             hold: false,
+            tests: None,
+            log: Vec::new(),
+            commit: None,
         };
         self.finish(&task, &project, ending)
     }
@@ -706,15 +795,33 @@ impl Scheduler<'_> {
         let id = attempt.journal_id.clone();
         let model = attempt.model.clone();
         let outcome = ending.outcome;
+        let tests = ending.tests;
+        let green = outcome == "done" && tests != Some("red");
+        // A higher level than the task asked for.
+        let escalated = attempt.level > seen.level;
         let committed = self.commit(seen, |task| {
+            // It may have been waiting for its tests.
+            if task.state == State::Waiting {
+                task.apply(Change::Start)?;
+            }
             if let Some(attempt) = task.attempts.last_mut() {
                 attempt.outcome = Some(outcome.into());
+                attempt.tests = tests.map(String::from);
+            }
+            task.tested.clone_from(&ending.commit);
+            if tests.is_some() {
+                task.test_log = match tests {
+                    Some("red") => ending.log.clone(),
+                    _ => Vec::new(),
+                };
             }
             task.active = None;
             note(task, &now.to_string(), &ending.why);
-            if outcome == "done" {
+            if green {
                 task.result.clone_from(&ending.result);
                 task.progress = progress(3);
+                task.review = None;
+                task.reviewing = None;
                 task.apply(Change::Submit)?;
                 task.apply(Change::Wait(WaitingReason::Reviewer))
             } else if left {
@@ -745,9 +852,9 @@ impl Scheduler<'_> {
         let ended = journal::Ended {
             id: &id,
             outcome,
-            tests_first_pass: outcome == "done" && attempts == 1,
+            tests_first_pass: green && attempts == 1,
             attempts: attempts as u64,
-            escalated: false,
+            escalated,
             tokens: ending.tokens,
         };
         match journal::finish(self.journal, now, ended) {
@@ -758,16 +865,22 @@ impl Scheduler<'_> {
     }
 }
 
-/// Red tests or a refused review so far; quota and errors are not failures.
+fn failed(attempt: &Attempt) -> bool {
+    attempt.refused
+        || attempt.tests.as_deref() == Some("red")
+        || attempt.outcome.as_deref() == Some("gave-up")
+}
+
+/// Red tests, refused reviews and gave-up sessions so far; quota and errors are not failures.
 fn failures(task: &Task) -> u32 {
-    let red = |a: &&Attempt| a.tests.as_deref() == Some("red");
+    let red = |a: &&Attempt| failed(a);
     u32::try_from(task.attempts.iter().filter(red).count()).unwrap_or(u32::MAX)
 }
 
-/// The agent of the next attempt: after red tests, the fixer.
+/// The agent of the next attempt: after a failure, the fixer.
 fn agent_of(task: &Task) -> String {
     match task.attempts.last() {
-        Some(last) if last.tests.as_deref() == Some("red") => "fixer".into(),
+        Some(last) if failed(last) => "fixer".into(),
         _ => task.agent.clone(),
     }
 }
@@ -783,13 +896,37 @@ fn branch_of(id: &str) -> String {
 /// What the session is asked to do.
 fn brief(task: &Task, branch: &str) -> String {
     let attempt = task.attempts.len();
-    format!(
+    let mut brief = format!(
         "# Task: {}\n\n\
          Project: {}. Type: {}. Level: {}. Attempt {attempt}.\n\
          Work in the current folder, on the branch {branch}. Commit your work; do not push.\n\n\
          ## Instructions\n\n{}\n",
         task.title, task.project, task.kind, task.level, task.instructions
-    )
+    );
+    if let Some(review) = task.review.as_ref().filter(|r| r.state != "accepted") {
+        brief.push_str("\n## A reviewer refused the previous attempt\n\n");
+        for remark in &review.remarks {
+            brief.push_str(remark);
+            brief.push('\n');
+        }
+    }
+    if !task.test_log.is_empty() {
+        brief.push_str("\n## The tests were red\n\nThe end of their output:\n\n");
+        for line in &task.test_log {
+            brief.push_str(line);
+            brief.push('\n');
+        }
+    }
+    brief
+}
+
+/// A line an environment printed, safe to keep and show.
+fn clean(line: impl AsRef<str>) -> String {
+    line.as_ref()
+        .chars()
+        .filter(|c| !fields::is_unsafe_char(*c))
+        .take(MAX_MESSAGE_CHARS)
+        .collect()
 }
 
 /// `workspace.changes`, bounded.

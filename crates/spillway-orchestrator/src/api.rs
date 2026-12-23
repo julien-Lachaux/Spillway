@@ -6,31 +6,49 @@ use std::path::Path;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 use spillway_common::contract::is_dns_label;
-use spillway_common::envelope::{ErrorCode, CONTRACT_MAX, CONTRACT_MIN};
+use spillway_common::envelope::{CONTRACT_MAX, CONTRACT_MIN};
 use spillway_common::request::{Actor, Request};
 use spillway_log::fields;
 use spillway_routing::{is_project_id, Matrix};
 
-use crate::environments::{CallError, Environments};
+use crate::environments::Environments;
 use crate::error::Failure;
+use crate::events;
 use crate::journal;
+use crate::moving;
+use crate::publication;
 use crate::scheduler::{self, note};
 use crate::store::{Project, Store};
 use crate::task::{Card, Change, Progress, State, Task, FORMAT};
 
-const READS: [&str; 5] = ["version", "status", "task.list", "task.show", "task.log"];
-const MUTATIONS: [&str; 5] = [
+const READS: [&str; 7] = [
+    "provider.list",
+    "event.list",
+    "version",
+    "status",
+    "task.list",
+    "task.show",
+    "task.log",
+];
+const MUTATIONS: [&str; 11] = [
+    "project.export",
+    "project.import",
+    "project.release",
     "project.assign",
     "task.create",
     "task.approve",
     "task.stop",
     "task.retry",
+    "task.publication",
+    "task.pull-request",
+    "task.link",
 ];
 
 const MAX_TITLE_CHARS: usize = 200;
 const MAX_INSTRUCTIONS_BYTES: usize = 48 * 1024;
 const MAX_ENVIRONMENTS: usize = 32;
 const AUTOMATIC: &str = "automatic";
+const MAX_LISTED_LOG: usize = 50;
 
 /// Whether `serve` has to run this command. Refuses the commands that do not exist.
 pub fn is_mutation(command: &str) -> Result<bool, Failure> {
@@ -101,7 +119,19 @@ fn summary(t: &Task) -> Value {
     })
 }
 
-pub fn read(store: &Store, request: &Request) -> Result<Value, Failure> {
+/// A task as `task.show` gives it, its log cut to the last entries.
+fn whole(task: &Task) -> Value {
+    let mut task = task.clone();
+    let excess = task.log.len().saturating_sub(MAX_LISTED_LOG);
+    task.log.drain(..excess);
+    json!(task)
+}
+
+pub fn read(
+    store: &Store,
+    environments: &dyn Environments,
+    request: &Request,
+) -> Result<Value, Failure> {
     let args = &request.args;
     match request.command.as_str() {
         "version" => {
@@ -110,10 +140,16 @@ pub fn read(store: &Store, request: &Request) -> Result<Value, Failure> {
         }
         "status" => {
             request.allow_args(&[])?;
-            status(store)
+            status(store, environments)
         }
         "task.list" => {
-            request.allow_args(&["project", "state"])?;
+            request.allow_args(&["project", "state", "full"])?;
+            let full = match args.get("full") {
+                None | Some(Value::Null) => false,
+                Some(value) => value
+                    .as_bool()
+                    .ok_or_else(|| Failure::invalid("`full` must be true or false"))?,
+            };
             let project = optional(args, "project")?;
             let state = optional(args, "state")?
                 .map(|word| {
@@ -124,11 +160,12 @@ pub fn read(store: &Store, request: &Request) -> Result<Value, Failure> {
                 })
                 .transpose()?;
             let tasks: Vec<_> = store
-                .tasks()?
+                .tasks_and_failure()?
+                .0
                 .iter()
                 .filter(|t| project.is_none_or(|p| t.project == p))
                 .filter(|t| state.is_none_or(|s| t.state == s))
-                .map(summary)
+                .map(|t| if full { whole(t) } else { summary(t) })
                 .collect();
             Ok(json!({ "tasks": tasks }))
         }
@@ -141,11 +178,82 @@ pub fn read(store: &Store, request: &Request) -> Result<Value, Failure> {
             let task = store.task(required(args, "task")?)?;
             Ok(json!({ "task": task.id, "entries": task.log }))
         }
+        "event.list" => {
+            request.allow_args(&["after"])?;
+            let after = match args.get("after") {
+                None | Some(Value::Null) => 0,
+                Some(value) => value
+                    .as_u64()
+                    .ok_or_else(|| Failure::invalid("`after` must be a whole number"))?,
+            };
+            let events = events::list(&store.root, after)
+                .map_err(|e| Failure::runtime(format!("cannot read the events: {e}")))?;
+            Ok(json!({ "events": events }))
+        }
+        "provider.list" => {
+            request.allow_args(&["test"])?;
+            let test = match args.get("test") {
+                None | Some(Value::Null) => false,
+                Some(value) => value
+                    .as_bool()
+                    .ok_or_else(|| Failure::invalid("`test` must be true or false"))?,
+            };
+            providers(store, environments, test)
+        }
         _ => Err(Failure::new("internal", "this command is not a read")),
     }
 }
 
-fn status(store: &Store) -> Result<Value, Failure> {
+/// What each development environment of the managed projects says about its providers.
+fn providers(store: &Store, environments: &dyn Environments, test: bool) -> Result<Value, Failure> {
+    let mut names: Vec<String> = store
+        .projects()?
+        .into_values()
+        .flat_map(|p| p.environments)
+        .collect();
+    names.sort();
+    names.dedup();
+    let (mut providers, mut unreachable) = (Vec::new(), Vec::new());
+    for name in names {
+        let Ok(info) = environments.call(&name, "environment.info", json!({})) else {
+            unreachable.push(name);
+            continue;
+        };
+        let dev = info["roles"]
+            .as_array()
+            .is_none_or(|r| r.iter().any(|r| r == "dev"));
+        if !dev {
+            continue;
+        }
+        let Ok(answer) = environments.call(&name, "provider.check", json!({"test": test})) else {
+            unreachable.push(name);
+            continue;
+        };
+        for p in answer["providers"].as_array().into_iter().flatten() {
+            providers.push(json!({
+                "environment": name, "provider": p["provider"],
+                "configured": p["configured"], "responds": p["responds"],
+            }));
+        }
+    }
+    Ok(json!({ "providers": providers, "unreachable": unreachable }))
+}
+
+/// Said where this machine also runs agents: they can read what the orchestrator holds.
+pub const SHARED_WARNING: &str = "this environment has both the roles orchestrator and dev: its \
+    agents can read the orchestrator's SSH key, state, matrix and journal";
+
+/// The warning, if `spillway-env` on this machine names both roles.
+pub fn shared_environment(environments: &dyn Environments) -> Option<&'static str> {
+    let info = environments
+        .call("local", "environment.info", json!({}))
+        .ok()?;
+    let roles = info.get("roles")?.as_array()?;
+    let has = |name: &str| roles.iter().any(|r| r == name);
+    (has("orchestrator") && has("dev")).then_some(SHARED_WARNING)
+}
+
+fn status(store: &Store, environments: &dyn Environments) -> Result<Value, Failure> {
     let since = store.running_since()?;
     let projects: Vec<_> = store
         .projects()?
@@ -154,7 +262,7 @@ fn status(store: &Store) -> Result<Value, Failure> {
             json!({"project": name, "environments": p.environments, "assigned_at": p.assigned_at})
         })
         .collect();
-    let tasks = store.tasks()?;
+    let (tasks, _) = store.tasks_and_failure()?;
     let counts: Map<String, Value> = State::ALL
         .into_iter()
         .map(|state| {
@@ -167,6 +275,7 @@ fn status(store: &Store) -> Result<Value, Failure> {
         "since": since,
         "projects": projects,
         "tasks": counts,
+        "warnings": shared_environment(environments).into_iter().collect::<Vec<_>>(),
     }))
 }
 
@@ -191,6 +300,12 @@ pub fn mutate(store: &Store, cx: &Context, request: &Request) -> Result<Value, F
         "task.approve" => approve(store, cx, request),
         "task.stop" => stop(store, cx, request),
         "task.retry" => retry(store, cx, request),
+        "project.export" => moving::export(store, cx, request),
+        "project.import" => moving::import(store, request),
+        "project.release" => moving::release(store, request),
+        "task.publication" => publication::publication(store, cx.now, request),
+        "task.pull-request" => publication::pull_request(store, cx.now, request),
+        "task.link" => publication::link(store, cx.now, request),
         _ => Err(Failure::new("internal", "this command is not a mutation")),
     }
 }
@@ -247,7 +362,8 @@ fn assign(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failu
     let max_attempts = bounded("max_attempts", 1, 100)?.and_then(|n| u32::try_from(n).ok());
     let session_timeout_seconds = bounded("session_timeout_seconds", 60, 86_400)?;
     let mut projects = store.projects()?;
-    if projects.contains_key(project) {
+    // Assigning an exported project again takes it back.
+    if projects.get(project).is_some_and(|p| !p.exported) {
         return Err(Failure::new(
             "project_already_assigned",
             "this orchestrator already manages the project",
@@ -258,6 +374,7 @@ fn assign(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failu
         assigned_at: cx.now.into(),
         max_attempts,
         session_timeout_seconds,
+        exported: false,
     };
     projects.insert(project.into(), assigned.clone());
     store.save_projects(&projects)?;
@@ -267,7 +384,7 @@ fn assign(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failu
     )
 }
 
-fn card(value: Option<&Value>) -> Result<Option<Card>, Failure> {
+pub(crate) fn card(value: Option<&Value>) -> Result<Option<Card>, Failure> {
     let Some(value) = value.filter(|v| !v.is_null()) else {
         return Ok(None);
     };
@@ -319,12 +436,15 @@ fn create(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failu
     let card = card(args.get("card"))?;
 
     let projects = store.projects()?;
-    let assigned = projects.get(project).ok_or_else(|| {
-        Failure::new(
-            "project_not_assigned",
-            "this orchestrator does not manage the project",
-        )
-    })?;
+    let assigned = projects
+        .get(project)
+        .filter(|p| !p.exported)
+        .ok_or_else(|| {
+            Failure::new(
+                "project_not_assigned",
+                "this orchestrator does not manage the project",
+            )
+        })?;
     let environment = optional(args, "environment")?.unwrap_or(AUTOMATIC);
     if environment != AUTOMATIC && !assigned.environments.iter().any(|e| e == environment) {
         return Err(Failure::invalid(
@@ -374,6 +494,11 @@ fn create(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failu
         active: None,
         retried_from: 0,
         not_before: None,
+        reviewing: None,
+        tested: None,
+        accepted: None,
+        removal: None,
+        test_log: Vec::new(),
     };
     store.save_task(&task)?;
     Ok(json!({ "task": task }))
@@ -434,52 +559,12 @@ fn approve(store: &Store, cx: &Context, request: &Request) -> Result<Value, Fail
 
 fn stop(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failure> {
     request.allow_args(&["task"])?;
-    let mut task = store.task(required(&request.args, "task")?)?;
-    let was_running = task.state == State::Running;
-    let mut next = task.clone();
-    next.apply(Change::Fail("stopped".into()))?;
-    if was_running {
-        if let (Some(slug), environment) = (&task.workspace, &task.environment) {
-            match cx
-                .environments
-                .call(environment, "agent.stop", json!({ "slug": slug }))
-            {
-                Ok(_) => {}
-                // Nothing is left to stop.
-                Err(CallError::Refused(e)) if e.code == ErrorCode::UnknownWorkspace => {}
-                Err(_) => {
-                    return Err(Failure::runtime(
-                        "the session could not be stopped: the task is left as it was",
-                    ))
-                }
-            }
-        }
-    }
-    task = next;
-    task.active = None;
+    let task = store.task(required(&request.args, "task")?)?;
+    task.clone().apply(Change::Fail("stopped".into()))?;
+    let mut task = moving::halt(cx, task)?;
+    task.apply(Change::Fail("stopped".into()))?;
     note(&mut task, cx.now, format!("stopped by {}", request.actor));
-    let open = task
-        .attempts
-        .last()
-        .filter(|a| a.outcome.is_none())
-        .and_then(|a| a.journal_id.clone());
-    let attempts = task.attempts.len() as u64;
-    if let Some(attempt) = task.attempts.last_mut().filter(|a| a.outcome.is_none()) {
-        attempt.outcome = Some("error".into());
-    }
     save(store, &mut task)?;
-    if let Some(id) = open {
-        let ended = journal::Ended {
-            id: &id,
-            outcome: "error",
-            tests_first_pass: false,
-            attempts,
-            escalated: false,
-            tokens: (None, None),
-        };
-        journal::finish(cx.journal, cx.time, ended)
-            .map_err(|why| Failure::new("journal_unavailable", why))?;
-    }
     Ok(json!({ "task": task }))
 }
 
@@ -488,6 +573,7 @@ fn retry(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failur
     let mut task = store.task(required(&request.args, "task")?)?;
     task.apply(Change::Retry)?;
     task.retried_from = task.attempts.len();
+    task.reviewing = None;
     task.not_before = None;
     note(&mut task, cx.now, format!("retried by {}", request.actor));
     save(store, &mut task)?;

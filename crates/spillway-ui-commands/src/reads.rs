@@ -209,27 +209,35 @@ impl<F: Fleet> App<F> {
         })
     }
 
-    /// `task.list`, then `task.show` of each. `None`: the orchestrator did not answer. A task
+    /// One `task.list` with the whole tasks. An entry that is only a summary (an orchestrator
+    /// without `full`) is read with `task.show`. `None`: the orchestrator did not answer. A task
     /// that cannot be read is left out, and the list is said to be incomplete.
     fn tasks_of(&self, name: &str) -> Option<(Vec<TrackedTask>, bool)> {
         self.fleet.version(name, Program::Orchestrator).ok()?;
         let ask = |command: &str, args| self.fleet.call(name, Program::Orchestrator, command, args);
-        let listed = list(ask("task.list", Map::new()).ok()?, "tasks")?;
+        // An older orchestrator refuses the argument.
+        let full = Map::from_iter([("full".to_string(), Value::Bool(true))]);
+        let answer = match ask("task.list", full) {
+            Err(Problem::Refused(_)) => ask("task.list", Map::new()),
+            answer => answer,
+        };
+        let listed = list(answer.ok()?, "tasks")?;
         let mut complete = listed.len() <= MAX_TASKS;
         let mut tasks = Vec::new();
         for summary in within_bound(&listed) {
-            let Some(id) = summary.get("id").and_then(Value::as_str) else {
-                complete = false;
-                continue;
-            };
-            let shown = match ask("task.show", argument("task", id)) {
-                Ok(shown) => Some(shown),
-                Err(Problem::Refused(_)) => None,
-                // It stopped answering: asking for the rest would only wait.
-                Err(_) => return None,
-            };
-            let task = shown
-                .and_then(|mut shown| serde_json::from_value(shown.get_mut("task")?.take()).ok());
+            let mut task = serde_json::from_value(summary.clone()).ok();
+            if task.is_none() {
+                if let Some(id) = summary.get("id").and_then(Value::as_str) {
+                    task = match ask("task.show", argument("task", id)) {
+                        Ok(mut shown) => shown
+                            .get_mut("task")
+                            .and_then(|t| serde_json::from_value(t.take()).ok()),
+                        Err(Problem::Refused(_)) => None,
+                        // It stopped answering: asking for the rest would only wait.
+                        Err(_) => return None,
+                    };
+                }
+            }
             match task {
                 Some(task) => tasks.push(TrackedTask {
                     orchestrator: name.into(),

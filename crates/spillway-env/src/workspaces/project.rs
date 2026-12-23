@@ -186,6 +186,33 @@ fn parse_definition(text: &str) -> Result<Definition, ContractError> {
     })
 }
 
+/// The test commands of a definition, `tests.unit` then `tests.e2e`, with their names.
+pub fn test_commands(text: &str) -> Result<Vec<(String, Vec<String>)>, ContractError> {
+    parse_definition(text)?;
+    let tree: toml::Table = text
+        .parse()
+        .map_err(|_| broken("the project definition is not valid TOML".into()))?;
+    let tests = tree.get("tests").and_then(toml::Value::as_table);
+    let mut commands = Vec::new();
+    for name in ["unit", "e2e"] {
+        let Some(test) = tests.and_then(|t| t.get(name)) else {
+            continue;
+        };
+        let argv = test
+            .get("command")
+            .and_then(toml::Value::as_array)
+            .and_then(|a| {
+                a.iter()
+                    .map(|i| i.as_str().map(str::to_string))
+                    .collect::<Option<Vec<_>>>()
+            })
+            .filter(|a| !a.is_empty())
+            .ok_or_else(|| broken(format!("tests.{name}.command is still to be decided")))?;
+        commands.push((format!("tests.{name}"), argv));
+    }
+    Ok(commands)
+}
+
 /// `<n>k`, `<n>m` or `<n>g`, in bytes.
 fn memory_bytes(text: &str) -> Option<u64> {
     let shift = match text.chars().last()? {

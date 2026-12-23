@@ -1153,8 +1153,10 @@ dependencies = [
  "spillway",
  "spillway-common",
  "spillway-log",
+ "spillway-project",
  "spillway-routing",
  "tempfile",
+ "toml",
 ]
 
 [[package]]

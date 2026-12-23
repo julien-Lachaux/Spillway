@@ -249,7 +249,7 @@ struct Deployment {
 }
 
 /// The GitHub token of the link, renewed if it has expired.
-fn token() -> Result<Token, Failure> {
+pub(crate) fn token() -> Result<Token, Failure> {
     github::linked(&state_folder()?).map_err(failed)
 }
 
