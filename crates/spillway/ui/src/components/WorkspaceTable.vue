@@ -13,6 +13,8 @@ export interface WorkspaceRow {
   stale: boolean;
   workspace: Workspace;
   worktree?: Worktree;
+  /** Set when the worktree is the last known one. */
+  readAt?: string | null;
 }
 
 defineProps<{ caption: string; rows: WorkspaceRow[]; showEnvironment?: boolean }>();
@@ -32,7 +34,7 @@ defineProps<{ caption: string; rows: WorkspaceRow[]; showEnvironment?: boolean }
         </tr>
       </thead>
       <tbody>
-        <tr v-for="{ environment, stale, workspace, worktree } in rows" :key="`${environment}/${workspace.slug}`">
+        <tr v-for="{ environment, stale, workspace, worktree, readAt } in rows" :key="`${environment}/${workspace.slug}`">
           <th scope="row">
             <a :href="href('workspaces', `${environment}/${workspace.slug}`)">{{ workspace.slug }}</a>
           </th>
@@ -52,6 +54,7 @@ defineProps<{ caption: string; rows: WorkspaceRow[]; showEnvironment?: boolean }
           <td>
             <code>{{ workspace.worktree }}</code>
             <WorkStatus v-if="worktree" :worktree="worktree" />
+            <span v-if="worktree && readAt" class="detail stale">{{ text.readOn(dateTime(readAt)) }}</span>
           </td>
           <td>
             <span v-if="workspace.url === null" class="detail">{{ text.noUrl }}</span>

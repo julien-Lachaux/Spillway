@@ -408,6 +408,28 @@
     ]
   },
   "worktrees": {
+    "dev-server-2": [
+      {
+        "path": "/home/agent/spillway/demo-api/worktrees/demo-api-feat-tokens",
+        "project": "demo-api",
+        "branch": "feat/tokens",
+        "workspace": "demo-api-feat-tokens",
+        "main": false,
+        "dirty": true,
+        "dirty_files": 3,
+        "ahead": 0
+      },
+      {
+        "path": "/home/agent/spillway/demo-api/worktrees/demo-api-fix-headers",
+        "project": "demo-api",
+        "branch": "fix/headers",
+        "workspace": null,
+        "main": false,
+        "dirty": false,
+        "dirty_files": 0,
+        "ahead": 0
+      }
+    ],
     "local": [
       {
         "path": "/home/agent/spillway/demo-site/worktrees/demo-site-fix-login",

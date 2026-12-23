@@ -22,6 +22,8 @@ pub enum Kind {
     Workspaces,
     Repositories,
     Checks,
+    Runs,
+    Worktrees,
 }
 
 impl Kind {
@@ -32,6 +34,8 @@ impl Kind {
             Self::Workspaces => "workspaces",
             Self::Repositories => "repositories",
             Self::Checks => "checks",
+            Self::Runs => "runs",
+            Self::Worktrees => "worktrees",
         }
     }
 }

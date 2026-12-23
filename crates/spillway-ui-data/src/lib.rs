@@ -11,6 +11,7 @@ mod migrations;
 mod name;
 mod projects;
 mod purge;
+mod reading;
 mod snapshot;
 mod store;
 
@@ -19,5 +20,6 @@ pub use curves::{step_for, CurveCache, Range};
 pub use error::Error;
 pub use projects::{projects, Project};
 pub use purge::{Purged, READ_MARK_DAYS};
+pub use reading::{reading, Reading};
 pub use snapshot::{Snapshot, Status};
 pub use store::{default_path, Kind, Saved, Store};

@@ -25,8 +25,17 @@ const props = defineProps<{
 const info = computed(() => props.environment.info);
 const dev = computed(() => hasRole(props.environment, "dev"));
 const runner = computed(() => hasRole(props.environment, "runner"));
-const runs = useLoad(async () => (runner.value ? props.client.listRuns(props.environment.name) : []));
-const running = computed(() => (runs.value ?? []).filter((r) => r.state === "running").length);
+const runs = useLoad(async () =>
+  runner.value
+    ? props.client.listRuns(props.environment.name)
+    : { items: [], observed_at: null },
+);
+/** `null` unless the answer is current: old runs are not counted as running. */
+const running = computed(() =>
+  runs.value && runs.value.observed_at === null
+    ? runs.value.items.filter((r) => r.state === "running").length
+    : null,
+);
 const tabs = computed(() => [
   ...(dev.value ? (["workspaces", "repositories"] as const) : []),
   ...(runner.value ? (["queue"] as const) : []),
@@ -61,7 +70,7 @@ const tabs = computed(() => [
         :description="text.workspacesGauge(environment.workspaces.length, info.limits.max_workspaces)"
       />
       <LoadGauge
-        v-if="runner && runs && info?.limits.max_runs"
+        v-if="runner && running !== null && info?.limits.max_runs"
         :label="text.runs"
         :used="running"
         :limit="info.limits.max_runs"
@@ -170,8 +179,11 @@ const tabs = computed(() => [
     <TabsContent v-if="runner" value="queue">
       <p v-if="runs === null" class="detail">{{ text.queueUnknown }}</p>
       <p v-else-if="runs === undefined" role="status">{{ text.loading }}</p>
-      <p v-else-if="runs.length === 0" class="detail">{{ text.noRun }}</p>
-      <RunTable v-else :environment="environment.name" :runs="runs" />
+      <template v-else>
+        <p v-if="runs.observed_at" class="detail stale">{{ text.readOn(dateTime(runs.observed_at)) }}</p>
+        <p v-if="runs.items.length === 0" class="detail">{{ text.noRun }}</p>
+        <RunTable v-else :environment="environment.name" :runs="runs.items" />
+      </template>
     </TabsContent>
   </TabsRoot>
 </template>

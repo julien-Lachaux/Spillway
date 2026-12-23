@@ -210,6 +210,12 @@ export type Issue = {
   | { type: "update"; version: string; message: string | null }
 );
 
+/** A list that can be old. `observed_at`: null for a current answer, else when it was read. */
+export interface Reading<T> {
+  items: T[];
+  observed_at: string | null;
+}
+
 /** A project of every environment, as the core groups them: environments by name. */
 export interface ProjectGroup {
   id: string;

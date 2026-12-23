@@ -25,8 +25,14 @@ const load = computed(() => workspaceLoad(props.environments));
 /** Runs of each runner that answers, by environment name. */
 const runs = useLoad(async () => {
   const runners = props.environments.filter((e) => e.name !== null && hasRole(e, "runner"));
+  // Old runs are not counted: a silent runner is one without an answer.
   const answers = await Promise.all(
-    runners.map((e) => props.client.listRuns(e.name!).catch(() => null)),
+    runners.map((e) =>
+      props.client.listRuns(e.name!).then(
+        (r) => (r.observed_at === null ? r.items : null),
+        () => null,
+      ),
+    ),
   );
   return {
     missing: answers.filter((a) => a === null).length,

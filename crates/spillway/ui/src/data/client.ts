@@ -7,6 +7,7 @@ import type {
   Issue,
   LogEntry,
   ProjectGroup,
+  Reading,
   Route,
   Run,
   Worktree,
@@ -15,7 +16,8 @@ import type {
 /**
  * Where the view gets its data. The view never reaches SSH or the database: in the
  * application, an implementation will call the Rust core. A call for an environment that
- * cannot be reached fails: only the snapshot holds last known data.
+ * cannot be reached fails, except for runs and worktrees, which answer with what was read
+ * last and when.
  */
 export interface DataClient {
   listEnvironments(): Promise<EnvironmentSnapshot[]>;
@@ -26,9 +28,9 @@ export interface DataClient {
   /** `environment.history`, cached in memory by the core. */
   history(environment: string, from: string, to: string, step: number): Promise<History>;
   /** `run.list`, asked to a runner. */
-  listRuns(environment: string): Promise<Run[]>;
+  listRuns(environment: string): Promise<Reading<Run>>;
   /** `worktree.list`. */
-  listWorktrees(environment: string): Promise<Worktree[]>;
+  listWorktrees(environment: string): Promise<Reading<Worktree>>;
   /** `route.list`, without probing. */
   listRoutes(environment: string): Promise<Route[]>;
   /** `workspace.stats`. */
@@ -85,6 +87,15 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
     return found;
   }
 
+  /** What a silent environment said last, when something is held. */
+  function reading<T>(name: string, lists: Record<string, T[]>): Reading<T> {
+    const found = environments.find((e) => e.name === name);
+    if (found?.status === "ok") return { items: lists[name] ?? [], observed_at: null };
+    const items = lists[name];
+    if (!items || !found?.last_contact) throw new Error(`cannot reach ${name}`);
+    return { items, observed_at: found.last_contact };
+  }
+
   async function answer<T>(value: () => T): Promise<T> {
     return structuredClone(value());
   }
@@ -100,8 +111,8 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
           ? curve(environment, from, to, step)
           : { from, to, step, points: [] };
       }),
-    listRuns: (name) => answer(() => (reachable(name), runs[name] ?? [])),
-    listWorktrees: (name) => answer(() => (reachable(name), worktrees[name] ?? [])),
+    listRuns: (name) => answer(() => reading(name, runs)),
+    listWorktrees: (name) => answer(() => reading(name, worktrees)),
     listRoutes: (name) => answer(() => (reachable(name), routes[name] ?? [])),
     containers: (name, slug) => answer(() => (reachable(name), containers[slug] ?? [])),
     logs: (name, slug) => answer(() => (reachable(name), logs[slug] ?? [])),

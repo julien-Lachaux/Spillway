@@ -83,6 +83,7 @@ export const text = {
   columns: ["Atelier", "Projet", "Branche", "État", "Worktree", "URL", "Créé"],
   environmentColumn: "Environnement",
   stale: "Périmé",
+  readOn: (when: string) => `Périmé : lu le ${when}`,
   copy: "Copier",
   copyUrl: (url: string) => `Copier ${url}`,
   copied: (url: string) => `Copié : ${url}`,
