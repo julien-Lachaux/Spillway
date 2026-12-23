@@ -487,3 +487,27 @@ select:focus-visible {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--color-chrome);
+  opacity: 0.8;
+}
+
+.dialog {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(32rem, calc(100vw - 2rem));
+  padding: 1rem;
+  background: var(--color-raised);
+  border: 1px solid var(--color-border);
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}

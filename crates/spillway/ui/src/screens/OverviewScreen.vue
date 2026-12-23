@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
+import { usePerform } from "../actions";
 import LoadGauge from "../components/LoadGauge.vue";
 import ResourceMeasures from "../components/ResourceMeasures.vue";
 import StatusBadge from "../components/StatusBadge.vue";
@@ -40,6 +41,8 @@ const runs = useLoad(async () => {
     of: new Map<string, Run[] | null>(runners.map((e, i) => [e.name!, answers[i] ?? null])),
   };
 });
+const perform = usePerform();
+const markRead = (id: string) => perform(() => props.client.markRead([id]), text.markedRead);
 const count = (list: Run[], state: Run["state"]) => list.filter((r) => r.state === state).length;
 const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environment.name ?? "");
 </script>
@@ -120,6 +123,15 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
           <span class="detail">{{ issue.detail }}</span>
         </div>
         <a v-if="issue.href" :href="issue.href" :aria-label="text.seeAbout(issue.title)">{{ text.see }}</a>
+        <!-- Kept once read, so that the focus stays on it. -->
+        <button
+          type="button"
+          :aria-disabled="issue.read"
+          :aria-label="issue.read ? text.isReadAbout(issue.title) : text.markReadAbout(issue.title)"
+          @click="issue.read || markRead(issue.id)"
+        >
+          {{ issue.read ? text.isRead : text.markRead }}
+        </button>
       </li>
     </ul>
   </section>

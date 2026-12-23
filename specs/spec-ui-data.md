@@ -76,7 +76,7 @@ The core takes the snapshots of the environments, the alert thresholds and the t
 the issues, most severe first. Current measures and states are only judged on a reachable
 environment: a silent one raises nothing but its status.
 
-An issue is `{id, severity, environment, type, ...}`, `severity` being `danger` or `warning`; the
+An issue is `{id, severity, environment, read, type, ...}`, `severity` being `danger` or `warning`; the
 view writes the text from `type` and the values.
 
 `id` is the notification identifier: `<environment>/<kind>/<object>/<occurrence>`.
@@ -140,8 +140,8 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | --- | --- | --- |
 | `workspace_down` | `environment`, `slug` | `workspace.down`, never with `force` |
 | `check_environment` | `environment` | `environment.check` |
-| `task_stop`, `task_retry` | `task` | `task.stop`, `task.retry` |
-| `task_approve` | `task` | `task.approve` |
+| `task_stop`, `task_retry` | `orchestrator`, `task` | `task.stop`, `task.retry` |
+| `task_approve` | `orchestrator`, `task` | `task.approve`, the level of the task, by `operator` |
 | `save_configuration` | `shortcuts_enabled` | client settings |
 | `mark_read` | `ids` | the database |
 

@@ -1,11 +1,23 @@
 <script setup lang="ts">
-import type { TrackedTask } from "../data/types";
+import { computed } from "vue";
+
+import ActionButton from "../components/ActionButton.vue";
+import type { DataClient } from "../data/client";
+import type { EnvironmentSnapshot, TrackedTask } from "../data/types";
 import { dateTime } from "../format";
 import { href } from "../route";
 import { taskState, text, waitingReason } from "../strings";
 
 // Everything an agent or a card wrote is shown as text only.
-defineProps<{ tracked: TrackedTask }>();
+const props = defineProps<{
+  client: DataClient;
+  tracked: TrackedTask;
+  environments: EnvironmentSnapshot[];
+}>();
+
+const reachable = computed(
+  () => props.environments.find((e) => e.name === props.tracked.orchestrator)?.status === "ok",
+);
 </script>
 
 <template>
@@ -15,6 +27,27 @@ defineProps<{ tracked: TrackedTask }>();
     <span v-if="tracked.task.waiting_reason" class="detail">{{ text.waitsFor(waitingReason[tracked.task.waiting_reason]) }}</span>
   </p>
   <p v-if="tracked.task.error" class="reason">{{ tracked.task.error }}</p>
+  <p v-if="reachable" class="actions">
+    <ActionButton
+      v-if="tracked.task.waiting_reason === 'approval'"
+      :label="text.approveTask"
+      :done="text.approved"
+      :action="() => client.approveTask(tracked.orchestrator, tracked.task.id)"
+    />
+    <ActionButton
+      v-if="tracked.task.state === 'failed'"
+      :label="text.retryTask"
+      :done="text.retried"
+      :action="() => client.retryTask(tracked.orchestrator, tracked.task.id)"
+    />
+    <ActionButton
+      v-if="['waiting', 'running', 'review'].includes(tracked.task.state)"
+      :label="text.stopTask"
+      :done="text.stopped"
+      :confirm="{ title: text.stopTitle(tracked.task.title), detail: text.stopDetail }"
+      :action="() => client.stopTask(tracked.orchestrator, tracked.task.id)"
+    />
+  </p>
 
   <div class="card">
     <dl>

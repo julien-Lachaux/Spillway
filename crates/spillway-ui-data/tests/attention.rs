@@ -2,7 +2,9 @@
 //! grouping of projects.
 
 use serde_json::{json, Value};
-use spillway_ui_data::{attention, projects, Onsets, Snapshot, Store, Thresholds, Tracked};
+use spillway_ui_data::{
+    attention, projects, set_read, Onsets, Snapshot, Store, Thresholds, Tracked,
+};
 
 fn info(workspaces_limit: u32) -> Value {
     json!({
@@ -181,4 +183,26 @@ fn a_task_that_waits_for_the_operator_is_raised_by_its_orchestrator() {
             "a/task-review/4/t",
         ]
     );
+}
+
+#[test]
+fn a_read_mark_stays_with_its_occurrence_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(&dir.path().join("s/ui.sqlite")).unwrap();
+    let raise = |store: &Store, onsets: &mut Onsets, state: &str, now: &str| {
+        let environments = [environment("a", "ok", state)];
+        let mut found = attention(&environments, &[], Thresholds::default(), onsets, now);
+        set_read(&mut found, store).unwrap();
+        found
+            .into_iter()
+            .filter(|i| i.id.starts_with("a/workspace-failed/"))
+            .collect::<Vec<_>>()
+    };
+    let mut onsets = Onsets::new();
+    let first = raise(&store, &mut onsets, "failed", "t1");
+    assert!(!first[0].read);
+    store.mark_read(&[&first[0].id], 0).unwrap();
+    assert!(raise(&store, &mut onsets, "failed", "t2")[0].read);
+    raise(&store, &mut onsets, "running", "t3");
+    assert!(!raise(&store, &mut onsets, "failed", "t4")[0].read);
 }

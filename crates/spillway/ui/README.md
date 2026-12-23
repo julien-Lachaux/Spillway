@@ -2,8 +2,11 @@
 
 View of the future desktop application of `spillway`: Vue 3 + TypeScript (no
 JavaScript sources), Vite, Vitest, Reka UI for the accessible primitives. The interface is in
-French, with **fake data** and no action: it only reads. Screens: overview, environments and their
-detail, projects and their detail, workspaces and their detail, runners.
+French, with **fake data**. Screens: overview, environments, projects, workspaces, runners,
+orchestrator, tasks, activity, journal and configuration; `g` then a letter goes to a section, and
+the configuration screen turns these shortcuts off. Actions (remove a workspace, check an
+environment, approve, retry or stop a task, mark a notification as read) run against the fake
+client only, and none is offered on an environment that does not answer.
 
 Tauri 2 comes later: there is no Rust or Tauri code here, and the Rust build does not use Node.
 The view never reaches SSH or the database; it reads a `DataClient` (`src/data/client.ts`), which

@@ -9,6 +9,7 @@ use spillway_common::environment::{CheckId, Role, UpdateState};
 use spillway_common::workspace::WorkspaceState;
 
 use crate::snapshot::{Snapshot, Status};
+use crate::{Error, Store};
 
 /// What is judged of a task of an orchestrator (`task.list`); the rest is ignored.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -115,6 +116,8 @@ pub struct Issue {
     pub environment: String,
     /// The environment has a name: it has a screen.
     pub named: bool,
+    /// The operator marked this occurrence as read.
+    pub read: bool,
     #[serde(flatten)]
     pub what: What,
 }
@@ -301,6 +304,7 @@ pub fn attention(
                 severity: one.severity,
                 environment: environment.label().into(),
                 named: environment.name.is_some(),
+                read: false,
                 what: one.what,
             });
             next.insert(key, since);
@@ -310,4 +314,12 @@ pub fn attention(
     // The sort keeps the order of the environments otherwise.
     issues.sort_by_key(|i| i.severity != Severity::Danger);
     issues
+}
+
+/// Say which issues the operator has already read.
+pub fn set_read(issues: &mut [Issue], store: &Store) -> Result<(), Error> {
+    for issue in issues {
+        issue.read = store.is_read(&issue.id)?;
+    }
+    Ok(())
 }

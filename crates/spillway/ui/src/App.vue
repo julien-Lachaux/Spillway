@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, nextTick, onMounted, provide, ref, shallowRef, useTemplateRef, watch } from "vue";
+
+import { performKey } from "./actions";
 
 import type { DataClient } from "./data/client";
 import type {
@@ -105,6 +107,17 @@ async function save(change: Pick<Configuration, "shortcuts_enabled">): Promise<v
   configuration.value = await props.client.saveConfiguration(change);
 }
 
+const announcement = ref("");
+provide(performKey, async (action, done) => {
+  announcement.value = "";
+  await action();
+  await load();
+  announcement.value = done;
+  await nextTick();
+  // What had the focus may be gone with what the action removed.
+  if (!document.activeElement || document.activeElement === document.body) heading.value?.focus();
+});
+
 onMounted(load);
 useShortcuts(() => configuration.value?.shortcuts_enabled === true);
 watch(title, (value) => (document.title = `${value} · Spillway`), { immediate: true });
@@ -129,6 +142,7 @@ watch(route, async () => {
     </nav>
     <main id="content" ref="content" tabindex="-1">
       <h1 ref="heading" tabindex="-1">{{ title }}</h1>
+      <p role="status" class="detail">{{ announcement }}</p>
       <div v-if="failed" role="alert">
         <p>{{ text.loadFailed }}</p>
         <button type="button" @click="load">{{ text.retry }}</button>
@@ -173,7 +187,13 @@ watch(route, async () => {
       />
       <template v-else-if="route.screen === 'tasks'">
         <TasksScreen v-if="route.item === null" :tasks="tasks" />
-        <TaskScreen v-else-if="task" :key="route.item" :tracked="task" />
+        <TaskScreen
+          v-else-if="task"
+          :key="route.item"
+          :client="client"
+          :tracked="task"
+          :environments="environments"
+        />
         <template v-else>
           <p>{{ text.unknownTask }}</p>
           <p><a :href="href('tasks')">{{ text.allTasks }}</a></p>

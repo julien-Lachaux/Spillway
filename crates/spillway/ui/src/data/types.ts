@@ -199,6 +199,7 @@ export type Issue = {
   environment: string;
   /** The environment has a name: it has a screen. */
   named: boolean;
+  read: boolean;
 } & (
   | { type: "status"; status: Exclude<EnvironmentStatus, "ok">; reason: string | null }
   | { type: "limit"; used: number; limit: number }

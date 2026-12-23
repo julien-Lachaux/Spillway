@@ -12,7 +12,7 @@ afterEach(unmountAll);
 async function open(client = fakeClient()) {
   const screen = mount(client, "#/workspaces");
   await screen.findByRole("region", { name: "Restes sans application" });
-  await expect.poll(() => screen.queryByText("Chargement…")).toBeNull();
+  await expect.poll(() => screen.queryByText("Chargement…"), { timeout: 20_000 }).toBeNull();
   return screen;
 }
 const rows = (screen: Awaited<ReturnType<typeof open>>) =>

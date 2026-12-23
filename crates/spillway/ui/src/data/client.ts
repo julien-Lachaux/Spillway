@@ -15,6 +15,8 @@ import type {
   Reading,
   Route,
   Run,
+  Task,
+  TaskState,
   TrackedTask,
   Worktree,
 } from "./types";
@@ -41,6 +43,16 @@ export interface DataClient {
   journal(): Promise<Collected<JournalLine>>;
   configuration(): Promise<Configuration>;
   saveConfiguration(change: Pick<Configuration, "shortcuts_enabled">): Promise<Configuration>;
+  // Actions. Each answers once done and fails with the code of the refusal. None is possible on
+  // an environment that cannot be reached.
+  /** `workspace.down`, never with `force`. */
+  workspaceDown(environment: string, slug: string): Promise<void>;
+  /** `environment.check`. */
+  checkEnvironment(environment: string): Promise<void>;
+  stopTask(orchestrator: string, task: string): Promise<void>;
+  retryTask(orchestrator: string, task: string): Promise<void>;
+  approveTask(orchestrator: string, task: string): Promise<void>;
+  markRead(ids: string[]): Promise<void>;
   /** `environment.history`, cached in memory by the core. */
   history(environment: string, from: string, to: string, step: number): Promise<History>;
   /** `run.list`, asked to a runner. */
@@ -99,8 +111,10 @@ function curve(end: EnvironmentSnapshot, from: string, to: string, step: number)
 
 /** Fake data. A Rust test checks that it still matches the contract types. */
 export function fakeClient(data: Partial<FakeData> = {}): DataClient {
-  const all = { ...defaults, ...data };
+  // A copy: the actions change it.
+  const all = structuredClone({ ...defaults, ...data });
   const { environments, runs, worktrees, routes, containers, logs } = all;
+  const read = new Set<string>();
 
   function reachable(name: string): EnvironmentSnapshot {
     const found = environments.find((e) => e.name === name);
@@ -129,7 +143,55 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
     return { items: items.filter((i) => !missing.includes(from(i))), missing };
   }
 
+  /** Whether what the fake core computed still holds after the actions. */
+  function holds(issue: Issue): boolean {
+    const environment = environments.find((e) => e.name === issue.environment);
+    if (issue.type === "workspace-failed" || issue.type === "workspace-containers") {
+      return environment?.workspaces?.some((w) => w.slug === issue.slug) ?? false;
+    }
+    if (issue.type === "task-failed" || issue.type === "task-approval" || issue.type === "task-review") {
+      const state = { "task-failed": "failed", "task-approval": "waiting", "task-review": "review" }[issue.type];
+      return all.tasks.some(
+        (t) => t.orchestrator === issue.environment && t.task.id === issue.task && t.task.state === state,
+      );
+    }
+    return true;
+  }
+
+  async function act(name: string, change: (environment: EnvironmentSnapshot) => void): Promise<void> {
+    change(reachable(name));
+  }
+
+  function changeTask(orchestrator: string, id: string, from: TaskState[], change: Partial<Task>) {
+    return act(orchestrator, () => {
+      const found = all.tasks.find((t) => t.orchestrator === orchestrator && t.task.id === id);
+      if (!found) throw new Error("unknown_task");
+      if (!from.includes(found.task.state)) throw new Error("invalid_state");
+      Object.assign(found.task, change);
+    });
+  }
+
   return {
+    workspaceDown: (name, slug) =>
+      act(name, (environment) => {
+        const worktree = worktrees[name]?.find((t) => t.workspace === slug);
+        if (worktree && worktree.dirty_files !== 0) throw new Error("worktree_dirty");
+        const left = environment.workspaces?.filter((w) => w.slug !== slug);
+        if (!left || left.length === environment.workspaces!.length) throw new Error("unknown_workspace");
+        environment.workspaces = left;
+      }),
+    checkEnvironment: (name) => act(name, () => {}),
+    stopTask: (orchestrator, task) =>
+      changeTask(orchestrator, task, ["waiting", "running", "review"], {
+        state: "failed",
+        waiting_reason: null,
+        error: "stopped",
+      }),
+    retryTask: (orchestrator, task) =>
+      changeTask(orchestrator, task, ["failed"], { state: "waiting", error: null }),
+    approveTask: (orchestrator, task) =>
+      changeTask(orchestrator, task, ["waiting"], { waiting_reason: null }),
+    markRead: (ids) => answer(() => void ids.forEach((id) => read.add(id))),
     orchestrators: () => answer(() => all.orchestrators),
     tasks: () => answer(() => collected(all.tasks, (t) => t.orchestrator)),
     // The events were read before an environment fell silent: all are kept.
@@ -138,7 +200,8 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
     configuration: () => answer(() => configuration),
     saveConfiguration: (change) => answer(() => (configuration = { ...configuration, ...change })),
     listEnvironments: () => answer(() => environments),
-    attention: () => answer(() => all.attention),
+    attention: () =>
+      answer(() => all.attention.filter(holds).map((i) => ({ ...i, read: read.has(i.id) }))),
     projects: () => answer(() => all.projects),
     history: (name, from, to, step) =>
       answer(() => {

@@ -15,7 +15,9 @@ mod reading;
 mod snapshot;
 mod store;
 
-pub use attention::{attention, Issue, Onsets, Severity, Task, Thresholds, Tracked, What};
+pub use attention::{
+    attention, set_read, Issue, Onsets, Severity, Task, Thresholds, Tracked, What,
+};
 pub use curves::{step_for, CurveCache, Range};
 pub use error::Error;
 pub use projects::{projects, Project};

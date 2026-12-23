@@ -2,6 +2,7 @@
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
 import { computed } from "vue";
 
+import ActionButton from "../components/ActionButton.vue";
 import LoadGauge from "../components/LoadGauge.vue";
 import RepositoryTable from "../components/RepositoryTable.vue";
 import ResourceMeasures from "../components/ResourceMeasures.vue";
@@ -133,6 +134,13 @@ const tabs = computed(() => [
         </li>
       </ul>
       <p v-else class="detail">{{ text.noChecks }}</p>
+      <p v-if="environment.status === 'ok'">
+        <ActionButton
+          :label="text.runChecks"
+          :done="text.checked"
+          :action="() => client.checkEnvironment(environment.name)"
+        />
+      </p>
     </section>
 
     <section class="card" aria-labelledby="card-connection">
