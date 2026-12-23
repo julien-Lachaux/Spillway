@@ -82,7 +82,8 @@ workspace.** Until then, the documentation keeps saying it cannot.
 
 - Approvals live in a root-owned folder, readable by all, written only by the operator as root
   (as layout migrations are). `--actor operator` then grants nothing.
-- Deploy keys without write access on dev environments; publication from the workstation.
+- Deploy keys without write access on dev environments (decided on 2026-12-23, for later);
+  publication from the workstation (decided: only the workstation pushes, 2026-12-21).
 - No runner role for agent-written code on the workstation; no orchestrator key or matrix on an
   environment where shared agents run.
 - Agent definitions and overlays are read from the base branch.
