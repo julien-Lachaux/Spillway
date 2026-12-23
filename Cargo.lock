@@ -1130,6 +1130,7 @@ version = "0.1.0"
 dependencies = [
  "getrandom 0.3.4",
  "jiff",
+ "rustix",
  "serde",
  "serde_json",
  "spillway-common",
@@ -1161,6 +1162,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "spillway-common",
+ "spillway-routing",
  "tempfile",
  "toml",
  "toml_parser",

@@ -44,6 +44,8 @@ Nothing syncs by itself.
   Cleanup is a manual prune command only. Closes Q2.
 - Q3 is still open: the managed set embedded today is made of marked placeholders (plus the
   pre-push hook). The brief prompt is **not** a managed file.
+- 2026-12-23: the agent definitions and instructions are written, and the overlay (Q5) is the
+  one of `spec-agent-catalogue.md`. The rest of Q3 is still open.
 
 ## Why
 

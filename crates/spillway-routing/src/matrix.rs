@@ -10,7 +10,7 @@ use crate::Problem;
 const FORMAT: u32 = 1;
 
 /// The agent roles of the spec (operator's list).
-pub const AGENT_ROLES: [&str; 11] = [
+pub const AGENT_ROLES: [&str; 12] = [
     "project-lead",
     "lead-architect",
     "dev-back",
@@ -21,6 +21,7 @@ pub const AGENT_ROLES: [&str; 11] = [
     "review-code",
     "review-pr",
     "review-security",
+    "review-accessibility",
     "review-release",
 ];
 

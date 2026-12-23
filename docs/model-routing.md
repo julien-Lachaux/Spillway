@@ -62,7 +62,7 @@ refused file stops `show`, `pick`, `review`, `spillway-log start` and `spillway-
 - **`default_level_5`** lets a project or an agent role use that highest level without a
   per-task approval. `project-lead` and `review-release` have it unless the file sets it to
   `false`. The roles are `project-lead`, `lead-architect`, `dev-back`, `dev-front`,
-  `qa-back`, `qa-front`, `fixer`, `review-code`, `review-pr`, `review-security` and
+  `qa-back`, `qa-front`, `fixer`, `review-code`, `review-pr`, `review-security`, `review-accessibility` and
   `review-release`.
 - **`private_code`** says the model may receive private code. Leave it off for any provider
   that may record prompts.

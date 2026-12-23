@@ -233,6 +233,21 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
     }
 }
 
+/// Who calls a command that is not a [`Request`]: as for one, on an already parsed line.
+pub fn actor(args: &[OsString], model: Option<&str>) -> Actor {
+    let mut args = args.iter().filter_map(|a| a.to_str());
+    let mut actor = None;
+    while let Some(arg) = args.next() {
+        let value = match arg.strip_prefix("--actor") {
+            Some("") => args.next(),
+            Some(attached) => attached.strip_prefix('='),
+            None => continue,
+        };
+        actor = value.and_then(|v| v.parse().ok());
+    }
+    actor.unwrap_or_else(|| declared_actor(model))
+}
+
 /// `$SPILLWAY_MODEL`, set by the Git identity: a model id, or `human` for the operator. A wrong
 /// value declares nothing.
 fn declared_actor(model: Option<&str>) -> Actor {

@@ -16,8 +16,8 @@ On a [local environment](#local-environment): `setup`, and the requests are appl
 On a remote one, root runs [`setup`](#settings).
 The other commands of the contract answer `unknown_command`. The Bash tool of
 [scripts/vps-dev-setup/](../scripts/vps-dev-setup/README.md) stays the reference until this
-binary is delivered. Calls that change something are not recorded in the
-[attempt journal](spillway-log.md) yet.
+binary is delivered. Calls that change something are recorded in the
+[call journal](#call-journal).
 
 ## Command line
 
@@ -174,6 +174,40 @@ worktree only and has no URL.
 `up` and `down` run a command only once the operator has
 [approved it](#approval-of-project-commands).
 
+### What a workspace's containers may not take
+
+After the command, `up` checks every container of the workspace against section 9 of
+[the container engine spec](../specs/spec-container-engine.md). Two rules are about its
+neighbours. A violation fails the workspace (`posture_violation`), stops its containers and
+removes its route; the message names the container and the reason.
+
+**Names.** A container may not have, on any network, the name or alias of another workspace
+(`ws-<other>…`). `up` also looks at every running container of the shared network: one that
+takes a name of this workspace without belonging to it, or that belongs to no workspace and
+takes a name of another one, is stopped too.
+
+**Mounts.** No container may mount, read-only or not:
+
+- `~/.ssh`;
+- anything under `/run` or `/var/run`;
+- a Spillway folder: `~/spillway` (or `SPILLWAY_ROOT`), `~/.config/spillway`,
+  `~/.local/state/spillway`, `~/.cache/spillway`, `/etc/spillway`, `/var/lib/spillway`,
+  `/var/cache/spillway`, `/var/log/spillway`, `/usr/local/lib/spillway`;
+- a folder that holds one of these (the home folder, `/`), or a link that leads to one;
+- the engine's storage, or the volume of another workspace: one named or labelled for it, or
+  one that its containers mounted first. If a refused workspace's container is left over and
+  still holds such a volume, the message names it: remove it.
+
+The exceptions are the workspace's own worktree and, for a project of a group, the group's
+`context/` folder, read-only.
+
+**A project that uses such a mount or name must adapt** before its next `up`: copy what it
+needs into the worktree instead of mounting it from the home folder, keep its Compose volumes
+prefixed with the workspace's name (the default when the Compose project is
+`SPILLWAY_WORKSPACE_NAME`), and give each workspace its own volume instead of one shared
+between workspaces (a package cache, for example). The clone's `.git` folder is one of the
+protected ones: a worktree mounted alone has no Git history inside the container.
+
 `up` and `down` print progress before the result: event lines with `--json` or `rpc`, else
 messages on stderr. They go on when the caller stops reading; `workspace show` gives the
 outcome. `down` refuses a worktree with uncommitted or untracked files unless `--force`, and
@@ -184,7 +218,8 @@ clone of its project, or from a folder outside every clone and worktree (subfold
 links are resolved). From another project or another workspace they are refused with
 `session_mismatch` before anything changes; `details.session` and `details.target` give both
 sides. `rpc` calls are not checked. This catches an agent's mistake, not a hostile agent,
-which can change folder. Refusals are not journalled yet.
+which can change folder. Refusals are recorded in the
+[call journal](#call-journal).
 
 Like the `repo` commands that change something, `up`, `down`, `worktree remove` and
 `route remove` are refused while a migration runs or when the machine is not at layout version
@@ -284,6 +319,59 @@ attempt is returned whole or not at all, by the day it started (UTC); an event w
 not in this journal, and an approval, go by their own day. Without a journal the list is
 empty; a journal that cannot be read is a `runtime_error`. Without `--json`, the events are
 printed as journal lines.
+
+## Call journal
+
+Every call that changes something or is the operator's only adds one line to the call journal
+when it ends, refusals and failures included. Reads are not recorded. A `project approve` line with a `fingerprint` in
+its arguments is an approval; without one, the commands were only shown. It is not the
+[attempt journal](#attempt-journal), and no command reads or collects it.
+
+| Caller | File |
+|---|---|
+| the account of the environment | `~/.local/state/spillway/calls.jsonl` |
+| root | `/var/lib/spillway/calls.jsonl` (never in the home folder of another account) |
+
+```json
+{"v":1,"at":"2026-12-23T10:15:30.007Z","actor":"operator","command":"workspace.down",
+ "target":"demo-site-fix-login","args":{"slug":"demo-site-fix-login","force":true},
+ "code":"session_mismatch","duration_ms":41}
+```
+
+| Field | Content |
+|---|---|
+| `v` | 1 |
+| `at` | when the call started, UTC |
+| `actor` | the declared actor |
+| `command` | as in the RPC form; also `setup`, `install`, `self-update`, `metrics.install` |
+| `target` | the workspace slug or the project, else the path or route host; may be `null` |
+| `args` | only the arguments below |
+| `code` | `ok`, or the error code |
+| `duration_ms` | |
+
+| Command | Arguments kept |
+|---|---|
+| `workspace.up` | `repo`, `branch`, `base` |
+| `workspace.down` | `slug`, `force` |
+| `worktree.remove` | `path`, `force` |
+| `route.remove` | `address`, host only |
+| `repo.prepare` | `rotate` (the project of the URL is the `target`; the URL is never kept) |
+| `repo.clone`, `identity.setup` | none |
+| `repo.remove` / `repo.move` | `project`, `force` / `project`, `group` |
+| `project.approve` | `project`, `workspace` |
+| `environment.request-*` | `max_workspaces`, `max_runs`, `version`, `roles`, `runner` |
+| `setup` / `install` | `name`, `port`, `runner` / `version`, `roles` |
+| `metrics.install`, `self-update` | none; a `self-update` with nothing to do is not recorded |
+
+A value that is not a short plain name or path is kept as `[invalid]`, one that looks like a
+credential as `[redacted]`: a safety net, not a guarantee.
+
+The file is mode 600. At 10 MiB it becomes `calls.jsonl.1`, replacing the former one.
+`calls.jsonl.lock` next to it serialises the writers. A link, or anything but a regular file in a
+folder of the writing account, is refused. A journal that cannot be written is a warning on stderr
+and never changes the result. Not recorded: a request that cannot be read or names no known
+command, an `rpc` call made as root (its request is not read), and a call that is killed. The
+agents' account can rewrite its own journal: it helps to understand what happened, it is not proof.
 
 ## Requests and the update service
 
