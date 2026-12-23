@@ -1,0 +1,23 @@
+[package]
+name = "spillway-ui-data"
+version.workspace = true
+edition.workspace = true
+description = "Data core of the desktop interface: last known state and read notifications in SQLite, curves cached in memory."
+
+# `rusqlite` 0.44.
+rust-version = "1.89"
+
+[dependencies]
+jiff = { version = "1", default-features = false, features = ["std"] }
+# SQLite compiled in: no system library to install on the workstation.
+rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
+serde = "1"
+serde_json = "1"
+spillway-common = { path = "../spillway-common" }
+
+[dev-dependencies]
+serde = { version = "1", features = ["derive"] }
+tempfile = "3"
+
+[lib]
+path = "src/lib.rs"
