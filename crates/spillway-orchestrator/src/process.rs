@@ -178,6 +178,9 @@ mod unix {
         let journal = journal_path().map_err(|why| Failure::new("not_configured", why))?;
         let writer = Mutex::new(());
         eprintln!("serving {}", store.root.display());
+        if let Some(warning) = api::shared_environment(&Remote) {
+            eprintln!("spillway-orchestrator serve: warning: {warning}");
+        }
         std::thread::scope(|threads| {
             threads.spawn(|| schedule(store, &writer, &journal));
             for stream in listener.incoming() {

@@ -958,3 +958,79 @@ fn without_a_pass_of_its_declared_tests_a_task_is_never_published() {
     never();
     assert_eq!(w.task(&id).attempts[0].tests.as_deref(), Some("red"));
 }
+
+#[test]
+fn finished_tasks_are_purged_after_90_days() {
+    let w = World::new();
+    w.project(None, None);
+    let failed = w.add(1, 1);
+    let kept = w.add(2, 1);
+    let day = 24 * 3600;
+    let logged = |id: &str, state: State| {
+        let mut task = w.task(id);
+        task.state = state;
+        task.waiting_reason = None;
+        note(&mut task, &w.clock.get().to_string(), "ended");
+        w.store.save_task(&task).unwrap();
+    };
+    logged(&failed, State::Failed);
+    // Done, but its workspace is still to be removed.
+    let mut task = w.task(&kept);
+    task.workspace = Some("demo-x".into());
+    w.store.save_task(&task).unwrap();
+    logged(&kept, State::Done);
+    w.fake.change("one", |m| m.down = true);
+    w.later(89 * day);
+    w.tick();
+    assert_eq!(w.store.tasks().unwrap().len(), 2);
+    w.later(2 * day);
+    w.tick();
+    let left: Vec<_> = w.store.tasks().unwrap();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].id, kept);
+}
+
+#[test]
+fn the_operator_closes_a_task_as_done_and_links_its_card() {
+    let w = World::new();
+    w.project(None, None);
+    let id = w.add(1, 1);
+    let card = json!({"id": "c1", "title": "A card", "list": "Doing"});
+    w.request("task.link", json!({"task": id, "card": card}))
+        .unwrap();
+    assert_eq!(w.task(&id).card.unwrap().title, "A card");
+    assert!(w.request("task.link", json!({ "task": id })).is_err());
+
+    let mut task = w.task(&id);
+    task.state = State::Review;
+    task.waiting_reason = Some(WaitingReason::Publication);
+    w.store.save_task(&task).unwrap();
+    w.request(
+        "task.publication",
+        json!({"task": id, "number": 3, "title": "t"}),
+    )
+    .unwrap();
+    let report = |args: Value| w.request("task.pull-request", args);
+    assert!(report(json!({"task": id, "state": "open", "done": true})).is_err());
+    // Closed first, then closed as done.
+    report(json!({"task": id, "state": "closed"})).unwrap();
+    assert_eq!(w.task(&id).state, State::Review);
+    report(json!({"task": id, "state": "closed", "done": true})).unwrap();
+    assert_eq!(w.task(&id).state, State::Done);
+}
+
+#[test]
+fn the_machine_with_both_roles_is_warned_about() {
+    let w = World::new();
+    w.fake.machines.lock().unwrap().insert(
+        "local".into(),
+        Machine {
+            roles: vec!["dev"],
+            ..Machine::default()
+        },
+    );
+    assert_eq!(api::shared_environment(&w.fake), None);
+    w.fake
+        .change("local", |m| m.roles = vec!["dev", "orchestrator"]);
+    assert_eq!(api::shared_environment(&w.fake), Some(api::SHARED_WARNING));
+}

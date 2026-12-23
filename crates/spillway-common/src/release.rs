@@ -103,7 +103,12 @@ impl Http for Curl {
             return Ok(());
         }
         let why = String::from_utf8_lossy(&o.stderr);
-        Err(io::Error::other(why.trim().to_string()))
+        let why = why.trim().to_string();
+        // Exit 22 is an HTTP error (`--fail`): a file that does not exist is told apart.
+        if o.status.code() == Some(22) && why.ends_with("404") {
+            return Err(io::Error::new(io::ErrorKind::NotFound, why));
+        }
+        Err(io::Error::other(why))
     }
 }
 

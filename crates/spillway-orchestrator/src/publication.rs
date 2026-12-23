@@ -1,10 +1,11 @@
-//! `task.publication` and `task.pull-request`: what the workstation, which alone pushes, reports
-//! about the pull request of a task.
+//! `task.publication`, `task.pull-request` and `task.link`: what the client reports about the
+//! pull request (only the workstation pushes) and the card of a task.
 
 use serde_json::{json, Value};
 use spillway_common::request::{Actor, Request};
 use spillway_log::fields;
 
+use crate::api::card;
 use crate::error::Failure;
 use crate::scheduler::{note, progress};
 use crate::store::Store;
@@ -71,8 +72,22 @@ pub fn publication(store: &Store, now: &str, request: &Request) -> Result<Value,
     save(store, task)
 }
 
+/// `task.link`: the card of a task, as the client reads it on the board.
+pub fn link(store: &Store, now: &str, request: &Request) -> Result<Value, Failure> {
+    request.allow_args(&["task", "card"])?;
+    let mut task = task_of(store, request)?;
+    let linked =
+        card(request.args.get("card"))?.ok_or_else(|| Failure::invalid("`card` is required"))?;
+    if task.card.as_ref() == Some(&linked) {
+        return Ok(json!({ "task": task }));
+    }
+    note(&mut task, now, format!("linked to the card {}", linked.id));
+    task.card = Some(linked);
+    save(store, task)
+}
+
 pub fn pull_request(store: &Store, now: &str, request: &Request) -> Result<Value, Failure> {
-    request.allow_args(&["task", "state"])?;
+    request.allow_args(&["task", "state", "done"])?;
     let mut task = task_of(store, request)?;
     let state = request
         .args
@@ -80,6 +95,15 @@ pub fn pull_request(store: &Store, now: &str, request: &Request) -> Result<Value
         .and_then(Value::as_str)
         .filter(|s| ["open", "merged", "closed"].contains(s))
         .ok_or_else(|| Failure::invalid("`state` must be open, merged or closed"))?;
+    let done = match request.args.get("done") {
+        None | Some(Value::Null) => false,
+        Some(value) => value
+            .as_bool()
+            .ok_or_else(|| Failure::invalid("`done` must be true or false"))?,
+    };
+    if done && state != "closed" {
+        return Err(Failure::invalid("`done` goes with the state `closed`"));
+    }
     if task.state != State::Review {
         return Err(Failure::new("invalid_state", "the task is not in review"));
     }
@@ -89,12 +113,13 @@ pub fn pull_request(store: &Store, now: &str, request: &Request) -> Result<Value
             "the task has no pull request: `task.publication` first",
         ));
     };
-    if pull_request.state == state {
+    if pull_request.state == state && !done {
         return Ok(json!({ "task": task }));
     }
     pull_request.state = state.into();
-    note(&mut task, now, format!("pull request {state}"));
-    if state == "merged" {
+    let how = if done { ", done for the operator" } else { "" };
+    note(&mut task, now, format!("pull request {state}{how}"));
+    if state == "merged" || done {
         task.apply(Change::Finish)?;
         task.progress = progress(5);
     }

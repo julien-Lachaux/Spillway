@@ -312,6 +312,18 @@ pub fn is_busy(context: &Context<'_>, slug: &str) -> Result<bool, ContractError>
     Ok(files.load()?.is_some_and(|s| files.alive(&s)))
 }
 
+/// Lock the file of a run that is over, waiting a little for its supervisor to leave.
+pub(super) fn lock_soon(file: &File) -> Result<(), ()> {
+    let started = Instant::now();
+    while file.try_lock().is_err() {
+        if started.elapsed() > STOP_WAIT {
+            return Err(());
+        }
+        std::thread::sleep(POLL);
+    }
+    Ok(())
+}
+
 /// Remove the files of the session of a removed workspace: they may hold private code.
 pub fn forget(context: &Context<'_>, slug: &str) -> Result<(), ContractError> {
     match fs::remove_dir_all(Files::new(context.store.dir(), slug).dir) {
@@ -415,7 +427,8 @@ pub async fn start(
         return Err(busy());
     }
     let lock = files.open_lock()?;
-    lock.try_lock().map_err(|_| busy())?;
+    // A supervisor that wrote its end holds the lock for an instant more.
+    lock_soon(&lock).map_err(|()| busy())?;
     for old in [files.log(), files.old_log(), files.report()] {
         match fs::remove_file(old) {
             Err(e) if e.kind() != io::ErrorKind::NotFound => {
