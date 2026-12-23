@@ -11,6 +11,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::error::Failure;
+use crate::events;
 use crate::task::Task;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -23,6 +24,9 @@ pub struct Project {
     /// Time limit of one session.
     #[serde(default)]
     pub session_timeout_seconds: Option<u64>,
+    /// Being moved to another orchestrator: nothing is scheduled.
+    #[serde(default)]
+    pub exported: bool,
 }
 
 pub const DEFAULT_MAX_ATTEMPTS: u32 = 6;
@@ -74,7 +78,7 @@ fn private_file() -> OpenOptions {
 }
 
 /// A task id is also a file name: nothing but letters, digits and `-`.
-fn is_file_id(id: &str) -> bool {
+pub(crate) fn is_file_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 100 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
@@ -171,8 +175,23 @@ impl Store {
         ids.iter().map(|id| self.task(id)).collect()
     }
 
+    /// Write a task, and the event its change is worth.
     pub fn save_task(&self, task: &Task) -> Result<(), Failure> {
-        self.write(&self.task_file(&task.id), task)
+        let before: Option<Task> = self.read(&self.task_file(&task.id))?;
+        self.write(&self.task_file(&task.id), task)?;
+        if let Some(kind) = before.and_then(|before| events::kind(&before, task)) {
+            let at = jiff::Timestamp::now().to_string();
+            // A lost notification does not undo the change.
+            if let Err(e) = events::append(&self.root, at, kind, task) {
+                eprintln!("spillway-orchestrator: cannot write an event: {e}");
+            }
+        }
+        Ok(())
+    }
+
+    pub fn remove_task(&self, id: &str) -> Result<(), Failure> {
+        let path = self.task_file(id);
+        fs::remove_file(&path).map_err(|e| cannot("remove", &path, e))
     }
 
     pub fn socket(&self) -> PathBuf {

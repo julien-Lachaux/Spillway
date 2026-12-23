@@ -36,6 +36,10 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | `task.stop`, `task.retry` | `task` | Yes |
 | `task.publication` (operator) | `task`, `number`, `title` | Yes |
 | `task.pull-request` (operator) | `task`, `state` (`open`, `merged`, `closed`) | Yes |
+| `project.export`, `project.release` (operator) | `project` | Yes |
+| `project.import` (operator) | `project`, `tasks[]` | Yes |
+| `provider.list` | `test?` | No |
+| `event.list` | `after?` | No |
 | `task.create` | `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | Yes |
 
 `task.create` needs the matrix (`routing.toml`) of this machine, to check the level. `type` and
@@ -114,6 +118,19 @@ with `task.publication`. `sync` asks GitHub what became of the pull request and 
 request closed without merge leaves the task in review: stop it or leave it.
 
 Neither command runs by itself yet.
+
+## Moving a project, providers, events
+
+`spillway task move <project> --from <env> --to <env>` exports the project (its sessions are
+stopped and their tasks wait again), imports its tasks one by one on the new orchestrator, assigns
+it there and releases the old one. A failure before the release gives it back to the old one.
+Approvals stay in the journal of the old machine: a task at the top level needs `task.approve`
+again. Journal events stay where they were written.
+
+`provider.list` asks each development environment of the managed projects (`test: true` runs the
+providers' test commands). `event.list` gives at most 1000 events after the number `after`:
+`task.done`, `task.failed`, `task.review_waiting` (a task now waits for publication) and
+`environment.unreachable`. They are kept in `events.jsonl`, in the state folder, without limit.
 
 ## State
 

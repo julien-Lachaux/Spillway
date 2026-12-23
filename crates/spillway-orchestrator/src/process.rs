@@ -4,8 +4,9 @@
 use std::io::{Read, Write};
 use std::process::ExitCode;
 
-use spillway_common::request::{Request, MAX_REQUEST_BYTES};
+use spillway_common::request::{Request, MAX_LONG_REQUEST_BYTES};
 use spillway_orchestrator::api;
+use spillway_orchestrator::environments::Remote;
 use spillway_orchestrator::error::{self, Failure};
 use spillway_orchestrator::store::{default_root, Store};
 
@@ -34,7 +35,7 @@ pub fn version() -> ExitCode {
 pub fn rpc() -> ExitCode {
     let mut input = Vec::new();
     let read = std::io::stdin()
-        .take(MAX_REQUEST_BYTES as u64 + 1)
+        .take(MAX_LONG_REQUEST_BYTES as u64 + 1)
         .read_to_end(&mut input);
     let answer = read
         .map_err(|e| Failure::runtime(format!("cannot read the request: {e}")))
@@ -43,7 +44,7 @@ pub fn rpc() -> ExitCode {
             if api::is_mutation(&request.command)? {
                 forward(&store()?, &input)
             } else {
-                let data = api::read(&store()?, &request);
+                let data = api::read(&store()?, &Remote, &request);
                 Ok(error::line(&data))
             }
         });
@@ -76,7 +77,6 @@ mod unix {
 
     use spillway_common::envelope::Reply;
     use spillway_log::journal::{default_path as journal_path, new_id};
-    use spillway_orchestrator::environments::Remote;
     use spillway_orchestrator::scheduler::Scheduler;
     use spillway_routing::{default_path, load, Matrix};
 
@@ -126,7 +126,7 @@ mod unix {
     ) -> Result<serde_json::Value, Failure> {
         let request = Request::parse(input)?;
         if !api::is_mutation(&request.command)? {
-            return api::read(store, &request);
+            return api::read(store, &Remote, &request);
         }
         let _writing = writer.lock().unwrap_or_else(PoisonError::into_inner);
         let now = jiff::Timestamp::now();
@@ -151,7 +151,7 @@ mod unix {
         stream.set_write_timeout(Some(CLIENT_TIMEOUT))?;
         let mut input = Vec::new();
         (&mut stream)
-            .take(MAX_REQUEST_BYTES as u64 + 1)
+            .take(MAX_LONG_REQUEST_BYTES as u64 + 1)
             .read_to_end(&mut input)?;
         let (line, _) = error::line(&answer(store, writer, journal, &input));
         writeln!(stream, "{line}")

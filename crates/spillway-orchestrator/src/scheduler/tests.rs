@@ -204,6 +204,7 @@ impl World {
             assigned_at: "2026-12-23T00:00:00Z".into(),
             max_attempts,
             session_timeout_seconds: timeout,
+            exported: false,
         };
         self.store
             .save_projects(&[("demo".to_string(), project)].into())
@@ -866,4 +867,50 @@ fn a_worktree_with_changes_keeps_its_workspace() {
     let task = w.task(&id);
     assert_eq!(task.removal.as_deref(), Some("kept"));
     assert!(task.log.last().unwrap().message.contains("has changes"));
+}
+
+#[test]
+fn a_project_is_exported_imported_and_released_with_events() {
+    let w = World::new();
+    let id = w.add(1, 1);
+    w.tick();
+    assert_eq!(w.task(&id).state, State::Running);
+    let release = json!({"project": "demo"});
+    let early = w.request("project.release", release.clone()).unwrap_err();
+    assert_eq!(early.code, "invalid_state");
+
+    let exported = w.request("project.export", release.clone()).unwrap();
+    assert_eq!(w.fake.called("agent.stop").len(), 1);
+    assert_eq!(exported["tasks"][0]["state"], "waiting");
+    assert_eq!(exported["tasks"][0]["attempts"][0]["outcome"], "error");
+    // Left alone while it moves.
+    w.later(600);
+    w.tick();
+    assert_eq!(w.fake.called("agent.start").len(), 1);
+
+    let other = World::new();
+    let mut projects = other.store.projects().unwrap();
+    projects.clear();
+    other.store.save_projects(&projects).unwrap();
+    let import = json!({"project": "demo", "tasks": exported["tasks"]});
+    other.request("project.import", import.clone()).unwrap();
+    assert_eq!(other.task(&id).state, State::Waiting);
+    other.tick();
+    assert!(other.fake.called("agent.start").is_empty());
+    let mut hostile = exported["tasks"].clone();
+    hostile[0]["id"] = json!("../../escape");
+    let refused = json!({"project": "demo", "tasks": hostile});
+    assert!(other.request("project.import", refused).is_err());
+
+    w.request("project.release", release).unwrap();
+    assert!(w.store.tasks().unwrap().is_empty());
+
+    // A transition worth telling is an event.
+    other.request("task.stop", json!({ "task": id })).unwrap();
+    let events = crate::events::list(&other.store.root, 0).unwrap();
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert_eq!((events[0].kind.as_str(), events[0].seq), ("task.failed", 1));
+    assert!(crate::events::list(&other.store.root, 1)
+        .unwrap()
+        .is_empty());
 }
