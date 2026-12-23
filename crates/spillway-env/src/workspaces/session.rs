@@ -146,8 +146,7 @@ fn check(place: &Place, target: &Target) -> Result<(), ContractError> {
     Err(refuse(place, target))
 }
 
-/// Every refusal goes through here: the journal entry of the contract is to be written here
-/// once `spillway-log` exists.
+/// Every refusal goes through here. Its code and target reach the call journal (`calls`).
 fn refuse(place: &Place, target: &Target) -> ContractError {
     let other = if place.project != target.project {
         format!("the project {}", place.project)

@@ -13,7 +13,7 @@ use std::process::{Command, Stdio};
 
 use semver::Version;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use spillway_common::envelope::{ContractError, ErrorCode};
 use spillway_common::environment::{Kind, Role};
@@ -46,6 +46,16 @@ pub struct Options {
 }
 
 impl Options {
+    /// The arguments kept in the call journal.
+    pub fn recorded(&self) -> Map<String, Value> {
+        let mut args = Map::new();
+        args.insert("version".into(), self.version.to_string().into());
+        if let Some(roles) = &self.roles {
+            args.insert("roles".into(), roles.iter().map(|r| r.as_str()).collect());
+        }
+        args
+    }
+
     /// What follows `install`. The error is a usage message.
     pub fn parse(rest: &[&str]) -> Result<Self, String> {
         let (mut version, mut roles) = (None, None);

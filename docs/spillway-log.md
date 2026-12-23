@@ -126,6 +126,9 @@ journal never depends on the matrix.
 
 Error messages never repeat the value that was refused.
 
+`spillway-env` keeps its [calls](spillway-env.md#call-journal) in another file, `calls.jsonl`,
+written through the same library. `spillway-log` does not read it.
+
 ## The journal file
 
 `~/.local/state/spillway/attempts.jsonl`, mode `600`: one JSON object per line and per event,

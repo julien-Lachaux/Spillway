@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use serde_json::json;
+use serde_json::{json, Map, Value};
 use spillway_common::envelope::{ContractError, ErrorCode};
 use spillway_common::environment::{Kind, Role};
 use spillway_engine::{ImageRef, Labels, NetworkName, NetworkSpec, ObjectKind, PullPolicy};
@@ -40,6 +40,18 @@ pub struct Options {
 pub const DEFAULT_AGENT_USER: &str = "spillway-agent";
 
 impl Options {
+    /// The arguments kept in the call journal: not the operator's name, nor an image reference.
+    pub fn recorded(&self) -> Map<String, Value> {
+        [
+            ("name", &self.name),
+            ("port", &self.port),
+            ("runner", &self.runner),
+        ]
+        .into_iter()
+        .filter_map(|(key, value)| Some((key.into(), value.clone()?.into())))
+        .collect()
+    }
+
     /// What follows `setup`. The error is a usage message.
     pub fn parse(rest: &[&str]) -> Result<Self, String> {
         let mut options = Self::default();
