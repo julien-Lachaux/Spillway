@@ -109,7 +109,7 @@ impl GitHub<'_> {
             key.verify(&text, &signature, &version.to_string())
                 .map_err(|why| {
                     Problem::error(
-                        "network_error",
+                        "release_signature_invalid",
                         "",
                         format!("cannot verify the checksums of Spillway {version}: {why}."),
                     )

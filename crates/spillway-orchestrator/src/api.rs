@@ -47,6 +47,7 @@ const MAX_TITLE_CHARS: usize = 200;
 const MAX_INSTRUCTIONS_BYTES: usize = 48 * 1024;
 const MAX_ENVIRONMENTS: usize = 32;
 const AUTOMATIC: &str = "automatic";
+const MAX_LISTED_LOG: usize = 50;
 
 /// Whether `serve` has to run this command. Refuses the commands that do not exist.
 pub fn is_mutation(command: &str) -> Result<bool, Failure> {
@@ -117,6 +118,14 @@ fn summary(t: &Task) -> Value {
     })
 }
 
+/// A task as `task.show` gives it, its log cut to the last entries.
+fn whole(task: &Task) -> Value {
+    let mut task = task.clone();
+    let excess = task.log.len().saturating_sub(MAX_LISTED_LOG);
+    task.log.drain(..excess);
+    json!(task)
+}
+
 pub fn read(
     store: &Store,
     environments: &dyn Environments,
@@ -133,7 +142,13 @@ pub fn read(
             status(store)
         }
         "task.list" => {
-            request.allow_args(&["project", "state"])?;
+            request.allow_args(&["project", "state", "full"])?;
+            let full = match args.get("full") {
+                None | Some(Value::Null) => false,
+                Some(value) => value
+                    .as_bool()
+                    .ok_or_else(|| Failure::invalid("`full` must be true or false"))?,
+            };
             let project = optional(args, "project")?;
             let state = optional(args, "state")?
                 .map(|word| {
@@ -148,7 +163,7 @@ pub fn read(
                 .iter()
                 .filter(|t| project.is_none_or(|p| t.project == p))
                 .filter(|t| state.is_none_or(|s| t.state == s))
-                .map(summary)
+                .map(|t| if full { whole(t) } else { summary(t) })
                 .collect();
             Ok(json!({ "tasks": tasks }))
         }

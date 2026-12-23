@@ -438,6 +438,13 @@ fn with_a_release_key_init_refuses_a_missing_or_wrong_signature() {
         let o = p.run(&["init", "--version", VERSION]);
         assert_eq!(o.status.code(), Some(4), "{why}: {}", stderr(&o));
         assert!(stderr(&o).contains(why), "{why}: {}", stderr(&o));
+        // A signature that cannot be downloaded is a network failure, not a bad signature.
+        let code = if why.starts_with("cannot download") {
+            "network_error"
+        } else {
+            "release_signature_invalid"
+        };
+        assert!(stderr(&o).contains(code), "{why}: {}", stderr(&o));
         untouched(&p);
     }
 }

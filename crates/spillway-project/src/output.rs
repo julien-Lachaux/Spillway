@@ -25,6 +25,7 @@ pub fn exit_status(code: &str) -> u8 {
         | "binary_checksum_mismatch"
         | "io_error"
         | "network_error"
+        | "release_signature_invalid"
         | "hook_not_installed" => EXIT_MACHINE,
         _ => EXIT_PROJECT,
     }
@@ -292,6 +293,7 @@ mod tests {
             ("binary_checksum_mismatch", 4),
             ("io_error", 4),
             ("network_error", 4),
+            ("release_signature_invalid", 4),
         ] {
             assert_eq!(exit_status(code), status, "{code}");
         }
