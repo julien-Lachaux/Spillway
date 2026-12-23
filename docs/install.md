@@ -51,15 +51,22 @@ spillway-env install --version x.y.z      # as root on a remote environment
   stops the install: move it away yourself.
 - A binary no role needs any more is named, not removed.
 
-Releases are not signed: the checksum catches a damaged or swapped download, not a release
-that was itself tampered with.
+`install` does not check the signature of the release: the checksum catches a damaged or
+swapped download, not a release that was itself tampered with. To check it by hand, with
+[minisign](https://jedisct1.github.io/minisign/) and the [release public key](releases.md)
+in `release.pub`, download `checksums.txt.minisig` too, then before anything else:
+
+```bash
+minisign -V -p release.pub -m checksums.txt   # the trusted comment must name v$VERSION
+```
 
 ## Unattended updates
 
 On a remote environment, the root service set up by `spillway-env setup` runs
 `spillway-env self-update`, which checks a signature, then the checksums, and rolls back a
 binary that does not answer. It installs nothing until the public key of the releases is in
-`/etc/spillway/release.pub`, and the release job does not sign yet. See
+`/etc/spillway/release.pub` (see [releases](releases.md#2-the-public-key-on-each-environment)).
+See
 [requests and the update service](spillway-env.md#requests-and-the-update-service).
 
 For a project's CI, see [spillway-project](spillway-project.md#ci).

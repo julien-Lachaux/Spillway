@@ -136,7 +136,8 @@ Downloads come only from the GitHub releases of `julien-Lachaux/Spillway`, witho
 credentials. `HTTPS_PROXY` is honoured. The release's `checksums.txt` gives the SHA-256 per
 target: the asset `spillway-project` is `x86_64-unknown-linux-gnu`, other targets are
 `spillway-project-<target>` (`.exe` on Windows). A binary is checked before it can run, at
-download and at every start from the cache. Releases are not signed yet.
+download and at every start from the cache. `spillway-project` does not check the
+[signature](releases.md) of the releases yet.
 
 | Cache | Used on | Filled by |
 | --- | --- | --- |
