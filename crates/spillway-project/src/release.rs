@@ -53,6 +53,15 @@ fn network(what: &str, why: impl std::fmt::Display) -> Problem {
 
 const WHAT: &str = "find the releases of Spillway";
 
+fn invalid_signature(version: &Version, why: impl std::fmt::Display) -> Problem {
+    Problem::error(
+        "release_signature_invalid",
+        "",
+        format!("cannot verify the checksums of Spillway {version}: {why}."),
+    )
+    .fix("Nothing was installed. Report it.")
+}
+
 pub struct GitHub<'a>(pub &'a dyn Http);
 
 impl GitHub<'_> {
@@ -100,21 +109,21 @@ impl GitHub<'_> {
         let text = self.text(&format!("{DOWNLOADS}/v{version}/checksums.txt"), &what)?;
         if let Some(key) = key {
             let url = format!("{DOWNLOADS}/v{version}/checksums.txt.minisig");
-            let signature = self.text(
-                &url,
-                &format!(
-                    "download the signature of Spillway {version}, required by the release key"
-                ),
-            )?;
+            let asked = format!(
+                "download the signature of Spillway {version}, required by the release key"
+            );
+            let mut body = Bounded::default();
+            self.0.get(&url, &mut body).map_err(|e| {
+                if e.kind() == io::ErrorKind::NotFound {
+                    invalid_signature(version, "the release has no signature")
+                } else {
+                    network(&asked, e)
+                }
+            })?;
+            let signature = String::from_utf8(body.0)
+                .map_err(|_| invalid_signature(version, "the signature is not text"))?;
             key.verify(&text, &signature, &version.to_string())
-                .map_err(|why| {
-                    Problem::error(
-                        "release_signature_invalid",
-                        "",
-                        format!("cannot verify the checksums of Spillway {version}: {why}."),
-                    )
-                    .fix("Nothing was installed. Report it.")
-                })?;
+                .map_err(|why| invalid_signature(version, why))?;
         }
         let mut sums = BTreeMap::new();
         // `sha256sum` format: the hash, then the name, with ` *` or two spaces between.

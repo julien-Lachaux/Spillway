@@ -12,11 +12,14 @@ publication. The workstation publishes it (below).
 | Command | What it does |
 | --- | --- |
 | `serve` | Runs until stopped. The only process that writes the state. Refuses to run as root. |
+| `service install\|remove\|status` | `serve` as a systemd user service. |
 | `rpc` | Reads one JSON request on stdin, writes one JSON result line. |
 | `version` | Name, version and contracts, as one line of JSON. |
 | `routing pick` | Chooses the model of a task. |
 
-`serve` is not installed as a user service yet: start it yourself.
+`spillway-orchestrator service install` runs `serve` as a systemd user service (no root), which
+starts with the session and restarts after a failure; `service remove` and `service status`. On a
+server, `loginctl enable-linger` keeps it running without a login.
 
 ## Requests
 
@@ -35,7 +38,8 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | `task.approve` (operator) | `task`, `level`, `by`, `reason?` | Yes |
 | `task.stop`, `task.retry` | `task` | Yes |
 | `task.publication` (operator) | `task`, `number`, `title` | Yes |
-| `task.pull-request` (operator) | `task`, `state` (`open`, `merged`, `closed`) | Yes |
+| `task.pull-request` (operator) | `task`, `state` (`open`, `merged`, `closed`), `done?` (with `closed`: the task is done) | Yes |
+| `task.link` (operator) | `task`, `card` (`id`, `title`, `list`) | Yes |
 | `project.export`, `project.release` (operator) | `project` | Yes |
 | `project.import` (operator) | `project`, `tasks[]` | Yes |
 | `provider.list` | `test?` | No |
@@ -91,7 +95,8 @@ Every 5 seconds, oldest task first:
 | `publication` | accepted: to be pushed by the workstation |
 
 An environment that has both the roles `orchestrator` and `dev` runs no top level by default of a
-project or a role without `task.approve`: its agents can read what the orchestrator holds.
+project or a role without `task.approve`: its agents can read what the orchestrator holds. When the
+orchestrator's own machine has both, `serve` says so at start and `status` lists it in `warnings`.
 
 The definition of the base branch (`project.definition`) says which agents and reviewers are on,
 and the language of a task that names none. Not yet checked: the Spillway version the project pins
@@ -115,7 +120,8 @@ branch is never checked out, so no hook of the branch runs), opens the pull requ
 with `task.publication`. `sync` asks GitHub what became of the pull request and reports it with
 `task.pull-request`. Once `merged`, the task is `done` and `serve` removes its workspace with
 `workspace.down` without `force`: a worktree with changes stays, and the task's log says so. A pull
-request closed without merge leaves the task in review: stop it or leave it.
+request closed without merge leaves the task in review: stop it, leave it, or close it as done with
+`task.pull-request` (`state: closed`, `done: true`).
 
 Neither command runs by itself yet.
 
@@ -136,4 +142,6 @@ providers' test commands). `event.list` gives at most 1000 events after the numb
 
 `spillway/orchestrator/` under `$XDG_STATE_HOME` or `~/.local/state`: folders in mode 700, files
 in mode 600, one JSON file per task. Instructions may hold private code: the folder stays on the
-machine.
+machine. A `done` or `failed` task is removed 90 days after its last log entry; a `done` one whose
+workspace is still to be removed stays. At start, `serve` carries on from the files: a running task
+whose session is gone is a failed attempt (`interrupted`).
