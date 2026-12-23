@@ -26,6 +26,9 @@ const CLIENT_ID: &str = "SPILLWAY_GITHUB_CLIENT_ID";
 const FIRST_BRANCH: &str = "first-workspace";
 /// Repositories per page of `github repos`: each takes one more call.
 const PAGE: usize = 30;
+const REVOKE: &str = "To revoke the access on GitHub too: Settings > Applications > \
+    Authorized GitHub Apps > Revoke. To remove the app from an account or organisation: \
+    Settings > Applications > Installed GitHub Apps > Configure > Uninstall.";
 
 const GITHUB_HELP: &str = "\
 spillway github: the link of this workstation to GitHub
@@ -33,12 +36,13 @@ spillway github: the link of this workstation to GitHub
 Usage: spillway github <command> [--json]
 
 Commands:
-  link [--client-id <id>]  show a code to type on github.com (or $SPILLWAY_GITHUB_CLIENT_ID)
+  link [--client-id <id>]  link through your GitHub App: show a code to type on github.com
+                           (or $SPILLWAY_GITHUB_CLIENT_ID)
   status                   check the link
-  unlink                   erase the token; deploy keys stay
-  repos [--page <n>]       repositories you can reach, and whether each has .spillway/
+  unlink                   erase the tokens here and say how to revoke them; deploy keys stay
+  repos [--page <n>]       repositories the app has access to, and whether each has .spillway/
 
-The token is kept in the system keychain and never printed.
+The tokens are kept in the system keychain, renewed when they expire, and never printed.
 ";
 
 const PROJECT_HELP: &str = "\
@@ -85,7 +89,7 @@ fn run_github(line: &Line) -> Result<String, Failure> {
         }
         ["status"] => {
             line.allow(&[], &[])?;
-            let token = github::linked().map_err(failed)?;
+            let token = token()?;
             let login = github::login(&token).map_err(failed)?;
             Ok(printed(
                 line,
@@ -96,10 +100,9 @@ fn run_github(line: &Line) -> Result<String, Failure> {
         ["unlink"] => {
             line.allow(&[], &[])?;
             github::forget().map_err(failed)?;
-            Ok(printed(line, &json!({"linked": false}), || {
-                "unlinked: the token is erased here, deploy keys stay on GitHub.\n\
-                 To revoke the access too: github.com/settings/applications\n"
-                    .into()
+            let value = json!({"linked": false, "revoke": REVOKE});
+            Ok(printed(line, &value, || {
+                format!("unlinked: the tokens are erased here, deploy keys stay.\n{REVOKE}\n")
             }))
         }
         ["repos"] => {
@@ -119,16 +122,16 @@ fn link(line: &Line) -> Result<String, Failure> {
         .filter(|id| is_name(id))
         .ok_or_else(|| {
             usage(format!(
-                "give the client id of your GitHub OAuth app (device flow enabled): \
+                "give the client id of your GitHub App (device flow enabled): \
                  --client-id or ${CLIENT_ID}"
             ))
         })?;
-    let token = github::device_flow(&client_id, |code, page| {
+    let session = github::device_flow(&client_id, |code, page| {
         eprintln!("Open {page} and type the code {code}");
     })
     .map_err(failed)?;
-    let login = github::login(&token).map_err(failed)?;
-    github::store(&token).map_err(failed)?;
+    let login = github::login(&session.access).map_err(failed)?;
+    github::store(&session).map_err(failed)?;
     Ok(printed(
         line,
         &json!({"linked": true, "login": login}),
@@ -174,12 +177,19 @@ fn repos(line: &Line) -> Result<String, Failure> {
             .filter(|n| *n > 0)
             .ok_or_else(|| usage("--page needs a number"))?,
     };
-    let token = github::linked().map_err(failed)?;
-    let path = format!("/user/repos?sort=pushed&per_page={PAGE}&page={page}");
-    let answer = github::get(&token, &path).map_err(failed)?;
-    let Some(list) = answer.body.as_array().filter(|_| answer.status == 200) else {
-        return Err(failed(answer.why()));
-    };
+    let token = token()?;
+    let installations = github::installations(&token).map_err(failed)?;
+    if installations.is_empty() {
+        eprintln!("spillway: the app is installed nowhere: install it from its page on GitHub");
+    }
+    let mut all = github::repositories(&token, &installations).map_err(failed)?;
+    // Last pushed first.
+    all.sort_by_key(|r| {
+        let text = |key: &str| r[key].as_str().unwrap_or_default().to_string();
+        (std::cmp::Reverse(text("pushed_at")), text("full_name"))
+    });
+    let start = (page as usize - 1).saturating_mul(PAGE);
+    let list: Vec<_> = all.iter().skip(start).take(PAGE).collect();
     let mut rows = Vec::new();
     let mut values = Vec::new();
     for repo in list {
@@ -195,7 +205,7 @@ fn repos(line: &Line) -> Result<String, Failure> {
         ]);
         values.push(json!({"repository": full, "private": private, "spillway": adopted}));
     }
-    if list.len() == PAGE {
+    if all.len() > start.saturating_add(PAGE) {
         eprintln!(
             "spillway: more repositories: --page {}",
             page.saturating_add(1)
@@ -234,6 +244,11 @@ struct Deployment {
     repository: String,
     env: String,
     next: Step,
+}
+
+/// The GitHub token of the link, renewed if it has expired.
+fn token() -> Result<Token, Failure> {
+    github::linked(&state_folder()?).map_err(failed)
 }
 
 fn state_folder() -> Result<PathBuf, Failure> {
@@ -335,31 +350,27 @@ fn create(line: &Line, name: &str) -> Result<String, Failure> {
     environment
         .version()
         .map_err(|p| of(&environment.name, &p))?;
-    let token = github::linked().map_err(failed)?;
+    let token = token()?;
     let login = github::login(&token).map_err(failed)?;
     let full = format!("{}/{name}", owner.unwrap_or(&login));
     let known = deployments()?.contains_key(&format!("{full}@{}", environment.name));
     if !known {
-        let path = match owner {
-            Some(o) if !o.eq_ignore_ascii_case(&login) => format!("/orgs/{o}/repos"),
-            _ => "/user/repos".into(),
-        };
-        // A first commit, so that there is a default branch to work from.
-        let body = json!({"name": name, "private": !line.flag("--public"), "auto_init": true});
-        let answer = github::post(&token, &path, &body).map_err(failed)?;
+        let org = owner.filter(|o| !o.eq_ignore_ascii_case(&login));
+        let answer =
+            github::create_repository(&token, org, name, !line.flag("--public")).map_err(failed)?;
+        let by_hand = format!("spillway project deploy {full} --env {}", environment.name);
         match answer.status {
             201 => eprintln!("created github.com/{full}"),
             422 => {
                 return Err(failed(format!(
-                    "the name may already be taken ({}). To use that repository: \
-                     spillway project deploy {full} --env {}",
+                    "the name may already be taken ({}). To use that repository: {by_hand}",
                     answer.why(),
-                    environment.name
                 )))
             }
             403 | 404 => {
                 return Err(failed(format!(
-                    "you cannot create a repository for this owner ({})",
+                    "GitHub refuses the creation ({}).\nCreate the repository on \
+                     https://github.com/new, give the app access to it, then link it:\n  {by_hand}",
                     answer.why()
                 )))
             }
@@ -370,8 +381,38 @@ fn create(line: &Line, name: &str) -> Result<String, Failure> {
             env: environment.name.clone(),
             next: Step::Adopt,
         })?;
+        check_access(&token, &full);
     }
     deploy(line, &environment, &full)
+}
+
+/// Say so when the app has no access to a repository just created. Only advice: an error of
+/// the check stops nothing.
+fn check_access(token: &Token, full: &str) {
+    let found = github::installations(token).and_then(|installations| {
+        let repositories = github::repositories(token, &installations)?;
+        Ok((installations, repositories))
+    });
+    let Ok((installations, repositories)) = found else {
+        return;
+    };
+    let listed = |r: &serde_json::Value| {
+        r["full_name"]
+            .as_str()
+            .is_some_and(|n| n.eq_ignore_ascii_case(full))
+    };
+    if repositories.iter().any(listed) {
+        return;
+    }
+    let owner = full.split('/').next().unwrap_or_default();
+    let settings = installations
+        .iter()
+        .find(|i| i.account.eq_ignore_ascii_case(owner))
+        .and_then(|i| i.settings.as_deref());
+    eprintln!(
+        "The app has no access to {full} yet. Give it access: {}",
+        settings.unwrap_or("install the app on this account, from its page on GitHub")
+    );
 }
 
 /// `repo.prepare`, and the key shown when GitHub does not accept it yet.
@@ -510,11 +551,12 @@ fn deploy(line: &Line, environment: &Environment, full: &str) -> Result<String, 
         return Err(usage("--spillway-version takes x.y.z"));
     }
     environment.version().map_err(fail)?;
-    let token = github::linked().map_err(failed)?;
+    let token = token()?;
     let repo = github::get(&token, &format!("/repos/{full}")).map_err(failed)?;
     if repo.status == 404 {
         return Err(failed(format!(
-            "github.com/{full} does not exist or is not visible to you"
+            "github.com/{full} does not exist, is not visible to you, or the app has no \
+             access to it: give it access, then run the command again"
         )));
     }
     if repo.status != 200 {
