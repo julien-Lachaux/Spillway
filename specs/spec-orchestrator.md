@@ -114,7 +114,9 @@ any non-final state `-> failed`; `failed -> waiting` only by `task.retry`.
 - `pick` is the library call behind `spillway-orchestrator routing pick`, with the matrix of this
   machine (the operator's copy).
 - Approval needed (exit 5): the task waits with `approval`. `task.approve` (operator) runs
-  `spillway-log approve` **on the orchestrator's machine** and keeps the identifier.
+  `spillway-log approve` **on the orchestrator's machine**, for the task and its repository, and
+  keeps the identifier for every later attempt of the task (decision of 2026-12-23). `pick` and
+  `start` then receive `--repo` with it.
 - No model (exit 4): `no_model`, tried again when a cool-down ends or the matrix changes.
 - **Exclusions** passed to `pick`: models that ended this task with `quota`, and models in
   cool-down (after a quota or provider error, 1 hour by default).

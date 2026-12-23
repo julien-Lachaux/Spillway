@@ -58,9 +58,10 @@ Commands:
   identity status     whether the Git identity is configured
   identity setup --github-email <address> --gitlab-email <address>
                       configure Git to use it
-  project approve <project> [--workspace <slug>]
+  project approve <project> [--workspace <slug>] [--fingerprint <fingerprint>]
                       operator only (--actor operator): show the project's up and down
-                      commands and approve them on this environment
+                      commands and their fingerprint; with it, approve them on this
+                      environment
   workspace list [--project <project>]
   workspace show <slug>
   workspace up <project> <branch> [--base <ref>]
