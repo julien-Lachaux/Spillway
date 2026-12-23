@@ -77,6 +77,7 @@ A "name" is 1 to 100 characters of `A-Z a-z 0-9 . _ -`, not starting with `.` or
 | `/project/group` | name | One level above projects. The project id is `[<group>/]<name>`. |
 | `/project/remote` | `<forge>/<owner>/<repo>` | E.g. `github/acme/demo-site`. Its last segment must equal `/project/name` (semantic check). |
 | `/project/description` | string ≤ 1000 | For people and agents. |
+| `/project/surfaces` | list of `ui`, `service`, `library`, `cli`, or TBD | Parts of the project; the agent catalogue activates agents from it. Absent or TBD: both sides (`spec-agent-catalogue.md`). |
 | `/workspace/up` | argv, or TBD | Starts one workspace. **Absent: the workspace is a worktree only** (no URL). |
 | `/workspace/down` | argv, or TBD | Stops and removes what `up` created. |
 | `/workspace/timeout_seconds` | integer 1–1800 | Omitted: the environment's default (300 s). Capped by the environment's maximum (1800 s), both settable per environment (decision 2026-12-21). |
@@ -89,7 +90,7 @@ A "name" is 1 to 100 characters of `A-Z a-z 0-9 . _ -`, not starting with `.` or
 | `/agents/isolation` | `shared` or `container` | Default `shared`: agents run under the shared agent account. `container`: one container per agent, only its workspace's worktree mounted (`spec-spillway-env`, section 6; decision of 2026-12-22). |
 | `/agents/image` | image reference, or TBD | Image of the agents in containers, registry included. Final validation: `agent_image_missing` when `isolation` is `container` and no image is declared at all. |
 | `/agents/roles/<role>` | `{ "image": image reference or TBD }` | Image of one role, instead of `/agents/image`. A role still to be decided does not fall back to the default. |
-| `/agents/<key>` | `{ "enabled": bool, "overlay"?: path }` | Keys defined by the agent catalog spec. `isolation`, `image` and `roles` are not agent names. |
+| `/agents/<key>` | `{ "enabled": bool, "overlay"?: path }` | Keys defined by `spec-agent-catalogue.md`. `isolation`, `image` and `roles` are not agent names. |
 | `/conventions/<key>` | same | Keys defined by the agent catalog spec. |
 | `/runs/...` | object | Optional; how runners prepare the project's runs (see below). |
 | `/open_questions` | list of `{ "field"?: pointer, "question": string }` | At most 50. Must be empty before final validation. |
@@ -193,8 +194,8 @@ e2e = { tool = "to-be-decided", command = "to-be-decided" }
 requires = ["network-aliases"]
 
 [agents]
-code-review = { enabled = true, overlay = ".spillway/overlays/code-review.md" }
-back-dev = { enabled = false }
+review-code = { enabled = true, overlay = ".spillway/overlays/review-code.md" }
+dev-back = { enabled = false }
 
 [conventions]
 unit-tests = { enabled = true }
