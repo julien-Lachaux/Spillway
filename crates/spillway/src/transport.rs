@@ -22,6 +22,8 @@ const MAX_TOTAL_BYTES: usize = 64 * 1024 * 1024;
 /// Debug builds only, for the tests: a shorter time limit, in milliseconds.
 const TIME_LIMIT_SEAM: &str = "SPILLWAY_TEST_SSH_LIMIT_MS";
 const MAX_ERROR_CHARS: usize = 200;
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// The host key a connection must present.
 pub struct Pin {
@@ -134,6 +136,9 @@ fn command(target: &Target, program: Program, verb: Verb) -> Result<Command, Str
     options.push(format!("ConnectTimeout={CONNECT_SECONDS}"));
     options.extend(pin.options()?);
     let mut command = Command::new("ssh");
+    // From the desktop application, `ssh` must not open a console window at each call.
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut command, CREATE_NO_WINDOW);
     command.args(NOTHING_LENT);
     for option in options {
         command.arg("-o").arg(option);

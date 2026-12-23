@@ -1,0 +1,120 @@
+//! The desktop application: one window showing the view, and the commands of
+//! `spillway-ui-commands`. Everything the commands do is in that crate; nothing is decided here.
+
+// No console window on Windows.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use std::sync::Arc;
+
+use serde_json::{json, Value};
+use spillway_ui_commands::{App, CommandError};
+use tauri::webview::NewWindowResponse;
+use tauri::{Manager, State, Url, WebviewUrl, WebviewWindowBuilder};
+
+/// The one `App`, or why it could not be opened: every command then answers with that.
+struct Core(Result<Arc<App>, CommandError>);
+
+impl Core {
+    /// A command blocks while environments are asked: it runs off the threads of the interface.
+    async fn run(&self, command: &'static str, args: Value) -> Result<Value, CommandError> {
+        let app = self.0.clone()?;
+        tauri::async_runtime::spawn_blocking(move || app.dispatch(command, args))
+            .await
+            .map_err(|e| CommandError::new("internal", e.to_string()))?
+    }
+}
+
+/// One Tauri command per command of the core, under the same names.
+macro_rules! commands {
+    ($($name:ident($($arg:ident: $type:ty),*);)*) => {
+        $(
+            #[tauri::command(rename_all = "snake_case")]
+            async fn $name(
+                core: State<'_, Core>,
+                $($arg: $type),*
+            ) -> Result<Value, CommandError> {
+                core.run(stringify!($name), json!({ $((stringify!($arg)): $arg),* })).await
+            }
+        )*
+
+        fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+            tauri::generate_handler![$($name),*]
+        }
+    };
+}
+
+commands! {
+    list_environments();
+    attention();
+    projects();
+    orchestrators();
+    tasks();
+    activity();
+    journal();
+    configuration();
+    save_configuration(shortcuts_enabled: bool);
+    workspace_down(environment: String, slug: String);
+    check_environment(environment: String);
+    task_stop(orchestrator: String, task: String);
+    task_retry(orchestrator: String, task: String);
+    task_approve(orchestrator: String, task: String);
+    mark_read(ids: Vec<String>);
+    history(environment: String, from: String, to: String, step: u64);
+    list_runs(environment: String);
+    list_worktrees(environment: String);
+    list_routes(environment: String);
+    containers(environment: String, slug: String);
+    logs(environment: String, slug: String);
+}
+
+/// Whether the window may go to `url`: the embedded view only, never a remote page.
+fn own_page(url: &Url) -> bool {
+    let (scheme, host) = if cfg!(windows) {
+        ("http", "tauri.localhost")
+    } else {
+        ("tauri", "localhost")
+    };
+    url.scheme() == scheme && url.host_str() == Some(host) && url.port().is_none()
+}
+
+fn main() {
+    tauri::Builder::default()
+        .invoke_handler(handler())
+        .setup(|app| {
+            app.manage(Core(App::open().map(Arc::new)));
+            WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+                .title("Spillway")
+                .inner_size(1280.0, 800.0)
+                .min_inner_size(800.0, 600.0)
+                .on_navigation(own_page)
+                .on_new_window(|_, _| NewWindowResponse::Deny)
+                .build()?;
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("cannot run the application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_embedded_view_is_reachable() {
+        let allows = |url: &str| own_page(&url.parse().unwrap());
+        assert!(allows(if cfg!(windows) {
+            "http://tauri.localhost/index.html#/tasks"
+        } else {
+            "tauri://localhost/index.html#/tasks"
+        }));
+        for url in [
+            "https://example.org/",
+            "http://localhost:5173/",
+            "https://tauri.localhost.example.org/",
+            "file:///etc/passwd",
+            "data:text/html,x",
+        ] {
+            assert!(!allows(url), "{url}");
+        }
+    }
+}

@@ -1,0 +1,69 @@
+# The desktop application
+
+The Tauri 2 shell (`crates/spillway/src-tauri`, package `spillway-desktop`) is one window that shows
+the view (`crates/spillway/ui`) and runs the commands of `spillway-ui-commands`
+([spec](../specs/spec-ui-data.md)). It is built from the sources on the workstation; releases do not
+ship it.
+
+It is its own Cargo workspace with its own `Cargo.lock`: it needs the system webview, which the
+root workspace must not require. Nothing run at the root builds it. A test of `spillway-ui-commands`
+checks its list of commands, its permissions, its content security policy and its version.
+
+## What the window can do
+
+- It shows the view embedded in the binary. There is no development server, no remote content, and
+  it cannot navigate elsewhere or open another window.
+- It can invoke the commands of the interface and nothing else: `capabilities/main.json` lists one
+  permission per command, and no permission of Tauri itself.
+
+## Build on Windows
+
+Needed once:
+
+- Rust 1.92 or later, from [rustup](https://rustup.rs), with the MSVC toolchain;
+- the Visual Studio Build Tools, workload "Desktop development with C++";
+- the WebView2 runtime (part of Windows 11 and of up-to-date Windows 10);
+- Node.js 24 with npm;
+- the OpenSSH client (the Windows optional feature) on the `PATH`, to reach the environments.
+
+Then, in PowerShell, from the repository:
+
+```powershell
+cd crates\spillway\ui
+npm ci
+npm run build
+cd ..\src-tauri
+cargo build --release --locked
+.\target\release\spillway-desktop.exe
+```
+
+`npm ci` installs the exact versions of the lockfile and runs no install script (`.npmrc`). The view
+is embedded at compile time: after changing it, run both builds again. There is no installer.
+
+The application reads `%APPDATA%\spillway\` (`environments.toml`, `ui.toml`) and keeps its database
+in `%LOCALAPPDATA%\spillway\client\ui.sqlite`. Environments are added with `spillway env add`
+([environments](environments.md)); build the client with `cargo build --release --locked -p spillway`
+at the root. Neither the client nor the application has been used on Windows yet.
+
+## Build on Linux
+
+On Debian or Ubuntu, install the libraries of the webview (as an administrator):
+
+```sh
+sudo apt-get install build-essential libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
+  libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev
+```
+
+Then the same steps, with `/` in the paths.
+
+## On a machine without these libraries
+
+`cargo check` and `cargo clippy` link nothing: the shell can still be type-checked with a folder of
+empty `.pc` files (`Name`, `Description` and a high `Version`, nothing else), one per library the
+build scripts ask for (they name it when they fail), given in `PKG_CONFIG_PATH`. Nothing can be
+linked or run that way, tests included.
+
+## Dependencies
+
+`tauri` and `tauri-build` are pinned to an exact version. CI runs `cargo deny` on both lockfiles
+with `.github/deny.toml`.

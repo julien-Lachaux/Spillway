@@ -2,6 +2,8 @@
 [workspace]
 resolver = "2"
 members = ["crates/*"]
+# The desktop shell needs the system webview: it is its own workspace (docs/desktop.md).
+exclude = ["crates/spillway/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
