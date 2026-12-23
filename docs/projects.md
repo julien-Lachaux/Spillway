@@ -39,8 +39,18 @@ except `project create`.
 
 ## Linking
 
+To build the client id into the binary, so that `link` needs no option, put it in this line of
+`crates/spillway/src/project.rs`, between the quotes, and build again:
+
+```rust
+const APP_CLIENT_ID: &str = "";
+```
+
+`--client-id` and `SPILLWAY_GITHUB_CLIENT_ID` still override it. While the line is empty, one of
+them is required.
+
 ```bash
-spillway github link --client-id <id>   # or SPILLWAY_GITHUB_CLIENT_ID
+spillway github link                    # --client-id <id> or SPILLWAY_GITHUB_CLIENT_ID for another app
 spillway github status
 spillway github repos                   # those of the installations, and whether each has .spillway/
 spillway github unlink                  # erases the tokens here; deploy keys stay
