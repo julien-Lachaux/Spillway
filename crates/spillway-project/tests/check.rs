@@ -47,7 +47,7 @@ fn a_clean_project_passes() {
     assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
     assert_eq!(
         stdout(&o),
-        format!("ok: 5 managed files checked (spillway-project {VERSION}).\n")
+        format!("ok: 15 managed files checked (spillway-project {VERSION}).\n")
     );
     assert!(p.run(&["check", "--quiet"]).stdout.is_empty());
 
@@ -57,7 +57,7 @@ fn a_clean_project_passes() {
     assert_eq!(v["ok"], true);
     assert_eq!(v["contract"], 1);
     assert_eq!(v["data"]["version"], VERSION);
-    assert_eq!(v["data"]["managed_files"], 5);
+    assert_eq!(v["data"]["managed_files"], 15);
 }
 
 #[test]

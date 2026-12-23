@@ -11,16 +11,16 @@ use sha2::{Digest, Sha256};
 pub const BIN: &str = env!("CARGO_BIN_EXE_spillway-project");
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 // The managed set of this version: `check` wants the lock to list exactly it.
-pub const AGENT: &str = ".claude/agents/spillway-placeholder.md";
+pub const AGENT: &str = ".claude/agents/spillway-dev-back.md";
 pub const LEAD: &str = ".claude/agents/spillway-project-lead.md";
-pub const LEAD_TEXT: &str = include_str!("../../placeholders/project-lead.md");
+pub const LEAD_TEXT: &str = include_str!("../../managed/agents/project-lead.md");
 pub const INSTRUCTIONS: &str = ".spillway/agent-instructions.md";
-pub const INSTRUCTIONS_TEXT: &str = include_str!("../../placeholders/agent-instructions.md");
+pub const INSTRUCTIONS_TEXT: &str = include_str!("../../managed/agent-instructions.md");
 pub const SCHEMA: &str = ".spillway/schema/project-definition.schema.json";
 pub const SCHEMA_TEXT: &str = include_str!("../../../../specs/project-definition.schema.json");
 pub const HOOK: &str = ".spillway/hooks/pre-push";
 pub const HOOK_TEXT: &str = include_str!("../../hooks/pre-push");
-pub const AGENT_TEXT: &str = include_str!("../../placeholders/agent-definition.md");
+pub const AGENT_TEXT: &str = include_str!("../../managed/agents/dev-back.md");
 /// A valid definition.
 pub const DEFINITION_TEXT: &str =
     "schema_version = 1\nlanguages = [\"C\"]\n\n[project]\nname = \"demo-lib\"\n";
@@ -54,11 +54,13 @@ impl Project {
     /// A committed project that passes `check`: lock, one agent, the hook, a definition.
     pub fn new() -> Self {
         let p = Self::bare();
-        p.write(AGENT, AGENT_TEXT);
-        p.write(LEAD, LEAD_TEXT);
-        p.write(INSTRUCTIONS, INSTRUCTIONS_TEXT);
-        p.write(SCHEMA, SCHEMA_TEXT);
-        p.write_executable(&p.root().join(HOOK), HOOK_TEXT);
+        for (path, content, kind) in managed_set() {
+            if kind == "hook" {
+                p.write_executable(&p.root().join(&path), &content);
+            } else {
+                p.write(&path, &content);
+            }
+        }
         p.write(".spillway/project.toml", DEFINITION_TEXT);
         p.write(".spillway/lock.toml", &lock(VERSION, &[]));
         p.commit("start");
@@ -149,19 +151,37 @@ impl Project {
     }
 }
 
+/// The managed set of this version: `(path, content, kind)`, sorted by path.
+pub fn managed_set() -> Vec<(String, String, &'static str)> {
+    let agents = Path::new(env!("CARGO_MANIFEST_DIR")).join("managed/agents");
+    let mut set: Vec<_> = fs::read_dir(agents)
+        .unwrap()
+        .map(|entry| {
+            let file = entry.unwrap().path();
+            let name = file.file_name().unwrap().to_str().unwrap();
+            let path = format!(".claude/agents/spillway-{name}");
+            let content = fs::read_to_string(&file).unwrap();
+            (path, content, "agent-definition")
+        })
+        .collect();
+    for (path, content, kind) in [
+        (INSTRUCTIONS, INSTRUCTIONS_TEXT, "agent-instructions"),
+        (HOOK, HOOK_TEXT, "hook"),
+        (SCHEMA, SCHEMA_TEXT, "schema"),
+    ] {
+        set.push((path.into(), content.into(), kind));
+    }
+    set.sort();
+    set
+}
+
 /// A lock for `version` listing the managed set, with binary checksums `(target, sha256)`.
 pub fn lock(version: &str, checksums: &[(&str, &str)]) -> String {
     let mut text = format!("lock_format = 1\nversion = \"{version}\"\n\n[checksums]\n");
     for (target, sum) in checksums {
         text.push_str(&format!("{target} = \"{sum}\"\n"));
     }
-    for (path, content, kind) in [
-        (AGENT, AGENT_TEXT, "agent-definition"),
-        (LEAD, LEAD_TEXT, "agent-definition"),
-        (INSTRUCTIONS, INSTRUCTIONS_TEXT, "agent-instructions"),
-        (HOOK, HOOK_TEXT, "hook"),
-        (SCHEMA, SCHEMA_TEXT, "schema"),
-    ] {
+    for (path, content, kind) in managed_set() {
         let sum = sha256(content.as_bytes());
         text.push_str(&format!(
             "\n[[managed_files]]\npath = \"{path}\"\nsha256 = \"{sum}\"\nkind = \"{kind}\"\n"
