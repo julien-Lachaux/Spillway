@@ -11,7 +11,7 @@ done
 # shellcheck source=../../bin/spillway-settings.sh
 . "$settings_lib" || {
   echo "runq-gate: spillway-settings missing, install it in $here" >&2
-  exit 2
+  exit 64
 }
 adopt_former SPILLWAY_RUNQ_HOME
 export SPILLWAY_RUNQ_HOME="${SPILLWAY_RUNQ_HOME:-$HOME/runq}"
@@ -21,7 +21,7 @@ client="${client%% *}"
 
 if [[ "$c" =~ ^git-receive-pack\ \'/?([a-z0-9][a-z0-9_-]{0,63})\.git\'$ ]]; then
   repo="$SPILLWAY_RUNQ_HOME/repos/${BASH_REMATCH[1]}.git"
-  [ -d "$repo" ] || { echo "runq: unknown project on the runner: ${BASH_REMATCH[1]}" >&2; exit 2; }
+  [ -d "$repo" ] || { echo "runq: unknown project on the runner: ${BASH_REMATCH[1]}" >&2; exit 64; }
   exec git-receive-pack "$repo"
 elif [[ "$c" =~ ^runq\ run\ ([a-z0-9][a-z0-9_-]{0,63})\ ([A-Za-z0-9][A-Za-z0-9_-]{0,99})\ ([0-9a-f]{40})$ ]]; then
   exec "$here/runq" run --project "${BASH_REMATCH[1]}" --job "${BASH_REMATCH[2]}" \
@@ -32,4 +32,4 @@ elif [[ "$c" =~ ^runq\ (cancel|log)\ ([A-Za-z0-9][A-Za-z0-9_-]{0,99})$ ]]; then
   exec "$here/runq" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
 fi
 echo "runq: request refused (key reserved for the run queue)" >&2
-exit 2
+exit 64
