@@ -25,6 +25,52 @@ SUBID_COUNT=65536
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
+# --- What runs as the agent (tested in tests/podman-setup.bats) ------------
+
+# printable: stdin to stdout without the control characters a terminal would act on (C0 but
+# tab and newline, DEL, C1). Unbuffered, so a prompt shows. It outlives a Ctrl-C to print the end.
+printable() {
+  perl -e '$SIG{INT} = $SIG{TERM} = $SIG{HUP} = "IGNORE"; $| = 1; my $held = "";
+    while (sysread(STDIN, my $in, 4096)) {
+      local $_ = $held . $in;
+      tr/\x00-\x08\x0b-\x1f\x7f//d;
+      1 while s/\xc2[\x80-\x9f]//g;
+      $held = s/\xc2\z// ? "\xc2" : "";
+      print;
+    }'
+}
+
+# detached <command>...: run it in a session of its own, so that nothing it starts can open
+# this terminal, with its output filtered. It keeps the caller's stdin; signals are passed on.
+detached() {
+  {
+    {
+      setsid "$@" <&3 3<&- 2>&1 &
+      local pid=$! status=0
+      trap 'kill -TERM -- "-$pid" 2>/dev/null' INT TERM HUP
+      wait "$pid" || status=$?
+      # A signal ends wait early: wait again for the real end.
+      while kill -0 "$pid" 2>/dev/null; do status=0; wait "$pid" || status=$?; done
+      exit "$status"
+    } 3<&0
+  } | printable
+}
+
+# as_agent <command>...: run it as AGENT_USER (with AGENT_HOME, AGENT_UID) through its systemd
+# user session, with a clean environment, no input and no terminal.
+as_agent() {
+  # Subshell: run from the agent's home, root's cwd is not readable by it.
+  ( cd "$AGENT_HOME" && detached runuser -u "$AGENT_USER" -- env -i \
+      XDG_RUNTIME_DIR="/run/user/$AGENT_UID" \
+      DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$AGENT_UID/bus" \
+      HOME="$AGENT_HOME" \
+      PATH=/usr/local/bin:/usr/bin:/bin \
+      "$@" </dev/null )
+}
+
+# Sourced by the tests: stop here, only the helpers are wanted.
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then return 0; fi
+
 # --- Preconditions ---------------------------------------------------------
 [[ $EUID -eq 0 ]] || die "run as root"
 id "$AGENT_USER" &>/dev/null || die "user $AGENT_USER missing, run bootstrap.sh first"
@@ -101,14 +147,6 @@ swapon --show
 # Run as the agent with its own systemd user session (linger keeps it alive).
 log "Agent Podman state"
 AGENT_HOME="$(getent passwd "$AGENT_USER" | cut -d: -f6)"
-as_agent() {
-  # Subshell: run from the agent's home, root's cwd is not readable by it.
-  ( cd "$AGENT_HOME" && runuser -u "$AGENT_USER" -- env \
-      XDG_RUNTIME_DIR="/run/user/$AGENT_UID" \
-      DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$AGENT_UID/bus" \
-      HOME="$AGENT_HOME" \
-      "$@" )
-}
 # The user manager must have a D-Bus session bus for Podman's systemd cgroup
 # manager. If it started before dbus-user-session was installed (it did: linger
 # was enabled by bootstrap.sh), restart it. This stops the agent's user services.
