@@ -141,7 +141,9 @@ tbody th .detail {
   color: var(--color-danger);
 }
 
+/* Positioned: hidden texts inside a wide table would otherwise widen the page. */
 .scroll {
+  position: relative;
   overflow-x: auto;
 }
 

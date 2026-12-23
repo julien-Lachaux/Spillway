@@ -1,0 +1,120 @@
+import type { Page } from "@playwright/test";
+
+import { expect, loaded, open, test, title } from "./fixtures";
+
+const sections: [string, string, string][] = [
+  ["a", "overview", "Aperçu"],
+  ["e", "environments", "Environnements"],
+  ["p", "projects", "Projets"],
+  ["s", "workspaces", "Ateliers"],
+  ["u", "runners", "Runners"],
+  ["o", "orchestrator", "Orchestrateur"],
+  ["t", "tasks", "Tâches"],
+  ["n", "activity", "Activité"],
+  ["j", "journal", "Journal"],
+  ["c", "configuration", "Configuration"],
+];
+
+const menu = (page: Page) => page.getByRole("navigation", { name: "Sections" });
+const fragment = (page: Page) => new URL(page.url()).hash;
+
+test("the sidebar reaches every section and names the current one", async ({ page }) => {
+  await open(page, "#/overview");
+  for (const [, screen, name] of [...sections.slice(1), sections[0]!]) {
+    await menu(page).getByRole("link", { name }).click();
+    await expect(title(page)).toHaveText(name);
+    await expect(title(page)).toBeFocused();
+    expect(fragment(page)).toBe(`#/${screen}`);
+    await expect(menu(page).locator("[aria-current='page']")).toHaveText(name);
+  }
+});
+
+test("an unknown address leads to the overview", async ({ page }) => {
+  await open(page, "#/nothing/%E0%A4%A");
+  await expect(title(page)).toHaveText("Aperçu");
+});
+
+test("goes from a list to a detail and back, and follows the history", async ({ page }) => {
+  await open(page, "#/environments");
+  const main = page.getByRole("main");
+  await main.getByRole("link", { name: "dev-server-1" }).click();
+  await expect(title(page)).toHaveText("dev-server-1");
+  await main.getByRole("link", { name: "Tous les environnements" }).click();
+  await expect(title(page)).toHaveText("Environnements");
+  await page.goBack();
+  await expect(title(page)).toHaveText("dev-server-1");
+  await page.goForward();
+  await expect(title(page)).toHaveText("Environnements");
+
+  await menu(page).getByRole("link", { name: "Projets" }).click();
+  await main.getByRole("link", { name: "demo-site" }).click();
+  await main.getByRole("link", { name: "demo-site-fix-login", exact: true }).click();
+  await expect(title(page)).toHaveText("demo-site-fix-login");
+
+  await menu(page).getByRole("link", { name: "Aperçu" }).click();
+  await main.getByRole("link", { name: "Voir : Tâche en échec : Export the list" }).click();
+  await expect(title(page)).toHaveText("Export the list");
+});
+
+test("filters the lists", async ({ page }) => {
+  await open(page, "#/tasks");
+  await page.getByLabel("État").selectOption({ label: "En échec" });
+  await expect(page.getByRole("status").filter({ hasText: "1 tâche" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Export the list" })).toBeVisible();
+
+  await menu(page).getByRole("link", { name: "Ateliers" }).click();
+  await loaded(page);
+  await page.getByLabel("Projet").selectOption("demo-lib");
+  await expect(page.getByRole("status").filter({ hasText: "1 atelier" })).toBeVisible();
+
+  await menu(page).getByRole("link", { name: "Journal" }).click();
+  await loaded(page);
+  await page.getByLabel("Environnement").selectOption("dev-server-1");
+  await expect(page.getByRole("main").locator("tbody tr")).toHaveCount(1);
+});
+
+test.describe("g then a letter", () => {
+  async function go(page: Page, letter: string): Promise<void> {
+    await page.keyboard.press("g");
+    await page.keyboard.press(letter);
+  }
+
+  test("goes to each section", async ({ page }) => {
+    await open(page, "#/overview");
+    for (const [letter, screen, name] of [...sections.slice(1), sections[0]!]) {
+      await go(page, letter);
+      await expect(title(page)).toHaveText(name);
+      expect(fragment(page)).toBe(`#/${screen}`);
+    }
+  });
+
+  test("does nothing with a modifier, after too long, or in a form field", async ({ page }) => {
+    await open(page, "#/tasks");
+    await page.keyboard.press("Control+g");
+    await page.keyboard.press("e");
+    await page.keyboard.press("g");
+    // The letter is awaited for 1.5 s.
+    await page.waitForTimeout(1700);
+    await page.keyboard.press("e");
+    await page.getByLabel("État").focus();
+    await go(page, "e");
+    await expect(title(page)).toHaveText("Tâches");
+    expect(fragment(page)).toBe("#/tasks");
+  });
+
+  test("can be turned off, then on again", async ({ page }) => {
+    await open(page, "#/configuration");
+    const box = page.getByRole("checkbox", { name: /Activer les raccourcis/ });
+    await box.uncheck();
+    await title(page).focus();
+    await go(page, "e");
+    // Nothing to wait for: leave the time a navigation would take.
+    await page.waitForTimeout(300);
+    expect(fragment(page)).toBe("#/configuration");
+
+    await box.check();
+    await title(page).focus();
+    await go(page, "e");
+    await expect(title(page)).toHaveText("Environnements");
+  });
+});
