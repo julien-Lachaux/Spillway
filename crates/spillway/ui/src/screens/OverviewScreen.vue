@@ -42,7 +42,7 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
       <span class="detail">{{ text.critical(critical) }}</span>
     </li>
     <li class="tile">
-      <span class="detail">{{ text.workspacesTile }}</span>
+      <a class="detail" :href="href('workspaces')">{{ text.workspacesTile }}</a>
       <span class="tile-value">{{ load.used }} / {{ load.limit }}</span>
       <span class="detail">{{ text.devEnvironments(load.count) }}</span>
     </li>

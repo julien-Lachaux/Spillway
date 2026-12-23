@@ -156,7 +156,11 @@ const tabs = computed(() => [
     <TabsContent v-if="dev" value="workspaces">
       <p v-if="environment.workspaces === null" class="detail">{{ text.unknownWorkspaces }}</p>
       <p v-else-if="environment.workspaces.length === 0" class="detail">{{ text.noWorkspace }}</p>
-      <WorkspaceTable v-else :environment="environment.name" :workspaces="environment.workspaces" />
+      <WorkspaceTable
+        v-else
+        :caption="text.caption(environment.name)"
+        :rows="environment.workspaces.map((workspace) => ({ environment: environment.name, stale: environment.status !== 'ok', workspace }))"
+      />
     </TabsContent>
     <TabsContent v-if="dev" value="repositories">
       <p v-if="environment.repositories === null" class="detail">{{ text.unknownRepositories }}</p>

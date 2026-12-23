@@ -1,5 +1,5 @@
 import fake from "./fake.json";
-import type { EnvironmentSnapshot, History, Run } from "./types";
+import type { EnvironmentSnapshot, History, Route, Run, Worktree } from "./types";
 
 /**
  * Where the view gets its data. The view never reaches SSH or the database: in the
@@ -12,11 +12,17 @@ export interface DataClient {
   history(environment: string, from: string, to: string, step: number): Promise<History>;
   /** `run.list`, asked to a runner. */
   listRuns(environment: string): Promise<Run[]>;
+  /** `worktree.list`. */
+  listWorktrees(environment: string): Promise<Worktree[]>;
+  /** `route.list`, without probing. */
+  listRoutes(environment: string): Promise<Route[]>;
 }
 
 export interface FakeData {
   environments: EnvironmentSnapshot[];
   runs: Record<string, Run[]>;
+  worktrees: Record<string, Worktree[]>;
+  routes: Record<string, Route[]>;
 }
 
 const defaults = fake as unknown as FakeData;
@@ -45,7 +51,7 @@ function curve(end: EnvironmentSnapshot, from: string, to: string, step: number)
 
 /** Fake data. A Rust test checks that it still matches the contract types. */
 export function fakeClient(data: Partial<FakeData> = {}): DataClient {
-  const { environments, runs } = { ...defaults, ...data };
+  const { environments, runs, worktrees, routes } = { ...defaults, ...data };
 
   function reachable(name: string): EnvironmentSnapshot {
     const found = environments.find((e) => e.name === name);
@@ -67,5 +73,7 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
           : { from, to, step, points: [] };
       }),
     listRuns: (name) => answer(() => (reachable(name), runs[name] ?? [])),
+    listWorktrees: (name) => answer(() => (reachable(name), worktrees[name] ?? [])),
+    listRoutes: (name) => answer(() => (reachable(name), routes[name] ?? [])),
   };
 }

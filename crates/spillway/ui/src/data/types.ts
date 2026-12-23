@@ -129,6 +129,30 @@ export interface Repository {
   last_fetch: string | null;
 }
 
+/** One entry of `worktree.list`. */
+export interface Worktree {
+  path: string;
+  project: string;
+  branch: string | null;
+  workspace: string | null;
+  /** The clone itself. */
+  main: boolean;
+  dirty: boolean;
+  /** `null`: Git could not tell; the worktree then counts as dirty. */
+  dirty_files: number | null;
+  /** `null` without an upstream. */
+  ahead: number | null;
+}
+
+/** One entry of `route.list`; `host` is the HTTP host name, `null` for a file without one. */
+export interface Route {
+  host: string | null;
+  url: string | null;
+  workspace: string | null;
+  status: number | null;
+  responds: boolean | null;
+}
+
 export interface EnvironmentSnapshot {
   /** `null` only when `unconfirmed`. */
   name: string | null;

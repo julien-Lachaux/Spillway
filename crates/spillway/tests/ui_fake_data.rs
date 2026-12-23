@@ -6,7 +6,7 @@ use serde::Serialize;
 use serde_json::Value;
 use spillway_common::environment::{Check, EnvironmentInfo, EnvironmentStats};
 use spillway_common::repository::Repository;
-use spillway_common::workspace::Workspace;
+use spillway_common::workspace::{Route, Workspace, Worktree};
 
 const FAKE: &str = include_str!("../ui/src/data/fake.json");
 
@@ -40,4 +40,10 @@ fn the_fake_data_of_the_view_follows_the_contract() {
         }
     }
     assert!(infos > 0 && workspaces > 0);
+    for list in fake["worktrees"].as_object().unwrap().values() {
+        list.as_array().unwrap().iter().for_each(round_trip::<Worktree>);
+    }
+    for list in fake["routes"].as_object().unwrap().values() {
+        list.as_array().unwrap().iter().for_each(round_trip::<Route>);
+    }
 }

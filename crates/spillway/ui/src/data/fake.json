@@ -406,5 +406,132 @@
         "source": "local"
       }
     ]
+  },
+  "worktrees": {
+    "local": [
+      {
+        "path": "/home/agent/spillway/demo-site/worktrees/demo-site-fix-login",
+        "project": "demo-site",
+        "branch": "fix/login",
+        "workspace": "demo-site-fix-login",
+        "main": false,
+        "dirty": true,
+        "dirty_files": 2,
+        "ahead": 1
+      },
+      {
+        "path": "/home/agent/spillway/demo-lib/worktrees/demo-lib-docs-readme",
+        "project": "demo-lib",
+        "branch": "docs/readme",
+        "workspace": "demo-lib-docs-readme",
+        "main": false,
+        "dirty": false,
+        "dirty_files": 0,
+        "ahead": null
+      },
+      {
+        "path": "/home/agent/spillway/demo-site/repo",
+        "project": "demo-site",
+        "branch": "main",
+        "workspace": null,
+        "main": true,
+        "dirty": false,
+        "dirty_files": 0,
+        "ahead": 0
+      }
+    ],
+    "dev-server-1": [
+      {
+        "path": "/home/agent/spillway/demo-site/worktrees/demo-site-feat-search",
+        "project": "demo-site",
+        "branch": "feat/search",
+        "workspace": "demo-site-feat-search",
+        "main": false,
+        "dirty": true,
+        "dirty_files": 2,
+        "ahead": 1
+      },
+      {
+        "path": "/home/agent/spillway/demo-site/worktrees/demo-site-feat-export",
+        "project": "demo-site",
+        "branch": "feat/export",
+        "workspace": "demo-site-feat-export",
+        "main": false,
+        "dirty": false,
+        "dirty_files": 0,
+        "ahead": null
+      },
+      {
+        "path": "/home/agent/spillway/demo-api/worktrees/demo-api-chore-cleanup",
+        "project": "demo-api",
+        "branch": "chore/cleanup",
+        "workspace": "demo-api-chore-cleanup",
+        "main": false,
+        "dirty": false,
+        "dirty_files": 0,
+        "ahead": 0
+      },
+      {
+        "path": "/home/agent/spillway/demo-site/repo",
+        "project": "demo-site",
+        "branch": "main",
+        "workspace": null,
+        "main": true,
+        "dirty": false,
+        "dirty_files": 0,
+        "ahead": 0
+      },
+      {
+        "path": "/home/agent/spillway/demo-api/worktrees/spike-cache",
+        "project": "demo-api",
+        "branch": "spike/cache",
+        "workspace": null,
+        "main": false,
+        "dirty": true,
+        "dirty_files": 3,
+        "ahead": null
+      }
+    ]
+  },
+  "routes": {
+    "local": [
+      {
+        "host": "demo-site-fix-login.dev.example.com",
+        "url": "https://demo-site-fix-login.dev.example.com",
+        "workspace": "demo-site-fix-login",
+        "status": null,
+        "responds": null
+      }
+    ],
+    "dev-server-1": [
+      {
+        "host": "demo-site-feat-search.dev.example.com",
+        "url": "https://demo-site-feat-search.dev.example.com",
+        "workspace": "demo-site-feat-search",
+        "status": null,
+        "responds": null
+      },
+      {
+        "host": "demo-site-feat-export.dev.example.com",
+        "url": "https://demo-site-feat-export.dev.example.com",
+        "workspace": "demo-site-feat-export",
+        "status": null,
+        "responds": null
+      },
+      {
+        "host": "demo-api-chore-cleanup.dev.example.com",
+        "url": "https://demo-api-chore-cleanup.dev.example.com",
+        "workspace": "demo-api-chore-cleanup",
+        "status": null,
+        "responds": null
+      },
+      {
+        "host": "demo-old.dev.example.com",
+        "url": "https://demo-old.dev.example.com",
+        "workspace": null,
+        "status": null,
+        "responds": null
+      }
+    ]
   }
 }

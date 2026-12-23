@@ -7,6 +7,7 @@ import { href, screens, useRoute } from "./route";
 import EnvironmentScreen from "./screens/EnvironmentScreen.vue";
 import EnvironmentsScreen from "./screens/EnvironmentsScreen.vue";
 import OverviewScreen from "./screens/OverviewScreen.vue";
+import WorkspacesScreen from "./screens/WorkspacesScreen.vue";
 import { text } from "./strings";
 
 const props = defineProps<{ client: DataClient }>();
@@ -64,6 +65,7 @@ watch(route, async () => {
       <p v-else-if="environments === null" role="status">{{ text.loading }}</p>
       <p v-else-if="environments.length === 0">{{ text.none }}</p>
       <OverviewScreen v-else-if="route.screen === 'overview'" :client="client" :environments="environments" />
+      <WorkspacesScreen v-else-if="route.screen === 'workspaces'" :client="client" :environments="environments" />
       <EnvironmentsScreen v-else-if="route.item === null" :environments="environments" />
       <EnvironmentScreen
         v-else-if="environment"

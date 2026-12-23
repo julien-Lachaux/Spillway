@@ -1,0 +1,81 @@
+import userEvent from "@testing-library/user-event";
+import { within } from "@testing-library/dom";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { fakeClient } from "../src/data/client";
+import { webLink } from "../src/url";
+import { axeViolations } from "./axe";
+import { mount, unmountAll } from "./mount";
+
+afterEach(unmountAll);
+
+async function open(client = fakeClient()) {
+  const screen = mount(client, "#/workspaces");
+  await screen.findByRole("region", { name: "Restes sans application" });
+  await expect.poll(() => screen.queryByText("Chargement…")).toBeNull();
+  return screen;
+}
+const rows = (screen: Awaited<ReturnType<typeof open>>) =>
+  within(screen.getByRole("region", { name: "Ateliers" })).getAllByRole("row").slice(1);
+const row = (screen: Awaited<ReturnType<typeof open>>, slug: string) =>
+  screen.getByRole("rowheader", { name: slug }).closest("tr") as HTMLElement;
+
+describe("the workspaces screen", () => {
+  it("lists every workspace with its environment, worktree and URL", async () => {
+    const screen = await open();
+    expect(rows(screen)).toHaveLength(6);
+    const first = row(screen, "demo-site-fix-login");
+    expect(first.textContent).toContain("local");
+    expect(first.textContent).toContain("/worktrees/demo-site-fix-login");
+    expect(first.textContent).toContain("2 fichiers non commités");
+    expect(first.textContent).toContain("1 commit non poussé");
+    expect(first.querySelector('a[target="_blank"]')?.getAttribute("href")).toBe(
+      "https://demo-site-fix-login.dev.example.com",
+    );
+    expect(row(screen, "demo-lib-docs-readme").textContent).toContain("Pas d'URL");
+    expect(row(screen, "demo-api-feat-tokens").textContent).toContain("Périmé");
+    expect(screen.getByText(/aucune donnée reçue : dev-server-3, dev-server-4/)).toBeTruthy();
+  });
+
+  it("filters by environment and project, by keyboard or pointer", async () => {
+    const user = userEvent.setup();
+    const screen = await open();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Environnement" }), "dev-server-1");
+    expect(rows(screen)).toHaveLength(3);
+    await user.selectOptions(screen.getByRole("combobox", { name: "Projet" }), "demo-api");
+    expect(rows(screen)).toHaveLength(1);
+    expect(screen.getByText("1 atelier")).toBeTruthy();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Environnement" }), "local");
+    expect(screen.getByText("Aucun atelier ne correspond à ces filtres.")).toBeTruthy();
+  });
+
+  it("lists what was left without an application, but never the clone", async () => {
+    const screen = await open();
+    const left = screen.getByRole("region", { name: "Restes sans application" });
+    expect(left.textContent).toContain("spike/cache");
+    expect(left.textContent).toContain("demo-old.dev.example.com");
+    expect(left.textContent).not.toContain("/demo-site/repo");
+    expect(screen.getByText(/ils ne répondent pas : dev-server-2/)).toBeTruthy();
+  });
+
+  it("copies a URL and says so", async () => {
+    const user = userEvent.setup();
+    const screen = await open();
+    const url = "https://demo-site-fix-login.dev.example.com";
+    await user.click(screen.getByRole("button", { name: `Copier ${url}` }));
+    expect(await navigator.clipboard.readText()).toBe(url);
+    expect(await screen.findByText(`Copié : ${url}`)).toBeTruthy();
+  });
+
+  it("does not link what is not a web address", () => {
+    expect(webLink("https://a.example.com")).toBe("https://a.example.com");
+    for (const bad of ["javascript:alert(1)", "data:text/html,x", "file:///etc/passwd", " x"]) {
+      expect(webLink(bad)).toBeNull();
+    }
+  });
+
+  it("has no violation that axe can see without a browser", async () => {
+    await open();
+    expect(await axeViolations()).toEqual([]);
+  });
+});

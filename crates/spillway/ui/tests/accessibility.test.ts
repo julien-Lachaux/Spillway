@@ -14,13 +14,13 @@ describe("keyboard", () => {
     await screen.findByRole("link", { name: "dev-server-1" });
     await user.tab();
     expect(document.activeElement?.textContent).toBe("Aller au contenu");
-    for (const section of screen.getAllByRole("link", { name: /^(Aperçu|Environnements)$/ })) {
+    for (const section of screen.getAllByRole("link", { name: /^(Aperçu|Environnements|Ateliers)$/ })) {
       await user.tab();
       expect(document.activeElement).toBe(section);
     }
   });
 
-  it.each(["#/overview", "#/environments", "#/environments/local"])(
+  it.each(["#/overview", "#/environments", "#/environments/local", "#/workspaces"])(
     "reaches every control of %s, in the order of the page",
     async (hash) => {
       const user = userEvent.setup();
@@ -28,7 +28,7 @@ describe("keyboard", () => {
       await screen.findByRole("heading", { level: 1 });
       await expect.poll(() => document.querySelector("main a[href]")).toBeTruthy();
       // A tab list is one stop, on its selected tab: the arrows move inside it.
-      const controls = [...document.querySelectorAll<HTMLElement>("a[href], button, [tabindex='0']")]
+      const controls = [...document.querySelectorAll<HTMLElement>("a[href], button, select, [tabindex='0']")]
         .filter((c) => c.getAttribute("role") !== "tab" && !c.closest("[hidden]"))
         .map((c) =>
           c.getAttribute("role") === "tablist" ? c.querySelector<HTMLElement>("[aria-selected='true']")! : c,
