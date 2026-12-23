@@ -35,6 +35,13 @@ use url::Source;
 /// Files of a repository read to describe it.
 const MAX_PROJECT_FILE_BYTES: u64 = 1024 * 1024;
 
+/// `forge/owner/repo` of a supported URL, for the call journal: a URL itself is not kept, and
+/// one that carries a user or a token is not supported.
+pub fn project_of(url: &str) -> Option<String> {
+    let source = Source::parse(url).ok()?;
+    Some(format!("{}/{}", source.forge.name(), source.path))
+}
+
 struct Context<'a> {
     machine: &'a Machine,
     root: PathBuf,

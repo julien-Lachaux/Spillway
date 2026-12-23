@@ -652,7 +652,13 @@ fn nothing_changes_on_a_machine_at_another_layout() {
     ] {
         failure(&m.rpc(command, args), "not_configured");
     }
-    assert!(!m.path("home/.local/state").exists());
+    // The four refusals are in the call journal, and nothing else was made.
+    let mut left: Vec<_> = fs::read_dir(m.path("home/.local/state/spillway"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    left.sort();
+    assert_eq!(left, ["calls.jsonl", "calls.jsonl.lock"]);
     data(&m.rpc("workspace.list", json!({})));
 }
 
