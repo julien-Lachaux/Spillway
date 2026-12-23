@@ -99,6 +99,7 @@ fn run_github(line: &Line) -> Result<String, Failure> {
         }
         ["unlink"] => {
             line.allow(&[], &[])?;
+            let _lock = github::lock(&state_folder()?).map_err(failed)?;
             github::forget().map_err(failed)?;
             let value = json!({"linked": false, "revoke": REVOKE});
             Ok(printed(line, &value, || {
@@ -131,6 +132,7 @@ fn link(line: &Line) -> Result<String, Failure> {
     })
     .map_err(failed)?;
     let login = github::login(&session.access).map_err(failed)?;
+    let _lock = github::lock(&state_folder()?).map_err(failed)?;
     github::store(&session).map_err(failed)?;
     Ok(printed(
         line,
