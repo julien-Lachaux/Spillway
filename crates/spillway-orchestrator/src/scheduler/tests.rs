@@ -50,6 +50,12 @@ struct Machine {
     workspaces: BTreeMap<String, Value>,
     /// Commands that answer this refusal.
     refuse: BTreeMap<&'static str, ErrorCode>,
+    /// Slug to the branch of the workspace.
+    branches: BTreeMap<String, String>,
+    /// `workspace.up` keeps the workspace it could not bring up, as `spillway-env` does.
+    up_fails: bool,
+    /// The clone is in no group.
+    ungrouped: bool,
 }
 
 #[derive(Default)]
@@ -110,7 +116,7 @@ impl Environments for Fake {
                 "auto_update": "off", "update": null, "operator_set": true, "warnings": []
             }),
             "repo.list" => json!({"repositories": [{
-                "project": "group/demo", "forge": "github.com", "dir": "/r",
+                "project": if machine.ungrouped { "demo" } else { "group/demo" }, "forge": "github.com", "dir": "/r",
                 "remote": "github/acme/demo-site", "default_branch": "main",
                 "key": {"fingerprint": "SHA256:x"}, "has_up_command": false,
                 "min_version": null, "last_fetch": null}]}),
@@ -129,7 +135,26 @@ impl Environments for Fake {
                     .workspaces
                     .entry(slug.clone())
                     .or_insert_with(|| json!({"state": "exited", "attempt": null}));
+                machine.branches.insert(slug.clone(), branch.into());
+                if machine.up_fails {
+                    let refused = ContractError::new(ErrorCode::RuntimeError, "refused");
+                    return Err(CallError::Refused(refused));
+                }
                 json!({ "slug": slug })
+            }
+            "workspace.list" => {
+                let workspaces: Vec<_> = machine
+                    .branches
+                    .iter()
+                    .map(|(slug, branch)| {
+                        json!({"slug": slug, "project": "group/demo", "branch": branch,
+                               "worktree": "/w", "url": null, "state": "failed", "error": null,
+                               "containers": {"running": 0, "total": 0}, "warnings": [],
+                               "created_at": "2026-12-23T10:00:00Z",
+                               "created_by": "orchestrator"})
+                    })
+                    .collect();
+                json!({ "workspaces": workspaces })
             }
             "agent.start" => {
                 let session = json!({"state": "running", "attempt": args["attempt"],
@@ -608,4 +633,64 @@ fn a_change_made_meanwhile_is_not_overwritten() {
     assert_eq!(w.task(&id).state, State::Failed);
     // Its attempt is closed in the journal, and no session started.
     assert!(w.fake.called("agent.start").is_empty());
+}
+
+#[test]
+fn a_task_whose_workspace_failed_to_start_is_tried_again_in_its_own_place() {
+    let w = World::new();
+    w.fake.change("one", |m| {
+        m.max = 1;
+        m.up_fails = true;
+    });
+    let id = w.add(1, 1);
+    w.tick();
+    assert_eq!(
+        state(&w.task(&id)),
+        (State::Waiting, Some(WaitingReason::Operator))
+    );
+    w.fake.change("one", |m| m.up_fails = false);
+    w.later(OPERATOR_SECONDS + 1);
+    w.tick();
+    assert_eq!(w.task(&id).state, State::Running);
+}
+
+#[test]
+fn an_approval_names_the_repository_the_attempt_names() {
+    for ungrouped in [false, true] {
+        let w = World::new();
+        for name in ["one", "two"] {
+            w.fake.change(name, |m| m.ungrouped = ungrouped);
+        }
+        let id = w.add(1, 2);
+        let approve = json!({"task": id, "level": 2, "by": "Jane Doe"});
+        w.request("task.approve", approve).unwrap();
+        w.tick();
+        let events = w.events();
+        let [Event::Approve(a), Event::Start(s)] = &events[..] else {
+            panic!("{events:?}");
+        };
+        assert_eq!(s.repo, "acme/demo-site");
+        assert!(a.is_of(&s.task, &s.repo));
+    }
+}
+
+#[test]
+fn a_task_file_that_cannot_be_read_does_not_stop_the_others() {
+    let w = World::new();
+    let id = w.add(2, 1);
+    let damaged = w.dir.path().join("state/tasks/20261223T000000001Z-abc121.json");
+    std::fs::write(damaged, "{").unwrap();
+    let now = || w.clock.get();
+    let matrix = || Matrix::parse(MATRIX).map_err(|_| Failure::runtime("matrix"));
+    let ticked = Scheduler {
+        store: &w.store,
+        writer: &w.writer,
+        environments: &w.fake,
+        matrix: &matrix,
+        journal: &w.journal(),
+        now: &now,
+    }
+    .tick();
+    assert!(ticked.is_err(), "the damaged file is reported");
+    assert_eq!(w.task(&id).state, State::Running);
 }
