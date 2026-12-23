@@ -279,3 +279,12 @@ fn the_prompt_refers_to_no_file_of_the_repository() {
     let prompt = prompt();
     assert!(!prompt.contains("specs/") && !prompt.contains("DRAFT"));
 }
+
+#[test]
+fn the_prompt_names_the_surfaces_a_model_may_write() {
+    let prompt = prompt();
+    let at = prompt.find("surfaces").expect("the field is described");
+    for value in ["ui", "service", "library", "cli"] {
+        assert!(prompt[at..].contains(&format!("\"{value}\"")), "{value}");
+    }
+}

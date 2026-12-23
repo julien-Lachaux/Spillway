@@ -1,14 +1,15 @@
 //! What `spillway-env` does with the engine for one workspace: find its objects, audit its
 //! containers after `workspace.up`, clean up after `workspace.down`, read stats and logs.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
-use crate::posture::{self, Advisory, Excess, Violation};
+use crate::posture::{self, Advisory, Excess, MountRules, Violation};
 use crate::{
-    clean_text, ContainerEngine, ContainerId, ContainerInfo, ContainerName, ContainerState,
-    ContainerStats, EngineError, LogLine, LogQuery, NameRule, NetworkName, ObjectKind, RemoveOpts,
-    Removed, ResourceLimits, Selector, WorkspaceNames, LABEL_KIND, LABEL_WORKSPACE,
+    clean_text, ContainerEngine, ContainerId, ContainerInfo, ContainerName, ContainerPosture,
+    ContainerState, ContainerStats, EngineError, LogLine, LogQuery, NameRule, NetworkName,
+    ObjectKind, ObservedMount, RemoveOpts, Removed, ResourceLimits, Selector, Timestamp,
+    WorkspaceNames, LABEL_KIND, LABEL_WORKSPACE,
 };
 
 /// `-` is Spillway's separator after the prefix, `_` the one Compose uses.
@@ -27,7 +28,8 @@ const SEPARATORS: [char; 2] = ['-', '_'];
 #[derive(Debug, Clone)]
 pub struct Scope {
     names: WorkspaceNames,
-    others: Vec<NameRule>,
+    /// Every other workspace: its slug and what its names start with.
+    others: Vec<(String, NameRule)>,
     edge: NetworkName,
 }
 
@@ -41,9 +43,14 @@ impl Scope {
     ) -> Result<Self, EngineError> {
         let others = others
             .iter()
-            .filter(|o| o.prefix().len() > names.prefix().len())
-            .map(|o| NameRule::new(o.prefix(), &SEPARATORS))
-            .collect::<Result<_, _>>()?;
+            .filter(|o| o.slug() != names.slug())
+            .map(|o| {
+                Ok((
+                    o.slug().to_string(),
+                    NameRule::new(o.prefix(), &SEPARATORS)?,
+                ))
+            })
+            .collect::<Result<_, EngineError>>()?;
         Ok(Self {
             names,
             others,
@@ -89,8 +96,36 @@ impl Scope {
     }
 
     fn bears_name(&self, name: &str) -> bool {
-        self.rule().is_ok_and(|rule| rule.matches(name))
-            && !self.others.iter().any(|other| other.matches(name))
+        self.rule().is_ok_and(|rule| rule.matches(name)) && self.named_after(name).is_none()
+    }
+
+    /// The other workspace that `name` is of: the longest matching slug wins, this workspace's
+    /// included.
+    fn named_after(&self, name: &str) -> Option<&str> {
+        let own = self.rule().is_ok_and(|rule| rule.matches(name));
+        self.others
+            .iter()
+            .filter(|(slug, rule)| {
+                rule.matches(name) && (!own || slug.len() > self.names.slug().len())
+            })
+            .max_by_key(|(slug, _)| slug.len())
+            .map(|(slug, _)| slug.as_str())
+    }
+
+    /// The other workspace an object belongs to, by its label or its name.
+    fn other_owner(&self, name: &str, labels: &BTreeMap<String, String>) -> Option<String> {
+        match labels.get(LABEL_WORKSPACE) {
+            Some(slug) if slug != self.names.slug() => Some(clean_text(slug, 80)),
+            _ => self.named_after(name).map(str::to_string),
+        }
+    }
+
+    /// The names a container answers to, in the form name resolution compares them.
+    fn network_names(name: &str, posture: &ContainerPosture) -> BTreeSet<String> {
+        std::iter::once(name)
+            .chain(posture.network_names.iter().map(String::as_str))
+            .map(|n| n.trim_end_matches('.').to_ascii_lowercase())
+            .collect()
     }
 }
 
@@ -236,26 +271,50 @@ impl AuditReport {
     }
 }
 
-/// Audit the containers of [`Scope::audits`] after `workspace.up`. One violation in any of them stops
-/// them all. A container that cannot be inspected counts as a violation; one that vanished in
-/// the meantime does not. `applicable`: the limits a container may not exceed without a warning,
-/// the environment's values or those the project declares ([`ResourceLimits::with_declared`]).
+/// Audit the containers of [`Scope::audits`] after `workspace.up`, and look at every running
+/// container of the shared network for one that takes a name it has no right to. One violation
+/// stops all the audited containers and the one at fault. A container that cannot be inspected
+/// counts as a violation; one that vanished in the meantime does not. `applicable`: the limits a
+/// container may not exceed without a warning, the environment's values or those the project
+/// declares ([`ResourceLimits::with_declared`]).
 pub async fn audit(
     engine: &dyn ContainerEngine,
     scope: &Scope,
     applicable: &ResourceLimits,
     stop_grace: Duration,
+    mounts: &MountRules,
 ) -> Result<AuditReport, EngineError> {
     let containers = select(engine, scope, Scope::audits).await?;
     let siblings: Vec<&str> = containers.iter().map(|c| c.id.as_str()).collect();
+    let mut around = engine.list_containers(&Selector::all()).await?;
+    around.retain(|c| !scope.audits(c.name.as_str(), &c.labels));
+    around.sort_by(|a, b| a.name.cmp(&b.name));
     let mut report = AuditReport::default();
+    let mut elsewhere = Elsewhere::new(engine, scope, &around);
     for container in &containers {
         let (violations, excesses, advisories) = match engine.inspect(&container.id).await {
-            Ok(posture) => (
-                posture::audit(&posture, &siblings),
-                posture::excesses(&posture, applicable),
-                posture::advisories(&posture),
-            ),
+            Ok(posture) => {
+                let mut violations = posture::audit(&posture, &siblings);
+                violations.extend(posture::mount_violations(&posture, mounts));
+                for name in Scope::network_names(container.name.as_str(), &posture) {
+                    if let Some(other) = scope.named_after(&name) {
+                        violations.push(Violation::ForeignName {
+                            workspace: other.to_string(),
+                            name: clean_text(&name, 100),
+                        });
+                    }
+                }
+                violations.extend(
+                    elsewhere
+                        .foreign_volumes(&posture, container.created_at)
+                        .await,
+                );
+                (
+                    violations,
+                    posture::excesses(&posture, applicable),
+                    posture::advisories(&posture),
+                )
+            }
             Err(EngineError::NotFound(_)) => continue,
             Err(error) => (
                 vec![Violation::NotInspectable(error.to_string())],
@@ -272,8 +331,9 @@ pub async fn audit(
             });
         }
     }
+    let intruders = intruders(&mut elsewhere, &around, &mut report).await;
     if report.violated() {
-        for container in containers {
+        for container in containers.into_iter().chain(intruders) {
             match engine.stop(&container.id, stop_grace).await {
                 Ok(()) => report.stopped.push(container.name),
                 Err(EngineError::NotFound(_)) => {}
@@ -282,6 +342,168 @@ pub async fn audit(
         }
     }
     Ok(report)
+}
+
+/// The running containers of the shared network, outside this workspace, that answer to a name of
+/// this workspace, or, belonging to no workspace, to a name of another one: they are reported, and
+/// returned to be stopped.
+async fn intruders(
+    elsewhere: &mut Elsewhere<'_>,
+    around: &[ContainerInfo],
+    report: &mut AuditReport,
+) -> Vec<ContainerInfo> {
+    let scope = elsewhere.scope;
+    let mut found = Vec::new();
+    for container in around {
+        let shared = container.networks.iter().any(|n| n == scope.edge.as_str());
+        let answers = matches!(
+            container.state,
+            ContainerState::Running | ContainerState::Unknown
+        );
+        if !shared || !answers {
+            continue;
+        }
+        let violations: Vec<_> = match elsewhere.inspect(container).await {
+            Ok(None) => continue,
+            Ok(Some(posture)) => {
+                let nobody = scope
+                    .other_owner(container.name.as_str(), &container.labels)
+                    .is_none();
+                Scope::network_names(container.name.as_str(), &posture)
+                    .into_iter()
+                    .filter_map(|name| {
+                        if scope.bears_name(&name) {
+                            return Some(Violation::TakesName(clean_text(&name, 100)));
+                        }
+                        let other = scope.named_after(&name).filter(|_| nobody)?;
+                        Some(Violation::ForeignName {
+                            workspace: other.to_string(),
+                            name: clean_text(&name, 100),
+                        })
+                    })
+                    .collect()
+            }
+            // Nothing shows it is at fault: refuse, and leave it alone.
+            Err(error) => {
+                report.findings.push(ContainerAudit {
+                    container: container.name.clone(),
+                    violations: vec![Violation::NotInspectable(error.to_string())],
+                    excesses: Vec::new(),
+                    advisories: Vec::new(),
+                });
+                continue;
+            }
+        };
+        if !violations.is_empty() {
+            report.findings.push(ContainerAudit {
+                container: container.name.clone(),
+                violations,
+                excesses: Vec::new(),
+                advisories: Vec::new(),
+            });
+            found.push(container.clone());
+        }
+    }
+    found
+}
+
+/// What the containers outside the workspace hold, each inspected once at most.
+struct Elsewhere<'a> {
+    engine: &'a dyn ContainerEngine,
+    scope: &'a Scope,
+    around: &'a [ContainerInfo],
+    seen: BTreeMap<ContainerId, Result<Option<ContainerPosture>, EngineError>>,
+}
+
+impl<'a> Elsewhere<'a> {
+    fn new(engine: &'a dyn ContainerEngine, scope: &'a Scope, around: &'a [ContainerInfo]) -> Self {
+        Self {
+            engine,
+            scope,
+            around,
+            seen: BTreeMap::new(),
+        }
+    }
+
+    /// `None`: gone since it was listed.
+    async fn inspect(
+        &mut self,
+        container: &ContainerInfo,
+    ) -> Result<Option<ContainerPosture>, EngineError> {
+        if let Some(found) = self.seen.get(&container.id) {
+            return found.clone();
+        }
+        let found = match self.engine.inspect(&container.id).await {
+            Ok(posture) => Ok(Some(posture)),
+            Err(EngineError::NotFound(_)) => Ok(None),
+            Err(error) => Err(error),
+        };
+        self.seen.insert(container.id.clone(), found.clone());
+        found
+    }
+
+    /// The volumes of `posture` that are of another workspace: by their label or name, or, when
+    /// neither says they are ours, because a container of another workspace mounted them first:
+    /// one created no later than this one, `created`. A later borrower is refused by its own
+    /// audit and takes nothing from the owner.
+    async fn foreign_volumes(
+        &mut self,
+        posture: &ContainerPosture,
+        created: Option<Timestamp>,
+    ) -> Vec<Violation> {
+        let scope = self.scope;
+        let mut found = Vec::new();
+        for mount in &posture.mounts {
+            let ObservedMount::Volume { name, labels } = mount else {
+                continue;
+            };
+            let foreign = |workspace: String, holder: Option<String>| Violation::ForeignVolume {
+                volume: clean_text(name, 100),
+                workspace,
+                holder,
+            };
+            if let Some(other) = scope.other_owner(name, labels) {
+                found.push(foreign(other, None));
+                continue;
+            }
+            if labels.contains_key(LABEL_WORKSPACE) || scope.bears_name(name) {
+                continue;
+            }
+            let around = self.around;
+            for container in around {
+                let Some(other) = scope.other_owner(container.name.as_str(), &container.labels)
+                else {
+                    continue;
+                };
+                if matches!((container.created_at, created), (Some(theirs), Some(ours)) if theirs > ours)
+                {
+                    continue;
+                }
+                match self.inspect(container).await {
+                    Ok(Some(theirs)) if mounts_volume(&theirs, name) => {
+                        found.push(foreign(other, Some(container.name.as_str().to_string())));
+                        break;
+                    }
+                    Ok(_) => {}
+                    Err(error) => {
+                        found.push(Violation::NotInspectable(format!(
+                            "whether volume {} is of another workspace is unknown: {error}",
+                            clean_text(name, 100)
+                        )));
+                        break;
+                    }
+                }
+            }
+        }
+        found
+    }
+}
+
+fn mounts_volume(posture: &ContainerPosture, volume: &str) -> bool {
+    posture
+        .mounts
+        .iter()
+        .any(|m| matches!(m, ObservedMount::Volume { name, .. } if name == volume))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

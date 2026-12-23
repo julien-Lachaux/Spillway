@@ -88,7 +88,7 @@ The workstation collects the journals of the other environments itself during th
 | `--level` | 1 to 99; with a matrix file, a level it declares |
 | `--project` | optional; the project as `[projects.<id>]` names it |
 | `--model` | `provider/model@version` |
-| `--agent` | `project-lead`, `lead-architect`, `dev-back`, `dev-front`, `qa-back`, `qa-front`, `fixer`, `review-code`, `review-pr`, `review-security`, `review-release` |
+| `--agent` | `project-lead`, `lead-architect`, `dev-back`, `dev-front`, `qa-back`, `qa-front`, `fixer`, `review-code`, `review-pr`, `review-security`, `review-accessibility`, `review-release` |
 | `--language` | a lower-case identifier; `none` when the task has no language |
 | `--lane` | `agent`, `single` |
 | `--picked-by` | `matrix`, `escalation`, `fallback-up`, `operator` |
@@ -125,6 +125,9 @@ journal never depends on the matrix.
 | `1` | internal error (the journal cannot be read or written) |
 
 Error messages never repeat the value that was refused.
+
+`spillway-env` keeps its [calls](spillway-env.md#call-journal) in another file, `calls.jsonl`,
+written through the same library. `spillway-log` does not read it.
 
 ## The journal file
 

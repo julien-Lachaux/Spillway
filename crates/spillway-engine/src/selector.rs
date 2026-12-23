@@ -33,7 +33,8 @@ impl NameRule {
     }
 }
 
-/// A conjunction of `label = value` and at most one name rule. Never empty.
+/// A conjunction of `label = value` and at most one name rule. Empty only when built with
+/// [`Selector::all`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Selector {
     labels: Vec<(String, String)>,
@@ -41,6 +42,14 @@ pub struct Selector {
 }
 
 impl Selector {
+    /// Every object: to look at what is around a workspace, never to remove anything.
+    pub fn all() -> Self {
+        Self {
+            labels: Vec::new(),
+            name: None,
+        }
+    }
+
     pub fn label(key: &str, value: &str) -> Result<Self, EngineError> {
         Self {
             labels: Vec::new(),

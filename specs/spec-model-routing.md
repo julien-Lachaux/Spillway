@@ -178,7 +178,7 @@ The journal spec is not implemented yet: these are amendments to its first task.
 
 - `--agent` values: `project-lead`, `lead-architect`, `dev-back`, `dev-front`, `qa-back`,
   `qa-front`, `fixer`, `review-code`, `review-pr`, `review-security` (list set by the operator,
-  2026-12-19), `review-release` (2026-12-22).
+  2026-12-19), `review-release` (2026-12-22), `review-accessibility` (2026-12-23).
 - `--language` is set **per task** by the brief writer; a project with one language gives it
   from its definition. It is a free identifier validated by pattern. Spillway keeps no list of languages.
 - `--trial` and `log trial-report` of the journal spec are removed: the trial of two models at

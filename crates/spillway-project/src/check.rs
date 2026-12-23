@@ -1,6 +1,7 @@
 //! `check`: offline and read-only. It compares the project with its lock, and never runs anything
 //! that comes from the project.
 
+use crate::agents;
 use crate::fingerprint;
 use crate::lock::{self, Lock, ManagedFile};
 use crate::managed;
@@ -49,7 +50,11 @@ pub fn check(tree: &dyn Tree, lock_text: &str) -> Report {
             .filter(|f| !mismatched.contains(&f.path))
             .filter_map(|f| managed_file(tree, f, &version)),
     );
-    problems.extend(tree.definition());
+    let definition = tree.definition();
+    if let Some(found) = agents::deduce(tree, &definition) {
+        problems.extend(found.problems);
+    }
+    problems.extend(definition);
     problems.extend(tree.clone_warnings());
     Report::new(version, lock.managed_files.len(), problems)
 }

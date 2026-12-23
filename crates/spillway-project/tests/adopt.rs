@@ -20,8 +20,6 @@ esac
 exit 22
 "#;
 
-const PLACEHOLDER: &str = ".claude/agents/spillway-placeholder.md";
-
 fn target() -> String {
     let system = if cfg!(target_os = "macos") {
         "apple-darwin"
@@ -88,7 +86,7 @@ fn cached(p: &Project, version: &str) -> PathBuf {
 fn init_then_check_passes_offline() {
     use std::os::unix::fs::PermissionsExt;
     let p = adopted();
-    for f in [PLACEHOLDER, ".spillway/agent-instructions.md", HOOK, SCHEMA] {
+    for f in [AGENT, ".spillway/agent-instructions.md", HOOK, SCHEMA] {
         assert!(p.root().join(f).is_file(), "{f}");
     }
     let mode = fs::metadata(p.root().join(HOOK))
@@ -161,12 +159,12 @@ fn upgrade_list_shows_the_stable_releases_and_changes_nothing() {
 #[test]
 fn init_lists_every_conflict_and_writes_nothing() {
     let p = empty();
-    p.write(PLACEHOLDER, "mine\n");
+    p.write(AGENT, "mine\n");
     p.write(HOOK, "mine\n");
     let o = p.run(&["init", "--version", VERSION]);
     assert_eq!(o.status.code(), Some(1));
     let text = stderr(&o);
-    for f in [PLACEHOLDER, HOOK] {
+    for f in [AGENT, HOOK] {
         assert!(text.contains(&format!("{f}: path_conflict")), "{text}");
     }
     assert!(!p.root().join(".spillway/lock.toml").exists());
@@ -207,7 +205,7 @@ fn a_download_that_fails_leaves_the_project_untouched() {
 #[test]
 fn sync_restores_what_was_edited_and_nothing_else() {
     let p = adopted();
-    p.write(PLACEHOLDER, "edited\n");
+    p.write(AGENT, "edited\n");
     fs::remove_file(p.root().join(SCHEMA)).unwrap();
     p.write(".claude/agents/mine.md", "mine\n");
     assert_eq!(p.run(&["check"]).status.code(), Some(1));
@@ -215,7 +213,7 @@ fn sync_restores_what_was_edited_and_nothing_else() {
     assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
     assert_eq!(
         stdout(&o),
-        format!("ok: restored {PLACEHOLDER}\nok: restored {SCHEMA}\n")
+        format!("ok: restored {AGENT}\nok: restored {SCHEMA}\n")
     );
     assert_eq!(read(&p, ".claude/agents/mine.md"), "mine\n");
     assert_eq!(p.run(&["check"]).status.code(), Some(0));
@@ -233,11 +231,11 @@ fn sync_fixes_the_lock_but_not_over_a_file_it_does_not_list() {
     assert_eq!(read(&p, ".spillway/lock.toml"), lock);
 
     p.write(".spillway/lock.toml", &lock[..cut]);
-    p.write(PLACEHOLDER, "now mine\n");
+    p.write(AGENT, "now mine\n");
     let o = p.run(&["sync"]);
     assert_eq!(o.status.code(), Some(1));
     assert!(stderr(&o).contains("path_conflict"));
-    assert_eq!(read(&p, PLACEHOLDER), "now mine\n");
+    assert_eq!(read(&p, AGENT), "now mine\n");
 }
 
 #[test]
@@ -282,7 +280,7 @@ fn upgrade_shows_what_it_changes() {
     let out = stdout(&o);
     for line in [
         format!("ok: 0.0.1 -> {VERSION}"),
-        format!("ok: added {PLACEHOLDER}"),
+        format!("ok: added {AGENT}"),
         format!("ok: changed {HOOK}"),
         "ok: removed .claude/agents/old.md".to_string(),
     ] {

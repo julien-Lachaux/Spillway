@@ -1,6 +1,6 @@
 # Spec: the agent catalogue and its activation rules
 
-Date: 2026-12-22. Status: **proposed**. Area: `spillway-project` (managed files) and a shared
+Date: 2026-12-22. Status: **accepted** (2026-12-23, operator: the recommendations below). Area: `spillway-project` (managed files) and a shared
 library; scope `project`. Related: [`spec-project-definition.md`](spec-project-definition.md),
 [`spec-spillway-project.md`](spec-spillway-project.md),
 [`spec-model-routing.md`](spec-model-routing.md).
@@ -35,6 +35,7 @@ The list is the operator's (2026-12-19, plus `review-release` on 2026-12-22); it
 | `review-code` | reviews the changes of a task | no | always |
 | `review-pr` | reviews a pull request as a whole | no | `project.remote` is declared |
 | `review-security` | security review | no | always |
+| `review-accessibility` | accessibility review of the interface | no | front side (below) |
 | `review-release` | last review before a release | no | `project.remote` is declared |
 
 "Writes code: no" is enforced by the tool list in the definition's front matter (read and search
@@ -45,13 +46,13 @@ read-only access needs the isolation of the hostile-agent spec.
 highest level on its own; it writes why the task is critical, the task waits for approval, and it
 never writes the approval.
 
-Triage and accessibility review are not in the list: see the open questions.
+There is no triage agent: triage is part of `project-lead`'s mission.
 
 ## The fact the rules need
 
 The definition has no fact that tells a user interface from a service. A language does not tell
-it (one language serves both sides), and Spillway must not guess from a tool name. **Proposed**
-optional field, to confirm before it is added (open question 1):
+it (one language serves both sides), and Spillway must not guess from a tool name. Optional
+field, added to schema version 1 while it is a draft:
 
 ```toml
 [project]
@@ -64,8 +65,7 @@ surfaces = ["ui", "service"]
 - **back side** = `surfaces` contains `service`, `library` or `cli`, or `surfaces` is unknown.
 
 **Unknown** means absent or `"to-be-decided"`. Unknown enables both sides: an agent too many costs
-nothing until a task is given to it, a missing one blocks work. So the rules below already work
-with the current schema, without the field.
+nothing until a task is given to it, a missing one blocks work.
 
 ## Conventions
 
@@ -119,7 +119,7 @@ Checks:
 - Every release embeds these files; they replace today's placeholders.
 - **All** definitions are written, active or not, so that the managed set stays the embedded set
   of the pinned version and `check` compares it as today. Activation is applied by whoever starts
-  an agent. `.spillway/agent-instructions.md` says to start no inactive agent (open question 3).
+  an agent. `.spillway/agent-instructions.md` says to start no inactive agent.
 - The `spillway-` prefix keeps them apart from the project's own agents.
 - A definition holds: front matter (name, description, tools; **no model**), the mission, its
   limits, the conventions it must apply, and the overlay instruction.
@@ -159,6 +159,8 @@ only, offline, never writes). `check` runs the same function for the errors and 
 Unit, table of cases (definition → active agents and conventions). "Always" = `project-lead`,
 `lead-architect`, `fixer`, `review-code`, `review-security`.
 
+`review-accessibility` is also active in every case with a front side (cases 1, 2, 4, 5, 6).
+
 | Case | Definition | Expected active |
 | --- | --- | --- |
 | 1 | minimal (languages, name) | always, `dev-back`, `dev-front` |
@@ -188,19 +190,10 @@ reads the commit, not the working tree.
 The wording of each definition (a task of its own), the reaction rules and how they relate to
 agents (still to be discussed), the orchestrator (its own spec), containerised agents.
 
-## Open questions for the operator
+## Operator's decisions of 2026-12-23
 
-1. **The `surfaces` fact.** Add the optional field `project.surfaces` to the definition schema?
-   *Recommendation:* yes, now, while version 1 is still a draft (no migration). Without it, both
-   sides are always enabled and the rules deduce little.
-2. **Triage and accessibility review.** *Recommendation:* no triage agent (it is part of
-   `project-lead`'s mission); add `review-accessibility`, active on the front side, and add it to
-   the roles of `routing.toml` and the journal.
-3. **Inactive agents on disk.** Write every definition (proposed here), or only the active ones,
-   which changes the rule "the lock lists the embedded set"? *Recommendation:* write them all for
-   the first version; revisit if a model starts inactive agents in practice.
-4. **Conventions by default.** Is a declared test tool enough to turn its convention on?
-   *Recommendation:* yes; "tests must be written" is the base convention, and a project turns it
-   off explicitly.
-5. **Name of this file.** The card asks for `spec-agent-catalog.md`, the queue for
-   `spec-agent-catalogue.md`. *Recommendation:* keep the queue's name.
+1. The optional field `project.surfaces` is added to the definition schema.
+2. No triage agent. `review-accessibility` is added, active on the front side, also in the roles of
+   `routing.toml` and of the journal.
+3. Every definition is written, inactive ones included (first version).
+4. A declared test tool turns its convention on; a project turns it off explicitly.

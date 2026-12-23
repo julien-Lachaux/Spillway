@@ -137,9 +137,10 @@ pub fn validate_project(project_root: &Path, level: Level) -> Vec<Problem> {
         }
     };
     let files = DiskFiles::new(project_root);
+    let catalog = crate::catalog::keys();
     let context = Context {
         files: Some(&files),
-        catalog: None,
+        catalog: Some(&catalog),
     };
     with_stray(
         stray,
