@@ -256,6 +256,10 @@ fn a_project_is_adopted_cloned_and_started() {
         assert!(requests.contains(command), "{command}");
     }
     assert!(ok(&home.run(&["project", "ls"])).contains("deployed"));
+    // A clone of a private repository may stay there.
+    let adopt = fs::metadata(home.path(".local/state/spillway/client/adopt")).unwrap();
+    let mode = std::os::unix::fs::PermissionsExt::mode(&adopt.permissions());
+    assert_eq!(mode & 0o777, 0o700);
 }
 
 #[test]

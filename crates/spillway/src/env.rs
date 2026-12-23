@@ -12,6 +12,7 @@ use spillway_common::envelope::Event;
 use spillway_common::environment::{EnvironmentInfo, Kind};
 use spillway_common::request::Actor;
 use spillway_common::workspace::Workspace;
+use spillway_log::view;
 use spillway_routing::plain;
 
 use crate::client::{self, Environment, Problem, State};
@@ -295,7 +296,9 @@ pub fn table(head: &[&str], rows: &[Vec<String>]) -> String {
 
 pub fn printed(line: &Line, value: &Value, text: impl FnOnce() -> String) -> String {
     if line.json {
-        format!("{value}\n")
+        // An environment's text may be in it: nothing a terminal would act on goes out as is.
+        let text = view::json(value).expect("a value serializes");
+        format!("{text}\n")
     } else {
         text()
     }
@@ -736,7 +739,8 @@ pub fn progress(event: Event) {
         Event::Warning { message, .. } => format!("warning: {message}"),
         Event::Unrecognised => return,
     };
-    eprintln!("{}", plain(&text));
+    // Marked as the words of the environment.
+    eprintln!("environment | {}", plain(&text));
 }
 
 /// `workspace.up` and `workspace.down` on the chosen environment.

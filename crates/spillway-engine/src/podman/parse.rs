@@ -509,6 +509,11 @@ impl Inspected {
             joined_container: network
                 .strip_prefix("container:")
                 .map(|id| clean_text(id, MAX_TEXT)),
+            joined_namespaces: [&config.pid_mode, &config.ipc_mode, &config.uts_mode]
+                .into_iter()
+                .filter_map(|mode| mode.strip_prefix("container:"))
+                .map(|id| clean_text(id, MAX_TEXT))
+                .collect(),
             capabilities_added: clean_list(config.cap_add.as_deref()),
             effective_capabilities: clean_list(self.effective_caps.as_deref()),
             no_new_privileges: config

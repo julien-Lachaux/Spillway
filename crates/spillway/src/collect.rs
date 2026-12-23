@@ -210,6 +210,9 @@ fn ask(
     let mut ssh = Command::new("ssh");
     ssh.args(transport::NOTHING_LENT)
         .args(["-o", "BatchMode=yes", "-o", "ConnectTimeout=15"]);
+    for option in transport::OWN_CONNECTION {
+        ssh.args(["-o", option]);
+    }
     if let Some((file, name)) = &destination.key {
         for option in transport::pinned(file, name)? {
             ssh.arg("-o").arg(option);

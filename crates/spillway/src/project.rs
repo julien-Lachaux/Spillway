@@ -447,6 +447,14 @@ fn tool(program: &str, args: &[&str], folder: Option<&Path>) -> Result<(), Strin
     Err(plain(&last.chars().take(600).collect::<String>()))
 }
 
+/// A folder for clones of private repositories: closed to other accounts.
+fn private_folder(folder: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(folder)?;
+    #[cfg(unix)]
+    std::fs::set_permissions(folder, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
+    Ok(())
+}
+
 /// `spillway-project init` in a temporary clone, committed and pushed with the operator's own
 /// Git access. The token is not given to Git.
 fn adopt(full: &str, version: &str) -> Result<(), Failure> {
@@ -455,7 +463,7 @@ fn adopt(full: &str, version: &str) -> Result<(), Failure> {
         std::fs::remove_dir_all(&folder).map_err(|e| failed(format!("cannot clean up: {e}")))?;
     }
     if let Some(parent) = folder.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| failed(e.to_string()))?;
+        private_folder(parent).map_err(|e| failed(e.to_string()))?;
     }
     let target = folder
         .to_str()

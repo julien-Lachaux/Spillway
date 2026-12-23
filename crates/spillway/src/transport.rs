@@ -40,6 +40,16 @@ pub enum Target {
 /// agent, no display, no forwarded port, no terminal. Goes before the other arguments.
 pub const NOTHING_LENT: [&str; 5] = ["-a", "-x", "-T", "-o", "ClearAllForwardings=yes"];
 
+/// `-o` options of every connection: nothing forwarded or run here, and no connection opened
+/// earlier is reused, which would skip the check of the host key.
+pub const OWN_CONNECTION: [&str; 5] = [
+    "ForwardAgent=no",
+    "ForwardX11=no",
+    "PermitLocalCommand=no",
+    "ControlMaster=no",
+    "ControlPath=none",
+];
+
 /// The `-o` options that make `ssh` accept one host key only.
 pub fn pinned(file: &Path, name: &str) -> Result<Vec<String>, String> {
     Pin {
@@ -97,17 +107,13 @@ fn command(target: &Target, verb: Verb) -> Result<Command, String> {
     let mut options: Vec<String> = [
         "BatchMode=yes",
         "PreferredAuthentications=publickey",
-        "ForwardAgent=no",
-        "ForwardX11=no",
-        "PermitLocalCommand=no",
-        // A connection opened earlier would skip the check of the host key.
-        "ControlMaster=no",
-        "ControlPath=none",
         "ServerAliveInterval=15",
         "ServerAliveCountMax=4",
     ]
+    .into_iter()
+    .chain(OWN_CONNECTION)
     .map(String::from)
-    .into();
+    .collect();
     options.push(format!("ConnectTimeout={CONNECT_SECONDS}"));
     options.extend(pin.options()?);
     let mut command = Command::new("ssh");

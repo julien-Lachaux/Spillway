@@ -159,12 +159,21 @@ fn environments_are_collected_merged_and_deduplicated() {
     );
     let args = home.read("ssh.args");
     assert!(
-        args.contains(
-            "-a -x -T -o ClearAllForwardings=yes -o BatchMode=yes -o ConnectTimeout=15 \
-             -- dev-server-1 spillway-env rpc\n"
-        ),
+        args.contains("-a -x -T -o ClearAllForwardings=yes -o BatchMode=yes -o ConnectTimeout=15 "),
         "{args}"
     );
+    assert!(
+        args.contains(" -- dev-server-1 spillway-env rpc\n"),
+        "{args}"
+    );
+    for option in [
+        "ForwardAgent=no",
+        "PermitLocalCommand=no",
+        "ControlMaster=no",
+        "ControlPath=none",
+    ] {
+        assert!(args.lines().all(|l| l.contains(option)), "{option}: {args}");
+    }
     assert_eq!(args.lines().count(), 2, "each destination once");
     let request: Value = serde_json::from_str(&home.read("dev-server-1.request")).unwrap();
     assert_eq!(request["command"], "journal.export");

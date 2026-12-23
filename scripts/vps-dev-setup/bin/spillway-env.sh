@@ -770,8 +770,10 @@ cmd_ls() {
     if [[ "$json" == --json ]]; then
       (( first )) || printf ','
       first=0
-      printf '{"slug":"%s","branch":"%s","containers":%d,"url":"https://%s","worktree":"%s"}' \
-        "$slug" "$(state_get "$slug" BRANCH)" "$running" "$(state_get "$slug" HOST)" "$(state_get "$slug" WORKTREE)"
+      # A branch name of a hostile repository may hold quotes.
+      printf '{"slug":%s,"branch":%s,"containers":%d,"url":%s,"worktree":%s}' \
+        "$(json_string "$slug")" "$(json_string "$(state_get "$slug" BRANCH)")" "$running" \
+        "$(json_string "https://$(state_get "$slug" HOST)")" "$(json_string "$(state_get "$slug" WORKTREE)")"
     else
       printf '%-42s %-30s %-10s https://%s\n' "$slug" "$(state_get "$slug" BRANCH)" "$running" "$(state_get "$slug" HOST)"
     fi

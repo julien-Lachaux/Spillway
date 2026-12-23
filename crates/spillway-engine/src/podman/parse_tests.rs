@@ -420,3 +420,18 @@ fn error_messages() {
     };
     assert_eq!(message.len(), MAX_TEXT);
 }
+
+#[test]
+fn the_namespaces_of_a_foreign_container_cannot_be_joined() {
+    for field in ["PidMode", "IpcMode", "UTSMode"] {
+        let pointer = format!("/0/HostConfig/{field}");
+        let joined = posture(&with(INSPECT, &pointer, json!("container:abc")));
+        let broken = |siblings: &[&str]| {
+            crate::posture::audit(&joined, siblings)
+                .iter()
+                .any(|v| v.to_string().contains("outside the workspace"))
+        };
+        assert!(broken(&[]), "{field}");
+        assert!(!broken(&["abc"]), "{field}");
+    }
+}
