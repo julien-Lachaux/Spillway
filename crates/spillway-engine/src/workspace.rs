@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
-use crate::posture::{self, Advisory, Excess, MountRules, Violation};
+use crate::posture::{self, Advisory, Excess, MountRules, SharedMount, Violation};
 use crate::{
     clean_text, ContainerEngine, ContainerId, ContainerInfo, ContainerName, ContainerPosture,
     ContainerState, ContainerStats, EngineError, LogLine, LogQuery, NameRule, NetworkName,
@@ -222,6 +222,8 @@ pub struct ContainerAudit {
     /// Limits above the applicable ones: to show as warnings, the workspace does not fail.
     pub excesses: Vec<Excess>,
     pub advisories: Vec<Advisory>,
+    /// Mounts that are allowed but reach beyond the workspace: warnings too.
+    pub shared: Vec<SharedMount>,
 }
 
 /// Result of [`audit`].
@@ -239,6 +241,15 @@ impl AuditReport {
     /// `true`: the workspace fails with [`posture::POSTURE_VIOLATION`].
     pub fn violated(&self) -> bool {
         self.findings.iter().any(|f| !f.violations.is_empty())
+    }
+
+    /// One line per [`SharedMount`], for the caller to print as warnings.
+    pub fn shared_warnings(&self) -> Vec<String> {
+        self.findings
+            .iter()
+            .flat_map(|f| f.shared.iter().map(move |s| (&f.container, s)))
+            .map(|(name, s)| format!("{}: {}: {s}", posture::SHARED_MOUNT, name.as_str()))
+            .collect()
     }
 
     /// One line per limit above the applicable one, for the caller to print as warnings.
@@ -292,6 +303,7 @@ pub async fn audit(
     let mut report = AuditReport::default();
     let mut elsewhere = Elsewhere::new(engine, scope, &around);
     for container in &containers {
+        let mut shared = Vec::new();
         let (violations, excesses, advisories) = match engine.inspect(&container.id).await {
             Ok(posture) => {
                 let mut violations = posture::audit(&posture, &siblings);
@@ -304,11 +316,12 @@ pub async fn audit(
                         });
                     }
                 }
-                violations.extend(
-                    elsewhere
-                        .foreign_volumes(&posture, container.created_at)
-                        .await,
-                );
+                shared = posture::shared_paths(&posture, mounts);
+                let (refused, volumes) = elsewhere
+                    .foreign_volumes(&posture, container.created_at)
+                    .await;
+                violations.extend(refused);
+                shared.extend(volumes);
                 (
                     violations,
                     posture::excesses(&posture, applicable),
@@ -322,12 +335,17 @@ pub async fn audit(
                 Vec::new(),
             ),
         };
-        if !violations.is_empty() || !excesses.is_empty() || !advisories.is_empty() {
+        if !violations.is_empty()
+            || !excesses.is_empty()
+            || !advisories.is_empty()
+            || !shared.is_empty()
+        {
             report.findings.push(ContainerAudit {
                 container: container.name.clone(),
                 violations,
                 excesses,
                 advisories,
+                shared,
             });
         }
     }
@@ -390,6 +408,7 @@ async fn intruders(
                     violations: vec![Violation::NotInspectable(error.to_string())],
                     excesses: Vec::new(),
                     advisories: Vec::new(),
+                    shared: Vec::new(),
                 });
                 continue;
             }
@@ -400,6 +419,7 @@ async fn intruders(
                 violations,
                 excesses: Vec::new(),
                 advisories: Vec::new(),
+                shared: Vec::new(),
             });
             found.push(container.clone());
         }
@@ -442,17 +462,19 @@ impl<'a> Elsewhere<'a> {
         found
     }
 
-    /// The volumes of `posture` that are of another workspace: by their label or name, or, when
-    /// neither says they are ours, because a container of another workspace mounted them first:
-    /// one created no later than this one, `created`. A later borrower is refused by its own
-    /// audit and takes nothing from the owner.
+    /// The volumes of `posture` that are of another workspace, to refuse: by their label or name,
+    /// or, for an anonymous one, because a container of another workspace mounted it first: one
+    /// created no later than this one, `created`. A later borrower is refused by its own audit
+    /// and takes nothing from the owner. A volume with a name of nobody's, mounted that way by
+    /// another workspace, is shared: it only warns.
     async fn foreign_volumes(
         &mut self,
         posture: &ContainerPosture,
         created: Option<Timestamp>,
-    ) -> Vec<Violation> {
+    ) -> (Vec<Violation>, Vec<SharedMount>) {
         let scope = self.scope;
         let mut found = Vec::new();
+        let mut shared = Vec::new();
         for mount in &posture.mounts {
             let ObservedMount::Volume { name, labels } = mount else {
                 continue;
@@ -469,6 +491,7 @@ impl<'a> Elsewhere<'a> {
             if labels.contains_key(LABEL_WORKSPACE) || scope.bears_name(name) {
                 continue;
             }
+            let anonymous = is_anonymous(name);
             let around = self.around;
             for container in around {
                 let Some(other) = scope.other_owner(container.name.as_str(), &container.labels)
@@ -481,10 +504,21 @@ impl<'a> Elsewhere<'a> {
                 }
                 match self.inspect(container).await {
                     Ok(Some(theirs)) if mounts_volume(&theirs, name) => {
-                        found.push(foreign(other, Some(container.name.as_str().to_string())));
+                        let holder = container.name.as_str().to_string();
+                        if anonymous {
+                            found.push(foreign(other, Some(holder)));
+                        } else {
+                            shared.push(SharedMount::Volume {
+                                volume: clean_text(name, 100),
+                                workspace: other,
+                                holder,
+                            });
+                        }
                         break;
                     }
                     Ok(_) => {}
+                    // A volume with a name is never refused for who else holds it.
+                    Err(_) if !anonymous => {}
                     Err(error) => {
                         found.push(Violation::NotInspectable(format!(
                             "whether volume {} is of another workspace is unknown: {error}",
@@ -495,8 +529,17 @@ impl<'a> Elsewhere<'a> {
                 }
             }
         }
-        found
+        (found, shared)
     }
+}
+
+/// The engine names a volume that was given no name with 64 hexadecimal digits: it is the own
+/// volume of the workspace whose container made it.
+fn is_anonymous(volume: &str) -> bool {
+    volume.len() == 64
+        && volume
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 fn mounts_volume(posture: &ContainerPosture, volume: &str) -> bool {

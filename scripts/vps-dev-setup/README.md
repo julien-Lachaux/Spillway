@@ -398,7 +398,8 @@ workspace's containers, and the command fails with one line per problem:
 ```
 
 The Rust `spillway-env` also refuses the name or alias of another workspace, and mounts of
-`~/.ssh`, `/run`, Spillway's folders or another workspace's volume, read-only ones included
+`~/.ssh`, `/run`, Spillway's folders or another workspace's volume, read-only ones included, and
+warns about the clone's `.git` folder and volumes shared between workspaces
 ([docs/spillway-env.md](../../docs/spillway-env.md#what-a-workspaces-containers-may-not-take));
 this Bash tool does not check them.
 
