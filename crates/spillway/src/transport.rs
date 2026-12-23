@@ -1,5 +1,5 @@
 //! One call to the `spillway-env` of an environment: directly for the local one, over SSH for a
-//! remote one. The remote command line is one of two constants, so nothing crosses the remote
+//! remote one, and the same for `spillway-orchestrator`. The remote command line is one of four constants, so nothing crosses the remote
 //! shell (contract, section 2). What comes back is untrusted: bounded in size and time.
 
 use std::io::{BufRead, BufReader, Read, Write};
@@ -84,21 +84,38 @@ impl Pin {
     }
 }
 
-/// The two constant command lines.
+/// The programs a call can talk to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Program {
+    Env,
+    /// Orchestrator role only (`specs/spec-orchestrator.md`: a local call, or SSH).
+    Orchestrator,
+}
+
+impl Program {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Env => "spillway-env",
+            Self::Orchestrator => "spillway-orchestrator",
+        }
+    }
+}
+
+/// The two verbs; with the program, the constant command lines.
 #[derive(Clone, Copy)]
 pub enum Verb {
     Version,
     Rpc,
 }
 
-fn command(target: &Target, verb: Verb) -> Result<Command, String> {
+fn command(target: &Target, program: Program, verb: Verb) -> Result<Command, String> {
     let verb = match verb {
         Verb::Version => "version",
         Verb::Rpc => "rpc",
     };
     let (address, pin) = match target {
         Target::Local => {
-            let mut command = Command::new("spillway-env");
+            let mut command = Command::new(program.name());
             command.arg(verb);
             return Ok(command);
         }
@@ -121,7 +138,7 @@ fn command(target: &Target, verb: Verb) -> Result<Command, String> {
     for option in options {
         command.arg("-o").arg(option);
     }
-    command.arg("--").arg(address).args(["spillway-env", verb]);
+    command.arg("--").arg(address).args([program.name(), verb]);
     Ok(command)
 }
 
@@ -146,23 +163,24 @@ fn limit_of(given: Duration) -> Duration {
 /// environment could not be reached.
 pub fn call(
     target: &Target,
+    program: Program,
     verb: Verb,
     input: Option<&str>,
     limit: Duration,
     mut on_line: impl FnMut(&str),
 ) -> Result<Ended, String> {
     let limit = limit_of(limit);
-    let mut child = command(target, verb)?
+    let mut child = command(target, program, verb)?
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| {
-            let program = match target {
-                Target::Local => "spillway-env",
+            let started = match target {
+                Target::Local => program.name(),
                 Target::Remote { .. } => "ssh",
             };
-            format!("cannot start {program}: {e}")
+            format!("cannot start {started}: {e}")
         })?;
     let deadline = Instant::now() + limit;
     let (Some(mut stdin), Some(stdout), Some(stderr)) =
