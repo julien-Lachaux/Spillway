@@ -189,7 +189,12 @@ impl Scheduler<'_> {
     /// others.
     pub fn tick(&self) -> Result<(), Failure> {
         let mut first = None;
+        let projects = self.store.projects()?;
         for task in self.store.tasks()? {
+            // Not assigned here, or being moved: hands off.
+            if projects.get(&task.project).is_none_or(|p| p.exported) {
+                continue;
+            }
             let done = match task.state {
                 // Waiting for its tests: the attempt is still open.
                 State::Waiting if task.active.as_ref().is_some_and(|a| a.testing.is_some()) => {

@@ -225,3 +225,57 @@ fn a_merged_pull_request_is_reported() {
     assert_eq!(said(&o), "pull request 7: merged\n");
     assert!(home.requests().contains("\"state\":\"merged\""));
 }
+
+#[test]
+fn a_project_moves_and_comes_back_when_the_new_orchestrator_refuses() {
+    let home = Home::new();
+    home.write(
+        ".config/spillway/environments.toml",
+        "environments = [ { name = \"box\", address = \"dev@box\", fingerprint = \"SHA256:x\" } ]\n",
+    );
+    let list = home.path(".config/spillway/environments.toml");
+    fs::set_permissions(list, std::os::unix::fs::PermissionsExt::from_mode(0o600)).unwrap();
+    // The remote orchestrator: its answers are in `remote/`.
+    home.program(
+        "ssh",
+        "request=$(cat)\n\
+         printf 'box %s\\n' \"$request\" >> \"$HOME/requests\"\n\
+         command=$(printf '%s' \"$request\" | sed 's/.*\"command\":\"\\([^\"]*\\)\".*/\\1/')\n\
+         cat \"$HOME/remote/$command\"\n\
+         grep -q '\"ok\":true' \"$HOME/remote/$command\"",
+    );
+    let remote = |command: &str, data: Value| {
+        let line = json!({"ok": true, "contract": 1, "data": data});
+        home.write(&format!("remote/{command}"), &format!("{line}\n"));
+    };
+    home.answer("status", json!({"projects": [{"project": "demo"}]}));
+    home.answer(
+        "project.export",
+        json!({"environments": ["box"], "max_attempts": null,
+               "session_timeout_seconds": null, "tasks": [{"id": "t-1"}]}),
+    );
+    home.answer("project.release", json!({}));
+    home.answer("project.assign", json!({}));
+    remote("status", json!({"projects": []}));
+    remote("project.import", json!({}));
+    remote("project.assign", json!({}));
+    let run = || home.run(&["task", "move", "demo", "--from", "local", "--to", "box"]);
+    let o = run();
+    assert_eq!(said(&o), "demo: 1 tasks moved to box\n");
+    let asked = home.requests();
+    assert!(asked.contains("project.release"), "{asked}");
+
+    fs::remove_file(home.path("requests")).unwrap();
+    home.write(
+        "remote/project.assign",
+        "{\"ok\":false,\"contract\":1,\"error\":{\"code\":\"invalid_request\",\"message\":\"no\",\"details\":{}}}\n",
+    );
+    let o = run();
+    assert!(said(&o).contains("stays where it was"), "{}", said(&o));
+    let asked = home.requests();
+    assert!(!asked.contains("project.release"), "{asked}");
+    // Assigned to the old one again.
+    assert!(asked
+        .lines()
+        .any(|l| !l.starts_with("box ") && l.contains("project.assign")));
+}
