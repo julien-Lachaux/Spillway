@@ -19,7 +19,7 @@ use spillway_common::request::{Actor, Request};
 use spillway_common::workspace::WorkspaceState;
 use spillway_engine::WorkspaceNames;
 
-use super::agent::{end_processes, now, MARKER};
+use super::agent::{end_processes, lock_soon, now, MARKER};
 use super::approval::{self, Hook};
 use super::declared;
 use super::exec::{self, Spec};
@@ -189,7 +189,9 @@ pub async fn start(
     let project = up::present_worktree(context, &record).await?;
     let files = Files::new(context.store.dir(), slug);
     let busy = || ContractError::new(ErrorCode::Busy, "the tests of this workspace are running");
-    if files.supervised() {
+    // A supervisor that wrote its end still holds the lock for an instant: not a run.
+    let ended = files.load()?.is_some_and(|r| r.finished_at.is_some());
+    if files.supervised() && !ended {
         return Err(busy());
     }
 
@@ -225,7 +227,11 @@ pub async fn start(
     let lock = options
         .open(files.lock())
         .map_err(|e| internal(format!("cannot open the run lock: {e}")))?;
-    lock.try_lock().map_err(|_| busy())?;
+    if ended {
+        lock_soon(&lock).map_err(|()| busy())?;
+    } else {
+        lock.try_lock().map_err(|_| busy())?;
+    }
     let _ = fs::remove_file(files.log());
     let started_at = now();
     let none = commands.is_empty();

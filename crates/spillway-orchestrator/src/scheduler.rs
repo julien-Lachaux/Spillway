@@ -206,8 +206,11 @@ impl Scheduler<'_> {
                 State::Waiting => self.start(task),
                 State::Running => self.poll(task),
                 State::Review => review::step(self, task),
-                State::Done => removal::step(self, task),
-                State::Failed => Ok(()),
+                State::Done => match removal::purge(self, &task) {
+                    Ok(false) => removal::step(self, task),
+                    other => other.map(drop),
+                },
+                State::Failed => removal::purge(self, &task).map(drop),
             };
             if let Err(e) = done {
                 first.get_or_insert(e);

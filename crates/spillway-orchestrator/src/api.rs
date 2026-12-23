@@ -30,7 +30,7 @@ const READS: [&str; 7] = [
     "task.show",
     "task.log",
 ];
-const MUTATIONS: [&str; 10] = [
+const MUTATIONS: [&str; 11] = [
     "project.export",
     "project.import",
     "project.release",
@@ -41,6 +41,7 @@ const MUTATIONS: [&str; 10] = [
     "task.retry",
     "task.publication",
     "task.pull-request",
+    "task.link",
 ];
 
 const MAX_TITLE_CHARS: usize = 200;
@@ -139,7 +140,7 @@ pub fn read(
         }
         "status" => {
             request.allow_args(&[])?;
-            status(store)
+            status(store, environments)
         }
         "task.list" => {
             request.allow_args(&["project", "state", "full"])?;
@@ -237,7 +238,21 @@ fn providers(store: &Store, environments: &dyn Environments, test: bool) -> Resu
     Ok(json!({ "providers": providers, "unreachable": unreachable }))
 }
 
-fn status(store: &Store) -> Result<Value, Failure> {
+/// Said where this machine also runs agents: they can read what the orchestrator holds.
+pub const SHARED_WARNING: &str = "this environment has both the roles orchestrator and dev: its \
+    agents can read the orchestrator's SSH key, state, matrix and journal";
+
+/// The warning, if `spillway-env` on this machine names both roles.
+pub fn shared_environment(environments: &dyn Environments) -> Option<&'static str> {
+    let info = environments
+        .call("local", "environment.info", json!({}))
+        .ok()?;
+    let roles = info.get("roles")?.as_array()?;
+    let has = |name: &str| roles.iter().any(|r| r == name);
+    (has("orchestrator") && has("dev")).then_some(SHARED_WARNING)
+}
+
+fn status(store: &Store, environments: &dyn Environments) -> Result<Value, Failure> {
     let since = store.running_since()?;
     let projects: Vec<_> = store
         .projects()?
@@ -259,6 +274,7 @@ fn status(store: &Store) -> Result<Value, Failure> {
         "since": since,
         "projects": projects,
         "tasks": counts,
+        "warnings": shared_environment(environments).into_iter().collect::<Vec<_>>(),
     }))
 }
 
@@ -288,6 +304,7 @@ pub fn mutate(store: &Store, cx: &Context, request: &Request) -> Result<Value, F
         "project.release" => moving::release(store, request),
         "task.publication" => publication::publication(store, cx.now, request),
         "task.pull-request" => publication::pull_request(store, cx.now, request),
+        "task.link" => publication::link(store, cx.now, request),
         _ => Err(Failure::new("internal", "this command is not a mutation")),
     }
 }
@@ -366,7 +383,7 @@ fn assign(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failu
     )
 }
 
-fn card(value: Option<&Value>) -> Result<Option<Card>, Failure> {
+pub(crate) fn card(value: Option<&Value>) -> Result<Option<Card>, Failure> {
     let Some(value) = value.filter(|v| !v.is_null()) else {
         return Ok(None);
     };
