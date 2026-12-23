@@ -109,9 +109,15 @@ async fn it_starts_passes_the_audit_and_goes_with_the_workspace() {
 
     let names = WorkspaceNames::new("demo").unwrap();
     let scope = Scope::new(names, &[], edge).unwrap();
-    let report = workspace::audit(&engine, &scope, &limits(), Duration::from_secs(1))
-        .await
-        .unwrap();
+    let report = workspace::audit(
+        &engine,
+        &scope,
+        &limits(),
+        Duration::from_secs(1),
+        &Default::default(),
+    )
+    .await
+    .unwrap();
     assert!(!report.violated(), "{report:?}");
 
     let report = workspace::cleanup(&engine, &scope).await.unwrap();

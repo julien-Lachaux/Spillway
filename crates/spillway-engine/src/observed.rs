@@ -1,6 +1,7 @@
 //! What an engine reports, already validated and engine-neutral.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 use serde::Serialize;
 
@@ -45,6 +46,19 @@ pub struct ObservedLimits {
     pub pids: Option<u64>,
 }
 
+/// Something of the environment that a container mounts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ObservedMount {
+    /// A folder or file of the environment. `paths`: as given to the engine, then with its
+    /// symbolic links followed when that leads elsewhere. Each of them is judged.
+    Path { paths: Vec<PathBuf>, writable: bool },
+    /// A volume of the engine, with its own labels.
+    Volume {
+        name: String,
+        labels: BTreeMap<String, String>,
+    },
+}
+
 /// The security-relevant state of a container, whoever created it. Judged by
 /// [`crate::posture::audit`].
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -72,6 +86,12 @@ pub struct ContainerPosture {
     pub published_ports: Vec<String>,
     pub writable_binds: Vec<String>,
     pub engine_socket_mounted: bool,
+    /// Where the engine keeps its images and volumes is mounted, or a part of it that is not one
+    /// volume.
+    pub engine_storage_mounted: bool,
+    pub mounts: Vec<ObservedMount>,
+    /// The names this container answers to on its networks, besides its own.
+    pub network_names: Vec<String>,
 }
 
 /// The fields of `workspace.stats` in the `spillway-env` contract.

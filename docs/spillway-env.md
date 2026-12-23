@@ -173,6 +173,40 @@ worktree only and has no URL.
 `up` and `down` run a command only once the operator has
 [approved it](#approval-of-project-commands).
 
+### What a workspace's containers may not take
+
+After the command, `up` checks every container of the workspace against section 9 of
+[the container engine spec](../specs/spec-container-engine.md). Two rules are about its
+neighbours. A violation fails the workspace (`posture_violation`), stops its containers and
+removes its route; the message names the container and the reason.
+
+**Names.** A container may not have, on any network, the name or alias of another workspace
+(`ws-<other>…`). `up` also looks at every running container of the shared network: one that
+takes a name of this workspace without belonging to it, or that belongs to no workspace and
+takes a name of another one, is stopped too.
+
+**Mounts.** No container may mount, read-only or not:
+
+- `~/.ssh`;
+- anything under `/run` or `/var/run`;
+- a Spillway folder: `~/spillway` (or `SPILLWAY_ROOT`), `~/.config/spillway`,
+  `~/.local/state/spillway`, `~/.cache/spillway`, `/etc/spillway`, `/var/lib/spillway`,
+  `/var/cache/spillway`, `/var/log/spillway`, `/usr/local/lib/spillway`;
+- a folder that holds one of these (the home folder, `/`), or a link that leads to one;
+- the engine's storage, or the volume of another workspace: one named or labelled for it, or
+  one that its containers mounted first. If a refused workspace's container is left over and
+  still holds such a volume, the message names it: remove it.
+
+The exceptions are the workspace's own worktree and, for a project of a group, the group's
+`context/` folder, read-only.
+
+**A project that uses such a mount or name must adapt** before its next `up`: copy what it
+needs into the worktree instead of mounting it from the home folder, keep its Compose volumes
+prefixed with the workspace's name (the default when the Compose project is
+`SPILLWAY_WORKSPACE_NAME`), and give each workspace its own volume instead of one shared
+between workspaces (a package cache, for example). The clone's `.git` folder is one of the
+protected ones: a worktree mounted alone has no Git history inside the container.
+
 `up` and `down` print progress before the result: event lines with `--json` or `rpc`, else
 messages on stderr. They go on when the caller stops reading; `workspace show` gives the
 outcome. `down` refuses a worktree with uncommitted or untracked files unless `--force`, and
