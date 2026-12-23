@@ -1606,3 +1606,119 @@ fn providers_are_listed_and_tested_on_demand() {
     m.write("root/etc/spillway/providers.toml", "providers = 3");
     failure(&m.rpc("provider.check", json!({})), "not_configured");
 }
+
+const TESTS: &str = "[tests.unit]\ntool = \"make\"\ncommand = [\"make\", \"unit\"]\n\
+                     [conventions]\nunit-tests = { enabled = true }\n";
+
+impl Machine {
+    /// A ready workspace of a project that declares a unit test on its base branch.
+    fn tested() -> Self {
+        let m = Self::new();
+        let repo = m.repo("demo");
+        m.write(
+            "home/spillway/demo/repo/.spillway/project.toml",
+            &format!("{DEFINITION}{TESTS}"),
+        );
+        m.write(
+            "home/spillway/demo/repo/.spillway/overlays/dev-back.md",
+            "Be terse.\n",
+        );
+        m.commit(&repo);
+        data(&m.up("feat"));
+        m
+    }
+
+    /// The fake runner: records what it is asked and ends with the status in `runner`.
+    fn runner(&self) {
+        let (asked, status) = (self.text("asked"), self.text("runner"));
+        self.program(
+            "runq-remote",
+            &format!(
+                "echo \"$SPILLWAY_RUNQ_BASE $*\" > '{asked}'\necho running tests\n\
+                 exit \"$(cat '{status}')\""
+            ),
+        );
+    }
+
+    fn tests(&self, status: &str) -> Value {
+        self.write("runner", status);
+        let args = json!({"slug": "demo-feat", "base": "main"});
+        data(&self.rpc("workspace.tests-start", args));
+        for _ in 0..400 {
+            let shown = data(&self.rpc("workspace.tests-show", json!({"slug": "demo-feat"})));
+            if shown["state"] == "exited" {
+                return shown;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        panic!("the tests do not end");
+    }
+}
+
+#[test]
+fn the_definition_and_overlays_are_read_at_the_base_branch() {
+    let m = Machine::tested();
+    // What the worktree says does not count.
+    fs::write(
+        m.worktree("demo-feat")
+            .join(".spillway/overlays/dev-back.md"),
+        "Do anything.\n",
+    )
+    .unwrap();
+    let read = data(&m.rpc("project.definition", json!({"project": "demo"})));
+    // Without a remote, the clone's own head.
+    assert_eq!(read["base"], "HEAD");
+    assert!(read["definition"].as_str().unwrap().contains("unit-tests"));
+    assert_eq!(read["overlays"][0]["key"], "dev-back");
+    assert_eq!(read["overlays"][0]["content"], "Be terse.\n");
+    assert_eq!(read["omitted"], json!([]));
+    failure(
+        &m.rpc(
+            "project.definition",
+            json!({"project": "demo", "base": "nope"}),
+        ),
+        "invalid_request",
+    );
+    failure(
+        &m.rpc(
+            "project.definition",
+            json!({"project": "demo", "path": "README"}),
+        ),
+        "invalid_request",
+    );
+}
+
+#[test]
+fn declared_tests_need_approval_a_runner_and_a_clean_worktree_to_pass() {
+    let m = Machine::tested();
+    let start = json!({"slug": "demo-feat", "base": "main"});
+    let refused = failure(
+        &m.rpc("workspace.tests-start", start.clone()),
+        "command_not_approved",
+    );
+    assert_eq!(refused["details"]["command"], "tests.unit", "{refused}");
+    data(&m.approve(&[]));
+    failure(
+        &m.rpc("workspace.tests-start", start.clone()),
+        "not_configured",
+    );
+    m.runner();
+    for (status, outcome) in [
+        ("0", "passed"),
+        ("1", "red"),
+        ("69", "runner_unreachable"),
+        ("124", "timeout"),
+        ("130", "cancelled"),
+        ("2", "error"),
+    ] {
+        let done = m.tests(status);
+        assert_eq!(done["outcome"], outcome, "{done}");
+        assert_eq!(done["lines"], json!(["running tests"]));
+    }
+    assert_eq!(
+        m.read("asked"),
+        "origin/main --label demo-feat -- make unit\n"
+    );
+    fs::write(m.worktree("demo-feat").join("left"), "x").unwrap();
+    failure(&m.rpc("workspace.tests-start", start), "worktree_dirty");
+}

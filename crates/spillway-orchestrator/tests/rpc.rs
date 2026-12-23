@@ -330,6 +330,8 @@ fn fake_env(home: &Home) {
          *'\"agent.start\"'*) {running} ;;\n\
          *'\"agent.show\"'*) if [ -e \"$HOME/ended\" ]; then {done}; else {running}; fi ;;\n\
          *'\"workspace.changes\"'*) {changes} ;;\n\
+         *'\"project.definition\"'*) {definition} ;;\n\
+         *'\"workspace.tests-'*) {tested} ;;\n\
          *) exit 1 ;;\nesac\n",
         info = data(&info),
         repos = data(&repos),
@@ -338,6 +340,8 @@ fn fake_env(home: &Home) {
         running = session("running", Value::Null),
         done = session("exited", json!("done")),
         changes = data(&changes),
+        definition = data(&json!({"definition": null})),
+        tested = data(&json!({"state": "exited", "outcome": "none", "lines": []})),
     );
     let path = bin.join("spillway-env");
     executable::write_executable(&path, &script);

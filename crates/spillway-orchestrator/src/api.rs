@@ -374,6 +374,9 @@ fn create(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failu
         active: None,
         retried_from: 0,
         not_before: None,
+        reviewing: None,
+        tested: None,
+        test_log: Vec::new(),
     };
     store.save_task(&task)?;
     Ok(json!({ "task": task }))
@@ -435,7 +438,9 @@ fn approve(store: &Store, cx: &Context, request: &Request) -> Result<Value, Fail
 fn stop(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failure> {
     request.allow_args(&["task"])?;
     let mut task = store.task(required(&request.args, "task")?)?;
-    let was_running = task.state == State::Running;
+    // A reviewer may be at work too.
+    let was_running =
+        task.state == State::Running || task.reviewing.as_ref().is_some_and(|r| r.model.is_some());
     let mut next = task.clone();
     next.apply(Change::Fail("stopped".into()))?;
     if was_running {
@@ -457,6 +462,7 @@ fn stop(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failure
     }
     task = next;
     task.active = None;
+    task.reviewing = None;
     note(&mut task, cx.now, format!("stopped by {}", request.actor));
     let open = task
         .attempts
@@ -488,6 +494,7 @@ fn retry(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failur
     let mut task = store.task(required(&request.args, "task")?)?;
     task.apply(Change::Retry)?;
     task.retried_from = task.attempts.len();
+    task.reviewing = None;
     task.not_before = None;
     note(&mut task, cx.now, format!("retried by {}", request.actor));
     save(store, &mut task)?;

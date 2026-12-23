@@ -110,6 +110,7 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
         | Invocation::Install(_)
         | Invocation::Run(_)
         | Invocation::Supervise { .. }
+        | Invocation::SuperviseTests { .. }
         | Invocation::MetricsCollect
         | Invocation::MetricsInstall
         | Invocation::SelfUpdate { .. } => {}
@@ -143,6 +144,11 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
     let request = match invocation {
         Invocation::MetricsCollect => {
             return metrics::collect::run(&machine).map(|()| Output::Text(String::new()));
+        }
+        Invocation::SuperviseTests { slug } => {
+            let settings = settings::Settings::load(&machine);
+            return block_on(workspaces::supervise_tests(&machine, settings, &slug))?
+                .map(|()| Output::Text(String::new()));
         }
         Invocation::Supervise { slug } => {
             let settings = settings::Settings::load(&machine);
