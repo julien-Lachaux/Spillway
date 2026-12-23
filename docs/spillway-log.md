@@ -98,7 +98,12 @@ The workstation collects the journals of the other environments itself during th
 | `--attempts` | number of tries in the session, up to 10000 |
 | `--tokens-in`, `--tokens-out` | a number, or `unknown` when the runner does not report it (never 0 for that) |
 | `--reviewer` | `provider/model@version`, or `operator` |
-| `--by`, `--reason` | one line of printable characters (64 and 500 at most) |
+| `--by`, `--reason` | one line of printable characters (64 and 500 at most), without an obvious secret |
+
+`approve` refuses a `--by` or `--reason` that holds a private key header, a known token prefix, a
+URL with a password, or a long random string, and records nothing; the message never repeats the
+value. Full 40 or 64 character hashes and UUIDs are accepted. This is a safety net: a short
+password, or a key of exactly 40 hexadecimal characters, goes through.
 
 ## With a matrix file
 

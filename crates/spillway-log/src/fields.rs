@@ -3,6 +3,7 @@
 //! The same rules apply when writing and when reading the journal back.
 
 use spillway_common::request::is_model_id;
+use spillway_common::secrets::{entropy, has_credential_shape};
 
 pub const TYPES: [&str; 10] = [
     "planning",
@@ -158,6 +159,59 @@ pub fn reason(value: &str) -> Result<(), String> {
     line(value, MAX_REASON_CHARS, "the reason")
 }
 
+/// Long random strings from this length on.
+const RANDOM_CHARS: usize = 32;
+
+/// Refuse free text that holds what is obviously a secret. For what is being written only: a
+/// journal read back keeps what it has. The message never holds the value.
+pub fn secret_free(option: &str, value: &str) -> Result<(), String> {
+    check(
+        !has_credential_shape(value) && !value.split_whitespace().any(is_random_word),
+        &format!(
+            "{option} seems to hold a secret (private key, token or long random string): \
+             nothing was recorded; describe it without its value"
+        ),
+    )
+}
+
+/// Whether a word holds a long random string. Commit and content hashes, UUIDs, identifiers,
+/// paths and branch names are ordinary words of a reason.
+fn is_random_word(word: &str) -> bool {
+    let separator = |c: char| !(c.is_ascii_alphanumeric() || "_-+".contains(c));
+    let parts = word.split(separator).any(|part| {
+        if part.len() < RANDOM_CHARS {
+            return false;
+        }
+        if part.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+            return !is_hash_or_uuid(part)
+                && part.chars().any(|c| c.is_ascii_digit())
+                && part.chars().any(|c| c.is_ascii_alphabetic())
+                && entropy(part) >= 3.0;
+        }
+        mixed(part) && entropy(part) >= 4.0
+    });
+    // Base64 holds '/', which the split above cuts: its '+' and '=' tell it from a path.
+    let base64 = word.len() >= RANDOM_CHARS
+        && !word.contains("://")
+        && (word.contains('+') || word.ends_with('='))
+        && mixed(word)
+        && entropy(word) >= 4.2;
+    parts || base64
+}
+
+/// Upper and lower case, and more than the single digit of a `V2` in a long name.
+fn mixed(text: &str) -> bool {
+    text.chars().any(|c| c.is_ascii_uppercase())
+        && text.chars().any(|c| c.is_ascii_lowercase())
+        && text.chars().filter(char::is_ascii_digit).count() >= 2
+}
+
+/// A full Git or SHA-256 hash, or a UUID.
+fn is_hash_or_uuid(text: &str) -> bool {
+    let groups: Vec<usize> = text.split('-').map(str::len).collect();
+    matches!(groups[..], [40] | [64] | [8, 4, 4, 4, 12])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -207,6 +261,52 @@ mod tests {
             &["", "Rust", "a b", "+x", &long],
         );
         table(id, &["20261222T101530123Z-abc123"], &["", "a b", "../x"]);
+    }
+
+    #[test]
+    fn obvious_secrets_are_refused_and_never_repeated() {
+        // Built here, so that no scanner takes the source for a leak.
+        let random = "q7Rk2mXv9TzL4bNc8WdH3sJf6PgY1aEu5Qo0";
+        let secrets = [
+            "-----BEGIN RSA PRIVATE KEY----- MIIEow".to_string(),
+            "-----BEGIN PGP PRIVATE KEY BLOCK-----".to_string(),
+            format!("the token ghp_{random} expired"),
+            format!("glpat-{}", &random[..20]),
+            format!("AKIA{}", "ABCDEFGHIJKLMNOP"),
+            format!("key=sk-{random}"),
+            format!("got {random}."),
+            format!("see https://example.com/reset?code={random}"),
+            "clone https://bob:hunter2@example.com/a.git".to_string(),
+            "api key 9f8e7d6c5b4a39281706f5e4d3c2b1a0".to_string(),
+            "wJalrXUtnFEMI/K7MDENG/bPxRfiCY+9aQ2mZ1".to_string(),
+        ];
+        for secret in &secrets {
+            let error = secret_free("--reason", secret).unwrap_err();
+            assert!(error.contains("--reason"), "{error}");
+            let leaked = secret.split_whitespace().filter(|w| w.len() > 8);
+            assert!(!leaked.into_iter().any(|w| error.contains(w)), "{error}");
+        }
+    }
+
+    #[test]
+    fn ordinary_words_of_a_reason_are_not_secrets() {
+        for reason in [
+            "changes authentication and secrets handling",
+            "regression of 4090f58c2a1b9d7e6f5a4b3c2d1e0f9a8b7c6d5e",
+            "4090f58..f0e8c5d, then 4090f58c2a1b9d7e6f5a4b3c2d1e0f9a8b7c6d5e..HEAD",
+            "image sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "run 123e4567-e89b-12d3-a456-426614174000",
+            "after attempt 20261222T101530123Z-abc123 and apr-20261222T101530123Z-9f8e7d",
+            "see https://github.com/acme/demo/pull/42#issuecomment-1234567890",
+            "https://example.com/a/very/long/path/with-many-segments-2026?tab=files",
+            "branch claude/project-thread-bg2tac-flaky-tests-2026",
+            "crates/spillway-env/src/workspaces/approval.rs",
+            "TestUserProfileServiceV2HandlesRetriesCorrectly fails",
+            "model anthropic/claude-sonnet-5-6@5.6, task T-1234",
+            "Jane Doe",
+        ] {
+            assert_eq!(secret_free("--reason", reason), Ok(()), "{reason}");
+        }
     }
 
     #[test]

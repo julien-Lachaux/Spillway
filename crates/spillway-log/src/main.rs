@@ -317,6 +317,12 @@ fn approve(mut args: Args, path: &Path) -> Result<(), Failure> {
     });
     args.done()?;
     event.validate()?;
+    if let Event::Approve(approval) = &event {
+        fields::secret_free("--by", &approval.by)?;
+        if let Some(reason) = &approval.reason {
+            fields::secret_free("--reason", reason)?;
+        }
+    }
     if let (Some(matrix), Event::Approve(approval)) = (matrix()?, &event) {
         declared(&matrix, approval.level)?;
     }

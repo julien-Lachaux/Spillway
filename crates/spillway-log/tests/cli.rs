@@ -178,6 +178,27 @@ fn start_finish_review_show() {
 }
 
 #[test]
+fn approve_refuses_a_secret_and_never_repeats_it() {
+    let home = Home::new();
+    let token = format!("ghp_{}", "0123456789abcdefABCDEF");
+    let approve = ["approve", "--task", "T1", "--level", "5"];
+    for (by, reason) in [("Jane Doe", token.as_str()), (token.as_str(), "secrets")] {
+        let error = home.refused(&[&approve[..], &["--by", by, "--reason", reason]].concat());
+        assert!(error.contains("secret"), "{error}");
+        assert!(!error.contains(&token[..8]), "{error}");
+    }
+    // A header starts with dashes: the `=` form carries it to the check.
+    let key = "--reason=-----BEGIN OPENSSH PRIVATE KEY-----";
+    let error = home.refused(&[&approve[..], &["--by", "me", key]].concat());
+    assert!(!error.contains("OPENSSH"), "{error}");
+    // Real identifiers of this journal are ordinary words.
+    let first = home.ok(&[&approve[..], &["--by", "me"]].concat());
+    let attempt = home.start();
+    let reason = format!("after {attempt} and {}", first.trim());
+    home.ok(&[&approve[..], &["--by", "me", "--reason", &reason]].concat());
+}
+
+#[test]
 fn approve_escalate_chain() {
     let home = Home::new();
     let first = home.start();
