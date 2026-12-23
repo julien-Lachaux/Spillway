@@ -8,10 +8,15 @@ description = "The Spillway orchestrator: launched on the workstation or as a se
 rust-version = "1.89"
 
 [dependencies]
+jiff = { version = "1", default-features = false, features = ["std"] }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 spillway-common = { path = "../spillway-common" }
 spillway-log = { path = "../spillway-log" }
 spillway-routing = { path = "../spillway-routing" }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["process"] }
 
 [[bin]]
 name = "spillway-orchestrator"
