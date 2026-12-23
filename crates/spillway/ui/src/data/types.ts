@@ -153,6 +153,24 @@ export interface Route {
   responds: boolean | null;
 }
 
+/** One container of `workspace.stats`. The measures are `null` when it does not run. */
+export interface ContainerUsage {
+  name: string;
+  state: string;
+  cpu_percent: number | null;
+  mem_bytes: number | null;
+  mem_limit_bytes: number | null;
+  pids: number | null;
+  limits: { cpus: number; memory: string; pids: number; origin: "project" | "environment" } | null;
+}
+
+/** One line of `workspace.logs`. Untrusted text, shown as is. */
+export interface LogEntry {
+  container: string;
+  time: string;
+  text: string;
+}
+
 export interface EnvironmentSnapshot {
   /** `null` only when `unconfirmed`. */
   name: string | null;

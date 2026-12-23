@@ -1,12 +1,18 @@
 # View of the desktop interface
 
-Skeleton of the view of the future desktop application of `spillway`: Vue 3 + TypeScript (no
+View of the future desktop application of `spillway`: Vue 3 + TypeScript (no
 JavaScript sources), Vite, Vitest, Reka UI for the accessible primitives. The interface is in
-French. One screen: the environments and their workspaces, with **fake data**.
+French, with **fake data** and no action: it only reads. Screens: overview, environments and their
+detail, projects and their detail, workspaces and their detail, runners.
 
 Tauri 2 comes later: there is no Rust or Tauri code here, and the Rust build does not use Node.
 The view never reaches SSH or the database; it reads a `DataClient` (`src/data/client.ts`), which
-the Rust core will implement over the data layer (`specs/spec-ui-data.md`).
+the Rust core will implement over the data layer (`specs/spec-ui-data.md`). What the view derives
+itself (what waits for the operator, projects gathered across environments, the 85 % alert
+thresholds) is in `src/model.ts`. Navigation uses the URL fragment (`src/route.ts`).
+
+Colours are those of the validated prototype, as tokens of `src/theme.css`. Its fonts are remote
+ones: the system font stack is used instead.
 
 ## Run it
 
@@ -43,9 +49,11 @@ published less than 7 days ago is not picked.
 
 | File | What it checks |
 | --- | --- |
-| `tests/app.test.ts` | each status of an environment (reachable, stale, never read, incompatible, unconfirmed), workspace states, links |
-| `tests/accessibility.test.ts` | keyboard order and folding, axe rules that need no browser |
+| `tests/<screen>.test.ts` | each screen: what it shows for reachable, old, unknown and missing data |
+| `tests/accessibility.test.ts` | keyboard order of every screen |
 | `tests/contrast.test.ts` | WCAG AA ratios of the colour tokens of `src/theme.css` |
+
+Each screen is also checked with the axe rules that need no browser.
 
 `cargo test` also reads `src/data/fake.json` into the contract types
 (`crates/spillway/tests/ui_fake_data.rs`).

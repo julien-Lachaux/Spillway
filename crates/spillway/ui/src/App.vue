@@ -11,6 +11,7 @@ import OverviewScreen from "./screens/OverviewScreen.vue";
 import ProjectScreen from "./screens/ProjectScreen.vue";
 import ProjectsScreen from "./screens/ProjectsScreen.vue";
 import RunnersScreen from "./screens/RunnersScreen.vue";
+import WorkspaceScreen from "./screens/WorkspaceScreen.vue";
 import WorkspacesScreen from "./screens/WorkspacesScreen.vue";
 import { text } from "./strings";
 
@@ -31,8 +32,24 @@ const project = computed(() =>
     ? (projects(environments.value).find((p) => p.id === route.value.item) ?? null)
     : null,
 );
+/** The item of a workspace is `<environment>/<slug>`: a slug is unique per environment only. */
+const workspace = computed(() => {
+  const { screen, item } = route.value;
+  if (screen !== "workspaces" || item === null) return null;
+  for (const e of environments.value ?? []) {
+    const found = e.workspaces?.find((w) => `${e.name}/${w.slug}` === item);
+    if (found && e.name !== null) {
+      return { environment: e as EnvironmentSnapshot & { name: string }, workspace: found };
+    }
+  }
+  return null;
+});
 const title = computed(
-  () => environment.value?.name ?? project.value?.id ?? text.sections[route.value.screen],
+  () =>
+    environment.value?.name ??
+    project.value?.id ??
+    workspace.value?.workspace.slug ??
+    text.sections[route.value.screen],
 );
 const content = useTemplateRef("content");
 const heading = useTemplateRef("heading");
@@ -77,7 +94,14 @@ watch(route, async () => {
       <p v-else-if="environments.length === 0">{{ text.none }}</p>
       <OverviewScreen v-else-if="route.screen === 'overview'" :client="client" :environments="environments" />
       <RunnersScreen v-else-if="route.screen === 'runners'" :client="client" :environments="environments" />
-      <WorkspacesScreen v-else-if="route.screen === 'workspaces'" :client="client" :environments="environments" />
+      <template v-else-if="route.screen === 'workspaces'">
+        <WorkspacesScreen v-if="route.item === null" :client="client" :environments="environments" />
+        <WorkspaceScreen v-else-if="workspace" :key="route.item" :client="client" v-bind="workspace" />
+        <template v-else>
+          <p>{{ text.unknownWorkspace }}</p>
+          <p><a :href="href('workspaces')">{{ text.allWorkspaces }}</a></p>
+        </template>
+      </template>
       <template v-else-if="route.screen === 'projects'">
         <ProjectsScreen v-if="route.item === null" :environments="environments" />
         <ProjectScreen v-else-if="project" :key="project.id" :project="project" />

@@ -33,7 +33,9 @@ defineProps<{ caption: string; rows: WorkspaceRow[]; showEnvironment?: boolean }
       </thead>
       <tbody>
         <tr v-for="{ environment, stale, workspace, worktree } in rows" :key="`${environment}/${workspace.slug}`">
-          <th scope="row">{{ workspace.slug }}</th>
+          <th scope="row">
+            <a :href="href('workspaces', `${environment}/${workspace.slug}`)">{{ workspace.slug }}</a>
+          </th>
           <td v-if="showEnvironment">
             <a :href="href('environments', environment)">{{ environment }}</a>
             <span v-if="stale" class="detail stale">{{ text.stale }}</span>

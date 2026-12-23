@@ -533,5 +533,46 @@
         "responds": null
       }
     ]
+  },
+  "containers": {
+    "demo-site-fix-login": [
+      {
+        "name": "ws-demo-site-fix-login-web",
+        "state": "running",
+        "cpu_percent": 1.5,
+        "mem_bytes": 52428800,
+        "mem_limit_bytes": 536870912,
+        "pids": 12,
+        "limits": {
+          "cpus": 1.0,
+          "memory": "512m",
+          "pids": 256,
+          "origin": "environment"
+        }
+      },
+      {
+        "name": "ws-demo-site-fix-login-db",
+        "state": "exited",
+        "cpu_percent": null,
+        "mem_bytes": null,
+        "mem_limit_bytes": null,
+        "pids": null,
+        "limits": null
+      }
+    ]
+  },
+  "logs": {
+    "demo-site-fix-login": [
+      {
+        "container": "ws-demo-site-fix-login-web",
+        "time": "2026-12-23T07:59:00Z",
+        "text": "listening on :80"
+      },
+      {
+        "container": "ws-demo-site-fix-login-web",
+        "time": "2026-12-23T07:59:30Z",
+        "text": "<img src=x onerror=alert(1)> GET /"
+      }
+    ]
   }
 }

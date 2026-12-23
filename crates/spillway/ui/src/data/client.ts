@@ -1,5 +1,13 @@
 import fake from "./fake.json";
-import type { EnvironmentSnapshot, History, Route, Run, Worktree } from "./types";
+import type {
+  ContainerUsage,
+  EnvironmentSnapshot,
+  History,
+  LogEntry,
+  Route,
+  Run,
+  Worktree,
+} from "./types";
 
 /**
  * Where the view gets its data. The view never reaches SSH or the database: in the
@@ -16,6 +24,10 @@ export interface DataClient {
   listWorktrees(environment: string): Promise<Worktree[]>;
   /** `route.list`, without probing. */
   listRoutes(environment: string): Promise<Route[]>;
+  /** `workspace.stats`. */
+  containers(environment: string, slug: string): Promise<ContainerUsage[]>;
+  /** `workspace.logs`, its default of 200 lines. */
+  logs(environment: string, slug: string): Promise<LogEntry[]>;
 }
 
 export interface FakeData {
@@ -23,6 +35,9 @@ export interface FakeData {
   runs: Record<string, Run[]>;
   worktrees: Record<string, Worktree[]>;
   routes: Record<string, Route[]>;
+  /** By workspace slug. */
+  containers: Record<string, ContainerUsage[]>;
+  logs: Record<string, LogEntry[]>;
 }
 
 const defaults = fake as unknown as FakeData;
@@ -51,7 +66,7 @@ function curve(end: EnvironmentSnapshot, from: string, to: string, step: number)
 
 /** Fake data. A Rust test checks that it still matches the contract types. */
 export function fakeClient(data: Partial<FakeData> = {}): DataClient {
-  const { environments, runs, worktrees, routes } = { ...defaults, ...data };
+  const { environments, runs, worktrees, routes, containers, logs } = { ...defaults, ...data };
 
   function reachable(name: string): EnvironmentSnapshot {
     const found = environments.find((e) => e.name === name);
@@ -75,5 +90,7 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
     listRuns: (name) => answer(() => (reachable(name), runs[name] ?? [])),
     listWorktrees: (name) => answer(() => (reachable(name), worktrees[name] ?? [])),
     listRoutes: (name) => answer(() => (reachable(name), routes[name] ?? [])),
+    containers: (name, slug) => answer(() => (reachable(name), containers[slug] ?? [])),
+    logs: (name, slug) => answer(() => (reachable(name), logs[slug] ?? [])),
   };
 }
