@@ -1,0 +1,246 @@
+{
+  "environments": [
+    {
+      "name": "local",
+      "address": null,
+      "status": "ok",
+      "reason": null,
+      "version": "0.1.0",
+      "last_contact": "2026-12-23T08:00:00Z",
+      "info": {
+        "name": "local",
+        "kind": "local",
+        "roles": [
+          "sensei",
+          "dev"
+        ],
+        "runner": null,
+        "os": "Debian 13",
+        "engine": "podman",
+        "version": "0.1.0",
+        "domain": "dev.example.com",
+        "url_scheme": "https",
+        "limits": {
+          "max_workspaces": 4,
+          "ceiling": null,
+          "max_runs": null,
+          "runs_ceiling": null,
+          "editable": true
+        },
+        "usage": {
+          "workspaces": 2
+        },
+        "auto_update": null,
+        "update": null,
+        "operator_set": true,
+        "warnings": []
+      },
+      "workspaces": [
+        {
+          "slug": "demo-site-fix-login",
+          "project": "demo-site",
+          "branch": "fix/login",
+          "worktree": "/home/agent/spillway/demo-site/worktrees/demo-site-fix-login",
+          "url": "https://demo-site-fix-login.dev.example.com",
+          "state": "running",
+          "error": null,
+          "containers": {
+            "running": 3,
+            "total": 3
+          },
+          "warnings": [],
+          "created_at": "2026-12-20T09:00:00Z",
+          "created_by": "operator"
+        },
+        {
+          "slug": "demo-lib-docs-readme",
+          "project": "demo-lib",
+          "branch": "docs/readme",
+          "worktree": "/home/agent/spillway/demo-lib/worktrees/demo-lib-docs-readme",
+          "url": null,
+          "state": "stopped",
+          "error": null,
+          "containers": {
+            "running": 0,
+            "total": 0
+          },
+          "warnings": [],
+          "created_at": "2026-12-20T09:00:00Z",
+          "created_by": "operator"
+        }
+      ]
+    },
+    {
+      "name": "dev-server-1",
+      "address": "agent@dev-server-1.example.com",
+      "status": "ok",
+      "reason": null,
+      "version": "0.1.0",
+      "last_contact": "2026-12-23T08:00:00Z",
+      "info": {
+        "name": "dev-server-1",
+        "kind": "remote",
+        "roles": [
+          "dev",
+          "runner"
+        ],
+        "runner": null,
+        "os": "Debian 13",
+        "engine": "podman",
+        "version": "0.1.0",
+        "domain": "dev.example.com",
+        "url_scheme": "https",
+        "limits": {
+          "max_workspaces": 4,
+          "ceiling": 8,
+          "max_runs": null,
+          "runs_ceiling": null,
+          "editable": true
+        },
+        "usage": {
+          "workspaces": 3
+        },
+        "auto_update": "patch",
+        "update": null,
+        "operator_set": true,
+        "warnings": []
+      },
+      "workspaces": [
+        {
+          "slug": "demo-site-feat-search",
+          "project": "demo-site",
+          "branch": "feat/search",
+          "worktree": "/home/agent/spillway/demo-site/worktrees/demo-site-feat-search",
+          "url": "https://demo-site-feat-search.dev.example.com",
+          "state": "starting",
+          "error": null,
+          "containers": {
+            "running": 1,
+            "total": 3
+          },
+          "warnings": [],
+          "created_at": "2026-12-20T09:00:00Z",
+          "created_by": "operator"
+        },
+        {
+          "slug": "demo-site-feat-export",
+          "project": "demo-site",
+          "branch": "feat/export",
+          "worktree": "/home/agent/spillway/demo-site/worktrees/demo-site-feat-export",
+          "url": "https://demo-site-feat-export.dev.example.com",
+          "state": "failed",
+          "error": {
+            "code": "hook_failed",
+            "message": "workspace.up ended with status 1"
+          },
+          "containers": {
+            "running": 0,
+            "total": 3
+          },
+          "warnings": [],
+          "created_at": "2026-12-20T09:00:00Z",
+          "created_by": "operator"
+        },
+        {
+          "slug": "demo-api-chore-cleanup",
+          "project": "demo-api",
+          "branch": "chore/cleanup",
+          "worktree": "/home/agent/spillway/demo-api/worktrees/demo-api-chore-cleanup",
+          "url": "https://demo-api-chore-cleanup.dev.example.com",
+          "state": "removing",
+          "error": null,
+          "containers": {
+            "running": 0,
+            "total": 2
+          },
+          "warnings": [],
+          "created_at": "2026-12-20T09:00:00Z",
+          "created_by": "operator"
+        }
+      ]
+    },
+    {
+      "name": "dev-server-2",
+      "address": "agent@dev-server-2.example.com",
+      "status": "stale",
+      "reason": "unreachable: connection timed out",
+      "version": "0.1.0",
+      "last_contact": "2026-12-22T17:30:00Z",
+      "info": {
+        "name": "dev-server-2",
+        "kind": "remote",
+        "roles": [
+          "dev"
+        ],
+        "runner": null,
+        "os": "Debian 13",
+        "engine": "podman",
+        "version": "0.1.0",
+        "domain": "dev.example.com",
+        "url_scheme": "https",
+        "limits": {
+          "max_workspaces": 4,
+          "ceiling": 8,
+          "max_runs": null,
+          "runs_ceiling": null,
+          "editable": true
+        },
+        "usage": {
+          "workspaces": 1
+        },
+        "auto_update": "patch",
+        "update": null,
+        "operator_set": true,
+        "warnings": []
+      },
+      "workspaces": [
+        {
+          "slug": "demo-api-feat-tokens",
+          "project": "demo-api",
+          "branch": "feat/tokens",
+          "worktree": "/home/agent/spillway/demo-api/worktrees/demo-api-feat-tokens",
+          "url": "https://demo-api-feat-tokens.dev.example.com",
+          "state": "running",
+          "error": null,
+          "containers": {
+            "running": 2,
+            "total": 2
+          },
+          "warnings": [],
+          "created_at": "2026-12-20T09:00:00Z",
+          "created_by": "operator"
+        }
+      ]
+    },
+    {
+      "name": "dev-server-3",
+      "address": "agent@dev-server-3.example.com",
+      "status": "incompatible",
+      "reason": "incompatible: it speaks contracts 2 to 3, this client 1; update the spillway client",
+      "version": "0.3.0",
+      "last_contact": null,
+      "info": null,
+      "workspaces": null
+    },
+    {
+      "name": "dev-server-4",
+      "address": "agent@dev-server-4.example.com",
+      "status": "stale",
+      "reason": "unreachable: connection refused",
+      "version": null,
+      "last_contact": null,
+      "info": null,
+      "workspaces": null
+    },
+    {
+      "name": null,
+      "address": "agent@dev-server-5.example.com",
+      "status": "unconfirmed",
+      "reason": "no confirmed host key: add it with 'spillway env add'",
+      "version": null,
+      "last_contact": null,
+      "info": null,
+      "workspaces": null
+    }
+  ]
+}
