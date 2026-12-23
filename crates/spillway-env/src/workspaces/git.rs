@@ -8,6 +8,7 @@ use std::time::Duration;
 use spillway_common::envelope::{ContractError, ErrorCode};
 use spillway_engine::clean_text;
 
+use super::changes::{parse_numstat, FileChange};
 use super::exec::{self, Captured, Spec};
 use crate::machine::Machine;
 
@@ -214,6 +215,32 @@ impl<'a> Git<'a> {
     pub async fn prune_worktrees(&self, repo: &Path) -> Result<(), ContractError> {
         self.local(repo, &["worktree", "prune"]).await?;
         Ok(())
+    }
+
+    /// The files `head` changes since it left `base`, with their added and removed lines.
+    pub async fn numstat(
+        &self,
+        worktree: &Path,
+        base: &str,
+        head: &str,
+    ) -> Result<Vec<FileChange>, ContractError> {
+        // Both are commit identifiers: neither can be an option.
+        let range = format!("{base}...{head}");
+        let args = [
+            "diff",
+            "--numstat",
+            "-z",
+            "--no-renames",
+            "--no-ext-diff",
+            "--no-textconv",
+            &range,
+            "--",
+        ];
+        let done = self.local(worktree, &args).await?;
+        if done.code != Some(0) {
+            return Err(failure(format!("git diff: {}", done.stderr)));
+        }
+        Ok(parse_numstat(&done.stdout))
     }
 
     /// Number of changed or untracked files.

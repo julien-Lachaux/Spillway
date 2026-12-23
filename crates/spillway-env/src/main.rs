@@ -32,7 +32,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::process::ExitCode;
 
 use spillway_common::envelope::{ContractError, ErrorCode, Reply, VersionInfo};
-use spillway_common::request::{Request, MAX_REQUEST_BYTES};
+use spillway_common::request::{Request, MAX_LONG_REQUEST_BYTES};
 use spillway_engine::clean_text;
 
 use cli::Invocation;
@@ -107,6 +107,7 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
         | Invocation::Setup(_)
         | Invocation::Install(_)
         | Invocation::Run(_)
+        | Invocation::Supervise { .. }
         | Invocation::MetricsCollect
         | Invocation::MetricsInstall
         | Invocation::SelfUpdate { .. } => {}
@@ -127,6 +128,11 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
     let request = match invocation {
         Invocation::MetricsCollect => {
             return metrics::collect::run(&machine).map(|()| Output::Text(String::new()));
+        }
+        Invocation::Supervise { slug } => {
+            let settings = settings::Settings::load(&machine);
+            return block_on(workspaces::supervise(&machine, settings, &slug))?
+                .map(|()| Output::Text(String::new()));
         }
         Invocation::MetricsInstall => {
             return block_on(linux::install_collector(&machine))?
@@ -186,7 +192,7 @@ fn read_request() -> Result<Request, ContractError> {
     let mut bytes = Vec::new();
     stdin
         .lock()
-        .take(MAX_REQUEST_BYTES as u64 + 1)
+        .take(MAX_LONG_REQUEST_BYTES as u64 + 1)
         .read_to_end(&mut bytes)
         .map_err(|e| ContractError::invalid(format!("cannot read the request: {e}")))?;
     Request::parse(&bytes)

@@ -94,6 +94,31 @@ pub async fn run(context: &Context<'_>, input: &Input<'_>) -> Result<Output, Con
     }
 }
 
+/// The project of a workspace whose worktree is at its place, not a link to another folder, and
+/// known to the clone: Git run in any other folder would answer for a repository above it.
+pub(super) async fn present_worktree(
+    context: &Context<'_>,
+    record: &Record,
+) -> Result<Project, ContractError> {
+    let project = project::resolve(&context.root, &record.project)?;
+    let worktree = &record.worktree;
+    if *worktree == project.worktrees().join(&record.slug)
+        && worktree.is_dir()
+        && !worktree.is_symlink()
+    {
+        let here = canonical(worktree);
+        let registered = Git::new(context.machine)?.worktrees(&project.repo).await?;
+        if registered.iter().any(|w| canonical(&w.path) == here) {
+            return Ok(project);
+        }
+    }
+    Err(ContractError::new(
+        ErrorCode::UnknownWorktree,
+        "the worktree of this workspace is not at its place",
+    )
+    .detail("slug", record.slug.as_str()))
+}
+
 /// `name (why)` of each container that bears the workspace's name and that `down` leaves. Empty
 /// when the engine cannot tell: this only adds to a report.
 pub(super) async fn kept_containers(context: &Context<'_>, slug: &str) -> Vec<String> {

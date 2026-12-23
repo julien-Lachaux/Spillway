@@ -15,7 +15,7 @@ type Shape = (
     &'static [&'static str],
 );
 
-const SHAPES: [Shape; 11] = [
+const SHAPES: [Shape; 17] = [
     ("project.approve", &["project"], &["workspace"], &[]),
     ("workspace.list", &[], &["project"], &[]),
     ("workspace.show", &["slug"], &[], &[]),
@@ -27,6 +27,24 @@ const SHAPES: [Shape; 11] = [
     ("worktree.remove", &["path"], &[], &["force"]),
     ("route.list", &[], &[], &["probe"]),
     ("route.remove", &["address"], &[], &[]),
+    (
+        "agent.start",
+        &["slug"],
+        &[
+            "role",
+            "provider",
+            "model",
+            "brief",
+            "attempt",
+            "timeout_seconds",
+        ],
+        &[],
+    ),
+    ("agent.show", &["slug"], &[], &[]),
+    ("agent.stop", &["slug"], &[], &[]),
+    ("agent.logs", &["slug"], &["tail"], &[]),
+    ("workspace.changes", &["slug"], &["base"], &[]),
+    ("provider.check", &[], &[], &["test"]),
 ];
 
 fn shape(command: &str) -> Option<&'static Shape> {
@@ -50,14 +68,24 @@ pub fn from_cli(command: &str, rest: &[&str]) -> Result<Map<String, Value>, Cont
                     Some((name, value)) => (name, Some(value)),
                     None => (option, None),
                 };
+                // A brief is too long for a command line: it is read from a file.
+                let from_file = command == "agent.start" && name == "brief-file";
+                let name = match name {
+                    "brief-file" if from_file => "brief",
+                    "timeout-seconds" => "timeout_seconds",
+                    name => name,
+                };
                 let value = if values.contains(&name) {
                     let value = attached.or_else(|| words.next().copied());
                     let value = value.ok_or_else(|| wrong(format!("--{name} needs a value")))?;
                     match name {
-                        "tail" => value
+                        "tail" | "attempt" | "timeout_seconds" => value
                             .parse::<u32>()
                             .map(Value::from)
-                            .map_err(|_| wrong("--tail needs a number".into()))?,
+                            .map_err(|_| wrong(format!("--{name} needs a number")))?,
+                        "brief" if from_file => std::fs::read_to_string(value)
+                            .map(Value::from)
+                            .map_err(|e| wrong(format!("cannot read the brief: {e}")))?,
                         _ => value.into(),
                     }
                 } else if flags.contains(&name) && attached.is_none() {
