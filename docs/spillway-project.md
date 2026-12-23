@@ -13,6 +13,7 @@ It needs `git`, and `curl` for the commands that download.
 | `init --version <x.y.z\|latest>` | Adopt Spillway: managed files, lock, hook. | Yes |
 | `sync` | Restore the managed files of the pinned version. | Only if that version is not cached |
 | `check [--rev <commit>]` | Verify the project. Read-only. | Never |
+| `agents [--rev <commit>]` | List the [agents and conventions](#agents) of the project. Read-only. | Never |
 | `upgrade --to <x.y.z\|latest>` | Move to a newer version. | Yes |
 | `prune` | Remove old versions from your cache. | Never |
 | `brief prompt` | Print the prompt that has a model describe the project. | Never |
@@ -45,16 +46,14 @@ On Windows, mark the hook executable before committing:
 
 ## Managed files
 
-**The list is not decided yet.** Apart from the pre-push hook, these are placeholders, or
-hold only what is decided:
+The list is not settled yet beyond the agents:
 
-| File | State |
+| File | What it is |
 | --- | --- |
-| `.spillway/hooks/pre-push` | The real hook, for review. Git runs a copy (see below). |
-| `.claude/agents/spillway-placeholder.md` | Placeholder. |
-| `.claude/agents/spillway-project-lead.md` | The brief writer. Only [the level 5 rule](model-routing.md#approve-a-task-of-the-highest-level) is written. |
-| `.spillway/agent-instructions.md` | Placeholder, with the same rule. |
-| `.spillway/schema/project-definition.schema.json` | Real schema, placeholder location. |
+| `.claude/agents/spillway-<key>.md` | One definition per [agent](#agents), active in the project or not. First version. |
+| `.spillway/agent-instructions.md` | What every agent follows, conventions included. |
+| `.spillway/hooks/pre-push` | The hook, for review. Git runs a copy (see below). |
+| `.spillway/schema/project-definition.schema.json` | The definition schema (location may change). |
 
 The brief prompt is not managed. Do not edit a managed file: `check` reports it and `sync`
 restores it, losing the edit. A file the lock does not list is yours; `sync` and `upgrade` do
@@ -62,6 +61,22 @@ not overwrite it.
 
 `sync` needs a lock it can read. After a merge conflict inside `.spillway/lock.toml`, restore
 one side of the lock from Git first, then run `sync`.
+
+## Agents
+
+Spillway deduces the agents and conventions of a project from its definition, without a model:
+`spillway-project agents` lists each one, active or not, with the reason (`--json` too). The
+rules are in [spec-agent-catalogue.md](../specs/spec-agent-catalogue.md).
+
+- `project.surfaces` (`ui`, `service`, `library`, `cli`) picks the front and back side agents;
+  without it, both.
+- `tests.unit` turns `unit-tests` on; `tests.e2e` with `workspace.up` turns `e2e-tests` on.
+- `agents.<key>.enabled` and `conventions.<key>.enabled` override the rules.
+
+To add project rules to an agent or a convention, write `.spillway/overlays/<key>.md` (or the
+path in `overlay`): UTF-8, at most 32 KiB, a regular file. It is yours: Spillway never writes it.
+`check` also reports unknown keys, and warns about an overlay of an inactive agent
+(`overlay_unused`) or a disabled agent that others need (`agent_dependency`).
 
 ## The pre-push hook
 

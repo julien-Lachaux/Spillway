@@ -83,9 +83,10 @@ fn validate_text(tree: &CommitTree, text: &str) -> Vec<Problem> {
         tree,
         failure: RefCell::new(None),
     };
+    let catalog = spillway_project::catalog::keys();
     let context = Context {
         files: Some(&files),
-        catalog: None,
+        catalog: Some(&catalog),
     };
     let mut problems: Vec<_> = validate_toml_with(DEFINITION, text, Level::Final, &context)
         .into_iter()

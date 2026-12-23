@@ -360,8 +360,7 @@ End-to-end tests on `spillway-project check` (temporary Git repository):
 ## Open questions
 
 - **File name and format** (closed 2026-12-21): `.spillway/project.toml`.
-- **Agent catalog**: valid keys of `agents` and `conventions`, meaning of an absent key, the
-  final names of the `unit-tests` / `e2e-tests` conventions and their `if`/`then` rules.
+- **Agent catalog** (closed 2026-12-23): see `spec-agent-catalogue.md`.
 - **Container engine** (closed 2026-12-21): engine per environment, compatibility by required
   capabilities (`container.requires`). Still to confirm: the initial capability names.
 - **Workspace commands vs. "only in a container"** (closed 2026-12-21): workspace commands run
