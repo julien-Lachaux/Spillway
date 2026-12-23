@@ -51,7 +51,7 @@ fn help_goes_to_stdout_with_exit_0() {
 #[test]
 fn help_lists_every_command() {
     let out = stdout(&run(&["--help"]));
-    for cmd in ["routing pick", "run", "serve"] {
+    for cmd in ["routing pick", "rpc", "serve", "version", "run"] {
         assert!(
             out.contains(&format!("\n  {cmd}")),
             "{cmd} missing from help"
@@ -60,16 +60,14 @@ fn help_lists_every_command() {
 }
 
 #[test]
-fn not_implemented_commands_exit_2_on_stderr() {
-    for cmd in ["run", "serve"] {
-        let o = run(&[cmd]);
-        assert_eq!(o.status.code(), Some(2), "{cmd}");
-        assert!(o.stdout.is_empty(), "{cmd}: nothing on stdout");
-        assert_eq!(
-            stderr(&o),
-            format!("spillway-orchestrator: '{cmd}' is not implemented yet (see specs/)\n")
-        );
-    }
+fn a_command_not_implemented_yet_exits_2_on_stderr() {
+    let o = run(&["run"]);
+    assert_eq!(o.status.code(), Some(2));
+    assert!(o.stdout.is_empty(), "nothing on stdout");
+    assert_eq!(
+        stderr(&o),
+        "spillway-orchestrator: 'run' is not implemented yet (see specs/)\n"
+    );
 }
 
 #[test]

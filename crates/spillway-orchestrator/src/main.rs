@@ -3,6 +3,7 @@
 //! work between the agents of the projects, choosing the model of each task from the
 //! level matrix.
 
+mod process;
 mod routing;
 
 use std::process::ExitCode;
@@ -14,8 +15,10 @@ Usage: spillway-orchestrator <command>
 
 Commands (implemented progressively, see specs/):
   routing pick   choose the model of a task from the matrix
+  rpc            one JSON request on stdin, one JSON result line
+  serve          keep the state of the tasks; the only one that writes it
+  version        name, version and contracts, as one line of JSON
   run            run an orchestration session
-  serve          run as a service on an environment
 
 Options:
   -h, --help     print this help
@@ -35,6 +38,17 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Some("routing") => routing::run(args.collect()),
+        Some(cmd @ ("rpc" | "serve" | "version")) => {
+            if args.next().is_some() {
+                eprintln!("spillway-orchestrator: '{cmd}' takes no argument");
+                return ExitCode::from(2);
+            }
+            match cmd {
+                "rpc" => process::rpc(),
+                "serve" => process::serve(),
+                _ => process::version(),
+            }
+        }
         Some(cmd) => {
             eprintln!("spillway-orchestrator: '{cmd}' is not implemented yet (see specs/)");
             ExitCode::from(2)

@@ -1141,6 +1141,9 @@ dependencies = [
 name = "spillway-orchestrator"
 version = "0.1.0"
 dependencies = [
+ "jiff",
+ "rustix",
+ "serde",
  "serde_json",
  "spillway-common",
  "spillway-log",

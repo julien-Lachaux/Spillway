@@ -1,6 +1,7 @@
 # Spec: the orchestrator (tasks, rules, processes)
 
-Date: 2026-12-22. Status: **proposed**. Area: crate `crates/spillway-orchestrator/`; scope
+Date: 2026-12-22. Status: **accepted** by the operator on 2026-12-23 (see
+[Operator decisions](#operator-decisions-of-2026-12-23)). Area: crate `crates/spillway-orchestrator/`; scope
 `orchestrator`. Related: [`spec-model-routing.md`](spec-model-routing.md),
 [`spec-runq.md`](spec-runq.md), [`spec-project-definition.md`](spec-project-definition.md), the
 `spillway-env` contract, the agent catalogue (`spec-agent-catalogue.md`).
@@ -20,7 +21,8 @@ Decisions it implements and does not reopen:
 - Levels 1 to 5 and `routing pick`; the highest level needs an approval except by default of a
   project or a role; every attempt goes to `spillway-log`.
 - A workspace whose pull request is merged is removed, never with `force`.
-- The forge token stays on the workstation. Dev environments do not push.
+- Only the workstation pushes (2026-12-21), and the forge token stays there. Dev environments
+  do not push.
 - An interrupted operation is not resumed automatically.
 
 The binary is a deterministic program: it calls no model itself. Models are used by the agent
@@ -45,8 +47,8 @@ workstation (client) --rpc--> orchestrator --spillway-env rpc--> dev environment
 
 ## What it needs from `spillway-env` (additions to the contract)
 
-The contract has no way to run an agent. Proposed commands, additive (the contract number does not
-move), open question 1:
+The contract has no way to run an agent. These commands are added to it; they are additive (the
+contract number does not move):
 
 | Command | Class | Behaviour |
 | --- | --- | --- |
@@ -117,8 +119,9 @@ any non-final state `-> failed`; `failed -> waiting` only by `task.retry`.
 - **Exclusions** passed to `pick`: models that ended this task with `quota`, and models in
   cool-down (after a quota or provider error, 1 hour by default).
 - A **failure** is red tests or a refused review. `quota` and `error` are not failures.
-- At most 6 attempts per task by default, then `failed` (`too_many_attempts`): without a cap, a
-  task of a project at the highest level by default would retry without end.
+- At most 6 attempts per task by default, adjustable per project, then `failed`
+  (`too_many_attempts`): without a cap, a task of a project at the highest level by default
+  would retry without end.
 - The reviewer is never the author's model (added to its exclusions).
 
 ### Journal
@@ -144,7 +147,8 @@ blocks a command.
 2. `workspace.up` (actor `orchestrator`) on the task's branch. `command_not_approved` and
    `posture_violation` are shown as they are and leave the task waiting for the operator.
 3. `log start`, then `agent.start` with the brief.
-4. Poll `agent.show`. A time limit per session (2 hours by default) ends it with `agent.stop`.
+4. Poll `agent.show`. A time limit per session (2 hours by default, adjustable per project) ends
+   it with `agent.stop`.
 5. Tests: the project's declared test commands run through the runner queue from the workspace
    (first run approved by the operator, as for any declared command). Runner unreachable (69):
    wait, not a failure.
@@ -158,11 +162,11 @@ blocks a command.
 
 ### Publication
 
-A step of its own, because of the decision that dev environments do not push. Proposed (open
-question 2): the workstation fetches the branch from the dev environment over SSH, runs the
+A step of its own, because only the workstation pushes (2026-12-21). The workstation fetches the branch from the dev environment over SSH, runs the
 pre-push hook (a run on the runner), pushes, opens the pull request and calls
 `task.publication`; later `task.pull-request` reports `merged` or `closed`. While the workstation
-is off, tasks wait in `publication`.
+is off, tasks wait in `publication`. Deploy keys on `dev` environments become read-only later,
+not with this work.
 
 ### Choosing the environment
 
@@ -179,7 +183,7 @@ The orchestrator reads `.spillway/project.toml` and the overlays at the **base b
 project (never from a task's branch), and deduces the active agents with the shared catalogue
 function. It refuses a task for an inactive agent (`agent_inactive`). Its catalogue must be the
 project's: if the version pinned in `.spillway/lock.toml` is not its own, tasks of that project
-wait with `operator` and the message says which version to install (open question 3). The overlay
+wait with `operator` and the message says which version to install. The overlay
 is not copied by the orchestrator: the managed agent definition tells the agent to read it.
 
 ## Commands
@@ -229,7 +233,8 @@ A rule that starts an agent runs on a `dev` environment; another may run on a `r
 
 `rule.list`, `rule.enable` and `rule.runs` expose them. A rule that starts an agent creates an
 ordinary task: same checks, levels, journal and one agent per workspace. **The file format and the
-triggers are not defined here**: the discussion about rules is still open (open question 4).
+triggers are not defined here**: they get a separate spec (`.spillway/rules.toml`) after that
+discussion, and tasks are built first.
 
 ## State
 
@@ -261,8 +266,9 @@ is processed; a session that is gone gives a failed attempt `interrupted` (outco
 - It needs an SSH key to reach the dev environments. That key must be restricted on each of them
   to `spillway-env rpc` and `spillway-env version` (forced command, root-owned keys file).
 - **On an environment that is both `orchestrator` and `dev` with shared agents, an agent can read
-  that key, the state, the matrix and the journal, and approve its own level 5.** Until agents are
-  isolated, give the two roles to different environments (open question 5).
+  that key, the state, the matrix and the journal, and approve its own level 5.** The
+  orchestrator warns on such an environment and does not refuse it (the workstation needs both
+  roles), and runs no unattended level 5 there until agents are isolated.
 
 ## Errors
 
@@ -283,7 +289,8 @@ Codes, besides those of the envelope: `unknown_task`, `invalid_state`, `agent_in
 
 ## Implementation order
 
-1. State, task model, `rpc` reads and `task.create`. 2. `spillway-env agent.*`. 3. Scheduler and
+1. State, task model, `rpc` reads and `task.create` (with `project.assign`, which it needs, and
+the part of `serve` that writes). 2. `spillway-env agent.*`. 3. Scheduler and
 one attempt, with the journal. 4. Tests through the runner, review, escalation. 5. Publication and
 removal after merge. 6. Moving a project, providers, events. 7. Rules, once their format is
 decided.
@@ -293,23 +300,16 @@ decided.
 The interface, the wording of agent definitions, priorities between projects, automatic resume,
 overflow of runs (runq), containerised agents.
 
-## Open questions for the operator
+## Operator decisions of 2026-12-23
 
-1. **Agent commands in `spillway-env`.** Add `agent.*`, `workspace.changes` and `provider.check`
-   to the contract? *Recommendation:* yes: the orchestrator keeps one channel to an environment,
-   and no command line is ever sent.
-2. **Who pushes.** The contract (2026-12-19) says write deploy keys are how the orchestrator
-   pushes; the later decision (2026-12-21) says pushes leave the workstation only, and the forge
-   token stays there. *Recommendation:* the workstation publishes, as proposed above, and deploy
-   keys on dev environments become read-only later.
-3. **Catalogue version.** When a project pins another version than the orchestrator's: wait
-   (proposed), or ship the catalogue as a managed data file that any version reads?
-   *Recommendation:* wait for the first version; one operator upgrades both together.
-4. **Rules.** File format, triggers and actions, and how they relate to agents. *Recommendation:*
-   a separate spec (`.spillway/rules.toml`) after that discussion; build tasks first.
-5. **Orchestrator and dev on one environment.** *Recommendation:* warn, do not refuse (the
-   workstation needs it); require isolated agents before unattended level 5 there.
-6. **Review in the same workspace.** The interface shows a review workspace. *Recommendation:* the
-   same workspace, one agent after the other; a second one would use a slot of the limit.
-7. **Attempt cap** (6) **and session time limit** (2 h). *Recommendation:* keep these defaults,
-   settable per project, and adjust from the journal.
+1. `agent.*`, `workspace.changes` and `provider.check` are added to the `spillway-env` contract:
+   the orchestrator keeps one channel to an environment, and no command line is ever sent.
+2. Only the workstation pushes (2026-12-21): it publishes. Deploy keys on `dev` environments
+   become read-only **later**, not now.
+3. A project pinning another version than the orchestrator's waits; the operator upgrades both
+   together.
+4. Rules get a separate spec after their discussion; tasks are built first.
+5. An environment holding both `orchestrator` and `dev` gets a warning, not a refusal. No
+   unattended level 5 there until agents are isolated.
+6. Review happens in the same workspace, after the author's session has ended.
+7. 6 attempts per task and 2 hours per session by default, both adjustable per project.
