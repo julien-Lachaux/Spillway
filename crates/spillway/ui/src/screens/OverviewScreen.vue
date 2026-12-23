@@ -5,17 +5,21 @@ import LoadGauge from "../components/LoadGauge.vue";
 import ResourceMeasures from "../components/ResourceMeasures.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import type { DataClient } from "../data/client";
-import type { EnvironmentSnapshot, Run } from "../data/types";
+import type { EnvironmentSnapshot, Issue, Run } from "../data/types";
 import { dateTime } from "../format";
 import { useLoad } from "../load";
-import { attention, environmentName, hasRole, workspaceLoad } from "../model";
+import { describe, environmentName, hasRole, workspaceLoad } from "../model";
 import { href } from "../route";
 import { role, text } from "../strings";
 
-const props = defineProps<{ client: DataClient; environments: EnvironmentSnapshot[] }>();
+const props = defineProps<{
+  client: DataClient;
+  environments: EnvironmentSnapshot[];
+  issues: Issue[];
+}>();
 
-const issues = computed(() => attention(props.environments));
-const critical = computed(() => issues.value.filter((i) => i.severity === "danger").length);
+const waiting = computed(() => props.issues.map((i) => ({ ...i, ...describe(i) })));
+const critical = computed(() => props.issues.filter((i) => i.severity === "danger").length);
 const load = computed(() => workspaceLoad(props.environments));
 
 /** Runs of each runner that answers, by environment name. */
@@ -38,7 +42,7 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
   <ul class="tiles" :aria-label="text.indicators">
     <li class="tile">
       <span class="detail">{{ text.attention }}</span>
-      <span class="tile-value">{{ issues.length }}</span>
+      <span class="tile-value">{{ waiting.length }}</span>
       <span class="detail">{{ text.critical(critical) }}</span>
     </li>
     <li class="tile">
@@ -101,9 +105,9 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
 
   <section aria-labelledby="overview-attention">
     <h2 id="overview-attention">{{ text.attention }}</h2>
-    <p v-if="issues.length === 0" class="detail">{{ text.nothingToDo }}</p>
+    <p v-if="waiting.length === 0" class="detail">{{ text.nothingToDo }}</p>
     <ul v-else class="issues">
-      <li v-for="issue in issues" :key="issue.key" :data-severity="issue.severity">
+      <li v-for="issue in waiting" :key="issue.id" :data-severity="issue.severity">
         <span class="badge" :data-severity="issue.severity">{{ text.severity[issue.severity] }}</span>
         <div>
           <strong>{{ issue.title }}</strong>

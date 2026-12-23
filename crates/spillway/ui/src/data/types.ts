@@ -190,3 +190,30 @@ export interface EnvironmentSnapshot {
   /** `null`: never read. */
   workspaces: Workspace[] | null;
 }
+
+/** What the core says needs attention (`spillway-ui-data`). The view only words it. */
+export type Issue = {
+  /** Notification identifier: environment, kind, object and occurrence. */
+  id: string;
+  severity: "danger" | "warning";
+  environment: string;
+  /** The environment has a name: it has a screen. */
+  named: boolean;
+} & (
+  | { type: "status"; status: Exclude<EnvironmentStatus, "ok">; reason: string | null }
+  | { type: "limit"; used: number; limit: number }
+  | { type: "cpu" | "memory"; value: number; threshold: number }
+  | { type: "workspace-failed"; slug: string; message: string | null }
+  | { type: "workspace-containers"; slug: string }
+  | { type: "check"; check: Check["id"]; message: string }
+  | { type: "warning"; message: string }
+  | { type: "update"; version: string; message: string | null }
+);
+
+/** A project of every environment, as the core groups them: environments by name. */
+export interface ProjectGroup {
+  id: string;
+  group: string | null;
+  clones: { environment: string; repository: Repository }[];
+  workspaces: { environment: string; workspace: Workspace }[];
+}

@@ -7,9 +7,12 @@ detail, projects and their detail, workspaces and their detail, runners.
 
 Tauri 2 comes later: there is no Rust or Tauri code here, and the Rust build does not use Node.
 The view never reaches SSH or the database; it reads a `DataClient` (`src/data/client.ts`), which
-the Rust core will implement over the data layer (`specs/spec-ui-data.md`). What the view derives
-itself (what waits for the operator, projects gathered across environments, the 85 % alert
-thresholds) is in `src/model.ts`. Navigation uses the URL fragment (`src/route.ts`).
+the Rust core will implement over the data layer (`specs/spec-ui-data.md`). What waits for the
+operator and the projects gathered across environments are computed by the core
+(`spillway-ui-data`); the fake client answers with `src/data/derived.json`, which a Rust test keeps
+equal to what the core computes from `fake.json` (`SPILLWAY_UPDATE_FIXTURES=1 cargo test -p
+spillway --test ui_fake_data` writes it again). `src/model.ts` words the issues and holds the 85 %
+alert thresholds the curves show. Navigation uses the URL fragment (`src/route.ts`).
 
 Colours are those of the validated prototype, as tokens of `src/theme.css`. Its fonts are remote
 ones: the system font stack is used instead.

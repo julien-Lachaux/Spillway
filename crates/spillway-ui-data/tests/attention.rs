@@ -1,0 +1,146 @@
+//! What needs attention, its notification ids across computations and restarts, and the
+//! grouping of projects.
+
+use serde_json::{json, Value};
+use spillway_ui_data::{attention, projects, Onsets, Snapshot, Store, Thresholds};
+
+fn info(workspaces_limit: u32) -> Value {
+    json!({
+        "name": "a", "kind": "remote", "roles": ["dev"], "runner": null, "os": null,
+        "engine": null, "version": "0.1.0", "domain": "dev.example.com", "url_scheme": "https",
+        "limits": {"max_workspaces": workspaces_limit, "ceiling": null, "max_runs": null,
+                   "runs_ceiling": null, "editable": true},
+        "usage": {"workspaces": 1}, "auto_update": null, "update": null, "operator_set": true,
+        "warnings": [],
+    })
+}
+
+fn workspace(state: &str) -> Value {
+    json!({
+        "slug": "demo-fix", "project": "grp/demo", "branch": "fix", "worktree": "/w",
+        "url": null, "state": state, "error": null,
+        "containers": {"running": 0, "total": 0}, "warnings": [],
+        "created_at": "2026-12-20T09:00:00Z", "created_by": "operator",
+    })
+}
+
+fn environment(name: &str, status: &str, state: &str) -> Snapshot {
+    serde_json::from_value(json!({
+        "name": name, "address": null, "status": status, "reason": null, "version": null,
+        "last_contact": null, "info": info(4), "stats": {"cpu_percent": 100.0, "cpus": 2,
+        "mem_used_bytes": 1, "mem_total_bytes": 10, "sampled_at": "2026-12-23T08:00:00Z"},
+        "checks": null, "repositories": null, "workspaces": [workspace(state)],
+    }))
+    .unwrap()
+}
+
+fn ids(environments: &[Snapshot], onsets: &mut Onsets, now: &str) -> Vec<String> {
+    attention(environments, Thresholds::default(), onsets, now)
+        .into_iter()
+        .map(|i| i.id)
+        .collect()
+}
+
+#[test]
+fn an_id_stays_while_the_condition_holds_and_changes_when_it_comes_back() {
+    let mut onsets = Onsets::new();
+    let first = ids(&[environment("a", "ok", "failed")], &mut onsets, "t1");
+    assert_eq!(first, ["a/cpu/-/t1", "a/workspace-failed/demo-fix/t1"]);
+    let again = ids(&[environment("a", "ok", "failed")], &mut onsets, "t2");
+    assert_eq!(again, first);
+
+    // Silent: only its status, and nothing of what it had raised is lost.
+    let silent = ids(&[environment("a", "stale", "failed")], &mut onsets, "t3");
+    assert_eq!(silent, ["a/status/-/t3"]);
+    let back = ids(&[environment("a", "ok", "failed")], &mut onsets, "t4");
+    assert_eq!(back, first);
+
+    // The outage is over, then another starts.
+    assert_eq!(
+        ids(&[environment("a", "stale", "failed")], &mut onsets, "t5"),
+        ["a/status/-/t5"]
+    );
+
+    // Ended, then back: a new occurrence.
+    ids(&[environment("a", "ok", "running")], &mut onsets, "t6");
+    let new = ids(&[environment("a", "ok", "failed")], &mut onsets, "t7");
+    assert!(
+        new.contains(&"a/workspace-failed/demo-fix/t7".to_string()),
+        "{new:?}"
+    );
+
+    // An environment that left the list is forgotten.
+    ids(&[], &mut onsets, "t8");
+    assert!(onsets.is_empty());
+}
+
+#[test]
+fn the_most_severe_comes_first_and_old_data_raises_only_the_status() {
+    let mut full = environment("a", "ok", "running");
+    full.info = serde_json::from_value(info(1)).unwrap();
+    let silent = environment("b", "stale", "failed");
+    let thresholds = Thresholds {
+        cpu: 101,
+        memory: 5,
+    };
+    let found = attention(&[full, silent], thresholds, &mut Onsets::new(), "t");
+    let kinds: Vec<_> = found
+        .iter()
+        .map(|i| serde_json::to_value(i).unwrap())
+        .map(|v| format!("{} {} {}", v["environment"], v["type"], v["severity"]))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            r#""b" "status" "danger""#,
+            r#""a" "limit" "warning""#,
+            r#""a" "memory" "warning""#,
+        ]
+    );
+}
+
+#[test]
+fn hostile_text_does_not_make_an_identifier_the_store_refuses() {
+    let mut one = environment("a", "ok", "running");
+    let mut value = info(4);
+    value["warnings"] = json!([{"code": format!("x/\n{}", "y".repeat(500)), "message": "m"}]);
+    one.info = serde_json::from_value(value).unwrap();
+    let found = ids(&[one], &mut Onsets::new(), "2026-12-23T08:00:00.000000000Z");
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(&dir.path().join("s/ui.sqlite")).unwrap();
+    let ids: Vec<&str> = found.iter().map(String::as_str).collect();
+    store.mark_read(&ids, 0).unwrap();
+}
+
+#[test]
+fn onsets_survive_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("s/ui.sqlite");
+    let mut onsets = Onsets::new();
+    let first = ids(&[environment("a", "ok", "failed")], &mut onsets, "t1");
+    Store::open(&path).unwrap().save_onsets(&onsets).unwrap();
+    let mut read = Store::open(&path).unwrap().onsets().unwrap();
+    assert_eq!(read, onsets);
+    let again = ids(&[environment("a", "ok", "failed")], &mut read, "t2");
+    assert_eq!(again, first);
+}
+
+#[test]
+fn a_project_gathers_its_clones_and_workspaces_across_environments() {
+    let mut one = environment("a", "ok", "running");
+    one.repositories = serde_json::from_value(json!([{
+        "project": "grp/demo", "forge": "github.com", "dir": "/d", "remote": "github/acme/demo",
+        "default_branch": "main", "key": {"fingerprint": null}, "has_up_command": true,
+        "min_version": null, "last_fetch": null,
+    }]))
+    .unwrap();
+    let two = environment("b", "stale", "running");
+    let mut unnamed = environment("c", "ok", "running");
+    unnamed.name = None;
+    let all = projects(&[one, two, unnamed]);
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0].group.as_deref(), Some("grp"));
+    assert_eq!(all[0].clones.len(), 1);
+    let on: Vec<_> = all[0].workspaces.iter().map(|w| &w.environment).collect();
+    assert_eq!(on, ["a", "b"]);
+}

@@ -3,34 +3,12 @@ import { within } from "@testing-library/dom";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { fakeClient } from "../src/data/client";
-import fake from "../src/data/fake.json";
-import type { EnvironmentSnapshot } from "../src/data/types";
-import { projects } from "../src/model";
 import { axeViolations } from "./axe";
 import { mount, unmountAll } from "./mount";
 
 afterEach(unmountAll);
 
-const environments = fake.environments as unknown as EnvironmentSnapshot[];
-
 describe("the projects screen", () => {
-  it("gathers the clones and workspaces of every environment", () => {
-    const all = projects(environments);
-    expect(all.map((p) => p.id)).toEqual(["demo-api", "demo-lib", "demo-site"]);
-    const api = all[0]!;
-    expect(api.clones.map((c) => c.environment.name)).toEqual(["dev-server-1", "dev-server-2"]);
-    expect(api.workspaces).toHaveLength(2);
-  });
-
-  it("reads the group from the project id", () => {
-    const [local] = environments;
-    const [repository] = local!.repositories!;
-    const [grouped] = projects([
-      { ...local!, workspaces: [], repositories: [{ ...repository!, project: "shop/front" }] },
-    ]);
-    expect(grouped?.group).toBe("shop");
-  });
-
   it("lists the projects, what they lack and what is unknown", async () => {
     const screen = mount(fakeClient(), "#/projects");
     const lib = (await screen.findByRole("rowheader", { name: /^demo-lib/ })).closest("tr")!;

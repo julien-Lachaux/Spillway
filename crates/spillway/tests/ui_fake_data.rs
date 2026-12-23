@@ -7,6 +7,7 @@ use serde_json::Value;
 use spillway_common::environment::{Check, EnvironmentInfo, EnvironmentStats};
 use spillway_common::repository::Repository;
 use spillway_common::workspace::{ContainerUsage, LogEntry, Route, Workspace, Worktree};
+use spillway_ui_data::{attention, projects, Onsets, Snapshot, Thresholds};
 
 const FAKE: &str = include_str!("../ui/src/data/fake.json");
 
@@ -73,4 +74,26 @@ fn the_fake_data_of_the_view_follows_the_contract() {
             .iter()
             .for_each(round_trip::<Route>);
     }
+}
+
+/// What the fake client answers for `attention` and `projects`: the view computes neither.
+/// `SPILLWAY_UPDATE_FIXTURES=1 cargo test -p spillway --test ui_fake_data` writes it again.
+#[test]
+fn the_derived_data_of_the_view_is_what_the_core_computes() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/ui/src/data/derived.json");
+    let fake: Value = serde_json::from_str(FAKE).unwrap();
+    let environments: Vec<Snapshot> = serde_json::from_value(fake["environments"].clone()).unwrap();
+    let issues = attention(
+        &environments,
+        Thresholds::default(),
+        &mut Onsets::new(),
+        "2026-12-23T08:00:00Z",
+    );
+    let computed = serde_json::json!({"attention": issues, "projects": projects(&environments)});
+    if std::env::var_os("SPILLWAY_UPDATE_FIXTURES").is_some() {
+        let text = serde_json::to_string_pretty(&computed).unwrap() + "\n";
+        std::fs::write(path, text).unwrap();
+    }
+    let written: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    assert_eq!(written, computed);
 }

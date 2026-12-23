@@ -10,7 +10,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
-use crate::{migrations, name, Error};
+use crate::{migrations, name, Error, Onsets};
 
 const MAX_BODY_BYTES: usize = 1024 * 1024;
 
@@ -107,6 +107,29 @@ impl Store {
             let value = serde_json::from_str(&body).ok()?;
             Some(Saved { observed_at, value })
         }))
+    }
+
+    /// When each condition that still holds was first seen (see [`crate::attention`]).
+    pub fn onsets(&self) -> Result<Onsets, Error> {
+        let mut statement = self
+            .connection
+            .prepare("SELECT key, since FROM open_issue")?;
+        let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Replace them: what is not there has ended.
+    pub fn save_onsets(&mut self, onsets: &Onsets) -> Result<(), Error> {
+        let transaction = self.connection.transaction()?;
+        transaction.execute("DELETE FROM open_issue", [])?;
+        for (key, since) in onsets {
+            transaction.execute(
+                "INSERT INTO open_issue (key, since) VALUES (?1, ?2)",
+                params![key, since],
+            )?;
+        }
+        transaction.commit()?;
+        Ok(())
     }
 
     /// Mark notifications as read. The first date of a mark is kept.

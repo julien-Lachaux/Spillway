@@ -2,11 +2,11 @@
 import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from "vue";
 
 import type { DataClient } from "./data/client";
-import type { EnvironmentSnapshot } from "./data/types";
+import type { EnvironmentSnapshot, Issue, ProjectGroup } from "./data/types";
 import { href, screens, useRoute } from "./route";
 import EnvironmentScreen from "./screens/EnvironmentScreen.vue";
 import EnvironmentsScreen from "./screens/EnvironmentsScreen.vue";
-import { projects } from "./model";
+import { linked } from "./model";
 import OverviewScreen from "./screens/OverviewScreen.vue";
 import ProjectScreen from "./screens/ProjectScreen.vue";
 import ProjectsScreen from "./screens/ProjectsScreen.vue";
@@ -18,6 +18,8 @@ import { text } from "./strings";
 const props = defineProps<{ client: DataClient }>();
 
 const environments = shallowRef<EnvironmentSnapshot[] | null>(null);
+const issues = shallowRef<Issue[]>([]);
+const projects = shallowRef<ProjectGroup[]>([]);
 const failed = ref(false);
 const route = useRoute();
 const environment = computed(() =>
@@ -27,9 +29,12 @@ const environment = computed(() =>
       ) ?? null)
     : null,
 );
+const linkedProjects = computed(() =>
+  projects.value.map((p) => linked(p, environments.value ?? [])),
+);
 const project = computed(() =>
-  route.value.screen === "projects" && route.value.item !== null && environments.value
-    ? (projects(environments.value).find((p) => p.id === route.value.item) ?? null)
+  route.value.screen === "projects" && route.value.item !== null
+    ? (linkedProjects.value.find((p) => p.id === route.value.item) ?? null)
     : null,
 );
 /** The item of a workspace is `<environment>/<slug>`: a slug is unique per environment only. */
@@ -57,7 +62,14 @@ const heading = useTemplateRef("heading");
 async function load(): Promise<void> {
   failed.value = false;
   try {
-    environments.value = await props.client.listEnvironments();
+    const [all, waiting, grouped] = await Promise.all([
+      props.client.listEnvironments(),
+      props.client.attention(),
+      props.client.projects(),
+    ]);
+    issues.value = waiting;
+    projects.value = grouped;
+    environments.value = all;
   } catch {
     failed.value = true;
   }
@@ -92,7 +104,12 @@ watch(route, async () => {
       </div>
       <p v-else-if="environments === null" role="status">{{ text.loading }}</p>
       <p v-else-if="environments.length === 0">{{ text.none }}</p>
-      <OverviewScreen v-else-if="route.screen === 'overview'" :client="client" :environments="environments" />
+      <OverviewScreen
+        v-else-if="route.screen === 'overview'"
+        :client="client"
+        :environments="environments"
+        :issues="issues"
+      />
       <RunnersScreen v-else-if="route.screen === 'runners'" :client="client" :environments="environments" />
       <template v-else-if="route.screen === 'workspaces'">
         <WorkspacesScreen v-if="route.item === null" :client="client" :environments="environments" />
@@ -103,7 +120,11 @@ watch(route, async () => {
         </template>
       </template>
       <template v-else-if="route.screen === 'projects'">
-        <ProjectsScreen v-if="route.item === null" :environments="environments" />
+        <ProjectsScreen
+          v-if="route.item === null"
+          :environments="environments"
+          :projects="linkedProjects"
+        />
         <ProjectScreen v-else-if="project" :key="project.id" :project="project" />
         <template v-else>
           <p>{{ text.unknownProject }}</p>

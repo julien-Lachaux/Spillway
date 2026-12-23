@@ -1,9 +1,12 @@
+import derived from "./derived.json";
 import fake from "./fake.json";
 import type {
   ContainerUsage,
   EnvironmentSnapshot,
   History,
+  Issue,
   LogEntry,
+  ProjectGroup,
   Route,
   Run,
   Worktree,
@@ -16,6 +19,10 @@ import type {
  */
 export interface DataClient {
   listEnvironments(): Promise<EnvironmentSnapshot[]>;
+  /** What needs attention, computed by the core, the most severe first. */
+  attention(): Promise<Issue[]>;
+  /** The projects of every environment, grouped by the core. */
+  projects(): Promise<ProjectGroup[]>;
   /** `environment.history`, cached in memory by the core. */
   history(environment: string, from: string, to: string, step: number): Promise<History>;
   /** `run.list`, asked to a runner. */
@@ -32,6 +39,9 @@ export interface DataClient {
 
 export interface FakeData {
   environments: EnvironmentSnapshot[];
+  /** What the core computes from `environments`: a Rust test keeps them in step. */
+  attention: Issue[];
+  projects: ProjectGroup[];
   runs: Record<string, Run[]>;
   worktrees: Record<string, Worktree[]>;
   routes: Record<string, Route[]>;
@@ -40,7 +50,7 @@ export interface FakeData {
   logs: Record<string, LogEntry[]>;
 }
 
-const defaults = fake as unknown as FakeData;
+const defaults = { ...fake, ...derived } as unknown as FakeData;
 
 /** A made-up curve that ends on the last sample, with one gap. */
 function curve(end: EnvironmentSnapshot, from: string, to: string, step: number): History {
@@ -66,7 +76,8 @@ function curve(end: EnvironmentSnapshot, from: string, to: string, step: number)
 
 /** Fake data. A Rust test checks that it still matches the contract types. */
 export function fakeClient(data: Partial<FakeData> = {}): DataClient {
-  const { environments, runs, worktrees, routes, containers, logs } = { ...defaults, ...data };
+  const all = { ...defaults, ...data };
+  const { environments, runs, worktrees, routes, containers, logs } = all;
 
   function reachable(name: string): EnvironmentSnapshot {
     const found = environments.find((e) => e.name === name);
@@ -80,6 +91,8 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
 
   return {
     listEnvironments: () => answer(() => environments),
+    attention: () => answer(() => all.attention),
+    projects: () => answer(() => all.projects),
     history: (name, from, to, step) =>
       answer(() => {
         const environment = reachable(name);
