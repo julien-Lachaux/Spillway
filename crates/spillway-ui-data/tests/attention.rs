@@ -115,6 +115,44 @@ fn hostile_text_does_not_make_an_identifier_the_store_refuses() {
 }
 
 #[test]
+fn wide_characters_do_not_make_an_identifier_the_store_refuses() {
+    let mut one = environment("a", "ok", "running");
+    let mut value = info(4);
+    value["warnings"] = json!([{"code": "\u{1d538}".repeat(64), "message": "m"}]);
+    one.info = serde_json::from_value(value).unwrap();
+    one.name = None;
+    one.address = Some("\u{1d539}".repeat(200));
+    let found = ids(&[one], &mut Onsets::new(), "2026-12-23T08:00:00.000000000Z");
+    assert!(!found.is_empty());
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(&dir.path().join("s/ui.sqlite")).unwrap();
+    let ids: Vec<&str> = found.iter().map(String::as_str).collect();
+    store.mark_read(&ids, 0).unwrap();
+}
+
+#[test]
+fn an_unanswered_measure_or_check_keeps_the_occurrence() {
+    let failing = || {
+        let mut one = environment("a", "ok", "running");
+        one.checks = serde_json::from_value(json!([{"id": "engine", "ok": false, "message": "m"}]))
+            .unwrap();
+        one.stats = serde_json::from_value(json!({
+            "cpu_percent": 99.0, "cpus": 4, "mem_used_bytes": 99, "mem_total_bytes": 100,
+            "sampled_at": "2026-12-23T08:00:00Z",
+        }))
+        .unwrap();
+        one
+    };
+    let mut onsets = Onsets::new();
+    let first = ids(&[failing()], &mut onsets, "t1");
+    let mut unanswered = failing();
+    unanswered.checks = None;
+    unanswered.stats = None;
+    ids(&[unanswered], &mut onsets, "t2");
+    assert_eq!(ids(&[failing()], &mut onsets, "t3"), first);
+}
+
+#[test]
 fn onsets_survive_a_restart() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("s/ui.sqlite");
