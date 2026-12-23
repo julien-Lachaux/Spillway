@@ -17,6 +17,14 @@ pub enum State {
     Failed,
 }
 
+fn is_zero(n: &u64) -> bool {
+    *n == 0
+}
+
+fn is_zero_usize(n: &usize) -> bool {
+    *n == 0
+}
+
 impl State {
     pub const ALL: [Self; 5] = [
         Self::Waiting,
@@ -176,19 +184,19 @@ pub struct Task {
     pub card: Option<Card>,
     pub review: Option<Review>,
     /// Raised at each change: the scheduler changes only the task it looked at.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_zero")]
     pub revision: u64,
     /// The approval of the operator, in the journal.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approval: Option<String>,
     /// The session that runs.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active: Option<Active>,
     /// Attempts made before the last `task.retry`: the cap counts the later ones.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_zero_usize")]
     pub retried_from: usize,
     /// Not looked at again before this time.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub not_before: Option<String>,
 }
 

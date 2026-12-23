@@ -181,7 +181,15 @@ fn start_finish_review_show() {
 fn approve_refuses_a_secret_and_never_repeats_it() {
     let home = Home::new();
     let token = format!("ghp_{}", "0123456789abcdefABCDEF");
-    let approve = ["approve", "--task", "T1", "--level", "5"];
+    let approve = [
+        "approve",
+        "--task",
+        "T1",
+        "--repo",
+        "acme/demo",
+        "--level",
+        "5",
+    ];
     for (by, reason) in [("Jane Doe", token.as_str()), (token.as_str(), "secrets")] {
         let error = home.refused(&[&approve[..], &["--by", by, "--reason", reason]].concat());
         assert!(error.contains("secret"), "{error}");
@@ -204,7 +212,17 @@ fn approve_escalate_chain() {
     let first = home.start();
     let approval = home
         .ok(&[
-            "approve", "--task", "T1", "--level", "5", "--by", "Jane Doe", "--reason", "secrets",
+            "approve",
+            "--task",
+            "T1",
+            "--repo",
+            "acme/demo",
+            "--level",
+            "5",
+            "--by",
+            "Jane Doe",
+            "--reason",
+            "secrets",
         ])
         .trim()
         .to_string();
@@ -447,8 +465,28 @@ fn a_matrix_refuses_undeclared_levels() {
     home.ok(&start_with("--level", "1"));
     let message = home.refused(&start_with("--level", "3"));
     assert!(message.contains("levels 1 to 2"), "{message}");
-    home.refused(&["approve", "--task", "T1", "--level", "3", "--by", "me"]);
-    home.ok(&["approve", "--task", "T1", "--level", "2", "--by", "me"]);
+    home.refused(&[
+        "approve",
+        "--task",
+        "T1",
+        "--repo",
+        "acme/demo",
+        "--level",
+        "3",
+        "--by",
+        "me",
+    ]);
+    home.ok(&[
+        "approve",
+        "--task",
+        "T1",
+        "--repo",
+        "acme/demo",
+        "--level",
+        "2",
+        "--by",
+        "me",
+    ]);
 }
 
 #[test]
@@ -474,11 +512,31 @@ fn the_top_level_needs_an_approval_or_a_default() {
     home.ok(&by_role);
 
     // An approval under the top level does not cover a model of it.
-    let low = home.ok(&["approve", "--task", "T1", "--level", "1", "--by", "me"]);
+    let low = home.ok(&[
+        "approve",
+        "--task",
+        "T1",
+        "--repo",
+        "acme/demo",
+        "--level",
+        "1",
+        "--by",
+        "me",
+    ]);
     let mut args = top_model.clone();
     args.extend(["--approval", low.trim()]);
     home.refused(&args);
-    let high = home.ok(&["approve", "--task", "T1", "--level", "2", "--by", "me"]);
+    let high = home.ok(&[
+        "approve",
+        "--task",
+        "T1",
+        "--repo",
+        "acme/demo",
+        "--level",
+        "2",
+        "--by",
+        "me",
+    ]);
     for base in [&top_level, &top_model] {
         let mut args = base.clone();
         args.extend(["--approval", high.trim()]);
@@ -492,7 +550,87 @@ fn an_unusable_matrix_refuses_and_no_matrix_changes_nothing() {
     home.ok(&start_with("--level", "9"));
     home.matrix("format = 9");
     home.refused(&START);
-    home.refused(&["approve", "--task", "T1", "--level", "1", "--by", "me"]);
+    home.refused(&[
+        "approve",
+        "--task",
+        "T1",
+        "--repo",
+        "acme/demo",
+        "--level",
+        "1",
+        "--by",
+        "me",
+    ]);
     // Reading stays possible.
     home.ok(&["chain", "T1"]);
+}
+
+#[test]
+fn an_approval_is_of_one_repository_and_one_task() {
+    let home = Home::new();
+    home.matrix(MATRIX);
+    // The repository is part of the approval.
+    home.refused(&["approve", "--task", "T1", "--level", "2", "--by", "me"]);
+    home.refused(&[
+        "approve", "--task", "T1", "--repo", "demo", "--level", "2", "--by", "me",
+    ]);
+    let id = home.ok(&[
+        "approve",
+        "--task",
+        "T1",
+        "--repo",
+        "acme/demo",
+        "--level",
+        "2",
+        "--by",
+        "me",
+    ]);
+    let mut args = start_with("--level", "2");
+    args.extend(["--approval", id.trim()]);
+    // New attempts of the task use it again, without a new approval.
+    let first = home.ok(&args);
+    let mut again = args.clone();
+    again.extend(["--escalated-from", first.trim()]);
+    home.ok(&again);
+    for (option, value) in [("--repo", "acme/other"), ("--task", "T2")] {
+        let mut other = start_with(option, value);
+        other[8] = "2";
+        other.extend(["--approval", id.trim()]);
+        let message = home.refused(&other);
+        assert!(message.contains("not an approval"), "{message}");
+    }
+}
+
+#[test]
+fn an_approval_without_a_repository_is_read_and_approves_nothing() {
+    let home = Home::new();
+    home.matrix(MATRIX);
+    let old = r#"{"v":1,"event":"approve","id":"apr-old","at":"2026-12-22T10:00:00Z","task":"T1","level":2,"by":"me"}"#;
+    fs::create_dir_all(home.journal().parent().unwrap()).unwrap();
+    fs::write(home.journal(), format!("{old}\n")).unwrap();
+    let mut args = start_with("--level", "2");
+    args.extend(["--approval", "apr-old"]);
+    let message = home.refused(&args);
+    assert!(message.contains("names no repository"), "{message}");
+    assert!(
+        message.contains("spillway-log approve --task T1 --repo acme/demo --level 2"),
+        "{message}"
+    );
+    // The line is still part of the journal.
+    let id = home.ok(&[
+        "approve",
+        "--task",
+        "T1",
+        "--repo",
+        "acme/demo",
+        "--level",
+        "2",
+        "--by",
+        "me",
+    ]);
+    let mut args = start_with("--level", "2");
+    args.extend(["--approval", id.trim()]);
+    let o = home.run(&args);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert!(!stderr(&o).contains("ignored"), "{}", stderr(&o));
 }

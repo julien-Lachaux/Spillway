@@ -264,11 +264,11 @@ fn hostile_strings_stay_strings() {
 #[test]
 fn the_order_of_the_answer_does_not_matter() {
     let one = r#"{"schema_version": 1, "project": {"name": "a", "group": "g"}, "languages": ["C"],
-        "agents": {"b": {"enabled": true}, "a": {"enabled": false}}}"#;
-    let other = r#"{"agents": {"a": {"enabled": false}, "b": {"enabled": true}},
+        "agents": {"qa-back": {"enabled": true}, "fixer": {"enabled": false}}}"#;
+    let other = r#"{"agents": {"fixer": {"enabled": false}, "qa-back": {"enabled": true}},
         "languages": ["C"], "project": {"group": "g", "name": "a"}, "schema_version": 1}"#;
     let expected = "schema_version = 1\nlanguages = [\"C\"]\n\n[project]\nname = \"a\"\n\
-        group = \"g\"\n\n[agents.a]\nenabled = false\n\n[agents.b]\nenabled = true\n";
+        group = \"g\"\n\n[agents.fixer]\nenabled = false\n\n[agents.qa-back]\nenabled = true\n";
     assert_eq!(read(one).unwrap(), expected);
     assert_eq!(read(other).unwrap(), expected);
 }
@@ -278,4 +278,59 @@ fn the_order_of_the_answer_does_not_matter() {
 fn the_prompt_refers_to_no_file_of_the_repository() {
     let prompt = prompt();
     assert!(!prompt.contains("specs/") && !prompt.contains("DRAFT"));
+}
+
+#[test]
+fn the_prompt_names_the_surfaces_a_model_may_write() {
+    let prompt = prompt();
+    let at = prompt.find("surfaces").expect("the field is described");
+    for value in ["ui", "service", "library", "cli"] {
+        assert!(prompt[at..].contains(&format!("\"{value}\"")), "{value}");
+    }
+}
+
+#[test]
+fn a_key_the_catalogue_does_not_have_is_refused() {
+    for (table, entry, code) in [
+        (
+            "agents",
+            json!({"back-dev": {"enabled": true}}),
+            "unknown_agent",
+        ),
+        (
+            "agents",
+            json!({"roles": {"back-dev": {"image": "docker.io/library/node:22"}}}),
+            "unknown_agent",
+        ),
+        (
+            "conventions",
+            json!({"tdd": {"enabled": false}}),
+            "unknown_convention",
+        ),
+    ] {
+        let mut answer = minimal();
+        answer[table] = entry;
+        assert_eq!(codes(&answer.to_string()), [code], "{answer}");
+    }
+    let mut answer = minimal();
+    answer["agents"] = json!({"dev-back": {"enabled": true}});
+    assert!(read(&answer.to_string()).is_ok());
+}
+
+#[test]
+fn the_prompt_lists_the_keys_of_the_catalogue() {
+    let prompt = prompt();
+    let catalog = crate::catalog::keys();
+    for (at, keys) in [
+        ("`/agents`", &catalog.agents),
+        ("`/conventions`", &catalog.conventions),
+    ] {
+        let line = prompt
+            .lines()
+            .find(|l| l.starts_with(&format!("- {at}")))
+            .expect(at);
+        for key in keys {
+            assert!(line.contains(&format!("`{key}`")), "{key}: {line}");
+        }
+    }
 }

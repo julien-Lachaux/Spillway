@@ -2,14 +2,14 @@
 
 use std::time::Duration;
 
-use spillway_engine::posture::Violation;
+use spillway_engine::posture::{MountRules, Violation};
 use spillway_engine::testing::{FakeContainer, FakeEngine, Op};
 use spillway_engine::workspace::{self, Scope};
 use spillway_engine::{
     Capabilities, CapabilityName, ContainerEngine, ContainerId, ContainerInfo, ContainerName,
     ContainerPosture, ContainerSpec, ContainerState, DeclaredLimits, EngineError, ImageRef, Labels,
-    LogQuery, NetworkName, ObjectKind, ObservedLimits, ResourceLimits, Timestamp, WorkspaceNames,
-    LABEL_KIND, LABEL_WORKSPACE,
+    LogQuery, NetworkName, ObjectKind, ObservedLimits, ObservedMount, ResourceLimits, Timestamp,
+    WorkspaceNames, LABEL_KIND, LABEL_WORKSPACE,
 };
 
 const GRACE: Duration = Duration::from_secs(1);
@@ -190,9 +190,15 @@ async fn one_violation_stops_the_whole_workspace_only() {
     engine
         .add_container(FakeContainer::running("ws-demo-db", posture))
         .unwrap();
-    let report = workspace::audit(&engine, &scope("demo", &[]), &applicable(), GRACE)
-        .await
-        .unwrap();
+    let report = workspace::audit(
+        &engine,
+        &scope("demo", &[]),
+        &applicable(),
+        GRACE,
+        &MountRules::default(),
+    )
+    .await
+    .unwrap();
     assert!(report.violated());
     assert_eq!(report.findings.len(), 1);
     assert_eq!(report.findings[0].container.as_str(), "ws-demo-db");
@@ -222,9 +228,15 @@ async fn a_limit_above_the_applicable_one_warns_and_stops_nothing() {
         .add_container(FakeContainer::running("ws-demo-db", posture))
         .unwrap();
     let scope = scope("demo", &[]);
-    let report = workspace::audit(&engine, &scope, &applicable(), GRACE)
-        .await
-        .unwrap();
+    let report = workspace::audit(
+        &engine,
+        &scope,
+        &applicable(),
+        GRACE,
+        &MountRules::default(),
+    )
+    .await
+    .unwrap();
     assert!(!report.violated() && report.stopped.is_empty());
     assert_eq!(report.error_message(), None);
     assert_eq!(
@@ -242,7 +254,7 @@ async fn a_limit_above_the_applicable_one_warns_and_stops_nothing() {
         pids: None,
     };
     let limits = applicable().with_declared(&declared).unwrap();
-    let report = workspace::audit(&engine, &scope, &limits, GRACE)
+    let report = workspace::audit(&engine, &scope, &limits, GRACE, &MountRules::default())
         .await
         .unwrap();
     assert!(report.findings.is_empty(), "{report:?}");
@@ -256,9 +268,15 @@ async fn advisories_do_not_fail_the_workspace() {
     engine
         .add_container(FakeContainer::running("ws-demo-db", posture))
         .unwrap();
-    let report = workspace::audit(&engine, &scope("demo", &[]), &applicable(), GRACE)
-        .await
-        .unwrap();
+    let report = workspace::audit(
+        &engine,
+        &scope("demo", &[]),
+        &applicable(),
+        GRACE,
+        &MountRules::default(),
+    )
+    .await
+    .unwrap();
     assert!(!report.violated() && report.stopped.is_empty());
     assert_eq!(report.error_message(), None);
     assert_eq!(report.findings[0].advisories.len(), 1);
@@ -290,7 +308,7 @@ async fn the_audit_covers_the_workspace_name_whatever_the_labels_but_cleanup_doe
     labelled(&engine, "ws-demo-2-web", &[(LABEL_KIND, "infra")]);
 
     let demo = scope("demo", &["demo-2"]);
-    let report = workspace::audit(&engine, &demo, &applicable(), GRACE)
+    let report = workspace::audit(&engine, &demo, &applicable(), GRACE, &MountRules::default())
         .await
         .unwrap();
     let audited = ["custom-name", "ws-demo-infra", "ws-demo-moved"];
@@ -318,9 +336,15 @@ async fn the_audit_fails_closed() {
     engine.fail_next(Op::Inspect, Some("ws-demo-a"), bad);
     engine.fail_next(Op::Stop, Some("ws-demo-b"), runtime("stuck"));
     let scope = scope("demo", &[]);
-    let report = workspace::audit(&engine, &scope, &applicable(), GRACE)
-        .await
-        .unwrap();
+    let report = workspace::audit(
+        &engine,
+        &scope,
+        &applicable(),
+        GRACE,
+        &MountRules::default(),
+    )
+    .await
+    .unwrap();
     assert!(matches!(
         report.findings[0].violations[..],
         [Violation::NotInspectable(_)]
@@ -330,9 +354,15 @@ async fn the_audit_fails_closed() {
     // A container that vanished is not a violation.
     let gone = EngineError::NotFound("x".into());
     engine.fail_next(Op::Inspect, Some("ws-demo-a"), gone);
-    let report = workspace::audit(&engine, &scope, &applicable(), GRACE)
-        .await
-        .unwrap();
+    let report = workspace::audit(
+        &engine,
+        &scope,
+        &applicable(),
+        GRACE,
+        &MountRules::default(),
+    )
+    .await
+    .unwrap();
     assert!(!report.violated());
 }
 
@@ -406,5 +436,417 @@ async fn a_missing_capability_creates_nothing() {
         let error = engine.create(&spec).await.unwrap_err();
         assert_eq!(error, EngineError::Unsupported(name));
         assert!(engine.objects().0.is_empty());
+    }
+}
+
+// --- Names of other workspaces ----------------------------------------------
+
+/// A container on the shared network, known there by `aliases` on top of its name.
+fn on_edge(name: &str, aliases: &[&str]) -> FakeContainer {
+    let mut posture = safe();
+    posture.network_names = aliases.iter().map(ToString::to_string).collect();
+    let mut container = FakeContainer::running(name, posture);
+    container.networks = vec!["edge".into()];
+    container
+}
+
+async fn audit_of(
+    engine: &FakeEngine,
+    slug: &str,
+    others: &[&str],
+    rules: &MountRules,
+) -> workspace::AuditReport {
+    workspace::audit(engine, &scope(slug, others), &applicable(), GRACE, rules)
+        .await
+        .unwrap()
+}
+
+fn names_of(report: &workspace::AuditReport) -> (Vec<&str>, Vec<&str>) {
+    (
+        report
+            .findings
+            .iter()
+            .map(|f| f.container.as_str())
+            .collect(),
+        report.stopped.iter().map(ContainerName::as_str).collect(),
+    )
+}
+
+#[tokio::test]
+async fn a_container_must_not_take_the_name_of_another_workspace() {
+    // Its alias, in any case and with a final dot, on any network.
+    for alias in ["ws-other-web", "WS-Other-Web", "ws-other-web.", "ws-other"] {
+        let engine = fake();
+        engine
+            .add_container(on_edge("ws-demo-web", &[alias]))
+            .unwrap();
+        let report = audit_of(&engine, "demo", &["other"], &MountRules::default()).await;
+        let message = report.error_message().expect(alias);
+        assert!(message.contains("of workspace other"), "{message}");
+        assert_eq!(names_of(&report).1, ["ws-demo-web"], "{alias}");
+    }
+    // A slug that extends this one.
+    let engine = fake();
+    engine
+        .add_container(on_edge("ws-demo-web", &["ws-demo-2-web"]))
+        .unwrap();
+    assert!(
+        audit_of(&engine, "demo", &["demo-2"], &MountRules::default())
+            .await
+            .violated()
+    );
+    // A container labelled for this workspace and named for another.
+    let engine = fake();
+    let mut named = on_edge("ws-other-web", &[]);
+    named.labels = [(LABEL_WORKSPACE.to_string(), "demo".to_string())].into();
+    engine.add_container(named).unwrap();
+    assert!(
+        audit_of(&engine, "demo", &["other"], &MountRules::default())
+            .await
+            .violated()
+    );
+}
+
+#[tokio::test]
+async fn its_own_names_and_neutral_ones_are_fine() {
+    let engine = fake();
+    engine
+        .add_container(on_edge(
+            "ws-demo-web",
+            &[
+                "ws-demo-web",
+                "web",
+                "ws-server",
+                "ws-demo-2-web",
+                "0123456789ab",
+            ],
+        ))
+        .unwrap();
+    // Neighbours that keep to their own names, and the proxy.
+    engine
+        .add_container(on_edge("ws-other-web", &["ws-other-web", "web"]))
+        .unwrap();
+    engine.add_container(on_edge("traefik", &[])).unwrap();
+    let report = audit_of(&engine, "demo", &["other"], &MountRules::default()).await;
+    assert!(!report.violated(), "{report:?}");
+}
+
+#[tokio::test]
+async fn every_container_on_the_shared_network_is_looked_at() {
+    // Another workspace's container, or one of nobody, takes this workspace's name.
+    for intruder in ["ws-other-web", "helper"] {
+        let engine = fake();
+        engine.add_container(on_edge("ws-demo-web", &[])).unwrap();
+        engine
+            .add_container(on_edge(intruder, &["ws-demo-web"]))
+            .unwrap();
+        let report = audit_of(&engine, "demo", &["other"], &MountRules::default()).await;
+        let message = report.error_message().expect(intruder);
+        assert!(message.starts_with("posture_violation: "), "{message}");
+        assert!(message.contains(intruder), "{message}");
+        let (found, mut stopped) = names_of(&report);
+        stopped.sort_unstable();
+        let mut expected = vec![intruder, "ws-demo-web"];
+        expected.sort_unstable();
+        assert_eq!((found, stopped), (vec![intruder], expected));
+    }
+    // A container of nobody takes the name of another workspace: the command may have made it.
+    let engine = fake();
+    engine
+        .add_container(on_edge("helper", &["ws-other-web"]))
+        .unwrap();
+    let report = audit_of(&engine, "demo", &["other"], &MountRules::default()).await;
+    assert_eq!(names_of(&report), (vec!["helper"], vec!["helper"]));
+    // Stopped, it no longer answers to the name.
+    let again = audit_of(&engine, "demo", &["other"], &MountRules::default()).await;
+    assert!(!again.violated(), "{again:?}");
+    // Off the shared network, or another workspace's own business.
+    let engine = fake();
+    let mut off = on_edge("helper", &["ws-demo-web"]);
+    off.networks = vec!["private".into()];
+    engine.add_container(off).unwrap();
+    engine
+        .add_container(on_edge("ws-other-web", &["ws-third-web"]))
+        .unwrap();
+    let report = audit_of(&engine, "demo", &["other", "third"], &MountRules::default()).await;
+    assert!(!report.violated(), "{report:?}");
+}
+
+#[tokio::test]
+async fn a_stopped_intruder_does_not_hold_the_name() {
+    let engine = fake();
+    let mut gone = on_edge("helper", &["ws-demo-web"]);
+    gone.state = ContainerState::Exited;
+    engine.add_container(gone).unwrap();
+    assert!(!audit_of(&engine, "demo", &[], &MountRules::default())
+        .await
+        .violated());
+}
+
+// --- Mounts ------------------------------------------------------------------
+
+fn mounting(name: &str, mounts: Vec<ObservedMount>) -> FakeContainer {
+    let mut posture = safe();
+    posture.mounts = mounts;
+    FakeContainer::running(name, posture)
+}
+
+fn path(path: &str, writable: bool) -> ObservedMount {
+    ObservedMount::Path {
+        paths: vec![path.into()],
+        writable,
+    }
+}
+
+fn volume(name: &str, labels: &[(&str, &str)]) -> ObservedMount {
+    ObservedMount::Volume {
+        name: name.into(),
+        labels: labels
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect(),
+    }
+}
+
+/// As the engine names a volume that was given no name.
+const ANONYMOUS: &str = "0f1e2d3c4b5a69780f1e2d3c4b5a69780f1e2d3c4b5a69780f1e2d3c4b5a6978";
+
+fn rules() -> MountRules {
+    let mut rules = MountRules::default();
+    rules.forbid("/home/a/.ssh", "the SSH folder of the account");
+    rules.forbid("/run", "a runtime folder of the environment");
+    rules.forbid("/home/a/spillway", "a Spillway folder");
+    rules.allow("/home/a/spillway/demo/worktrees/demo");
+    rules.allow_read_only("/home/a/spillway/shop/context");
+    rules.warn_only(
+        "/home/a/spillway/demo/repo/.git",
+        "the Git folder of the clone",
+    );
+    rules
+}
+
+#[tokio::test]
+async fn protected_folders_cannot_be_mounted_even_read_only() {
+    for source in [
+        "/home/a/.ssh",
+        "/home/a/.ssh/config.d/key",
+        "/home/a",
+        "/",
+        "/run",
+        "/run/user/1000/bus",
+        "/home/a/spillway",
+        "/home/a/spillway/demo/repo",
+        "/home/a/spillway/other/repo/.git",
+        "/home/a/spillway/demo/repo/.git/../../../other",
+        "/home/a/spillway/demo/worktrees/demo-2",
+        "/home/a/spillway/demo/worktrees",
+        "/home/a/spillway/shop/context/../../demo",
+    ] {
+        for writable in [true, false] {
+            let engine = fake();
+            let web = mounting("ws-demo-web", vec![path(source, writable)]);
+            engine.add_container(web).unwrap();
+            let report = audit_of(&engine, "demo", &[], &rules()).await;
+            let message = report.error_message().expect(source);
+            assert!(message.contains(source), "{message}");
+            assert!(message.contains("(criterion 11)"), "{message}");
+            assert_eq!(names_of(&report).1, ["ws-demo-web"]);
+        }
+    }
+}
+
+#[tokio::test]
+async fn what_spillway_adds_and_ordinary_folders_are_fine() {
+    let engine = fake();
+    let web = mounting(
+        "ws-demo-web",
+        vec![
+            path("/home/a/spillway/demo/worktrees/demo", true),
+            path("/home/a/spillway/demo/worktrees/demo/src", false),
+            path("/home/a/spillway/shop/context", false),
+            path("/home/a/.sshx", false),
+            path("/srv/data", true),
+            path("tmpfs", true),
+        ],
+    );
+    engine.add_container(web).unwrap();
+    let report = audit_of(&engine, "demo", &[], &rules()).await;
+    assert!(!report.violated(), "{report:?}");
+    // The shared context of a group is mounted read-only only.
+    let engine = fake();
+    let web = mounting(
+        "ws-demo-web",
+        vec![path("/home/a/spillway/shop/context", true)],
+    );
+    engine.add_container(web).unwrap();
+    assert!(audit_of(&engine, "demo", &[], &rules()).await.violated());
+}
+
+#[tokio::test]
+async fn every_path_of_a_mount_is_judged() {
+    let engine = fake();
+    let link = ObservedMount::Path {
+        paths: vec![
+            "/home/a/spillway/demo/worktrees/demo/keys".into(),
+            "/home/a/.ssh".into(),
+        ],
+        writable: false,
+    };
+    engine
+        .add_container(mounting("ws-demo-web", vec![link]))
+        .unwrap();
+    assert!(audit_of(&engine, "demo", &[], &rules()).await.violated());
+}
+
+#[tokio::test]
+async fn the_volume_of_another_workspace_cannot_be_mounted() {
+    for foreign in [
+        volume("ws-other_data", &[]),
+        volume("custom", &[(LABEL_WORKSPACE, "other")]),
+        volume("ws-demo-2_data", &[]),
+        volume("ws-other_data", &[(LABEL_WORKSPACE, "demo")]),
+    ] {
+        let engine = fake();
+        engine
+            .add_container(mounting("ws-demo-web", vec![foreign.clone()]))
+            .unwrap();
+        let report = audit_of(
+            &engine,
+            "demo",
+            &["other", "demo-2"],
+            &MountRules::default(),
+        )
+        .await;
+        let message = report.error_message().expect("refused");
+        assert!(message.contains("volume"), "{foreign:?}: {message}");
+    }
+    let engine = fake();
+    let own = vec![
+        volume("ws-demo_data", &[]),
+        volume("cache", &[(LABEL_WORKSPACE, "demo")]),
+        volume("unclaimed", &[]),
+    ];
+    engine.add_container(mounting("ws-demo-web", own)).unwrap();
+    let report = audit_of(&engine, "demo", &["other"], &MountRules::default()).await;
+    assert!(!report.violated(), "{report:?}");
+}
+
+#[tokio::test]
+async fn a_volume_that_another_workspaces_container_mounts_is_its_own() {
+    let engine = fake();
+    // An anonymous volume is of the workspace whose container made it.
+    let mut theirs = mounting("ws-other-db", vec![volume(ANONYMOUS, &[])]);
+    theirs.state = ContainerState::Exited;
+    engine.add_container(theirs).unwrap();
+    engine
+        .add_container(mounting("ws-demo-web", vec![volume(ANONYMOUS, &[])]))
+        .unwrap();
+    let report = audit_of(&engine, "demo", &["other"], &MountRules::default()).await;
+    let message = report.error_message().expect("refused");
+    assert!(
+        message.contains(ANONYMOUS) && message.contains("other"),
+        "{message}"
+    );
+    assert_eq!(names_of(&report).1, ["ws-demo-web"]);
+    // The owner by name keeps it, whoever else mounts it.
+    let engine = fake();
+    for name in ["ws-other-db", "ws-demo-web"] {
+        engine
+            .add_container(mounting(name, vec![volume("ws-demo_data", &[])]))
+            .unwrap();
+    }
+    assert!(
+        !audit_of(&engine, "demo", &["other"], &MountRules::default())
+            .await
+            .violated()
+    );
+}
+
+#[tokio::test]
+async fn a_neighbour_that_cannot_be_inspected_fails_closed() {
+    let engine = fake();
+    engine.add_container(on_edge("helper", &[])).unwrap();
+    engine.fail_next(Op::Inspect, None, runtime("no answer"));
+    let report = audit_of(&engine, "demo", &[], &MountRules::default()).await;
+    assert!(report.violated(), "{report:?}");
+    assert!(report.stopped.is_empty(), "nothing proves it is at fault");
+}
+
+#[tokio::test]
+async fn a_later_borrower_does_not_take_a_volume_from_its_owner() {
+    let engine = fake();
+    engine
+        .add_container(mounting("ws-demo-db", vec![volume(ANONYMOUS, &[])]))
+        .unwrap();
+    // Refused and stopped since, but still there.
+    let mut borrower = mounting("ws-other-web", vec![volume(ANONYMOUS, &[])]);
+    borrower.state = ContainerState::Exited;
+    engine.add_container(borrower).unwrap();
+    let report = audit_of(&engine, "demo", &["other"], &MountRules::default()).await;
+    assert!(!report.violated(), "{report:?}");
+    // The borrower is told who holds it.
+    let report = audit_of(&engine, "other", &["demo"], &MountRules::default()).await;
+    let message = report.error_message().expect("refused");
+    assert!(message.contains("ws-demo-db"), "{message}");
+}
+
+#[tokio::test]
+async fn the_git_folder_of_the_clone_only_warns() {
+    for writable in [true, false] {
+        for source in [
+            "/home/a/spillway/demo/repo/.git",
+            "/home/a/spillway/demo/repo/.git/objects",
+        ] {
+            let engine = fake();
+            let web = mounting("ws-demo-web", vec![path(source, writable)]);
+            engine.add_container(web).unwrap();
+            let report = audit_of(&engine, "demo", &[], &rules()).await;
+            assert!(!report.violated(), "{report:?}");
+            assert!(report.stopped.is_empty());
+            let lines = report.shared_warnings();
+            assert_eq!(lines.len(), 1, "{lines:?}");
+            assert!(
+                lines[0].starts_with("shared_mount: ws-demo-web: "),
+                "{lines:?}"
+            );
+            assert!(lines[0].contains(source), "{lines:?}");
+        }
+    }
+    // A link to a protected folder is still refused.
+    let engine = fake();
+    let link = ObservedMount::Path {
+        paths: vec![
+            "/home/a/spillway/demo/repo/.git/keys".into(),
+            "/home/a/.ssh".into(),
+        ],
+        writable: false,
+    };
+    engine
+        .add_container(mounting("ws-demo-web", vec![link]))
+        .unwrap();
+    assert!(audit_of(&engine, "demo", &[], &rules()).await.violated());
+}
+
+#[tokio::test]
+async fn a_volume_shared_between_workspaces_only_warns() {
+    let engine = fake();
+    engine
+        .add_container(mounting("ws-other-web", vec![volume("npm-cache", &[])]))
+        .unwrap();
+    engine
+        .add_container(mounting("ws-demo-web", vec![volume("npm-cache", &[])]))
+        .unwrap();
+    let report = audit_of(&engine, "demo", &["other"], &MountRules::default()).await;
+    assert!(!report.violated(), "{report:?}");
+    assert!(report.stopped.is_empty());
+    let lines = report.shared_warnings();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    for part in [
+        "ws-demo-web",
+        "npm-cache",
+        "workspace other",
+        "ws-other-web",
+    ] {
+        assert!(lines[0].contains(part), "{part}: {lines:?}");
     }
 }

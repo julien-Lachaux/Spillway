@@ -1,0 +1,46 @@
+import userEvent from "@testing-library/user-event";
+import { within } from "@testing-library/dom";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { fakeClient } from "../src/data/client";
+import { axeViolations } from "./axe";
+import { mount, unmountAll } from "./mount";
+
+afterEach(unmountAll);
+
+describe("the projects screen", () => {
+  it("lists the projects, what they lack and what is unknown", async () => {
+    const screen = mount(fakeClient(), "#/projects");
+    const lib = (await screen.findByRole("rowheader", { name: /^demo-lib/ })).closest("tr")!;
+    expect(lib.textContent).toContain("Sans commande de démarrage");
+    expect(lib.textContent).toContain("Non définie");
+    expect(screen.getByText(/aucune donnée reçue : dev-server-3, dev-server-4/)).toBeTruthy();
+  });
+
+  it("opens a project with the keyboard: its clones and workspaces", async () => {
+    const user = userEvent.setup();
+    const screen = mount(fakeClient(), "#/projects");
+    (await screen.findByRole("link", { name: "demo-api" })).focus();
+    await user.keyboard("{Enter}");
+    const title = await screen.findByRole("heading", { level: 1, name: "demo-api" });
+    await expect.poll(() => document.activeElement).toBe(title);
+    const clones = screen.getByRole("region", { name: "Clones du projet" });
+    expect(within(clones).getAllByRole("rowheader")).toHaveLength(2);
+    expect(clones.textContent).toContain("Périmé");
+    expect(screen.getByText("demo-api-feat-tokens")).toBeTruthy();
+  });
+
+  it("says when the project is not known", async () => {
+    const screen = mount(fakeClient(), "#/projects/nowhere");
+    expect(await screen.findByText("Ce projet n'est pas connu.")).toBeTruthy();
+  });
+
+  it.each(["#/projects", "#/projects/demo-api"])(
+    "has no violation that axe can see without a browser on %s",
+    async (hash) => {
+      const screen = mount(fakeClient(), hash);
+      await screen.findAllByRole("table");
+      expect(await axeViolations()).toEqual([]);
+    },
+  );
+});

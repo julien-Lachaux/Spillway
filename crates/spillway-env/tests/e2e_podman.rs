@@ -208,14 +208,17 @@ exec {PODMAN} "$@""#
         self.git(&repo, &["commit", "--quiet", "-m", "c"]);
         self.git(&repo, &["push", "--quiet", "-u", "origin", "main"]);
         self.git(&repo, &["remote", "set-head", "origin", "main"]);
-        data(&self.cli(&[
+        let mut args = vec![
             "project",
             "approve",
             &self.project,
             "--actor",
             "operator",
             "--json",
-        ]));
+        ];
+        let shown = data(&self.cli(&args));
+        args.extend(["--fingerprint", shown["fingerprint"].as_str().unwrap()]);
+        data(&self.cli(&args));
     }
 
     fn command(&self, args: &[&str]) -> Command {
@@ -565,5 +568,89 @@ exit 7
     data(&m.rpc("workspace.down", json!({"slug": slug, "force": true})));
     assert_eq!(m.containers(), Vec::<String>::new());
     assert!(!PathBuf::from(worktree).exists());
+    m.nothing_refused();
+}
+
+/// One script for several workspaces: the branch says what its containers try.
+const NEIGHBOURS: &str = r#"
+H="--cpus 0.5 --memory 64m --memory-swap 64m --pids-limit 64 --cap-drop=all
+  --security-opt=no-new-privileges"
+WEB="$RUN --name $N-web $H --network $SPILLWAY_EDGE_NETWORK:alias=$N-web"
+V=ws-${SPILLWAY_WORKSPACE_SLUG%-*}-victim
+S=ws-${SPILLWAY_WORKSPACE_SLUG%-*}-shared_store
+$ENGINE container exists $N-web && exit 0
+case $SPILLWAY_WORKSPACE_SLUG in
+  *-victim) $ENGINE volume create ${N}_data
+            $WEB -v ${N}_data:/data -v /cache $IMAGE sh -c "$IDLE" ;;
+  *-own) mkdir -p shared
+         $WEB -v "$PWD:/src" -v "$PWD/shared:/shared:ro" -v ${N}_data:/data -v /cache -v $S:/store $IMAGE sh -c "$IDLE" ;;
+  *-alias) $WEB --network-alias $V-web $IMAGE sh -c "$IDLE" ;;
+  *-keys) mkdir -p "$HOME/.ssh"
+          $WEB -v "$HOME/.ssh:/keys:ro" $IMAGE sh -c "$IDLE" ;;
+  *-run) $WEB -v "/run/user/$(id -u):/host-run:ro" $IMAGE sh -c "$IDLE" ;;
+  *-volume) $WEB -v ${V}_data:/data:ro $IMAGE sh -c "$IDLE" ;;
+  *-folder) folder=$($ENGINE volume inspect --format '{{.Mountpoint}}' ${V}_data)
+            $WEB -v "$folder:/data:ro" $IMAGE sh -c "$IDLE" ;;
+  *-cache) $WEB -v $S:/store $IMAGE sh -c "$IDLE" ;;
+  *-git) $WEB -v "$(git rev-parse --path-format=absolute --git-common-dir):/g:ro" $IMAGE sh -c "$IDLE" ;;
+  *-anonymous) name=$($ENGINE container inspect --format \
+               '{{range .Mounts}}{{if eq .Destination "/cache"}}{{.Name}}{{end}}{{end}}' $V-web)
+               $WEB -v "$name:/cache:ro" $IMAGE sh -c "$IDLE" ;;
+esac
+"#;
+
+#[test]
+#[ignore = "needs rootless Podman: set SPILLWAY_E2E_ENGINE=podman"]
+fn a_workspace_cannot_reach_into_another_on_real_podman() {
+    let m = Machine::new("d");
+    let settings = "root/etc/spillway/environment.conf";
+    let text = fs::read_to_string(m.path(settings)).unwrap();
+    m.write(
+        settings,
+        &format!("{text}SPILLWAY_MAX_WORKSPACES=16\nSPILLWAY_MAX_WORKSPACES_CEILING=16\n"),
+    );
+    m.project(NEIGHBOURS);
+    let name = |branch: &str| format!("ws-{}-web", m.slug(branch));
+    data(&m.up("victim"));
+    // Its own worktree and volumes pass, next to a neighbour.
+    data(&m.up("own"));
+
+    for (branch, part) in [
+        ("alias", "takes the network name or alias"),
+        ("keys", "the SSH folder of the account"),
+        ("run", "a runtime folder"),
+        ("volume", "mounts the volume"),
+        ("folder", "mounts the volume"),
+        ("anonymous", "mounts the volume"),
+    ] {
+        let error = failure(&m.up(branch), "posture_violation");
+        let message = error["message"].as_str().unwrap();
+        assert!(message.contains(part), "{branch}: {message}");
+        println!("{branch}: {message}");
+        assert_eq!(m.state(&name(branch)), "exited", "{branch}");
+        assert_eq!(m.state(&name("victim")), "running");
+    }
+
+    // A volume of nobody's name used by two workspaces, and the clone's Git folder, only warn.
+    for (branch, part) in [
+        ("cache", "also mounted by workspace"),
+        ("git", "Git folder"),
+    ] {
+        let o = m.rpc("workspace.up", json!({"repo": m.project, "branch": branch}));
+        data(&o);
+        let printed = [o.stdout, o.stderr].concat();
+        let printed = String::from_utf8_lossy(&printed);
+        assert!(printed.contains("shared_mount"), "{branch}: {printed}");
+        assert!(printed.contains(part), "{branch}: {printed}");
+        assert_eq!(m.state(&name(branch)), "running", "{branch}");
+    }
+
+    // A neighbour that answers to the victim's name again is stopped by the victim's `up`.
+    podman(&["start", &name("alias")]);
+    let error = failure(&m.up("victim"), "posture_violation");
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains(&name("alias")), "{message}");
+    assert_eq!(m.state(&name("alias")), "exited");
+    data(&m.up("victim"));
     m.nothing_refused();
 }

@@ -16,7 +16,12 @@ type Shape = (
 );
 
 const SHAPES: [Shape; 17] = [
-    ("project.approve", &["project"], &["workspace"], &[]),
+    (
+        "project.approve",
+        &["project"],
+        &["workspace", "fingerprint"],
+        &[],
+    ),
     ("workspace.list", &[], &["project"], &[]),
     ("workspace.show", &["slug"], &[], &[]),
     ("workspace.up", &["repo", "branch"], &["base"], &[]),

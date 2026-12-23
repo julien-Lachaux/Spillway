@@ -72,6 +72,10 @@ pub struct Approval {
     pub id: String,
     pub at: String,
     pub task: String,
+    /// The repository of the task, `owner/repo`. Absent from approvals recorded before it was
+    /// part of them: those are read, and approve nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repo: Option<String>,
     pub level: u32,
     pub by: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -85,6 +89,23 @@ pub enum Event {
     Finish(Finish),
     Review(Review),
     Approve(Approval),
+}
+
+impl Approval {
+    /// Whether this is an approval of the task of this repository. One without a repository is
+    /// of none.
+    pub fn is_of(&self, task: &str, repo: &str) -> bool {
+        self.task == task && self.repo.as_deref() == Some(repo)
+    }
+
+    /// What to tell who gives an approval recorded without a repository.
+    pub fn without_repo_advice(&self, repo: &str) -> String {
+        format!(
+            "this approval names no repository and approves nothing: the operator records it \
+             again with 'spillway-log approve --task {} --repo {repo} --level {} --by <who>'",
+            self.task, self.level
+        )
+    }
 }
 
 #[derive(Serialize)]
@@ -167,6 +188,7 @@ impl Event {
                 fields::id(&a.id)?;
                 instant(&a.at)?;
                 fields::task(&a.task)?;
+                a.repo.as_deref().map_or(Ok(()), fields::repo)?;
                 fields::level(a.level)?;
                 fields::approver(&a.by)?;
                 a.reason.as_deref().map_or(Ok(()), fields::reason)

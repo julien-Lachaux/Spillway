@@ -7,10 +7,12 @@ mod executable;
 
 use executable::write_executable;
 use std::fs;
+use std::io::Cursor;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
+use minisign::{KeyAlgorithm, KeyPair};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
@@ -142,6 +144,34 @@ impl Machine {
             .collect();
         names.sort();
         names
+    }
+}
+
+/// What a case does to the published release.
+type Publish<'a> = &'a dyn Fn(&Machine);
+
+/// A throwaway key, kept in memory only.
+fn key_pair() -> KeyPair {
+    KeyPair::generate_unencrypted_keypair(KeyAlgorithm::Ed25519).unwrap()
+}
+
+const KEY: &str = "root/etc/spillway/release.pub";
+
+impl Machine {
+    fn trust(&self, key: &KeyPair) {
+        self.write(KEY, &key.pk.clone().to_box().unwrap().into_string());
+    }
+
+    /// Sign the checksums of a published release, with `signed_as` in the trusted comment.
+    fn sign(&self, version: &str, key: &KeyPair, signed_as: &str) {
+        let sums = self.read(&format!("programs/release/{version}/checksums.txt"));
+        let comment = format!("spillway v{signed_as}");
+        let signature =
+            minisign::sign(None, &key.sk, Cursor::new(sums), Some(&comment), None).unwrap();
+        self.write(
+            &format!("programs/release/{version}/checksums.txt.minisig"),
+            &signature.into_string(),
+        );
     }
 }
 
@@ -311,4 +341,88 @@ fn what_root_writes_during_an_install_is_closed_to_other_accounts() {
         assert!(&line[5..6] != "w" && &line[8..9] != "w", "{line}");
     }
     assert_eq!(fs::metadata(&lock).unwrap().permissions().mode() & 0o077, 0);
+}
+
+#[test]
+fn with_a_release_key_only_a_signed_release_is_installed() {
+    for uid in [USER, 0] {
+        let m = Machine::new();
+        let key = key_pair();
+        m.trust(&key);
+        m.publish("1.0.0");
+        m.sign("1.0.0", &key, "1.0.0");
+        let done = m.ok(uid, "install --version 1.0.0 --roles dev");
+        assert_eq!(done["signature"], "verified");
+        assert_eq!(done["installed"].as_array().unwrap().len(), 2);
+    }
+}
+
+#[test]
+fn with_a_release_key_a_missing_or_wrong_signature_installs_nothing() {
+    let key = key_pair();
+    let cases: [(&str, Publish); 5] = [
+        ("cannot download the signature", &|_| {}),
+        ("does not match the release key", &|m| {
+            m.sign("1.0.0", &key_pair(), "1.0.0")
+        }),
+        ("does not match the release key", &|m| {
+            m.sign("1.0.0", &key, "1.0.0");
+            let sums = m.read("programs/release/1.0.0/checksums.txt");
+            let other = format!("{sums}{}  extra\n", "0".repeat(64));
+            m.write("programs/release/1.0.0/checksums.txt", &other);
+        }),
+        ("is not for v1.0.0", &|m| m.sign("1.0.0", &key, "0.9.0")),
+        ("does not match the release key", &|m| {
+            m.write("programs/release/1.0.0/checksums.txt.minisig", "junk")
+        }),
+    ];
+    for (why, publish) in cases {
+        let m = Machine::new();
+        m.trust(&key);
+        m.publish("1.0.0");
+        publish(&m);
+        let (code, message) = m.refused(USER, "install --version 1.0.0 --roles dev");
+        assert_eq!(code, "runtime_error", "{message}");
+        assert!(message.contains(why), "{why}: {message}");
+        assert!(m.files(LOCAL_BIN).is_empty(), "{why}");
+        // No binary is even downloaded.
+        let asked = m.read("programs/asked");
+        assert!(
+            asked.lines().all(|l| l.contains("checksums.txt")),
+            "{asked}"
+        );
+    }
+}
+
+#[test]
+fn a_release_key_that_cannot_be_used_installs_nothing() {
+    let m = Machine::new();
+    m.publish("1.0.0");
+    m.write(KEY, "not a key\n");
+    let folder = m.path("root/etc/spillway/release.pub.d");
+    for broken in ["content", "folder", "dangling link"] {
+        if broken == "folder" {
+            fs::remove_file(m.path(KEY)).unwrap();
+            fs::create_dir(m.path(KEY)).unwrap();
+        } else if broken == "dangling link" {
+            fs::remove_dir(m.path(KEY)).unwrap();
+            std::os::unix::fs::symlink(&folder, m.path(KEY)).unwrap();
+        }
+        let (code, message) = m.refused(USER, "install --version 1.0.0 --roles dev");
+        assert_eq!(code, "not_configured", "{broken}: {message}");
+        assert!(message.contains("release key"), "{message}");
+    }
+    assert!(m.read("programs/asked").is_empty());
+}
+
+#[test]
+fn without_a_release_key_the_checksums_alone_are_checked_and_it_is_said() {
+    let m = Machine::new();
+    m.publish("1.0.0");
+    let done = m.ok(USER, "install --version 1.0.0 --roles dev");
+    assert_eq!(done["signature"], "not_checked");
+    assert!(!m.read("programs/asked").contains("minisig"));
+    let o = m.run(USER, "install --version 1.0.0 --roles dev");
+    let text = String::from_utf8_lossy(&o.stdout);
+    assert!(text.contains("signature not checked"), "{text}");
 }

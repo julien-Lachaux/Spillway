@@ -213,6 +213,7 @@ pub async fn run(
             &request.actor,
             args.required("project")?,
             args.text("workspace")?,
+            args.text("fingerprint")?,
         ),
         "workspace.list" => read::list(&context, args.text("project")?).await,
         "workspace.show" => read::show(&context, args.required("slug")?).await,

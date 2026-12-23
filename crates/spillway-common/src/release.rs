@@ -5,11 +5,48 @@ use std::ffi::OsString;
 use std::io::{self, Write};
 use std::process::{Command, Stdio};
 
+use minisign_verify::{PublicKey, Signature};
+
 /// Compiled in: nothing a project or an environment says can change it.
 pub const DOWNLOADS: &str = "https://github.com/julien-Lachaux/Spillway/releases/download";
 
 /// The target whose assets carry no suffix: what the release job publishes today.
 pub const UNSUFFIXED_TARGET: &str = "x86_64-unknown-linux-gnu";
+
+/// Where root puts the public half of the release key, from `/`. No key is compiled in.
+pub const KEY_FILE: &str = "etc/spillway/release.pub";
+
+/// Largest release key file read.
+pub const MAX_KEY: u64 = 4096;
+
+/// The public half of the release key, as the machine gives it.
+pub struct ReleaseKey(PublicKey);
+
+impl ReleaseKey {
+    /// The content of a `.pub` file of minisign.
+    pub fn decode(text: &str) -> Option<Self> {
+        PublicKey::decode(text).ok().map(Self)
+    }
+
+    /// The signature covers the checksums and, in its trusted comment, the version: a signed list
+    /// of an older release cannot be served under a newer number.
+    pub fn verify(&self, sums: &str, signature: &str, version: &str) -> Result<(), String> {
+        let bad = |_| "the signature of the release does not match the release key".to_string();
+        let signature = Signature::decode(signature).map_err(bad)?;
+        self.0
+            .verify(sums.as_bytes(), &signature, false)
+            .map_err(bad)?;
+        let expected = format!("v{version}");
+        if !signature
+            .trusted_comment()
+            .split_whitespace()
+            .any(|word| word == expected)
+        {
+            return Err(format!("the signature is not for {expected}"));
+        }
+        Ok(())
+    }
+}
 
 /// Variables of the caller that a download keeps when the rest is cleared.
 const PROXY_VARIABLES: [&str; 6] = [
@@ -111,6 +148,37 @@ mod tests {
             "spillway-aarch64-unknown-linux-gnu"
         );
         assert!(asset_name("spillway", "x86_64-pc-windows-msvc").ends_with(".exe"));
+    }
+
+    #[test]
+    fn the_signature_must_be_of_this_key_and_this_version() {
+        use minisign::{KeyAlgorithm, KeyPair};
+        // Throwaway keys, kept in memory only.
+        let pair = KeyPair::generate_unencrypted_keypair(KeyAlgorithm::Ed25519).unwrap();
+        let other = KeyPair::generate_unencrypted_keypair(KeyAlgorithm::Ed25519).unwrap();
+        let public = |p: &KeyPair| {
+            ReleaseKey::decode(&p.pk.clone().to_box().unwrap().into_string()).unwrap()
+        };
+        let sums = "abc  spillway-env\n";
+        let signature = minisign::sign(
+            None,
+            &pair.sk,
+            io::Cursor::new(sums),
+            Some("spillway v1.2.3"),
+            None,
+        )
+        .unwrap()
+        .into_string();
+        assert_eq!(public(&pair).verify(sums, &signature, "1.2.3"), Ok(()));
+        assert!(public(&other).verify(sums, &signature, "1.2.3").is_err());
+        assert!(public(&pair)
+            .verify("changed", &signature, "1.2.3")
+            .is_err());
+        assert!(public(&pair).verify(sums, &signature, "1.2.4").is_err());
+        assert!(public(&pair)
+            .verify(sums, "not a signature", "1.2.3")
+            .is_err());
+        assert!(ReleaseKey::decode("not a key").is_none());
     }
 
     #[test]

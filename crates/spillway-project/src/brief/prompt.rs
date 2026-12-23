@@ -8,7 +8,27 @@ use crate::definition::{schema, MAX_BYTES};
 
 /// The prompt to give to a model, with the person's starting prompt.
 pub fn prompt() -> String {
-    generate(schema::schema())
+    let mut prompt = generate(schema::schema());
+    let at = prompt.find("\n## Smallest valid answer");
+    prompt.insert_str(at.unwrap_or(prompt.len()), &catalogue());
+    prompt
+}
+
+/// The only names the tables of agents and conventions accept: the installed catalogue's.
+fn catalogue() -> String {
+    let catalog = crate::catalog::keys();
+    let list = |keys: &[String]| {
+        let quoted: Vec<_> = keys.iter().map(|k| format!("`{k}`")).collect();
+        quoted.join(", ")
+    };
+    format!(
+        "\n## Catalogue keys\n\n\
+         These tables accept these names only:\n\n\
+         - `/agents` and `/agents/roles`: {}\n\
+         - `/conventions`: {}\n",
+        list(&catalog.agents),
+        list(&catalog.conventions)
+    )
 }
 
 /// A pure function of the schema: same schema, same bytes.

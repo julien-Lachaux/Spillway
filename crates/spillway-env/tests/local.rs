@@ -359,9 +359,12 @@ fn a_workspace_gets_a_local_url_with_the_port_without_a_domain() {
     let m = Machine::new();
     m.write(m.home(SETTINGS), "SPILLWAY_ENV_NAME=local\n");
     m.project();
-    data(&m.cli(&[
+    let mut args = vec![
         "project", "approve", "demo", "--actor", "operator", "--json",
-    ]));
+    ];
+    let shown = data(&m.cli(&args));
+    args.extend(["--fingerprint", shown["fingerprint"].as_str().unwrap()]);
+    data(&m.cli(&args));
     m.program(
         "curl",
         &format!("echo \"$*\" >> '{}'; printf 200", m.path("log").display()),

@@ -77,6 +77,7 @@ A "name" is 1 to 100 characters of `A-Z a-z 0-9 . _ -`, not starting with `.` or
 | `/project/group` | name | One level above projects. The project id is `[<group>/]<name>`. |
 | `/project/remote` | `<forge>/<owner>/<repo>` | E.g. `github/acme/demo-site`. Its last segment must equal `/project/name` (semantic check). |
 | `/project/description` | string ≤ 1000 | For people and agents. |
+| `/project/surfaces` | list of `ui`, `service`, `library`, `cli`, or TBD | Parts of the project; the agent catalogue activates agents from it. Absent or TBD: both sides (`spec-agent-catalogue.md`). |
 | `/workspace/up` | argv, or TBD | Starts one workspace. **Absent: the workspace is a worktree only** (no URL). |
 | `/workspace/down` | argv, or TBD | Stops and removes what `up` created. |
 | `/workspace/timeout_seconds` | integer 1–1800 | Omitted: the environment's default (300 s). Capped by the environment's maximum (1800 s), both settable per environment (decision 2026-12-21). |
@@ -89,7 +90,7 @@ A "name" is 1 to 100 characters of `A-Z a-z 0-9 . _ -`, not starting with `.` or
 | `/agents/isolation` | `shared` or `container` | Default `shared`: agents run under the shared agent account. `container`: one container per agent, only its workspace's worktree mounted (`spec-spillway-env`, section 6; decision of 2026-12-22). |
 | `/agents/image` | image reference, or TBD | Image of the agents in containers, registry included. Final validation: `agent_image_missing` when `isolation` is `container` and no image is declared at all. |
 | `/agents/roles/<role>` | `{ "image": image reference or TBD }` | Image of one role, instead of `/agents/image`. A role still to be decided does not fall back to the default. |
-| `/agents/<key>` | `{ "enabled": bool, "overlay"?: path }` | Keys defined by the agent catalog spec. `isolation`, `image` and `roles` are not agent names. |
+| `/agents/<key>` | `{ "enabled": bool, "overlay"?: path }` | Keys defined by `spec-agent-catalogue.md`. `isolation`, `image` and `roles` are not agent names. |
 | `/conventions/<key>` | same | Keys defined by the agent catalog spec. |
 | `/runs/...` | object | Optional; how runners prepare the project's runs (see below). |
 | `/open_questions` | list of `{ "field"?: pointer, "question": string }` | At most 50. Must be empty before final validation. |
@@ -193,8 +194,8 @@ e2e = { tool = "to-be-decided", command = "to-be-decided" }
 requires = ["network-aliases"]
 
 [agents]
-code-review = { enabled = true, overlay = ".spillway/overlays/code-review.md" }
-back-dev = { enabled = false }
+review-code = { enabled = true, overlay = ".spillway/overlays/review-code.md" }
+dev-back = { enabled = false }
 
 [conventions]
 unit-tests = { enabled = true }
@@ -245,7 +246,8 @@ The definition is **untrusted input**: it may come straight from a model.
   are constrained by `propertyNames`. Unknown fields are errors, not ignored.
 - **Never executed by validation.** No level runs, sources or evaluates anything from the
   definition. Declared commands run later (in a container, except workspace commands), and the
-  first run of each command (and of each changed command) waits for a human's approval; that approval flow
+  first run of each command (and of each changed command) waits for a human's approval, given for the
+  exact commands the human reviewed (by their fingerprint); that approval flow
   belongs to the runner and `spillway-env` specs.
 - **No shell**: argv lists only, so no quoting or injection surface in Spillway itself.
 - **Paths** cannot escape the repository (no absolute path, no `..`).
@@ -359,8 +361,7 @@ End-to-end tests on `spillway-project check` (temporary Git repository):
 ## Open questions
 
 - **File name and format** (closed 2026-12-21): `.spillway/project.toml`.
-- **Agent catalog**: valid keys of `agents` and `conventions`, meaning of an absent key, the
-  final names of the `unit-tests` / `e2e-tests` conventions and their `if`/`then` rules.
+- **Agent catalog** (closed 2026-12-23): see `spec-agent-catalogue.md`.
 - **Container engine** (closed 2026-12-21): engine per environment, compatibility by required
   capabilities (`container.requires`). Still to confirm: the initial capability names.
 - **Workspace commands vs. "only in a container"** (closed 2026-12-21): workspace commands run

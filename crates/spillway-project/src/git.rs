@@ -259,18 +259,25 @@ pub fn submodules(root: &Path) -> Result<Vec<(String, String)>, Problem> {
         .collect())
 }
 
-/// `core.hooksPath` as Git would apply it, from any configuration file.
-pub fn hooks_path(root: &Path) -> Result<Option<String>, Problem> {
-    let o = git(root, &["config", "--get", "core.hooksPath"])?;
+/// `core.hooksPath` as Git would apply it, from any configuration file, with `~` expanded. A
+/// relative value is relative to the top of the work tree.
+pub fn hooks_path(root: &Path) -> Result<Option<PathBuf>, Problem> {
+    let o = git(root, &["config", "--type=path", "--get", "core.hooksPath"])?;
     match o.status.code() {
-        Some(0) => Ok(Some(
-            String::from_utf8_lossy(&o.stdout)
-                .trim_end_matches('\n')
-                .to_string(),
-        )),
+        Some(0) => path_from_git(o.stdout.strip_suffix(b"\n").unwrap_or(&o.stdout)).map(Some),
         Some(1) => Ok(None),
         _ => Err(failed("cannot read the Git configuration", &o)),
     }
+}
+
+/// The Git directory that every work tree of this clone shares.
+pub fn common_dir(root: &Path) -> Result<PathBuf, Problem> {
+    let o = git(root, &["rev-parse", "--git-common-dir"])?;
+    if !o.status.success() {
+        return Err(failed("cannot find the Git directory", &o));
+    }
+    let dir = o.stdout.strip_suffix(b"\n").unwrap_or(&o.stdout);
+    Ok(root.join(path_from_git(dir)?))
 }
 
 /// Whether the clone's own hooks folder holds hooks that `core.hooksPath` would switch off.
@@ -289,8 +296,12 @@ pub fn has_local_hooks(root: &Path) -> Result<bool, Problem> {
 }
 
 /// Set `core.hooksPath` in the configuration of this clone only.
-pub fn set_hooks_path(root: &Path, value: &str) -> Result<(), Problem> {
-    let o = git(root, &["config", "--local", "core.hooksPath", value])?;
+pub fn set_hooks_path(root: &Path, value: &Path) -> Result<(), Problem> {
+    let o = command(root, &["config", "--local", "core.hooksPath"])
+        .arg(value)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(cannot_run)?;
     if !o.status.success() {
         return Err(failed("cannot set core.hooksPath", &o));
     }

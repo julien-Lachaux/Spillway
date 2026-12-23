@@ -150,6 +150,9 @@ does not belong in the code: the binaries name no model and no provider.
   reason in the brief and the task stays `awaiting-approval`.
 - The operator approves or lowers the level. The approval is recorded in the journal
   (`log approve`), with who approved and when; `routing pick` requires its identifier.
+- **An approval is bound to the repository and the task** (operator decision, 2026-12-23), and
+  stays valid for new attempts of that task without asking again. One recorded without a
+  repository is read and approves nothing.
 - A project can be declared `default_level_5 = true` in the matrix file (Spillway's own
   repository), and so can an agent role: by default `project-lead` and `review-release` (the
   last review before a release). Those tasks are picked at level 5 without a per-task
@@ -174,11 +177,11 @@ The journal spec is not implemented yet: these are amendments to its first task.
 | `--tokens-in`, `--tokens-out` | `finish` | required when the runner reports them; `unknown` is explicit, never 0 |
 | `--outcome done\|gave-up\|quota\|error` | `finish` | a quota or a crash is not a failure of the model |
 | every review round | `review` | all `review` events are kept and counted |
-| `log approve --task <id> --level 5 --by <who>` | new | the operator's validation, returns an approval id |
+| `log approve --task <id> --repo <owner/repo> --level 5 --by <who>` | new | the operator's validation, returns an approval id |
 
 - `--agent` values: `project-lead`, `lead-architect`, `dev-back`, `dev-front`, `qa-back`,
   `qa-front`, `fixer`, `review-code`, `review-pr`, `review-security` (list set by the operator,
-  2026-12-19), `review-release` (2026-12-22).
+  2026-12-19), `review-release` (2026-12-22), `review-accessibility` (2026-12-23).
 - `--language` is set **per task** by the brief writer; a project with one language gives it
   from its definition. It is a free identifier validated by pattern. Spillway keeps no list of languages.
 - `--trial` and `log trial-report` of the journal spec are removed: the trial of two models at
@@ -253,13 +256,13 @@ that sees few tasks stays on its benchmark placement, which is the right behavio
 spillway-log stats [--agent <a>] [--language <l>] [--level 2] [--model <m>] \
        [--since YYYY-MM-DD] [--json]
 spillway-log chain <task-id> [--json]      # attempts of one task, in order
-spillway-log approve --task <task-id> --level <n> --by <who> [--reason <text>]
+spillway-log approve --task <task-id> --repo <owner/repo> --level <n> --by <who> [--reason <text>]
 
 # Matrix
 spillway routing show [--level <n>] [--lane agent|single] [--json]
 spillway routing check
 spillway-orchestrator routing pick --level <n> --lane agent|single --project <id> \
-       [--agent <role>] [--task <id> --approval <id>] [--failures <n>] \
+       [--agent <role>] [--task <id> --repo <owner/repo> --approval <id>] [--failures <n>] \
        [--exclude <model>,...] [--json]
 
 # Weekly review
@@ -378,8 +381,8 @@ These tasks are in Spillway's repository, so they are done with level 5 models b
    the brief says. If no level 5 model is left in the lane, the task waits.
 2. **Going up into level 5.** A task under level 5 may go up into it only with that default
    or an approval of the task.
-3. **Approval check.** `pick` reads the approval in the local journal and takes `--task` to
-   match it. `--agent` gives the role, `--failures` applies rule 7.
+3. **Approval check.** `pick` reads the approval in the local journal and takes `--task` and
+   `--repo` to match it. `--agent` gives the role, `--failures` applies rule 7.
 4. Guards that raise a level (rule 1) stay with the brief writer: `pick` sees no code.
 5. **No level above the highest**: failures leave a task there; the caller excludes the models
    that failed.

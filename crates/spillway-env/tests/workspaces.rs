@@ -66,12 +66,19 @@ impl Machine {
         m
     }
 
-    /// `project approve demo`, as the operator.
+    /// `project approve demo`, as the operator: read the commands, then approve what was read.
     fn approve(&self, more: &[&str]) -> Output {
+        self.approve_project("demo", more)
+    }
+
+    fn approve_project(&self, project: &str, more: &[&str]) -> Output {
         let args = [
-            "project", "approve", "demo", "--actor", "operator", "--json",
+            "project", "approve", project, "--actor", "operator", "--json",
         ];
-        self.cli(&[&args[..], more].concat())
+        let args = [&args[..], more].concat();
+        let shown = data(&self.cli(&args));
+        let fingerprint = shown["fingerprint"].as_str().unwrap().to_string();
+        self.cli(&[&args[..], &["--fingerprint", &fingerprint]].concat())
     }
 
     fn forget_approvals(&self) {
@@ -146,6 +153,7 @@ esac"#
         let inspected = json!([{
             "Name": name, "State": {"OOMKilled": false, "ExitCode": 0},
             "EffectiveCaps": [], "Mounts": [],
+            "Config": {"Hostname": "0123456789ab"}, "NetworkSettings": {"Networks": {}},
             "HostConfig": {
                 "Privileged": false, "NetworkMode": "bridge", "PidMode": "private",
                 "IpcMode": "private", "UTSMode": "private", "CapAdd": [],
@@ -652,7 +660,13 @@ fn nothing_changes_on_a_machine_at_another_layout() {
     ] {
         failure(&m.rpc(command, args), "not_configured");
     }
-    assert!(!m.path("home/.local/state").exists());
+    // The four refusals are in the call journal, and nothing else was made.
+    let mut left: Vec<_> = fs::read_dir(m.path("home/.local/state/spillway"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    left.sort();
+    assert_eq!(left, ["calls.jsonl", "calls.jsonl.lock"]);
     data(&m.rpc("workspace.list", json!({})));
 }
 
@@ -989,7 +1003,7 @@ fn a_command_never_approved_is_not_run_until_the_operator_approves_it() {
     );
     failure(&m.up("feat"), "command_not_approved");
 
-    let o = m.cli(&[
+    let args = [
         "project",
         "approve",
         "demo",
@@ -997,7 +1011,18 @@ fn a_command_never_approved_is_not_run_until_the_operator_approves_it() {
         "demo-feat",
         "--actor",
         "operator",
-    ]);
+    ];
+    // Shown first: nothing is approved yet.
+    let o = m.cli(&args);
+    text(
+        &o,
+        &["NOT approved", "argv[0]  \".spillway/up\"", "--fingerprint"],
+    );
+    failure(&m.up("feat"), "command_not_approved");
+    let shown = stdout(&o);
+    let after = shown.split("--fingerprint ").nth(1).unwrap();
+    let fingerprint = after.split_whitespace().next().unwrap();
+    let o = m.cli(&[&args[..], &["--fingerprint", fingerprint]].concat());
     text(
         &o,
         &[
@@ -1120,6 +1145,152 @@ fn a_workspace_that_fails_its_audit_loses_its_route() {
     );
     failure(&m.up("feat"), "posture_violation");
     assert!(!m.route("demo-feat").exists());
+}
+
+/// `up` of `demo` `feat` with a web container that mounts `source` read-only.
+fn up_mounting(m: &Machine, source: &str) -> Output {
+    let mount = json!([{"Type": "bind", "Source": source, "Destination": "/m", "RW": false}]);
+    let start = m
+        .start("demo-feat", &WEB)
+        .replace(r#""Mounts":[]"#, &format!(r#""Mounts":{mount}"#));
+    assert!(start.contains("/m"));
+    m.hooks("demo", &start);
+    m.commit(&m.repo("demo"));
+    m.up("feat")
+}
+
+#[test]
+fn a_mount_of_keys_runtime_folders_or_spillways_folders_fails_the_workspace() {
+    for protected in [
+        "home/.ssh",
+        "home",
+        "home/.config/spillway/environment.conf",
+        "home/.local/state/spillway",
+        "home/spillway",
+        "home/spillway/demo/repo",
+        "home/spillway/demo/worktrees",
+        "root/etc/spillway",
+    ] {
+        let m = Machine::new();
+        let source = m.text(protected);
+        let error = failure(&up_mounting(&m, &source), "posture_violation");
+        let message = error["message"].as_str().unwrap();
+        assert!(message.contains(&source), "{protected}: {message}");
+        let id = id_of("ws-demo-feat-web");
+        assert_eq!(m.read("engine/log"), format!("stop {id}\n"), "{protected}");
+        assert!(!m.route("demo-feat").exists());
+    }
+    let m = Machine::new();
+    failure(&up_mounting(&m, "/run/user/1000/bus"), "posture_violation");
+}
+
+#[test]
+fn a_link_in_the_worktree_is_judged_by_where_it_leads() {
+    let m = Machine::new();
+    fs::create_dir_all(m.path("home/.ssh")).unwrap();
+    let repo = m.repo("demo");
+    std::os::unix::fs::symlink(m.path("home/.ssh"), PathBuf::from(&repo).join("keys")).unwrap();
+    let source = m.text("home/spillway/demo/worktrees/demo-feat/keys");
+    let error = failure(&up_mounting(&m, &source), "posture_violation");
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains("SSH"), "{message}");
+}
+
+#[test]
+fn a_workspace_may_mount_its_own_worktree() {
+    let m = Machine::new();
+    let source = m.text("home/spillway/demo/worktrees/demo-feat");
+    data(&up_mounting(&m, &source));
+}
+
+#[test]
+fn a_grouped_project_may_read_its_groups_shared_context() {
+    for (writable, passes) in [(false, true), (true, false)] {
+        let m = Machine::new();
+        m.write("home/spillway/shop/.spillway-group", "");
+        fs::create_dir_all(m.path("home/spillway/shop/context")).unwrap();
+        m.project(
+            "shop/front",
+            Some(&DEFINITION.replace("\"demo\"", "\"front\"")),
+        );
+        data(&m.approve_project("shop/front", &[]));
+        let source = m.text("home/spillway/shop/context");
+        let mount =
+            json!([{"Type": "bind", "Source": source, "Destination": "/c", "RW": writable}]);
+        let start = m
+            .start("front-feat", &WEB)
+            .replace(r#""Mounts":[]"#, &format!(r#""Mounts":{mount}"#));
+        m.hooks("shop/front", &start);
+        m.commit(&m.repo("shop/front"));
+        let output = m.rpc(
+            "workspace.up",
+            json!({"repo": "shop/front", "branch": "feat"}),
+        );
+        if passes {
+            data(&output);
+        } else {
+            failure(&output, "posture_violation");
+        }
+    }
+}
+
+#[test]
+fn a_command_changed_after_it_was_read_is_not_approved() {
+    let m = Machine::new();
+    m.forget_approvals();
+    failure(&m.up("feat"), "command_not_approved");
+    let args = [
+        "project",
+        "approve",
+        "demo",
+        "--workspace",
+        "demo-feat",
+        "--actor",
+        "operator",
+        "--json",
+    ];
+    let shown = data(&m.cli(&args));
+    assert_eq!(shown["approved"], false);
+    let fingerprint = shown["fingerprint"].as_str().unwrap();
+    // Edited between the reading and the approval.
+    let definition = m.worktree("demo-feat").join(".spillway/project.toml");
+    fs::write(&definition, DEFINITION.replace("\"one two\"", "\"three\"")).unwrap();
+    let of_one_command = shown["commands"][0]["fingerprint"].as_str().unwrap();
+    for wrong in [fingerprint, "0", of_one_command] {
+        let o = m.cli(&[&args[..], &["--fingerprint", wrong]].concat());
+        let error = failure(&o, "command_not_approved");
+        assert!(error["message"].as_str().unwrap().contains("changed"));
+    }
+    assert!(!m.path("home/.local/state/spillway/approvals.json").exists());
+    failure(&m.up("feat"), "command_not_approved");
+    // The new one, read and then approved.
+    let done = data(&m.approve(&["--workspace", "demo-feat"]));
+    assert_eq!(done["approved"], true);
+    // The call journal tells an approval from a reading: it has the fingerprint.
+    let journal = m.read("home/.local/state/spillway/calls.jsonl");
+    let approvals: Vec<Value> = journal
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .filter(|l: &Value| l["command"] == "project.approve" && l["code"] == "ok")
+        .collect();
+    let [.., shown, approved] = &approvals[..] else {
+        panic!("{journal}")
+    };
+    assert_eq!(shown["args"].get("fingerprint"), None);
+    assert_eq!(approved["args"]["fingerprint"], done["fingerprint"]);
+    data(&m.up("feat"));
+}
+
+#[test]
+fn a_mount_of_the_clones_git_folder_warns_and_stops_nothing() {
+    let m = Machine::new();
+    let source = m.text("home/spillway/demo/repo/.git");
+    let o = up_mounting(&m, &source);
+    data(&o);
+    let printed = format!("{}{}", stdout(&o), String::from_utf8_lossy(&o.stderr));
+    assert!(printed.contains("shared_mount"), "{printed}");
+    assert!(printed.contains(&source), "{printed}");
+    assert!(m.route("demo-feat").is_file());
 }
 
 /// A provider `fake` whose agent is the script `programs/agent`, and a ready workspace.

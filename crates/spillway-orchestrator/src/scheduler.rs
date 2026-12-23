@@ -40,6 +40,25 @@ const MAX_FILES: usize = 1000;
 const STEPS: [&str; 5] = ["prepare", "work", "tests", "review", "publish"];
 
 /// Add one line to the log of a task. The message may quote an environment: cleaned and cut.
+/// The repository, `owner/repo`, of a project of the orchestrator, as the first of its
+/// environments that answers names it.
+pub fn repository_of(
+    environments: &dyn Environments,
+    on: &[String],
+    project: &str,
+) -> Option<String> {
+    on.iter().find_map(|environment| {
+        let answer = environments
+            .call(environment, "repo.list", json!({}))
+            .ok()?;
+        let list: RepositoryList = serde_json::from_value(answer).ok()?;
+        list.repositories
+            .into_iter()
+            .map(|r| r.project)
+            .find(|r| r.rsplit('/').next() == Some(project))
+    })
+}
+
 pub fn note(task: &mut Task, at: &str, message: impl AsRef<str>) {
     let message = message
         .as_ref()
@@ -322,11 +341,6 @@ impl Scheduler<'_> {
         matrix: &Matrix,
     ) -> Result<Result<Chosen, Missing>, Failure> {
         let now = (self.now)();
-        let approved_level = match &task.approval {
-            Some(id) => journal::approved_level(self.journal, id, &task.id)
-                .map_err(|why| Failure::new("journal_unavailable", why))?,
-            None => None,
-        };
         let mut excluded: Vec<String> = task
             .attempts
             .iter()
@@ -366,6 +380,14 @@ impl Scheduler<'_> {
                 })
             else {
                 continue;
+            };
+            // An approval is of a task of one repository.
+            let approved_level = match &task.approval {
+                Some(id) => {
+                    journal::approved_level(self.journal, id, &task.id, &repository.project)
+                        .map_err(|why| Failure::new("journal_unavailable", why))?
+                }
+                None => None,
             };
             // A task that has its workspace there takes no new place.
             let full = info
