@@ -203,6 +203,9 @@ fn a_created_task_is_kept_and_read_back() {
     };
     assert_eq!(list(json!({"project": "demo", "state": "waiting"})), 1);
     assert_eq!(list(json!({"state": "done"})), 0);
+    // Whole tasks in one call.
+    let whole = home.ok("task.list", json!({"full": true}))["tasks"][0].clone();
+    assert!(whole["instructions"].is_string(), "{whole}");
     assert_eq!(list(json!({"project": "other"})), 0);
 
     let status = home.ok("status", json!({}));

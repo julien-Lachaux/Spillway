@@ -29,7 +29,7 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | Command | Arguments | Needs `serve` |
 | --- | --- | --- |
 | `version`, `status` | none | No |
-| `task.list` | `project?`, `state?` | No |
+| `task.list` | `project?`, `state?`, `full?` (whole tasks, the last 50 log entries) | No |
 | `task.show`, `task.log` | `task` | No |
 | `project.assign` (operator) | `project`, `environments[]`, `max_attempts?` (1 to 100, default 6), `session_timeout_seconds?` (60 to 86400, default 7200) | Yes |
 | `task.approve` (operator) | `task`, `level`, `by`, `reason?` | Yes |

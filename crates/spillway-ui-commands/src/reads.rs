@@ -198,7 +198,8 @@ impl<F: Fleet> App<F> {
         })
     }
 
-    /// `task.list`, then `task.show` of each. `None`: the orchestrator did not answer.
+    /// One `task.list` with the whole tasks. An entry that is only a summary (an orchestrator
+    /// without `full`) is read with `task.show`. `None`: the orchestrator did not answer.
     fn tasks_of(&self, name: &str) -> Option<(Vec<TrackedTask>, bool)> {
         self.fleet.version(name, Program::Orchestrator).ok()?;
         let ask = |command: &str, args| {
@@ -206,13 +207,21 @@ impl<F: Fleet> App<F> {
                 .call(name, Program::Orchestrator, command, args)
                 .ok()
         };
-        let listed = list(ask("task.list", Map::new())?, "tasks")?;
+        // An older orchestrator refuses the argument.
+        let full = Map::from_iter([("full".to_string(), Value::Bool(true))]);
+        let answer = ask("task.list", full).or_else(|| ask("task.list", Map::new()))?;
+        let listed = list(answer, "tasks")?;
         let complete = listed.len() <= MAX_TASKS;
         let mut tasks = Vec::new();
         for summary in listed.iter().take(MAX_TASKS) {
-            let id = summary.get("id")?.as_str()?;
-            let mut shown = ask("task.show", argument("task", id))?;
-            let task = serde_json::from_value(shown.get_mut("task")?.take()).ok()?;
+            let task = match serde_json::from_value(summary.clone()) {
+                Ok(task) => task,
+                Err(_) => {
+                    let id = summary.get("id")?.as_str()?;
+                    let mut shown = ask("task.show", argument("task", id))?;
+                    serde_json::from_value(shown.get_mut("task")?.take()).ok()?
+                }
+            };
             tasks.push(TrackedTask {
                 orchestrator: name.into(),
                 task,

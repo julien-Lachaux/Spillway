@@ -284,7 +284,9 @@ shell. A whole argument `{model}` or `{role}` is replaced. The program gets:
   own business: Spillway passes none.
 
 **The session** is detached: it goes on when the caller or its connection is gone. One per
-workspace (`busy`), and `workspace down` is refused with `busy` while it lives, forced or not.
+workspace (`busy`), and `workspace down` is refused with `busy` while it lives, forced or not: the
+message says to `agent stop` it first. `agent start` and `agent stop` are for the actors `operator`
+and `orchestrator`; the actor is declared, not verified.
 Its time limit kills it. `agent stop` ends every process of the session.
 
 **Its result** (`agent show`): `state` (`running`, `exited`), `outcome`, `exit_code`,
