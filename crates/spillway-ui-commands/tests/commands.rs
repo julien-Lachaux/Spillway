@@ -331,6 +331,70 @@ fn a_silent_orchestrator_keeps_its_notifications_read() {
     assert_eq!((&again["id"], &again["read"]), (&issue["id"], &json!(true)));
 }
 
+fn listed(state: &str, count: usize) -> Vec<Value> {
+    (0..count)
+        .map(|n| json!({"id": format!("t{n:04}"), "state": state}))
+        .collect()
+}
+
+#[test]
+fn past_the_bound_the_tasks_left_out_are_old_finished_ones() {
+    let setup = setup();
+    // The orchestrator lists the oldest first.
+    let mut all = listed("waiting", 1);
+    all.extend(listed("done", 502).split_off(1));
+    all.push(json!({"id": "t9999", "state": "done"}));
+    setup
+        .fleet
+        .answer("dev-1", "task.list", json!({ "tasks": all }));
+    let shown = json!({"task": a_task("done", Value::Null)});
+    setup.fleet.answer("dev-1", "task.show", shown);
+
+    let tasks = setup.run("tasks", json!({}));
+    assert!(tasks["missing"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("dev-1")));
+    let asked: Vec<String> = setup
+        .fleet
+        .sent("task.show")
+        .into_iter()
+        .filter(|(environment, _)| environment == "dev-1")
+        .map(|(_, args)| args["task"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(asked.len(), 500);
+    assert!(asked.contains(&"t0000".to_string()), "the unfinished one");
+    assert!(asked.contains(&"t9999".to_string()), "the newest one");
+    assert!(!asked.contains(&"t0001".to_string()), "the oldest finished");
+}
+
+#[test]
+fn a_task_that_cannot_be_read_does_not_hide_the_others() {
+    let setup = setup();
+    let mut odd = a_task("failed", Value::Null);
+    odd["state"] = json!("a-state-of-a-newer-version");
+    // One answer serves every id of an environment: the odd one is on `local`.
+    setup.fleet.answer(
+        "local",
+        "task.list",
+        json!({"tasks": listed("failed", 1)}),
+    );
+    setup
+        .fleet
+        .answer("local", "task.show", json!({ "task": odd }));
+    setup.fleet.answer(
+        "dev-1",
+        "task.list",
+        json!({"tasks": [{"state": "failed"}, {"id": "t1", "state": "failed"}]}),
+    );
+    let shown = json!({"task": a_task("failed", Value::Null)});
+    setup.fleet.answer("dev-1", "task.show", shown);
+
+    let tasks = setup.run("tasks", json!({}));
+    assert_eq!(tasks["items"].as_array().unwrap().len(), 1);
+    assert_eq!(tasks["missing"], json!(["local", "dev-1"]));
+}
+
 #[test]
 fn history_asks_only_what_is_missing_and_checks_it() {
     let setup = setup();
