@@ -471,3 +471,7 @@ select:focus-visible {
 .detail.work {
   color: var(--color-warning);
 }
+
+.clone {
+  display: block;
+}

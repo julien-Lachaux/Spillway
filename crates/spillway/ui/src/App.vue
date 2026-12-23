@@ -6,7 +6,10 @@ import type { EnvironmentSnapshot } from "./data/types";
 import { href, screens, useRoute } from "./route";
 import EnvironmentScreen from "./screens/EnvironmentScreen.vue";
 import EnvironmentsScreen from "./screens/EnvironmentsScreen.vue";
+import { projects } from "./model";
 import OverviewScreen from "./screens/OverviewScreen.vue";
+import ProjectScreen from "./screens/ProjectScreen.vue";
+import ProjectsScreen from "./screens/ProjectsScreen.vue";
 import WorkspacesScreen from "./screens/WorkspacesScreen.vue";
 import { text } from "./strings";
 
@@ -22,7 +25,14 @@ const environment = computed(() =>
       ) ?? null)
     : null,
 );
-const title = computed(() => environment.value?.name ?? text.sections[route.value.screen]);
+const project = computed(() =>
+  route.value.screen === "projects" && route.value.item !== null && environments.value
+    ? (projects(environments.value).find((p) => p.id === route.value.item) ?? null)
+    : null,
+);
+const title = computed(
+  () => environment.value?.name ?? project.value?.id ?? text.sections[route.value.screen],
+);
 const content = useTemplateRef("content");
 const heading = useTemplateRef("heading");
 
@@ -66,6 +76,14 @@ watch(route, async () => {
       <p v-else-if="environments.length === 0">{{ text.none }}</p>
       <OverviewScreen v-else-if="route.screen === 'overview'" :client="client" :environments="environments" />
       <WorkspacesScreen v-else-if="route.screen === 'workspaces'" :client="client" :environments="environments" />
+      <template v-else-if="route.screen === 'projects'">
+        <ProjectsScreen v-if="route.item === null" :environments="environments" />
+        <ProjectScreen v-else-if="project" :key="project.id" :project="project" />
+        <template v-else>
+          <p>{{ text.unknownProject }}</p>
+          <p><a :href="href('projects')">{{ text.allProjectsBack }}</a></p>
+        </template>
+      </template>
       <EnvironmentsScreen v-else-if="route.item === null" :environments="environments" />
       <EnvironmentScreen
         v-else-if="environment"

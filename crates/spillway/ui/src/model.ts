@@ -1,5 +1,5 @@
 // What the view derives from the data: nothing here comes from an environment as such.
-import type { EnvironmentSnapshot, Role } from "./data/types";
+import type { EnvironmentSnapshot, Repository, Role, Workspace } from "./data/types";
 import { href } from "./route";
 import { text } from "./strings";
 
@@ -107,4 +107,44 @@ export function attention(environments: EnvironmentSnapshot[]): Issue[] {
 /** The `dev` environments whose runs go to this one. */
 export function feeders(environments: EnvironmentSnapshot[], runner: string): EnvironmentSnapshot[] {
   return environments.filter((e) => e.info?.runner === runner);
+}
+
+export interface Project {
+  /** `[<group>/]<project>`: the same project on every environment. */
+  id: string;
+  group: string | null;
+  clones: { environment: EnvironmentSnapshot & { name: string }; repository: Repository }[];
+  workspaces: { environment: EnvironmentSnapshot & { name: string }; workspace: Workspace }[];
+}
+
+/** The projects of every environment, from their repositories and workspaces. */
+export function projects(environments: EnvironmentSnapshot[]): Project[] {
+  const found = new Map<string, Project>();
+  const project = (id: string) => {
+    let known = found.get(id);
+    if (!known) {
+      const slash = id.indexOf("/");
+      known = { id, group: slash < 0 ? null : id.slice(0, slash), clones: [], workspaces: [] };
+      found.set(id, known);
+    }
+    return known;
+  };
+  for (const environment of environments) {
+    if (environment.name === null) continue;
+    const named = environment as EnvironmentSnapshot & { name: string };
+    for (const repository of environment.repositories ?? []) {
+      project(repository.project).clones.push({ environment: named, repository });
+    }
+    for (const workspace of environment.workspaces ?? []) {
+      project(workspace.project).workspaces.push({ environment: named, workspace });
+    }
+  }
+  return [...found.values()].sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/** Named environments that run workspaces but never said which repositories they hold. */
+export function unreadRepositories(environments: EnvironmentSnapshot[]): string[] {
+  return environments
+    .filter((e) => e.name !== null && hasRole(e, "dev") && !e.repositories)
+    .map(environmentName);
 }
