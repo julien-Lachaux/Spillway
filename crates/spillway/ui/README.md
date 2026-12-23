@@ -2,14 +2,20 @@
 
 View of the future desktop application of `spillway`: Vue 3 + TypeScript (no
 JavaScript sources), Vite, Vitest, Reka UI for the accessible primitives. The interface is in
-French, with **fake data** and no action: it only reads. Screens: overview, environments and their
-detail, projects and their detail, workspaces and their detail, runners.
+French, with **fake data**. Screens: overview, environments, projects, workspaces, runners,
+orchestrator, tasks, activity, journal and configuration; `g` then a letter goes to a section, and
+the configuration screen turns these shortcuts off. Actions (remove a workspace, check an
+environment, approve, retry or stop a task, mark a notification as read) run against the fake
+client only, and none is offered on an environment that does not answer.
 
 Tauri 2 comes later: there is no Rust or Tauri code here, and the Rust build does not use Node.
 The view never reaches SSH or the database; it reads a `DataClient` (`src/data/client.ts`), which
-the Rust core will implement over the data layer (`specs/spec-ui-data.md`). What the view derives
-itself (what waits for the operator, projects gathered across environments, the 85 % alert
-thresholds) is in `src/model.ts`. Navigation uses the URL fragment (`src/route.ts`).
+the Rust core will implement over the data layer (`specs/spec-ui-data.md`). What waits for the
+operator and the projects gathered across environments are computed by the core
+(`spillway-ui-data`); the fake client answers with `src/data/derived.json`, which a Rust test keeps
+equal to what the core computes from `fake.json` (`SPILLWAY_UPDATE_FIXTURES=1 cargo test -p
+spillway --test ui_fake_data` writes it again). `src/model.ts` words the issues and holds the 85 %
+alert thresholds the curves show. Navigation uses the URL fragment (`src/route.ts`).
 
 Colours are those of the validated prototype, as tokens of `src/theme.css`. Its fonts are remote
 ones: the system font stack is used instead.

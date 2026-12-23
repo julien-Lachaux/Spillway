@@ -1,28 +1,39 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
+import { usePerform } from "../actions";
 import LoadGauge from "../components/LoadGauge.vue";
 import ResourceMeasures from "../components/ResourceMeasures.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import type { DataClient } from "../data/client";
-import type { EnvironmentSnapshot, Run } from "../data/types";
+import type { EnvironmentSnapshot, Issue, Run } from "../data/types";
 import { dateTime } from "../format";
 import { useLoad } from "../load";
-import { attention, environmentName, hasRole, workspaceLoad } from "../model";
+import { describe, environmentName, hasRole, workspaceLoad } from "../model";
 import { href } from "../route";
 import { role, text } from "../strings";
 
-const props = defineProps<{ client: DataClient; environments: EnvironmentSnapshot[] }>();
+const props = defineProps<{
+  client: DataClient;
+  environments: EnvironmentSnapshot[];
+  issues: Issue[];
+}>();
 
-const issues = computed(() => attention(props.environments));
-const critical = computed(() => issues.value.filter((i) => i.severity === "danger").length);
+const waiting = computed(() => props.issues.map((i) => ({ ...i, ...describe(i) })));
+const critical = computed(() => props.issues.filter((i) => i.severity === "danger").length);
 const load = computed(() => workspaceLoad(props.environments));
 
 /** Runs of each runner that answers, by environment name. */
 const runs = useLoad(async () => {
   const runners = props.environments.filter((e) => e.name !== null && hasRole(e, "runner"));
+  // Old runs are not counted: a silent runner is one without an answer.
   const answers = await Promise.all(
-    runners.map((e) => props.client.listRuns(e.name!).catch(() => null)),
+    runners.map((e) =>
+      props.client.listRuns(e.name!).then(
+        (r) => (r.observed_at === null ? r.items : null),
+        () => null,
+      ),
+    ),
   );
   return {
     missing: answers.filter((a) => a === null).length,
@@ -30,6 +41,8 @@ const runs = useLoad(async () => {
     of: new Map<string, Run[] | null>(runners.map((e, i) => [e.name!, answers[i] ?? null])),
   };
 });
+const perform = usePerform();
+const markRead = (id: string) => perform(() => props.client.markRead([id]), text.markedRead);
 const count = (list: Run[], state: Run["state"]) => list.filter((r) => r.state === state).length;
 const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environment.name ?? "");
 </script>
@@ -38,7 +51,7 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
   <ul class="tiles" :aria-label="text.indicators">
     <li class="tile">
       <span class="detail">{{ text.attention }}</span>
-      <span class="tile-value">{{ issues.length }}</span>
+      <span class="tile-value">{{ waiting.length }}</span>
       <span class="detail">{{ text.critical(critical) }}</span>
     </li>
     <li class="tile">
@@ -101,15 +114,24 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
 
   <section aria-labelledby="overview-attention">
     <h2 id="overview-attention">{{ text.attention }}</h2>
-    <p v-if="issues.length === 0" class="detail">{{ text.nothingToDo }}</p>
+    <p v-if="waiting.length === 0" class="detail">{{ text.nothingToDo }}</p>
     <ul v-else class="issues">
-      <li v-for="issue in issues" :key="issue.key" :data-severity="issue.severity">
+      <li v-for="issue in waiting" :key="issue.id" :data-severity="issue.severity">
         <span class="badge" :data-severity="issue.severity">{{ text.severity[issue.severity] }}</span>
         <div>
           <strong>{{ issue.title }}</strong>
           <span class="detail">{{ issue.detail }}</span>
         </div>
         <a v-if="issue.href" :href="issue.href" :aria-label="text.seeAbout(issue.title)">{{ text.see }}</a>
+        <!-- Kept once read, so that the focus stays on it. -->
+        <button
+          type="button"
+          :aria-disabled="issue.read"
+          :aria-label="issue.read ? text.isReadAbout(issue.title) : text.markReadAbout(issue.title)"
+          @click="issue.read || markRead(issue.id)"
+        >
+          {{ issue.read ? text.isRead : text.markRead }}
+        </button>
       </li>
     </ul>
   </section>

@@ -3,16 +3,16 @@ import { within } from "@testing-library/dom";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { fakeClient } from "../src/data/client";
-import fake from "../src/data/fake.json";
-import type { EnvironmentSnapshot } from "../src/data/types";
-import { attention } from "../src/model";
+import derived from "../src/data/derived.json";
+import type { Issue } from "../src/data/types";
+import { describe as words } from "../src/model";
 import { parse } from "../src/route";
 import { axeViolations } from "./axe";
 import { mount, unmountAll } from "./mount";
 
 afterEach(unmountAll);
 
-const environments = fake.environments as unknown as EnvironmentSnapshot[];
+const issues = derived.attention as unknown as Issue[];
 
 async function card(name: string) {
   const screen = mount(fakeClient(), "#/overview");
@@ -33,7 +33,7 @@ describe("the overview screen", () => {
     const tiles = await screen.findByRole("list", { name: "Indicateurs" });
     await screen.findByText("1 en cours · 1 en attente");
     expect(tiles.textContent).toContain("6 / 12");
-    expect(tiles.textContent).toContain(String(attention(environments).length));
+    expect(tiles.textContent).toContain(String(issues.length));
   });
 
   it("shows load and measures of a reachable environment, with its alert", async () => {
@@ -53,17 +53,17 @@ describe("the overview screen", () => {
     expect(within(stale).queryByRole("img", { name: /CPU/ })).toBeNull();
   });
 
-  it("lists what waits for the operator, critical first", () => {
-    const issues = attention(environments);
-    const titles = issues.map((i) => i.title);
+  it("words what the core says waits, in its order", async () => {
+    const titles = issues.map((i) => words(i).title);
     expect(titles).toContain("Environnement dev-server-2 injoignable");
     expect(titles).toContain("Version incompatible sur dev-server-3");
     expect(titles).toContain("Atelier en échec : demo-site-feat-export");
     expect(titles).toContain("Mémoire de dev-server-1 au-dessus du seuil");
     expect(titles).toContain("Vérification en échec sur dev-server-1");
-    const first = issues.findIndex((i) => i.severity === "warning");
-    expect(issues.slice(first).every((i) => i.severity === "warning")).toBe(true);
-    expect(attention([])).toEqual([]);
+    const screen = mount(fakeClient(), "#/overview");
+    const section = await screen.findByRole("region", { name: "À traiter" });
+    const shown = [...section.querySelectorAll("strong")].map((s) => s.textContent);
+    expect(shown).toEqual(titles);
   });
 
   it("leads to a section with the keyboard, and moves the focus to its title", async () => {

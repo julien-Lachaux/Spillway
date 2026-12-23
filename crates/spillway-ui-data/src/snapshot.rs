@@ -1,0 +1,53 @@
+//! What is known of one environment, as the view receives it: the answers of the contract, or
+//! the last known ones.
+
+use serde::{Deserialize, Serialize};
+use spillway_common::environment::{Check, EnvironmentInfo, EnvironmentStats, Role};
+use spillway_common::repository::Repository;
+use spillway_common::workspace::Workspace;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    Ok,
+    /// Unreachable: what is shown is the last known data, if any.
+    Stale,
+    Incompatible,
+    Error,
+    /// Listed by address only, without a confirmed host key.
+    Unconfirmed,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Snapshot {
+    /// `None` only when unconfirmed.
+    pub name: Option<String>,
+    pub address: Option<String>,
+    pub status: Status,
+    pub reason: Option<String>,
+    pub version: Option<String>,
+    pub last_contact: Option<String>,
+    pub info: Option<EnvironmentInfo>,
+    pub stats: Option<EnvironmentStats>,
+    pub checks: Option<Vec<Check>>,
+    pub repositories: Option<Vec<Repository>>,
+    pub workspaces: Option<Vec<Workspace>>,
+}
+
+impl Snapshot {
+    /// The name, or the address when there is none.
+    pub fn label(&self) -> &str {
+        self.name
+            .as_deref()
+            .or(self.address.as_deref())
+            .unwrap_or("?")
+    }
+
+    /// An environment whose roles are not known is taken to run workspaces.
+    pub fn has_role(&self, role: Role) -> bool {
+        match self.info.as_ref().and_then(|i| i.roles.as_ref()) {
+            Some(roles) => roles.contains(&role),
+            None => role == Role::Dev,
+        }
+    }
+}

@@ -3,7 +3,7 @@ import { computed } from "vue";
 
 import StatusBadge from "../components/StatusBadge.vue";
 import type { DataClient } from "../data/client";
-import type { EnvironmentSnapshot, Run } from "../data/types";
+import type { EnvironmentSnapshot, Reading, Run } from "../data/types";
 import { dateTime } from "../format";
 import { useLoad } from "../load";
 import { feeders, hasRole } from "../model";
@@ -23,7 +23,7 @@ const runs = useLoad(async () => {
     const list = await props.client.listRuns(e.name).catch(() => null);
     return [e.name, list] as const;
   });
-  return new Map<string, Run[] | null>(await Promise.all(answers));
+  return new Map<string, Reading<Run> | null>(await Promise.all(answers));
 });
 
 const count = (list: Run[], state: Run["state"]) => list.filter((r) => r.state === state).length;
@@ -48,8 +48,8 @@ const last = (list: Run[]) =>
           <th scope="row"><a :href="href('environments', runner.name)">{{ runner.name }}</a></th>
           <td><StatusBadge :status="runner.status" /></td>
           <template v-if="runs?.get(runner.name)">
-            <td>{{ count(runs.get(runner.name)!, "running") }} / {{ runner.info?.limits.max_runs ?? "?" }}</td>
-            <td>{{ count(runs.get(runner.name)!, "waiting") }}</td>
+            <td>{{ count(runs.get(runner.name)!.items, "running") }} / {{ runner.info?.limits.max_runs ?? "?" }}</td>
+            <td>{{ count(runs.get(runner.name)!.items, "waiting") }}</td>
           </template>
           <template v-else>
             <td>{{ text.unknown }}</td>
@@ -60,13 +60,16 @@ const last = (list: Run[]) =>
             <span v-if="feeders(environments, runner.name).length === 0" class="detail">{{ text.noResult }}</span>
           </td>
           <td>
-            <template v-if="runs?.get(runner.name) && last(runs.get(runner.name)!)">
-              <span class="badge" :data-run="last(runs.get(runner.name)!)!.state">{{ runState[last(runs.get(runner.name)!)!.state] }}</span>
+            <template v-if="runs?.get(runner.name) && last(runs.get(runner.name)!.items)">
+              <span class="badge" :data-run="last(runs.get(runner.name)!.items)!.state">{{ runState[last(runs.get(runner.name)!.items)!.state] }}</span>
               <span class="detail">
-                {{ last(runs.get(runner.name)!)!.task }} · {{ dateTime(last(runs.get(runner.name)!)!.finished_at!) }}
+                {{ last(runs.get(runner.name)!.items)!.task }} · {{ dateTime(last(runs.get(runner.name)!.items)!.finished_at!) }}
               </span>
             </template>
             <span v-else class="detail">{{ runs?.get(runner.name) ? text.noResult : text.unknown }}</span>
+            <span v-if="runs?.get(runner.name)?.observed_at" class="detail stale">
+              {{ text.readOn(dateTime(runs.get(runner.name)!.observed_at!)) }}
+            </span>
           </td>
         </tr>
       </tbody>

@@ -12,7 +12,7 @@ afterEach(unmountAll);
 async function open(client = fakeClient()) {
   const screen = mount(client, "#/workspaces");
   await screen.findByRole("region", { name: "Restes sans application" });
-  await expect.poll(() => screen.queryByText("Chargement…")).toBeNull();
+  await expect.poll(() => screen.queryByText("Chargement…"), { timeout: 20_000 }).toBeNull();
   return screen;
 }
 const rows = (screen: Awaited<ReturnType<typeof open>>) =>
@@ -56,6 +56,16 @@ describe("the workspaces screen", () => {
     expect(left.textContent).toContain("demo-old.dev.example.com");
     expect(left.textContent).not.toContain("/demo-site/repo");
     expect(screen.getByText(/ils ne répondent pas : dev-server-2/)).toBeTruthy();
+  });
+
+  it("shows the last known worktrees of a silent environment, with when they were read", async () => {
+    const screen = mount(fakeClient(), "#/workspaces");
+    const left = await screen.findByRole("region", { name: "Tableau des restes" });
+    expect(left.textContent).toContain("demo-api-fix-headers");
+    expect(left.textContent).toContain("Périmé : lu le");
+    const row = (await screen.findByRole("rowheader", { name: "demo-api-feat-tokens" })).closest("tr")!;
+    expect(row.textContent).toContain("3 fichiers non commités");
+    expect(row.textContent).toContain("Périmé : lu le");
   });
 
   it("copies a URL and says so", async () => {

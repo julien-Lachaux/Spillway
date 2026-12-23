@@ -7,7 +7,8 @@ use crate::Error;
 /// Marks the file as ours (`PRAGMA application_id`): "SPUI".
 const APPLICATION_ID: i64 = 0x5350_5549;
 
-const STEPS: &[&str] = &["
+const STEPS: &[&str] = &[
+    "
     CREATE TABLE last_state (
         environment TEXT NOT NULL,
         kind        TEXT NOT NULL,
@@ -19,7 +20,14 @@ const STEPS: &[&str] = &["
         id      TEXT NOT NULL PRIMARY KEY,
         read_at INTEGER NOT NULL
     ) STRICT;
-"];
+",
+    "
+    CREATE TABLE open_issue (
+        key   TEXT NOT NULL PRIMARY KEY,
+        since TEXT NOT NULL
+    ) STRICT;
+",
+];
 
 pub fn apply(connection: &mut Connection) -> Result<(), Error> {
     apply_steps(connection, STEPS)

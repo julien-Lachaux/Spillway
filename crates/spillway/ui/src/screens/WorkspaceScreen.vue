@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ActionButton from "../components/ActionButton.vue";
 import CopyButton from "../components/CopyButton.vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, Workspace } from "../data/types";
@@ -22,6 +23,14 @@ const logs = useLoad(() => props.client.logs(props.environment.name, props.works
   <p><a :href="href('workspaces')">{{ text.allWorkspaces }}</a></p>
   <p v-if="environment.status !== 'ok'" class="reason">{{ environment.reason }}</p>
   <p v-if="workspace.error" class="reason">{{ workspace.error.message }}</p>
+  <p v-if="environment.status === 'ok'">
+    <ActionButton
+      :label="text.removeWorkspace"
+      :done="text.removed(workspace.slug)"
+      :confirm="{ title: text.removeTitle(workspace.slug), detail: text.removeDetail }"
+      :action="() => client.workspaceDown(environment.name, workspace.slug)"
+    />
+  </p>
 
   <div class="card">
     <h2>{{ text.information }}</h2>

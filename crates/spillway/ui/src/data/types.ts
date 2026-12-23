@@ -190,3 +190,135 @@ export interface EnvironmentSnapshot {
   /** `null`: never read. */
   workspaces: Workspace[] | null;
 }
+
+/** What the core says needs attention (`spillway-ui-data`). The view only words it. */
+export type Issue = {
+  /** Notification identifier: environment, kind, object and occurrence. */
+  id: string;
+  severity: "danger" | "warning";
+  environment: string;
+  /** The environment has a name: it has a screen. */
+  named: boolean;
+  read: boolean;
+} & (
+  | { type: "status"; status: Exclude<EnvironmentStatus, "ok">; reason: string | null }
+  | { type: "limit"; used: number; limit: number }
+  | { type: "cpu" | "memory"; value: number; threshold: number }
+  | { type: "workspace-failed"; slug: string; message: string | null }
+  | { type: "workspace-containers"; slug: string }
+  | { type: "check"; check: Check["id"]; message: string }
+  | { type: "warning"; message: string }
+  | { type: "update"; version: string; message: string | null }
+  | { type: "task-failed"; task: string; title: string; error: string | null }
+  | { type: "task-approval" | "task-review"; task: string; title: string }
+);
+
+/** A list that can be old. `observed_at`: null for a current answer, else when it was read. */
+export interface Reading<T> {
+  items: T[];
+  observed_at: string | null;
+}
+
+/** A project of every environment, as the core groups them: environments by name. */
+export interface ProjectGroup {
+  id: string;
+  group: string | null;
+  clones: { environment: string; repository: Repository }[];
+  workspaces: { environment: string; workspace: Workspace }[];
+}
+
+export type TaskState = "waiting" | "running" | "review" | "done" | "failed";
+
+/** A task of the orchestrator (`task.show`), with the JSON names of `spillway-orchestrator`. */
+export interface Task {
+  id: string;
+  title: string;
+  project: string;
+  type: string;
+  instructions: string;
+  level: number;
+  agent: string;
+  language: string | null;
+  lane: string;
+  state: TaskState;
+  waiting_reason:
+    | "approval"
+    | "no_environment"
+    | "limit"
+    | "no_model"
+    | "runner"
+    | "operator"
+    | "environment_unreachable"
+    | "reviewer"
+    | "publication"
+    | null;
+  error: string | null;
+  model: string | null;
+  environment: string;
+  branch: string | null;
+  workspace: string | null;
+  created_at: string;
+  started_at: string | null;
+  progress: { percent: number; done: string[]; current: string | null };
+  log: { at: string; message: string }[];
+  result: { files: { path: string; added: number; removed: number }[]; tests: string | null } | null;
+  attempts: {
+    number: number;
+    agent: string;
+    model: string;
+    level: number;
+    tests: string | null;
+    outcome: string | null;
+  }[];
+  pull_request: { number: number; title: string; state: string } | null;
+  card: { id: string; title: string; list: string } | null;
+  review: { reviewer: string; state: string; remarks: string[] } | null;
+}
+
+/** A task and the environment of the orchestrator that manages it. */
+export interface TrackedTask {
+  orchestrator: string;
+  task: Task;
+}
+
+/** What was gathered from several environments, and those that did not answer. */
+export interface Collected<T> {
+  items: T[];
+  missing: string[];
+}
+
+export interface Orchestrator {
+  environment: string;
+  state: "running" | "stopped" | "unknown";
+  since: string | null;
+  version: string | null;
+  projects: string[];
+}
+
+export interface Activity {
+  type: "task.done" | "task.failed" | "task.review_waiting" | "environment.unreachable";
+  at: string;
+  environment: string;
+  project: string | null;
+  task: string | null;
+}
+
+/** A line of the journal of attempts (`spillway-log`). */
+export type JournalEntry = { id: string; at: string } & (
+  | { event: "start"; task: string; project?: string; level: number; model: string; agent: string }
+  | { event: "finish"; outcome: string; attempts: number }
+  | { event: "review"; verdict: string; reviewer: string }
+  | { event: "approve"; task: string; level: number; by: string }
+);
+
+export interface JournalLine {
+  environment: string;
+  entry: JournalEntry;
+}
+
+export interface Configuration {
+  thresholds: { cpu: number; memory: number };
+  /** The `g` then letter shortcuts, which can be turned off (WCAG 2.1.4). */
+  shortcuts_enabled: boolean;
+  providers: { provider: string; environment: string; configured: boolean; responds: boolean }[];
+}
