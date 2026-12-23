@@ -204,6 +204,12 @@ pub struct Task {
     /// The review of the last attempt, while there is one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reviewing: Option<Reviewing>,
+    /// The commit the reviewers accepted: what is published.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accepted: Option<String>,
+    /// What became of the workspace after the merge: `removed` or `kept`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub removal: Option<String>,
     /// The commit the tests passed on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tested: Option<String>,
@@ -318,6 +324,8 @@ pub(crate) fn sample() -> Task {
         not_before: None,
         reviewing: None,
         tested: None,
+        accepted: None,
+        removal: None,
         test_log: Vec::new(),
     }
 }

@@ -89,6 +89,14 @@ fn start(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(),
     };
     // A role the project turns off is passed over.
     if !definition.active(role) {
+        let commit = match head(scheduler, &task, &base) {
+            Ok(commit) => commit,
+            Err(e) => return later(scheduler, &task, RETRY_SECONDS, said(&e)),
+        };
+        if task.tested.as_ref().is_some_and(|tested| *tested != commit) {
+            let why = "the branch changed since its tests passed".into();
+            return later(scheduler, &task, OPERATOR_SECONDS, why);
+        }
         scheduler.commit(&task, |t| {
             if step + 1 < ROLES.len() {
                 t.reviewing = Some(Reviewing {
@@ -102,6 +110,7 @@ fn start(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(),
                 Ok(())
             } else {
                 t.reviewing = None;
+                t.accepted = Some(commit);
                 t.progress = progress(4);
                 t.apply(Change::Wait(WaitingReason::Publication))
             }
@@ -367,7 +376,7 @@ fn conclude(
                 }
                 Ok(())
             } else {
-                t.reviewing = None;
+                t.accepted = t.reviewing.take().map(|r| r.commit);
                 t.progress = progress(4);
                 t.apply(Change::Wait(WaitingReason::Publication))
             }

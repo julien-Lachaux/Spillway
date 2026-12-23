@@ -350,7 +350,7 @@ pub fn get(token: &Token, path: &str) -> Result<Answer, String> {
     call(&format!("{API}{path}"), Some(token), None)
 }
 
-/// Create a repository for the account, or for `org`. The only write sent to the API.
+/// Create a repository for the account, or for `org`.
 pub fn create_repository(
     token: &Token,
     org: Option<&str>,
@@ -361,6 +361,47 @@ pub fn create_repository(
     // A first commit, so that there is a default branch to work from.
     let body = json!({"name": name, "private": private, "auto_init": true});
     call(&format!("{API}{path}"), Some(token), Some(&body))
+}
+
+/// Open the pull request of `head` into `base`, or find the one already there. Its number and
+/// title.
+pub fn open_pull_request(
+    token: &Token,
+    repository: &str,
+    head: &str,
+    base: &str,
+    title: &str,
+    body: &str,
+) -> Result<(u64, String), String> {
+    let path = format!("/repos/{repository}/pulls");
+    let request = json!({"title": title, "head": head, "base": base, "body": body});
+    let answer = call(&format!("{API}{path}"), Some(token), Some(&request))?;
+    let found = if answer.status == 422 {
+        let owner = repository.split('/').next().unwrap_or_default();
+        let list = get(token, &format!("{path}?state=open&head={owner}:{head}"))?;
+        list.body[0].clone()
+    } else {
+        answer.body.clone()
+    };
+    match found["number"].as_u64() {
+        Some(number) => Ok((number, plain(found["title"].as_str().unwrap_or(title)))),
+        None => Err(answer.why()),
+    }
+}
+
+/// `open`, `merged` or `closed`.
+pub fn pull_request_state(
+    token: &Token,
+    repository: &str,
+    number: u64,
+) -> Result<&'static str, String> {
+    let answer = get(token, &format!("/repos/{repository}/pulls/{number}"))?;
+    match answer.body["state"].as_str() {
+        Some(_) if answer.body["merged"] == true => Ok("merged"),
+        Some("open") => Ok("open"),
+        Some("closed") => Ok("closed"),
+        _ => Err(answer.why()),
+    }
 }
 
 /// Every item of a paged list, found under `key`.

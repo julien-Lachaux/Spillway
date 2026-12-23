@@ -152,6 +152,7 @@ impl Environments for Fake {
             "workspace.tests-start" | "workspace.tests-show" => json!({
                 "state": "exited", "outcome": machine.tests.unwrap_or("none"),
                 "commit": machine.commit, "lines": ["assertion failed"]}),
+            "workspace.down" => json!({"slug": args["slug"]}),
             "agent.logs" => json!({"lines": machine.log}),
             "workspace.changes" => json!({"commit": machine.commit, "clean": true,
                 "files": [{"path": "a\u{1b}b", "added": 3, "removed": null}]}),
@@ -810,4 +811,59 @@ fn the_project_turns_agents_off() {
     let id = w.add(1, 1);
     w.tick();
     assert_eq!(w.task(&id).error.as_deref(), Some("agent_inactive"));
+}
+
+#[test]
+fn a_published_and_merged_task_is_done_and_its_workspace_removed() {
+    let w = World::new();
+    let id = w.reviewed();
+    w.review(&id, "accepted");
+    w.tick();
+    w.review(&id, "accepted");
+    assert_eq!(w.task(&id).accepted.as_deref(), Some(""));
+    let early = json!({"task": id, "state": "merged"});
+    assert_eq!(
+        w.request("task.pull-request", early).unwrap_err().code,
+        "invalid_state"
+    );
+    w.request(
+        "task.publication",
+        json!({"task": id, "number": 7, "title": "A search field"}),
+    )
+    .unwrap();
+    assert_eq!(w.task(&id).pull_request.unwrap().state, "open");
+    w.request("task.pull-request", json!({"task": id, "state": "merged"}))
+        .unwrap();
+    let task = w.task(&id);
+    assert_eq!((task.state, task.progress.percent), (State::Done, 100));
+
+    w.tick();
+    w.tick();
+    let downs = w.fake.called("workspace.down");
+    assert_eq!(downs.len(), 1);
+    assert!(downs[0].1.get("force").is_none(), "{downs:?}");
+    assert_eq!(w.task(&id).removal.as_deref(), Some("removed"));
+}
+
+#[test]
+fn a_worktree_with_changes_keeps_its_workspace() {
+    let w = World::new();
+    let id = w.reviewed();
+    w.review(&id, "accepted");
+    w.tick();
+    w.review(&id, "accepted");
+    let report = json!({"task": id, "number": 7, "title": "t"});
+    w.request("task.publication", report).unwrap();
+    w.request("task.pull-request", json!({"task": id, "state": "merged"}))
+        .unwrap();
+    w.fake.change("one", |m| {
+        m.refuse.insert("workspace.down", ErrorCode::WorktreeDirty);
+    });
+    w.tick();
+    w.later(600);
+    w.tick();
+    assert_eq!(w.fake.called("workspace.down").len(), 1);
+    let task = w.task(&id);
+    assert_eq!(task.removal.as_deref(), Some("kept"));
+    assert!(task.log.last().unwrap().message.contains("has changes"));
 }
