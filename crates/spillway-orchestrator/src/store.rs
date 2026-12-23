@@ -17,7 +17,19 @@ use crate::task::Task;
 pub struct Project {
     pub environments: Vec<String>,
     pub assigned_at: String,
+    /// Attempts of a task before it fails.
+    #[serde(default)]
+    pub max_attempts: Option<u32>,
+    /// Time limit of one session.
+    #[serde(default)]
+    pub session_timeout_seconds: Option<u64>,
 }
+
+pub const DEFAULT_MAX_ATTEMPTS: u32 = 6;
+pub const DEFAULT_SESSION_TIMEOUT_SECONDS: u64 = 2 * 3600;
+
+/// Models left aside for a while after a quota or provider error, with the time it ends.
+pub type Cooldowns = BTreeMap<String, String>;
 
 pub type Projects = BTreeMap<String, Project>;
 
@@ -113,6 +125,16 @@ impl Store {
 
     pub fn save_projects(&self, projects: &Projects) -> Result<(), Failure> {
         self.write(&self.root.join("projects.json"), projects)
+    }
+
+    pub fn cooldowns(&self) -> Result<Cooldowns, Failure> {
+        Ok(self
+            .read(&self.root.join("cooldowns.json"))?
+            .unwrap_or_default())
+    }
+
+    pub fn save_cooldowns(&self, cooldowns: &Cooldowns) -> Result<(), Failure> {
+        self.write(&self.root.join("cooldowns.json"), cooldowns)
     }
 
     fn task_file(&self, id: &str) -> PathBuf {

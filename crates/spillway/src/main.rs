@@ -6,16 +6,16 @@
 mod client;
 mod collect;
 mod env;
-mod environments;
 mod github;
 mod project;
 mod review;
 mod routing;
 mod schedule;
-mod transport;
 
 use std::ffi::OsString;
 use std::process::ExitCode;
+
+use spillway_remote::{environments, transport};
 
 const HELP: &str = "\
 spillway: manage Spillway environments and projects
@@ -63,6 +63,7 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+
     use super::*;
 
     #[test]

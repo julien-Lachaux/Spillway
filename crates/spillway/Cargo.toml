@@ -14,6 +14,8 @@ serde_json = "1"
 spillway-common = { path = "../spillway-common" }
 # The journals, the follow-up table and the rules of the review.
 spillway-log = { path = "../spillway-log" }
+# Reaching the environments.
+spillway-remote = { path = "../spillway-remote" }
 spillway-routing = { path = "../spillway-routing" }
 # The list of environments.
 toml = "1"

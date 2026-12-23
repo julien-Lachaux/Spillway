@@ -1080,6 +1080,7 @@ dependencies = [
  "serde_json",
  "spillway-common",
  "spillway-log",
+ "spillway-remote",
  "spillway-routing",
  "tempfile",
  "toml",
@@ -1147,6 +1148,7 @@ dependencies = [
  "serde_json",
  "spillway-common",
  "spillway-log",
+ "spillway-remote",
  "spillway-routing",
  "tempfile",
 ]
@@ -1164,6 +1166,16 @@ dependencies = [
  "tempfile",
  "toml",
  "toml_parser",
+]
+
+[[package]]
+name = "spillway-remote"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "spillway-routing",
+ "tempfile",
+ "toml",
 ]
 
 [[package]]
