@@ -1184,6 +1184,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "spillway-ui-commands"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "serde",
+ "serde_json",
+ "spillway",
+ "spillway-common",
+ "spillway-log",
+ "spillway-orchestrator",
+ "spillway-routing",
+ "spillway-ui-data",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
 name = "spillway-ui-data"
 version = "0.1.0"
 dependencies = [

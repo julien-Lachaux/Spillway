@@ -106,7 +106,15 @@ when nothing was ever read (decision of 2026-12-22 about the last known state).
 ## Tauri commands
 
 One command per method of the view's `DataClient` (`crates/spillway/ui/src/data/client.ts`),
-with the JSON names of the contract. They are not built yet: the view uses a fake client.
+with the JSON names of the contract.
+
+They are built in `crates/spillway-ui-commands`, without Tauri: `App::dispatch(name, args)` runs
+one command over the client's own list and transport (`spillway` library). The view's
+`tauriClient` (`src/data/tauri.ts`) invokes them over an injectable `invoke`; outside the
+application it keeps the fake client. The Tauri shell is **not written**: it needs crates that are
+not downloaded yet. It only has to open one `App`, declare each name of `COMMANDS` with
+`rename_all = "snake_case"`, forward to `dispatch` off the main thread, and return the
+`{code, message}` of a failure as the error.
 
 A reading that can be old is `{items, observed_at}`: `observed_at` is null for a current answer,
 and the time of the reading for a remembered one. A command that has nothing to give fails.
@@ -148,7 +156,27 @@ refuses an action on an environment that is not reachable and compatible, whatev
 An action that removes or stops something is confirmed in the view first. The actor is
 `operator`.
 
+### How the core answers
+
+- The gate of an action: the name is in the client's list, and `version` answers now with a shared
+  contract (for a task, the orchestrator's `version` too). What was collected earlier never opens
+  it. Reads of one environment pass the same gate, unless the curve is already in memory.
+- `list_environments`, `attention`, `projects`, `tasks` and the other commands that need every
+  environment share one collection for 5 seconds; an action drops it.
+- A command that reads every environment also runs `environment.check`: it only reports.
+- An environment that does not answer shows the last known state. One that answers shows nothing
+  old: what it did not say is unknown.
+- An orchestrator that does not answer keeps the first-seen times of its tasks' notifications.
+- At most 500 tasks are read per orchestrator; beyond, it is named in `missing`.
+- Settings of the interface: `ui.toml` next to `environments.toml` (`shortcuts_enabled`,
+  `[thresholds]`).
+- `event.list` and `provider.list` do not exist yet: the shapes read are provisional. `run.list`
+  is not implemented by `spillway-env`: `list_runs` fails with `unknown_command`.
+- The orchestrator is called as `spillway-orchestrator version|rpc`, locally or over SSH with the
+  same options and pinned host key as `spillway-env`.
+
 ## Not here
 
-SSH transport, the queries themselves, alert thresholds (client configuration), the Tauri
-commands themselves and the view.
+The data core has no SSH transport and makes no query: the command layer does, with the client's
+transport. The view and the Tauri shell are elsewhere. Purging the database is not wired yet, and
+there is no per-environment alert threshold.
