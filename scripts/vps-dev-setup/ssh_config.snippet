@@ -4,3 +4,13 @@ Host vps-dev-1
     User spillway-agent
     IdentityFile ~/.ssh/spillway_vps
     IdentitiesOnly yes
+
+# The human operator only. A key of its own, with a passphrase, never loaded in an ssh-agent
+# that agents can reach.
+Host vps-dev-1-operator
+    HostName vps-dev-1
+    User spillway-operator
+    IdentityFile ~/.ssh/spillway_operator
+    IdentitiesOnly yes
+    IdentityAgent none
+    ForwardAgent no

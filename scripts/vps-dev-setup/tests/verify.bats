@@ -45,7 +45,7 @@ STUBEOF
   export SPILLWAY_LIMITS_FILE="$BATS_TEST_TMPDIR/limits" SPILLWAY_LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv"
   export SPILLWAY_MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock" PODMAN_LOG="$BATS_TEST_TMPDIR/podman.log"
   unset SPILLWAY_DEV_DOMAIN SPILLWAY_ROOT
-  echo SPILLWAY_DEV_DOMAIN=dev.example.com > "$SPILLWAY_LIMITS_FILE"; echo 4 > "$SPILLWAY_LAYOUT_VERSION_FILE"
+  echo SPILLWAY_DEV_DOMAIN=dev.example.com > "$SPILLWAY_LIMITS_FILE"; echo 5 > "$SPILLWAY_LAYOUT_VERSION_FILE"
   printf '#!/bin/sh\necho "$*" >> "$PODMAN_LOG"\ncase "$1 $2" in *" exists") exit 1 ;; esac\n' > "$STUB/podman"
   printf '#!/bin/sh\ncase "$*" in *http_code*) printf 200 ;; *) echo "Hostname: x" ;; esac\n' > "$STUB/curl"
   chmod +x "$STUB"/*
@@ -151,4 +151,15 @@ queue_section() { sed -n '/^== Run queue/,/^$/p' <<< "$output"; }
   RUNNER_MODE=open SPILLWAY_RUNQ_PROJECT=toy run bash "$A"
   [ "$(queue_section | grep -c '^FAIL')" -eq 6 ]
   [ -z "$(git -C "$SPILLWAY_RUNQ_HOME/repos/toy.git" for-each-ref)" ]
+}
+
+# --- verify-access: operator account ----------------------------------------
+
+@test "verify-access: without the account every operator check fails, none passes by default" {
+  access_setup
+  printf '#!/bin/sh\nfor cmd; do :; done\ncase "$cmd" in *operator_probe*) exec bash -c "$cmd" ;; *) exit 1 ;; esac\n' > "$STUB/ssh"
+  SPILLWAY_OPERATOR_USER=no-such-account run bash "$A"
+  local section; section=$(sed -n '/^== Operator account, seen/,/^== Forwarding/p' <<< "$output")
+  [ "$(grep -c '^FAIL' <<< "$section")" -eq 6 ]   # all but the refused login
+  [[ "$output" == *"SKIP  operator login"* ]]
 }

@@ -75,7 +75,7 @@ lifecycle_setup() {
   export SPILLWAY_STATE_DIR="$HOME/state" SPILLWAY_ROUTES_DIR="$HOME/routes"
   export SPILLWAY_LIMITS_FILE="$BATS_TEST_TMPDIR/limits" SPILLWAY_WORKSPACE_WAIT=5
   export SPILLWAY_LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/layout-version" SPILLWAY_MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/migrate.lock"
-  printf '4\n' > "$SPILLWAY_LAYOUT_VERSION_FILE"
+  printf '5\n' > "$SPILLWAY_LAYOUT_VERSION_FILE"
   export SPILLWAY_ROOT="$BATS_TEST_TMPDIR/root"; mkdir -p "$SPILLWAY_ROOT"
   mkdir -p "$BATS_TEST_TMPDIR/bin"
   printf '#!/bin/sh\nexit 0\n' > "$BATS_TEST_TMPDIR/bin/podman"
@@ -187,7 +187,7 @@ lifecycle_setup() {
   run require_layout 1; [ "$status" -eq 0 ]
   run require_layout 2
   [ "$status" -eq 3 ]; [[ "$output" == *"spillway-migrate apply"* ]]
-  printf '4\n' > "$SPILLWAY_LAYOUT_VERSION_FILE"
+  printf '5\n' > "$SPILLWAY_LAYOUT_VERSION_FILE"
   run require_layout 2
   [ "$status" -eq 3 ]; [[ "$output" == *"spillway-update"* ]]
   rm -f "$SPILLWAY_LAYOUT_VERSION_FILE"
@@ -376,7 +376,7 @@ lifecycle_setup() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"dev-server-1"* && "$output" == *"dev.example.org"* ]]
   bash "$SE" info --json | python3 -c 'import json,sys
-assert json.load(sys.stdin) == {"name":"dev-server-1","domain":"dev.example.org","limits":{"max_workspaces":7},"usage":{"workspaces":1},"layout_version":4}'
+assert json.load(sys.stdin) == {"name":"dev-server-1","domain":"dev.example.org","limits":{"max_workspaces":7},"usage":{"workspaces":1},"layout_version":5}'
 }
 
 @test "info: nothing configured gives null, no state directory gives 0 workspaces" {

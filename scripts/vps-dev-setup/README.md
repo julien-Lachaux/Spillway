@@ -1,8 +1,8 @@
 # vps-dev-setup
 
 Bash tooling that sets up and runs a **Spillway remote dev environment**: an always-on
-Debian 13 VPS with no inbound public port, where agents and the human operator work through
-one locked-down user, and where every Git branch gets its own isolated workspace (app +
+Debian 13 VPS with no inbound public port, where agents and the human operator each have
+their own locked-down user, and where every Git branch gets its own isolated workspace (app +
 database) at `https://<slug>.dev.<your-domain>`.
 
 It follows the "remote dev server" pattern (private network, zero open ports, one
@@ -50,6 +50,9 @@ the CLI of the environment; its `workspace` subcommands manage the workspaces.
   repo.
 - On the client: an SSH key pair dedicated to the VPS (e.g. `~/.ssh/spillway_vps`, never
   copied to the VPS), `tailscale`, `ssh`, `curl`, `openssl`.
+- On the client, a **second** key pair for the operator account, **with a passphrase** (agents may
+  run on the workstation): `ssh-keygen -t ed25519 -f ~/.ssh/spillway_operator`. Never load it in an
+  ssh-agent that agents can reach.
 
 ### Site values
 
@@ -100,7 +103,7 @@ Root never runs or installs a file from a folder the agents' account can write.
   # workstation, from the Spillway repo:
   git archive <ref> scripts/vps-dev-setup > spillway-tools.tar
   sha256sum spillway-tools.tar     # note the hash
-  scp spillway-tools.tar vps-dev-1:
+  scp spillway-tools.tar vps-dev-1-operator:
   ```
 
   Then, as root, copy it, check the copy and unpack it in a new folder of root's. The
@@ -110,7 +113,7 @@ Root never runs or installs a file from a folder the agents' account can write.
 
 ```bash
 dir=$(mktemp -d /root/spillway-setup.XXXXXX) &&
-  cp /home/spillway-agent/spillway-tools.tar "$dir/tools.tar" &&
+  cp /home/spillway-operator/spillway-tools.tar "$dir/tools.tar" &&
   echo "<hash>  $dir/tools.tar" | sha256sum -c - &&
   tar -xf "$dir/tools.tar" -C "$dir" --no-same-owner &&
   cd "$dir/scripts/vps-dev-setup"
@@ -119,23 +122,24 @@ dir=$(mktemp -d /root/spillway-setup.XXXXXX) &&
 ### Phases 1 and 2: system, SSH access, Tailscale (root, on the VPS)
 
 With the provider's root access, copy `vps/bootstrap.sh`, `bin/spillway-settings.sh` and the client
-**public** key to root's folder on the VPS (see [The files root runs](#the-files-root-runs)), then as root:
+and operator **public** keys to root's folder on the VPS (see [The files root runs](#the-files-root-runs)), then as root:
 
 ```bash
 export SPILLWAY_ENV_NAME=dev-server-1 SPILLWAY_DEV_DOMAIN=dev.<your-domain> SPILLWAY_OPERATOR="<Your Name>"
-SPILLWAY_PUBKEY_FILE=/root/spillway_vps.pub bash bootstrap.sh
+SPILLWAY_PUBKEY_FILE=/root/spillway_vps.pub SPILLWAY_OPERATOR_PUBKEY_FILE=/root/spillway_operator.pub bash bootstrap.sh
 ```
 
 It upgrades the system and enables unattended upgrades, rotates the root password once,
-creates `spillway-agent`, installs root-owned authorized keys limited to Tailscale
+creates `spillway-agent` and `spillway-operator` (see [Operator account](#operator-account)), installs root-owned authorized keys limited to Tailscale
 addresses, joins the tailnet, installs the nftables firewall, hardens sshd, and enables
 cgroup delegation and lingering for the agent. It also creates
 `/etc/spillway/environment.conf` when it is missing; an existing file is never rewritten.
-Optional variables: `SPILLWAY_TS_AUTHKEY`, `SPILLWAY_TS_HOSTNAME`, `SPILLWAY_TS_TAG`, `SPILLWAY_AGENT_USER`, `SPILLWAY_SU_GROUP`,
+Optional variables: `SPILLWAY_TS_AUTHKEY`, `SPILLWAY_TS_HOSTNAME`, `SPILLWAY_TS_TAG`, `SPILLWAY_AGENT_USER`, `SPILLWAY_OPERATOR_USER`
+(default `spillway-operator`), `SPILLWAY_SU_GROUP`,
 `SPILLWAY_MAX_WORKSPACES` (default 4, used only when the file is created).
 
 **Keep this root session open.** Add `ssh_config.snippet` to the client `~/.ssh/config`,
-then from the client:
+then from the client log in with `ssh vps-dev-1-operator`, check that `/bin/su -` works, and run:
 
 ```bash
 verify/verify-access.sh                                     # Tailnet checks
@@ -145,13 +149,14 @@ SPILLWAY_PUBLIC_IP=<public IPv4 of the VPS> verify/verify-access.sh  # + public 
 Once it passes and the provider console works, close public SSH (same three variables, still exported):
 
 ```bash
-SPILLWAY_ALLOW_PUBLIC_SSH=no SPILLWAY_PUBKEY_FILE=/root/spillway_vps.pub bash bootstrap.sh
+SPILLWAY_ALLOW_PUBLIC_SSH=no SPILLWAY_PUBKEY_FILE=/root/spillway_vps.pub \
+  SPILLWAY_OPERATOR_PUBKEY_FILE=/root/spillway_operator.pub bash bootstrap.sh
 ```
 
 ### Phase 3: rootless Podman, swap (root, on the VPS)
 
 ```bash
-ssh vps-dev-1
+ssh vps-dev-1-operator
 /bin/su -
 # in the verified folder, see "The files root runs"
 bash vps/podman-setup.sh    # SPILLWAY_SWAP_SIZE_GB=4 by default
@@ -242,9 +247,9 @@ from a ref they chose — never from a folder the agent can write:
 # workstation, from the Spillway repo:
 git archive <ref> scripts/vps-dev-setup > spillway-tools.tar
 sha256sum spillway-tools.tar     # note the hash
-scp spillway-tools.tar vps-dev-1:
-# VPS, as root (/bin/su -):
-spillway-update /home/spillway-agent/spillway-tools.tar --sha256 <hash>
+scp spillway-tools.tar vps-dev-1-operator:
+# VPS, as root (ssh vps-dev-1-operator, then /bin/su -):
+spillway-update /home/spillway-operator/spillway-tools.tar --sha256 <hash>
 ```
 
 `spillway-update` checks the hash before reading any archive content, extracts into a
@@ -316,6 +321,10 @@ bash migrations/0004-spillway-prefix.sh agent-check
 bash migrations/0004-spillway-prefix.sh agent-plan
 bash migrations/0004-spillway-prefix.sh agent-apply
 ```
+
+**Migration 0005** (operator account) moves root access from `spillway-agent` to a new account. Read
+[Operator account](#operator-account) before applying it: it asks for the new account's public key,
+then waits for you to confirm from a second session.
 
 `spillway-migrate` and `spillway-update` ignore every environment override (paths, `PATH`,
 agent user) unless `SPILLWAY_TEST_MODE=1` is set, which only the bats suite does; under
@@ -552,19 +561,58 @@ Security notes:
 - Claude Code itself writes `~/.claude.json` without taking the lock: avoid running
   `claude-trust` while an agent is starting on the same account.
 
+## Operator account
+
+The human operator logs in as `spillway-operator` (`SPILLWAY_OPERATOR_USER`), by key, from the
+tailnet. It is the only account that can become root (`/bin/su -`, root password). `spillway-agent`
+stays the account of agents and of the Spillway client. Root SSH login stays disabled.
+
+- Use a **separate SSH key with a passphrase** for it: agents may run on your workstation. Keep it
+  out of any ssh-agent they can reach (`IdentityAgent none` in `ssh_config.snippet`). The server
+  cannot check the passphrase.
+- After moving an existing environment, **change the root password once** (`passwd root`, from the
+  operator account): the current one was typed from the agents' account.
+- Do not run anything of the agents' account from the operator session, and put no secret on a
+  command line: every account sees the command lines of the others (`/proc` is not restricted).
+
+**Existing environment.** Install the new tooling with `spillway-update` (the last time from
+`spillway-agent`), then run `spillway-migrate apply`, preferably from the provider console: the root
+password is then not typed in the agents' account again. The migration:
+
+1. asks for the account name and the public key, creates the account and lets it in, without
+   removing anything;
+2. waits. In a second terminal: `ssh vps-dev-1-operator`, `/bin/su -`, then the `confirm` command
+   it printed, which only accepts a shell coming from a login of the new account;
+3. then removes `su` from `spillway-agent` and installs the polkit rule.
+
+Type `abort` to stop before step 3: both ways in are kept, and `apply` can be run again. To go back
+afterwards, as root:
+
+```bash
+bash /usr/local/lib/spillway/migrations/0005-operator-account.sh revert
+```
+
+`su` is given back to the accounts that had it, the polkit rule is removed and the layout returns to
+v4, so the layout commands refuse until you apply again or install the former tooling. The operator
+account is kept. To remove it too: restore `/etc/spillway/10-spillway.conf.before-operator` to
+`/etc/ssh/sshd_config.d/10-spillway.conf`, run `sshd -t && systemctl reload ssh`, then
+`userdel --remove spillway-operator` and delete `/etc/ssh/authorized_keys/spillway-operator`.
+
 ## Security model
 
 - **No inbound public port.** nftables (own table `inet spillway`, never `flush ruleset`, so
   Tailscale's rules survive) accepts SSH and HTTPS on `tailscale0` only, plus Tailscale's UDP
   port, ICMP and DHCPv6. Tailnet 443 is redirected to Traefik on 8443, so the unprivileged
   port range is not lowered.
-- **One SSH user**, `spillway-agent`, shared by agents and the operator. Key-only, keys
-  accepted from Tailscale addresses only, authorized keys owned by root, no sudo, no
-  privileged group.
-- **Root** only with `/bin/su -` and a unique root password. `su` is restricted to the
-  `su-users` group (pam_wheel). Root SSH login is disabled. `kernel.yama.ptrace_scope = 1`
-  stops agent processes from attaching to a `su` session. Root scripts force a system
-  `PATH`.
+- **Two SSH users**: `spillway-agent` for agents and the Spillway client, `spillway-operator` for
+  the human operator. Key-only, keys accepted from Tailscale addresses only, authorized keys owned
+  by root (the operator's readable by the operator only), no sudo, no privileged group, no group in
+  common, homes in mode 700. The operator account has no forwarding.
+- **Root** only from `spillway-operator`, with `/bin/su -` and a unique root password: `su` is
+  restricted to the `su-users` group (pam_wheel), and polkit (`run0`, `systemctl`) asks for an
+  account without password, so the root password is useless to other accounts. Root SSH login is
+  disabled. `kernel.yama.ptrace_scope = 1` stops a process from attaching to another one it did not
+  start. Root scripts force a system `PATH`.
 - **SSH forwarding**: local only, and only to the VPS itself (`PermitOpen` localhost), as
   needed by VS Code Remote-SSH and OpenCode Desktop. No remote forwarding, sockets, tunnels,
   agent or X11 forwarding: the VPS cannot reach back to the client or relay to other hosts.
@@ -577,16 +625,16 @@ Security notes:
 - **Secrets**: OVH keys are Podman secrets of the agent; deploy keys and the run queue key have no
   passphrase. Any process of `spillway-agent` can read them all: keep the OVH key scoped to one zone and only
   grant write access to the repos that need it.
-- **Accepted risk of the shared account**: anything the operator can do over SSH, an agent
-  running directly under this account can do too, including tampering with its startup
-  files. Mitigations: always `/bin/su -`, a root password used nowhere else, the SSH key never
-  on the VPS, and (planned) one container per agent with only its worktree mounted.
+- **What the agents' account keeps**: it sees the other accounts' command lines and can use
+  network services on the machine. It can tamper with its own start-up files, so never become root
+  from a session opened in it. (Planned: one container per agent with only its worktree mounted.)
 
 ## Limits and settings
 
 - `/etc/spillway/environment.conf` (root-owned: agents can read it, not change it; one
   `KEY=value` per line, no quotes, no secret):
   - `SPILLWAY_ENV_NAME`, `SPILLWAY_DEV_DOMAIN`, `SPILLWAY_OPERATOR`: see [Site values](#site-values);
+  - `SPILLWAY_OPERATOR_USER`, the [operator account](#operator-account) (default `spillway-operator`);
   - `SPILLWAY_MAX_WORKSPACES`, the number of simultaneous workspaces (default 4);
   - `SPILLWAY_WORKSPACE_CONTAINER_CPUS` (default 1), `SPILLWAY_WORKSPACE_CONTAINER_MEMORY` (`512m`; `k`, `m` or
     `g`) and `SPILLWAY_WORKSPACE_CONTAINER_PIDS` (256): the limits handed to the project hooks for each

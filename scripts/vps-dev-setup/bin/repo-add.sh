@@ -35,7 +35,7 @@ gitlab.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfuCHKVTjquxvt6CM6tdG4SLp1Btn/nO
 # --- Layout guard (see spillway-migrate) -------------------------------------
 # These tools refuse to run (exit code 3) when the machine's layout version differs
 # from LAYOUT_VERSION; read-only subcommands still run, with a warning on stderr.
-LAYOUT_VERSION=4
+LAYOUT_VERSION=5
 SPILLWAY_LAYOUT_VERSION_FILE="${SPILLWAY_LAYOUT_VERSION_FILE:-/etc/spillway/layout-version}"
 SPILLWAY_MIGRATE_LOCK_FILE="${SPILLWAY_MIGRATE_LOCK_FILE:-/run/spillway/spillway-migrate.lock}"
 LAYOUT_EXIT_CODE=3
