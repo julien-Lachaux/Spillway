@@ -10,6 +10,23 @@ use spillway_common::workspace::WorkspaceState;
 
 use crate::snapshot::{Snapshot, Status};
 
+/// What is judged of a task of an orchestrator (`task.list`); the rest is ignored.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Task {
+    pub id: String,
+    pub title: String,
+    pub state: String,
+    pub waiting_reason: Option<String>,
+    pub error: Option<String>,
+}
+
+/// A task and the environment of the orchestrator that manages it.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Tracked {
+    pub orchestrator: String,
+    pub task: Task,
+}
+
 /// Longest part of an identifier taken from what an environment says.
 const MAX_PART_CHARS: usize = 64;
 
@@ -72,6 +89,20 @@ pub enum What {
     Update {
         version: String,
         message: Option<String>,
+    },
+    TaskFailed {
+        task: String,
+        title: String,
+        error: Option<String>,
+    },
+    /// It waits for the approval or the decision of the operator.
+    TaskApproval {
+        task: String,
+        title: String,
+    },
+    TaskReview {
+        task: String,
+        title: String,
     },
 }
 
@@ -206,11 +237,40 @@ fn of(environment: &Snapshot, thresholds: Thresholds) -> Vec<Found> {
     all
 }
 
+fn of_task(task: &Task) -> Option<Found> {
+    use Severity::{Danger, Warning};
+    let (id, title) = (task.id.clone(), task.title.clone());
+    let waits_for_operator = matches!(
+        task.waiting_reason.as_deref(),
+        Some("approval" | "operator")
+    );
+    let (kind, severity, what) = match task.state.as_str() {
+        "failed" => (
+            "task-failed",
+            Danger,
+            What::TaskFailed {
+                task: id,
+                title,
+                error: task.error.clone(),
+            },
+        ),
+        "waiting" if waits_for_operator => (
+            "task-approval",
+            Warning,
+            What::TaskApproval { task: id, title },
+        ),
+        "review" => ("task-review", Warning, What::TaskReview { task: id, title }),
+        _ => return None,
+    };
+    Some(found(kind, &task.id, severity, what))
+}
+
 /// The issues of every environment, the most severe first. `onsets` is what the previous
 /// computation left: conditions that ended are dropped from it, new ones are added with `now`,
 /// and what a silent environment had raised is kept.
 pub fn attention(
     environments: &[Snapshot],
+    tasks: &[Tracked],
     thresholds: Thresholds,
     onsets: &mut Onsets,
     now: &str,
@@ -226,7 +286,14 @@ pub fn attention(
             });
             next.extend(kept.map(|(k, v)| (k.clone(), v.clone())));
         }
-        for one in of(environment, thresholds) {
+        let mut all = of(environment, thresholds);
+        if environment.status == Status::Ok {
+            let own = tasks
+                .iter()
+                .filter(|t| environment.name.as_deref() == Some(t.orchestrator.as_str()));
+            all.extend(own.filter_map(|t| of_task(&t.task)));
+        }
+        for one in all {
             let key = format!("{label}/{}/{}", one.kind, one.object);
             let since = onsets.get(&key).map_or(now, String::as_str).to_string();
             issues.push(Issue {

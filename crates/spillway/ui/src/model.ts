@@ -45,10 +45,15 @@ export function workspaceLoad(environments: EnvironmentSnapshot[]) {
 /** An issue of the core, in the words of the interface. */
 export function describe(issue: Issue) {
   const name = issue.environment;
-  const words = (title: string, detail: string) => ({
+  const words = (title: string, detail: string, task?: string) => ({
     title,
     detail,
-    href: issue.named ? href("environments", name) : null,
+    href:
+      task !== undefined
+        ? href("tasks", `${name}/${task}`)
+        : issue.named
+          ? href("environments", name)
+          : null,
   });
   switch (issue.type) {
     case "status":
@@ -71,6 +76,12 @@ export function describe(issue: Issue) {
       return words(text.issue.warning(name), issue.message);
     case "update":
       return words(text.issue.update(name, issue.version), issue.message ?? "");
+    case "task-failed":
+      return words(text.issue.taskFailed(issue.title), issue.error ?? name, issue.task);
+    case "task-approval":
+      return words(text.issue.taskApproval(issue.title), name, issue.task);
+    case "task-review":
+      return words(text.issue.taskReview(issue.title), name, issue.task);
   }
 }
 

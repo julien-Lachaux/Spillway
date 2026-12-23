@@ -1,6 +1,16 @@
 {
   "attention": [
     {
+      "environment": "local",
+      "error": "Tests still fail after two attempts.",
+      "id": "local/task-failed/t-2/2026-12-23T08:00:00Z",
+      "named": true,
+      "severity": "danger",
+      "task": "t-2",
+      "title": "Export the list",
+      "type": "task-failed"
+    },
+    {
       "environment": "dev-server-1",
       "id": "dev-server-1/workspace-failed/demo-site-feat-export/2026-12-23T08:00:00Z",
       "message": "workspace.up ended with status 1",
@@ -35,6 +45,24 @@
       "severity": "danger",
       "status": "stale",
       "type": "status"
+    },
+    {
+      "environment": "local",
+      "id": "local/task-review/t-3/2026-12-23T08:00:00Z",
+      "named": true,
+      "severity": "warning",
+      "task": "t-3",
+      "title": "Rotate the tokens",
+      "type": "task-review"
+    },
+    {
+      "environment": "local",
+      "id": "local/task-approval/t-4/2026-12-23T08:00:00Z",
+      "named": true,
+      "severity": "warning",
+      "task": "t-4",
+      "title": "Rewrite the billing rules",
+      "type": "task-approval"
     },
     {
       "environment": "dev-server-1",

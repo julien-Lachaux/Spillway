@@ -7,7 +7,7 @@ use serde_json::Value;
 use spillway_common::environment::{Check, EnvironmentInfo, EnvironmentStats};
 use spillway_common::repository::Repository;
 use spillway_common::workspace::{ContainerUsage, LogEntry, Route, Workspace, Worktree};
-use spillway_ui_data::{attention, projects, Onsets, Snapshot, Thresholds};
+use spillway_ui_data::{attention, projects, Onsets, Snapshot, Thresholds, Tracked};
 
 const FAKE: &str = include_str!("../ui/src/data/fake.json");
 
@@ -83,8 +83,10 @@ fn the_derived_data_of_the_view_is_what_the_core_computes() {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/ui/src/data/derived.json");
     let fake: Value = serde_json::from_str(FAKE).unwrap();
     let environments: Vec<Snapshot> = serde_json::from_value(fake["environments"].clone()).unwrap();
+    let tasks: Vec<Tracked> = serde_json::from_value(fake["tasks"].clone()).unwrap();
     let issues = attention(
         &environments,
+        &tasks,
         Thresholds::default(),
         &mut Onsets::new(),
         "2026-12-23T08:00:00Z",
@@ -96,4 +98,22 @@ fn the_derived_data_of_the_view_is_what_the_core_computes() {
     }
     let written: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     assert_eq!(written, computed);
+}
+
+#[test]
+fn the_fake_tasks_and_journal_follow_the_orchestrator_and_journal_types() {
+    let fake: Value = serde_json::from_str(FAKE).unwrap();
+    let tasks = fake["tasks"].as_array().unwrap();
+    assert!(!tasks.is_empty());
+    for tracked in tasks {
+        round_trip::<spillway_orchestrator::task::Task>(&tracked["task"]);
+    }
+    let journal = fake["journal"].as_array().unwrap();
+    assert!(!journal.is_empty());
+    for line in journal {
+        round_trip::<spillway_log::event::Event>(&line["entry"]);
+        let entry: spillway_log::event::Event =
+            serde_json::from_value(line["entry"].clone()).unwrap();
+        entry.validate().unwrap();
+    }
 }

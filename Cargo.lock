@@ -1080,6 +1080,7 @@ dependencies = [
  "serde_json",
  "spillway-common",
  "spillway-log",
+ "spillway-orchestrator",
  "spillway-routing",
  "spillway-ui-data",
  "tempfile",

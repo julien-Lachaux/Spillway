@@ -407,6 +407,348 @@
       }
     ]
   },
+  "tasks": [
+    {
+      "orchestrator": "local",
+      "task": {
+        "format": 1,
+        "id": "t-1",
+        "title": "Add a search field",
+        "project": "demo-site",
+        "type": "code",
+        "instructions": "Made-up instructions: add a search field.",
+        "level": 2,
+        "agent": "dev-front",
+        "language": "typescript",
+        "lane": "single",
+        "state": "running",
+        "waiting_reason": null,
+        "error": null,
+        "model": "example-provider/example-model@1",
+        "environment": "local",
+        "branch": "feat/search",
+        "workspace": "demo-site-feat-search",
+        "created_at": "2026-12-23T07:00:00Z",
+        "started_at": "2026-12-23T07:10:00Z",
+        "progress": {
+          "percent": 60,
+          "done": [
+            "Read the specification"
+          ],
+          "current": "Writing the tests"
+        },
+        "log": [
+          {
+            "at": "2026-12-23T07:10:00Z",
+            "message": "Session started"
+          }
+        ],
+        "result": null,
+        "attempts": [],
+        "pull_request": null,
+        "card": null,
+        "review": null
+      }
+    },
+    {
+      "orchestrator": "local",
+      "task": {
+        "format": 1,
+        "id": "t-2",
+        "title": "Export the list",
+        "project": "demo-site",
+        "type": "code",
+        "instructions": "Made-up instructions: export the list.",
+        "level": 2,
+        "agent": "dev-front",
+        "language": "typescript",
+        "lane": "single",
+        "state": "failed",
+        "waiting_reason": null,
+        "error": "Tests still fail after two attempts.",
+        "model": "example-provider/example-model@1",
+        "environment": "automatic",
+        "branch": null,
+        "workspace": null,
+        "created_at": "2026-12-23T07:00:00Z",
+        "started_at": null,
+        "progress": {
+          "percent": 0,
+          "done": [],
+          "current": null
+        },
+        "log": [],
+        "result": null,
+        "attempts": [
+          {
+            "number": 1,
+            "agent": "dev-front",
+            "model": "example-provider/example-model@1",
+            "level": 2,
+            "tests": "failed",
+            "outcome": "error",
+            "journal_id": null
+          }
+        ],
+        "pull_request": null,
+        "card": null,
+        "review": null
+      }
+    },
+    {
+      "orchestrator": "local",
+      "task": {
+        "format": 1,
+        "id": "t-3",
+        "title": "Rotate the tokens",
+        "project": "demo-api",
+        "type": "code",
+        "instructions": "Made-up instructions: rotate the tokens.",
+        "level": 2,
+        "agent": "dev-front",
+        "language": "typescript",
+        "lane": "single",
+        "state": "review",
+        "waiting_reason": null,
+        "error": null,
+        "model": "example-provider/example-model@1",
+        "environment": "automatic",
+        "branch": "feat/tokens",
+        "workspace": null,
+        "created_at": "2026-12-23T07:00:00Z",
+        "started_at": null,
+        "progress": {
+          "percent": 100,
+          "done": [],
+          "current": null
+        },
+        "log": [],
+        "result": {
+          "files": [
+            {
+              "path": "src/tokens.ts",
+              "added": 40,
+              "removed": 3
+            }
+          ],
+          "tests": "passed"
+        },
+        "attempts": [],
+        "pull_request": {
+          "number": 12,
+          "title": "feat: rotate tokens",
+          "state": "open"
+        },
+        "card": null,
+        "review": {
+          "reviewer": "example-reviewer",
+          "state": "pending",
+          "remarks": [],
+          "workspace": null
+        }
+      }
+    },
+    {
+      "orchestrator": "local",
+      "task": {
+        "format": 1,
+        "id": "t-4",
+        "title": "Rewrite the billing rules",
+        "project": "demo-api",
+        "type": "code",
+        "instructions": "Made-up instructions: rewrite the billing rules.",
+        "level": 5,
+        "agent": "dev-front",
+        "language": "typescript",
+        "lane": "single",
+        "state": "waiting",
+        "waiting_reason": "approval",
+        "error": null,
+        "model": null,
+        "environment": "automatic",
+        "branch": null,
+        "workspace": null,
+        "created_at": "2026-12-23T07:00:00Z",
+        "started_at": null,
+        "progress": {
+          "percent": 0,
+          "done": [],
+          "current": null
+        },
+        "log": [],
+        "result": null,
+        "attempts": [],
+        "pull_request": null,
+        "card": null,
+        "review": null
+      }
+    },
+    {
+      "orchestrator": "local",
+      "task": {
+        "format": 1,
+        "id": "t-5",
+        "title": "Update the readme",
+        "project": "demo-lib",
+        "type": "code",
+        "instructions": "Made-up instructions: update the readme.",
+        "level": 2,
+        "agent": "dev-front",
+        "language": "typescript",
+        "lane": "single",
+        "state": "done",
+        "waiting_reason": null,
+        "error": null,
+        "model": "example-provider/example-model@1",
+        "environment": "automatic",
+        "branch": null,
+        "workspace": null,
+        "created_at": "2026-12-23T07:00:00Z",
+        "started_at": null,
+        "progress": {
+          "percent": 100,
+          "done": [],
+          "current": null
+        },
+        "log": [],
+        "result": null,
+        "attempts": [],
+        "pull_request": null,
+        "card": {
+          "id": "c1",
+          "title": "Readme",
+          "list": "Done"
+        },
+        "review": null
+      }
+    }
+  ],
+  "orchestrators": [
+    {
+      "environment": "local",
+      "state": "running",
+      "since": "2026-12-23T06:00:00Z",
+      "version": "0.1.0",
+      "projects": [
+        "demo-api",
+        "demo-lib",
+        "demo-site"
+      ]
+    },
+    {
+      "environment": "dev-server-2",
+      "state": "unknown",
+      "since": null,
+      "version": null,
+      "projects": []
+    }
+  ],
+  "activity": [
+    {
+      "type": "task.review_waiting",
+      "at": "2026-12-23T07:50:00Z",
+      "environment": "local",
+      "project": "demo-api",
+      "task": "t-3"
+    },
+    {
+      "type": "environment.unreachable",
+      "at": "2026-12-23T07:40:00Z",
+      "environment": "dev-server-2",
+      "project": null,
+      "task": null
+    },
+    {
+      "type": "task.failed",
+      "at": "2026-12-23T07:30:00Z",
+      "environment": "local",
+      "project": "demo-site",
+      "task": "t-2"
+    },
+    {
+      "type": "task.done",
+      "at": "2026-12-23T07:05:00Z",
+      "environment": "local",
+      "project": "demo-lib",
+      "task": "t-5"
+    }
+  ],
+  "journal": [
+    {
+      "environment": "local",
+      "entry": {
+        "event": "review",
+        "id": "a-0",
+        "at": "2026-12-23T07:45:00Z",
+        "verdict": "accepted",
+        "reviewer": "example-provider/example-reviewer@1"
+      }
+    },
+    {
+      "environment": "local",
+      "entry": {
+        "event": "finish",
+        "id": "a-0",
+        "at": "2026-12-23T07:20:00Z",
+        "outcome": "done",
+        "tests_first_pass": true,
+        "attempts": 1,
+        "escalated": false,
+        "tokens_in": 1200,
+        "tokens_out": "unknown"
+      }
+    },
+    {
+      "environment": "local",
+      "entry": {
+        "event": "start",
+        "id": "a-1",
+        "at": "2026-12-23T07:10:00Z",
+        "task": "search-field",
+        "repo": "github.com/acme/demo-site",
+        "project": "demo-site",
+        "type": "code",
+        "level": 2,
+        "model": "example-provider/example-model@1",
+        "agent": "dev-front",
+        "language": "typescript",
+        "lane": "single",
+        "picked_by": "matrix"
+      }
+    },
+    {
+      "environment": "dev-server-1",
+      "entry": {
+        "event": "approve",
+        "id": "p-1",
+        "at": "2026-12-23T06:30:00Z",
+        "task": "billing-rules",
+        "level": 5,
+        "by": "operator"
+      }
+    }
+  ],
+  "configuration": {
+    "thresholds": {
+      "cpu": 85,
+      "memory": 85
+    },
+    "shortcuts_enabled": true,
+    "providers": [
+      {
+        "provider": "example-provider",
+        "environment": "local",
+        "configured": true,
+        "responds": true
+      },
+      {
+        "provider": "other-provider",
+        "environment": "dev-server-1",
+        "configured": false,
+        "responds": false
+      }
+    ]
+  },
   "worktrees": {
     "dev-server-2": [
       {

@@ -2,7 +2,7 @@
 //! grouping of projects.
 
 use serde_json::{json, Value};
-use spillway_ui_data::{attention, projects, Onsets, Snapshot, Store, Thresholds};
+use spillway_ui_data::{attention, projects, Onsets, Snapshot, Store, Thresholds, Tracked};
 
 fn info(workspaces_limit: u32) -> Value {
     json!({
@@ -35,7 +35,7 @@ fn environment(name: &str, status: &str, state: &str) -> Snapshot {
 }
 
 fn ids(environments: &[Snapshot], onsets: &mut Onsets, now: &str) -> Vec<String> {
-    attention(environments, Thresholds::default(), onsets, now)
+    attention(environments, &[], Thresholds::default(), onsets, now)
         .into_iter()
         .map(|i| i.id)
         .collect()
@@ -83,7 +83,7 @@ fn the_most_severe_comes_first_and_old_data_raises_only_the_status() {
         cpu: 101,
         memory: 5,
     };
-    let found = attention(&[full, silent], thresholds, &mut Onsets::new(), "t");
+    let found = attention(&[full, silent], &[], thresholds, &mut Onsets::new(), "t");
     let kinds: Vec<_> = found
         .iter()
         .map(|i| serde_json::to_value(i).unwrap())
@@ -143,4 +143,42 @@ fn a_project_gathers_its_clones_and_workspaces_across_environments() {
     assert_eq!(all[0].clones.len(), 1);
     let on: Vec<_> = all[0].workspaces.iter().map(|w| &w.environment).collect();
     assert_eq!(on, ["a", "b"]);
+}
+
+#[test]
+fn a_task_that_waits_for_the_operator_is_raised_by_its_orchestrator() {
+    let task = |orchestrator: &str, id: &str, state: &str, reason: Option<&str>| {
+        serde_json::from_value::<Tracked>(json!({"orchestrator": orchestrator, "task": {
+            "id": id, "title": "t", "state": state, "waiting_reason": reason, "error": null,
+        }}))
+        .unwrap()
+    };
+    let tasks = [
+        task("a", "1", "failed", None),
+        task("a", "2", "waiting", Some("approval")),
+        task("a", "3", "waiting", Some("limit")),
+        task("a", "4", "review", None),
+        task("a", "5", "running", None),
+        task("b", "6", "failed", None),
+    ];
+    let mut quiet = environment("a", "ok", "running");
+    quiet.stats = None;
+    let silent = environment("b", "stale", "running");
+    let found = attention(
+        &[quiet, silent],
+        &tasks,
+        Thresholds::default(),
+        &mut Onsets::new(),
+        "t",
+    );
+    let ids: Vec<_> = found.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        [
+            "a/task-failed/1/t",
+            "b/status/-/t",
+            "a/task-approval/2/t",
+            "a/task-review/4/t",
+        ]
+    );
 }

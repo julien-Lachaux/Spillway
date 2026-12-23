@@ -2,8 +2,22 @@
 import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from "vue";
 
 import type { DataClient } from "./data/client";
-import type { EnvironmentSnapshot, Issue, ProjectGroup } from "./data/types";
+import type {
+  Collected,
+  Configuration,
+  EnvironmentSnapshot,
+  Issue,
+  ProjectGroup,
+  TrackedTask,
+} from "./data/types";
 import { href, screens, useRoute } from "./route";
+import ActivityScreen from "./screens/ActivityScreen.vue";
+import ConfigurationScreen from "./screens/ConfigurationScreen.vue";
+import JournalScreen from "./screens/JournalScreen.vue";
+import OrchestratorScreen from "./screens/OrchestratorScreen.vue";
+import TaskScreen from "./screens/TaskScreen.vue";
+import TasksScreen from "./screens/TasksScreen.vue";
+import { useShortcuts } from "./shortcuts";
 import EnvironmentScreen from "./screens/EnvironmentScreen.vue";
 import EnvironmentsScreen from "./screens/EnvironmentsScreen.vue";
 import { linked } from "./model";
@@ -20,6 +34,8 @@ const props = defineProps<{ client: DataClient }>();
 const environments = shallowRef<EnvironmentSnapshot[] | null>(null);
 const issues = shallowRef<Issue[]>([]);
 const projects = shallowRef<ProjectGroup[]>([]);
+const tasks = shallowRef<Collected<TrackedTask>>({ items: [], missing: [] });
+const configuration = shallowRef<Configuration | null>(null);
 const failed = ref(false);
 const route = useRoute();
 const environment = computed(() =>
@@ -35,6 +51,11 @@ const linkedProjects = computed(() =>
 const project = computed(() =>
   route.value.screen === "projects" && route.value.item !== null
     ? (linkedProjects.value.find((p) => p.id === route.value.item) ?? null)
+    : null,
+);
+const task = computed(() =>
+  route.value.screen === "tasks" && route.value.item !== null
+    ? (tasks.value.items.find((t) => `${t.orchestrator}/${t.task.id}` === route.value.item) ?? null)
     : null,
 );
 /** The item of a workspace is `<environment>/<slug>`: a slug is unique per environment only. */
@@ -54,6 +75,7 @@ const title = computed(
     environment.value?.name ??
     project.value?.id ??
     workspace.value?.workspace.slug ??
+    task.value?.task.title ??
     text.sections[route.value.screen],
 );
 const content = useTemplateRef("content");
@@ -62,11 +84,15 @@ const heading = useTemplateRef("heading");
 async function load(): Promise<void> {
   failed.value = false;
   try {
-    const [all, waiting, grouped] = await Promise.all([
+    const [all, waiting, grouped, tracked, settings] = await Promise.all([
       props.client.listEnvironments(),
       props.client.attention(),
       props.client.projects(),
+      props.client.tasks(),
+      props.client.configuration(),
     ]);
+    tasks.value = tracked;
+    configuration.value = settings;
     issues.value = waiting;
     projects.value = grouped;
     environments.value = all;
@@ -75,7 +101,12 @@ async function load(): Promise<void> {
   }
 }
 
+async function save(change: Pick<Configuration, "shortcuts_enabled">): Promise<void> {
+  configuration.value = await props.client.saveConfiguration(change);
+}
+
 onMounted(load);
+useShortcuts(() => configuration.value?.shortcuts_enabled === true);
 watch(title, (value) => (document.title = `${value} · Spillway`), { immediate: true });
 // A new screen is announced by moving the focus to its title.
 watch(route, async () => {
@@ -129,6 +160,23 @@ watch(route, async () => {
         <template v-else>
           <p>{{ text.unknownProject }}</p>
           <p><a :href="href('projects')">{{ text.allProjectsBack }}</a></p>
+        </template>
+      </template>
+      <OrchestratorScreen v-else-if="route.screen === 'orchestrator'" :client="client" />
+      <ActivityScreen v-else-if="route.screen === 'activity'" :client="client" />
+      <JournalScreen v-else-if="route.screen === 'journal'" :client="client" />
+      <ConfigurationScreen
+        v-else-if="route.screen === 'configuration' && configuration"
+        :configuration="configuration"
+        :environments="environments"
+        :save="save"
+      />
+      <template v-else-if="route.screen === 'tasks'">
+        <TasksScreen v-if="route.item === null" :tasks="tasks" />
+        <TaskScreen v-else-if="task" :key="route.item" :tracked="task" />
+        <template v-else>
+          <p>{{ text.unknownTask }}</p>
+          <p><a :href="href('tasks')">{{ text.allTasks }}</a></p>
         </template>
       </template>
       <EnvironmentsScreen v-else-if="route.item === null" :environments="environments" />

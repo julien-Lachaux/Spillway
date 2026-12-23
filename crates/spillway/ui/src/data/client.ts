@@ -1,15 +1,21 @@
 import derived from "./derived.json";
 import fake from "./fake.json";
 import type {
+  Activity,
+  Collected,
+  Configuration,
   ContainerUsage,
   EnvironmentSnapshot,
   History,
   Issue,
+  JournalLine,
   LogEntry,
+  Orchestrator,
   ProjectGroup,
   Reading,
   Route,
   Run,
+  TrackedTask,
   Worktree,
 } from "./types";
 
@@ -25,6 +31,16 @@ export interface DataClient {
   attention(): Promise<Issue[]>;
   /** The projects of every environment, grouped by the core. */
   projects(): Promise<ProjectGroup[]>;
+  /** The orchestrator processes, one per environment that hosts one. */
+  orchestrators(): Promise<Orchestrator[]>;
+  /** `task.list` and `task.show` of every orchestrator that answers. */
+  tasks(): Promise<Collected<TrackedTask>>;
+  /** `event.list`, newest first. */
+  activity(): Promise<Collected<Activity>>;
+  /** `journal.export` of every environment that answers, newest first. */
+  journal(): Promise<Collected<JournalLine>>;
+  configuration(): Promise<Configuration>;
+  saveConfiguration(change: Pick<Configuration, "shortcuts_enabled">): Promise<Configuration>;
   /** `environment.history`, cached in memory by the core. */
   history(environment: string, from: string, to: string, step: number): Promise<History>;
   /** `run.list`, asked to a runner. */
@@ -44,6 +60,11 @@ export interface FakeData {
   /** What the core computes from `environments`: a Rust test keeps them in step. */
   attention: Issue[];
   projects: ProjectGroup[];
+  orchestrators: Orchestrator[];
+  tasks: TrackedTask[];
+  activity: Activity[];
+  journal: JournalLine[];
+  configuration: Configuration;
   runs: Record<string, Run[]>;
   worktrees: Record<string, Worktree[]>;
   routes: Record<string, Route[]>;
@@ -100,7 +121,22 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
     return structuredClone(value());
   }
 
+  let configuration = structuredClone(all.configuration);
+  const silent = () => environments.filter((e) => e.status !== "ok" && e.name !== null);
+  /** What the answering environments hold; the others are named. */
+  function collected<T>(items: T[], from: (item: T) => string): Collected<T> {
+    const missing = silent().map((e) => e.name!);
+    return { items: items.filter((i) => !missing.includes(from(i))), missing };
+  }
+
   return {
+    orchestrators: () => answer(() => all.orchestrators),
+    tasks: () => answer(() => collected(all.tasks, (t) => t.orchestrator)),
+    // The events were read before an environment fell silent: all are kept.
+    activity: () => answer(() => ({ items: all.activity, missing: [] })),
+    journal: () => answer(() => collected(all.journal, (l) => l.environment)),
+    configuration: () => answer(() => configuration),
+    saveConfiguration: (change) => answer(() => (configuration = { ...configuration, ...change })),
     listEnvironments: () => answer(() => environments),
     attention: () => answer(() => all.attention),
     projects: () => answer(() => all.projects),

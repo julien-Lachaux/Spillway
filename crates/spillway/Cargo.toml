@@ -25,4 +25,5 @@ path = "src/main.rs"
 [dev-dependencies]
 # The fake data of the view must be what the core computes.
 spillway-ui-data = { path = "../spillway-ui-data" }
+spillway-orchestrator = { path = "../spillway-orchestrator" }
 tempfile = "3"
