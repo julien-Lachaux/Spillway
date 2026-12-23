@@ -9,6 +9,9 @@ use crate::{clean_text, AddedCapability, ContainerPosture, ObservedMount, Resour
 /// Error code of a workspace whose containers break the baseline.
 pub const POSTURE_VIOLATION: &str = "posture_violation";
 
+/// Code of the warning about a mount that is shared, but allowed: see [`SharedMount`].
+pub const SHARED_MOUNT: &str = "shared_mount";
+
 /// Code of the warning about a limit above the applicable one.
 pub const LIMIT_EXCEEDED: &str = "limit_exceeded";
 
@@ -129,6 +132,37 @@ impl fmt::Display for Violation {
     }
 }
 
+/// A mount that reaches beyond the workspace and is allowed (operator decision, 2026-12-23):
+/// reported as a warning, it never fails the workspace.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SharedMount {
+    /// A path that [`MountRules::warn_only`] names.
+    Path { path: String, what: String },
+    /// A volume that no name or label gives to a workspace, mounted by another one too.
+    Volume {
+        volume: String,
+        workspace: String,
+        holder: String,
+    },
+}
+
+impl fmt::Display for SharedMount {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Path { path, what } => write!(f, "mounts {path}: {what}"),
+            Self::Volume {
+                volume,
+                workspace,
+                holder,
+            } => write!(
+                f,
+                "mounts the volume {volume}, also mounted by workspace {workspace} ({holder}): \
+                 each can read and change what the other puts there"
+            ),
+        }
+    }
+}
+
 /// What of the environment no container of a workspace may mount, read-only or not. A mount is
 /// refused when its source is a protected path, inside one, or above one, unless it is inside a
 /// folder that Spillway itself gives to the workspace.
@@ -137,6 +171,7 @@ pub struct MountRules {
     forbidden: Vec<(PathBuf, String)>,
     allowed: Vec<PathBuf>,
     allowed_read_only: Vec<PathBuf>,
+    warned: Vec<(PathBuf, String)>,
 }
 
 impl MountRules {
@@ -154,13 +189,32 @@ impl MountRules {
         self.allowed_read_only.push(path.into());
     }
 
+    /// The folder and everything in it may be mounted, although it is inside a protected one,
+    /// with a warning that says `what` it is.
+    pub fn warn_only(&mut self, path: impl Into<PathBuf>, what: &str) {
+        self.warned.push((path.into(), what.to_string()));
+    }
+
+    /// What to warn about, for a `path` of [`Self::warn_only`].
+    fn warned(&self, path: &Path) -> Option<&str> {
+        if climbs(path) {
+            return None;
+        }
+        self.warned
+            .iter()
+            .find(|(f, _)| path.starts_with(f))
+            .map(|(_, what)| what.as_str())
+    }
+
     /// Why `path` cannot be mounted. A relative one is not a path of the environment.
     fn refused(&self, path: &Path, writable: bool) -> Option<&str> {
         if !path.is_absolute() {
             return None;
         }
-        // `..` would make a path look like it is inside a folder that it leaves.
-        let climbs = path.components().any(|c| c == Component::ParentDir);
+        if self.warned(path).is_some() {
+            return None;
+        }
+        let climbs = climbs(path);
         let inside = |folders: &[PathBuf]| folders.iter().any(|f| path.starts_with(f));
         if !climbs && (inside(&self.allowed) || (!writable && inside(&self.allowed_read_only))) {
             return None;
@@ -170,6 +224,29 @@ impl MountRules {
             .find(|(f, _)| climbs || path.starts_with(f) || f.starts_with(path))
             .map(|(_, what)| what.as_str())
     }
+}
+
+/// `..` would make a path look like it is inside a folder that it leaves.
+fn climbs(path: &Path) -> bool {
+    path.components().any(|c| c == Component::ParentDir)
+}
+
+/// The mounted paths of a container that `rules` only warn about.
+pub fn shared_paths(posture: &ContainerPosture, rules: &MountRules) -> Vec<SharedMount> {
+    posture
+        .mounts
+        .iter()
+        .filter_map(|mount| match mount {
+            ObservedMount::Path { paths, .. } => paths.iter().find_map(|path| {
+                let what = rules.warned(path)?;
+                Some(SharedMount::Path {
+                    path: clean_text(&path.to_string_lossy(), 500),
+                    what: what.to_string(),
+                })
+            }),
+            ObservedMount::Volume { .. } => None,
+        })
+        .collect()
 }
 
 /// The mounts of a container that `rules` refuse, and the engine's storage.
