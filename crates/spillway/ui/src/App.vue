@@ -10,6 +10,7 @@ import { projects } from "./model";
 import OverviewScreen from "./screens/OverviewScreen.vue";
 import ProjectScreen from "./screens/ProjectScreen.vue";
 import ProjectsScreen from "./screens/ProjectsScreen.vue";
+import RunnersScreen from "./screens/RunnersScreen.vue";
 import WorkspacesScreen from "./screens/WorkspacesScreen.vue";
 import { text } from "./strings";
 
@@ -75,6 +76,7 @@ watch(route, async () => {
       <p v-else-if="environments === null" role="status">{{ text.loading }}</p>
       <p v-else-if="environments.length === 0">{{ text.none }}</p>
       <OverviewScreen v-else-if="route.screen === 'overview'" :client="client" :environments="environments" />
+      <RunnersScreen v-else-if="route.screen === 'runners'" :client="client" :environments="environments" />
       <WorkspacesScreen v-else-if="route.screen === 'workspaces'" :client="client" :environments="environments" />
       <template v-else-if="route.screen === 'projects'">
         <ProjectsScreen v-if="route.item === null" :environments="environments" />

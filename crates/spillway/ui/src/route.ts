@@ -1,7 +1,7 @@
 // Navigation by the URL fragment: no router package for a handful of screens.
 import { onUnmounted, shallowRef } from "vue";
 
-export const screens = ["overview", "environments", "projects", "workspaces"] as const;
+export const screens = ["overview", "environments", "projects", "workspaces", "runners"] as const;
 export type Screen = (typeof screens)[number];
 
 export interface Route {

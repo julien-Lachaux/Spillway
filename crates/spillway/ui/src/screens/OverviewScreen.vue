@@ -47,7 +47,7 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
       <span class="detail">{{ text.devEnvironments(load.count) }}</span>
     </li>
     <li class="tile">
-      <span class="detail">{{ text.runs }}</span>
+      <a class="detail" :href="href('runners')">{{ text.runs }}</a>
       <template v-if="runs">
         <span class="tile-value">{{ count(runs.all, "running") + count(runs.all, "waiting") }}</span>
         <span class="detail">{{ text.runsDetail(count(runs.all, "running"), count(runs.all, "waiting")) }}</span>

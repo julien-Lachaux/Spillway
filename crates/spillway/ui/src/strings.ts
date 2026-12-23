@@ -66,7 +66,7 @@ export const workspaceState: Record<WorkspaceState, string> = {
 };
 
 export const text = {
-  sections: { overview: "Aperçu", environments: "Environnements", projects: "Projets", workspaces: "Ateliers" },
+  sections: { overview: "Aperçu", environments: "Environnements", projects: "Projets", workspaces: "Ateliers", runners: "Runners" },
   sectionsLabel: "Sections",
   skip: "Aller au contenu",
   loading: "Chargement…",
@@ -108,6 +108,10 @@ export const text = {
   clones: "Environnements et clés de déploiement",
   cloneColumns: ["Environnement", "Empreinte de la clé", "Dernière synchronisation"],
   clonesCaption: "Clones du projet",
+  runnerColumns: ["Runner", "État", "En cours", "En attente", "Environnements dev rattachés", "Dernier résultat"],
+  noRunner: "Aucun environnement n'a le rôle Runner.",
+  queueOf: (name: string) => `File de ${name}`,
+  noResult: "Aucun",
   filterEnvironment: "Environnement",
   filterProject: "Projet",
   allEnvironments: "Tous les environnements",

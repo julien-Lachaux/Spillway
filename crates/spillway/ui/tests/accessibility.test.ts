@@ -14,13 +14,13 @@ describe("keyboard", () => {
     await screen.findByRole("link", { name: "dev-server-1" });
     await user.tab();
     expect(document.activeElement?.textContent).toBe("Aller au contenu");
-    for (const section of screen.getAllByRole("link", { name: /^(Aperçu|Environnements|Projets|Ateliers)$/ })) {
+    for (const section of screen.getAllByRole("link", { name: /^(Aperçu|Environnements|Projets|Ateliers|Runners)$/ })) {
       await user.tab();
       expect(document.activeElement).toBe(section);
     }
   });
 
-  it.each(["#/overview", "#/environments", "#/environments/local", "#/projects", "#/projects/demo-api", "#/workspaces"])(
+  it.each(["#/overview", "#/environments", "#/environments/local", "#/projects", "#/projects/demo-api", "#/workspaces", "#/runners"])(
     "reaches every control of %s, in the order of the page",
     async (hash) => {
       const user = userEvent.setup();
