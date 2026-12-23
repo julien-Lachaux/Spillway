@@ -39,7 +39,7 @@ runner executes; a **task** is one queued request, identified by its task id (`<
 | `runq/server/runq` | runner, work account | `~/runq/bin/runq` | queue, working directory, run |
 | `runq/server/runq-gate` | runner, work account | `~/runq/bin/runq-gate` | SSH forced command: filters requests |
 | `runq/client/runq-remote` | dev environment, operator workstation | `~/.local/bin/runq-remote` | snapshot, push, follow-up, exit code |
-| `bin/spillway-settings.sh` | both | `spillway-settings`, next to the programs above | reads the settings, former names included; without it they stop with code 2 |
+| `bin/spillway-settings.sh` | both | `spillway-settings`, next to the programs above | reads the settings, former names included; without it they stop with code 64 |
 
 Dependencies: `bash`, `git`, `flock`, `setsid`, `base64`, `ssh`. No daemon: the queue exists only
 through the live `runq run` processes and their tickets.
@@ -77,7 +77,11 @@ The three scripts go in `runq/server/` and `runq/client/`, not in `bin/` and `cl
   `runq-remote status | cancel <task> | log <task>`.
 - Exit codes of `runq-remote`: the remote command's when it ran; `69` (`EX_UNAVAILABLE`) runner
   unreachable or snapshot not transferred, **nothing ran** (the caller may fall back); `124`
-  timeout; `130` cancelled or client disconnected; `2` usage or refused request.
+  timeout; `130` cancelled or client disconnected; `64` (`EX_USAGE`) usage, missing setting or
+  refused request (`2` before 2026-12-23). A command may end with any of these numbers: the status
+  is the command's when the runner wrote `runq: end of <task>: code <status>, done, <n> s` on
+  stderr. Callers that judge a run (`workspace.tests`) read that line, which every version of
+  `runq` writes.
 - Client settings, strongest first: option, environment `SPILLWAY_RUNQ_HOST`,
   `SPILLWAY_RUNQ_PROJECT`, `SPILLWAY_RUNQ_SSH`, then `git config runq.host`, `git config runq.project`, then the file
   `${XDG_CONFIG_HOME:-~/.config}/runq/config`. Also `SPILLWAY_RUNQ_BASE` / `git config runq.base`.
@@ -254,6 +258,7 @@ added on 2026-12-18 with the base. None is dropped. S1-S3 were added on
 | (new) ticket and refs removed after an internal error | 1 | S3 |
 | (new) reading the queue starts no program per ticket | 1 | S4 |
 | (new) former names: environment, config file, `project.conf`; settings helper missing | 4 | N1-N4 |
+| (new) a command's status told apart from a refusal (2026-12-23) | 2 | E1, E2 |
 
 Adaptations: tests no longer share state, so P17-P19 and P26 push their commit first (the
 prototype relied on an earlier test), P26 also checks the "snapshot not received" message, P25

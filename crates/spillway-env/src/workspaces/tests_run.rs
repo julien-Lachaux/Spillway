@@ -289,6 +289,14 @@ pub fn forget(context: &Context<'_>, slug: &str) -> Result<(), ContractError> {
     }
 }
 
+/// `N` of the runner's `runq: end of <task>: code N, done, <s> s`: said only of a command that
+/// ran to its end, by every version of `runq`.
+fn job_status(line: &str) -> Option<i32> {
+    let (_, rest) = line.strip_prefix("runq: end of ")?.split_once(": code ")?;
+    let (code, rest) = rest.split_once(", ")?;
+    rest.starts_with("done, ").then(|| code.parse().ok())?
+}
+
 /// The body of the supervisor (`spillway-env tests supervise <slug>`).
 pub async fn supervise(context: &Context<'_>, slug: &str) -> Result<(), ContractError> {
     #[cfg(unix)]
@@ -333,6 +341,8 @@ pub async fn supervise(context: &Context<'_>, slug: &str) -> Result<(), Contract
     let mut outcome = "passed";
     let (mut command, mut exit_code) = (None, None);
     for (name, argv) in &run.commands {
+        // The status of this command, if the runner says it ran to its end.
+        let mut ran = None;
         // Last thing before the execution, on the very arguments that are run.
         let approved = approval::check(
             context.store.dir(),
@@ -354,17 +364,22 @@ pub async fn supervise(context: &Context<'_>, slug: &str) -> Result<(), Contract
                     env: &env,
                     limit: LIMIT,
                 };
-                exec::stream(context.machine, &spec, &mut write).await
+                let mut read = |line: &str| {
+                    ran = job_status(line).or(ran);
+                    write(line);
+                };
+                exec::stream(context.machine, &spec, &mut read).await
             }
         };
         outcome = match &done {
             Ok(Some(0)) => continue,
+            // The command's own status, whatever the number.
+            Ok(Some(code)) if ran == Some(*code) => "red",
             Ok(Some(UNREACHABLE)) => "runner_unreachable",
             Ok(Some(124)) => "timeout",
             Ok(Some(130)) | Ok(None) => "cancelled",
-            // Also what `runq-remote` answers to a refused request: never read as red.
-            Ok(Some(2)) => "error",
-            Ok(Some(_)) => "red",
+            // `runq-remote` or the runner failed: the command did not run to its end.
+            Ok(Some(_)) => "error",
             Err(why) => {
                 write(&format!("spillway-env: {why}"));
                 "error"
@@ -380,4 +395,19 @@ pub async fn supervise(context: &Context<'_>, slug: &str) -> Result<(), Contract
     run.exit_code = exit_code;
     run.finished_at = Some(now());
     files.save(&run)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::job_status;
+
+    #[test]
+    fn only_the_end_of_a_command_that_ran_gives_its_status() {
+        let line = |how: &str| format!("runq: end of box-1-2: code 2, {how}, 3 s");
+        assert_eq!(job_status(&line("done")), Some(2));
+        for how in ["timeout", "cancelled", "disconnected"] {
+            assert_eq!(job_status(&line(how)), None, "{how}");
+        }
+        assert_eq!(job_status("runq: request refused"), None);
+    }
 }
