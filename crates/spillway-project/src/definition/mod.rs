@@ -82,6 +82,15 @@ pub struct Catalog {
     pub conventions: Vec<String>,
 }
 
+/// The keys of `tree` that the installed catalogue does not have, whatever the level.
+pub fn unknown_keys(file_label: &str, tree: &Value) -> Vec<Problem> {
+    let mut report = Report::new(file_label, None);
+    if !deeper_than(tree, MAX_DEPTH) {
+        semantic::catalogue_keys(tree, &crate::catalog::keys(), &mut report);
+    }
+    report.finish()
+}
+
 /// What the semantic checks may look at besides the definition itself.
 #[derive(Clone, Copy, Default)]
 pub struct Context<'a> {

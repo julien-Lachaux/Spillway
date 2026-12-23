@@ -175,6 +175,11 @@ worktree only and has no URL.
 
 ### What a workspace's containers may not take
 
+**Only the Rust binary does this.** The Bash `spillway-env` of
+[scripts/vps-dev-setup/](../scripts/vps-dev-setup/README.md), still used on existing
+environments, applies none of these rules: nothing is refused or warned about there, and they
+have not been ported to it.
+
 After the command, `up` checks every container of the workspace against section 9 of
 [the container engine spec](../specs/spec-container-engine.md). Two rules are about its
 neighbours. A violation fails the workspace (`posture_violation`), stops its containers and
