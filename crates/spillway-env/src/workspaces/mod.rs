@@ -115,6 +115,10 @@ impl Context<'_> {
         engine::build(self.machine, &self.settings)
     }
 
+    fn engine_for_changes(&self) -> Result<Box<dyn ContainerEngine>, ContractError> {
+        engine::build_for_changes(self.machine, &self.settings)
+    }
+
     fn edge(&self) -> &str {
         self.settings
             .get(settings::EDGE_NETWORK)

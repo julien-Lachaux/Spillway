@@ -82,7 +82,7 @@ pub async fn run(context: &Context<'_>, input: &Input<'_>) -> Result<Output, Con
             record.error = None;
             record.hook_output.clear();
             context.store.save(&record)?;
-            let engine = context.engine()?;
+            let engine = context.engine_for_changes()?;
             let shown = read::show_record(context, engine.as_ref(), record).await?;
             Ok(Output::Workspace(Box::new(shown)))
         }
@@ -237,7 +237,7 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
     record.limits = Some(limits);
     context.store.save(record)?;
 
-    let engine = context.engine()?;
+    let engine = context.engine_for_changes()?;
     engine.capabilities().await.map_err(engine_error)?;
     let edge = NetworkName::new(context.edge()).map_err(engine_error)?;
     let environment = context.settings.get(settings::ENV_NAME).unwrap_or_default();

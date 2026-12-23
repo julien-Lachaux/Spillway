@@ -298,7 +298,7 @@ pub async fn run(machine: &Machine, options: &Options) -> Result<Answer, Contrac
         .get(settings::EDGE_NETWORK)
         .unwrap_or(engine::DEFAULT_EDGE_NETWORK);
     let edge = NetworkName::new(edge).map_err(|e| runtime(e.to_string()))?;
-    let engine = engine::build(machine, &current)?;
+    let engine = engine::build_for_changes(machine, &current)?;
     let engine_failed = |e: spillway_engine::EngineError| runtime(e.to_string());
     if !engine.capabilities().await.map_err(engine_failed)?.rootless {
         return Err(refused("the container engine is not rootless"));
