@@ -51,6 +51,8 @@ struct Done {
     lines: Vec<String>,
     warnings: Vec<String>,
     data: Map<String, Value>,
+    /// What the command could not finish, after what it did: the command fails.
+    failure: Option<Problem>,
 }
 
 impl Done {
@@ -86,7 +88,11 @@ pub fn run(command: &str, args: &Args, raw: &[OsString]) -> u8 {
 }
 
 fn print_done(mut done: Done, args: &Args) -> u8 {
+    let failure = done.failure.take();
     if args.json {
+        if let Some(p) = &failure {
+            return output::print_failure(p, true);
+        }
         if !done.warnings.is_empty() {
             done.data.insert("warnings".into(), json!(done.warnings));
         }
@@ -102,7 +108,7 @@ fn print_done(mut done: Done, args: &Args) -> u8 {
             output::out(&output::plain(&format!("ok: {l}")));
         }
     }
-    0
+    failure.map_or(0, |p| output::print_failure(&p, false))
 }
 
 fn print_problems(command: &str, mut problems: Failure, json: bool) -> u8 {
@@ -362,9 +368,16 @@ fn commit(root: &Path, changes: &[Change], lock: &Lock) -> Result<bool, Failure>
 
 /// Install the managed hook in the clone's Git directory and point Git at it, when that switches
 /// nothing else off. Every work tree of the clone then runs the same file, whatever is checked
-/// out.
+/// out. A clone that relies on Spillway's hook and cannot get it fails the command; where the
+/// project runs its own hooks, it is a warning.
 fn hook(root: &Path, done: &mut Done) {
-    match install_hook(root) {
+    // What Git was told to run before anything changes here.
+    let folder = git::common_dir(root).map(|c| c.join(INSTALLED_HOOKS));
+    let relied_on = git::hooks_path(root)
+        .ok()
+        .flatten()
+        .filter(|p| is_spillways(root, folder.as_deref().unwrap_or(Path::new("")), p));
+    let why = match install_hook(root) {
         Ok(None) => {
             let left = project_hooks(root);
             if !left.is_empty() {
@@ -373,16 +386,42 @@ fn hook(root: &Path, done: &mut Done) {
                     left.join(", ")
                 ));
             }
+            return;
         }
-        Ok(Some(why)) => done.warnings.push(format!(
-            "{why}: Git was left as it is. Add a pre-push step that runs 'spillway-project check \
-             --rev <commit>' (see docs/spillway-project.md)."
-        )),
-        Err(p) => done.warnings.push(format!(
-            "the pre-push hook is not installed: {} Fix this, then run 'spillway-project sync'.",
-            p.message
-        )),
-    }
+        Ok(Some(why)) if relied_on.is_none() => {
+            done.warnings.push(format!(
+                "{why}: Git was left as it is. Add a pre-push step that runs 'spillway-project \
+                 check --rev <commit>' (see docs/spillway-project.md)."
+            ));
+            return;
+        }
+        Ok(Some(why)) => format!("{why}."),
+        Err(p) if p.path.is_empty() => p.message,
+        Err(p) => format!("{} in the Git directory: {}", p.path, p.message),
+    };
+    let Some(value) = relied_on else {
+        done.warnings.push(format!(
+            "the pre-push hook is not installed: {why} Fix this, then run \
+             'spillway-project sync'."
+        ));
+        return;
+    };
+    let meanwhile = if root.join(&value) == root.join(HOOKS_DIR) {
+        " Until then Git runs the file of the work tree."
+    } else {
+        ""
+    };
+    done.failure = Some(
+        Problem::error(
+            "hook_not_installed",
+            "",
+            format!(
+                "core.hooksPath is '{}', and the pre-push hook cannot be installed: {why}{meanwhile}",
+                value.display()
+            ),
+        )
+        .fix("Remove the cause, then run 'spillway-project sync'."),
+    );
 }
 
 /// `Some` says why this clone's Git configuration is not Spillway's to change.

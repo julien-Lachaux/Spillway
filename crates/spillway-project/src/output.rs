@@ -21,9 +21,11 @@ pub fn exit_status(code: &str) -> u8 {
         "lock_format_unsupported" | "definition_schema_newer" | "definition_too_new" => {
             EXIT_INCOMPATIBLE
         }
-        "version_not_installed" | "binary_checksum_mismatch" | "io_error" | "network_error" => {
-            EXIT_MACHINE
-        }
+        "version_not_installed"
+        | "binary_checksum_mismatch"
+        | "io_error"
+        | "network_error"
+        | "hook_not_installed" => EXIT_MACHINE,
         _ => EXIT_PROJECT,
     }
 }

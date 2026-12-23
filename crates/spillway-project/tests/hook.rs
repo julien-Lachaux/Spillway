@@ -444,6 +444,19 @@ fn check_reports_a_moved_clone_and_sync_repairs_it() {
     assert!(!said.contains("hooks_path"), "{said}");
 }
 
+/// `sync` failed because of the hook, and says what to do.
+fn assert_not_installed(o: &Output) {
+    let text = stderr(o);
+    assert_eq!(o.status.code(), Some(4), "{text}");
+    for part in [
+        "error: hook_not_installed",
+        "core.hooksPath",
+        "run 'spillway-project sync'",
+    ] {
+        assert!(text.contains(part), "{part}: {text}");
+    }
+}
+
 #[test]
 fn a_symbolic_link_in_the_git_directory_is_not_written_through() {
     let p = project();
@@ -451,19 +464,78 @@ fn a_symbolic_link_in_the_git_directory_is_not_written_through() {
     fs::create_dir(&outside).unwrap();
     fs::write(outside.join("target"), "kept").unwrap();
     let folder = p.root().join(".git/spillway-hooks");
-    let refused = || {
-        let o = p.run(&["sync"]);
-        assert!(o.status.success(), "{}", stderr(&o));
-        assert!(stderr(&o).contains("not installed"), "{}", stderr(&o));
-    };
 
     fs::remove_file(folder.join("pre-push")).unwrap();
     std::os::unix::fs::symlink(outside.join("target"), folder.join("pre-push")).unwrap();
-    refused();
+    assert_not_installed(&p.run(&["sync"]));
 
     fs::remove_dir_all(&folder).unwrap();
     std::os::unix::fs::symlink(&outside, &folder).unwrap();
-    refused();
+    assert_not_installed(&p.run(&["sync"]));
     assert_eq!(fs::read_to_string(outside.join("target")).unwrap(), "kept");
     assert_eq!(fs::read_dir(&outside).unwrap().count(), 1);
+}
+
+/// Put a file where the hook's folder goes, so that the hook cannot be written.
+fn block(p: &Project) {
+    let folder = p.root().join(".git/spillway-hooks");
+    fs::remove_dir_all(&folder).unwrap();
+    fs::write(folder, "in the way").unwrap();
+}
+
+#[test]
+fn sync_fails_when_a_clone_of_spillway_cannot_get_the_hook() {
+    let p = project();
+    block(&p);
+    let moved = p.dir.path().join("before/.git/spillway-hooks");
+    for value in [
+        ".spillway/hooks".to_string(),
+        installed_folder(&p),
+        moved.display().to_string(),
+    ] {
+        p.git(&["config", "core.hooksPath", &value]);
+        p.write(AGENT, "changed\n");
+        let o = p.run(&["sync"]);
+        assert_not_installed(&o);
+        assert!(stderr(&o).contains(&value), "{}", stderr(&o));
+        // The rest of the command is done, and said.
+        assert!(stdout(&o).contains(&format!("ok: restored {AGENT}")));
+        assert_eq!(hooks_path(&p), value);
+    }
+    let o = p.run(&["sync", "--json"]);
+    assert_eq!(o.status.code(), Some(4));
+    assert_eq!(json(&o)["error"]["code"], "hook_not_installed");
+}
+
+#[test]
+fn sync_only_warns_when_the_project_runs_its_own_hooks() {
+    let p = project();
+    block(&p);
+    let warns = || {
+        let o = p.run(&["sync"]);
+        assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+        assert!(stderr(&o).contains("warning: "), "{}", stderr(&o));
+    };
+    p.git(&["config", "core.hooksPath", ".husky"]);
+    warns();
+    p.git(&["config", "--unset", "core.hooksPath"]);
+    p.write_executable(&p.root().join(".git/hooks/pre-commit"), "#!/bin/sh\n");
+    warns();
+    // Nothing set and no hooks of its own: the clone ran none before either.
+    fs::remove_file(p.root().join(".git/hooks/pre-commit")).unwrap();
+    warns();
+}
+
+#[test]
+fn a_value_that_overrides_the_clones_fails_only_when_it_is_spillways() {
+    let p = project();
+    p.git(&["config", "extensions.worktreeConfig", "true"]);
+    p.git(&["config", "--worktree", "core.hooksPath", ".spillway/hooks"]);
+    let o = p.run(&["sync"]);
+    assert_not_installed(&o);
+    assert!(stderr(&o).contains("another Git configuration file"));
+
+    p.git(&["config", "--worktree", "core.hooksPath", ".husky"]);
+    let o = p.run(&["sync"]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
 }

@@ -25,6 +25,11 @@ committed (review, drift check) and is never executed. Four guards:
 4. `check` on a work tree reports a `core.hooksPath` that names a missing folder (a moved
    clone). `check --rev` and CI results do not change.
 
+A clone that relies on Spillway's hook (`core.hooksPath` is the former value or Spillway's own
+folder) makes `sync` and `upgrade` fail with `hook_not_installed` when the hook cannot be
+installed; what they did to the project stays. A project with its own hook manager, its own
+`core.hooksPath` or its own hooks only gets a warning, as does a clone where nothing is set.
+
 Writes into the Git directory refuse symbolic links. What is lost: hooks a project added in
 `.spillway/hooks` no longer run, and hook managers that read versioned files are not protected.
 Nothing syncs by itself.
@@ -276,7 +281,7 @@ Exit status (stable; documented in `--help`):
 | 1 | The project has problems the project can fix (push-blocking). | `lock_missing`, `lock_invalid`, `lock_mismatch`, `managed_file_missing`, `managed_file_modified`, `definition_missing`, `definition_invalid`, `definition_outdated` |
 | 2 | Usage error. | `invalid_usage` |
 | 3 | Version incompatibility: the files are newer than the binary can read. | `lock_format_unsupported`, `definition_schema_newer` |
-| 4 | The machine, not the project, is at fault: it should be reported, not "fixed" in the push. | `version_not_installed`, `binary_checksum_mismatch`, `io_error`, `network_error` (other commands only) |
+| 4 | The machine, not the project, is at fault: it should be reported, not "fixed" in the push. | `version_not_installed`, `binary_checksum_mismatch`, `io_error`, `network_error` (other commands only), `hook_not_installed` (`sync`, `upgrade`) |
 
 Codes 3 and 4 line up with `spillway-env` (3 = incompatible) and leave the infrastructure
 failures distinguishable in a hook or in CI. `255` and values above 125 are never used. `internal`
