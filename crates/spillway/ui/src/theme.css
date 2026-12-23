@@ -1,16 +1,25 @@
-/* Dark theme only, pink accent. Every colour is a token: tests/contrast.test.ts checks them. */
+/* Dark theme only, pink accent: the colours of the validated prototype. Every colour is a token:
+   tests/contrast.test.ts checks them. */
 :root {
-  --color-bg: #101016;
-  --color-surface: #191922;
-  --color-text: #ececf2;
-  --color-muted: #a8a8ba;
-  --color-accent: #ff6fae;
-  --color-ok: #62d492;
-  --color-warning: #f0c155;
-  --color-danger: #ff8585;
-  --color-border: #6e6e86;
+  --color-chrome: #0b0f14;
+  --color-bg: #0f1319;
+  --color-surface: #141922;
+  --color-raised: #1a212c;
+  --color-track: #222b38;
+  --color-text: #d9dfe8;
+  --color-muted: #9aa5b5;
+  --color-accent: #f472b6;
+  --color-accent-bg: #312535;
+  --color-ok: #52cf9b;
+  --color-warning: #e8b64f;
+  --color-danger: #f2766e;
+  --color-info: #7fb4ff;
+  /* Boundary of a control: 3:1 at least. */
+  --color-border: #6b7a90;
+  /* Decorative separators only: they carry no information. */
+  --color-divider: #242c38;
   color-scheme: dark;
-  font-family: system-ui, sans-serif;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
 body {
@@ -53,7 +62,7 @@ button:focus-visible,
 button {
   border: 1px solid var(--color-border);
   border-radius: 0.4rem;
-  background: var(--color-surface);
+  background: var(--color-raised);
   color: var(--color-text);
   font: inherit;
   cursor: pointer;
