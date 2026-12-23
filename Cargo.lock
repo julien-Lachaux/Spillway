@@ -1150,10 +1150,13 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "spillway",
  "spillway-common",
  "spillway-log",
+ "spillway-project",
  "spillway-routing",
  "tempfile",
+ "toml",
 ]
 
 [[package]]

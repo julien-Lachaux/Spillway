@@ -1292,3 +1292,433 @@ fn a_mount_of_the_clones_git_folder_warns_and_stops_nothing() {
     assert!(printed.contains(&source), "{printed}");
     assert!(m.route("demo-feat").is_file());
 }
+
+/// A provider `fake` whose agent is the script `programs/agent`, and a ready workspace.
+fn with_agent(body: &str) -> Machine {
+    let m = Machine::new();
+    data(&m.up("feat"));
+    m.write(
+        "root/etc/spillway/providers.toml",
+        "[providers.fake]\ncommand = [\"agent\", \"{model}\", \"{role}\", \"$HOME;x\"]\n\
+         test = [\"agent-test\"]\n[providers.gone]\ncommand = [\"not-installed\"]\n",
+    );
+    m.program("agent", body);
+    m.program("agent-test", "exit 0");
+    m
+}
+
+fn start_args() -> Value {
+    json!({"slug": "demo-feat", "role": "dev-back", "provider": "fake", "model": "model-a@1",
+           "brief": "the brief\nsecond line\n", "attempt": 2, "timeout_seconds": 60})
+}
+
+impl Machine {
+    fn agent(&self, command: &str) -> Value {
+        data(&self.rpc(command, json!({"slug": "demo-feat"})))
+    }
+
+    /// Wait until the session has ended, and give it.
+    fn finished(&self) -> Value {
+        self.wait_for(|| {
+            let shown = self.agent("agent.show");
+            (shown["state"] == "exited").then_some(shown)
+        })
+    }
+
+    fn wait_for<T>(&self, mut found: impl FnMut() -> Option<T>) -> T {
+        for _ in 0..400 {
+            if let Some(value) = found() {
+                return value;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        panic!("nothing after 20 s");
+    }
+
+    fn log_lines(&self) -> Vec<String> {
+        let logs = self.agent("agent.logs");
+        let lines = logs["lines"].as_array().unwrap();
+        lines.iter().map(|l| l.as_str().unwrap().into()).collect()
+    }
+}
+
+#[test]
+fn an_agent_session_runs_detached_and_its_result_is_read_back() {
+    let m = with_agent(
+        "printf '%s|' \"$@\"; echo; cat; env; pwd; echo oops >&2\n\
+         printf '{\"tokens_in\":120,\"tokens_out\":34}' > \"$SPILLWAY_AGENT_REPORT\"",
+    );
+    let none = m.agent("agent.show");
+    assert_eq!(
+        (&none["state"], &none["started_at"], &none["outcome"]),
+        (&json!("exited"), &Value::Null, &Value::Null)
+    );
+
+    data(&m.rpc("agent.start", start_args()));
+    let done = m.finished();
+    assert_eq!(done["outcome"], "done", "{done}");
+    assert_eq!(done["exit_code"], 0);
+    assert_eq!(
+        (&done["tokens_in"], &done["tokens_out"]),
+        (&json!(120), &json!(34))
+    );
+    assert_eq!(
+        (&done["attempt"], &done["model"]),
+        (&json!(2), &json!("model-a@1"))
+    );
+    assert!(done["finished_at"].is_string());
+
+    let lines = m.log_lines();
+    let worktree = m.worktree("demo-feat").display().to_string();
+    for line in [
+        "model-a@1|dev-back|$HOME;x|",
+        "the brief",
+        "second line",
+        "oops",
+        "SPILLWAY_MODEL=model-a@1",
+        "SPILLWAY_AGENT_ROLE=dev-back",
+        "SPILLWAY_WORKSPACE_SLUG=demo-feat",
+        "GIT_AUTHOR_NAME=Jane Doe via Spillway Agent (model-a@1)",
+        worktree.as_str(),
+    ] {
+        assert!(lines.iter().any(|l| l == line), "{line} not in {lines:?}");
+    }
+    assert!(!lines.iter().any(|l| l.starts_with("CARGO")), "{lines:?}");
+    let tail = data(&m.rpc("agent.logs", json!({"slug": "demo-feat", "tail": 1})));
+    assert_eq!(tail["lines"].as_array().unwrap().len(), 1);
+    text(
+        &m.cli(&["agent", "show", "demo-feat"]),
+        &["demo-feat  exited  done  dev-back"],
+    );
+
+    // What holds the brief and the log is private, and goes with the workspace.
+    let folder = m.path("home/.local/state/spillway/agents/demo-feat");
+    for name in ["brief", "log", "session.json"] {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(folder.join(name))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o077, 0, "{name}");
+    }
+    data(&m.rpc("workspace.down", json!({"slug": "demo-feat"})));
+    assert!(!folder.exists());
+}
+
+#[test]
+fn one_agent_per_workspace_and_stop_ends_all_its_processes() {
+    // A child that leaves the process group, as a daemon would.
+    // And one that drops its environment, as a program renaming itself may seem to.
+    let m = with_agent("setsid sleep 30 & env -i sleep 30 & echo started; sleep 30");
+    let started = data(&m.rpc("agent.start", start_args()));
+    assert_eq!(started["state"], "running");
+    m.wait_for(|| m.log_lines().contains(&"started".into()).then_some(()));
+    failure(&m.rpc("agent.start", start_args()), "busy");
+    failure(
+        &m.rpc("workspace.down", json!({"slug": "demo-feat"})),
+        "busy",
+    );
+    failure(
+        &m.rpc(
+            "workspace.down",
+            json!({"slug": "demo-feat", "force": true}),
+        ),
+        "busy",
+    );
+    assert_eq!(m.agent("agent.show")["state"], "running");
+
+    let before = std::time::Instant::now();
+    let stopped = m.agent("agent.stop");
+    assert_eq!(
+        (
+            &stopped["state"],
+            &stopped["outcome"],
+            &stopped["exit_code"]
+        ),
+        (&json!("exited"), &json!("error"), &Value::Null),
+        "{stopped}"
+    );
+    assert!(before.elapsed() < std::time::Duration::from_secs(20));
+    // Again: nothing to do.
+    assert_eq!(m.agent("agent.stop")["state"], "exited");
+}
+
+#[test]
+fn a_session_whose_supervisor_died_is_still_seen_and_stopped() {
+    let m = with_agent("echo $PPID > \"$SPILLWAY_AGENT_REPORT\"; sleep 30");
+    data(&m.rpc("agent.start", start_args()));
+    let report = m.path("home/.local/state/spillway/agents/demo-feat/report.json");
+    let supervisor = m.wait_for(|| {
+        let text = fs::read_to_string(&report).ok()?;
+        text.trim().parse::<u32>().ok()
+    });
+    let killed = Command::new("/bin/kill")
+        .args(["-9", &supervisor.to_string()])
+        .status()
+        .unwrap();
+    assert!(killed.success());
+    assert_eq!(m.agent("agent.show")["state"], "running");
+    failure(&m.rpc("agent.start", start_args()), "busy");
+    let stopped = m.agent("agent.stop");
+    assert_eq!(
+        (
+            &stopped["state"],
+            &stopped["outcome"],
+            &stopped["finished_at"]
+        ),
+        (&json!("exited"), &json!("error"), &Value::Null),
+        "{stopped}"
+    );
+}
+
+#[test]
+fn the_outcome_follows_the_exit_status_and_the_time_limit() {
+    let m = with_agent("exit 3");
+    for (body, code, outcome) in [
+        ("exit 3", json!(3), "gave-up"),
+        ("exit 4", json!(4), "quota"),
+        ("exit 1", json!(1), "error"),
+        ("sleep 30", Value::Null, "error"),
+    ] {
+        m.program("agent", body);
+        let mut args = start_args();
+        args["timeout_seconds"] = json!(1);
+        data(&m.rpc("agent.start", args));
+        let done = m.finished();
+        assert_eq!(
+            (&done["exit_code"], &done["outcome"], &done["tokens_in"]),
+            (&code, &json!(outcome), &Value::Null),
+            "{body}"
+        );
+    }
+}
+
+#[test]
+fn agents_are_started_only_as_configured_and_not_by_agents() {
+    let m = with_agent("true");
+    for (change, value, code) in [
+        ("provider", json!("unknown"), "not_configured"),
+        ("provider", json!("gone"), "not_configured"),
+        ("role", json!("root"), "invalid_request"),
+        ("model", json!("--dangerous"), "invalid_request"),
+        ("model", json!("a b"), "invalid_request"),
+        ("brief", json!(""), "invalid_request"),
+        ("brief", json!("x".repeat(65 * 1024)), "invalid_request"),
+        ("attempt", json!(0), "invalid_request"),
+        ("timeout_seconds", json!(90_000), "invalid_request"),
+        ("argv", json!(["sh"]), "invalid_request"),
+        ("env", json!({"A": "b"}), "invalid_request"),
+        ("slug", json!("other"), "unknown_workspace"),
+    ] {
+        let mut args = start_args();
+        args[change] = value;
+        failure(&m.rpc("agent.start", args), code);
+    }
+    let brief = m.path("brief.txt");
+    fs::write(&brief, "from a file").unwrap();
+    let brief = brief.display().to_string();
+    let line = |actor| {
+        [
+            "agent",
+            "start",
+            "demo-feat",
+            "--role",
+            "dev-back",
+            "--provider",
+            "fake",
+            "--model",
+            "model-a",
+            "--brief-file",
+            &brief,
+            "--attempt",
+            "1",
+            "--timeout-seconds",
+            "30",
+            "--actor",
+            actor,
+            "--json",
+        ]
+    };
+    failure(&m.cli(&line("mistral/devstral-2@25.12")), "not_permitted");
+    failure(
+        &m.cli(&["agent", "stop", "demo-feat", "--json"]),
+        "not_permitted",
+    );
+    data(&m.cli(&line("operator")));
+    m.finished();
+}
+
+#[test]
+fn changes_list_what_the_branch_holds_beyond_its_base() {
+    let m = Machine::new();
+    data(&m.up("feat"));
+    let args = json!({"slug": "demo-feat", "base": "main"});
+    let start = data(&m.rpc("workspace.changes", args.clone()));
+    assert_eq!(
+        (&start["clean"], &start["files"]),
+        (&json!(true), &json!([]))
+    );
+
+    let worktree = m.worktree("demo-feat").display().to_string();
+    fs::write(m.worktree("demo-feat").join("README"), "y\nz\n").unwrap();
+    fs::write(m.worktree("demo-feat").join("img"), b"\0\x01").unwrap();
+    m.commit(&worktree);
+    fs::write(m.worktree("demo-feat").join("left"), "x").unwrap();
+    let changed = data(&m.rpc("workspace.changes", args));
+    assert_eq!(changed["clean"], false);
+    assert_ne!(changed["commit"], start["commit"]);
+    assert_eq!(changed["commit"].as_str().unwrap().len(), 40);
+    assert_eq!(
+        changed["files"],
+        json!([
+            {"path": "README", "added": 2, "removed": 1},
+            {"path": "img", "added": null, "removed": null},
+        ])
+    );
+    for base in ["--output=/tmp/x", "nothing"] {
+        let args = json!({"slug": "demo-feat", "base": base});
+        failure(&m.rpc("workspace.changes", args), "invalid_request");
+    }
+    text(
+        &m.cli(&["workspace", "changes", "demo-feat", "--base", "main"]),
+        &["dirty", "README"],
+    );
+}
+
+#[test]
+fn providers_are_listed_and_tested_on_demand() {
+    let m = with_agent("true");
+    let listed = data(&m.rpc("provider.check", json!({})));
+    assert_eq!(
+        listed["providers"],
+        json!([
+            {"provider": "fake", "configured": true, "responds": null},
+            {"provider": "gone", "configured": false, "responds": null},
+        ])
+    );
+    let tested = data(&m.rpc("provider.check", json!({"test": true})));
+    assert_eq!(tested["providers"][0]["responds"], true);
+    m.program("agent-test", "exit 1");
+    text(
+        &m.cli(&["provider", "check", "--test"]),
+        &["fake  configured  does not respond"],
+    );
+    m.write("root/etc/spillway/providers.toml", "providers = 3");
+    failure(&m.rpc("provider.check", json!({})), "not_configured");
+}
+
+const TESTS: &str = "[tests.unit]\ntool = \"make\"\ncommand = [\"make\", \"unit\"]\n\
+                     [conventions]\nunit-tests = { enabled = true }\n";
+
+impl Machine {
+    /// A ready workspace of a project that declares a unit test on its base branch.
+    fn tested() -> Self {
+        let m = Self::new();
+        let repo = m.repo("demo");
+        m.write(
+            "home/spillway/demo/repo/.spillway/project.toml",
+            &format!("{DEFINITION}{TESTS}"),
+        );
+        m.write(
+            "home/spillway/demo/repo/.spillway/overlays/dev-back.md",
+            "Be terse.\n",
+        );
+        m.commit(&repo);
+        data(&m.up("feat"));
+        m
+    }
+
+    /// The fake runner: records what it is asked and ends with the status in `runner`.
+    fn runner(&self) {
+        let (asked, status) = (self.text("asked"), self.text("runner"));
+        self.program(
+            "runq-remote",
+            &format!(
+                "echo \"$SPILLWAY_RUNQ_BASE $*\" > '{asked}'\necho running tests\n\
+                 exit \"$(cat '{status}')\""
+            ),
+        );
+    }
+
+    fn tests(&self, status: &str) -> Value {
+        self.write("runner", status);
+        let args = json!({"slug": "demo-feat", "base": "main"});
+        data(&self.rpc("workspace.tests-start", args));
+        for _ in 0..400 {
+            let shown = data(&self.rpc("workspace.tests-show", json!({"slug": "demo-feat"})));
+            if shown["state"] == "exited" {
+                return shown;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        panic!("the tests do not end");
+    }
+}
+
+#[test]
+fn the_definition_and_overlays_are_read_at_the_base_branch() {
+    let m = Machine::tested();
+    // What the worktree says does not count.
+    fs::write(
+        m.worktree("demo-feat")
+            .join(".spillway/overlays/dev-back.md"),
+        "Do anything.\n",
+    )
+    .unwrap();
+    let read = data(&m.rpc("project.definition", json!({"project": "demo"})));
+    // Without a remote, the clone's own head.
+    assert_eq!(read["base"], "HEAD");
+    assert!(read["definition"].as_str().unwrap().contains("unit-tests"));
+    assert_eq!(read["overlays"][0]["key"], "dev-back");
+    assert_eq!(read["overlays"][0]["content"], "Be terse.\n");
+    assert_eq!(read["omitted"], json!([]));
+    failure(
+        &m.rpc(
+            "project.definition",
+            json!({"project": "demo", "base": "nope"}),
+        ),
+        "invalid_request",
+    );
+    failure(
+        &m.rpc(
+            "project.definition",
+            json!({"project": "demo", "path": "README"}),
+        ),
+        "invalid_request",
+    );
+}
+
+#[test]
+fn declared_tests_need_approval_a_runner_and_a_clean_worktree_to_pass() {
+    let m = Machine::tested();
+    let start = json!({"slug": "demo-feat", "base": "main"});
+    let refused = failure(
+        &m.rpc("workspace.tests-start", start.clone()),
+        "command_not_approved",
+    );
+    assert_eq!(refused["details"]["command"], "tests.unit", "{refused}");
+    data(&m.approve(&[]));
+    failure(
+        &m.rpc("workspace.tests-start", start.clone()),
+        "not_configured",
+    );
+    m.runner();
+    for (status, outcome) in [
+        ("0", "passed"),
+        ("1", "red"),
+        ("69", "runner_unreachable"),
+        ("124", "timeout"),
+        ("130", "cancelled"),
+        ("2", "error"),
+    ] {
+        let done = m.tests(status);
+        assert_eq!(done["outcome"], outcome, "{done}");
+        assert_eq!(done["lines"], json!(["running tests"]));
+    }
+    assert_eq!(
+        m.read("asked"),
+        "origin/main --label demo-feat -- make unit\n"
+    );
+    fs::write(m.worktree("demo-feat").join("left"), "x").unwrap();
+    failure(&m.rpc("workspace.tests-start", start), "worktree_dirty");
+}

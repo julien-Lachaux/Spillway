@@ -62,10 +62,24 @@ published less than 7 days ago is not picked.
 | `tests/accessibility.test.ts` | keyboard order of every screen |
 | `tests/contrast.test.ts` | WCAG AA ratios of the colour tokens of `src/theme.css` |
 
-Each screen is also checked with the axe rules that need no browser.
+In jsdom, each screen is also checked with the axe rules that need no browser.
 
 `cargo test` also reads `src/data/fake.json` into the contract types
 (`crates/spillway/tests/ui_fake_data.rs`).
 
-There are no end-to-end tests: the Node image has no browser. Contrast is checked on the tokens,
-not on the rendered page.
+## End-to-end tests
+
+`e2e/` drives the built view in Chromium and WebKit, in the official Playwright image: every
+screen (with every axe rule, contrast included), navigation, the `g` shortcuts, a silent
+environment, the confirm dialog and the keyboard. A test also fails on a page error or a request
+to anywhere but the view. They run without network, after `npm ci` and the build above:
+
+```bash
+e2e=mcr.microsoft.com/playwright@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
+podman run --rm --network=none --userns=keep-id --cap-drop=all --security-opt=no-new-privileges \
+  -v "$PWD:/work" -w /work -e HOME=/tmp -e E2E_SHOTS=e2e-shots "$e2e" npm run e2e
+```
+
+`E2E_SHOTS` is optional: a folder for a screenshot of every screen. The image's tag
+(`v1.66.0-noble`) must match the version of `@playwright/test`: change both together, here and in
+the CI. Neither browser is the webview of the application, and the Tauri commands are not reached.

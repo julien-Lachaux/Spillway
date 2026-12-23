@@ -17,6 +17,14 @@ pub enum State {
     Failed,
 }
 
+fn is_zero(n: &u64) -> bool {
+    *n == 0
+}
+
+fn is_zero_usize(n: &usize) -> bool {
+    *n == 0
+}
+
 impl State {
     pub const ALL: [Self; 5] = [
         Self::Waiting,
@@ -82,6 +90,8 @@ pub enum Change {
     Retry,
     /// The state stays; this is what it waits for.
     Wait(WaitingReason),
+    /// The state stays; it waits for nothing any more.
+    Proceed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -113,6 +123,9 @@ pub struct Attempt {
     pub tests: Option<String>,
     pub outcome: Option<String>,
     pub journal_id: Option<String>,
+    /// A reviewer refused this work.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub refused: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -173,6 +186,72 @@ pub struct Task {
     pub pull_request: Option<PullRequest>,
     pub card: Option<Card>,
     pub review: Option<Review>,
+    /// Raised at each change: the scheduler changes only the task it looked at.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub revision: u64,
+    /// The approval of the operator, in the journal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval: Option<String>,
+    /// The session that runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active: Option<Active>,
+    /// Attempts made before the last `task.retry`: the cap counts the later ones.
+    #[serde(default, skip_serializing_if = "is_zero_usize")]
+    pub retried_from: usize,
+    /// Not looked at again before this time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_before: Option<String>,
+    /// The review of the last attempt, while there is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviewing: Option<Reviewing>,
+    /// The commit the reviewers accepted: what is published.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accepted: Option<String>,
+    /// What became of the workspace after the merge: `removed` or `kept`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub removal: Option<String>,
+    /// The commit the tests passed on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tested: Option<String>,
+    /// The end of the output of the last red run.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub test_log: Vec<String>,
+}
+
+/// One review: a session of each role in turn, on one commit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reviewing {
+    /// Which of the review roles is at it.
+    pub step: usize,
+    /// The model reviewing, while a session runs.
+    pub model: Option<String>,
+    pub started_at: Option<String>,
+    /// What the verdict line must carry, chosen after the author's session ended.
+    pub code: String,
+    /// The commit the reviewer was given.
+    pub commit: String,
+    /// Sessions in a row that gave no verdict.
+    pub silent: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Active {
+    pub started_at: String,
+    /// The branch the work is compared with.
+    pub base: String,
+    /// The session said done: the project's tests are what is left of the attempt.
+    #[serde(default)]
+    pub testing: Option<Testing>,
+}
+
+/// What is kept of the session while the tests run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Testing {
+    /// `workspace.tests-start` was answered: ask how it goes.
+    pub started: bool,
+    pub tokens_in: Option<u64>,
+    pub tokens_out: Option<u64>,
+    pub result: Option<Outcome>,
 }
 
 impl Task {
@@ -187,6 +266,7 @@ impl Task {
             (Change::Fail(_), Waiting | Running | Review) => Failed,
             (Change::Retry, Failed) => Waiting,
             (Change::Wait(reason), state) if reason.state() == state => state,
+            (Change::Proceed, state @ Running) => state,
             _ => {
                 return Err(Failure::new(
                     "invalid_state",
@@ -237,6 +317,16 @@ pub(crate) fn sample() -> Task {
         pull_request: None,
         card: None,
         review: None,
+        revision: 0,
+        approval: None,
+        active: None,
+        retried_from: 0,
+        not_before: None,
+        reviewing: None,
+        tested: None,
+        accepted: None,
+        removal: None,
+        test_log: Vec::new(),
     }
 }
 

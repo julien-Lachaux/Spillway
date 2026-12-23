@@ -169,8 +169,9 @@ The first of these files that exists is the key:
 
 Nothing in a project can name a key. With a key:
 
-- a missing or wrong signature stops the command before anything is downloaded or written
-  (`network_error`, exit 4); so does a release published without a signature;
+- a wrong signature, or a release published without one (404), stops the command before anything
+  is downloaded or written (`release_signature_invalid`, exit 4); any other failure to download the
+  signature is `network_error` (exit 4);
 - a key file that cannot be used stops it too (`io_error`, exit 4): the next file is not tried.
 
 With no key, the checksums are taken unsigned, as before, and the command says so on stderr

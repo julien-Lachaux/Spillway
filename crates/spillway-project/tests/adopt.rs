@@ -17,7 +17,10 @@ for url; do :; done
 echo "$url" >>"$here/asked"
 case "$url" in
   */releases\?*) exec cat "$here/release/releases.json" ;;
-  */download/v*) exec cat "$here/release/${url##*/download/v}" 2>/dev/null ;;
+  */download/v*)
+    file="$here/release/${url##*/download/v}"
+    [ -f "$file" ] && exec cat "$file"
+    echo "curl: (22) The requested URL returned error: 404" >&2 ;;
 esac
 exit 22
 "#;
@@ -423,7 +426,7 @@ fn with_a_release_key_init_takes_a_signed_release() {
 fn with_a_release_key_init_refuses_a_missing_or_wrong_signature() {
     let key = key_pair();
     let cases: [(&str, Publish); 3] = [
-        ("cannot download the signature", &|_| {}),
+        ("the release has no signature", &|_| {}),
         ("does not match the release key", &|p| {
             sign(p, VERSION, &key_pair(), VERSION)
         }),
@@ -438,6 +441,11 @@ fn with_a_release_key_init_refuses_a_missing_or_wrong_signature() {
         let o = p.run(&["init", "--version", VERSION]);
         assert_eq!(o.status.code(), Some(4), "{why}: {}", stderr(&o));
         assert!(stderr(&o).contains(why), "{why}: {}", stderr(&o));
+        assert!(
+            stderr(&o).contains("release_signature_invalid"),
+            "{why}: {}",
+            stderr(&o)
+        );
         untouched(&p);
     }
 }

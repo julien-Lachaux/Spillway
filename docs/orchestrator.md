@@ -4,18 +4,22 @@ Distributes the work between the agents of the projects. Specification:
 [spec-orchestrator.md](../specs/spec-orchestrator.md). Choosing a model is described in
 [model-routing.md](model-routing.md).
 
-**Only the first step is built:** tasks can be created and read. Nothing starts them yet.
+**Built so far:** tasks are created, worked on by an agent session, reviewed, and then wait for
+publication. The workstation publishes it (below).
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
 | `serve` | Runs until stopped. The only process that writes the state. Refuses to run as root. |
+| `service install\|remove\|status` | `serve` as a systemd user service. |
 | `rpc` | Reads one JSON request on stdin, writes one JSON result line. |
 | `version` | Name, version and contracts, as one line of JSON. |
 | `routing pick` | Chooses the model of a task. |
 
-`serve` is not installed as a user service yet: start it yourself.
+`spillway-orchestrator service install` runs `serve` as a systemd user service (no root), which
+starts with the session and restarts after a failure; `service remove` and `service status`. On a
+server, `loginctl enable-linger` keeps it running without a login.
 
 ## Requests
 
@@ -28,17 +32,116 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | Command | Arguments | Needs `serve` |
 | --- | --- | --- |
 | `version`, `status` | none | No |
-| `task.list` | `project?`, `state?` | No |
+| `task.list` | `project?`, `state?`, `full?` (whole tasks, the last 50 log entries) | No |
 | `task.show`, `task.log` | `task` | No |
-| `project.assign` (operator) | `project`, `environments[]` | Yes |
+| `project.assign` (operator) | `project`, `environments[]`, `max_attempts?` (1 to 100, default 6), `session_timeout_seconds?` (60 to 86400, default 7200) | Yes |
+| `task.approve` (operator) | `task`, `level`, `by`, `reason?` | Yes |
+| `task.stop`, `task.retry` | `task` | Yes |
+| `task.publication` (operator) | `task`, `number`, `title` | Yes |
+| `task.pull-request` (operator) | `task`, `state` (`open`, `merged`, `closed`), `done?` (with `closed`: the task is done) | Yes |
+| `task.link` (operator) | `task`, `card` (`id`, `title`, `list`) | Yes |
+| `project.export`, `project.release` (operator) | `project` | Yes |
+| `project.import` (operator) | `project`, `tasks[]` | Yes |
+| `provider.list` | `test?` | No |
+| `event.list` | `after?` | No |
 | `task.create` | `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | Yes |
 
 `task.create` needs the matrix (`routing.toml`) of this machine, to check the level. `type` and
-`agent` take the values of the journal. Whether the agent is active in the project is not checked
-yet.
+`agent` take the values of the journal. An agent the project turns off fails the task
+(`agent_inactive`) when it would start.
+
+## Environments
+
+The environments of a project are reached by name: `local` runs `spillway-env` on this machine,
+any other name is read in `environments.toml`, next to the matrix, with its confirmed host key
+(the file `spillway env add` writes). A remote orchestrator needs that file and `known_hosts.d/`,
+and an SSH key that each environment restricts to `spillway-env`.
+
+A project is named as in the matrix; it matches the repository `[<group>/]<project>` of an
+environment by its last part.
+
+## What `serve` does
+
+Every 5 seconds, oldest task first:
+
+- **A waiting task** takes the first environment of its project that answers, has the role `dev`,
+  holds the repository, has a free place and a configured provider for a pickable model. Then
+  `workspace.up` on the branch `task/<day>-<id>`, a `start` in the journal, and `agent.start`.
+  A task keeps its environment once its work is there.
+- **A running task** is read with `agent.show`. A session that is gone is a failed attempt
+  (`interrupted`). Past the time limit it is stopped.
+- **A session that says `done`** is followed by the project's tests (`workspace.tests-start`,
+  `tests-show`), if its base branch declares any. They must pass: a red run is a failure, and the
+  `fixer` gets the end of the output. A runner that cannot be reached, a missing command or
+  approval, or uncommitted files make the task wait (`runner`, `operator`); it is never passed on.
+- **An ended attempt** is journalled (`finish`). Passed work goes to `review`; anything else makes
+  a new attempt, until `max_attempts` since the last `task.retry`. After a
+  quota or a provider error the model is left aside for an hour.
+
+- **A finished work is reviewed** by `review-code` then `review-security`, each a session in the
+  same workspace, with another model than the author's. The verdict is the reviewer's last line,
+  with a code chosen for that round. `changes` or `rejected` is a failure: a `fixer` gets the
+  remarks. Red tests, a refused review and `gave-up` are failures, and two failures move the task a level up (the matrix's `max_failures`). A session
+  without a verdict, or a branch that changed meanwhile, is not a failure: it is done again, and
+  after three in a row only every 5 minutes.
+
+| Waits for | Meaning |
+| --- | --- |
+| `approval` | the top level: `task.approve` |
+| `no_environment`, `limit`, `no_model` | looked at again after 30 seconds |
+| `operator` | something was refused (see the task's log), tried again after 5 minutes |
+| `environment_unreachable` | still running there; never restarted elsewhere |
+| `reviewer` | a review is due or running |
+| `publication` | accepted: to be pushed by the workstation |
+
+An environment that has both the roles `orchestrator` and `dev` runs no top level by default of a
+project or a role without `task.approve`: its agents can read what the orchestrator holds. When the
+orchestrator's own machine has both, `serve` says so at start and `status` lists it in `warnings`.
+
+The definition of the base branch (`project.definition`) says which agents and reviewers are on,
+and the language of a task that names none. Not yet checked: the Spillway version the project pins
+(the lock file is not read).
+
+Requests that change something are answered one at a time, and `task.stop` calls the
+environment. One `workspace.up` at a time: a long one delays the other tasks.
+
+## Publication
+
+Only the workstation pushes. For a task that waits in `publication`:
+
+```bash
+spillway task publish <task-id> --clone <your clone> [--orchestrator <env>]
+spillway task sync <task-id> [--orchestrator <env>]
+```
+
+`publish` fetches the branch from the environment of the task into your clone, checks that it is
+still the commit the reviewers accepted, pushes that commit (your clone's `pre-push` hook runs; the
+branch is never checked out, so no hook of the branch runs), opens the pull request and reports it
+with `task.publication`. `sync` asks GitHub what became of the pull request and reports it with
+`task.pull-request`. Once `merged`, the task is `done` and `serve` removes its workspace with
+`workspace.down` without `force`: a worktree with changes stays, and the task's log says so. A pull
+request closed without merge leaves the task in review: stop it, leave it, or close it as done with
+`task.pull-request` (`state: closed`, `done: true`).
+
+Neither command runs by itself yet.
+
+## Moving a project, providers, events
+
+`spillway task move <project> --from <env> --to <env>` exports the project (its sessions are
+stopped and their tasks wait again), imports its tasks one by one on the new orchestrator, assigns
+it there and releases the old one. A failure before the release gives it back to the old one.
+Approvals stay in the journal of the old machine: a task at the top level needs `task.approve`
+again. Journal events stay where they were written.
+
+`provider.list` asks each development environment of the managed projects (`test: true` runs the
+providers' test commands). `event.list` gives at most 1000 events after the number `after`:
+`task.done`, `task.failed`, `task.review_waiting` (a task now waits for publication) and
+`environment.unreachable`. They are kept in `events.jsonl`, in the state folder, without limit.
 
 ## State
 
 `spillway/orchestrator/` under `$XDG_STATE_HOME` or `~/.local/state`: folders in mode 700, files
 in mode 600, one JSON file per task. Instructions may hold private code: the folder stays on the
-machine.
+machine. A `done` or `failed` task is removed 90 days after its last log entry; a `done` one whose
+workspace is still to be removed stays. At start, `serve` carries on from the files: a running task
+whose session is gone is a failed attempt (`interrupted`).

@@ -147,6 +147,21 @@ fn command(target: &Target, program: Program, verb: Verb) -> Result<Command, Str
     Ok(command)
 }
 
+/// The `ssh` Git reaches a named environment with: its confirmed key, by key only.
+pub fn git_ssh(pin: &Pin) -> Result<String, String> {
+    let mut command = String::from("ssh");
+    for word in NOTHING_LENT {
+        command += &format!(" {word}");
+    }
+    let mut options = vec!["BatchMode=yes".to_string()];
+    options.extend(pin.options()?);
+    for option in options {
+        // Git gives the line to a shell.
+        command += &format!(" -o '{}'", option.replace('\'', "'\\''"));
+    }
+    Ok(command)
+}
+
 /// How a call ended.
 pub struct Ended {
     /// `None`: killed by a signal.
@@ -194,11 +209,14 @@ pub fn call(
         stop(&mut child);
         return Err("cannot talk to the program".into());
     };
-    if let Some(input) = input {
-        // Far smaller than a pipe holds. If the program already stopped, its status says why.
-        let _ = stdin.write_all(input.as_bytes());
-    }
-    drop(stdin);
+    // Never waited for either: a long request fills the pipe of a connection that is slow to
+    // open. If the program already stopped, its status says why.
+    let input = input.map(str::to_string);
+    thread::spawn(move || {
+        if let Some(input) = input {
+            let _ = stdin.write_all(input.as_bytes());
+        }
+    });
     // Threads that are never waited for: a process started by ssh may keep a pipe open.
     let (lines, output) = mpsc::sync_channel::<Vec<u8>>(64);
     thread::spawn(move || {

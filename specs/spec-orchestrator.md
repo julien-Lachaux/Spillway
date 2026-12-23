@@ -120,7 +120,9 @@ any non-final state `-> failed`; `failed -> waiting` only by `task.retry`.
 - No model (exit 4): `no_model`, tried again when a cool-down ends or the matrix changes.
 - **Exclusions** passed to `pick`: models that ended this task with `quota`, and models in
   cool-down (after a quota or provider error, 1 hour by default).
-- A **failure** is red tests or a refused review. `quota` and `error` are not failures.
+- A **failure** is red tests, a refused review or a session that ends with `gave-up` (decision of
+  2026-12-23). `quota` and `error` are not failures. The cap of attempts and the approval of the
+  top level apply to all of them alike.
 - At most 6 attempts per task by default, adjustable per project, then `failed`
   (`too_many_attempts`): without a cap, a task of a project at the highest level by default
   would retry without end.
@@ -153,7 +155,10 @@ blocks a command.
    it with `agent.stop`.
 5. Tests: the project's declared test commands run through the runner queue from the workspace
    (first run approved by the operator, as for any declared command). Runner unreachable (69):
-   wait, not a failure.
+   wait, not a failure. They are started with `workspace.tests-start` and read with
+   `workspace.tests-show`; while they wait, the task is `waiting` (`runner` or `operator`) with
+   its attempt open. A task whose project declares tests never reaches publication without them
+   passing.
 6. `log finish`. Red: new attempt by `fixer`, or `waiting` if nothing can be picked.
 7. Review: a `review-code` session **in the same workspace**, after the author's has ended, then
    `review-security` when the project has it active. It reads agent definitions and overlays from
