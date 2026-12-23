@@ -1,5 +1,46 @@
 // Every text of the interface, in French (the language decided for the interface).
-import type { EnvironmentStatus, Role, WorkspaceState } from "./data/types";
+import type {
+  Check,
+  EnvironmentInfo,
+  EnvironmentStatus,
+  Role,
+  RunState,
+  WorkspaceState,
+} from "./data/types";
+
+export const runState: Record<RunState, string> = {
+  waiting: "En attente",
+  running: "En cours",
+  done: "Réussi",
+  failed: "Échec",
+  cancelled: "Annulé",
+  timeout: "Délai dépassé",
+  disconnected: "Connexion perdue",
+};
+
+export const checkName: Record<Check["id"], string> = {
+  settings: "Réglages",
+  engine: "Moteur de conteneurs",
+  proxy: "Proxy",
+  identity: "Identité Git",
+  runner: "Runner",
+  isolation: "Isolation des agents",
+  metrics: "Relevés",
+};
+
+export const autoUpdate: Record<NonNullable<EnvironmentInfo["auto_update"]>, string> = {
+  off: "Désactivée",
+  patch: "Correctifs",
+  minor: "Correctifs et versions mineures",
+};
+
+export const updateState: Record<NonNullable<EnvironmentInfo["update"]>["state"], string> = {
+  pending: "demandée",
+  waiting: "attend qu'aucun agent ne tourne",
+  done: "faite",
+  refused: "refusée",
+  failed: "en échec",
+};
 
 export const role: Record<Role, string> = {
   sensei: "Sensei",
@@ -67,6 +108,48 @@ export const text = {
   lastContact: "Dernier contact",
   curve: (measure: string, environment: string, low: number, high: number, now: number) =>
     `${measure} de ${environment} sur les 30 dernières minutes : de ${low} à ${high} %, actuellement ${now} %`,
+  environmentColumns: ["Environnement", "Rôles", "État", "spillway-env", "Ateliers", "Dernier contact"],
+  unknown: "Inconnu",
+  none_: "Aucun",
+  unknownEnvironment: "Cet environnement n'est pas connu.",
+  backToList: "Tous les environnements",
+  tabs: { workspaces: "Ateliers", repositories: "Répertoires", queue: "File" },
+  tabsLabel: (name: string) => `Contenu de ${name}`,
+  cards: {
+    resources: "Ressources",
+    load: "Charge",
+    roles: "Rôles",
+    runs: "Runs",
+    version: "spillway-env",
+    checks: "Vérifications",
+    connection: "Connexion",
+  },
+  sendsTo: "Runs envoyés à",
+  runsHere: "cet environnement (aucun runner)",
+  mayReceive: "Peuvent envoyer ici",
+  nobody: "Aucun environnement rattaché.",
+  autoUpdate: "Mise à jour auto.",
+  update: "Mise à jour",
+  noChecks: "Jamais vérifié.",
+  noLoad: "Charge inconnue.",
+  noRole: "Rôles inconnus.",
+  checkOk: "correct",
+  checkFailed: "à corriger",
+  address: "Adresse",
+  system: "Système",
+  engine: "Moteur",
+  domain: "Domaine des URL",
+  scheme: "Schéma",
+  repositoryColumns: ["Projet", "Dépôt", "Empreinte de la clé", "Dernière synchronisation"],
+  repositoriesCaption: (name: string) => `Répertoires de ${name}`,
+  noRepository: "Aucun répertoire.",
+  unknownRepositories: "Répertoires inconnus : aucune donnée reçue.",
+  never: "Jamais",
+  queueColumns: ["Run", "Projet", "Tâche", "Origine", "État", "Début", "Fin"],
+  queueCaption: (name: string) => `Runs de ${name}`,
+  noRun: "Aucun run.",
+  queueUnknown: "File inconnue : le runner ne répond pas.",
+  exitCode: (code: number) => `code ${code}`,
   issue: {
     stale: (name: string) => `Environnement ${name} injoignable`,
     incompatible: (name: string) => `Version incompatible sur ${name}`,

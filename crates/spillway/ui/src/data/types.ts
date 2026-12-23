@@ -114,6 +114,21 @@ export interface Run {
   source: string;
 }
 
+/** One entry of `repo.list`. */
+export interface Repository {
+  /** `[<group>/]<project>`. */
+  project: string;
+  forge: string;
+  dir: string;
+  remote: string;
+  default_branch: string | null;
+  /** Only the fingerprint: `read` and `write` come from `repo.check`, not asked here. */
+  key: { fingerprint: string | null };
+  has_up_command: boolean;
+  min_version: string | null;
+  last_fetch: string | null;
+}
+
 export interface EnvironmentSnapshot {
   /** `null` only when `unconfirmed`. */
   name: string | null;
@@ -129,6 +144,7 @@ export interface EnvironmentSnapshot {
   /** Last known sample and checks; `null`: never read. */
   stats: EnvironmentStats | null;
   checks: Check[] | null;
+  repositories: Repository[] | null;
   /** `null`: never read. */
   workspaces: Workspace[] | null;
 }

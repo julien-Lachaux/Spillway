@@ -5,6 +5,7 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::Value;
 use spillway_common::environment::{Check, EnvironmentInfo, EnvironmentStats};
+use spillway_common::repository::Repository;
 use spillway_common::workspace::Workspace;
 
 const FAKE: &str = include_str!("../ui/src/data/fake.json");
@@ -29,6 +30,9 @@ fn the_fake_data_of_the_view_follows_the_contract() {
         }
         if let Some(checks) = environment["checks"].as_array() {
             checks.iter().for_each(round_trip::<Check>);
+        }
+        if let Some(list) = environment["repositories"].as_array() {
+            list.iter().for_each(round_trip::<Repository>);
         }
         if let Some(list) = environment["workspaces"].as_array() {
             list.iter().for_each(round_trip::<Workspace>);

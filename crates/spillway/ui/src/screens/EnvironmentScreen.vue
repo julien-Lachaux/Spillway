@@ -1,0 +1,173 @@
+<script setup lang="ts">
+import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
+import { computed } from "vue";
+
+import LoadGauge from "../components/LoadGauge.vue";
+import RepositoryTable from "../components/RepositoryTable.vue";
+import ResourceMeasures from "../components/ResourceMeasures.vue";
+import RunTable from "../components/RunTable.vue";
+import StatusBadge from "../components/StatusBadge.vue";
+import WorkspaceTable from "../components/WorkspaceTable.vue";
+import type { DataClient } from "../data/client";
+import type { EnvironmentSnapshot } from "../data/types";
+import { dateTime } from "../format";
+import { useLoad } from "../load";
+import { feeders, hasRole } from "../model";
+import { href } from "../route";
+import { autoUpdate, checkName, role, text, updateState } from "../strings";
+
+const props = defineProps<{
+  client: DataClient;
+  environments: EnvironmentSnapshot[];
+  environment: EnvironmentSnapshot & { name: string };
+}>();
+
+const info = computed(() => props.environment.info);
+const dev = computed(() => hasRole(props.environment, "dev"));
+const runner = computed(() => hasRole(props.environment, "runner"));
+const runs = useLoad(async () => (runner.value ? props.client.listRuns(props.environment.name) : []));
+const running = computed(() => (runs.value ?? []).filter((r) => r.state === "running").length);
+const tabs = computed(() => [
+  ...(dev.value ? (["workspaces", "repositories"] as const) : []),
+  ...(runner.value ? (["queue"] as const) : []),
+]);
+</script>
+
+<template>
+  <p><a :href="href('environments')">{{ text.backToList }}</a></p>
+  <p class="status-line">
+    <StatusBadge :status="environment.status" />
+    <span class="detail">{{ environment.name === "local" ? text.local : environment.address }}</span>
+  </p>
+  <p v-if="environment.reason" class="reason">{{ environment.reason }}</p>
+  <p v-if="environment.status !== 'ok' && environment.last_contact" class="detail">
+    {{ text.lastKnown }}
+    <time :datetime="environment.last_contact">{{ dateTime(environment.last_contact) }}</time>
+  </p>
+
+  <div class="cards">
+    <section class="card" aria-labelledby="card-resources">
+      <h2 id="card-resources">{{ text.cards.resources }}</h2>
+      <ResourceMeasures :client="client" :environment="environment" />
+    </section>
+
+    <section class="card" aria-labelledby="card-load">
+      <h2 id="card-load">{{ text.cards.load }}</h2>
+      <LoadGauge
+        v-if="dev && info && environment.workspaces"
+        :label="text.workspacesLabel"
+        :used="environment.workspaces.length"
+        :limit="info.limits.max_workspaces"
+        :description="text.workspacesGauge(environment.workspaces.length, info.limits.max_workspaces)"
+      />
+      <LoadGauge
+        v-if="runner && runs && info?.limits.max_runs"
+        :label="text.runs"
+        :used="running"
+        :limit="info.limits.max_runs"
+        :description="text.runsGauge(running, info.limits.max_runs)"
+      />
+      <p v-if="!info || (dev && !environment.workspaces)" class="detail">{{ text.noLoad }}</p>
+    </section>
+
+    <section class="card" aria-labelledby="card-roles">
+      <h2 id="card-roles">{{ text.cards.roles }}</h2>
+      <ul v-if="info?.roles" class="chips">
+        <li v-for="name in info.roles" :key="name" class="chip">{{ role[name] }}</li>
+      </ul>
+      <p v-else class="detail">{{ text.noRole }}</p>
+    </section>
+
+    <section v-if="info" class="card" aria-labelledby="card-runs">
+      <h2 id="card-runs">{{ text.cards.runs }}</h2>
+      <dl v-if="dev">
+        <dt>{{ text.sendsTo }}</dt>
+        <dd>
+          <a v-if="info.runner" :href="href('environments', info.runner)">{{ info.runner }}</a>
+          <template v-else>{{ text.runsHere }}</template>
+        </dd>
+      </dl>
+      <template v-if="runner">
+        <p class="detail">{{ text.mayReceive }}</p>
+        <ul v-if="feeders(environments, environment.name).length">
+          <li v-for="other in feeders(environments, environment.name)" :key="other.name ?? ''">
+            <a :href="href('environments', other.name!)">{{ other.name }}</a>
+          </li>
+        </ul>
+        <p v-else class="detail">{{ text.nobody }}</p>
+      </template>
+    </section>
+
+    <section class="card" aria-labelledby="card-version">
+      <h2 id="card-version">{{ text.cards.version }}</h2>
+      <p class="mono">{{ environment.version ?? text.unknown }}</p>
+      <dl v-if="info">
+        <template v-if="info.auto_update">
+          <dt>{{ text.autoUpdate }}</dt>
+          <dd>{{ autoUpdate[info.auto_update] }}</dd>
+        </template>
+        <template v-if="info.update">
+          <dt>{{ text.update }}</dt>
+          <dd>{{ info.update.version }} : {{ updateState[info.update.state] }}</dd>
+        </template>
+      </dl>
+      <p v-for="warning in info?.warnings ?? []" :key="warning.code" class="reason">{{ warning.message }}</p>
+    </section>
+
+    <section class="card" aria-labelledby="card-checks">
+      <h2 id="card-checks">{{ text.cards.checks }}</h2>
+      <ul v-if="environment.checks" class="checks">
+        <li v-for="check in environment.checks" :key="check.id">
+          <span class="badge" :data-severity="check.ok ? 'ok' : 'warning'">{{ check.ok ? text.checkOk : text.checkFailed }}</span>
+          <strong>{{ checkName[check.id] }}</strong>
+          <span class="detail">{{ check.message }}</span>
+        </li>
+      </ul>
+      <p v-else class="detail">{{ text.noChecks }}</p>
+    </section>
+
+    <section class="card" aria-labelledby="card-connection">
+      <h2 id="card-connection">{{ text.cards.connection }}</h2>
+      <dl>
+        <template v-if="environment.address">
+          <dt>{{ text.address }}</dt>
+          <dd class="mono">{{ environment.address }}</dd>
+        </template>
+        <dt>{{ text.lastContact }}</dt>
+        <dd>{{ environment.last_contact ? dateTime(environment.last_contact) : text.never }}</dd>
+        <template v-if="info">
+          <dt>{{ text.system }}</dt>
+          <dd>{{ info.os ?? text.unknown }}</dd>
+          <dt>{{ text.engine }}</dt>
+          <dd>{{ info.engine ?? text.unknown }}</dd>
+          <dt>{{ text.domain }}</dt>
+          <dd class="mono">{{ info.domain }}</dd>
+          <dt>{{ text.scheme }}</dt>
+          <dd class="mono">{{ info.url_scheme }}</dd>
+        </template>
+      </dl>
+    </section>
+  </div>
+
+  <TabsRoot v-if="tabs.length" :default-value="tabs[0]" activation-mode="automatic">
+    <TabsList class="tabs" :aria-label="text.tabsLabel(environment.name)">
+      <TabsTrigger v-for="tab in tabs" :key="tab" :value="tab">{{ text.tabs[tab] }}</TabsTrigger>
+    </TabsList>
+    <TabsContent v-if="dev" value="workspaces">
+      <p v-if="environment.workspaces === null" class="detail">{{ text.unknownWorkspaces }}</p>
+      <p v-else-if="environment.workspaces.length === 0" class="detail">{{ text.noWorkspace }}</p>
+      <WorkspaceTable v-else :environment="environment.name" :workspaces="environment.workspaces" />
+    </TabsContent>
+    <TabsContent v-if="dev" value="repositories">
+      <p v-if="environment.repositories === null" class="detail">{{ text.unknownRepositories }}</p>
+      <p v-else-if="environment.repositories.length === 0" class="detail">{{ text.noRepository }}</p>
+      <RepositoryTable v-else :environment="environment.name" :repositories="environment.repositories" />
+    </TabsContent>
+    <TabsContent v-if="runner" value="queue">
+      <p v-if="runs === null" class="detail">{{ text.queueUnknown }}</p>
+      <p v-else-if="runs === undefined" role="status">{{ text.loading }}</p>
+      <p v-else-if="runs.length === 0" class="detail">{{ text.noRun }}</p>
+      <RunTable v-else :environment="environment.name" :runs="runs" />
+    </TabsContent>
+  </TabsRoot>
+</template>

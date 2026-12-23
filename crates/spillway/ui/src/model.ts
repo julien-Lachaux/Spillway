@@ -103,3 +103,8 @@ export function attention(environments: EnvironmentSnapshot[]): Issue[] {
   // Most severe first; the sort keeps the order of the environments otherwise.
   return issues.sort((a, b) => Number(b.severity === "danger") - Number(a.severity === "danger"));
 }
+
+/** The `dev` environments whose runs go to this one. */
+export function feeders(environments: EnvironmentSnapshot[], runner: string): EnvironmentSnapshot[] {
+  return environments.filter((e) => e.info?.runner === runner);
+}

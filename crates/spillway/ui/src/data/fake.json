@@ -49,6 +49,34 @@
           "message": "podman answers, rootless"
         }
       ],
+      "repositories": [
+        {
+          "project": "demo-site",
+          "forge": "github.com",
+          "dir": "/home/agent/spillway/demo-site/repo",
+          "remote": "github/acme/demo-site",
+          "default_branch": "main",
+          "key": {
+            "fingerprint": "SHA256:examplefingerprint"
+          },
+          "has_up_command": true,
+          "min_version": "0.1.0",
+          "last_fetch": "2026-12-23T07:00:00Z"
+        },
+        {
+          "project": "demo-lib",
+          "forge": "github.com",
+          "dir": "/home/agent/spillway/demo-lib/repo",
+          "remote": "github/acme/demo-lib",
+          "default_branch": "main",
+          "key": {
+            "fingerprint": null
+          },
+          "has_up_command": false,
+          "min_version": null,
+          "last_fetch": null
+        }
+      ],
       "workspaces": [
         {
           "slug": "demo-site-fix-login",
@@ -136,6 +164,34 @@
           "id": "identity",
           "ok": false,
           "message": "the operator's Git identity is not configured"
+        }
+      ],
+      "repositories": [
+        {
+          "project": "demo-site",
+          "forge": "github.com",
+          "dir": "/home/agent/spillway/demo-site/repo",
+          "remote": "github/acme/demo-site",
+          "default_branch": "main",
+          "key": {
+            "fingerprint": "SHA256:examplefingerprint"
+          },
+          "has_up_command": true,
+          "min_version": "0.1.0",
+          "last_fetch": "2026-12-23T07:00:00Z"
+        },
+        {
+          "project": "demo-api",
+          "forge": "github.com",
+          "dir": "/home/agent/spillway/demo-api/repo",
+          "remote": "github/acme/demo-api",
+          "default_branch": "main",
+          "key": {
+            "fingerprint": "SHA256:examplefingerprint"
+          },
+          "has_up_command": true,
+          "min_version": "0.1.0",
+          "last_fetch": "2026-12-23T07:00:00Z"
         }
       ],
       "workspaces": [
@@ -240,6 +296,21 @@
           "message": "podman answers, rootless"
         }
       ],
+      "repositories": [
+        {
+          "project": "demo-api",
+          "forge": "github.com",
+          "dir": "/home/agent/spillway/demo-api/repo",
+          "remote": "github/acme/demo-api",
+          "default_branch": "main",
+          "key": {
+            "fingerprint": "SHA256:examplefingerprint"
+          },
+          "has_up_command": true,
+          "min_version": "0.1.0",
+          "last_fetch": "2026-12-22T17:00:00Z"
+        }
+      ],
       "workspaces": [
         {
           "slug": "demo-api-feat-tokens",
@@ -269,6 +340,7 @@
       "info": null,
       "stats": null,
       "checks": null,
+      "repositories": null,
       "workspaces": null
     },
     {
@@ -281,6 +353,7 @@
       "info": null,
       "stats": null,
       "checks": null,
+      "repositories": null,
       "workspaces": null
     },
     {
@@ -293,6 +366,7 @@
       "info": null,
       "stats": null,
       "checks": null,
+      "repositories": null,
       "workspaces": null
     }
   ],
