@@ -11,7 +11,8 @@
 # read it). Migrations are /usr/local/lib/spillway/migrations/NNNN-<name>.sh, each
 # taking the machine from NNNN-1 to NNNN, with a plan|check|apply subcommand, a
 # "# run-as: root|agent" header and a "# requires: <command>..." header. Migrations
-# run with a clean environment (agent ones via runuser). apply is interactive only:
+# run with a clean environment (agent ones via runuser), in a session without this terminal
+# and with their output stripped of control characters. apply is interactive only:
 # there is no --yes, so agents cannot migrate unattended. The version is written
 # after each successful migration, so a failure leaves the machine at the last
 # good version. The lock is /run/spillway/spillway-migrate.lock (root-owned 755 dir).
@@ -79,13 +80,46 @@ pending_migrations() { # one file per line, in numeric order
 
 run_as_of() { sed -n 's/^# run-as:[[:space:]]*//p' "$1" | head -n1; }
 
-run_migration() { # <file> <subcommand> — honors the "# run-as:" header, clean environment
+# printable: stdin to stdout without the control characters a terminal would act on (C0 but
+# tab and newline, DEL, C1). Unbuffered, so a prompt shows. It outlives a Ctrl-C to print the end.
+printable() {
+  perl -e '$SIG{INT} = $SIG{TERM} = $SIG{HUP} = "IGNORE"; $| = 1; my $held = "";
+    while (sysread(STDIN, my $in, 4096)) {
+      local $_ = $held . $in;
+      tr/\x00-\x08\x0b-\x1f\x7f//d;
+      1 while s/\xc2[\x80-\x9f]//g;
+      $held = s/\xc2\z// ? "\xc2" : "";
+      print;
+    }'
+}
+
+# detached <command>...: run it in a session of its own, so that nothing it starts can open
+# this terminal, with its output filtered. It keeps the caller's stdin; signals are passed on.
+detached() {
+  {
+    {
+      setsid "$@" <&3 3<&- 2>&1 &
+      local pid=$! status=0
+      trap 'kill -TERM -- "-$pid" 2>/dev/null' INT TERM HUP
+      wait "$pid" || status=$?
+      # A signal ends wait early: wait again for the real end.
+      while kill -0 "$pid" 2>/dev/null; do status=0; wait "$pid" || status=$?; done
+      exit "$status"
+    } 3<&0
+  } | printable
+}
+
+# run_migration <file> <subcommand>: honors the "# run-as:" header, with a clean environment,
+# off root's terminal. A root migration keeps stdin for its questions (it gives its own agent
+# part /dev/null); an agent one gets none.
+run_migration() {
   local file=$1 sub=$2 run_as
   run_as=$(run_as_of "$file")
   case "$run_as" in
-    agent) runuser -u "$AGENT_USER" -- env -i HOME="$AGENT_HOME" PATH="$AGENT_PATH" bash "$file" "$sub" ;;
+    agent) detached runuser -u "$AGENT_USER" -- env -i HOME="$AGENT_HOME" PATH="$AGENT_PATH" \
+      bash "$file" "$sub" </dev/null ;;
     # The names without a prefix are those the frozen migrations 0002 and 0003 read.
-    root|"") env -i HOME=/root PATH="$PATH" SPILLWAY_ETC="$SPILLWAY_ETC" \
+    root|"") detached env -i HOME=/root PATH="$PATH" SPILLWAY_ETC="$SPILLWAY_ETC" \
       SPILLWAY_AGENT_USER="$AGENT_USER" SPILLWAY_AGENT_HOME="$AGENT_HOME" SPILLWAY_AGENT_PATH="$AGENT_PATH" \
       AGENT_USER="$AGENT_USER" AGENT_HOME="$AGENT_HOME" AGENT_PATH="$AGENT_PATH" bash "$file" "$sub" ;;
     *) die "invalid run-as header in $(basename "$file"): '$run_as'" ;;
@@ -233,7 +267,7 @@ main() {
     check) cmd_check ;;
     apply) cmd_apply ;;
     log) cmd_log ;;
-    -h|--help|help|"") sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//' ;;
+    -h|--help|help|"") sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//' ;;
     *) die "unknown command: $cmd (status, plan, check, apply, log)" ;;
   esac
 }

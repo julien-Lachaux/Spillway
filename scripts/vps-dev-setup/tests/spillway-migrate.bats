@@ -279,3 +279,73 @@ agent_path_without() {
   [[ "$output" == *".spillway/env.sh up hook (code from the project's repository"*"runs as $(id -un)"* ]]
   [ -d "$SPILLWAY_AGENT_HOME/repos/github/owner/proj" ]   # plan changed nothing
 }
+
+# --- What runs for the agent stays off root's terminal -----------------------
+
+# probe_migration <run-as>: its apply reports what it can reach
+probe_migration() {
+  cat > "$SPILLWAY_MIGRATIONS_DIR/0004-probe.sh" <<EOF
+#!/usr/bin/env bash
+# run-as: $1
+set -euo pipefail
+[[ "\${1:-}" == apply ]] || exit 0
+if (: > /dev/tty) 2>/dev/null; then echo "terminal: reachable"; else echo "terminal: none"; fi
+if [[ -t 0 ]]; then echo "stdin: terminal"; else echo "stdin: other"; fi
+printf 'raw: a\033[2Jb\rc\302\2332Jd \342\206\222\n'
+EOF
+  printf '3\n' > "$SPILLWAY_ETC/layout-version"
+}
+
+@test "apply: an agent migration has no terminal, no input and no control characters" {
+  probe_migration agent
+  run run_tty $'y\n' bash "$SM" apply
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"terminal: none"* && "$output" == *"stdin: other"* ]]
+  grep -qx 'raw: a\[2Jbc2Jd →' "$SPILLWAY_MIGRATE_LOG"
+}
+
+@test "apply: a root migration has no controlling terminal and its output is filtered" {
+  probe_migration root
+  run run_tty $'y\n' bash "$SM" apply
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"terminal: none"* ]]
+  grep -qx 'raw: a\[2Jbc2Jd →' "$SPILLWAY_MIGRATE_LOG"
+}
+
+@test "apply: Ctrl-C stops the running migration and keeps the version" {
+  cat > "$SPILLWAY_MIGRATIONS_DIR/0004-slow.sh" <<'EOF'
+#!/usr/bin/env bash
+# run-as: agent
+[[ "${1:-}" == apply ]] || exit 0
+echo "slow: started"
+sleep 5
+touch "$HOME/slow-finished"
+EOF
+  printf '3\n' > "$SPILLWAY_ETC/layout-version"
+  run python3 - bash "$SM" apply <<'PY'
+import os, pty, sys
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp(sys.argv[1], sys.argv[1:])
+os.write(fd, b"y\n")
+out, sent = b"", False
+while True:
+    try:
+        chunk = os.read(fd, 4096)
+    except OSError:
+        break
+    if not chunk:
+        break
+    out += chunk
+    if not sent and b"slow: started\r\n" in out:
+        os.write(fd, b"\x03")
+        sent = True
+_, status = os.waitpid(pid, 0)
+sys.stdout.buffer.write(out)
+sys.exit(0 if sent and os.waitstatus_to_exitcode(status) != 0 else 1)
+PY
+  [ "$status" -eq 0 ]
+  sleep 6
+  [ ! -e "$SPILLWAY_AGENT_HOME/slow-finished" ]
+  [ "$(cat "$SPILLWAY_ETC/layout-version")" = "3" ]
+}
