@@ -1,20 +1,24 @@
 import userEvent from "@testing-library/user-event";
-import axe from "axe-core";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { fakeClient } from "../src/data/client";
 import { mount, unmountAll } from "./mount";
+import { axeViolations } from "./axe";
 
 afterEach(unmountAll);
 
 describe("keyboard", () => {
-  it("starts with the skip link, then reaches the first environment", async () => {
+  it("starts with the skip link, the sections, then the first environment", async () => {
     const user = userEvent.setup();
     const screen = mount(fakeClient());
     const first = await screen.findByRole("button", { name: "local" });
     await user.tab();
     expect(document.activeElement?.textContent).toBe("Aller au contenu");
+    for (const section of screen.getAllByRole("link", { name: /^(Aperçu|Environnements)$/ })) {
+      await user.tab();
+      expect(document.activeElement).toBe(section);
+    }
     await user.tab();
     expect(document.activeElement).toBe(first);
   });
@@ -47,12 +51,9 @@ describe("keyboard", () => {
 describe("structure", () => {
   // Contrast needs a rendering engine: contrast.test.ts checks the colour tokens instead.
   it("has no violation that axe can see without a browser", async () => {
-    document.documentElement.lang = "fr";
-    document.title = "Spillway";
     const screen = mount(fakeClient());
     await screen.findByRole("button", { name: "local" });
-    const result = await axe.run(document, { rules: { "color-contrast": { enabled: false } } });
-    expect(result.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+    expect(await axeViolations()).toEqual([]);
   });
 
   it("removes the focus outline nowhere", () => {

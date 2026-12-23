@@ -35,6 +35,20 @@
         "operator_set": true,
         "warnings": []
       },
+      "stats": {
+        "cpu_percent": 22.5,
+        "cpus": 12,
+        "mem_used_bytes": 11811160064,
+        "mem_total_bytes": 34359738368,
+        "sampled_at": "2026-12-23T08:00:00Z"
+      },
+      "checks": [
+        {
+          "id": "engine",
+          "ok": true,
+          "message": "podman answers, rootless"
+        }
+      ],
       "workspaces": [
         {
           "slug": "demo-site-fix-login",
@@ -93,8 +107,8 @@
         "limits": {
           "max_workspaces": 4,
           "ceiling": 8,
-          "max_runs": null,
-          "runs_ceiling": null,
+          "max_runs": 1,
+          "runs_ceiling": 4,
           "editable": true
         },
         "usage": {
@@ -105,6 +119,25 @@
         "operator_set": true,
         "warnings": []
       },
+      "stats": {
+        "cpu_percent": 71.0,
+        "cpus": 8,
+        "mem_used_bytes": 15891378995,
+        "mem_total_bytes": 17179869184,
+        "sampled_at": "2026-12-23T08:00:00Z"
+      },
+      "checks": [
+        {
+          "id": "proxy",
+          "ok": true,
+          "message": "traefik.service is active"
+        },
+        {
+          "id": "identity",
+          "ok": false,
+          "message": "the operator's Git identity is not configured"
+        }
+      ],
       "workspaces": [
         {
           "slug": "demo-site-feat-search",
@@ -193,6 +226,20 @@
         "operator_set": true,
         "warnings": []
       },
+      "stats": {
+        "cpu_percent": 12.0,
+        "cpus": 8,
+        "mem_used_bytes": 4294967296,
+        "mem_total_bytes": 17179869184,
+        "sampled_at": "2026-12-22T17:30:00Z"
+      },
+      "checks": [
+        {
+          "id": "engine",
+          "ok": true,
+          "message": "podman answers, rootless"
+        }
+      ],
       "workspaces": [
         {
           "slug": "demo-api-feat-tokens",
@@ -220,6 +267,8 @@
       "version": "0.3.0",
       "last_contact": null,
       "info": null,
+      "stats": null,
+      "checks": null,
       "workspaces": null
     },
     {
@@ -230,6 +279,8 @@
       "version": null,
       "last_contact": null,
       "info": null,
+      "stats": null,
+      "checks": null,
       "workspaces": null
     },
     {
@@ -240,7 +291,46 @@
       "version": null,
       "last_contact": null,
       "info": null,
+      "stats": null,
+      "checks": null,
       "workspaces": null
     }
-  ]
+  ],
+  "runs": {
+    "dev-server-1": [
+      {
+        "id": "run-3",
+        "project": "demo-site",
+        "commit": "0000000",
+        "task": "pre-commit",
+        "state": "waiting",
+        "exit_code": null,
+        "started_at": null,
+        "finished_at": null,
+        "source": "local"
+      },
+      {
+        "id": "run-2",
+        "project": "demo-api",
+        "commit": "0000000",
+        "task": "test",
+        "state": "running",
+        "exit_code": null,
+        "started_at": "2026-12-23T07:58:00Z",
+        "finished_at": null,
+        "source": "dev-server-1"
+      },
+      {
+        "id": "run-1",
+        "project": "demo-site",
+        "commit": "0000000",
+        "task": "e2e",
+        "state": "failed",
+        "exit_code": 1,
+        "started_at": "2026-12-23T07:40:00Z",
+        "finished_at": "2026-12-23T07:46:00Z",
+        "source": "local"
+      }
+    ]
+  }
 }

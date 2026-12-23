@@ -3,7 +3,9 @@ import { CollapsibleContent, CollapsibleRoot, CollapsibleTrigger } from "reka-ui
 import { computed, useId } from "vue";
 
 import type { EnvironmentSnapshot } from "../data/types";
-import { environmentStatus, text } from "../strings";
+import { dateTime } from "../format";
+import { text } from "../strings";
+import StatusBadge from "./StatusBadge.vue";
 import WorkspaceTable from "./WorkspaceTable.vue";
 
 const props = defineProps<{ environment: EnvironmentSnapshot }>();
@@ -11,9 +13,7 @@ const props = defineProps<{ environment: EnvironmentSnapshot }>();
 const heading = useId();
 const name = computed(() => props.environment.name ?? props.environment.address ?? "?");
 const lastContact = computed(() =>
-  props.environment.last_contact === null
-    ? null
-    : new Date(props.environment.last_contact).toLocaleString("fr-FR"),
+  props.environment.last_contact === null ? null : dateTime(props.environment.last_contact),
 );
 </script>
 
@@ -27,9 +27,7 @@ const lastContact = computed(() =>
             {{ name }}
           </CollapsibleTrigger>
         </h2>
-        <span class="badge" :data-status="environment.status">
-          {{ environmentStatus[environment.status] }}
-        </span>
+        <StatusBadge :status="environment.status" />
         <span class="detail">{{ environment.name === "local" ? text.local : environment.address }}</span>
         <span v-if="environment.version" class="detail">{{ text.version }} {{ environment.version }}</span>
         <span v-if="environment.workspaces" class="detail">

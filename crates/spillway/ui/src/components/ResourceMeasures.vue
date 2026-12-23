@@ -1,0 +1,57 @@
+<script setup lang="ts">
+import { computed } from "vue";
+
+import type { DataClient } from "../data/client";
+import type { EnvironmentSnapshot } from "../data/types";
+import { useLoad } from "../load";
+import { environmentName, memoryPercent, thresholds } from "../model";
+import { text } from "../strings";
+import MeasureCurve from "./MeasureCurve.vue";
+
+/** CPU and memory of a reachable environment: last sample and the last 30 minutes. */
+const props = defineProps<{ client: DataClient; environment: EnvironmentSnapshot }>();
+
+const step = 60;
+const current = computed(() => (props.environment.status === "ok" ? props.environment.stats : null));
+const history = useLoad(async () => {
+  const stats = current.value;
+  if (!stats || props.environment.name === null) return null;
+  const from = new Date(Date.parse(stats.sampled_at) - 30 * 60_000).toISOString();
+  return props.client.history(props.environment.name, from, stats.sampled_at, step);
+});
+
+const measures = computed(() => {
+  const stats = current.value;
+  if (!stats) return [];
+  const points = history.value?.points ?? [];
+  const seconds = (time: string) => Date.parse(time) / 1000;
+  return [
+    {
+      measure: text.measure.cpu,
+      value: Math.round(stats.cpu_percent),
+      limit: thresholds.cpu,
+      points: points.map((p) => ({ time: seconds(p.time), percent: Math.round(p.cpu_percent_mean) })),
+    },
+    {
+      measure: text.measure.memory,
+      value: memoryPercent(stats.mem_used_bytes, stats.mem_total_bytes),
+      limit: thresholds.memory,
+      points: points.map((p) => ({
+        time: seconds(p.time),
+        percent: memoryPercent(p.mem_used_bytes_mean, stats.mem_total_bytes),
+      })),
+    },
+  ];
+});
+</script>
+
+<template>
+  <MeasureCurve
+    v-for="measure in measures"
+    :key="measure.measure"
+    v-bind="measure"
+    :step="step"
+    :environment="environmentName(environment)"
+  />
+  <p v-if="measures.length === 0" class="detail">{{ text.noMeasure }}</p>
+</template>

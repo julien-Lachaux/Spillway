@@ -69,15 +69,16 @@ describe("the environments screen", () => {
 
   it("shows an empty environment and an empty list", async () => {
     const [local] = fake.environments as EnvironmentSnapshot[];
-    const empty = mount(fakeClient([{ ...local!, workspaces: [] }]));
+    const empty = mount(fakeClient({ environments: [{ ...local!, workspaces: [] }] }));
     expect(await empty.findByText("Aucun atelier.")).toBeTruthy();
-    const none = mount(fakeClient([]));
+    const none = mount(fakeClient({ environments: [] }));
     expect(await none.findByText("Aucun environnement.")).toBeTruthy();
   });
 
   it("offers to retry when the data cannot be read", async () => {
     let calls = 0;
     const screen = mount({
+      ...fakeClient(),
       listEnvironments: () => (calls++ ? Promise.resolve([]) : Promise.reject(new Error("no"))),
     });
     (await screen.findByRole("button", { name: "Réessayer" })).click();

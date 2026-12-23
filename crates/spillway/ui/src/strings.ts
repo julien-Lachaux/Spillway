@@ -1,5 +1,12 @@
 // Every text of the interface, in French (the language decided for the interface).
-import type { EnvironmentStatus, WorkspaceState } from "./data/types";
+import type { EnvironmentStatus, Role, WorkspaceState } from "./data/types";
+
+export const role: Record<Role, string> = {
+  sensei: "Sensei",
+  dev: "Dev",
+  runner: "Runner",
+  orchestrator: "Orchestrateur",
+};
 
 export const environmentStatus: Record<EnvironmentStatus, string> = {
   ok: "Joignable",
@@ -18,7 +25,8 @@ export const workspaceState: Record<WorkspaceState, string> = {
 };
 
 export const text = {
-  title: "Environnements",
+  sections: { overview: "Aperçu", environments: "Environnements" },
+  sectionsLabel: "Sections",
   skip: "Aller au contenu",
   loading: "Chargement…",
   loadFailed: "Impossible de lire les environnements.",
@@ -34,4 +42,44 @@ export const text = {
   columns: ["Atelier", "Projet", "Branche", "État", "Worktree", "URL"],
   noUrl: "Pas d'URL",
   containers: (running: number, total: number) => `${running}/${total} conteneurs`,
+  indicators: "Indicateurs",
+  attention: "À traiter",
+  nothingToDo: "Rien à traiter.",
+  critical: (count: number) => (count === 0 ? "aucune critique" : `${count} critique${count > 1 ? "s" : ""}`),
+  severity: { danger: "Critique", warning: "Attention" },
+  see: "Voir",
+  seeAbout: (title: string) => `Voir : ${title}`,
+  workspacesTile: "Ateliers · agents en parallèle",
+  devEnvironments: (count: number) => `${count} environnement${count > 1 ? "s" : ""} dev`,
+  runs: "Runs",
+  runsDetail: (running: number, waiting: number) => `${running} en cours · ${waiting} en attente`,
+  runsUnknown: "Inconnus",
+  runsMissing: (count: number) => `${count} runner${count > 1 ? "s" : ""} sans réponse`,
+  loadingValue: "…",
+  workspacesLabel: "Ateliers",
+  workspacesGauge: (used: number, limit: number) => `${used} ateliers sur ${limit}`,
+  runsGauge: (used: number, limit: number) => `${used} runs en cours sur ${limit}`,
+  limitReached: "Limite atteinte",
+  measure: { cpu: "CPU", memory: "Mémoire" },
+  above: (limit: number) => `seuil ${limit} %`,
+  saturated: "saturé",
+  noMeasure: "Mesures indisponibles.",
+  lastContact: "Dernier contact",
+  curve: (measure: string, environment: string, low: number, high: number, now: number) =>
+    `${measure} de ${environment} sur les 30 dernières minutes : de ${low} à ${high} %, actuellement ${now} %`,
+  issue: {
+    stale: (name: string) => `Environnement ${name} injoignable`,
+    incompatible: (name: string) => `Version incompatible sur ${name}`,
+    error: (name: string) => `Erreur sur ${name}`,
+    unconfirmed: (name: string) => `Clé d'hôte à confirmer : ${name}`,
+    limit: (name: string) => `Limite d'ateliers atteinte sur ${name}`,
+    limitDetail: (used: number, limit: number) => `${used}/${limit} ateliers.`,
+    threshold: (measure: string, name: string) => `${measure} de ${name} au-dessus du seuil`,
+    thresholdDetail: (value: number, limit: number) => `${value} % pour un seuil de ${limit} %.`,
+    failed: (slug: string) => `Atelier en échec : ${slug}`,
+    containers: (slug: string) => `Conteneurs au-dessus de leurs limites : ${slug}`,
+    check: (name: string) => `Vérification en échec sur ${name}`,
+    warning: (name: string) => `Avertissement de ${name}`,
+    update: (name: string, version: string) => `Mise à jour ${version} non faite sur ${name}`,
+  },
 };

@@ -1,15 +1,21 @@
 <script setup lang="ts">
-import { onMounted, ref, shallowRef } from "vue";
+import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from "vue";
 
-import EnvironmentSection from "./components/EnvironmentSection.vue";
 import type { DataClient } from "./data/client";
 import type { EnvironmentSnapshot } from "./data/types";
+import { href, screens, useRoute } from "./route";
+import EnvironmentsScreen from "./screens/EnvironmentsScreen.vue";
+import OverviewScreen from "./screens/OverviewScreen.vue";
 import { text } from "./strings";
 
 const props = defineProps<{ client: DataClient }>();
 
 const environments = shallowRef<EnvironmentSnapshot[] | null>(null);
 const failed = ref(false);
+const route = useRoute();
+const title = computed(() => text.sections[route.value.screen]);
+const content = useTemplateRef("content");
+const heading = useTemplateRef("heading");
 
 async function load(): Promise<void> {
   failed.value = false;
@@ -21,24 +27,36 @@ async function load(): Promise<void> {
 }
 
 onMounted(load);
+watch(title, (value) => (document.title = `${value} · Spillway`), { immediate: true });
+// A new screen is announced by moving the focus to its title.
+watch(route, async () => {
+  await nextTick();
+  heading.value?.focus();
+});
 </script>
 
 <template>
-  <a class="skip" href="#content">{{ text.skip }}</a>
-  <main id="content" tabindex="-1">
-    <h1>{{ text.title }}</h1>
-    <div v-if="failed" role="alert">
-      <p>{{ text.loadFailed }}</p>
-      <button type="button" @click="load">{{ text.retry }}</button>
-    </div>
-    <p v-else-if="environments === null" role="status">{{ text.loading }}</p>
-    <p v-else-if="environments.length === 0">{{ text.none }}</p>
-    <template v-else>
-      <EnvironmentSection
-        v-for="environment in environments"
-        :key="environment.name ?? environment.address ?? ''"
-        :environment="environment"
-      />
-    </template>
-  </main>
+  <a class="skip" href="#content" @click.prevent="content?.focus()">{{ text.skip }}</a>
+  <div class="shell">
+    <nav class="sidebar" :aria-label="text.sectionsLabel">
+      <ul>
+        <li v-for="screen in screens" :key="screen">
+          <a :href="href(screen)" :aria-current="route.screen === screen ? 'page' : undefined">
+            {{ text.sections[screen] }}
+          </a>
+        </li>
+      </ul>
+    </nav>
+    <main id="content" ref="content" tabindex="-1">
+      <h1 ref="heading" tabindex="-1">{{ title }}</h1>
+      <div v-if="failed" role="alert">
+        <p>{{ text.loadFailed }}</p>
+        <button type="button" @click="load">{{ text.retry }}</button>
+      </div>
+      <p v-else-if="environments === null" role="status">{{ text.loading }}</p>
+      <p v-else-if="environments.length === 0">{{ text.none }}</p>
+      <OverviewScreen v-else-if="route.screen === 'overview'" :client="client" :environments="environments" />
+      <EnvironmentsScreen v-else :environments="environments" />
+    </main>
+  </div>
 </template>

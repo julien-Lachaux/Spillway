@@ -4,7 +4,7 @@
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::Value;
-use spillway_common::environment::EnvironmentInfo;
+use spillway_common::environment::{Check, EnvironmentInfo, EnvironmentStats};
 use spillway_common::workspace::Workspace;
 
 const FAKE: &str = include_str!("../ui/src/data/fake.json");
@@ -23,6 +23,12 @@ fn the_fake_data_of_the_view_follows_the_contract() {
         if !environment["info"].is_null() {
             round_trip::<EnvironmentInfo>(&environment["info"]);
             infos += 1;
+        }
+        if !environment["stats"].is_null() {
+            round_trip::<EnvironmentStats>(&environment["stats"]);
+        }
+        if let Some(checks) = environment["checks"].as_array() {
+            checks.iter().for_each(round_trip::<Check>);
         }
         if let Some(list) = environment["workspaces"].as_array() {
             list.iter().for_each(round_trip::<Workspace>);

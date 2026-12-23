@@ -6,7 +6,8 @@ import type { DataClient } from "../src/data/client";
 
 const mounted: VueApp[] = [];
 
-export function mount(client: DataClient) {
+export function mount(client: DataClient, hash = "#/environments") {
+  location.hash = hash;
   const root = document.body.appendChild(document.createElement("div"));
   const app = createApp(App, { client });
   app.mount(root);
