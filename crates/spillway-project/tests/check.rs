@@ -19,7 +19,7 @@ name = "demo-lib"
 up = ["scripts/up.sh"]
 
 [agents]
-code-review = { enabled = true, overlay = "docs/review.md" }
+review-code = { enabled = true, overlay = "docs/review.md" }
 
 [runs]
 env_template = ".env.example"
@@ -47,7 +47,7 @@ fn a_clean_project_passes() {
     assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
     assert_eq!(
         stdout(&o),
-        format!("ok: 5 managed files checked (spillway-project {VERSION}).\n")
+        format!("ok: 15 managed files checked (spillway-project {VERSION}).\n")
     );
     assert!(p.run(&["check", "--quiet"]).stdout.is_empty());
 
@@ -57,7 +57,7 @@ fn a_clean_project_passes() {
     assert_eq!(v["ok"], true);
     assert_eq!(v["contract"], 1);
     assert_eq!(v["data"]["version"], VERSION);
-    assert_eq!(v["data"]["managed_files"], 5);
+    assert_eq!(v["data"]["managed_files"], 15);
 }
 
 #[test]
@@ -459,7 +459,7 @@ fn rev_looks_for_the_files_of_the_definition_in_the_commit() {
     let text = stderr(&o);
     for place in [
         "8:/workspace/up/0: command_not_found: ",
-        "11:/agents/code-review/overlay: file_not_found: ",
+        "11:/agents/review-code/overlay: file_not_found: ",
         "14:/runs/env_template: file_not_found: ",
     ] {
         assert!(
