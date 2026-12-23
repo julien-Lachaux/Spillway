@@ -3,13 +3,15 @@
 
 use std::ffi::OsString;
 use std::fs::{self, File};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 use semver::Version;
+use spillway_common::release::ReleaseKey;
 
 use crate::fingerprint::{self, Hasher};
 use crate::output::Problem;
+use crate::release::Signed;
 
 const BINARY: &str = if cfg!(windows) {
     "spillway-project.exe"
@@ -20,11 +22,21 @@ const BINARY: &str = if cfg!(windows) {
 /// Largest release binary accepted.
 const MAX_BINARY: u64 = 512 * 1024 * 1024;
 
+/// Largest checksum file, signature or release list read.
+pub const MAX_TEXT: usize = 8 * 1024 * 1024;
+
+/// Kept beside a binary of the user's cache that was taken with a release key.
+const SUMS: &str = "checksums.txt";
+const SIGNATURE: &str = "checksums.txt.minisig";
+
 /// Where releases come from. Only init, sync and upgrade may be given one: `check` never
 /// downloads anything.
 pub trait ReleaseSource {
     /// Write the release binary of `version` for `target` to `out`.
     fn binary(&self, version: &Version, target: &str, out: &mut dyn Write) -> io::Result<()>;
+
+    /// The checksum list of `version` and its signature, verified with `key`.
+    fn signed(&self, version: &Version, key: &ReleaseKey) -> Result<Signed, Problem>;
 }
 
 /// The system cache of runners: owned by root, looked up before the user's. Nothing here fills it.
@@ -147,9 +159,11 @@ impl Cache {
             if keep.contains(&version) || !entry.file_type().map_err(io)?.is_dir() {
                 continue;
             }
-            match fs::remove_file(entry.path().join(BINARY)) {
-                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(io(e)),
-                _ => {}
+            for file in [BINARY, SUMS, SIGNATURE] {
+                match fs::remove_file(entry.path().join(file)) {
+                    Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(io(e)),
+                    _ => {}
+                }
             }
             fs::remove_dir(entry.path()).map_err(io)?;
             removed.push(version);
@@ -181,6 +195,57 @@ impl Cache {
         }
         self.refuse_shared(&path)?;
         verify(&path, version, sha256).map(Some)
+    }
+
+    /// Refuse to start `binary` unless the signed list kept beside it covers it. The system
+    /// cache is exempt: only root writes there, and root is who gives the key.
+    pub fn proven(
+        &self,
+        binary: &Path,
+        version: &Version,
+        target: &str,
+        sha256: &str,
+        key: &ReleaseKey,
+    ) -> Result<(), Problem> {
+        if !binary.starts_with(&self.dir) {
+            return Ok(());
+        }
+        let folder = self.dir.join(version.to_string());
+        let read = |name| {
+            let file = folder.join(name);
+            // Before opening: opening a named pipe would block.
+            fs::metadata(&file).ok().filter(|m| m.is_file())?;
+            let mut text = String::new();
+            let mut limited = File::open(file).ok()?.take(MAX_TEXT as u64);
+            limited.read_to_string(&mut text).ok()?;
+            Some(text)
+        };
+        let (Some(sums), Some(signature)) = (read(SUMS), read(SIGNATURE)) else {
+            return Err(Problem::error(
+                "release_signature_invalid",
+                &binary.display().to_string(),
+                format!(
+                    "a release key is configured and no signature is kept for Spillway {version}."
+                ),
+            )
+            .fix("It was not run. Run `spillway-project sync`, which fetches the signature."));
+        };
+        Signed { sums, signature }.covers(key, version, target, sha256)
+    }
+
+    /// Keep the signed list of an installed `version`. Each file is replaced in one step; a pair
+    /// left half written does not verify and is fetched again.
+    pub fn keep(&self, version: &Version, signed: &Signed) -> Result<(), Problem> {
+        let folder = self.dir.join(version.to_string());
+        let shown = folder.display().to_string();
+        let io = |e: io::Error| Problem::io(&shown, format!("cannot write to the cache: {e}."));
+        create_private(&folder).map_err(io)?;
+        for (name, text) in [(SUMS, &signed.sums), (SIGNATURE, &signed.signature)] {
+            let tmp = folder.join(format!(".{name}-{}", std::process::id()));
+            fs::write(&tmp, text).map_err(io)?;
+            fs::rename(&tmp, folder.join(name)).map_err(io)?;
+        }
+        Ok(())
     }
 
     /// Refuse a cache that any account could change between the check and the start.
@@ -357,6 +422,10 @@ pub mod tests {
                 return Err(io::Error::other("connection lost"));
             }
             out.write_all(&CONTENT[5..])
+        }
+
+        fn signed(&self, _: &Version, _: &ReleaseKey) -> Result<Signed, Problem> {
+            unreachable!("these tests have no release key")
         }
     }
 

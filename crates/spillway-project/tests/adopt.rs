@@ -418,6 +418,9 @@ fn with_a_release_key_init_takes_a_signed_release() {
         let o = p.run(&["init", "--version", VERSION]);
         assert_eq!(o.status.code(), Some(0), "{file}: {}", stderr(&o));
         assert!(asked(&p).contains("checksums.txt.minisig"));
+        // Kept for the offline starts of this version.
+        let kept = cached(&p, VERSION).with_file_name("checksums.txt.minisig");
+        assert!(kept.is_file(), "{file}");
         assert!(!stderr(&o).contains("not checked"), "{}", stderr(&o));
     }
 }
@@ -496,4 +499,86 @@ fn a_key_in_the_project_is_not_a_release_key() {
     let o = p.run(&["init", "--version", VERSION]);
     assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
     assert!(stderr(&o).contains("is not checked"), "{}", stderr(&o));
+}
+
+const PINNED_ELSEWHERE: &str = "99.0.0";
+const PINNED_BINARY: &str = "#!/bin/sh\necho \"pinned $*\"\n";
+
+/// An adopted project that now pins another, published version, on a machine that has a key.
+fn pinned_elsewhere(key: &KeyPair) -> Project {
+    let p = adopted();
+    publish(&p, PINNED_ELSEWHERE, PINNED_BINARY);
+    let text = lock(
+        PINNED_ELSEWHERE,
+        &[(&target(), &sha256(PINNED_BINARY.as_bytes()))],
+    );
+    p.write(".spillway/lock.toml", &text);
+    trust(&p, USER_KEY, key);
+    p
+}
+
+fn refused(o: &std::process::Output, why: &str) {
+    assert_eq!(o.status.code(), Some(4), "{}", stderr(o));
+    assert!(
+        stderr(o).contains("release_signature_invalid"),
+        "{}",
+        stderr(o)
+    );
+    assert!(stderr(o).contains(why), "{}", stderr(o));
+    assert!(!stdout(o).contains("pinned"), "{}", stdout(o));
+}
+
+#[test]
+fn with_a_release_key_sync_downloads_only_a_signed_release() {
+    let key = key_pair();
+    let p = pinned_elsewhere(&key);
+    refused(&p.run(&["sync"]), "the release has no signature");
+    sign(&p, PINNED_ELSEWHERE, &key_pair(), PINNED_ELSEWHERE);
+    refused(&p.run(&["sync"]), "does not match the release key");
+    assert!(!cached(&p, PINNED_ELSEWHERE).exists());
+
+    sign(&p, PINNED_ELSEWHERE, &key, PINNED_ELSEWHERE);
+    let o = p.run(&["sync"]);
+    assert_eq!(stdout(&o), "pinned sync\n", "{}", stderr(&o));
+    // Offline commands verify what was kept: nothing more is asked.
+    let before = asked(&p);
+    assert_eq!(stdout(&p.run(&["check"])), "pinned check\n");
+    assert_eq!(asked(&p), before);
+}
+
+#[test]
+fn with_a_release_key_a_cached_binary_without_a_signature_is_not_started() {
+    let key = key_pair();
+    let p = pinned_elsewhere(&key);
+    p.write_executable(&cached(&p, PINNED_ELSEWHERE), PINNED_BINARY);
+    refused(&p.run(&["check"]), "no signature is kept");
+    sign(&p, PINNED_ELSEWHERE, &key, PINNED_ELSEWHERE);
+    assert_eq!(stdout(&p.run(&["sync"])), "pinned sync\n");
+    assert_eq!(stdout(&p.run(&["check"])), "pinned check\n");
+    // Another key on the machine: what was kept no longer counts.
+    trust(&p, USER_KEY, &key_pair());
+    refused(&p.run(&["check"]), "does not match the release key");
+}
+
+#[test]
+fn with_a_release_key_the_lock_must_pin_the_signed_binary() {
+    let key = key_pair();
+    let p = pinned_elsewhere(&key);
+    sign(&p, PINNED_ELSEWHERE, &key, PINNED_ELSEWHERE);
+    let other = lock(PINNED_ELSEWHERE, &[(&target(), &sha256(b"another"))]);
+    p.write(".spillway/lock.toml", &other);
+    refused(&p.run(&["sync"]), "not the binary the lock pins");
+    assert!(!cached(&p, PINNED_ELSEWHERE).exists());
+}
+
+#[test]
+fn prune_removes_a_version_with_its_signature() {
+    let key = key_pair();
+    let p = pinned_elsewhere(&key);
+    sign(&p, PINNED_ELSEWHERE, &key, PINNED_ELSEWHERE);
+    assert_eq!(stdout(&p.run(&["sync"])), "pinned sync\n");
+    p.write(".spillway/lock.toml", &lock(VERSION, &[]));
+    let o = p.run(&["prune"]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    assert!(!cached(&p, PINNED_ELSEWHERE).parent().unwrap().exists());
 }

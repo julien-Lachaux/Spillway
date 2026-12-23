@@ -217,6 +217,9 @@ not in the cache.
   every target, download the binary for this machine, check it, install it in the cache.
 - Later fetches (another machine, same lock): the hash in the lock is the reference. A binary
   that does not match is deleted and refused (`binary_checksum_mismatch`, exit 4).
+- With a release key on the machine, every fetch, and every start from the user's cache, also
+  requires the signed checksum list of that version to give that hash
+  (`release_signature_invalid`, exit 4). The list and its signature are kept beside the binary.
 - Cache install is atomic (download to a temporary file in `<cache>`, check, rename) and
   guarded by a lock file, so two concurrent calls on one machine do not corrupt it.
 - Honours `HTTPS_PROXY`; fixed timeouts; one clear error (`network_error`, exit 4) naming the
@@ -283,7 +286,7 @@ Exit status (stable; documented in `--help`):
 | 1 | The project has problems the project can fix (push-blocking). | `lock_missing`, `lock_invalid`, `lock_mismatch`, `managed_file_missing`, `managed_file_modified`, `definition_missing`, `definition_invalid`, `definition_outdated` |
 | 2 | Usage error. | `invalid_usage` |
 | 3 | Version incompatibility: the files are newer than the binary can read. | `lock_format_unsupported`, `definition_schema_newer` |
-| 4 | The machine, not the project, is at fault: it should be reported, not "fixed" in the push. | `version_not_installed`, `binary_checksum_mismatch`, `io_error`, `network_error` and `release_signature_invalid` (other commands only), `hook_not_installed` (`sync`, `upgrade`) |
+| 4 | The machine, not the project, is at fault: it should be reported, not "fixed" in the push. | `version_not_installed`, `binary_checksum_mismatch`, `io_error`, `network_error` (other commands only), `release_signature_invalid`, `hook_not_installed` (`sync`, `upgrade`) |
 
 Codes 3 and 4 line up with `spillway-env` (3 = incompatible) and leave the infrastructure
 failures distinguishable in a hook or in CI. `255` and values above 125 are never used. `internal`
@@ -349,8 +352,8 @@ had copied or linked out of the submodule show up as `path_conflict` and are lis
 ## Security
 
 - **Checksums.** Every binary is checked against the release checksum file at `init`/`upgrade`
-  and against the lock at every fetch and every execution from the cache. The signature of the
-  checksum file is checked when releases are signed (publication card). Only the release URL
+  and against the lock at every fetch and every execution from the cache. Where a release key is
+  configured, the signature of the checksum file is checked too (above). Only the release URL
   compiled into the binary is used.
 - **`check` is offline and read-only.** No network, no write, no Git config change.
 - **`check` never executes project commands.** Commands declared in the definition are checked

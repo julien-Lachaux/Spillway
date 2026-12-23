@@ -159,8 +159,8 @@ download and at every start from the cache.
 
 ### Signature
 
-With a [release public key](releases.md) on the machine, `init` and `upgrade` take checksums
-only from a `checksums.txt` that `checksums.txt.minisig` signs with that key, for that version.
+With a [release public key](releases.md) on the machine, a release is downloaded or started only
+if `checksums.txt.minisig` signs its `checksums.txt` with that key, for that version.
 The first of these files that exists is the key:
 
 1. `/etc/spillway/release.pub` (Unix), put there by root;
@@ -169,16 +169,19 @@ The first of these files that exists is the key:
 
 Nothing in a project can name a key. With a key:
 
-- a wrong signature, or a release published without one (404), stops the command before anything
-  is downloaded or written (`release_signature_invalid`, exit 4); any other failure to download the
+- a wrong signature, a release published without one (404), or a signed list that does not give
+  the checksum the lock records, stops the command before the binary is downloaded (`release_signature_invalid`, exit 4); any other failure to download the
   signature is `network_error` (exit 4);
 - a key file that cannot be used stops it too (`io_error`, exit 4): the next file is not tried.
 
 With no key, the checksums are taken unsigned, as before, and the command says so on stderr
 (not with `--quiet`).
 
-`sync`, and every start of the pinned version, compare the binary with the checksum the lock
-records: they do not fetch the signature again.
+`init`, `sync` and `upgrade` keep the signed list beside the binary in your cache, so that the
+offline starts of the pinned version (`check`, the hook) verify it again. A binary cached
+without it, or signed with a key that was since replaced, is not started: run
+`spillway-project sync`, which fetches the signature. The system cache is not checked this way:
+only root writes there, and root is who gives the key.
 
 | Cache | Used on | Filled by |
 | --- | --- | --- |
