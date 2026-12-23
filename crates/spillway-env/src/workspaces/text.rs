@@ -131,6 +131,23 @@ impl Output {
                     &attempt,
                 ])
             }
+            Self::Definition(d) => {
+                let mut text = line(&[&d.project, &d.base, &d.commit]);
+                for overlay in &d.overlays {
+                    text += &line(&[overlay.key, &overlay.path]);
+                }
+                for path in &d.omitted {
+                    text += &line(&["omitted", path]);
+                }
+                text
+            }
+            Self::Tests(t) => {
+                let mut text = line(&[&t.slug, t.state, t.outcome.as_deref().unwrap_or("-")]);
+                for l in &t.lines {
+                    text += &line(&[l]);
+                }
+                text
+            }
             Self::AgentLogs { lines } => lines.iter().map(|l| line(&[l])).collect(),
             Self::Changes(c) => {
                 let clean = if c.clean { "clean" } else { "dirty" };

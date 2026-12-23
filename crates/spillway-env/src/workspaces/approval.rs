@@ -28,13 +28,26 @@ const MAX_KEPT: usize = 16;
 pub enum Hook {
     Up,
     Down,
+    TestsUnit,
+    TestsE2e,
 }
 
 impl Hook {
+    /// The command of a name `project::test_commands` gave.
+    pub fn of_test(name: &str) -> Self {
+        if name == "tests.e2e" {
+            Self::TestsE2e
+        } else {
+            Self::TestsUnit
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Up => "workspace.up",
             Self::Down => "workspace.down",
+            Self::TestsUnit => "tests.unit",
+            Self::TestsE2e => "tests.e2e",
         }
     }
 }
@@ -185,8 +198,21 @@ pub(super) fn approve(
         }
     };
     let definition = project::definition(&folder)?;
+    let text = read_bounded(
+        &folder.join(spillway_project::definition::DEFINITION_PATH),
+        spillway_project::definition::MAX_BYTES as u64,
+    )
+    .ok()
+    .and_then(|bytes| String::from_utf8(bytes).ok());
+    // Tests still to be decided leave nothing to approve for them.
+    let tests = text
+        .and_then(|text| project::test_commands(&text).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(name, argv)| (Hook::of_test(&name), Some(argv)));
     let commands: Vec<Command> = [(Hook::Up, definition.up), (Hook::Down, definition.down)]
         .into_iter()
+        .chain(tests)
         .filter_map(|(hook, argv)| {
             let argv = argv?;
             Some(Command {

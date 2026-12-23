@@ -375,6 +375,8 @@ fn create(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failu
         retried_from: 0,
         not_before: None,
         reviewing: None,
+        tested: None,
+        test_log: Vec::new(),
     };
     store.save_task(&task)?;
     Ok(json!({ "task": task }))

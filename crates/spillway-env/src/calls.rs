@@ -26,7 +26,7 @@ const MAX_VALUE_LEN: usize = 200;
 
 /// The calls that change something or are the operator's only, with the arguments recorded for
 /// each. `repo.prepare` and `repo.clone` record the project of their `url`, never the URL.
-const RECORDED: [(&str, &[&str]); 20] = [
+const RECORDED: [(&str, &[&str]); 21] = [
     ("environment.request-limit", &["max_workspaces", "max_runs"]),
     ("environment.request-update", &["version"]),
     ("environment.request-roles", &["roles"]),
@@ -39,6 +39,7 @@ const RECORDED: [(&str, &[&str]); 20] = [
         &["slug", "role", "provider", "model", "attempt"],
     ),
     ("agent.stop", &["slug"]),
+    ("workspace.tests-start", &["slug", "base"]),
     ("worktree.remove", &["path", "force"]),
     ("route.remove", &["address"]),
     ("repo.prepare", &["rotate"]),
@@ -215,7 +216,7 @@ mod tests {
 
     #[test]
     fn every_command_is_recorded_or_a_read() {
-        const READS: [&str; 21] = [
+        const READS: [&str; 23] = [
             "version",
             "environment.info",
             "environment.check",
@@ -237,6 +238,8 @@ mod tests {
             "agent.logs",
             "workspace.changes",
             "provider.check",
+            "project.definition",
+            "workspace.tests-show",
         ];
         for command in crate::command::all() {
             let recorded = RECORDED.iter().any(|(c, _)| *c == command);

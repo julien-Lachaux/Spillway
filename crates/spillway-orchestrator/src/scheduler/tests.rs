@@ -48,6 +48,9 @@ struct Machine {
     providers: Vec<&'static str>,
     /// Slug to the session `agent.show` answers.
     workspaces: BTreeMap<String, Value>,
+    /// The outcome of the next test run, and the definition file.
+    tests: Option<&'static str>,
+    definition: Option<String>,
     /// What the last session printed.
     log: Vec<String>,
     commit: String,
@@ -145,6 +148,10 @@ impl Environments for Fake {
                 CallError::Refused(ContractError::new(ErrorCode::UnknownWorkspace, "none"))
             })?,
             "agent.stop" => json!({}),
+            "project.definition" => json!({"definition": machine.definition}),
+            "workspace.tests-start" | "workspace.tests-show" => json!({
+                "state": "exited", "outcome": machine.tests.unwrap_or("none"),
+                "commit": machine.commit, "lines": ["assertion failed"]}),
             "agent.logs" => json!({"lines": machine.log}),
             "workspace.changes" => json!({"commit": machine.commit, "clean": true,
                 "files": [{"path": "a\u{1b}b", "added": 3, "removed": null}]}),
@@ -741,4 +748,66 @@ fn no_review_by_the_author_model() {
         .log
         .iter()
         .any(|e| e.message.contains("other than the author's")));
+}
+
+#[test]
+fn declared_tests_must_pass_before_any_review() {
+    let w = World::new();
+    w.fake
+        .change("one", |m| m.tests = Some("runner_unreachable"));
+    let id = w.add(1, 1);
+    w.tick();
+    let slug = w.task(&id).workspace.unwrap();
+    w.fake.end("one", &slug, "done", Some(0));
+    w.tick();
+    let task = w.task(&id);
+    assert_eq!(state(&task), (State::Waiting, Some(WaitingReason::Runner)));
+    assert!(task.active.unwrap().testing.is_some());
+    assert_eq!(w.fake.called("agent.start").len(), 1);
+
+    // Red: the attempt fails and the fixer reads the output.
+    w.fake.change("one", |m| m.tests = Some("red"));
+    w.later(60);
+    w.tick();
+    let task = w.task(&id);
+    assert_eq!(task.attempts[0].tests.as_deref(), Some("red"));
+    assert_eq!(w.fake.called("agent.start").len(), 1);
+    w.tick();
+    let start = &w.fake.called("agent.start")[1].1;
+    assert_eq!(start["role"], "fixer");
+    assert!(start["brief"]
+        .as_str()
+        .unwrap()
+        .contains("assertion failed"));
+
+    w.fake.change("one", |m| m.tests = Some("passed"));
+    w.fake.end("one", &slug, "done", Some(0));
+    w.tick();
+    let task = w.task(&id);
+    assert_eq!(state(&task), (State::Review, Some(WaitingReason::Reviewer)));
+    assert_eq!(task.result.unwrap().tests.as_deref(), Some("green"));
+}
+
+#[test]
+fn giving_up_is_a_failure_that_the_fixer_takes_over() {
+    let w = World::new();
+    let id = w.add(1, 1);
+    w.tick();
+    let slug = w.task(&id).workspace.unwrap();
+    w.fake.end("one", &slug, "gave-up", Some(3));
+    w.tick();
+    w.tick();
+    assert_eq!(w.fake.called("agent.start")[1].1["role"], "fixer");
+}
+
+#[test]
+fn the_project_turns_agents_off() {
+    let w = World::new();
+    w.fake.change("one", |m| {
+        m.definition =
+            Some("languages = [\"rust\"]\n[agents]\ndev-back = { enabled = false }\n".into());
+    });
+    let id = w.add(1, 1);
+    w.tick();
+    assert_eq!(w.task(&id).error.as_deref(), Some("agent_inactive"));
 }

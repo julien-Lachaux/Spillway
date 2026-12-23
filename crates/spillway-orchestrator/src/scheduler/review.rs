@@ -11,8 +11,8 @@ use spillway_log::fields;
 use spillway_routing::{Lane, PickRequest, Refusal};
 
 use super::{
-    after, ahead, journal, max_attempts, note, progress, session_timeout, Scheduler,
-    COOLDOWN_SECONDS, OPERATOR_SECONDS, RETRY_SECONDS, STOP_GRACE_SECONDS,
+    after, ahead, clean, definition, journal, max_attempts, note, progress, session_timeout,
+    Scheduler, COOLDOWN_SECONDS, OPERATOR_SECONDS, RETRY_SECONDS, STOP_GRACE_SECONDS,
 };
 use crate::environments::CallError;
 use crate::error::Failure;
@@ -25,7 +25,6 @@ const ROLES: [&str; 2] = ["review-code", "review-security"];
 const MAX_SILENT: u32 = 3;
 const LOG_TAIL: u32 = 200;
 const MAX_REMARKS: usize = 50;
-const MAX_REMARK_CHARS: usize = 500;
 
 pub(super) fn step(scheduler: &Scheduler<'_>, task: Task) -> Result<(), Failure> {
     if task.waiting_reason != Some(WaitingReason::Reviewer) {
@@ -84,6 +83,31 @@ fn start(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(),
             "the repository cannot be read".into(),
         );
     };
+    let definition = match definition::read(scheduler, &task.environment, &repo, &base) {
+        Ok(definition) => definition,
+        Err(why) => return later(scheduler, &task, RETRY_SECONDS, why),
+    };
+    // A role the project turns off is passed over.
+    if !definition.active(role) {
+        scheduler.commit(&task, |t| {
+            if step + 1 < ROLES.len() {
+                t.reviewing = Some(Reviewing {
+                    step: step + 1,
+                    model: None,
+                    started_at: None,
+                    code: String::new(),
+                    commit: String::new(),
+                    silent: 0,
+                });
+                Ok(())
+            } else {
+                t.reviewing = None;
+                t.progress = progress(4);
+                t.apply(Change::Wait(WaitingReason::Publication))
+            }
+        })?;
+        return Ok(());
+    }
     let approved_level = match &task.approval {
         Some(id) => journal::approved_level(scheduler.journal, id, &task.id, &repo)
             .map_err(|why| Failure::new("journal_unavailable", why))?,
@@ -128,6 +152,10 @@ fn start(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(),
         Ok(commit) => commit,
         Err(e) => return later(scheduler, &task, RETRY_SECONDS, said(&e)),
     };
+    if task.tested.as_ref().is_some_and(|tested| *tested != commit) {
+        let why = "the branch changed since its tests passed".into();
+        return later(scheduler, &task, OPERATOR_SECONDS, why);
+    }
     let code = spillway_log::journal::new_id(now)
         .map_err(Failure::runtime)?
         .rsplit('-')
@@ -365,13 +393,6 @@ fn conclude(
         }
         Err(why) => Err(Failure::new("journal_unavailable", why)),
     }
-}
-
-fn clean(line: &str) -> String {
-    line.chars()
-        .filter(|c| !fields::is_unsafe_char(*c))
-        .take(MAX_REMARK_CHARS)
-        .collect()
 }
 
 /// The verdict of the last line, and the lines before it.

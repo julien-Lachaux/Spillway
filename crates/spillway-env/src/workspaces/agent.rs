@@ -33,7 +33,7 @@ use crate::settings;
 
 const FORMAT: u32 = 1;
 /// The variable that marks the processes of a session.
-const MARKER: &str = "SPILLWAY_AGENT_SESSION";
+pub(super) const MARKER: &str = "SPILLWAY_AGENT_SESSION";
 const MAX_BRIEF_BYTES: usize = 64 * 1024;
 const MAX_TIMEOUT_SECONDS: u64 = 24 * 3600;
 const MAX_ATTEMPT: u64 = 1000;
@@ -88,7 +88,7 @@ pub struct AgentStatus {
     pub outcome: Option<String>,
 }
 
-fn now() -> String {
+pub(super) fn now() -> String {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .ok()
@@ -219,7 +219,7 @@ fn processes(_marker: &str, _leader: Option<i32>) -> Vec<i32> {
 }
 
 /// Ask every process of the session to end, then kill what is left.
-fn end_processes(marker: &str, leader: Option<i32>) {
+pub(super) fn end_processes(marker: &str, leader: Option<i32>) {
     #[cfg(unix)]
     {
         use rustix::process::{kill_process, Pid, Signal};

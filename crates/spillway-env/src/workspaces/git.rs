@@ -217,6 +217,47 @@ impl<'a> Git<'a> {
         Ok(())
     }
 
+    /// The content of the file `path` in `commit`. `None`: no such entry. `Some(None)`: not a
+    /// plain file of at most `max` bytes. `commit` is an identifier and `path` is checked by
+    /// the caller.
+    pub async fn file_at(
+        &self,
+        repo: &Path,
+        commit: &str,
+        path: &str,
+        max: u64,
+    ) -> Result<Option<Option<Vec<u8>>>, ContractError> {
+        let args = [
+            "--literal-pathspecs",
+            "ls-tree",
+            "-l",
+            "-z",
+            commit,
+            "--",
+            path,
+        ];
+        let done = self.local(repo, &args).await?;
+        if done.code != Some(0) {
+            return Err(failure(format!("git ls-tree: {}", done.stderr)));
+        }
+        let entry = String::from_utf8_lossy(&done.stdout);
+        let Some(header) = entry.split(['\t', '\0']).next().filter(|h| !h.is_empty()) else {
+            return Ok(None);
+        };
+        let fields: Vec<&str> = header.split_whitespace().collect();
+        let [mode, _, id, size] = fields[..] else {
+            return Err(failure("git ls-tree: unexpected answer"));
+        };
+        if !mode.starts_with("100") || size.parse::<u64>().map_or(true, |s| s > max) {
+            return Ok(Some(None));
+        }
+        let done = self.local(repo, &["cat-file", "blob", id]).await?;
+        match done.code {
+            Some(0) => Ok(Some(Some(done.stdout))),
+            _ => Err(failure(format!("git cat-file: {}", done.stderr))),
+        }
+    }
+
     /// The files `head` changes since it left `base`, with their added and removed lines.
     pub async fn numstat(
         &self,

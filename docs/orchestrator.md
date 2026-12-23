@@ -5,7 +5,7 @@ Distributes the work between the agents of the projects. Specification:
 [model-routing.md](model-routing.md).
 
 **Built so far:** tasks are created, worked on by an agent session, reviewed, and then wait for
-publication. **Nothing runs the project's tests yet**, and nothing publishes.
+publication. Nothing publishes yet.
 
 ## Commands
 
@@ -37,8 +37,8 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | `task.create` | `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | Yes |
 
 `task.create` needs the matrix (`routing.toml`) of this machine, to check the level. `type` and
-`agent` take the values of the journal. Whether the agent is active in the project is not checked
-yet.
+`agent` take the values of the journal. An agent the project turns off fails the task
+(`agent_inactive`) when it would start.
 
 ## Environments
 
@@ -60,14 +60,18 @@ Every 5 seconds, oldest task first:
   A task keeps its environment once its work is there.
 - **A running task** is read with `agent.show`. A session that is gone is a failed attempt
   (`interrupted`). Past the time limit it is stopped.
-- **An ended session** closes the attempt (`finish` in the journal). `done` goes to `review`;
-  anything else makes a new attempt, until `max_attempts` since the last `task.retry`. After a
+- **A session that says `done`** is followed by the project's tests (`workspace.tests-start`,
+  `tests-show`), if its base branch declares any. They must pass: a red run is a failure, and the
+  `fixer` gets the end of the output. A runner that cannot be reached, a missing command or
+  approval, or uncommitted files make the task wait (`runner`, `operator`); it is never passed on.
+- **An ended attempt** is journalled (`finish`). Passed work goes to `review`; anything else makes
+  a new attempt, until `max_attempts` since the last `task.retry`. After a
   quota or a provider error the model is left aside for an hour.
 
 - **A finished work is reviewed** by `review-code` then `review-security`, each a session in the
   same workspace, with another model than the author's. The verdict is the reviewer's last line,
   with a code chosen for that round. `changes` or `rejected` is a failure: a `fixer` gets the
-  remarks, and two failures move the task a level up (the matrix's `max_failures`). A session
+  remarks. Red tests, a refused review and `gave-up` are failures, and two failures move the task a level up (the matrix's `max_failures`). A session
   without a verdict, or a branch that changed meanwhile, is not a failure: it is done again, and
   after three in a row only every 5 minutes.
 
@@ -83,9 +87,9 @@ Every 5 seconds, oldest task first:
 An environment that has both the roles `orchestrator` and `dev` runs no top level by default of a
 project or a role without `task.approve`: its agents can read what the orchestrator holds.
 
-Not yet checked: that the agent is active in the project, and the Spillway version the project
-pins (the orchestrator has no way to read a project's definition). A task without a `language` is
-journalled with `none`.
+The definition of the base branch (`project.definition`) says which agents and reviewers are on,
+and the language of a task that names none. Not yet checked: the Spillway version the project pins
+(the lock file is not read).
 
 Requests that change something are answered one at a time, and `task.stop` calls the
 environment. One `workspace.up` at a time: a long one delays the other tasks.

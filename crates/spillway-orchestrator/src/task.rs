@@ -204,6 +204,12 @@ pub struct Task {
     /// The review of the last attempt, while there is one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reviewing: Option<Reviewing>,
+    /// The commit the tests passed on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tested: Option<String>,
+    /// The end of the output of the last red run.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub test_log: Vec<String>,
 }
 
 /// One review: a session of each role in turn, on one commit.
@@ -227,6 +233,19 @@ pub struct Active {
     pub started_at: String,
     /// The branch the work is compared with.
     pub base: String,
+    /// The session said done: the project's tests are what is left of the attempt.
+    #[serde(default)]
+    pub testing: Option<Testing>,
+}
+
+/// What is kept of the session while the tests run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Testing {
+    /// `workspace.tests-start` was answered: ask how it goes.
+    pub started: bool,
+    pub tokens_in: Option<u64>,
+    pub tokens_out: Option<u64>,
+    pub result: Option<Outcome>,
 }
 
 impl Task {
@@ -298,6 +317,8 @@ pub(crate) fn sample() -> Task {
         retried_from: 0,
         not_before: None,
         reviewing: None,
+        tested: None,
+        test_log: Vec::new(),
     }
 }
 

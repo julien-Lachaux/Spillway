@@ -304,6 +304,35 @@ committed since the branch left `base` (`origin/<base>` when the clone has it) w
 `provider check` gives per provider `configured` (its program is there) and `responds` (`null`
 unless `--test`, which runs its `test` command).
 
+## Definition and tests at the base branch
+
+```bash
+spillway-env project definition <project> [--base <branch>]
+spillway-env workspace tests-start <slug> --base <branch>
+spillway-env workspace tests-show <slug> [--tail <n>]
+```
+
+`project definition` gives the `commit` of the base branch (by default the remote's), the text of
+`.spillway/project.toml` (`null` when there is none) and the agent `overlays` there. It reads only
+those files, from Git's objects: the caller names no path, no link is followed, an overlay
+declared outside `.spillway/` or above 32 KiB is listed in `omitted`.
+
+`workspace tests-start` (operator, orchestrator; the actor is declared, not verified) runs
+`tests.unit.command` then `tests.e2e.command` of the definition **at the base branch**, through
+`runq-remote` from the worktree, in the background. Each argv needs the operator's approval, as
+`up` and `down` (`project approve`, names `tests.unit` and `tests.e2e`). The worktree must be
+clean. `tests-show` gives `state` (`running`, `exited`), the `commit` tested, the end of the output
+and the `outcome`:
+
+| `outcome` | Meaning |
+| --- | --- |
+| `passed` | every declared command ended with status 0 |
+| `none` | the project declares no test |
+| `red` | a command ended with another status |
+| `runner_unreachable` | status 69: nothing ran |
+| `timeout`, `cancelled` | status 124 or 130 |
+| `error` | status 2, which `runq-remote` also gives to a refused request, or the run was lost |
+
 ## Approval of project commands
 
 ```bash
