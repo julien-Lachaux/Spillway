@@ -35,6 +35,48 @@
         "operator_set": true,
         "warnings": []
       },
+      "stats": {
+        "cpu_percent": 22.5,
+        "cpus": 12,
+        "mem_used_bytes": 11811160064,
+        "mem_total_bytes": 34359738368,
+        "sampled_at": "2026-12-23T08:00:00Z"
+      },
+      "checks": [
+        {
+          "id": "engine",
+          "ok": true,
+          "message": "podman answers, rootless"
+        }
+      ],
+      "repositories": [
+        {
+          "project": "demo-site",
+          "forge": "github.com",
+          "dir": "/home/agent/spillway/demo-site/repo",
+          "remote": "github/acme/demo-site",
+          "default_branch": "main",
+          "key": {
+            "fingerprint": "SHA256:examplefingerprint"
+          },
+          "has_up_command": true,
+          "min_version": "0.1.0",
+          "last_fetch": "2026-12-23T07:00:00Z"
+        },
+        {
+          "project": "demo-lib",
+          "forge": "github.com",
+          "dir": "/home/agent/spillway/demo-lib/repo",
+          "remote": "github/acme/demo-lib",
+          "default_branch": "main",
+          "key": {
+            "fingerprint": null
+          },
+          "has_up_command": false,
+          "min_version": null,
+          "last_fetch": null
+        }
+      ],
       "workspaces": [
         {
           "slug": "demo-site-fix-login",
@@ -93,8 +135,8 @@
         "limits": {
           "max_workspaces": 4,
           "ceiling": 8,
-          "max_runs": null,
-          "runs_ceiling": null,
+          "max_runs": 1,
+          "runs_ceiling": 4,
           "editable": true
         },
         "usage": {
@@ -105,6 +147,53 @@
         "operator_set": true,
         "warnings": []
       },
+      "stats": {
+        "cpu_percent": 71.0,
+        "cpus": 8,
+        "mem_used_bytes": 15891378995,
+        "mem_total_bytes": 17179869184,
+        "sampled_at": "2026-12-23T08:00:00Z"
+      },
+      "checks": [
+        {
+          "id": "proxy",
+          "ok": true,
+          "message": "traefik.service is active"
+        },
+        {
+          "id": "identity",
+          "ok": false,
+          "message": "the operator's Git identity is not configured"
+        }
+      ],
+      "repositories": [
+        {
+          "project": "demo-site",
+          "forge": "github.com",
+          "dir": "/home/agent/spillway/demo-site/repo",
+          "remote": "github/acme/demo-site",
+          "default_branch": "main",
+          "key": {
+            "fingerprint": "SHA256:examplefingerprint"
+          },
+          "has_up_command": true,
+          "min_version": "0.1.0",
+          "last_fetch": "2026-12-23T07:00:00Z"
+        },
+        {
+          "project": "demo-api",
+          "forge": "github.com",
+          "dir": "/home/agent/spillway/demo-api/repo",
+          "remote": "github/acme/demo-api",
+          "default_branch": "main",
+          "key": {
+            "fingerprint": "SHA256:examplefingerprint"
+          },
+          "has_up_command": true,
+          "min_version": "0.1.0",
+          "last_fetch": "2026-12-23T07:00:00Z"
+        }
+      ],
       "workspaces": [
         {
           "slug": "demo-site-feat-search",
@@ -193,6 +282,35 @@
         "operator_set": true,
         "warnings": []
       },
+      "stats": {
+        "cpu_percent": 12.0,
+        "cpus": 8,
+        "mem_used_bytes": 4294967296,
+        "mem_total_bytes": 17179869184,
+        "sampled_at": "2026-12-22T17:30:00Z"
+      },
+      "checks": [
+        {
+          "id": "engine",
+          "ok": true,
+          "message": "podman answers, rootless"
+        }
+      ],
+      "repositories": [
+        {
+          "project": "demo-api",
+          "forge": "github.com",
+          "dir": "/home/agent/spillway/demo-api/repo",
+          "remote": "github/acme/demo-api",
+          "default_branch": "main",
+          "key": {
+            "fingerprint": "SHA256:examplefingerprint"
+          },
+          "has_up_command": true,
+          "min_version": "0.1.0",
+          "last_fetch": "2026-12-22T17:00:00Z"
+        }
+      ],
       "workspaces": [
         {
           "slug": "demo-api-feat-tokens",
@@ -220,6 +338,9 @@
       "version": "0.3.0",
       "last_contact": null,
       "info": null,
+      "stats": null,
+      "checks": null,
+      "repositories": null,
       "workspaces": null
     },
     {
@@ -230,6 +351,9 @@
       "version": null,
       "last_contact": null,
       "info": null,
+      "stats": null,
+      "checks": null,
+      "repositories": null,
       "workspaces": null
     },
     {
@@ -240,7 +364,579 @@
       "version": null,
       "last_contact": null,
       "info": null,
+      "stats": null,
+      "checks": null,
+      "repositories": null,
       "workspaces": null
     }
-  ]
+  ],
+  "runs": {
+    "dev-server-1": [
+      {
+        "id": "run-3",
+        "project": "demo-site",
+        "commit": "0000000",
+        "task": "pre-commit",
+        "state": "waiting",
+        "exit_code": null,
+        "started_at": null,
+        "finished_at": null,
+        "source": "local"
+      },
+      {
+        "id": "run-2",
+        "project": "demo-api",
+        "commit": "0000000",
+        "task": "test",
+        "state": "running",
+        "exit_code": null,
+        "started_at": "2026-12-23T07:58:00Z",
+        "finished_at": null,
+        "source": "dev-server-1"
+      },
+      {
+        "id": "run-1",
+        "project": "demo-site",
+        "commit": "0000000",
+        "task": "e2e",
+        "state": "failed",
+        "exit_code": 1,
+        "started_at": "2026-12-23T07:40:00Z",
+        "finished_at": "2026-12-23T07:46:00Z",
+        "source": "local"
+      }
+    ]
+  },
+  "tasks": [
+    {
+      "orchestrator": "local",
+      "task": {
+        "format": 1,
+        "id": "t-1",
+        "title": "Add a search field",
+        "project": "demo-site",
+        "type": "code",
+        "instructions": "Made-up instructions: add a search field.",
+        "level": 2,
+        "agent": "dev-front",
+        "language": "typescript",
+        "lane": "single",
+        "state": "running",
+        "waiting_reason": null,
+        "error": null,
+        "model": "example-provider/example-model@1",
+        "environment": "local",
+        "branch": "feat/search",
+        "workspace": "demo-site-feat-search",
+        "created_at": "2026-12-23T07:00:00Z",
+        "started_at": "2026-12-23T07:10:00Z",
+        "progress": {
+          "percent": 60,
+          "done": [
+            "Read the specification"
+          ],
+          "current": "Writing the tests"
+        },
+        "log": [
+          {
+            "at": "2026-12-23T07:10:00Z",
+            "message": "Session started"
+          }
+        ],
+        "result": null,
+        "attempts": [],
+        "pull_request": null,
+        "card": null,
+        "review": null
+      }
+    },
+    {
+      "orchestrator": "local",
+      "task": {
+        "format": 1,
+        "id": "t-2",
+        "title": "Export the list",
+        "project": "demo-site",
+        "type": "code",
+        "instructions": "Made-up instructions: export the list.",
+        "level": 2,
+        "agent": "dev-front",
+        "language": "typescript",
+        "lane": "single",
+        "state": "failed",
+        "waiting_reason": null,
+        "error": "Tests still fail after two attempts.",
+        "model": "example-provider/example-model@1",
+        "environment": "automatic",
+        "branch": null,
+        "workspace": null,
+        "created_at": "2026-12-23T07:00:00Z",
+        "started_at": null,
+        "progress": {
+          "percent": 0,
+          "done": [],
+          "current": null
+        },
+        "log": [],
+        "result": null,
+        "attempts": [
+          {
+            "number": 1,
+            "agent": "dev-front",
+            "model": "example-provider/example-model@1",
+            "level": 2,
+            "tests": "failed",
+            "outcome": "error",
+            "journal_id": null
+          }
+        ],
+        "pull_request": null,
+        "card": null,
+        "review": null
+      }
+    },
+    {
+      "orchestrator": "local",
+      "task": {
+        "format": 1,
+        "id": "t-3",
+        "title": "Rotate the tokens",
+        "project": "demo-api",
+        "type": "code",
+        "instructions": "Made-up instructions: rotate the tokens.",
+        "level": 2,
+        "agent": "dev-front",
+        "language": "typescript",
+        "lane": "single",
+        "state": "review",
+        "waiting_reason": null,
+        "error": null,
+        "model": "example-provider/example-model@1",
+        "environment": "automatic",
+        "branch": "feat/tokens",
+        "workspace": null,
+        "created_at": "2026-12-23T07:00:00Z",
+        "started_at": null,
+        "progress": {
+          "percent": 100,
+          "done": [],
+          "current": null
+        },
+        "log": [],
+        "result": {
+          "files": [
+            {
+              "path": "src/tokens.ts",
+              "added": 40,
+              "removed": 3
+            }
+          ],
+          "tests": "passed"
+        },
+        "attempts": [],
+        "pull_request": {
+          "number": 12,
+          "title": "feat: rotate tokens",
+          "state": "open"
+        },
+        "card": null,
+        "review": {
+          "reviewer": "example-reviewer",
+          "state": "pending",
+          "remarks": [],
+          "workspace": null
+        }
+      }
+    },
+    {
+      "orchestrator": "local",
+      "task": {
+        "format": 1,
+        "id": "t-4",
+        "title": "Rewrite the billing rules",
+        "project": "demo-api",
+        "type": "code",
+        "instructions": "Made-up instructions: rewrite the billing rules.",
+        "level": 5,
+        "agent": "dev-front",
+        "language": "typescript",
+        "lane": "single",
+        "state": "waiting",
+        "waiting_reason": "approval",
+        "error": null,
+        "model": null,
+        "environment": "automatic",
+        "branch": null,
+        "workspace": null,
+        "created_at": "2026-12-23T07:00:00Z",
+        "started_at": null,
+        "progress": {
+          "percent": 0,
+          "done": [],
+          "current": null
+        },
+        "log": [],
+        "result": null,
+        "attempts": [],
+        "pull_request": null,
+        "card": null,
+        "review": null
+      }
+    },
+    {
+      "orchestrator": "local",
+      "task": {
+        "format": 1,
+        "id": "t-5",
+        "title": "Update the readme",
+        "project": "demo-lib",
+        "type": "code",
+        "instructions": "Made-up instructions: update the readme.",
+        "level": 2,
+        "agent": "dev-front",
+        "language": "typescript",
+        "lane": "single",
+        "state": "done",
+        "waiting_reason": null,
+        "error": null,
+        "model": "example-provider/example-model@1",
+        "environment": "automatic",
+        "branch": null,
+        "workspace": null,
+        "created_at": "2026-12-23T07:00:00Z",
+        "started_at": null,
+        "progress": {
+          "percent": 100,
+          "done": [],
+          "current": null
+        },
+        "log": [],
+        "result": null,
+        "attempts": [],
+        "pull_request": null,
+        "card": {
+          "id": "c1",
+          "title": "Readme",
+          "list": "Done"
+        },
+        "review": null
+      }
+    }
+  ],
+  "orchestrators": [
+    {
+      "environment": "local",
+      "state": "running",
+      "since": "2026-12-23T06:00:00Z",
+      "version": "0.1.0",
+      "projects": [
+        "demo-api",
+        "demo-lib",
+        "demo-site"
+      ]
+    },
+    {
+      "environment": "dev-server-2",
+      "state": "unknown",
+      "since": null,
+      "version": null,
+      "projects": []
+    }
+  ],
+  "activity": [
+    {
+      "type": "task.review_waiting",
+      "at": "2026-12-23T07:50:00Z",
+      "environment": "local",
+      "project": "demo-api",
+      "task": "t-3"
+    },
+    {
+      "type": "environment.unreachable",
+      "at": "2026-12-23T07:40:00Z",
+      "environment": "dev-server-2",
+      "project": null,
+      "task": null
+    },
+    {
+      "type": "task.failed",
+      "at": "2026-12-23T07:30:00Z",
+      "environment": "local",
+      "project": "demo-site",
+      "task": "t-2"
+    },
+    {
+      "type": "task.done",
+      "at": "2026-12-23T07:05:00Z",
+      "environment": "local",
+      "project": "demo-lib",
+      "task": "t-5"
+    }
+  ],
+  "journal": [
+    {
+      "environment": "local",
+      "entry": {
+        "event": "review",
+        "id": "a-0",
+        "at": "2026-12-23T07:45:00Z",
+        "verdict": "accepted",
+        "reviewer": "example-provider/example-reviewer@1"
+      }
+    },
+    {
+      "environment": "local",
+      "entry": {
+        "event": "finish",
+        "id": "a-0",
+        "at": "2026-12-23T07:20:00Z",
+        "outcome": "done",
+        "tests_first_pass": true,
+        "attempts": 1,
+        "escalated": false,
+        "tokens_in": 1200,
+        "tokens_out": "unknown"
+      }
+    },
+    {
+      "environment": "local",
+      "entry": {
+        "event": "start",
+        "id": "a-1",
+        "at": "2026-12-23T07:10:00Z",
+        "task": "search-field",
+        "repo": "github.com/acme/demo-site",
+        "project": "demo-site",
+        "type": "code",
+        "level": 2,
+        "model": "example-provider/example-model@1",
+        "agent": "dev-front",
+        "language": "typescript",
+        "lane": "single",
+        "picked_by": "matrix"
+      }
+    },
+    {
+      "environment": "dev-server-1",
+      "entry": {
+        "event": "approve",
+        "id": "p-1",
+        "at": "2026-12-23T06:30:00Z",
+        "task": "billing-rules",
+        "level": 5,
+        "by": "operator"
+      }
+    }
+  ],
+  "configuration": {
+    "thresholds": {
+      "cpu": 85,
+      "memory": 85
+    },
+    "shortcuts_enabled": true,
+    "providers": [
+      {
+        "provider": "example-provider",
+        "environment": "local",
+        "configured": true,
+        "responds": true
+      },
+      {
+        "provider": "other-provider",
+        "environment": "dev-server-1",
+        "configured": false,
+        "responds": false
+      }
+    ]
+  },
+  "worktrees": {
+    "dev-server-2": [
+      {
+        "path": "/home/agent/spillway/demo-api/worktrees/demo-api-feat-tokens",
+        "project": "demo-api",
+        "branch": "feat/tokens",
+        "workspace": "demo-api-feat-tokens",
+        "main": false,
+        "dirty": true,
+        "dirty_files": 3,
+        "ahead": 0
+      },
+      {
+        "path": "/home/agent/spillway/demo-api/worktrees/demo-api-fix-headers",
+        "project": "demo-api",
+        "branch": "fix/headers",
+        "workspace": null,
+        "main": false,
+        "dirty": false,
+        "dirty_files": 0,
+        "ahead": 0
+      }
+    ],
+    "local": [
+      {
+        "path": "/home/agent/spillway/demo-site/worktrees/demo-site-fix-login",
+        "project": "demo-site",
+        "branch": "fix/login",
+        "workspace": "demo-site-fix-login",
+        "main": false,
+        "dirty": true,
+        "dirty_files": 2,
+        "ahead": 1
+      },
+      {
+        "path": "/home/agent/spillway/demo-lib/worktrees/demo-lib-docs-readme",
+        "project": "demo-lib",
+        "branch": "docs/readme",
+        "workspace": "demo-lib-docs-readme",
+        "main": false,
+        "dirty": false,
+        "dirty_files": 0,
+        "ahead": null
+      },
+      {
+        "path": "/home/agent/spillway/demo-site/repo",
+        "project": "demo-site",
+        "branch": "main",
+        "workspace": null,
+        "main": true,
+        "dirty": false,
+        "dirty_files": 0,
+        "ahead": 0
+      }
+    ],
+    "dev-server-1": [
+      {
+        "path": "/home/agent/spillway/demo-site/worktrees/demo-site-feat-search",
+        "project": "demo-site",
+        "branch": "feat/search",
+        "workspace": "demo-site-feat-search",
+        "main": false,
+        "dirty": true,
+        "dirty_files": 2,
+        "ahead": 1
+      },
+      {
+        "path": "/home/agent/spillway/demo-site/worktrees/demo-site-feat-export",
+        "project": "demo-site",
+        "branch": "feat/export",
+        "workspace": "demo-site-feat-export",
+        "main": false,
+        "dirty": false,
+        "dirty_files": 0,
+        "ahead": null
+      },
+      {
+        "path": "/home/agent/spillway/demo-api/worktrees/demo-api-chore-cleanup",
+        "project": "demo-api",
+        "branch": "chore/cleanup",
+        "workspace": "demo-api-chore-cleanup",
+        "main": false,
+        "dirty": false,
+        "dirty_files": 0,
+        "ahead": 0
+      },
+      {
+        "path": "/home/agent/spillway/demo-site/repo",
+        "project": "demo-site",
+        "branch": "main",
+        "workspace": null,
+        "main": true,
+        "dirty": false,
+        "dirty_files": 0,
+        "ahead": 0
+      },
+      {
+        "path": "/home/agent/spillway/demo-api/worktrees/spike-cache",
+        "project": "demo-api",
+        "branch": "spike/cache",
+        "workspace": null,
+        "main": false,
+        "dirty": true,
+        "dirty_files": 3,
+        "ahead": null
+      }
+    ]
+  },
+  "routes": {
+    "local": [
+      {
+        "host": "demo-site-fix-login.dev.example.com",
+        "url": "https://demo-site-fix-login.dev.example.com",
+        "workspace": "demo-site-fix-login",
+        "status": null,
+        "responds": null
+      }
+    ],
+    "dev-server-1": [
+      {
+        "host": "demo-site-feat-search.dev.example.com",
+        "url": "https://demo-site-feat-search.dev.example.com",
+        "workspace": "demo-site-feat-search",
+        "status": null,
+        "responds": null
+      },
+      {
+        "host": "demo-site-feat-export.dev.example.com",
+        "url": "https://demo-site-feat-export.dev.example.com",
+        "workspace": "demo-site-feat-export",
+        "status": null,
+        "responds": null
+      },
+      {
+        "host": "demo-api-chore-cleanup.dev.example.com",
+        "url": "https://demo-api-chore-cleanup.dev.example.com",
+        "workspace": "demo-api-chore-cleanup",
+        "status": null,
+        "responds": null
+      },
+      {
+        "host": "demo-old.dev.example.com",
+        "url": "https://demo-old.dev.example.com",
+        "workspace": null,
+        "status": null,
+        "responds": null
+      }
+    ]
+  },
+  "containers": {
+    "demo-site-fix-login": [
+      {
+        "name": "ws-demo-site-fix-login-web",
+        "state": "running",
+        "cpu_percent": 1.5,
+        "mem_bytes": 52428800,
+        "mem_limit_bytes": 536870912,
+        "pids": 12,
+        "limits": {
+          "cpus": 1.0,
+          "memory": "512m",
+          "pids": 256,
+          "origin": "environment"
+        }
+      },
+      {
+        "name": "ws-demo-site-fix-login-db",
+        "state": "exited",
+        "cpu_percent": null,
+        "mem_bytes": null,
+        "mem_limit_bytes": null,
+        "pids": null,
+        "limits": null
+      }
+    ]
+  },
+  "logs": {
+    "demo-site-fix-login": [
+      {
+        "container": "ws-demo-site-fix-login-web",
+        "time": "2026-12-23T07:59:00Z",
+        "text": "listening on :80"
+      },
+      {
+        "container": "ws-demo-site-fix-login-web",
+        "time": "2026-12-23T07:59:30Z",
+        "text": "<img src=x onerror=alert(1)> GET /"
+      }
+    ]
+  }
 }

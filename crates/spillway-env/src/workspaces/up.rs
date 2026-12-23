@@ -12,7 +12,7 @@ use spillway_common::contract::{suffixed_workspace_slug, workspace_slug};
 use spillway_common::envelope::{ContractError, ErrorCode};
 use spillway_common::environment::Kind;
 use spillway_common::workspace::{ApplicableLimits, LimitWarning, WorkspaceState};
-use spillway_engine::posture::{self, Excess};
+use spillway_engine::posture::{self, Excess, MountRules};
 use spillway_engine::workspace::{self, AuditReport};
 use spillway_engine::{
     clean_text, AddedCapability, Labels, NetworkName, NetworkSpec, ObjectKind, ResourceLimits,
@@ -288,6 +288,9 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
         .await
         .map_err(engine_error)?;
 
+    // Read before the command, as the limits: it must not move what is protected.
+    let mounts = mount_rules(context, record);
+
     context
         .events
         .step("hook", "running the project's up command");
@@ -298,7 +301,7 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
         // No slug is reserved meanwhile, so no object of a new workspace can be taken for ours.
         let _environment = context.store.lock_environment()?;
         let scope = context.scope(&record.slug, &context.store.load_all()?)?;
-        workspace::audit(engine.as_ref(), &scope, &applicable, STOP_GRACE)
+        workspace::audit(engine.as_ref(), &scope, &applicable, STOP_GRACE, &mounts)
             .await
             .map_err(engine_error)
     }
@@ -314,6 +317,9 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
     record.warnings = warnings(&report);
     for line in report.warnings() {
         context.events.warning(posture::LIMIT_EXCEEDED, &line);
+    }
+    for line in report.shared_warnings() {
+        context.events.warning(posture::SHARED_MOUNT, &line);
     }
     if let Some(message) = report.error_message() {
         let mut message = message;
@@ -434,6 +440,72 @@ async fn trust(context: &Context<'_>, worktree: &Path) {
             "claude-trust failed: agents will ask to trust the worktree",
         );
     }
+}
+
+/// What the containers of this workspace may not mount: the account's keys, the runtime folders
+/// (engine, user services, user bus) and Spillway's folders, the clones and worktrees of every
+/// project among them. Spillway's own exceptions: the workspace's worktree, and the shared
+/// context of its group, read-only.
+fn mount_rules(context: &Context<'_>, record: &Record) -> MountRules {
+    const SPILLWAY: &str = "a Spillway folder of the environment";
+    const RUNTIME: &str = "a runtime folder of the environment";
+    let machine = context.machine;
+    let mut rules = MountRules::default();
+    // A protected folder that is a link is also protected where it leads.
+    let mut forbid = |path: PathBuf, what: &str| {
+        let real = canonical(&path);
+        if real != path {
+            rules.forbid(real, what);
+        }
+        rules.forbid(path, what);
+    };
+    if let Some(keys) = machine.in_home(".ssh") {
+        forbid(keys, "the SSH folder of the account");
+    }
+    for folder in ["/run", "/var/run"] {
+        forbid(PathBuf::from(folder), RUNTIME);
+    }
+    for folder in [
+        ".config/spillway",
+        ".local/state/spillway",
+        ".cache/spillway",
+    ] {
+        if let Some(folder) = machine.in_home(folder) {
+            forbid(folder, SPILLWAY);
+        }
+    }
+    for folder in [
+        "etc/spillway",
+        "var/lib/spillway",
+        "var/cache/spillway",
+        "var/log/spillway",
+        "usr/local/lib/spillway",
+    ] {
+        forbid(machine.path(folder), SPILLWAY);
+    }
+    forbid(context.root.clone(), SPILLWAY);
+    // The Git folder of the project's clone is inside the root, and only warns (operator
+    // decision, 2026-12-23). Like the worktree below, it is taken where the layout puts it.
+    let git = Path::new(&record.project).join("repo").join(".git");
+    for base in [&context.root, &canonical(&context.root)] {
+        rules.warn_only(
+            base.join(&git),
+            "the Git folder of the clone, shared by the project's workspaces and by Spillway",
+        );
+    }
+    // The worktree and the context are allowed where the layout puts them, not where a link
+    // planted at their place would lead.
+    let root = canonical(&context.root);
+    if let Ok(inside) = record.worktree.strip_prefix(&context.root) {
+        rules.allow(root.join(inside));
+    }
+    rules.allow(record.worktree.clone());
+    if let Some((group, _)) = record.project.split_once('/') {
+        for base in [&context.root, &root] {
+            rules.allow_read_only(base.join(group).join("context"));
+        }
+    }
+    rules
 }
 
 fn environment_limits(

@@ -62,7 +62,7 @@ refused file stops `show`, `pick`, `review`, `spillway-log start` and `spillway-
 - **`default_level_5`** lets a project or an agent role use that highest level without a
   per-task approval. `project-lead` and `review-release` have it unless the file sets it to
   `false`. The roles are `project-lead`, `lead-architect`, `dev-back`, `dev-front`,
-  `qa-back`, `qa-front`, `fixer`, `review-code`, `review-pr`, `review-security` and
+  `qa-back`, `qa-front`, `fixer`, `review-code`, `review-pr`, `review-security`, `review-accessibility` and
   `review-release`.
 - **`private_code`** says the model may receive private code. Leave it off for any provider
   that may record prompts.
@@ -114,8 +114,8 @@ error is always plain text on stderr.
 
 ```text
 spillway-orchestrator routing pick --level <n> --lane agent|single --project <id>
-       [--agent <role>] [--task <id> --approval <approval-id>] [--failures <n>]
-       [--exclude <model>,...] [--json]
+       [--agent <role>] [--task <id> --repo <owner/repo> --approval <approval-id>]
+       [--failures <n>] [--exclude <model>,...] [--json]
 ```
 
 It prints one model identifier on stdout and the reason on stderr. It reads the matrix at the
@@ -327,16 +327,21 @@ commands on the machine that picks: `pick` reads the approval in that machine's 
 ```bash
 spillway-orchestrator routing pick --level 5 --lane agent --project demo --task T-20 \
   || echo "exit $?"    # exit 5: ask for approval
-approval=$(spillway-log approve --task T-20 --level 5 --by operator \
+approval=$(spillway-log approve --task T-20 --repo acme/demo --level 5 --by operator \
   --reason "changes authentication")
 spillway-orchestrator routing pick --level 5 --lane agent --project demo \
-  --task T-20 --approval "$approval"      # provider-d/example-top@1
+  --task T-20 --repo acme/demo --approval "$approval"      # provider-d/example-top@1
 spillway-log start --task T-20 --repo acme/demo --type code --level 5 \
   --model provider-d/example-top@1 --agent dev-back --language rust \
   --lane agent --picked-by matrix --project demo --approval "$approval"
 ```
 
-- The approval names a task and a level. It counts only if its level is the highest one.
+- The approval names a repository, a task and a level. It counts only for that task of that
+  repository, and only if its level is the highest one.
+- It serves every later attempt of the task: keep its identifier, no new approval is asked.
+- An approval recorded before approvals named a repository approves nothing. It stays in the
+  journal and reports; record it again with the command above (`--repo`) and use the new
+  identifier.
 - `start` asks for it too, when the level or the model is of the highest level.
 - To refuse, approve nothing: lower the level in the brief and pick with that level. A lower
   level still reaches the highest one through failures only with an approval.
@@ -379,8 +384,8 @@ The routing prevents mistakes. It does not stop a hostile process.
   account can edit the matrix, add an approval or attempts, or point those variables elsewhere.
 - **Callers are not identified.** `--by` is free text, and `approve` and `review` accept any
   caller. That agents do not grade or approve themselves is a rule, not an enforcement.
-- **An approval is not limited.** It names a task id and a level: it does not expire, it is not
-  tied to a repository or a project, and it can be used again. Use task ids that do not repeat.
+- **An approval does not expire.** It serves every attempt of its task in its repository. Use
+  task ids that do not repeat within a repository.
 - **Only `pick` applies `private_code`.** A model launched without it, or recorded by `start`,
   is not filtered.
 - **Keys and content.** No provider key goes in `routing.toml`. The journal and the reports

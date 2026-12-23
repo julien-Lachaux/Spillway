@@ -17,7 +17,7 @@ pub const TYPES: [&str; 10] = [
     "env-setup",
     "misc",
 ];
-pub const AGENTS: [&str; 11] = [
+pub const AGENTS: [&str; 12] = [
     "project-lead",
     "lead-architect",
     "dev-back",
@@ -28,6 +28,7 @@ pub const AGENTS: [&str; 11] = [
     "review-code",
     "review-pr",
     "review-security",
+    "review-accessibility",
     "review-release",
 ];
 pub const LANES: [&str; 2] = ["agent", "single"];

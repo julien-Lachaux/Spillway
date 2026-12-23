@@ -42,6 +42,12 @@ const PLANNED: &[&str] = &["run.list", "run.output", "log.list", "log.show"];
 /// Longest text of a value printed for people.
 const MAX_TEXT_CHARS: usize = 1000;
 
+/// Every command a request can name.
+#[cfg(test)]
+pub fn all() -> impl Iterator<Item = &'static str> {
+    KNOWN.into_iter().chain(workspaces::COMMANDS)
+}
+
 pub fn is_known(command: &str) -> bool {
     KNOWN.contains(&command) || workspaces::handles(command)
 }

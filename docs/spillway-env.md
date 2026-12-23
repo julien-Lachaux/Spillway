@@ -16,8 +16,8 @@ On a [local environment](#local-environment): `setup`, and the requests are appl
 On a remote one, root runs [`setup`](#settings).
 The other commands of the contract answer `unknown_command`. The Bash tool of
 [scripts/vps-dev-setup/](../scripts/vps-dev-setup/README.md) stays the reference until this
-binary is delivered. Calls that change something are not recorded in the
-[attempt journal](spillway-log.md) yet.
+binary is delivered. Calls that change something are recorded in the
+[call journal](#call-journal).
 
 ## Command line
 
@@ -44,7 +44,8 @@ It needs Git, `curl`, rootless Podman 5 and a systemd user session (on WSL, `sys
 spillway-env setup --operator "Jane Doe"     # [--name] [--port] [--image] [--runner]
 spillway-env environment check
 spillway-env repo prepare https://github.com/acme/demo-site   # then add the key, and repo clone
-spillway-env project approve demo-site --actor operator       # if it declares commands
+spillway-env project approve demo-site --actor operator       # if it declares commands: read
+spillway-env project approve demo-site --actor operator --fingerprint <shown>    # then approve
 spillway-env workspace up demo-site fix/login
 ```
 
@@ -173,6 +174,54 @@ worktree only and has no URL.
 `up` and `down` run a command only once the operator has
 [approved it](#approval-of-project-commands).
 
+### What a workspace's containers may not take
+
+**Only the Rust binary does this.** The Bash `spillway-env` of
+[scripts/vps-dev-setup/](../scripts/vps-dev-setup/README.md), still used on existing
+environments, applies none of these rules: nothing is refused or warned about there, and they
+have not been ported to it.
+
+After the command, `up` checks every container of the workspace against section 9 of
+[the container engine spec](../specs/spec-container-engine.md). Two rules are about its
+neighbours. A violation fails the workspace (`posture_violation`), stops its containers and
+removes its route; the message names the container and the reason.
+
+**Names.** A container may not have, on any network, the name or alias of another workspace
+(`ws-<other>…`). `up` also looks at every running container of the shared network: one that
+takes a name of this workspace without belonging to it, or that belongs to no workspace and
+takes a name of another one, is stopped too.
+
+**Mounts.** No container may mount, read-only or not:
+
+- `~/.ssh`;
+- anything under `/run` or `/var/run`;
+- a Spillway folder: `~/spillway` (or `SPILLWAY_ROOT`), `~/.config/spillway`,
+  `~/.local/state/spillway`, `~/.cache/spillway`, `/etc/spillway`, `/var/lib/spillway`,
+  `/var/cache/spillway`, `/var/log/spillway`, `/usr/local/lib/spillway`;
+- a folder that holds one of these (the home folder, `/`), or a link that leads to one;
+- the engine's storage, or the volume of another workspace: one named or labelled for it, or
+  an anonymous one that its containers mounted first. If a refused workspace's container is left
+  over and still holds such a volume, the message names it: remove it.
+
+The exceptions are the workspace's own worktree and, for a project of a group, the group's
+`context/` folder, read-only.
+
+**Shared, with a warning only.** These two do not fail the workspace: `up` prints a
+`shared_mount` warning and goes on.
+
+- The `.git` folder of the project's own clone (`<root>/<project>/repo/.git`), although it is
+  inside a Spillway folder. A container that can write there can change what the other
+  workspaces of the project and your own Git commands use (hooks, configuration). Spillway's Git
+  commands ignore hooks, not the whole configuration: mount it read-only when you can.
+- A volume that no name or label gives to a workspace, mounted by several of them (a package
+  cache, for example). Each can read and change what the others put there.
+
+**A project that uses a refused mount or name must adapt** before its next `up`: copy what it
+needs into the worktree instead of mounting it from the home folder, and keep its Compose
+volumes prefixed with the workspace's name (the default when the Compose project is
+`SPILLWAY_WORKSPACE_NAME`). A volume shared on purpose needs a name that does not start with
+`ws-`.
+
 `up` and `down` print progress before the result: event lines with `--json` or `rpc`, else
 messages on stderr. They go on when the caller stops reading; `workspace show` gives the
 outcome. `down` refuses a worktree with uncommitted or untracked files unless `--force`, and
@@ -183,7 +232,8 @@ clone of its project, or from a folder outside every clone and worktree (subfold
 links are resolved). From another project or another workspace they are refused with
 `session_mismatch` before anything changes; `details.session` and `details.target` give both
 sides. `rpc` calls are not checked. This catches an agent's mistake, not a hostile agent,
-which can change folder. Refusals are not journalled yet.
+which can change folder. Refusals are recorded in the
+[call journal](#call-journal).
 
 Like the `repo` commands that change something, `up`, `down`, `worktree remove` and
 `route remove` are refused while a migration runs or when the machine is not at layout version
@@ -258,7 +308,14 @@ unless `--test`, which runs its `test` command).
 
 ```bash
 spillway-env project approve <project> [--workspace <slug>] --actor operator
+spillway-env project approve <project> [--workspace <slug>] --fingerprint <fingerprint> --actor operator
 ```
+
+Approval takes two steps. The first command shows the commands and one fingerprint of what it
+shows (the project and every argv), and approves nothing. Read them, then run the second with
+that fingerprint: the definition is read once, compared, and what was compared is saved. If the
+commands changed since you read them, nothing is approved (`command_not_approved`): read them
+again. Approvals recorded before this two-step flow stay valid.
 
 A `workspace.up` or `workspace.down` command runs on an environment only if its exact argv was
 approved there. Otherwise `up` and `down` fail with `command_not_approved`; `details` holds
@@ -268,11 +325,11 @@ also with `--force`.
 
 `project approve` reads the definition of the clone's checkout, or with `--workspace` that of
 the workspace's worktree. It prints every argument of both commands, whole, in ASCII (other
-characters as `\u{...}`), and stores a SHA-256 fingerprint of each argv. Read what it prints:
-it approves at once. The last 16 approvals of each command are kept, so that branches may
-declare different commands. Removing or moving a repository forgets them. The fingerprint
-covers the argv only, not the content of a script it names, nor of the program found in
-`PATH`. RPC arguments: `project`, `workspace`.
+characters as `\u{...}`), and once approved stores a SHA-256 fingerprint of each argv. The last
+16 approvals of each command are kept, so that branches may declare different commands.
+Removing or moving a repository forgets them. The fingerprint covers the argv only, not the
+content of a script it names, nor of the program found in `PATH`. RPC arguments: `project`,
+`workspace`, `fingerprint`; the result holds `commands`, `fingerprint` and `approved`.
 
 Only the operator may run it (`not_permitted` otherwise): `--actor operator`, or the identity
 of `identity export --human`. The actor is declared, not verified, and the approvals are in
@@ -332,6 +389,59 @@ not in this journal, and an approval, go by their own day. Without a journal the
 empty; a journal that cannot be read is a `runtime_error`. Without `--json`, the events are
 printed as journal lines.
 
+## Call journal
+
+Every call that changes something or is the operator's only adds one line to the call journal
+when it ends, refusals and failures included. Reads are not recorded. A `project approve` line with a `fingerprint` in
+its arguments is an approval; without one, the commands were only shown. It is not the
+[attempt journal](#attempt-journal), and no command reads or collects it.
+
+| Caller | File |
+|---|---|
+| the account of the environment | `~/.local/state/spillway/calls.jsonl` |
+| root | `/var/lib/spillway/calls.jsonl` (never in the home folder of another account) |
+
+```json
+{"v":1,"at":"2026-12-23T10:15:30.007Z","actor":"operator","command":"workspace.down",
+ "target":"demo-site-fix-login","args":{"slug":"demo-site-fix-login","force":true},
+ "code":"session_mismatch","duration_ms":41}
+```
+
+| Field | Content |
+|---|---|
+| `v` | 1 |
+| `at` | when the call started, UTC |
+| `actor` | the declared actor |
+| `command` | as in the RPC form; also `setup`, `install`, `self-update`, `metrics.install` |
+| `target` | the workspace slug or the project, else the path or route host; may be `null` |
+| `args` | only the arguments below |
+| `code` | `ok`, or the error code |
+| `duration_ms` | |
+
+| Command | Arguments kept |
+|---|---|
+| `workspace.up` | `repo`, `branch`, `base` |
+| `workspace.down` | `slug`, `force` |
+| `worktree.remove` | `path`, `force` |
+| `route.remove` | `address`, host only |
+| `repo.prepare` | `rotate` (the project of the URL is the `target`; the URL is never kept) |
+| `repo.clone`, `identity.setup` | none |
+| `repo.remove` / `repo.move` | `project`, `force` / `project`, `group` |
+| `project.approve` | `project`, `workspace` |
+| `environment.request-*` | `max_workspaces`, `max_runs`, `version`, `roles`, `runner` |
+| `setup` / `install` | `name`, `port`, `runner` / `version`, `roles` |
+| `metrics.install`, `self-update` | none; a `self-update` with nothing to do is not recorded |
+
+A value that is not a short plain name or path is kept as `[invalid]`, one that looks like a
+credential as `[redacted]`: a safety net, not a guarantee.
+
+The file is mode 600. At 10 MiB it becomes `calls.jsonl.1`, replacing the former one.
+`calls.jsonl.lock` next to it serialises the writers. A link, or anything but a regular file in a
+folder of the writing account, is refused. A journal that cannot be written is a warning on stderr
+and never changes the result. Not recorded: a request that cannot be read or names no known
+command, an `rpc` call made as root (its request is not read), and a call that is killed. The
+agents' account can rewrite its own journal: it helps to understand what happened, it is not proof.
+
 ## Requests and the update service
 
 On a remote environment the settings and binaries belong to root. The agent account can only
@@ -377,7 +487,9 @@ Root's `setup` installs `spillway-env-update.service`, `.path` (a request arrive
 It installs **nothing** until root puts the public
 [minisign](https://jedisct1.github.io/minisign/) key of the releases in
 `/etc/spillway/release.pub`. A release must then carry `checksums.txt.minisig`, a signature of
-`checksums.txt` whose trusted comment holds `v<version>`. The release job does not sign yet.
+`checksums.txt` whose trusted comment holds `v<version>`. The operator signs it before
+publishing: see [releases](releases.md). The same file makes
+[`install`](install.md#the-signature-of-the-release) check that signature.
 
 - The signature is checked, then the checksum of each binary. Only binaries already in
   `/usr/local/bin` are updated, never to an older version. Releases exist for Linux x86_64.

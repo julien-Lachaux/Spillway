@@ -28,12 +28,30 @@ fn quoted(argument: &str) -> String {
 }
 
 fn approval(a: &Approval) -> String {
-    let mut text = line(&["approved for", &a.project]) + &line(&["read from", &a.source]);
+    let heading = if a.approved {
+        "approved for"
+    } else {
+        "NOT approved yet, commands of"
+    };
+    let mut text = line(&[heading, &a.project]) + &line(&["read from", &a.source]);
     for command in &a.commands {
         text += &line(&[command.command, &command.fingerprint]);
         for (at, argument) in command.argv.iter().enumerate() {
             text += &format!("  argv[{at}]  {}\n", quoted(argument));
         }
+    }
+    text += &line(&["fingerprint", &a.fingerprint]);
+    if !a.approved {
+        let workspace = a
+            .workspace
+            .as_deref()
+            .map_or_else(String::new, |slug| format!(" --workspace {slug}"));
+        let command = format!(
+            "  spillway-env project approve {}{workspace} --fingerprint {} --actor operator",
+            a.project, a.fingerprint
+        );
+        text += "To approve what is shown above:\n";
+        text += &line(&[&command]);
     }
     text
 }

@@ -25,8 +25,8 @@ e2e = { tool = "to-be-decided", command = "to-be-decided" }
 requires = ["network-aliases"]
 
 [agents]
-code-review = { enabled = true, overlay = ".spillway/overlays/code-review.md" }
-back-dev = { enabled = false }
+review-code = { enabled = true, overlay = ".spillway/overlays/review-code.md" }
+dev-back = { enabled = false }
 
 [conventions]
 unit-tests = { enabled = true }

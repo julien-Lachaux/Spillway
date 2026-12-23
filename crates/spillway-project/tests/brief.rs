@@ -401,3 +401,17 @@ fn a_lock_is_needed_and_its_version_decides() {
     expect("version_not_installed", 4);
     assert!(!exists(&p, DEFINITION));
 }
+
+#[test]
+fn an_agent_the_catalogue_does_not_have_writes_nothing() {
+    let p = project();
+    let answer = ANSWER.replace(
+        r#""schema_version""#,
+        r#""agents": {"back-dev": {"enabled": true}}, "schema_version""#,
+    );
+    let o = import(&p, &answer, &[]);
+    assert_eq!(status(&o), 1, "{}", stderr(&o));
+    assert!(stdout(&o).contains("unknown_agent"), "{}", stdout(&o));
+    assert!(stdout(&o).contains("dev-back"), "{}", stdout(&o));
+    assert!(!exists(&p, DEFINITION));
+}

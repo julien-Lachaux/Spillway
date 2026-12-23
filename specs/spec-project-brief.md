@@ -62,7 +62,9 @@ copied to a terminal or a log.
 ### `brief import [--force] <file>`
 
 Reads the model's JSON answer, validates it at the **draft** level (undecided facts and open
-questions are accepted) and, when it is valid, writes `.spillway/project.toml`.
+questions are accepted) and, when it is valid, writes `.spillway/project.toml`. A key of `agents`,
+`agents.roles` or `conventions` that the installed agent catalogue does not have is refused even
+in a draft (`unknown_agent`, `unknown_convention`): nothing would ever be written for it.
 
 | Case | stdout | stderr |
 | --- | --- | --- |
@@ -91,7 +93,9 @@ that are not about a field (what to do, how to answer) are written in the code. 
 3. **Named values**: each entry of `$defs` that has a `description` (`argv`, `tbd`...) is described
    once, and fields refer to it by name. Entries without a description are expanded in place.
 4. **Rules between fields**: the `description` of each `if`/`then` rule of the top-level `allOf`.
-5. **Smallest valid answer**, built from the required fields and their first example.
+5. **Catalogue keys**: the only names `agents`, `agents.roles` and `conventions` accept, from the
+   installed [agent catalogue](spec-agent-catalogue.md).
+6. **Smallest valid answer**, built from the required fields and their first example.
 
 Every constraint the validator applies is in the prompt. A test fails when the schema uses a
 keyword the generator does not know, so a new kind of rule cannot be left out silently.

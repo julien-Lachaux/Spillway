@@ -1080,7 +1080,9 @@ dependencies = [
  "serde_json",
  "spillway-common",
  "spillway-log",
+ "spillway-orchestrator",
  "spillway-routing",
+ "spillway-ui-data",
  "tempfile",
  "toml",
 ]
@@ -1089,6 +1091,8 @@ dependencies = [
 name = "spillway-common"
 version = "0.1.0"
 dependencies = [
+ "minisign",
+ "minisign-verify",
  "serde",
  "serde_json",
 ]
@@ -1130,6 +1134,7 @@ version = "0.1.0"
 dependencies = [
  "getrandom 0.3.4",
  "jiff",
+ "rustix",
  "serde",
  "serde_json",
  "spillway-common",
@@ -1156,11 +1161,13 @@ name = "spillway-project"
 version = "0.1.0"
 dependencies = [
  "jsonschema",
+ "minisign",
  "semver",
  "serde",
  "serde_json",
  "sha2",
  "spillway-common",
+ "spillway-routing",
  "tempfile",
  "toml",
  "toml_parser",
@@ -1172,6 +1179,23 @@ version = "0.1.0"
 dependencies = [
  "proptest",
  "serde",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
+name = "spillway-ui-commands"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "serde",
+ "serde_json",
+ "spillway",
+ "spillway-common",
+ "spillway-log",
+ "spillway-orchestrator",
+ "spillway-routing",
+ "spillway-ui-data",
  "tempfile",
  "toml",
 ]

@@ -43,7 +43,7 @@ pub use names::{
 };
 pub use observed::{
     ContainerInfo, ContainerPosture, ContainerState, ContainerStats, EngineCheck, ExitOutcome,
-    LogLine, NetworkInfo, ObservedLimits, Removed, VolumeInfo,
+    LogLine, NetworkInfo, ObservedLimits, ObservedMount, Removed, VolumeInfo,
 };
 pub use sanitize::{clean_text, MAX_LOG_LINE_CHARS};
 pub use selector::{NameRule, Selector};

@@ -30,6 +30,7 @@ environment is the Bash scripts of [scripts/vps-dev-setup/](scripts/vps-dev-setu
 | [`spillway-log`](docs/spillway-log.md) | recording agent attempts |
 | [Model routing](docs/model-routing.md) | the model matrix, the pick, the review |
 | [Weekly review](docs/weekly-review.md) | collecting the journals and scheduling the review |
+| [Releases](docs/releases.md) | tag, sign, publish; the release key |
 | [Read-only GitHub for agents](docs/agents-github-readonly.md) | the agents' token |
 | [Glossary](docs/glossary.md) | environment, project, workspace |
 | [Desktop view](crates/spillway/ui/README.md) | skeleton of the future desktop interface (fake data) |
@@ -41,8 +42,9 @@ environment is the Bash scripts of [scripts/vps-dev-setup/](scripts/vps-dev-setu
   `spillway-orchestrator`, `spillway-project`, `spillway-log`, and the shared libraries
   `spillway-common` (contract types between client, orchestrator and `spillway-env`),
   `spillway-engine` (container engine abstraction) and `spillway-routing` (model matrix). CI
-  (`.github/workflows/ci.yml`) builds, tests and lints on every push, and publishes the
-  five Linux binaries with their SHA-256 checksums on a version tag (`v*`).
+  (`.github/workflows/ci.yml`) builds, tests and lints on every push, and on a version tag
+  (`v*`) drafts a release of the five Linux binaries with their SHA-256 checksums, which the
+  operator signs and publishes ([releases](docs/releases.md)).
 - [scripts/vps-dev-setup/](scripts/vps-dev-setup/README.md): set up and run a remote
   development environment (Tailscale-only SSH, rootless Podman, Traefik with a wildcard
   certificate, one workspace per branch). Interim Bash tooling; the Rust `spillway-env` will

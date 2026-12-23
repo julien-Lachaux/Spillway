@@ -8,6 +8,32 @@ workspace, crate `crates/spillway-project/` (binary) plus shared helpers in
 This spec settles how the base reaches a project and how it is checked. It does **not** settle
 the points listed in "Open questions": they are listed with their options for the operator.
 
+## Operator decision of 2026-12-23: the pre-push hook runs from outside the work tree
+
+`core.hooksPath` no longer names a folder of the work tree, where checking out a branch changes
+what runs. `init`, `sync` and `upgrade` write the embedded hook into
+`<git-common-dir>/spillway-hooks/`, shared by every work tree of the clone, and set
+`core.hooksPath` to its absolute path. The managed file `.spillway/hooks/pre-push` stays
+committed (review, drift check) and is never executed. Four guards:
+
+1. A clone still set to the former value `.spillway/hooks` is moved to the new folder by `sync`
+   and `upgrade`. Any other `core.hooksPath`, and clones with their own hooks, are left alone.
+2. The installed hook warns when a pushed commit holds a different `.spillway/hooks/pre-push`
+   (compared, never executed) and says to run `spillway-project sync`.
+3. A pushed commit with no `.spillway/lock.toml` is not checked, and the hook says so on stderr.
+   CI remains the net.
+4. `check` on a work tree reports a `core.hooksPath` that names a missing folder (a moved
+   clone). `check --rev` and CI results do not change.
+
+A clone that relies on Spillway's hook (`core.hooksPath` is the former value or Spillway's own
+folder) makes `sync` and `upgrade` fail with `hook_not_installed` when the hook cannot be
+installed; what they did to the project stays. A project with its own hook manager, its own
+`core.hooksPath` or its own hooks only gets a warning, as does a clone where nothing is set.
+
+Writes into the Git directory refuse symbolic links. What is lost: hooks a project added in
+`.spillway/hooks` no longer run, and hook managers that read versioned files are not protected.
+Nothing syncs by itself.
+
 ## Operator decisions of 2026-12-22
 
 - `init --version latest` and `upgrade --to latest` resolve, at run time, to the newest stable
@@ -18,6 +44,8 @@ the points listed in "Open questions": they are listed with their options for th
   Cleanup is a manual prune command only. Closes Q2.
 - Q3 is still open: the managed set embedded today is made of marked placeholders (plus the
   pre-push hook). The brief prompt is **not** a managed file.
+- 2026-12-23: the agent definitions and instructions are written, and the overlay (Q5) is the
+  one of `spec-agent-catalogue.md`. The rest of Q3 is still open.
 
 ## Why
 
@@ -137,7 +165,8 @@ fields. What `spillway-project` does with it:
 
 ### The hook
 
-- A managed POSIX `sh` script, `<hooks-dir>/pre-push`. It reads the ref lines Git gives a
+- A managed POSIX `sh` script, committed as `.spillway/hooks/pre-push` and run from
+  `<git-common-dir>/spillway-hooks/pre-push` (decision of 2026-12-23). It reads the ref lines Git gives a
   pre-push hook on stdin and, for each ref that is not a deletion, has
   `spillway-project check --rev <local-sha>` run **as a run on the project's runner**, through
   the runner queue's client (runq, its own spec), and fails the push if the run fails. The hook
@@ -146,7 +175,8 @@ fields. What `spillway-project` does with it:
   30 s for at most 1 h**, printing what it waits for and how to stop (Ctrl-C aborts the push,
   exit 130); it never falls back to a local `check` (operator decision, 2026-12-21). After 1 h
   the push fails with a message naming the runner; the operator retries it by hand from the
-  interface or the CLI. The workstation may itself
+  interface or the CLI. A commit without `.spillway/lock.toml` is not checked (said on
+  stderr). The workstation may itself
   carry the `runner` role (`sensei` may cumulate any role, same decision): then the pre-push run
   executes there like on any runner.
 - **What is checked is what is pushed.** With `--rev <commit>`, `check` reads the lock, the
@@ -155,9 +185,12 @@ fields. What `spillway-project` does with it:
   one. Without `--rev` (CI, manual run), it checks the working tree.
 - **Clones that already have hooks** in Git's own hooks folder are left alone too, with a
   warning: setting `core.hooksPath` would switch those hooks off.
-- **Projects without a hook manager:** `init` and `sync` point the clone at the managed hooks
-  folder (`git config core.hooksPath <hooks-dir>`, local config) only if `core.hooksPath` is
-  unset or already points there; otherwise they print what to do and leave Git config alone.
+- **Projects without a hook manager:** `init`, `sync` and `upgrade` write the hook into the
+  clone's common Git directory and point the clone at it (local config, absolute path) only if
+  `core.hooksPath` is unset or holds a value Spillway wrote: the installed folder, the former
+  `.spillway/hooks`, or the `spillway-hooks` folder of a clone since moved (a missing folder of
+  that name). Otherwise they print what to do, write nothing there and leave Git config alone.
+  There is one installed hook per clone: it is the one of the last `init`, `sync` or `upgrade`.
 - **Projects with a hook manager**, in any language: they do not use the managed hook; they add
   one pre-push step that runs `spillway-project check` (with `--rev` when the manager passes
   the pushed commits) from the project root. Any hook manager able to run a command works.
@@ -239,6 +272,8 @@ run):
 4. Each managed file exists and its hash matches.
 5. The definition exists, its `schema_version` is the pinned version's, and it is valid
    against the schema; then the semantic checks.
+6. Without `--rev` only: `core.hooksPath`, when set, names something that exists. Otherwise a
+   warning, `hooks_path_missing`, which does not change the exit status.
 
 Exit status (stable; documented in `--help`):
 
@@ -248,7 +283,7 @@ Exit status (stable; documented in `--help`):
 | 1 | The project has problems the project can fix (push-blocking). | `lock_missing`, `lock_invalid`, `lock_mismatch`, `managed_file_missing`, `managed_file_modified`, `definition_missing`, `definition_invalid`, `definition_outdated` |
 | 2 | Usage error. | `invalid_usage` |
 | 3 | Version incompatibility: the files are newer than the binary can read. | `lock_format_unsupported`, `definition_schema_newer` |
-| 4 | The machine, not the project, is at fault: it should be reported, not "fixed" in the push. | `version_not_installed`, `binary_checksum_mismatch`, `io_error`, `network_error` (other commands only) |
+| 4 | The machine, not the project, is at fault: it should be reported, not "fixed" in the push. | `version_not_installed`, `binary_checksum_mismatch`, `io_error`, `network_error` (other commands only), `hook_not_installed` (`sync`, `upgrade`) |
 
 Codes 3 and 4 line up with `spillway-env` (3 = incompatible) and leave the infrastructure
 failures distinguishable in a hook or in CI. `255` and values above 125 are never used. `internal`
@@ -444,7 +479,7 @@ agent catalogue).
 - **Q8 (closed 2026-12-21).** The push waits for the runner (every 30 s, at most 1 h, then a
   manual retry from the interface or the CLI); the workstation may itself be a runner.
 - **Q6 (closed 2026-12-21). Hook on a fresh clone.** Only the workstation pushes, so only
-  its clones need the hook: `init` and `sync` set `core.hooksPath`, and the `spillway` client
+  its clones need the hook: `init` and `sync` install it and set `core.hooksPath`, and the `spillway` client
   runs `sync` when it clones or registers a project. Runs on runners work on a snapshot commit
   pushed to the runner's bare repository (runq), so they need no hook; `dev` clones never push.
 

@@ -44,9 +44,11 @@ A container around the agent closes the direct ones only. These remain unless tr
    the worktree, under the agent account. The approval covers the argv, **not the script or the
    compose file it reads**. An agent edits them in its worktree, asks for `workspace up`, and runs
    code on the environment. This defeats agent containers on its own.
-2. **The audit comes after.** Containers have already run when they are inspected. A writable
-   mount of the account's home is only an advisory, not a violation; a container that bears
-   neither the workspace's name nor its label is not audited at all.
+2. **The audit comes after.** Containers have already run when they are inspected. Mounts of
+   the account's home, keys, runtime folders and Spillway's folders are violations since
+   2026-12-23, read-only ones included, but what ran has already read them. Other writable
+   mounts stay advisories. A container that bears neither the workspace's name nor its label is
+   not audited, except for the names it takes on the shared network.
 3. **The actor is declared.** `--actor operator` is not verified: an agent can approve its own
    commands, or write the approval file.
 4. **Runs.** A run executes the branch's code under the runner's work account, not yet in a

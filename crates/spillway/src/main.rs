@@ -3,17 +3,15 @@
 //! other binaries, the environments (dev / runner / orchestrator roles) and the
 //! projects.
 
-mod client;
 mod collect;
 mod env;
-mod environments;
 mod github;
 mod project;
 mod review;
 mod routing;
 mod schedule;
-mod transport;
 
+use spillway::{client, environments, transport};
 use std::ffi::OsString;
 use std::process::ExitCode;
 

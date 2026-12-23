@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use semver::Version;
 use serde_json::{json, Map, Value};
+use spillway_common::release::ReleaseKey;
 use spillway_project::brief::to_toml;
 use spillway_project::definition::{upgrade_tree, MAX_BYTES as MAX_DEFINITION};
 
@@ -18,10 +19,11 @@ use crate::fingerprint;
 use crate::git;
 use crate::launcher::{self, Plan};
 use crate::lock::{exact_version, Header, Lock};
-use crate::managed::{self, Embedded, HOOKS_DIR};
+use crate::managed::{self, Embedded, HOOKS_DIR, INSTALLED_HOOKS};
 use crate::output::{self, Problem, CONTRACT};
 use crate::paths::{DEFINITION, LOCK};
 use crate::release::{curl, GitHub, Http};
+use crate::signature;
 use crate::tree::{Entry, Tree, WorkTree};
 
 /// What the commands take from the machine; replaced in tests.
@@ -31,6 +33,8 @@ struct Context<'a> {
     target: String,
     cache: &'a dyn Fn() -> Result<Cache, Problem>,
     http: &'a dyn Http,
+    /// The release key of this machine, when one is configured.
+    key: &'a dyn Fn() -> Result<Option<ReleaseKey>, Problem>,
     quiet: bool,
 }
 
@@ -51,6 +55,8 @@ struct Done {
     lines: Vec<String>,
     warnings: Vec<String>,
     data: Map<String, Value>,
+    /// What the command could not finish, after what it did: the command fails.
+    failure: Option<Problem>,
 }
 
 impl Done {
@@ -71,6 +77,7 @@ pub fn run(command: &str, args: &Args, raw: &[OsString]) -> u8 {
         target: cache::target(),
         cache: &cache::on_this_machine,
         http: &curl(),
+        key: &|| signature::load(&signature::key_files()),
         quiet: args.quiet,
     };
     match execute(&context, command, args, raw) {
@@ -86,7 +93,11 @@ pub fn run(command: &str, args: &Args, raw: &[OsString]) -> u8 {
 }
 
 fn print_done(mut done: Done, args: &Args) -> u8 {
+    let failure = done.failure.take();
     if args.json {
+        if let Some(p) = &failure {
+            return output::print_failure(p, true);
+        }
         if !done.warnings.is_empty() {
             done.data.insert("warnings".into(), json!(done.warnings));
         }
@@ -102,7 +113,7 @@ fn print_done(mut done: Done, args: &Args) -> u8 {
             output::out(&output::plain(&format!("ok: {l}")));
         }
     }
-    0
+    failure.map_or(0, |p| output::print_failure(&p, false))
 }
 
 fn print_problems(command: &str, mut problems: Failure, json: bool) -> u8 {
@@ -189,11 +200,26 @@ fn progress(cx: &Context, message: String) {
     }
 }
 
-/// The checksums of the release, with its binary for this machine checked and in the cache.
+/// The checksums of the release, signed when a key is configured, with its binary for this
+/// machine checked and in the cache.
 fn fetch(cx: &Context, version: &Version) -> Result<(Header, PathBuf), Problem> {
     progress(cx, format!("Fetching Spillway {version}."));
+    let key = (cx.key)()?;
+    if key.is_none() {
+        let files: Vec<_> = signature::key_files()
+            .iter()
+            .map(|f| f.display().to_string())
+            .collect();
+        progress(
+            cx,
+            format!(
+                "No release key in {}: the signature of the release is not checked.",
+                files.join(" or ")
+            ),
+        );
+    }
     let github = GitHub(cx.http);
-    let checksums = github.checksums(version)?;
+    let checksums = github.checksums(version, key.as_ref())?;
     let sha256 = checksums.get(&cx.target).ok_or_else(|| {
         Problem::error(
             "version_not_installed",
@@ -360,28 +386,112 @@ fn commit(root: &Path, changes: &[Change], lock: &Lock) -> Result<bool, Failure>
     }
 }
 
-/// Point the clone at the managed hook when that switches nothing else off.
+/// Install the managed hook in the clone's Git directory and point Git at it, when that switches
+/// nothing else off. Every work tree of the clone then runs the same file, whatever is checked
+/// out. A clone that relies on Spillway's hook and cannot get it fails the command; where the
+/// project runs its own hooks, it is a warning.
 fn hook(root: &Path, done: &mut Done) {
-    let install = || -> Result<Option<String>, Problem> {
-        match git::hooks_path(root)? {
-            Some(p) if root.join(&p) == root.join(HOOKS_DIR) => return Ok(None),
-            Some(p) => return Ok(Some(format!("core.hooksPath is already '{p}'"))),
-            None if git::has_local_hooks(root)? => {
-                return Ok(Some("this clone already has its own hooks".into()))
+    // What Git was told to run before anything changes here.
+    let folder = git::common_dir(root).map(|c| c.join(INSTALLED_HOOKS));
+    let relied_on = git::hooks_path(root)
+        .ok()
+        .flatten()
+        .filter(|p| is_spillways(root, folder.as_deref().unwrap_or(Path::new("")), p));
+    let why = match install_hook(root) {
+        Ok(None) => {
+            let left = project_hooks(root);
+            if !left.is_empty() {
+                done.warnings.push(format!(
+                    "Git no longer runs hooks from {HOOKS_DIR}, so these do not run: {}.",
+                    left.join(", ")
+                ));
             }
-            None => git::set_hooks_path(root, HOOKS_DIR)?,
+            return;
         }
-        Ok(None)
+        Ok(Some(why)) if relied_on.is_none() => {
+            done.warnings.push(format!(
+                "{why}: Git was left as it is. Add a pre-push step that runs 'spillway-project \
+                 check --rev <commit>' (see docs/spillway-project.md)."
+            ));
+            return;
+        }
+        Ok(Some(why)) => format!("{why}."),
+        Err(p) if p.path.is_empty() => p.message,
+        Err(p) => format!("{} in the Git directory: {}", p.path, p.message),
     };
-    let why = match install() {
-        Ok(None) => return,
-        Ok(Some(why)) => why,
-        Err(p) => p.message,
+    let Some(value) = relied_on else {
+        done.warnings.push(format!(
+            "the pre-push hook is not installed: {why} Fix this, then run \
+             'spillway-project sync'."
+        ));
+        return;
     };
-    done.warnings.push(format!(
-        "{why}: Git was left as it is. Add a pre-push step that runs 'spillway-project check \
-         --rev <commit>' (see docs/spillway-project.md)."
-    ));
+    let meanwhile = if root.join(&value) == root.join(HOOKS_DIR) {
+        " Until then Git runs the file of the work tree."
+    } else {
+        ""
+    };
+    done.failure = Some(
+        Problem::error(
+            "hook_not_installed",
+            "",
+            format!(
+                "core.hooksPath is '{}', and the pre-push hook cannot be installed: {why}{meanwhile}",
+                value.display()
+            ),
+        )
+        .fix("Remove the cause, then run 'spillway-project sync'."),
+    );
+}
+
+/// `Some` says why this clone's Git configuration is not Spillway's to change.
+fn install_hook(root: &Path) -> Result<Option<String>, Problem> {
+    let common = git::common_dir(root)?;
+    let folder = common.join(INSTALLED_HOOKS);
+    match git::hooks_path(root)? {
+        Some(p) if is_spillways(root, &folder, &p) => {}
+        Some(p) => return Ok(Some(format!("core.hooksPath is already '{}'", p.display()))),
+        None if git::has_local_hooks(root)? => {
+            return Ok(Some("this clone already has its own hooks".into()))
+        }
+        None => {}
+    }
+    // Refuses a symbolic link, as the folder or as the hook.
+    let change = Change {
+        path: format!("{INSTALLED_HOOKS}/pre-push"),
+        content: Some(managed::PRE_PUSH.into()),
+        executable: true,
+    };
+    files::apply(&common, &[change])?;
+    git::set_hooks_path(root, &folder)?;
+    Ok(match git::hooks_path(root)? {
+        Some(p) if p == folder => None,
+        _ => Some("another Git configuration file sets core.hooksPath over the clone's".into()),
+    })
+}
+
+/// Whether the value of `core.hooksPath` is one that Spillway wrote.
+fn is_spillways(root: &Path, folder: &Path, value: &Path) -> bool {
+    let value = root.join(value);
+    let same = value == folder
+        || matches!((value.canonicalize(), folder.canonicalize()), (Ok(a), Ok(b)) if a == b);
+    // The former value, or the installed folder of a clone that was moved since.
+    same || value == root.join(HOOKS_DIR)
+        || (value.ends_with(INSTALLED_HOOKS) && value.symlink_metadata().is_err())
+}
+
+/// The hooks the project put beside the managed one.
+fn project_hooks(root: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(root.join(HOOKS_DIR)) else {
+        return Vec::new();
+    };
+    let mut names: Vec<_> = entries
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n != "pre-push" && !n.ends_with(".sample"))
+        .collect();
+    names.sort();
+    names
 }
 
 /// The text and header of the project's lock.

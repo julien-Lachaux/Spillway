@@ -17,6 +17,10 @@ spillway-common = { path = "../spillway-common" }
 # The declared levels, and who may use the top one.
 spillway-routing = { path = "../spillway-routing" }
 
+[target.'cfg(unix)'.dependencies]
+# Opening the call journal without following a link, and whose it is, without unsafe code.
+rustix = { version = "1", features = ["fs", "process"] }
+
 [[bin]]
 name = "spillway-log"
 path = "src/main.rs"

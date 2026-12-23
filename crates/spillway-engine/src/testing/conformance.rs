@@ -773,7 +773,7 @@ async fn audit(ctx: &Ctx<'_>) -> Outcome {
     let good = ctx.spec("good", &Program::RunForever)?;
     ctx.start(&good).await?;
     let scope = scope(ctx, &[])?;
-    let report = workspace::audit(engine, &scope, &good.resources, GRACE)
+    let report = workspace::audit(engine, &scope, &good.resources, GRACE, &Default::default())
         .await
         .step("audit")?;
     ensure!(
@@ -782,7 +782,7 @@ async fn audit(ctx: &Ctx<'_>) -> Outcome {
     );
     ensure!(report.warnings().is_empty(), "within limits: {report:?}");
     let lower = ResourceLimits::new(0.01, ResourceLimits::MIN_MEMORY_BYTES, 1).step("limits")?;
-    let report = workspace::audit(engine, &scope, &lower, GRACE)
+    let report = workspace::audit(engine, &scope, &lower, GRACE, &Default::default())
         .await
         .step("audit")?;
     ensure!(
@@ -795,7 +795,7 @@ async fn audit(ctx: &Ctx<'_>) -> Outcome {
         .start_project_container(&bad)
         .await
         .step("project container")?;
-    let report = workspace::audit(engine, &scope, &good.resources, GRACE)
+    let report = workspace::audit(engine, &scope, &good.resources, GRACE, &Default::default())
         .await
         .step("audit")?;
     ensure!(report.violated(), "not reported: {report:?}");
