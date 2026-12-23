@@ -51,6 +51,7 @@ fn run_with(
         target: "t".into(),
         cache: &cache,
         http,
+        key: &|| Ok(None),
         quiet: true,
     };
     let raw: Vec<OsString> = line.iter().map(OsString::from).collect();

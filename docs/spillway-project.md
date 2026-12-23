@@ -155,8 +155,29 @@ Downloads come only from the GitHub releases of `julien-Lachaux/Spillway`, witho
 credentials. `HTTPS_PROXY` is honoured. The release's `checksums.txt` gives the SHA-256 per
 target: the asset `spillway-project` is `x86_64-unknown-linux-gnu`, other targets are
 `spillway-project-<target>` (`.exe` on Windows). A binary is checked before it can run, at
-download and at every start from the cache. `spillway-project` does not check the
-[signature](releases.md) of the releases yet.
+download and at every start from the cache.
+
+### Signature
+
+With a [release public key](releases.md) on the machine, `init` and `upgrade` take checksums
+only from a `checksums.txt` that `checksums.txt.minisig` signs with that key, for that version.
+The first of these files that exists is the key:
+
+1. `/etc/spillway/release.pub` (Unix), put there by root;
+2. your own: `$XDG_CONFIG_HOME/spillway/release.pub`, else
+   `~/.config/spillway/release.pub`; `%APPDATA%\spillway\release.pub` on Windows.
+
+Nothing in a project can name a key. With a key:
+
+- a missing or wrong signature stops the command before anything is downloaded or written
+  (`network_error`, exit 4); so does a release published without a signature;
+- a key file that cannot be used stops it too (`io_error`, exit 4): the next file is not tried.
+
+With no key, the checksums are taken unsigned, as before, and the command says so on stderr
+(not with `--quiet`).
+
+`sync`, and every start of the pinned version, compare the binary with the checksum the lock
+records: they do not fetch the signature again.
 
 | Cache | Used on | Filled by |
 | --- | --- | --- |

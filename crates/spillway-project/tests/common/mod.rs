@@ -124,6 +124,8 @@ impl Project {
             .env_clear()
             .env("PATH", format!("{}:{path}", self.bin().display()))
             .env("HOME", self.dir.path().join("home"))
+            // The release key of the machine running the tests is not read.
+            .env("SPILLWAY_TEST_ROOT", self.dir.path().join("root"))
             .env("XDG_CACHE_HOME", self.dir.path().join("cache"))
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_AUTHOR_NAME", "test")

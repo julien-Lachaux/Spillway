@@ -28,7 +28,8 @@ Commands:
                       remote: requests for the root service; local: applied at once
   install --version <x.y.z> [--roles <role,...>]
                       the binaries of this environment's roles, from the release, checksum
-                      verified: as root on a remote environment, without root on a local one
+                      verified, and signature when /etc/spillway/release.pub is there: as
+                      root on a remote environment, without root on a local one
   setup [--name <name>] [--operator <name>] [--port <port>] [--image <ref>]
         [--runner <name>]
                       local environment: settings, proxy and metrics, without root

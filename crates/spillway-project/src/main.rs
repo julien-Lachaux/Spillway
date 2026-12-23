@@ -21,6 +21,7 @@ mod managed;
 mod output;
 mod paths;
 mod release;
+mod signature;
 mod tree;
 mod validator;
 
