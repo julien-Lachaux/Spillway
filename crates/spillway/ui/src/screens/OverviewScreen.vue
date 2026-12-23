@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 
 import { usePerform } from "../actions";
 import LoadGauge from "../components/LoadGauge.vue";
@@ -42,7 +42,17 @@ const runs = useLoad(async () => {
   };
 });
 const perform = usePerform();
-const markRead = (id: string) => perform(() => props.client.markRead([id]), text.markedRead);
+const markFailure = ref<string | null>(null);
+async function markRead(id: string): Promise<void> {
+  markFailure.value = null;
+  try {
+    await perform(() => props.client.markRead([id]), text.markedRead);
+  } catch (error) {
+    markFailure.value = error instanceof Error ? error.message : String(error);
+  }
+}
+/** No runner answered: what they run is not known to be nothing. */
+const unanswered = computed(() => !!runs.value?.missing && runs.value.missing === runs.value.of.size);
 const count = (list: Run[], state: Run["state"]) => list.filter((r) => r.state === state).length;
 const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environment.name ?? "");
 </script>
@@ -61,7 +71,11 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
     </li>
     <li class="tile">
       <a class="detail" :href="href('runners')">{{ text.runs }}</a>
-      <template v-if="runs">
+      <template v-if="runs && unanswered">
+        <span class="tile-value">{{ text.runsUnknown }}</span>
+        <span class="detail">{{ text.runsMissing(runs.missing) }}</span>
+      </template>
+      <template v-else-if="runs">
         <span class="tile-value">{{ count(runs.all, "running") + count(runs.all, "waiting") }}</span>
         <span class="detail">{{ text.runsDetail(count(runs.all, "running"), count(runs.all, "waiting")) }}</span>
         <span v-if="runs.missing" class="detail">{{ text.runsMissing(runs.missing) }}</span>
@@ -114,6 +128,7 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
 
   <section aria-labelledby="overview-attention">
     <h2 id="overview-attention">{{ text.attention }}</h2>
+    <p v-if="markFailure" role="alert" class="reason">{{ text.actionFailed(markFailure) }}</p>
     <p v-if="waiting.length === 0" class="detail">{{ text.nothingToDo }}</p>
     <ul v-else class="issues">
       <li v-for="issue in waiting" :key="issue.id" :data-severity="issue.severity">

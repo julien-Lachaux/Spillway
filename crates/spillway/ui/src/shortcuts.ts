@@ -1,5 +1,5 @@
 // `g` then a letter goes to a section, with the letters of the validated prototype. They can be
-// turned off in the configuration (WCAG 2.1.4), and are ignored in a form field.
+// turned off in the configuration (WCAG 2.1.4), and are ignored in a form field and in a dialog.
 import { onMounted, onUnmounted } from "vue";
 
 import { href, type Screen } from "./route";
@@ -24,11 +24,13 @@ export function useShortcuts(enabled: () => boolean): void {
   let since = Number.NEGATIVE_INFINITY;
   function onKey(event: KeyboardEvent): void {
     const target = event.target;
-    const typing =
-      target instanceof HTMLElement && target.closest("input, textarea, select, [contenteditable]");
+    // A letter typed in a field or in a dialog is not a command of the page.
+    const elsewhere =
+      target instanceof HTMLElement &&
+      target.closest("input, textarea, select, [contenteditable], [role=dialog], [role=alertdialog]");
     const waiting = event.timeStamp - since < WAIT_MS;
     since = Number.NEGATIVE_INFINITY;
-    if (!enabled() || typing || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!enabled() || elsewhere || event.ctrlKey || event.metaKey || event.altKey) return;
     const key = event.key.toLowerCase();
     if (waiting) {
       const found = Object.entries(shortcuts).find(([, letter]) => letter === key);
