@@ -10,6 +10,10 @@ use crate::envelope::{ContractError, CONTRACT, CONTRACT_MAX, CONTRACT_MIN};
 
 /// Largest request read, in bytes.
 pub const MAX_REQUEST_BYTES: usize = 64 * 1024;
+/// Largest `agent.start` request: its brief alone may hold 64 KiB, which JSON can write on six
+/// bytes each.
+pub const MAX_LONG_REQUEST_BYTES: usize = 512 * 1024;
+const LONG_COMMAND: &str = "agent.start";
 const MAX_COMMAND_LEN: usize = 64;
 const MAX_ACTOR_LEN: usize = 128;
 
@@ -84,10 +88,13 @@ impl Request {
     /// Read an RPC request. `contract` and `command` are frozen: they are looked at first, so a
     /// request of another contract is refused as such even if the rest makes no sense here.
     pub fn parse(bytes: &[u8]) -> Result<Self, ContractError> {
-        if bytes.len() > MAX_REQUEST_BYTES {
-            return Err(ContractError::invalid(format!(
+        let too_large = || {
+            ContractError::invalid(format!(
                 "the request is larger than {MAX_REQUEST_BYTES} bytes"
-            )));
+            ))
+        };
+        if bytes.len() > MAX_LONG_REQUEST_BYTES {
+            return Err(too_large());
         }
         // The parser's own message only holds a position, never the content.
         let value: Value = serde_json::from_slice(bytes)
@@ -113,6 +120,9 @@ impl Request {
                 )))
             }
         };
+        if bytes.len() > MAX_REQUEST_BYTES && command != LONG_COMMAND {
+            return Err(too_large());
+        }
         let actor = match fields.remove("actor") {
             None => Actor::Unknown,
             Some(Value::String(actor)) => actor.parse()?,
@@ -175,6 +185,23 @@ mod tests {
         assert_eq!(request.actor, Actor::Operator);
         assert_eq!(request.args["branch"], "fix/login");
         assert_eq!(Request::parse(request.to_json().as_bytes()), Ok(request));
+    }
+
+    #[test]
+    fn only_a_brief_may_make_a_request_long() {
+        let request = |command: &str, len: usize| {
+            let brief = "x".repeat(len);
+            format!(r#"{{"contract":1,"command":"{command}","args":{{"brief":"{brief}"}}}}"#)
+        };
+        assert!(Request::parse(request("agent.start", MAX_REQUEST_BYTES).as_bytes()).is_ok());
+        assert_eq!(
+            code(&request("workspace.up", MAX_REQUEST_BYTES)),
+            ErrorCode::InvalidRequest
+        );
+        assert_eq!(
+            code(&request("agent.start", MAX_LONG_REQUEST_BYTES)),
+            ErrorCode::InvalidRequest
+        );
     }
 
     #[test]

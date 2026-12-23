@@ -249,6 +249,61 @@ State is in `~/.local/state/spillway/`. Workspaces made by the Bash tool are not
 taken over, but they count toward the limit and nothing of theirs is touched: remove them with
 the Bash tool.
 
+## Agents
+
+```bash
+spillway-env agent start <slug> --role <role> --provider <name> --model <model> \
+    --brief-file <path> --attempt <n> --timeout-seconds <n> --actor operator
+spillway-env agent show|stop <slug>
+spillway-env agent logs <slug> [--tail <n>]
+spillway-env workspace changes <slug> --base <ref>
+spillway-env provider check [--test]
+```
+
+Over RPC, `agent.start` takes `slug`, `role`, `provider`, `model`, `brief` (64 KiB at most),
+`attempt` and `timeout_seconds` (86400 at most). It takes no argv and no environment variable.
+`agent.start` and `agent.stop` are refused to an actor other than `operator` or `orchestrator`.
+
+**Providers** are configured by the operator in `providers.toml`, beside the settings file
+(`/etc/spillway/providers.toml`, root's, on a remote environment; `~/.config/spillway/` on a
+local one):
+
+```toml
+[providers.example]
+command = ["/usr/local/bin/example-agent", "{model}", "{role}"]
+test = ["/usr/local/bin/example-agent", "--version"]   # optional
+```
+
+The program is an absolute path or a name of `/usr/local/bin`, `/usr/bin` or `/bin`; there is no
+shell. A whole argument `{model}` or `{role}` is replaced. The program gets:
+
+- the brief on its standard input, the workspace's worktree as current folder;
+- a cleared environment with `HOME`, `PATH`, `SPILLWAY_MODEL`, `SPILLWAY_AGENT_ROLE`,
+  `SPILLWAY_AGENT_ATTEMPT`, `SPILLWAY_AGENT_REPORT`, `SPILLWAY_AGENT_SESSION`,
+  `SPILLWAY_WORKSPACE_SLUG` and the Git identity of the model. Provider keys are the program's
+  own business: Spillway passes none.
+
+**The session** is detached: it goes on when the caller or its connection is gone. One per
+workspace (`busy`), and `workspace down` is refused with `busy` while it lives, forced or not.
+Its time limit kills it. `agent stop` ends every process of the session.
+
+**Its result** (`agent show`): `state` (`running`, `exited`), `outcome`, `exit_code`,
+`started_at` (`null`: no session ever), `finished_at`, `attempt`, `role`, `provider`, `model`.
+The outcome follows the exit status: 0 `done`, 3 `gave-up`, 4 `quota`, anything else, a signal
+or the time limit `error`. `tokens_in` and `tokens_out` are `null` unless the program writes
+`{"tokens_in":1,"tokens_out":2}` to the file named by `SPILLWAY_AGENT_REPORT`. The session
+runs under the same account as its report and log: both are what it says, not proof.
+
+`agent logs` gives the last lines of standard output and error (200 by default, 5000 at most;
+the last 2 to 4 MiB are kept), as they are: **untrusted**.
+
+`workspace changes` gives the head `commit`, whether the worktree is `clean`, and the `files`
+committed since the branch left `base` (`origin/<base>` when the clone has it) with `added` and
+`removed` lines (`null` for a binary file). It fetches nothing.
+
+`provider check` gives per provider `configured` (its program is there) and `responds` (`null`
+unless `--test`, which runs its `test` command).
+
 ## Approval of project commands
 
 ```bash
@@ -449,7 +504,7 @@ publishing: see [releases](releases.md). The same file makes
 
 ## RPC form
 
-`spillway-env rpc` reads one JSON request on stdin (64 KiB at most), up to its end. Over SSH
+`spillway-env rpc` reads one JSON request on stdin (64 KiB at most, 512 KiB for `agent.start`), up to its end. Over SSH
 the remote command line is a constant, so nothing needs quoting:
 
 ```bash

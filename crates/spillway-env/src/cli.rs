@@ -74,6 +74,16 @@ Commands:
   worktree remove <path> [--force]
   route list [--probe]
   route remove <host or URL>
+  agent start <slug> --role <role> --provider <name> --model <model>
+              --brief-file <path> --attempt <n> --timeout-seconds <n>
+                      detached agent session in the worktree (operator, orchestrator)
+  agent show <slug>   state, outcome and tokens of the session
+  agent stop <slug>   end the session and its processes (operator, orchestrator)
+  agent logs <slug> [--tail <n>]
+  workspace changes <slug> --base <ref>
+                      head commit, clean or not, files changed since the base
+  provider check [--test]
+                      providers of agents configured here; --test runs their test
   journal export [--since YYYY-MM-DD]
                       events of the attempt journal (read-only)
   version             version and supported contracts, one JSON line
@@ -110,6 +120,10 @@ pub enum Invocation {
     MetricsCollect,
     /// `metrics install`, on the command line only.
     MetricsInstall,
+    /// `agent supervise <slug>`, run by `agent.start`: the command line only.
+    Supervise {
+        slug: String,
+    },
     /// `self-update`, run by the root service: the command line only.
     SelfUpdate {
         agent_user: String,
@@ -171,10 +185,22 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
             agent_user: agent_user.into(),
         });
     }
+    if let ["agent", "supervise", slug] = words[..] {
+        return Ok(Invocation::Supervise { slug: slug.into() });
+    }
     // These groups and command sort their own options out.
     let own_options = matches!(
         words.first(),
-        Some(&("repo" | "identity" | "project" | "workspace" | "worktree" | "route"))
+        Some(
+            &("repo"
+                | "identity"
+                | "project"
+                | "workspace"
+                | "worktree"
+                | "route"
+                | "agent"
+                | "provider")
+        )
     ) || words
         .get(..2)
         .is_some_and(|w| w[0] == "environment" && w[1].starts_with("request-"))

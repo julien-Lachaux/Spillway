@@ -26,13 +26,19 @@ const MAX_VALUE_LEN: usize = 200;
 
 /// The calls that change something or are the operator's only, with the arguments recorded for
 /// each. `repo.prepare` and `repo.clone` record the project of their `url`, never the URL.
-const RECORDED: [(&str, &[&str]); 18] = [
+const RECORDED: [(&str, &[&str]); 20] = [
     ("environment.request-limit", &["max_workspaces", "max_runs"]),
     ("environment.request-update", &["version"]),
     ("environment.request-roles", &["roles"]),
     ("environment.request-runner", &["runner"]),
     ("workspace.up", &["repo", "branch", "base"]),
     ("workspace.down", &["slug", "force"]),
+    // Never the brief.
+    (
+        "agent.start",
+        &["slug", "role", "provider", "model", "attempt"],
+    ),
+    ("agent.stop", &["slug"]),
     ("worktree.remove", &["path", "force"]),
     ("route.remove", &["address"]),
     ("repo.prepare", &["rotate"]),
@@ -123,7 +129,10 @@ fn recorded(name: &str, value: &Value) -> Value {
                 "address" => host_of(text),
                 _ => text,
             };
-            let plain = |c: char| c.is_ascii_alphanumeric() || "._/+#-".contains(c);
+            // A model is `provider/model@version`.
+            let plain = |c: char| {
+                c.is_ascii_alphanumeric() || "._/+#-".contains(c) || (name == "model" && c == '@')
+            };
             if has_credential_shape(text) {
                 "[redacted]".into()
             } else if !text.is_empty() && text.len() <= MAX_VALUE_LEN && text.chars().all(plain) {
@@ -206,7 +215,7 @@ mod tests {
 
     #[test]
     fn every_command_is_recorded_or_a_read() {
-        const READS: [&str; 17] = [
+        const READS: [&str; 21] = [
             "version",
             "environment.info",
             "environment.check",
@@ -224,6 +233,10 @@ mod tests {
             "workspace.logs",
             "worktree.list",
             "route.list",
+            "agent.show",
+            "agent.logs",
+            "workspace.changes",
+            "provider.check",
         ];
         for command in crate::command::all() {
             let recorded = RECORDED.iter().any(|(c, _)| *c == command);
@@ -242,6 +255,7 @@ mod tests {
             ("base", json!("a b"), json!("[invalid]")),
             ("base", json!("a".repeat(201)), json!("[invalid]")),
             ("force", json!(true), json!(true)),
+            ("model", json!("acme/one@1"), json!("acme/one@1")),
             ("roles", json!(["dev", "runner"]), json!(["dev", "runner"])),
             ("slug", json!({"a": "b"}), json!("[invalid]")),
             (

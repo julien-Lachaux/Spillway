@@ -4,13 +4,16 @@
 //! Requests, repository content and state files are untrusted. Nothing here runs a shell, and
 //! only the engine adapter knows which engine it is.
 
+mod agent;
 pub(crate) mod approval;
 pub mod args;
+mod changes;
 mod down;
 mod events;
 mod exec;
 mod git;
 mod project;
+mod provider;
 mod read;
 pub(crate) mod route;
 mod session;
@@ -36,7 +39,7 @@ use crate::repo::layout;
 use crate::settings::{self, Settings};
 use store::{Store, Stored};
 
-pub const COMMANDS: [&str; 11] = [
+pub const COMMANDS: [&str; 17] = [
     "project.approve",
     "workspace.list",
     "workspace.show",
@@ -48,6 +51,12 @@ pub const COMMANDS: [&str; 11] = [
     "worktree.remove",
     "route.list",
     "route.remove",
+    "agent.start",
+    "agent.show",
+    "agent.stop",
+    "agent.logs",
+    "workspace.changes",
+    "provider.check",
 ];
 
 pub(crate) const STATE_DIR: &str = ".local/state/spillway";
@@ -85,6 +94,14 @@ pub enum Output {
     },
     RouteRemoved {
         removed: Vec<Route>,
+    },
+    Agent(Box<agent::AgentStatus>),
+    AgentLogs {
+        lines: Vec<String>,
+    },
+    Changes(changes::Changes),
+    Providers {
+        providers: Vec<provider::ProviderState>,
     },
 }
 
@@ -138,6 +155,36 @@ impl Context<'_> {
     }
 }
 
+fn context<'a>(
+    machine: &'a Machine,
+    settings: Settings,
+    events: &'a Events,
+) -> Result<Context<'a>, ContractError> {
+    let root = layout::root(machine, &settings)?;
+    let (Some(state), Some(routes)) = (machine.in_home(STATE_DIR), machine.in_home(ROUTES_DIR))
+    else {
+        return Err(internal("the home folder of the account is not known"));
+    };
+    Ok(Context {
+        machine,
+        settings,
+        events,
+        root,
+        store: Store::new(state),
+        routes: route::Routes::new(routes),
+    })
+}
+
+/// The process that watches an agent session, started by `agent.start`.
+pub async fn supervise(
+    machine: &Machine,
+    settings: Settings,
+    slug: &str,
+) -> Result<(), ContractError> {
+    let events = Events::new(false);
+    agent::supervise(&context(machine, settings, &events)?, slug).await
+}
+
 /// `request.command` is one of [`COMMANDS`].
 pub async fn run(
     machine: &Machine,
@@ -147,26 +194,19 @@ pub async fn run(
 ) -> Result<Output, ContractError> {
     let command = request.command.as_str();
     let args = args::Args::check(request)?;
-    let root = layout::root(machine, &settings)?;
     // As the `repo` commands: nothing changes during a migration or on another layout.
     if matches!(
         command,
-        "workspace.up" | "workspace.down" | "worktree.remove" | "route.remove" | "project.approve"
+        "workspace.up"
+            | "workspace.down"
+            | "worktree.remove"
+            | "route.remove"
+            | "project.approve"
+            | "agent.start"
     ) {
         layout::check_layout(machine, &settings)?;
     }
-    let (Some(state), Some(routes)) = (machine.in_home(STATE_DIR), machine.in_home(ROUTES_DIR))
-    else {
-        return Err(internal("the home folder of the account is not known"));
-    };
-    let context = Context {
-        machine,
-        settings,
-        events,
-        root,
-        store: Store::new(state),
-        routes: route::Routes::new(routes),
-    };
+    let context = context(machine, settings, events)?;
     match command {
         "project.approve" => approval::approve(
             &context,
@@ -203,6 +243,14 @@ pub async fn run(
         }
         "route.list" => worktree::routes(&context, args.flag("probe")?).await,
         "route.remove" => worktree::remove_route(&context, args.required("address")?),
+        "agent.start" => agent::start(&context, request, args.required("slug")?).await,
+        "agent.show" => agent::show(&context, args.required("slug")?),
+        "agent.stop" => agent::stop(&context, request, args.required("slug")?),
+        "agent.logs" => agent::logs(&context, args.required("slug")?, args.tail()?),
+        "workspace.changes" => {
+            changes::run(&context, args.required("slug")?, args.required("base")?).await
+        }
+        "provider.check" => provider::check(&context, args.flag("test")?).await,
         other => Err(internal(format!("{other} has no implementation"))),
     }
 }

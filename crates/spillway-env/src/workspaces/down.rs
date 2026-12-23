@@ -11,7 +11,7 @@ use super::approval::{self, Hook};
 use super::git::Git;
 use super::project::{self, Definition};
 use super::store::{canonical, Record};
-use super::{engine_error, runtime, up, Context, Output};
+use super::{agent, engine_error, runtime, up, Context, Output};
 
 #[derive(Debug, Serialize)]
 pub struct RemovedObject {
@@ -40,6 +40,14 @@ pub async fn run(context: &Context<'_>, slug: &str, force: bool) -> Result<Outpu
     let _repositories = context.store.lock_repositories()?;
     let _lock = context.store.lock_workspace(slug)?;
     let mut record = context.store.load(slug)?;
+    // Forced or not: nothing is removed under a working agent.
+    if agent::is_busy(context, slug)? {
+        return Err(ContractError::new(
+            ErrorCode::Busy,
+            "an agent is at work in this workspace: `agent stop` it first",
+        )
+        .detail("slug", slug));
+    }
     let git = Git::new(context.machine)?;
     // The clone: it may have gone, the workspace is still removed.
     let project = project::resolve(&context.root, &record.project).ok();
@@ -78,6 +86,7 @@ pub async fn run(context: &Context<'_>, slug: &str, force: bool) -> Result<Outpu
             if let Some(project) = &project {
                 git.prune_worktrees(&project.repo).await?;
             }
+            agent::forget(context, slug)?;
             context.store.delete(slug)?;
             Ok(Output::Down(Removal {
                 slug: slug.into(),
