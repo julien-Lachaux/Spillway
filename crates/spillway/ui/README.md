@@ -8,8 +8,9 @@ the configuration screen turns these shortcuts off. Actions (remove a workspace,
 environment, approve, retry or stop a task, mark a notification as read) run against the fake
 client only, and none is offered on an environment that does not answer.
 
-The Tauri 2 shell comes later: there is no Rust or Tauri code here, and the Rust build does not use
-Node. The view never reaches SSH or the database; it reads a `DataClient` (`src/data/client.ts`).
+The Tauri 2 shell is `../src-tauri` ([docs/desktop.md](../../../docs/desktop.md)): there is no Rust
+or Tauri code in this folder, and the workspace's Rust build does not use Node. The view never
+reaches SSH or the database; it reads a `DataClient` (`src/data/client.ts`).
 Inside the application it is `src/data/tauri.ts`, which invokes the commands of the Rust core
 (`crates/spillway-ui-commands`, `specs/spec-ui-data.md`). What waits for the
 operator and the projects gathered across environments are computed by the core

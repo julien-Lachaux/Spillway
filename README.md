@@ -25,6 +25,7 @@ environment is the Bash scripts of [scripts/vps-dev-setup/](scripts/vps-dev-setu
 | [Installing and updating](docs/install.md) | the binaries of an environment |
 | [`spillway-env`](docs/spillway-env.md) | command line, RPC, settings, update service |
 | [Environments and workspaces](docs/environments.md) | `spillway env` and `spillway workspace` |
+| [Desktop application](docs/desktop.md) | building and running the interface |
 | [Creating and deploying a project](docs/projects.md) | `spillway github` and `spillway project` |
 | [`spillway-project`](docs/spillway-project.md) | adopting Spillway in a project |
 | [`spillway-log`](docs/spillway-log.md) | recording agent attempts |

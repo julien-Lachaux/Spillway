@@ -111,9 +111,9 @@ with the JSON names of the contract.
 They are built in `crates/spillway-ui-commands`, without Tauri: `App::dispatch(name, args)` runs
 one command over the client's own list and transport (`spillway` library). The view's
 `tauriClient` (`src/data/tauri.ts`) invokes them over an injectable `invoke`; outside the
-application it keeps the fake client. The Tauri shell is **not written**: it needs crates that are
-not downloaded yet. It only has to open one `App`, declare each name of `COMMANDS` with
-`rename_all = "snake_case"`, forward to `dispatch` off the main thread, and return the
+application it keeps the fake client. The Tauri shell (`crates/spillway/src-tauri`,
+`docs/desktop.md`) opens one `App`, declares each name of `COMMANDS` with
+`rename_all = "snake_case"`, forwards to `dispatch` off the main thread, and returns the
 `{code, message}` of a failure as the error.
 
 A reading that can be old is `{items, observed_at}`: `observed_at` is null for a current answer,
