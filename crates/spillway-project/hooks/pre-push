@@ -1,9 +1,13 @@
 #!/bin/sh
 # Managed by Spillway: do not edit, local changes are reported as drift.
 #
+# Git runs the copy that `spillway-project init`, `sync` and `upgrade` put in the clone's Git
+# directory. The copy committed in .spillway/hooks is for review and is never executed.
+#
 # Before a push, runs `spillway-project check --rev <commit>` on the project's runner, through the
 # run queue client (runq-remote), once for each commit being pushed. The push fails if a check
-# fails. There is no local fallback: when no runner answers, the hook waits for it.
+# fails. There is no local fallback: when no runner answers, the hook waits for it. A commit
+# without .spillway/lock.toml is not checked here: the project's CI remains the net.
 #
 # Exit status: 0 every check passed; 69 no runner answered in time; 130 interrupted; otherwise the
 # status of the first check that failed.
@@ -44,18 +48,35 @@ if [ -z "$runner" ]; then
 fi
 runner=${runner:-(no name configured)}
 
+# The id of the text read on stdin, whatever its line endings.
+text_id() { tr -d '\r' | git hash-object --stdin; }
+installed=$(text_id <"$0")
+
 # Git gives one line per ref: <local ref> <local commit> <remote ref> <remote commit>.
 # A deleted ref has an all-zero local commit: there is nothing to check.
+seen=
 commits=
 while read -r _ commit _ _; do
   case "$commit" in
     *[!0]*) ;;
     *) continue ;;
   esac
-  case " $commits " in
-    *" $commit "*) ;;
-    *) commits="$commits $commit" ;;
+  case " $seen " in
+    *" $commit "*) continue ;;
   esac
+  seen="$seen $commit"
+  # If Git cannot list the commit, the check runs and says what is wrong.
+  if listed=$(git --no-replace-objects ls-tree --full-tree "$commit" -- .spillway/lock.toml) &&
+    [ -z "$listed" ]; then
+    say "commit $commit has no .spillway/lock.toml: it is not checked here."
+    continue
+  fi
+  commits="$commits $commit"
+  # Compared only: what a commit holds is never executed.
+  if hook=$(git --no-replace-objects rev-parse -q --verify "$commit:.spillway/hooks/pre-push") &&
+    [ "$(git --no-replace-objects cat-file blob "$hook" | text_id)" != "$installed" ]; then
+    say "warning: commit $commit holds another .spillway/hooks/pre-push than the installed hook, which is the one running. Run 'spillway-project sync' from that branch."
+  fi
 done
 [ -n "$commits" ] || exit 0
 

@@ -50,6 +50,7 @@ pub fn check(tree: &dyn Tree, lock_text: &str) -> Report {
             .filter_map(|f| managed_file(tree, f, &version)),
     );
     problems.extend(tree.definition());
+    problems.extend(tree.clone_warnings());
     Report::new(version, lock.managed_files.len(), problems)
 }
 

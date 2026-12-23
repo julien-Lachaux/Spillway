@@ -70,7 +70,6 @@ impl Problem {
         }
     }
 
-    #[cfg(test)]
     pub fn warning(code: &str, path: &str, message: impl Into<String>) -> Self {
         Self {
             severity: Severity::Warning,

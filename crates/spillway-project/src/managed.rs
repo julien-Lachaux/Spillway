@@ -14,8 +14,15 @@ pub struct Embedded {
     pub executable: bool,
 }
 
-/// Where the managed hook lives, and what `core.hooksPath` must name.
+/// Where the managed hook is committed, for review and the drift check. It is never run from
+/// there: a checkout could change what runs.
 pub const HOOKS_DIR: &str = ".spillway/hooks";
+
+/// The folder of the clone's common Git directory that holds the hook Git runs, and what
+/// `core.hooksPath` must name.
+pub const INSTALLED_HOOKS: &str = "spillway-hooks";
+
+pub const PRE_PUSH: &str = include_str!("../hooks/pre-push");
 
 /// Sorted by path.
 pub const SET: &[Embedded] = &[
@@ -43,7 +50,7 @@ pub const SET: &[Embedded] = &[
     Embedded {
         path: ".spillway/hooks/pre-push",
         kind: Kind::Hook,
-        content: include_str!("../hooks/pre-push"),
+        content: PRE_PUSH,
         executable: true,
     },
     // PLACEHOLDER location (Q3); the content is the real schema.
