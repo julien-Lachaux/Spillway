@@ -397,6 +397,11 @@ workspace's containers, and the command fails with one line per problem:
 [spillway-env] posture_violation: ws-dark-mode-db: no CPU limit (criterion 4)
 ```
 
+The Rust `spillway-env` also refuses the name or alias of another workspace, and mounts of
+`~/.ssh`, `/run`, Spillway's folders or another workspace's volume, read-only ones included
+([docs/spillway-env.md](../../docs/spillway-env.md#what-a-workspaces-containers-may-not-take));
+this Bash tool does not check them.
+
 Spillway does not choose how the project creates its containers and does not change them: the
 project declares the settings itself. On **each** container:
 

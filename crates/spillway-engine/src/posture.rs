@@ -2,8 +2,9 @@
 //! started. Pure functions; [`crate::workspace::audit`] runs them on a workspace.
 
 use std::fmt;
+use std::path::{Component, Path, PathBuf};
 
-use crate::{AddedCapability, ContainerPosture, ResourceLimits};
+use crate::{clean_text, AddedCapability, ContainerPosture, ObservedMount, ResourceLimits};
 
 /// Error code of a workspace whose containers break the baseline.
 pub const POSTURE_VIOLATION: &str = "posture_violation";
@@ -31,6 +32,25 @@ pub enum Violation {
     /// Joined the process, IPC or host name namespace of a container outside the workspace.
     ForeignContainerNamespace,
     PublishedPorts(Vec<String>),
+    /// Takes the network name or alias of another workspace.
+    ForeignName {
+        name: String,
+        workspace: String,
+    },
+    /// Not of this workspace, and answers to one of its names on the shared network.
+    TakesName(String),
+    /// Mounts a path that [`MountRules`] protects.
+    ProtectedMount {
+        path: String,
+        what: String,
+    },
+    ForeignVolume {
+        volume: String,
+        workspace: String,
+        /// The container of that workspace which shows it, when the volume itself does not say.
+        holder: Option<String>,
+    },
+    EngineStorageMounted,
     /// The engine could not describe the container, so nothing proves it is safe.
     NotInspectable(String),
 }
@@ -51,6 +71,10 @@ impl Violation {
             | Self::ForeignContainerNamespace
             | Self::PublishedPorts(_) => 5,
             Self::NotInspectable(_) => 8,
+            Self::ForeignName { .. } | Self::TakesName(_) => 10,
+            Self::ProtectedMount { .. }
+            | Self::ForeignVolume { .. }
+            | Self::EngineStorageMounted => 11,
         }
     }
 }
@@ -80,8 +104,94 @@ impl fmt::Display for Violation {
             }
             Self::PublishedPorts(ports) => write!(f, "published ports: {}", ports.join(", ")),
             Self::NotInspectable(why) => write!(f, "cannot be inspected: {why}"),
+            Self::ForeignName { name, workspace } => write!(
+                f,
+                "takes the network name or alias {name} of workspace {workspace}"
+            ),
+            Self::TakesName(name) => write!(
+                f,
+                "takes the network name or alias {name} of this workspace without belonging to it"
+            ),
+            Self::ProtectedMount { path, what } => write!(f, "mounts {path}: {what}"),
+            Self::ForeignVolume {
+                volume,
+                workspace,
+                holder,
+            } => {
+                write!(f, "mounts the volume {volume} of workspace {workspace}")?;
+                match holder {
+                    Some(c) => write!(f, " (held by {c}: remove it if it is left over)"),
+                    None => Ok(()),
+                }
+            }
+            Self::EngineStorageMounted => f.write_str("mounts the storage of the container engine"),
         }
     }
+}
+
+/// What of the environment no container of a workspace may mount, read-only or not. A mount is
+/// refused when its source is a protected path, inside one, or above one, unless it is inside a
+/// folder that Spillway itself gives to the workspace.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MountRules {
+    forbidden: Vec<(PathBuf, String)>,
+    allowed: Vec<PathBuf>,
+    allowed_read_only: Vec<PathBuf>,
+}
+
+impl MountRules {
+    /// `what`: why, as the refusal says it.
+    pub fn forbid(&mut self, path: impl Into<PathBuf>, what: &str) {
+        self.forbidden.push((path.into(), what.to_string()));
+    }
+
+    /// The folder and everything in it, although it is inside a protected one.
+    pub fn allow(&mut self, path: impl Into<PathBuf>) {
+        self.allowed.push(path.into());
+    }
+
+    pub fn allow_read_only(&mut self, path: impl Into<PathBuf>) {
+        self.allowed_read_only.push(path.into());
+    }
+
+    /// Why `path` cannot be mounted. A relative one is not a path of the environment.
+    fn refused(&self, path: &Path, writable: bool) -> Option<&str> {
+        if !path.is_absolute() {
+            return None;
+        }
+        // `..` would make a path look like it is inside a folder that it leaves.
+        let climbs = path.components().any(|c| c == Component::ParentDir);
+        let inside = |folders: &[PathBuf]| folders.iter().any(|f| path.starts_with(f));
+        if !climbs && (inside(&self.allowed) || (!writable && inside(&self.allowed_read_only))) {
+            return None;
+        }
+        self.forbidden
+            .iter()
+            .find(|(f, _)| climbs || path.starts_with(f) || f.starts_with(path))
+            .map(|(_, what)| what.as_str())
+    }
+}
+
+/// The mounts of a container that `rules` refuse, and the engine's storage.
+pub fn mount_violations(posture: &ContainerPosture, rules: &MountRules) -> Vec<Violation> {
+    let mut found: Vec<Violation> = posture
+        .mounts
+        .iter()
+        .filter_map(|mount| match mount {
+            ObservedMount::Path { paths, writable } => paths.iter().find_map(|path| {
+                let what = rules.refused(path, *writable)?;
+                Some(Violation::ProtectedMount {
+                    path: clean_text(&path.to_string_lossy(), 500),
+                    what: what.to_string(),
+                })
+            }),
+            ObservedMount::Volume { .. } => None,
+        })
+        .collect();
+    if posture.engine_storage_mounted {
+        found.push(Violation::EngineStorageMounted);
+    }
+    found
 }
 
 /// A limit that is set, but above the applicable one (the project's declared value, else the

@@ -110,7 +110,11 @@
   "variant": "",
   "linkmode": "dynamic"
  },
- "version": {
+ "store": {
+    "graphRoot": "/home/agent/.local/share/containers/storage",
+    "volumePath": "/home/agent/.local/share/containers/storage/volumes"
+  },
+  "version": {
   "APIVersion": "5.4.2",
   "Version": "5.4.2",
   "GoVersion": "go1.24.4",
