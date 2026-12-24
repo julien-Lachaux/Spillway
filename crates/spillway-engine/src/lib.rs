@@ -5,6 +5,7 @@
 //! [`Capabilities`], never on the engine kind.
 //!
 //! - [`agent`]: the container of a containerised agent.
+//! - [`instance`]: the application a runner starts for a project's end-to-end tests.
 //! - [`posture`]: the security audit of containers that a project command started.
 //! - [`workspace`]: which objects belong to a workspace, their audit, cleanup, stats, logs.
 //! - `podman` (feature `podman`): the only module that knows Podman.
@@ -14,6 +15,7 @@ pub mod agent;
 mod capabilities;
 mod engine;
 mod error;
+pub mod instance;
 mod labels;
 mod names;
 mod observed;
