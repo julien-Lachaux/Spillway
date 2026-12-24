@@ -329,7 +329,7 @@ export interface Configuration {
   thresholds: { cpu: number; memory: number };
   /** The `g` then letter shortcuts, which can be turned off (WCAG 2.1.4). */
   shortcuts_enabled: boolean;
-  /** Keys the operator chose, by action: `go:<screen>`, `palette`, `task-new`. */
+  /** Keys the operator chose, by action: `go:<screen>`, or one of `keys.ts`. */
   shortcuts: Record<string, string>;
   /** `responds` is `null` for a provider that was not tested. */
   providers: {
@@ -338,9 +338,24 @@ export interface Configuration {
     configured: boolean;
     responds: boolean | null;
   }[];
+  welcome: Welcome;
+  /** The client's own version. */
+  version: string;
 }
 
-export type Settings = Pick<Configuration, "shortcuts_enabled" | "thresholds" | "shortcuts">;
+export type WelcomeStep = "environment" | "github" | "project";
+
+/** Where the operator is with the first launch. */
+export interface Welcome {
+  /** Finished with it: it no longer opens at launch. */
+  closed: boolean;
+  skipped: WelcomeStep[];
+}
+
+export type Settings = Pick<
+  Configuration,
+  "shortcuts_enabled" | "thresholds" | "shortcuts" | "welcome"
+>;
 
 /** What `task.create` takes, and the orchestrator that gets it. */
 export interface NewTask {

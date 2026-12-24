@@ -5,6 +5,8 @@ import { performKey } from "./actions";
 import CommandPalette, { type Entry } from "./components/CommandPalette.vue";
 import SectionIcon from "./components/SectionIcon.vue";
 import StatusBar from "./components/StatusBar.vue";
+import ToastItem from "./components/ToastItem.vue";
+import TopBar from "./components/TopBar.vue";
 
 import type { DataClient } from "./data/client";
 import type {
@@ -17,7 +19,16 @@ import type {
   Settings,
   TrackedTask,
 } from "./data/types";
-import { href, places, screens, useRoute, type Screen } from "./route";
+import {
+  href,
+  places,
+  replace,
+  screens,
+  useHistory,
+  useRoute,
+  type Place,
+  type Screen,
+} from "./route";
 import ActivityScreen from "./screens/ActivityScreen.vue";
 import AddEnvironmentScreen from "./screens/AddEnvironmentScreen.vue";
 import LinkGithubScreen from "./screens/LinkGithubScreen.vue";
@@ -44,6 +55,7 @@ import RunnersScreen from "./screens/RunnersScreen.vue";
 import WorkspaceScreen from "./screens/WorkspaceScreen.vue";
 import WorkspacesScreen from "./screens/WorkspacesScreen.vue";
 import { text } from "./strings";
+import { useToasts } from "./toasts";
 
 const props = defineProps<{ client: DataClient }>();
 
@@ -63,6 +75,7 @@ const orchestrators = shallowRef<Orchestrator[] | null>(null);
 const failed = ref(false);
 const palette = ref(false);
 const route = useRoute();
+const depth = useHistory();
 const environment = computed(() =>
   route.value.screen === "environments" && route.value.item !== null
     ? (environments.value?.find(
@@ -108,6 +121,24 @@ const title = computed(
         : (placeTitles[route.value.screen as keyof typeof placeTitles] ??
           text.sections[route.value.screen as Screen])),
 );
+/** Where the screens outside the sections belong. */
+const placeParents: Record<Exclude<Place, Screen>, Screen> = {
+  welcome: "overview",
+  "add-environment": "environments",
+  "link-github": "configuration",
+  "new-project": "projects",
+};
+/** The place of the shortcuts, inside the configuration. */
+const SHORTCUTS = "shortcuts";
+const parent = computed(() => {
+  const { screen, item } = route.value;
+  const section = (places as readonly string[]).includes(screen)
+    ? placeParents[screen as keyof typeof placeParents]
+    : item === null || screen === "configuration"
+      ? null
+      : (screen as Screen);
+  return section && { label: text.sections[section], href: href(section) };
+});
 const newTask = computed(() => route.value.screen === "tasks" && route.value.item === "new");
 /** A slug is shown as `<environment>/<slug>`: `new` alone names none. */
 const newWorkspace = computed(
@@ -121,6 +152,7 @@ const entries = computed<Entry[]>(() => [
   { label: text.newTask, href: href("tasks", "new") },
   { label: text.newWorkspace, href: href("workspaces", "new") },
   ...places.map((p) => ({ label: placeTitles[p], href: href(p) })),
+  { label: text.shortcutsTitle, href: href("configuration", SHORTCUTS) },
   ...(environments.value ?? []).flatMap((e) =>
     e.name === null ? [] : [{ label: text.environmentEntry(e.name), href: href("environments", e.name) }],
   ),
@@ -139,6 +171,9 @@ const entries = computed<Entry[]>(() => [
 const content = useTemplateRef("content");
 const heading = useTemplateRef("heading");
 
+/** Until the first screen is shown: only then may the first launch open. */
+let starting = true;
+
 async function load(): Promise<void> {
   failed.value = false;
   try {
@@ -156,6 +191,10 @@ async function load(): Promise<void> {
     issues.value = waiting;
     projects.value = grouped;
     environments.value = all;
+    // A workstation where nothing is set up yet, opened on its first screen.
+    const fresh = !settings.welcome.closed && all.length <= 1 && grouped.length === 0;
+    if (starting && fresh && ["", "#/overview"].includes(location.hash)) replace(href("welcome"));
+    starting = false;
   } catch {
     failed.value = true;
   }
@@ -170,37 +209,62 @@ async function testProviders(): Promise<void> {
   configuration.value = await props.client.testProviders();
 }
 
-const announcement = ref("");
+const { toasts, show, close } = useToasts();
 provide(
   thresholdsKey,
   computed(() => configuration.value?.thresholds ?? thresholds),
 );
 provide(performKey, async (action, done) => {
-  announcement.value = "";
+  const from = location.hash;
   // A failed action may have changed something: read again in both cases.
   try {
     await action();
+  } catch (error) {
+    // The screen that asked shows why; once left, nothing else would.
+    if (location.hash !== from) {
+      show("error", text.actionFailed(error instanceof Error ? error.message : String(error)));
+    }
+    throw error;
   } finally {
     await load();
   }
-  announcement.value = done;
+  if (done) show("ok", done);
   await nextTick();
   // What had the focus may be gone with what the action removed.
   if (!document.activeElement || document.activeElement === document.body) heading.value?.focus();
 });
+
+function dismiss(id: number, byHand: boolean): void {
+  close(id);
+  // The button that closed it is gone.
+  if (byHand) heading.value?.focus();
+}
+
+/** A new screen is announced by moving the focus to its title, or to the part asked for. */
+function arrive(): void {
+  const shortcuts =
+    route.value.screen === "configuration" && route.value.item === SHORTCUTS
+      ? document.getElementById("configuration-shortcuts")
+      : null;
+  (shortcuts ?? heading.value)?.focus();
+}
+function help(): void {
+  const wanted = href("configuration", SHORTCUTS);
+  if (location.hash === wanted) arrive();
+  else location.hash = wanted;
+}
 
 onMounted(load);
 useShortcuts({
   enabled: () => configuration.value?.shortcuts_enabled === true,
   keys: () => keys.value,
   palette: () => (palette.value = environments.value !== null),
+  help,
 });
 watch(title, (value) => (document.title = `${value} · Spillway`), { immediate: true });
-// A new screen is announced by moving the focus to its title.
 watch(route, async () => {
-  announcement.value = "";
   await nextTick();
-  heading.value?.focus();
+  arrive();
 });
 </script>
 
@@ -210,9 +274,10 @@ watch(route, async () => {
     <nav class="sidebar" :aria-label="text.sectionsLabel">
       <ul>
         <li v-for="screen in screens" :key="screen">
-          <a :href="href(screen)" :aria-current="route.screen === screen ? 'page' : undefined">
+          <!-- The title names the icon once the sidebar is too narrow for its words. -->
+          <a :href="href(screen)" :title="text.sections[screen]" :aria-current="route.screen === screen ? 'page' : undefined">
             <SectionIcon :screen="screen" />
-            {{ text.sections[screen] }}
+            <span class="label">{{ text.sections[screen] }}</span>
             <span v-if="screen === 'notifications' && unread" class="count">
               <span aria-hidden="true">{{ unread }}</span>
               <span class="visually-hidden">{{ text.unreadBadge(unread) }}</span>
@@ -220,14 +285,21 @@ watch(route, async () => {
           </a>
         </li>
       </ul>
-      <button type="button" class="search" aria-keyshortcuts="Control+K" @click="palette = environments !== null">
+      <button type="button" class="search" :title="text.search" aria-keyshortcuts="Control+K" @click="palette = environments !== null">
         <SectionIcon screen="search" />
-        {{ text.search }} <kbd aria-hidden="true">{{ text.searchKeys }}</kbd>
+        <span class="label">{{ text.search }}</span> <kbd aria-hidden="true">{{ text.searchKeys }}</kbd>
       </button>
     </nav>
+    <div class="column">
+    <TopBar :client="client" :issues="issues" :back="depth > 0" :parent="parent" :title="title" />
     <main id="content" ref="content" tabindex="-1">
       <h1 ref="heading" tabindex="-1">{{ title }}</h1>
-      <p role="status" class="detail">{{ announcement }}</p>
+      <div class="toasts">
+        <div role="status" aria-atomic="false">
+          <ToastItem v-for="toast in toasts.filter((t) => t.kind !== 'error')" :key="toast.id" :toast="toast" @close="(byHand) => dismiss(toast.id, byHand)" />
+        </div>
+        <ToastItem v-for="toast in toasts.filter((t) => t.kind === 'error')" :key="toast.id" :toast="toast" @close="(byHand) => dismiss(toast.id, byHand)" />
+      </div>
       <div v-if="failed" role="alert">
         <p>{{ text.loadFailed }}</p>
         <button type="button" @click="load">{{ text.retry }}</button>
@@ -235,15 +307,18 @@ watch(route, async () => {
       <p v-else-if="environments === null" role="status">{{ text.loading }}</p>
       <p v-else-if="environments.length === 0">{{ text.none }}</p>
       <template v-else-if="route.screen === 'overview'">
-        <p v-if="projects.length === 0">
-          {{ text.firstSteps }} <a :href="href('welcome')">{{ text.welcome }}</a>
+        <p v-if="projects.length === 0 || environments.length <= 1">
+          <template v-if="projects.length === 0">{{ text.firstSteps }} </template><a :href="href('welcome')">{{ text.welcome }}</a>
         </p>
         <OverviewScreen :client="client" :environments="environments" :issues="issues" />
       </template>
       <WelcomeScreen
-        v-else-if="route.screen === 'welcome'"
+        v-else-if="route.screen === 'welcome' && configuration"
+        :client="client"
         :environments="environments"
         :projects="projects.length"
+        :welcome="configuration.welcome"
+        :save="save"
       />
       <AddEnvironmentScreen v-else-if="route.screen === 'add-environment'" :client="client" />
       <LinkGithubScreen v-else-if="route.screen === 'link-github'" :client="client" />
@@ -335,7 +410,13 @@ watch(route, async () => {
         <p><a :href="href('environments')">{{ text.backToList }}</a></p>
       </template>
     </main>
+    </div>
   </div>
-  <StatusBar v-if="environments" :environments="environments" :tasks="tasks.items" />
+  <StatusBar
+    v-if="environments"
+    :environments="environments"
+    :tasks="tasks.items"
+    :version="configuration?.version ?? null"
+  />
   <CommandPalette v-model:open="palette" :entries="entries" />
 </template>

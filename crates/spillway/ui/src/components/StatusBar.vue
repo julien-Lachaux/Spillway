@@ -5,7 +5,12 @@ import type { EnvironmentSnapshot, TrackedTask } from "../data/types";
 import { environmentName, hasRole } from "../model";
 import { environmentStatus, text } from "../strings";
 
-const props = defineProps<{ environments: EnvironmentSnapshot[]; tasks: TrackedTask[] }>();
+const props = defineProps<{
+  environments: EnvironmentSnapshot[];
+  tasks: TrackedTask[];
+  /** The client's. */
+  version: string | null;
+}>();
 
 /** The load of an environment that answers; else its state. */
 function said(environment: EnvironmentSnapshot): string {
@@ -44,5 +49,6 @@ onUnmounted(() => document.removeEventListener("focusin", reveal));
       {{ environmentName(environment) }} : {{ said(environment) }}
     </span>
     <span>{{ text.statusTasks(running, waiting) }}</span>
+    <span v-if="version" class="client-version">{{ text.clientVersion(version) }}</span>
   </footer>
 </template>

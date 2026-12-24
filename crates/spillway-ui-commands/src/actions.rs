@@ -15,6 +15,7 @@ use spillway_ui_data::{Kind, Thresholds};
 
 use crate::app::{lock, now, App};
 use crate::reads::Configuration;
+use crate::settings::Welcome;
 use crate::snapshots::ask;
 use crate::{open, settings, CommandError, Fleet};
 
@@ -301,6 +302,7 @@ impl<F: Fleet> App<F> {
         shortcuts_enabled: Option<bool>,
         thresholds: Option<Thresholds>,
         shortcuts: Option<BTreeMap<String, String>>,
+        welcome: Option<Welcome>,
     ) -> Result<Configuration, CommandError> {
         let mut kept = settings::load(&self.config)?;
         if let Some(enabled) = shortcuts_enabled {
@@ -311,6 +313,9 @@ impl<F: Fleet> App<F> {
         }
         if let Some(shortcuts) = shortcuts {
             kept.shortcuts = shortcuts;
+        }
+        if let Some(welcome) = welcome {
+            kept.welcome = welcome;
         }
         settings::check(&kept).map_err(|why| CommandError::new("invalid_request", why))?;
         settings::save(&self.config, &kept)?;

@@ -8,6 +8,7 @@ use serde_json::Value;
 use spillway_ui_data::Thresholds;
 
 use crate::actions::NewTask;
+use crate::settings::Welcome;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
@@ -125,6 +126,7 @@ struct Save {
     shortcuts_enabled: Option<bool>,
     thresholds: Option<Thresholds>,
     shortcuts: Option<BTreeMap<String, String>>,
+    welcome: Option<Welcome>,
 }
 
 #[derive(Deserialize)]
@@ -247,7 +249,12 @@ impl<F: Fleet> App<F> {
             }
             "save_configuration" => {
                 let a: Save = arguments(args)?;
-                result(self.save_configuration(a.shortcuts_enabled, a.thresholds, a.shortcuts))
+                result(self.save_configuration(
+                    a.shortcuts_enabled,
+                    a.thresholds,
+                    a.shortcuts,
+                    a.welcome,
+                ))
             }
             "task_create" => {
                 let a: NewTask = arguments(args)?;

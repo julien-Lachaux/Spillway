@@ -736,3 +736,28 @@ fn only_the_web_address_the_environment_gives_is_opened() {
     setup.run("workspace_open", args);
     assert_eq!(setup.fleet.world().opened, ["https://a.example.com"]);
 }
+
+#[test]
+fn the_first_launch_is_kept_and_checked() {
+    let mut setup = setup();
+    let first = setup.run("configuration", json!({}));
+    assert_eq!(first["welcome"], json!({"closed": false, "skipped": []}));
+    assert_eq!(first["version"], env!("CARGO_PKG_VERSION"));
+    let welcome = json!({"closed": true, "skipped": ["github", "project"]});
+    setup.run("save_configuration", json!({"welcome": welcome}));
+    setup.restart();
+    assert_eq!(setup.run("configuration", json!({}))["welcome"], welcome);
+    // What is not given stays.
+    setup.run("save_configuration", json!({"shortcuts_enabled": false}));
+    assert_eq!(setup.run("configuration", json!({}))["welcome"], welcome);
+    let bad = json!({"welcome": {"closed": false, "skipped": ["nonsense"]}});
+    assert_eq!(setup.code("save_configuration", bad), "invalid_request");
+}
+
+#[test]
+fn the_keys_of_the_new_actions_are_saved() {
+    let setup = setup();
+    let change = json!({"shortcuts": {"workspace-new": "w", "help": "h"}});
+    let read = setup.run("save_configuration", change.clone());
+    assert_eq!(read["shortcuts"], change["shortcuts"]);
+}

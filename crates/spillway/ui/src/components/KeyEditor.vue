@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId } from "vue";
 
-import { actions, defaultKeys, keysOf, refusal, type Action } from "../keys";
+import { actions, defaultKeys, keysOf, refusal, type Action, type OwnAction } from "../keys";
 import type { Screen } from "../route";
 import { text } from "../strings";
 
@@ -19,7 +19,7 @@ const said = ref("");
 const nameOf = (action: Action) =>
   action.startsWith("go:")
     ? text.goTo(text.sections[action.slice(3) as Screen])
-    : text.actionName[action as "palette" | "task-new"];
+    : text.actionName[action as OwnAction];
 
 async function store(shortcuts: Record<string, string>): Promise<boolean> {
   try {
@@ -45,7 +45,7 @@ async function change(action: Action, event: Event): Promise<void> {
   }
   const all = { ...keys.value, [action]: key };
   // Only what differs from the defaults is kept.
-  const chosen = Object.fromEntries(actions.filter((a) => all[a] !== defaultKeys[a]).map((a) => [a, all[a]]));
+  const chosen = Object.fromEntries(actions.filter((a) => all[a] && all[a] !== defaultKeys[a]).map((a) => [a, all[a]]));
   if (await store(chosen)) said.value = text.keySaved(nameOf(action), key);
   else field.value = keys.value[action];
 }

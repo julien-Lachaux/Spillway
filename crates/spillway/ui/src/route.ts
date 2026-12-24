@@ -41,6 +41,34 @@ export function parse(hash: string): Route {
   }
 }
 
+/**
+ * How many screens of this window are behind the current one. Each entry of the history carries its
+ * depth, so that going back, by the button or otherwise, finds it again.
+ */
+export function useHistory() {
+  const depth = shallowRef(0);
+  const mark = () => {
+    const known = (history.state as { depth?: unknown } | null)?.depth;
+    if (typeof known === "number") depth.value = known;
+    else {
+      // A new entry: one further than the one left.
+      depth.value += 1;
+      history.replaceState({ depth: depth.value }, "");
+    }
+  };
+  depth.value = -1;
+  mark();
+  window.addEventListener("hashchange", mark);
+  onUnmounted(() => window.removeEventListener("hashchange", mark));
+  return depth;
+}
+
+/** Another screen in place of this one: going back does not return to it. */
+export function replace(hash: string): void {
+  history.replaceState(history.state, "", hash);
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+}
+
 export function useRoute() {
   const route = shallowRef(parse(location.hash));
   const update = () => {
