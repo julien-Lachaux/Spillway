@@ -622,3 +622,52 @@ fn surfaces_are_a_closed_list_or_still_to_be_decided() {
         );
     }
 }
+
+// The image of the end-to-end test run.
+
+fn with_image(image: &str) -> String {
+    format!("{MINIMAL}[runs]\nimage = \"{image}\"\n")
+}
+
+#[test]
+fn the_test_image_is_pinned_by_digest() {
+    let digest = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
+    for image in [
+        format!("docker.io/library/node@sha256:{digest}"),
+        format!("docker.io/library/node:22@sha256:{digest}"),
+    ] {
+        // No warning either: the digest is not taken for a secret.
+        assert_eq!(validate_toml(FILE, &with_image(&image), Level::Final), []);
+    }
+    for image in [
+        "docker.io/library/node:22",
+        "docker.io/library/node",
+        "node@sha256:abc",
+    ] {
+        let problems = validate_toml(FILE, &with_image(image), Level::Draft);
+        assert_eq!(codes(&problems), ["schema_violation"], "{image}");
+        assert_eq!(problems[0].pointer, "/runs/image");
+        assert!(
+            problems[0].hint.contains("pinned by digest"),
+            "{problems:?}"
+        );
+    }
+    let undecided = with_image("to-be-decided");
+    assert_eq!(validate_toml(FILE, &undecided, Level::Draft), []);
+    assert_eq!(
+        codes(&validate_toml(FILE, &undecided, Level::Final)),
+        ["definition_undecided"]
+    );
+}
+
+#[test]
+fn end_to_end_tests_without_an_image_are_a_warning() {
+    let text = format!("{MINIMAL}[tests.e2e]\ntool = \"make\"\ncommand = [\"make\", \"e2e\"]\n");
+    let problems = validate_toml(FILE, &text, Level::Final);
+    assert_eq!(
+        codes(&problems),
+        ["e2e_image_missing", "command_unverified"]
+    );
+    assert_eq!(problems[0].severity, Severity::Warning);
+    assert_eq!(problems[0].pointer, "/runs/image");
+}

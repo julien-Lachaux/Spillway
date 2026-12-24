@@ -21,6 +21,10 @@ memory = "1g"
 unit = { tool = "vitest", command = ["npx", "vitest", "run"] }
 e2e = { tool = "to-be-decided", command = "to-be-decided" }
 
+[runs]
+# The image of the end-to-end test run; replace the digest with the real one.
+image = "docker.io/library/node:22@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+
 [container]
 requires = ["network-aliases"]
 
