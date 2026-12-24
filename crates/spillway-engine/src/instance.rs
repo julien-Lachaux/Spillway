@@ -2,6 +2,9 @@
 //! (`specs/spec-runner-e2e.md`): built like a workspace (same variables, names, posture audit and
 //! cleanup), on a network of its own, without a route, and removed with its run.
 //!
+//! Only a run whose request says it is end-to-end ([`RunKind`]) gets one, and its tests need the
+//! image the project declares ([`test_image`]).
+//!
 //! The runner gives the rest through [`Host`]: the operator's approval of the commands, their
 //! execution and the record on disk. It calls [`remove`] whatever [`start`] answers, and again for
 //! every recorded instance whose run is gone.
@@ -14,13 +17,51 @@ use async_trait::async_trait;
 use crate::posture::MountRules;
 use crate::workspace::{self, AuditReport, CleanupReport, Scope};
 use crate::{
-    AddedCapability, ContainerEngine, ContainerName, ContainerState, EngineError, Labels,
+    AddedCapability, ContainerEngine, ContainerName, ContainerState, EngineError, ImageRef, Labels,
     NetworkName, NetworkSpec, ObjectKind, ResourceLimits, Selector, WorkspaceNames, LABEL_RUN,
     LABEL_WORKSPACE,
 };
 
 /// What every instance slug starts with.
 const SLUG_PREFIX: &str = "run-";
+
+/// What the request of a run says it is. Never guessed from its argv.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RunKind {
+    /// An ordinary run; also what a request without a kind is.
+    #[default]
+    Command,
+    /// A run of the project's end-to-end tests.
+    EndToEnd,
+}
+
+impl RunKind {
+    /// The kind named in a request: `command` or `e2e`. `None`: not a kind, refuse the request.
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "command" => Some(Self::Command),
+            "e2e" => Some(Self::EndToEnd),
+            _ => None,
+        }
+    }
+}
+
+/// The image of the test container of an end-to-end run, from the project's `runs.image`. The
+/// runner asks for it before it creates anything. The message of the error is for the run's report.
+pub fn test_image(declared: Option<&str>) -> Result<ImageRef, EngineError> {
+    let refused = |why: &str| {
+        EngineError::InvalidSpec(format!(
+            "no end-to-end run: {why}. Declare runs.image in .spillway/project.toml as \
+             registry/path[:tag]@sha256:digest"
+        ))
+    };
+    let declared =
+        declared.ok_or_else(|| refused("the project declares no image for its tests"))?;
+    ImageRef::new(declared)
+        .ok()
+        .filter(ImageRef::is_pinned)
+        .ok_or_else(|| refused("the image of the tests is not pinned by a digest"))
+}
 
 /// The declared commands an instance needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

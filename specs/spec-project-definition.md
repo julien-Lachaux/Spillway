@@ -151,6 +151,12 @@ runner-side configuration. The runq spec reads it; it may add fields through a s
 | `/runs/prepare` | Argv run once in the run's container before the runs (`["npm", "ci"]`). |
 | `/runs/env` | Non-secret variables for every run; names `^[A-Z_][A-Z0-9_]*$`, `SPILLWAY_` prefix reserved, at most 50. |
 | `/runs/env_template` | Relative path of a `.env` template for tests: names and placeholder values only. |
+| `/runs/image` | Image of the run that executes the end-to-end tests, pinned by digest (`registry/path[:tag]@sha256:digest`; a tag alone is refused), or `"to-be-decided"` in a draft. Optional; a runner refuses an e2e run without it (`spec-runner-e2e.md`). |
+
+`runs.image` was added without a schema version change: every existing definition stays valid. A
+Spillway release that predates the field refuses a definition that has it, as an unknown field.
+This choice and the field were taken by the project coordinator on 2026-12-24: reversible, not yet
+confirmed by the operator.
 
 ### Examples
 
@@ -189,6 +195,10 @@ memory = "1g"
 [tests]
 unit = { tool = "vitest", command = ["npx", "vitest", "run"] }
 e2e = { tool = "to-be-decided", command = "to-be-decided" }
+
+[runs]
+# The image of the end-to-end test run; replace the digest with the real one.
+image = "docker.io/library/node:22@sha256:0000000000000000000000000000000000000000000000000000000000000000"
 
 [container]
 requires = ["network-aliases"]
@@ -231,6 +241,8 @@ Three levels, each a superset of the previous one. None of them runs a declared 
      `workspace.up` with `capability_missing`, and the overflow choice skips environments
      that lack one (`specs/spec-container-engine.md`).
    - Overlay and template files exist (`file_not_found`).
+   - `tests.e2e` without `runs.image` is a **warning** (`e2e_image_missing`): a runner refuses
+     those tests.
    - Agent and convention keys exist in the installed catalog (`unknown_agent`,
      `unknown_convention`).
    - Secret-looking values (below), as warnings.
@@ -256,7 +268,8 @@ The definition is **untrusted input**: it may come straight from a model.
   `PRIVATE_KEY` or `CREDENTIAL`; or any string value matches a well-known credential shape
   (forge token prefixes, cloud access-key prefixes, `-----BEGIN ... PRIVATE KEY-----`); or a
   string of 32+ characters has high entropy and no spaces. The warning gives the JSON pointer
-  and **never prints the value** (it shows its first 4 characters and its length). The same
+  and **never prints the value** (it shows its first 4 characters and its length). The digest of
+  an image reference (`runs.image`, `agents.image`, the role images) is not searched. The same
   checks run on the `env_template` file. The heuristics are a safety net, not a guarantee.
 - **Correction loop.** Error messages sent back to the model quote the pointer, the rule and the
   expected shape, never the rejected value beyond 80 characters.

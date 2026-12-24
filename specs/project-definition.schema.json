@@ -241,6 +241,11 @@
           "description": "Path, relative to the repository root, of a `.env` template for tests. Variable names and non-secret placeholder values only; secrets are supplied by the runner, never committed.",
           "$ref": "#/$defs/relativePath",
           "examples": [".env.test.example"]
+        },
+        "image": {
+          "description": "Container image of the run that executes this project's end-to-end tests, pinned by digest: `registry/path[:tag]@sha256:digest`, registry included; a tag alone is refused. Never invent a digest: write \"to-be-decided\" when it is not known. A runner refuses an end-to-end run of a project that does not declare it.",
+          "$ref": "#/$defs/pinnedImageOrTbd",
+          "examples": ["docker.io/library/node:22@sha256:0000000000000000000000000000000000000000000000000000000000000000"]
         }
       }
     },
@@ -371,6 +376,16 @@
           "type": "string",
           "maxLength": 512,
           "pattern": "^(localhost|[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+|[A-Za-z0-9.-]+:[0-9]{1,5})(/[a-z0-9]+([._-]+[a-z0-9]+)*)+(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?(@sha256:[0-9a-f]{64})?$"
+        },
+        { "$ref": "#/$defs/tbd" }
+      ]
+    },
+    "pinnedImageOrTbd": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "^(localhost|[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+|[A-Za-z0-9.-]+:[0-9]{1,5})(/[a-z0-9]+([._-]+[a-z0-9]+)*)+(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?@sha256:[0-9a-f]{64}$"
         },
         { "$ref": "#/$defs/tbd" }
       ]

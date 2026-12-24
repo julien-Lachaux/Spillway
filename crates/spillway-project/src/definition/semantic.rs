@@ -33,6 +33,7 @@ pub(super) fn check(tree: &Value, context: &Context<'_>, report: &mut Report<'_>
     isolation(tree, context, report);
     secrets::check_tree(tree, report);
     env_template(tree, context, report);
+    test_image(tree, report);
 }
 
 fn owned(path: &[&str]) -> Vec<String> {
@@ -279,6 +280,19 @@ fn referenced_file<'v>(
         );
     }
     present.then_some(file)
+}
+
+/// End-to-end tests without the image a runner needs for them. A warning: a project that never
+/// uses a runner does not need it.
+fn test_image(tree: &Value, report: &mut Report<'_>) {
+    if tree["tests"]["e2e"].is_object() && tree["runs"].get("image").is_none() {
+        report.warning(
+            &owned(&["runs", "image"]),
+            "e2e_image_missing",
+            "end-to-end tests are declared without the image of their run: a runner refuses them",
+            "declare runs.image, pinned by digest, if a runner runs these tests",
+        );
+    }
 }
 
 fn env_template(tree: &Value, context: &Context<'_>, report: &mut Report<'_>) {

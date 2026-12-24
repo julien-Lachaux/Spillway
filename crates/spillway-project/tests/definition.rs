@@ -223,6 +223,7 @@ qa-back = { enabled = true, overlay = "docs/absent.md" }
 
 [runs]
 env_template = ".env.example"
+image = "docker.io/library/node@sha256:0000000000000000000000000000000000000000000000000000000000000000"
 "#;
     write(&root, FILE, definition);
     let script = "#!/bin/sh\ntouch marker\n";
