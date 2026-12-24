@@ -8,7 +8,7 @@ the form of a new task and the first launch (`#/welcome`). A command palette (Ct
 bar are on every screen. `g` then a letter goes to a section; `/` opens the palette and `t` the new
 task. The configuration screen changes these keys or turns them off. Actions (create, open,
 restart or remove a workspace, remove a leftover worktree or URL and test a URL, add, check or
-remove an environment, create or deploy a project, create, approve, retry or stop a task, move a
+remove an environment, unlink GitHub, create, deploy or abandon a project, create, approve, retry or stop a task, move a
 project to another orchestrator, test the providers, mark notifications as read) run against the
 fake client only in a browser, and none but removing it is offered on an environment that does not
 answer. A deletion needs a long press, then a confirmation; a workspace's other actions are under

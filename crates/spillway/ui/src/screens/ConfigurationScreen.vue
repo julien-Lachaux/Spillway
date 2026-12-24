@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { reactive, ref, useId, watch } from "vue";
 
+import GithubSettings from "../components/GithubSettings.vue";
 import KeyEditor from "../components/KeyEditor.vue";
+import type { DataClient } from "../data/client";
 import type { Configuration, EnvironmentSnapshot, Settings } from "../data/types";
 import { environmentName } from "../model";
-import { href } from "../route";
 import { text } from "../strings";
 
 const props = defineProps<{
+  client: DataClient;
   configuration: Configuration;
   environments: EnvironmentSnapshot[];
   save: (change: Partial<Settings>) => Promise<void>;
@@ -117,7 +119,7 @@ const responds = (value: boolean | null) => (value === null ? text.notTested : v
 
   <section aria-labelledby="configuration-github">
     <h2 id="configuration-github">GitHub</h2>
-    <p><a :href="href('link-github')">{{ text.linkGithub }}</a></p>
+    <GithubSettings :client="client" />
   </section>
 
   <section aria-labelledby="configuration-versions">

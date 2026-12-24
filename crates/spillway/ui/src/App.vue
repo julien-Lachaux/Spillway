@@ -249,6 +249,8 @@ watch(route, async () => {
       <LinkGithubScreen v-else-if="route.screen === 'link-github'" :client="client" />
       <NewProjectScreen
         v-else-if="route.screen === 'new-project'"
+        :key="route.item ?? ''"
+        :repository="route.item"
         :client="client"
         :environments="environments"
       />
@@ -294,6 +296,7 @@ watch(route, async () => {
       <JournalScreen v-else-if="route.screen === 'journal'" :client="client" />
       <ConfigurationScreen
         v-else-if="route.screen === 'configuration' && configuration"
+        :client="client"
         :configuration="configuration"
         :environments="environments"
         :save="save"

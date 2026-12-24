@@ -192,6 +192,43 @@ fn github_is_linked_and_a_project_created_without_the_token_leaving_the_keychain
         json!({"permissions": {"admin": true}}),
     );
     env(&home, "repo.prepare", key(false));
+    env(&home, "workspace.list", json!({"workspaces": []}));
+    let repository = json!({"full_name": "octo/demo", "private": true,
+        "pushed_at": "2026-12-22T10:00:00Z"});
+    let other = json!({"full_name": "octo/adopted", "private": false,
+        "pushed_at": "2026-12-23T10:00:00Z"});
+    let of = json!({"environment": "local", "repository": "octo/demo"});
+
+    // The creation records a deployment and runs none of its steps.
+    let ready = run("project_create", new).unwrap();
+    assert_eq!(ready["repository"], "octo/demo");
+    assert_eq!(ready["next"], "adopt");
+    assert_eq!(home.read("requests"), "");
+
+    let stepped = run("project_step", of.clone()).unwrap();
+    assert_eq!(stepped["next"], "key");
+    // The key is to be added by hand: the same step stays the next one.
+    let stepped = run("project_step", of.clone()).unwrap();
+    assert_eq!(stepped["next"], "key");
+    assert_eq!(stepped["key"]["public_key"], "ssh-ed25519 AAAA");
+    assert!(!stepped["key"]["title"].as_str().unwrap().contains('\u{1b}'));
+    assert_eq!(
+        run("deployments", json!({})).unwrap(),
+        json!([{"repository": "octo/demo", "environment": "local", "next": "key"}])
+    );
+    env(&home, "repo.prepare", key(true));
+    assert_eq!(run("project_step", of.clone()).unwrap()["next"], "clone");
+
+    // The clone fails: the deployment stays on it, and is found again.
+    let failure = run("project_step", of.clone()).unwrap_err();
+    assert_eq!(failure.code, "unreachable");
+    assert_eq!(
+        run("project_deploy", of.clone()).unwrap()["next"],
+        "clone",
+        "a deployment that stopped is resumed, not started over"
+    );
+
+    // Retried alone: nothing of the earlier steps is run again.
     env(
         &home,
         "repo.clone",
@@ -199,6 +236,25 @@ fn github_is_linked_and_a_project_created_without_the_token_leaving_the_keychain
                "remote": "github/octo/demo", "default_branch": "main",
                "key": {"fingerprint": "SHA256:deploy", "read": true, "write": true},
                "has_up_command": true, "min_version": null, "last_fetch": null}),
+    );
+    let (calls, sent) = (home.read("calls"), home.read("requests"));
+    assert_eq!(
+        run("project_step", of.clone()).unwrap()["next"],
+        "workspace"
+    );
+    assert_eq!(home.read("calls"), calls, "GitHub is not asked");
+    let since = home.read("requests")[sent.len()..].to_string();
+    assert!(since.contains("repo.clone"), "{since}");
+    assert!(!since.contains("repo.prepare"), "{since}");
+
+    // The workspace step finds the clone on the environment.
+    env(
+        &home,
+        "repo.list",
+        json!({"repositories": [{"project": "demo", "forge": "github.com", "dir": "/d",
+               "remote": "github/octo/demo", "default_branch": "main",
+               "key": {"fingerprint": "SHA256:deploy"},
+               "has_up_command": true, "min_version": null, "last_fetch": null}]}),
     );
     env(
         &home,
@@ -208,31 +264,94 @@ fn github_is_linked_and_a_project_created_without_the_token_leaving_the_keychain
                "error": null, "containers": {"running": 1, "total": 1}, "warnings": [],
                "created_at": "2026-12-22T10:00:00Z", "created_by": "operator"}),
     );
-    env(&home, "workspace.list", json!({"workspaces": []}));
-
-    // Stops at the key to add by hand.
-    let outcome = run("project_create", new).unwrap();
-    assert_eq!(outcome["state"], "key");
-    assert_eq!(outcome["repository"], "octo/demo");
-    assert_eq!(outcome["key"]["public_key"], "ssh-ed25519 AAAA");
-    assert!(!outcome["key"]["title"].as_str().unwrap().contains('\u{1b}'));
-    assert_eq!(
-        run("deployments", json!({})).unwrap(),
-        json!([{"repository": "octo/demo", "environment": "local", "next": "key"}])
-    );
-
-    env(&home, "repo.prepare", key(true));
-    let resume = json!({"environment": "local", "repository": "octo/demo"});
-    let outcome = run("project_deploy", resume).unwrap();
-    assert_eq!(outcome["state"], "done");
-    assert_eq!(outcome["url"], "https://demo.localhost");
+    let stepped = run("project_step", of.clone()).unwrap();
+    assert_eq!(stepped["next"], "done");
+    assert_eq!(stepped["url"], "https://demo.localhost");
     assert_eq!(run("deployments", json!({})).unwrap()[0]["next"], "done");
-    // The repository was asked for once after the refusal: resumption does not create it again.
+    assert_eq!(
+        refused(&app, "project_step", of.clone()).0,
+        "invalid_request",
+        "a finished deployment has no step left"
+    );
+    // The repository was asked for once after the refusal.
     let creations = home
         .read("calls")
         .matches("POST_api.github.com_user_repos")
         .count();
     assert_eq!(creations, 2);
+
+    // Deployed again from the start, then abandoned: only the list changes.
+    assert_eq!(run("project_deploy", of.clone()).unwrap()["next"], "adopt");
+    let (calls, sent) = (home.read("calls"), home.read("requests"));
+    run("project_abandon", of.clone()).unwrap();
+    assert_eq!(run("deployments", json!({})).unwrap(), json!([]));
+    assert_eq!((home.read("calls"), home.read("requests")), (calls, sent));
+    assert_eq!(
+        refused(&app, "project_abandon", of.clone()).0,
+        "invalid_request"
+    );
+    assert_eq!(refused(&app, "project_step", of).0, "invalid_request");
+
+    // The repositories, and whether each has `.spillway/`: last pushed first.
+    api(
+        &home,
+        "GET api.github.com/user/installations",
+        200,
+        json!({"installations": [{"id": 7, "account": {"login": "octo"}}]}),
+    );
+    api(
+        &home,
+        "GET api.github.com/user/installations/7/repositories",
+        200,
+        json!({"repositories": [repository, other]}),
+    );
+    api(
+        &home,
+        "GET api.github.com/repos/octo/adopted/contents/.spillway",
+        200,
+        json!([]),
+    );
+    assert_eq!(
+        run("github_repositories", json!({"page": 1})).unwrap(),
+        json!({"installed": true, "more": false, "repositories": [
+            {"repository": "octo/adopted", "private": false, "spillway": true},
+            {"repository": "octo/demo", "private": true, "spillway": false},
+        ]})
+    );
+    assert_eq!(
+        run("github_repositories", json!({"page": 2})).unwrap()["repositories"],
+        json!([])
+    );
+    // GitHub does not say for one: it is unknown, not "no".
+    api(
+        &home,
+        "GET api.github.com/repos/octo/demo/contents/.spillway",
+        500,
+        json!({"message": "boom"}),
+    );
+    let listed = run("github_repositories", json!({"page": 1})).unwrap();
+    assert_eq!(listed["repositories"][1]["spillway"], json!(null));
+
+    // Unlinking erases the tokens; nothing stored is not an error.
+    for _ in 0..2 {
+        assert_eq!(run("github_unlink", json!({})).unwrap(), json!(null));
+        assert_eq!(home.read("keychain"), "");
+    }
+    assert_eq!(
+        run("github_status", json!({})).unwrap(),
+        json!({"login": null})
+    );
+    assert_eq!(
+        refused(&app, "github_repositories", json!({"page": 1})).0,
+        "failed"
+    );
+    // A link waiting for its code is dropped with the unlink.
+    run("github_link_start", json!({"client_id": "Iv1.abc"})).unwrap();
+    run("github_unlink", json!({})).unwrap();
+    assert_eq!(
+        refused(&app, "github_link_poll", json!({})).0,
+        "no_link_pending"
+    );
 
     let shown =
         seen + &home.read("requests") + &home.read("state/spillway/client/deployments.json");

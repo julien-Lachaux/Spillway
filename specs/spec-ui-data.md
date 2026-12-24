@@ -200,9 +200,10 @@ long press. The actor is `operator`.
 
 ## Setting up: environment, GitHub link, project
 
-The same three actions as `spillway env add`, `spillway github link` and `spillway project
-create|deploy`. Their logic is in the `spillway` library: the command line and the application call
-the same functions, so they refuse the same things.
+The same actions as `spillway env add`, `spillway github link|unlink|repos` and `spillway project
+create|deploy`. Their logic is in the `spillway` library. Linking, adding and deploying call the
+same functions as the command line, so they refuse the same things; `spillway github repos` still
+lists with its own code, over the same calls.
 
 | Command | Arguments | Result |
 | --- | --- | --- |
@@ -211,13 +212,16 @@ the same functions, so they refuse the same things.
 | `github_status` | | `{login}`; `null` when not linked |
 | `github_link_start` | `client_id?` | `{code, page, interval}` |
 | `github_link_poll` | | `{login}`; `null` while GitHub waits for the code |
+| `github_unlink` | | nothing; erases the tokens and drops a link waiting for its code |
+| `github_repositories` | `page` (from 1) | `{repositories: [{repository, private, spillway}], more, installed}` |
 | `deployments` | | `[{repository, environment, next}]`, `next` being `adopt`, `key`, `clone`, `workspace` or `done` |
-| `project_create` | `environment`, `name`, `owner?`, `public` | outcome |
-| `project_deploy` | `environment`, `repository` (`owner/repo`) | outcome |
+| `project_create` | `environment`, `name`, `owner?`, `public` | `{repository, environment, next, notes}`; creates the repository, runs no step |
+| `project_deploy` | `environment`, `repository` (`owner/repo`) | the same, for an existing repository or a deployment that stopped; runs no step |
+| `project_step` | `environment`, `repository` | `{repository, environment, next, key, url, notes}`; runs the next step only |
+| `project_abandon` | `environment`, `repository` | nothing; takes the deployment off the list |
 
-An outcome is `{repository, environment, state, key, url, notes}`: `state` is `done` (with the URL of
-the first workspace) or `key` (the deploy key to add by hand: `{title, public_key, fingerprint,
-old_fingerprint}`).
+A repository page holds 30, last pushed first, those the app has access to. `spillway` says whether
+its default branch has `.spillway/`; it is `null` when GitHub did not say, never taken for no.
 
 ### Host key of a new environment
 
@@ -250,10 +254,13 @@ The first connection to an unconfirmed machine does authenticate and ask for `ve
 | | no system keychain (before any code is shown) | `failed` |
 | `github_link_poll` | no link was started | `no_link_pending` |
 | | refused on GitHub, expired, or GitHub or the keychain fails: the link is to be started again | `failed` |
-| `project_create`, `project_deploy` | malformed owner, name or repository; unknown environment | `invalid_request` |
-| | the environment does not answer or shares no contract | `unreachable`, `incompatible_contract` |
+| `project_create`, `project_deploy`, `project_step`, `project_abandon` | malformed owner, name or repository; unknown environment (not for `project_abandon`); no such deployment, or none with a step left | `invalid_request` |
+| | the environment does not answer or shares no contract (not for `project_abandon`) | `unreachable`, `incompatible_contract` |
 | | the same repository is already being deployed by this application | `already_running` |
-| | not linked, no access or no administration right, name taken, protected branch, any failed step | `failed` |
+| `project_create` | not linked, no right to create, name taken | `failed` |
+| `project_step` | not linked, no access or no administration right, protected branch, any failed step | `failed`, or the environment's code |
+| `github_unlink` | the keychain cannot be reached or does not erase | `failed` |
+| `github_repositories` | not linked, or GitHub does not answer | `failed` |
 
 An incompatible environment can be added: `blocked` says why, and every action on it stays refused.
 
@@ -266,10 +273,30 @@ and Credential Manager on Windows. Without one, the link is refused.
 
 ### Deployment
 
-The steps and their resumption are those of `spillway project deploy`: a deployment that stopped is
-run again with the same command, and the repository, the adoption and the deploy key are not made
-twice. `adopt` runs `git` and `spillway-project` from the workstation's `PATH`. The first workspace
-is on the branch `first-workspace`.
+The steps are those of `spillway project deploy`, on the same list of deployments. `project_step`
+runs the recorded next step and advances only if it succeeds:
+
+| Step | Does |
+| --- | --- |
+| `adopt` | checks the administration right, then `spillway-project init`, unless already adopted |
+| `key` | checks the right again, then `repo.prepare`; stays the next step until GitHub accepts the key |
+| `clone` | `repo.clone`; refuses a key that cannot write |
+| `workspace` | finds the clone with `repo.list`, then `workspace.up` |
+
+The view shows one state per step (to do, running, done, failed, key to add) and calls
+`project_step` until the deployment is done, a step fails or the key is to be added. A failed step is
+retried alone, without running the earlier ones again; the view then waits to be told to go on. A
+deployment that stopped is resumed where it stopped; one that is finished is deployed again from
+`adopt`. Leaving the screen lets the running step finish and starts no other.
+
+Abandoning removes the deployment from the list and nothing else: the repository, the adoption, the
+deploy key, the clone and the environment are left as they are. `adopt` runs `git` and
+`spillway-project` from the workstation's `PATH`. The first workspace is on the branch
+`first-workspace`.
+
+The deployment screen is also reached from the page of a project with a clone on GitHub, the
+repository filled in. Unlinking is in the GitHub section of the configuration, confirmed first; the
+view then says how to revoke the access on GitHub.
 
 Everything an environment or GitHub says (fingerprint, key, messages, notes) is shown as text only.
 
@@ -277,6 +304,6 @@ Everything an environment or GitHub says (fingerprint, key, messages, notes) is 
 
 The data core has no SSH transport and makes no query: the command layer does, with the client's
 transport. The view and the Tauri shell are elsewhere. Purging the database is not wired yet, and
-there is no per-environment alert threshold. Adding an environment, linking GitHub and
-creating a project are described above; unlinking GitHub, listing the repositories, approving the
-commands of a project (`project.approve`) and forced removals stay on the command line.
+there is no per-environment alert threshold. Adding an environment, GitHub and projects are described
+above; approving the commands of a project (`project.approve`), the state of a deploy key and its
+rotation (`spillway project key`) and forced removals stay on the command line.

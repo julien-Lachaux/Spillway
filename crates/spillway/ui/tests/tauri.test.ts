@@ -37,6 +37,10 @@ test("setting up invokes its commands, and reads the account alone", async () =>
   expect(await client.pollGithubLink()).toBe("octo");
   await client.createProject({ environment: "local", name: "demo", public: false });
   await client.deployProject("local", "acme/demo");
+  await client.stepDeployment("local", "acme/demo");
+  await client.abandonDeployment("local", "acme/demo");
+  await client.githubRepositories(2);
+  await client.unlinkGithub();
 
   expect(invoke.mock.calls).toEqual([
     ["environment_probe", { name: "dev-1", address: "a@b" }],
@@ -46,6 +50,10 @@ test("setting up invokes its commands, and reads the account alone", async () =>
     ["github_link_poll", {}],
     ["project_create", { environment: "local", name: "demo", public: false }],
     ["project_deploy", { environment: "local", repository: "acme/demo" }],
+    ["project_step", { environment: "local", repository: "acme/demo" }],
+    ["project_abandon", { environment: "local", repository: "acme/demo" }],
+    ["github_repositories", { page: 2 }],
+    ["github_unlink", {}],
   ]);
 });
 

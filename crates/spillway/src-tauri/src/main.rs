@@ -84,6 +84,10 @@ commands! {
     deployments();
     project_create(environment: String, name: String, owner: Option<String>, public: bool);
     project_deploy(environment: String, repository: String);
+    project_step(environment: String, repository: String);
+    project_abandon(environment: String, repository: String);
+    github_unlink();
+    github_repositories(page: u32);
 }
 
 /// Whether the window may go to `url`: the embedded view only, never a remote page.

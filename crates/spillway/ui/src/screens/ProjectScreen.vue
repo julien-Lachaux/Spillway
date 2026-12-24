@@ -12,6 +12,12 @@ const props = defineProps<{ client: DataClient; project: Project }>();
 
 const distinct = (values: (string | null)[]) => [...new Set(values.filter((v) => v !== null))].join(", ");
 const repositories = computed(() => props.project.clones.map((c) => c.repository));
+/** `owner/repo` of the clones on GitHub. */
+const onGithub = computed(() => [
+  ...new Set(
+    repositories.value.flatMap((r) => /^github\/([^/]+\/[^/]+)$/.exec(r.remote)?.[1] ?? []),
+  ),
+]);
 const rows = computed(() =>
   props.project.workspaces.map(({ environment, workspace }) => ({
     environment: environment.name,
@@ -34,6 +40,9 @@ const rows = computed(() =>
       <dt>{{ text.pinned }}</dt>
       <dd class="mono">{{ distinct(repositories.map((r) => r.min_version)) || text.noPin }}</dd>
     </dl>
+    <p v-for="repository in onGithub" :key="repository">
+      <a :href="href('new-project', repository)">{{ text.deployTo(repository) }}</a>
+    </p>
     <p v-if="repositories.length && repositories.every((r) => !r.has_up_command)" class="detail">{{ text.noUpCommand }}</p>
   </div>
 

@@ -6,9 +6,11 @@ import type {
   Configuration,
   ContainerUsage,
   Deployment,
-  DeploymentOutcome,
+  DeploymentReady,
+  DeploymentStep,
   EnvironmentSnapshot,
   GithubCode,
+  GithubRepositories,
   History,
   Issue,
   JournalLine,
@@ -90,10 +92,19 @@ export interface DataClient {
   startGithubLink(clientId?: string): Promise<GithubCode>;
   /** `null` while GitHub waits for the code. */
   pollGithubLink(): Promise<string | null>;
+  /** Erases the tokens on this workstation; deploy keys and repositories stay. */
+  unlinkGithub(): Promise<void>;
+  /** `page` starts at 1. */
+  githubRepositories(page: number): Promise<GithubRepositories>;
   deployments(): Promise<Deployment[]>;
-  createProject(repository: NewRepository): Promise<DeploymentOutcome>;
-  /** An existing repository, or the next step of a deployment that stopped. */
-  deployProject(environment: string, repository: string): Promise<DeploymentOutcome>;
+  /** A new repository, then its deployment, ready for its first step. */
+  createProject(repository: NewRepository): Promise<DeploymentReady>;
+  /** The deployment of an existing repository, or the one that stopped. */
+  deployProject(environment: string, repository: string): Promise<DeploymentReady>;
+  /** Runs the next step, and that one only: after a failure, it is retried alone. */
+  stepDeployment(environment: string, repository: string): Promise<DeploymentStep>;
+  /** Takes a deployment off the list: what its steps did stays. */
+  abandonDeployment(environment: string, repository: string): Promise<void>;
   /** `environment.history`, cached in memory by the core. */
   history(environment: string, from: string, to: string, step: number): Promise<History>;
   /** `run.list`, asked to a runner. */
@@ -180,26 +191,50 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
     };
   }
 
-  /** The first run stops at the deploy key, the next one finishes. */
-  function deploy(environment: string, repository: string): DeploymentOutcome {
+  const find = (environment: string, repository: string) =>
+    deployments.find((d) => d.repository === repository && d.environment === environment);
+  /** Deployments whose key was shown, and those whose clone already failed once. */
+  const shownKeys = new Set<Deployment>();
+  const failedOnce = new Set<Deployment>();
+
+  function begin(environment: string, repository: string): DeploymentReady {
     reachable(environment);
     if (!account) throw new Error("not linked to GitHub");
     if (!/^[^/\s]+\/[^/\s]+$/.test(repository)) throw new Error("invalid_request");
-    let found = deployments.find((d) => d.repository === repository && d.environment === environment);
-    const first = !found;
-    if (!found) deployments.push((found = { repository, environment, next: "key" }));
-    if (!first) found.next = "done";
-    const name = repository.split("/")[1]!;
-    return {
-      repository,
-      environment,
-      state: first ? "key" : "done",
-      key: first
-        ? { title: `spillway ${environment}`, public_key: "ssh-ed25519 AAAAmade-up", fingerprint: "SHA256:made-up-deploy-key", old_fingerprint: null }
-        : null,
-      url: first ? null : `https://${name}-first-workspace.dev.example.com`,
-      notes: first ? [`adopting Spillway 0.1.0`] : [],
-    };
+    let found = find(environment, repository);
+    if (!found) deployments.push((found = { repository, environment, next: "adopt" }));
+    if (found.next === "done") found.next = "adopt";
+    return { ...found, notes: [] };
+  }
+
+  /**
+   * The key is to be added the first time; the clone of a repository named `*flaky*` fails once.
+   */
+  function step(environment: string, repository: string): DeploymentStep {
+    reachable(environment);
+    const found = find(environment, repository);
+    if (!found || found.next === "done") throw new Error("invalid_request");
+    const done: DeploymentStep = { ...found, key: null, url: null, notes: [] };
+    if (found.next === "adopt") {
+      done.notes = ["adopting Spillway 0.1.0"];
+      found.next = "key";
+    } else if (found.next === "key") {
+      if (shownKeys.has(found)) found.next = "clone";
+      else {
+        shownKeys.add(found);
+        done.key = { title: `spillway ${environment}`, public_key: "ssh-ed25519 AAAAmade-up", fingerprint: "SHA256:made-up-deploy-key", old_fingerprint: null };
+      }
+    } else if (found.next === "clone") {
+      if (repository.includes("flaky") && !failedOnce.has(found)) {
+        failedOnce.add(found);
+        throw new Error("cannot clone (failed)");
+      }
+      found.next = "workspace";
+    } else {
+      done.url = `https://${repository.split("/")[1]}-first-workspace.dev.example.com`;
+      found.next = "done";
+    }
+    return { ...done, next: found.next };
   }
 
   function reachable(name: string): EnvironmentSnapshot {
@@ -448,10 +483,32 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
         polls = null;
         return (account = "octo-example");
       }),
+    unlinkGithub: () =>
+      answer(() => {
+        account = null;
+        polls = null;
+      }),
+    githubRepositories: (page) =>
+      answer(() => {
+        if (!account) throw new Error("not linked to GitHub");
+        const repositories = [
+          { repository: "acme/demo-api", private: true, spillway: true },
+          { repository: "acme/demo-docs", private: false, spillway: false },
+          { repository: "acme/demo-legacy", private: true, spillway: null },
+        ];
+        return { repositories: page === 1 ? repositories : [], more: false, installed: true };
+      }),
     deployments: () => answer(() => deployments),
     createProject: ({ environment, name, owner }) =>
-      answer(() => deploy(environment, `${owner || account}/${name}`)),
-    deployProject: (environment, repository) => answer(() => deploy(environment, repository)),
+      answer(() => begin(environment, `${owner || account}/${name}`)),
+    deployProject: (environment, repository) => answer(() => begin(environment, repository)),
+    stepDeployment: (environment, repository) => answer(() => step(environment, repository)),
+    abandonDeployment: (environment, repository) =>
+      answer(() => {
+        const found = find(environment, repository);
+        if (!found) throw new Error("invalid_request");
+        deployments.splice(deployments.indexOf(found), 1);
+      }),
     orchestrators: () => answer(() => all.orchestrators),
     tasks: () => answer(() => collected(all.tasks, (t) => t.orchestrator)),
     // The events were read before an environment fell silent: all are kept.

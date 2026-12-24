@@ -387,12 +387,30 @@ export interface NewRepository {
   public: boolean;
 }
 
-export interface DeploymentOutcome {
-  repository: string;
-  environment: string;
-  state: "done" | "key";
-  /** The deploy key to add by hand on GitHub. */
+/** A deployment recorded and ready for its next step: nothing of it was run by the call. */
+export interface DeploymentReady extends Deployment {
+  notes: string[];
+}
+
+/** What one step left. */
+export interface DeploymentStep extends Deployment {
+  /** The deploy key to add by hand on GitHub: the step is then still the next one. */
   key: { title: string; public_key: string; fingerprint: string; old_fingerprint: string | null } | null;
+  /** The URL of the first workspace, once the last step is done. */
   url: string | null;
   notes: string[];
+}
+
+/** A page of the repositories the GitHub App has access to. */
+export interface GithubRepositories {
+  repositories: {
+    /** `owner/repo`. */
+    repository: string;
+    private: boolean;
+    /** Whether it has `.spillway/`; `null`: GitHub did not say. */
+    spillway: boolean | null;
+  }[];
+  more: boolean;
+  /** `false`: the app is installed on no account. */
+  installed: boolean;
 }

@@ -11,7 +11,7 @@ use crate::actions::NewTask;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 38] = [
+pub const COMMANDS: [&str; 42] = [
     "list_environments",
     "attention",
     "projects",
@@ -50,6 +50,10 @@ pub const COMMANDS: [&str; 38] = [
     "deployments",
     "project_create",
     "project_deploy",
+    "project_step",
+    "project_abandon",
+    "github_unlink",
+    "github_repositories",
 ];
 
 #[derive(Deserialize)]
@@ -174,6 +178,12 @@ struct Deploy {
     repository: String,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Page {
+    page: u32,
+}
+
 fn arguments<T: DeserializeOwned>(value: Value) -> Result<T, CommandError> {
     serde_json::from_value(value).map_err(|e| CommandError::new("invalid_request", e.to_string()))
 }
@@ -188,7 +198,7 @@ impl<F: Fleet> App<F> {
         match command {
             "list_environments" | "attention" | "projects" | "orchestrators" | "tasks"
             | "activity" | "journal" | "configuration" | "provider_test" | "github_status"
-            | "github_link_poll" | "deployments" => {
+            | "github_link_poll" | "github_unlink" | "deployments" => {
                 let Nothing {} = arguments(args)?;
                 match command {
                     "list_environments" => result(self.list_environments()),
@@ -201,6 +211,7 @@ impl<F: Fleet> App<F> {
                     "provider_test" => result(self.provider_test()),
                     "github_status" => result(self.github_status()),
                     "github_link_poll" => result(self.github_link_poll()),
+                    "github_unlink" => result(self.github_unlink()),
                     "deployments" => result(self.deployments()),
                     _ => result(self.configuration()),
                 }
@@ -222,9 +233,17 @@ impl<F: Fleet> App<F> {
                 let owner = a.owner.as_deref();
                 result(self.project_create(&a.environment, &a.name, owner, a.public))
             }
-            "project_deploy" => {
+            "project_deploy" | "project_step" | "project_abandon" => {
                 let a: Deploy = arguments(args)?;
-                result(self.project_deploy(&a.environment, &a.repository))
+                match command {
+                    "project_deploy" => result(self.project_deploy(&a.environment, &a.repository)),
+                    "project_step" => result(self.project_step(&a.environment, &a.repository)),
+                    _ => result(self.project_abandon(&a.environment, &a.repository)),
+                }
+            }
+            "github_repositories" => {
+                let a: Page = arguments(args)?;
+                result(self.github_repositories(a.page))
             }
             "save_configuration" => {
                 let a: Save = arguments(args)?;

@@ -21,8 +21,19 @@ checks its list of commands, its permissions, its content security policy and it
 
 ## Setting up from the window
 
-The application adds an environment, links GitHub and creates or deploys a project, as the command
-line does ([spec](../specs/spec-ui-data.md#setting-up-environment-github-link-project)). It runs
+The application adds an environment, links and unlinks GitHub, and creates or deploys a project, as
+the command line does ([spec](../specs/spec-ui-data.md#setting-up-environment-github-link-project)).
+
+- **Configuration > GitHub** shows the linked account and unlinks it. Unlinking erases the tokens of
+  this computer only; the page says how to revoke the access on GitHub.
+- **Ajouter un projet**, with an existing repository, lists those the GitHub App has access to and
+  whether each has `.spillway/`. The page of a project on GitHub leads there too.
+- A deployment shows the state of each step. A failed step can be retried alone. A deployment that
+  stopped is listed to be resumed or abandoned; abandoning removes it from the list only, and undoes
+  nothing on GitHub or on the environment. Stay on the page while it runs: leaving lets the current
+  step finish and starts no other.
+
+It runs
 `ssh` and `ssh-keygen` for an environment, `curl` and the system keychain for GitHub, and `git` and
 `spillway-project` to adopt Spillway: they must be on the `PATH` of the application.
 

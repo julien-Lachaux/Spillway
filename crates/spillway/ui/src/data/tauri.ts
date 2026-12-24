@@ -56,10 +56,16 @@ export function tauriClient(invoke: Invoke): DataClient {
     githubStatus: () => login(call("github_status")),
     startGithubLink: (clientId) => call("github_link_start", { client_id: clientId || null }),
     pollGithubLink: () => login(call("github_link_poll")),
+    unlinkGithub: () => call("github_unlink"),
+    githubRepositories: (page) => call("github_repositories", { page }),
     deployments: () => call("deployments"),
     createProject: (repository) => call("project_create", { ...repository }),
     deployProject: (environment, repository) =>
       call("project_deploy", { environment, repository }),
+    stepDeployment: (environment, repository) =>
+      call("project_step", { environment, repository }),
+    abandonDeployment: (environment, repository) =>
+      call("project_abandon", { environment, repository }),
     history: (environment, from, to, step) => call("history", { environment, from, to, step }),
     listRuns: (environment) => call("list_runs", { environment }),
     listWorktrees: (environment) => call("list_worktrees", { environment }),

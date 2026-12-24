@@ -39,6 +39,10 @@ const COMMANDS: &[&str] = &[
     "deployments",
     "project_create",
     "project_deploy",
+    "project_step",
+    "project_abandon",
+    "github_unlink",
+    "github_repositories",
 ];
 
 fn main() {
