@@ -29,3 +29,29 @@ test("GitHub is linked, then a project is created", async ({ page }) => {
   await page.getByRole("button", { name: "J'ai ajouté la clé : vérifier" }).press("Enter");
   await expect(page.getByText("octo-example/demo-new est déployé sur local.")).toBeVisible();
 });
+
+test("a failed step is retried alone, and GitHub is unlinked, with the keyboard", async ({ page }) => {
+  await open(page, "#/link-github");
+  await page.getByRole("button", { name: "Lier un compte" }).press("Enter");
+  await expect(page.getByText("Compte lié : octo-example")).toBeVisible();
+  await page.getByRole("link", { name: "Ajouter un projet" }).press("Enter");
+  await page.getByLabel("Dépôt", { exact: true }).selectOption("existing");
+  await expect(page.getByRole("table", { name: "Dépôts accessibles" })).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByLabel(/propriétaire\/dépôt/).fill("acme/demo-flaky");
+  await page.getByLabel(/propriétaire\/dépôt/).press("Enter");
+  await page.getByRole("button", { name: "J'ai ajouté la clé : vérifier" }).press("Enter");
+  await expect(page.getByRole("alert")).toContainText("cannot clone");
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole("button", { name: "Réessayer cette étape" }).press("Enter");
+  await page.getByRole("button", { name: "Continuer le déploiement" }).press("Enter");
+  await expect(page.getByText("acme/demo-flaky est déployé sur local.")).toBeVisible();
+
+  // The same page goes on: the fake client keeps the link.
+  await page.getByRole("link", { name: "Configuration" }).press("Enter");
+  await page.getByRole("button", { name: "Délier le compte GitHub" }).press("Enter");
+  const question = page.getByRole("alertdialog");
+  expect(await axeViolations(page)).toEqual([]);
+  await question.getByRole("button", { name: "Délier le compte GitHub" }).press("Enter");
+  await expect(page.getByText("Aucun compte GitHub n'est lié.")).toBeVisible();
+});

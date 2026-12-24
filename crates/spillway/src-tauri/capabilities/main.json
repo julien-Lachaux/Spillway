@@ -42,6 +42,10 @@
     "allow-github-link-poll",
     "allow-deployments",
     "allow-project-create",
-    "allow-project-deploy"
+    "allow-project-deploy",
+    "allow-project-step",
+    "allow-project-abandon",
+    "allow-github-unlink",
+    "allow-github-repositories"
   ]
 }

@@ -1,23 +1,37 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, useId, watch } from "vue";
+import { computed, onMounted, onUnmounted, reactive, ref, useId, watch } from "vue";
 
 import { usePerform } from "../actions";
+import ActionButton from "../components/ActionButton.vue";
 import CopyButton from "../components/CopyButton.vue";
+import GithubRepositoryPicker from "../components/GithubRepositoryPicker.vue";
 import type { DataClient } from "../data/client";
-import type { Deployment, DeploymentOutcome, EnvironmentSnapshot } from "../data/types";
+import type { Deployment, DeploymentReady, DeploymentStep, EnvironmentSnapshot } from "../data/types";
 import { hasRole } from "../model";
 import { href } from "../route";
 import { text } from "../strings";
 
-const props = defineProps<{ client: DataClient; environments: EnvironmentSnapshot[] }>();
+const props = defineProps<{
+  client: DataClient;
+  environments: EnvironmentSnapshot[];
+  /** `owner/repo` to deploy, chosen on the page of its project. */
+  repository: string | null;
+}>();
+
+const STEPS = ["adopt", "key", "clone", "workspace"] as const;
+
+/** The deployment shown, and what its last step said. */
+interface Shown extends DeploymentStep {
+  failed: boolean;
+}
 
 /** `undefined`: not known yet. */
 const login = ref<string | null | undefined>(undefined);
 const form = reactive({
-  kind: "new" as "new" | "existing",
+  kind: (props.repository ? "existing" : "new") as "new" | "existing",
   name: "",
   owner: "",
-  repository: "",
+  repository: props.repository ?? "",
   visibility: "private" as "private" | "public",
   environment: "",
 });
@@ -32,15 +46,28 @@ watch(
   { immediate: true },
 );
 const unfinished = ref<Deployment[]>([]);
-const outcome = ref<DeploymentOutcome | null>(null);
+const shown = ref<Shown | null>(null);
 const busy = ref(false);
 const status = ref("");
 const failure = ref<string | null>(null);
 const id = useId();
 const perform = usePerform();
-const keyPage = computed(() => `https://github.com/${outcome.value?.repository}/settings/keys/new`);
+const keyPage = computed(() => `https://github.com/${shown.value?.repository}/settings/keys/new`);
+/** A step is not started once the screen is left: the deployment is then resumed from here. */
+let left = false;
+onUnmounted(() => (left = true));
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+function stateOf(step: (typeof STEPS)[number]): keyof typeof text.stepState {
+  const one = shown.value!;
+  const next = one.next === "done" ? STEPS.length : STEPS.indexOf(one.next);
+  const at = STEPS.indexOf(step);
+  if (at !== next) return at < next ? "done" : "pending";
+  if (busy.value) return "running";
+  if (one.failed) return "failed";
+  return one.key ? "key" : "pending";
+}
 
 async function readDeployments(): Promise<void> {
   try {
@@ -50,21 +77,41 @@ async function readDeployments(): Promise<void> {
   }
 }
 
-async function run(call: () => Promise<DeploymentOutcome>): Promise<void> {
+/** Runs the steps that are left, or with `once` the next one only, until one stops. */
+async function steps(once: boolean): Promise<void> {
+  const one = shown.value!;
+  one.failed = false;
+  one.key = null;
+  failure.value = null;
+  while (one.next !== "done" && !left) {
+    status.value = text.stepRunning(text.stepName[one.next]);
+    try {
+      const done = await props.client.stepDeployment(one.environment, one.repository);
+      Object.assign(one, done, { notes: [...one.notes, ...done.notes] });
+    } catch (error) {
+      one.failed = true;
+      failure.value = message(error);
+      status.value = "";
+      return;
+    }
+    if (one.key) {
+      status.value = text.addKey(one.repository);
+      return;
+    }
+    if (once) break;
+  }
+  status.value =
+    one.next === "done" ? text.deployed(one.repository, one.environment) : text.stepRetried;
+}
+
+/** One deployment at a time; the data is read again once it stops. */
+async function run(work: () => Promise<void>): Promise<void> {
   if (busy.value) return;
   busy.value = true;
   failure.value = null;
-  status.value = text.deploying;
   try {
-    let done: DeploymentOutcome | null = null;
-    await perform(async () => {
-      done = await call();
-    }, "");
-    outcome.value = done;
-    const { state, repository, environment } = done!;
-    status.value = state === "done" ? text.deployed(repository, environment) : text.addKey(repository);
+    await perform(work, "");
   } catch (error) {
-    outcome.value = null;
     status.value = "";
     failure.value = message(error);
   } finally {
@@ -73,9 +120,18 @@ async function run(call: () => Promise<DeploymentOutcome>): Promise<void> {
   }
 }
 
+function start(begin: () => Promise<DeploymentReady>): Promise<void> {
+  return run(async () => {
+    shown.value = null;
+    const ready = await begin();
+    shown.value = { ...ready, key: null, url: null, failed: false };
+    await steps(false);
+  });
+}
+
 function submit(): Promise<void> {
   const { kind, environment, name, owner, repository, visibility } = { ...form };
-  return run(() =>
+  return start(() =>
     kind === "existing"
       ? props.client.deployProject(environment, repository.trim())
       : props.client.createProject({
@@ -88,7 +144,22 @@ function submit(): Promise<void> {
 }
 
 const resume = (environment: string, repository: string) =>
-  run(() => props.client.deployProject(environment, repository));
+  start(() => props.client.deployProject(environment, repository));
+
+async function abandon(environment: string, repository: string): Promise<void> {
+  await props.client.abandonDeployment(environment, repository);
+  if (shown.value?.environment === environment && shown.value.repository === repository) {
+    shown.value = null;
+    status.value = "";
+    failure.value = null;
+  }
+  await readDeployments();
+}
+
+const confirmAbandon = (environment: string, repository: string) => ({
+  title: text.abandonTitle(repository, environment),
+  detail: text.abandonDetail,
+});
 
 onMounted(async () => {
   void readDeployments();
@@ -112,35 +183,53 @@ onMounted(async () => {
   <p role="status">{{ status }}</p>
   <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
 
-  <section v-if="outcome" :aria-labelledby="`${id}-outcome`">
-    <h2 :id="`${id}-outcome`">{{ outcome.repository }}</h2>
-    <ul v-if="outcome.notes.length">
-      <li v-for="(note, index) in outcome.notes" :key="index">{{ note }}</li>
+  <section v-if="shown" :aria-labelledby="`${id}-shown`">
+    <h2 :id="`${id}-shown`">{{ shown.repository }} · {{ shown.environment }}</h2>
+    <ol :aria-label="text.steps">
+      <li v-for="step in STEPS" :key="step" :aria-current="step === shown.next ? 'step' : undefined">
+        {{ text.stepName[step] }} : <span :class="{ reason: stateOf(step) === 'failed' }">{{ text.stepState[stateOf(step)] }}</span>
+      </li>
+    </ol>
+    <ul v-if="shown.notes.length">
+      <li v-for="(note, index) in shown.notes" :key="index">{{ note }}</li>
     </ul>
-    <p v-if="outcome.url">
-      <code>{{ outcome.url }}</code> <CopyButton :value="outcome.url" />
+    <p v-if="shown.url">
+      <code>{{ shown.url }}</code> <CopyButton :value="shown.url" />
     </p>
-    <template v-if="outcome.key">
-      <p v-if="outcome.key.old_fingerprint" class="reason">{{ text.deleteOldKey(outcome.key.old_fingerprint) }}</p>
+    <template v-if="shown.key">
+      <p v-if="shown.key.old_fingerprint" class="reason">{{ text.deleteOldKey(shown.key.old_fingerprint) }}</p>
       <dl>
         <dt>{{ text.keyPage }}</dt>
         <dd><code>{{ keyPage }}</code> <CopyButton :value="keyPage" :label="text.copyValue(keyPage)" /></dd>
         <dt>{{ text.keyTitle }}</dt>
-        <dd>{{ outcome.key.title }}</dd>
+        <dd>{{ shown.key.title }}</dd>
         <dt>{{ text.publicKey }}</dt>
         <dd>
-          <code>{{ outcome.key.public_key }}</code>
-          <CopyButton :value="outcome.key.public_key" :label="text.copyValue(text.publicKey)" />
+          <code>{{ shown.key.public_key }}</code>
+          <CopyButton :value="shown.key.public_key" :label="text.copyValue(text.publicKey)" />
         </dd>
         <dt>{{ text.keyFingerprint }}</dt>
-        <dd class="mono">{{ outcome.key.fingerprint }}</dd>
+        <dd class="mono">{{ shown.key.fingerprint }}</dd>
       </dl>
-      <p>
-        <button type="button" :aria-disabled="busy" @click="resume(outcome.environment, outcome.repository)">
-          {{ text.keyAdded }}
-        </button>
-      </p>
     </template>
+    <p v-if="shown.next !== 'done'">
+      <button v-if="shown.key" type="button" :aria-disabled="busy" @click="run(() => steps(false))">
+        {{ text.keyAdded }}
+      </button>
+      <button v-else-if="shown.failed" type="button" :aria-disabled="busy" @click="run(() => steps(true))">
+        {{ text.retryStep }}
+      </button>
+      <button v-else-if="!busy" type="button" @click="run(() => steps(false))">
+        {{ text.continueDeployment }}
+      </button>
+      <ActionButton
+        v-if="!busy"
+        :label="text.abandon"
+        :done="text.abandoned"
+        :confirm="confirmAbandon(shown.environment, shown.repository)"
+        :action="() => abandon(shown!.environment, shown!.repository)"
+      />
+    </p>
   </section>
 
   <template v-if="login">
@@ -165,6 +254,7 @@ onMounted(async () => {
         <p v-if="form.visibility === 'public'" class="reason">{{ text.publicWarning }}</p>
       </template>
       <template v-else>
+        <GithubRepositoryPicker v-model="form.repository" :client="client" />
         <label :for="`${id}-repository`">{{ text.repositoryPath }}</label>
         <input :id="`${id}-repository`" v-model="form.repository" type="text" required maxlength="201" autocomplete="off" spellcheck="false" />
       </template>
@@ -186,6 +276,14 @@ onMounted(async () => {
         <button type="button" :aria-disabled="busy" @click="resume(one.environment, one.repository)">
           {{ text.resume(one.repository, one.environment) }}
         </button>
+        <ActionButton
+          v-if="!busy"
+          :label="text.abandon"
+          :name="text.abandonOne(one.repository, one.environment)"
+          :done="text.abandoned"
+          :confirm="confirmAbandon(one.environment, one.repository)"
+          :action="() => abandon(one.environment, one.repository)"
+        />
       </li>
     </ul>
   </section>

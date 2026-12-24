@@ -8,10 +8,11 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use spillway::client::{self, Environment};
-use spillway::deploy::{self, Outcome, Report};
+use spillway::deploy::{self, Report, Repositories};
 use spillway::enroll;
 use spillway::failure::{failed, Failure};
 use spillway::github::{self, DeviceFlow};
+use spillway::transport::Program;
 use spillway_common::envelope::{Event, VersionInfo};
 use spillway_common::repository::PreparedKey;
 use spillway_common::request::Actor;
@@ -78,11 +79,32 @@ struct Key {
     old_fingerprint: Option<String>,
 }
 
+/// A deployment that is ready for its next step.
 #[derive(Serialize)]
-pub(crate) struct Done {
+pub(crate) struct Ready {
     repository: String,
     environment: String,
-    state: &'static str,
+    next: &'static str,
+    notes: Vec<String>,
+}
+
+impl Ready {
+    fn new(deployment: deploy::Deployment, notes: Notes) -> Self {
+        Self {
+            repository: deployment.repository,
+            environment: deployment.env,
+            next: deployment.next.as_str(),
+            notes: notes.0,
+        }
+    }
+}
+
+/// What one step left.
+#[derive(Serialize)]
+pub(crate) struct Stepped {
+    repository: String,
+    environment: String,
+    next: &'static str,
     key: Option<Key>,
     url: Option<String>,
     notes: Vec<String>,
@@ -254,56 +276,88 @@ impl<F: Fleet> App<F> {
         name: &str,
         owner: Option<&str>,
         public: bool,
-    ) -> Result<Done, CommandError> {
+    ) -> Result<Ready, CommandError> {
         let environment = self.listed(environment)?;
         let _running = Deploying::start(&self.ongoing.deploying, name)?;
         let mut notes = Notes::default();
         let owner = owner.filter(|o| !o.is_empty());
         let full = deploy::create(&environment, owner, name, !public, &mut notes)?;
-        self.run_deploy(&environment, full, notes)
+        let deployment = deploy::begin(&environment.name, &full)?;
+        Ok(Ready::new(deployment, notes))
     }
 
+    /// Records the deployment of an existing repository, or finds the one that stopped.
     pub(crate) fn project_deploy(
         &self,
         environment: &str,
         repository: &str,
-    ) -> Result<Done, CommandError> {
+    ) -> Result<Ready, CommandError> {
         let environment = self.listed(environment)?;
-        let full = deploy::full_name(repository)?.to_string();
-        let name = full.rsplit('/').next().unwrap_or(&full);
-        let _running = Deploying::start(&self.ongoing.deploying, name)?;
-        self.run_deploy(&environment, full.clone(), Notes::default())
+        let _running = self.running(repository)?;
+        // Nothing is recorded for an environment that cannot take it.
+        self.fleet.version(&environment.name, Program::Env)?;
+        let deployment = deploy::begin(&environment.name, repository)?;
+        Ok(Ready::new(deployment, Notes::default()))
     }
 
-    fn run_deploy(
+    /// Runs the next step of a deployment, and that one only.
+    pub(crate) fn project_step(
         &self,
-        environment: &Environment,
-        repository: String,
-        mut notes: Notes,
-    ) -> Result<Done, CommandError> {
-        let actor = Actor::Operator;
-        let done = deploy::deploy(environment, &repository, None, None, &actor, &mut notes);
+        environment: &str,
+        repository: &str,
+    ) -> Result<Stepped, CommandError> {
+        let environment = self.listed(environment)?;
+        let _running = self.running(repository)?;
+        let mut notes = Notes::default();
+        let done = deploy::step(&environment, repository, &Actor::Operator, &mut notes);
         // Even a failure may have changed something.
         self.changed();
-        let (state, key, url) = match done? {
-            Outcome::Done(workspace) => ("done", None, workspace.url.map(|u| plain(&u))),
-            Outcome::Key(key) => {
-                let key = Key {
-                    title: plain(&key.key_title),
-                    public_key: plain(&key.public_key),
-                    fingerprint: plain(&key.fingerprint),
-                    old_fingerprint: key.old_fingerprint.map(|f| plain(&f)),
-                };
-                ("key", Some(key), None)
-            }
-        };
-        Ok(Done {
-            repository,
+        let done = done?;
+        Ok(Stepped {
+            repository: repository.into(),
             environment: environment.name.clone(),
-            state,
-            key,
-            url,
+            next: done.next.as_str(),
+            key: done.key.map(|key| Key {
+                title: plain(&key.key_title),
+                public_key: plain(&key.public_key),
+                fingerprint: plain(&key.fingerprint),
+                old_fingerprint: key.old_fingerprint.map(|f| plain(&f)),
+            }),
+            url: done.workspace.and_then(|w| w.url).map(|u| plain(&u)),
             notes: notes.0,
         })
+    }
+
+    /// The environment need not be listed any more, nor answer.
+    pub(crate) fn project_abandon(
+        &self,
+        environment: &str,
+        repository: &str,
+    ) -> Result<(), CommandError> {
+        let _running = self.running(repository)?;
+        if !deploy::abandon(environment, repository)? {
+            return Err(invalid("no such deployment"));
+        }
+        Ok(())
+    }
+
+    fn running(&self, repository: &str) -> Result<Deploying<'_>, CommandError> {
+        let full = deploy::full_name(repository)?;
+        let name = full.rsplit('/').next().unwrap_or(full);
+        Deploying::start(&self.ongoing.deploying, name)
+    }
+
+    /// Erases the tokens here. A link waiting for its code is dropped, so that it cannot store
+    /// a new one afterwards.
+    pub(crate) fn github_unlink(&self) -> Result<(), CommandError> {
+        let mut pending = lock(&self.ongoing.link);
+        *pending = None;
+        let _lock = github::lock(&deploy::state_folder()?).map_err(failed)?;
+        github::forget().map_err(failed)?;
+        Ok(())
+    }
+
+    pub(crate) fn github_repositories(&self, page: u32) -> Result<Repositories, CommandError> {
+        Ok(deploy::repositories(page)?)
     }
 }
