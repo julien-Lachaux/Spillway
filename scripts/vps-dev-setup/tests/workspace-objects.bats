@@ -150,10 +150,12 @@ EOF2
   run bash "$SE" workspace up app demo     # inspect fails: every container is a violation
   [ "$status" -eq 1 ]; [[ "$output" == *"posture_violation: ws-demo_db_1:"* ]]
   # c8 (labelled demo-2) and c10 (infra) bear the name of demo; traefik (c11) is the proxy.
-  [ "$(sed -n 's/^stop -t [0-9]* //p' "$FAKE/log" | xargs)" = "c1 c2 c3 c8 c9 c10" ]
+  # Those of demo-2 and demo-2-x (c4 to c6) begin like it, and break criterion 8 themselves.
+  [ "$(sed -n 's/^stop -t [0-9]* //p' "$FAKE/log" | xargs)" = "c1 c2 c3 c4 c5 c6 c8 c9 c10" ]
   : > "$FAKE/log"
   run bash "$SE" workspace up app demo-2
-  [ "$(sed -n 's/^stop -t [0-9]* //p' "$FAKE/log" | xargs)" = "c4 c5 c8" ]
+  # c6, of demo-2-x, begins like demo-2.
+  [ "$(sed -n 's/^stop -t [0-9]* //p' "$FAKE/log" | xargs)" = "c4 c5 c6 c8" ]
 }
 
 @test "labels with spaces: they neither hide a container nor lend it to another workspace" {

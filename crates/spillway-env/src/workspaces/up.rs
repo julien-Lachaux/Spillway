@@ -289,7 +289,8 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
         .map_err(engine_error)?;
 
     // Read before the command, as the limits: it must not move what is protected.
-    let mounts = mount_rules(context, record);
+    let mut mounts = mount_rules(context, &record.project, &record.worktree);
+    lend_rules(context, record, &mut mounts)?;
 
     context
         .events
@@ -446,7 +447,34 @@ async fn trust(context: &Context<'_>, worktree: &Path) {
 /// (engine, user services, user bus) and Spillway's folders, the clones and worktrees of every
 /// project among them. Spillway's own exceptions: the workspace's worktree, and the shared
 /// context of its group, read-only.
-fn mount_rules(context: &Context<'_>, record: &Record) -> MountRules {
+/// The audit also sees the containers of the workspaces whose names begin with this one's: each is
+/// judged with the mounts of its own workspace.
+fn lend_rules(
+    context: &Context<'_>,
+    record: &Record,
+    mounts: &mut MountRules,
+) -> Result<(), ContractError> {
+    let longer = |slug: &str| slug != record.slug && slug.starts_with(&record.slug);
+    let stored = context.store.load_all()?;
+    for other in stored.records.iter().filter(|o| longer(&o.slug)) {
+        let rules = mount_rules(context, &other.project, &other.worktree);
+        mounts.lend(other.slug.clone(), rules);
+    }
+    for other in stored.foreign.iter().filter(|o| longer(&o.slug)) {
+        // One whose file cannot be read here: its project is where the layout puts its worktree.
+        let Some(worktree) = &other.worktree else {
+            continue;
+        };
+        let inside = worktree.strip_prefix(&context.root).ok();
+        let project = inside
+            .and_then(|p| p.parent()?.parent()?.to_str())
+            .unwrap_or_default();
+        mounts.lend(other.slug.clone(), mount_rules(context, project, worktree));
+    }
+    Ok(())
+}
+
+fn mount_rules(context: &Context<'_>, project: &str, worktree: &Path) -> MountRules {
     const SPILLWAY: &str = "a Spillway folder of the environment";
     const RUNTIME: &str = "a runtime folder of the environment";
     let machine = context.machine;
@@ -486,7 +514,7 @@ fn mount_rules(context: &Context<'_>, record: &Record) -> MountRules {
     forbid(context.root.clone(), SPILLWAY);
     // The Git folder of the project's clone is inside the root, and only warns (operator
     // decision, 2026-12-23). Like the worktree below, it is taken where the layout puts it.
-    let git = Path::new(&record.project).join("repo").join(".git");
+    let git = Path::new(project).join("repo").join(".git");
     for base in [&context.root, &canonical(&context.root)] {
         rules.warn_only(
             base.join(&git),
@@ -496,11 +524,11 @@ fn mount_rules(context: &Context<'_>, record: &Record) -> MountRules {
     // The worktree and the context are allowed where the layout puts them, not where a link
     // planted at their place would lead.
     let root = canonical(&context.root);
-    if let Ok(inside) = record.worktree.strip_prefix(&context.root) {
+    if let Ok(inside) = worktree.strip_prefix(&context.root) {
         rules.allow(root.join(inside));
     }
-    rules.allow(record.worktree.clone());
-    if let Some((group, _)) = record.project.split_once('/') {
+    rules.allow(worktree.to_path_buf());
+    if let Some((group, _)) = project.split_once('/') {
         for base in [&context.root, &root] {
             rules.allow_read_only(base.join(group).join("context"));
         }

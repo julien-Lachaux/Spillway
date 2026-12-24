@@ -1,6 +1,7 @@
 //! The security baseline (spec section 9) applied to a container that a project command
 //! started. Pure functions; [`crate::workspace::audit`] runs them on a workspace.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Component, Path, PathBuf};
 
@@ -144,6 +145,11 @@ pub enum SharedMount {
         workspace: String,
         holder: String,
     },
+    /// A volume with options Spillway does not know: what they reach is not judged.
+    Options {
+        volume: String,
+        options: Vec<String>,
+    },
 }
 
 impl fmt::Display for SharedMount {
@@ -159,6 +165,11 @@ impl fmt::Display for SharedMount {
                 "mounts the volume {volume}, also mounted by workspace {workspace} ({holder}): \
                  each can read and change what the other puts there"
             ),
+            Self::Options { volume, options } => write!(
+                f,
+                "mounts the volume {volume}, with options Spillway does not know: {}",
+                options.join(", ")
+            ),
         }
     }
 }
@@ -172,9 +183,21 @@ pub struct MountRules {
     allowed: Vec<PathBuf>,
     allowed_read_only: Vec<PathBuf>,
     warned: Vec<(PathBuf, String)>,
+    lent: BTreeMap<String, MountRules>,
 }
 
 impl MountRules {
+    /// Give the rules of another workspace whose names begin like this one's: its containers are
+    /// audited here, as its own.
+    pub fn lend(&mut self, slug: impl Into<String>, rules: MountRules) {
+        self.lent.insert(slug.into(), rules);
+    }
+
+    /// The rules of `slug`, these ones when none were given.
+    pub(crate) fn of(&self, slug: &str) -> &MountRules {
+        self.lent.get(slug).unwrap_or(self)
+    }
+
     /// `what`: why, as the refusal says it.
     pub fn forbid(&mut self, path: impl Into<PathBuf>, what: &str) {
         self.forbidden.push((path.into(), what.to_string()));
@@ -244,7 +267,14 @@ pub fn shared_paths(posture: &ContainerPosture, rules: &MountRules) -> Vec<Share
                     what: what.to_string(),
                 })
             }),
-            ObservedMount::Volume { .. } => None,
+            ObservedMount::Volume {
+                name,
+                unknown_options,
+                ..
+            } => (!unknown_options.is_empty()).then(|| SharedMount::Options {
+                volume: clean_text(name, 100),
+                options: unknown_options.iter().map(|o| clean_text(o, 100)).collect(),
+            }),
         })
         .collect()
 }

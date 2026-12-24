@@ -95,6 +95,38 @@ impl Scope {
             || self.bears_name(name)
     }
 
+    /// The longer workspace whose name this container bears, though it begins with this one's:
+    /// [`audit`] looks at it too.
+    fn longer_named(&self, name: &str, labels: &BTreeMap<String, String>) -> Option<&str> {
+        let own = self.rule().is_ok_and(|rule| rule.matches(name));
+        (own && !self.audits(name, labels))
+            .then(|| self.named_after(name))
+            .flatten()
+    }
+
+    /// The volumes of `posture` that this workspace's label or name claims, as violations.
+    fn own_volumes(&self, posture: &ContainerPosture) -> Vec<Violation> {
+        posture
+            .mounts
+            .iter()
+            .filter_map(|mount| match mount {
+                ObservedMount::Volume { name, labels, .. } => {
+                    let labelled = labels.get(LABEL_WORKSPACE).map(String::as_str);
+                    let ours = match labelled {
+                        Some(slug) => slug == self.names.slug(),
+                        None => self.bears_name(name),
+                    };
+                    ours.then(|| Violation::ForeignVolume {
+                        volume: clean_text(name, 100),
+                        workspace: self.names.slug().to_string(),
+                        holder: None,
+                    })
+                }
+                ObservedMount::Path { .. } => None,
+            })
+            .collect()
+    }
+
     fn bears_name(&self, name: &str) -> bool {
         self.rule().is_ok_and(|rule| rule.matches(name)) && self.named_after(name).is_none()
     }
@@ -295,38 +327,67 @@ pub async fn audit(
     stop_grace: Duration,
     mounts: &MountRules,
 ) -> Result<AuditReport, EngineError> {
-    let containers = select(engine, scope, Scope::audits).await?;
-    let siblings: Vec<&str> = containers.iter().map(|c| c.id.as_str()).collect();
+    let containers = select(engine, scope, |scope, name, labels| {
+        scope.audits(name, labels) || scope.longer_named(name, labels).is_some()
+    })
+    .await?;
+    let all: Vec<&str> = containers.iter().map(|c| c.id.as_str()).collect();
+    let ours: Vec<&str> = containers
+        .iter()
+        .filter(|c| scope.audits(c.name.as_str(), &c.labels))
+        .map(|c| c.id.as_str())
+        .collect();
     let mut around = engine.list_containers(&Selector::all()).await?;
     around.retain(|c| !scope.audits(c.name.as_str(), &c.labels));
     around.sort_by(|a, b| a.name.cmp(&b.name));
     let mut report = AuditReport::default();
     let mut elsewhere = Elsewhere::new(engine, scope, &around);
     for container in &containers {
+        let longer = scope.longer_named(container.name.as_str(), &container.labels);
+        let rules = longer.map_or(mounts, |slug| mounts.of(slug));
+        let siblings = if longer.is_some() { &all } else { &ours };
         let mut shared = Vec::new();
         let (violations, excesses, advisories) = match engine.inspect(&container.id).await {
             Ok(posture) => {
-                let mut violations = posture::audit(&posture, &siblings);
-                violations.extend(posture::mount_violations(&posture, mounts));
+                let mut violations = posture::audit(&posture, siblings);
+                violations.extend(posture::mount_violations(&posture, rules));
                 for name in Scope::network_names(container.name.as_str(), &posture) {
-                    if let Some(other) = scope.named_after(&name) {
-                        violations.push(Violation::ForeignName {
-                            workspace: other.to_string(),
-                            name: clean_text(&name, 100),
-                        });
+                    match scope.named_after(&name) {
+                        Some(other) if Some(other) != longer => {
+                            violations.push(Violation::ForeignName {
+                                workspace: other.to_string(),
+                                name: clean_text(&name, 100),
+                            });
+                        }
+                        None if longer.is_some() && scope.bears_name(&name) => {
+                            violations.push(Violation::TakesName(clean_text(&name, 100)));
+                        }
+                        _ => {}
                     }
                 }
-                shared = posture::shared_paths(&posture, mounts);
-                let (refused, volumes) = elsewhere
+                shared = posture::shared_paths(&posture, rules);
+                let (mut refused, volumes) = elsewhere
                     .foreign_volumes(&posture, container.created_at)
                     .await;
-                violations.extend(refused);
                 shared.extend(volumes);
-                (
-                    violations,
-                    posture::excesses(&posture, applicable),
-                    posture::advisories(&posture),
-                )
+                // Judged as of its own workspace: that one's volumes are its own, ours are not.
+                if let Some(owner) = longer {
+                    refused.retain(|v| {
+                        !matches!(v, Violation::ForeignVolume { workspace, .. } if workspace == owner)
+                    });
+                    refused.extend(scope.own_volumes(&posture));
+                }
+                violations.extend(refused);
+                let (excesses, advisories) = if longer.is_some() {
+                    shared.clear();
+                    (Vec::new(), Vec::new())
+                } else {
+                    (
+                        posture::excesses(&posture, applicable),
+                        posture::advisories(&posture),
+                    )
+                };
+                (violations, excesses, advisories)
             }
             Err(EngineError::NotFound(_)) => continue,
             Err(error) => (
@@ -351,7 +412,20 @@ pub async fn audit(
     }
     let intruders = intruders(&mut elsewhere, &around, &mut report).await;
     if report.violated() {
-        for container in containers.into_iter().chain(intruders) {
+        // A container of a longer workspace is stopped only for what it broke itself.
+        let at_fault = |c: &ContainerInfo| {
+            report
+                .findings
+                .iter()
+                .any(|f| f.container == c.name && !f.violations.is_empty())
+        };
+        let stopping: Vec<_> = containers
+            .iter()
+            .filter(|c| scope.longer_named(c.name.as_str(), &c.labels).is_none() || at_fault(c))
+            .cloned()
+            .chain(intruders)
+            .collect();
+        for container in stopping {
             match engine.stop(&container.id, stop_grace).await {
                 Ok(()) => report.stopped.push(container.name),
                 Err(EngineError::NotFound(_)) => {}
@@ -378,7 +452,11 @@ async fn intruders(
             container.state,
             ContainerState::Running | ContainerState::Unknown
         );
-        if !shared || !answers {
+        let reported = report
+            .findings
+            .iter()
+            .any(|f| f.container == container.name);
+        if !shared || !answers || reported {
             continue;
         }
         let violations: Vec<_> = match elsewhere.inspect(container).await {
@@ -476,7 +554,7 @@ impl<'a> Elsewhere<'a> {
         let mut found = Vec::new();
         let mut shared = Vec::new();
         for mount in &posture.mounts {
-            let ObservedMount::Volume { name, labels } = mount else {
+            let ObservedMount::Volume { name, labels, .. } = mount else {
                 continue;
             };
             let foreign = |workspace: String, holder: Option<String>| Violation::ForeignVolume {

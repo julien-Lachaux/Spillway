@@ -198,7 +198,7 @@ fn a_project_container_shows_what_it_breaks() {
     let names = inspected.volume_names().unwrap();
     assert_eq!(names[0].as_str(), "ws-demo_engine");
     let details = volume_details(fixture!("volume-inspect-bind.json")).unwrap();
-    assert!(details.device.is_some());
+    assert!(!details.sources.is_empty());
     let volumes = BTreeMap::from([(names[0].to_string(), details)]);
     let posture = inspected.posture(&volumes, Some(Path::new(SOCKET)), &Storage::default());
     let found = audit(&posture, &[]);
@@ -450,7 +450,8 @@ fn storage() -> Storage {
 #[test]
 fn mounts_and_network_names_are_reported() {
     let details = VolumeDetails {
-        device: None,
+        sources: Vec::new(),
+        unknown_options: Vec::new(),
         labels: BTreeMap::from([("io.spillway.workspace".into(), "demo".into())]),
     };
     let volumes = BTreeMap::from([("ws-demo_data".to_string(), details.clone())]);
@@ -463,6 +464,7 @@ fn mounts_and_network_names_are_reported() {
             ObservedMount::Volume {
                 name: "ws-demo_data".into(),
                 labels: details.labels,
+                unknown_options: Vec::new(),
             },
             ObservedMount::Path {
                 paths: vec!["/srv/project".into()],
@@ -508,4 +510,53 @@ fn a_path_into_the_engines_storage_is_seen() {
         assert!(at(source).engine_storage_mounted, "{source}");
     }
     assert!(!at("/srv/other").engine_storage_mounted);
+}
+
+#[test]
+fn every_option_of_a_volume_that_names_a_folder_is_judged() {
+    let options = json!({
+        "type": "overlay",
+        "device": "overlay",
+        "o": "lowerdir=/srv/a:/srv/b\\:c,upperdir=/srv/up,workdir=/srv/work,uid=1000,novelty=1",
+        "Sparkle": "yes",
+    });
+    let bytes = with(fixture!("volume-inspect-bind.json"), "/0/Options", options);
+    let details = volume_details(&bytes).unwrap();
+    let found: Vec<_> = details
+        .sources
+        .iter()
+        .map(|s| (s.path.as_str(), s.read_only))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("overlay", false),
+            ("/srv/a", true),
+            ("/srv/b:c", true),
+            ("/srv/up", false),
+            ("/srv/work", false),
+        ]
+    );
+    assert_eq!(details.unknown_options, ["Sparkle", "o=novelty"]);
+}
+
+#[test]
+fn a_folder_named_by_a_volume_option_is_a_mount() {
+    let options = json!({"type": "overlay", "o": "lowerdir=/srv/low,upperdir=/srv/up"});
+    let bytes = with(fixture!("volume-inspect-bind.json"), "/0/Options", options);
+    let details = volume_details(&bytes).unwrap();
+    let inspected = inspect(INSPECT_PROJECT).unwrap();
+    let name = inspected.volume_names().unwrap()[0].to_string();
+    let volumes = BTreeMap::from([(name, details)]);
+    let posture = inspected.posture(&volumes, None, &Storage::default());
+    for expected in ["/srv/low", "/srv/up"] {
+        assert!(
+            posture.mounts.iter().any(|m| matches!(
+                m,
+                ObservedMount::Path { paths, .. } if paths[0] == Path::new(expected)
+            )),
+            "{expected}: {:?}",
+            posture.mounts
+        );
+    }
 }
