@@ -24,8 +24,26 @@ run. It is built like a workspace (same project commands, same names, same audit
 and differs in that it belongs to a run, has no route and no public URL, and is removed when the
 run ends.
 
-A run starts an instance when it runs the project's end-to-end tests and the project declares
-`workspace.up`. Without `workspace.up` there is no application to start: the tests run as any run.
+### Which runs are end-to-end runs
+
+**Choice of the project coordinator (2026-12-24), reversible, not yet confirmed by the
+operator.** The request of a run says what kind it is: `command` (an ordinary run, also what a
+request without a kind is) or `e2e`. Nothing is guessed from the argv: an argv equal to
+`tests.e2e.command` in a `command` run starts no instance, and an `e2e` run stays one whatever its
+arguments. A kind the runner does not know is refused.
+
+### The image of the test run
+
+**Choice of the project coordinator (2026-12-24), reversible, not yet confirmed by the
+operator.** The project declares it in `runs.image`, pinned by digest (`project-definition`
+spec), read from the run's checkout. Before anything is created, the runner refuses an `e2e` run
+of a project that declares no image, or one that is not pinned, and says which field to declare.
+This holds with and without `workspace.up`: the tests run in a container either way.
+
+### When an instance starts
+
+A run starts an instance when its kind is `e2e` and the project declares `workspace.up`. Without
+`workspace.up` there is no application to start: the tests run without an instance.
 
 ### Names
 
@@ -44,7 +62,7 @@ The commit is the one submitted to the runner (the snapshot of `runq-remote`, or
 of a pre-push run). The runner checks it out in a **dedicated folder for the run**, not in the
 shared per-project working directory, so that no file left by another branch takes part. The
 project definition (`workspace.up`, `workspace.down`, `workspace.limits`,
-`workspace.timeout_seconds`) is read from that checkout, as `spillway-env` reads it from a
+`workspace.timeout_seconds`, `runs.image`) is read from that checkout, as `spillway-env` reads it from a
 worktree. The folder is removed with the instance.
 
 ### Start
@@ -88,7 +106,8 @@ An application that requires HTTPS or a particular host name must accept the val
   approves the exact argv of `up`, `down` and the test commands, by fingerprint, **on the
   runner**. An approval given on a dev environment does not travel: no client can declare to a
   runner that something was approved. A changed argv needs a new approval. The fingerprint covers
-  what it covers on a dev environment.
+  what it covers on a dev environment. For an `e2e` run it also covers `runs.image`: the
+  image decides what the approved argv does, so another digest needs a new approval.
 - **Posture audit.** The function of `spillway-env` (`spillway_engine::workspace::audit`), every
   criterion of section 9 of the container engine spec, 10 and 11 included. A violation stops the
   containers, fails the run (`posture_violation`) and the tests do not start. A missing limit is
@@ -152,8 +171,9 @@ stand-in in its own `up`.
 
 ## What a project declares
 
-Nothing new in the definition for the instance itself:
+For the instance itself, nothing new in the definition. For the test run, `runs.image`:
 
+- `runs.image`, pinned by digest (required);
 - `workspace.up` (required) and `workspace.down` (recommended; Spillway removes leftovers either
   way);
 - `tests.e2e.command`;
@@ -180,7 +200,9 @@ Built now, in `spillway_engine::instance`, with `FakeEngine` and a fake host:
 - the variables given to the commands;
 - `start` (approval, record, network, `up`, audit, a running web entry point on the network)
   and `remove` (`down`, cleanup, network, record), against the engine trait and a `Host` trait that the runner
-  implements (approval check, command execution, record).
+  implements (approval check, command execution, record);
+- the kind of a run (`RunKind`) and the image of an `e2e` run, refused when missing or not pinned
+  (`test_image`).
 
 The caller of `start` calls `remove` whatever `start` answers, after keeping the logs.
 
@@ -192,7 +214,10 @@ Left to the Rust runner:
 - the test container and the wait for the application;
 - on an environment holding both `dev` and `runner`, `spillway-env` counting instance slugs as
   taken when it names a workspace (today only `Instance::new` refuses the other way round);
-- how a run says it is an end-to-end run.
+- the field that carries the kind in the request of a run, in the Rust protocol (the frozen `runq`
+  protocol under `scripts/` carries only a command and does not change);
+- calling `test_image` before anything else of an `e2e` run, and giving the image to the test
+  container.
 
 ## Tests
 
@@ -207,7 +232,7 @@ a throwaway environment.
 
 ## Open questions
 
-1. **Image of the test run.** Tests run in a container and nothing declares its image
-   (container engine spec, open question 7).
-2. **How a run is known to be an end-to-end run.** The `runq` protocol carries only a command.
+1. **Confirmation by the operator** of the two choices above (image of the test run, kind of a
+   run) and of the approval covering the image.
+2. **Where images may be pulled from** (container engine spec, open question 7).
 3. **Cap on the size of one instance** (number of containers, or a total of CPU and memory).

@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use spillway_engine::instance::{
-    remove, start, Command, Host, Instance, Plan, Removal, StartError,
+    remove, start, test_image, Command, Host, Instance, Plan, Removal, RunKind, StartError,
 };
 use spillway_engine::posture::MountRules;
 use spillway_engine::testing::{FakeContainer, FakeEngine, Op};
@@ -442,4 +442,30 @@ async fn other_instances_and_workspaces_are_left_alone() {
     let (containers, networks, _) = engine.objects();
     assert_eq!(containers, ["ws-demo-web", "ws-run-t12-web"]);
     assert_eq!(networks, ["edge", "ws-run-t12-edge"]);
+}
+
+#[test]
+fn a_run_is_end_to_end_only_when_its_request_says_so() {
+    assert_eq!(RunKind::default(), RunKind::Command);
+    assert_eq!(RunKind::from_name("command"), Some(RunKind::Command));
+    assert_eq!(RunKind::from_name("e2e"), Some(RunKind::EndToEnd));
+    for unknown in ["", "E2E", "npx playwright test"] {
+        assert_eq!(RunKind::from_name(unknown), None, "{unknown:?}");
+    }
+}
+
+#[test]
+fn the_tests_need_an_image_pinned_by_digest() {
+    let pinned = format!("docker.io/library/node:22@sha256:{}", "a".repeat(64));
+    assert_eq!(test_image(Some(&pinned)).unwrap().as_str(), pinned);
+    for declared in [
+        None,
+        Some("docker.io/library/node:22"),
+        Some("docker.io/library/node"),
+        Some("node@sha256:abc"),
+        Some("to-be-decided"),
+    ] {
+        let message = test_image(declared).expect_err("refused").to_string();
+        assert!(message.contains("runs.image"), "{message}");
+    }
 }
