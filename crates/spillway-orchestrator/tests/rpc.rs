@@ -192,7 +192,15 @@ fn a_created_task_is_kept_and_read_back() {
     assert_eq!(created["environment"], "automatic");
     assert_eq!(created["lane"], "agent");
     assert_eq!(created["card"], card);
-    assert_eq!(home.ok("task.show", json!({"task": id}))["task"], created);
+    // The service may have looked at it meanwhile: what a look changes is not compared.
+    let lasting = |mut task: Value| {
+        for key in ["waiting_reason", "not_before", "revision"] {
+            task.as_object_mut().unwrap().remove(key);
+        }
+        task
+    };
+    let shown = home.ok("task.show", json!({"task": id}))["task"].clone();
+    assert_eq!(lasting(shown), lasting(created.clone()));
     let log = home.ok("task.log", json!({"task": id}));
     assert_eq!(log["entries"][0]["message"], "created by acme/free@1");
     let list = |args: Value| {
