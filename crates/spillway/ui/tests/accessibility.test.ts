@@ -14,13 +14,13 @@ describe("keyboard", () => {
     await screen.findByRole("link", { name: "dev-server-1" });
     await user.tab();
     expect(document.activeElement?.textContent).toBe("Aller au contenu");
-    for (const section of screen.getAllByRole("link", { name: /^(Aperçu|Environnements|Projets|Ateliers|Runners|Orchestrateur|Tâches|Activité|Journal|Configuration)$/ })) {
+    for (const section of screen.getAllByRole("link", { name: /^(Aperçu|Environnements|Groupes|Projets|Ateliers|Runners|Orchestrateur|Tâches|Activité|Notifications.*|Journal|Configuration)$/ })) {
       await user.tab();
       expect(document.activeElement).toBe(section);
     }
   });
 
-  it.each(["#/overview", "#/environments", "#/environments/local", "#/projects", "#/projects/demo-api", "#/workspaces", "#/workspaces/local%2Fdemo-site-fix-login", "#/runners", "#/orchestrator", "#/tasks", "#/tasks/local%2Ft-1", "#/activity", "#/journal", "#/configuration"])(
+  it.each(["#/overview", "#/environments", "#/environments/local", "#/projects", "#/projects/demo-api", "#/workspaces", "#/workspaces/local%2Fdemo-site-fix-login", "#/runners", "#/orchestrator", "#/tasks", "#/tasks/local%2Ft-1", "#/activity", "#/journal", "#/configuration", "#/groups", "#/notifications", "#/tasks/new", "#/welcome"])(
     "reaches every control of %s, in the order of the page",
     async (hash) => {
       const user = userEvent.setup();
@@ -28,7 +28,7 @@ describe("keyboard", () => {
       await screen.findByRole("heading", { level: 1 });
       await expect.poll(() => document.querySelector("main a[href], main input")).toBeTruthy();
       // A tab list is one stop, on its selected tab: the arrows move inside it.
-      const controls = [...document.querySelectorAll<HTMLElement>("a[href], button, select, input, [tabindex='0']")]
+      const controls = [...document.querySelectorAll<HTMLElement>("a[href], button, select, input, textarea, [tabindex='0']")]
         .filter((c) => c.getAttribute("role") !== "tab" && !c.closest("[hidden]"))
         .map((c) =>
           c.getAttribute("role") === "tablist" ? c.querySelector<HTMLElement>("[aria-selected='true']")! : c,

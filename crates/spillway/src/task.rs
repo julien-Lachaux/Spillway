@@ -15,6 +15,8 @@ use spillway_routing::plain;
 
 use crate::client::{self, Environment};
 use crate::env::{actor, failed, find, finish, of, operator_only, usage, Failure, Line};
+
+use crate::moving::{self, Stopped};
 use crate::{environments, github, project, transport};
 
 const HELP: &str = "\
@@ -271,83 +273,42 @@ fn sync(orchestrator: &Environment, id: &str) -> Result<String, Failure> {
     Ok(format!("pull request {number}: {state}\n"))
 }
 
-fn manages(on: &Environment, project: &str) -> Result<bool, Failure> {
-    let status = call(on, "status", json!({}))?;
-    let projects = status["projects"].as_array();
-    Ok(projects.is_some_and(|p| p.iter().any(|p| p["project"] == project)))
-}
-
-/// Export here, import and assign there, release here. Until the release, a failure gives the
-/// project back to the old orchestrator.
 fn move_project(from: &Environment, to: &Environment, project: &str) -> Result<String, Failure> {
     if from.name == to.name {
         return Err(usage("--from and --to are the same orchestrator"));
     }
-    if !manages(from, project)? {
-        return Err(failed("the old orchestrator does not manage this project"));
-    }
-    // It must answer, and not have the project already.
-    if manages(to, project)? {
-        return Err(failed("the new orchestrator already manages this project"));
-    }
-    let exported = call(from, "project.export", json!({ "project": project }))
-        .map_err(|f| give_back(from, project, None, f))?;
-    let settings = json!({
-        "project": project,
-        "environments": exported["environments"],
-        "max_attempts": exported["max_attempts"],
-        "session_timeout_seconds": exported["session_timeout_seconds"],
-    });
-    let tasks = exported["tasks"].as_array().cloned().unwrap_or_default();
-    let moved = tasks
-        .iter()
-        // One at a time: a request is bounded.
-        .try_for_each(|task| {
-            let args = json!({"project": project, "tasks": [task]});
-            call(to, "project.import", args).map(drop)
-        })
-        .and_then(|()| call(to, "project.assign", settings.clone()).map(drop));
-    if let Err(f) = moved {
-        return Err(give_back(from, project, Some(settings), f));
-    }
-    call(from, "project.release", json!({ "project": project })).map_err(|mut f| {
-        f.message = format!(
-            "{project} now runs on {}, but the old orchestrator kept it exported: {}",
-            to.name, f.message
-        );
-        f
-    })?;
-    Ok(format!(
-        "{project}: {} tasks moved to {}\n",
-        tasks.len(),
-        to.name
-    ))
-}
-
-/// Assign the project to the old orchestrator again, and say what happened.
-fn give_back(
-    from: &Environment,
-    project: &str,
-    settings: Option<Value>,
-    mut failure: Failure,
-) -> Failure {
-    let settings = settings.or_else(|| {
-        let status = call(from, "status", json!({})).ok()?;
-        let found = status["projects"]
-            .as_array()?
-            .iter()
-            .find(|p| p["project"] == project)?;
-        Some(json!({"project": project, "environments": found["environments"]}))
-    });
-    let back = settings.map(|s| call(from, "project.assign", s).is_ok());
-    failure.message = format!(
-        "{}: the move failed, {}",
-        failure.message,
-        if back == Some(true) {
-            "the project stays where it was"
-        } else {
-            "and the old orchestrator must be given the project again (project.assign)"
+    let on = |name: &str| if name == from.name { from } else { to };
+    let asked = |name: &str, command: &str, args| call(on(name), command, args);
+    match moving::project(asked, &from.name, &to.name, project) {
+        Ok(tasks) => Ok(format!("{project}: {tasks} tasks moved to {}\n", to.name)),
+        Err(Stopped::NotManaged) => {
+            Err(failed("the old orchestrator does not manage this project"))
         }
-    );
-    failure
+        Err(Stopped::AlreadyManaged) => {
+            Err(failed("the new orchestrator already manages this project"))
+        }
+        Err(Stopped::Before(failure)) => Err(failure),
+        Err(Stopped::Undone {
+            error: mut failure,
+            back,
+        }) => {
+            failure.message = format!(
+                "{}: the move failed, {}",
+                failure.message,
+                if back {
+                    "the project stays where it was"
+                } else {
+                    "and the old orchestrator must be given the project again (project.assign)"
+                }
+            );
+            Err(failure)
+        }
+        Err(Stopped::Unreleased(mut failure)) => {
+            failure.message = format!(
+                "{project} now runs on {}, but the old orchestrator kept it exported: {}",
+                to.name, failure.message
+            );
+            Err(failure)
+        }
+    }
 }

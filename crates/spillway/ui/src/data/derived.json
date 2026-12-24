@@ -1,328 +1,351 @@
 {
   "attention": [
     {
-      "environment": "local",
-      "error": "Tests still fail after two attempts.",
       "id": "local/task-failed/t-2/2026-12-23T08:00:00Z",
+      "severity": "danger",
+      "environment": "local",
       "named": true,
       "read": false,
-      "severity": "danger",
+      "type": "task-failed",
       "task": "t-2",
       "title": "Export the list",
-      "type": "task-failed"
+      "error": "Tests still fail after two attempts."
     },
     {
-      "environment": "dev-server-1",
       "id": "dev-server-1/workspace-failed/demo-site-feat-export/2026-12-23T08:00:00Z",
-      "message": "workspace.up ended with status 1",
+      "severity": "danger",
+      "environment": "dev-server-1",
       "named": true,
       "read": false,
-      "severity": "danger",
+      "type": "workspace-failed",
       "slug": "demo-site-feat-export",
-      "type": "workspace-failed"
+      "message": "workspace.up ended with status 1"
     },
     {
-      "environment": "dev-server-2",
       "id": "dev-server-2/status/-/2026-12-23T08:00:00Z",
+      "severity": "danger",
+      "environment": "dev-server-2",
       "named": true,
       "read": false,
-      "reason": "unreachable: connection timed out",
-      "severity": "danger",
+      "type": "status",
       "status": "stale",
-      "type": "status"
+      "reason": "unreachable: connection timed out"
     },
     {
-      "environment": "dev-server-3",
       "id": "dev-server-3/status/-/2026-12-23T08:00:00Z",
+      "severity": "danger",
+      "environment": "dev-server-3",
       "named": true,
       "read": false,
-      "reason": "incompatible: it speaks contracts 2 to 3, this client 1; update the spillway client",
-      "severity": "danger",
+      "type": "status",
       "status": "incompatible",
-      "type": "status"
+      "reason": "incompatible: it speaks contracts 2 to 3, this client 1; update the spillway client"
     },
     {
-      "environment": "dev-server-4",
       "id": "dev-server-4/status/-/2026-12-23T08:00:00Z",
-      "named": true,
-      "read": false,
-      "reason": "unreachable: connection refused",
       "severity": "danger",
+      "environment": "dev-server-4",
+      "named": true,
+      "read": false,
+      "type": "status",
       "status": "stale",
-      "type": "status"
+      "reason": "unreachable: connection refused"
     },
     {
-      "environment": "local",
       "id": "local/task-review/t-3/2026-12-23T08:00:00Z",
-      "named": true,
-      "read": false,
       "severity": "warning",
-      "task": "t-3",
-      "title": "Rotate the tokens",
-      "type": "task-review"
-    },
-    {
       "environment": "local",
+      "named": true,
+      "read": false,
+      "type": "task-review",
+      "task": "t-3",
+      "title": "Rotate the tokens"
+    },
+    {
       "id": "local/task-approval/t-4/2026-12-23T08:00:00Z",
+      "severity": "warning",
+      "environment": "local",
       "named": true,
       "read": false,
-      "severity": "warning",
+      "type": "task-approval",
       "task": "t-4",
-      "title": "Rewrite the billing rules",
-      "type": "task-approval"
+      "title": "Rewrite the billing rules"
     },
     {
-      "environment": "dev-server-1",
       "id": "dev-server-1/memory/-/2026-12-23T08:00:00Z",
-      "named": true,
-      "read": false,
       "severity": "warning",
-      "threshold": 85,
-      "type": "memory",
-      "value": 92
-    },
-    {
-      "check": "identity",
       "environment": "dev-server-1",
-      "id": "dev-server-1/check/identity/2026-12-23T08:00:00Z",
-      "message": "the operator's Git identity is not configured",
       "named": true,
       "read": false,
-      "severity": "warning",
-      "type": "check"
+      "type": "memory",
+      "value": 92,
+      "threshold": 85
     },
     {
-      "environment": "agent@dev-server-5.example.com",
+      "id": "dev-server-1/check/identity/2026-12-23T08:00:00Z",
+      "severity": "warning",
+      "environment": "dev-server-1",
+      "named": true,
+      "read": false,
+      "type": "check",
+      "check": "identity",
+      "message": "the operator's Git identity is not configured"
+    },
+    {
       "id": "agent@dev-server-5.example.com/status/-/2026-12-23T08:00:00Z",
+      "severity": "warning",
+      "environment": "agent@dev-server-5.example.com",
       "named": false,
       "read": false,
-      "reason": "no confirmed host key: add it with 'spillway env add'",
-      "severity": "warning",
+      "type": "status",
       "status": "unconfirmed",
-      "type": "status"
+      "reason": "no confirmed host key: add it with 'spillway env add'"
     }
   ],
   "projects": [
     {
+      "id": "demo-api",
+      "group": null,
       "clones": [
         {
           "environment": "dev-server-1",
           "repository": {
-            "default_branch": "main",
-            "dir": "/home/agent/spillway/demo-api/repo",
+            "project": "demo-api",
             "forge": "github.com",
-            "has_up_command": true,
+            "dir": "/home/agent/spillway/demo-api/repo",
+            "remote": "github/acme/demo-api",
+            "default_branch": "main",
             "key": {
               "fingerprint": "SHA256:examplefingerprint"
             },
-            "last_fetch": "2026-12-23T07:00:00Z",
+            "has_up_command": true,
             "min_version": "0.1.0",
-            "project": "demo-api",
-            "remote": "github/acme/demo-api"
+            "last_fetch": "2026-12-23T07:00:00Z"
           }
         },
         {
           "environment": "dev-server-2",
           "repository": {
-            "default_branch": "main",
-            "dir": "/home/agent/spillway/demo-api/repo",
+            "project": "demo-api",
             "forge": "github.com",
-            "has_up_command": true,
+            "dir": "/home/agent/spillway/demo-api/repo",
+            "remote": "github/acme/demo-api",
+            "default_branch": "main",
             "key": {
               "fingerprint": "SHA256:examplefingerprint"
             },
-            "last_fetch": "2026-12-22T17:00:00Z",
+            "has_up_command": true,
             "min_version": "0.1.0",
-            "project": "demo-api",
-            "remote": "github/acme/demo-api"
+            "last_fetch": "2026-12-22T17:00:00Z"
           }
         }
       ],
-      "group": null,
-      "id": "demo-api",
       "workspaces": [
         {
           "environment": "dev-server-1",
           "workspace": {
+            "slug": "demo-api-chore-cleanup",
+            "project": "demo-api",
             "branch": "chore/cleanup",
+            "worktree": "/home/agent/spillway/demo-api/worktrees/demo-api-chore-cleanup",
+            "url": "https://demo-api-chore-cleanup.dev.example.com",
+            "state": "removing",
+            "error": null,
             "containers": {
               "running": 0,
               "total": 2
             },
-            "created_at": "2026-12-20T09:00:00Z",
-            "created_by": "operator",
-            "error": null,
-            "project": "demo-api",
-            "slug": "demo-api-chore-cleanup",
-            "state": "removing",
-            "url": "https://demo-api-chore-cleanup.dev.example.com",
             "warnings": [],
-            "worktree": "/home/agent/spillway/demo-api/worktrees/demo-api-chore-cleanup"
+            "created_at": "2026-12-20T09:00:00Z",
+            "created_by": "operator"
           }
         },
         {
           "environment": "dev-server-2",
           "workspace": {
+            "slug": "demo-api-feat-tokens",
+            "project": "demo-api",
             "branch": "feat/tokens",
+            "worktree": "/home/agent/spillway/demo-api/worktrees/demo-api-feat-tokens",
+            "url": "https://demo-api-feat-tokens.dev.example.com",
+            "state": "running",
+            "error": null,
             "containers": {
               "running": 2,
               "total": 2
             },
-            "created_at": "2026-12-20T09:00:00Z",
-            "created_by": "operator",
-            "error": null,
-            "project": "demo-api",
-            "slug": "demo-api-feat-tokens",
-            "state": "running",
-            "url": "https://demo-api-feat-tokens.dev.example.com",
             "warnings": [],
-            "worktree": "/home/agent/spillway/demo-api/worktrees/demo-api-feat-tokens"
+            "created_at": "2026-12-20T09:00:00Z",
+            "created_by": "operator"
           }
         }
       ]
     },
     {
+      "id": "demo-lib",
+      "group": null,
       "clones": [
         {
           "environment": "local",
           "repository": {
-            "default_branch": "main",
-            "dir": "/home/agent/spillway/demo-lib/repo",
+            "project": "demo-lib",
             "forge": "github.com",
-            "has_up_command": false,
+            "dir": "/home/agent/spillway/demo-lib/repo",
+            "remote": "github/acme/demo-lib",
+            "default_branch": "main",
             "key": {
               "fingerprint": null
             },
-            "last_fetch": null,
+            "has_up_command": false,
             "min_version": null,
-            "project": "demo-lib",
-            "remote": "github/acme/demo-lib"
+            "last_fetch": null
           }
         }
       ],
-      "group": null,
-      "id": "demo-lib",
       "workspaces": [
         {
           "environment": "local",
           "workspace": {
+            "slug": "demo-lib-docs-readme",
+            "project": "demo-lib",
             "branch": "docs/readme",
+            "worktree": "/home/agent/spillway/demo-lib/worktrees/demo-lib-docs-readme",
+            "url": null,
+            "state": "stopped",
+            "error": null,
             "containers": {
               "running": 0,
               "total": 0
             },
-            "created_at": "2026-12-20T09:00:00Z",
-            "created_by": "operator",
-            "error": null,
-            "project": "demo-lib",
-            "slug": "demo-lib-docs-readme",
-            "state": "stopped",
-            "url": null,
             "warnings": [],
-            "worktree": "/home/agent/spillway/demo-lib/worktrees/demo-lib-docs-readme"
+            "created_at": "2026-12-20T09:00:00Z",
+            "created_by": "operator"
           }
         }
       ]
     },
     {
+      "id": "demo-site",
+      "group": null,
       "clones": [
         {
           "environment": "local",
           "repository": {
-            "default_branch": "main",
-            "dir": "/home/agent/spillway/demo-site/repo",
+            "project": "demo-site",
             "forge": "github.com",
-            "has_up_command": true,
+            "dir": "/home/agent/spillway/demo-site/repo",
+            "remote": "github/acme/demo-site",
+            "default_branch": "main",
             "key": {
               "fingerprint": "SHA256:examplefingerprint"
             },
-            "last_fetch": "2026-12-23T07:00:00Z",
+            "has_up_command": true,
             "min_version": "0.1.0",
-            "project": "demo-site",
-            "remote": "github/acme/demo-site"
+            "last_fetch": "2026-12-23T07:00:00Z"
           }
         },
         {
           "environment": "dev-server-1",
           "repository": {
-            "default_branch": "main",
-            "dir": "/home/agent/spillway/demo-site/repo",
+            "project": "demo-site",
             "forge": "github.com",
-            "has_up_command": true,
+            "dir": "/home/agent/spillway/demo-site/repo",
+            "remote": "github/acme/demo-site",
+            "default_branch": "main",
             "key": {
               "fingerprint": "SHA256:examplefingerprint"
             },
-            "last_fetch": "2026-12-23T07:00:00Z",
+            "has_up_command": true,
             "min_version": "0.1.0",
-            "project": "demo-site",
-            "remote": "github/acme/demo-site"
+            "last_fetch": "2026-12-23T07:00:00Z"
           }
         }
       ],
-      "group": null,
-      "id": "demo-site",
       "workspaces": [
         {
           "environment": "local",
           "workspace": {
+            "slug": "demo-site-fix-login",
+            "project": "demo-site",
             "branch": "fix/login",
+            "worktree": "/home/agent/spillway/demo-site/worktrees/demo-site-fix-login",
+            "url": "https://demo-site-fix-login.dev.example.com",
+            "state": "running",
+            "error": null,
             "containers": {
               "running": 3,
               "total": 3
             },
-            "created_at": "2026-12-20T09:00:00Z",
-            "created_by": "operator",
-            "error": null,
-            "project": "demo-site",
-            "slug": "demo-site-fix-login",
-            "state": "running",
-            "url": "https://demo-site-fix-login.dev.example.com",
             "warnings": [],
-            "worktree": "/home/agent/spillway/demo-site/worktrees/demo-site-fix-login"
+            "created_at": "2026-12-20T09:00:00Z",
+            "created_by": "operator"
           }
         },
         {
           "environment": "dev-server-1",
           "workspace": {
+            "slug": "demo-site-feat-search",
+            "project": "demo-site",
             "branch": "feat/search",
+            "worktree": "/home/agent/spillway/demo-site/worktrees/demo-site-feat-search",
+            "url": "https://demo-site-feat-search.dev.example.com",
+            "state": "starting",
+            "error": null,
             "containers": {
               "running": 1,
               "total": 3
             },
-            "created_at": "2026-12-20T09:00:00Z",
-            "created_by": "operator",
-            "error": null,
-            "project": "demo-site",
-            "slug": "demo-site-feat-search",
-            "state": "starting",
-            "url": "https://demo-site-feat-search.dev.example.com",
             "warnings": [],
-            "worktree": "/home/agent/spillway/demo-site/worktrees/demo-site-feat-search"
+            "created_at": "2026-12-20T09:00:00Z",
+            "created_by": "operator"
           }
         },
         {
           "environment": "dev-server-1",
           "workspace": {
+            "slug": "demo-site-feat-export",
+            "project": "demo-site",
             "branch": "feat/export",
-            "containers": {
-              "running": 0,
-              "total": 3
-            },
-            "created_at": "2026-12-20T09:00:00Z",
-            "created_by": "operator",
+            "worktree": "/home/agent/spillway/demo-site/worktrees/demo-site-feat-export",
+            "url": "https://demo-site-feat-export.dev.example.com",
+            "state": "failed",
             "error": {
               "code": "hook_failed",
               "message": "workspace.up ended with status 1"
             },
-            "project": "demo-site",
-            "slug": "demo-site-feat-export",
-            "state": "failed",
-            "url": "https://demo-site-feat-export.dev.example.com",
+            "containers": {
+              "running": 0,
+              "total": 3
+            },
             "warnings": [],
-            "worktree": "/home/agent/spillway/demo-site/worktrees/demo-site-feat-export"
+            "created_at": "2026-12-20T09:00:00Z",
+            "created_by": "operator"
           }
         }
       ]
+    },
+    {
+      "id": "tools/demo-cli",
+      "group": "tools",
+      "clones": [
+        {
+          "environment": "local",
+          "repository": {
+            "project": "tools/demo-cli",
+            "forge": "github.com",
+            "dir": "/home/agent/spillway/tools/demo-cli/repo",
+            "remote": "github/acme/demo-cli",
+            "default_branch": "main",
+            "key": {
+              "fingerprint": "SHA256:examplefingerprint"
+            },
+            "has_up_command": false,
+            "min_version": null,
+            "last_fetch": null
+          }
+        }
+      ],
+      "workspaces": []
     }
   ]
 }

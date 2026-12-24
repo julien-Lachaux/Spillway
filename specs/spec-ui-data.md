@@ -135,9 +135,7 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `activity` | | events, newest first | orchestrator `event.list` |
 | `journal` | | attempt events | `journal.export` of each environment |
 | `configuration` | | thresholds, shortcuts, providers, versions | client settings, `provider.list` |
-
-`orchestrators`, `activity` and the providers depend on orchestrator commands that do not exist
-yet.
+| `provider_test` | | as `configuration` | `provider.list` with `test: true` |
 
 ### Actions
 
@@ -150,7 +148,9 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `check_environment` | `environment` | `environment.check` |
 | `task_stop`, `task_retry` | `orchestrator`, `task` | `task.stop`, `task.retry` |
 | `task_approve` | `orchestrator`, `task` | `task.approve`, the level of the task, by `operator` |
-| `save_configuration` | `shortcuts_enabled` | client settings |
+| `task_create` | `orchestrator`, `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?` | `task.create`; answers with the task's id |
+| `project_move` | `project`, `from`, `to` | as `spillway task move`: `project.export`, `project.import`, `project.assign`, `project.release` |
+| `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `shortcuts?` | client settings; what is not given is kept |
 | `mark_read` | `ids` | the database |
 
 An action that removes or stops something is confirmed in the view first. The actor is
@@ -169,8 +169,9 @@ An action that removes or stops something is confirmed in the view first. The ac
 - An orchestrator that does not answer keeps the first-seen times of its tasks' notifications.
 - At most 500 tasks are read per orchestrator; beyond, it is named in `missing`.
 - Settings of the interface: `ui.toml` next to `environments.toml` (`shortcuts_enabled`,
-  `[thresholds]`).
-- `event.list` and `provider.list` do not exist yet: the shapes read are provisional. `run.list`
+  `[thresholds]`, `[shortcuts]`). A threshold is from 1 to 100. A key is one character: a letter
+  after `g`, or a letter other than `g`, `/` or `?` for `palette` and `task-new`; none is used twice.
+- A provider that was not tested has `responds: null`. `run.list`
   is not implemented by `spillway-env`: `list_runs` fails with `unknown_command`.
 - The orchestrator is called as `spillway-orchestrator version|rpc`, locally or over SSH with the
   same options and pinned host key as `spillway-env`.
@@ -179,4 +180,5 @@ An action that removes or stops something is confirmed in the view first. The ac
 
 The data core has no SSH transport and makes no query: the command layer does, with the client's
 transport. The view and the Tauri shell are elsewhere. Purging the database is not wired yet, and
-there is no per-environment alert threshold.
+there is no per-environment alert threshold. No command of the view adds an environment or a
+project, nor links GitHub.

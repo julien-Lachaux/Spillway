@@ -12,7 +12,7 @@ mod routing;
 mod schedule;
 mod task;
 
-use spillway::{client, environments, transport};
+use spillway::{client, environments, moving, transport};
 use std::ffi::OsString;
 use std::process::ExitCode;
 

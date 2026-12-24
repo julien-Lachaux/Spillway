@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed } from "vue";
 
-import { usePerform } from "../actions";
+import IssueList from "../components/IssueList.vue";
 import LoadGauge from "../components/LoadGauge.vue";
 import ResourceMeasures from "../components/ResourceMeasures.vue";
 import StatusBadge from "../components/StatusBadge.vue";
@@ -9,7 +9,7 @@ import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, Issue, Run } from "../data/types";
 import { dateTime } from "../format";
 import { useLoad } from "../load";
-import { describe, environmentName, hasRole, workspaceLoad } from "../model";
+import { environmentName, hasRole, workspaceLoad } from "../model";
 import { href } from "../route";
 import { role, text } from "../strings";
 
@@ -19,7 +19,7 @@ const props = defineProps<{
   issues: Issue[];
 }>();
 
-const waiting = computed(() => props.issues.map((i) => ({ ...i, ...describe(i) })));
+const waiting = computed(() => props.issues);
 const critical = computed(() => props.issues.filter((i) => i.severity === "danger").length);
 const load = computed(() => workspaceLoad(props.environments));
 
@@ -41,16 +41,6 @@ const runs = useLoad(async () => {
     of: new Map<string, Run[] | null>(runners.map((e, i) => [e.name!, answers[i] ?? null])),
   };
 });
-const perform = usePerform();
-const markFailure = ref<string | null>(null);
-async function markRead(id: string): Promise<void> {
-  markFailure.value = null;
-  try {
-    await perform(() => props.client.markRead([id]), text.markedRead);
-  } catch (error) {
-    markFailure.value = error instanceof Error ? error.message : String(error);
-  }
-}
 /** No runner answered: what they run is not known to be nothing. */
 const unanswered = computed(() => !!runs.value?.missing && runs.value.missing === runs.value.of.size);
 const count = (list: Run[], state: Run["state"]) => list.filter((r) => r.state === state).length;
@@ -128,26 +118,7 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
 
   <section aria-labelledby="overview-attention">
     <h2 id="overview-attention">{{ text.attention }}</h2>
-    <p v-if="markFailure" role="alert" class="reason">{{ text.actionFailed(markFailure) }}</p>
     <p v-if="waiting.length === 0" class="detail">{{ text.nothingToDo }}</p>
-    <ul v-else class="issues">
-      <li v-for="issue in waiting" :key="issue.id" :data-severity="issue.severity">
-        <span class="badge" :data-severity="issue.severity">{{ text.severity[issue.severity] }}</span>
-        <div>
-          <strong>{{ issue.title }}</strong>
-          <span class="detail">{{ issue.detail }}</span>
-        </div>
-        <a v-if="issue.href" :href="issue.href" :aria-label="text.seeAbout(issue.title)">{{ text.see }}</a>
-        <!-- Kept once read, so that the focus stays on it. -->
-        <button
-          type="button"
-          :aria-disabled="issue.read"
-          :aria-label="issue.read ? text.isReadAbout(issue.title) : text.markReadAbout(issue.title)"
-          @click="issue.read || markRead(issue.id)"
-        >
-          {{ issue.read ? text.isRead : text.markRead }}
-        </button>
-      </li>
-    </ul>
+    <IssueList v-else :client="client" :issues="waiting" />
   </section>
 </template>

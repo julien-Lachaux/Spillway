@@ -13,7 +13,7 @@ import type {
 import { href } from "./route";
 import { text } from "./strings";
 
-/** Default resource alert thresholds (2026-12-19): client configuration, display only. */
+/** Default resource alert thresholds (2026-12-19): client configuration. */
 export const thresholds = { cpu: 85, memory: 85 };
 
 /** Those of the configuration, given by the app to what draws a measure. */

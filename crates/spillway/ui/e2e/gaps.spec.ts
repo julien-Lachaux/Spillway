@@ -1,0 +1,85 @@
+import { axeViolations, expect, open, test, title } from "./fixtures";
+
+const shots = process.env.E2E_SHOTS;
+
+test("the command palette searches and goes there by keyboard", async ({ page }, info) => {
+  await open(page, "#/overview");
+  await page.keyboard.press("Control+k");
+  const field = page.getByRole("combobox");
+  await expect(field).toBeFocused();
+  if (shots) await page.screenshot({ path: `${shots}/${info.project.name}/palette.png` });
+  expect(await axeViolations(page)).toEqual([]);
+  // Focus stays in the dialog.
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("dialog").locator(":focus")).toHaveCount(1);
+  await field.fill("demo-api");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(title(page)).toHaveText("demo-api");
+  await expect(title(page)).toBeFocused();
+
+  const search = page.getByRole("button", { name: "Rechercher…" });
+  await search.click();
+  await page.keyboard.press("Escape");
+  await expect(search).toBeFocused();
+});
+
+test("creates a task, then shows it", async ({ page }) => {
+  await open(page, "#/tasks");
+  await page.keyboard.press("t");
+  await expect(title(page)).toHaveText("Nouvelle tâche");
+  await page.getByRole("button", { name: "Créer la tâche" }).click();
+  // The browser holds back an empty form.
+  await expect(title(page)).toHaveText("Nouvelle tâche");
+  await page.getByLabel("Titre").fill("Add a footer");
+  await page.getByLabel("Consignes").fill("Made-up instructions.");
+  await page.getByRole("button", { name: "Créer la tâche" }).click();
+  await expect(title(page)).toHaveText("Add a footer");
+});
+
+test("moves a project once confirmed", async ({ page }) => {
+  await open(page, "#/orchestrator");
+  await page.getByRole("button", { name: "Déplacer demo-site" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Déplacer demo-site" }).click();
+  await expect(page.getByText("demo-site déplacé vers dev-server-1.")).toBeAttached();
+  const other = page.getByRole("row").filter({ has: page.getByRole("rowheader", { name: "dev-server-1" }) });
+  await expect(other).toContainText("demo-site");
+});
+
+test("rebinds a key, which then works", async ({ page }) => {
+  await open(page, "#/configuration");
+  const field = page.getByLabel("Touche pour Aller à Environnements");
+  await field.fill("a");
+  await field.press("Tab");
+  await expect(page.getByRole("alert")).toContainText("déjà prise");
+  await expect(field).toHaveValue("e");
+  expect(await axeViolations(page)).toEqual([]);
+  await field.fill("z");
+  await field.press("Tab");
+  await expect(page.getByText("Touche « z » enregistrée")).toBeVisible();
+  await title(page).focus();
+  await page.keyboard.press("g");
+  await page.keyboard.press("z");
+  await expect(title(page)).toHaveText("Environnements");
+});
+
+test("the status bar never hides the focused control", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 500 });
+  await open(page, "#/configuration");
+  const bar = page.getByRole("contentinfo", { name: "État des environnements" });
+  await expect(bar).toContainText("dev-server-2 : injoignable");
+  for (let stop = 0; stop < 40; stop++) {
+    await page.keyboard.press("Tab");
+    const hidden = () => page.evaluate(() => {
+      const element = document.activeElement as HTMLElement;
+      // The sidebar is beside the bar, not under it.
+      if (!element.closest("main")) return false;
+      const top = document.querySelector("footer.statusbar")!.getBoundingClientRect().top;
+      // Entirely hidden (WCAG 2.4.11): a tall table cannot fit whole.
+      return element.getBoundingClientRect().top >= top;
+    });
+    await expect.poll(hidden, { message: `stop ${stop}` }).toBe(false);
+  }
+});

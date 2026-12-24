@@ -1,13 +1,17 @@
 //! From the name of a command and its JSON arguments to its JSON result.
 
+use std::collections::BTreeMap;
+
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use spillway_ui_data::Thresholds;
 
+use crate::actions::NewTask;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 21] = [
+pub const COMMANDS: [&str; 24] = [
     "list_environments",
     "attention",
     "projects",
@@ -22,6 +26,9 @@ pub const COMMANDS: [&str; 21] = [
     "task_stop",
     "task_retry",
     "task_approve",
+    "task_create",
+    "project_move",
+    "provider_test",
     "mark_read",
     "history",
     "list_runs",
@@ -67,7 +74,17 @@ struct Period {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Save {
-    shortcuts_enabled: bool,
+    shortcuts_enabled: Option<bool>,
+    thresholds: Option<Thresholds>,
+    shortcuts: Option<BTreeMap<String, String>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Move {
+    project: String,
+    from: String,
+    to: String,
 }
 
 #[derive(Deserialize)]
@@ -89,7 +106,7 @@ impl<F: Fleet> App<F> {
     pub fn dispatch(&self, command: &str, args: Value) -> Result<Value, CommandError> {
         match command {
             "list_environments" | "attention" | "projects" | "orchestrators" | "tasks"
-            | "activity" | "journal" | "configuration" => {
+            | "activity" | "journal" | "configuration" | "provider_test" => {
                 let Nothing {} = arguments(args)?;
                 match command {
                     "list_environments" => result(self.list_environments()),
@@ -99,12 +116,21 @@ impl<F: Fleet> App<F> {
                     "tasks" => result(self.tasks()),
                     "activity" => result(self.activity()),
                     "journal" => result(self.journal()),
+                    "provider_test" => result(self.provider_test()),
                     _ => result(self.configuration()),
                 }
             }
             "save_configuration" => {
                 let a: Save = arguments(args)?;
-                result(self.save_configuration(a.shortcuts_enabled))
+                result(self.save_configuration(a.shortcuts_enabled, a.thresholds, a.shortcuts))
+            }
+            "task_create" => {
+                let a: NewTask = arguments(args)?;
+                result(self.task_create(a))
+            }
+            "project_move" => {
+                let a: Move = arguments(args)?;
+                result(self.project_move(&a.project, &a.from, &a.to))
             }
             "check_environment" | "list_runs" | "list_worktrees" | "list_routes" => {
                 let Environment { environment } = arguments(args)?;

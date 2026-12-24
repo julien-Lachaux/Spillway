@@ -10,11 +10,13 @@ import type {
   Issue,
   JournalLine,
   LogEntry,
+  NewTask,
   Orchestrator,
   ProjectGroup,
   Reading,
   Route,
   Run,
+  Settings,
   Task,
   TaskState,
   TrackedTask,
@@ -42,7 +44,10 @@ export interface DataClient {
   /** `journal.export` of every environment that answers, newest first. */
   journal(): Promise<Collected<JournalLine>>;
   configuration(): Promise<Configuration>;
-  saveConfiguration(change: Pick<Configuration, "shortcuts_enabled">): Promise<Configuration>;
+  /** What is not given is kept. */
+  saveConfiguration(change: Partial<Settings>): Promise<Configuration>;
+  /** `provider.list` with `test: true`: the providers' own test commands run. */
+  testProviders(): Promise<Configuration>;
   // Actions. Each answers once done and fails with the code of the refusal. None is possible on
   // an environment that cannot be reached.
   /** `workspace.down`, never with `force`. */
@@ -52,6 +57,10 @@ export interface DataClient {
   stopTask(orchestrator: string, task: string): Promise<void>;
   retryTask(orchestrator: string, task: string): Promise<void>;
   approveTask(orchestrator: string, task: string): Promise<void>;
+  /** `task.create`. Answers with the identifier of the task. */
+  createTask(task: NewTask): Promise<string>;
+  /** Export on `from`, import and assign on `to`, release on `from`. */
+  moveProject(project: string, from: string, to: string): Promise<void>;
   markRead(ids: string[]): Promise<void>;
   /** `environment.history`, cached in memory by the core. */
   history(environment: string, from: string, to: string, step: number): Promise<History>;
@@ -155,7 +164,18 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
         (t) => t.orchestrator === issue.environment && t.task.id === issue.task && t.task.state === state,
       );
     }
+    if (issue.type === "cpu" || issue.type === "memory") {
+      return issue.value >= configuration.thresholds[issue.type];
+    }
     return true;
+  }
+
+  /** An orchestrator that answers and runs: what changes something needs it. */
+  function orchestrator(name: string) {
+    reachable(name);
+    const found = all.orchestrators.find((o) => o.environment === name);
+    if (found?.state !== "running") throw new Error("unreachable");
+    return found;
   }
 
   async function act(name: string, change: (environment: EnvironmentSnapshot) => void): Promise<void> {
@@ -191,6 +211,61 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
       changeTask(orchestrator, task, ["failed"], { state: "waiting", error: null }),
     approveTask: (orchestrator, task) =>
       changeTask(orchestrator, task, ["waiting"], { waiting_reason: null }),
+    createTask: ({ orchestrator: on, ...given }) =>
+      answer(() => {
+        if (!orchestrator(on).projects.includes(given.project)) {
+          throw new Error("project_not_assigned");
+        }
+        const id = `t-${all.tasks.length + 1}`;
+        const task: Task = {
+          id,
+          language: null,
+          environment: "automatic",
+          ...given,
+          lane: "agent",
+          state: "waiting",
+          // The top level of the matrix waits for the operator.
+          waiting_reason: given.level >= 5 ? "approval" : null,
+          error: null,
+          model: null,
+          branch: null,
+          workspace: null,
+          created_at: new Date().toISOString(),
+          started_at: null,
+          progress: { percent: 0, done: [], current: null },
+          log: [],
+          result: null,
+          attempts: [],
+          pull_request: null,
+          card: null,
+          review: null,
+        };
+        all.tasks.push({ orchestrator: on, task });
+        return id;
+      }),
+    moveProject: (project, from, to) =>
+      answer(() => {
+        const old = orchestrator(from);
+        const next = orchestrator(to);
+        if (!old.projects.includes(project)) throw new Error("project_not_assigned");
+        if (next.projects.includes(project)) throw new Error("project_already_assigned");
+        old.projects = old.projects.filter((p) => p !== project);
+        next.projects = [...next.projects, project].sort();
+        for (const tracked of all.tasks) {
+          if (tracked.orchestrator !== from || tracked.task.project !== project) continue;
+          tracked.orchestrator = to;
+          // Its session is stopped: it waits again.
+          if (tracked.task.state === "running") tracked.task.state = "waiting";
+        }
+      }),
+    testProviders: () =>
+      answer(() => {
+        for (const one of configuration.providers) {
+          const on = environments.find((e) => e.name === one.environment);
+          if (on?.status === "ok") one.responds = one.configured;
+        }
+        return configuration;
+      }),
     markRead: (ids) => answer(() => void ids.forEach((id) => read.add(id))),
     orchestrators: () => answer(() => all.orchestrators),
     tasks: () => answer(() => collected(all.tasks, (t) => t.orchestrator)),
@@ -201,7 +276,15 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
     saveConfiguration: (change) => answer(() => (configuration = { ...configuration, ...change })),
     listEnvironments: () => answer(() => environments),
     attention: () =>
-      answer(() => all.attention.filter(holds).map((i) => ({ ...i, read: read.has(i.id) }))),
+      answer(() =>
+        all.attention.filter(holds).map((i) => ({
+          ...i,
+          ...(i.type === "cpu" || i.type === "memory"
+            ? { threshold: configuration.thresholds[i.type] }
+            : {}),
+          read: read.has(i.id),
+        })),
+      ),
     projects: () => answer(() => all.projects),
     history: (name, from, to, step) =>
       answer(() => {
