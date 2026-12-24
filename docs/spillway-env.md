@@ -276,6 +276,13 @@ Over RPC, `agent.start` takes `slug`, `role`, `provider`, `model`, `brief` (64 K
 `attempt` and `timeout_seconds` (86400 at most). It takes no argv and no environment variable.
 `agent.start` and `agent.stop` are refused to an actor other than `operator` or `orchestrator`.
 
+**Isolation.** Agents run directly on the environment, under the shared agent account
+(`agents.isolation = "shared"`, the default). Containers for agents are not available yet:
+`agent start` answers `not_configured` for a project whose definition asks for
+`agents.isolation = "container"`, at the default base branch (as last fetched) or in the
+workspace's worktree, and when either definition cannot be read. The tasks of such a project do
+not run until containers are available.
+
 **Providers** are configured by the operator in `providers.toml`, beside the settings file
 (`/etc/spillway/providers.toml`, root's, on a remote environment; `~/.config/spillway/` on a
 local one):

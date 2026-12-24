@@ -1521,6 +1521,69 @@ fn the_outcome_follows_the_exit_status_and_the_time_limit() {
     }
 }
 
+const CONTAINERS: &str = "[agents]\nisolation = \"container\"\n";
+
+/// `agent.start` is refused, says why, and leaves no session.
+#[track_caller]
+fn no_agent(m: &Machine, why: &str) {
+    let error = failure(&m.rpc("agent.start", start_args()), "not_configured");
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains(why), "{message}");
+    assert_eq!(m.agent("agent.show")["started_at"], Value::Null);
+}
+
+#[test]
+fn no_agent_runs_on_the_environment_for_a_project_that_asks_for_containers() {
+    let m = with_agent("true");
+    let repo = m.repo("demo");
+    let in_clone = m.path("home/spillway/demo/repo/.spillway/project.toml");
+    let in_worktree = m.worktree("demo-feat").join(".spillway/project.toml");
+
+    // At the base branch, whatever the worktree says.
+    fs::write(&in_clone, format!("{DEFINITION}{CONTAINERS}")).unwrap();
+    m.commit(&repo);
+    no_agent(&m, "one container per agent");
+    fs::remove_file(&in_worktree).unwrap();
+    no_agent(&m, "one container per agent");
+
+    // In the worktree, the base branch saying nothing.
+    fs::write(&in_clone, DEFINITION).unwrap();
+    m.commit(&repo);
+    fs::write(&in_worktree, format!("{DEFINITION}{CONTAINERS}")).unwrap();
+    no_agent(&m, "one container per agent");
+
+    // `shared`, said aloud.
+    fs::write(
+        &in_worktree,
+        format!("{DEFINITION}[agents]\nisolation = \"shared\"\n"),
+    )
+    .unwrap();
+    data(&m.rpc("agent.start", start_args()));
+    assert_eq!(m.finished()["outcome"], "done");
+}
+
+#[test]
+fn no_agent_runs_when_the_isolation_of_the_project_cannot_be_read() {
+    let m = with_agent("true");
+    let repo = m.repo("demo");
+    let in_clone = m.path("home/spillway/demo/repo/.spillway/project.toml");
+    let in_worktree = m.worktree("demo-feat").join(".spillway/project.toml");
+
+    for text in ["not toml [", "[agents]\nisolation = \"maybe\"\n"] {
+        fs::write(&in_worktree, text).unwrap();
+        no_agent(&m, "cannot be read");
+    }
+    // A link that leaves the worktree is not followed.
+    fs::remove_file(&in_worktree).unwrap();
+    std::os::unix::fs::symlink(&in_clone, &in_worktree).unwrap();
+    no_agent(&m, "cannot be read");
+
+    fs::remove_file(&in_worktree).unwrap();
+    fs::write(&in_clone, "not toml [").unwrap();
+    m.commit(&repo);
+    no_agent(&m, "cannot be read");
+}
+
 #[test]
 fn agents_are_started_only_as_configured_and_not_by_agents() {
     let m = with_agent("true");
