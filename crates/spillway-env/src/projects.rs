@@ -1,5 +1,6 @@
 //! The projects of the environment: `<root>/[<group>/]<project>/repo`
-//! (`specs/spec-spillway-layout.md`), read only for what `environment.*` reports.
+//! (`specs/spec-spillway-layout.md`), read for what `environment.*` reports, and how a
+//! definition asks its agents to be isolated.
 
 use std::path::{Path, PathBuf};
 
@@ -93,7 +94,13 @@ fn uses_containers(repo: &Path) -> Option<bool> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(false),
         Err(_) => return None,
     };
-    let definition: toml::Table = std::str::from_utf8(&bytes).ok()?.parse().ok()?;
+    asks_for_containers(std::str::from_utf8(&bytes).ok()?)
+}
+
+/// `agents.isolation` of the text of a definition, `shared` when it says nothing. `None`: it
+/// cannot be understood.
+pub fn asks_for_containers(definition: &str) -> Option<bool> {
+    let definition: toml::Table = definition.parse().ok()?;
     let isolation = match definition.get("agents") {
         Some(agents) => agents.as_table()?.get("isolation"),
         None => None,
