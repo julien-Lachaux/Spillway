@@ -1,44 +1,48 @@
-// `g` then a letter goes to a section, with the letters of the validated prototype. They can be
-// turned off in the configuration (WCAG 2.1.4), and are ignored in a form field and in a dialog.
+// Keyboard shortcuts. Those of a single character can be changed or turned off in the
+// configuration (WCAG 2.1.4) and are ignored in a form field or a dialog. Ctrl K always opens
+// the command palette.
 import { onMounted, onUnmounted } from "vue";
 
+import { actions, type Action } from "./keys";
 import { href, type Screen } from "./route";
-
-export const shortcuts: Record<Screen, string> = {
-  overview: "a",
-  environments: "e",
-  projects: "p",
-  workspaces: "s",
-  runners: "u",
-  orchestrator: "o",
-  tasks: "t",
-  activity: "n",
-  journal: "j",
-  configuration: "c",
-};
 
 /** How long after `g` the letter is still awaited. */
 const WAIT_MS = 1500;
 
-export function useShortcuts(enabled: () => boolean): void {
+export function useShortcuts(options: {
+  enabled: () => boolean;
+  keys: () => Record<Action, string>;
+  palette: () => void;
+}): void {
   let since = Number.NEGATIVE_INFINITY;
   function onKey(event: KeyboardEvent): void {
-    const target = event.target;
-    // A letter typed in a field or in a dialog is not a command of the page.
-    const elsewhere =
-      target instanceof HTMLElement &&
-      target.closest("input, textarea, select, [contenteditable], [role=dialog], [role=alertdialog]");
+    const target = event.target instanceof HTMLElement ? event.target : null;
     const waiting = event.timeStamp - since < WAIT_MS;
     since = Number.NEGATIVE_INFINITY;
-    if (!enabled() || elsewhere || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (target?.closest("[role=dialog], [role=alertdialog]")) return;
     const key = event.key.toLowerCase();
-    if (waiting) {
-      const found = Object.entries(shortcuts).find(([, letter]) => letter === key);
-      if (!found) return;
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && key === "k") {
       event.preventDefault();
-      location.hash = href(found[0] as Screen);
+      options.palette();
+      return;
+    }
+    const typing = target?.closest("input, textarea, select, [contenteditable]");
+    if (!options.enabled() || typing || event.ctrlKey || event.metaKey || event.altKey) return;
+    const keys = options.keys();
+    let run: (() => void) | undefined;
+    if (waiting) {
+      const found = actions.find((a) => a.startsWith("go:") && keys[a] === key);
+      if (found) run = () => (location.hash = href(found.slice(3) as Screen));
     } else if (key === "g") {
       since = event.timeStamp;
+    } else if (key === keys.palette) {
+      run = options.palette;
+    } else if (key === keys["task-new"]) {
+      run = () => (location.hash = href("tasks", "new"));
+    }
+    if (run) {
+      event.preventDefault();
+      run();
     }
   }
   onMounted(() => window.addEventListener("keydown", onKey));

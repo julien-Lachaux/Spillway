@@ -1,0 +1,234 @@
+import { screen as page, within } from "@testing-library/dom";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { fakeClient } from "../src/data/client";
+import fake from "../src/data/fake.json";
+import { defaultKeys, keysOf, refusal } from "../src/keys";
+import { axeViolations } from "./axe";
+import { mount, unmountAll } from "./mount";
+
+afterEach(unmountAll);
+
+const main = () => within(document.querySelector("main")!);
+const title = (name: string) => page.findByRole("heading", { level: 1, name });
+
+describe("the new screens", () => {
+  it.each(["#/groups", "#/notifications", "#/tasks/new", "#/welcome", "#/orchestrator", "#/configuration"])(
+    "has no violation that axe can see without a browser on %s",
+    async (hash) => {
+      mount(fakeClient(), hash);
+      await page.findByRole("heading", { level: 1 });
+      expect(await axeViolations()).toEqual([]);
+    },
+  );
+
+  it("gathers the projects of a group, and lists the others", async () => {
+    mount(fakeClient(), "#/groups");
+    const row = (await page.findByRole("rowheader", { name: "tools" })).closest("tr")!;
+    expect(within(row).getByRole("link", { name: "tools/demo-cli" })).toBeTruthy();
+    expect(main().getByRole("link", { name: "demo-api" })).toBeTruthy();
+  });
+
+  it("shows the unread notifications, and marks them all as read", async () => {
+    const user = userEvent.setup();
+    const client = fakeClient();
+    mount(client, "#/notifications");
+    await user.click(await page.findByRole("button", { name: "Tout marquer comme lu" }));
+    expect(await page.findByText("Aucune notification non lue.")).toBeTruthy();
+    expect((await client.attention()).every((i) => i.read)).toBe(true);
+    await user.click(page.getByRole("button", { name: /^Toutes/ }));
+    expect(main().getAllByRole("button", { name: /^Lu : / }).length).toBeGreaterThan(1);
+  });
+
+  it("names the steps of a first launch with their commands", async () => {
+    mount(fakeClient(), "#/welcome");
+    await title("Premiers pas");
+    expect(await page.findByText("spillway github link")).toBeTruthy();
+    // Nothing tells the view whether GitHub is linked.
+    const github = page.getByRole("heading", { name: "Lier un compte GitHub" }).closest("li")!;
+    expect(within(github).queryByText("Fait")).toBeNull();
+    expect(within(github).queryByText("À faire")).toBeNull();
+  });
+});
+
+describe("a notification that cannot be marked as read", () => {
+  const refusing = () => ({
+    ...fakeClient(),
+    markRead: () => Promise.reject(new Error("local_data")),
+  });
+
+  it("says so, for one and for all", async () => {
+    const user = userEvent.setup();
+    mount(refusing(), "#/notifications");
+    await user.click((await page.findAllByRole("button", { name: /^Marquer comme lu/ }))[0]!);
+    expect((await page.findByRole("alert")).textContent).toContain("local_data");
+    await user.click(page.getByRole("button", { name: "Tout marquer comme lu" }));
+    await expect.poll(() => page.getAllByRole("alert").length).toBe(2);
+  });
+});
+
+describe("a new task", () => {
+  async function fill(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(await page.findByLabelText("Titre"), "Add a footer");
+    await user.type(page.getByLabelText("Consignes"), "Made-up instructions.");
+  }
+
+  it("is created on the orchestrator of its project, then shown", async () => {
+    const user = userEvent.setup();
+    const client = fakeClient();
+    mount(client, "#/tasks/new");
+    await fill(user);
+    await user.click(page.getByRole("button", { name: "Créer la tâche" }));
+    expect(await title("Add a footer")).toBeTruthy();
+    const created = (await client.tasks()).items.at(-1)!;
+    expect(created.orchestrator).toBe("local");
+    expect(created.task).toMatchObject({ level: 2, type: "code", environment: "automatic" });
+  });
+
+  it("waits for an approval at the top level", async () => {
+    const user = userEvent.setup();
+    mount(fakeClient(), "#/tasks/new");
+    await fill(user);
+    await user.selectOptions(page.getByLabelText("Niveau"), "5");
+    await user.click(page.getByRole("button", { name: "Créer la tâche" }));
+    expect(await page.findByRole("button", { name: "Valider" })).toBeTruthy();
+  });
+
+  it("cannot be created when no orchestrator runs", async () => {
+    mount(fakeClient({ orchestrators: [] }), "#/tasks/new");
+    expect(await page.findByText(/Aucun orchestrateur en marche/)).toBeTruthy();
+    expect(page.queryByRole("button", { name: "Créer la tâche" })).toBeNull();
+  });
+});
+
+describe("moving a project", () => {
+  it("asks first, then shows it on the other orchestrator", async () => {
+    const user = userEvent.setup();
+    const client = fakeClient();
+    mount(client, "#/orchestrator");
+    await user.click(await page.findByRole("button", { name: "Déplacer demo-site" }));
+    const dialog = await page.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Déplacer demo-site" }));
+    expect(await page.findByText("demo-site déplacé vers dev-server-1.")).toBeTruthy();
+    const [, other] = await client.orchestrators();
+    expect(other!.projects).toEqual(["demo-site"]);
+    const moved = (await client.tasks()).items.filter((t) => t.orchestrator === "dev-server-1");
+    // The one that was running waits again.
+    expect(moved.map((t) => t.task.state)).not.toContain("running");
+    expect(moved.length).toBeGreaterThan(0);
+  });
+
+  it("is not offered when the other orchestrators are silent", async () => {
+    const orchestrators = fake.orchestrators.filter((o) => o.environment !== "dev-server-1");
+    mount(fakeClient({ orchestrators } as never), "#/orchestrator");
+    await page.findByRole("rowheader", { name: "local" });
+    expect(page.queryByRole("button", { name: /^Déplacer/ })).toBeNull();
+  });
+});
+
+describe("the configuration", () => {
+  it("changes a threshold, and what needs attention follows", async () => {
+    const user = userEvent.setup();
+    const client = fakeClient();
+    mount(client, "#/configuration");
+    const memory = await page.findByLabelText("Seuil Mémoire (%)");
+    await user.clear(memory);
+    await user.type(memory, "95");
+    await user.click(page.getByRole("button", { name: "Enregistrer les seuils" }));
+    expect(await page.findByText("Seuils enregistrés.")).toBeTruthy();
+    expect((await client.attention()).some((i) => i.type === "memory")).toBe(false);
+  });
+
+  it("tests the providers only when asked", async () => {
+    const user = userEvent.setup();
+    const providers = [{ provider: "example", environment: "local", configured: true, responds: null }];
+    mount(fakeClient({ configuration: { ...fake.configuration, providers } } as never), "#/configuration");
+    expect(await page.findByText("Non testé")).toBeTruthy();
+    await user.click(page.getByRole("button", { name: "Tester les fournisseurs" }));
+    expect(await page.findByText("Fournisseurs testés.")).toBeTruthy();
+    expect(page.queryByText("Non testé")).toBeNull();
+  });
+
+  it("changes the letter of a section, and refuses one that is taken", async () => {
+    const user = userEvent.setup();
+    const client = fakeClient();
+    mount(client, "#/configuration");
+    const field = await page.findByLabelText("Touche pour Aller à Environnements");
+    await user.type(field, "a", { initialSelectionStart: 0, initialSelectionEnd: 1 });
+    await user.tab();
+    expect((await page.findByRole("alert")).textContent).toContain("déjà prise");
+    expect((field as HTMLInputElement).value).toBe("e");
+
+    await user.type(field, "z", { initialSelectionStart: 0, initialSelectionEnd: 1 });
+    await user.tab();
+    expect(await page.findByText(/Touche « z » enregistrée/)).toBeTruthy();
+    expect((await client.configuration()).shortcuts).toEqual({ "go:environments": "z" });
+    // Shortcuts are ignored in a field.
+    (document.activeElement as HTMLElement).blur();
+    await user.keyboard("gz");
+    expect(await title("Environnements")).toBeTruthy();
+  });
+
+  it("keeps a usable key for each action", () => {
+    const keys = keysOf({});
+    expect(refusal(keys, "go:tasks", "1")).toEqual({ invalid: true });
+    expect(refusal(keys, "palette", "g")).toEqual({ invalid: true });
+    expect(refusal(keys, "go:tasks", "a")).toEqual({ taken: "go:overview" });
+    // A letter after `g` and a key alone do not clash.
+    expect(refusal(keys, "task-new", "a")).toBeNull();
+    expect(new Set(Object.values(defaultKeys)).size).toBeGreaterThan(10);
+  });
+});
+
+describe("the command palette", () => {
+  it("opens with Ctrl K, filters without accents, and goes there with Enter", async () => {
+    const user = userEvent.setup();
+    mount(fakeClient(), "#/overview");
+    await title("Aperçu");
+    await user.keyboard("{Control>}k{/Control}");
+    const field = await page.findByRole("combobox");
+    await user.type(field, "activite");
+    expect(page.getAllByRole("option").map((o) => o.textContent?.trim())).toEqual(["Aller à : Activité"]);
+    await user.keyboard("{Enter}");
+    const heading = await title("Activité");
+    expect(page.queryByRole("combobox")).toBeNull();
+    await expect.poll(() => document.activeElement).toBe(heading);
+  });
+
+  it("moves with the arrows, and closes with Escape", async () => {
+    const user = userEvent.setup();
+    mount(fakeClient(), "#/overview");
+    const search = await page.findByRole("button", { name: "Rechercher…" });
+    await user.click(search);
+    const field = await page.findByRole("combobox");
+    await user.keyboard("{ArrowDown}");
+    expect(field.getAttribute("aria-activedescendant")).toBe(page.getAllByRole("option")[1]!.id);
+    expect(await axeViolations()).toEqual([]);
+    await user.keyboard("{Escape}");
+    await expect.poll(() => document.activeElement).toBe(search);
+  });
+
+  it("opens with its key, unless the shortcuts are off; Ctrl K always works", async () => {
+    const user = userEvent.setup();
+    const off = { ...fake.configuration, shortcuts_enabled: false };
+    mount(fakeClient({ configuration: off } as never), "#/overview");
+    await title("Aperçu");
+    await user.keyboard("/");
+    await user.keyboard("t");
+    expect(page.queryByRole("combobox")).toBeNull();
+    expect(location.hash).toBe("#/overview");
+    await user.keyboard("{Control>}k{/Control}");
+    expect(await page.findByRole("combobox")).toBeTruthy();
+  });
+});
+
+describe("the status bar", () => {
+  it("sums up each environment and the tasks", async () => {
+    mount(fakeClient(), "#/overview");
+    const bar = await page.findByRole("contentinfo", { name: "État des environnements" });
+    expect(bar.textContent).toContain("local : 2/4 ateliers");
+    expect(bar.textContent).toContain("dev-server-2 : injoignable");
+    expect(bar.textContent).toContain("Tâches : 1 en cours, 1 en attente");
+  });
+});

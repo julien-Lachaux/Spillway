@@ -6,7 +6,7 @@ import { screens } from "./screens";
 /** The controls of the page in document order: what Tab is expected to reach. */
 async function controls(page: Page): Promise<number> {
   return page.evaluate(() => {
-    const found = [...document.querySelectorAll<HTMLElement>("a[href], button, select, input, [tabindex='0']")]
+    const found = [...document.querySelectorAll<HTMLElement>("a[href], button, select, input, textarea, [tabindex='0']")]
       // A tab list is one stop, on its selected tab: the arrows move inside it.
       .filter((c) => c.getAttribute("role") !== "tab" && !c.closest("[hidden]"))
       .map((c) =>

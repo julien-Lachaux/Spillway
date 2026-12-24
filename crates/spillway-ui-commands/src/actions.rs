@@ -1,15 +1,39 @@
 //! The actions. Each one passes the gate of [`App::usable`] first: nothing is sent to an
 //! environment that does not answer now, whatever the view shows.
 
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
+use spillway::moving::{self, Stopped};
 use spillway::transport::Program;
 use spillway_common::environment::Check;
-use spillway_ui_data::Kind;
+use spillway_ui_data::{Kind, Thresholds};
 
 use crate::app::{lock, now, App};
 use crate::reads::Configuration;
 use crate::snapshots::ask;
 use crate::{settings, CommandError, Fleet};
+
+/// What `task.create` takes, and the orchestrator that gets it. The values are checked there.
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct NewTask {
+    #[serde(skip_serializing)]
+    orchestrator: String,
+    project: String,
+    title: String,
+    /// `task_type` from the view: the shell cannot name an argument `type`.
+    #[serde(rename(serialize = "type", deserialize = "task_type"))]
+    kind: String,
+    instructions: String,
+    level: u32,
+    agent: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    language: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    environment: Option<String>,
+}
 
 impl<F: Fleet> App<F> {
     /// `workspace.down`, never with `force`.
@@ -88,12 +112,83 @@ impl<F: Fleet> App<F> {
         self.task_action(orchestrator, "task.approve", args)
     }
 
+    /// Answers with the identifier of the new task.
+    pub(crate) fn task_create(&self, task: NewTask) -> Result<String, CommandError> {
+        self.usable_orchestrator(&task.orchestrator)?;
+        let args = serde_json::to_value(&task).map_err(|_| CommandError::answer())?;
+        let done = self.task_command(&task.orchestrator, "task.create", args);
+        self.changed();
+        let id = done?
+            .get("task")
+            .and_then(|t| t.get("id")?.as_str().map(String::from));
+        id.ok_or_else(CommandError::answer)
+    }
+
+    /// As `spillway task move` does it.
+    pub(crate) fn project_move(
+        &self,
+        project: &str,
+        from: &str,
+        to: &str,
+    ) -> Result<(), CommandError> {
+        if from == to {
+            return Err(CommandError::new(
+                "invalid_request",
+                "it is the same orchestrator",
+            ));
+        }
+        self.usable_orchestrator(from)?;
+        self.usable_orchestrator(to)?;
+        let call = |on: &str, command: &str, args| self.task_command(on, command, args);
+        let done = moving::project(call, from, to, project);
+        self.changed();
+        done.map(drop).map_err(|stopped| match stopped {
+            Stopped::NotManaged => CommandError::new(
+                "project_not_assigned",
+                "the old orchestrator does not manage this project",
+            ),
+            Stopped::AlreadyManaged => CommandError::new(
+                "project_already_assigned",
+                "the new orchestrator already manages this project",
+            ),
+            Stopped::Before(error) => error,
+            Stopped::Undone { error, back } => {
+                let then = if back {
+                    "the project stays where it was"
+                } else {
+                    "and the old orchestrator must be given the project again (project.assign)"
+                };
+                let message = format!("{}: the move failed, {then}", error.message);
+                CommandError::new(&error.code, message)
+            }
+            Stopped::Unreleased(error) => {
+                let message = format!(
+                    "{project} now runs on {to}, but the old orchestrator kept it exported: {}",
+                    error.message
+                );
+                CommandError::new(&error.code, message)
+            }
+        })
+    }
+
+    /// What is not given is kept.
     pub(crate) fn save_configuration(
         &self,
-        shortcuts_enabled: bool,
+        shortcuts_enabled: Option<bool>,
+        thresholds: Option<Thresholds>,
+        shortcuts: Option<BTreeMap<String, String>>,
     ) -> Result<Configuration, CommandError> {
         let mut kept = settings::load(&self.config)?;
-        kept.shortcuts_enabled = shortcuts_enabled;
+        if let Some(enabled) = shortcuts_enabled {
+            kept.shortcuts_enabled = enabled;
+        }
+        if let Some(thresholds) = thresholds {
+            kept.thresholds = thresholds;
+        }
+        if let Some(shortcuts) = shortcuts {
+            kept.shortcuts = shortcuts;
+        }
+        settings::check(&kept).map_err(|why| CommandError::new("invalid_request", why))?;
         settings::save(&self.config, &kept)?;
         self.configuration()
     }

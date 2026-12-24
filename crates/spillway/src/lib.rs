@@ -3,4 +3,5 @@
 
 pub mod client;
 pub mod environments;
+pub mod moving;
 pub mod transport;

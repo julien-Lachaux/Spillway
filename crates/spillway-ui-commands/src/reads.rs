@@ -68,19 +68,21 @@ enum ActivityKind {
     Unreachable,
 }
 
-/// An entry of `provider.list`. The command does not exist yet: this shape is provisional.
+/// An entry of `provider.list`.
 #[derive(Debug, Serialize, Deserialize)]
 struct Provider {
     provider: String,
     environment: String,
     configured: bool,
-    responds: bool,
+    /// `null`: not tested.
+    responds: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]
 pub(crate) struct Configuration {
     thresholds: spillway_ui_data::Thresholds,
     shortcuts_enabled: bool,
+    shortcuts: std::collections::BTreeMap<String, String>,
     providers: Vec<Provider>,
 }
 
@@ -366,15 +368,28 @@ impl<F: Fleet> App<F> {
     }
 
     pub(crate) fn configuration(&self) -> Result<Configuration, CommandError> {
+        self.configured(false)
+    }
+
+    /// The configuration, after the providers' own test commands ran.
+    pub(crate) fn provider_test(&self) -> Result<Configuration, CommandError> {
+        self.configured(true)
+    }
+
+    fn configured(&self, test: bool) -> Result<Configuration, CommandError> {
         let settings = settings::load(&self.config)?;
         let environments = self.environments()?;
         let providers = hosts(&environments)
             .filter(|(_, s)| s.status == Status::Ok)
             .filter_map(|(name, _)| {
                 self.fleet.version(name, Program::Orchestrator).ok()?;
+                let mut args = Map::new();
+                if test {
+                    args.insert("test".into(), Value::Bool(true));
+                }
                 let data = self
                     .fleet
-                    .call(name, Program::Orchestrator, "provider.list", Map::new())
+                    .call(name, Program::Orchestrator, "provider.list", args)
                     .ok()?;
                 list(data, "providers")
             })
@@ -384,6 +399,7 @@ impl<F: Fleet> App<F> {
         Ok(Configuration {
             thresholds: settings.thresholds,
             shortcuts_enabled: settings.shortcuts_enabled,
+            shortcuts: settings.shortcuts,
             providers,
         })
     }

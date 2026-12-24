@@ -64,6 +64,19 @@
           "last_fetch": "2026-12-23T07:00:00Z"
         },
         {
+          "project": "tools/demo-cli",
+          "forge": "github.com",
+          "dir": "/home/agent/spillway/tools/demo-cli/repo",
+          "remote": "github/acme/demo-cli",
+          "default_branch": "main",
+          "key": {
+            "fingerprint": "SHA256:examplefingerprint"
+          },
+          "has_up_command": false,
+          "min_version": null,
+          "last_fetch": null
+        },
+        {
           "project": "demo-lib",
           "forge": "github.com",
           "dir": "/home/agent/spillway/demo-lib/repo",
@@ -636,6 +649,13 @@
       ]
     },
     {
+      "environment": "dev-server-1",
+      "state": "running",
+      "since": "2026-12-23T06:30:00Z",
+      "version": "0.1.0",
+      "projects": []
+    },
+    {
       "environment": "dev-server-2",
       "state": "unknown",
       "since": null,
@@ -734,6 +754,7 @@
       "memory": 85
     },
     "shortcuts_enabled": true,
+    "shortcuts": {},
     "providers": [
       {
         "provider": "example-provider",
