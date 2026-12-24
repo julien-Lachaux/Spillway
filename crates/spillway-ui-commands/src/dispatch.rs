@@ -11,7 +11,7 @@ use crate::actions::NewTask;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 32] = [
+pub const COMMANDS: [&str; 38] = [
     "list_environments",
     "attention",
     "projects",
@@ -21,7 +21,13 @@ pub const COMMANDS: [&str; 32] = [
     "journal",
     "configuration",
     "save_configuration",
+    "workspace_up",
     "workspace_down",
+    "workspace_open",
+    "worktree_remove",
+    "route_remove",
+    "route_probe",
+    "environment_remove",
     "check_environment",
     "task_stop",
     "task_retry",
@@ -61,6 +67,36 @@ struct Environment {
 struct Workspace {
     environment: String,
     slug: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Up {
+    environment: String,
+    project: String,
+    branch: String,
+    base: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OfWorktree {
+    environment: String,
+    path: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OfRoute {
+    environment: String,
+    address: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Probed {
+    environment: String,
+    host: String,
 }
 
 #[derive(Deserialize)]
@@ -202,19 +238,39 @@ impl<F: Fleet> App<F> {
                 let a: Move = arguments(args)?;
                 result(self.project_move(&a.project, &a.from, &a.to))
             }
-            "check_environment" | "list_runs" | "list_worktrees" | "list_routes" => {
+            "workspace_up" => {
+                let a: Up = arguments(args)?;
+                let base = a.base.as_deref();
+                result(self.workspace_up(&a.environment, &a.project, &a.branch, base))
+            }
+            "worktree_remove" => {
+                let a: OfWorktree = arguments(args)?;
+                result(self.worktree_remove(&a.environment, &a.path))
+            }
+            "route_remove" => {
+                let a: OfRoute = arguments(args)?;
+                result(self.route_remove(&a.environment, &a.address))
+            }
+            "route_probe" => {
+                let a: Probed = arguments(args)?;
+                result(self.route_probe(&a.environment, &a.host))
+            }
+            "check_environment" | "environment_remove" | "list_runs" | "list_worktrees"
+            | "list_routes" => {
                 let Environment { environment } = arguments(args)?;
                 match command {
                     "check_environment" => result(self.check_environment(&environment)),
+                    "environment_remove" => result(self.environment_remove(&environment)),
                     "list_runs" => result(self.list_runs(&environment)),
                     "list_worktrees" => result(self.list_worktrees(&environment)),
                     _ => result(self.list_routes(&environment)),
                 }
             }
-            "workspace_down" | "containers" | "logs" => {
+            "workspace_down" | "workspace_open" | "containers" | "logs" => {
                 let a: Workspace = arguments(args)?;
                 match command {
                     "workspace_down" => result(self.workspace_down(&a.environment, &a.slug)),
+                    "workspace_open" => result(self.workspace_open(&a.environment, &a.slug)),
                     "containers" => result(self.containers(&a.environment, &a.slug)),
                     _ => result(self.logs(&a.environment, &a.slug)),
                 }

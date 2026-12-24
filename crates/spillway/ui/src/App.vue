@@ -30,6 +30,7 @@ import TasksScreen from "./screens/TasksScreen.vue";
 import { useShortcuts } from "./shortcuts";
 import GroupsScreen from "./screens/GroupsScreen.vue";
 import NewTaskScreen from "./screens/NewTaskScreen.vue";
+import NewWorkspaceScreen from "./screens/NewWorkspaceScreen.vue";
 import NotificationsScreen from "./screens/NotificationsScreen.vue";
 import WelcomeScreen from "./screens/WelcomeScreen.vue";
 import { keysOf } from "./keys";
@@ -102,16 +103,23 @@ const title = computed(
     task.value?.task.title ??
     (newTask.value
       ? text.newTask
-      : (placeTitles[route.value.screen as keyof typeof placeTitles] ??
-        text.sections[route.value.screen as Screen])),
+      : newWorkspace.value
+        ? text.newWorkspace
+        : (placeTitles[route.value.screen as keyof typeof placeTitles] ??
+          text.sections[route.value.screen as Screen])),
 );
 const newTask = computed(() => route.value.screen === "tasks" && route.value.item === "new");
+/** A slug is shown as `<environment>/<slug>`: `new` alone names none. */
+const newWorkspace = computed(
+  () => route.value.screen === "workspaces" && route.value.item === "new",
+);
 const unread = computed(() => issues.value.filter((i) => !i.read).length);
 const keys = computed(() => keysOf(configuration.value?.shortcuts ?? {}));
 /** What the palette reaches. */
 const entries = computed<Entry[]>(() => [
   ...screens.map((s) => ({ label: text.goEntry(text.sections[s]), href: href(s) })),
   { label: text.newTask, href: href("tasks", "new") },
+  { label: text.newWorkspace, href: href("workspaces", "new") },
   ...places.map((p) => ({ label: placeTitles[p], href: href(p) })),
   ...(environments.value ?? []).flatMap((e) =>
     e.name === null ? [] : [{ label: text.environmentEntry(e.name), href: href("environments", e.name) }],
@@ -253,6 +261,11 @@ watch(route, async () => {
       <RunnersScreen v-else-if="route.screen === 'runners'" :client="client" :environments="environments" />
       <template v-else-if="route.screen === 'workspaces'">
         <WorkspacesScreen v-if="route.item === null" :client="client" :environments="environments" />
+        <NewWorkspaceScreen
+          v-else-if="newWorkspace"
+          :client="client"
+          :environments="environments"
+        />
         <WorkspaceScreen v-else-if="workspace" :key="route.item" :client="client" v-bind="workspace" />
         <template v-else>
           <p>{{ text.unknownWorkspace }}</p>
@@ -265,7 +278,7 @@ watch(route, async () => {
           :environments="environments"
           :projects="linkedProjects"
         />
-        <ProjectScreen v-else-if="project" :key="project.id" :project="project" />
+        <ProjectScreen v-else-if="project" :key="project.id" :client="client" :project="project" />
         <template v-else>
           <p>{{ text.unknownProject }}</p>
           <p><a :href="href('projects')">{{ text.allProjectsBack }}</a></p>

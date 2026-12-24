@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, ref, useId } from "vue";
+import { computed, ref, shallowRef, useId, watch } from "vue";
 
+import ActionButton from "../components/ActionButton.vue";
+import RouteProbe from "../components/RouteProbe.vue";
 import WorkStatus from "../components/WorkStatus.vue";
 import WorkspaceTable, { type WorkspaceRow } from "../components/WorkspaceTable.vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, Reading, Route, Worktree } from "../data/types";
 import { dateTime } from "../format";
-import { useLoad } from "../load";
 import { environmentName, hasRole } from "../model";
 import { href } from "../route";
 import { text } from "../strings";
@@ -28,8 +29,15 @@ const projects = computed(() =>
 );
 const wanted = (name: string) => environment.value === "" || environment.value === name;
 
+type Listed = Map<string, { worktrees: Reading<Worktree> | null; routes: Route[] | null }>;
+
 /** Worktrees and routes of each environment; `null`: unknown. Old worktrees have a date. */
-const listed = useLoad(async () => {
+const listed = shallowRef<Listed>();
+let asked = 0;
+
+/** The last lists stay shown while they are read again, with what an action said of a row. */
+async function list(): Promise<void> {
+  const mine = ++asked;
   const answers = dev.value.map(async (e) => {
     const [worktrees, routes] = await Promise.all([
       props.client.listWorktrees(e.name).catch(() => null),
@@ -37,10 +45,21 @@ const listed = useLoad(async () => {
     ]);
     return [e.name, { worktrees, routes }] as const;
   });
-  return new Map<string, { worktrees: Reading<Worktree> | null; routes: Route[] | null }>(
-    await Promise.all(answers),
-  );
-});
+  const found = new Map(await Promise.all(answers));
+  if (mine === asked) listed.value = found;
+}
+watch(dev, list, { immediate: true });
+
+/** A removed row is gone before the action is announced, so that the focus is put back. */
+async function removeAndList(remove: () => Promise<void>): Promise<void> {
+  try {
+    await remove();
+  } finally {
+    await list();
+  }
+}
+
+const answering = (name: string) => dev.value.some((e) => e.name === name && e.status === "ok");
 
 const rows = computed<WorkspaceRow[]>(() =>
   dev.value
@@ -83,6 +102,7 @@ const leftovers = computed(() => {
 </script>
 
 <template>
+  <p><a :href="href('workspaces', 'new')">{{ text.newWorkspace }}</a></p>
   <div class="filters">
     <p>
       <label :for="environmentId">{{ text.filterEnvironment }}</label>
@@ -102,7 +122,7 @@ const leftovers = computed(() => {
   </div>
 
   <p v-if="unread.length" class="reason">{{ text.notRead(unread.join(", ")) }}</p>
-  <WorkspaceTable v-if="rows.length" :caption="text.sections.workspaces" :rows="rows" show-environment />
+  <WorkspaceTable v-if="rows.length" :client="client" :caption="text.sections.workspaces" :rows="rows" show-environment />
   <p v-else class="detail">{{ environment || project ? text.noMatch : text.noWorkspace }}</p>
 
   <section aria-labelledby="leftovers">
@@ -115,7 +135,10 @@ const leftovers = computed(() => {
         <table>
           <caption class="visually-hidden">{{ text.leftoversTable }}</caption>
           <thead>
-            <tr><th v-for="column in text.leftoverColumns" :key="column" scope="col">{{ column }}</th></tr>
+            <tr>
+              <th v-for="column in text.leftoverColumns" :key="column" scope="col">{{ column }}</th>
+              <th scope="col">{{ text.actionsColumn }}</th>
+            </tr>
           </thead>
           <tbody>
             <tr v-for="{ name, worktree, readAt } in leftovers.worktrees" :key="`${name}/${worktree.path}`">
@@ -129,12 +152,39 @@ const leftovers = computed(() => {
                 <WorkStatus :worktree="worktree" />
                 <span v-if="readAt" class="detail stale">{{ text.readOn(dateTime(readAt)) }}</span>
               </td>
+              <td>
+                <span v-if="readAt || !answering(name)" class="detail">{{ text.noActionStale }}</span>
+                <ActionButton
+                  v-else
+                  :label="text.removeLeftover"
+                  :name="text.removeWorktreeName(worktree.path)"
+                  :done="text.worktreeRemoved"
+                  :confirm="{ title: text.removeWorktreeTitle, detail: text.removeWorktreeDetail(worktree.path) }"
+                  hold
+                  :action="() => removeAndList(() => client.removeWorktree(name, worktree.path))"
+                />
+              </td>
             </tr>
             <tr v-for="{ name, route } in leftovers.routes" :key="`${name}/${route.host}`">
               <th scope="row">{{ text.leftoverRoute }}</th>
               <td><a :href="href('environments', name)">{{ name }}</a></td>
               <td><code>{{ route.url ?? route.host ?? "—" }}</code></td>
               <td><span class="detail">{{ text.leftoverOrphan }}</span></td>
+              <td>
+                <span v-if="!answering(name)" class="detail">{{ text.noActionStale }}</span>
+                <span v-else-if="route.host === null" class="detail">{{ text.noAddress }}</span>
+                <template v-else>
+                  <RouteProbe :client="client" :environment="name" :host="route.host" />
+                  <ActionButton
+                    :label="text.removeLeftover"
+                    :name="text.removeRouteName(route.host)"
+                    :done="text.routeRemoved"
+                    :confirm="{ title: text.removeRouteTitle, detail: text.removeRouteDetail(route.host) }"
+                    hold
+                    :action="() => removeAndList(() => client.removeRoute(name, route.host!))"
+                  />
+                </template>
+              </td>
             </tr>
           </tbody>
         </table>

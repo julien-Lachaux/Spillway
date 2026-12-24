@@ -3,11 +3,12 @@ import { computed } from "vue";
 
 import WorkspaceTable from "../components/WorkspaceTable.vue";
 import { dateTime } from "../format";
+import type { DataClient } from "../data/client";
 import type { Project } from "../model";
 import { href } from "../route";
 import { text } from "../strings";
 
-const props = defineProps<{ project: Project }>();
+const props = defineProps<{ client: DataClient; project: Project }>();
 
 const distinct = (values: (string | null)[]) => [...new Set(values.filter((v) => v !== null))].join(", ");
 const repositories = computed(() => props.project.clones.map((c) => c.repository));
@@ -62,6 +63,6 @@ const rows = computed(() =>
   <section aria-labelledby="project-workspaces">
     <h2 id="project-workspaces">{{ text.sections.workspaces }}</h2>
     <p v-if="rows.length === 0" class="detail">{{ text.noWorkspace }}</p>
-    <WorkspaceTable v-else :caption="text.caption(project.id)" :rows="rows" show-environment />
+    <WorkspaceTable v-else :client="client" :caption="text.caption(project.id)" :rows="rows" show-environment />
   </section>
 </template>

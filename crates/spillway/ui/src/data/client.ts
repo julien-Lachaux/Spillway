@@ -15,6 +15,7 @@ import type {
   LogEntry,
   NewRepository,
   NewTask,
+  NewWorkspace,
   OfferedEnvironment,
   Orchestrator,
   ProjectGroup,
@@ -55,6 +56,18 @@ export interface DataClient {
   testProviders(): Promise<Configuration>;
   // Actions. Each answers once done and fails with the code of the refusal. None is possible on
   // an environment that cannot be reached.
+  /** `workspace.up`: a new workspace, or one started again. Answers with its slug. */
+  startWorkspace(workspace: NewWorkspace): Promise<string>;
+  /** The URL the environment gives now, in the browser of the workstation. */
+  openWorkspace(environment: string, slug: string): Promise<void>;
+  /** `worktree.remove`, never with `force`. */
+  removeWorktree(environment: string, path: string): Promise<void>;
+  /** `route.remove`. */
+  removeRoute(environment: string, address: string): Promise<void>;
+  /** `route.list` with `probe`, for the route of this host. */
+  probeRoute(environment: string, host: string): Promise<Route>;
+  /** As `spillway env rm`: nothing is erased on the machine. */
+  removeEnvironment(name: string): Promise<void>;
   /** `workspace.down`, never with `force`. */
   workspaceDown(environment: string, slug: string): Promise<void>;
   /** `environment.check`. */
@@ -256,6 +269,77 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
   }
 
   return {
+    startWorkspace: ({ environment: name, project, branch }) =>
+      answer(() => {
+        const environment = reachable(name);
+        const workspaces = (environment.workspaces ??= []);
+        const known = workspaces.find((w) => w.project === project && w.branch === branch);
+        if (known) {
+          Object.assign(known, { state: "running", error: null });
+          return known.slug;
+        }
+        if (!environment.repositories?.some((r) => r.project === project)) {
+          throw new Error("unknown_repo");
+        }
+        if (!/^[A-Za-z0-9._/-]+$/.test(branch) || branch.startsWith("-")) {
+          throw new Error("invalid_branch");
+        }
+        const limit = environment.info?.limits.max_workspaces;
+        if (limit !== undefined && workspaces.length >= limit) throw new Error("limit_reached");
+        const slug = `${project}-${branch}`.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+        workspaces.push({
+          slug,
+          project,
+          branch,
+          worktree: `/home/agent/spillway/${project}/worktrees/${slug}`,
+          url: `https://${slug}.dev.example.com`,
+          state: "running",
+          error: null,
+          containers: { running: 1, total: 1 },
+          warnings: [],
+          created_at: new Date().toISOString(),
+          created_by: "operator",
+        });
+        return slug;
+      }),
+    openWorkspace: (name, slug) =>
+      answer(() => {
+        const found = reachable(name).workspaces?.find((w) => w.slug === slug);
+        if (!found) throw new Error("unknown_workspace");
+        if (!found.url) throw new Error("no_url");
+      }),
+    removeWorktree: (name, path) =>
+      act(name, () => {
+        const found = worktrees[name]?.find((t) => t.path === path);
+        if (!found) throw new Error("unknown_worktree");
+        if (found.main || found.workspace !== null) throw new Error("worktree_in_use");
+        if (found.dirty_files !== 0) throw new Error("worktree_dirty");
+        worktrees[name] = worktrees[name]!.filter((t) => t !== found);
+      }),
+    removeRoute: (name, address) =>
+      act(name, () => {
+        const found = routes[name]?.find((r) => r.host === address);
+        if (!found) throw new Error("invalid_request");
+        if (found.workspace !== null) throw new Error("route_in_use");
+        routes[name] = routes[name]!.filter((r) => r !== found);
+      }),
+    probeRoute: (name, host) =>
+      answer(() => {
+        const environment = reachable(name);
+        const found = routes[name]?.find((r) => r.host === host);
+        if (!found) throw new Error("invalid_request");
+        const up = environment.workspaces?.some(
+          (w) => w.slug === found.workspace && w.state === "running",
+        );
+        return { ...found, status: up ? 200 : 502, responds: up ?? false };
+      }),
+    removeEnvironment: (name) =>
+      answer(() => {
+        if (name === "local") throw new Error("invalid_request");
+        const at = environments.findIndex((e) => e.name === name);
+        if (at < 0) throw new Error("unknown_environment");
+        environments.splice(at, 1);
+      }),
     workspaceDown: (name, slug) =>
       act(name, (environment) => {
         const worktree = worktrees[name]?.find((t) => t.workspace === slug);

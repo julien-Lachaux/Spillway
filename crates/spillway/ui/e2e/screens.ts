@@ -15,6 +15,7 @@ export const screens: [string, string, string, string][] = [
   ["workspace", "#/workspaces/local%2Fdemo-site-fix-login", "demo-site-fix-login", "listening on :80"],
   ["workspace-stale", "#/workspaces/dev-server-2%2Fdemo-api-feat-tokens", "demo-api-feat-tokens", "Journaux inconnus"],
   ["workspace-unknown", "#/workspaces/local%2Fnothing", "Ateliers", "Cet atelier n'est pas connu."],
+  ["new-workspace", "#/workspaces/new", "Nouvel atelier", "La branche par défaut du dépôt"],
   ["runners", "#/runners", "Runners", "Environnements dev rattachés"],
   ["orchestrator", "#/orchestrator", "Orchestrateur", "État inconnu"],
   ["tasks", "#/tasks", "Tâches", "Rewrite the billing rules"],

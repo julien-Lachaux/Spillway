@@ -32,6 +32,9 @@ pub trait Fleet: Send + Sync {
         command: &str,
         args: Map<String, Value>,
     ) -> Result<Value, Problem>;
+
+    /// A web address, already checked, in the browser of the workstation.
+    fn open_url(&self, url: &str) -> Result<(), String>;
 }
 
 /// Directly for the local environment, over SSH with its confirmed host key for the others.
@@ -89,11 +92,18 @@ impl Fleet for SshFleet {
         let actor = Actor::Operator;
         match program {
             Program::Orchestrator => environment.orchestrator(command, args, &actor),
-            // Removing a workspace runs the project's hook: it may take long.
-            Program::Env if command == "workspace.down" => {
+            // These run a project's hook, or ask every route: they may take long.
+            Program::Env
+                if matches!(command, "workspace.up" | "workspace.down")
+                    || (command == "route.list" && args.contains_key("probe")) =>
+            {
                 environment.long(command, args, &actor, |_| {})
             }
             Program::Env => environment.read(command, args, &actor),
         }
+    }
+
+    fn open_url(&self, url: &str) -> Result<(), String> {
+        crate::open::in_browser(url)
     }
 }

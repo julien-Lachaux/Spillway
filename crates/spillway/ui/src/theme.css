@@ -709,3 +709,47 @@ input.key {
 .form label.check {
   color: var(--color-text);
 }
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+/* Inside the row, not over it: the table scrolls, and would cut a floating menu. */
+.row-menu summary {
+  display: inline-block;
+  min-width: 1.5rem;
+  margin-top: 0.25rem;
+  padding: 0 0.4rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.4rem;
+  background: var(--color-raised);
+  text-align: center;
+  list-style: none;
+  cursor: pointer;
+}
+
+.row-menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.row-menu summary:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.row-menu-items {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  padding-top: 0.25rem;
+}
+
+/* A long URL would push the actions out of the window: it wraps instead. */
+td.url {
+  min-width: 9rem;
+  overflow-wrap: anywhere;
+}

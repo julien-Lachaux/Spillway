@@ -55,7 +55,13 @@ commands! {
     journal();
     configuration();
     save_configuration(shortcuts_enabled: Option<bool>, thresholds: Option<Value>, shortcuts: Option<Value>);
+    workspace_up(environment: String, project: String, branch: String, base: Option<String>);
     workspace_down(environment: String, slug: String);
+    workspace_open(environment: String, slug: String);
+    worktree_remove(environment: String, path: String);
+    route_remove(environment: String, address: String);
+    route_probe(environment: String, host: String);
+    environment_remove(environment: String);
     check_environment(environment: String);
     task_stop(orchestrator: String, task: String);
     task_retry(orchestrator: String, task: String);

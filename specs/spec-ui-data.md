@@ -144,7 +144,13 @@ refuses an action on an environment that is not reachable and compatible, whatev
 
 | Command | Arguments | Runs |
 | --- | --- | --- |
+| `workspace_up` | `environment`, `project`, `branch`, `base?` | `workspace.up`; answers with the slug |
 | `workspace_down` | `environment`, `slug` | `workspace.down`, never with `force` |
+| `workspace_open` | `environment`, `slug` | `workspace.show`, then opens its URL in the browser |
+| `worktree_remove` | `environment`, `path` | `worktree.remove`, never with `force` |
+| `route_remove` | `environment`, `address` | `route.remove` |
+| `route_probe` | `environment`, `host` | `route.list` with `probe`; answers with that route |
+| `environment_remove` | `environment` | as `spillway env rm` |
 | `check_environment` | `environment` | `environment.check` |
 | `task_stop`, `task_retry` | `orchestrator`, `task` | `task.stop`, `task.retry` |
 | `task_approve` | `orchestrator`, `task` | `task.approve`, the level of the task, by `operator` |
@@ -153,8 +159,24 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `shortcuts?` | client settings; what is not given is kept |
 | `mark_read` | `ids` | the database |
 
-An action that removes or stops something is confirmed in the view first. The actor is
-`operator`.
+An action that removes or stops something is confirmed in the view first; a deletion also needs a
+long press. The actor is `operator`.
+
+### Workspace, leftover and environment actions
+
+- **No forced removal.** The interface never sends `force`: a worktree with uncommitted changes is
+  refused (`worktree_dirty`), and forcing stays on the command line.
+- **Restart and relaunch** are `workspace.up` on the same project and branch, offered for a stopped
+  or a failed workspace: the contract has no restart command.
+- **Open**: the view gives no URL. The core reads it from the environment and opens it only if it
+  is a plain `http` or `https` address (printable ASCII, no user part, 2048 bytes at most), as one
+  argument of `xdg-open` (Linux), `open` (macOS) or `rundll32` (Windows), without a shell. Refused
+  with `no_url` or `invalid_url`. The view offers it for a running workspace.
+- **Probe**: the contract probes all routes at once; only the one asked for is returned.
+- **Remove an environment**: the entry of the client's list, its pinned key and the last known
+  state go; the machine is not contacted and nothing is erased on it. It works on an environment
+  that does not answer. `local` and an address without a confirmed key cannot be removed.
+- Nothing is offered on an environment that does not answer, except removing it.
 
 ### How the core answers
 
@@ -256,5 +278,5 @@ Everything an environment or GitHub says (fingerprint, key, messages, notes) is 
 The data core has no SSH transport and makes no query: the command layer does, with the client's
 transport. The view and the Tauri shell are elsewhere. Purging the database is not wired yet, and
 there is no per-environment alert threshold. Adding an environment, linking GitHub and
-creating a project are described below; unlinking GitHub and listing the repositories stay on the
-command line.
+creating a project are described above; unlinking GitHub, listing the repositories, approving the
+commands of a project (`project.approve`) and forced removals stay on the command line.

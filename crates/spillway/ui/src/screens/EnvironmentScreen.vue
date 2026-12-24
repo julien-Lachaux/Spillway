@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
-import { computed } from "vue";
+import { computed, nextTick } from "vue";
 
 import ActionButton from "../components/ActionButton.vue";
 import LoadGauge from "../components/LoadGauge.vue";
@@ -22,6 +22,15 @@ const props = defineProps<{
   environments: EnvironmentSnapshot[];
   environment: EnvironmentSnapshot & { name: string };
 }>();
+
+async function remove(): Promise<void> {
+  await props.client.removeEnvironment(props.environment.name);
+  // This screen is about what is gone: leave it before the data is read again.
+  const moved = new Promise((done) => window.addEventListener("hashchange", done, { once: true }));
+  location.hash = href("environments");
+  await moved;
+  await nextTick();
+}
 
 const info = computed(() => props.environment.info);
 const dev = computed(() => hasRole(props.environment, "dev"));
@@ -48,6 +57,16 @@ const tabs = computed(() => [
   <p class="status-line">
     <StatusBadge :status="environment.status" />
     <span class="detail">{{ environment.name === "local" ? text.local : environment.address }}</span>
+  </p>
+  <p>
+    <ActionButton
+      :label="text.removeEnvironment"
+      :done="text.environmentRemoved(environment.name)"
+      :confirm="{ title: text.removeEnvironmentTitle(environment.name), detail: text.removeEnvironmentDetail }"
+      hold
+      :blocked="environment.name === 'local' ? text.cannotRemoveLocal : undefined"
+      :action="remove"
+    />
   </p>
   <p v-if="environment.reason" class="reason">{{ environment.reason }}</p>
   <p v-if="environment.status !== 'ok' && environment.last_contact" class="detail">
@@ -175,6 +194,7 @@ const tabs = computed(() => [
       <p v-else-if="environment.workspaces.length === 0" class="detail">{{ text.noWorkspace }}</p>
       <WorkspaceTable
         v-else
+        :client="client"
         :caption="text.caption(environment.name)"
         :rows="environment.workspaces.map((workspace) => ({ environment: environment.name, stale: environment.status !== 'ok', workspace }))"
       />

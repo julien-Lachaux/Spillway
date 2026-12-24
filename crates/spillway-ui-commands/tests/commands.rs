@@ -20,6 +20,7 @@ struct World {
     refused: HashMap<String, ErrorCode>,
     /// Every command sent: `environment command args`.
     sent: Vec<(String, String, Value)>,
+    opened: Vec<String>,
 }
 
 #[derive(Clone, Default)]
@@ -47,6 +48,11 @@ impl Fake {
 }
 
 impl Fleet for Fake {
+    fn open_url(&self, url: &str) -> Result<(), String> {
+        self.world().opened.push(url.into());
+        Ok(())
+    }
+
     fn members(&self) -> Result<Vec<Member>, String> {
         let named = |name: &str, address: Option<&str>| Member {
             name: Some(name.into()),
@@ -179,6 +185,26 @@ fn actions() -> Vec<(&'static str, Value)> {
             json!({"environment": "dev-1", "slug": "a"}),
         ),
         ("check_environment", json!({"environment": "dev-1"})),
+        (
+            "workspace_up",
+            json!({"environment": "dev-1", "project": "demo", "branch": "x"}),
+        ),
+        (
+            "workspace_open",
+            json!({"environment": "dev-1", "slug": "a"}),
+        ),
+        (
+            "worktree_remove",
+            json!({"environment": "dev-1", "path": "/w"}),
+        ),
+        (
+            "route_remove",
+            json!({"environment": "dev-1", "address": "a.example.com"}),
+        ),
+        (
+            "route_probe",
+            json!({"environment": "dev-1", "host": "a.example.com"}),
+        ),
         ("task_stop", task.clone()),
         ("task_retry", task.clone()),
         ("task_approve", task),
@@ -239,9 +265,24 @@ fn actions_send_exactly_their_command() {
     ] {
         setup.fleet.answer(on, command, json!({}));
     }
-    for command in ["task.approve", "task.stop", "task.retry"] {
+    for command in [
+        "task.approve",
+        "task.stop",
+        "task.retry",
+        "worktree.remove",
+        "route.remove",
+    ] {
         setup.fleet.answer("dev-1", command, json!({}));
     }
+    let mut workspace = sample()["workspaces"][0].clone();
+    workspace["url"] = json!("https://a.example.com");
+    for command in ["workspace.up", "workspace.show"] {
+        setup.fleet.answer("dev-1", command, workspace.clone());
+    }
+    let route = json!({"host": "a.example.com", "url": null, "workspace": null, "status": null, "responds": null});
+    setup
+        .fleet
+        .answer("dev-1", "route.list", json!({"routes": [route]}));
     for (command, args) in actions() {
         setup.run(command, args);
     }
@@ -594,4 +635,104 @@ fn the_view_offers_the_task_types_and_agents_of_the_journal() {
     };
     assert_eq!(sorted("types"), known(&spillway_log::fields::TYPES));
     assert_eq!(sorted("agents"), known(&spillway_log::fields::AGENTS));
+}
+
+#[test]
+fn workspace_and_leftover_actions_send_their_command_without_force() {
+    let setup = setup();
+    let workspace = sample()["workspaces"][0].clone();
+    for command in ["workspace.up", "workspace.show"] {
+        setup.fleet.answer("dev-1", command, workspace.clone());
+    }
+    for command in ["worktree.remove", "route.remove"] {
+        setup.fleet.answer("dev-1", command, json!({}));
+    }
+    let new = json!({"environment": "dev-1", "project": "demo", "branch": "feat/x", "base": ""});
+    assert_eq!(setup.run("workspace_up", new), workspace["slug"]);
+    let based = json!({"environment": "dev-1", "project": "demo", "branch": "y", "base": "main"});
+    setup.run("workspace_up", based);
+    assert_eq!(
+        setup.fleet.sent("workspace.up"),
+        [
+            ("dev-1".into(), json!({"repo": "demo", "branch": "feat/x"})),
+            (
+                "dev-1".into(),
+                json!({"repo": "demo", "branch": "y", "base": "main"})
+            ),
+        ]
+    );
+    let args = json!({"environment": "dev-1", "path": "/w/a"});
+    setup.run("worktree_remove", args);
+    assert_eq!(
+        setup.fleet.sent("worktree.remove"),
+        [("dev-1".into(), json!({"path": "/w/a"}))]
+    );
+    let args = json!({"environment": "dev-1", "address": "a.example.com"});
+    setup.run("route_remove", args);
+    assert_eq!(
+        setup.fleet.sent("route.remove"),
+        [("dev-1".into(), json!({"address": "a.example.com"}))]
+    );
+}
+
+#[test]
+fn a_refused_removal_gives_its_code_and_a_clean_reason() {
+    let setup = setup();
+    for (command, contract, code, args) in [
+        (
+            "worktree_remove",
+            "worktree.remove",
+            ErrorCode::WorktreeDirty,
+            json!({"environment": "dev-1", "path": "/w"}),
+        ),
+        (
+            "route_remove",
+            "route.remove",
+            ErrorCode::RouteInUse,
+            json!({"environment": "dev-1", "address": "a.example.com"}),
+        ),
+    ] {
+        setup.fleet.world().refused.insert(contract.into(), code);
+        let error = setup.app.dispatch(command, args).unwrap_err();
+        assert_eq!(error.code, code.as_str());
+        assert!(!error.message.contains('\u{1b}'), "{}", error.message);
+    }
+}
+
+#[test]
+fn a_probe_asks_for_it_and_gives_the_route_asked_for() {
+    let setup = setup();
+    let route = |host: &str, status: u16| json!({"host": host, "url": null, "workspace": null, "status": status, "responds": status == 200});
+    let routes = json!({"routes": [route("a.example.com", 502), route("b.example.com", 200)]});
+    setup.fleet.answer("dev-1", "route.list", routes);
+    let args = json!({"environment": "dev-1", "host": "b.example.com"});
+    assert_eq!(setup.run("route_probe", args), route("b.example.com", 200));
+    assert_eq!(
+        setup.fleet.sent("route.list"),
+        [("dev-1".into(), json!({"probe": true}))]
+    );
+    let args = json!({"environment": "dev-1", "host": "c.example.com"});
+    assert_eq!(setup.code("route_probe", args), "invalid_request");
+}
+
+#[test]
+fn only_the_web_address_the_environment_gives_is_opened() {
+    let setup = setup();
+    let args = json!({"environment": "dev-1", "slug": "a"});
+    let with_url = |url: Value| {
+        let mut workspace = sample()["workspaces"][0].clone();
+        workspace["url"] = url;
+        setup.fleet.answer("dev-1", "workspace.show", workspace);
+    };
+    for (url, code) in [
+        (Value::Null, "no_url"),
+        (json!("file:///etc/passwd"), "invalid_url"),
+    ] {
+        with_url(url);
+        assert_eq!(setup.code("workspace_open", args.clone()), code);
+    }
+    assert!(setup.fleet.world().opened.is_empty());
+    with_url(json!("https://a.example.com"));
+    setup.run("workspace_open", args);
+    assert_eq!(setup.fleet.world().opened, ["https://a.example.com"]);
 }
