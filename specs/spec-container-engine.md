@@ -94,6 +94,9 @@ pub trait ContainerEngine: Send + Sync {
     async fn create(&self, spec: &ContainerSpec) -> Result<ContainerId, EngineError>;
     async fn start(&self, id: &ContainerId) -> Result<(), EngineError>;
     async fn stop(&self, id: &ContainerId, grace: Duration) -> Result<(), EngineError>;
+    /// Take away the restart policy of a container, running or not.
+    async fn disable_restart(&self, id: &ContainerId) -> Result<(), EngineError>;
+
     async fn remove(&self, id: &ContainerId, opts: RemoveOpts) -> Result<Removed, EngineError>;
     async fn wait(&self, id: &ContainerId, timeout: Option<Duration>) -> Result<ExitOutcome, EngineError>;
     async fn list_containers(&self, sel: &Selector) -> Result<Vec<ContainerInfo>, EngineError>;
@@ -225,7 +228,8 @@ ranges, `podman secret`) stay in the adapter or in setup; no type of section 4 m
   network, then runs the project's declared `workspace.up` command with the contract's variables
   (`SPILLWAY_WORKSPACE_NAME=ws-<slug>`, `SPILLWAY_EDGE_NETWORK`...). After it, it lists the
   containers to audit (next item) and `inspect`s each: a container that breaks
-  the baseline of section 9 (privileged, environment network, engine socket, no limit) is
+  the baseline of section 9 (privileged, environment network, engine socket, no limit,
+  restart policy) is
   reported in the workspace `error` with its reason, and fails the `up` (`posture_violation`,
   containers stopped; decision of 2026-12-21, section 11).
 - **What the audit covers** (operator decision, 2026-12-22). Every container that bears the
@@ -276,7 +280,7 @@ ranges, `podman secret`) stay in the adapter or in setup; no type of section 4 m
   limit 1 (criterion 4)`. The project's limits are read before its command runs, so the command
   cannot change what it is checked against.
 - **The Bash `spillway-env` applies the same audit** until the Rust one replaces it, **except
-  criteria 10 and 11**, which only the Rust one checks
+  criteria 10, 11 and 12**, which only the Rust one checks
   (`check_posture`; rules and wording of `posture::audit` and `posture::excesses`), also when the
   project command failed, and reports `posture_violation: <container>: <reason> (criterion <n>)`.
 - **`workspace.list` / `show`.** `containers.running` and `containers.total` from
@@ -399,6 +403,17 @@ Each criterion is a test of the conformance suite (section 10), run against ever
     the engine's storage, the volume of another workspace. Excepted: the workspace's worktree,
     and its group's shared context, read-only. The clone's `.git` folder and volumes shared
     between workspaces only warn (section 7.1).
+12. **No restart policy** (operator decision, 2026-12-24): a container created by a project
+    command has no restart policy. It is a violation like the others (criterion 7). The observed
+    posture says whether the engine would restart the container; only the adapter knows how the
+    engine says it (Podman: `HostConfig.RestartPolicy`, where only `no` means none; a missing or
+    unreadable value fails the inspection, an unknown one counts as a policy). Stopping is not
+    enough, because an engine may start a stopped container again (`podman-restart.service` does
+    at boot for `always`): before the stop, `disable_restart` takes the policy away, also from a
+    container that cannot be inspected. The container is kept. If the policy cannot be removed
+    (`podman update --restart` needs Podman 5.1), the error says so
+    (`AuditReport::restart_failures`). Containers Spillway creates have none; the proxy's unit is
+    not concerned.
 
 ## 10. Tests expected
 

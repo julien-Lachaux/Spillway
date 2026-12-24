@@ -327,6 +327,11 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
         for (name, _) in &report.stop_failures {
             message.push_str(&format!("; {name} could not be stopped and may still run"));
         }
+        for (name, _) in &report.restart_failures {
+            message.push_str(&format!(
+                "; the restart policy of {name} could not be removed: remove the container"
+            ));
+        }
         return Err(ContractError::new(ErrorCode::PostureViolation, message));
     }
     hook?;

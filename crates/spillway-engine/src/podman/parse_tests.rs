@@ -267,6 +267,25 @@ fn each_unsafe_setting_is_seen() {
 }
 
 #[test]
+fn only_no_is_read_as_no_restart_policy() {
+    let policy = |value: Value| with(INSPECT, "/0/HostConfig/RestartPolicy", value);
+    assert!(!posture(&policy(json!({"Name": "no"}))).restarts);
+    for name in [
+        "always",
+        "unless-stopped",
+        "on-failure",
+        "something-new",
+        "",
+    ] {
+        assert!(posture(&policy(json!({"Name": name}))).restarts, "{name:?}");
+    }
+    for unreadable in [json!(null), json!({}), json!({"Name": 1}), json!("no")] {
+        let bytes = policy(unreadable.clone());
+        assert_eq!(variant(inspect(&bytes)), "untrusted_output", "{unreadable}");
+    }
+}
+
+#[test]
 fn a_missing_security_field_is_not_read_as_safe() {
     for field in [
         "Privileged",
@@ -274,6 +293,7 @@ fn a_missing_security_field_is_not_read_as_safe() {
         "Memory",
         "ReadonlyRootfs",
         "PidMode",
+        "RestartPolicy",
     ] {
         let mut json: Value = serde_json::from_slice(INSPECT).unwrap();
         json[0]["HostConfig"].as_object_mut().unwrap().remove(field);

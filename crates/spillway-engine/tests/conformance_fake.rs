@@ -3,7 +3,9 @@
 use async_trait::async_trait;
 use spillway_engine::testing::conformance::{self, Program, Subject};
 use spillway_engine::testing::{FakeContainer, FakeEngine, FakeProgram};
-use spillway_engine::{ContainerEngine, ContainerPosture, EngineError, ImageRef, NetworkName};
+use spillway_engine::{
+    ContainerEngine, ContainerPosture, EngineError, ImageRef, NetworkName, ObservedLimits,
+};
 
 struct Fake(FakeEngine);
 
@@ -51,6 +53,22 @@ impl Subject for Fake {
 
     async fn start_project_container(&self, name: &str) -> Result<(), EngineError> {
         let container = FakeContainer::running(name, ContainerPosture::default());
+        self.0.add_container(container).map(|_| ())
+    }
+
+    async fn start_restarting_container(&self, name: &str) -> Result<(), EngineError> {
+        let posture = ContainerPosture {
+            restarts: true,
+            no_new_privileges: true,
+            read_only_rootfs: true,
+            limits: ObservedLimits {
+                cpus: Some(0.5),
+                memory_bytes: Some(64 << 20),
+                pids: Some(64),
+            },
+            ..Default::default()
+        };
+        let container = FakeContainer::running(name, posture);
         self.0.add_container(container).map(|_| ())
     }
 

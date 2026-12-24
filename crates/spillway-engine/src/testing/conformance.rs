@@ -63,6 +63,9 @@ pub trait Subject: Send + Sync {
     /// Start a container that runs forever as a project command would: outside the trait,
     /// without label, limit or hardening.
     async fn start_project_container(&self, name: &str) -> Result<(), EngineError>;
+    /// Same as [`Subject::start_project_container`], with limits, hardening and a restart policy
+    /// that restarts it always.
+    async fn start_restarting_container(&self, name: &str) -> Result<(), EngineError>;
     /// Create an unlabelled volume and network, as a project command would.
     async fn create_project_storage(&self, volume: &str, network: &str) -> Result<(), EngineError>;
     /// Remove every object whose name contains [`Subject::run_id`], whatever its state.
@@ -789,6 +792,46 @@ async fn audit(ctx: &Ctx<'_>) -> Outcome {
         !report.violated() && report.stopped.is_empty() && report.warnings().len() == 3,
         "above the applicable limits: {report:?}"
     );
+
+    let restarting = ctx.name("again")?;
+    ctx.subject
+        .start_restarting_container(&restarting)
+        .await
+        .step("restarting container")?;
+    let report = workspace::audit(engine, &scope, &good.resources, GRACE, &Default::default())
+        .await
+        .step("audit")?;
+    let found = report
+        .findings
+        .iter()
+        .find(|f| f.container.as_str() == restarting);
+    ensure!(
+        found.is_some_and(|f| f.violations == [Violation::RestartPolicy]),
+        "restart policy: {report:?}"
+    );
+    ensure!(
+        report.stopped.len() == 2
+            && report.stop_failures.is_empty()
+            && report.restart_failures.is_empty(),
+        "stopped: {report:?}"
+    );
+    let listed = workspace::containers(engine, &scope).await.step("list")?;
+    let id = listed
+        .iter()
+        .find(|c| c.name.as_str() == restarting)
+        .map(|c| c.id.clone())
+        .ok_or("the refused container is gone")?;
+    let posture = engine.inspect(&id).await.step("inspect")?;
+    ensure!(!posture.restarts, "it can still be restarted");
+    engine
+        .remove(&id, RemoveOpts::default())
+        .await
+        .step("remove")?;
+    // The stop above took the compliant one with it.
+    let listed = workspace::containers(engine, &scope).await.step("list")?;
+    for container in listed {
+        engine.start(&container.id).await.step("start")?;
+    }
 
     let bad = ctx.name("bad")?;
     ctx.subject

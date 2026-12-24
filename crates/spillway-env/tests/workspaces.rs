@@ -35,12 +35,14 @@ struct Container {
     name: &'static str,
     label: Option<&'static str>,
     memory: u64,
+    restart: &'static str,
 }
 
 const WEB: Container = Container {
     name: "web",
     label: None,
     memory: 1 << 29,
+    restart: "no",
 };
 
 impl Machine {
@@ -131,6 +133,8 @@ case "$1 $2" in
      for f in "$E"/containers/*; do [ -f "$f" ] || continue; printf '%s' "$sep"; cat "$f"; sep=,; done
      echo ']' ;;
   "inspect "*) cat "$E/inspect-$last" ;;
+  "update "*) [ ! -e "$E/no-update" ] || {{ echo "Error: unknown flag" >&2; exit 125; }}
+     echo "update $last" >> "$E/log" ;;
   "stop "*) echo "stop $last" >> "$E/log" ;;
   "rm "*) echo "rm $last" >> "$E/log"; rm -f "$E/containers/$last"; echo "$last" ;;
   "stats "*) cat "$E/stats" ;;
@@ -155,7 +159,7 @@ esac"#
             "EffectiveCaps": [], "Mounts": [],
             "Config": {"Hostname": "0123456789ab"}, "NetworkSettings": {"Networks": {}},
             "HostConfig": {
-                "Privileged": false, "NetworkMode": "bridge", "PidMode": "private",
+                "Privileged": false, "RestartPolicy": {"Name": container.restart}, "NetworkMode": "bridge", "PidMode": "private",
                 "IpcMode": "private", "UTSMode": "private", "CapAdd": [],
                 "SecurityOpt": ["no-new-privileges"], "ReadonlyRootfs": true,
                 "Memory": container.memory, "MemorySwap": container.memory,
@@ -526,6 +530,7 @@ fn a_container_down_leaves_is_named_by_down_and_by_a_failed_up() {
         name: "db",
         label: Some("elsewhere"),
         memory: 1 << 29,
+        restart: "no",
     };
     let status = Command::new("/bin/sh")
         .args(["-c", &m.start("demo-feat", &stray)])
@@ -733,6 +738,29 @@ fn a_container_without_a_limit_fails_the_workspace_and_is_stopped() {
     assert_eq!(m.read("engine/log"), format!("stop {id}\n"));
     assert_eq!(m.show("demo-feat")["state"], "failed");
     assert!(!m.route("demo-feat").exists());
+}
+
+#[test]
+fn a_container_with_a_restart_policy_fails_the_workspace_and_loses_it() {
+    let m = Machine::new();
+    let again = Container {
+        restart: "always",
+        ..WEB
+    };
+    m.hooks("demo", &m.start("demo-feat", &again));
+    m.commit(&m.repo("demo"));
+    let error = failure(&m.up("feat"), "posture_violation");
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains("has a restart policy"), "{message}");
+    assert!(!message.contains("could not be removed"), "{message}");
+    let id = id_of("ws-demo-feat-web");
+    assert_eq!(m.read("engine/log"), format!("update {id}\nstop {id}\n"));
+    assert!(!m.route("demo-feat").exists());
+
+    m.write("engine/no-update", "");
+    let error = failure(&m.up("feat"), "posture_violation");
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains("could not be removed"), "{message}");
 }
 
 #[test]

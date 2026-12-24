@@ -267,6 +267,8 @@ pub struct AuditReport {
     pub stopped: Vec<ContainerName>,
     /// Containers that could not be stopped: they may still run.
     pub stop_failures: Vec<(ContainerName, EngineError)>,
+    /// Containers whose restart policy could not be taken away: the engine may start them again.
+    pub restart_failures: Vec<(ContainerName, EngineError)>,
 }
 
 impl AuditReport {
@@ -317,7 +319,8 @@ impl AuditReport {
 /// Audit the containers of [`Scope::audits`] after `workspace.up`, and look at every running
 /// container of the shared network for one that takes a name it has no right to. One violation
 /// stops all the audited containers and the one at fault. A container that cannot be inspected
-/// counts as a violation; one that vanished in the meantime does not. `applicable`: the limits a
+/// counts as a violation; one that vanished in the meantime does not. A container that is stopped
+/// and has a restart policy, or cannot be inspected, loses that policy first. `applicable`: the limits a
 /// container may not exceed without a warning, the environment's values or those the project
 /// declares ([`ResourceLimits::with_declared`]).
 pub async fn audit(
@@ -342,6 +345,8 @@ pub async fn audit(
     around.sort_by(|a, b| a.name.cmp(&b.name));
     let mut report = AuditReport::default();
     let mut elsewhere = Elsewhere::new(engine, scope, &around);
+    // Those that a stop may not be enough for.
+    let mut may_restart = BTreeSet::new();
     for container in &containers {
         let longer = scope.longer_named(container.name.as_str(), &container.labels);
         let rules = longer.map_or(mounts, |slug| mounts.of(slug));
@@ -349,6 +354,9 @@ pub async fn audit(
         let mut shared = Vec::new();
         let (violations, excesses, advisories) = match engine.inspect(&container.id).await {
             Ok(posture) => {
+                if posture.restarts {
+                    may_restart.insert(container.id.clone());
+                }
                 let mut violations = posture::audit(&posture, siblings);
                 violations.extend(posture::mount_violations(&posture, rules));
                 for name in Scope::network_names(container.name.as_str(), &posture) {
@@ -390,11 +398,14 @@ pub async fn audit(
                 (violations, excesses, advisories)
             }
             Err(EngineError::NotFound(_)) => continue,
-            Err(error) => (
-                vec![Violation::NotInspectable(error.to_string())],
-                Vec::new(),
-                Vec::new(),
-            ),
+            Err(error) => {
+                may_restart.insert(container.id.clone());
+                (
+                    vec![Violation::NotInspectable(error.to_string())],
+                    Vec::new(),
+                    Vec::new(),
+                )
+            }
         };
         if !violations.is_empty()
             || !excesses.is_empty()
@@ -426,6 +437,19 @@ pub async fn audit(
             .chain(intruders)
             .collect();
         for container in stopping {
+            let intruder_restarts = matches!(
+                elsewhere.seen.get(&container.id),
+                Some(Ok(Some(posture))) if posture.restarts
+            );
+            // Before the stop: the engine must not start it again in between.
+            if intruder_restarts || may_restart.contains(&container.id) {
+                match engine.disable_restart(&container.id).await {
+                    Ok(()) | Err(EngineError::NotFound(_)) => {}
+                    Err(error) => report
+                        .restart_failures
+                        .push((container.name.clone(), error)),
+                }
+            }
             match engine.stop(&container.id, stop_grace).await {
                 Ok(()) => report.stopped.push(container.name),
                 Err(EngineError::NotFound(_)) => {}

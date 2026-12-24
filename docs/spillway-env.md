@@ -186,6 +186,14 @@ After the command, `up` checks every container of the workspace against section 
 neighbours. A violation fails the workspace (`posture_violation`), stops its containers and
 removes its route; the message names the container and the reason.
 
+**Restart policy.** Restart policies are not allowed in a workspace: no container may have one
+(`always`, `unless-stopped`, `on-failure`). **A project whose compose file uses `restart:` has
+to remove it** (or set it to `"no"`) before its next `up`, which otherwise fails. The policy of
+a refused container is removed before it is stopped, so a later `up` that only starts the same
+container again passes; a container created anew from an unchanged compose file is refused
+again. Removing the policy needs Podman 5.1 or later: on an older one the message says that it
+could not be removed, and you remove the container yourself.
+
 **Names.** A container may not have, on any network, the name or alias of another workspace
 (`ws-<other>…`). `up` also looks at every running container of the shared network: one that
 takes a name of this workspace without belonging to it, or that belongs to no workspace and

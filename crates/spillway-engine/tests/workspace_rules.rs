@@ -8,8 +8,8 @@ use spillway_engine::workspace::{self, Scope};
 use spillway_engine::{
     Capabilities, CapabilityName, ContainerEngine, ContainerId, ContainerInfo, ContainerName,
     ContainerPosture, ContainerSpec, ContainerState, DeclaredLimits, EngineError, ImageRef, Labels,
-    LogQuery, NetworkName, ObjectKind, ObservedLimits, ObservedMount, ResourceLimits, Timestamp,
-    WorkspaceNames, LABEL_KIND, LABEL_WORKSPACE,
+    LogQuery, NetworkName, ObjectKind, ObservedLimits, ObservedMount, ResourceLimits, Selector,
+    Timestamp, WorkspaceNames, LABEL_KIND, LABEL_WORKSPACE,
 };
 
 const GRACE: Duration = Duration::from_secs(1);
@@ -215,6 +215,84 @@ async fn one_violation_stops_the_whole_workspace_only() {
     assert_eq!(stopped, ["ws-demo-db", "ws-demo-web"]);
     let stops = engine.calls().into_iter().filter(|c| c.op == Op::Stop);
     assert!(stops.into_iter().all(|c| c.target != "ws-other-web"));
+}
+
+fn add_restarting(engine: &FakeEngine, name: &str) {
+    let mut posture = safe();
+    posture.restarts = true;
+    engine
+        .add_container(FakeContainer::running(name, posture))
+        .unwrap();
+}
+
+async fn audit_demo(engine: &FakeEngine) -> workspace::AuditReport {
+    let scope = scope("demo", &[]);
+    let rules = MountRules::default();
+    workspace::audit(engine, &scope, &applicable(), GRACE, &rules)
+        .await
+        .unwrap()
+}
+
+async fn running(engine: &FakeEngine) -> Vec<String> {
+    let listed = engine.list_containers(&Selector::all()).await.unwrap();
+    listed
+        .iter()
+        .filter(|c| c.state == ContainerState::Running)
+        .map(|c| c.name.to_string())
+        .collect()
+}
+
+fn policy_and_stops(engine: &FakeEngine) -> Vec<(Op, String)> {
+    let calls = engine.calls().into_iter();
+    calls
+        .filter(|c| matches!(c.op, Op::DisableRestart | Op::Stop))
+        .map(|c| (c.op, c.target))
+        .collect()
+}
+
+#[tokio::test]
+async fn a_restart_policy_is_removed_before_the_stop_so_nothing_comes_back() {
+    let engine = fake();
+    add(&engine, "ws-demo-web");
+    add_restarting(&engine, "ws-demo-db");
+    let report = audit_demo(&engine).await;
+    assert_eq!(
+        report.error_message().unwrap(),
+        "posture_violation: ws-demo-db: has a restart policy (criterion 12)"
+    );
+    assert!(report.restart_failures.is_empty());
+    let db = |op| (op, "ws-demo-db".to_string());
+    let web = (Op::Stop, "ws-demo-web".to_string());
+    assert_eq!(
+        policy_and_stops(&engine),
+        [db(Op::DisableRestart), db(Op::Stop), web]
+    );
+    engine.apply_restart_policies();
+    assert!(running(&engine).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_restart_policy_that_cannot_be_removed_is_reported_and_the_stop_still_happens() {
+    let engine = fake();
+    add_restarting(&engine, "ws-demo-db");
+    engine.fail_next(Op::DisableRestart, None, runtime("unknown flag"));
+    let report = audit_demo(&engine).await;
+    assert_eq!(report.restart_failures.len(), 1);
+    assert_eq!(report.stopped.len(), 1);
+    // What the report warns of.
+    engine.apply_restart_policies();
+    assert_eq!(running(&engine).await, ["ws-demo-db"]);
+}
+
+#[tokio::test]
+async fn a_container_that_cannot_be_inspected_loses_its_restart_policy_too() {
+    let engine = fake();
+    add_restarting(&engine, "ws-demo-db");
+    engine.fail_next(Op::Inspect, Some("ws-demo-db"), runtime("no"));
+    let report = audit_demo(&engine).await;
+    assert!(report.violated());
+    engine.apply_restart_policies();
+    assert!(running(&engine).await.is_empty());
 }
 
 #[tokio::test]

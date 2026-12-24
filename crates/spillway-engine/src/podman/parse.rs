@@ -571,6 +571,7 @@ struct InspectedMount {
 #[serde(rename_all = "PascalCase")]
 struct HostConfig {
     privileged: bool,
+    restart_policy: RestartPolicy,
     network_mode: String,
     pid_mode: String,
     ipc_mode: String,
@@ -585,6 +586,12 @@ struct HostConfig {
     pids_limit: i64,
     devices: Option<Vec<serde_json::Value>>,
     port_bindings: Option<BTreeMap<String, serde_json::Value>>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct RestartPolicy {
+    name: String,
 }
 
 pub(super) fn inspect(stdout: &[u8]) -> Result<Inspected, EngineError> {
@@ -712,6 +719,8 @@ impl Inspected {
         let network = config.network_mode.as_str();
         ContainerPosture {
             privileged: config.privileged,
+            // Podman says `no` for none, `never` included: anything else may restart.
+            restarts: config.restart_policy.name != "no",
             // `ns:<path>` joins an arbitrary namespace: nothing proves it is not this one.
             shares_environment_network: network == "host" || network.starts_with("ns:"),
             environment_namespaces: [
