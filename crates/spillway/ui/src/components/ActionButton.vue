@@ -10,10 +10,13 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "reka-ui";
-import { ref } from "vue";
+import { onUnmounted, ref } from "vue";
 
 import { usePerform } from "../actions";
 import { text } from "../strings";
+
+/** How long a deletion's button is held before it asks. */
+const HOLD_MS = 600;
 
 const props = defineProps<{
   label: string;
@@ -21,21 +24,73 @@ const props = defineProps<{
   action: () => Promise<void>;
   /** Asked before an action that removes or stops something. */
   confirm?: { title: string; detail: string };
+  /** For a deletion: a long press comes before the question. */
+  hold?: boolean;
 }>();
 
 const perform = usePerform();
 const busy = ref(false);
 const failure = ref<string | null>(null);
+const open = ref(false);
+const holding = ref(false);
+const status = ref("");
+let timer: ReturnType<typeof setTimeout> | undefined;
+function press(): void {
+  if (!props.hold || busy.value || holding.value) return;
+  holding.value = true;
+  status.value = text.holding;
+  timer = setTimeout(() => {
+    holding.value = false;
+    status.value = text.held;
+    open.value = true;
+  }, HOLD_MS);
+}
+
+function release(): void {
+  if (!holding.value) return;
+  clearTimeout(timer);
+  holding.value = false;
+  status.value = text.holdCancelled;
+}
+
+function key(event: KeyboardEvent): void {
+  if (!props.hold || (event.key !== "Enter" && event.key !== " ")) return;
+  event.preventDefault();
+  if (!event.repeat) press();
+}
+
+function click(event: MouseEvent): void {
+  if (!props.hold || busy.value) return;
+  // Keys never reach here (their default is prevented): a click without a pointer comes from a
+  // screen reader or a switch, which cannot hold. The question still guards the action.
+  if (event.detail === 0) open.value = true;
+  else if (!open.value) status.value = text.holdHint;
+}
+
+/** The trigger's own click opens nothing on a deletion: only the end of the press does. */
+function toggle(wanted: boolean): void {
+  open.value = wanted && !props.hold;
+  if (!wanted) status.value = "";
+}
+
+/** The key that was held is still down when the question appears. */
+function repeated(event: KeyboardEvent): void {
+  if (event.repeat) event.preventDefault();
+}
+
+onUnmounted(() => clearTimeout(timer));
 
 async function run(): Promise<void> {
   if (busy.value) return;
   busy.value = true;
   failure.value = null;
+  status.value = text.pending(props.label);
   try {
     await perform(props.action, props.done);
   } catch (error) {
     failure.value = error instanceof Error ? error.message : String(error);
   } finally {
+    status.value = "";
     busy.value = false;
   }
 }
@@ -43,11 +98,25 @@ async function run(): Promise<void> {
 
 <template>
   <span class="action">
-    <AlertDialogRoot v-if="confirm">
-      <AlertDialogTrigger type="button" :aria-disabled="busy">{{ label }}</AlertDialogTrigger>
+    <AlertDialogRoot v-if="confirm" :open="open" @update:open="toggle">
+      <AlertDialogTrigger
+        type="button"
+        :aria-disabled="busy"
+        :class="{ hold, holding }"
+        @pointerdown.left="press"
+        @pointerup="release"
+        @pointerleave="release"
+        @pointercancel="release"
+        @keydown="key"
+        @keyup.enter.space.prevent="release"
+        @blur="release"
+        @click="click"
+        @contextmenu="hold && $event.preventDefault()"
+        >{{ label }}</AlertDialogTrigger
+      >
       <AlertDialogPortal>
         <AlertDialogOverlay class="overlay" />
-        <AlertDialogContent class="dialog">
+        <AlertDialogContent class="dialog" @keydown.capture="repeated">
           <AlertDialogTitle>{{ confirm.title }}</AlertDialogTitle>
           <AlertDialogDescription>{{ confirm.detail }}</AlertDialogDescription>
           <p class="dialog-actions">
@@ -58,6 +127,7 @@ async function run(): Promise<void> {
       </AlertDialogPortal>
     </AlertDialogRoot>
     <button v-else type="button" :aria-disabled="busy" @click="run">{{ label }}</button>
+    <span role="status" class="detail">{{ status }}</span>
     <span v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</span>
   </span>
 </template>
