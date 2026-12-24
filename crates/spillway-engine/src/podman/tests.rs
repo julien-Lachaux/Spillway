@@ -28,6 +28,7 @@ struct Script {
 struct ScriptedExec {
     script: Arc<Mutex<Script>>,
     info: String,
+    version: String,
 }
 
 impl ScriptedExec {
@@ -39,7 +40,7 @@ impl ScriptedExec {
             return Ok(self.info.clone());
         }
         if line.starts_with("version") {
-            return Ok(VERSION.to_string());
+            return Ok(self.version.clone());
         }
         let at = script
             .answers
@@ -100,6 +101,7 @@ fn engine_with(info: String, answers: Vec<(&'static str, Answer)>) -> (PodmanEng
             answers: answers.into(),
         })),
         info,
+        version: VERSION.to_string(),
     };
     let config = PodmanConfig::new(NetworkName::new("edge").unwrap());
     (
@@ -166,6 +168,29 @@ async fn facts_are_read_once_and_check_reads_them_again() {
     assert_eq!(exec.script.lock().unwrap().calls.len(), 5);
     let failed: Vec<_> = checks.iter().filter(|c| !c.ok).map(|c| &c.id).collect();
     assert_eq!(failed, ["edge-network"]);
+}
+
+#[tokio::test]
+async fn an_engine_older_than_the_minimum_fails_the_check() {
+    for (version, supported) in [
+        ("4.9.4", false),
+        ("5.0.3", false),
+        ("unknown", false),
+        ("5.1.0", true),
+        ("6.0.0", true),
+    ] {
+        let (_, mut exec) = engine(vec![("network ls", ok("[]"))]);
+        exec.version = VERSION.replace("5.4.2", version);
+        let config = PodmanConfig::new(NetworkName::new("edge").unwrap());
+        let engine = PodmanEngine::with_exec(config, Box::new(exec));
+        let checks = engine.check().await.unwrap();
+        let check = checks.iter().find(|c| c.id == "engine-version").unwrap();
+        assert_eq!(check.ok, supported, "{version}");
+        assert_eq!(
+            check.message,
+            format!("Podman {version}, 5.1 or later required")
+        );
+    }
 }
 
 #[tokio::test]

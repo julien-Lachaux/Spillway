@@ -53,8 +53,12 @@ fn facts_from_info() {
     assert_eq!(crate::satisfies(caps, &crate::CapabilityName::ALL), Ok(()));
     assert_eq!(caps.details["cgroup_manager"], "systemd");
     assert_eq!(facts.socket.as_deref(), Some(Path::new(SOCKET)));
-    assert_eq!(major("5.4.2"), Some(5));
-    assert_eq!(major("dev"), None);
+    assert_eq!(release("5.4.2"), Some((5, 4)));
+    assert_eq!(release("5.1.0-rc1"), Some((5, 1)));
+    assert_eq!(release("10.0"), Some((10, 0)));
+    assert_eq!(release("5"), None);
+    assert_eq!(release("5-dev"), None);
+    assert_eq!(release("dev"), None);
 }
 
 #[test]
