@@ -705,3 +705,7 @@ input.key {
     position: static;
   }
 }
+
+.form label.check {
+  color: var(--color-text);
+}

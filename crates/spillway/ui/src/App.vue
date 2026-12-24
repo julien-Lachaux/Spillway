@@ -17,8 +17,11 @@ import type {
   Settings,
   TrackedTask,
 } from "./data/types";
-import { href, screens, useRoute } from "./route";
+import { href, places, screens, useRoute, type Screen } from "./route";
 import ActivityScreen from "./screens/ActivityScreen.vue";
+import AddEnvironmentScreen from "./screens/AddEnvironmentScreen.vue";
+import LinkGithubScreen from "./screens/LinkGithubScreen.vue";
+import NewProjectScreen from "./screens/NewProjectScreen.vue";
 import ConfigurationScreen from "./screens/ConfigurationScreen.vue";
 import JournalScreen from "./screens/JournalScreen.vue";
 import OrchestratorScreen from "./screens/OrchestratorScreen.vue";
@@ -42,6 +45,13 @@ import WorkspacesScreen from "./screens/WorkspacesScreen.vue";
 import { text } from "./strings";
 
 const props = defineProps<{ client: DataClient }>();
+
+const placeTitles = {
+  welcome: text.welcome,
+  "add-environment": text.addEnvironment,
+  "link-github": text.linkGithub,
+  "new-project": text.newProject,
+};
 
 const environments = shallowRef<EnvironmentSnapshot[] | null>(null);
 const issues = shallowRef<Issue[]>([]);
@@ -92,9 +102,8 @@ const title = computed(
     task.value?.task.title ??
     (newTask.value
       ? text.newTask
-      : route.value.screen === "welcome"
-        ? text.welcome
-        : text.sections[route.value.screen]),
+      : (placeTitles[route.value.screen as keyof typeof placeTitles] ??
+        text.sections[route.value.screen as Screen])),
 );
 const newTask = computed(() => route.value.screen === "tasks" && route.value.item === "new");
 const unread = computed(() => issues.value.filter((i) => !i.read).length);
@@ -103,7 +112,7 @@ const keys = computed(() => keysOf(configuration.value?.shortcuts ?? {}));
 const entries = computed<Entry[]>(() => [
   ...screens.map((s) => ({ label: text.goEntry(text.sections[s]), href: href(s) })),
   { label: text.newTask, href: href("tasks", "new") },
-  { label: text.welcome, href: href("welcome") },
+  ...places.map((p) => ({ label: placeTitles[p], href: href(p) })),
   ...(environments.value ?? []).flatMap((e) =>
     e.name === null ? [] : [{ label: text.environmentEntry(e.name), href: href("environments", e.name) }],
   ),
@@ -227,6 +236,13 @@ watch(route, async () => {
         v-else-if="route.screen === 'welcome'"
         :environments="environments"
         :projects="projects.length"
+      />
+      <AddEnvironmentScreen v-else-if="route.screen === 'add-environment'" :client="client" />
+      <LinkGithubScreen v-else-if="route.screen === 'link-github'" :client="client" />
+      <NewProjectScreen
+        v-else-if="route.screen === 'new-project'"
+        :client="client"
+        :environments="environments"
       />
       <GroupsScreen v-else-if="route.screen === 'groups'" :projects="linkedProjects" />
       <NotificationsScreen

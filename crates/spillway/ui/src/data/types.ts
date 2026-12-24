@@ -345,3 +345,45 @@ export interface NewTask {
   language?: string;
   environment?: string;
 }
+
+/** What a machine presents before it is added. */
+export interface OfferedEnvironment {
+  name: string;
+  address: string;
+  fingerprint: string;
+  version: string;
+  /** Why every action would be refused. */
+  blocked: string | null;
+}
+
+/** The code to type on github.com. The device code stays in the core. */
+export interface GithubCode {
+  code: string;
+  page: string;
+  /** Seconds between two polls. */
+  interval: number;
+}
+
+export interface Deployment {
+  /** `owner/repo`. */
+  repository: string;
+  environment: string;
+  next: "adopt" | "key" | "clone" | "workspace" | "done";
+}
+
+export interface NewRepository {
+  environment: string;
+  name: string;
+  owner?: string;
+  public: boolean;
+}
+
+export interface DeploymentOutcome {
+  repository: string;
+  environment: string;
+  state: "done" | "key";
+  /** The deploy key to add by hand on GitHub. */
+  key: { title: string; public_key: string; fingerprint: string; old_fingerprint: string | null } | null;
+  url: string | null;
+  notes: string[];
+}

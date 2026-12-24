@@ -10,6 +10,8 @@ commands of the environment are those of [its contract](spillway-env.md).
 spillway env add dev-server-1 agent@dev-server-1
 ```
 
+The [desktop application](desktop.md) does the same from its "Ajouter un environnement" screen.
+
 The name is unique (lowercase letters, digits, `-`), the address is `user@server`. Reach the
 machine over your private network (Tailscale), with a key: no password is ever asked, and SSH
 must not need a prompt. A port or a key file is set in `~/.ssh/config` for the server name.

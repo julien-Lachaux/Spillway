@@ -25,6 +25,14 @@ const COMMANDS: &[&str] = &[
     "list_routes",
     "containers",
     "logs",
+    "environment_probe",
+    "environment_add",
+    "github_status",
+    "github_link_start",
+    "github_link_poll",
+    "deployments",
+    "project_create",
+    "project_deploy",
 ];
 
 fn main() {

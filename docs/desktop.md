@@ -16,6 +16,13 @@ checks its list of commands, its permissions, its content security policy and it
 - It can invoke the commands of the interface and nothing else: `capabilities/main.json` lists one
   permission per command, and no permission of Tauri itself.
 
+## Setting up from the window
+
+The application adds an environment, links GitHub and creates or deploys a project, as the command
+line does ([spec](../specs/spec-ui-data.md#setting-up-environment-github-link-project)). It runs
+`ssh` and `ssh-keygen` for an environment, `curl` and the system keychain for GitHub, and `git` and
+`spillway-project` to adopt Spillway: they must be on the `PATH` of the application.
+
 ## Build on Windows
 
 Needed once:
@@ -41,9 +48,11 @@ cargo build --release --locked
 is embedded at compile time: after changing it, run both builds again. There is no installer.
 
 The application reads `%APPDATA%\spillway\` (`environments.toml`, `ui.toml`) and keeps its database
-in `%LOCALAPPDATA%\spillway\client\ui.sqlite`. Environments are added with `spillway env add`
-([environments](environments.md)); build the client with `cargo build --release --locked -p spillway`
-at the root. Neither the client nor the application has been used on Windows yet.
+in `%LOCALAPPDATA%\spillway\client\ui.sqlite`. Environments are added in the application or with
+`spillway env add` ([environments](environments.md)); build the client with
+`cargo build --release --locked -p spillway` at the root. Linking GitHub, hence creating a project,
+needs a system keychain that is not supported on Windows yet. Neither the client nor the
+application has been used on Windows yet.
 
 ## Build on Linux
 

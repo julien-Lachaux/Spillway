@@ -9,6 +9,7 @@ use spillway::transport::Program;
 use spillway_ui_data::{default_path, CurveCache, Snapshot, Store};
 
 use crate::reads::Tasks;
+use crate::setup::Ongoing;
 use crate::{snapshots, CommandError, Fleet, SshFleet};
 
 /// The view asks for several derived readings at once: they share one collection this long.
@@ -61,6 +62,7 @@ pub struct App<F: Fleet = SshFleet> {
     pub(crate) config: PathBuf,
     pub(crate) snapshots: Shared<Vec<Snapshot>>,
     pub(crate) tasks: Shared<Tasks>,
+    pub(crate) ongoing: Ongoing,
 }
 
 impl App<SshFleet> {
@@ -81,6 +83,7 @@ impl<F: Fleet> App<F> {
             config: config.to_path_buf(),
             snapshots: Shared::new(),
             tasks: Shared::new(),
+            ongoing: Ongoing::default(),
         })
     }
 

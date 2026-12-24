@@ -4,6 +4,7 @@ import { reactive, ref, useId, watch } from "vue";
 import KeyEditor from "../components/KeyEditor.vue";
 import type { Configuration, EnvironmentSnapshot, Settings } from "../data/types";
 import { environmentName } from "../model";
+import { href } from "../route";
 import { text } from "../strings";
 
 const props = defineProps<{
@@ -112,6 +113,11 @@ const responds = (value: boolean | null) => (value === null ? text.notTested : v
       <p><button type="button" :aria-disabled="testing" @click="testProviders">{{ text.testProviders }}</button></p>
       <p role="status" class="detail">{{ testSaid }}</p>
     </template>
+  </section>
+
+  <section aria-labelledby="configuration-github">
+    <h2 id="configuration-github">GitHub</h2>
+    <p><a :href="href('link-github')">{{ text.linkGithub }}</a></p>
   </section>
 
   <section aria-labelledby="configuration-versions">

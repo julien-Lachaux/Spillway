@@ -14,7 +14,7 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 use spillway_routing::plain;
@@ -475,48 +475,95 @@ pub fn login(token: &Token) -> Result<String, String> {
     }
 }
 
-/// The device flow: the operator types a code on github.com while this waits.
-pub fn device_flow(client_id: &str, show: impl Fn(&str, &str)) -> Result<Session, String> {
-    // No scope: a GitHub App has its own permissions.
-    let asked = call(DEVICE_CODE, None, Some(&json!({"client_id": client_id})))?;
-    let field = |name: &str| asked.body[name].as_str();
-    let (Some(device), Some(code), Some(page)) = (
-        field("device_code"),
-        field("user_code"),
-        field("verification_uri"),
-    ) else {
-        if asked.body["error"] == "device_flow_disabled" {
-            return Err("select 'Enable Device Flow' in the settings of the app".into());
+/// Whether the keychain holds a link. Fails when there is no keychain to hold one.
+pub fn is_linked() -> Result<bool, String> {
+    Ok(kept()?.is_some())
+}
+
+/// A device flow that was started: the operator types `code` at `page`, then it is polled.
+pub struct DeviceFlow {
+    client_id: String,
+    /// Fetches the token once the code is typed: as secret as it is.
+    device: String,
+    pub code: String,
+    pub page: String,
+    /// Seconds to wait before the next poll.
+    pub interval: u64,
+    deadline: Instant,
+}
+
+impl DeviceFlow {
+    pub fn start(client_id: &str) -> Result<Self, String> {
+        // No scope: a GitHub App has its own permissions.
+        let asked = call(DEVICE_CODE, None, Some(&json!({"client_id": client_id})))?;
+        let field = |name: &str| asked.body[name].as_str();
+        let (Some(device), Some(code), Some(page)) = (
+            field("device_code"),
+            field("user_code"),
+            field("verification_uri"),
+        ) else {
+            if asked.body["error"] == "device_flow_disabled" {
+                return Err("select 'Enable Device Flow' in the settings of the app".into());
+            }
+            return Err(asked.why());
+        };
+        if !page.starts_with("https://github.com/") {
+            return Err("GitHub's answer is not understood".into());
         }
-        return Err(asked.why());
-    };
-    if !page.starts_with("https://github.com/") {
-        return Err("GitHub's answer is not understood".into());
+        let lasts = asked.body["expires_in"].as_u64().unwrap_or(900).min(1800);
+        Ok(Self {
+            client_id: client_id.into(),
+            device: device.into(),
+            code: plain(code),
+            page: plain(page),
+            interval: asked.body["interval"].as_u64().unwrap_or(5).clamp(1, 60),
+            deadline: Instant::now() + Duration::from_secs(lasts),
+        })
     }
-    show(&plain(code), &plain(page));
-    let mut interval = asked.body["interval"].as_u64().unwrap_or(5).clamp(1, 60);
-    let mut left = asked.body["expires_in"].as_u64().unwrap_or(900).min(1800);
-    let poll = json!({
-        "client_id": client_id,
-        "device_code": device,
-        "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
-    });
-    while left > 0 {
-        thread::sleep(Duration::from_secs(interval));
-        left = left.saturating_sub(interval);
+
+    pub fn expired(&self) -> bool {
+        Instant::now() >= self.deadline
+    }
+
+    /// `None` while GitHub waits for the code. An error ends the flow.
+    pub fn poll(&mut self) -> Result<Option<Session>, String> {
+        let poll = json!({
+            "client_id": self.client_id,
+            "device_code": self.device,
+            "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+        });
         let answer = call(ACCESS_TOKEN, None, Some(&poll))?;
         if answer.body["access_token"].is_string() {
-            return Session::from_answer(client_id, &answer);
+            return Session::from_answer(&self.client_id, &answer).map(Some);
         }
         match answer.body["error"].as_str() {
-            Some("authorization_pending") => {}
-            Some("slow_down") => interval = (interval + 5).min(60),
-            Some("access_denied") => return Err("the link was refused on GitHub".into()),
-            Some("expired_token") => break,
-            _ => return Err(answer.why()),
+            Some("authorization_pending") => Ok(None),
+            Some("slow_down") => {
+                self.interval = (self.interval + 5).min(60);
+                Ok(None)
+            }
+            Some("access_denied") => Err("the link was refused on GitHub".into()),
+            Some("expired_token") => Err(code_expired()),
+            _ => Err(answer.why()),
         }
     }
-    Err(format!("the code expired: {LINK_AGAIN}"))
+}
+
+pub fn code_expired() -> String {
+    format!("the code expired: {LINK_AGAIN}")
+}
+
+/// The device flow at a terminal: the operator types a code on github.com while this waits.
+pub fn device_flow(client_id: &str, show: impl Fn(&str, &str)) -> Result<Session, String> {
+    let mut flow = DeviceFlow::start(client_id)?;
+    show(&flow.code, &flow.page);
+    while !flow.expired() {
+        thread::sleep(Duration::from_secs(flow.interval));
+        if let Some(session) = flow.poll()? {
+            return Ok(session);
+        }
+    }
+    Err(code_expired())
 }
 
 #[cfg(test)]

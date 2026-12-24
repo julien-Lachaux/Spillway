@@ -3,7 +3,8 @@ import { ref } from "vue";
 
 import { text } from "../strings";
 
-const props = defineProps<{ value: string }>();
+/** `label`: the accessible name, for what is not a URL. */
+const props = defineProps<{ value: string; label?: string }>();
 /** Said aloud once, by the live region. */
 const outcome = ref("");
 
@@ -19,6 +20,6 @@ async function copy(): Promise<void> {
 </script>
 
 <template>
-  <button type="button" class="copy" :aria-label="text.copyUrl(value)" @click="copy">{{ text.copy }}</button>
+  <button type="button" class="copy" :aria-label="label ?? text.copyUrl(value)" @click="copy">{{ text.copy }}</button>
   <span role="status" class="visually-hidden">{{ outcome }}</span>
 </template>

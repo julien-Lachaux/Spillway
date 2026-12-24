@@ -70,6 +70,14 @@ commands! {
     list_routes(environment: String);
     containers(environment: String, slug: String);
     logs(environment: String, slug: String);
+    environment_probe(name: String, address: String);
+    environment_add(name: String, address: String, fingerprint: String);
+    github_status();
+    github_link_start(client_id: Option<String>);
+    github_link_poll();
+    deployments();
+    project_create(environment: String, name: String, owner: Option<String>, public: bool);
+    project_deploy(environment: String, repository: String);
 }
 
 /// Whether the window may go to `url`: the embedded view only, never a remote page.

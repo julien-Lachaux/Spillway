@@ -5,14 +5,13 @@
 
 mod collect;
 mod env;
-mod github;
 mod project;
 mod review;
 mod routing;
 mod schedule;
 mod task;
 
-use spillway::{client, environments, moving, transport};
+use spillway::{client, deploy, enroll, environments, failure, github, moving, transport};
 use std::ffi::OsString;
 use std::process::ExitCode;
 

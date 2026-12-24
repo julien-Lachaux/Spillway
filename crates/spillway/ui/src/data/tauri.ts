@@ -23,6 +23,8 @@ export function tauriClient(invoke: Invoke): DataClient {
     }
   }
 
+  const login = async (answer: Promise<{ login: string | null }>) => (await answer).login;
+
   return {
     listEnvironments: () => call("list_environments"),
     attention: () => call("attention"),
@@ -42,6 +44,16 @@ export function tauriClient(invoke: Invoke): DataClient {
     retryTask: (orchestrator, task) => call("task_retry", { orchestrator, task }),
     approveTask: (orchestrator, task) => call("task_approve", { orchestrator, task }),
     markRead: (ids) => call("mark_read", { ids }),
+    probeEnvironment: (name, address) => call("environment_probe", { name, address }),
+    addEnvironment: (name, address, fingerprint) =>
+      call("environment_add", { name, address, fingerprint }),
+    githubStatus: () => login(call("github_status")),
+    startGithubLink: (clientId) => call("github_link_start", { client_id: clientId || null }),
+    pollGithubLink: () => login(call("github_link_poll")),
+    deployments: () => call("deployments"),
+    createProject: (repository) => call("project_create", { ...repository }),
+    deployProject: (environment, repository) =>
+      call("project_deploy", { environment, repository }),
     history: (environment, from, to, step) => call("history", { environment, from, to, step }),
     listRuns: (environment) => call("list_runs", { environment }),
     listWorktrees: (environment) => call("list_worktrees", { environment }),
