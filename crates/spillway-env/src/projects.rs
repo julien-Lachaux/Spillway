@@ -25,6 +25,11 @@ impl IsolationModes {
         self.container > 0 && self.shared > 0
     }
 
+    /// Whether `environment.check` passes: agents that ask for a container cannot start yet.
+    pub fn ok(&self) -> bool {
+        self.container == 0
+    }
+
     pub fn message(&self) -> String {
         let mut text = if self.mixed() {
             format!(
@@ -35,7 +40,7 @@ impl IsolationModes {
         } else if self.container > 0 {
             format!(
                 "projects ask for containers for their agents ({}): containers are not \
-                 available yet",
+                 available yet, so these agents cannot start",
                 self.container
             )
         } else {
@@ -145,12 +150,14 @@ mod tests {
         let modes = isolation_modes(root);
         assert_eq!((modes.container, modes.shared), (2, 0));
         assert!(!modes.mixed());
-        assert!(modes.message().contains("not available yet"));
+        assert!(!modes.ok());
+        assert!(modes.message().contains("cannot start"));
 
         project(root, "three", None);
         let modes = isolation_modes(root);
         assert_eq!((modes.container, modes.shared), (2, 1));
         assert!(modes.mixed());
+        assert!(!modes.ok());
         assert!(modes.message().contains("2 container, 1 shared"));
     }
 

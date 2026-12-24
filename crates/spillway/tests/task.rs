@@ -386,6 +386,93 @@ fn a_project_is_not_assigned_when_another_has_it_or_cannot_be_asked() {
     );
 }
 
+fn status_of(projects: Value) -> Value {
+    json!({"state": "running", "since": "2026-12-24T08:00:00Z", "projects": projects,
+           "tasks": {}, "warnings": []})
+}
+
+#[test]
+fn status_lists_what_every_orchestrator_manages_and_changes_nothing() {
+    let home = Home::new();
+    box_environment(&home);
+    home.answer("status", status_of(json!([])));
+    home.write(
+        "remote/status",
+        &format!(
+            "{}\n",
+            json!({"ok": true, "contract": 1, "data": status_of(json!([{"project": "demo",
+                "environments": ["box", "local"], "assigned_at": "2026-12-23T10:00:00Z"}]))})
+        ),
+    );
+    let o = home.run(&["orchestrator", "status"]);
+    assert_eq!(o.status.code(), Some(0), "{}", said(&o));
+    let text = String::from_utf8_lossy(&o.stdout);
+    let rows: Vec<Vec<&str>> = text
+        .lines()
+        .map(|l| l.split_whitespace().collect())
+        .collect();
+    assert_eq!(rows[1], ["local", "running", "-", "-", "-"], "{text}");
+    assert_eq!(
+        rows[2],
+        [
+            "box",
+            "running",
+            "demo",
+            "box,local",
+            "2026-12-23T10:00:00Z"
+        ],
+        "{text}"
+    );
+
+    let o = home.run(&["orchestrator", "status", "--orchestrator", "box", "--json"]);
+    let out: Value = serde_json::from_slice(&o.stdout).unwrap();
+    let asked = out["orchestrators"].as_array().unwrap();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0]["projects"][0]["project"], "demo");
+    for request in home.requests().lines() {
+        assert!(request.contains("\"command\":\"status\""), "{request}");
+    }
+}
+
+#[test]
+fn status_says_which_orchestrator_cannot_be_read() {
+    let home = Home::new();
+    box_environment(&home);
+    home.answer("status", status_of(json!([])));
+
+    // `box` answers nothing, and nothing says it is not an orchestrator.
+    let o = home.run(&["orchestrator", "status"]);
+    assert_eq!(o.status.code(), Some(0), "{}", said(&o));
+    assert!(
+        said(&o).contains("spillway: box: unreachable"),
+        "{}",
+        said(&o)
+    );
+
+    let o = home.run(&["orchestrator", "status", "--orchestrator", "box"]);
+    assert_eq!(o.status.code(), Some(4), "{}", said(&o));
+
+    let o = home.run(&["orchestrator", "status", "--max-attempts", "2"]);
+    assert_eq!(o.status.code(), Some(2), "{}", said(&o));
+}
+
+#[test]
+fn a_refusal_of_the_orchestrator_is_shown_with_its_code() {
+    let home = Home::new();
+    home.answer("status", json!({"projects": []}));
+    home.write(
+        "answers/project.assign",
+        "{\"ok\":false,\"contract\":1,\"error\":{\"code\":\"project_already_assigned\",\"message\":\"taken\"}}\n",
+    );
+    let o = home.run(&["orchestrator", "assign", "demo", "local"]);
+    assert_eq!(o.status.code(), Some(1), "{}", said(&o));
+    assert!(
+        said(&o).contains("taken (project_already_assigned)"),
+        "{}",
+        said(&o)
+    );
+}
+
 #[test]
 fn an_agent_may_not_assign_or_close() {
     let home = Home::new();

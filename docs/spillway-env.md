@@ -286,7 +286,8 @@ Over RPC, `agent.start` takes `slug`, `role`, `provider`, `model`, `brief` (64 K
 `agent start` answers `not_configured` for a project whose definition asks for
 `agents.isolation = "container"`, at the default base branch (as last fetched) or in the
 workspace's worktree, and when either definition cannot be read. The tasks of such a project do
-not run until containers are available.
+not run until containers are available. While a project asks for containers, the `isolation` check
+of `environment check` fails: it reports, it blocks nothing.
 
 **Providers** are configured by the operator in `providers.toml`, beside the settings file
 (`/etc/spillway/providers.toml`, root's, on a remote environment; `~/.config/spillway/` on a

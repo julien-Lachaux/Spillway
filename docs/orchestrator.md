@@ -57,6 +57,7 @@ From the workstation, for the operator:
 ```bash
 spillway orchestrator assign <project> <env>... [--orchestrator <env>] \
     [--max-attempts <n>] [--session-timeout <seconds>]
+spillway orchestrator status [--orchestrator <env>] [--json]
 spillway task link <task-id> --card <id> --title <title> --list <list> [--orchestrator <env>]
 spillway task done <task-id> [--orchestrator <env>]
 ```
@@ -67,6 +68,11 @@ spillway task done <task-id> [--orchestrator <env>]
   environment is asked first: if one already manages the project, or cannot be checked, nothing
   is assigned. An unreachable environment is passed over only when its roles, as last read, do
   not include `orchestrator`. To change orchestrator, use `spillway task move`.
+- `status` lists, for every known environment, the projects its orchestrator manages, their
+  environments and since when. It changes nothing. An environment that cannot be asked is listed
+  as `unreachable` (or `incompatible`, `error`) and the command succeeds, unless it is the one
+  named with `--orchestrator`. One that does not answer and whose roles, as last read, do not
+  include `orchestrator` is left out, as is a workstation without `spillway-orchestrator`.
 - `link` records the card of a task, with the identifier, title and list given: the client does
   not read a card board.
 - `done` is described under [Publication](#publication).

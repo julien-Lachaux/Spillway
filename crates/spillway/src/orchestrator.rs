@@ -5,29 +5,42 @@
 use std::ffi::OsString;
 use std::process::ExitCode;
 
+use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use spillway_common::environment::Role;
 use spillway_routing::plain;
 
 use crate::client::{self, Environment, Problem};
-use crate::env::{actor, failed, find, finish, of, operator_only, usage, Failure, Line};
+use crate::env::{
+    actor, failed, find, finish, of, operator_only, printed, table, usage, Failure, Line,
+};
 use crate::environments::{self, Entry, LOCAL};
 
 const HELP: &str = "\
 spillway orchestrator: the projects the orchestrators manage
 
-Usage: spillway orchestrator assign <project> <env>... [options]
+Usage: spillway orchestrator <command> [options]
 
-  assign      the orchestrator starts managing the project; its tasks run on the
+Commands:
+  assign <project> <env>...
+              the orchestrator starts managing the project; its tasks run on the
               environments given, in this order
+  status      the projects each orchestrator manages; changes nothing
 
-Options:
+Options of status:
+  --orchestrator <env>   only that one (default: every known environment)
+  --json                 for tools
+
+Options of assign:
   --orchestrator <env>   the environment the orchestrator runs on (default: local)
   --max-attempts <n>     attempts per task, 1 to 100 (default: 6)
   --session-timeout <s>  seconds an agent session may run, 60 to 86400 (default: 7200)
 
 Every other known environment is asked first: a project that one of them manages, or
 that cannot be checked, is not assigned. To change orchestrator, use 'spillway task move'.
+
+status lists an unreachable environment as such and still succeeds, unless it is the one
+named with --orchestrator.
 ";
 
 const OWN_OPTIONS: [&str; 2] = ["--max-attempts", "--session-timeout"];
@@ -85,8 +98,18 @@ pub fn orchestrator(args: impl Iterator<Item = OsString>) -> ExitCode {
 
 fn run(line: &Line, options: &Options) -> Result<String, Failure> {
     let words: Vec<&str> = line.words.iter().map(String::as_str).collect();
-    let ["assign", project, names @ ..] = words.as_slice() else {
-        return Err(usage("expected 'assign <project> <env>...' (see --help)"));
+    let (project, names) = match words.as_slice() {
+        ["assign", project, names @ ..] => (project, names),
+        ["status"] => {
+            options.allow(&[])?;
+            line.allow(&["--orchestrator"], &[])?;
+            return status(line);
+        }
+        _ => {
+            return Err(usage(
+                "expected 'assign <project> <env>...' or 'status' (see --help)",
+            ))
+        }
     };
     if names.is_empty() {
         return Err(usage("assign needs at least one environment"));
@@ -133,6 +156,119 @@ fn run(line: &Line, options: &Options) -> Result<String, Failure> {
     ))
 }
 
+/// What each orchestrator says it manages. Read only.
+fn status(line: &Line) -> Result<String, Failure> {
+    let asked = line.value("--orchestrator");
+    let list = match asked {
+        Some(name) => vec![find(name)?],
+        None => every_environment()?,
+    };
+    let mut values = Vec::new();
+    let mut rows = Vec::new();
+    for environment in &list {
+        let name = environment.name.as_str();
+        let answer = ask_status(environment).and_then(|status| {
+            let projects: Vec<Managed> = client::typed(status["projects"].clone())?;
+            Ok((status, projects))
+        });
+        match answer {
+            Ok((status, projects)) => {
+                for warning in status["warnings"].as_array().into_iter().flatten() {
+                    if let Some(warning) = warning.as_str() {
+                        eprintln!("spillway: {name}: warning: {}", plain(warning));
+                    }
+                }
+                let state = status["state"].as_str().unwrap_or("-");
+                if projects.is_empty() {
+                    rows.push([name, state, "-", "-", "-"].map(String::from).into());
+                }
+                for p in projects {
+                    rows.push(vec![
+                        name.into(),
+                        state.into(),
+                        p.project,
+                        p.environments.join(","),
+                        p.assigned_at,
+                    ]);
+                }
+                values.push(json!({
+                    "name": name, "state": status["state"], "since": status["since"],
+                    "projects": status["projects"], "tasks": status["tasks"],
+                    "warnings": status["warnings"],
+                }));
+            }
+            // Asked for by name: say why, with the exit status of the other commands.
+            Err(problem) if asked.is_some() => return Err(of(name, &problem)),
+            Err(problem) if runs_none(environment, &problem) => {}
+            Err(problem) => {
+                let reason = problem.text();
+                eprintln!("spillway: {name}: {}", plain(&reason));
+                let state = match problem {
+                    Problem::Unreachable(_) => "unreachable",
+                    Problem::Incompatible(_) => "incompatible",
+                    Problem::Refused(_) => "error",
+                };
+                rows.push([name, state, "?", "?", "?"].map(String::from).into());
+                values.push(json!({"name": name, "state": state, "reason": reason}));
+            }
+        }
+    }
+    Ok(printed(line, &json!({ "orchestrators": values }), || {
+        if rows.is_empty() {
+            return "no orchestrator among the known environments\n".into();
+        }
+        let head = [
+            "ORCHESTRATOR",
+            "STATE",
+            "PROJECT",
+            "ENVIRONMENTS",
+            "ASSIGNED",
+        ];
+        table(&head, &rows)
+    }))
+}
+
+/// One project of a `status` answer.
+#[derive(Deserialize)]
+struct Managed {
+    project: String,
+    environments: Vec<String>,
+    assigned_at: String,
+}
+
+fn ask_status(environment: &Environment) -> Result<Value, Problem> {
+    environment.orchestrator("status", Map::new(), &actor())
+}
+
+/// The local environment, then the named ones.
+fn every_environment() -> Result<Vec<Environment>, Failure> {
+    let folder = environments::folder().map_err(failed)?;
+    let named = environments::read(&folder).map_err(failed)?;
+    Ok(std::iter::once(Environment::local())
+        .chain(named.into_iter().filter_map(|entry| match entry {
+            Entry::Named(n) => Some(Environment {
+                name: n.name.clone(),
+                remote: Some(n),
+            }),
+            Entry::Destination(_) => None,
+        }))
+        .collect())
+}
+
+/// Whether a failed `status` only says that no orchestrator is there to ask.
+fn runs_none(environment: &Environment, problem: &Problem) -> bool {
+    match problem {
+        // No orchestrator is installed on this workstation.
+        Problem::Unreachable(why)
+            if environment.remote.is_none()
+                && why.starts_with("cannot start spillway-orchestrator") =>
+        {
+            true
+        }
+        _ => lacks_the_role(environment),
+    }
+}
+
 /// The roles of an environment: as it says now, or as last read.
 fn roles(environment: &Environment) -> Option<Vec<Role>> {
     match environment.info(&actor()) {
@@ -161,19 +297,11 @@ fn check_role(target: &Environment) -> Result<(), Failure> {
 
 /// No orchestrator other than `target` may already manage the project.
 fn check_free(target: &Environment, project: &str) -> Result<(), Failure> {
-    let folder = environments::folder().map_err(failed)?;
-    let named = environments::read(&folder).map_err(failed)?;
-    let others = std::iter::once(Environment::local())
-        .chain(named.into_iter().filter_map(|entry| match entry {
-            Entry::Named(n) => Some(Environment {
-                name: n.name.clone(),
-                remote: Some(n),
-            }),
-            Entry::Destination(_) => None,
-        }))
+    let others = every_environment()?
+        .into_iter()
         .filter(|e| e.name != target.name);
     for other in others {
-        match other.orchestrator("status", Map::new(), &actor()) {
+        match ask_status(&other) {
             Ok(status) => {
                 if manages(&status, project) {
                     return Err(failed(format!(
@@ -183,11 +311,7 @@ fn check_free(target: &Environment, project: &str) -> Result<(), Failure> {
                     )));
                 }
             }
-            // No orchestrator is installed on this workstation.
-            Err(Problem::Unreachable(why))
-                if other.remote.is_none()
-                    && why.starts_with("cannot start spillway-orchestrator") => {}
-            Err(_) if lacks_the_role(&other) => {}
+            Err(problem) if runs_none(&other, &problem) => {}
             Err(problem) => {
                 let mut failure = of(&other.name, &problem);
                 failure.message = format!(

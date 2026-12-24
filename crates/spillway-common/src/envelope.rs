@@ -92,6 +92,17 @@ error_codes! {
     ProjectRequiresNewer => "project_requires_newer",
     RuntimeError => "runtime_error",
     Internal => "internal",
+    // The codes `spillway-orchestrator` adds to the above (`spec-orchestrator`).
+    UnknownTask => "unknown_task",
+    InvalidState => "invalid_state",
+    AgentInactive => "agent_inactive",
+    UnknownLevel => "unknown_level",
+    ApprovalRequired => "approval_required",
+    NoModel => "no_model",
+    TooManyAttempts => "too_many_attempts",
+    JournalUnavailable => "journal_unavailable",
+    ProjectNotAssigned => "project_not_assigned",
+    ProjectAlreadyAssigned => "project_already_assigned",
 }
 
 impl ErrorCode {
@@ -257,11 +268,35 @@ mod tests {
             };
             assert_eq!(code.exit_status(), status, "{code}");
         }
-        assert_eq!(ErrorCode::ALL.len(), 29);
+        assert_eq!(ErrorCode::ALL.len(), 39);
         assert_eq!(
             serde_json::from_str::<ErrorCode>(r#""added_later""#).unwrap(),
             ErrorCode::Unrecognised
         );
+    }
+
+    #[test]
+    fn a_refusal_of_the_orchestrator_keeps_its_code() {
+        for code in [
+            "unknown_task",
+            "invalid_state",
+            "agent_inactive",
+            "unknown_level",
+            "approval_required",
+            "no_model",
+            "too_many_attempts",
+            "journal_unavailable",
+            "project_not_assigned",
+            "project_already_assigned",
+        ] {
+            let line =
+                format!(r#"{{"ok":false,"contract":1,"error":{{"code":"{code}","message":"m"}}}}"#);
+            let Some(Reply::Failure(error)) = Reply::parse_line(&line) else {
+                panic!("not a failure: {line}");
+            };
+            assert_eq!(error.code.as_str(), code);
+            assert_eq!(error.code.exit_status(), 1, "{code}");
+        }
     }
 
     #[test]
