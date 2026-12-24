@@ -492,8 +492,12 @@ agent catalogue).
   fields, `schema_version`, semantic checks. This spec only uses it.
 - **Brief commands** (`brief prompt`, `brief import`): another card. They will be
   `spillway-project` subcommands and reuse the output layer of task 4.
-- **`spillway-env`**: reads `min_version` from `.spillway/`; whether that follows from the pinned
-  version is for its spec. Possible owner of Q6 (a), and of installing the binary on runners
+- **`spillway-env`**: reads `min_version` from `.spillway/`. Settled for `spillway-env` only: the
+  minimum is the pinned `version` of `.spillway/lock.toml`. A worktree that pins a newer version
+  than the `spillway-env` of its environment is refused (`project_requires_newer`) by
+  `workspace.up`, `agent.start`, `workspace.tests-start` and `workspace.changes`; reading and
+  clean-up commands keep working, and an equal or older pin is accepted. The other binaries are
+  not covered by this. Possible owner of Q6 (a), and of installing the binary on runners
   (Q4).
 - **Runners / runq**: the pre-push run that calls `check --rev`, how the hook submits it, and Q8.
 - **CI**: Spillway's own CI and the generic recipe for projects (Q4).

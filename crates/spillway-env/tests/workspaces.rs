@@ -817,6 +817,31 @@ fn an_older_environment_runs_nothing_of_the_project() {
 }
 
 #[test]
+fn a_workspace_that_comes_to_pin_a_newer_version_is_only_cleaned_up() {
+    let m = with_agent("exit 0");
+    m.write(
+        "home/spillway/demo/worktrees/demo-feat/.spillway/lock.toml",
+        "lock_format = 1\nversion = \"999.0.0\"\n",
+    );
+    m.commit(&m.worktree("demo-feat").display().to_string());
+
+    let based = json!({"slug": "demo-feat", "base": "main"});
+    for (command, args) in [
+        ("agent.start", start_args()),
+        ("workspace.tests-start", based.clone()),
+        ("workspace.changes", based),
+    ] {
+        let error = failure(&m.rpc(command, args), "project_requires_newer");
+        assert!(error.to_string().contains("999.0.0"), "{error}");
+    }
+    assert_eq!(m.agent("agent.show")["started_at"], Value::Null);
+
+    data(&m.rpc("agent.stop", json!({"slug": "demo-feat"})));
+    data(&m.rpc("workspace.down", json!({"slug": "demo-feat"})));
+    assert!(!m.worktree("demo-feat").exists());
+}
+
+#[test]
 fn a_url_that_never_answers_is_not_ready() {
     let m = Machine::new();
     m.write("status", "502");
@@ -1770,6 +1795,17 @@ fn the_definition_and_overlays_are_read_at_the_base_branch() {
     assert_eq!(read["overlays"][0]["key"], "dev-back");
     assert_eq!(read["overlays"][0]["content"], "Be terse.\n");
     assert_eq!(read["omitted"], json!([]));
+    assert_eq!(read["lock"], json!(null));
+    for (text, version) in [
+        ("lock_format = 9\nversion = \"0.4.0\"\n", json!("0.4.0")),
+        ("version = \"latest\"\n", json!(null)),
+        ("not toml [", json!(null)),
+    ] {
+        m.write("home/spillway/demo/repo/.spillway/lock.toml", text);
+        m.commit(&m.repo("demo"));
+        let read = data(&m.rpc("project.definition", json!({"project": "demo"})));
+        assert_eq!(read["lock"], json!({ "version": version }), "{text}");
+    }
     failure(
         &m.rpc(
             "project.definition",

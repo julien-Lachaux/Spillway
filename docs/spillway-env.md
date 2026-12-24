@@ -172,6 +172,11 @@ caller's. Its time limit is the project's `timeout_seconds`, else
 `SPILLWAY_HOOK_TIMEOUT_MAX_SECONDS` (1800). Without a `workspace.up`, the workspace is a
 worktree only and has no URL.
 
+A worktree whose `.spillway/lock.toml` pins a newer Spillway than this `spillway-env` is refused
+(`project_requires_newer`) by `up`, `agent start`, `workspace.tests-start` and
+`workspace.changes`: update `spillway-env`. `down` and the other commands that read or clean up
+keep working.
+
 `up` and `down` run a command only once the operator has
 [approved it](#approval-of-project-commands).
 
@@ -336,7 +341,9 @@ spillway-env workspace tests-show <slug> [--tail <n>]
 `project definition` gives the `commit` of the base branch (by default the remote's), the text of
 `.spillway/project.toml` (`null` when there is none) and the agent `overlays` there. It reads only
 those files, from Git's objects: the caller names no path, no link is followed, an overlay
-declared outside `.spillway/` or above 32 KiB is listed in `omitted`.
+declared outside `.spillway/` or above 32 KiB is listed in `omitted`. `lock` is `null` when the
+branch has no `.spillway/lock.toml`, else `{"version": …}`, the Spillway version it pins (`null`
+when the file does not give one).
 
 `workspace tests-start` (operator, orchestrator; the actor is declared, not verified) runs
 `tests.unit.command` then `tests.e2e.command` of the definition **at the base branch**, through

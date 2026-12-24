@@ -28,12 +28,16 @@ impl IsolationModes {
     pub fn message(&self) -> String {
         let mut text = if self.mixed() {
             format!(
-                "projects mix agent isolation modes ({} container, {} shared): \
-                 the shared agents can reach every worktree",
+                "projects mix agent isolation modes ({} container, {} shared): containers are \
+                 not available yet, and the shared agents can reach every worktree",
                 self.container, self.shared
             )
         } else if self.container > 0 {
-            format!("every project isolates its agents ({})", self.container)
+            format!(
+                "projects ask for containers for their agents ({}): containers are not \
+                 available yet",
+                self.container
+            )
         } else {
             format!("no project isolates its agents ({} shared)", self.shared)
         };
@@ -141,6 +145,7 @@ mod tests {
         let modes = isolation_modes(root);
         assert_eq!((modes.container, modes.shared), (2, 0));
         assert!(!modes.mixed());
+        assert!(modes.message().contains("not available yet"));
 
         project(root, "three", None);
         let modes = isolation_modes(root);

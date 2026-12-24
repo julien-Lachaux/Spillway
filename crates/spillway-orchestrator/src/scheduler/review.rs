@@ -87,6 +87,9 @@ fn start(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(),
         Ok(definition) => definition,
         Err(why) => return later(scheduler, &task, RETRY_SECONDS, why),
     };
+    if let Some(why) = definition.hold.clone() {
+        return later(scheduler, &task, OPERATOR_SECONDS, why);
+    }
     // A role the project turns off is passed over.
     if !definition.active(role) {
         let commit = match head(scheduler, &task, &base) {

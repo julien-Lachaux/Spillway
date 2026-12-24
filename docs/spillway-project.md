@@ -27,6 +27,11 @@ command runs; the lock records the exact number. `stable`, `lts` and ranges are 
 The command on your `PATH` hands over to the version that must do the work: the pinned one for
 `sync` and `check`, the requested one for `init` and `upgrade`.
 
+On an environment, the pinned version is also the minimum for `spillway-env`: in a workspace
+whose worktree pins a newer version than its own, `workspace up`, `agent start`, the test run and
+the reading of changes answer `project_requires_newer`. Update `spillway-env` there. `workspace
+down` and the other clean-up commands keep working.
+
 ## Adopting a project
 
 ```bash

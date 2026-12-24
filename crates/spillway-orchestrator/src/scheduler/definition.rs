@@ -1,7 +1,8 @@
 //! What a project's definition at the base branch changes in the scheduling: which agents are
-//! active and the default language. Read with `project.definition`.
+//! active, the default language, and whether the Spillway version it pins lets this
+//! orchestrator assign its tasks. Read with `project.definition`.
 
-use serde_json::json;
+use serde_json::{json, Value};
 use spillway_project::catalog;
 
 use super::Scheduler;
@@ -12,6 +13,9 @@ pub(super) struct Definition {
     pub language: Option<String>,
     /// `None`: no definition file, nothing is turned off.
     agents: Option<Vec<String>>,
+    /// Why no task of the project can be assigned: the catalogue of this orchestrator is not
+    /// known to be the project's.
+    pub hold: Option<String>,
 }
 
 impl Definition {
@@ -35,8 +39,12 @@ pub(super) fn read(
             CallError::Unreachable(why) => format!("no answer: {why}"),
             CallError::Refused(e) => format!("{}: {}", e.code, e.message),
         })?;
+    let hold = pin_hold(&answer, environment, spillway_common::version());
     let Some(text) = answer["definition"].as_str() else {
-        return Ok(Definition::default());
+        return Ok(Definition {
+            hold,
+            ..Definition::default()
+        });
     };
     let table: toml::Table = text
         .parse()
@@ -54,5 +62,30 @@ pub(super) fn read(
     Ok(Definition {
         language,
         agents: Some(agents),
+        hold,
     })
+}
+
+/// No lock file: the project pins nothing. Anything else that is not exactly `own` holds its
+/// tasks, an answer that says nothing of the lock included.
+fn pin_hold(answer: &Value, environment: &str, own: &str) -> Option<String> {
+    match answer.get("lock") {
+        Some(Value::Null) => None,
+        Some(lock) => match lock["version"].as_str() {
+            Some(pinned) if pinned == own => None,
+            Some(pinned) => Some(format!(
+                "the project pins Spillway {pinned}, this orchestrator is {own}: install \
+                 Spillway {pinned} where the orchestrator runs"
+            )),
+            None => Some(
+                "the Spillway version pinned in .spillway/lock.toml cannot be read at the base \
+                 branch: restore the file there"
+                    .into(),
+            ),
+        },
+        None => Some(format!(
+            "{environment} does not tell which Spillway version the project pins: update \
+             spillway-env there to {own}"
+        )),
+    }
 }
