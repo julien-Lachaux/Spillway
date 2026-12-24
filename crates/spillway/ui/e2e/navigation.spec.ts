@@ -56,19 +56,27 @@ test("goes from a list to a detail and back, and follows the history", async ({ 
   await expect(title(page)).toHaveText("Export the list");
 });
 
+/**
+ * Through the sidebar. The click does not wait for the new screen, and the one being left may
+ * have a filter of the same name: its title comes first.
+ */
+async function show(page: Page, name: string): Promise<void> {
+  await menu(page).getByRole("link", { name }).click();
+  await expect(title(page)).toHaveText(name);
+  await loaded(page);
+}
+
 test("filters the lists", async ({ page }) => {
   await open(page, "#/tasks");
   await page.getByLabel("État").selectOption({ label: "En échec" });
   await expect(page.getByRole("status").filter({ hasText: "1 tâche" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Export the list" })).toBeVisible();
 
-  await menu(page).getByRole("link", { name: "Ateliers" }).click();
-  await loaded(page);
+  await show(page, "Ateliers");
   await page.getByLabel("Projet").selectOption("demo-lib");
   await expect(page.getByRole("status").filter({ hasText: "1 atelier" })).toBeVisible();
 
-  await menu(page).getByRole("link", { name: "Journal" }).click();
-  await loaded(page);
+  await show(page, "Journal");
   await page.getByLabel("Environnement").selectOption("dev-server-1");
   await expect(page.getByRole("main").locator("tbody tr")).toHaveCount(1);
 });
