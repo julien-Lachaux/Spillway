@@ -7,6 +7,7 @@ mod app;
 mod dispatch;
 mod error;
 mod fleet;
+mod open;
 mod reads;
 mod settings;
 mod setup;

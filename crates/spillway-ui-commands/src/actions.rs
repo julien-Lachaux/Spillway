@@ -5,15 +5,18 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
+use spillway::client::{self, Environment};
+use spillway::environments::{self, Entry, LOCAL};
 use spillway::moving::{self, Stopped};
 use spillway::transport::Program;
 use spillway_common::environment::Check;
+use spillway_common::workspace::{Route, Workspace};
 use spillway_ui_data::{Kind, Thresholds};
 
 use crate::app::{lock, now, App};
 use crate::reads::Configuration;
 use crate::snapshots::ask;
-use crate::{settings, CommandError, Fleet};
+use crate::{open, settings, CommandError, Fleet};
 
 /// What `task.create` takes, and the orchestrator that gets it. The values are checked there.
 #[derive(Deserialize, Serialize)]
@@ -36,16 +39,137 @@ pub(crate) struct NewTask {
 }
 
 impl<F: Fleet> App<F> {
-    /// `workspace.down`, never with `force`.
-    pub(crate) fn workspace_down(&self, environment: &str, slug: &str) -> Result<(), CommandError> {
+    /// One command that changes something on an environment.
+    fn env_action(
+        &self,
+        environment: &str,
+        command: &str,
+        args: &[(&str, &str)],
+    ) -> Result<Value, CommandError> {
         self.usable(environment)?;
-        let args = Map::from_iter([("slug".to_string(), Value::from(slug))]);
-        let done = self
-            .fleet
-            .call(environment, Program::Env, "workspace.down", args);
+        let args = args
+            .iter()
+            .map(|(name, value)| (name.to_string(), Value::from(*value)))
+            .collect();
+        let done = self.fleet.call(environment, Program::Env, command, args);
         // Even a failure may have changed something.
         self.changed();
-        done?;
+        Ok(done?)
+    }
+
+    /// `workspace.up`: a new workspace, or an existing one started again. Answers with its slug.
+    pub(crate) fn workspace_up(
+        &self,
+        environment: &str,
+        project: &str,
+        branch: &str,
+        base: Option<&str>,
+    ) -> Result<String, CommandError> {
+        let mut args = vec![("repo", project), ("branch", branch)];
+        if let Some(base) = base.filter(|b| !b.is_empty()) {
+            args.push(("base", base));
+        }
+        let data = self.env_action(environment, "workspace.up", &args)?;
+        let workspace: Workspace = client::typed(data)?;
+        Ok(workspace.slug)
+    }
+
+    /// `workspace.down`, never with `force`.
+    pub(crate) fn workspace_down(&self, environment: &str, slug: &str) -> Result<(), CommandError> {
+        self.env_action(environment, "workspace.down", &[("slug", slug)])?;
+        Ok(())
+    }
+
+    /// The URL is read from the environment now: the view never gives one.
+    pub(crate) fn workspace_open(&self, environment: &str, slug: &str) -> Result<(), CommandError> {
+        self.usable(environment)?;
+        let args = Map::from_iter([("slug".to_string(), Value::from(slug))]);
+        let workspace: Workspace = ask(&self.fleet, environment, "workspace.show", args, None)?;
+        let url = workspace
+            .url
+            .ok_or_else(|| CommandError::new("no_url", "this workspace has no URL"))?;
+        if !open::is_web_address(&url) {
+            return Err(CommandError::new(
+                "invalid_url",
+                "the URL of this workspace is not a plain web address",
+            ));
+        }
+        self.fleet
+            .open_url(&url)
+            .map_err(|why| CommandError::new("failed", why))
+    }
+
+    /// `worktree.remove`, never with `force`.
+    pub(crate) fn worktree_remove(
+        &self,
+        environment: &str,
+        path: &str,
+    ) -> Result<(), CommandError> {
+        self.env_action(environment, "worktree.remove", &[("path", path)])?;
+        Ok(())
+    }
+
+    /// `route.remove`: the environment refuses the route of a workspace.
+    pub(crate) fn route_remove(
+        &self,
+        environment: &str,
+        address: &str,
+    ) -> Result<(), CommandError> {
+        self.env_action(environment, "route.remove", &[("address", address)])?;
+        Ok(())
+    }
+
+    /// The contract probes every route at once: the one asked for is returned.
+    pub(crate) fn route_probe(&self, environment: &str, host: &str) -> Result<Route, CommandError> {
+        self.usable(environment)?;
+        let args = Map::from_iter([("probe".to_string(), Value::from(true))]);
+        let routes: Vec<Route> = ask(&self.fleet, environment, "route.list", args, Some("routes"))?;
+        routes
+            .into_iter()
+            .find(|r| r.host.as_deref() == Some(host))
+            .ok_or_else(|| CommandError::new("invalid_request", "no route has this address"))
+    }
+
+    /// As `spillway env rm`: the client stops managing it, nothing is erased on the machine,
+    /// which is not contacted.
+    pub(crate) fn environment_remove(&self, name: &str) -> Result<(), CommandError> {
+        if name == LOCAL {
+            return Err(CommandError::new(
+                "invalid_request",
+                "this workstation cannot be removed",
+            ));
+        }
+        let local_data = |why: String| CommandError::new("local_data", why);
+        if Environment::listed(&self.config, name)
+            .map_err(local_data)?
+            .is_none()
+        {
+            return Err(CommandError::new(
+                "unknown_environment",
+                format!("no environment is named '{name}'"),
+            ));
+        }
+        let mut left = Vec::new();
+        environments::update(&self.config, |list| {
+            list.retain(|e| !matches!(e, Entry::Named(n) if n.name == name));
+            left = list
+                .iter()
+                .filter_map(|e| match e {
+                    Entry::Named(n) => Some(n.name.clone()),
+                    Entry::Destination(_) => None,
+                })
+                .collect();
+            Ok(())
+        })
+        .map_err(local_data)?;
+        let _ = std::fs::remove_file(environments::key_file(&self.config, name));
+        client::forget(name);
+        self.changed();
+        lock(&self.curves).forget(name);
+        // Another machine may get this name: what was read of this one goes. At time 0 no
+        // read mark is old enough to be purged.
+        let left: Vec<&str> = left.iter().map(String::as_str).collect();
+        lock(&self.store).purge(&left, &[], 0)?;
         Ok(())
     }
 

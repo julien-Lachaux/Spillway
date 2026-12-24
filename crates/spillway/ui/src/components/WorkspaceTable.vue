@@ -1,10 +1,15 @@
 <script setup lang="ts">
+import type { DataClient } from "../data/client";
 import type { Workspace, Worktree } from "../data/types";
 import { dateTime } from "../format";
 import { href } from "../route";
 import { text, workspaceState } from "../strings";
 import { webLink } from "../url";
+import ActionButton from "./ActionButton.vue";
 import CopyButton from "./CopyButton.vue";
+import OpenButton from "./OpenButton.vue";
+import RestartButton from "./RestartButton.vue";
+import RowMenu from "./RowMenu.vue";
 import WorkStatus from "./WorkStatus.vue";
 
 export interface WorkspaceRow {
@@ -17,7 +22,12 @@ export interface WorkspaceRow {
   readAt?: string | null;
 }
 
-defineProps<{ caption: string; rows: WorkspaceRow[]; showEnvironment?: boolean }>();
+defineProps<{
+  client: DataClient;
+  caption: string;
+  rows: WorkspaceRow[];
+  showEnvironment?: boolean;
+}>();
 </script>
 
 <template>
@@ -31,6 +41,7 @@ defineProps<{ caption: string; rows: WorkspaceRow[]; showEnvironment?: boolean }
             <th scope="col">{{ column }}</th>
             <th v-if="index === 0 && showEnvironment" scope="col">{{ text.environmentColumn }}</th>
           </template>
+          <th scope="col">{{ text.actionsColumn }}</th>
         </tr>
       </thead>
       <tbody>
@@ -56,7 +67,7 @@ defineProps<{ caption: string; rows: WorkspaceRow[]; showEnvironment?: boolean }
             <WorkStatus v-if="worktree" :worktree="worktree" />
             <span v-if="worktree && readAt" class="detail stale">{{ text.readOn(dateTime(readAt)) }}</span>
           </td>
-          <td>
+          <td class="url">
             <span v-if="workspace.url === null" class="detail">{{ text.noUrl }}</span>
             <template v-else>
               <a v-if="webLink(workspace.url)" :href="workspace.url" target="_blank" rel="noreferrer">{{ workspace.url }}</a>
@@ -67,6 +78,28 @@ defineProps<{ caption: string; rows: WorkspaceRow[]; showEnvironment?: boolean }
           <td>
             <time :datetime="workspace.created_at">{{ dateTime(workspace.created_at) }}</time>
             <span class="detail">{{ workspace.created_by }}</span>
+          </td>
+          <td>
+            <span v-if="stale" class="detail">{{ text.noActionStale }}</span>
+            <template v-else>
+              <OpenButton :client="client" :environment="environment" :workspace="workspace" />
+              <RowMenu :label="text.moreActions(workspace.slug)">
+                <a
+                  :href="href('workspaces', `${environment}/${workspace.slug}`)"
+                  :aria-label="text.workspaceLogName(workspace.slug)"
+                  >{{ text.workspaceLog }}</a
+                >
+                <RestartButton :client="client" :environment="environment" :workspace="workspace" />
+                <ActionButton
+                  :label="text.removeLeftover"
+                  :name="text.deleteName(workspace.slug)"
+                  :done="text.removed(workspace.slug)"
+                  :confirm="{ title: text.removeTitle(workspace.slug), detail: text.removeDetail }"
+                  hold
+                  :action="() => client.workspaceDown(environment, workspace.slug)"
+                />
+              </RowMenu>
+            </template>
           </td>
         </tr>
       </tbody>

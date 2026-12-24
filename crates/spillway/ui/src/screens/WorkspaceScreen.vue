@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import ActionButton from "../components/ActionButton.vue";
 import CopyButton from "../components/CopyButton.vue";
+import OpenButton from "../components/OpenButton.vue";
+import RestartButton from "../components/RestartButton.vue";
+import RouteProbe from "../components/RouteProbe.vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, Workspace } from "../data/types";
+import { computed } from "vue";
 import { dateTime } from "../format";
 import { useLoad } from "../load";
 import { href } from "../route";
@@ -16,6 +20,10 @@ const props = defineProps<{
 }>();
 
 const containers = useLoad(() => props.client.containers(props.environment.name, props.workspace.slug));
+const host = computed(() => {
+  const url = props.workspace.url;
+  return url && webLink(url) && URL.canParse(url) ? new URL(url).hostname : null;
+});
 const logs = useLoad(() => props.client.logs(props.environment.name, props.workspace.slug));
 </script>
 
@@ -23,7 +31,9 @@ const logs = useLoad(() => props.client.logs(props.environment.name, props.works
   <p><a :href="href('workspaces')">{{ text.allWorkspaces }}</a></p>
   <p v-if="environment.status !== 'ok'" class="reason">{{ environment.reason }}</p>
   <p v-if="workspace.error" class="reason">{{ workspace.error.message }}</p>
-  <p v-if="environment.status === 'ok'">
+  <p v-if="environment.status === 'ok'" class="actions">
+    <OpenButton :client="client" :environment="environment.name" :workspace="workspace" />
+    <RestartButton :client="client" :environment="environment.name" :workspace="workspace" />
     <ActionButton
       :label="text.removeWorkspace"
       :done="text.removed(workspace.slug)"
@@ -53,6 +63,10 @@ const logs = useLoad(() => props.client.logs(props.environment.name, props.works
           <CopyButton :value="workspace.url" />
         </template>
       </dd>
+      <template v-if="environment.status === 'ok' && host">
+        <dt>{{ text.urlAnswer }}</dt>
+        <dd><RouteProbe :client="client" :environment="environment.name" :host="host" /></dd>
+      </template>
       <dt>{{ text.worktree }}</dt>
       <dd class="mono">{{ workspace.worktree }}</dd>
       <dt>{{ text.created }}</dt>

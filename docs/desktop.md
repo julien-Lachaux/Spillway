@@ -15,6 +15,9 @@ checks its list of commands, its permissions, its content security policy and it
   it cannot navigate elsewhere or open another window.
 - It can invoke the commands of the interface and nothing else: `capabilities/main.json` lists one
   permission per command, and no permission of Tauri itself.
+- "Ouvrir" on a workspace hands its web address to the browser of the workstation (`xdg-open`,
+  `open` or `rundll32`, which must be on the `PATH`). The other links to a web page do nothing in
+  the window: it opens no other window.
 
 ## Setting up from the window
 

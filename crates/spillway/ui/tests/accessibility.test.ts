@@ -20,15 +20,16 @@ describe("keyboard", () => {
     }
   });
 
-  it.each(["#/overview", "#/environments", "#/environments/local", "#/projects", "#/projects/demo-api", "#/workspaces", "#/workspaces/local%2Fdemo-site-fix-login", "#/runners", "#/orchestrator", "#/tasks", "#/tasks/local%2Ft-1", "#/activity", "#/journal", "#/configuration", "#/groups", "#/notifications", "#/tasks/new", "#/welcome", "#/add-environment", "#/link-github", "#/new-project"])(
+  it.each(["#/overview", "#/environments", "#/environments/local", "#/projects", "#/projects/demo-api", "#/workspaces", "#/workspaces/local%2Fdemo-site-fix-login", "#/runners", "#/orchestrator", "#/tasks", "#/tasks/local%2Ft-1", "#/activity", "#/journal", "#/configuration", "#/groups", "#/notifications", "#/tasks/new", "#/workspaces/new", "#/welcome", "#/add-environment", "#/link-github", "#/new-project"])(
     "reaches every control of %s, in the order of the page",
     async (hash) => {
       const user = userEvent.setup();
       const screen = mount(fakeClient(), hash);
       await screen.findByRole("heading", { level: 1 });
       await expect.poll(() => document.querySelector("main a[href], main input")).toBeTruthy();
-      // A tab list is one stop, on its selected tab: the arrows move inside it.
-      const controls = [...document.querySelectorAll<HTMLElement>("a[href], button, select, input, textarea, [tabindex='0']")]
+      // A tab list is one stop, on its selected tab: the arrows move inside it. jsdom also goes into
+      // a closed row menu, which a browser skips: e2e/keyboard.spec.ts checks that.
+      const controls = [...document.querySelectorAll<HTMLElement>("a[href], button, summary, select, input, textarea, [tabindex='0']")]
         .filter((c) => c.getAttribute("role") !== "tab" && !c.closest("[hidden]"))
         .map((c) =>
           c.getAttribute("role") === "tablist" ? c.querySelector<HTMLElement>("[aria-selected='true']")! : c,

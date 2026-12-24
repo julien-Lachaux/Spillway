@@ -10,7 +10,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "reka-ui";
-import { onUnmounted, ref } from "vue";
+import { onUnmounted, ref, useId } from "vue";
 
 import { usePerform } from "../actions";
 import { text } from "../strings";
@@ -26,7 +26,13 @@ const props = defineProps<{
   confirm?: { title: string; detail: string };
   /** For a deletion: a long press comes before the question. */
   hold?: boolean;
+  /** The accessible name, when several buttons share a label. It contains the label. */
+  name?: string;
+  /** Why the action is not offered: the button stays reachable and says so. */
+  blocked?: string;
 }>();
+
+const reasonId = useId();
 
 const perform = usePerform();
 const busy = ref(false);
@@ -98,9 +104,14 @@ async function run(): Promise<void> {
 
 <template>
   <span class="action">
-    <AlertDialogRoot v-if="confirm" :open="open" @update:open="toggle">
+    <template v-if="blocked">
+      <button type="button" aria-disabled="true" :aria-label="name" :aria-describedby="reasonId">{{ label }}</button>
+      <span :id="reasonId" class="detail">{{ blocked }}</span>
+    </template>
+    <AlertDialogRoot v-else-if="confirm" :open="open" @update:open="toggle">
       <AlertDialogTrigger
         type="button"
+        :aria-label="name"
         :aria-disabled="busy"
         :class="{ hold, holding }"
         @pointerdown.left="press"
@@ -126,7 +137,7 @@ async function run(): Promise<void> {
         </AlertDialogContent>
       </AlertDialogPortal>
     </AlertDialogRoot>
-    <button v-else type="button" :aria-disabled="busy" @click="run">{{ label }}</button>
+    <button v-else type="button" :aria-label="name" :aria-disabled="busy" @click="run">{{ label }}</button>
     <span role="status" class="detail">{{ status }}</span>
     <span v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</span>
   </span>

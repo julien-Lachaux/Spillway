@@ -145,6 +145,15 @@ export interface Worktree {
 }
 
 /** One entry of `route.list`; `host` is the HTTP host name, `null` for a file without one. */
+/** What `workspace.up` takes, and where. */
+export interface NewWorkspace {
+  environment: string;
+  project: string;
+  branch: string;
+  /** The default branch of the repository when left out. */
+  base?: string;
+}
+
 export interface Route {
   host: string | null;
   url: string | null;
