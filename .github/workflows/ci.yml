@@ -202,6 +202,28 @@ jobs:
       - name: End-to-end tests
         run: npm run e2e
 
+  # The built view in real browsers, with its fake client (crates/spillway/ui/README.md).
+  ui-e2e:
+    name: end-to-end (desktop view)
+    runs-on: ubuntu-latest
+    # Official Playwright image, pinned by digest (v1.66.0-noble): its browsers are those of the
+    # @playwright/test version of package.json. Change both together.
+    container:
+      image: mcr.microsoft.com/playwright@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
+    defaults:
+      run:
+        working-directory: crates/spillway/ui
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false # nothing after the checkout needs them
+      - name: Install (lockfile, no install scripts)
+        run: npm ci --no-audit
+      - name: Build
+        run: npm run build
+      - name: End-to-end tests
+        run: npm run e2e
+
   # Builds third-party crates: no write permission here.
   release-build:
     name: release build

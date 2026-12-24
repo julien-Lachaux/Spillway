@@ -5,12 +5,14 @@ import { expect, loaded, open, test, title } from "./fixtures";
 const sections: [string, string, string][] = [
   ["a", "overview", "Aperçu"],
   ["e", "environments", "Environnements"],
+  ["r", "groups", "Groupes"],
   ["p", "projects", "Projets"],
   ["s", "workspaces", "Ateliers"],
   ["u", "runners", "Runners"],
   ["o", "orchestrator", "Orchestrateur"],
   ["t", "tasks", "Tâches"],
   ["n", "activity", "Activité"],
+  ["i", "notifications", "Notifications"],
   ["j", "journal", "Journal"],
   ["c", "configuration", "Configuration"],
 ];
@@ -25,7 +27,7 @@ test("the sidebar reaches every section and names the current one", async ({ pag
     await expect(title(page)).toHaveText(name);
     await expect(title(page)).toBeFocused();
     expect(fragment(page)).toBe(`#/${screen}`);
-    await expect(menu(page).locator("[aria-current='page']")).toHaveText(name);
+    await expect(menu(page).locator("[aria-current='page']")).toContainText(name);
   }
 });
 
@@ -68,7 +70,7 @@ async function show(page: Page, name: string): Promise<void> {
 
 test("filters the lists", async ({ page }) => {
   await open(page, "#/tasks");
-  await page.getByLabel("État").selectOption({ label: "En échec" });
+  await page.getByLabel("État", { exact: true }).selectOption({ label: "En échec" });
   await expect(page.getByRole("status").filter({ hasText: "1 tâche" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Export the list" })).toBeVisible();
 
@@ -77,7 +79,7 @@ test("filters the lists", async ({ page }) => {
   await expect(page.getByRole("status").filter({ hasText: "1 atelier" })).toBeVisible();
 
   await show(page, "Journal");
-  await page.getByLabel("Environnement").selectOption("dev-server-1");
+  await page.getByLabel("Environnement", { exact: true }).selectOption("dev-server-1");
   await expect(page.getByRole("main").locator("tbody tr")).toHaveCount(1);
 });
 
@@ -104,7 +106,7 @@ test.describe("g then a letter", () => {
     // The letter is awaited for 1.5 s.
     await page.waitForTimeout(1700);
     await page.keyboard.press("e");
-    await page.getByLabel("État").focus();
+    await page.getByLabel("État", { exact: true }).focus();
     await go(page, "e");
     await expect(title(page)).toHaveText("Tâches");
     expect(fragment(page)).toBe("#/tasks");

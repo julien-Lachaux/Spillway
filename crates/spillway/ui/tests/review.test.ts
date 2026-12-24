@@ -37,8 +37,11 @@ describe("the shortcuts and dialogs", () => {
     const user = userEvent.setup();
     const hash = "#/workspaces/local%2Fdemo-site-fix-login";
     const screen = mount(fakeClient(), hash);
-    await user.click(await screen.findByRole("button", { name: "Supprimer l'atelier" }));
-    await page.findByRole("alertdialog");
+    // A deletion asks only after a long press.
+    (await screen.findByRole("button", { name: "Supprimer l'atelier" })).focus();
+    await user.keyboard("[Enter>]");
+    await page.findByRole("alertdialog", {}, { timeout: 2000 });
+    await user.keyboard("[/Enter]");
     await user.keyboard("ga");
     expect(location.hash).toBe(hash);
   });

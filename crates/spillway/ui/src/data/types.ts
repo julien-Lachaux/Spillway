@@ -320,5 +320,28 @@ export interface Configuration {
   thresholds: { cpu: number; memory: number };
   /** The `g` then letter shortcuts, which can be turned off (WCAG 2.1.4). */
   shortcuts_enabled: boolean;
-  providers: { provider: string; environment: string; configured: boolean; responds: boolean }[];
+  /** Keys the operator chose, by action: `go:<screen>`, `palette`, `task-new`. */
+  shortcuts: Record<string, string>;
+  /** `responds` is `null` for a provider that was not tested. */
+  providers: {
+    provider: string;
+    environment: string;
+    configured: boolean;
+    responds: boolean | null;
+  }[];
+}
+
+export type Settings = Pick<Configuration, "shortcuts_enabled" | "thresholds" | "shortcuts">;
+
+/** What `task.create` takes, and the orchestrator that gets it. */
+export interface NewTask {
+  orchestrator: string;
+  project: string;
+  title: string;
+  type: string;
+  instructions: string;
+  level: number;
+  agent: string;
+  language?: string;
+  environment?: string;
 }

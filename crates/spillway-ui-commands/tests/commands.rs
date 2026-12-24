@@ -182,6 +182,11 @@ fn actions() -> Vec<(&'static str, Value)> {
         ("task_stop", task.clone()),
         ("task_retry", task.clone()),
         ("task_approve", task),
+        ("task_create", a_new_task()),
+        (
+            "project_move",
+            json!({"project": "demo", "from": "dev-1", "to": "local"}),
+        ),
     ]
 }
 
@@ -222,6 +227,18 @@ fn actions_send_exactly_their_command() {
     let setup = setup();
     let shown = json!({"task": a_task("waiting", json!("approval"))});
     setup.fleet.answer("dev-1", "task.show", shown);
+    let created = json!({"task": a_task("waiting", Value::Null)});
+    setup.fleet.answer("dev-1", "task.create", created);
+    setup.fleet.answer("dev-1", "status", status_of(&["demo"]));
+    setup.fleet.answer("local", "status", status_of(&[]));
+    for (on, command) in [
+        ("dev-1", "project.export"),
+        ("local", "project.import"),
+        ("local", "project.assign"),
+        ("dev-1", "project.release"),
+    ] {
+        setup.fleet.answer(on, command, json!({}));
+    }
     for command in ["task.approve", "task.stop", "task.retry"] {
         setup.fleet.answer("dev-1", command, json!({}));
     }
@@ -447,4 +464,134 @@ fn the_view_invokes_exactly_these_commands() {
     let mut known = COMMANDS.to_vec();
     known.sort_unstable();
     assert_eq!(invoked, known);
+}
+
+fn status_of(projects: &[&str]) -> Value {
+    let projects: Vec<Value> = projects
+        .iter()
+        .map(|p| json!({"project": p, "environments": ["dev-1"]}))
+        .collect();
+    json!({"state": "running", "since": "2026-12-22T00:00:00Z", "projects": projects})
+}
+
+fn a_new_task() -> Value {
+    json!({"orchestrator": "dev-1", "project": "demo", "title": "Add a field", "task_type": "code",
+           "instructions": "Do it.", "level": 2, "agent": "dev-back"})
+}
+
+#[test]
+fn a_task_is_created_with_exactly_what_was_given() {
+    let setup = setup();
+    let answer = json!({"task": a_task("waiting", Value::Null)});
+    setup.fleet.answer("dev-1", "task.create", answer);
+    assert_eq!(setup.run("task_create", a_new_task()), json!("t1"));
+    let mut sent = a_new_task();
+    let sent_fields = sent.as_object_mut().unwrap();
+    sent_fields.remove("orchestrator");
+    let kind = sent_fields.remove("task_type").unwrap();
+    sent_fields.insert("type".into(), kind);
+    assert_eq!(
+        setup.fleet.sent("task.create"),
+        [("dev-1".to_string(), sent)]
+    );
+}
+
+#[test]
+fn a_project_moves_from_one_orchestrator_to_another() {
+    let setup = setup();
+    setup.fleet.answer("dev-1", "status", status_of(&["demo"]));
+    setup.fleet.answer("local", "status", status_of(&[]));
+    let exported = json!({"environments": ["dev-1"], "max_attempts": 6,
+                          "session_timeout_seconds": 60, "tasks": [{"id": "t1"}]});
+    setup.fleet.answer("dev-1", "project.export", exported);
+    setup.fleet.answer("local", "project.import", json!({}));
+    setup.fleet.answer("local", "project.assign", json!({}));
+    setup.fleet.answer("dev-1", "project.release", json!({}));
+    let args = json!({"project": "demo", "from": "dev-1", "to": "local"});
+    setup.run("project_move", args);
+    assert_eq!(setup.fleet.sent("project.import").len(), 1);
+    assert_eq!(setup.fleet.sent("project.release").len(), 1);
+}
+
+#[test]
+fn a_move_the_new_orchestrator_refuses_gives_the_project_back() {
+    let setup = setup();
+    setup.fleet.answer("dev-1", "status", status_of(&["demo"]));
+    setup.fleet.answer("local", "status", status_of(&[]));
+    let exported = json!({"environments": ["dev-1"], "tasks": []});
+    setup.fleet.answer("dev-1", "project.export", exported);
+    // `local` does not know `project.assign` here; the old one does.
+    setup.fleet.answer("dev-1", "project.assign", json!({}));
+    let args = json!({"project": "demo", "from": "dev-1", "to": "local"});
+    let refused = setup.app.dispatch("project_move", args).unwrap_err();
+    assert_eq!(refused.code, "unknown_command");
+    assert!(
+        refused.message.contains("stays where it was"),
+        "{}",
+        refused.message
+    );
+    assert!(setup.fleet.sent("project.release").is_empty());
+}
+
+#[test]
+fn a_provider_that_was_not_tested_is_listed_as_such() {
+    let setup = setup();
+    let provider = json!({"environment": "dev-1", "provider": "example",
+                          "configured": true, "responds": null});
+    let listed = json!({"providers": [provider]});
+    setup.fleet.answer("dev-1", "provider.list", listed);
+    let read = setup.run("configuration", json!({}));
+    assert_eq!(read["providers"][0]["provider"], "example");
+    assert_eq!(read["providers"][0]["responds"], Value::Null);
+    setup.run("provider_test", json!({}));
+    let asked = setup.fleet.sent("provider.list");
+    assert_eq!(asked.last().unwrap().1, json!({"test": true}));
+}
+
+#[test]
+fn thresholds_and_keys_are_saved_and_checked() {
+    let mut setup = setup();
+    let change = json!({"thresholds": {"cpu": 70, "memory": 90},
+                        "shortcuts": {"go:overview": "z", "palette": "/"}});
+    setup.run("save_configuration", change.clone());
+    setup.restart();
+    let read = setup.run("configuration", json!({}));
+    assert_eq!(read["thresholds"], change["thresholds"]);
+    assert_eq!(read["shortcuts"], change["shortcuts"]);
+    // What is not given stays.
+    assert_eq!(read["shortcuts_enabled"], true);
+    for bad in [
+        json!({"thresholds": {"cpu": 0, "memory": 90}}),
+        json!({"thresholds": {"cpu": 70, "memory": 101}}),
+        json!({"shortcuts": {"go:overview": "ab"}}),
+        json!({"shortcuts": {"go:overview": "1"}}),
+        json!({"shortcuts": {"go:overview": "z", "go:tasks": "z"}}),
+        json!({"shortcuts": {"palette": "g"}}),
+        json!({"shortcuts": {"nonsense": "a"}}),
+    ] {
+        assert_eq!(
+            setup.code("save_configuration", bad.clone()),
+            "invalid_request",
+            "{bad}"
+        );
+    }
+}
+
+/// The form of a new task offers the values the journal accepts, all of them.
+#[test]
+fn the_view_offers_the_task_types_and_agents_of_the_journal() {
+    let text = include_str!("../../spillway/ui/src/data/task-values.json");
+    let offered: Value = serde_json::from_str(text).unwrap();
+    let sorted = |key: &str| {
+        let mut all: Vec<String> = serde_json::from_value(offered[key].clone()).unwrap();
+        all.sort_unstable();
+        all
+    };
+    let known = |all: &[&str]| {
+        let mut all: Vec<String> = all.iter().map(|s| s.to_string()).collect();
+        all.sort_unstable();
+        all
+    };
+    assert_eq!(sorted("types"), known(&spillway_log::fields::TYPES));
+    assert_eq!(sorted("agents"), known(&spillway_log::fields::AGENTS));
 }

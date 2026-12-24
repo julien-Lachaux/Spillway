@@ -1,6 +1,7 @@
 //! The settings of the interface, on the workstation only: `ui.toml`, next to the list of
 //! environments.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -14,12 +15,14 @@ use crate::CommandError;
 const FILE: &str = "ui.toml";
 const MAX_BYTES: u64 = 16 * 1024;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct Settings {
     /// The `g` then letter shortcuts (WCAG 2.1.4).
     pub shortcuts_enabled: bool,
     pub thresholds: Thresholds,
+    /// Keys the operator chose, by action: `go:<screen>` (the letter after `g`) or a name.
+    pub shortcuts: BTreeMap<String, String>,
 }
 
 impl Default for Settings {
@@ -27,8 +30,47 @@ impl Default for Settings {
         Self {
             shortcuts_enabled: true,
             thresholds: Thresholds::default(),
+            shortcuts: BTreeMap::new(),
         }
     }
+}
+
+/// The actions with a key of their own, outside `g`.
+const ACTIONS: [&str; 2] = ["palette", "task-new"];
+const MAX_KEYS: usize = 32;
+
+/// What the view may save. A key is used once among the letters after `g`, and once among the
+/// actions, where `g` is taken.
+pub(crate) fn check(settings: &Settings) -> Result<(), &'static str> {
+    let Thresholds { cpu, memory } = settings.thresholds;
+    if ![cpu, memory].iter().all(|t| (1..=100).contains(t)) {
+        return Err("a threshold is from 1 to 100 percent");
+    }
+    if settings.shortcuts.len() > MAX_KEYS {
+        return Err("too many shortcuts");
+    }
+    let mut used = BTreeSet::new();
+    for (action, key) in &settings.shortcuts {
+        let screen = action.strip_prefix("go:");
+        let known = match screen {
+            Some(name) => {
+                (1..=32).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_lowercase())
+            }
+            None => ACTIONS.contains(&action.as_str()),
+        };
+        let allowed = match key.as_bytes() {
+            [b] if screen.is_some() => b.is_ascii_lowercase(),
+            [b] => (b.is_ascii_lowercase() && *b != b'g') || matches!(b, b'/' | b'?'),
+            _ => false,
+        };
+        if !known || !allowed {
+            return Err("an unknown action, or a key that cannot be used");
+        }
+        if !used.insert((screen.is_some(), key.as_str())) {
+            return Err("a key is used twice");
+        }
+    }
+    Ok(())
 }
 
 fn path(folder: &Path) -> PathBuf {

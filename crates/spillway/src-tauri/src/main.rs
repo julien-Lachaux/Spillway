@@ -28,6 +28,8 @@ impl Core {
 macro_rules! commands {
     ($($name:ident($($arg:ident: $type:ty),*);)*) => {
         $(
+            // One argument per field the view sends.
+            #[allow(clippy::too_many_arguments)]
             #[tauri::command(rename_all = "snake_case")]
             async fn $name(
                 core: State<'_, Core>,
@@ -52,12 +54,15 @@ commands! {
     activity();
     journal();
     configuration();
-    save_configuration(shortcuts_enabled: bool);
+    save_configuration(shortcuts_enabled: Option<bool>, thresholds: Option<Value>, shortcuts: Option<Value>);
     workspace_down(environment: String, slug: String);
     check_environment(environment: String);
     task_stop(orchestrator: String, task: String);
     task_retry(orchestrator: String, task: String);
     task_approve(orchestrator: String, task: String);
+    task_create(orchestrator: String, project: String, title: String, task_type: String, instructions: String, level: u32, agent: String, language: Option<String>, environment: Option<String>);
+    project_move(project: String, from: String, to: String);
+    provider_test();
     mark_read(ids: Vec<String>);
     history(environment: String, from: String, to: String, step: u64);
     list_runs(environment: String);

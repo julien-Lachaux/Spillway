@@ -2,6 +2,9 @@
 import { computed, nextTick, onMounted, provide, ref, shallowRef, useTemplateRef, watch } from "vue";
 
 import { performKey } from "./actions";
+import CommandPalette, { type Entry } from "./components/CommandPalette.vue";
+import SectionIcon from "./components/SectionIcon.vue";
+import StatusBar from "./components/StatusBar.vue";
 
 import type { DataClient } from "./data/client";
 import type {
@@ -9,7 +12,9 @@ import type {
   Configuration,
   EnvironmentSnapshot,
   Issue,
+  Orchestrator,
   ProjectGroup,
+  Settings,
   TrackedTask,
 } from "./data/types";
 import { href, screens, useRoute } from "./route";
@@ -20,9 +25,14 @@ import OrchestratorScreen from "./screens/OrchestratorScreen.vue";
 import TaskScreen from "./screens/TaskScreen.vue";
 import TasksScreen from "./screens/TasksScreen.vue";
 import { useShortcuts } from "./shortcuts";
+import GroupsScreen from "./screens/GroupsScreen.vue";
+import NewTaskScreen from "./screens/NewTaskScreen.vue";
+import NotificationsScreen from "./screens/NotificationsScreen.vue";
+import WelcomeScreen from "./screens/WelcomeScreen.vue";
+import { keysOf } from "./keys";
 import EnvironmentScreen from "./screens/EnvironmentScreen.vue";
 import EnvironmentsScreen from "./screens/EnvironmentsScreen.vue";
-import { linked, thresholds, thresholdsKey } from "./model";
+import { environmentName, linked, thresholds, thresholdsKey } from "./model";
 import OverviewScreen from "./screens/OverviewScreen.vue";
 import ProjectScreen from "./screens/ProjectScreen.vue";
 import ProjectsScreen from "./screens/ProjectsScreen.vue";
@@ -38,7 +48,9 @@ const issues = shallowRef<Issue[]>([]);
 const projects = shallowRef<ProjectGroup[]>([]);
 const tasks = shallowRef<Collected<TrackedTask>>({ items: [], missing: [] });
 const configuration = shallowRef<Configuration | null>(null);
+const orchestrators = shallowRef<Orchestrator[] | null>(null);
 const failed = ref(false);
+const palette = ref(false);
 const route = useRoute();
 const environment = computed(() =>
   route.value.screen === "environments" && route.value.item !== null
@@ -78,21 +90,50 @@ const title = computed(
     project.value?.id ??
     workspace.value?.workspace.slug ??
     task.value?.task.title ??
-    text.sections[route.value.screen],
+    (newTask.value
+      ? text.newTask
+      : route.value.screen === "welcome"
+        ? text.welcome
+        : text.sections[route.value.screen]),
 );
+const newTask = computed(() => route.value.screen === "tasks" && route.value.item === "new");
+const unread = computed(() => issues.value.filter((i) => !i.read).length);
+const keys = computed(() => keysOf(configuration.value?.shortcuts ?? {}));
+/** What the palette reaches. */
+const entries = computed<Entry[]>(() => [
+  ...screens.map((s) => ({ label: text.goEntry(text.sections[s]), href: href(s) })),
+  { label: text.newTask, href: href("tasks", "new") },
+  { label: text.welcome, href: href("welcome") },
+  ...(environments.value ?? []).flatMap((e) =>
+    e.name === null ? [] : [{ label: text.environmentEntry(e.name), href: href("environments", e.name) }],
+  ),
+  ...projects.value.map((p) => ({ label: text.projectEntry(p.id), href: href("projects", p.id) })),
+  ...(environments.value ?? []).flatMap((e) =>
+    (e.workspaces ?? []).map((w) => ({
+      label: text.workspaceEntry(w.slug, environmentName(e)),
+      href: href("workspaces", `${e.name}/${w.slug}`),
+    })),
+  ),
+  ...tasks.value.items.map((t) => ({
+    label: text.taskEntry(t.task.title),
+    href: href("tasks", `${t.orchestrator}/${t.task.id}`),
+  })),
+]);
 const content = useTemplateRef("content");
 const heading = useTemplateRef("heading");
 
 async function load(): Promise<void> {
   failed.value = false;
   try {
-    const [all, waiting, grouped, tracked, settings] = await Promise.all([
+    const [all, waiting, grouped, tracked, settings, processes] = await Promise.all([
       props.client.listEnvironments(),
       props.client.attention(),
       props.client.projects(),
       props.client.tasks(),
       props.client.configuration(),
+      props.client.orchestrators().catch(() => null),
     ]);
+    orchestrators.value = processes;
     tasks.value = tracked;
     configuration.value = settings;
     issues.value = waiting;
@@ -103,8 +144,13 @@ async function load(): Promise<void> {
   }
 }
 
-async function save(change: Pick<Configuration, "shortcuts_enabled">): Promise<void> {
+async function save(change: Partial<Settings>): Promise<void> {
   configuration.value = await props.client.saveConfiguration(change);
+  // The thresholds change what needs attention.
+  if (change.thresholds) issues.value = await props.client.attention();
+}
+async function testProviders(): Promise<void> {
+  configuration.value = await props.client.testProviders();
 }
 
 const announcement = ref("");
@@ -127,7 +173,11 @@ provide(performKey, async (action, done) => {
 });
 
 onMounted(load);
-useShortcuts(() => configuration.value?.shortcuts_enabled === true);
+useShortcuts({
+  enabled: () => configuration.value?.shortcuts_enabled === true,
+  keys: () => keys.value,
+  palette: () => (palette.value = environments.value !== null),
+});
 watch(title, (value) => (document.title = `${value} · Spillway`), { immediate: true });
 // A new screen is announced by moving the focus to its title.
 watch(route, async () => {
@@ -144,10 +194,19 @@ watch(route, async () => {
       <ul>
         <li v-for="screen in screens" :key="screen">
           <a :href="href(screen)" :aria-current="route.screen === screen ? 'page' : undefined">
+            <SectionIcon :screen="screen" />
             {{ text.sections[screen] }}
+            <span v-if="screen === 'notifications' && unread" class="count">
+              <span aria-hidden="true">{{ unread }}</span>
+              <span class="visually-hidden">{{ text.unreadBadge(unread) }}</span>
+            </span>
           </a>
         </li>
       </ul>
+      <button type="button" class="search" aria-keyshortcuts="Control+K" @click="palette = environments !== null">
+        <SectionIcon screen="search" />
+        {{ text.search }} <kbd aria-hidden="true">{{ text.searchKeys }}</kbd>
+      </button>
     </nav>
     <main id="content" ref="content" tabindex="-1">
       <h1 ref="heading" tabindex="-1">{{ title }}</h1>
@@ -158,10 +217,21 @@ watch(route, async () => {
       </div>
       <p v-else-if="environments === null" role="status">{{ text.loading }}</p>
       <p v-else-if="environments.length === 0">{{ text.none }}</p>
-      <OverviewScreen
-        v-else-if="route.screen === 'overview'"
-        :client="client"
+      <template v-else-if="route.screen === 'overview'">
+        <p v-if="projects.length === 0">
+          {{ text.firstSteps }} <a :href="href('welcome')">{{ text.welcome }}</a>
+        </p>
+        <OverviewScreen :client="client" :environments="environments" :issues="issues" />
+      </template>
+      <WelcomeScreen
+        v-else-if="route.screen === 'welcome'"
         :environments="environments"
+        :projects="projects.length"
+      />
+      <GroupsScreen v-else-if="route.screen === 'groups'" :projects="linkedProjects" />
+      <NotificationsScreen
+        v-else-if="route.screen === 'notifications'"
+        :client="client"
         :issues="issues"
       />
       <RunnersScreen v-else-if="route.screen === 'runners'" :client="client" :environments="environments" />
@@ -185,7 +255,12 @@ watch(route, async () => {
           <p><a :href="href('projects')">{{ text.allProjectsBack }}</a></p>
         </template>
       </template>
-      <OrchestratorScreen v-else-if="route.screen === 'orchestrator'" :client="client" />
+      <OrchestratorScreen
+        v-else-if="route.screen === 'orchestrator'"
+        :client="client"
+        :environments="environments"
+        :orchestrators="orchestrators"
+      />
       <ActivityScreen v-else-if="route.screen === 'activity'" :client="client" />
       <JournalScreen v-else-if="route.screen === 'journal'" :client="client" />
       <ConfigurationScreen
@@ -193,9 +268,16 @@ watch(route, async () => {
         :configuration="configuration"
         :environments="environments"
         :save="save"
+        :test="testProviders"
       />
       <template v-else-if="route.screen === 'tasks'">
         <TasksScreen v-if="route.item === null" :tasks="tasks" />
+        <NewTaskScreen
+          v-else-if="newTask"
+          :client="client"
+          :orchestrators="orchestrators ?? []"
+          :projects="linkedProjects"
+        />
         <TaskScreen
           v-else-if="task"
           :key="route.item"
@@ -222,4 +304,6 @@ watch(route, async () => {
       </template>
     </main>
   </div>
+  <StatusBar v-if="environments" :environments="environments" :tasks="tasks.items" />
+  <CommandPalette v-model:open="palette" :entries="entries" />
 </template>

@@ -2,11 +2,15 @@
 
 View of the future desktop application of `spillway`: Vue 3 + TypeScript (no
 JavaScript sources), Vite, Vitest, Reka UI for the accessible primitives. The interface is in
-French, with **fake data** in a browser. Screens: overview, environments, projects, workspaces, runners,
-orchestrator, tasks, activity, journal and configuration; `g` then a letter goes to a section, and
-the configuration screen turns these shortcuts off. Actions (remove a workspace, check an
-environment, approve, retry or stop a task, mark a notification as read) run against the fake
-client only, and none is offered on an environment that does not answer.
+French, with **fake data** in a browser. Screens: overview, environments, groups, projects,
+workspaces, runners, orchestrator, tasks, activity, notifications, journal and configuration, plus
+the form of a new task and the first launch (`#/welcome`). A command palette (Ctrl K) and a status
+bar are on every screen. `g` then a letter goes to a section; `/` opens the palette and `t` the new
+task. The configuration screen changes these keys or turns them off. Actions (remove a workspace,
+check an environment, create, approve, retry or stop a task, move a project to another
+orchestrator, test the providers, mark notifications as read) run against the fake client only in a
+browser, and none is offered on an environment that does not answer. The first launch names the
+command of each step: the view does not add an environment or a project, nor link GitHub.
 
 The Tauri 2 shell is `../src-tauri` ([docs/desktop.md](../../../docs/desktop.md)): there is no Rust
 or Tauri code in this folder, and the workspace's Rust build does not use Node. The view never
@@ -16,8 +20,10 @@ Inside the application it is `src/data/tauri.ts`, which invokes the commands of 
 operator and the projects gathered across environments are computed by the core
 (`spillway-ui-data`); the fake client answers with `src/data/derived.json`, which a Rust test keeps
 equal to what the core computes from `fake.json` (`SPILLWAY_UPDATE_FIXTURES=1 cargo test -p
-spillway --test ui_fake_data` writes it again). `src/model.ts` words the issues and holds the 85 %
-alert thresholds the curves show. Navigation uses the URL fragment (`src/route.ts`).
+spillway --test ui_fake_data` writes it again). `src/model.ts` words the issues; the curves show the
+alert thresholds of the configuration (85 % by default). `src/keys.ts` holds the default keys, and
+`src/data/task-values.json` the task types and agents, which a Rust test keeps equal to the
+journal's. Navigation uses the URL fragment (`src/route.ts`).
 
 Colours are those of the validated prototype, as tokens of `src/theme.css`. Its fonts are remote
 ones: the system font stack is used instead.
@@ -71,7 +77,8 @@ In jsdom, each screen is also checked with the axe rules that need no browser.
 
 `e2e/` drives the built view in Chromium and WebKit, in the official Playwright image: every
 screen (with every axe rule, contrast included), navigation, the `g` shortcuts, a silent
-environment, the confirm dialog and the keyboard. A test also fails on a page error or a request
+environment, the confirm dialog, the command palette, the new task, the move of a project, the
+rebinding of a key and the keyboard. A test also fails on a page error or a request
 to anywhere but the view. They run without network, after `npm ci` and the build above:
 
 ```bash
