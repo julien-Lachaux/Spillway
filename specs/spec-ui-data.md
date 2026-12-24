@@ -176,9 +176,84 @@ An action that removes or stops something is confirmed in the view first. The ac
 - The orchestrator is called as `spillway-orchestrator version|rpc`, locally or over SSH with the
   same options and pinned host key as `spillway-env`.
 
+## Setting up: environment, GitHub link, project
+
+The same three actions as `spillway env add`, `spillway github link` and `spillway project
+create|deploy`. Their logic is in the `spillway` library: the command line and the application call
+the same functions, so they refuse the same things.
+
+| Command | Arguments | Result |
+| --- | --- | --- |
+| `environment_probe` | `name`, `address` | `{name, address, fingerprint, version, blocked}`; nothing is kept |
+| `environment_add` | `name`, `address`, `fingerprint` | the same, once added |
+| `github_status` | | `{login}`; `null` when not linked |
+| `github_link_start` | `client_id?` | `{code, page, interval}` |
+| `github_link_poll` | | `{login}`; `null` while GitHub waits for the code |
+| `deployments` | | `[{repository, environment, next}]`, `next` being `adopt`, `key`, `clone`, `workspace` or `done` |
+| `project_create` | `environment`, `name`, `owner?`, `public` | outcome |
+| `project_deploy` | `environment`, `repository` (`owner/repo`) | outcome |
+
+An outcome is `{repository, environment, state, key, url, notes}`: `state` is `done` (with the URL of
+the first workspace) or `key` (the deploy key to add by hand: `{title, public_key, fingerprint,
+old_fingerprint}`).
+
+### Host key of a new environment
+
+1. `environment_probe` connects, records the key the machine presents in a file of its own,
+   reads its fingerprint and removes the file. Nothing is added.
+2. The view shows the fingerprint and how to read it on the machine. The add button works only once
+   the operator ticks that it is the key of that machine.
+3. `environment_add` takes the confirmed fingerprint, connects again and pins the key that
+   connection recorded, only if its fingerprint is the confirmed one. A key that changed in between
+   is refused (`fingerprint_changed`) and nothing is added. There is no way to add without a
+   fingerprint.
+4. Every later connection requires the pinned key (`StrictHostKeyChecking=yes`): a changed key is
+   refused.
+
+SSH authentication is by key only (`BatchMode=yes`, `PreferredAuthentications=publickey`). The view
+has no password or passphrase field.
+
+The first connection to an unconfirmed machine does authenticate and ask for `version`, as
+`spillway env add` does: nothing else is sent, and nothing of the workstation is forwarded.
+
+### Refusals
+
+| Command | Refused when | Code |
+| --- | --- | --- |
+| `environment_probe`, `environment_add` | malformed name or address, or the name `local` | `invalid_request` |
+| | the name is already used | `name_taken` |
+| | no connection, no answer within the limits, or key refused by the machine | `unreachable` |
+| `environment_add` | the machine presents another key than the confirmed one | `fingerprint_changed` |
+| `github_link_start` | no client id, or a malformed one | `invalid_request` |
+| | no system keychain (before any code is shown) | `failed` |
+| `github_link_poll` | no link was started | `no_link_pending` |
+| | refused on GitHub, expired, or GitHub or the keychain fails: the link is to be started again | `failed` |
+| `project_create`, `project_deploy` | malformed owner, name or repository; unknown environment | `invalid_request` |
+| | the environment does not answer or shares no contract | `unreachable`, `incompatible_contract` |
+| | the same repository is already being deployed by this application | `already_running` |
+| | not linked, no access or no administration right, name taken, protected branch, any failed step | `failed` |
+
+An incompatible environment can be added: `blocked` says why, and every action on it stays refused.
+
+### The GitHub token
+
+It stays in the client's existing store, the system keychain. No command returns it, the device code
+(which would fetch it) stays in the core, and neither is in a log or an error. The view gets the
+login, the user code and the page. Without a system keychain (Windows today), the link is refused.
+
+### Deployment
+
+The steps and their resumption are those of `spillway project deploy`: a deployment that stopped is
+run again with the same command, and the repository, the adoption and the deploy key are not made
+twice. `adopt` runs `git` and `spillway-project` from the workstation's `PATH`. The first workspace
+is on the branch `first-workspace`.
+
+Everything an environment or GitHub says (fingerprint, key, messages, notes) is shown as text only.
+
 ## Not here
 
 The data core has no SSH transport and makes no query: the command layer does, with the client's
 transport. The view and the Tauri shell are elsewhere. Purging the database is not wired yet, and
-there is no per-environment alert threshold. No command of the view adds an environment or a
-project, nor links GitHub.
+there is no per-environment alert threshold. Adding an environment, linking GitHub and
+creating a project are described below; unlinking GitHub and listing the repositories stay on the
+command line.

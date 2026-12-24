@@ -44,19 +44,9 @@ impl SshFleet {
 
     /// Read at each call: the list may change while the application runs.
     fn find(name: &str) -> Result<Environment, Problem> {
-        if name == LOCAL {
-            return Ok(Environment::local());
-        }
-        Self::entries()
+        environments::folder()
+            .and_then(|folder| Environment::listed(&folder, name))
             .map_err(Problem::Unreachable)?
-            .into_iter()
-            .find_map(|entry| match entry {
-                Entry::Named(n) if n.name == name => Some(Environment {
-                    name: n.name.clone(),
-                    remote: Some(n),
-                }),
-                _ => None,
-            })
             .ok_or_else(|| Problem::Unreachable("it is not in the list any more".into()))
     }
 }

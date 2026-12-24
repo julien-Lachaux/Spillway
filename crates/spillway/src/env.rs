@@ -3,8 +3,7 @@
 
 use std::ffi::OsString;
 use std::io::{BufRead, IsTerminal, Write};
-use std::path::Path;
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 use std::thread;
 
 use serde_json::{json, Map, Value};
@@ -16,12 +15,11 @@ use spillway_log::view;
 use spillway_routing::plain;
 
 use crate::client::{self, Environment, Problem, State};
-use crate::environments::{self, Entry, Named, LOCAL};
+use crate::enroll;
+use crate::environments::{self, Entry, LOCAL};
+pub use crate::failure::{failed, of, usage, Failure};
 use crate::routing::emit;
-use crate::transport::{Pin, Target};
 
-const EXIT_FAILURE: u8 = 1;
-const EXIT_USAGE: u8 = 2;
 /// Workspaces at once on the workstation.
 const LOCAL_WORKSPACES: std::ops::RangeInclusive<u32> = 1..=16;
 
@@ -63,32 +61,6 @@ An unreachable environment is listed with its last known workspaces, marked stal
 Exit status: 0 done (ls: also when an environment is stale), 1 failure,
 2 invalid usage, 3 incompatible contract, 4 environment unreachable.
 ";
-
-pub struct Failure {
-    pub status: u8,
-    pub message: String,
-}
-
-pub fn usage(message: impl Into<String>) -> Failure {
-    Failure {
-        status: EXIT_USAGE,
-        message: message.into(),
-    }
-}
-
-pub fn failed(message: impl Into<String>) -> Failure {
-    Failure {
-        status: EXIT_FAILURE,
-        message: message.into(),
-    }
-}
-
-pub fn of(name: &str, problem: &Problem) -> Failure {
-    Failure {
-        status: problem.exit_status(),
-        message: format!("{name}: {}", problem.text()),
-    }
-}
 
 /// The words and options of a command line.
 #[derive(Default)]
@@ -445,21 +417,6 @@ fn info(line: &Line, environment: &Environment) -> Result<String, Failure> {
     }))
 }
 
-/// The fingerprint of the one key of a known hosts file.
-fn fingerprint(file: &Path) -> Option<String> {
-    let output = Command::new("ssh-keygen")
-        .arg("-l")
-        .arg("-f")
-        .arg(file)
-        .output()
-        .ok()?;
-    let text = String::from_utf8(output.stdout).ok()?;
-    let mut lines = text.lines();
-    let found = lines.next()?.split_whitespace().nth(1)?;
-    (output.status.success() && lines.next().is_none() && found.starts_with("SHA256:"))
-        .then(|| found.to_string())
-}
-
 /// The operator accepts the key: by giving its fingerprint, or at the terminal.
 fn confirm(line: &Line, address: &str, found: &str) -> Result<(), Failure> {
     let shown = format!("host key fingerprint of {address}: {}", plain(found));
@@ -490,57 +447,10 @@ fn confirm(line: &Line, address: &str, found: &str) -> Result<(), Failure> {
 
 fn add(line: &Line, name: &str, address: &str) -> Result<String, Failure> {
     operator_only(&actor())?;
-    environments::check_name(name).map_err(usage)?;
-    environments::check_address(address).map_err(usage)?;
-    let taken = || format!("an environment named '{name}' is already known");
-    if entries()?
-        .iter()
-        .any(|e| matches!(e, Entry::Named(n) if n.name == name))
-    {
-        return Err(failed(taken()));
-    }
     let folder = environments::folder().map_err(failed)?;
-    let file = environments::key_file(&folder, name);
-    // The key is recorded aside and kept only once confirmed.
-    let aside = file.with_file_name(format!(".{name}.{}", std::process::id()));
-    environments::write_private(&aside, "").map_err(failed)?;
-    let added = (|| {
-        let target = Target::Remote {
-            address: address.into(),
-            pin: Pin {
-                name: name.into(),
-                file: aside.clone(),
-                learn: true,
-            },
-        };
-        let version = client::version_of(&target).map_err(|p| of(name, &p))?;
-        let found = fingerprint(&aside)
-            .ok_or_else(|| failed("cannot read the host key of the machine: nothing was added"))?;
-        confirm(line, address, &found)?;
-        let named = Named {
-            name: name.into(),
-            address: address.into(),
-            fingerprint: found,
-        };
-        environments::update(&folder, |list| {
-            if list
-                .iter()
-                .any(|e| matches!(e, Entry::Named(n) if n.name == name))
-            {
-                return Err(taken());
-            }
-            std::fs::rename(&aside, &file).map_err(|e| format!("cannot keep the key: {e}"))?;
-            // The same destination without a name is now this entry.
-            list.retain(|e| !matches!(e, Entry::Destination(d) if d == address));
-            list.push(Entry::Named(named.clone()));
-            Ok(())
-        })
-        .map_err(failed)?;
-        Ok((version, named))
-    })();
-    let _ = std::fs::remove_file(&aside);
-    let (version, named) = added?;
-    client::forget(name);
+    let (named, version) = enroll::add(&folder, name, address, |found| {
+        confirm(line, address, found)
+    })?;
     let blocked = client::compatible(&version).err().map(|p| p.text());
     if let Some(why) = &blocked {
         eprintln!("spillway: {name}: added, every action is blocked: {why}");

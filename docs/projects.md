@@ -66,6 +66,9 @@ made by an earlier version (an OAuth app) must be made again; revoke that app on
 
 ## Deploying
 
+The desktop application links the account and creates or deploys a project too, with the same
+steps and refusals ([desktop](desktop.md#setting-up-from-the-window)).
+
 ```bash
 spillway project create my-app --env dev-server-1            # private; --public, --owner <org>
 spillway project deploy acme/demo --env dev-server-1

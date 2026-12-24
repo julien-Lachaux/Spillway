@@ -9,6 +9,7 @@ mod error;
 mod fleet;
 mod reads;
 mod settings;
+mod setup;
 mod snapshots;
 
 pub use app::App;

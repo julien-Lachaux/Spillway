@@ -28,6 +28,14 @@
     "allow-list-worktrees",
     "allow-list-routes",
     "allow-containers",
-    "allow-logs"
+    "allow-logs",
+    "allow-environment-probe",
+    "allow-environment-add",
+    "allow-github-status",
+    "allow-github-link-start",
+    "allow-github-link-poll",
+    "allow-deployments",
+    "allow-project-create",
+    "allow-project-deploy"
   ]
 }

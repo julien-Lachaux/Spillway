@@ -363,6 +363,14 @@ one project); a repo dir also works but must be `<root>/[<group>/]<project>/repo
 workspace gets a worktree in `<project-dir>/worktrees/<slug>` and the URL
 `https://<slug>.dev.<your-domain>` (Tailnet only). `up` is idempotent: re-run it to rebuild.
 
+**This Bash `spillway-env` applies none of the isolation refusals between workspaces.** A
+container may mount `~/.ssh`, a Spillway folder or another workspace's volume, or take another
+workspace's name on the shared network: nothing is refused or warned about. Only the Rust binary
+[refuses these](../../docs/spillway-env.md#what-a-workspaces-containers-may-not-take). After
+`up`, the Bash tool does run the rest of the audit (engine socket, privileges, capabilities,
+limits, ports and namespaces: every criterion of the
+[container engine spec](../../specs/spec-container-engine.md) but 10 and 11).
+
 ### `spillway-group`: groups of projects
 
 ```bash

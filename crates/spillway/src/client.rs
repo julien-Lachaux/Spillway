@@ -65,6 +65,21 @@ impl Environment {
         }
     }
 
+    /// The local environment, or the one of the list of `folder` under this name.
+    pub fn listed(folder: &std::path::Path, name: &str) -> Result<Option<Self>, String> {
+        if name == environments::LOCAL {
+            return Ok(Some(Self::local()));
+        }
+        let entries = environments::read(folder)?;
+        Ok(entries.into_iter().find_map(|entry| match entry {
+            environments::Entry::Named(n) if n.name == name => Some(Self {
+                name: n.name.clone(),
+                remote: Some(n),
+            }),
+            _ => None,
+        }))
+    }
+
     fn target(&self) -> Result<Target, Problem> {
         let Some(named) = &self.remote else {
             return Ok(Target::Local);

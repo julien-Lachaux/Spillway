@@ -17,6 +17,7 @@ function workspaces(environment: EnvironmentSnapshot): string {
 </script>
 
 <template>
+  <p><a :href="href('add-environment')">{{ text.addEnvironment }}</a></p>
   <div class="scroll" role="region" tabindex="0" :aria-label="text.sections.environments">
     <table>
       <caption class="visually-hidden">{{ text.sections.environments }}</caption>

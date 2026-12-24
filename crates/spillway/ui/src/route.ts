@@ -16,8 +16,9 @@ export const screens = [
   "configuration",
 ] as const;
 export type Screen = (typeof screens)[number];
-/** The first launch is a screen of its own, outside the sections. */
-export type Place = Screen | "welcome";
+/** Screens outside the sections: the first launch, and the three things it asks for. */
+export const places = ["welcome", "add-environment", "link-github", "new-project"] as const;
+export type Place = Screen | (typeof places)[number];
 
 export interface Route {
   screen: Place;
@@ -32,8 +33,7 @@ export function href(screen: Place, item?: string): string {
 /** Anything unknown or malformed leads to the overview. */
 export function parse(hash: string): Route {
   const [, name, item] = hash.split("/");
-  const screen =
-    name === "welcome" ? name : (screens.find((s) => s === name) ?? "overview");
+  const screen = places.find((p) => p === name) ?? screens.find((s) => s === name) ?? "overview";
   try {
     return { screen, item: item ? decodeURIComponent(item) : null };
   } catch {

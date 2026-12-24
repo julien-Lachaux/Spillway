@@ -78,7 +78,8 @@ In jsdom, each screen is also checked with the axe rules that need no browser.
 `e2e/` drives the built view in Chromium and WebKit, in the official Playwright image: every
 screen (with every axe rule, contrast included), navigation, the `g` shortcuts, a silent
 environment, the confirm dialog, the command palette, the new task, the move of a project, the
-rebinding of a key and the keyboard. A test also fails on a page error or a request
+rebinding of a key, adding an environment, linking GitHub, creating a project and the
+keyboard. A test also fails on a page error or a request
 to anywhere but the view. They run without network, after `npm ci` and the build above:
 
 ```bash

@@ -5,12 +5,17 @@ import type {
   Collected,
   Configuration,
   ContainerUsage,
+  Deployment,
+  DeploymentOutcome,
   EnvironmentSnapshot,
+  GithubCode,
   History,
   Issue,
   JournalLine,
   LogEntry,
+  NewRepository,
   NewTask,
+  OfferedEnvironment,
   Orchestrator,
   ProjectGroup,
   Reading,
@@ -62,6 +67,20 @@ export interface DataClient {
   /** Export on `from`, import and assign on `to`, release on `from`. */
   moveProject(project: string, from: string, to: string): Promise<void>;
   markRead(ids: string[]): Promise<void>;
+  // Setting up (`specs/spec-ui-data.md`).
+  /** The test of the connection to a new environment: nothing is kept. */
+  probeEnvironment(name: string, address: string): Promise<OfferedEnvironment>;
+  /** Pins the key with this fingerprint, the one the operator confirmed, and no other. */
+  addEnvironment(name: string, address: string, fingerprint: string): Promise<OfferedEnvironment>;
+  /** The linked account, or `null`. The token is never given to the view. */
+  githubStatus(): Promise<string | null>;
+  startGithubLink(clientId?: string): Promise<GithubCode>;
+  /** `null` while GitHub waits for the code. */
+  pollGithubLink(): Promise<string | null>;
+  deployments(): Promise<Deployment[]>;
+  createProject(repository: NewRepository): Promise<DeploymentOutcome>;
+  /** An existing repository, or the next step of a deployment that stopped. */
+  deployProject(environment: string, repository: string): Promise<DeploymentOutcome>;
   /** `environment.history`, cached in memory by the core. */
   history(environment: string, from: string, to: string, step: number): Promise<History>;
   /** `run.list`, asked to a runner. */
@@ -92,6 +111,8 @@ export interface FakeData {
   /** By workspace slug. */
   containers: Record<string, ContainerUsage[]>;
   logs: Record<string, LogEntry[]>;
+  /** The account linked to GitHub. */
+  github: string | null;
 }
 
 const defaults = { ...fake, ...derived } as unknown as FakeData;
@@ -124,6 +145,49 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
   const all = structuredClone({ ...defaults, ...data });
   const { environments, runs, worktrees, routes, containers, logs } = all;
   const read = new Set<string>();
+  let account = all.github ?? null;
+  /** Polls left before the code is taken as typed; `null`: no link started. */
+  let polls: number | null = null;
+  const deployments: Deployment[] = [];
+
+  /** As the core: a new name, and an address without spaces or options. */
+  function offered(name: string, address: string): OfferedEnvironment {
+    const part = "[A-Za-z0-9_.][A-Za-z0-9_.-]*";
+    if (name === "local" || !/^[a-z0-9][a-z0-9-]*$/.test(name)) throw new Error("invalid_request");
+    if (!new RegExp(`^${part}@${part}$`).test(address)) throw new Error("invalid_request");
+    if (environments.some((e) => e.name === name)) throw new Error("name_taken");
+    if (address.includes("unreachable")) throw new Error("unreachable");
+    const old = address.includes("outdated");
+    return {
+      name,
+      address,
+      fingerprint: `SHA256:made-up-fingerprint-of-${name}`,
+      version: old ? "9.0.0" : "0.1.0",
+      blocked: old ? "incompatible: update the spillway client" : null,
+    };
+  }
+
+  /** The first run stops at the deploy key, the next one finishes. */
+  function deploy(environment: string, repository: string): DeploymentOutcome {
+    reachable(environment);
+    if (!account) throw new Error("not linked to GitHub");
+    if (!/^[^/\s]+\/[^/\s]+$/.test(repository)) throw new Error("invalid_request");
+    let found = deployments.find((d) => d.repository === repository && d.environment === environment);
+    const first = !found;
+    if (!found) deployments.push((found = { repository, environment, next: "key" }));
+    if (!first) found.next = "done";
+    const name = repository.split("/")[1]!;
+    return {
+      repository,
+      environment,
+      state: first ? "key" : "done",
+      key: first
+        ? { title: `spillway ${environment}`, public_key: "ssh-ed25519 AAAAmade-up", fingerprint: "SHA256:made-up-deploy-key", old_fingerprint: null }
+        : null,
+      url: first ? null : `https://${name}-first-workspace.dev.example.com`,
+      notes: first ? [`adopting Spillway 0.1.0`] : [],
+    };
+  }
 
   function reachable(name: string): EnvironmentSnapshot {
     const found = environments.find((e) => e.name === name);
@@ -267,6 +331,43 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
         return configuration;
       }),
     markRead: (ids) => answer(() => void ids.forEach((id) => read.add(id))),
+    probeEnvironment: (name, address) => answer(() => offered(name, address)),
+    addEnvironment: (name, address, fingerprint) =>
+      answer(() => {
+        const found = offered(name, address);
+        if (found.fingerprint !== fingerprint) throw new Error("fingerprint_changed");
+        environments.push({
+          name,
+          address,
+          status: found.blocked ? "incompatible" : "ok",
+          reason: found.blocked,
+          version: found.version,
+          last_contact: null,
+          info: null,
+          stats: null,
+          checks: null,
+          repositories: null,
+          workspaces: null,
+        });
+        return found;
+      }),
+    githubStatus: () => answer(() => account),
+    startGithubLink: () =>
+      answer(() => {
+        polls = 1;
+        return { code: "ABCD-1234", page: "https://github.com/login/device", interval: 1 };
+      }),
+    pollGithubLink: () =>
+      answer(() => {
+        if (polls === null) throw new Error("no_link_pending");
+        if (polls-- > 0) return null;
+        polls = null;
+        return (account = "octo-example");
+      }),
+    deployments: () => answer(() => deployments),
+    createProject: ({ environment, name, owner }) =>
+      answer(() => deploy(environment, `${owner || account}/${name}`)),
+    deployProject: (environment, repository) => answer(() => deploy(environment, repository)),
     orchestrators: () => answer(() => all.orchestrators),
     tasks: () => answer(() => collected(all.tasks, (t) => t.orchestrator)),
     // The events were read before an environment fell silent: all are kept.

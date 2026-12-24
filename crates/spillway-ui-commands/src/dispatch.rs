@@ -11,7 +11,7 @@ use crate::actions::NewTask;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 24] = [
+pub const COMMANDS: [&str; 32] = [
     "list_environments",
     "attention",
     "projects",
@@ -36,6 +36,14 @@ pub const COMMANDS: [&str; 24] = [
     "list_routes",
     "containers",
     "logs",
+    "environment_probe",
+    "environment_add",
+    "github_status",
+    "github_link_start",
+    "github_link_poll",
+    "deployments",
+    "project_create",
+    "project_deploy",
 ];
 
 #[derive(Deserialize)]
@@ -93,6 +101,43 @@ struct Marks {
     ids: Vec<String>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Probe {
+    name: String,
+    address: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Add {
+    name: String,
+    address: String,
+    fingerprint: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Link {
+    client_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Create {
+    environment: String,
+    name: String,
+    owner: Option<String>,
+    public: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Deploy {
+    environment: String,
+    repository: String,
+}
+
 fn arguments<T: DeserializeOwned>(value: Value) -> Result<T, CommandError> {
     serde_json::from_value(value).map_err(|e| CommandError::new("invalid_request", e.to_string()))
 }
@@ -106,7 +151,8 @@ impl<F: Fleet> App<F> {
     pub fn dispatch(&self, command: &str, args: Value) -> Result<Value, CommandError> {
         match command {
             "list_environments" | "attention" | "projects" | "orchestrators" | "tasks"
-            | "activity" | "journal" | "configuration" | "provider_test" => {
+            | "activity" | "journal" | "configuration" | "provider_test" | "github_status"
+            | "github_link_poll" | "deployments" => {
                 let Nothing {} = arguments(args)?;
                 match command {
                     "list_environments" => result(self.list_environments()),
@@ -117,8 +163,32 @@ impl<F: Fleet> App<F> {
                     "activity" => result(self.activity()),
                     "journal" => result(self.journal()),
                     "provider_test" => result(self.provider_test()),
+                    "github_status" => result(self.github_status()),
+                    "github_link_poll" => result(self.github_link_poll()),
+                    "deployments" => result(self.deployments()),
                     _ => result(self.configuration()),
                 }
+            }
+            "environment_probe" => {
+                let a: Probe = arguments(args)?;
+                result(self.environment_probe(&a.name, &a.address))
+            }
+            "environment_add" => {
+                let a: Add = arguments(args)?;
+                result(self.environment_add(&a.name, &a.address, &a.fingerprint))
+            }
+            "github_link_start" => {
+                let a: Link = arguments(args)?;
+                result(self.github_link_start(a.client_id.as_deref()))
+            }
+            "project_create" => {
+                let a: Create = arguments(args)?;
+                let owner = a.owner.as_deref();
+                result(self.project_create(&a.environment, &a.name, owner, a.public))
+            }
+            "project_deploy" => {
+                let a: Deploy = arguments(args)?;
+                result(self.project_deploy(&a.environment, &a.repository))
             }
             "save_configuration" => {
                 let a: Save = arguments(args)?;

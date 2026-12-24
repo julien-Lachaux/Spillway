@@ -26,6 +26,29 @@ test("each method invokes its command with the names of the contract", async () 
   ]);
 });
 
+test("setting up invokes its commands, and reads the account alone", async () => {
+  const invoke = vi.fn(async () => ({ login: "octo" }));
+  const client = tauriClient(invoke);
+
+  await client.probeEnvironment("dev-1", "a@b");
+  await client.addEnvironment("dev-1", "a@b", "SHA256:x");
+  expect(await client.githubStatus()).toBe("octo");
+  await client.startGithubLink("");
+  expect(await client.pollGithubLink()).toBe("octo");
+  await client.createProject({ environment: "local", name: "demo", public: false });
+  await client.deployProject("local", "acme/demo");
+
+  expect(invoke.mock.calls).toEqual([
+    ["environment_probe", { name: "dev-1", address: "a@b" }],
+    ["environment_add", { name: "dev-1", address: "a@b", fingerprint: "SHA256:x" }],
+    ["github_status", {}],
+    ["github_link_start", { client_id: null }],
+    ["github_link_poll", {}],
+    ["project_create", { environment: "local", name: "demo", public: false }],
+    ["project_deploy", { environment: "local", repository: "acme/demo" }],
+  ]);
+});
+
 test("a refusal of the core is an error with its message and code", async () => {
   const refused = tauriClient(async () => {
     throw { code: "worktree_dirty", message: "uncommitted changes" };
