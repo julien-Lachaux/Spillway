@@ -23,6 +23,9 @@ use crate::environments;
 use crate::github::{self, Token};
 
 const CLIENT_ID: &str = "SPILLWAY_GITHUB_CLIENT_ID";
+/// The public client id of Spillway's GitHub App, built into the binary: it is not a secret.
+/// Empty until the app is registered (docs/projects.md).
+const APP_CLIENT_ID: &str = "";
 const FIRST_BRANCH: &str = "first-workspace";
 /// Repositories per page of `github repos`: each takes one more call.
 const PAGE: usize = 30;
@@ -36,8 +39,9 @@ spillway github: the link of this workstation to GitHub
 Usage: spillway github <command> [--json]
 
 Commands:
-  link [--client-id <id>]  link through your GitHub App: show a code to type on github.com
-                           (or $SPILLWAY_GITHUB_CLIENT_ID)
+  link [--client-id <id>]  link through a GitHub App: show a code to type on github.com
+                           (the app: --client-id, $SPILLWAY_GITHUB_CLIENT_ID, or the
+                           one built into this binary, if any)
   status                   check the link
   unlink                   erase the tokens here and say how to revoke them; deploy keys stay
   repos [--page <n>]       repositories the app has access to, and whether each has .spillway/
@@ -116,11 +120,7 @@ fn run_github(line: &Line) -> Result<String, Failure> {
 
 fn link(line: &Line) -> Result<String, Failure> {
     let from_environment = std::env::var(CLIENT_ID).ok();
-    let client_id = line
-        .value("--client-id")
-        .map(str::to_string)
-        .or(from_environment)
-        .filter(|id| is_name(id))
+    let client_id = client_id(line.value("--client-id"), from_environment, APP_CLIENT_ID)
         .ok_or_else(|| {
             usage(format!(
                 "give the client id of your GitHub App (device flow enabled): \
@@ -142,6 +142,16 @@ fn link(line: &Line) -> Result<String, Failure> {
 }
 
 /// A GitHub owner or repository name, safe in a URL path and as a folder.
+/// The app to link through: the option, else the variable, else the built-in id. An empty variable
+/// is an unset one; a malformed value is refused, never replaced by the next.
+fn client_id(option: Option<&str>, variable: Option<String>, built_in: &str) -> Option<String> {
+    option
+        .map(str::to_string)
+        .or(variable.filter(|id| !id.is_empty()))
+        .or_else(|| Some(built_in.to_string()))
+        .filter(|id| is_name(id))
+}
+
 fn is_name(text: &str) -> bool {
     !text.is_empty()
         && text.len() <= 100
@@ -685,4 +695,28 @@ fn key(line: &Line, environment: &Environment, full: &str) -> Result<String, Fai
     };
     let value = json!({"repository": full, "env": environment.name, "key": state});
     Ok(printed(line, &value, || format!("{state}\n")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_client_id_is_the_option_then_the_variable_then_the_built_in_one() {
+        let pick = |option, variable: Option<&str>, built_in| {
+            client_id(option, variable.map(String::from), built_in)
+        };
+        assert_eq!(pick(Some("a"), Some("b"), "c").as_deref(), Some("a"));
+        assert_eq!(pick(None, Some("b"), "c").as_deref(), Some("b"));
+        assert_eq!(pick(None, None, "c").as_deref(), Some("c"));
+        assert_eq!(pick(None, Some(""), "c").as_deref(), Some("c"));
+        // Nothing built in: the operator has to give it.
+        assert_eq!(pick(None, None, ""), None);
+        assert_eq!(pick(None, Some(""), ""), None);
+        // A malformed value never falls back to the built-in one.
+        assert_eq!(pick(Some("a b"), None, "c"), None);
+        assert_eq!(pick(None, Some("a b"), "c"), None);
+        // What gets written in the constant must be usable.
+        assert!(APP_CLIENT_ID.is_empty() || is_name(APP_CLIENT_ID));
+    }
 }

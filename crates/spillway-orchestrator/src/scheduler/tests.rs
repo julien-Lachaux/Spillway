@@ -1004,6 +1004,50 @@ fn a_project_is_exported_imported_and_released_with_events() {
 }
 
 #[test]
+fn without_a_pass_of_its_declared_tests_a_task_is_never_published() {
+    let w = World::new();
+    let id = w.add(1, 1);
+    // e2e red, the runner unreachable, a run that could not be made, stopped or too long.
+    w.fake
+        .change("one", |m| m.tests = Some("runner_unreachable"));
+    w.tick();
+    let slug = w.task(&id).workspace.unwrap();
+    w.fake.end("one", &slug, "done", Some(0));
+    let publish = json!({"task": id, "number": 1, "title": "t"});
+    let never = || {
+        w.later(400);
+        w.tick();
+        let task = w.task(&id);
+        assert_ne!(task.state, State::Review, "{task:?}");
+        assert!(w.request("task.publication", publish.clone()).is_err());
+    };
+    for outcome in ["runner_unreachable", "error", "timeout", "cancelled"] {
+        w.fake.change("one", |m| m.tests = Some(outcome));
+        never();
+        never();
+    }
+    for code in [
+        ErrorCode::CommandNotApproved,
+        ErrorCode::NotConfigured,
+        ErrorCode::WorktreeDirty,
+    ] {
+        w.fake.change("one", |m| {
+            m.refuse.insert("workspace.tests-start", code);
+            m.refuse.insert("workspace.tests-show", code);
+        });
+        never();
+        never();
+    }
+    w.fake.change("one", |m| {
+        m.refuse.clear();
+        m.tests = Some("red");
+    });
+    never();
+    never();
+    assert_eq!(w.task(&id).attempts[0].tests.as_deref(), Some("red"));
+}
+
+#[test]
 fn finished_tasks_are_purged_after_90_days() {
     let w = World::new();
     w.project(None, None);

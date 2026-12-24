@@ -330,10 +330,10 @@ and the `outcome`:
 | --- | --- |
 | `passed` | every declared command ended with status 0 |
 | `none` | the project declares no test |
-| `red` | a command ended with another status |
-| `runner_unreachable` | status 69: nothing ran |
-| `timeout`, `cancelled` | status 124 or 130 |
-| `error` | status 2, which `runq-remote` also gives to a refused request, or the run was lost |
+| `red` | a command ran to its end with a status other than 0, whatever the number: the runner said `runq: end of …: code N, done` |
+| `runner_unreachable` | status 69 without that line: nothing ran |
+| `timeout`, `cancelled` | status 124 or 130 without that line |
+| `error` | `runq-remote` or the runner failed (refused request, any status without the runner's end line), or the run was lost |
 
 ## Approval of project commands
 

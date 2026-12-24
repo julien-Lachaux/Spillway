@@ -1,0 +1,30 @@
+{
+  "identifier": "main",
+  "description": "The commands of the interface, for the one window, and nothing else.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "allow-list-environments",
+    "allow-attention",
+    "allow-projects",
+    "allow-orchestrators",
+    "allow-tasks",
+    "allow-activity",
+    "allow-journal",
+    "allow-configuration",
+    "allow-save-configuration",
+    "allow-workspace-down",
+    "allow-check-environment",
+    "allow-task-stop",
+    "allow-task-retry",
+    "allow-task-approve",
+    "allow-mark-read",
+    "allow-history",
+    "allow-list-runs",
+    "allow-list-worktrees",
+    "allow-list-routes",
+    "allow-containers",
+    "allow-logs"
+  ]
+}

@@ -50,10 +50,17 @@ pub struct Saved<T> {
 /// Where the database is, from the environment variables of the client.
 pub fn default_path(var: &dyn Fn(&str) -> Option<OsString>) -> Result<PathBuf, Error> {
     let absolute = |name: &str| var(name).map(PathBuf::from).filter(|p| p.is_absolute());
-    absolute("XDG_STATE_HOME")
-        .or_else(|| absolute("HOME").map(|home| home.join(".local/state")))
-        .map(|base| base.join("spillway/client/ui.sqlite"))
-        .ok_or_else(|| Error::File("cannot find the state folder: set HOME".into()))
+    let (base, needed) = if cfg!(windows) {
+        (absolute("LOCALAPPDATA"), "LOCALAPPDATA")
+    } else {
+        (
+            absolute("XDG_STATE_HOME")
+                .or_else(|| absolute("HOME").map(|home| home.join(".local/state"))),
+            "HOME",
+        )
+    };
+    base.map(|base| base.join("spillway").join("client").join("ui.sqlite"))
+        .ok_or_else(|| Error::File(format!("cannot find the state folder: set {needed}")))
 }
 
 pub struct Store {
@@ -293,6 +300,18 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), junk);
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn localappdata_is_used_on_windows() {
+        let vars = |name: &str| (name == "LOCALAPPDATA").then(|| "C:\\a".into());
+        assert_eq!(
+            default_path(&vars).unwrap(),
+            Path::new("C:\\a\\spillway\\client\\ui.sqlite")
+        );
+        assert!(default_path(&|_| None).is_err());
+    }
+
+    #[cfg(not(windows))]
     #[test]
     fn the_path_follows_the_state_folder() {
         let path = |vars: &[(&str, &str)]| {

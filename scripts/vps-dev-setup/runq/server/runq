@@ -20,7 +20,8 @@
 #   logs/<task>.log      output of the task; history.tsv: one line per finished task
 #
 # Exit codes of `run`: the command's; 124 timeout; 130 cancelled or client disconnected;
-# 2 invalid request.
+# 64 invalid or refused request (nothing ran). The command may end with any of these too: only the
+# line "runq: end of <task>: code N, done" on stderr says that N is the command's own status.
 set -euo pipefail
 
 # Settings helper: installed next to this script, or in the repo.
@@ -31,7 +32,7 @@ done
 # shellcheck source=../../bin/spillway-settings.sh
 . "$settings_lib" || {
   echo "runq: spillway-settings missing, install it in $here" >&2
-  exit 2
+  exit 64
 }
 
 adopt_former SPILLWAY_RUNQ_HOME
@@ -59,7 +60,7 @@ LOG_KEEP="${SPILLWAY_RUNQ_LOG_KEEP:-50}"
 say() { printf 'runq: %s\n' "$*" >&2; }
 die() {
   say "$1"
-  exit "${2:-2}"
+  exit "${2:-64}"
 }
 
 valid_name() { [[ "$1" =~ ^[a-z0-9][a-z0-9_-]{0,63}$ ]]; }

@@ -1635,13 +1635,20 @@ impl Machine {
             "runq-remote",
             &format!(
                 "echo \"$SPILLWAY_RUNQ_BASE $*\" > '{asked}'\necho running tests\n\
-                 exit \"$(cat '{status}')\""
+                 read -r code how < '{status}'\n\
+                 [ -z \"$how\" ] || echo \"runq: end of box-1: code $code, $how, 1 s\" >&2\n\
+                 exit \"$code\""
             ),
         );
     }
 
     fn tests(&self, status: &str) -> Value {
         self.write("runner", status);
+        self.tests_shown()
+    }
+
+    /// Run the declared tests and wait for their end.
+    fn tests_shown(&self) -> Value {
         let args = json!({"slug": "demo-feat", "base": "main"});
         data(&self.rpc("workspace.tests-start", args));
         for _ in 0..400 {
@@ -1703,17 +1710,24 @@ fn declared_tests_need_approval_a_runner_and_a_clean_worktree_to_pass() {
         "not_configured",
     );
     m.runner();
+    // What the runner is asked to end with, the outcome, and whether it says the command ran.
     for (status, outcome) in [
-        ("0", "passed"),
-        ("1", "red"),
+        ("0 done", "passed"),
+        ("1 done", "red"),
+        // A test tool may end with any status, those of the runner's own failures too.
+        ("2 done", "red"),
+        ("64 done", "red"),
+        ("69 done", "red"),
         ("69", "runner_unreachable"),
-        ("124", "timeout"),
-        ("130", "cancelled"),
+        ("124 timeout", "timeout"),
+        ("130 cancelled", "cancelled"),
+        // A refused request, of an older runner or of this one, or a broken client.
         ("2", "error"),
+        ("64", "error"),
+        ("1", "error"),
     ] {
         let done = m.tests(status);
-        assert_eq!(done["outcome"], outcome, "{done}");
-        assert_eq!(done["lines"], json!(["running tests"]));
+        assert_eq!(done["outcome"], outcome, "{status}: {done}");
     }
     assert_eq!(
         m.read("asked"),
@@ -1721,4 +1735,50 @@ fn declared_tests_need_approval_a_runner_and_a_clean_worktree_to_pass() {
     );
     fs::write(m.worktree("demo-feat").join("left"), "x").unwrap();
     failure(&m.rpc("workspace.tests-start", start), "worktree_dirty");
+}
+
+#[test]
+fn a_project_with_e2e_tests_passes_only_when_they_passed_too() {
+    let m = Machine::new();
+    let repo = m.repo("demo");
+    let e2e = "[tests.e2e]\ntool = \"make\"\ncommand = [\"make\", \"e2e\"]\n";
+    m.write(
+        "home/spillway/demo/repo/.spillway/project.toml",
+        &format!("{DEFINITION}{e2e}{TESTS}"),
+    );
+    m.commit(&repo);
+    data(&m.up("feat"));
+    let start = json!({"slug": "demo-feat", "base": "main"});
+    failure(
+        &m.rpc("workspace.tests-start", start.clone()),
+        "command_not_approved",
+    );
+    data(&m.approve(&[]));
+    // No runner client.
+    failure(&m.rpc("workspace.tests-start", start), "not_configured");
+    // The unit tests pass; the end-to-end ones end as the file says.
+    let status = m.text("e2e");
+    m.program(
+        "runq-remote",
+        &format!(
+            "case \"$*\" in *' e2e') read -r code how < '{status}' ;; *) code=0 how=done ;; esac\n\
+             [ -z \"$how\" ] || echo \"runq: end of box-1: code $code, $how, 1 s\" >&2\n\
+             exit \"$code\""
+        ),
+    );
+    for (status, outcome) in [
+        ("1 done", "red"),
+        ("2 done", "red"),
+        ("69", "runner_unreachable"),
+        ("64", "error"),
+        ("124 timeout", "timeout"),
+        ("0 done", "passed"),
+    ] {
+        m.write("e2e", status);
+        let done = m.tests_shown();
+        assert_eq!(done["outcome"], outcome, "{status}: {done}");
+        if outcome != "passed" {
+            assert_eq!(done["command"], "tests.e2e", "{done}");
+        }
+    }
 }

@@ -1,0 +1,26 @@
+# The desktop application. Its own workspace and lockfile: it needs the system webview, which
+# `cargo test --workspace` at the root must not require. See docs/desktop.md.
+[workspace]
+
+[package]
+name = "spillway-desktop"
+# Spillway's version: a test of `spillway-ui-commands` keeps it equal to the workspace's.
+version = "0.1.0"
+edition = "2021"
+description = "The desktop interface of Spillway: the Tauri shell around the view and the commands of the core."
+publish = false
+# `tauri` 2.13.
+rust-version = "1.92"
+
+[dependencies]
+serde_json = "1"
+spillway-ui-commands = { path = "../../spillway-ui-commands" }
+tauri = "=2.13.1"
+
+[build-dependencies]
+tauri-build = "=2.8.1"
+
+# The view is embedded in the binary: there is no development server.
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
