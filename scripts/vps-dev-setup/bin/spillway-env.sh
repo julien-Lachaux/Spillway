@@ -294,14 +294,14 @@ owns_object() {
   done
 }
 
-# audits_object <slug> <name> <workspace-label> [<other-slug>...] -> 0 when the posture check
-# covers the container: it bears the workspace's name, whatever its labels, or it is labelled for
-# this workspace. The project sets the labels, so none of them exempts it. Spillway's proxy needs
-# no exemption: its fixed name, traefik, is not a workspace name and it has no workspace label.
+# audits_object <slug> <name> <workspace-label> -> 0 when the posture check covers the
+# container: its name begins like the workspace's, whatever its labels and even when a longer
+# known slug matches it too, or it is labelled for this workspace. The project sets the labels, so
+# none of them exempts it. Spillway's proxy needs no exemption: its fixed name, traefik, is not a
+# workspace name and it has no workspace label.
 audits_object() {
   local slug=$1 name=$2 label=$3
-  shift 3
-  [[ "$label" == "$slug" ]] || owns_object "$slug" "$name" "" "" "$@"
+  [[ "$label" == "$slug" || "$name" == "ws-$slug" || "$name" == "ws-$slug"[-_]* ]]
 }
 
 # exposes_socket <path> <engine-socket> -> 0 when mounting <path> gives access to an engine
@@ -570,7 +570,7 @@ workspace_objects() {
     kind=${kind#\"}; label=${label#\"}
     kind=${kind%\"}; label=${label%\"}
     if [[ "$type" == audit ]]; then
-      audits_object "$slug" "$name" "$label" "${others[@]}" || continue
+      audits_object "$slug" "$name" "$label" || continue
     else
       owns_object "$slug" "$name" "$kind" "$label" "${others[@]}" || continue
     fi
@@ -598,7 +598,7 @@ remove_leftovers() {
 
 # check_posture <slug> <cpus> <memory> <pids>: audit the containers of audits_object. On a
 # violation, name each container and criterion on stderr, stop all the audited containers and
-# return 1.
+# return 1. One that is of a longer known workspace is stopped only for what it breaks itself.
 # A limit above the given (applicable) one is only a warning on stderr.
 check_posture() {
   local slug=$1 list socket facts found id name line violated=0 ids=() names=() i
@@ -607,6 +607,12 @@ check_posture() {
     [[ -z "$id" ]] || { ids+=("$id"); names+=("$name"); }
   done <<< "$list"
   (( ${#ids[@]} )) || return 0
+  local others theirs=()
+  mapfile -t others < <(other_slugs "$slug")
+  for i in "${!ids[@]}"; do
+    # Named after a longer workspace: left running unless it is at fault itself.
+    owns_object "$slug" "${names[$i]}" "" "" "${others[@]}" || theirs[i]=1
+  done
   socket=$(podman info --format '{{.Host.RemoteSocket.Path}}') \
     || { log "posture check: cannot read the engine's settings"; socket=""; violated=1; }
   for i in "${!ids[@]}"; do
@@ -624,10 +630,12 @@ check_posture() {
     fi
     [[ -n "$found" ]] || continue
     violated=1
+    theirs[i]=""
     while IFS= read -r line; do log "posture_violation: ${names[$i]}: $line"; done <<< "$found"
   done
   (( violated )) || return 0
   for i in "${!ids[@]}"; do
+    [[ -z "${theirs[i]:-}" ]] || continue
     podman stop -t "$STOP_GRACE_SECONDS" "${ids[$i]}" >/dev/null \
       || log "could not stop ${names[$i]}: it may still run"
   done
