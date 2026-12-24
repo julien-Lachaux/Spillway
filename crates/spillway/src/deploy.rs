@@ -159,6 +159,8 @@ fn save(deployment: &Deployment) -> Result<(), Failure> {
     std::fs::create_dir_all(&folder).map_err(cannot)?;
     let lock = std::fs::File::options()
         .create(true)
+        // Windows only locks a file opened for reading or writing.
+        .read(true)
         .append(true)
         .open(folder.join("deployments.lock"))
         .map_err(cannot)?;
