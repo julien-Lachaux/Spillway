@@ -55,6 +55,7 @@ pub enum Violation {
         holder: Option<String>,
     },
     EngineStorageMounted,
+    RestartPolicy,
     /// The engine could not describe the container, so nothing proves it is safe.
     NotInspectable(String),
 }
@@ -79,6 +80,7 @@ impl Violation {
             Self::ProtectedMount { .. }
             | Self::ForeignVolume { .. }
             | Self::EngineStorageMounted => 11,
+            Self::RestartPolicy => 12,
         }
     }
 }
@@ -129,6 +131,7 @@ impl fmt::Display for Violation {
                 }
             }
             Self::EngineStorageMounted => f.write_str("mounts the storage of the container engine"),
+            Self::RestartPolicy => f.write_str("has a restart policy"),
         }
     }
 }
@@ -364,6 +367,7 @@ pub fn audit(posture: &ContainerPosture, siblings: &[&str]) -> Vec<Violation> {
         Violation::EngineSocketMounted,
     );
     check(posture.privileged, Violation::Privileged);
+    check(posture.restarts, Violation::RestartPolicy);
     let mut caps: Vec<String> = posture
         .capabilities_added
         .iter()
@@ -482,13 +486,14 @@ mod tests {
     #[test]
     fn each_broken_criterion_is_reported_alone() {
         type Break = fn(&mut ContainerPosture);
-        let cases: [(Break, Violation, u8); 11] = [
+        let cases: [(Break, Violation, u8); 12] = [
             (
                 |p| p.engine_socket_mounted = true,
                 Violation::EngineSocketMounted,
                 2,
             ),
             (|p| p.privileged = true, Violation::Privileged, 3),
+            (|p| p.restarts = true, Violation::RestartPolicy, 12),
             (
                 |p| p.capabilities_added = vec!["CAP_SYS_ADMIN".into()],
                 Violation::CapabilitiesNotAllowed(vec!["CAP_SYS_ADMIN".into()]),

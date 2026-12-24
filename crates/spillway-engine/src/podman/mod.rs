@@ -284,6 +284,11 @@ impl ContainerEngine for PodmanEngine {
         Ok(())
     }
 
+    async fn disable_restart(&self, id: &ContainerId) -> Result<(), EngineError> {
+        self.call(args::disable_restart(id)).await?;
+        Ok(())
+    }
+
     async fn remove(&self, id: &ContainerId, opts: RemoveOpts) -> Result<Removed, EngineError> {
         self.call_remove(args::remove(id, opts)).await
     }

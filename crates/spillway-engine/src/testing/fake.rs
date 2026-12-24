@@ -27,6 +27,7 @@ pub enum Op {
     Create,
     Start,
     Stop,
+    DisableRestart,
     Remove,
     Wait,
     ListContainers,
@@ -257,6 +258,18 @@ impl FakeEngine {
     /// From now on, list this container whatever the selector: an engine whose filter lies.
     pub fn list_rogue_container(&self, info: ContainerInfo) {
         self.lock().rogue_containers.push(info);
+    }
+
+    /// What the engine does by itself, after an exit or a reboot of the environment: start every
+    /// container that has a restart policy, a stopped one included.
+    pub fn apply_restart_policies(&self) {
+        let mut state = self.lock();
+        for entry in &mut state.containers {
+            if entry.container.posture.restarts {
+                entry.container.state = ContainerState::Running;
+                entry.outcome = None;
+            }
+        }
     }
 
     pub fn calls(&self) -> Vec<FakeCall> {
@@ -610,6 +623,12 @@ impl ContainerEngine for FakeEngine {
             entry.container.state = ContainerState::Exited;
             entry.outcome = Some(ExitOutcome::Killed);
         }
+        Ok(())
+    }
+
+    async fn disable_restart(&self, id: &ContainerId) -> Result<(), EngineError> {
+        let (mut state, at) = self.enter_container(Op::DisableRestart, id)?;
+        state.containers[at].container.posture.restarts = false;
         Ok(())
     }
 

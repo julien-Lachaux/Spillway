@@ -117,6 +117,10 @@ pub(super) fn stop(id: &ContainerId, grace: Duration) -> Vec<String> {
     strings(["stop", "--time", &seconds(grace), id.as_str()])
 }
 
+pub(super) fn disable_restart(id: &ContainerId) -> Vec<String> {
+    strings(["update", "--restart=no", id.as_str()])
+}
+
 pub(super) fn remove(id: &ContainerId, opts: RemoveOpts) -> Vec<String> {
     let mut args = strings(["rm"]);
     if opts.force {

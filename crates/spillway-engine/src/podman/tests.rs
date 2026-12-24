@@ -185,6 +185,17 @@ async fn a_rootful_engine_is_refused() {
 }
 
 #[tokio::test]
+async fn disabling_a_restart_policy_updates_the_container() {
+    let (engine, exec) = engine(vec![("update", ok(""))]);
+    engine.disable_restart(&id()).await.unwrap();
+    let id = id().to_string();
+    assert_eq!(
+        exec.script.lock().unwrap().calls,
+        [["update", "--restart=no", id.as_str()]]
+    );
+}
+
+#[tokio::test]
 async fn an_unreachable_engine_is_a_failed_check() {
     let (engine, _) = engine_with("not json".into(), vec![]);
     let checks = engine.check().await.unwrap();

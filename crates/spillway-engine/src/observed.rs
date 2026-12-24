@@ -66,6 +66,9 @@ pub enum ObservedMount {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ContainerPosture {
     pub privileged: bool,
+    /// The engine would start the container again by itself: it has a restart policy, or one
+    /// that the adapter does not know.
+    pub restarts: bool,
     pub shares_environment_network: bool,
     /// Other namespaces of the environment the container is in (`pid`, `ipc`, `uts`).
     pub environment_namespaces: Vec<String>,
