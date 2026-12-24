@@ -24,12 +24,14 @@ use spillway_common::request::{Actor, Request};
 use spillway_common::workspace::WorkspaceState;
 use spillway_engine::WorkspaceNames;
 use spillway_log::fields;
+use spillway_project::definition::{DEFINITION_PATH, MAX_BYTES};
 
 use super::exec::{self, Spec};
+use super::git::Git;
 use super::store::{create_private_dir, write_atomically, Record};
-use super::{internal, provider, runtime, up, Context, Output};
+use super::{declared, internal, project, provider, runtime, up, Context, Output};
 use crate::machine::{read_bounded, read_untrusted};
-use crate::settings;
+use crate::{projects, settings};
 
 const FORMAT: u32 = 1;
 /// The variable that marks the processes of a session.
@@ -306,6 +308,51 @@ fn not_for_agents(request: &Request) -> Result<(), ContractError> {
     }
 }
 
+/// Containers for agents are not wired yet: a project that asks for them gets no agent, rather
+/// than one running directly on the environment. Its definition is read at the default base
+/// branch, which an edit in a worktree does not change, and in the worktree, for a branch that
+/// asks for containers itself. One that cannot be read refuses too.
+async fn require_shared(context: &Context<'_>, record: &Record) -> Result<(), ContractError> {
+    let refused = |why: &str| {
+        ContractError::new(ErrorCode::NotConfigured, why).detail("slug", record.slug.as_str())
+    };
+    let unreadable = || {
+        refused(
+            "no agent is started: the project definition cannot be read, so how it isolates \
+             its agents is unknown",
+        )
+    };
+    let repo = project::resolve(&context.root, &record.project)?.repo;
+    let git = Git::new(context.machine)?;
+    let start = git.default_start(&repo).await?;
+    let base = start.strip_prefix("refs/remotes/origin/").unwrap_or(&start);
+    let commit = declared::base_commit(&git, &repo, base)
+        .await
+        .map_err(|_| unreadable())?;
+    let at_base = declared::definition_text(&git, &repo, &commit)
+        .await
+        .map_err(|_| unreadable())?;
+    let in_worktree = match fs::symlink_metadata(record.worktree.join(DEFINITION_PATH)) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        _ => Some(
+            project::inside(&record.worktree, DEFINITION_PATH)
+                .and_then(|file| read_bounded(&file, MAX_BYTES as u64).ok())
+                .and_then(|bytes| String::from_utf8(bytes).ok())
+                .ok_or_else(unreadable)?,
+        ),
+    };
+    for text in [at_base, in_worktree].into_iter().flatten() {
+        if projects::asks_for_containers(&text).ok_or_else(unreadable)? {
+            return Err(refused(
+                "no agent is started: the project asks for one container per agent \
+                 (agents.isolation = \"container\"), which this version of spillway-env \
+                 cannot provide yet",
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Whether an agent is at work in the workspace.
 pub fn is_busy(context: &Context<'_>, slug: &str) -> Result<bool, ContractError> {
     let files = Files::new(context.store.dir(), slug);
@@ -417,6 +464,7 @@ pub async fn start(
         .detail("slug", slug));
     }
     up::present_worktree(context, &record).await?;
+    require_shared(context, &record).await?;
 
     let files = Files::new(context.store.dir(), slug);
     let busy = || {
