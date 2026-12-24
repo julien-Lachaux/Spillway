@@ -1,8 +1,8 @@
 # Creating and deploying a project
 
 `spillway github` and `spillway project` run on the workstation. The GitHub tokens stay there,
-in the system keychain (`secret-tool` on Linux, the login keychain on macOS; other systems are
-not supported yet). An environment only receives a deploy key of one repository, which you add
+in the system keychain (`secret-tool` on Linux, the login keychain on macOS, Credential Manager
+on Windows; other systems are not supported). An environment only receives a deploy key of one repository, which you add
 on GitHub by hand.
 
 ## Registering the GitHub App (once)

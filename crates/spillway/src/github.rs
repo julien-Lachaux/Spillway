@@ -1,6 +1,7 @@
 //! The GitHub API, from the workstation only, through the system's `curl`, and the tokens in the
-//! system keychain. A token goes to `curl` and to the keychain on their standard input: never
-//! in an argument, a variable of another program, a log or an error.
+//! system keychain. A token goes to `curl` and to the keychain of macOS and Linux on their
+//! standard input, and to Windows Credential Manager through its system calls: never in an
+//! argument, a variable of another program, a log or an error.
 //!
 //! The link is a user access token of a GitHub App: what it may do comes from the app's
 //! permissions and the repositories it is installed on. It expires after a few hours and is
@@ -19,6 +20,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde_json::{json, Value};
 use spillway_routing::plain;
 
+#[cfg(windows)]
+use crate::credential;
+
 const API: &str = "https://api.github.com";
 const DEVICE_CODE: &str = "https://github.com/login/device/code";
 const ACCESS_TOKEN: &str = "https://github.com/login/oauth/access_token";
@@ -35,8 +39,10 @@ const KEYCHAIN_ACCOUNT: &str = "github";
 const MAX_TOKEN_CHARS: usize = 255;
 const MAX_ANSWER_BYTES: usize = 8 * 1024 * 1024;
 const MAX_MESSAGE_CHARS: usize = 200;
-const PASSED_TO_CURL: [&str; 8] = [
+const PASSED_TO_CURL: [&str; 9] = [
     "PATH",
+    // Windows: without it, `curl` cannot open a connection.
+    "SystemRoot",
     "HOME",
     "HTTPS_PROXY",
     "https_proxy",
@@ -68,6 +74,9 @@ impl Token {
 fn run(command: &mut Command, input: &str) -> Result<Output, String> {
     let name = command.get_program().to_string_lossy().into_owned();
     let cannot = |e: std::io::Error| format!("cannot run {name}: {e}");
+    // From the desktop application, no console window (`CREATE_NO_WINDOW`).
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(command, 0x0800_0000);
     let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -152,6 +161,8 @@ fn now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
+/// The keychain of macOS and Linux, through its command line.
+#[cfg(not(windows))]
 fn keychain(action: &str, secret: &str) -> Result<Output, String> {
     let (service, account) = (KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT);
     if cfg!(target_os = "macos") {
@@ -185,22 +196,64 @@ fn keychain(action: &str, secret: &str) -> Result<Output, String> {
         .map_err(|why| format!("{why} (the system keychain needs 'secret-tool', from libsecret)"))
 }
 
-pub fn store(session: &Session) -> Result<(), String> {
-    if keychain("store", &session.text())?.status.success() {
+#[cfg(not(windows))]
+fn keychain_store(secret: &str) -> Result<(), String> {
+    if keychain("store", secret)?.status.success() {
         Ok(())
     } else {
         Err("the system keychain refused to keep the token".into())
     }
 }
 
-/// What the keychain holds, whatever it is.
-fn kept() -> Result<Option<String>, String> {
+#[cfg(not(windows))]
+fn keychain_lookup() -> Result<Option<String>, String> {
     let output = keychain("lookup", "")?;
     Ok(output
         .status
         .success()
         .then(|| String::from_utf8(output.stdout).ok())
-        .flatten()
+        .flatten())
+}
+
+#[cfg(not(windows))]
+fn keychain_clear() -> Result<(), String> {
+    let cleared = keychain("clear", "")?;
+    // A keychain that cannot be reached says so; `security` uses 44 for "nothing stored".
+    if !cleared.status.success() && !cleared.stderr.is_empty() && cleared.status.code() != Some(44)
+    {
+        return Err("the system keychain cannot be reached: the token is not erased".into());
+    }
+    Ok(())
+}
+
+/// The name of the entry in Windows Credential Manager.
+#[cfg(windows)]
+fn target() -> String {
+    format!("{KEYCHAIN_SERVICE}:{KEYCHAIN_ACCOUNT}")
+}
+
+#[cfg(windows)]
+fn keychain_store(secret: &str) -> Result<(), String> {
+    credential::store(&credential::CredentialManager, &target(), secret)
+}
+
+#[cfg(windows)]
+fn keychain_lookup() -> Result<Option<String>, String> {
+    credential::lookup(&credential::CredentialManager, &target())
+}
+
+#[cfg(windows)]
+fn keychain_clear() -> Result<(), String> {
+    credential::delete(&credential::CredentialManager, &target())
+}
+
+pub fn store(session: &Session) -> Result<(), String> {
+    keychain_store(&session.text())
+}
+
+/// What the keychain holds, whatever it is.
+fn kept() -> Result<Option<String>, String> {
+    Ok(keychain_lookup()?
         .map(|text| text.trim().to_string())
         .filter(|text| !text.is_empty()))
 }
@@ -264,12 +317,7 @@ fn refresh(current: &Session) -> Result<Session, String> {
 
 /// Erase the tokens. Nothing stored is not an error.
 pub fn forget() -> Result<(), String> {
-    let cleared = keychain("clear", "")?;
-    // A keychain that cannot be reached says so; `security` uses 44 for "nothing stored".
-    if !cleared.status.success() && !cleared.stderr.is_empty() && cleared.status.code() != Some(44)
-    {
-        return Err("the system keychain cannot be reached: the token is not erased".into());
-    }
+    keychain_clear()?;
     match kept()? {
         None => Ok(()),
         Some(_) => Err("the system keychain did not erase the token".into()),

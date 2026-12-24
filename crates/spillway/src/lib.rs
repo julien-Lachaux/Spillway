@@ -3,6 +3,9 @@
 //! command lines themselves stay in the binary.
 
 pub mod client;
+// Used on Windows; its rules are tested everywhere.
+#[cfg(any(windows, test))]
+mod credential;
 pub mod deploy;
 pub mod enroll;
 pub mod environments;

@@ -239,7 +239,8 @@ An incompatible environment can be added: `blocked` says why, and every action o
 
 It stays in the client's existing store, the system keychain. No command returns it, the device code
 (which would fetch it) stays in the core, and neither is in a log or an error. The view gets the
-login, the user code and the page. Without a system keychain (Windows today), the link is refused.
+login, the user code and the page. The keychain is `secret-tool` on Linux, the login keychain on macOS
+and Credential Manager on Windows. Without one, the link is refused.
 
 ### Deployment
 

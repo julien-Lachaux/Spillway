@@ -3,6 +3,7 @@
 //! environment only gets a deploy key, added by hand on GitHub.
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -119,15 +120,26 @@ pub fn token() -> Result<Token, Failure> {
 }
 
 pub fn state_folder() -> Result<PathBuf, Failure> {
-    let absolute = |var: &str| {
-        std::env::var_os(var)
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
+    state_folder_in(cfg!(windows), |name| std::env::var_os(name))
+}
+
+/// `spillway/client` under `%LOCALAPPDATA%` on Windows, and elsewhere under `$XDG_STATE_HOME`
+/// or `$HOME/.local/state`.
+fn state_folder_in(
+    windows: bool,
+    var: impl Fn(&str) -> Option<OsString>,
+) -> Result<PathBuf, Failure> {
+    let absolute = |name: &str| var(name).map(PathBuf::from).filter(|p| p.is_absolute());
+    let (base, needed) = if windows {
+        (absolute("LOCALAPPDATA"), "LOCALAPPDATA")
+    } else {
+        (
+            absolute("XDG_STATE_HOME").or_else(|| absolute("HOME").map(|h| h.join(".local/state"))),
+            "HOME",
+        )
     };
-    absolute("XDG_STATE_HOME")
-        .or_else(|| absolute("HOME").map(|h| h.join(".local/state")))
-        .map(|base| base.join("spillway/client"))
-        .ok_or_else(|| failed("cannot find the state folder: set HOME"))
+    base.map(|base| base.join("spillway/client"))
+        .ok_or_else(|| failed(format!("cannot find the state folder: set {needed}")))
 }
 
 pub fn deployments() -> Result<BTreeMap<String, Deployment>, Failure> {
@@ -445,6 +457,25 @@ pub fn deploy(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_state_folder_follows_the_system() {
+        // Absolute on the system that runs the test.
+        let base = std::env::temp_dir();
+        let only = |wanted: &'static str| {
+            let base = base.clone();
+            move |name: &str| (name == wanted).then(|| base.clone().into_os_string())
+        };
+        let found = |windows, name| state_folder_in(windows, only(name)).ok();
+        let client = base.join("spillway/client");
+        assert_eq!(found(true, "LOCALAPPDATA"), Some(client.clone()));
+        assert_eq!(found(true, "HOME"), None);
+        assert_eq!(found(false, "XDG_STATE_HOME"), Some(client));
+        assert_eq!(
+            found(false, "HOME"),
+            Some(base.join(".local/state/spillway/client"))
+        );
+    }
 
     #[test]
     fn the_client_id_is_the_option_then_the_variable_then_the_built_in_one() {

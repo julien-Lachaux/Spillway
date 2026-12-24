@@ -1085,6 +1085,7 @@ dependencies = [
  "spillway-ui-data",
  "tempfile",
  "toml",
+ "windows-sys",
 ]
 
 [[package]]
