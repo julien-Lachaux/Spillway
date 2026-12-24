@@ -26,7 +26,7 @@ Commands (implemented progressively, see specs/):
   workspace ...  the workspaces of every environment (ls, up, down)
   project ...    put a repository on an environment (create, deploy, key, ls)
   github ...     the link to GitHub (link, status, unlink, repos)
-  orchestrator   give a project to an orchestrator (assign)
+  orchestrator   give a project to an orchestrator (assign, status)
   task ...       the tasks (link, publish, sync, done, move)
   routing ...    the model matrix (show, check, review, proposals, schedule)
 
