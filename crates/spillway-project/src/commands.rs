@@ -219,7 +219,7 @@ fn fetch(cx: &Context, version: &Version) -> Result<(Header, PathBuf), Problem> 
         );
     }
     let github = GitHub(cx.http);
-    let checksums = github.checksums(version, key.as_ref())?;
+    let (checksums, signed) = github.checksums(version, key.as_ref())?;
     let sha256 = checksums.get(&cx.target).ok_or_else(|| {
         Problem::error(
             "version_not_installed",
@@ -230,7 +230,11 @@ fn fetch(cx: &Context, version: &Version) -> Result<(Header, PathBuf), Problem> 
             ),
         )
     })?;
-    let binary = (cx.cache)()?.find_or_install(version, &cx.target, sha256, &github)?;
+    let cache = (cx.cache)()?;
+    let binary = cache.find_or_install(version, &cx.target, sha256, &github)?;
+    if let Some(signed) = &signed {
+        cache.keep(version, signed)?;
+    }
     let header = Header {
         version: version.clone(),
         checksums,
@@ -515,6 +519,7 @@ fn sync(cx: &Context, args: &Args, raw: &[OsString], strict: &Strict) -> Result<
         cx.cache,
         &cx.target,
         Some(&source),
+        cx.key,
     )
     .map_err(|p| vec![p])?;
     if let Plan::Start(binary) = plan {

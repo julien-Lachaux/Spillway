@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use semver::Version;
+use spillway_common::release::ReleaseKey;
 
 use crate::cache::{Cache, ReleaseSource};
 use crate::lock::Header;
@@ -27,7 +28,8 @@ pub enum Plan {
 }
 
 /// Decide who runs the command. Without a `source`, a missing version is an error and the network
-/// is never used.
+/// is never used. When `key` gives a release key, a cached binary is started only if its release
+/// is signed with it.
 pub fn plan(
     own: &Version,
     dispatched: bool,
@@ -35,6 +37,7 @@ pub fn plan(
     cache: &dyn Fn() -> Result<Cache, Problem>,
     target: &str,
     source: Option<&dyn ReleaseSource>,
+    key: &dyn Fn() -> Result<Option<ReleaseKey>, Problem>,
 ) -> Result<Plan, Problem> {
     let version = &header.version;
     if version == own {
@@ -58,24 +61,39 @@ pub fn plan(
         )
     })?;
     let cache = cache()?;
+    let key = key()?;
+    let proven = |binary: PathBuf| match &key {
+        Some(key) => cache
+            .proven(&binary, version, target, sha256, key)
+            .map(|()| Plan::Start(binary)),
+        None => Ok(Plan::Start(binary)),
+    };
     if let Some(source) = source {
-        return cache
-            .find_or_install(version, target, sha256, source)
-            .map(Plan::Start);
+        let Some(key) = &key else {
+            let binary = cache.find_or_install(version, target, sha256, source)?;
+            return proven(binary);
+        };
+        if let Some(binary) = cache.find(version, sha256)? {
+            if let Ok(plan) = proven(binary) {
+                return Ok(plan);
+            }
+        }
+        // Verified before the binary is downloaded.
+        let signed = source.signed(version, key)?;
+        signed.covers(key, version, target, sha256)?;
+        let binary = cache.find_or_install(version, target, sha256, source)?;
+        cache.keep(version, &signed)?;
+        return proven(binary);
     }
-    cache
-        .find(version, sha256)?
-        .map(Plan::Start)
-        .ok_or_else(|| {
-            Problem::error(
-                "version_not_installed",
-                LOCK,
-                format!(
-                    "Spillway {version}, pinned by the project, is not installed on this machine."
-                ),
-            )
-            .fix("This command never downloads it: install that version in the cache first.")
-        })
+    let binary = cache.find(version, sha256)?.ok_or_else(|| {
+        Problem::error(
+            "version_not_installed",
+            LOCK,
+            format!("Spillway {version}, pinned by the project, is not installed on this machine."),
+        )
+        .fix("This command never downloads it: install that version in the cache first.")
+    })?;
+    proven(binary)
 }
 
 /// Start the pinned binary with the same arguments. Only returns the exit status where a process
@@ -113,6 +131,10 @@ mod tests {
 
     const OWN: Version = Version::new(1, 0, 0);
 
+    fn no_key() -> Result<Option<ReleaseKey>, Problem> {
+        Ok(None)
+    }
+
     fn header(version: Version) -> Header {
         Header {
             version,
@@ -127,7 +149,15 @@ mod tests {
     #[test]
     fn the_pinned_version_itself_runs_in_place() {
         for dispatched in [false, true] {
-            let p = plan(&OWN, dispatched, &header(OWN), &no_cache, "t", None);
+            let p = plan(
+                &OWN,
+                dispatched,
+                &header(OWN),
+                &no_cache,
+                "t",
+                None,
+                &no_key,
+            );
             assert_eq!(p, Ok(Plan::RunHere));
         }
     }
@@ -135,7 +165,7 @@ mod tests {
     #[test]
     fn a_dispatched_binary_never_dispatches_again() {
         let h = header(Version::new(2, 0, 0));
-        let e = plan(&OWN, true, &h, &no_cache, "t", None).unwrap_err();
+        let e = plan(&OWN, true, &h, &no_cache, "t", None, &no_key).unwrap_err();
         assert_eq!(e.code, "version_not_installed");
     }
 
@@ -146,14 +176,17 @@ mod tests {
         // Older and newer alike: the pin decides, never "latest".
         for version in [Version::new(0, 9, 0), Version::new(2, 0, 0)] {
             let h = header(version.clone());
-            let e = plan(&OWN, false, &h, &cache, "t", None).unwrap_err();
+            let e = plan(&OWN, false, &h, &cache, "t", None, &no_key).unwrap_err();
             assert_eq!(e.code, "version_not_installed");
             assert!(e.message.contains(&version.to_string()));
 
             let source = FakeSource::default();
-            let fetched = plan(&OWN, false, &h, &cache, "t", Some(&source)).unwrap();
+            let fetched = plan(&OWN, false, &h, &cache, "t", Some(&source), &no_key).unwrap();
             assert!(matches!(&fetched, Plan::Start(p) if p.is_file()));
-            assert_eq!(plan(&OWN, false, &h, &cache, "t", None), Ok(fetched));
+            assert_eq!(
+                plan(&OWN, false, &h, &cache, "t", None, &no_key),
+                Ok(fetched)
+            );
         }
     }
 
@@ -162,16 +195,25 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let cache = || Ok(Cache::new(dir.path().join("c")));
         let mut h = header(Version::new(2, 0, 0));
-        plan(&OWN, false, &h, &cache, "t", Some(&FakeSource::default())).unwrap();
+        plan(
+            &OWN,
+            false,
+            &h,
+            &cache,
+            "t",
+            Some(&FakeSource::default()),
+            &no_key,
+        )
+        .unwrap();
         h.checksums.insert("t".into(), "0".repeat(64));
-        let e = plan(&OWN, false, &h, &cache, "t", None).unwrap_err();
+        let e = plan(&OWN, false, &h, &cache, "t", None, &no_key).unwrap_err();
         assert_eq!(e.code, "binary_checksum_mismatch");
     }
 
     #[test]
     fn a_version_without_a_binary_for_this_machine_is_refused() {
         let h = header(Version::new(2, 0, 0));
-        let e = plan(&OWN, false, &h, &no_cache, "other", None).unwrap_err();
+        let e = plan(&OWN, false, &h, &no_cache, "other", None, &no_key).unwrap_err();
         assert_eq!(e.code, "version_not_installed");
         assert!(e.message.contains("other"));
     }

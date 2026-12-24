@@ -156,6 +156,7 @@ fn open_project(args: &Args) -> Result<(Box<dyn Tree>, String, Plan, Version), P
         // No release source: the commands that open a project this way never download. Those that
         // may (init, sync, upgrade) are in `commands`.
         None,
+        &|| signature::load(&signature::key_files()),
     )?;
     Ok((tree, lock_text, plan, header.version))
 }

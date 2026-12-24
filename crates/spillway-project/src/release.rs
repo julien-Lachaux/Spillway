@@ -9,15 +9,12 @@ use serde_json::Value;
 pub use spillway_common::release::Http;
 use spillway_common::release::{asset_name, Curl, ReleaseKey, DOWNLOADS, UNSUFFIXED_TARGET};
 
-use crate::cache::ReleaseSource;
+use crate::cache::{ReleaseSource, MAX_TEXT};
 use crate::fingerprint::is_sha256;
 use crate::lock::exact_version;
 use crate::output::Problem;
 
 const RELEASES: &str = "https://api.github.com/repos/julien-Lachaux/Spillway/releases?per_page=100";
-
-/// Largest checksum file or release list read.
-const MAX_TEXT: usize = 8 * 1024 * 1024;
 
 /// The system's `curl`, as this binary announces itself.
 pub fn curl() -> Curl {
@@ -59,7 +56,57 @@ fn invalid_signature(version: &Version, why: impl std::fmt::Display) -> Problem 
         "",
         format!("cannot verify the checksums of Spillway {version}: {why}."),
     )
-    .fix("Nothing was installed. Report it.")
+    .fix("It was not run. Report it.")
+}
+
+/// A release's checksum list and its signature, as published.
+pub struct Signed {
+    pub sums: String,
+    pub signature: String,
+}
+
+impl Signed {
+    /// Refuse unless `key` signs this list for `version`, and the list gives `sha256` for the
+    /// binary of `target`.
+    pub fn covers(
+        &self,
+        key: &ReleaseKey,
+        version: &Version,
+        target: &str,
+        sha256: &str,
+    ) -> Result<(), Problem> {
+        key.verify(&self.sums, &self.signature, &version.to_string())
+            .map_err(|why| invalid_signature(version, why))?;
+        if by_target(&self.sums)
+            .and_then(|mut s| s.remove(target))
+            .as_deref()
+            != Some(sha256)
+        {
+            return Err(invalid_signature(
+                version,
+                "the signed binary is not the binary the lock pins",
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// The list in `sha256sum` format (the hash, then the name, with ` *` or two spaces between),
+/// by target. `None`: not a valid list.
+fn by_target(text: &str) -> Option<BTreeMap<String, String>> {
+    let mut sums = BTreeMap::new();
+    for line in text.lines() {
+        let Some((sum, name)) = line.split_once(' ') else {
+            continue;
+        };
+        let Some(target) = target_of(name.trim_start_matches([' ', '*'])) else {
+            continue;
+        };
+        if !is_sha256(sum) || sums.insert(target, sum.to_string()).is_some() {
+            return None;
+        }
+    }
+    Some(sums)
 }
 
 pub struct GitHub<'a>(pub &'a dyn Http);
@@ -99,49 +146,47 @@ impl GitHub<'_> {
     }
 
     /// The SHA-256 of the binary of `version` for every target the release publishes. With a
-    /// `key`, only from a list that carries its signature for this version.
+    /// `key`, only from a list that carries its signature for this version, returned with it.
     pub fn checksums(
         &self,
         version: &Version,
         key: Option<&ReleaseKey>,
-    ) -> Result<BTreeMap<String, String>, Problem> {
+    ) -> Result<(BTreeMap<String, String>, Option<Signed>), Problem> {
         let what = format!("download the checksums of Spillway {version}");
         let text = self.text(&format!("{DOWNLOADS}/v{version}/checksums.txt"), &what)?;
-        if let Some(key) = key {
-            let url = format!("{DOWNLOADS}/v{version}/checksums.txt.minisig");
-            let asked = format!(
-                "download the signature of Spillway {version}, required by the release key"
-            );
-            let mut body = Bounded::default();
-            self.0.get(&url, &mut body).map_err(|e| {
-                if e.kind() == io::ErrorKind::NotFound {
-                    invalid_signature(version, "the release has no signature")
-                } else {
-                    network(&asked, e)
-                }
-            })?;
-            let signature = String::from_utf8(body.0)
-                .map_err(|_| invalid_signature(version, "the signature is not text"))?;
-            key.verify(&text, &signature, &version.to_string())
-                .map_err(|why| invalid_signature(version, why))?;
-        }
-        let mut sums = BTreeMap::new();
-        // `sha256sum` format: the hash, then the name, with ` *` or two spaces between.
-        for line in text.lines() {
-            let Some((sum, name)) = line.split_once(' ') else {
-                continue;
-            };
-            let Some(target) = target_of(name.trim_start_matches([' ', '*'])) else {
-                continue;
-            };
-            if !is_sha256(sum) || sums.insert(target, sum.to_string()).is_some() {
-                return Err(network(&what, "the checksum file is not valid"));
-            }
-        }
+        let signed = key
+            .map(|key| {
+                let signed = Signed {
+                    signature: self.signature(version)?,
+                    sums: text.clone(),
+                };
+                key.verify(&signed.sums, &signed.signature, &version.to_string())
+                    .map_err(|why| invalid_signature(version, why))?;
+                Ok(signed)
+            })
+            .transpose()?;
+        let sums =
+            by_target(&text).ok_or_else(|| network(&what, "the checksum file is not valid"))?;
         if sums.is_empty() {
             return Err(network(&what, "it lists no spillway-project binary"));
         }
-        Ok(sums)
+        Ok((sums, signed))
+    }
+
+    fn signature(&self, version: &Version) -> Result<String, Problem> {
+        let url = format!("{DOWNLOADS}/v{version}/checksums.txt.minisig");
+        let asked =
+            format!("download the signature of Spillway {version}, required by the release key");
+        let mut body = Bounded::default();
+        self.0.get(&url, &mut body).map_err(|e| {
+            if e.kind() == io::ErrorKind::NotFound {
+                invalid_signature(version, "the release has no signature")
+            } else {
+                network(&asked, e)
+            }
+        })?;
+        String::from_utf8(body.0)
+            .map_err(|_| invalid_signature(version, "the signature is not text"))
     }
 }
 
@@ -165,6 +210,11 @@ impl ReleaseSource for GitHub<'_> {
     fn binary(&self, version: &Version, target: &str, out: &mut dyn Write) -> io::Result<()> {
         let url = format!("{DOWNLOADS}/v{version}/{}", asset_of(target));
         self.0.get(&url, out)
+    }
+
+    fn signed(&self, version: &Version, key: &ReleaseKey) -> Result<Signed, Problem> {
+        let (_, signed) = self.checksums(version, Some(key))?;
+        Ok(signed.expect("asked with a key"))
     }
 }
 
@@ -228,7 +278,8 @@ pub mod tests {
         let http = serving("v1.2.3/checksums.txt", &body);
         let sums = GitHub(&http)
             .checksums(&Version::new(1, 2, 3), None)
-            .unwrap();
+            .unwrap()
+            .0;
         assert_eq!(
             sums,
             BTreeMap::from([

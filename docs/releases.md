@@ -93,7 +93,8 @@ rewritten: release a new version.
 It says the operator released these files. It does not say the build was sound: a
 compromised dependency of the build ends up in binaries that get signed. `self-update` never
 installs without the key; `install` and `spillway-project` check the signature only where a
-key is configured, and the checksums alone elsewhere.
+key is configured, and the checksums alone elsewhere. `spillway-project` does not check it for
+a binary that root put in the [system cache](spillway-project.md#releases-and-cache).
 
 ## Lost or exposed key
 
