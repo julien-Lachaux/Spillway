@@ -1,19 +1,28 @@
 # Releases
 
-A release is the five Linux x86_64 binaries, their `checksums.txt` and
+A release is the five Linux x86_64 binaries, the
+[desktop application](desktop.md#from-a-release) for Windows x64 and ARM64
+(`spillway-desktop-x86_64-pc-windows-msvc.exe` and
+`spillway-desktop-aarch64-pc-windows-msvc.exe`), their `checksums.txt` and
 `checksums.txt.minisig`, a [minisign](https://jedisct1.github.io/minisign/) signature of the
 checksums. CI builds it; **the operator signs it on their workstation**. The secret key and
 its passphrase never go to GitHub: not in the repository, not in a secret, not in a job.
 
 | Who | Does |
 | --- | --- |
-| CI, `release build` (read-only) | checks the tag, builds with a pinned toolchain, writes `checksums.txt` |
+| CI, `release desktop` (read-only) | builds the application natively on x64 and ARM64, with a pinned toolchain and the view embedded |
+| CI, `release build` (read-only) | checks the tag, builds with a pinned toolchain, writes the `checksums.txt` of all the files |
 | CI, `release draft` (can write releases) | creates a **draft** release with those files |
 | Operator | checks and signs the draft, then publishes it |
 
 A draft is invisible to `install`, `self-update` and `spillway-project`.
 
 ## Once
+
+Before the first publication, settle the application identifier of the desktop application:
+`identifier` in `crates/spillway/src-tauri/tauri.conf.json` is still `dev.spillway.desktop`.
+Windows keeps the data of the web view under it, so changing it after people run the application
+leaves that data behind.
 
 ### 1. The key
 
@@ -71,7 +80,7 @@ workflow live in the tagged commit itself.
    scripts/release/sign.sh vX.Y.Z ~/.minisign/spillway-release.key ~/.minisign/spillway-release.pub
    ```
 
-   The script checks that the tag is on `main`, downloads the draft, compares each binary with
+   The script checks that the tag is on `main`, downloads the draft, compares each file with
    `checksums.txt` and shows it. **Compare those lines with the log of the `release build`
    job**: a file replaced in the draft shows there. It then asks you to type the tag, asks
    minisign for the passphrase, signs, checks the signature against your public key and

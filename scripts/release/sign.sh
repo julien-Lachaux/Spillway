@@ -14,6 +14,8 @@ tag=$1
 key=$(realpath "$2")
 public=$(realpath "$3")
 here=$(dirname "$(realpath "${BASH_SOURCE[0]}")")
+# shellcheck source=scripts/release/assets.sh
+. "$here/assets.sh"
 for program in git gh minisign sha256sum; do
   command -v "$program" >/dev/null || die "$program is not installed"
 done
@@ -31,12 +33,11 @@ gh release download "$tag" --dir "$work"
 cd "$work"
 rm -f checksums.txt.minisig # left by an earlier run
 
-binaries=(spillway spillway-env spillway-orchestrator spillway-project spillway-log)
-expected=$(printf '%s\n' "${binaries[@]}" | sort)
+expected=$(printf '%s\n' "${assets[@]}" | sort)
 [ "$(find . -type f ! -name checksums.txt -printf '%f\n' | sort)" = "$expected" ] ||
-  die "the draft does not hold exactly the five binaries and checksums.txt"
+  die "the draft does not hold exactly the files of a release and checksums.txt"
 [ "$(awk '{print $2}' checksums.txt | sort)" = "$expected" ] ||
-  die "checksums.txt does not list exactly the five binaries"
+  die "checksums.txt does not list exactly the files of a release"
 sha256sum --check --strict checksums.txt
 
 echo

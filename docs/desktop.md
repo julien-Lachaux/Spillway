@@ -2,8 +2,8 @@
 
 The Tauri 2 shell (`crates/spillway/src-tauri`, package `spillway-desktop`) is one window that shows
 the view (`crates/spillway/ui`) and runs the commands of `spillway-ui-commands`
-([spec](../specs/spec-ui-data.md)). It is built from the sources on the workstation; releases do not
-ship it.
+([spec](../specs/spec-ui-data.md)). [Releases](releases.md) ship it for Windows x64 and ARM64; it
+can also be built from the sources.
 
 It is its own Cargo workspace with its own `Cargo.lock`: it needs the system webview, which the
 root workspace must not require. Nothing run at the root builds it. A test of `spillway-ui-commands`
@@ -22,6 +22,26 @@ The application adds an environment, links GitHub and creates or deploys a proje
 line does ([spec](../specs/spec-ui-data.md#setting-up-environment-github-link-project)). It runs
 `ssh` and `ssh-keygen` for an environment, `curl` and the system keychain for GitHub, and `git` and
 `spillway-project` to adopt Spillway: they must be on the `PATH` of the application.
+
+## From a release
+
+Each release has `spillway-desktop-x86_64-pc-windows-msvc.exe` (x64) and
+`spillway-desktop-aarch64-pc-windows-msvc.exe` (ARM64). It is one executable with no installer; it
+needs the WebView2 runtime (part of Windows 11 and of up-to-date Windows 10) and the programs
+listed above. Nothing updates it: download the next release's file.
+
+The file has no Windows (Authenticode) signature, so Windows may warn before running it. Check it
+against `checksums.txt`, whose [minisign signature](releases.md) covers it. In PowerShell, with
+[minisign](https://jedisct1.github.io/minisign/) and the three files in one folder:
+
+```powershell
+minisign -V -p spillway-release.pub -m checksums.txt
+Get-FileHash .\spillway-desktop-x86_64-pc-windows-msvc.exe -Algorithm SHA256
+```
+
+`spillway-release.pub` is the public key, from the operator. The trusted comment that minisign
+prints must name the release's version, and the hash must be the one of the file's line in
+`checksums.txt` (letter case aside).
 
 ## Build on Windows
 
@@ -45,7 +65,7 @@ cargo build --release --locked
 ```
 
 `npm ci` installs the exact versions of the lockfile and runs no install script (`.npmrc`). The view
-is embedded at compile time: after changing it, run both builds again. There is no installer.
+is embedded at compile time: after changing it, run both builds again.
 
 The application reads `%APPDATA%\spillway\` (`environments.toml`, `ui.toml`) and keeps its database
 in `%LOCALAPPDATA%\spillway\client\ui.sqlite`. Environments are added in the application or with

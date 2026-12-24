@@ -12,7 +12,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 
-use spillway_common::release::checksums;
+use spillway_common::release::{asset_name, checksums, UNSUFFIXED_TARGET};
 use tempfile::TempDir;
 
 const BINARIES: [&str; 5] = [
@@ -22,7 +22,13 @@ const BINARIES: [&str; 5] = [
     "spillway-project",
     "spillway-log",
 ];
+const DESKTOP_TARGETS: [&str; 2] = ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"];
 const TAG: &str = "v1.2.3";
+
+/// The assets of the desktop application, named as the client names release assets.
+fn desktop() -> [String; 2] {
+    DESKTOP_TARGETS.map(|target| asset_name("spillway-desktop", target))
+}
 
 const GH: &str = r#"set -eu
 [ "$1" = release ] || exit 9
@@ -130,13 +136,16 @@ impl Forge {
         child.wait_with_output().unwrap()
     }
 
-    /// Built binaries answering `version`.
+    /// Built binaries answering `version`, and the desktop executables, which nothing runs.
     fn build(&self, version: &str) {
         for name in BINARIES {
             write_executable(
                 &self.path(&format!("dist/{name}")),
                 &format!("#!/bin/sh\necho '{name} {version}'\n"),
             );
+        }
+        for name in desktop() {
+            fs::write(self.path(&format!("dist/{name}")), &name).unwrap();
         }
     }
 
@@ -197,8 +206,20 @@ fn the_checksum_file_is_the_one_the_binaries_read() {
     ok(&f.script("checksums.sh", ".", &[TAG, "dist"], ""));
     let text = fs::read_to_string(f.path("dist/checksums.txt")).unwrap();
     let sums = checksums(&text).unwrap();
-    assert_eq!(sums.len(), BINARIES.len());
-    assert!(BINARIES.iter().all(|b| sums.contains_key(*b)));
+    let desktop = desktop();
+    assert_eq!(sums.len(), BINARIES.len() + desktop.len());
+    // The Linux binaries keep the names that `install` and `self-update` ask for.
+    assert!(BINARIES
+        .iter()
+        .all(|b| sums.contains_key(&asset_name(b, UNSUFFIXED_TARGET))));
+    assert!(desktop.iter().all(|d| sums.contains_key(d)));
+
+    // A release is not listed without one of the desktop executables.
+    fs::remove_file(f.path(&format!("dist/{}", desktop[1]))).unwrap();
+    refused(
+        &f.script("checksums.sh", ".", &[TAG, "dist"], ""),
+        &desktop[1],
+    );
 
     f.build("1.2.2");
     let wrong = f.script("checksums.sh", ".", &[TAG, "dist"], "");
@@ -212,6 +233,12 @@ fn a_draft_is_created_once() {
     let args = fs::read_to_string(f.path("releases/v1.2.3.args")).unwrap();
     assert!(args.contains("--draft --verify-tag"), "{args}");
     assert!(!args.contains("--prerelease"), "{args}");
+    for name in desktop() {
+        assert!(
+            f.path(&format!("releases/v1.2.3/{name}")).exists(),
+            "{name}"
+        );
+    }
     let again = f.script("draft.sh", ".", &[TAG, "dist"], "");
     refused(&again, "already exists");
 
@@ -257,8 +284,19 @@ fn nothing_is_uploaded_when_something_is_wrong() {
     )
     .unwrap();
 
+    let executable = format!("releases/v1.2.3/{}", desktop()[0]);
+    fs::write(f.path(&executable), "replaced").unwrap();
+    refused(&f.sign(confirm), "");
+    fs::remove_file(f.path(&executable)).unwrap();
+    refused(&f.sign(confirm), "exactly the files of a release");
+    fs::copy(
+        f.path(&format!("dist/{}", desktop()[0])),
+        f.path(&executable),
+    )
+    .unwrap();
+
     fs::write(f.path("releases/v1.2.3/extra"), "added").unwrap();
-    refused(&f.sign(confirm), "exactly the five binaries");
+    refused(&f.sign(confirm), "exactly the files of a release");
     fs::remove_file(f.path("releases/v1.2.3/extra")).unwrap();
 
     fs::write(f.path("releases/v1.2.3.draft"), "false\n").unwrap();
