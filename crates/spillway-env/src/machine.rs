@@ -70,6 +70,17 @@ impl Machine {
         (account.uid != 0 && account.home.is_absolute()).then_some(account)
     }
 
+    /// The name of the account whose home folder this is.
+    pub fn account_name(&self, home: &Path) -> Option<String> {
+        let bytes = read_bounded(&self.path("etc/passwd"), 1 << 20).ok()?;
+        String::from_utf8_lossy(&bytes)
+            .lines()
+            .map(|l| l.split(':').collect::<Vec<_>>())
+            .find(|f| f.len() == 7 && Path::new(f[5]) == home)
+            .map(|f| f[0].to_string())
+            .filter(|name| !name.contains('/') && !name.starts_with('.'))
+    }
+
     /// A program of the system, by name.
     pub fn program(&self, name: &str) -> Option<PathBuf> {
         match &self.programs {

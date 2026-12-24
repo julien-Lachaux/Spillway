@@ -22,7 +22,7 @@ import TasksScreen from "./screens/TasksScreen.vue";
 import { useShortcuts } from "./shortcuts";
 import EnvironmentScreen from "./screens/EnvironmentScreen.vue";
 import EnvironmentsScreen from "./screens/EnvironmentsScreen.vue";
-import { linked } from "./model";
+import { linked, thresholds, thresholdsKey } from "./model";
 import OverviewScreen from "./screens/OverviewScreen.vue";
 import ProjectScreen from "./screens/ProjectScreen.vue";
 import ProjectsScreen from "./screens/ProjectsScreen.vue";
@@ -108,10 +108,18 @@ async function save(change: Pick<Configuration, "shortcuts_enabled">): Promise<v
 }
 
 const announcement = ref("");
+provide(
+  thresholdsKey,
+  computed(() => configuration.value?.thresholds ?? thresholds),
+);
 provide(performKey, async (action, done) => {
   announcement.value = "";
-  await action();
-  await load();
+  // A failed action may have changed something: read again in both cases.
+  try {
+    await action();
+  } finally {
+    await load();
+  }
   announcement.value = done;
   await nextTick();
   // What had the focus may be gone with what the action removed.
@@ -123,6 +131,7 @@ useShortcuts(() => configuration.value?.shortcuts_enabled === true);
 watch(title, (value) => (document.title = `${value} · Spillway`), { immediate: true });
 // A new screen is announced by moving the focus to its title.
 watch(route, async () => {
+  announcement.value = "";
   await nextTick();
   heading.value?.focus();
 });

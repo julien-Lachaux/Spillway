@@ -490,3 +490,22 @@ fn the_state_of_a_deploy_key_is_told_and_it_can_be_rotated() {
     assert!(text(&o.stderr).contains("SHA256:old"));
     assert!(home.read("requests").contains("\"rotate\":true"));
 }
+
+#[test]
+fn unlinking_waits_for_a_renewal_in_progress() {
+    let home = Home::linked();
+    let folder = home.path(".local/state/spillway/client");
+    fs::create_dir_all(&folder).unwrap();
+    // What a command renewing the token holds.
+    let held = fs::File::create(folder.join("github.lock")).unwrap();
+    held.lock().unwrap();
+    std::thread::scope(|scope| {
+        let unlink = scope.spawn(|| home.run(&["github", "unlink"]));
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        assert!(!unlink.is_finished());
+        assert!(home.path("keychain").exists());
+        held.unlock().unwrap();
+        ok(&unlink.join().unwrap());
+    });
+    assert!(!home.path("keychain").exists());
+}

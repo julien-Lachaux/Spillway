@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, inject, ref } from "vue";
 
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot } from "../data/types";
 import { useLoad } from "../load";
-import { environmentName, memoryPercent, thresholds } from "../model";
+import { environmentName, memoryPercent, thresholds, thresholdsKey } from "../model";
 import { text } from "../strings";
 import MeasureCurve from "./MeasureCurve.vue";
 
@@ -12,6 +12,7 @@ import MeasureCurve from "./MeasureCurve.vue";
 const props = defineProps<{ client: DataClient; environment: EnvironmentSnapshot }>();
 
 const step = 60;
+const limits = inject(thresholdsKey, ref(thresholds));
 const current = computed(() => (props.environment.status === "ok" ? props.environment.stats : null));
 const history = useLoad(async () => {
   const stats = current.value;
@@ -29,13 +30,13 @@ const measures = computed(() => {
     {
       measure: text.measure.cpu,
       value: Math.round(stats.cpu_percent),
-      limit: thresholds.cpu,
+      limit: limits.value.cpu,
       points: points.map((p) => ({ time: seconds(p.time), percent: Math.round(p.cpu_percent_mean) })),
     },
     {
       measure: text.measure.memory,
       value: memoryPercent(stats.mem_used_bytes, stats.mem_total_bytes),
-      limit: thresholds.memory,
+      limit: limits.value.memory,
       points: points.map((p) => ({
         time: seconds(p.time),
         percent: memoryPercent(p.mem_used_bytes_mean, stats.mem_total_bytes),

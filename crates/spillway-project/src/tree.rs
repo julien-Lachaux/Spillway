@@ -142,6 +142,14 @@ impl CommitTree {
 
 impl Tree for CommitTree {
     fn read(&self, path: &str, max: u64) -> Result<Entry, Problem> {
+        // As in the working tree, every parent must be a real folder: a link could lead anywhere.
+        for (end, _) in path.match_indices('/') {
+            match git::tree_entry(&self.root, &self.commit, &path[..end])? {
+                None => return Ok(Entry::Missing),
+                Some((mode, _)) if mode != "040000" => return Ok(Entry::NotAFile),
+                Some(_) => {}
+            }
+        }
         let Some((mode, id)) = git::tree_entry(&self.root, &self.commit, path)? else {
             return Ok(Entry::Missing);
         };
@@ -225,7 +233,11 @@ mod tests {
         assert_eq!(work.read("d/link", 9).unwrap(), Entry::NotAFile);
         assert_eq!(commit.read("d/link", 9).unwrap(), Entry::NotAFile);
         assert_eq!(work.read("linkdir/f", 9).unwrap(), Entry::NotAFile);
-        assert_eq!(commit.read("linkdir/f", 9).unwrap(), Entry::Missing);
+        assert_eq!(commit.read("linkdir/f", 9).unwrap(), Entry::NotAFile);
+        assert_eq!(
+            commit.read("d/f/x", 9).unwrap(),
+            work.read("d/f/x", 9).unwrap()
+        );
     }
 
     #[cfg(unix)]

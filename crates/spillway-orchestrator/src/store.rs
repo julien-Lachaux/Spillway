@@ -154,12 +154,20 @@ impl Store {
         found.ok_or_else(|| Failure::new("unknown_task", "there is no such task"))
     }
 
-    /// Every task, oldest first: the ids start with the time.
+    /// Every task, oldest first. For what must miss none: one that cannot be read is an error.
     pub fn tasks(&self) -> Result<Vec<Task>, Failure> {
+        match self.tasks_and_failure()? {
+            (tasks, None) => Ok(tasks),
+            (_, Some(failure)) => Err(failure),
+        }
+    }
+
+    /// The tasks, and why the first one that cannot be read cannot. The ids start with the time.
+    pub fn tasks_and_failure(&self) -> Result<(Vec<Task>, Option<Failure>), Failure> {
         let folder = self.root.join("tasks");
         let entries = match fs::read_dir(&folder) {
             Ok(entries) => entries,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok((Vec::new(), None)),
             Err(e) => return Err(cannot("read", &folder, e)),
         };
         let mut ids = Vec::new();
@@ -172,7 +180,17 @@ impl Store {
             }
         }
         ids.sort();
-        ids.iter().map(|id| self.task(id)).collect()
+        let mut tasks = Vec::new();
+        let mut failure = None;
+        for id in &ids {
+            match self.task(id) {
+                Ok(task) => tasks.push(task),
+                Err(e) => {
+                    failure.get_or_insert(e);
+                }
+            }
+        }
+        Ok((tasks, failure))
     }
 
     /// Write a task, and the event its change is worth.

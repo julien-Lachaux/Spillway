@@ -119,6 +119,17 @@ fn list(mut data: Value, key: &str) -> Option<Vec<Value>> {
     }
 }
 
+/// The summaries to read, in the order listed (the oldest first): past the bound, the finished
+/// tasks are left out before the others, and the old ones before the new.
+fn within_bound(listed: &[Value]) -> Vec<&Value> {
+    let done = |summary: &Value| summary.get("state").and_then(Value::as_str) == Some("done");
+    let mut chosen: Vec<usize> = (0..listed.len()).rev().collect();
+    chosen.sort_by_key(|i| done(&listed[*i]));
+    chosen.truncate(MAX_TASKS);
+    chosen.sort_unstable();
+    chosen.into_iter().map(|i| &listed[i]).collect()
+}
+
 fn argument(name: &str, value: impl Into<Value>) -> Map<String, Value> {
     Map::from_iter([(name.to_string(), value.into())])
 }
@@ -199,33 +210,41 @@ impl<F: Fleet> App<F> {
     }
 
     /// One `task.list` with the whole tasks. An entry that is only a summary (an orchestrator
-    /// without `full`) is read with `task.show`. `None`: the orchestrator did not answer.
+    /// without `full`) is read with `task.show`. `None`: the orchestrator did not answer. A task
+    /// that cannot be read is left out, and the list is said to be incomplete.
     fn tasks_of(&self, name: &str) -> Option<(Vec<TrackedTask>, bool)> {
         self.fleet.version(name, Program::Orchestrator).ok()?;
-        let ask = |command: &str, args| {
-            self.fleet
-                .call(name, Program::Orchestrator, command, args)
-                .ok()
-        };
+        let ask = |command: &str, args| self.fleet.call(name, Program::Orchestrator, command, args);
         // An older orchestrator refuses the argument.
         let full = Map::from_iter([("full".to_string(), Value::Bool(true))]);
-        let answer = ask("task.list", full).or_else(|| ask("task.list", Map::new()))?;
-        let listed = list(answer, "tasks")?;
-        let complete = listed.len() <= MAX_TASKS;
+        let answer = match ask("task.list", full) {
+            Err(Problem::Refused(_)) => ask("task.list", Map::new()),
+            answer => answer,
+        };
+        let listed = list(answer.ok()?, "tasks")?;
+        let mut complete = listed.len() <= MAX_TASKS;
         let mut tasks = Vec::new();
-        for summary in listed.iter().take(MAX_TASKS) {
-            let task = match serde_json::from_value(summary.clone()) {
-                Ok(task) => task,
-                Err(_) => {
-                    let id = summary.get("id")?.as_str()?;
-                    let mut shown = ask("task.show", argument("task", id))?;
-                    serde_json::from_value(shown.get_mut("task")?.take()).ok()?
+        for summary in within_bound(&listed) {
+            let mut task = serde_json::from_value(summary.clone()).ok();
+            if task.is_none() {
+                if let Some(id) = summary.get("id").and_then(Value::as_str) {
+                    task = match ask("task.show", argument("task", id)) {
+                        Ok(mut shown) => shown
+                            .get_mut("task")
+                            .and_then(|t| serde_json::from_value(t.take()).ok()),
+                        Err(Problem::Refused(_)) => None,
+                        // It stopped answering: asking for the rest would only wait.
+                        Err(_) => return None,
+                    };
                 }
-            };
-            tasks.push(TrackedTask {
-                orchestrator: name.into(),
-                task,
-            });
+            }
+            match task {
+                Some(task) => tasks.push(TrackedTask {
+                    orchestrator: name.into(),
+                    task,
+                }),
+                None => complete = false,
+            }
         }
         Some((tasks, complete))
     }

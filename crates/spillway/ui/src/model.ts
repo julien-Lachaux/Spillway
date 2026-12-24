@@ -1,5 +1,7 @@
 // What the view derives to display the data. What needs attention and the grouping of projects
 // are computed by the Rust core.
+import type { InjectionKey, Ref } from "vue";
+
 import type {
   EnvironmentSnapshot,
   Issue,
@@ -13,6 +15,9 @@ import { text } from "./strings";
 
 /** Default resource alert thresholds (2026-12-19): client configuration, display only. */
 export const thresholds = { cpu: 85, memory: 85 };
+
+/** Those of the configuration, given by the app to what draws a measure. */
+export const thresholdsKey: InjectionKey<Ref<typeof thresholds>> = Symbol("thresholds");
 
 export function environmentName(environment: EnvironmentSnapshot): string {
   return environment.name ?? environment.address ?? "?";

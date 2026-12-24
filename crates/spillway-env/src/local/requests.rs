@@ -53,7 +53,7 @@ fn check(machine: &Machine, settings: &Settings, asked: &Asked) -> Result<(), Co
         .home
         .as_deref()
         .ok_or_else(|| ContractError::new(ErrorCode::Internal, "the home folder is not known"))?;
-    requests::validate(asked, settings, &Facts::read(home)).map_err(|mut error| {
+    requests::validate(asked, settings, &Facts::read(machine, home)).map_err(|mut error| {
         // The rule is the same; who attaches a runner is not.
         if matches!(asked, Asked::Runner(Some(_))) && error.code == ErrorCode::UpdateRefused {
             error.message = "this environment cannot verify that it is a runner: attach it, \
