@@ -207,7 +207,7 @@ socket service that grants full control of the engine; it stays possible later b
 
 | Trait | Podman today / in the adapter |
 | --- | --- |
-| `capabilities`, `check` | `podman version`, `podman info` (rootless, cgroup version and manager, network backend). Requires rootless and cgroup v2; Podman ≥ 5 (as `verify-podman.sh`). |
+| `capabilities`, `check` | `podman version`, `podman info` (rootless, cgroup version and manager, network backend). Requires rootless and cgroup v2; Podman ≥ 5.1 (decided 2026-12-24: removing a restart policy needs it), else `check` fails, naming the version found and the minimum. `verify-podman.sh` still accepts 5.0. |
 | `ensure_network("edge")` | `podman network exists` / `create`. On an environment set up by `traefik-setup.sh` the Quadlet `edge.network` already provides it; the adapter only checks it there. |
 | `create` | `podman create` with `--name`, `--label`, `--network <n> --network-alias <a>`, `--cpus`, `--memory` and `--memory-swap` equal (no swap beyond the limit), `--pids-limit`, `--read-only`, `--cap-drop=all`, `--security-opt no-new-privileges`, `--mount` (with `ro` where asked), `--tmpfs`, `--env` one per variable. Never `--privileged`, `--network host`, `--pid host`, `--device`, or a mount of the Podman socket. |
 | `start`, `stop`, `remove`, `wait` | `podman start`, `stop -t`, `rm -f`, `wait` (with the timeout done by the adapter). OOM read from `inspect` (`State.OOMKilled`). |
@@ -411,7 +411,7 @@ Each criterion is a test of the conformance suite (section 10), run against ever
     enough, because an engine may start a stopped container again (`podman-restart.service` does
     at boot for `always`): before the stop, `disable_restart` takes the policy away, also from a
     container that cannot be inspected. The container is kept. If the policy cannot be removed
-    (`podman update --restart` needs Podman 5.1), the error says so
+    (`podman update --restart` needs Podman 5.1, the minimum of the engine check), the error says so
     (`AuditReport::restart_failures`). Containers Spillway creates have none; the proxy's unit is
     not concerned.
 

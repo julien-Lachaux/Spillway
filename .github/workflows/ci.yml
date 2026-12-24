@@ -61,12 +61,22 @@ jobs:
       - name: Format check
         run: cargo fmt --check
 
-  # The client's Windows side: Windows Credential Manager, with real round trips under
-  # test-only names on this throwaway runner. Library and binary only: the end-to-end tests use
-  # shell scripts as fakes.
+  # The client's Windows side, on x64 and ARM64: Windows Credential Manager, with real round
+  # trips under test-only names on these throwaway runners. Library and binary only: the
+  # end-to-end tests use shell scripts as fakes.
   windows-client:
-    name: client (windows)
-    runs-on: windows-latest
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: client (windows)
+            os: windows-latest
+            host: x86_64-pc-windows-msvc
+          - name: client (windows, arm64)
+            os: windows-11-arm
+            host: aarch64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -75,6 +85,13 @@ jobs:
         with:
           toolchain: stable
           components: clippy
+      # An x64 toolchain would also run on ARM64, emulated, and test nothing new.
+      - name: The toolchain is native
+        shell: bash
+        env:
+          HOST: ${{ matrix.host }}
+        run: |
+          rustc -vV | grep "^host: $HOST"
       - name: Lint (clippy, warnings denied)
         run: cargo clippy --locked -p spillway --lib --bins -- -D warnings
       - name: Test (unit tests)

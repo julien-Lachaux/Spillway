@@ -37,7 +37,8 @@ the operator's account, without root. Its settings are
 `~/.config/spillway/environment.conf`, and its URLs are `http://<slug>.localhost:<port>`: use
 the `url` a command returns, never build one.
 
-It needs Git, `curl`, rootless Podman 5 and a systemd user session (on WSL, `systemd=true` in
+It needs Git, `curl`, rootless Podman 5.1 or later and a systemd user
+session (on WSL, `systemd=true` in
 `/etc/wsl.conf`). Then:
 
 ```bash
@@ -191,8 +192,8 @@ removes its route; the message names the container and the reason.
 to remove it** (or set it to `"no"`) before its next `up`, which otherwise fails. The policy of
 a refused container is removed before it is stopped, so a later `up` that only starts the same
 container again passes; a container created anew from an unchanged compose file is refused
-again. Removing the policy needs Podman 5.1 or later: on an older one the message says that it
-could not be removed, and you remove the container yourself.
+again. If the policy cannot be removed, the message says so, and you remove the container
+yourself.
 
 **Names.** A container may not have, on any network, the name or alias of another workspace
 (`ws-<other>…`). `up` also looks at every running container of the shared network: one that
