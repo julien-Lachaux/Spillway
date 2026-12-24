@@ -524,6 +524,20 @@ fn mixed_isolation_modes_are_a_warning() {
     assert_eq!(info["warnings"][0]["code"], "isolation_mixed");
 }
 
+#[test]
+fn containers_that_cannot_start_yet_fail_the_isolation_check() {
+    let m = Machine::new();
+    m.write(
+        "home/spillway/one/repo/.spillway/project.toml",
+        "[agents]\nisolation = \"container\"\n",
+    );
+    let report = data(&m.call("environment.check"));
+    assert_eq!(failed(&report), ["isolation"]);
+    // Nothing is mixed: the environment itself has nothing to warn about.
+    let info = data(&m.call("environment.info"));
+    assert_eq!(info["warnings"], serde_json::json!([]), "{info}");
+}
+
 // --- environment.stats ------------------------------------------------------
 
 #[test]
