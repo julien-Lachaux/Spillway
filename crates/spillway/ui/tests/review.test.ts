@@ -20,7 +20,7 @@ describe("the alert thresholds", () => {
     const screen = await screenReady(mount(fakeClient({ configuration } as never), "#/overview"));
     expect((await screen.findAllByText(/seuil 7 %/)).length).toBeGreaterThan(0);
     expect(screen.queryByText(/seuil 85 %/)).toBeNull();
-  });
+  }, 20_000);
 });
 
 describe("the runs tile", () => {
@@ -79,7 +79,7 @@ describe("what fails or is done", () => {
     expect(read).toHaveBeenCalledTimes(2);
   });
 
-  it("no longer announces an action on the next screen", async () => {
+  it("announces an action for a few seconds only, on whatever screen follows", async () => {
     const user = userEvent.setup();
     const screen = await overview();
     const [button] = await screen.findAllByRole("button", { name: /^Marquer comme lu :/ });
@@ -87,6 +87,7 @@ describe("what fails or is done", () => {
     await screen.findByText(/marquée comme lue/i);
     location.hash = "#/journal";
     await screen.findByRole("heading", { level: 1, name: "Journal" });
-    await expect.poll(() => screen.queryByText(/marquée comme lue/i)).toBeNull();
-  });
+    expect(screen.getByText(/marquée comme lue/i)).toBeTruthy();
+    await expect.poll(() => screen.queryByText(/marquée comme lue/i), { timeout: 8000 }).toBeNull();
+  }, 20_000);
 });

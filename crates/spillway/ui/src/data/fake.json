@@ -755,6 +755,11 @@
     },
     "shortcuts_enabled": true,
     "shortcuts": {},
+    "welcome": {
+      "closed": false,
+      "skipped": []
+    },
+    "version": "0.1.0",
     "providers": [
       {
         "provider": "example-provider",

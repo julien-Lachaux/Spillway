@@ -134,7 +134,7 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `list_tasks` | | tasks | orchestrator `task.list`, `task.show` |
 | `activity` | | events, newest first | orchestrator `event.list` |
 | `journal` | | attempt events | `journal.export` of each environment |
-| `configuration` | | thresholds, shortcuts, providers, versions | client settings, `provider.list` |
+| `configuration` | | thresholds, shortcuts, providers, `welcome`, `version` (the client's) | client settings, `provider.list` |
 | `provider_test` | | as `configuration` | `provider.list` with `test: true` |
 
 ### Actions
@@ -156,7 +156,7 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `task_approve` | `orchestrator`, `task` | `task.approve`, the level of the task, by `operator` |
 | `task_create` | `orchestrator`, `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?` | `task.create`; answers with the task's id |
 | `project_move` | `project`, `from`, `to` | as `spillway task move`: `project.export`, `project.import`, `project.assign`, `project.release` |
-| `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `shortcuts?` | client settings; what is not given is kept |
+| `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `shortcuts?`, `welcome?` | client settings; what is not given is kept |
 | `mark_read` | `ids` | the database |
 
 An action that removes or stops something is confirmed in the view first; a deletion also needs a
@@ -178,6 +178,26 @@ long press. The actor is `operator`.
   that does not answer. `local` and an address without a confirmed key cannot be removed.
 - Nothing is offered on an environment that does not answer, except removing it.
 
+### The application shell
+
+- **Back and breadcrumb**: "Retour" goes one screen back inside the window, and is shown only when
+  one is behind. A detail screen, and a screen outside the sections, names the section it belongs to.
+- **Status bar**: the environments, the tasks and the client's version.
+- **Sidebar**: the current section has the neon rail; it lights up on arrival unless reduced motion
+  is asked. At 1000 px and under, only the icons are shown; their names stay accessible.
+- **Bell**: the number of unread notifications, and the five latest unread ones.
+- **Messages**: what an action did is said for 4.5 seconds. A failure stays where the action is; if
+  its screen was left, it is alerted for 9 seconds. A message can be closed, and stays while the
+  pointer or the focus is on it.
+- **Keys**: `n` new workspace, `t` new task, `?` Configuration > Raccourcis clavier, `/` and
+  `Ctrl K` the palette. The configuration changes all but `Ctrl K`. A default already given to
+  another action by the operator leaves its own action without a key.
+- **First launch**: the screen opens in place of the overview when the client starts with no
+  project, no environment besides `local`, and `welcome.closed` false. Each step not done can be
+  skipped and resumed; finishing sets `closed`. A first project is offered once an environment can
+  take it (reachable, role `dev`) and a GitHub account is linked, else the reason is given. The
+  overview leads back to it while there is no project or no environment besides `local`.
+
 ### How the core answers
 
 - The gate of an action: the name is in the client's list, and `version` answers now with a shared
@@ -191,8 +211,11 @@ long press. The actor is `operator`.
 - An orchestrator that does not answer keeps the first-seen times of its tasks' notifications.
 - At most 500 tasks are read per orchestrator; beyond, it is named in `missing`.
 - Settings of the interface: `ui.toml` next to `environments.toml` (`shortcuts_enabled`,
-  `[thresholds]`, `[shortcuts]`). A threshold is from 1 to 100. A key is one character: a letter
-  after `g`, or a letter other than `g`, `/` or `?` for `palette` and `task-new`; none is used twice.
+  `[thresholds]`, `[shortcuts]`, `[welcome]`). A threshold is from 1 to 100. A key is one character:
+  a letter after `g`, or a letter other than `g`, `/` or `?` for `palette`, `workspace-new`,
+  `task-new` and `help`; none is used twice. `[welcome]` has `closed` (boolean) and `skipped`
+  (among `environment`, `github`, `project`); it is written only once it differs from the default,
+  so that a client without it still reads the file.
 - A provider that was not tested has `responds: null`. `run.list`
   is not implemented by `spillway-env`: `list_runs` fails with `unknown_command`.
 - The orchestrator is called as `spillway-orchestrator version|rpc`, locally or over SSH with the

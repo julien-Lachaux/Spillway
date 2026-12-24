@@ -54,7 +54,7 @@ commands! {
     activity();
     journal();
     configuration();
-    save_configuration(shortcuts_enabled: Option<bool>, thresholds: Option<Value>, shortcuts: Option<Value>);
+    save_configuration(shortcuts_enabled: Option<bool>, thresholds: Option<Value>, shortcuts: Option<Value>, welcome: Option<Value>);
     workspace_up(environment: String, project: String, branch: String, base: Option<String>);
     workspace_down(environment: String, slug: String);
     workspace_open(environment: String, slug: String);

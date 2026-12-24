@@ -84,6 +84,9 @@ pub(crate) struct Configuration {
     shortcuts_enabled: bool,
     shortcuts: std::collections::BTreeMap<String, String>,
     providers: Vec<Provider>,
+    welcome: settings::Welcome,
+    /// The client's: every Spillway binary of a release shares it.
+    version: &'static str,
 }
 
 #[derive(Debug, Serialize)]
@@ -401,6 +404,8 @@ impl<F: Fleet> App<F> {
             shortcuts_enabled: settings.shortcuts_enabled,
             shortcuts: settings.shortcuts,
             providers,
+            welcome: settings.welcome,
+            version: env!("CARGO_PKG_VERSION"),
         })
     }
 

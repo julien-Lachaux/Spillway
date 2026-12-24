@@ -4,15 +4,17 @@ View of the future desktop application of `spillway`: Vue 3 + TypeScript (no
 JavaScript sources), Vite, Vitest, Reka UI for the accessible primitives. The interface is in
 French, with **fake data** in a browser. Screens: overview, environments, groups, projects,
 workspaces, runners, orchestrator, tasks, activity, notifications, journal and configuration, plus
-the form of a new task and the first launch (`#/welcome`). A command palette (Ctrl K) and a status
-bar are on every screen. `g` then a letter goes to a section; `/` opens the palette and `t` the new
-task. The configuration screen changes these keys or turns them off. Actions (create, open,
+the form of a new task and the first launch (`#/welcome`). A command palette (Ctrl K), a status
+bar and a top bar (back, breadcrumb, notification bell) are on every screen. `g` then a letter goes
+to a section; `/` opens the palette, `n` a new workspace, `t` a new task and `?` the list of keys.
+The configuration screen changes these keys or turns them off. Actions (create, open,
 restart or remove a workspace, remove a leftover worktree or URL and test a URL, add, check or
 remove an environment, unlink GitHub, create, deploy or abandon a project, create, approve, retry or stop a task, move a
 project to another orchestrator, test the providers, mark notifications as read) run against the
 fake client only in a browser, and none but removing it is offered on an environment that does not
 answer. A deletion needs a long press, then a confirmation; a workspace's other actions are under
-"⋯" on its row. The first launch still names the command of each step.
+"⋯" on its row. The first launch also names the command of each step; its steps can be skipped and
+resumed.
 
 The Tauri 2 shell is `../src-tauri` ([docs/desktop.md](../../../docs/desktop.md)): there is no Rust
 or Tauri code in this folder, and the workspace's Rust build does not use Node. The view never

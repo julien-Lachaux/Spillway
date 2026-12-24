@@ -19,6 +19,17 @@ checks its list of commands, its permissions, its content security policy and it
   `open` or `rundll32`, which must be on the `PATH`). The other links to a web page do nothing in
   the window: it opens no other window.
 
+## Finding your way
+
+- "← Retour" goes back one screen; detail screens show the section they belong to.
+- The bell lists the latest unread notifications. The status bar ends with the client's version.
+- Keys: `Ctrl K` or `/` for the palette, `g` then a letter for a section, `n` for a new workspace,
+  `t` for a new task, `?` for the list of keys, where all but `Ctrl K` can be changed. The arrows
+  move inside a row's "⋯".
+- A narrow window keeps only the icons of the sidebar.
+- The first launch ("Premiers pas") opens while nothing is set up, until "Terminer". Each step can
+  be skipped and resumed.
+
 ## Setting up from the window
 
 The application adds an environment, links and unlinks GitHub, and creates or deploys a project, as

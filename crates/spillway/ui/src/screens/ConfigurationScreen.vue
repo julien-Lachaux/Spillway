@@ -69,7 +69,7 @@ const responds = (value: boolean | null) => (value === null ? text.notTested : v
 
 <template>
   <section aria-labelledby="configuration-shortcuts">
-    <h2 id="configuration-shortcuts">{{ text.shortcutsTitle }}</h2>
+    <h2 id="configuration-shortcuts" tabindex="-1">{{ text.shortcutsTitle }}</h2>
     <p>
       <label>
         <input type="checkbox" :checked="configuration.shortcuts_enabled" @change="toggle" />
@@ -125,6 +125,8 @@ const responds = (value: boolean | null) => (value === null ? text.notTested : v
   <section aria-labelledby="configuration-versions">
     <h2 id="configuration-versions">{{ text.versionsTitle }}</h2>
     <dl>
+      <dt>{{ text.clientName }}</dt>
+      <dd class="mono">{{ configuration.version }}</dd>
       <template v-for="environment in environments" :key="environmentName(environment)">
         <dt>{{ environmentName(environment) }}</dt>
         <dd class="mono">{{ environment.version ?? text.unknown }}</dd>

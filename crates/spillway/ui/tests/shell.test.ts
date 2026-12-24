@@ -1,0 +1,304 @@
+import { screen as page, within } from "@testing-library/dom";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { fakeClient, type FakeData } from "../src/data/client";
+import fake from "../src/data/fake.json";
+import { defaultKeys, keysOf } from "../src/keys";
+import { axeViolations } from "./axe";
+import { mount, unmountAll } from "./mount";
+
+// A history entry of an earlier test would give this one its depth.
+beforeEach(() => history.replaceState(null, "", "#/nowhere"));
+afterEach(() => {
+  vi.useRealTimers();
+  unmountAll();
+});
+
+const arrived = async (name: string) => {
+  const found = await heading(name);
+  await expect.poll(() => within(document.querySelector("main")!).queryByText("Chargement…")).toBeNull();
+  return found;
+};
+const main = () => within(document.querySelector("main")!);
+const heading = (name: string) => page.findByRole("heading", { level: 1, name });
+const button = (name: string | RegExp) => page.getByRole("button", { name });
+const back = () => page.queryByRole("button", { name: "Retour à l'écran précédent" });
+const focused = () => document.activeElement;
+
+/** A workstation where nothing is set up: itself, and no project. */
+const fresh = (more: Partial<FakeData> = {}) => {
+  const local = (fake as unknown as FakeData).environments.filter((e) => e.name === "local");
+  return fakeClient({ environments: local, projects: [], attention: [], github: null, ...more });
+};
+
+describe("back and breadcrumb", () => {
+  it("offers to go back only once a screen is behind, and goes there", async () => {
+    const user = userEvent.setup();
+    mount(fakeClient(), "#/environments");
+    await heading("Environnements");
+    expect(back()).toBeNull();
+    expect(page.queryByRole("navigation", { name: "Fil d'Ariane" })).toBeNull();
+
+    await user.click(await main().findByRole("link", { name: "dev-server-1" }));
+    await heading("dev-server-1");
+    const crumbs = within(page.getByRole("navigation", { name: "Fil d'Ariane" }));
+    expect(crumbs.getByRole("link", { name: "Environnements" })).toBeTruthy();
+    expect(crumbs.getByText("dev-server-1").getAttribute("aria-current")).toBe("page");
+
+    await user.click(back()!);
+    await heading("Environnements");
+    await expect.poll(back).toBeNull();
+  });
+
+  it.each([
+    ["#/welcome", "Aperçu"],
+    ["#/add-environment", "Environnements"],
+    ["#/link-github", "Configuration"],
+    ["#/new-project", "Projets"],
+  ])("places %s under %s", async (hash, section) => {
+    mount(fakeClient(), hash);
+    const crumbs = await page.findByRole("navigation", { name: "Fil d'Ariane" });
+    expect(within(crumbs).getByRole("link").textContent).toBe(section);
+  });
+});
+
+it("shows the client version in the status bar and in the configuration", async () => {
+  mount(fakeClient(), "#/configuration");
+  const bar = await page.findByRole("contentinfo", { name: "État des environnements" });
+  await expect.poll(() => bar.textContent).toContain("spillway 0.1.0");
+  expect(main().getByText("spillway (ce poste)")).toBeTruthy();
+});
+
+describe("the bell", () => {
+  it("counts what is unread, lists it, and keeps what was just read", async () => {
+    const user = userEvent.setup();
+    mount(fakeClient(), "#/overview");
+    const bell = await page.findByRole("button", { name: /^Notifications, \d+ non lues?$/ });
+    const count = Number(/\d+/.exec(bell.getAttribute("aria-label")!)![0]);
+    await user.click(bell);
+    const popover = await page.findByRole("dialog", { name: /^Notifications,/ });
+    const marks = within(popover).getAllByRole("button", { name: /^Marquer comme lu :/ });
+    expect(marks.length).toBe(Math.min(count, 5));
+    expect(await axeViolations()).toEqual([]);
+
+    await user.click(marks[0]!);
+    await expect.poll(() => bell.getAttribute("aria-label")).toContain(String(count - 1));
+    expect(within(popover).getAllByRole("listitem").length).toBe(Math.min(count, 5));
+
+    await user.keyboard("{Escape}");
+    await expect.poll(() => page.queryByRole("dialog")).toBeNull();
+    expect(focused()).toBe(bell);
+  });
+
+  it("closes once a link of it is followed, and the new screen takes the focus", async () => {
+    const user = userEvent.setup();
+    mount(fakeClient(), "#/overview");
+    await user.click(await page.findByRole("button", { name: /^Notifications,/ }));
+    await user.click(await page.findByRole("link", { name: "Voir toutes les notifications" }));
+    const title = await heading("Notifications");
+    await expect.poll(() => page.queryByRole("dialog")).toBeNull();
+    await expect.poll(focused).toBe(title);
+  });
+});
+
+describe("keys", () => {
+  async function ready(hash = "#/overview") {
+    mount(fakeClient(), hash);
+    await page.findByRole("contentinfo");
+    await expect.poll(() => main().queryByText("Chargement…")).toBeNull();
+    return userEvent.setup();
+  }
+
+  it("opens a new workspace with n, but not in a field", async () => {
+    const user = await ready("#/tasks");
+    await user.click(main().getByLabelText("État"));
+    await user.keyboard("n");
+    expect(location.hash).toBe("#/tasks");
+    (await heading("Tâches")).focus();
+    await user.keyboard("n");
+    expect(await heading("Nouvel atelier")).toBeTruthy();
+  });
+
+  it("opens the shortcuts with ?, from elsewhere and again from there", async () => {
+    const user = await ready();
+    await user.keyboard("?");
+    const part = await page.findByRole("heading", { level: 2, name: "Raccourcis clavier" });
+    await expect.poll(focused).toBe(part);
+    (await heading("Configuration")).focus();
+    await user.keyboard("?");
+    expect(focused()).toBe(part);
+  });
+
+  it("leaves to the operator a key given away before its action existed", () => {
+    expect(keysOf({ "task-new": "n" })).toMatchObject({ "task-new": "n", "workspace-new": "" });
+    expect(keysOf({ "go:tasks": "n" })["workspace-new"]).toBe(defaultKeys["workspace-new"]);
+    expect(keysOf({ "go:overview": "t", "go:tasks": "z" })["go:overview"]).toBe("t");
+  });
+
+  it("moves between the entries of a row menu with the arrows", async () => {
+    const user = await ready("#/workspaces");
+    const [summary] = document.querySelectorAll<HTMLElement>(".row-menu summary");
+    const menu = summary!.parentElement as HTMLDetailsElement;
+    menu.open = true;
+    const items = [...menu.querySelectorAll<HTMLElement>(".row-menu-items :is(button, a[href])")];
+    summary!.focus();
+    await user.keyboard("{ArrowDown}");
+    expect(focused()).toBe(items[0]);
+    await user.keyboard("{ArrowUp}");
+    expect(focused()).toBe(items.at(-1));
+    await user.keyboard("{ArrowDown}");
+    expect(focused()).toBe(items[0]);
+    await user.keyboard("{Escape}");
+    expect(focused()).toBe(summary);
+  });
+});
+
+describe("messages", () => {
+  const failing = () => {
+    const client = fakeClient();
+    let fail = (_: Error) => {};
+    client.retryTask = () => new Promise((_, reject) => (fail = reject));
+    return { client, fail: (why: string) => fail(new Error(why)) };
+  };
+  const retry = async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await user.click(await page.findByRole("button", { name: "Relancer" }));
+    return user;
+  };
+
+  it("says what was done, for 4.5 seconds, unless closed or held", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    mount(fakeClient(), "#/environments/local");
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const check = await page.findByRole("button", { name: "Vérifier" });
+    await user.click(check);
+    const said = await page.findByText("Vérifications refaites.");
+    expect(said.closest("[role=status]")).toBeTruthy();
+    await user.hover(said);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(said.isConnected).toBe(true);
+    await user.unhover(said);
+    await vi.advanceTimersByTimeAsync(4600);
+    expect(page.queryByText("Vérifications refaites.")).toBeNull();
+
+    await user.click(button("Vérifier"));
+    await page.findByText("Vérifications refaites.");
+    await user.click(button("Fermer"));
+    expect(page.queryByText("Vérifications refaites.")).toBeNull();
+    expect(focused()).toBe(await heading("local"));
+  });
+
+  it("keeps a failure on its screen, without a message over it", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { client, fail } = failing();
+    mount(client, "#/tasks/local%2Ft-2");
+    await retry();
+    fail("unreachable");
+    expect((await page.findByRole("alert")).textContent).toContain("unreachable");
+    expect(document.querySelector(".toast")).toBeNull();
+  });
+
+  it("alerts for 9 seconds of a failure whose screen was left", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { client, fail } = failing();
+    mount(client, "#/tasks/local%2Ft-2");
+    await retry();
+    location.hash = "#/journal";
+    await heading("Journal");
+    fail("unreachable");
+    const alert = await page.findByRole("alert");
+    expect(alert.textContent).toContain("unreachable");
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(alert.isConnected).toBe(true);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(alert.isConnected).toBe(false);
+  });
+});
+
+describe("the first launch", () => {
+  const step = (title: string) =>
+    within(main().getByRole("heading", { level: 2, name: title }).closest("li")!);
+
+  it("opens on a workstation where nothing is set up", async () => {
+    mount(fresh(), "#/overview");
+    expect(await arrived("Premiers pas")).toBeTruthy();
+    expect(location.hash).toBe("#/welcome");
+    expect(back()).toBeNull();
+  });
+
+  it.each([
+    ["it was finished", "#/overview", "Aperçu", true],
+    ["another screen was asked for", "#/journal", "Journal", false],
+  ])("does not open when %s", async (_, hash, title, closed) => {
+    const client = fresh();
+    if (closed) await client.saveConfiguration({ welcome: { closed: true, skipped: [] } });
+    mount(client, hash);
+    await arrived(title);
+    await expect.poll(() => main().queryByText("Chargement…")).toBeNull();
+    expect(location.hash).toBe(hash);
+  });
+
+  it("does not open where something is set up, and is offered while nothing remote is", async () => {
+    mount(fakeClient(), "#/overview");
+    await arrived("Aperçu");
+    await expect.poll(() => main().queryByText("Chargement…")).toBeNull();
+    expect(location.hash).toBe("#/overview");
+    expect(main().queryByRole("link", { name: "Premiers pas" })).toBeNull();
+    unmountAll();
+
+    const client = fresh();
+    await client.saveConfiguration({ welcome: { closed: true, skipped: [] } });
+    mount(client, "#/overview");
+    expect(await page.findByRole("link", { name: "Premiers pas" })).toBeTruthy();
+  });
+
+  it("skips a step, resumes it, and is not opened again once finished", async () => {
+    const user = userEvent.setup();
+    const client = fresh();
+    const save = vi.spyOn(client, "saveConfiguration");
+    mount(client, "#/welcome");
+    await arrived("Premiers pas");
+    await user.click(button("Passer cette étape : Lier un compte GitHub"));
+    expect(await step("Lier un compte GitHub").findByText("Passée")).toBeTruthy();
+    expect(step("Lier un compte GitHub").queryByRole("link")).toBeNull();
+    const resume = button("Reprendre cette étape : Lier un compte GitHub");
+    expect(focused()).toBe(resume);
+    expect(await axeViolations()).toEqual([]);
+    await user.keyboard("{Enter}");
+    expect(await step("Lier un compte GitHub").findByRole("link")).toBeTruthy();
+    expect(save).toHaveBeenLastCalledWith({ welcome: { closed: false, skipped: [] } });
+
+    await user.click(button("Terminer : ne plus ouvrir au démarrage"));
+    await arrived("Aperçu");
+    expect(save).toHaveBeenLastCalledWith({ welcome: { closed: true, skipped: [] } });
+  });
+
+  it("says why a first project cannot be added yet", async () => {
+    mount(fresh(), "#/welcome");
+    await arrived("Premiers pas");
+    const project = step("Ajouter un premier projet");
+    const add = await project.findByRole("button", { name: "Ajouter un projet" });
+    expect(add.getAttribute("aria-disabled")).toBe("true");
+    const reason = () =>
+      document.getElementById(add.getAttribute("aria-describedby")!)!.textContent!.trim();
+    await expect.poll(reason).toBe("Aucun compte GitHub n'est lié.");
+    expect(project.queryByRole("link")).toBeNull();
+  });
+
+  it("asks for an environment as well when none can take a project", async () => {
+    const [local] = (fake as unknown as FakeData).environments.filter((e) => e.name === "local");
+    mount(fresh({ environments: [{ ...local!, status: "stale" }] }), "#/welcome");
+    await arrived("Premiers pas");
+    expect(await main().findByText(/Il manque un environnement joignable/)).toBeTruthy();
+  });
+
+  it("offers the project once GitHub is linked", async () => {
+    mount(fresh({ github: "octo-example" }), "#/welcome");
+    await arrived("Premiers pas");
+    expect(
+      await step("Ajouter un premier projet").findByRole("link", { name: "Ajouter un projet" }),
+    ).toBeTruthy();
+    expect(step("Lier un compte GitHub").getByText("Fait")).toBeTruthy();
+  });
+});

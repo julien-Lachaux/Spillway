@@ -10,6 +10,8 @@
   --color-muted: #9aa5b5;
   --color-accent: #f472b6;
   --color-accent-bg: #312535;
+  /* The lit tube of the sidebar and of the bell. */
+  --color-neon: #ffd0e8;
   --color-ok: #52cf9b;
   --color-warning: #e8b64f;
   --color-danger: #f2766e;
@@ -220,16 +222,190 @@ tbody th {
   text-decoration: none;
 }
 
+/* The neon rail: a glowing tube and icon on the entry of the screen shown. */
+.sidebar a {
+  position: relative;
+}
+
+.sidebar a::before {
+  content: "";
+  position: absolute;
+  left: -3px;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+}
+
+.sidebar a:hover::before {
+  background: var(--color-accent);
+}
+
 .sidebar a[aria-current="page"] {
-  border-left-color: var(--color-accent);
   background: var(--color-accent-bg);
   color: var(--color-accent);
   font-weight: 600;
 }
 
-main {
+.sidebar a[aria-current="page"]::before {
+  background: var(--color-neon);
+  box-shadow:
+    0 0 0 1px var(--color-accent),
+    0 0 8px 2px var(--color-accent),
+    0 0 18px 4px color-mix(in oklab, var(--color-accent) 45%, transparent);
+}
+
+.sidebar a[aria-current="page"] .icon {
+  color: var(--color-neon);
+  filter: drop-shadow(0 0 4px var(--color-accent));
+}
+
+/* The tube lights up on arrival: two flashes in 0.9 s, under the limit of three per second. */
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar a[aria-current="page"]::before {
+    animation: ignite 0.9s linear both;
+  }
+}
+
+@keyframes ignite {
+  0% {
+    transform: scaleY(0);
+    opacity: 0.35;
+  }
+  22% {
+    transform: scaleY(1);
+    opacity: 0.35;
+  }
+  30% {
+    opacity: 1;
+  }
+  45% {
+    opacity: 0.25;
+  }
+  62% {
+    opacity: 1;
+  }
+  72% {
+    opacity: 0.3;
+  }
+  100% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@media (forced-colors: active) {
+  .sidebar a[aria-current="page"] {
+    outline: 2px solid Highlight;
+  }
+}
+
+.column {
   flex: 1;
   min-width: 0;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.5rem 1.5rem 0;
+}
+
+.topbar > button {
+  white-space: nowrap;
+}
+
+.crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-muted);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.crumbs li + li::before {
+  content: "›" / "";
+  margin: 0 0.5rem;
+}
+
+.bell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: auto;
+  padding: 0.35rem 0.5rem;
+  color: var(--color-muted);
+}
+
+.bell .icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.bell.lit {
+  color: var(--color-neon);
+}
+
+.bell-count {
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.popover {
+  box-sizing: border-box;
+  width: min(30rem, calc(100vw - 1rem));
+  max-height: min(30rem, var(--reka-popover-content-available-height));
+  overflow-y: auto;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  background: var(--color-raised);
+}
+
+.toasts {
+  position: fixed;
+  right: 0.75rem;
+  /* Above a status bar of two lines. */
+  bottom: 4.5rem;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.5rem;
+  max-width: min(28rem, calc(100vw - 1.5rem));
+  pointer-events: none;
+}
+
+.toasts [role="status"] {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-ok);
+  border-radius: 0.4rem;
+  background: var(--color-raised);
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+}
+
+.toast[data-kind="error"] {
+  border-left-color: var(--color-danger);
+}
+
+.client-version {
+  margin-left: auto;
 }
 
 main section {
@@ -569,6 +745,7 @@ select:focus-visible {
 }
 
 .search {
+  justify-content: flex-start;
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -752,4 +929,40 @@ input.key {
 td.url {
   min-width: 9rem;
   overflow-wrap: anywhere;
+}
+
+/* A narrow window keeps the icons; their words stay for who reads the page. */
+@media (max-width: 1000px) {
+  .sidebar {
+    padding: 1rem 0.35rem;
+  }
+
+  .sidebar a,
+  .search {
+    justify-content: center;
+    padding-inline: 0.6rem;
+  }
+
+  .sidebar .label,
+  .search kbd {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .sidebar .icon {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
+  .sidebar .count {
+    position: absolute;
+    top: 0;
+    right: 0;
+    padding: 0 0.3rem;
+    font-size: 0.7rem;
+  }
 }

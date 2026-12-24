@@ -23,6 +23,33 @@ pub(crate) struct Settings {
     pub thresholds: Thresholds,
     /// Keys the operator chose, by action: `go:<screen>` (the letter after `g`) or a name.
     pub shortcuts: BTreeMap<String, String>,
+    /// Not written while untouched: the file stays readable by a client without it.
+    #[serde(skip_serializing_if = "Welcome::untouched")]
+    pub welcome: Welcome,
+}
+
+/// Where the operator is with the first launch.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct Welcome {
+    /// Finished with it: it no longer opens at launch.
+    pub closed: bool,
+    /// Steps put off: they can be resumed.
+    pub skipped: BTreeSet<WelcomeStep>,
+}
+
+impl Welcome {
+    fn untouched(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum WelcomeStep {
+    Environment,
+    Github,
+    Project,
 }
 
 impl Default for Settings {
@@ -31,12 +58,13 @@ impl Default for Settings {
             shortcuts_enabled: true,
             thresholds: Thresholds::default(),
             shortcuts: BTreeMap::new(),
+            welcome: Welcome::default(),
         }
     }
 }
 
 /// The actions with a key of their own, outside `g`.
-const ACTIONS: [&str; 2] = ["palette", "task-new"];
+const ACTIONS: [&str; 4] = ["palette", "task-new", "workspace-new", "help"];
 const MAX_KEYS: usize = 32;
 
 /// What the view may save. A key is used once among the letters after `g`, and once among the
