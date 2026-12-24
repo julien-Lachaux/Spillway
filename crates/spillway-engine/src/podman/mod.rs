@@ -26,8 +26,9 @@ pub use unit::{proxy_unit, unit_path, ProxyUnit, UnitFile};
 
 pub const PODMAN_KIND: EngineKind = EngineKind::new("podman");
 
-/// Oldest major version supported.
-const MIN_MAJOR: u32 = 5;
+/// Oldest version supported, as (major, minor): `podman update --restart`, which removes a
+/// restart policy, appeared in 5.1.
+const MIN_VERSION: (u32, u32) = (5, 1);
 
 /// Containers whose stats are asked for in one call, to bound the command line.
 const STATS_BATCH: usize = 100;
@@ -196,11 +197,13 @@ impl ContainerEngine for PodmanEngine {
             true,
             format!("{} {}", caps.kind.as_str(), caps.version),
         )];
-        let supported = parse::major(&caps.version).is_some_and(|major| major >= MIN_MAJOR);
+        // A version that cannot be read is refused.
+        let supported = parse::release(&caps.version).is_some_and(|found| found >= MIN_VERSION);
+        let (major, minor) = MIN_VERSION;
         checks.push(entry(
             "engine-version",
             supported,
-            format!("version {}, {MIN_MAJOR} or later required", caps.version),
+            format!("Podman {}, {major}.{minor} or later required", caps.version),
         ));
         checks.push(entry(
             "engine-rootless",

@@ -191,8 +191,12 @@ struct RemoteSocket {
     path: String,
 }
 
-pub(super) fn major(version: &str) -> Option<u32> {
-    version.split('.').next()?.parse().ok()
+/// Major and minor numbers of a version such as `5.4.2` or `5.1.0-rc1`.
+pub(super) fn release(version: &str) -> Option<(u32, u32)> {
+    let mut parts = version.split(['.', '-', '+']);
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next()?.parse().ok()?;
+    Some((major, minor))
 }
 
 pub(super) fn facts(version: &[u8], info: &[u8]) -> Result<Facts, EngineError> {
