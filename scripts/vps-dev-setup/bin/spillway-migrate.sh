@@ -82,22 +82,37 @@ run_as_of() { sed -n 's/^# run-as:[[:space:]]*//p' "$1" | head -n1; }
 
 # printable: stdin to stdout without the control characters a terminal would act on (C0 but
 # tab and newline, DEL, C1). Unbuffered, so a prompt shows. It outlives a Ctrl-C to print the end.
+# With --watch, the first line is a process id: once that process is over, what is already there is
+# printed and the reading stops, even if something it left behind still holds the pipe.
 printable() {
-  perl -e '$SIG{INT} = $SIG{TERM} = $SIG{HUP} = "IGNORE"; $| = 1; my $held = "";
-    while (sysread(STDIN, my $in, 4096)) {
+  perl -e '$SIG{INT} = $SIG{TERM} = $SIG{HUP} = "IGNORE"; $| = 1; my ($held, $watch, $end) = ("", "", 0);
+    if (@ARGV) { while (sysread(STDIN, my $c, 1)) { last if $c eq "\n"; $watch .= $c } }
+    while (1) {
+      if ($watch && !$end) {
+        my $stat = "";
+        if (open(my $f, "<", "/proc/$watch/stat")) { $stat = <$f> // "" }
+        $end = time + 2 if $stat !~ /\) [^ZX]/;
+      }
+      my $ready = "";
+      vec($ready, 0, 1) = 1;
+      if (select($ready, undef, undef, $watch ? 0.2 : undef) <= 0) { last if $end; next }
+      last unless sysread(STDIN, my $in, 4096);
       local $_ = $held . $in;
       tr/\x00-\x08\x0b-\x1f\x7f//d;
       1 while s/\xc2[\x80-\x9f]//g;
       $held = s/\xc2\z// ? "\xc2" : "";
       print;
-    }'
+      last if $end && time >= $end;
+    }' -- "$@"
 }
 
 # detached <command>...: run it in a session of its own, so that nothing it starts can open
 # this terminal, with its output filtered. It keeps the caller's stdin; signals are passed on.
+# It returns when the command does: what the command left running is not waited for, nor stopped.
 detached() {
   {
     {
+      printf '%s\n' "$BASHPID"
       setsid "$@" <&3 3<&- 2>&1 &
       local pid=$! status=0
       trap 'kill -TERM -- "-$pid" 2>/dev/null' INT TERM HUP
@@ -106,7 +121,7 @@ detached() {
       while kill -0 "$pid" 2>/dev/null; do status=0; wait "$pid" || status=$?; done
       exit "$status"
     } 3<&0
-  } | printable
+  } | printable --watch
 }
 
 # run_migration <file> <subcommand>: honors the "# run-as:" header, with a clean environment,

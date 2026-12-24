@@ -9,12 +9,22 @@ const dirty = "#/workspaces/local%2Fdemo-site-fix-login";
 const dialog = (page: Page) => page.getByRole("alertdialog");
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 
+/** A deletion asks only after a long press: the focused button, held with a key. */
+async function hold(page: Page, key = "Enter") {
+  await page.keyboard.down(key);
+  await expect(dialog(page)).toBeVisible();
+  await page.keyboard.up(key);
+}
+
 test.describe("the confirm dialog", () => {
   test("is modal, starts on cancel and returns the focus", async ({ page }, info) => {
     await open(page, clean);
     const trigger = button(page, remove);
     await trigger.focus();
     await page.keyboard.press("Enter");
+    await expect(page.getByText("Suppression annulée : relâché trop tôt.")).toBeVisible();
+    await expect(dialog(page)).toHaveCount(0);
+    await hold(page);
     const cancel = dialog(page).getByRole("button", { name: "Annuler" });
     const confirm = dialog(page).getByRole("button", { name: remove });
     await expect(dialog(page)).toHaveAccessibleName("Supprimer demo-lib-docs-readme ?");
@@ -33,7 +43,7 @@ test.describe("the confirm dialog", () => {
     await expect(dialog(page)).toHaveCount(0);
     await expect(trigger).toBeFocused();
 
-    await page.keyboard.press("Enter");
+    await hold(page, "Space");
     await expect(confirm).toBeVisible();
     await cancel.click();
     await expect(dialog(page)).toHaveCount(0);
@@ -44,7 +54,7 @@ test.describe("the confirm dialog", () => {
   test("removes a workspace once confirmed, by keyboard only", async ({ page }) => {
     await open(page, clean);
     await button(page, remove).focus();
-    await page.keyboard.press("Enter");
+    await hold(page);
     await expect(dialog(page).getByRole("button", { name: "Annuler" })).toBeFocused();
     await page.keyboard.press("Tab");
     await page.keyboard.press("Enter");
@@ -56,7 +66,7 @@ test.describe("the confirm dialog", () => {
 
   test("shows why a removal is refused", async ({ page }) => {
     await open(page, dirty);
-    await button(page, remove).click();
+    await button(page, remove).click({ delay: 900 });
     await dialog(page).getByRole("button", { name: remove }).click();
     await expect(page.getByRole("alert")).toHaveText("L'action a échoué : worktree_dirty");
     await expect(title(page)).toHaveText("demo-site-fix-login");

@@ -205,7 +205,7 @@ jobs:
   # Builds third-party crates: no write permission here.
   release-build:
     name: release build
-    needs: [build-test-lint, bash-tooling]
+    needs: [build-test-lint, dependency-audit, bash-tooling, ui]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
