@@ -5,6 +5,7 @@
 
 mod collect;
 mod env;
+mod orchestrator;
 mod project;
 mod review;
 mod routing;
@@ -25,8 +26,8 @@ Commands (implemented progressively, see specs/):
   workspace ...  the workspaces of every environment (ls, up, down)
   project ...    put a repository on an environment (create, deploy, key, ls)
   github ...     the link to GitHub (link, status, unlink, repos)
-  orchestrator   run the orchestrator
-  task ...       publish the work of a task (publish, sync)
+  orchestrator   give a project to an orchestrator (assign)
+  task ...       the tasks (link, publish, sync, done, move)
   routing ...    the model matrix (show, check, review, proposals, schedule)
 
 Options:
@@ -53,6 +54,7 @@ fn main() -> ExitCode {
         Some("github") => project::github(args),
         Some("project") => project::project(args),
         Some("routing") => routing::run(args),
+        Some("orchestrator") => orchestrator::orchestrator(args),
         Some("task") => task::task(args),
         Some(cmd) => {
             eprintln!("spillway: '{cmd}' is not implemented yet (see specs/)");

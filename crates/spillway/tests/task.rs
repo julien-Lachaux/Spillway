@@ -1,4 +1,4 @@
-//! `spillway task publish` and `sync` end to end: real Git between temporary repositories, a fake
+//! `spillway task` and `spillway orchestrator` end to end: real Git between temporary repositories, a fake
 //! GitHub (`curl`, `secret-tool`), a fake orchestrator and environment. No network.
 #![cfg(target_os = "linux")]
 
@@ -224,6 +224,185 @@ fn a_merged_pull_request_is_reported() {
     let o = home.run(&["task", "sync", "t-1"]);
     assert_eq!(said(&o), "pull request 7: merged\n");
     assert!(home.requests().contains("\"state\":\"merged\""));
+}
+
+#[test]
+fn a_card_is_linked_to_a_task() {
+    let home = Home::new();
+    home.answer("task.link", json!({}));
+    let o = home.run(&[
+        "task",
+        "link",
+        "t-1",
+        "--card",
+        "c-9",
+        "--title",
+        "- A search field",
+        "--list",
+        "To do",
+    ]);
+    assert_eq!(said(&o), "task t-1: linked to the card\n");
+    let asked = home.requests();
+    let request: Value = serde_json::from_str(asked.trim()).unwrap();
+    assert_eq!(request["command"], "task.link");
+    assert_eq!(
+        request["args"],
+        json!({"task": "t-1",
+               "card": {"id": "c-9", "title": "- A search field", "list": "To do"}})
+    );
+
+    let o = home.run(&["task", "link", "t-1", "--card", "c-9"]);
+    assert_eq!(o.status.code(), Some(2));
+    assert!(said(&o).contains("link needs --title"), "{}", said(&o));
+}
+
+#[test]
+fn a_task_is_closed_as_done_only_once_github_no_longer_has_it_open() {
+    let home = Home::new();
+    let commit = home.repositories();
+    let open = json!({"number": 7, "title": "t", "state": "open"});
+    let github =
+        |answer: &str| home.program("curl", &format!("cat > /dev/null\nprintf '{answer}\\n200'"));
+    home.task(&commit, open);
+    github(r#"{"state":"open","merged":false}"#);
+    let o = home.run(&["task", "done", "t-1"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(said(&o).contains("still open"), "{}", said(&o));
+    assert!(!home.requests().contains("\"task.pull-request\""));
+
+    github(r#"{"state":"closed","merged":false}"#);
+    let o = home.run(&["task", "done", "t-1"]);
+    assert_eq!(said(&o), "task t-1: done, pull request 7 closed\n");
+    assert!(home.requests().contains("\"done\":true"));
+
+    // Merged in the meantime: reported as it is.
+    fs::remove_file(home.path("requests")).unwrap();
+    github(r#"{"state":"closed","merged":true}"#);
+    let o = home.run(&["task", "done", "t-1"]);
+    assert_eq!(said(&o), "task t-1: done, pull request 7 merged\n");
+    assert!(!home.requests().contains("\"done\""));
+}
+
+#[test]
+fn a_task_without_a_pull_request_is_not_closed_as_done() {
+    let home = Home::new();
+    home.task(&"0".repeat(40), Value::Null);
+    let o = home.run(&["task", "done", "t-1"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(said(&o).contains("with a pull request"), "{}", said(&o));
+    assert!(!home.requests().contains("\"task.pull-request\""));
+}
+
+/// A named environment `box`, reached by a fake `ssh` whose answers are in `remote/`.
+fn box_environment(home: &Home) {
+    home.write(
+        ".config/spillway/environments.toml",
+        "environments = [ { name = \"box\", address = \"dev@box\", fingerprint = \"SHA256:x\" } ]\n",
+    );
+    let list = home.path(".config/spillway/environments.toml");
+    fs::set_permissions(list, std::os::unix::fs::PermissionsExt::from_mode(0o600)).unwrap();
+    home.program(
+        "ssh",
+        "request=$(cat)\n\
+         printf 'box %s\\n' \"$request\" >> \"$HOME/requests\"\n\
+         command=$(printf '%s' \"$request\" | sed 's/.*\"command\":\"\\([^\"]*\\)\".*/\\1/')\n\
+         [ -f \"$HOME/remote/$command\" ] || exit 255\n\
+         cat \"$HOME/remote/$command\"",
+    );
+}
+
+#[test]
+fn a_project_is_assigned_once_every_other_orchestrator_was_asked() {
+    let home = Home::new();
+    box_environment(&home);
+    home.answer("status", json!({"projects": []}));
+    home.answer("project.assign", json!({}));
+    home.write(
+        "remote/status",
+        &format!(
+            "{}\n",
+            json!({"ok": true, "contract": 1, "data": {"projects": [{"project": "other"}]}})
+        ),
+    );
+    let o = home.run(&[
+        "orchestrator",
+        "assign",
+        "demo",
+        "box",
+        "local",
+        "--max-attempts",
+        "3",
+        "--session-timeout",
+        "600",
+    ]);
+    assert_eq!(
+        said(&o),
+        "demo: managed by the orchestrator of local, tasks on box, local\n"
+    );
+    let asked = home.requests();
+    let assign = asked
+        .lines()
+        .find(|l| l.contains("project.assign"))
+        .unwrap();
+    let request: Value = serde_json::from_str(assign).unwrap();
+    assert_eq!(
+        request["args"],
+        json!({"project": "demo", "environments": ["box", "local"],
+               "max_attempts": 3, "session_timeout_seconds": 600})
+    );
+}
+
+#[test]
+fn a_project_is_not_assigned_when_another_has_it_or_cannot_be_asked() {
+    let home = Home::new();
+    box_environment(&home);
+    home.answer("status", json!({"projects": []}));
+    home.answer("project.assign", json!({}));
+    let assign = ["orchestrator", "assign", "demo", "local"];
+
+    // `box` answers nothing, and nothing says it is not an orchestrator.
+    let o = home.run(&assign);
+    assert_eq!(o.status.code(), Some(4), "{}", said(&o));
+    assert!(said(&o).contains("cannot check that box"), "{}", said(&o));
+
+    home.write(
+        "remote/status",
+        &format!(
+            "{}\n",
+            json!({"ok": true, "contract": 1, "data": {"projects": [{"project": "demo"}]}})
+        ),
+    );
+    let o = home.run(&assign);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(said(&o).contains("box already manages"), "{}", said(&o));
+    assert!(!home.requests().contains("project.assign"));
+
+    // A misspelt environment is refused before anything is asked.
+    let o = home.run(&["orchestrator", "assign", "demo", "bxo"]);
+    assert!(
+        said(&o).contains("unknown environment 'bxo'"),
+        "{}",
+        said(&o)
+    );
+}
+
+#[test]
+fn an_agent_may_not_assign_or_close() {
+    let home = Home::new();
+    for args in [
+        &["orchestrator", "assign", "demo", "local"][..],
+        &["task", "done", "t-1"],
+    ] {
+        let o = Command::new(BIN)
+            .args(args)
+            .env_clear()
+            .env("HOME", home.0.path())
+            .env("SPILLWAY_MODEL", "opus")
+            .output()
+            .unwrap();
+        assert!(said(&o).contains("only the operator"), "{}", said(&o));
+    }
+    assert_eq!(home.requests(), "");
 }
 
 #[test]
