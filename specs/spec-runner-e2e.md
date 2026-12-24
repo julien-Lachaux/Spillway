@@ -34,8 +34,9 @@ A run starts an instance when it runs the project's end-to-end tests and the pro
   environment may hold both `dev` and `runner`) is refused.
 - Containers, volumes, networks: `ws-<slug>…`, as for a workspace.
 - Network: each instance has its own, `ws-<slug>-edge`, given to the project as
-  `SPILLWAY_EDGE_NETWORK`. Instances share no network with each other or with the workspaces of
-  the environment.
+  `SPILLWAY_EDGE_NETWORK`, so that a project that follows the contract shares no network with
+  another instance or a workspace. The audit does not refuse a container that joins another
+  network, as on a dev environment; it does refuse one that takes another's name.
 
 ### Commit
 
@@ -122,8 +123,10 @@ Removal is one operation, the same for every way a run ends, and can be repeated
    removal.
 2. Remove what is left of the instance: containers, then volumes, then networks
    (`spillway_engine::workspace::cleanup`), then the instance network.
-3. Remove the checkout.
-4. Forget the record, **only when everything above the checkout is gone**.
+3. **Only when all of that is gone**, remove the checkout, then forget the record.
+
+A container that bears the instance's name but whose labels give it to another is stopped and
+never removed, as on a dev environment: a person removes it, and the record stays until then.
 
 | End of the run | What happens |
 | --- | --- |
@@ -175,8 +178,8 @@ Built now, in `spillway_engine::instance`, with `FakeEngine` and a fake host:
 
 - the names of an instance and the refusal of a taken slug;
 - the variables given to the commands;
-- `start` (approval, record, network, `up`, audit, web entry point) and `remove` (`down`,
-  cleanup, network, record), against the engine trait and a `Host` trait that the runner
+- `start` (approval, record, network, `up`, audit, a running web entry point on the network)
+  and `remove` (`down`, cleanup, network, record), against the engine trait and a `Host` trait that the runner
   implements (approval check, command execution, record).
 
 The caller of `start` calls `remove` whatever `start` answers, after keeping the logs.
@@ -187,6 +190,8 @@ Left to the Rust runner:
 - the `Host` implementation: approvals on the runner (the code is in the `spillway-env` binary
   and moves to a library), argv execution, records on disk, protected mount rules;
 - the test container and the wait for the application;
+- on an environment holding both `dev` and `runner`, `spillway-env` counting instance slugs as
+  taken when it names a workspace (today only `Instance::new` refuses the other way round);
 - how a run says it is an end-to-end run.
 
 ## Tests
