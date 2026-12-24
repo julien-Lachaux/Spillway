@@ -1,5 +1,5 @@
-//! `project.definition`: the project definition and its agent overlays as they are at the base
-//! branch. Only those files, read from Git's objects: no path is taken from the caller, and no
+//! `project.definition`: the project definition, its agent overlays and the Spillway version it
+//! pins, as they are at the base branch. Only those files, read from Git's objects: no path is taken from the caller, and no
 //! link is followed.
 
 use std::path::Path;
@@ -13,6 +13,10 @@ use super::git::Git;
 use super::{internal, project, Context, Output};
 
 const MAX_OVERLAY_BYTES: u64 = 32 * 1024;
+const LOCK_PATH: &str = ".spillway/lock.toml";
+const MAX_LOCK_BYTES: u64 = 1 << 20;
+/// Longest version given to a caller.
+const MAX_VERSION_CHARS: usize = 64;
 /// Where overlays are read from, whatever the definition declares.
 const OVERLAY_FOLDER: &str = ".spillway/";
 
@@ -28,6 +32,14 @@ pub struct ProjectDefinition {
     /// Declared or default overlays that are there but not given: outside `.spillway/`, too
     /// large, or not plain text files.
     pub omitted: Vec<String>,
+    /// `.spillway/lock.toml`; `null` when the branch has none.
+    pub lock: Option<Lock>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Lock {
+    /// The Spillway version the project pins; `null` when the file does not give one.
+    pub version: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -63,6 +75,19 @@ pub async fn definition_text(
             .map(Some)
             .ok_or_else(|| internal("the project definition is not a text file of at most 64 KiB")),
     }
+}
+
+/// The lock of a commit, if it has one. `version` is readable in every lock format.
+async fn lock_of(git: &Git<'_>, repo: &Path, commit: &str) -> Result<Option<Lock>, ContractError> {
+    let found = git.file_at(repo, commit, LOCK_PATH, MAX_LOCK_BYTES).await?;
+    Ok(found.map(|bytes| Lock {
+        version: bytes
+            .and_then(|b| String::from_utf8(b).ok())
+            .and_then(|text| text.parse::<toml::Table>().ok())
+            .and_then(|lock| semver::Version::parse(lock.get("version")?.as_str()?).ok())
+            .map(|version| version.to_string())
+            .filter(|version| version.len() <= MAX_VERSION_CHARS),
+    }))
 }
 
 pub async fn run(
@@ -114,6 +139,7 @@ pub async fn run(
             Some(None) => omitted.push(path),
         }
     }
+    let lock = lock_of(&git, &project.repo, &commit).await?;
     Ok(Output::Definition(Box::new(ProjectDefinition {
         project: project.id,
         base,
@@ -121,5 +147,6 @@ pub async fn run(
         definition,
         overlays,
         omitted,
+        lock,
     })))
 }

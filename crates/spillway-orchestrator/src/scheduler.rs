@@ -125,7 +125,14 @@ struct Chosen {
     language: Option<String>,
 }
 
-/// Why nothing was chosen; the later of two says more.
+/// Why a waiting task gets no environment.
+enum Unchosen {
+    Missing(Missing),
+    /// The project pins a version this orchestrator cannot serve.
+    Version(String),
+}
+
+/// What is missing to choose; the later of two says more.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Missing {
     Environment,
@@ -322,8 +329,17 @@ impl Scheduler<'_> {
         };
         let chosen = match self.choose(&task, &project, &matrix)? {
             Ok(chosen) => chosen,
-            Err(missing) => {
+            Err(Unchosen::Missing(missing)) => {
                 return self.wait(&task, missing.reason(), RETRY_SECONDS, None, None);
+            }
+            Err(Unchosen::Version(why)) => {
+                return self.wait(
+                    &task,
+                    WaitingReason::Operator,
+                    OPERATOR_SECONDS,
+                    None,
+                    Some(why),
+                );
             }
         };
         if chosen.inactive {
@@ -393,7 +409,7 @@ impl Scheduler<'_> {
         task: &Task,
         project: &Project,
         matrix: &Matrix,
-    ) -> Result<Result<Chosen, Missing>, Failure> {
+    ) -> Result<Result<Chosen, Unchosen>, Failure> {
         let now = (self.now)();
         let mut excluded: Vec<String> = task
             .attempts
@@ -440,6 +456,10 @@ impl Scheduler<'_> {
             else {
                 continue;
             };
+            // Of the project, not of this environment: no other one is tried.
+            if let Some(why) = definition.hold {
+                return Ok(Err(Unchosen::Version(why)));
+            }
             // An approval is of a task of one repository.
             let approved_level = match &task.approval {
                 Some(id) => {
@@ -522,7 +542,7 @@ impl Scheduler<'_> {
                 repository,
             }));
         }
-        Ok(Err(missing))
+        Ok(Err(Unchosen::Missing(missing)))
     }
 
     /// Whether the environment already has the workspace of the task: one that did not come up

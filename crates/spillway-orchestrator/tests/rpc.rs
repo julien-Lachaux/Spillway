@@ -351,7 +351,7 @@ fn fake_env(home: &Home) {
         running = session("running", Value::Null),
         done = session("exited", json!("done")),
         changes = data(&changes),
-        definition = data(&json!({"definition": null})),
+        definition = data(&json!({"definition": null, "lock": null})),
         tested = data(&json!({"state": "exited", "outcome": "none", "lines": []})),
     );
     let path = bin.join("spillway-env");

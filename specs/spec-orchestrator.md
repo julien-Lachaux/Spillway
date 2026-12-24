@@ -190,7 +190,9 @@ The orchestrator reads `.spillway/project.toml` and the overlays at the **base b
 project (never from a task's branch), and deduces the active agents with the shared catalogue
 function. It refuses a task for an inactive agent (`agent_inactive`). Its catalogue must be the
 project's: if the version pinned in `.spillway/lock.toml` is not its own, tasks of that project
-wait with `operator` and the message says which version to install. The overlay
+wait with `operator` and the message says which version to install. `project.definition` gives
+that version as `lock` (`null` without a lock file: nothing is pinned), and the orchestrator holds
+the tasks too when the version cannot be read or the environment does not report it. The overlay
 is not copied by the orchestrator: the managed agent definition tells the agent to read it.
 
 ## Commands

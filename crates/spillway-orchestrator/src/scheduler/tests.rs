@@ -51,6 +51,8 @@ struct Machine {
     /// The outcome of the next test run, and the definition file.
     tests: Option<&'static str>,
     definition: Option<String>,
+    /// The lock `project.definition` answers; `None`: the answer says nothing of it.
+    lock: Option<Value>,
     /// What the last session printed.
     log: Vec<String>,
     commit: String,
@@ -173,7 +175,13 @@ impl Environments for Fake {
                 CallError::Refused(ContractError::new(ErrorCode::UnknownWorkspace, "none"))
             })?,
             "agent.stop" => json!({}),
-            "project.definition" => json!({"definition": machine.definition}),
+            "project.definition" => {
+                let mut answer = json!({"definition": machine.definition});
+                if let Some(lock) = &machine.lock {
+                    answer["lock"] = lock.clone();
+                }
+                answer
+            }
             "workspace.tests-start" | "workspace.tests-show" => json!({
                 "state": "exited", "outcome": machine.tests.unwrap_or("none"),
                 "commit": machine.commit, "lines": ["assertion failed"]}),
@@ -208,6 +216,7 @@ impl World {
                 roles: vec!["dev"],
                 max: 4,
                 providers: vec!["acme", "other"],
+                lock: Some(Value::Null),
                 ..Machine::default()
             };
             fake.machines.lock().unwrap().insert(name.into(), machine);
@@ -738,6 +747,61 @@ impl World {
         self.tick();
         id
     }
+}
+
+#[test]
+fn a_task_waits_for_the_operator_while_the_pinned_version_is_not_its_own() {
+    let own = spillway_common::version();
+    for lock in [
+        Some(json!({"version": "999.0.0"})),
+        Some(json!({"version": "0.0.1"})),
+        Some(json!({"version": null})),
+        None,
+    ] {
+        let w = World::new();
+        w.fake.change("one", |m| m.lock = lock.clone());
+        let id = w.add(1, 1);
+        w.tick();
+        let task = w.task(&id);
+        assert_eq!(
+            state(&task),
+            (State::Waiting, Some(WaitingReason::Operator)),
+            "{lock:?}"
+        );
+        assert!(w.fake.called("workspace.up").is_empty(), "{lock:?}");
+        // The second environment would not change the answer: it is not asked.
+        assert!(w.fake.called("environment.info").len() == 1, "{lock:?}");
+        let said = &task.log.last().unwrap().message;
+        if let Some(pinned) = lock.as_ref().and_then(|l| l["version"].as_str()) {
+            assert!(
+                said.contains(&format!("install Spillway {pinned}")),
+                "{said}"
+            );
+        }
+
+        w.fake
+            .change("one", |m| m.lock = Some(json!({ "version": own })));
+        w.later(OPERATOR_SECONDS + 1);
+        w.tick();
+        assert_eq!(state(&w.task(&id)), (State::Running, None), "{lock:?}");
+    }
+}
+
+#[test]
+fn no_reviewer_starts_while_the_pinned_version_is_not_its_own() {
+    let w = World::new();
+    let id = w.add(1, 1);
+    w.tick();
+    let slug = w.task(&id).workspace.unwrap();
+    w.fake
+        .change("one", |m| m.lock = Some(json!({"version": "999.0.0"})));
+    w.fake.end("one", &slug, "done", Some(0));
+    w.tick();
+    w.tick();
+    assert_eq!(w.fake.called("agent.start").len(), 1);
+    let task = w.task(&id);
+    assert_eq!(state(&task), (State::Review, Some(WaitingReason::Reviewer)));
+    assert!(task.log.last().unwrap().message.contains("999.0.0"));
 }
 
 #[test]

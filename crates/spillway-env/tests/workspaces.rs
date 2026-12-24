@@ -1707,6 +1707,17 @@ fn the_definition_and_overlays_are_read_at_the_base_branch() {
     assert_eq!(read["overlays"][0]["key"], "dev-back");
     assert_eq!(read["overlays"][0]["content"], "Be terse.\n");
     assert_eq!(read["omitted"], json!([]));
+    assert_eq!(read["lock"], json!(null));
+    for (text, version) in [
+        ("lock_format = 9\nversion = \"0.4.0\"\n", json!("0.4.0")),
+        ("version = \"latest\"\n", json!(null)),
+        ("not toml [", json!(null)),
+    ] {
+        m.write("home/spillway/demo/repo/.spillway/lock.toml", text);
+        m.commit(&m.repo("demo"));
+        let read = data(&m.rpc("project.definition", json!({"project": "demo"})));
+        assert_eq!(read["lock"], json!({ "version": version }), "{text}");
+    }
     failure(
         &m.rpc(
             "project.definition",
