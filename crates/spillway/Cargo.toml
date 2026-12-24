@@ -18,6 +18,13 @@ spillway-routing = { path = "../spillway-routing" }
 # The list of environments.
 toml = "1"
 
+# Windows Credential Manager. Microsoft's bindings: declarations only, already locked.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security_Credentials",
+] }
+
 [[bin]]
 name = "spillway"
 path = "src/main.rs"

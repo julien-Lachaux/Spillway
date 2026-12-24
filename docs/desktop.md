@@ -50,9 +50,13 @@ is embedded at compile time: after changing it, run both builds again. There is 
 The application reads `%APPDATA%\spillway\` (`environments.toml`, `ui.toml`) and keeps its database
 in `%LOCALAPPDATA%\spillway\client\ui.sqlite`. Environments are added in the application or with
 `spillway env add` ([environments](environments.md)); build the client with
-`cargo build --release --locked -p spillway` at the root. Linking GitHub, hence creating a project,
-needs a system keychain that is not supported on Windows yet. Neither the client nor the
-application has been used on Windows yet.
+`cargo build --release --locked -p spillway` at the root.
+
+Linking GitHub keeps the tokens in Windows Credential Manager, as a generic credential named
+`spillway:github` of the signed-in user, kept on this computer (it does not roam). It needs `curl`
+(part of Windows). A sign-in without a credential set, such as some SSH sessions, is refused. The
+client's state (the GitHub lock, the deployments) is in `%LOCALAPPDATA%\spillway\client`. Neither
+the client nor the application has been used on Windows yet.
 
 ## Build on Linux
 
