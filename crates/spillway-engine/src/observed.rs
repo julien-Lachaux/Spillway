@@ -56,6 +56,8 @@ pub enum ObservedMount {
     Volume {
         name: String,
         labels: BTreeMap<String, String>,
+        /// Options of the volume that Spillway does not know.
+        unknown_options: Vec<String>,
     },
 }
 

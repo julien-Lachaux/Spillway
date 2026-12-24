@@ -388,12 +388,79 @@ pub(super) fn volumes(stdout: &[u8], sel: &Selector) -> Result<Vec<VolumeInfo>, 
         .collect()
 }
 
-/// What one volume is: the path or device it was told to mount, if any (such a volume is a bind
-/// mount in disguise), and its labels.
+/// What one volume is: what its options tell it to mount (such a volume is a bind mount in
+/// disguise), the options not known here, and its labels.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct VolumeDetails {
-    pub device: Option<String>,
+    pub sources: Vec<VolumeSource>,
+    pub unknown_options: Vec<String>,
     pub labels: LabelMap,
+}
+
+/// A folder or device that a volume's options name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct VolumeSource {
+    pub path: String,
+    /// Never written through this volume, however it is mounted.
+    pub read_only: bool,
+}
+
+/// Options of a volume, and of its `o` list, that name no folder.
+const VOLUME_OPTIONS: [&str; 9] = [
+    "type", "uid", "gid", "size", "inodes", "copy", "nocopy", "noquota", "image",
+];
+const MOUNT_OPTIONS: [&str; 30] = [
+    "bind",
+    "rbind",
+    "ro",
+    "rw",
+    "suid",
+    "nosuid",
+    "dev",
+    "nodev",
+    "exec",
+    "noexec",
+    "sync",
+    "async",
+    "atime",
+    "noatime",
+    "relatime",
+    "uid",
+    "gid",
+    "mode",
+    "size",
+    "nr_inodes",
+    "z",
+    "context",
+    "copy",
+    "nocopy",
+    "userxattr",
+    "index",
+    "metacopy",
+    "redirect_dir",
+    "volatile",
+    "defaults",
+];
+
+/// The parts of `text` between `separator`s; `\` keeps the next character as it is.
+fn split_escaped(text: &str, separator: char) -> Vec<String> {
+    let mut parts = vec![String::new()];
+    let mut characters = text.chars();
+    while let Some(c) = characters.next() {
+        match c {
+            '\\' => {
+                let part = parts.last_mut().expect("never empty");
+                // Kept for the next split, which reads it.
+                if separator == ',' {
+                    part.push(c);
+                }
+                part.extend(characters.next());
+            }
+            c if c == separator => parts.push(String::new()),
+            c => parts.last_mut().expect("never empty").push(c),
+        }
+    }
+    parts
 }
 
 pub(super) fn volume_details(stdout: &[u8]) -> Result<VolumeDetails, EngineError> {
@@ -402,15 +469,44 @@ pub(super) fn volume_details(stdout: &[u8]) -> Result<VolumeDetails, EngineError
         .into_iter()
         .next()
         .ok_or_else(|| untrusted("volume inspect: empty answer"))?;
-    Ok(VolumeDetails {
-        device: volume
-            .options
-            .unwrap_or_default()
-            .into_iter()
-            .find(|(key, value)| key.eq_ignore_ascii_case("device") && !value.is_empty())
-            .map(|(_, value)| value),
+    let mut details = VolumeDetails {
         labels: clean_labels(volume.labels.unwrap_or_default()),
-    })
+        ..Default::default()
+    };
+    let mut mount_options = String::new();
+    for (key, value) in volume.options.unwrap_or_default() {
+        match key.to_ascii_lowercase().as_str() {
+            "device" if !value.is_empty() => details.sources.push(VolumeSource {
+                path: value,
+                read_only: false,
+            }),
+            "device" => {}
+            "o" => mount_options = value,
+            known if VOLUME_OPTIONS.contains(&known) => {}
+            _ => details.unknown_options.push(clean_text(&key, 100)),
+        }
+    }
+    for option in split_escaped(&mount_options, ',') {
+        let (key, value) = option.split_once('=').unwrap_or((&option, ""));
+        let (folders, read_only) = match key.to_ascii_lowercase().as_str() {
+            "lowerdir" | "lowerdir+" | "datadir+" => (split_escaped(value, ':'), true),
+            "upperdir" | "workdir" => (split_escaped(value, ':'), false),
+            "" => continue,
+            known if MOUNT_OPTIONS.contains(&known) => continue,
+            _ => {
+                let option = format!("o={key}");
+                details.unknown_options.push(clean_text(&option, 100));
+                continue;
+            }
+        };
+        details.sources.extend(
+            folders
+                .into_iter()
+                .filter(|path| !path.is_empty())
+                .map(|path| VolumeSource { path, read_only }),
+        );
+    }
+    Ok(details)
 }
 
 // --- Inspection ------------------------------------------------------------
@@ -574,32 +670,35 @@ impl Inspected {
                 volumes.get(name).map(|details| ObservedMount::Volume {
                     name: name.to_string(),
                     labels: details.labels.clone(),
+                    unknown_options: details.unknown_options.clone(),
                 })
             };
-            let source = if mount.kind == "volume" {
+            let sources = if mount.kind == "volume" {
                 mounts.extend(volume(&mount.name));
-                match volumes.get(&mount.name).and_then(|v| v.device.as_ref()) {
-                    Some(device) => device,
-                    None => continue,
-                }
+                volumes.get(&mount.name).map_or_else(Vec::new, |details| {
+                    details
+                        .sources
+                        .iter()
+                        .map(|s| (s.path.as_str(), mount.writable && !s.read_only))
+                        .collect()
+                })
             } else {
-                &mount.source
+                vec![(mount.source.as_str(), mount.writable)]
             };
-            let paths = seen_paths(source);
-            for path in &paths {
-                engine_socket_mounted |= exposes_socket(path, engine_socket);
-                match storage.volume_of(path).and_then(|name| volume(&name)) {
-                    Some(found) => mounts.push(found),
-                    None => engine_storage_mounted |= storage.touches(path),
+            for (source, writable) in sources {
+                let paths = seen_paths(source);
+                for path in &paths {
+                    engine_socket_mounted |= exposes_socket(path, engine_socket);
+                    match storage.volume_of(path).and_then(|name| volume(&name)) {
+                        Some(found) => mounts.push(found),
+                        None => engine_storage_mounted |= storage.touches(path),
+                    }
                 }
+                if writable {
+                    writable_binds.push(clean_text(source, 4096));
+                }
+                mounts.push(ObservedMount::Path { paths, writable });
             }
-            if mount.writable {
-                writable_binds.push(clean_text(source, 4096));
-            }
-            mounts.push(ObservedMount::Path {
-                paths,
-                writable: mount.writable,
-            });
         }
         let network_names = self
             .network_settings

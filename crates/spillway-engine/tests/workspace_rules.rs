@@ -311,7 +311,13 @@ async fn the_audit_covers_the_workspace_name_whatever_the_labels_but_cleanup_doe
     let report = workspace::audit(&engine, &demo, &applicable(), GRACE, &MountRules::default())
         .await
         .unwrap();
-    let audited = ["custom-name", "ws-demo-infra", "ws-demo-moved"];
+    // The names of a longer workspace begin like ours: audited too.
+    let audited = [
+        "custom-name",
+        "ws-demo-2-web",
+        "ws-demo-infra",
+        "ws-demo-moved",
+    ];
     let found: Vec<_> = report
         .findings
         .iter()
@@ -605,6 +611,7 @@ fn volume(name: &str, labels: &[(&str, &str)]) -> ObservedMount {
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect(),
+        unknown_options: Vec::new(),
     }
 }
 
@@ -849,4 +856,94 @@ async fn a_volume_shared_between_workspaces_only_warns() {
     ] {
         assert!(lines[0].contains(part), "{part}: {lines:?}");
     }
+}
+
+/// `demo-2` is another workspace whose names begin like `demo`'s.
+fn rules_with_demo_2() -> MountRules {
+    let mut theirs = MountRules::default();
+    theirs.forbid("/home/a/.ssh", "the SSH folder of the account");
+    theirs.forbid("/home/a/spillway", "a Spillway folder");
+    theirs.allow("/home/a/spillway/demo/worktrees/demo-2");
+    let mut ours = rules();
+    ours.lend("demo-2", theirs);
+    ours
+}
+
+#[tokio::test]
+async fn a_container_named_after_a_longer_workspace_is_audited_too() {
+    let engine = fake();
+    add(&engine, "ws-demo-web");
+    let bad = mounting("ws-demo-2-web", vec![path("/home/a/.ssh", false)]);
+    engine.add_container(bad).unwrap();
+    let report = audit_of(&engine, "demo", &["demo-2"], &rules_with_demo_2()).await;
+    assert!(report.violated(), "{report:?}");
+    let message = report.error_message().unwrap();
+    assert!(message.contains("ws-demo-2-web"), "{message}");
+    assert_eq!(report.stopped.len(), 2, "{report:?}");
+}
+
+#[tokio::test]
+async fn the_containers_of_a_longer_workspace_are_judged_as_its_own() {
+    let engine = fake();
+    add(&engine, "ws-demo-web");
+    // Its worktree, its volume: nothing to refuse, and nothing to say.
+    let theirs = mounting(
+        "ws-demo-2-web",
+        vec![
+            path("/home/a/spillway/demo/worktrees/demo-2", true),
+            volume("ws-demo-2_data", &[]),
+        ],
+    );
+    engine.add_container(theirs).unwrap();
+    let report = audit_of(&engine, "demo", &["demo-2"], &rules_with_demo_2()).await;
+    assert!(!report.violated(), "{report:?}");
+    assert!(report.findings.is_empty(), "{report:?}");
+
+    // A violation of ours does not stop theirs, which broke nothing.
+    let ours = mounting("ws-demo-api", vec![path("/home/a/.ssh", false)]);
+    engine.add_container(ours).unwrap();
+    let report = audit_of(&engine, "demo", &["demo-2"], &rules_with_demo_2()).await;
+    let stopped: Vec<_> = report.stopped.iter().map(|n| n.as_str()).collect();
+    assert_eq!(stopped, ["ws-demo-api", "ws-demo-web"]);
+}
+
+#[tokio::test]
+async fn a_container_of_a_longer_workspace_takes_no_name_or_volume_of_another() {
+    for posture in [
+        {
+            let mut p = safe();
+            p.network_names = vec!["ws-demo-db".into()];
+            p
+        },
+        {
+            let mut p = safe();
+            p.mounts = vec![volume("ws-demo_data", &[(LABEL_WORKSPACE, "demo")])];
+            p
+        },
+    ] {
+        let engine = fake();
+        engine
+            .add_container(FakeContainer::running("ws-demo-2-web", posture))
+            .unwrap();
+        let report = audit_of(&engine, "demo", &["demo-2"], &rules_with_demo_2()).await;
+        assert!(report.violated(), "{report:?}");
+    }
+}
+
+#[tokio::test]
+async fn an_unknown_volume_option_only_warns() {
+    let engine = fake();
+    let odd = ObservedMount::Volume {
+        name: "ws-demo_data".into(),
+        labels: Default::default(),
+        unknown_options: vec!["o=novelty".into()],
+    };
+    engine
+        .add_container(mounting("ws-demo-web", vec![odd]))
+        .unwrap();
+    let report = audit_of(&engine, "demo", &[], &rules()).await;
+    assert!(!report.violated(), "{report:?}");
+    let lines = report.shared_warnings();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].contains("o=novelty"), "{lines:?}");
 }

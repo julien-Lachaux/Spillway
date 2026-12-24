@@ -236,6 +236,10 @@ ranges, `podman secret`) stay in the adapter or in setup; no type of section 4 m
   is `traefik`, which is not a workspace name, so the rule above never reaches it. Audited
   containers are stopped on a violation, **never removed** on that basis: `down` keeps the
   narrower scope below (`Scope::audits` and `Scope::owns`).
+- **Longer workspaces.** `up` also audits the containers whose names begin with the workspace's
+  and are those of a longer known one (`demo-2` for `demo`). Each is judged with that workspace's
+  mount rules (`MountRules::lend`), may not take a name or volume of the audited one, and is
+  stopped only for what it breaks itself.
 - **Names and mounts** (operator decision, 2026-12-23; criteria 10 and 11 of section 9). The
   names of a container are its own, its host name and its aliases on every network, compared
   without case. An audited container that answers to a name of another known workspace is a
@@ -244,7 +248,9 @@ ranges, `podman secret`) stay in the adapter or in setup; no type of section 4 m
   is a violation and is stopped with the workspace's containers. One that cannot be inspected
   fails the `up` and is left running. Mounts are judged on the path given and on the path its
   links lead to (`posture::MountRules`, filled by `spillway-env`); a bind of a volume's folder
-  is that volume. A volume is another workspace's when its label or name says so, or, for an
+  is that volume. Every option of a volume that names a folder (`device`, and `lowerdir`,
+  `upperdir`, `workdir` among its mount options) is judged as a mount; an option Spillway does
+  not know only warns (`shared_mount`). A volume is another workspace's when its label or name says so, or, for an
   anonymous one (named by the engine, 64 hexadecimal digits), when a container of another
   workspace mounted it first (one created no later than the audited one: the creator keeps its
   volume although a refused borrower is still there). An owner that recreates its containers

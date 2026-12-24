@@ -465,6 +465,7 @@ fn posture_of(spec: &ContainerSpec) -> ContainerPosture {
                     writable: !read_only,
                 }),
                 Mount::Volume { name, .. } => Some(ObservedMount::Volume {
+                    unknown_options: Vec::new(),
                     name: name.to_string(),
                     labels: BTreeMap::new(),
                 }),

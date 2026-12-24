@@ -206,6 +206,9 @@ takes a name of another one, is stopped too.
 The exceptions are the workspace's own worktree and, for a project of a group, the group's
 `context/` folder, read-only.
 
+A folder that a volume's options name (`device`, `lowerdir`, `upperdir`, `workdir`) is judged as
+a mount. A volume option Spillway does not know only prints a `shared_mount` warning.
+
 **Shared, with a warning only.** These two do not fail the workspace: `up` prints a
 `shared_mount` warning and goes on.
 
