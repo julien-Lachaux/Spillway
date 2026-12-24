@@ -50,6 +50,27 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 `agent` take the values of the journal. An agent the project turns off fails the task
 (`agent_inactive`) when it would start.
 
+## Client commands
+
+From the workstation, for the operator:
+
+```bash
+spillway orchestrator assign <project> <env>... [--orchestrator <env>] \
+    [--max-attempts <n>] [--session-timeout <seconds>]
+spillway task link <task-id> --card <id> --title <title> --list <list> [--orchestrator <env>]
+spillway task done <task-id> [--orchestrator <env>]
+```
+
+- `assign` gives the project to the orchestrator of `--orchestrator` (default `local`); its tasks
+  run on the environments listed, in that order. Each must be known (`spillway env ls`), and a
+  remote target whose roles are known must have the role `orchestrator`. Every other known
+  environment is asked first: if one already manages the project, or cannot be checked, nothing
+  is assigned. An unreachable environment is passed over only when its roles, as last read, do
+  not include `orchestrator`. To change orchestrator, use `spillway task move`.
+- `link` records the card of a task, with the identifier, title and list given: the client does
+  not read a card board.
+- `done` is described under [Publication](#publication).
+
 ## Environments
 
 The environments of a project are reached by name: `local` runs `spillway-env` on this machine,
@@ -121,9 +142,11 @@ with `task.publication`. `sync` asks GitHub what became of the pull request and 
 `task.pull-request`. Once `merged`, the task is `done` and `serve` removes its workspace with
 `workspace.down` without `force`: a worktree with changes stays, and the task's log says so. A pull
 request closed without merge leaves the task in review: stop it, leave it, or close it as done with
-`task.pull-request` (`state: closed`, `done: true`).
+`spillway task done`. `done` asks GitHub first: it refuses a pull request that is still open, and
+reports a merged one as `merged`. A task with no pull request cannot be closed as done. As for a
+merge, `serve` then removes the workspace, without `force`.
 
-Neither command runs by itself yet.
+Neither `publish` nor `sync` runs by itself yet.
 
 ## Moving a project, providers, events
 

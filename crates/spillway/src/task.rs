@@ -1,5 +1,5 @@
 //! `spillway task`: publish the reviewed work of a task from this workstation, which alone
-//! pushes, and report what became of its pull request.
+//! pushes, report what became of its pull request, link it to a card and close it.
 //!
 //! The branch comes from a machine where agents work. It is fetched into the operator's clone and
 //! pushed by its commit id, never checked out: the hooks that run are those of the operator's
@@ -17,19 +17,24 @@ use crate::client::{self, Environment};
 use crate::env::{actor, failed, find, finish, of, operator_only, usage, Failure, Line};
 
 use crate::moving::{self, Stopped};
+use crate::orchestrator::Options;
 use crate::{environments, github, project, transport};
 
 const HELP: &str = "\
-spillway task: publish the work of the orchestrator's tasks
+spillway task: the orchestrator's tasks
 
 Usage: spillway task <command> <task-id> [--orchestrator <env>]
 
 Commands:
+  link <task-id> --card <id> --title <title> --list <list>
+              record the card of the task, as it is on the board
   publish <task-id> --clone <path>
               fetch the reviewed commit, push it (the clone's pre-push hook runs), open the
               pull request and tell the orchestrator
   sync <task-id>
               tell the orchestrator whether the pull request was merged or closed
+  done <task-id>
+              close as done a task whose pull request was closed without merge
   move <project> --from <env> --to <env>
               move a project and its tasks to another orchestrator
 
@@ -37,16 +42,32 @@ Commands:
 --clone: your own clone of the repository, whose origin is on GitHub.
 ";
 
+const CARD_OPTIONS: [&str; 3] = ["--card", "--title", "--list"];
+
 pub fn task(args: impl Iterator<Item = OsString>) -> ExitCode {
-    finish(args, HELP, run)
+    let (card, rest) = Options::take(args, &CARD_OPTIONS);
+    finish(rest.into_iter(), HELP, |line| run(line, &card?))
 }
 
-fn run(line: &Line) -> Result<String, Failure> {
+fn run(line: &Line, card: &Options) -> Result<String, Failure> {
     let [command, id] = line.words.as_slice() else {
         return Err(usage("expected a command and a task id (see --help)"));
     };
     operator_only(&actor())?;
+    card.allow(if command == "link" {
+        &CARD_OPTIONS
+    } else {
+        &[]
+    })?;
     match command.as_str() {
+        "link" => {
+            line.allow(&["--orchestrator"], &[])?;
+            link(&orchestrator(line)?, id, card)
+        }
+        "done" => {
+            line.allow(&["--orchestrator"], &[])?;
+            done(&orchestrator(line)?, id)
+        }
         "publish" => {
             line.allow(&["--clone", "--orchestrator"], &[])?;
             let clone = line
@@ -254,15 +275,61 @@ fn publish(orchestrator: &Environment, id: &str, clone: &Path) -> Result<String,
     Ok(format!("pull request {number} of {slug}\n"))
 }
 
-fn sync(orchestrator: &Environment, id: &str) -> Result<String, Failure> {
-    let task = show(orchestrator, id)?;
+fn link(orchestrator: &Environment, id: &str, card: &Options) -> Result<String, Failure> {
+    let option = |name| {
+        card.value(name)
+            .ok_or_else(|| usage(format!("link needs {name}")))
+    };
+    let card = json!({
+        "id": option("--card")?, "title": option("--title")?, "list": option("--list")?,
+    });
+    call(orchestrator, "task.link", json!({"task": id, "card": card}))?;
+    Ok(format!("task {}: linked to the card\n", plain(id)))
+}
+
+/// The number of the task's pull request, and what GitHub says of it now.
+fn pull_request(task: &Value) -> Result<(u64, String), Failure> {
     let number = task["pull_request"]["number"]
         .as_u64()
         .ok_or_else(|| failed("the task has no pull request"))?;
-    let (_, repository) = place(&task)?;
+    let (_, repository) = place(task)?;
     let slug = slug(&repository)?;
     let token = project::token()?;
     let state = github::pull_request_state(&token, slug, number).map_err(failed)?;
+    Ok((number, state.into()))
+}
+
+/// A pull request closed without merge says nothing of the work: only the operator does.
+fn done(orchestrator: &Environment, id: &str) -> Result<String, Failure> {
+    let task = show(orchestrator, id)?;
+    if task["state"] == "done" {
+        return Ok(format!("task {}: already done\n", plain(id)));
+    }
+    if task["state"] != "review" || task["pull_request"]["number"].as_u64().is_none() {
+        return Err(failed(
+            "only a task in review with a pull request can be closed as done",
+        ));
+    }
+    let (number, state) = pull_request(&task)?;
+    let report = match state.as_str() {
+        "merged" => json!({"task": id, "state": state}),
+        "closed" => json!({"task": id, "state": state, "done": true}),
+        _ => {
+            return Err(failed(format!(
+                "pull request {number} is still open: merge or close it on GitHub first"
+            )))
+        }
+    };
+    call(orchestrator, "task.pull-request", report)?;
+    Ok(format!(
+        "task {}: done, pull request {number} {state}\n",
+        plain(id)
+    ))
+}
+
+fn sync(orchestrator: &Environment, id: &str) -> Result<String, Failure> {
+    let task = show(orchestrator, id)?;
+    let (number, state) = pull_request(&task)?;
     if state != "open" && task["state"] == "review" {
         call(
             orchestrator,
