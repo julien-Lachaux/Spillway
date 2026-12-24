@@ -29,7 +29,7 @@ pub struct Tracked {
 }
 
 /// Longest part of an identifier taken from what an environment says.
-const MAX_PART_CHARS: usize = 64;
+const MAX_PART_BYTES: usize = 64;
 
 /// Resource alert thresholds, in percent (2026-12-19): client configuration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -126,10 +126,14 @@ pub struct Issue {
 pub type Onsets = BTreeMap<String, String>;
 
 fn part(text: &str) -> String {
-    text.chars()
-        .filter(|c| !c.is_control() && *c != '/')
-        .take(MAX_PART_CHARS)
-        .collect()
+    let mut kept = String::new();
+    for c in text.chars().filter(|c| !c.is_control() && *c != '/') {
+        if kept.len() + c.len_utf8() > MAX_PART_BYTES {
+            break;
+        }
+        kept.push(c);
+    }
+    kept
 }
 
 fn percent(used: u64, total: u64) -> u64 {
@@ -282,13 +286,23 @@ pub fn attention(
     let mut issues = Vec::new();
     for environment in environments {
         let label = part(environment.label());
-        if environment.status != Status::Ok {
-            let prefix = format!("{label}/");
-            let kept = onsets.iter().filter(|(k, _)| {
-                k.starts_with(&prefix) && !k.starts_with(&format!("{prefix}status/"))
-            });
-            next.extend(kept.map(|(k, v)| (k.clone(), v.clone())));
-        }
+        // What could not be judged is not over: its occurrence is kept.
+        let unjudged: &[&str] = match (&environment.status, &environment.checks) {
+            (Status::Ok, checks) => match (checks, &environment.stats) {
+                (None, None) => &["check/", "cpu/", "memory/"],
+                (None, Some(_)) => &["check/"],
+                (Some(_), None) => &["cpu/", "memory/"],
+                (Some(_), Some(_)) => &[],
+            },
+            _ => &[""],
+        };
+        let prefix = format!("{label}/");
+        let kept = onsets.iter().filter(|(key, _)| {
+            key.strip_prefix(&prefix).is_some_and(|rest| {
+                !rest.starts_with("status/") && unjudged.iter().any(|u| rest.starts_with(u))
+            })
+        });
+        next.extend(kept.map(|(k, v)| (k.clone(), v.clone())));
         let mut all = of(environment, thresholds);
         if environment.status == Status::Ok {
             let own = tasks

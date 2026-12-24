@@ -59,9 +59,14 @@ pub fn repository_of(
         let list: RepositoryList = serde_json::from_value(answer).ok()?;
         list.repositories
             .into_iter()
-            .map(|r| r.project)
-            .find(|r| r.rsplit('/').next() == Some(project))
+            .find(|r| r.project.rsplit('/').next() == Some(project))
+            .map(|r| owner_repo(&r.remote).to_string())
     })
+}
+
+/// How the journal names a repository: its remote, `<forge>/<owner>/<repo>`, without the forge.
+fn owner_repo(remote: &str) -> &str {
+    remote.split_once('/').map_or(remote, |(_, repo)| repo)
 }
 
 pub fn note(task: &mut Task, at: &str, message: impl AsRef<str>) {
@@ -188,9 +193,9 @@ impl Scheduler<'_> {
     /// Look once at every task, oldest first. A task that cannot be handled does not keep the
     /// others.
     pub fn tick(&self) -> Result<(), Failure> {
-        let mut first = None;
+        let (tasks, mut first) = self.store.tasks_and_failure()?;
         let projects = self.store.projects()?;
-        for task in self.store.tasks()? {
+        for task in tasks {
             // Not assigned here, or being moved: hands off.
             if projects.get(&task.project).is_none_or(|p| p.exported) {
                 continue;
@@ -438,7 +443,8 @@ impl Scheduler<'_> {
             // An approval is of a task of one repository.
             let approved_level = match &task.approval {
                 Some(id) => {
-                    journal::approved_level(self.journal, id, &task.id, &repository.project)
+                    let repo = owner_repo(&repository.remote);
+                    journal::approved_level(self.journal, id, &task.id, repo)
                         .map_err(|why| Failure::new("journal_unavailable", why))?
                 }
                 None => None,
@@ -448,7 +454,7 @@ impl Scheduler<'_> {
                 .usage
                 .workspaces
                 .is_none_or(|n| n >= info.limits.max_workspaces);
-            if task.workspace.is_none() && full {
+            if full && task.workspace.is_none() && !self.holds(&environment, task, &repository) {
                 missing = missing.max(Missing::Limit);
                 continue;
             }
@@ -519,6 +525,25 @@ impl Scheduler<'_> {
         Ok(Err(missing))
     }
 
+    /// Whether the environment already has the workspace of the task: one that did not come up
+    /// takes a place, and the task has not recorded it.
+    fn holds(&self, environment: &str, task: &Task, repository: &Repository) -> bool {
+        let Some(branch) = &task.branch else {
+            return false;
+        };
+        task.environment == environment
+            && self
+                .call(environment, "workspace.list", json!({}))
+                .ok()
+                .and_then(|v| v.get("workspaces")?.as_array().cloned())
+                .is_some_and(|all| {
+                    all.iter().any(|w| {
+                        w.get("branch").and_then(Value::as_str) == Some(branch)
+                            && w.get("project").and_then(Value::as_str) == Some(&repository.project)
+                    })
+                })
+    }
+
     /// Record the attempt, then start its session.
     fn begin(
         &self,
@@ -532,8 +557,7 @@ impl Scheduler<'_> {
         let number = u32::try_from(task.attempts.len() + 1).unwrap_or(u32::MAX);
         let agent = agent_of(&task);
         // `<forge>/<owner>/<repo>`: the journal names the last two, or more with subgroups.
-        let remote = &chosen.repository.remote;
-        let repo = remote.split_once('/').map_or(remote.as_str(), |(_, r)| r);
+        let repo = owner_repo(&chosen.repository.remote);
         let start = Start {
             id: String::new(),
             at: String::new(),

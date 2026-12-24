@@ -160,7 +160,8 @@ pub fn read(
                 })
                 .transpose()?;
             let tasks: Vec<_> = store
-                .tasks()?
+                .tasks_and_failure()?
+                .0
                 .iter()
                 .filter(|t| project.is_none_or(|p| t.project == p))
                 .filter(|t| state.is_none_or(|s| t.state == s))
@@ -261,7 +262,7 @@ fn status(store: &Store, environments: &dyn Environments) -> Result<Value, Failu
             json!({"project": name, "environments": p.environments, "assigned_at": p.assigned_at})
         })
         .collect();
-    let tasks = store.tasks()?;
+    let (tasks, _) = store.tasks_and_failure()?;
     let counts: Map<String, Value> = State::ALL
         .into_iter()
         .map(|state| {

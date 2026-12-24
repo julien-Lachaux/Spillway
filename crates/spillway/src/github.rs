@@ -211,13 +211,8 @@ fn session() -> Result<Session, String> {
         .ok_or_else(|| format!("the link was made by an earlier version of Spillway: {LINK_AGAIN}"))
 }
 
-/// A token that works now, renewed when it has expired. `folder` holds the lock that keeps two
-/// commands from using the same refresh token, which works once.
-pub fn linked(folder: &Path) -> Result<Token, String> {
-    let current = session()?;
-    if current.fresh() {
-        return Ok(current.access);
-    }
+/// Held while the stored session changes: it is released when dropped.
+pub fn lock(folder: &Path) -> Result<fs::File, String> {
     let cannot = |e: std::io::Error| format!("cannot lock the GitHub link: {e}");
     fs::create_dir_all(folder).map_err(cannot)?;
     let lock = fs::File::options()
@@ -227,6 +222,17 @@ pub fn linked(folder: &Path) -> Result<Token, String> {
         .open(folder.join("github.lock"))
         .map_err(cannot)?;
     lock.lock().map_err(cannot)?;
+    Ok(lock)
+}
+
+/// A token that works now, renewed when it has expired. `folder` holds the lock that keeps two
+/// commands from using the same refresh token, which works once.
+pub fn linked(folder: &Path) -> Result<Token, String> {
+    let current = session()?;
+    if current.fresh() {
+        return Ok(current.access);
+    }
+    let _lock = lock(folder)?;
     // Another command may have renewed it while this one waited.
     let current = session()?;
     if current.fresh() {

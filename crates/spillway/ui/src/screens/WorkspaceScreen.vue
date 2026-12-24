@@ -28,6 +28,7 @@ const logs = useLoad(() => props.client.logs(props.environment.name, props.works
       :label="text.removeWorkspace"
       :done="text.removed(workspace.slug)"
       :confirm="{ title: text.removeTitle(workspace.slug), detail: text.removeDetail }"
+      hold
       :action="() => client.workspaceDown(environment.name, workspace.slug)"
     />
   </p>

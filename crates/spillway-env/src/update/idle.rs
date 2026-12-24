@@ -122,6 +122,14 @@ mod tests {
         held.try_lock().unwrap();
         assert!(lock(&state).is_err());
         drop(held);
-        assert_eq!(lock(&state).unwrap().0.len(), 1);
+        // A process another test is starting holds a copy of the descriptor until it runs.
+        let taken = (0..100).find_map(|_| {
+            let taken = lock(&state).ok();
+            if taken.is_none() {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            taken
+        });
+        assert_eq!(taken.expect("the lock is free again").0.len(), 1);
     }
 }

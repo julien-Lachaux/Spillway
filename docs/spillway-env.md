@@ -502,8 +502,9 @@ Refusals, with their reason:
   allowed while runs are queued;
 - a version that is not newer, or a pre-release (`update_refused`);
 - roles: none left, `sensei`, removing `dev` while workspaces exist, removing `runner` while
-  its queue is not empty or `~/.ssh/authorized_keys` of the agent account holds a `runq-gate`
-  key (a `dev` environment is attached);
+  its queue is not empty or a keys file of the agent account (`/etc/ssh/authorized_keys/<account>`,
+  managed by root, or `~/.ssh/authorized_keys`) holds a `runq-gate` key (a `dev` environment is
+  attached);
 - a runner: an environment cannot check the role of another, so only `null`, the runner
   already attached, or itself (with the `runner` role) is accepted. To attach another one,
   root runs `runq-client-setup.sh` for the key and edits `SPILLWAY_RUNNER`.

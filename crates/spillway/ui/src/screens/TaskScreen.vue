@@ -82,7 +82,7 @@ const reachable = computed(
 
   <section aria-labelledby="task-instructions">
     <h2 id="task-instructions">{{ text.instructions }}</h2>
-    <pre class="log">{{ tracked.task.instructions }}</pre>
+    <pre class="log" tabindex="0" role="group" aria-labelledby="task-instructions">{{ tracked.task.instructions }}</pre>
   </section>
 
   <section aria-labelledby="task-progress">

@@ -19,6 +19,14 @@ const cleanWorktrees = () => ({
   local: fake.worktrees.local.map((t) => ({ ...t, dirty: false, dirty_files: 0 })),
 });
 
+/** A deletion asks only after a long press. */
+async function hold(user: ReturnType<typeof userEvent.setup>, button: HTMLElement) {
+  button.focus();
+  await user.keyboard("[Enter>]");
+  await page.findByRole("alertdialog", {}, { timeout: 2000 });
+  await user.keyboard("[/Enter]");
+}
+
 async function confirm(user: ReturnType<typeof userEvent.setup>, label: string) {
   const dialog = await page.findByRole("alertdialog");
   await user.click(within(dialog).getByRole("button", { name: label }));
@@ -29,7 +37,7 @@ describe("the actions", () => {
     const user = userEvent.setup();
     const client = fakeClient({ worktrees: cleanWorktrees() } as never);
     const screen = mount(client, clean);
-    await user.click(await screen.findByRole("button", { name: remove }));
+    await hold(user, await screen.findByRole("button", { name: remove }));
     await confirm(user, remove);
     expect(await screen.findByText("Atelier demo-site-fix-login supprimé.")).toBeTruthy();
     expect(screen.getByText("Cet atelier n'est pas connu.")).toBeTruthy();
@@ -40,7 +48,7 @@ describe("the actions", () => {
     const client = fakeClient();
     const screen = mount(client, clean);
     const button = await screen.findByRole("button", { name: remove });
-    await user.click(button);
+    await hold(user, button);
     const dialog = await page.findByRole("alertdialog");
     expect(await axeViolations()).toEqual([]);
     await user.click(within(dialog).getByRole("button", { name: "Annuler" }));
@@ -56,7 +64,7 @@ describe("the actions", () => {
       local: fake.worktrees.local.map((t) => ({ ...t, dirty: true, dirty_files: 1 })),
     };
     const screen = mount(fakeClient({ worktrees } as never), clean);
-    await user.click(await screen.findByRole("button", { name: remove }));
+    await hold(user, await screen.findByRole("button", { name: remove }));
     await confirm(user, remove);
     expect((await screen.findByRole("alert")).textContent).toContain("worktree_dirty");
   });

@@ -349,3 +349,12 @@ PY
   [ ! -e "$SPILLWAY_AGENT_HOME/slow-finished" ]
   [ "$(cat "$SPILLWAY_ETC/layout-version")" = "3" ]
 }
+
+@test "detached: does not wait for what the command left running" {
+  # The fd 3 of bats is closed for the command, so only the output pipe is left open.
+  SECONDS=0
+  run timeout 30 bash -c 'source "$1"; detached bash -c "sleep 15 & echo done"' _ "$SM"
+  [ "$status" -eq 0 ]
+  [[ "$output" == done ]]
+  ((SECONDS < 10))
+}
