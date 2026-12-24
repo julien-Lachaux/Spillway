@@ -172,6 +172,11 @@ caller's. Its time limit is the project's `timeout_seconds`, else
 `SPILLWAY_HOOK_TIMEOUT_MAX_SECONDS` (1800). Without a `workspace.up`, the workspace is a
 worktree only and has no URL.
 
+A worktree whose `.spillway/lock.toml` pins a newer Spillway than this `spillway-env` is refused
+(`project_requires_newer`) by `up`, `agent start`, `workspace.tests-start` and
+`workspace.changes`: update `spillway-env`. `down` and the other commands that read or clean up
+keep working.
+
 `up` and `down` run a command only once the operator has
 [approved it](#approval-of-project-commands).
 

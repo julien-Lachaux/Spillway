@@ -95,7 +95,9 @@ pub async fn run(context: &Context<'_>, input: &Input<'_>) -> Result<Output, Con
 }
 
 /// The project of a workspace whose worktree is at its place, not a link to another folder, and
-/// known to the clone: Git run in any other folder would answer for a repository above it.
+/// known to the clone: Git run in any other folder would answer for a repository above it. The
+/// worktree must not pin a newer Spillway than this one. For what works on the project; clean-up
+/// does not go through here.
 pub(super) async fn present_worktree(
     context: &Context<'_>,
     record: &Record,
@@ -109,6 +111,7 @@ pub(super) async fn present_worktree(
         let here = canonical(worktree);
         let registered = Git::new(context.machine)?.worktrees(&project.repo).await?;
         if registered.iter().any(|w| canonical(&w.path) == here) {
+            project::check_version(worktree, spillway_common::version())?;
             return Ok(project);
         }
     }

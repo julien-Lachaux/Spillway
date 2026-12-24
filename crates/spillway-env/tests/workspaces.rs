@@ -817,6 +817,31 @@ fn an_older_environment_runs_nothing_of_the_project() {
 }
 
 #[test]
+fn a_workspace_that_comes_to_pin_a_newer_version_is_only_cleaned_up() {
+    let m = with_agent("exit 0");
+    m.write(
+        "home/spillway/demo/worktrees/demo-feat/.spillway/lock.toml",
+        "lock_format = 1\nversion = \"999.0.0\"\n",
+    );
+    m.commit(&m.worktree("demo-feat").display().to_string());
+
+    let based = json!({"slug": "demo-feat", "base": "main"});
+    for (command, args) in [
+        ("agent.start", start_args()),
+        ("workspace.tests-start", based.clone()),
+        ("workspace.changes", based),
+    ] {
+        let error = failure(&m.rpc(command, args), "project_requires_newer");
+        assert!(error.to_string().contains("999.0.0"), "{error}");
+    }
+    assert_eq!(m.agent("agent.show")["started_at"], Value::Null);
+
+    data(&m.rpc("agent.stop", json!({"slug": "demo-feat"})));
+    data(&m.rpc("workspace.down", json!({"slug": "demo-feat"})));
+    assert!(!m.worktree("demo-feat").exists());
+}
+
+#[test]
 fn a_url_that_never_answers_is_not_ready() {
     let m = Machine::new();
     m.write("status", "502");
