@@ -30,7 +30,7 @@ async function check(): Promise<void> {
 <template>
   <span v-if="repository.key.fingerprint === null" class="detail">{{ text.keyAbsent }}</span>
   <span v-else class="action">
-    <button type="button" :aria-label="text.checkKeyName(repository.project, environment)" :aria-disabled="busy" @click="check">{{ text.checkKey }}</button>
+    <button type="button" class="ghost" :aria-label="text.checkKeyName(repository.project, environment)" :aria-disabled="busy" @click="check">{{ text.checkKey }}</button>
     <span role="status" class="detail">
       <template v-if="busy">{{ text.keyChecking }}</template>
       <template v-else-if="found">{{ keyState[found] }}</template>

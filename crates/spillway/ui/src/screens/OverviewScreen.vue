@@ -63,8 +63,8 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
 
 <template>
   <p class="actions">
-    <a :href="href('workspaces', 'new')">{{ text.newWorkspace }}</a>
-    <a :href="href('tasks', 'new')">{{ text.newTask }}</a>
+    <a class="btn primary" :href="href('workspaces', 'new')">{{ text.newWorkspace }}</a>
+    <a class="btn" :href="href('tasks', 'new')">{{ text.newTask }}</a>
   </p>
   <ul class="tiles" :aria-label="text.indicators">
     <li class="tile">

@@ -152,15 +152,6 @@ const responds = (value: boolean | null) => (value === null ? text.notTested : v
   list-style: none;
 }
 
-.sub-nav a {
-  display: block;
-  padding: 0.35rem 0.6rem;
-}
-
-.sub-nav a[aria-current="page"] {
-  background: var(--color-accent-bg);
-}
-
 .pane {
   flex: 1;
   min-width: min(100%, 30rem);

@@ -34,7 +34,8 @@ ones: the system font stack is used instead.
 
 Hover and focus effects are the prototype's, set by element in `src/theme.css`: a framed control has
 a halo, a link an underline, a text button (class `ghost`) turns pink, a navigation entry shows its
-rail. A new control takes one of these; `primary` and `danger` mark the two other frames. Drop-downs
+rail, an entry of a screen's sub-menu turns pink. A state is a glyph and a label in its colour, without
+a frame. A new control takes one of these; `primary` and `danger` mark the two other frames. Drop-downs
 keep their former style until the prototype's are settled.
 
 ## Run it
