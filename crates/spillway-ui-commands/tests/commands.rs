@@ -57,6 +57,7 @@ impl Fleet for Fake {
         let named = |name: &str, address: Option<&str>| Member {
             name: Some(name.into()),
             address: address.map(String::from),
+            fingerprint: address.map(|a| format!("SHA256:{a}")),
         };
         Ok(vec![
             named("local", None),
@@ -64,6 +65,7 @@ impl Fleet for Fake {
             Member {
                 name: None,
                 address: Some("agent@bare".into()),
+                fingerprint: None,
             },
         ])
     }
@@ -181,6 +183,10 @@ fn actions() -> Vec<(&'static str, Value)> {
     let task = json!({"orchestrator": "dev-1", "task": "t1"});
     vec![
         (
+            "key_check",
+            json!({"environment": "dev-1", "project": "demo"}),
+        ),
+        (
             "workspace_down",
             json!({"environment": "dev-1", "slug": "a"}),
         ),
@@ -283,6 +289,13 @@ fn actions_send_exactly_their_command() {
     setup
         .fleet
         .answer("dev-1", "route.list", json!({"routes": [route]}));
+    let repository = json!({
+        "project": "demo", "forge": "github.com", "dir": "/r",
+        "remote": "github/acme/demo", "default_branch": "main",
+        "key": {"fingerprint": "SHA256:k", "read": true, "write": true},
+        "has_up_command": true, "min_version": null, "last_fetch": null,
+    });
+    setup.fleet.answer("dev-1", "repo.check", repository);
     for (command, args) in actions() {
         setup.run(command, args);
     }
@@ -760,4 +773,36 @@ fn the_keys_of_the_new_actions_are_saved() {
     let change = json!({"shortcuts": {"workspace-new": "w", "help": "h"}});
     let read = setup.run("save_configuration", change.clone());
     assert_eq!(read["shortcuts"], change["shortcuts"]);
+}
+
+#[test]
+fn the_pinned_host_key_of_a_remote_environment_is_shown() {
+    let s = setup();
+    let all = s.run("list_environments", json!({}));
+    assert_eq!(all[0]["fingerprint"], Value::Null);
+    assert_eq!(all[1]["fingerprint"], json!("SHA256:agent@dev-1"));
+}
+
+#[test]
+fn a_deploy_key_is_checked_on_its_environment_when_asked() {
+    let s = setup();
+    let args = json!({"environment": "dev-1", "project": "demo"});
+    for (read, state) in [
+        (json!(true), "active"),
+        (json!(false), "revoked"),
+        (Value::Null, "unknown"),
+    ] {
+        let repository = json!({
+            "project": "demo", "forge": "github.com", "dir": "/r",
+            "remote": "github/acme/demo", "default_branch": "main",
+            "key": {"fingerprint": "SHA256:k", "read": read, "write": read},
+            "has_up_command": true, "min_version": null, "last_fetch": null,
+        });
+        s.fleet.answer("dev-1", "repo.check", repository);
+        assert_eq!(s.run("key_check", args.clone()), json!({"state": state}));
+    }
+    let sent = s.fleet.sent("repo.check");
+    assert_eq!(sent[0], ("dev-1".to_string(), json!({"project": "demo"})));
+    s.fleet.silence("dev-1");
+    assert_eq!(s.code("key_check", args), "unreachable");
 }

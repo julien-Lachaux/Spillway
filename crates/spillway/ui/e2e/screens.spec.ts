@@ -27,7 +27,7 @@ test("a narrow window does not scroll sideways", async ({ page }, info) => {
 });
 
 test("shows what a container wrote as text only", async ({ page }) => {
-  await open(page, "#/workspaces/local%2Fdemo-site-fix-login");
+  await open(page, "#/workspaces/local%2Fdemo-site-fix-login/logs");
   await expect(page.getByRole("log")).toContainText("<img src=x onerror=alert(1)> GET /");
   await expect(page.locator("main img")).toHaveCount(0);
 });

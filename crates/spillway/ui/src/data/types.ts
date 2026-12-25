@@ -185,6 +185,8 @@ export interface EnvironmentSnapshot {
   name: string | null;
   /** `null` for the local environment. */
   address: string | null;
+  /** The pinned SSH host key of a remote environment. */
+  fingerprint?: string | null;
   status: EnvironmentStatus;
   /** Why the status is not `ok`. */
   reason: string | null;
@@ -221,6 +223,9 @@ export type Issue = {
   | { type: "task-failed"; task: string; title: string; error: string | null }
   | { type: "task-approval" | "task-review"; task: string; title: string }
 );
+
+/** What `repo.check` says of a deploy key; `unknown`: GitHub cannot be reached from there. */
+export type KeyState = "active" | "revoked" | "unknown";
 
 /** A list that can be old. `observed_at`: null for a current answer, else when it was read. */
 export interface Reading<T> {

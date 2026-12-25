@@ -14,6 +14,7 @@ import type {
   History,
   Issue,
   JournalLine,
+  KeyState,
   LogEntry,
   NewRepository,
   NewTask,
@@ -64,6 +65,8 @@ export interface DataClient {
   openWorkspace(environment: string, slug: string): Promise<void>;
   /** `worktree.remove`, never with `force`. */
   removeWorktree(environment: string, path: string): Promise<void>;
+  /** `repo.check` of one clone, asked now. */
+  checkKey(environment: string, project: string): Promise<KeyState>;
   /** `route.remove`. */
   removeRoute(environment: string, address: string): Promise<void>;
   /** `route.list` with `probe`, for the route of this host. */
@@ -350,6 +353,13 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
         if (found.main || found.workspace !== null) throw new Error("worktree_in_use");
         if (found.dirty_files !== 0) throw new Error("worktree_dirty");
         worktrees[name] = worktrees[name]!.filter((t) => t !== found);
+      }),
+    // The key of a repository named `*revoked*` was taken off GitHub.
+    checkKey: (name, project) =>
+      answer((): KeyState => {
+        const found = reachable(name).repositories?.find((r) => r.project === project);
+        if (!found) throw new Error("unknown_repo");
+        return found.remote.includes("revoked") ? "revoked" : "active";
       }),
     removeRoute: (name, address) =>
       act(name, () => {

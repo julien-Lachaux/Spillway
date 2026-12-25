@@ -46,6 +46,7 @@
     "allow-project-step",
     "allow-project-abandon",
     "allow-github-unlink",
-    "allow-github-repositories"
+    "allow-github-repositories",
+    "allow-key-check"
   ]
 }

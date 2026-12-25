@@ -12,7 +12,7 @@ use crate::settings::Welcome;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 42] = [
+pub const COMMANDS: [&str; 43] = [
     "list_environments",
     "attention",
     "projects",
@@ -55,6 +55,7 @@ pub const COMMANDS: [&str; 42] = [
     "project_abandon",
     "github_unlink",
     "github_repositories",
+    "key_check",
 ];
 
 #[derive(Deserialize)]
@@ -81,6 +82,13 @@ struct Up {
     project: String,
     branch: String,
     base: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Cloned {
+    environment: String,
+    project: String,
 }
 
 #[derive(Deserialize)]
@@ -268,6 +276,10 @@ impl<F: Fleet> App<F> {
                 let a: Up = arguments(args)?;
                 let base = a.base.as_deref();
                 result(self.workspace_up(&a.environment, &a.project, &a.branch, base))
+            }
+            "key_check" => {
+                let a: Cloned = arguments(args)?;
+                result(self.key_check(&a.environment, &a.project))
             }
             "worktree_remove" => {
                 let a: OfWorktree = arguments(args)?;

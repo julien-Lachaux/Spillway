@@ -136,6 +136,7 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `journal` | | attempt events | `journal.export` of each environment |
 | `configuration` | | thresholds, shortcuts, providers, `welcome`, `version` (the client's) | client settings, `provider.list` |
 | `provider_test` | | as `configuration` | `provider.list` with `test: true` |
+| `key_check` | `environment`, `project` | `{state}`: `active`, `revoked` or `unknown` | `repo.check`, on request |
 
 ### Actions
 
@@ -177,6 +178,17 @@ long press. The actor is `operator`.
   state go; the machine is not contacted and nothing is erased on it. It works on an environment
   that does not answer. `local` and an address without a confirmed key cannot be removed.
 - Nothing is offered on an environment that does not answer, except removing it.
+
+### What the screens read
+
+- **SSH fingerprint**: a snapshot carries the confirmed fingerprint of the client's list
+  (`fingerprint`, absent for `local` and for an address without one). It is shown as text.
+- **Deploy key**: its state is asked when the operator presses "Vérifier la clé", for one
+  environment and one repository, and is not stored. Rotation stays on the command line.
+- **Workspace screen**: two tabs, "Informations" and "Journaux"; it opens on the logs when the
+  start failed or when it is reached by "Journaux". The linked task is the one of the orchestrators
+  that answered with that workspace and environment; when one did not answer, that is said instead
+  of "none". The contract gives no start steps, so none are shown.
 
 ### The application shell
 
@@ -328,5 +340,5 @@ Everything an environment or GitHub says (fingerprint, key, messages, notes) is 
 The data core has no SSH transport and makes no query: the command layer does, with the client's
 transport. The view and the Tauri shell are elsewhere. Purging the database is not wired yet, and
 there is no per-environment alert threshold. Adding an environment, GitHub and projects are described
-above; approving the commands of a project (`project.approve`), the state of a deploy key and its
-rotation (`spillway project key`) and forced removals stay on the command line.
+above; approving the commands of a project (`project.approve`), the rotation of a deploy key
+(`spillway project key --rotate`) and forced removals stay on the command line.

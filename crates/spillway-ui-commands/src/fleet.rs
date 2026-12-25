@@ -15,6 +15,8 @@ pub struct Member {
     pub name: Option<String>,
     /// `None` for the local environment.
     pub address: Option<String>,
+    /// The confirmed host key of a remote environment, as kept in the list.
+    pub fingerprint: Option<String>,
 }
 
 pub trait Fleet: Send + Sync {
@@ -59,15 +61,18 @@ impl Fleet for SshFleet {
         let local = Member {
             name: Some(LOCAL.into()),
             address: None,
+            fingerprint: None,
         };
         let listed = Self::entries()?.into_iter().map(|entry| match entry {
             Entry::Named(n) => Member {
                 name: Some(n.name),
                 address: Some(n.address),
+                fingerprint: Some(n.fingerprint),
             },
             Entry::Destination(address) => Member {
                 name: None,
                 address: Some(address),
+                fingerprint: None,
             },
         });
         Ok(std::iter::once(local).chain(listed).collect())

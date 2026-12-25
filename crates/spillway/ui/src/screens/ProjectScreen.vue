@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
+import KeyCheck from "../components/KeyCheck.vue";
 import WorkspaceTable from "../components/WorkspaceTable.vue";
 import { dateTime } from "../format";
 import type { DataClient } from "../data/client";
@@ -53,7 +54,10 @@ const rows = computed(() =>
       <table>
         <caption class="visually-hidden">{{ text.clonesCaption }}</caption>
         <thead>
-          <tr><th v-for="column in text.cloneColumns" :key="column" scope="col">{{ column }}</th></tr>
+          <tr>
+            <th v-for="column in text.cloneColumns" :key="column" scope="col">{{ column }}</th>
+            <th scope="col">{{ text.keyColumn }}</th>
+          </tr>
         </thead>
         <tbody>
           <tr v-for="{ environment, repository } in project.clones" :key="environment.name">
@@ -63,6 +67,10 @@ const rows = computed(() =>
             </th>
             <td><code>{{ repository.key.fingerprint ?? "—" }}</code></td>
             <td>{{ repository.last_fetch ? dateTime(repository.last_fetch) : text.never }}</td>
+            <td>
+              <KeyCheck v-if="environment.status === 'ok'" :client="client" :environment="environment.name" :repository="repository" />
+              <span v-else class="detail">{{ text.noActionStale }}</span>
+            </td>
           </tr>
         </tbody>
       </table>

@@ -10,6 +10,7 @@ use spillway::environments::{self, Entry, LOCAL};
 use spillway::moving::{self, Stopped};
 use spillway::transport::Program;
 use spillway_common::environment::Check;
+use spillway_common::repository::Repository;
 use spillway_common::workspace::{Route, Workspace};
 use spillway_ui_data::{Kind, Thresholds};
 
@@ -37,6 +38,19 @@ pub(crate) struct NewTask {
     language: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     environment: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum KeyState {
+    Active,
+    Revoked,
+    Unknown,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct KeyCheck {
+    state: KeyState,
 }
 
 impl<F: Fleet> App<F> {
@@ -129,6 +143,24 @@ impl<F: Fleet> App<F> {
             .into_iter()
             .find(|r| r.host.as_deref() == Some(host))
             .ok_or_else(|| CommandError::new("invalid_request", "no route has this address"))
+    }
+
+    /// `repo.check`: whether GitHub still accepts the deploy key of this clone, asked now.
+    pub(crate) fn key_check(
+        &self,
+        environment: &str,
+        project: &str,
+    ) -> Result<KeyCheck, CommandError> {
+        self.usable(environment)?;
+        let args = Map::from_iter([("project".to_string(), Value::from(project))]);
+        let repository: Repository = ask(&self.fleet, environment, "repo.check", args, None)?;
+        let state = match repository.key.access.and_then(|a| a.read) {
+            Some(true) => KeyState::Active,
+            Some(false) => KeyState::Revoked,
+            // GitHub cannot be reached from the environment.
+            None => KeyState::Unknown,
+        };
+        Ok(KeyCheck { state })
     }
 
     /// As `spillway env rm`: the client stops managing it, nothing is erased on the machine,

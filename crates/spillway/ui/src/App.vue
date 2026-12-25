@@ -343,7 +343,14 @@ watch(route, async () => {
           :client="client"
           :environments="environments"
         />
-        <WorkspaceScreen v-else-if="workspace" :key="route.item" :client="client" v-bind="workspace" />
+        <WorkspaceScreen
+          v-else-if="workspace"
+          :key="`${route.item}/${route.part}`"
+          :client="client"
+          v-bind="workspace"
+          :tasks="tasks"
+          :part="route.part"
+        />
         <template v-else>
           <p>{{ text.unknownWorkspace }}</p>
           <p><a :href="href('workspaces')">{{ text.allWorkspaces }}</a></p>

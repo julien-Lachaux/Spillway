@@ -23,6 +23,9 @@ pub struct Snapshot {
     /// `None` only when unconfirmed.
     pub name: Option<String>,
     pub address: Option<String>,
+    /// The pinned SSH host key of a remote environment.
+    #[serde(default)]
+    pub fingerprint: Option<String>,
     pub status: Status,
     pub reason: Option<String>,
     pub version: Option<String>,

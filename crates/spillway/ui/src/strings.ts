@@ -3,6 +3,7 @@ import type {
   Check,
   EnvironmentInfo,
   EnvironmentStatus,
+  KeyState,
   Role,
   RunState,
   Task,
@@ -29,6 +30,12 @@ export const checkName: Record<Check["id"], string> = {
   runner: "Runner",
   isolation: "Isolation des agents",
   metrics: "Relevés",
+};
+
+export const keyState: Record<KeyState, string> = {
+  active: "Active",
+  revoked: "Révoquée sur GitHub",
+  unknown: "Inconnue : GitHub injoignable depuis l'environnement",
 };
 
 export const autoUpdate: Record<NonNullable<EnvironmentInfo["auto_update"]>, string> = {
@@ -64,7 +71,7 @@ export const workspaceState: Record<WorkspaceState, string> = {
   starting: "Démarrage",
   running: "En marche",
   stopped: "Arrêté",
-  failed: "En échec",
+  failed: "Échec",
   removing: "Suppression",
 };
 
@@ -554,6 +561,21 @@ export const text = {
   noTaskTarget: "Aucun orchestrateur en marche ne gère de projet.",
   targetName: (project: string, orchestrator: string) => `${project} (orchestrateur ${orchestrator})`,
   taskTitle: "Titre",
+  keyColumn: "Clé de déploiement",
+  checkKey: "Tester",
+  checkKeyName: (project: string, environment: string) => `Tester la clé de ${project} sur ${environment}`,
+  keyChecking: "Vérification en cours…",
+  keyAbsent: "Absente",
+  rotateKey: (repository: string, environment: string) =>
+    `Nouvelle clé : spillway project key ${repository} --env ${environment} --rotate`,
+  failedTitle: "Le démarrage a échoué",
+  logSource: "Source",
+  allSources: "Tout",
+  failedWhatNext: "Corrigez la cause (voir les journaux), puis relancez le démarrage.",
+  linkedTask: "Tâche liée",
+  noLinkedTask: "Aucune (atelier créé à la main)",
+  clearFilters: "Effacer les filtres",
+  linkedTaskUnknown: (names: string) => `Aucune connue ; sans réponse : ${names}`,
   taskTypeLabel: "Type de tâche",
   levelHint: "Le niveau fixe les modèles possibles. Le niveau 5 attend votre validation.",
   language: "Langage (facultatif)",

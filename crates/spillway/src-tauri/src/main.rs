@@ -88,6 +88,7 @@ commands! {
     project_abandon(environment: String, repository: String);
     github_unlink();
     github_repositories(page: u32);
+    key_check(environment: String, project: String);
 }
 
 /// Whether the window may go to `url`: the embedded view only, never a remote page.

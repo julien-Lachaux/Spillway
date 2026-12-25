@@ -22,6 +22,7 @@ fn empty(member: &Member, status: Status, reason: Option<String>) -> Snapshot {
     Snapshot {
         name: member.name.clone(),
         address: member.address.clone(),
+        fingerprint: member.fingerprint.clone(),
         status,
         reason,
         version: None,

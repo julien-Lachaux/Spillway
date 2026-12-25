@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, useId, watch } from "vue";
+import { computed, nextTick, ref, shallowRef, useId, watch } from "vue";
 
 import ActionButton from "../components/ActionButton.vue";
 import RouteProbe from "../components/RouteProbe.vue";
@@ -27,6 +27,13 @@ const dev = computed(() =>
 const projects = computed(() =>
   [...new Set(dev.value.flatMap((e) => e.workspaces?.map((w) => w.project) ?? []))].sort(),
 );
+async function clearFilters(): Promise<void> {
+  environment.value = "";
+  project.value = "";
+  // The button goes with the filters.
+  await nextTick();
+  document.getElementById(environmentId)?.focus();
+}
 const wanted = (name: string) => environment.value === "" || environment.value === name;
 
 type Listed = Map<string, { worktrees: Reading<Worktree> | null; routes: Route[] | null }>;
@@ -123,7 +130,11 @@ const leftovers = computed(() => {
 
   <p v-if="unread.length" class="reason">{{ text.notRead(unread.join(", ")) }}</p>
   <WorkspaceTable v-if="rows.length" :client="client" :caption="text.sections.workspaces" :rows="rows" show-environment />
-  <p v-else class="detail">{{ environment || project ? text.noMatch : text.noWorkspace }}</p>
+  <div v-else-if="environment || project">
+    <p class="detail">{{ text.noMatch }}</p>
+    <p><button type="button" @click="clearFilters">{{ text.clearFilters }}</button></p>
+  </div>
+  <p v-else class="detail">{{ text.noWorkspace }}</p>
 
   <section aria-labelledby="leftovers">
     <h2 id="leftovers">{{ text.leftovers }}</h2>

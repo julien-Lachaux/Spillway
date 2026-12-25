@@ -123,6 +123,7 @@ test.describe("a silent environment", () => {
     await expect(title(page)).toHaveText("demo-api-feat-tokens");
     await expect(button(page, remove)).toHaveCount(0);
     await expect(page.getByText("Conteneurs inconnus : l'environnement ne répond pas.")).toBeVisible();
+    await page.getByRole("tab", { name: "Journaux" }).click();
     await expect(page.getByText("Journaux inconnus : l'environnement ne répond pas.")).toBeVisible();
   });
 

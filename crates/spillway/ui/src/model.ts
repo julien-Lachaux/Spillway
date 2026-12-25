@@ -8,6 +8,7 @@ import type {
   ProjectGroup,
   Repository,
   Role,
+  TrackedTask,
   Workspace,
 } from "./data/types";
 import { href } from "./route";
@@ -45,6 +46,15 @@ export function workspaceLoad(environments: EnvironmentSnapshot[]) {
     count += 1;
   }
   return { used, limit, count };
+}
+
+/**
+ * Where a task runs, `null` while it is not chosen. `local`, for an orchestrator, is its own
+ * environment.
+ */
+export function executionEnvironment({ orchestrator, task }: TrackedTask): string | null {
+  if (task.environment === "automatic") return null;
+  return task.environment === "local" ? orchestrator : task.environment;
 }
 
 /** An issue of the core, in the words of the interface. */
