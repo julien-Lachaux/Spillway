@@ -37,11 +37,12 @@ onMounted(async () => {
   </p>
   <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
   <p v-if="unlinked" class="detail">{{ text.revoke }}</p>
-  <p><a :href="href('link-github')">{{ text.linkGithub }}</a></p>
+  <p><a class="btn primary" :href="href('link-github')">{{ text.linkGithub }}</a></p>
   <!-- Offered for a link that no longer works too: this is how it is erased. -->
   <p v-if="login || failure">
     <ActionButton
       :label="text.unlinkGithub"
+      tone="danger"
       :done="text.unlinked"
       :confirm="{ title: text.unlinkTitle, detail: text.unlinkDetail }"
       :action="unlink"

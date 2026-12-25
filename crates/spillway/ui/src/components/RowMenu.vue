@@ -32,7 +32,7 @@ function move(event: KeyboardEvent, step: 1 | -1): void {
     @keydown.down="move($event, 1)"
     @keydown.up="move($event, -1)"
   >
-    <summary :aria-label="label">⋯</summary>
+    <summary class="ghost" :aria-label="label">⋯</summary>
     <div class="row-menu-items"><slot /></div>
   </details>
 </template>

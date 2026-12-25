@@ -32,6 +32,11 @@ journal's. Navigation uses the URL fragment (`src/route.ts`).
 Colours are those of the validated prototype, as tokens of `src/theme.css`. Its fonts are remote
 ones: the system font stack is used instead.
 
+Hover and focus effects are the prototype's, set by element in `src/theme.css`: a framed control has
+a halo, a link an underline, a text button (class `ghost`) turns pink, a navigation entry shows its
+rail. A new control takes one of these; `primary` and `danger` mark the two other frames. Drop-downs
+keep their former style until the prototype's are settled.
+
 ## Run it
 
 Everything runs in the official Node image, so nothing of the machine but this folder is visible to
@@ -83,7 +88,8 @@ In jsdom, each screen is also checked with the axe rules that need no browser.
 screen (with every axe rule, contrast included), navigation, the `g` shortcuts, a silent
 environment, the confirm dialog, the command palette, the new task, the move of a project, the
 rebinding of a key, adding an environment, linking GitHub, creating a project and the
-keyboard, the actions on workspaces, leftovers and environments. A test also fails on a page error or a request
+keyboard, the actions on workspaces, leftovers and environments, and the hover and focus state of
+each kind of clickable element on every screen (`hover.spec.ts`). A test also fails on a page error or a request
 to anywhere but the view. They run without network, after `npm ci` and the build above:
 
 ```bash

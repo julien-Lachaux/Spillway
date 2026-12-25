@@ -93,7 +93,7 @@ async function create(): Promise<void> {
     <input :id="`${id}-base`" v-model="form.base" type="text" maxlength="200" :aria-describedby="`${id}-base-hint`" />
     <p :id="`${id}-base-hint`" class="detail">{{ text.baseHint }}</p>
 
-    <p><button type="submit" :aria-disabled="busy">{{ text.create }}</button></p>
+    <p><button type="submit" class="primary" :aria-disabled="busy">{{ text.create }}</button></p>
     <p role="status" class="detail">{{ busy ? text.creating : "" }}</p>
     <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
   </form>

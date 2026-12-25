@@ -105,6 +105,6 @@ async function add(): Promise<void> {
       <input v-model="confirmed" type="checkbox" />
       {{ text.confirmFingerprint }}
     </label>
-    <p><button type="submit" :aria-disabled="busy || !confirmed">{{ offered.blocked ? text.addAnyway : text.add }}</button></p>
+    <p><button type="submit" class="primary" :aria-disabled="busy || !confirmed">{{ offered.blocked ? text.addAnyway : text.add }}</button></p>
   </form>
 </template>

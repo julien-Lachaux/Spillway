@@ -127,6 +127,7 @@ async function finish(): Promise<void> {
       <p v-if="!step.done">
         <button
           type="button"
+          class="ghost"
           :aria-label="
             (skipped(step.id) ? text.resumeStepName : text.skipStepName)(text.welcomeSteps[step.id].title)
           "
@@ -140,7 +141,7 @@ async function finish(): Promise<void> {
   <p role="status" class="detail">{{ status }}</p>
   <p v-if="failure" role="alert" class="reason">{{ text.saveFailed }}</p>
   <p class="actions">
-    <button v-if="!welcome.closed" type="button" @click="finish">{{ text.finishWelcome }}</button>
+    <button v-if="!welcome.closed" type="button" class="primary" @click="finish">{{ text.finishWelcome }}</button>
     <a :href="href('overview')">{{ text.toOverview }}</a>
   </p>
 </template>

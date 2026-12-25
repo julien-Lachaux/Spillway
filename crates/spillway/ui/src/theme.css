@@ -20,6 +20,20 @@
   --color-border: #6b7a90;
   /* Decorative separators only: they carry no information. */
   --color-divider: #242c38;
+  /* Dark tint of a primary button, at rest and under the pointer. */
+  --color-primary: #1d1219;
+  --color-primary-hover: #25141f;
+  /* Tints the table row under the pointer. */
+  --color-row-hover: #ffffff;
+  /* The halo of a framed control: thin outline plus medium glow. */
+  --neon:
+    0 0 0 1px color-mix(in oklab, var(--color-accent) 75%, transparent),
+    0 0 8px color-mix(in oklab, var(--color-accent) 55%, transparent),
+    0 0 20px color-mix(in oklab, var(--color-accent) 28%, transparent);
+  /* A picture lit like a tube. */
+  --neon-picture: drop-shadow(0 0 1px var(--color-accent))
+    drop-shadow(0 0 4px color-mix(in oklab, var(--color-accent) 85%, transparent))
+    drop-shadow(0 0 9px color-mix(in oklab, var(--color-accent) 45%, transparent));
   color-scheme: dark;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 }
@@ -48,15 +62,38 @@ h3 {
   font-size: 1rem;
 }
 
+/* A link has no frame: a pink line grows under it, from the left. */
 a {
   color: var(--color-accent);
+  text-decoration: none;
+  background-image: linear-gradient(var(--color-accent), var(--color-accent));
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  background-size: 0 2px;
 }
 
-a:hover,
-button:hover,
+a:is(:hover, :focus-visible) {
+  background-size: 100% 2px;
+}
+
 a:focus-visible,
-button:focus-visible {
-  box-shadow: 0 0 0.6rem var(--color-accent);
+.tabs button:focus-visible {
+  border-radius: 4px;
+}
+
+/* A link that leaves the view. */
+a[target="_blank"]:hover {
+  text-decoration: underline;
+}
+
+/* A link inside a sentence is told apart at rest too: colour alone is not enough. */
+a.inline {
+  text-decoration: underline;
+  background-image: none;
+}
+
+a.inline:is(:hover, :focus-visible) {
+  text-decoration-thickness: 2px;
 }
 
 a:focus-visible,
@@ -77,6 +114,87 @@ button {
   color: var(--color-text);
   font: inherit;
   cursor: pointer;
+}
+
+/* A link that is a button. */
+:where(a).btn {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.4rem;
+  background: var(--color-raised);
+  color: var(--color-text);
+}
+
+.primary {
+  border-color: var(--color-accent);
+  background: var(--color-primary);
+  color: var(--color-accent);
+  font-weight: 600;
+  box-shadow: 0 0 6px color-mix(in oklab, var(--color-accent) 35%, transparent);
+}
+
+.danger {
+  border-color: color-mix(in oklab, var(--color-danger) 45%, transparent);
+  background: transparent;
+  color: var(--color-danger);
+}
+
+/* Text buttons: no frame at all, the text turns pink and a picture lights up. */
+button.ghost,
+.row-menu summary.ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-muted);
+}
+
+:is(button.ghost, .row-menu summary.ghost, .tabs button):is(:hover, :focus-visible) {
+  color: var(--color-accent);
+}
+
+button.ghost:is(:hover, :focus-visible) .icon {
+  color: var(--color-neon);
+  filter: var(--neon-picture);
+}
+
+button[aria-disabled="true"],
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Every framed clickable, under the pointer and under the keyboard. */
+:is(button, a.btn, .skip, .row-menu-items a):not(
+    .ghost,
+    .search,
+    .bell,
+    .tabs button,
+    [aria-disabled="true"],
+    :disabled
+  ):is(:hover, :focus-visible) {
+  border-color: var(--color-accent);
+  box-shadow: var(--neon);
+}
+
+:is(button, a.btn):not(
+    .ghost,
+    .search,
+    .bell,
+    .primary,
+    .danger,
+    .tabs button,
+    .toast button,
+    [aria-pressed="true"]
+  ):hover {
+  background-color: var(--color-track);
+}
+
+.primary:hover {
+  background-color: var(--color-primary-hover);
+}
+
+.danger:hover {
+  background-color: color-mix(in oklab, var(--color-danger) 12%, transparent);
 }
 
 .skip {
@@ -168,6 +286,10 @@ tbody th {
   font-weight: 600;
 }
 
+tbody tr:hover :is(td, th) {
+  background: color-mix(in oklab, var(--color-row-hover) 2.5%, transparent);
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -211,43 +333,75 @@ tbody th {
   list-style: none;
 }
 
-.sidebar a {
+.sidebar a,
+.sidebar .search {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.5rem;
   padding: 0.45rem 0.75rem;
+  border: 0;
   border-left: 3px solid transparent;
   border-radius: 0 0.4rem 0.4rem 0;
+  background: none;
   color: var(--color-muted);
-  text-decoration: none;
 }
 
 /* The neon rail: a glowing tube and icon on the entry of the screen shown. */
-.sidebar a {
-  position: relative;
-}
-
-.sidebar a::before {
+.sidebar :is(a, .search)::before {
   content: "";
   position: absolute;
   left: -3px;
-  top: 4px;
-  bottom: 4px;
+  top: 8px;
+  bottom: 8px;
   width: 3px;
   border-radius: 0 3px 3px 0;
 }
 
-.sidebar a:hover::before {
-  background: var(--color-accent);
+.sidebar :is(a, .search):is(:hover, :focus-visible) {
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--color-accent) 8%, transparent),
+    transparent 70%
+  );
+  color: var(--color-text);
+}
+
+.sidebar :is(a, .search):is(:hover, :focus-visible)::before {
+  background: color-mix(in oklab, var(--color-accent) 55%, transparent);
+}
+
+/* Told apart from the current entry: the outline is not pink. */
+.sidebar :is(a, .search):focus-visible {
+  outline-color: var(--color-text);
+}
+
+.sidebar a[aria-current="page"],
+.sidebar a[aria-current="page"]:is(:hover, :focus-visible) {
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--color-accent) 18%, transparent),
+    color-mix(in oklab, var(--color-accent) 3%, transparent) 80%
+  );
 }
 
 .sidebar a[aria-current="page"] {
-  background: var(--color-accent-bg);
   color: var(--color-accent);
   font-weight: 600;
 }
 
-.sidebar a[aria-current="page"]::before {
+.sidebar a[aria-current="page"]:is(:hover, :focus-visible) {
+  color: var(--color-text);
+}
+
+.sidebar a[aria-current="page"]:focus-visible {
+  outline-offset: 3px;
+}
+
+.sidebar a[aria-current="page"]::before,
+.sidebar a[aria-current="page"]:is(:hover, :focus-visible)::before {
+  top: 4px;
+  bottom: 4px;
   background: var(--color-neon);
   box-shadow:
     0 0 0 1px var(--color-accent),
@@ -257,7 +411,7 @@ tbody th {
 
 .sidebar a[aria-current="page"] .icon {
   color: var(--color-neon);
-  filter: drop-shadow(0 0 4px var(--color-accent));
+  filter: var(--neon-picture);
 }
 
 /* The tube lights up on arrival: two flashes in 0.9 s, under the limit of three per second. */
@@ -338,7 +492,13 @@ tbody th {
   gap: 0.25rem;
   margin-left: auto;
   padding: 0.35rem 0.5rem;
+  border: 0;
+  background: none;
   color: var(--color-muted);
+}
+
+.bell:hover .icon {
+  color: var(--color-text);
 }
 
 .bell .icon {
@@ -346,11 +506,14 @@ tbody th {
   height: 1.25rem;
 }
 
-.bell.lit {
+.bell.lit .icon {
   color: var(--color-neon);
+  filter: var(--neon-picture);
 }
 
 .bell-count {
+  color: var(--color-accent);
+  text-shadow: 0 0 6px color-mix(in oklab, var(--color-accent) 70%, transparent);
   font-size: 0.8rem;
   font-weight: 700;
 }
@@ -400,6 +563,12 @@ tbody th {
   pointer-events: auto;
 }
 
+.toast button {
+  border: 0;
+  background: none;
+  color: var(--color-muted);
+}
+
 .toast[data-kind="error"] {
   border-left-color: var(--color-danger);
 }
@@ -445,6 +614,38 @@ main section > h2 {
   justify-content: space-between;
   align-items: flex-start;
   gap: 0.5rem;
+}
+
+/* A tile with a link is clickable as a whole, and framed as such. */
+.tile:has(a) {
+  position: relative;
+}
+
+.tile a {
+  background-image: none;
+}
+
+.tile a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 0.5rem;
+}
+
+.tile:has(a:hover),
+.tile:has(a:focus-visible) {
+  border-color: var(--color-accent);
+  box-shadow: var(--neon);
+}
+
+/* The tile draws the focus outline in its link's place. */
+.tile a:focus-visible {
+  outline-color: transparent;
+}
+
+.tile:has(a:focus-visible) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 .tile-value {
@@ -649,6 +850,7 @@ select {
   font: inherit;
 }
 
+/* Drop-downs keep their own style: the prototype's are about to change. */
 select:hover,
 select:focus-visible {
   box-shadow: 0 0 0.6rem var(--color-accent);
@@ -856,7 +1058,8 @@ input.key {
 .palette ul {
   max-height: 50vh;
   margin: 0.5rem 0;
-  padding: 0;
+  /* Room for the halo, which the scroll would cut. */
+  padding: 0.4rem;
   overflow-y: auto;
   list-style: none;
 }
@@ -869,7 +1072,10 @@ input.key {
 
 .palette li[aria-selected="true"] {
   background: var(--color-accent-bg);
-  color: var(--color-accent);
+}
+
+.palette li:hover {
+  box-shadow: var(--neon);
 }
 
 .prefix {
@@ -925,6 +1131,22 @@ input.key {
   padding-top: 0.25rem;
 }
 
+.row-menu-items :is(button, a) {
+  padding: 0.25rem 0.6rem;
+  border: 0;
+  border-radius: 0.3rem;
+  background: none;
+  text-decoration: none;
+}
+
+.row-menu-items button:not(.danger) {
+  color: var(--color-text);
+}
+
+.row-menu-items :is(button, a):is(:hover, :focus-visible) {
+  background-color: var(--color-track);
+}
+
 /* A long URL would push the actions out of the window: it wraps instead. */
 td.url {
   min-width: 9rem;
@@ -964,5 +1186,62 @@ td.url {
     right: 0;
     padding: 0 0.3rem;
     font-size: 0.7rem;
+  }
+}
+
+/* Movement only for who has not asked for less of it. */
+@media (prefers-reduced-motion: no-preference) {
+  a {
+    transition:
+      color 0.16s ease,
+      background-size 0.2s ease,
+      background-color 0.16s ease,
+      box-shadow 0.16s ease;
+  }
+
+  button,
+  summary,
+  a.btn,
+  .tile {
+    transition:
+      box-shadow 0.16s ease,
+      color 0.16s ease,
+      border-color 0.16s ease;
+  }
+
+  button.ghost,
+  summary.ghost,
+  .tabs button {
+    transition: color 0.16s ease;
+  }
+
+  .icon {
+    transition:
+      color 0.16s ease,
+      filter 0.16s ease;
+  }
+
+  .sidebar :is(a, .search)::before {
+    transition:
+      background 0.16s ease,
+      box-shadow 0.16s ease;
+  }
+}
+
+/* Halos, gradients and pictures give way to the system's outline. */
+@media (forced-colors: active) {
+  :is(button, summary, a, .palette li):is(:hover, :focus-visible),
+  .tile:has(a:hover),
+  .tile:has(a:focus-visible),
+  .palette li[aria-selected="true"] {
+    outline: 2px solid Highlight;
+  }
+
+  a {
+    background-image: none;
+  }
+
+  .icon {
+    filter: none !important;
   }
 }
