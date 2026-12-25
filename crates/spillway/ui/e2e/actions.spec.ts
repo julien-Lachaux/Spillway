@@ -87,11 +87,11 @@ test.describe("the confirm dialog", () => {
 
 test("runs the actions that need no confirmation", async ({ page }) => {
   await open(page, "#/tasks/local%2Ft-4");
-  await button(page, "Valider").click();
+  await button(page, "Valider le niveau 5").click();
   await expect(page.getByText("Tâche validée.")).toBeVisible();
 
   await open(page, "#/tasks/local%2Ft-2");
-  await button(page, "Relancer").click();
+  await button(page, "Relancer la tâche").click();
   await expect(page.getByText("Tâche remise en attente.")).toBeVisible();
 
   await open(page, "#/environments/dev-server-1");

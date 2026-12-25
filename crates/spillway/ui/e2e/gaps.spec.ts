@@ -40,12 +40,12 @@ test("creates a task, then shows it", async ({ page }) => {
 });
 
 test("moves a project once confirmed", async ({ page }) => {
-  await open(page, "#/orchestrator");
+  await open(page, "#/orchestrator/projects");
   await page.getByRole("button", { name: "Déplacer demo-site" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Déplacer demo-site" }).click();
   await expect(page.getByText("demo-site déplacé vers dev-server-1.")).toBeAttached();
-  const other = page.getByRole("row").filter({ has: page.getByRole("rowheader", { name: "dev-server-1" }) });
-  await expect(other).toContainText("demo-site");
+  const card = page.locator("section").filter({ has: page.getByRole("link", { name: "demo-site", exact: true }) });
+  await expect(card).toContainText("Service sur dev-server-1");
 });
 
 test("rebinds a key, which then works", async ({ page }) => {

@@ -286,7 +286,7 @@ export interface Task {
   }[];
   pull_request: { number: number; title: string; state: string } | null;
   card: { id: string; title: string; list: string } | null;
-  review: { reviewer: string; state: string; remarks: string[] } | null;
+  review: { reviewer: string; state: string; remarks: string[]; workspace: string | null } | null;
 }
 
 /** A task and the environment of the orchestrator that manages it. */

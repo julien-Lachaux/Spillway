@@ -134,7 +134,7 @@ const parent = computed(() => {
   const { screen, item } = route.value;
   const section = (places as readonly string[]).includes(screen)
     ? placeParents[screen as keyof typeof placeParents]
-    : item === null || screen === "configuration"
+    : item === null || screen === "configuration" || screen === "orchestrator"
       ? null
       : (screen as Screen);
   return section && { label: text.sections[section], href: href(section) };
@@ -373,6 +373,8 @@ watch(route, async () => {
         :client="client"
         :environments="environments"
         :orchestrators="orchestrators"
+        :tasks="tasks"
+        :tab="route.item"
       />
       <ActivityScreen v-else-if="route.screen === 'activity'" :client="client" />
       <JournalScreen v-else-if="route.screen === 'journal'" :client="client" />
@@ -385,7 +387,7 @@ watch(route, async () => {
         :test="testProviders"
       />
       <template v-else-if="route.screen === 'tasks'">
-        <TasksScreen v-if="route.item === null" :tasks="tasks" />
+        <TasksScreen v-if="route.item === null" :tasks="tasks" :environments="environments" />
         <NewTaskScreen
           v-else-if="newTask"
           :client="client"

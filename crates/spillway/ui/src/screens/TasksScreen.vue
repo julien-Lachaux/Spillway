@@ -1,67 +1,104 @@
 <script setup lang="ts">
 import { computed, ref, useId } from "vue";
 
-import type { Collected, TaskState, TrackedTask } from "../data/types";
+import TaskLinks from "../components/TaskLinks.vue";
+import type { Collected, EnvironmentSnapshot, TaskState, TrackedTask } from "../data/types";
+import { executionEnvironment } from "../model";
 import { href } from "../route";
 import { taskState, text, waitingReason } from "../strings";
 
-const props = defineProps<{ tasks: Collected<TrackedTask> }>();
+const props = defineProps<{
+  tasks: Collected<TrackedTask>;
+  environments: EnvironmentSnapshot[];
+}>();
 
 const state = ref<TaskState | "">("");
 const project = ref("");
 const stateId = useId();
 const projectId = useId();
+const stateSelect = ref<HTMLSelectElement | null>(null);
 
 const projects = computed(() => [...new Set(props.tasks.items.map((t) => t.task.project))].sort());
 const shown = computed(() =>
-  props.tasks.items.filter(
-    ({ task }) =>
-      (state.value === "" || task.state === state.value) &&
-      (project.value === "" || task.project === project.value),
-  ),
+  props.tasks.items
+    .filter(
+      ({ task }) =>
+        (state.value === "" || task.state === state.value) &&
+        (project.value === "" || task.project === project.value),
+    )
+    .map((tracked) => ({ ...tracked, runsOn: executionEnvironment(tracked) })),
 );
+
+function clear(): void {
+  state.value = "";
+  project.value = "";
+  // The button leaves with the empty result.
+  stateSelect.value?.focus();
+}
 </script>
 
 <template>
   <p><a class="btn primary" :href="href('tasks', 'new')">{{ text.newTask }}</a></p>
   <p v-if="tasks.missing.length" class="reason">{{ text.missing(tasks.missing.join(", ")) }}</p>
-  <div class="filters">
-    <p>
-      <label :for="stateId">{{ text.filterState }}</label>
-      <select :id="stateId" v-model="state">
-        <option value="">{{ text.allStates }}</option>
-        <option v-for="(label, value) in taskState" :key="value" :value="value">{{ label }}</option>
-      </select>
-    </p>
-    <p>
-      <label :for="projectId">{{ text.filterProject }}</label>
-      <select :id="projectId" v-model="project">
-        <option value="">{{ text.allProjects }}</option>
-        <option v-for="name in projects" :key="name" :value="name">{{ name }}</option>
-      </select>
-    </p>
-    <p role="status" class="detail">{{ text.taskCount(shown.length) }}</p>
-  </div>
-  <p v-if="shown.length === 0" class="detail">{{ text.noTask }}</p>
-  <div v-else class="scroll" role="region" tabindex="0" :aria-label="text.sections.tasks">
-    <table>
-      <caption class="visually-hidden">{{ text.sections.tasks }}</caption>
-      <thead>
-        <tr><th v-for="column in text.taskColumns" :key="column" scope="col">{{ column }}</th></tr>
-      </thead>
-      <tbody>
-        <tr v-for="{ orchestrator, task } in shown" :key="`${orchestrator}/${task.id}`">
-          <th scope="row"><a :href="href('tasks', `${orchestrator}/${task.id}`)">{{ task.title }}</a></th>
-          <td>{{ task.project }}</td>
-          <td>
-            <span class="badge">{{ taskState[task.state] }}</span>
-            <span v-if="task.waiting_reason" class="detail">{{ text.waitsFor(waitingReason[task.waiting_reason]) }}</span>
-          </td>
-          <td>{{ task.level }}</td>
-          <td>{{ task.model ?? text.noModel }}</td>
-          <td><a :href="href('environments', orchestrator)">{{ orchestrator }}</a></td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  <p v-if="tasks.items.length === 0" class="detail">{{ text.noTaskYet }}</p>
+  <template v-else>
+    <div class="filters">
+      <p>
+        <label :for="stateId">{{ text.filterState }}</label>
+        <select :id="stateId" ref="stateSelect" v-model="state">
+          <option value="">{{ text.allStates }}</option>
+          <option v-for="(label, value) in taskState" :key="value" :value="value">{{ label }}</option>
+        </select>
+      </p>
+      <p>
+        <label :for="projectId">{{ text.filterProject }}</label>
+        <select :id="projectId" v-model="project">
+          <option value="">{{ text.allProjects }}</option>
+          <option v-for="name in projects" :key="name" :value="name">{{ name }}</option>
+        </select>
+      </p>
+      <p role="status" class="detail">{{ text.taskCount(shown.length) }}</p>
+    </div>
+    <template v-if="shown.length === 0">
+      <p><strong>{{ text.noResultFound }}</strong></p>
+      <p class="detail">{{ text.noTaskMatches }}</p>
+      <p><button type="button" @click="clear">{{ text.clearFilters }}</button></p>
+    </template>
+    <div v-else class="scroll" role="region" tabindex="0" :aria-label="text.sections.tasks">
+      <table>
+        <caption class="visually-hidden">{{ text.sections.tasks }}</caption>
+        <thead>
+          <tr><th v-for="column in text.taskColumns" :key="column" scope="col">{{ column }}</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="{ orchestrator, task, runsOn } in shown" :key="`${orchestrator}/${task.id}`">
+            <th scope="row">
+              <a :href="href('tasks', `${orchestrator}/${task.id}`)">{{ task.title }}</a>
+              <span class="detail mono">{{ text.branchLevel(task.branch, task.level) }}</span>
+            </th>
+            <td>{{ task.project }}</td>
+            <td>
+              <span class="badge" :data-task="task.state">{{ taskState[task.state] }}</span>
+              <span v-if="task.state === 'running'" class="detail">{{ text.percent(task.progress.percent) }}</span>
+              <span v-if="task.waiting_reason" class="detail">{{ text.waitsFor(waitingReason[task.waiting_reason]) }}</span>
+            </td>
+            <td>
+              <template v-if="task.model">{{ task.model }}</template>
+              <template v-else-if="task.level === 5 && task.waiting_reason === 'approval'">{{ text.level5Pending }}</template>
+              <span v-else class="detail">{{ text.noModel }}</span>
+            </td>
+            <td>
+              <a v-if="runsOn" :href="href('environments', runsOn)">{{ runsOn }}</a>
+              <span v-else class="detail">{{ text.automatic }}</span>
+            </td>
+            <td>
+              <a v-if="task.workspace && runsOn" :href="href('workspaces', `${runsOn}/${task.workspace}`)">{{ task.workspace }}</a>
+              <span v-else class="detail">{{ text.noWorkspaceYet }}</span>
+            </td>
+            <td><TaskLinks :tracked="{ orchestrator, task }" :environments="environments" /></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </template>
 </template>

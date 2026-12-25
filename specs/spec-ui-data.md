@@ -190,6 +190,19 @@ long press. The actor is `operator`.
   that answered with that workspace and environment; when one did not answer, that is said instead
   of "none". The contract gives no start steps, so none are shown.
 
+### Tasks and orchestrator
+
+- **Orchestrator screen**: tabs "Tâches", "Projets" and "Processus". Moving a project is in
+  "Projets". Stopping the orchestrator of one project has no command and is not offered.
+- **Where a task runs** is its `environment` (`local` is the orchestrator's own); `automatic` is
+  shown as such until the orchestrator writes the chosen one.
+- **Review workspace**: `review.workspace`, else the task's `workspace`, looked up in that
+  environment's snapshot for its URL.
+- **Card address**: built as `https://trello.com/c/<id>` only when the id is letters and digits.
+  The window opens no other window, so the address can be copied; the pull request has no address
+  in the contract and is shown as text.
+- **Retry**: refused in the view while the task's workspace is known and not running.
+
 ### The application shell
 
 - **Back and breadcrumb**: "Retour" goes one screen back inside the window, and is shown only when

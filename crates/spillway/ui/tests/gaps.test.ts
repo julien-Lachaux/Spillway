@@ -92,7 +92,7 @@ describe("a new task", () => {
     await fill(user);
     await user.selectOptions(page.getByLabelText("Niveau"), "5");
     await user.click(page.getByRole("button", { name: "Créer la tâche" }));
-    expect(await page.findByRole("button", { name: "Valider" })).toBeTruthy();
+    expect(await page.findByRole("button", { name: "Valider le niveau 5" })).toBeTruthy();
   });
 
   it("cannot be created when no orchestrator runs", async () => {
@@ -106,7 +106,7 @@ describe("moving a project", () => {
   it("asks first, then shows it on the other orchestrator", async () => {
     const user = userEvent.setup();
     const client = fakeClient();
-    mount(client, "#/orchestrator");
+    mount(client, "#/orchestrator/projects");
     await user.click(await page.findByRole("button", { name: "Déplacer demo-site" }));
     const dialog = await page.findByRole("alertdialog");
     await user.click(within(dialog).getByRole("button", { name: "Déplacer demo-site" }));
@@ -121,8 +121,8 @@ describe("moving a project", () => {
 
   it("is not offered when the other orchestrators are silent", async () => {
     const orchestrators = fake.orchestrators.filter((o) => o.environment !== "dev-server-1");
-    mount(fakeClient({ orchestrators } as never), "#/orchestrator");
-    await page.findByRole("rowheader", { name: "local" });
+    mount(fakeClient({ orchestrators } as never), "#/orchestrator/projects");
+    await page.findByRole("link", { name: "demo-site" });
     expect(page.queryByRole("button", { name: /^Déplacer/ })).toBeNull();
   });
 });

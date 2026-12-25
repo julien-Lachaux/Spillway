@@ -75,10 +75,10 @@ describe("an action under way", () => {
     let finish = () => {};
     client.retryTask = () => new Promise<void>((done) => (finish = done));
     const screen = mount(client, "#/tasks/local%2Ft-2");
-    await user.click(await screen.findByRole("button", { name: "Relancer" }));
-    const pending = await screen.findByText("En cours : Relancer…");
+    await user.click(await screen.findByRole("button", { name: "Relancer la tâche" }));
+    const pending = await screen.findByText("En cours : Relancer la tâche…");
     expect(pending.getAttribute("role")).toBe("status");
     finish();
-    await expect.poll(() => screen.queryByText("En cours : Relancer…")).toBeNull();
+    await expect.poll(() => screen.queryByText("En cours : Relancer la tâche…")).toBeNull();
   });
 });

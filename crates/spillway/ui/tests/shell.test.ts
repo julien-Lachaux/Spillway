@@ -163,7 +163,7 @@ describe("messages", () => {
   };
   const retry = async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    await user.click(await page.findByRole("button", { name: "Relancer" }));
+    await user.click(await page.findByRole("button", { name: "Relancer la tâche" }));
     return user;
   };
 

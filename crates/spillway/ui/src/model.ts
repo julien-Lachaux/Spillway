@@ -57,6 +57,21 @@ export function executionEnvironment({ orchestrator, task }: TrackedTask): strin
   return task.environment === "local" ? orchestrator : task.environment;
 }
 
+/** The workspace where a task's work can be tried: the review's, else the task's own. */
+export function taskWorkspace(tracked: TrackedTask, environments: EnvironmentSnapshot[]) {
+  const slug = tracked.task.review?.workspace ?? tracked.task.workspace;
+  const name = executionEnvironment(tracked);
+  if (slug === null || name === null) return null;
+  const environment = environments.find((e) => e.name === name);
+  const workspace = environment?.workspaces?.find((w) => w.slug === slug);
+  return { slug, environment: name, reachable: environment?.status === "ok", workspace };
+}
+
+/** The address of a Trello card, only for an id that can be nothing else than one. */
+export function cardUrl(id: string): string | null {
+  return /^[A-Za-z0-9]+$/.test(id) ? `https://trello.com/c/${id}` : null;
+}
+
 /** An issue of the core, in the words of the interface. */
 export function describe(issue: Issue) {
   const name = issue.environment;

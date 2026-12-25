@@ -27,3 +27,13 @@ test("the filters of the workspaces are cleared from the keyboard", async ({ pag
   await expect(environment).toBeFocused();
   await expect(environment).toHaveValue("");
 });
+
+test("walks the orchestrator tabs with the keyboard", async ({ page }) => {
+  await page.goto("/#/orchestrator");
+  const tasks = page.getByRole("tab", { name: /^Tâches/ });
+  await tasks.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("tab", { name: /^Projets/ })).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("columnheader", { name: "Emplacement" })).toBeVisible();
+});
