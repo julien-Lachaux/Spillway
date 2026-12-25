@@ -222,6 +222,7 @@ export type Issue = {
   | { type: "update"; version: string; message: string | null }
   | { type: "task-failed"; task: string; title: string; error: string | null }
   | { type: "task-approval" | "task-review"; task: string; title: string }
+  | { type: "key-revoked"; project: string }
 );
 
 /** What `repo.check` says of a deploy key; `unknown`: GitHub cannot be reached from there. */

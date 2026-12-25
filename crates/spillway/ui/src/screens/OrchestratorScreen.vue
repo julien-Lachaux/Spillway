@@ -6,6 +6,7 @@ import MoveProject from "../components/MoveProject.vue";
 import type { DataClient } from "../data/client";
 import type { Collected, EnvironmentSnapshot, Orchestrator, TrackedTask } from "../data/types";
 import { dateTime } from "../format";
+import { orchestratorProjects } from "../model";
 import { href } from "../route";
 import { text } from "../strings";
 import TasksScreen from "./TasksScreen.vue";
@@ -34,18 +35,7 @@ const targets = (from: string) =>
   able.value.includes(from) ? able.value.filter((name) => name !== from) : [];
 
 const projects = computed(() =>
-  (props.orchestrators ?? []).flatMap((one) =>
-    one.projects.map((name) => ({
-      name,
-      orchestrator: one,
-      running: props.tasks.items.filter(
-        (t) =>
-          t.orchestrator === one.environment &&
-          t.task.project === name &&
-          t.task.state === "running",
-      ).length,
-    })),
-  ),
+  orchestratorProjects(props.orchestrators ?? [], props.tasks.items),
 );
 const where = (environment: string) =>
   environment === "local" ? text.workstation : text.serviceOn(environment);
@@ -76,7 +66,7 @@ const opened = props.tab === "projects" || props.tab === "processes" ? props.tab
             </span>
           </p>
           <p class="detail">
-            {{ text.orchestratorRuns(where(project.orchestrator.environment), project.orchestrator.since ? dateTime(project.orchestrator.since) : null, project.running) }}
+            {{ text.orchestratorRuns(where(project.orchestrator.environment), project.orchestrator.since ? dateTime(project.orchestrator.since) : null, project.count("running")) }}
           </p>
           <MoveProject
             v-if="targets(project.orchestrator.environment).length"

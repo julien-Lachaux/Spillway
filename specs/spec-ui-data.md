@@ -203,6 +203,20 @@ long press. The actor is `operator`.
   in the contract and is shown as text.
 - **Retry**: refused in the view while the task's workspace is known and not running.
 
+### Overview, journal and deploy keys
+
+- **Overview**: links to a new workspace and a new task, and one card per project an orchestrator
+  manages, with its place and its tasks by state.
+- **Journal**: filters by environment, project, agent, type and severity. The severity of an attempt
+  comes from its outcome (`done`, `quota`, else failed), that of a review from its verdict; the
+  other lines are information. Only `start` names the task, project and agent: the later lines of
+  the same id in the same environment take them from it. The link to the task is shown when exactly
+  one orchestrator has that task id.
+- **Revoked deploy key**: when `key_check` finds a key refused, the client keeps its fingerprint
+  (`revoked-keys` in `last_state`) and raises `key-revoked` while the clone keeps that key. A later
+  check that accepts it ends it. The client does not check keys on its own, so the alert is only as
+  fresh as the last check.
+
 ### The application shell
 
 - **Back and breadcrumb**: "Retour" goes one screen back inside the window, and is shown only when

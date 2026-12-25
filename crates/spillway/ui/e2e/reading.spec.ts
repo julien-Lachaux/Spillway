@@ -37,3 +37,18 @@ test("walks the orchestrator tabs with the keyboard", async ({ page }) => {
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("columnheader", { name: "Emplacement" })).toBeVisible();
 });
+
+test("filters the journal and leads to a task by the keyboard", async ({ page }) => {
+  await page.goto("/#/journal");
+  const project = page.getByLabel("Projet", { exact: true });
+  await project.focus();
+  await expect(project).toBeFocused();
+  await expect(page.getByRole("status").filter({ hasText: "événement" })).toBeVisible();
+});
+
+test("shows each project's orchestrator on the overview", async ({ page }) => {
+  await page.goto("/#/overview");
+  const section = page.getByRole("region", { name: "Orchestrateur" });
+  await expect(section.getByRole("link", { name: "demo-site" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Nouvel atelier" })).toBeVisible();
+});

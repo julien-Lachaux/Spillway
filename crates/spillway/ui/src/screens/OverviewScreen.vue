@@ -6,10 +6,17 @@ import LoadGauge from "../components/LoadGauge.vue";
 import ResourceMeasures from "../components/ResourceMeasures.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import type { DataClient } from "../data/client";
-import type { EnvironmentSnapshot, Issue, Run } from "../data/types";
+import type {
+  Collected,
+  EnvironmentSnapshot,
+  Issue,
+  Orchestrator,
+  Run,
+  TrackedTask,
+} from "../data/types";
 import { dateTime } from "../format";
 import { useLoad } from "../load";
-import { environmentName, hasRole, workspaceLoad } from "../model";
+import { environmentName, hasRole, orchestratorProjects, workspaceLoad } from "../model";
 import { href } from "../route";
 import { role, text } from "../strings";
 
@@ -17,7 +24,14 @@ const props = defineProps<{
   client: DataClient;
   environments: EnvironmentSnapshot[];
   issues: Issue[];
+  /** `null`: they could not be read. */
+  orchestrators: Orchestrator[] | null;
+  tasks: Collected<TrackedTask>;
 }>();
+
+const projects = computed(() =>
+  orchestratorProjects(props.orchestrators ?? [], props.tasks.items),
+);
 
 const waiting = computed(() => props.issues);
 const critical = computed(() => props.issues.filter((i) => i.severity === "danger").length);
@@ -48,6 +62,10 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
 </script>
 
 <template>
+  <p class="actions">
+    <a :href="href('workspaces', 'new')">{{ text.newWorkspace }}</a>
+    <a :href="href('tasks', 'new')">{{ text.newTask }}</a>
+  </p>
   <ul class="tiles" :aria-label="text.indicators">
     <li class="tile">
       <span class="detail">{{ text.attention }}</span>
@@ -114,6 +132,30 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
         </p>
       </li>
     </ul>
+  </section>
+
+  <section aria-labelledby="overview-orchestrator">
+    <h2 id="overview-orchestrator">{{ text.sections.orchestrator }}</h2>
+    <p><a :href="href('orchestrator')">{{ text.openOrchestrator }}</a></p>
+    <p v-if="orchestrators === null" class="reason">{{ text.unknown }}</p>
+    <p v-else-if="projects.length === 0" class="detail">{{ text.noOrchestrator }}</p>
+    <ul v-else class="cards">
+      <li v-for="project in projects" :key="`${project.orchestrator.environment}/${project.name}`" class="card">
+        <div class="card-head">
+          <h3><a :href="href('projects', project.name)">{{ project.name }}</a></h3>
+          <span class="badge" :data-state="project.orchestrator.state === 'running' ? 'running' : 'stopped'">
+            {{ project.orchestrator.state === "running" ? text.activeOrchestrator : text.orchestratorState[project.orchestrator.state] }}
+          </span>
+        </div>
+        <p class="detail">
+          {{ project.orchestrator.environment === "local" ? text.workstation : text.serviceOn(project.orchestrator.environment) }}
+        </p>
+        <p class="detail">
+          {{ project.total ? text.projectTasks(project.count("running"), project.count("waiting"), project.count("review"), project.count("failed")) : text.noProjectTask }}
+        </p>
+      </li>
+    </ul>
+    <p v-if="tasks.missing.length" class="reason">{{ text.missing(tasks.missing.join(", ")) }}</p>
   </section>
 
   <section aria-labelledby="overview-attention">

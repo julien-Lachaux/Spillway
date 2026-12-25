@@ -105,6 +105,9 @@ pub enum What {
         task: String,
         title: String,
     },
+    KeyRevoked {
+        project: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -218,6 +221,12 @@ fn of(environment: &Snapshot, thresholds: Thresholds) -> Vec<Found> {
             all.push(found("workspace-containers", &slug, Warning, what));
         }
     }
+    for project in &environment.revoked_keys {
+        let what = What::KeyRevoked {
+            project: project.clone(),
+        };
+        all.push(found("key", project, Warning, what));
+    }
     for check in environment.checks.iter().flatten().filter(|c| !c.ok) {
         let id = serde_json::to_value(check.id).unwrap_or_default();
         let what = What::Check {
@@ -303,6 +312,12 @@ pub fn attention(
             })
         });
         next.extend(kept.map(|(k, v)| (k.clone(), v.clone())));
+        // Which clones exist is not known: nor whether their keys are still refused.
+        if environment.status == Status::Ok && environment.repositories.is_none() {
+            let keys = format!("{prefix}key/");
+            let kept = onsets.iter().filter(|(key, _)| key.starts_with(&keys));
+            next.extend(kept.map(|(k, v)| (k.clone(), v.clone())));
+        }
         let mut all = of(environment, thresholds);
         if environment.status == Status::Ok {
             let own = tasks

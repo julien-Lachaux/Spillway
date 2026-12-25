@@ -34,6 +34,9 @@ pub struct Snapshot {
     pub stats: Option<EnvironmentStats>,
     pub checks: Option<Vec<Check>>,
     pub repositories: Option<Vec<Repository>>,
+    /// Projects whose deploy key was refused when last checked, and has not changed since.
+    #[serde(default)]
+    pub revoked_keys: Vec<String>,
     pub workspaces: Option<Vec<Workspace>>,
 }
 

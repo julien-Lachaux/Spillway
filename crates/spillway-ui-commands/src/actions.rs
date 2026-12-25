@@ -17,7 +17,7 @@ use spillway_ui_data::{Kind, Thresholds};
 use crate::app::{lock, now, App};
 use crate::reads::Configuration;
 use crate::settings::Welcome;
-use crate::snapshots::ask;
+use crate::snapshots::{ask, revoked_keys};
 use crate::{open, settings, CommandError, Fleet};
 
 /// What `task.create` takes, and the orchestrator that gets it. The values are checked there.
@@ -154,12 +154,13 @@ impl<F: Fleet> App<F> {
         self.usable(environment)?;
         let args = Map::from_iter([("project".to_string(), Value::from(project))]);
         let repository: Repository = ask(&self.fleet, environment, "repo.check", args, None)?;
-        let state = match repository.key.access.and_then(|a| a.read) {
+        let state = match repository.key.access.as_ref().and_then(|a| a.read) {
             Some(true) => KeyState::Active,
             Some(false) => KeyState::Revoked,
             // GitHub cannot be reached from the environment.
             None => KeyState::Unknown,
         };
+        self.remember_key(environment, project, &state, repository.key.fingerprint)?;
         Ok(KeyCheck { state })
     }
 
@@ -203,6 +204,34 @@ impl<F: Fleet> App<F> {
         // read mark is old enough to be purged.
         let left: Vec<&str> = left.iter().map(String::as_str).collect();
         lock(&self.store).purge(&left, &[], 0)?;
+        Ok(())
+    }
+
+    /// A refused key waits for the operator until a check says otherwise. `unknown` changes
+    /// nothing.
+    fn remember_key(
+        &self,
+        environment: &str,
+        project: &str,
+        state: &KeyState,
+        fingerprint: Option<String>,
+    ) -> Result<(), CommandError> {
+        {
+            let store = lock(&self.store);
+            let mut refused = revoked_keys(&store, environment)?;
+            let changed = match (state, fingerprint) {
+                (KeyState::Revoked, Some(key)) => {
+                    refused.insert(project.to_string(), key.clone()) != Some(key)
+                }
+                (KeyState::Active, _) => refused.remove(project).is_some(),
+                _ => false,
+            };
+            if !changed {
+                return Ok(());
+            }
+            store.save_state(environment, Kind::RevokedKeys, now(), &refused)?;
+        }
+        self.changed();
         Ok(())
     }
 

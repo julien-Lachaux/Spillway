@@ -806,3 +806,47 @@ fn a_deploy_key_is_checked_on_its_environment_when_asked() {
     s.fleet.silence("dev-1");
     assert_eq!(s.code("key_check", args), "unreachable");
 }
+
+#[test]
+fn a_refused_deploy_key_needs_attention_until_it_is_accepted_or_replaced() {
+    let s = setup();
+    let args = json!({"environment": "dev-1", "project": "demo"});
+    let repository = |key: &str, read: Value| {
+        json!({
+            "project": "demo", "forge": "github.com", "dir": "/r",
+            "remote": "github/acme/demo", "default_branch": "main",
+            "key": {"fingerprint": key, "read": read, "write": read},
+            "has_up_command": true, "min_version": null, "last_fetch": null,
+        })
+    };
+    let listed = |key: &str| {
+        s.fleet.answer(
+            "dev-1",
+            "repo.list",
+            json!({"repositories": [repository(key, Value::Null)]}),
+        );
+    };
+    let checked = |read: bool| {
+        s.fleet
+            .answer("dev-1", "repo.check", repository("SHA256:k", json!(read)));
+        s.run("key_check", args.clone());
+    };
+    let refused = || {
+        let issues = s.run("attention", json!({}));
+        let found = issues.as_array().unwrap().iter();
+        found
+            .filter(|i| i["type"] == "key-revoked" && i["project"] == "demo")
+            .count()
+    };
+    listed("SHA256:k");
+    assert_eq!(refused(), 0);
+    checked(false);
+    assert_eq!(refused(), 1);
+    checked(true);
+    assert_eq!(refused(), 0);
+    checked(false);
+    listed("SHA256:new");
+    // Any action drops the shared collection.
+    s.run("check_environment", json!({"environment": "dev-1"}));
+    assert_eq!(refused(), 0);
+}

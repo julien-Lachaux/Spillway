@@ -310,7 +310,13 @@ watch(route, async () => {
         <p v-if="projects.length === 0 || environments.length <= 1">
           <template v-if="projects.length === 0">{{ text.firstSteps }} </template><a class="inline" :href="href('welcome')">{{ text.welcome }}</a>
         </p>
-        <OverviewScreen :client="client" :environments="environments" :issues="issues" />
+        <OverviewScreen
+          :client="client"
+          :environments="environments"
+          :issues="issues"
+          :orchestrators="orchestrators"
+          :tasks="tasks"
+        />
       </template>
       <WelcomeScreen
         v-else-if="route.screen === 'welcome' && configuration"
@@ -377,7 +383,7 @@ watch(route, async () => {
         :tab="route.item"
       />
       <ActivityScreen v-else-if="route.screen === 'activity'" :client="client" />
-      <JournalScreen v-else-if="route.screen === 'journal'" :client="client" />
+      <JournalScreen v-else-if="route.screen === 'journal'" :client="client" :tasks="tasks.items" />
       <ConfigurationScreen
         v-else-if="route.screen === 'configuration' && configuration"
         :client="client"
