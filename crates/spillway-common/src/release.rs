@@ -6,9 +6,15 @@ use std::io::{self, Write};
 use std::process::{Command, Stdio};
 
 use minisign_verify::{PublicKey, Signature};
+use semver::Version;
+use serde_json::Value;
 
 /// Compiled in: nothing a project or an environment says can change it.
 pub const DOWNLOADS: &str = "https://github.com/julien-Lachaux/Spillway/releases/download";
+
+/// The list of the releases: its first page, the 100 latest.
+pub const RELEASES: &str =
+    "https://api.github.com/repos/julien-Lachaux/Spillway/releases?per_page=100";
 
 /// The target whose assets carry no suffix: what the release job publishes today.
 pub const UNSUFFIXED_TARGET: &str = "x86_64-unknown-linux-gnu";
@@ -112,6 +118,45 @@ impl Http for Curl {
     }
 }
 
+/// The text found at `url`, `max` bytes at most. `InvalidData` when it is not text.
+pub fn text(http: &dyn Http, url: &str, max: usize) -> io::Result<String> {
+    /// A buffer that refuses to grow past its limit.
+    struct Bounded(Vec<u8>, usize);
+
+    impl Write for Bounded {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            if self.0.len() + buf.len() > self.1 {
+                return Err(io::Error::other("the answer is too large"));
+            }
+            self.0.extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    let mut body = Bounded(Vec::new(), max);
+    http.get(url, &mut body)?;
+    String::from_utf8(body.0)
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "the answer is not text"))
+}
+
+/// The versions of a [`RELEASES`] answer that are neither drafts nor pre-releases, newest first.
+/// `None` when it is not a list of releases.
+pub fn stable_versions(list: &str) -> Option<Vec<Version>> {
+    let list: Vec<Value> = serde_json::from_str(list).ok()?;
+    let mut versions: Vec<_> = list
+        .iter()
+        .filter(|r| r["draft"] == false && r["prerelease"] == false)
+        .filter_map(|r| Version::parse(r["tag_name"].as_str()?.strip_prefix('v')?).ok())
+        .filter(|v| v.pre.is_empty() && v.build.is_empty())
+        .collect();
+    versions.sort_by(|a, b| b.cmp(a));
+    Some(versions)
+}
+
 /// The name of the release asset of `binary` for `target`.
 pub fn asset_name(binary: &str, target: &str) -> String {
     match target {
@@ -141,6 +186,40 @@ pub fn checksums(text: &str) -> Option<BTreeMap<String, String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct Page(&'static [u8]);
+
+    impl Http for Page {
+        fn get(&self, _: &str, out: &mut dyn Write) -> io::Result<()> {
+            out.write_all(self.0)
+        }
+    }
+
+    #[test]
+    fn a_text_is_bounded_and_must_be_text() {
+        assert_eq!(text(&Page(b"abc"), "u", 3).unwrap(), "abc");
+        assert!(text(&Page(b"abcd"), "u", 3).is_err());
+        let e = text(&Page(b"\xff"), "u", 3).unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::InvalidData);
+    }
+
+    #[test]
+    fn only_stable_releases_count_and_the_newest_is_first() {
+        let list = r#"[{"tag_name":"v0.9.0","draft":false,"prerelease":false},
+            {"tag_name":"v0.10.0","draft":false,"prerelease":false},
+            {"tag_name":"v1.0.0-rc.1","draft":false,"prerelease":false},
+            {"tag_name":"v2.0.0","draft":false,"prerelease":true},
+            {"tag_name":"v3.0.0","draft":true,"prerelease":false},
+            {"tag_name":"v4.0.0"}, {"tag_name":"nightly","draft":false,"prerelease":false}, 5]"#;
+        assert_eq!(
+            stable_versions(list).unwrap(),
+            [Version::new(0, 10, 0), Version::new(0, 9, 0)]
+        );
+        assert_eq!(stable_versions("[]"), Some(vec![]));
+        for bad in ["{}", "nonsense", ""] {
+            assert_eq!(stable_versions(bad), None, "{bad}");
+        }
+    }
 
     #[test]
     fn assets_are_suffixed_except_on_the_published_target() {

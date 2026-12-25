@@ -41,6 +41,9 @@ grep ' spillway-env$' checksums.txt | sha256sum --check --strict &&
 spillway-env install --version x.y.z      # as root on a remote environment
 ```
 
+`spillway env versions`, on the workstation, says which environments have a newer release to
+install ([states](environments.md#commands)).
+
 ## What it guarantees
 
 - Every binary is compared with the release's `checksums.txt` and must answer `--version` with

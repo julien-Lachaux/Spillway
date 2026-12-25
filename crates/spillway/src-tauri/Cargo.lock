@@ -2905,6 +2905,7 @@ name = "spillway"
 version = "0.1.0"
 dependencies = [
  "jiff",
+ "semver",
  "serde",
  "serde_json",
  "spillway-common",
@@ -2919,6 +2920,7 @@ name = "spillway-common"
 version = "0.1.0"
 dependencies = [
  "minisign-verify",
+ "semver",
  "serde",
  "serde_json",
 ]

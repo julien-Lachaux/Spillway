@@ -48,6 +48,7 @@ impl Home {
              shift 2\n\
              done\n\
              folder=\"$HOME/envs/$2\"\n\
+             if [ \"$3\" = spillway-orchestrator ]; then folder=\"$folder/orchestrator\"; fi\n\
              if [ ! -d \"$folder\" ]; then echo \"ssh: no route to $2\" >&2; exit 255; fi\n\
              if [ -n \"$learn\" ]; then echo 'alias ssh-ed25519 AAAA' > \"$file\"; fi\n\
              exec \"$HOME/bin/answer\" \"$folder\" \"$4\"",
@@ -504,4 +505,100 @@ fn a_malformed_answer_does_not_panic_and_json_escapes_controls() {
     home.reply(REMOTE, "workspace.list", json!([]));
     let o = home.run(&["workspace", "up", "acme/demo", "x", "--env", "dev-server-1"]);
     assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
+}
+
+/// The releases GitHub lists, for a fake `curl`.
+fn releases(home: &Home, tags: &[&str]) {
+    let list: Vec<Value> = tags
+        .iter()
+        .map(|t| json!({"tag_name": t, "draft": false, "prerelease": false}))
+        .collect();
+    home.write("releases.json", &json!(list).to_string());
+    home.program(
+        "curl",
+        "printf '%s\\n' \"$*\" >> \"$HOME/curl.args\"\ncat \"$HOME/releases.json\"",
+    );
+}
+
+/// `program environment -> version, state` of a `--json` answer.
+fn standings(o: &Output) -> Vec<String> {
+    let value: Value = serde_json::from_str(ok(o)).unwrap();
+    let text = |v: &Value| v.as_str().unwrap_or("-").to_string();
+    let programs = value["programs"].as_array().unwrap().iter();
+    programs
+        .map(|p| {
+            [&p["program"], &p["environment"], &p["version"], &p["state"]]
+                .map(text)
+                .join(" ")
+        })
+        .collect()
+}
+
+#[test]
+fn versions_say_what_a_newer_release_would_change() {
+    let home = Home::with_remote();
+    let own = env!("CARGO_PKG_VERSION");
+    releases(&home, &["v9.9.9", "v10.0.0", "v11.0.0-rc.1"]);
+    let mut info: Value =
+        serde_json::from_str(&home.read(&format!("envs/{REMOTE}/environment.info"))).unwrap();
+    info["data"]["roles"] = json!(["dev", "orchestrator"]);
+    home.reply(REMOTE, "environment.info", info["data"].take());
+    let orchestrator = json!({"name": "spillway-orchestrator", "version": "10.0.0",
+                              "contract_min": 1, "contract_max": 1});
+    home.write(
+        &format!("envs/{REMOTE}/orchestrator/version"),
+        &format!("{orchestrator}\n"),
+    );
+    let o = home.run(&["env", "versions", "--json"]);
+    assert_eq!(
+        standings(&o),
+        [
+            format!("spillway local {own} update-available"),
+            "spillway-env local 9.9.9 update-available".into(),
+            "spillway-env dev-server-1 9.9.9 update-available".into(),
+            "spillway-orchestrator dev-server-1 10.0.0 up-to-date".into(),
+        ]
+    );
+    assert!(ok(&o).contains("\"10.0.0\""));
+    let o = home.run(&["env", "versions"]);
+    assert!(ok(&o).starts_with("latest release: 10.0.0\n"), "{}", ok(&o));
+    // One public address, no account.
+    let asked = home.read("curl.args");
+    assert!(asked.contains("https://api.github.com/repos/"), "{asked}");
+    assert!(!asked.to_lowercase().contains("authorization"), "{asked}");
+    // Only versions and roles were read.
+    let requests = home.requests(REMOTE);
+    let last = &requests[requests.len() - 2..];
+    assert!(
+        last.iter().all(|(c, _)| c == "environment.info"),
+        "{last:?}"
+    );
+}
+
+#[test]
+fn versions_are_still_listed_without_github_or_an_environment() {
+    let home = Home::with_remote();
+    ok(&home.run(&["env", "ls"]));
+    releases(&home, &[]);
+    let o = home.run(&["env", "versions"]);
+    assert!(ok(&o).starts_with("latest release: none published\n"));
+
+    home.program("curl", "echo 'curl: (6) no such host' >&2; exit 6");
+    home.version("local", 7, 8);
+    home.unplug();
+    let o = home.run(&["env", "versions", "--json"]);
+    assert_eq!(
+        standings(&o)[1..],
+        [
+            "spillway-env local 9.9.9 incompatible",
+            "spillway-env dev-server-1 - unknown",
+        ]
+    );
+    let said = text(&o.stderr);
+    for expected in ["no such host", "update the spillway client", "unreachable"] {
+        assert!(said.contains(expected), "{expected}: {said}");
+    }
+    let value: Value = serde_json::from_str(ok(&o)).unwrap();
+    assert!(value["latest"].is_null() && value["latest_error"].is_string());
+    fails(&home.run(&["env", "versions", "x"]), 2, "unknown command");
 }

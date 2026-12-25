@@ -12,7 +12,9 @@ mod routing;
 mod schedule;
 mod task;
 
-use spillway::{client, deploy, enroll, environments, failure, github, moving, transport};
+use spillway::{
+    client, deploy, enroll, environments, failure, github, moving, transport, versions,
+};
 use std::ffi::OsString;
 use std::process::ExitCode;
 
@@ -22,7 +24,7 @@ spillway: manage Spillway environments and projects
 Usage: spillway <command>
 
 Commands (implemented progressively, see specs/):
-  env ...        the environments (ls, info, add, rm, set-limit, set-roles)
+  env ...        the environments (ls, info, versions, add, rm, set-limit, set-roles)
   workspace ...  the workspaces of every environment (ls, up, down)
   project ...    put a repository on an environment (create, deploy, key, ls)
   github ...     the link to GitHub (link, status, unlink, repos)
