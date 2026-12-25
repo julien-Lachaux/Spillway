@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId } from "vue";
 
+import SelectBox from "../components/SelectBox.vue";
 import TaskLinks from "../components/TaskLinks.vue";
 import type { Collected, EnvironmentSnapshot, TaskState, TrackedTask } from "../data/types";
 import { executionEnvironment } from "../model";
@@ -14,9 +15,13 @@ const props = defineProps<{
 
 const state = ref<TaskState | "">("");
 const project = ref("");
+const states: { value: TaskState | ""; label: string }[] = [
+  { value: "", label: text.allStates },
+  ...Object.entries(taskState).map(([value, label]) => ({ value: value as TaskState, label })),
+];
 const stateId = useId();
 const projectId = useId();
-const stateSelect = ref<HTMLSelectElement | null>(null);
+const stateSelect = ref<{ focus(): void } | null>(null);
 
 const projects = computed(() => [...new Set(props.tasks.items.map((t) => t.task.project))].sort());
 const shown = computed(() =>
@@ -45,17 +50,15 @@ function clear(): void {
     <div class="filters">
       <p>
         <label :for="stateId">{{ text.filterState }}</label>
-        <select :id="stateId" ref="stateSelect" v-model="state">
-          <option value="">{{ text.allStates }}</option>
-          <option v-for="(label, value) in taskState" :key="value" :value="value">{{ label }}</option>
-        </select>
+        <SelectBox :id="stateId" ref="stateSelect" v-model="state" :options="states" />
       </p>
       <p>
         <label :for="projectId">{{ text.filterProject }}</label>
-        <select :id="projectId" v-model="project">
-          <option value="">{{ text.allProjects }}</option>
-          <option v-for="name in projects" :key="name" :value="name">{{ name }}</option>
-        </select>
+        <SelectBox
+          :id="projectId"
+          v-model="project"
+          :options="[{ value: '', label: text.allProjects }, ...projects.map((name) => ({ value: name, label: name }))]"
+        />
       </p>
       <p role="status" class="detail">{{ text.taskCount(shown.length) }}</p>
     </div>

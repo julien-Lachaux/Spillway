@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId } from "vue";
 
+import SelectBox from "../components/SelectBox.vue";
 import type { DataClient } from "../data/client";
 import type { JournalEntry, TrackedTask } from "../data/types";
 import { dateTime } from "../format";
@@ -15,7 +16,7 @@ const all = useLoad(() => props.client.journal());
 const lines = computed(() => journalLines(all.value?.items ?? []));
 const filters = ref({ environment: "", project: "", agent: "", event: "", level: "" });
 const id = useId();
-const first = ref<HTMLSelectElement[]>([]);
+const first = ref<{ focus(): void }[]>([]);
 
 const distinct = (values: (string | null)[]) =>
   [...new Set(values.filter((v): v is string => v !== null))].sort();
@@ -71,10 +72,12 @@ function detail(entry: JournalEntry): string {
       <div class="filters">
         <p v-for="choice in choices" :key="choice.key">
           <label :for="`${id}-${choice.key}`">{{ choice.label }}</label>
-          <select :id="`${id}-${choice.key}`" ref="first" v-model="filters[choice.key]">
-            <option value="">{{ choice.all }}</option>
-            <option v-for="[value, label] in choice.options" :key="value" :value="value">{{ label }}</option>
-          </select>
+          <SelectBox
+            :id="`${id}-${choice.key}`"
+            ref="first"
+            v-model="filters[choice.key]"
+            :options="[{ value: '', label: choice.all }, ...choice.options.map((o) => ({ value: o[0]!, label: o[1]! }))]"
+          />
         </p>
         <p role="status" class="detail">{{ text.eventCount(shown.length) }}</p>
       </div>

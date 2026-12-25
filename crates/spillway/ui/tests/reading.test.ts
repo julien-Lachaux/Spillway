@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { fakeClient } from "../src/data/client";
 import { axeViolations } from "./axe";
-import { mount, unmountAll } from "./mount";
+import { choose, mount, unmountAll } from "./mount";
 
 afterEach(unmountAll);
 
@@ -72,11 +72,11 @@ describe("the filters of the workspaces", () => {
   it("are cleared by one button, which leaves the focus on the first", async () => {
     const user = userEvent.setup();
     const screen = mount(fakeClient(), "#/workspaces");
-    await user.selectOptions(await screen.findByLabelText("Environnement"), "local");
-    await user.selectOptions(screen.getByLabelText("Projet"), "demo-api");
+    await choose(user, await screen.findByLabelText("Environnement"), "local");
+    await choose(user, screen.getByLabelText("Projet"), "demo-api");
     await user.click(screen.getByRole("button", { name: "Effacer les filtres" }));
-    const environment = screen.getByLabelText("Environnement") as HTMLSelectElement;
-    expect(environment.value).toBe("");
+    const environment = screen.getByLabelText("Environnement");
+    expect(environment.textContent?.trim()).toBe("Tous les environnements");
     await waitFor(() => expect(document.activeElement).toBe(environment));
   });
 
@@ -84,9 +84,9 @@ describe("the filters of the workspaces", () => {
     const user = userEvent.setup();
     const screen = mount(fakeClient(), "#/workspaces/local%2Fdemo-site-fix-login/logs");
     const log = await screen.findByRole("log");
-    const select = screen.getByLabelText("Source") as HTMLSelectElement;
-    const [, first] = [...select.options].map((o) => o.value);
-    await user.selectOptions(select, first!);
+    await user.click(screen.getByLabelText("Source"));
+    const first = screen.getAllByRole("option")[1]!.firstElementChild!.textContent!;
+    await user.click(screen.getByRole("option", { name: first }));
     expect(log.textContent).toContain(first);
   });
 });

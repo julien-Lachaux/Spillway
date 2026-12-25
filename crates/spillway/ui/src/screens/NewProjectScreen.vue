@@ -5,6 +5,7 @@ import { usePerform } from "../actions";
 import ActionButton from "../components/ActionButton.vue";
 import CopyButton from "../components/CopyButton.vue";
 import GithubRepositoryPicker from "../components/GithubRepositoryPicker.vue";
+import SelectBox from "../components/SelectBox.vue";
 import type { DataClient } from "../data/client";
 import type { Deployment, DeploymentReady, DeploymentStep, EnvironmentSnapshot } from "../data/types";
 import { hasRole } from "../model";
@@ -237,10 +238,14 @@ onMounted(async () => {
     <p v-if="targets.length === 0" class="detail">{{ text.noTarget }}</p>
     <form v-else class="form" @submit.prevent="submit">
       <label :for="`${id}-kind`">{{ text.repositoryKind }}</label>
-      <select :id="`${id}-kind`" v-model="form.kind">
-        <option value="new">{{ text.newRepository }}</option>
-        <option value="existing">{{ text.existingRepository }}</option>
-      </select>
+      <SelectBox
+        :id="`${id}-kind`"
+        v-model="form.kind"
+        :options="[
+          { value: 'new', label: text.newRepository },
+          { value: 'existing', label: text.existingRepository },
+        ]"
+      />
 
       <template v-if="form.kind === 'new'">
         <label :for="`${id}-name`">{{ text.repositoryName }}</label>
@@ -248,10 +253,14 @@ onMounted(async () => {
         <label :for="`${id}-owner`">{{ text.owner }}</label>
         <input :id="`${id}-owner`" v-model="form.owner" type="text" maxlength="100" autocomplete="off" spellcheck="false" />
         <label :for="`${id}-visibility`">{{ text.visibility }}</label>
-        <select :id="`${id}-visibility`" v-model="form.visibility">
-          <option value="private">{{ text.privateRepository }}</option>
-          <option value="public">{{ text.publicRepository }}</option>
-        </select>
+        <SelectBox
+          :id="`${id}-visibility`"
+          v-model="form.visibility"
+          :options="[
+            { value: 'private', label: text.privateRepository },
+            { value: 'public', label: text.publicRepository },
+          ]"
+        />
         <p v-if="form.visibility === 'public'" class="reason">{{ text.publicWarning }}</p>
       </template>
       <template v-else>
@@ -261,9 +270,11 @@ onMounted(async () => {
       </template>
 
       <label :for="`${id}-environment`">{{ text.deployOn }}</label>
-      <select :id="`${id}-environment`" v-model="form.environment">
-        <option v-for="name in targets" :key="name" :value="name">{{ name }}</option>
-      </select>
+      <SelectBox
+        :id="`${id}-environment`"
+        v-model="form.environment"
+        :options="targets.map((name) => ({ value: name, label: name }))"
+      />
 
       <p><button type="submit" class="primary" :aria-disabled="busy">{{ text.deploy }}</button></p>
     </form>

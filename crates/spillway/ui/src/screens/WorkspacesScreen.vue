@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, useId, watch } from "vue";
 
+import SelectBox from "../components/SelectBox.vue";
 import ActionButton from "../components/ActionButton.vue";
 import RouteProbe from "../components/RouteProbe.vue";
 import WorkStatus from "../components/WorkStatus.vue";
@@ -113,17 +114,19 @@ const leftovers = computed(() => {
   <div class="filters">
     <p>
       <label :for="environmentId">{{ text.filterEnvironment }}</label>
-      <select :id="environmentId" v-model="environment">
-        <option value="">{{ text.allEnvironments }}</option>
-        <option v-for="e in dev" :key="e.name" :value="e.name">{{ e.name }}</option>
-      </select>
+      <SelectBox
+        :id="environmentId"
+        v-model="environment"
+        :options="[{ value: '', label: text.allEnvironments }, ...dev.map((e) => ({ value: e.name, label: e.name }))]"
+      />
     </p>
     <p>
       <label :for="projectId">{{ text.filterProject }}</label>
-      <select :id="projectId" v-model="project">
-        <option value="">{{ text.allProjects }}</option>
-        <option v-for="name in projects" :key="name" :value="name">{{ name }}</option>
-      </select>
+      <SelectBox
+        :id="projectId"
+        v-model="project"
+        :options="[{ value: '', label: text.allProjects }, ...projects.map((name) => ({ value: name, label: name }))]"
+      />
     </p>
     <p role="status" class="detail">{{ text.workspaceCount(rows.length) }}</p>
   </div>

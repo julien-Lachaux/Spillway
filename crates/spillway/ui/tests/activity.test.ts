@@ -6,7 +6,7 @@ import { fakeClient } from "../src/data/client";
 import type { Issue, JournalLine } from "../src/data/types";
 import { describe as words, journalLevel, journalLines } from "../src/model";
 import { axeViolations } from "./axe";
-import { mount, unmountAll } from "./mount";
+import { choose, mount, unmountAll } from "./mount";
 
 afterEach(unmountAll);
 
@@ -48,10 +48,10 @@ describe("the journal", () => {
     const client = { ...fakeClient(), journal: async () => ({ items: lines, missing: [] }) };
     const screen = mount(client, "#/journal");
     await screen.findByText("3 événements");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Projet" }), "demo-site");
+    await choose(user, screen.getByRole("combobox", { name: "Projet" }), "demo-site");
     expect(screen.getByText("2 événements")).toBeTruthy();
     expect(screen.getAllByRole("link", { name: "Ouvrir la tâche Add a search field" })[0]!.getAttribute("href")).toBe("#/tasks/local%2Ft-1");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Gravité" }), "danger");
+    await choose(user, screen.getByRole("combobox", { name: "Gravité" }), "Erreur");
     await user.click(screen.getByRole("button", { name: "Effacer les filtres" }));
     expect(screen.getByText("3 événements")).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Environnement" }));

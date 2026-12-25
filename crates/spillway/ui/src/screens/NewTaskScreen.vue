@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, useId } from "vue";
 
+import SelectBox from "../components/SelectBox.vue";
 import { usePerform } from "../actions";
 import type { DataClient } from "../data/client";
 import values from "../data/task-values.json";
@@ -77,11 +78,11 @@ async function create(): Promise<void> {
   <p v-if="targets.length === 0" class="detail">{{ text.noTaskTarget }}</p>
   <form v-else class="form" @submit.prevent="create">
     <label :for="`${id}-target`">{{ text.project }}</label>
-    <select :id="`${id}-target`" v-model="form.target">
-      <option v-for="(one, index) in targets" :key="`${one.orchestrator}/${one.project}`" :value="index">
-        {{ text.targetName(one.project, one.orchestrator) }}
-      </option>
-    </select>
+    <SelectBox
+      :id="`${id}-target`"
+      v-model="form.target"
+      :options="targets.map((one, index) => ({ value: index, label: text.targetName(one.project, one.orchestrator) }))"
+    />
 
     <label :for="`${id}-title`">{{ text.taskTitle }}</label>
     <input :id="`${id}-title`" v-model="form.title" type="text" required maxlength="200" pattern=".*\S.*" />
@@ -90,29 +91,37 @@ async function create(): Promise<void> {
     <textarea :id="`${id}-instructions`" v-model="form.instructions" rows="6" required maxlength="16000"></textarea>
 
     <label :for="`${id}-type`">{{ text.taskTypeLabel }}</label>
-    <select :id="`${id}-type`" v-model="form.type">
-      <option v-for="type in values.types" :key="type" :value="type">{{ taskType[type] ?? type }}</option>
-    </select>
+    <SelectBox
+      :id="`${id}-type`"
+      v-model="form.type"
+      :options="values.types.map((type) => ({ value: type, label: taskType[type] ?? type }))"
+    />
 
     <label :for="`${id}-level`">{{ text.level }}</label>
-    <select :id="`${id}-level`" v-model="form.level" :aria-describedby="`${id}-level-hint`">
-      <option v-for="(label, index) in levelName" :key="label" :value="index + 1">{{ label }}</option>
-    </select>
+    <SelectBox
+      :id="`${id}-level`"
+      v-model="form.level"
+      :aria-describedby="`${id}-level-hint`"
+      :options="levelName.map((label, index) => ({ value: index + 1, label }))"
+    />
     <p :id="`${id}-level-hint`" class="detail">{{ text.levelHint }}</p>
 
     <label :for="`${id}-agent`">{{ text.agent }}</label>
-    <select :id="`${id}-agent`" v-model="form.agent">
-      <option v-for="agent in values.agents" :key="agent" :value="agent">{{ agent }}</option>
-    </select>
+    <SelectBox
+      :id="`${id}-agent`"
+      v-model="form.agent"
+      :options="values.agents.map((agent) => ({ value: agent, label: agent }))"
+    />
 
     <label :for="`${id}-language`">{{ text.language }}</label>
     <input :id="`${id}-language`" v-model="form.language" type="text" maxlength="32" />
 
     <label :for="`${id}-environment`">{{ text.executionEnvironment }}</label>
-    <select :id="`${id}-environment`" v-model="form.environment">
-      <option value="">{{ text.automatic }}</option>
-      <option v-for="name in environments" :key="name" :value="name">{{ name }}</option>
-    </select>
+    <SelectBox
+      :id="`${id}-environment`"
+      v-model="form.environment"
+      :options="[{ value: '', label: text.automatic }, ...environments.map((name) => ({ value: name, label: name }))]"
+    />
 
     <p><button type="submit" class="primary" :aria-disabled="busy">{{ text.createTask }}</button></p>
     <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>

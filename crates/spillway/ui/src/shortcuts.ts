@@ -27,7 +27,7 @@ export function useShortcuts(options: {
       options.palette();
       return;
     }
-    const typing = target?.closest("input, textarea, select, [contenteditable]");
+    const typing = target?.closest("input, textarea, [role=combobox], [contenteditable]");
     if (!options.enabled() || typing || event.ctrlKey || event.metaKey || event.altKey) return;
     const keys = options.keys();
     let run: (() => void) | undefined;

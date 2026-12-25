@@ -6,6 +6,7 @@ import CopyButton from "../components/CopyButton.vue";
 import OpenButton from "../components/OpenButton.vue";
 import RestartButton from "../components/RestartButton.vue";
 import RouteProbe from "../components/RouteProbe.vue";
+import SelectBox from "../components/SelectBox.vue";
 import type { DataClient } from "../data/client";
 import type { Collected, EnvironmentSnapshot, TrackedTask, Workspace } from "../data/types";
 import { computed, ref, useId } from "vue";
@@ -153,10 +154,11 @@ const lines = computed(() =>
     <template v-else>
       <p>
         <label :for="sourceId">{{ text.logSource }}</label>
-        <select :id="sourceId" v-model="source">
-          <option value="">{{ text.allSources }}</option>
-          <option v-for="name in sources" :key="name" :value="name">{{ name }}</option>
-        </select>
+        <SelectBox
+          :id="sourceId"
+          v-model="source"
+          :options="[{ value: '', label: text.allSources }, ...sources.map((name) => ({ value: name, label: name }))]"
+        />
       </p>
       <pre class="log" role="log" tabindex="0" :aria-label="text.logsLabel"><template v-for="(line, index) in lines" :key="index">{{ line.time }} {{ line.container }} {{ line.text + "\n" }}</template></pre>
     </template>

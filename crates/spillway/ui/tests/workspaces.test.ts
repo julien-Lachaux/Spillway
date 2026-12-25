@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { fakeClient } from "../src/data/client";
 import { webLink } from "../src/url";
 import { axeViolations } from "./axe";
-import { mount, unmountAll } from "./mount";
+import { choose, mount, unmountAll } from "./mount";
 
 afterEach(unmountAll);
 
@@ -40,12 +40,12 @@ describe("the workspaces screen", () => {
   it("filters by environment and project, by keyboard or pointer", async () => {
     const user = userEvent.setup();
     const screen = await open();
-    await user.selectOptions(screen.getByRole("combobox", { name: "Environnement" }), "dev-server-1");
+    await choose(user, screen.getByRole("combobox", { name: "Environnement" }), "dev-server-1");
     expect(rows(screen)).toHaveLength(3);
-    await user.selectOptions(screen.getByRole("combobox", { name: "Projet" }), "demo-api");
+    await choose(user, screen.getByRole("combobox", { name: "Projet" }), "demo-api");
     expect(rows(screen)).toHaveLength(1);
     expect(screen.getByText("1 atelier")).toBeTruthy();
-    await user.selectOptions(screen.getByRole("combobox", { name: "Environnement" }), "local");
+    await choose(user, screen.getByRole("combobox", { name: "Environnement" }), "local");
     expect(screen.getByText("Aucun atelier ne correspond à ces filtres.")).toBeTruthy();
   });
 

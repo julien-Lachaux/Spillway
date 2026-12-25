@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fakeClient } from "../src/data/client";
 import { axeViolations } from "./axe";
-import { mount, unmountAll } from "./mount";
+import { choose, mount, unmountAll } from "./mount";
 
 afterEach(unmountAll);
 
@@ -146,7 +146,7 @@ describe("a new project", () => {
   it("warns that a public repository is readable by all", async () => {
     const user = userEvent.setup();
     mount(fakeClient({ github: "octo-example" }), "#/new-project");
-    await user.selectOptions(await page.findByLabelText("Visibilité"), "public");
+    await choose(user, await page.findByLabelText("Visibilité"), "Public");
     expect(main().getByText(/lisible par tous/)).toBeTruthy();
   });
 
@@ -155,7 +155,7 @@ describe("a new project", () => {
     const client = fakeClient({ github: "octo-example" });
     client.deployProject = () => Promise.reject(new Error("protected branch (failed)"));
     mount(client, "#/new-project");
-    await user.selectOptions(await page.findByLabelText("Dépôt"), "existing");
+    await choose(user, await page.findByLabelText("Dépôt"), "Dépôt existant");
     await user.type(page.getByLabelText(/propriétaire/), "acme/demo{Enter}");
     expect((await page.findByRole("alert")).textContent).toContain("protected branch");
   });

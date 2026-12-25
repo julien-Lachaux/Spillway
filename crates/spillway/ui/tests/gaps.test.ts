@@ -6,7 +6,7 @@ import { fakeClient } from "../src/data/client";
 import fake from "../src/data/fake.json";
 import { defaultKeys, keysOf, refusal } from "../src/keys";
 import { axeViolations } from "./axe";
-import { mount, unmountAll } from "./mount";
+import { choose, mount, unmountAll } from "./mount";
 
 afterEach(unmountAll);
 
@@ -90,7 +90,7 @@ describe("a new task", () => {
     const user = userEvent.setup();
     mount(fakeClient(), "#/tasks/new");
     await fill(user);
-    await user.selectOptions(page.getByLabelText("Niveau"), "5");
+    await choose(user, page.getByLabelText("Niveau"), "5 · critique");
     await user.click(page.getByRole("button", { name: "Créer la tâche" }));
     expect(await page.findByRole("button", { name: "Valider le niveau 5" })).toBeTruthy();
   });
