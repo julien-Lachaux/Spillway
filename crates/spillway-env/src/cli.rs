@@ -91,11 +91,12 @@ Commands:
                       providers of agents configured here; --test runs their test
   journal export [--since YYYY-MM-DD]
                       events of the attempt journal (read-only)
+  run list [--project <project>] [--limit <n>]
+                      runs of this runner, the last to arrive first (50 by default)
+  run output <id> [--tail <n>]
+                      end of the output of a run (200 lines by default)
   version             version and supported contracts, one JSON line
   rpc                 read one JSON request on stdin, answer in JSON lines
-
-Not implemented yet (see specs/):
-  run
 
 Options:
   --json              print the result as JSON (the same as rpc)
@@ -211,7 +212,8 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
                 | "worktree"
                 | "route"
                 | "agent"
-                | "provider")
+                | "provider"
+                | "run")
         )
     ) || words
         .get(..2)
@@ -255,6 +257,10 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
             }
             if request.command == "journal.export" {
                 request.args = crate::journal::from_cli(rest).map_err(usage)?;
+                return Ok(Invocation::Run(request));
+            }
+            if matches!(request.command.as_str(), "run.list" | "run.output") {
+                request.args = crate::runs::from_cli(&request.command, rest).map_err(usage)?;
                 return Ok(Invocation::Run(request));
             }
             if crate::workspaces::handles(&request.command) {

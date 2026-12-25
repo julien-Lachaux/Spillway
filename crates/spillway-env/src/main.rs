@@ -23,6 +23,7 @@ mod process;
 mod projects;
 mod repo;
 mod requests;
+mod runs;
 mod settings;
 mod update;
 mod workspaces;

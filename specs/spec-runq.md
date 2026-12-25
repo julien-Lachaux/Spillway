@@ -101,8 +101,8 @@ State in `$SPILLWAY_RUNQ_HOME` (default `~/runq`) on the runner:
 
 - `queue/seq`: last ticket number handed out.
 - `queue/tickets/<number on 12 digits>`: one file per live task (task, project, pid and start
-  time of the owner process, client, label, command, state, process group of the command). The
-  order of the names is the arrival order.
+  time of the owner process, client, label, command, commit, state, process group of the
+  command). The order of the names is the arrival order.
 - `queue/.lock`: `flock` held for milliseconds to read or change `seq` and `tickets`. Never held
   during a run, never inherited by the command.
 
@@ -201,7 +201,8 @@ command are not in the group and stay up between runs, on purpose.
 5. The order is the arrival of `runq run`, after the push: two requests less than a second apart
    may swap.
 6. First push of a project sends the whole history unless the bare repo was seeded (`--seed`).
-7. Logs: the 50 most recent (`SPILLWAY_RUNQ_LOG_KEEP`) are kept; `history.tsv` has one line per task.
+7. Logs: the 50 most recent (`SPILLWAY_RUNQ_LOG_KEEP`) are kept; `history.tsv` has one line per task, whose
+   last column is the commit (absent from the lines written before 2026-12-25).
 
 ## Divergence from decisions
 

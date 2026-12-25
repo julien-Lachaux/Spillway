@@ -4,7 +4,7 @@
 # network. Each test gets its own runner state (SPILLWAY_RUNQ_HOME) and its own source repo.
 #
 # Port of the prototype's tests/test-runq.sh: 29 original checks (P01-P29) plus the 6 checks of
-# the client base (B1-B6), and later additions (S1-S4). Each @test name starts with its id; the mapping
+# the client base (B1-B6), and later additions (S1-S5). Each @test name starts with its id; the mapping
 # is in specs/spec-runq.md.
 
 bats_require_minimum_version 1.5.0
@@ -441,6 +441,16 @@ orphan_scenario() {
   remote -- sh -c 'exit 3' 2>/dev/null || true
   [ "$(wc -l <"$SPILLWAY_RUNQ_HOME/history.tsv")" -eq 2 ]
   [ "$(cut -f8,9 "$SPILLWAY_RUNQ_HOME/history.tsv" | tr '\t\n' ': ')" = "0:done 3:done " ]
+}
+
+@test "S5 the commit of a run is in its ticket, then in the history" {
+  local sha
+  sha="$(pushed_head)"
+  # The task reads its own ticket.
+  run runq run --project toy --sha "$sha" -- sh -c "cat '$SPILLWAY_RUNQ_HOME'/queue/tickets/*"
+  [ "$status" -eq 0 ]
+  grep -qx "sha=$sha" <<<"$output"
+  [ "$(cut -f10 "$SPILLWAY_RUNQ_HOME/history.tsv")" = "$sha" ]
 }
 
 @test "P29 snapshot refs removed (task and base)" {
