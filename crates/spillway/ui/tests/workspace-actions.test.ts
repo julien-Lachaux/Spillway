@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fakeClient } from "../src/data/client";
-import { mount, unmountAll } from "./mount";
+import { choose, mount, unmountAll } from "./mount";
 
 afterEach(unmountAll);
 
@@ -142,7 +142,7 @@ describe("a new workspace", () => {
   it("is created from a clone, then shown", async () => {
     const user = userEvent.setup();
     const screen = await open("#/workspaces/new");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Environnement" }), "local");
+    await choose(user, screen.getByRole("combobox", { name: "Environnement" }), "local");
     await user.type(screen.getByRole("textbox", { name: "Branche" }), "feat/new");
     await user.click(screen.getByRole("button", { name: "Créer l'atelier" }));
     await expect

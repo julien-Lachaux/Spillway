@@ -1,4 +1,4 @@
-import { axeViolations, expect, open, test, title } from "./fixtures";
+import { axeViolations, expect, open, test, title, choose } from "./fixtures";
 
 test("an environment is added with the keyboard, after the fingerprint is confirmed", async ({ page }) => {
   await open(page, "#/add-environment");
@@ -35,7 +35,7 @@ test("a failed step is retried alone, and GitHub is unlinked, with the keyboard"
   await page.getByRole("button", { name: "Lier un compte" }).press("Enter");
   await expect(page.getByText("Compte lié : octo-example")).toBeVisible();
   await page.getByRole("link", { name: "Ajouter un projet" }).press("Enter");
-  await page.getByLabel("Dépôt", { exact: true }).selectOption("existing");
+  await choose(page, page.getByLabel("Dépôt", { exact: true }), "Dépôt existant");
   await expect(page.getByRole("table", { name: "Dépôts accessibles" })).toBeVisible();
   expect(await axeViolations(page)).toEqual([]);
   await page.getByLabel(/propriétaire\/dépôt/).fill("acme/demo-flaky");

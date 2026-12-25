@@ -6,7 +6,7 @@ import { fakeClient } from "../src/data/client";
 import type { TrackedTask } from "../src/data/types";
 import { cardUrl } from "../src/model";
 import { axeViolations } from "./axe";
-import { mount, unmountAll } from "./mount";
+import { choose, mount, unmountAll } from "./mount";
 
 afterEach(unmountAll);
 
@@ -33,8 +33,8 @@ describe("the list of tasks", () => {
     const user = userEvent.setup();
     const screen = mount(fakeClient(), "#/tasks");
     const state = await screen.findByRole("combobox", { name: "État" });
-    await user.selectOptions(state, "done");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Projet" }), "demo-api");
+    await choose(user, state, "Terminée");
+    await choose(user, screen.getByRole("combobox", { name: "Projet" }), "demo-api");
     await user.click(screen.getByRole("button", { name: "Effacer les filtres" }));
     expect(screen.getByText("5 tâches")).toBeTruthy();
     expect(document.activeElement).toBe(state);

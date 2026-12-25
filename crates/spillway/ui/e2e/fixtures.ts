@@ -1,4 +1,4 @@
-import { expect, test as base, type Page } from "@playwright/test";
+import { expect, test as base, type Locator, type Page } from "@playwright/test";
 import { createRequire } from "node:module";
 
 export { expect };
@@ -57,4 +57,10 @@ export async function axeViolations(page: Page): Promise<string[]> {
     const result = await axe.run(document);
     return result.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(" ")).join(", ")})`);
   });
+}
+
+/** Opens a drop-down and clicks the option of that name. */
+export async function choose(page: Page, field: Locator, name: string): Promise<void> {
+  await field.click();
+  await page.getByRole("option", { name, exact: true }).click();
 }

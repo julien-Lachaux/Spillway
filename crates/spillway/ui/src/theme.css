@@ -101,8 +101,7 @@ button:focus-visible,
 [tabindex="0"]:focus-visible,
 h1:focus-visible,
 [role="tab"]:focus-visible,
-[role="tabpanel"]:focus-visible,
-select:focus-visible {
+[role="tabpanel"]:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
@@ -913,19 +912,148 @@ code {
   font-size: 0.9rem;
 }
 
-select {
+/* The drop-down of SelectBox.vue. The class is doubled to win over the rules of every button. */
+.select-field.select-field {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+  max-width: 100%;
   padding: 0.3rem 0.5rem;
-  border: 1px solid var(--color-border);
-  border-radius: 0.4rem;
+  border-radius: 6px;
   background: var(--color-chrome);
-  color: var(--color-text);
-  font: inherit;
+  text-align: left;
 }
 
-/* Drop-downs keep their own style: the prototype's are about to change. */
-select:hover,
-select:focus-visible {
-  box-shadow: 0 0 0.6rem var(--color-accent);
+/* The halo and the pink border are the focus indicator. The outline stays, unseen, so that
+   forced colours draw it. */
+.select-field.select-field:is(:hover, :focus, [aria-expanded="true"]):not(:disabled) {
+  border-color: var(--color-accent);
+  background: var(--color-chrome);
+  box-shadow: var(--neon);
+  outline: 2px solid transparent;
+}
+
+.select-value {
+  display: grid;
+  min-width: 0;
+}
+
+.select-value > span {
+  grid-area: 1 / 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.select-sizer {
+  height: 0;
+  visibility: hidden;
+}
+
+.select-sizer::before {
+  content: attr(data-label);
+}
+
+.select-chevron {
+  flex: none;
+  color: var(--color-muted);
+}
+
+.select-field:is(:hover, :focus, [aria-expanded="true"]):not(:disabled) .select-chevron {
+  color: var(--color-accent);
+}
+
+.select-popup {
+  position: fixed;
+  inset: auto;
+  z-index: 50;
+  box-sizing: border-box;
+  display: block;
+  max-width: calc(100vw - 16px);
+  margin: 0;
+  padding: 0;
+  overflow: hidden auto;
+  border: 1px solid var(--color-accent);
+  border-radius: 6px;
+  background: var(--color-chrome);
+  color: var(--color-text);
+  box-shadow:
+    var(--neon),
+    0 12px 32px color-mix(in oklab, var(--color-chrome) 70%, transparent);
+  text-align: left;
+}
+
+/* The left padding is the field's: the chosen label does not move when the list opens. */
+.select-option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  min-height: var(--select-row, 2rem);
+  padding: 0.2rem 0.5rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.select-option > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.select-check {
+  margin-left: auto;
+  padding-left: 1rem;
+  color: var(--color-accent);
+  visibility: hidden;
+}
+
+.select-option[aria-selected="true"] {
+  color: var(--color-accent);
+}
+
+.select-option[aria-selected="true"] .select-check {
+  visibility: visible;
+}
+
+.select-option.active {
+  background: var(--color-accent-bg);
+  color: var(--color-accent);
+}
+
+/* Faint: WCAG asks no contrast of a control that is disabled. */
+.select-option[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .select-popup {
+    animation: select-fade 0.12s ease-out;
+  }
+}
+
+@keyframes select-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (forced-colors: active) {
+  .select-popup {
+    border-color: CanvasText;
+    box-shadow: none;
+  }
+
+  .select-option.active {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .select-field.select-field:is(:hover, :focus, [aria-expanded="true"]) {
+    outline-color: Highlight;
+  }
 }
 
 .copy {

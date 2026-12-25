@@ -4,6 +4,7 @@ import { computed, ref, useId } from "vue";
 import type { DataClient } from "../data/client";
 import { text } from "../strings";
 import ActionButton from "./ActionButton.vue";
+import SelectBox from "./SelectBox.vue";
 
 const props = defineProps<{
   client: DataClient;
@@ -21,9 +22,12 @@ const id = useId();
 <template>
   <div class="move">
     <label :for="id">{{ text.moveTo(project) }}</label>
-    <select :id="id" :value="to" @change="chosen = ($event.target as HTMLSelectElement).value">
-      <option v-for="name in targets" :key="name" :value="name">{{ name }}</option>
-    </select>
+    <SelectBox
+      :id="id"
+      :model-value="to"
+      :options="targets.map((name) => ({ value: name, label: name }))"
+      @update:model-value="chosen = $event"
+    />
     <ActionButton
       :label="text.move(project)"
       :done="text.moved(project, to)"

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { fakeClient } from "../src/data/client";
 import { axeViolations } from "./axe";
-import { mount, unmountAll } from "./mount";
+import { choose, mount, unmountAll } from "./mount";
 
 afterEach(unmountAll);
 
@@ -23,7 +23,7 @@ describe("the orchestrator, tasks, activity and journal screens", () => {
     const screen = mount(fakeClient(), "#/tasks");
     await screen.findByText("5 tâches");
     expect(screen.getByText(/rien n'est affiché pour : dev-server-2/)).toBeTruthy();
-    await user.selectOptions(screen.getByRole("combobox", { name: "État" }), "failed");
+    await choose(user, screen.getByRole("combobox", { name: "État" }), "En échec");
     expect(screen.getByText("1 tâche")).toBeTruthy();
     await user.click(screen.getByRole("link", { name: "Export the list" }));
     await title(screen, "Export the list");
@@ -58,7 +58,7 @@ describe("the orchestrator, tasks, activity and journal screens", () => {
     const screen = mount(fakeClient(), "#/journal");
     await screen.findByRole("table");
     expect(screen.getAllByRole("row")).toHaveLength(5);
-    await user.selectOptions(screen.getByRole("combobox", { name: "Environnement" }), "dev-server-1");
+    await choose(user, screen.getByRole("combobox", { name: "Environnement" }), "dev-server-1");
     expect(screen.getAllByRole("row")).toHaveLength(2);
     expect(screen.getByRole("table").textContent).toContain("billing-rules · niveau 5 · par operator");
   });

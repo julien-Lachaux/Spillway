@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, useId } from "vue";
 
+import SelectBox from "../components/SelectBox.vue";
 import { usePerform } from "../actions";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot } from "../data/types";
@@ -68,23 +69,21 @@ async function create(): Promise<void> {
   <p v-if="!target" class="detail">{{ text.noWorkspaceTarget }}</p>
   <form v-else class="form" @submit.prevent="create">
     <label :for="`${id}-environment`">{{ text.environmentColumn }}</label>
-    <select
+    <SelectBox
       :id="`${id}-environment`"
-      :value="target.name"
-      @change="form.environment = ($event.target as HTMLSelectElement).value"
-    >
-      <option v-for="one in targets" :key="one.name" :value="one.name">{{ one.name }}</option>
-    </select>
+      :model-value="target.name"
+      :options="targets.map((one) => ({ value: one.name, label: one.name }))"
+      @update:model-value="form.environment = $event"
+    />
     <p v-if="full" class="reason">{{ full }}</p>
 
     <label :for="`${id}-project`">{{ text.project }}</label>
-    <select
+    <SelectBox
       :id="`${id}-project`"
-      :value="project"
-      @change="form.project = ($event.target as HTMLSelectElement).value"
-    >
-      <option v-for="name in projects" :key="name" :value="name">{{ name }}</option>
-    </select>
+      :model-value="project ?? ''"
+      :options="projects.map((name) => ({ value: name, label: name }))"
+      @update:model-value="form.project = $event"
+    />
 
     <label :for="`${id}-branch`">{{ text.branchName }}</label>
     <input :id="`${id}-branch`" v-model="form.branch" type="text" required maxlength="200" pattern="\S+" />

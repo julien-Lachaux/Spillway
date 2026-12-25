@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, loaded, open, test, title } from "./fixtures";
+import { expect, loaded, open, test, title, choose } from "./fixtures";
 
 const sections: [string, string, string][] = [
   ["a", "overview", "Aperçu"],
@@ -70,16 +70,16 @@ async function show(page: Page, name: string): Promise<void> {
 
 test("filters the lists", async ({ page }) => {
   await open(page, "#/tasks");
-  await page.getByLabel("État", { exact: true }).selectOption({ label: "En échec" });
+  await choose(page, page.getByLabel("État", { exact: true }), "En échec");
   await expect(page.getByRole("status").filter({ hasText: "1 tâche" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Export the list" })).toBeVisible();
 
   await show(page, "Ateliers");
-  await page.getByLabel("Projet").selectOption("demo-lib");
+  await choose(page, page.getByLabel("Projet"), "demo-lib");
   await expect(page.getByRole("status").filter({ hasText: "1 atelier" })).toBeVisible();
 
   await show(page, "Journal");
-  await page.getByLabel("Environnement", { exact: true }).selectOption("dev-server-1");
+  await choose(page, page.getByLabel("Environnement", { exact: true }), "dev-server-1");
   await expect(page.getByRole("main").locator("tbody tr")).toHaveCount(1);
 });
 

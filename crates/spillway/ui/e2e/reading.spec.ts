@@ -1,4 +1,4 @@
-import { expect, open, test } from "./fixtures";
+import { choose, expect, open, test } from "./fixtures";
 
 test("a deploy key is checked from the keyboard", async ({ page }) => {
   await open(page, "#/projects/demo-api");
@@ -20,12 +20,12 @@ test("the tabs of a workspace are reached and changed with the keyboard", async 
 test("the filters of the workspaces are cleared from the keyboard", async ({ page }) => {
   await open(page, "#/workspaces");
   const environment = page.getByLabel("Environnement", { exact: true });
-  await environment.selectOption("local");
-  await page.getByLabel("Projet", { exact: true }).selectOption("demo-api");
+  await choose(page, environment, "local");
+  await choose(page, page.getByLabel("Projet", { exact: true }), "demo-api");
   await page.getByRole("button", { name: "Effacer les filtres" }).focus();
   await page.keyboard.press("Enter");
   await expect(environment).toBeFocused();
-  await expect(environment).toHaveValue("");
+  await expect(environment).toHaveText("Tous les environnements");
 });
 
 test("walks the orchestrator tabs with the keyboard", async ({ page }) => {

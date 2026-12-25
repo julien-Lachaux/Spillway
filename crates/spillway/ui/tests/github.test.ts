@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fakeClient } from "../src/data/client";
 import { axeViolations } from "./axe";
-import { mount, unmountAll } from "./mount";
+import { choose, mount, unmountAll } from "./mount";
 
 afterEach(unmountAll);
 
@@ -109,7 +109,7 @@ describe("the deployment screen", () => {
     const client = linked();
     const begin = vi.spyOn(client, "deployProject");
     mount(client, "#/new-project");
-    await user.selectOptions(await page.findByLabelText("Dépôt"), "existing");
+    await choose(user, await page.findByLabelText("Dépôt"), "Dépôt existant");
     const table = await page.findByRole("table", { name: "Dépôts accessibles" });
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows.map((r) => [...r.querySelectorAll("th, td")].slice(1).map((c) => c.textContent))).toEqual([
@@ -133,7 +133,7 @@ describe("the deployment screen", () => {
     const client = linked();
     const list = vi.spyOn(client, "githubRepositories").mockRejectedValueOnce(new Error("rate limit (failed)"));
     mount(client, "#/new-project");
-    await user.selectOptions(await page.findByLabelText("Dépôt"), "existing");
+    await choose(user, await page.findByLabelText("Dépôt"), "Dépôt existant");
     expect((await page.findByRole("alert")).textContent).toContain("rate limit");
     await user.click(button("Réessayer"));
     expect(await page.findByRole("table", { name: "Dépôts accessibles" })).toBeTruthy();
