@@ -114,7 +114,7 @@ async function create(): Promise<void> {
       <option v-for="name in environments" :key="name" :value="name">{{ name }}</option>
     </select>
 
-    <p><button type="submit" :aria-disabled="busy">{{ text.createTask }}</button></p>
+    <p><button type="submit" class="primary" :aria-disabled="busy">{{ text.createTask }}</button></p>
     <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
   </form>
 </template>

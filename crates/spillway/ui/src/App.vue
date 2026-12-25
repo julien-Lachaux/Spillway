@@ -308,7 +308,7 @@ watch(route, async () => {
       <p v-else-if="environments.length === 0">{{ text.none }}</p>
       <template v-else-if="route.screen === 'overview'">
         <p v-if="projects.length === 0 || environments.length <= 1">
-          <template v-if="projects.length === 0">{{ text.firstSteps }} </template><a :href="href('welcome')">{{ text.welcome }}</a>
+          <template v-if="projects.length === 0">{{ text.firstSteps }} </template><a class="inline" :href="href('welcome')">{{ text.welcome }}</a>
         </p>
         <OverviewScreen :client="client" :environments="environments" :issues="issues" />
       </template>

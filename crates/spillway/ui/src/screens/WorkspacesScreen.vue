@@ -102,7 +102,7 @@ const leftovers = computed(() => {
 </script>
 
 <template>
-  <p><a :href="href('workspaces', 'new')">{{ text.newWorkspace }}</a></p>
+  <p><a class="btn primary" :href="href('workspaces', 'new')">{{ text.newWorkspace }}</a></p>
   <div class="filters">
     <p>
       <label :for="environmentId">{{ text.filterEnvironment }}</label>

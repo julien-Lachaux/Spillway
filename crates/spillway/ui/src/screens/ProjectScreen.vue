@@ -41,7 +41,7 @@ const rows = computed(() =>
       <dd class="mono">{{ distinct(repositories.map((r) => r.min_version)) || text.noPin }}</dd>
     </dl>
     <p v-for="repository in onGithub" :key="repository">
-      <a :href="href('new-project', repository)">{{ text.deployTo(repository) }}</a>
+      <a class="btn primary" :href="href('new-project', repository)">{{ text.deployTo(repository) }}</a>
     </p>
     <p v-if="repositories.length && repositories.every((r) => !r.has_up_command)" class="detail">{{ text.noUpCommand }}</p>
   </div>

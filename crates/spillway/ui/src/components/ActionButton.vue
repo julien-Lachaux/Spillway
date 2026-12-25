@@ -10,7 +10,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "reka-ui";
-import { onUnmounted, ref, useId } from "vue";
+import { computed, onUnmounted, ref, useId } from "vue";
 
 import { usePerform } from "../actions";
 import { text } from "../strings";
@@ -30,7 +30,11 @@ const props = defineProps<{
   name?: string;
   /** Why the action is not offered: the button stays reachable and says so. */
   blocked?: string;
+  /** How it is framed. A deletion is dangerous without saying so. */
+  tone?: "primary" | "danger";
 }>();
+
+const look = computed(() => props.tone ?? (props.hold ? "danger" : undefined));
 
 const reasonId = useId();
 
@@ -105,7 +109,7 @@ async function run(): Promise<void> {
 <template>
   <span class="action">
     <template v-if="blocked">
-      <button type="button" aria-disabled="true" :aria-label="name" :aria-describedby="reasonId">{{ label }}</button>
+      <button type="button" :class="look" aria-disabled="true" :aria-label="name" :aria-describedby="reasonId">{{ label }}</button>
       <span :id="reasonId" class="detail">{{ blocked }}</span>
     </template>
     <AlertDialogRoot v-else-if="confirm" :open="open" @update:open="toggle">
@@ -113,7 +117,7 @@ async function run(): Promise<void> {
         type="button"
         :aria-label="name"
         :aria-disabled="busy"
-        :class="{ hold, holding }"
+        :class="[look, { hold, holding }]"
         @pointerdown.left="press"
         @pointerup="release"
         @pointerleave="release"
@@ -132,12 +136,12 @@ async function run(): Promise<void> {
           <AlertDialogDescription>{{ confirm.detail }}</AlertDialogDescription>
           <p class="dialog-actions">
             <AlertDialogCancel type="button">{{ text.cancel }}</AlertDialogCancel>
-            <AlertDialogAction type="button" @click="run">{{ label }}</AlertDialogAction>
+            <AlertDialogAction type="button" :class="look ?? 'primary'" @click="run">{{ label }}</AlertDialogAction>
           </p>
         </AlertDialogContent>
       </AlertDialogPortal>
     </AlertDialogRoot>
-    <button v-else type="button" :aria-label="name" :aria-disabled="busy" @click="run">{{ label }}</button>
+    <button v-else type="button" :class="look" :aria-label="name" :aria-disabled="busy" @click="run">{{ label }}</button>
     <span role="status" class="detail">{{ status }}</span>
     <span v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</span>
   </span>

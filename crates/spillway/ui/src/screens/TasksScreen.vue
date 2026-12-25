@@ -23,7 +23,7 @@ const shown = computed(() =>
 </script>
 
 <template>
-  <p><a :href="href('tasks', 'new')">{{ text.newTask }}</a></p>
+  <p><a class="btn primary" :href="href('tasks', 'new')">{{ text.newTask }}</a></p>
   <p v-if="tasks.missing.length" class="reason">{{ text.missing(tasks.missing.join(", ")) }}</p>
   <div class="filters">
     <p>

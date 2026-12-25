@@ -35,6 +35,7 @@ async function markRead(id: string): Promise<void> {
       <!-- Kept once read, so that the focus stays on it. -->
       <button
         type="button"
+        class="ghost"
         :aria-disabled="issue.read"
         :aria-label="issue.read ? text.isReadAbout(issue.title) : text.markReadAbout(issue.title)"
         @click="issue.read || markRead(issue.id)"

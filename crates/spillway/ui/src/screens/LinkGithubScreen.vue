@@ -95,7 +95,7 @@ onUnmounted(() => {
   <form v-else-if="login === null" class="form" @submit.prevent="start">
     <label :for="`${id}-client`">{{ text.clientId }}</label>
     <input :id="`${id}-client`" v-model="clientId" type="text" maxlength="100" autocomplete="off" spellcheck="false" />
-    <p><button type="submit" :aria-disabled="busy">{{ text.startLink }}</button></p>
+    <p><button type="submit" class="primary" :aria-disabled="busy">{{ text.startLink }}</button></p>
   </form>
-  <p v-if="login"><a :href="href('new-project')">{{ text.newProject }}</a></p>
+  <p v-if="login"><a class="btn primary" :href="href('new-project')">{{ text.newProject }}</a></p>
 </template>

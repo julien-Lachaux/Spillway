@@ -176,7 +176,7 @@ onMounted(async () => {
   <p><a :href="href('projects')">{{ text.allProjectsBack }}</a></p>
   <p v-if="login === undefined" role="status">{{ text.githubChecking }}</p>
   <p v-else-if="login === null">
-    {{ text.githubFirst }} <a :href="href('link-github')">{{ text.linkGithub }}</a>
+    {{ text.githubFirst }} <a class="inline" :href="href('link-github')">{{ text.linkGithub }}</a>
   </p>
   <p v-else>{{ text.githubLinked(login) }}</p>
 
@@ -213,10 +213,10 @@ onMounted(async () => {
       </dl>
     </template>
     <p v-if="shown.next !== 'done'">
-      <button v-if="shown.key" type="button" :aria-disabled="busy" @click="run(() => steps(false))">
+      <button v-if="shown.key" type="button" class="primary" :aria-disabled="busy" @click="run(() => steps(false))">
         {{ text.keyAdded }}
       </button>
-      <button v-else-if="shown.failed" type="button" :aria-disabled="busy" @click="run(() => steps(true))">
+      <button v-else-if="shown.failed" type="button" class="primary" :aria-disabled="busy" @click="run(() => steps(true))">
         {{ text.retryStep }}
       </button>
       <button v-else-if="!busy" type="button" @click="run(() => steps(false))">
@@ -225,6 +225,7 @@ onMounted(async () => {
       <ActionButton
         v-if="!busy"
         :label="text.abandon"
+        tone="danger"
         :done="text.abandoned"
         :confirm="confirmAbandon(shown.environment, shown.repository)"
         :action="() => abandon(shown!.environment, shown!.repository)"
@@ -264,7 +265,7 @@ onMounted(async () => {
         <option v-for="name in targets" :key="name" :value="name">{{ name }}</option>
       </select>
 
-      <p><button type="submit" :aria-disabled="busy">{{ text.deploy }}</button></p>
+      <p><button type="submit" class="primary" :aria-disabled="busy">{{ text.deploy }}</button></p>
     </form>
   </template>
 
@@ -279,6 +280,7 @@ onMounted(async () => {
         <ActionButton
           v-if="!busy"
           :label="text.abandon"
+        tone="danger"
           :name="text.abandonOne(one.repository, one.environment)"
           :done="text.abandoned"
           :confirm="confirmAbandon(one.environment, one.repository)"

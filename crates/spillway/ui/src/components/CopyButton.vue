@@ -20,6 +20,6 @@ async function copy(): Promise<void> {
 </script>
 
 <template>
-  <button type="button" class="copy" :aria-label="label ?? text.copyUrl(value)" @click="copy">{{ text.copy }}</button>
+  <button type="button" class="copy ghost" :aria-label="label ?? text.copyUrl(value)" @click="copy">{{ text.copy }}</button>
   <span role="status" class="visually-hidden">{{ outcome }}</span>
 </template>

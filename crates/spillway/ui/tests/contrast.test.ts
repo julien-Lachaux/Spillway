@@ -53,6 +53,18 @@ describe("WCAG AA contrast", () => {
     }
   });
 
+  it("keeps a primary button readable, at rest and hovered", () => {
+    for (const background of ["primary", "primary-hover"]) {
+      expect(ratio(token("accent"), token(background))).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("keeps text readable on a hovered button", () => {
+    for (const text of ["text", "accent", "danger"]) {
+      expect(ratio(token(text), token("track"))).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it("keeps a gauge fill visible on its track", () => {
     for (const fill of ["accent", "warning"]) {
       expect(ratio(token(fill), token("track"))).toBeGreaterThanOrEqual(3);

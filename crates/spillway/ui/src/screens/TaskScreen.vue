@@ -31,18 +31,21 @@ const reachable = computed(
     <ActionButton
       v-if="tracked.task.waiting_reason === 'approval'"
       :label="text.approveTask"
+      tone="primary"
       :done="text.approved"
       :action="() => client.approveTask(tracked.orchestrator, tracked.task.id)"
     />
     <ActionButton
       v-if="tracked.task.state === 'failed'"
       :label="text.retryTask"
+      tone="primary"
       :done="text.retried"
       :action="() => client.retryTask(tracked.orchestrator, tracked.task.id)"
     />
     <ActionButton
       v-if="['waiting', 'running', 'review'].includes(tracked.task.state)"
       :label="text.stopTask"
+      tone="danger"
       :done="text.stopped"
       :confirm="{ title: text.stopTitle(tracked.task.title), detail: text.stopDetail }"
       :action="() => client.stopTask(tracked.orchestrator, tracked.task.id)"

@@ -51,7 +51,7 @@ const goBack = () => history.back();
 
 <template>
   <header class="topbar">
-    <button v-if="back" type="button" :aria-label="text.backName" @click="goBack">
+    <button v-if="back" type="button" class="ghost" :aria-label="text.backName" @click="goBack">
       <span aria-hidden="true">←</span> {{ text.back }}
     </button>
     <nav v-if="parent" class="crumbs" :aria-label="text.breadcrumb">
