@@ -136,6 +136,7 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `journal` | | attempt events | `journal.export` of each environment |
 | `configuration` | | thresholds, shortcuts, providers, `welcome`, `version` (the client's) | client settings, `provider.list` |
 | `provider_test` | | as `configuration` | `provider.list` with `test: true` |
+| `key_check` | `environment`, `project` | `{state}`: `active`, `revoked` or `unknown` | `repo.check`, on request |
 
 ### Actions
 
@@ -151,12 +152,13 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `route_remove` | `environment`, `address` | `route.remove` |
 | `route_probe` | `environment`, `host` | `route.list` with `probe`; answers with that route |
 | `environment_remove` | `environment` | as `spillway env rm` |
+| `environment_limit` | `environment`, `key` (`max_workspaces` or `max_runs`), `value` | `environment.request-limit`; answers `{pending}` |
 | `check_environment` | `environment` | `environment.check` |
 | `task_stop`, `task_retry` | `orchestrator`, `task` | `task.stop`, `task.retry` |
 | `task_approve` | `orchestrator`, `task` | `task.approve`, the level of the task, by `operator` |
 | `task_create` | `orchestrator`, `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?` | `task.create`; answers with the task's id |
 | `project_move` | `project`, `from`, `to` | as `spillway task move`: `project.export`, `project.import`, `project.assign`, `project.release` |
-| `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `shortcuts?`, `welcome?` | client settings; what is not given is kept |
+| `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `environment_thresholds?`, `shortcuts?`, `welcome?` | client settings; what is not given is kept |
 | `mark_read` | `ids` | the database |
 
 An action that removes or stops something is confirmed in the view first; a deletion also needs a
@@ -177,6 +179,57 @@ long press. The actor is `operator`.
   state go; the machine is not contacted and nothing is erased on it. It works on an environment
   that does not answer. `local` and an address without a confirmed key cannot be removed.
 - Nothing is offered on an environment that does not answer, except removing it.
+
+### What the screens read
+
+- **SSH fingerprint**: a snapshot carries the confirmed fingerprint of the client's list
+  (`fingerprint`, absent for `local` and for an address without one). It is shown as text.
+- **Deploy key**: its state is asked when the operator presses "Vérifier la clé", for one
+  environment and one repository, and is not stored. Rotation stays on the command line.
+- **Workspace screen**: two tabs, "Informations" and "Journaux"; it opens on the logs when the
+  start failed or when it is reached by "Journaux". The linked task is the one of the orchestrators
+  that answered with that workspace and environment; when one did not answer, that is said instead
+  of "none". The contract gives no start steps, so none are shown.
+
+### Tasks and orchestrator
+
+- **Orchestrator screen**: tabs "Tâches", "Projets" and "Processus". Moving a project is in
+  "Projets". Stopping the orchestrator of one project has no command and is not offered.
+- **Where a task runs** is its `environment` (`local` is the orchestrator's own); `automatic` is
+  shown as such until the orchestrator writes the chosen one.
+- **Review workspace**: `review.workspace`, else the task's `workspace`, looked up in that
+  environment's snapshot for its URL.
+- **Card address**: built as `https://trello.com/c/<id>` only when the id is letters and digits.
+  The window opens no other window, so the address can be copied; the pull request has no address
+  in the contract and is shown as text.
+- **Retry**: refused in the view while the task's workspace is known and not running.
+
+### Overview, journal and deploy keys
+
+- **Overview**: links to a new workspace and a new task, and one card per project an orchestrator
+  manages, with its place and its tasks by state.
+- **Journal**: filters by environment, project, agent, type and severity. The severity of an attempt
+  comes from its outcome (`done`, `quota`, else failed), that of a review from its verdict; the
+  other lines are information. Only `start` names the task, project and agent: the later lines of
+  the same id in the same environment take them from it. The link to the task is shown when exactly
+  one orchestrator has that task id.
+- **Revoked deploy key**: when `key_check` finds a key refused, the client keeps its fingerprint
+  (`revoked-keys` in `last_state`) and raises `key-revoked` while the clone keeps that key. A later
+  check that accepts it ends it. The client does not check keys on its own, so the alert is only as
+  fresh as the last check.
+
+### Configuration
+
+- **Rubrics**: GitHub, providers, versions, limits, alert thresholds and keys, one shown at a time
+  (`#/configuration/<rubric>`).
+- **Limits**: `environment_limit` asks `environment.request-limit`. The workstation applies it at
+  once and refuses less than its workspaces; a remote environment leaves it pending for its root
+  service and refuses what is above its ceiling. Workspaces on the workstation go from 1 to 16, as
+  on the command line.
+- **Thresholds of an environment**: `environment_thresholds` in `ui.toml`, per name, `cpu` and
+  `memory` each optional; what is absent follows the global one. It replaces the whole table, is
+  written only when not empty, and goes with the environment when it is removed. A client of an
+  earlier version refuses a `ui.toml` that has it.
 
 ### The application shell
 
@@ -326,7 +379,6 @@ Everything an environment or GitHub says (fingerprint, key, messages, notes) is 
 ## Not here
 
 The data core has no SSH transport and makes no query: the command layer does, with the client's
-transport. The view and the Tauri shell are elsewhere. Purging the database is not wired yet, and
-there is no per-environment alert threshold. Adding an environment, GitHub and projects are described
-above; approving the commands of a project (`project.approve`), the state of a deploy key and its
-rotation (`spillway project key`) and forced removals stay on the command line.
+transport. The view and the Tauri shell are elsewhere. Purging the database is not wired yet. Adding an environment, GitHub and projects are described
+above; approving the commands of a project (`project.approve`), the rotation of a deploy key
+(`spillway project key --rotate`) and forced removals stay on the command line.

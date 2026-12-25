@@ -164,7 +164,7 @@ button:disabled {
 }
 
 /* Every framed clickable, under the pointer and under the keyboard. */
-:is(button, a.btn, .skip, .row-menu-items a):not(
+:is(button, a.btn, .skip, .row-menu-items a, summary):not(
     .ghost,
     .search,
     .bell,
@@ -197,6 +197,33 @@ button:disabled {
   background-color: color-mix(in oklab, var(--color-danger) 12%, transparent);
 }
 
+.sub-nav a {
+  display: block;
+  padding: 0.35rem 0.6rem;
+  border-radius: 0.4rem;
+  color: var(--color-muted);
+  background-image: none;
+}
+
+.sub-nav a[aria-current="page"] {
+  background-color: var(--color-accent-bg);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.sub-nav a:is(:hover, :focus-visible) {
+  color: var(--color-accent);
+}
+
+/* A disclosure: framed like its halo, no wider than its words. */
+summary:not(.ghost) {
+  width: fit-content;
+  padding: 0 0.25rem;
+  border: 1px solid transparent;
+  border-radius: 0.3rem;
+  cursor: pointer;
+}
+
 .skip {
   position: absolute;
   left: -999rem;
@@ -208,40 +235,94 @@ button:disabled {
   background: var(--color-surface);
 }
 
+/* A state: glyph and label in its colour, without a frame. The glyph repeats the label: not read. */
 .badge {
   display: inline-block;
-  padding: 0 0.5rem;
-  border: 1px solid currentColor;
-  border-radius: 1rem;
+  color: var(--color-muted);
   font-size: 0.85rem;
+  white-space: nowrap;
 }
 
-[data-status="ok"].badge,
-[data-state="running"].badge,
-[data-severity="ok"].badge,
-[data-run="done"].badge {
+.badge::before {
+  margin-right: 0.3rem;
+}
+
+.badge:is([data-status="ok"], [data-state="running"], [data-severity="ok"], [data-run="done"], [data-task="done"]) {
   color: var(--color-ok);
 }
 
-[data-status="stale"].badge,
-[data-status="unconfirmed"].badge,
-[data-state="starting"].badge,
-[data-state="removing"].badge,
-[data-run="cancelled"].badge {
+.badge:is([data-state="starting"], [data-run="running"], [data-task="running"]) {
+  color: var(--color-info);
+}
+
+.badge:is(
+    [data-status="incompatible"],
+    [data-status="unconfirmed"],
+    [data-severity="warning"],
+    [data-run="cancelled"],
+    [data-task="review"]
+  ) {
   color: var(--color-warning);
 }
 
-[data-status="incompatible"].badge,
-[data-status="error"].badge,
-[data-state="failed"].badge,
-[data-run="failed"].badge,
-[data-run="timeout"].badge,
-[data-run="disconnected"].badge {
+.badge:is(
+    [data-status="stale"],
+    [data-status="error"],
+    [data-state="failed"],
+    [data-severity="danger"],
+    [data-run="failed"],
+    [data-run="timeout"],
+    [data-run="disconnected"],
+    [data-task="failed"]
+  ) {
   color: var(--color-danger);
 }
 
-[data-state="stopped"].badge,
-[data-run="waiting"].badge,
+/* The second value of each gives the glyph an empty spoken text, where the engine knows how. */
+.badge:is([data-status="ok"], [data-state="running"], [data-severity="ok"], [data-run="done"], [data-task="done"])::before {
+  content: "●";
+  content: "●" / "";
+}
+
+.badge:is([data-state="starting"], [data-run="running"], [data-task="running"])::before {
+  content: "◐";
+  content: "◐" / "";
+}
+
+.badge:is([data-run="waiting"], [data-task="waiting"])::before {
+  content: "○";
+  content: "○" / "";
+}
+
+.badge[data-state="removing"]::before {
+  content: "◌";
+  content: "◌" / "";
+}
+
+.badge:is([data-state="stopped"], [data-run="cancelled"])::before {
+  content: "■";
+  content: "■" / "";
+}
+
+.badge:is([data-status="incompatible"], [data-status="unconfirmed"], [data-severity="warning"], [data-task="review"])::before {
+  content: "▲";
+  content: "▲" / "";
+}
+
+.badge:is(
+    [data-status="stale"],
+    [data-status="error"],
+    [data-state="failed"],
+    [data-severity="danger"],
+    [data-run="failed"],
+    [data-run="timeout"],
+    [data-run="disconnected"],
+    [data-task="failed"]
+  )::before {
+  content: "✕";
+  content: "✕" / "";
+}
+
 .detail {
   color: var(--color-muted);
 }
@@ -724,13 +805,8 @@ code {
   font-weight: 600;
 }
 
-.alert[data-saturated="true"],
-[data-severity="danger"].badge {
+.alert[data-saturated="true"] {
   color: var(--color-danger);
-}
-
-[data-severity="warning"].badge {
-  color: var(--color-warning);
 }
 
 .issues li {
@@ -765,10 +841,6 @@ code {
   .cards {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-
-[data-run="running"].badge {
-  color: var(--color-info);
 }
 
 .status-line {
@@ -984,7 +1056,7 @@ select:focus-visible {
   background: var(--color-ok);
 }
 
-.dot[data-status="incompatible"],
+.dot[data-status="stale"],
 .dot[data-status="error"] {
   background: var(--color-danger);
 }

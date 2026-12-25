@@ -85,9 +85,9 @@ describe("the actions", () => {
     const user = userEvent.setup();
     const client = fakeClient();
     const screen = mount(client, "#/tasks/local%2Ft-2");
-    await user.click(await screen.findByRole("button", { name: "Relancer" }));
+    await user.click(await screen.findByRole("button", { name: "Relancer la tâche" }));
     expect(await screen.findByText("Tâche remise en attente.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Relancer" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Relancer la tâche" })).toBeNull();
     expect((await client.attention()).some((i) => i.type === "task-failed")).toBe(false);
   });
 
@@ -95,7 +95,7 @@ describe("the actions", () => {
     const user = userEvent.setup();
     const client = fakeClient();
     const screen = mount(client, "#/tasks/local%2Ft-4");
-    await user.click(await screen.findByRole("button", { name: "Valider" }));
+    await user.click(await screen.findByRole("button", { name: "Valider le niveau 5" }));
     expect(await screen.findByText("Tâche validée.")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Arrêter la tâche" }));
     await confirm(user, "Arrêter la tâche");

@@ -23,6 +23,9 @@ pub struct Snapshot {
     /// `None` only when unconfirmed.
     pub name: Option<String>,
     pub address: Option<String>,
+    /// The pinned SSH host key of a remote environment.
+    #[serde(default)]
+    pub fingerprint: Option<String>,
     pub status: Status,
     pub reason: Option<String>,
     pub version: Option<String>,
@@ -31,6 +34,9 @@ pub struct Snapshot {
     pub stats: Option<EnvironmentStats>,
     pub checks: Option<Vec<Check>>,
     pub repositories: Option<Vec<Repository>>,
+    /// Projects whose deploy key was refused when last checked, and has not changed since.
+    #[serde(default)]
+    pub revoked_keys: Vec<String>,
     pub workspaces: Option<Vec<Workspace>>,
 }
 

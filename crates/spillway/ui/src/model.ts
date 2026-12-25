@@ -5,9 +5,14 @@ import type { InjectionKey, Ref } from "vue";
 import type {
   EnvironmentSnapshot,
   Issue,
+  JournalEntry,
+  JournalLine,
+  Orchestrator,
   ProjectGroup,
   Repository,
   Role,
+  TaskState,
+  TrackedTask,
   Workspace,
 } from "./data/types";
 import { href } from "./route";
@@ -18,6 +23,9 @@ export const thresholds = { cpu: 85, memory: 85 };
 
 /** Those of the configuration, given by the app to what draws a measure. */
 export const thresholdsKey: InjectionKey<Ref<typeof thresholds>> = Symbol("thresholds");
+/** By environment name: what it has of its own instead of the global threshold. */
+export type OwnThresholds = Record<string, Partial<typeof thresholds>>;
+export const ownThresholdsKey: InjectionKey<Ref<OwnThresholds>> = Symbol("own thresholds");
 
 export function environmentName(environment: EnvironmentSnapshot): string {
   return environment.name ?? environment.address ?? "?";
@@ -45,6 +53,75 @@ export function workspaceLoad(environments: EnvironmentSnapshot[]) {
     count += 1;
   }
   return { used, limit, count };
+}
+
+/**
+ * Where a task runs, `null` while it is not chosen. `local`, for an orchestrator, is its own
+ * environment.
+ */
+export function executionEnvironment({ orchestrator, task }: TrackedTask): string | null {
+  if (task.environment === "automatic") return null;
+  return task.environment === "local" ? orchestrator : task.environment;
+}
+
+/** The workspace where a task's work can be tried: the review's, else the task's own. */
+export function taskWorkspace(tracked: TrackedTask, environments: EnvironmentSnapshot[]) {
+  const slug = tracked.task.review?.workspace ?? tracked.task.workspace;
+  const name = executionEnvironment(tracked);
+  if (slug === null || name === null) return null;
+  const environment = environments.find((e) => e.name === name);
+  const workspace = environment?.workspaces?.find((w) => w.slug === slug);
+  return { slug, environment: name, reachable: environment?.status === "ok", workspace };
+}
+
+/** The address of a Trello card, only for an id that can be nothing else than one. */
+export function cardUrl(id: string): string | null {
+  return /^[A-Za-z0-9]+$/.test(id) ? `https://trello.com/c/${id}` : null;
+}
+
+/** The projects the orchestrators manage, each with the tasks it has there. */
+export function orchestratorProjects(orchestrators: Orchestrator[], tasks: TrackedTask[]) {
+  return orchestrators.flatMap((orchestrator) =>
+    orchestrator.projects.map((name) => {
+      const own = tasks.filter(
+        (t) => t.orchestrator === orchestrator.environment && t.task.project === name,
+      );
+      const count = (state: TaskState) => own.filter((t) => t.task.state === state).length;
+      return { name, orchestrator, total: own.length, count };
+    }),
+  );
+}
+
+export type Level = "ok" | "info" | "warning" | "danger";
+
+/** How a line of the journal reads: how it ended, else information. */
+export function journalLevel(entry: JournalEntry): Level {
+  if (entry.event === "finish") {
+    return entry.outcome === "done" ? "ok" : entry.outcome === "quota" ? "warning" : "danger";
+  }
+  if (entry.event === "review") {
+    return entry.verdict === "accepted" ? "ok" : entry.verdict === "changes" ? "warning" : "danger";
+  }
+  return "info";
+}
+
+/** The journal with what only the start of an attempt says: its task, project and agent. */
+export function journalLines(lines: JournalLine[]) {
+  const starts = new Map(
+    lines.flatMap((l) =>
+      l.entry.event === "start" ? [[`${l.environment}/${l.entry.id}`, l.entry] as const] : [],
+    ),
+  );
+  return lines.map((line) => {
+    const start = starts.get(`${line.environment}/${line.entry.id}`);
+    return {
+      ...line,
+      level: journalLevel(line.entry),
+      task: line.entry.event === "approve" ? line.entry.task : (start?.task ?? null),
+      project: start?.project ?? null,
+      agent: start?.agent ?? null,
+    };
+  });
 }
 
 /** An issue of the core, in the words of the interface. */
@@ -87,6 +164,12 @@ export function describe(issue: Issue) {
       return words(text.issue.taskApproval(issue.title), name, issue.task);
     case "task-review":
       return words(text.issue.taskReview(issue.title), name, issue.task);
+    case "key-revoked":
+      return {
+        title: text.issue.keyRevoked(issue.project),
+        detail: text.issue.keyRevokedDetail(name),
+        href: href("projects", issue.project),
+      };
   }
 }
 

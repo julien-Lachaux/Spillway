@@ -5,14 +5,14 @@ use std::collections::BTreeMap;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use spillway_ui_data::Thresholds;
+use spillway_ui_data::{Overrides, Thresholds};
 
 use crate::actions::NewTask;
 use crate::settings::Welcome;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 42] = [
+pub const COMMANDS: [&str; 44] = [
     "list_environments",
     "attention",
     "projects",
@@ -55,6 +55,8 @@ pub const COMMANDS: [&str; 42] = [
     "project_abandon",
     "github_unlink",
     "github_repositories",
+    "key_check",
+    "environment_limit",
 ];
 
 #[derive(Deserialize)]
@@ -81,6 +83,13 @@ struct Up {
     project: String,
     branch: String,
     base: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Cloned {
+    environment: String,
+    project: String,
 }
 
 #[derive(Deserialize)]
@@ -122,9 +131,18 @@ struct Period {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Limit {
+    environment: String,
+    key: String,
+    value: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Save {
     shortcuts_enabled: Option<bool>,
     thresholds: Option<Thresholds>,
+    environment_thresholds: Option<Overrides>,
     shortcuts: Option<BTreeMap<String, String>>,
     welcome: Option<Welcome>,
 }
@@ -252,6 +270,7 @@ impl<F: Fleet> App<F> {
                 result(self.save_configuration(
                     a.shortcuts_enabled,
                     a.thresholds,
+                    a.environment_thresholds,
                     a.shortcuts,
                     a.welcome,
                 ))
@@ -268,6 +287,14 @@ impl<F: Fleet> App<F> {
                 let a: Up = arguments(args)?;
                 let base = a.base.as_deref();
                 result(self.workspace_up(&a.environment, &a.project, &a.branch, base))
+            }
+            "key_check" => {
+                let a: Cloned = arguments(args)?;
+                result(self.key_check(&a.environment, &a.project))
+            }
+            "environment_limit" => {
+                let a: Limit = arguments(args)?;
+                result(self.environment_limit(&a.environment, &a.key, a.value))
             }
             "worktree_remove" => {
                 let a: OfWorktree = arguments(args)?;

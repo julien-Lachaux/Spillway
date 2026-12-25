@@ -9,8 +9,8 @@ use spillway_common::environment::{History, Role};
 use spillway_common::workspace::{ContainerUsage, LogEntry, Route, Worktree};
 use spillway_orchestrator::task::Task;
 use spillway_ui_data::{
-    attention, projects, reading, set_read, Issue, Kind, Project, Range, Reading, Snapshot, Status,
-    Tracked,
+    attention_with, projects, reading, set_read, Issue, Kind, Project, Range, Reading, Snapshot,
+    Status, Tracked,
 };
 
 use crate::app::{lock, now, App};
@@ -81,6 +81,7 @@ struct Provider {
 #[derive(Debug, Serialize)]
 pub(crate) struct Configuration {
     thresholds: spillway_ui_data::Thresholds,
+    environment_thresholds: spillway_ui_data::Overrides,
     shortcuts_enabled: bool,
     shortcuts: std::collections::BTreeMap<String, String>,
     providers: Vec<Provider>,
@@ -159,7 +160,7 @@ impl<F: Fleet> App<F> {
                 serde_json::from_value(value).map_err(|_| CommandError::answer())
             })
             .collect::<Result<Vec<Tracked>, _>>()?;
-        let thresholds = settings::load(&self.config)?.thresholds;
+        let kept = settings::load(&self.config)?;
         let at = jiff::Timestamp::from_second(now()).map_err(|_| CommandError::answer())?;
 
         let mut store = lock(&self.store);
@@ -176,10 +177,11 @@ impl<F: Fleet> App<F> {
             })
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
-        let mut issues = attention(
+        let mut issues = attention_with(
             &environments,
             &judged,
-            thresholds,
+            kept.thresholds,
+            &kept.environment_thresholds,
             &mut onsets,
             &at.to_string(),
         );
@@ -401,6 +403,7 @@ impl<F: Fleet> App<F> {
             .collect();
         Ok(Configuration {
             thresholds: settings.thresholds,
+            environment_thresholds: settings.environment_thresholds,
             shortcuts_enabled: settings.shortcuts_enabled,
             shortcuts: settings.shortcuts,
             providers,

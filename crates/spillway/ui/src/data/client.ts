@@ -14,6 +14,7 @@ import type {
   History,
   Issue,
   JournalLine,
+  KeyState,
   LogEntry,
   NewRepository,
   NewTask,
@@ -64,6 +65,10 @@ export interface DataClient {
   openWorkspace(environment: string, slug: string): Promise<void>;
   /** `worktree.remove`, never with `force`. */
   removeWorktree(environment: string, path: string): Promise<void>;
+  /** `repo.check` of one clone, asked now. */
+  /** `environment.request-limit`; `true` when the environment has not applied it yet. */
+  requestLimit(environment: string, key: "max_workspaces" | "max_runs", value: number): Promise<boolean>;
+  checkKey(environment: string, project: string): Promise<KeyState>;
   /** `route.remove`. */
   removeRoute(environment: string, address: string): Promise<void>;
   /** `route.list` with `probe`, for the route of this host. */
@@ -264,6 +269,9 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
     return { items: items.filter((i) => !missing.includes(from(i))), missing };
   }
 
+  const thresholdOf = (environment: string, measure: "cpu" | "memory") =>
+    configuration.environment_thresholds[environment]?.[measure] ?? configuration.thresholds[measure];
+
   /** Whether what the fake core computed still holds after the actions. */
   function holds(issue: Issue): boolean {
     const environment = environments.find((e) => e.name === issue.environment);
@@ -277,7 +285,7 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
       );
     }
     if (issue.type === "cpu" || issue.type === "memory") {
-      return issue.value >= configuration.thresholds[issue.type];
+      return issue.value >= thresholdOf(issue.environment, issue.type);
     }
     return true;
   }
@@ -350,6 +358,30 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
         if (found.main || found.workspace !== null) throw new Error("worktree_in_use");
         if (found.dirty_files !== 0) throw new Error("worktree_dirty");
         worktrees[name] = worktrees[name]!.filter((t) => t !== found);
+      }),
+    requestLimit: (name, key, value) =>
+      answer(() => {
+        const environment = reachable(name);
+        const info = environment.info;
+        if (!info) throw new Error("unreachable");
+        // The workstation applies it at once; a remote one leaves it to its service.
+        if (info.kind !== "local") {
+          const ceiling = key === "max_runs" ? info.limits.runs_ceiling : info.limits.ceiling;
+          if (ceiling !== null && value > ceiling) throw new Error("limit_above_ceiling");
+          return true;
+        }
+        if (key === "max_workspaces" && value < (environment.workspaces?.length ?? 0)) {
+          throw new Error("invalid_request");
+        }
+        environment.info = { ...info, limits: { ...info.limits, [key]: value } };
+        return false;
+      }),
+    // The key of a repository named `*revoked*` was taken off GitHub.
+    checkKey: (name, project) =>
+      answer((): KeyState => {
+        const found = reachable(name).repositories?.find((r) => r.project === project);
+        if (!found) throw new Error("unknown_repo");
+        return found.remote.includes("revoked") ? "revoked" : "active";
       }),
     removeRoute: (name, address) =>
       act(name, () => {
@@ -522,7 +554,7 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
         all.attention.filter(holds).map((i) => ({
           ...i,
           ...(i.type === "cpu" || i.type === "memory"
-            ? { threshold: configuration.thresholds[i.type] }
+            ? { threshold: thresholdOf(i.environment, i.type) }
             : {}),
           read: read.has(i.id),
         })),

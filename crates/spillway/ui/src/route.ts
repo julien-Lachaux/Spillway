@@ -24,20 +24,24 @@ export interface Route {
   screen: Place;
   /** What the screen shows, for a detail screen. */
   item: string | null;
+  /** A part of that screen to open on. */
+  part: string | null;
 }
 
-export function href(screen: Place, item?: string): string {
-  return item === undefined ? `#/${screen}` : `#/${screen}/${encodeURIComponent(item)}`;
+export function href(screen: Place, item?: string, part?: string): string {
+  if (item === undefined) return `#/${screen}`;
+  const to = `#/${screen}/${encodeURIComponent(item)}`;
+  return part === undefined ? to : `${to}/${part}`;
 }
 
 /** Anything unknown or malformed leads to the overview. */
 export function parse(hash: string): Route {
-  const [, name, item] = hash.split("/");
+  const [, name, item, part = null] = hash.split("/");
   const screen = places.find((p) => p === name) ?? screens.find((s) => s === name) ?? "overview";
   try {
-    return { screen, item: item ? decodeURIComponent(item) : null };
+    return { screen, item: item ? decodeURIComponent(item) : null, part };
   } catch {
-    return { screen, item: null };
+    return { screen, item: null, part: null };
   }
 }
 
@@ -73,7 +77,8 @@ export function useRoute() {
   const route = shallowRef(parse(location.hash));
   const update = () => {
     const next = parse(location.hash);
-    if (next.screen !== route.value.screen || next.item !== route.value.item) route.value = next;
+    const { screen, item, part } = route.value;
+    if (next.screen !== screen || next.item !== item || next.part !== part) route.value = next;
   };
   window.addEventListener("hashchange", update);
   onUnmounted(() => window.removeEventListener("hashchange", update));

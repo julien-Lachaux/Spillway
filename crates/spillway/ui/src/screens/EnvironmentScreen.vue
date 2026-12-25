@@ -97,6 +97,7 @@ const tabs = computed(() => [
         :description="text.runsGauge(running, info.limits.max_runs)"
       />
       <p v-if="!info || (dev && !environment.workspaces)" class="detail">{{ text.noLoad }}</p>
+      <p><a :href="href('configuration', 'limits')">{{ text.editLimits }}</a></p>
     </section>
 
     <section class="card" aria-labelledby="card-roles">
@@ -169,6 +170,10 @@ const tabs = computed(() => [
           <dt>{{ text.address }}</dt>
           <dd class="mono">{{ environment.address }}</dd>
         </template>
+        <template v-if="environment.fingerprint">
+          <dt>{{ text.fingerprint }}</dt>
+          <dd class="mono">{{ environment.fingerprint }}</dd>
+        </template>
         <dt>{{ text.lastContact }}</dt>
         <dd>{{ environment.last_contact ? dateTime(environment.last_contact) : text.never }}</dd>
         <template v-if="info">
@@ -202,7 +207,13 @@ const tabs = computed(() => [
     <TabsContent v-if="dev" value="repositories">
       <p v-if="environment.repositories === null" class="detail">{{ text.unknownRepositories }}</p>
       <p v-else-if="environment.repositories.length === 0" class="detail">{{ text.noRepository }}</p>
-      <RepositoryTable v-else :environment="environment.name" :repositories="environment.repositories" />
+      <RepositoryTable
+        v-else
+        :client="client"
+        :environment="environment.name"
+        :repositories="environment.repositories"
+        :reachable="environment.status === 'ok'"
+      />
     </TabsContent>
     <TabsContent v-if="runner" value="queue">
       <p v-if="runs === null" class="detail">{{ text.queueUnknown }}</p>

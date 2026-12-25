@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use spillway::environments::write_private;
-use spillway_ui_data::Thresholds;
+use spillway_ui_data::{Overrides, Thresholds};
 
 use crate::CommandError;
 
@@ -21,6 +21,9 @@ pub(crate) struct Settings {
     /// The `g` then letter shortcuts (WCAG 2.1.4).
     pub shortcuts_enabled: bool,
     pub thresholds: Thresholds,
+    /// Written only when there is one, so that a client without it still reads the file.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub environment_thresholds: Overrides,
     /// Keys the operator chose, by action: `go:<screen>` (the letter after `g`) or a name.
     pub shortcuts: BTreeMap<String, String>,
     /// Not written while untouched: the file stays readable by a client without it.
@@ -57,6 +60,7 @@ impl Default for Settings {
         Self {
             shortcuts_enabled: true,
             thresholds: Thresholds::default(),
+            environment_thresholds: Overrides::new(),
             shortcuts: BTreeMap::new(),
             welcome: Welcome::default(),
         }
@@ -66,12 +70,22 @@ impl Default for Settings {
 /// The actions with a key of their own, outside `g`.
 const ACTIONS: [&str; 4] = ["palette", "task-new", "workspace-new", "help"];
 const MAX_KEYS: usize = 32;
+const MAX_ENVIRONMENTS: usize = 256;
 
 /// What the view may save. A key is used once among the letters after `g`, and once among the
 /// actions, where `g` is taken.
 pub(crate) fn check(settings: &Settings) -> Result<(), &'static str> {
     let Thresholds { cpu, memory } = settings.thresholds;
     if ![cpu, memory].iter().all(|t| (1..=100).contains(t)) {
+        return Err("a threshold is from 1 to 100 percent");
+    }
+    let own = &settings.environment_thresholds;
+    let percent = |t: Option<u64>| t.is_none_or(|t| (1..=100).contains(&t));
+    if own.len() > MAX_ENVIRONMENTS
+        || !own
+            .iter()
+            .all(|(name, o)| (1..=64).contains(&name.len()) && percent(o.cpu) && percent(o.memory))
+    {
         return Err("a threshold is from 1 to 100 percent");
     }
     if settings.shortcuts.len() > MAX_KEYS {

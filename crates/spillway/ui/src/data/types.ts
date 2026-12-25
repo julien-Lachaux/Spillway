@@ -185,6 +185,8 @@ export interface EnvironmentSnapshot {
   name: string | null;
   /** `null` for the local environment. */
   address: string | null;
+  /** The pinned SSH host key of a remote environment. */
+  fingerprint?: string | null;
   status: EnvironmentStatus;
   /** Why the status is not `ok`. */
   reason: string | null;
@@ -220,7 +222,11 @@ export type Issue = {
   | { type: "update"; version: string; message: string | null }
   | { type: "task-failed"; task: string; title: string; error: string | null }
   | { type: "task-approval" | "task-review"; task: string; title: string }
+  | { type: "key-revoked"; project: string }
 );
+
+/** What `repo.check` says of a deploy key; `unknown`: GitHub cannot be reached from there. */
+export type KeyState = "active" | "revoked" | "unknown";
 
 /** A list that can be old. `observed_at`: null for a current answer, else when it was read. */
 export interface Reading<T> {
@@ -281,7 +287,7 @@ export interface Task {
   }[];
   pull_request: { number: number; title: string; state: string } | null;
   card: { id: string; title: string; list: string } | null;
-  review: { reviewer: string; state: string; remarks: string[] } | null;
+  review: { reviewer: string; state: string; remarks: string[]; workspace: string | null } | null;
 }
 
 /** A task and the environment of the orchestrator that manages it. */
@@ -327,6 +333,8 @@ export interface JournalLine {
 
 export interface Configuration {
   thresholds: { cpu: number; memory: number };
+  /** By environment name: what it has of its own instead of the global threshold. */
+  environment_thresholds: Record<string, { cpu?: number; memory?: number }>;
   /** The `g` then letter shortcuts, which can be turned off (WCAG 2.1.4). */
   shortcuts_enabled: boolean;
   /** Keys the operator chose, by action: `go:<screen>`, or one of `keys.ts`. */
@@ -354,7 +362,7 @@ export interface Welcome {
 
 export type Settings = Pick<
   Configuration,
-  "shortcuts_enabled" | "thresholds" | "shortcuts" | "welcome"
+  "shortcuts_enabled" | "thresholds" | "environment_thresholds" | "shortcuts" | "welcome"
 >;
 
 /** What `task.create` takes, and the orchestrator that gets it. */

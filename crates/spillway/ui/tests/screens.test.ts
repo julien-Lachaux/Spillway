@@ -13,8 +13,8 @@ const title = (screen: ReturnType<typeof mount>, name: string) =>
 
 describe("the orchestrator, tasks, activity and journal screens", () => {
   it("does not say that a silent orchestrator is stopped", async () => {
-    const screen = mount(fakeClient(), "#/orchestrator");
-    const row = (await screen.findByRole("rowheader", { name: "dev-server-2" })).closest("tr")!;
+    const screen = mount(fakeClient(), "#/orchestrator/processes");
+    const row = (await screen.findByRole("link", { name: "dev-server-2" })).closest("tr")!;
     expect(row.textContent).toContain("État inconnu");
   });
 
@@ -95,13 +95,13 @@ describe("the shortcuts", () => {
 
   it("can be turned off in the configuration, then on again", async () => {
     const user = userEvent.setup();
-    const screen = mount(fakeClient(), "#/configuration");
+    const screen = mount(fakeClient(), "#/configuration/shortcuts");
     const box = await screen.findByRole("checkbox", { name: /raccourcis/ });
     await user.click(box);
     await expect.poll(() => (box as HTMLInputElement).checked).toBe(false);
     box.blur();
     await user.keyboard("gj");
-    expect(location.hash).toBe("#/configuration");
+    expect(location.hash).toBe("#/configuration/shortcuts");
     await user.click(box);
     box.blur();
     await user.keyboard("gj");

@@ -2,11 +2,24 @@
 import { computed } from "vue";
 
 import ActionButton from "../components/ActionButton.vue";
+import CopyButton from "../components/CopyButton.vue";
+import OpenButton from "../components/OpenButton.vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, TrackedTask } from "../data/types";
 import { dateTime } from "../format";
+import { cardUrl, executionEnvironment, taskWorkspace } from "../model";
 import { href } from "../route";
-import { taskState, text, waitingReason } from "../strings";
+import {
+  levelName,
+  reviewState,
+  taskState,
+  taskType,
+  testResult,
+  text,
+  waitingReason,
+  workspaceState,
+} from "../strings";
+import { webLink } from "../url";
 
 // Everything an agent or a card wrote is shown as text only.
 const props = defineProps<{
@@ -15,112 +28,252 @@ const props = defineProps<{
   environments: EnvironmentSnapshot[];
 }>();
 
+const task = computed(() => props.tracked.task);
 const reachable = computed(
   () => props.environments.find((e) => e.name === props.tracked.orchestrator)?.status === "ok",
 );
+const runsOn = computed(() => executionEnvironment(props.tracked));
+const work = computed(() => taskWorkspace(props.tracked, props.environments));
+/** A retry needs the task's workspace up, when it has one that is known to be down. */
+const blocked = computed(() => {
+  const found = work.value;
+  return found?.reachable && found.workspace && found.workspace.state !== "running"
+    ? text.retryBlocked
+    : undefined;
+});
+const card = computed(() => (task.value.card ? cardUrl(task.value.card.id) : null));
+const files = computed(() => task.value.result?.files ?? []);
+const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total + f[key], 0);
 </script>
 
 <template>
   <p><a :href="href('tasks')">{{ text.allTasks }}</a></p>
   <p class="status-line">
-    <span class="badge">{{ taskState[tracked.task.state] }}</span>
-    <span v-if="tracked.task.waiting_reason" class="detail">{{ text.waitsFor(waitingReason[tracked.task.waiting_reason]) }}</span>
+    <span class="badge" :data-task="task.state">{{ taskState[task.state] }}</span>
+    <span class="detail">{{ task.project }} · <span class="mono">{{ task.branch ?? "—" }}</span></span>
   </p>
-  <p v-if="tracked.task.error" class="reason">{{ tracked.task.error }}</p>
   <p v-if="reachable" class="actions">
     <ActionButton
-      v-if="tracked.task.waiting_reason === 'approval'"
-      :label="text.approveTask"
-      tone="primary"
-      :done="text.approved"
-      :action="() => client.approveTask(tracked.orchestrator, tracked.task.id)"
-    />
-    <ActionButton
-      v-if="tracked.task.state === 'failed'"
-      :label="text.retryTask"
+      v-if="task.state === 'failed'"
+      :label="text.retryTaskName"
       tone="primary"
       :done="text.retried"
-      :action="() => client.retryTask(tracked.orchestrator, tracked.task.id)"
+      :blocked="blocked"
+      :action="() => client.retryTask(tracked.orchestrator, task.id)"
     />
     <ActionButton
-      v-if="['waiting', 'running', 'review'].includes(tracked.task.state)"
+      v-if="['waiting', 'running', 'review'].includes(task.state)"
       :label="text.stopTask"
       tone="danger"
       :done="text.stopped"
-      :confirm="{ title: text.stopTitle(tracked.task.title), detail: text.stopDetail }"
-      :action="() => client.stopTask(tracked.orchestrator, tracked.task.id)"
+      :confirm="{ title: text.stopTitle(task.title), detail: text.stopDetail }"
+      :action="() => client.stopTask(tracked.orchestrator, task.id)"
     />
   </p>
 
-  <div class="card">
-    <dl>
-      <dt>{{ text.project }}</dt>
-      <dd><a :href="href('projects', tracked.task.project)">{{ tracked.task.project }}</a></dd>
-      <dt>{{ text.level }}</dt>
-      <dd>{{ tracked.task.level }}</dd>
-      <dt>{{ text.agent }}</dt>
-      <dd>{{ tracked.task.agent }}</dd>
-      <dt>{{ text.model }}</dt>
-      <dd>{{ tracked.task.model ?? text.noModel }}</dd>
-      <dt>{{ text.branch }}</dt>
-      <dd class="mono">{{ tracked.task.branch ?? "—" }}</dd>
-      <dt>{{ text.workspace }}</dt>
-      <dd class="mono">{{ tracked.task.workspace ?? "—" }}</dd>
-      <dt>{{ text.created }}</dt>
-      <dd>{{ dateTime(tracked.task.created_at) }}</dd>
-      <template v-if="tracked.task.pull_request">
-        <dt>{{ text.pullRequest }}</dt>
-        <dd>#{{ tracked.task.pull_request.number }} · {{ tracked.task.pull_request.title }} · {{ tracked.task.pull_request.state }}</dd>
-      </template>
-      <template v-if="tracked.task.card">
-        <dt>{{ text.card }}</dt>
-        <dd>{{ tracked.task.card.title }} · {{ tracked.task.card.list }}</dd>
-      </template>
-      <template v-if="tracked.task.review">
-        <dt>{{ text.review }}</dt>
-        <dd>{{ tracked.task.review.reviewer }} · {{ tracked.task.review.state }}</dd>
-      </template>
-    </dl>
+  <div v-if="task.state === 'failed'" class="reason">
+    <p><strong>{{ text.taskFailedTitle }}</strong></p>
+    <p v-if="task.error">{{ task.error }}</p>
+  </div>
+  <p v-else-if="task.error" class="reason">{{ task.error }}</p>
+  <div v-if="task.waiting_reason === 'approval'" class="reason">
+    <p v-if="task.level === 5"><strong>{{ text.level5Title }}</strong></p>
+    <p>{{ text.waitsFor(waitingReason[task.waiting_reason]) }}</p>
+    <p v-if="reachable">
+      <ActionButton
+        :label="task.level === 5 ? text.approveLevel5 : text.approveTask"
+        tone="primary"
+        :done="text.approved"
+        :action="() => client.approveTask(tracked.orchestrator, task.id)"
+      />
+    </p>
+  </div>
+  <p v-else-if="task.waiting_reason" class="detail">{{ text.waitsFor(waitingReason[task.waiting_reason]) }}</p>
+  <div v-if="task.state === 'review' && task.review" class="reason">
+    <p><strong>{{ text.reviewWaitingTitle }}</strong></p>
+    <p>{{ text.reviewWaiting(task.review.reviewer) }}</p>
   </div>
 
-  <section aria-labelledby="task-instructions">
-    <h2 id="task-instructions">{{ text.instructions }}</h2>
-    <pre class="log" tabindex="0" role="group" aria-labelledby="task-instructions">{{ tracked.task.instructions }}</pre>
-  </section>
+  <div class="columns">
+    <div>
+      <section class="card" aria-labelledby="task-instructions">
+        <h2 id="task-instructions">{{ text.instructions }}</h2>
+        <pre class="log" tabindex="0" role="group" aria-labelledby="task-instructions">{{ task.instructions }}</pre>
+      </section>
 
-  <section aria-labelledby="task-progress">
-    <h2 id="task-progress">{{ text.progress }}</h2>
-    <p>{{ text.percent(tracked.task.progress.percent) }}</p>
-    <ul v-if="tracked.task.progress.done.length">
-      <li v-for="(step, index) in tracked.task.progress.done" :key="index">{{ step }}</li>
-    </ul>
-    <p v-if="tracked.task.progress.current" class="detail">{{ text.current }} : {{ tracked.task.progress.current }}</p>
-  </section>
+      <section class="card" aria-labelledby="task-progress">
+        <h2 id="task-progress">{{ text.progress }}</h2>
+        <p>
+          {{ text.percent(task.progress.percent) }}
+          <progress max="100" :value="task.progress.percent" :aria-label="text.progressBar"></progress>
+        </p>
+        <ul v-if="task.progress.done.length || task.progress.current">
+          <li v-for="(step, index) in task.progress.done" :key="index">
+            <span aria-hidden="true">✓</span> {{ step }} <span class="visually-hidden">{{ text.stepFinished }}</span>
+          </li>
+          <li v-if="task.progress.current">
+            <span aria-hidden="true">○</span> {{ task.progress.current }} <span class="visually-hidden">{{ text.stepCurrent }}</span>
+          </li>
+        </ul>
+      </section>
 
-  <section v-if="tracked.task.result" aria-labelledby="task-result">
-    <h2 id="task-result">{{ text.result }}</h2>
-    <ul>
-      <li v-for="file in tracked.task.result.files" :key="file.path">
-        <code>{{ file.path }}</code> {{ text.fileChange(file.added, file.removed) }}
-      </li>
-    </ul>
-  </section>
+      <section class="card" aria-labelledby="task-log">
+        <h2 id="task-log">{{ text.taskLog }}</h2>
+        <ul v-if="task.log.length">
+          <li v-for="(entry, index) in task.log" :key="index">
+            <time :datetime="entry.at">{{ dateTime(entry.at) }}</time> {{ entry.message }}
+          </li>
+        </ul>
+        <p v-else class="detail">{{ text.noTaskLog }}</p>
+      </section>
 
-  <section v-if="tracked.task.attempts.length" aria-labelledby="task-attempts">
-    <h2 id="task-attempts">{{ text.attempts }}</h2>
-    <ul>
-      <li v-for="attempt in tracked.task.attempts" :key="attempt.number">
-        {{ text.attempt(attempt.number, attempt.model, attempt.outcome ?? text.current) }}
-      </li>
-    </ul>
-  </section>
+      <section class="card" aria-labelledby="task-result">
+        <h2 id="task-result">{{ text.result }}</h2>
+        <template v-if="task.result">
+          <dl>
+            <dt>{{ text.filesChanged }}</dt>
+            <dd>{{ text.filesSummary(files.length, sum("added"), sum("removed")) }}</dd>
+            <dt>{{ text.tests }}</dt>
+            <dd>{{ testResult(task.result.tests) }}</dd>
+          </dl>
+          <details v-if="files.length" open>
+            <summary>{{ text.filesDetail }}</summary>
+            <ul>
+              <li v-for="file in files" :key="file.path">
+                <code>{{ file.path }}</code> {{ text.fileChange(file.added, file.removed) }}
+              </li>
+            </ul>
+          </details>
+        </template>
+        <p v-else class="detail">{{ text.noResultYet }}</p>
+      </section>
+    </div>
 
-  <section v-if="tracked.task.log.length" aria-labelledby="task-log">
-    <h2 id="task-log">{{ text.taskLog }}</h2>
-    <ul>
-      <li v-for="(entry, index) in tracked.task.log" :key="index">
-        <time :datetime="entry.at">{{ dateTime(entry.at) }}</time> {{ entry.message }}
-      </li>
-    </ul>
-  </section>
+    <div>
+      <section class="card" aria-labelledby="task-links">
+        <h2 id="task-links">{{ text.links }}</h2>
+        <dl>
+          <dt>{{ text.trelloCard }}</dt>
+          <dd>
+            <template v-if="task.card">
+              <a v-if="card" :href="card" target="_blank" rel="noreferrer">{{ task.card.title }}</a>
+              <span v-else>{{ task.card.title }}</span>
+              <CopyButton v-if="card" :value="card" />
+              <span class="detail">{{ text.cardList(task.card.list, task.card.id) }}</span>
+            </template>
+            <span v-else class="detail">{{ text.noCardLinked }}</span>
+          </dd>
+          <dt>{{ text.pullRequest }}</dt>
+          <dd>
+            <template v-if="task.pull_request">
+              #{{ task.pull_request.number }} {{ task.pull_request.title }}
+              <span class="detail">{{ task.pull_request.state }}</span>
+            </template>
+            <span v-else class="detail">{{ text.noPullRequest }}</span>
+          </dd>
+          <dt>{{ text.reviewUrl }}</dt>
+          <dd>
+            <template v-if="work">
+              <template v-if="work.workspace?.url">
+                <a v-if="webLink(work.workspace.url)" :href="work.workspace.url" target="_blank" rel="noreferrer">{{ work.workspace.url }}</a>
+                <span v-else>{{ work.workspace.url }}</span>
+                <CopyButton :value="work.workspace.url" />
+                <OpenButton v-if="work.reachable" :client="client" :environment="work.environment" :workspace="work.workspace" />
+              </template>
+              <span class="detail">{{ text.reviewOn(work.slug, work.environment) }}</span>
+            </template>
+            <span v-else class="detail">{{ text.noReviewWorkspace }}</span>
+          </dd>
+        </dl>
+      </section>
+
+      <section class="card" aria-labelledby="task-review">
+        <h2 id="task-review">{{ text.review }}</h2>
+        <dl v-if="task.review">
+          <dt>{{ text.reviewer }}</dt>
+          <dd>{{ task.review.reviewer }}</dd>
+          <dt>{{ text.state }}</dt>
+          <dd>{{ reviewState(task.review.state) }}</dd>
+          <template v-if="task.review.remarks.length">
+            <dt>{{ text.remarks }}</dt>
+            <dd v-for="(remark, index) in task.review.remarks" :key="index">{{ remark }}</dd>
+          </template>
+        </dl>
+        <p v-else class="detail">{{ text.notInReview }}</p>
+      </section>
+
+      <section class="card" aria-labelledby="task-details">
+        <h2 id="task-details">{{ text.details }}</h2>
+        <dl>
+          <dt>{{ text.project }}</dt>
+          <dd><a :href="href('projects', task.project)">{{ task.project }}</a></dd>
+          <dt>{{ text.type }}</dt>
+          <dd>{{ taskType[task.type] ?? task.type }}</dd>
+          <dt>{{ text.level }}</dt>
+          <dd>{{ levelName[task.level - 1] ?? task.level }}</dd>
+          <dt>{{ text.model }}</dt>
+          <dd>{{ task.model ?? text.noModel }}</dd>
+          <dt>{{ text.environmentColumn }}</dt>
+          <dd>
+            <a v-if="runsOn" :href="href('environments', runsOn)">{{ runsOn }}</a>
+            <span v-else>{{ text.automatic }}</span>
+          </dd>
+          <dt>{{ text.branch }}</dt>
+          <dd class="mono">{{ task.branch ?? "—" }}</dd>
+          <dt>{{ text.workspace }}</dt>
+          <dd>
+            <template v-if="task.workspace && runsOn">
+              <a :href="href('workspaces', `${runsOn}/${task.workspace}`)">{{ task.workspace }}</a>
+              <span v-if="work?.workspace && work.slug === task.workspace" class="badge" :data-state="work.workspace.state">{{ workspaceState[work.workspace.state] }}</span>
+            </template>
+            <span v-else class="detail">{{ task.workspace ?? text.noWorkspaceYet }}</span>
+          </dd>
+          <dt>{{ text.created }}</dt>
+          <dd>{{ dateTime(task.created_at) }}</dd>
+          <dt>{{ text.started }}</dt>
+          <dd>{{ task.started_at ? dateTime(task.started_at) : text.notStarted }}</dd>
+        </dl>
+      </section>
+
+      <section class="card" aria-labelledby="task-attempts">
+        <h2 id="task-attempts">{{ text.attempts }}</h2>
+        <template v-if="task.attempts.length">
+          <table>
+            <caption class="visually-hidden">{{ text.attempts }}</caption>
+            <thead>
+              <tr><th v-for="column in text.attemptColumns" :key="column" scope="col">{{ column }}</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="attempt in task.attempts" :key="attempt.number">
+                <th scope="row">{{ attempt.number }}</th>
+                <td>{{ attempt.model }}</td>
+                <td>{{ testResult(attempt.tests) }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="detail">{{ text.attemptNote }}</p>
+        </template>
+        <p v-else class="detail">{{ text.noAttempt }}</p>
+      </section>
+    </div>
+  </div>
 </template>
+
+<style scoped>
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+@media (max-width: 1000px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+progress {
+  accent-color: var(--color-accent);
+}
+</style>

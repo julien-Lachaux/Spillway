@@ -1,5 +1,6 @@
 //! Every environment as the view shows it: what it says now, else what it said last.
 
+use std::collections::BTreeMap;
 use std::thread;
 
 use serde::de::DeserializeOwned;
@@ -22,6 +23,7 @@ fn empty(member: &Member, status: Status, reason: Option<String>) -> Snapshot {
     Snapshot {
         name: member.name.clone(),
         address: member.address.clone(),
+        fingerprint: member.fingerprint.clone(),
         status,
         reason,
         version: None,
@@ -30,6 +32,7 @@ fn empty(member: &Member, status: Status, reason: Option<String>) -> Snapshot {
         stats: None,
         checks: None,
         repositories: None,
+        revoked_keys: Vec::new(),
         workspaces: None,
     }
 }
@@ -174,7 +177,30 @@ fn settle(store: &Store, snapshot: &mut Snapshot, at: i64) -> Result<(), Command
         }
     }
     snapshot.last_contact = latest.and_then(time);
+    if snapshot.status == Status::Ok {
+        let refused = revoked_keys(store, name)?;
+        snapshot.revoked_keys = snapshot
+            .repositories
+            .iter()
+            .flatten()
+            // A new key has another fingerprint: what was said of the old one is over.
+            .filter(|r| {
+                refused.get(&r.project).map(String::as_str) == r.key.fingerprint.as_deref()
+                    && r.key.fingerprint.is_some()
+            })
+            .map(|r| r.project.clone())
+            .collect();
+    }
     Ok(())
+}
+
+/// Project to the fingerprint of the key GitHub refused.
+pub(crate) fn revoked_keys(
+    store: &Store,
+    name: &str,
+) -> Result<BTreeMap<String, String>, CommandError> {
+    let saved = store.state(name, Kind::RevokedKeys)?;
+    Ok(saved.map(|s| s.value).unwrap_or_default())
 }
 
 pub(crate) fn time(seconds: i64) -> Option<String> {

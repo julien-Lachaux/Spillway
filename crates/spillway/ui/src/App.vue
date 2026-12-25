@@ -47,7 +47,7 @@ import WelcomeScreen from "./screens/WelcomeScreen.vue";
 import { keysOf } from "./keys";
 import EnvironmentScreen from "./screens/EnvironmentScreen.vue";
 import EnvironmentsScreen from "./screens/EnvironmentsScreen.vue";
-import { environmentName, linked, thresholds, thresholdsKey } from "./model";
+import { environmentName, linked, ownThresholdsKey, thresholds, thresholdsKey } from "./model";
 import OverviewScreen from "./screens/OverviewScreen.vue";
 import ProjectScreen from "./screens/ProjectScreen.vue";
 import ProjectsScreen from "./screens/ProjectsScreen.vue";
@@ -134,7 +134,7 @@ const parent = computed(() => {
   const { screen, item } = route.value;
   const section = (places as readonly string[]).includes(screen)
     ? placeParents[screen as keyof typeof placeParents]
-    : item === null || screen === "configuration"
+    : item === null || screen === "configuration" || screen === "orchestrator"
       ? null
       : (screen as Screen);
   return section && { label: text.sections[section], href: href(section) };
@@ -203,7 +203,7 @@ async function load(): Promise<void> {
 async function save(change: Partial<Settings>): Promise<void> {
   configuration.value = await props.client.saveConfiguration(change);
   // The thresholds change what needs attention.
-  if (change.thresholds) issues.value = await props.client.attention();
+  if (change.thresholds || change.environment_thresholds) issues.value = await props.client.attention();
 }
 async function testProviders(): Promise<void> {
   configuration.value = await props.client.testProviders();
@@ -213,6 +213,10 @@ const { toasts, show, close } = useToasts();
 provide(
   thresholdsKey,
   computed(() => configuration.value?.thresholds ?? thresholds),
+);
+provide(
+  ownThresholdsKey,
+  computed(() => configuration.value?.environment_thresholds ?? {}),
 );
 provide(performKey, async (action, done) => {
   const from = location.hash;
@@ -242,11 +246,11 @@ function dismiss(id: number, byHand: boolean): void {
 
 /** A new screen is announced by moving the focus to its title, or to the part asked for. */
 function arrive(): void {
-  const shortcuts =
-    route.value.screen === "configuration" && route.value.item === SHORTCUTS
-      ? document.getElementById("configuration-shortcuts")
+  const rubric =
+    route.value.screen === "configuration" && route.value.item !== null
+      ? document.getElementById(`configuration-${route.value.item}`)
       : null;
-  (shortcuts ?? heading.value)?.focus();
+  (rubric ?? heading.value)?.focus();
 }
 function help(): void {
   const wanted = href("configuration", SHORTCUTS);
@@ -310,7 +314,13 @@ watch(route, async () => {
         <p v-if="projects.length === 0 || environments.length <= 1">
           <template v-if="projects.length === 0">{{ text.firstSteps }} </template><a class="inline" :href="href('welcome')">{{ text.welcome }}</a>
         </p>
-        <OverviewScreen :client="client" :environments="environments" :issues="issues" />
+        <OverviewScreen
+          :client="client"
+          :environments="environments"
+          :issues="issues"
+          :orchestrators="orchestrators"
+          :tasks="tasks"
+        />
       </template>
       <WelcomeScreen
         v-else-if="route.screen === 'welcome' && configuration"
@@ -343,7 +353,14 @@ watch(route, async () => {
           :client="client"
           :environments="environments"
         />
-        <WorkspaceScreen v-else-if="workspace" :key="route.item" :client="client" v-bind="workspace" />
+        <WorkspaceScreen
+          v-else-if="workspace"
+          :key="`${route.item}/${route.part}`"
+          :client="client"
+          v-bind="workspace"
+          :tasks="tasks"
+          :part="route.part"
+        />
         <template v-else>
           <p>{{ text.unknownWorkspace }}</p>
           <p><a :href="href('workspaces')">{{ text.allWorkspaces }}</a></p>
@@ -366,9 +383,11 @@ watch(route, async () => {
         :client="client"
         :environments="environments"
         :orchestrators="orchestrators"
+        :tasks="tasks"
+        :tab="route.item"
       />
       <ActivityScreen v-else-if="route.screen === 'activity'" :client="client" />
-      <JournalScreen v-else-if="route.screen === 'journal'" :client="client" />
+      <JournalScreen v-else-if="route.screen === 'journal'" :client="client" :tasks="tasks.items" />
       <ConfigurationScreen
         v-else-if="route.screen === 'configuration' && configuration"
         :client="client"
@@ -376,9 +395,10 @@ watch(route, async () => {
         :environments="environments"
         :save="save"
         :test="testProviders"
+        :item="route.item"
       />
       <template v-else-if="route.screen === 'tasks'">
-        <TasksScreen v-if="route.item === null" :tasks="tasks" />
+        <TasksScreen v-if="route.item === null" :tasks="tasks" :environments="environments" />
         <NewTaskScreen
           v-else-if="newTask"
           :client="client"

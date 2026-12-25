@@ -4,7 +4,14 @@ import { computed, inject, ref } from "vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot } from "../data/types";
 import { useLoad } from "../load";
-import { environmentName, memoryPercent, thresholds, thresholdsKey } from "../model";
+import {
+  environmentName,
+  memoryPercent,
+  ownThresholdsKey,
+  type OwnThresholds,
+  thresholds,
+  thresholdsKey,
+} from "../model";
 import { text } from "../strings";
 import MeasureCurve from "./MeasureCurve.vue";
 
@@ -12,7 +19,12 @@ import MeasureCurve from "./MeasureCurve.vue";
 const props = defineProps<{ client: DataClient; environment: EnvironmentSnapshot }>();
 
 const step = 60;
-const limits = inject(thresholdsKey, ref(thresholds));
+const global = inject(thresholdsKey, ref(thresholds));
+const own = inject(ownThresholdsKey, ref<OwnThresholds>({}));
+const limits = computed(() => ({
+  ...global.value,
+  ...(props.environment.name === null ? {} : own.value[props.environment.name]),
+}));
 const current = computed(() => (props.environment.status === "ok" ? props.environment.stats : null));
 const history = useLoad(async () => {
   const stats = current.value;

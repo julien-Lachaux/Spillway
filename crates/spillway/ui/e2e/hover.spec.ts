@@ -28,12 +28,12 @@ const states: [string, (page: Page, target: Locator) => Promise<void>][] = [
 for (const [state, reach] of states) {
   test(`a framed control ${state} has a pink outline and glow`, async ({ page }) => {
     for (const [hash, name] of [
-      ["#/configuration", "button:Enregistrer les seuils"],
+      ["#/configuration/alerts", "button:Enregistrer les seuils"],
       ["#/environments", "link:Ajouter un environnement"],
     ] as const) {
       await open(page, hash);
       const [role, label] = name.split(":") as ["button" | "link", string];
-      const target = page.getByRole("main").getByRole(role, { name: label });
+      const target = page.getByRole("main").getByRole(role, { name: label, exact: true });
       await reach(page, target);
       await expect(target).toHaveCSS("box-shadow", HALO);
       await expect(target).toHaveCSS("border-top-color", PINK);
@@ -171,6 +171,9 @@ function missing(element: Element): string | null {
     return halo(getComputedStyle(element.closest(".tile")!)) ? null : "tile without halo";
   }
   if (element.matches('[role="tab"], button.ghost, summary.ghost')) {
+    return style.color === pink && style.boxShadow === "none" ? null : "not pink, or framed";
+  }
+  if (element.matches(".sub-nav a")) {
     return style.color === pink && style.boxShadow === "none" ? null : "not pink, or framed";
   }
   if (element.matches("a:not(.btn, .row-menu-items a)")) {

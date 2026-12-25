@@ -85,7 +85,7 @@ defineProps<{
               <OpenButton :client="client" :environment="environment" :workspace="workspace" />
               <RowMenu :label="text.moreActions(workspace.slug)">
                 <a
-                  :href="href('workspaces', `${environment}/${workspace.slug}`)"
+                  :href="href('workspaces', `${environment}/${workspace.slug}`, 'logs')"
                   :aria-label="text.workspaceLogName(workspace.slug)"
                   >{{ text.workspaceLog }}</a
                 >

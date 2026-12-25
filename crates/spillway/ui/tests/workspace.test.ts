@@ -19,20 +19,24 @@ describe("the workspace screen", () => {
   });
 
   it("shows the containers and the logs, the logs as text only", async () => {
+    const user = userEvent.setup();
     const screen = mount(fakeClient(), hash);
+    const web = (await screen.findByRole("rowheader", { name: "ws-demo-site-fix-login-web" })).closest("tr")!;
+    expect(web.textContent).toContain("50 Mo");
+    expect(web.textContent).toContain("1 CPU, 512m, 256 processus (environnement)");
+    await user.click(screen.getByRole("tab", { name: "Journaux" }));
     const log = await screen.findByRole("log", { name: "Journaux de l'atelier" });
     expect(log.textContent).toContain("listening on :80");
     expect(log.textContent).toContain("<img src=x onerror=alert(1)>");
     expect(log.querySelector("img")).toBeNull();
-    const web = (await screen.findByRole("rowheader", { name: "ws-demo-site-fix-login-web" })).closest("tr")!;
-    expect(web.textContent).toContain("50 Mo");
-    expect(web.textContent).toContain("1 CPU, 512m, 256 processus (environnement)");
   });
 
   it("says that an unreachable environment gives neither", async () => {
+    const user = userEvent.setup();
     const screen = mount(fakeClient(), "#/workspaces/dev-server-2%2Fdemo-api-feat-tokens");
-    expect(await screen.findByText(/Journaux inconnus/)).toBeTruthy();
     expect(await screen.findByText(/Conteneurs inconnus/)).toBeTruthy();
+    await user.click(screen.getByRole("tab", { name: "Journaux" }));
+    expect(await screen.findByText(/Journaux inconnus/)).toBeTruthy();
   });
 
   it("says when the workspace is not known", async () => {
@@ -41,9 +45,12 @@ describe("the workspace screen", () => {
   });
 
   it("has no violation that axe can see without a browser", async () => {
+    const user = userEvent.setup();
     const screen = mount(fakeClient(), hash);
-    await screen.findByRole("log");
     await screen.findByRole("rowheader", { name: "ws-demo-site-fix-login-web" });
+    expect(await axeViolations()).toEqual([]);
+    await user.click(screen.getByRole("tab", { name: "Journaux" }));
+    await screen.findByRole("log");
     expect(await axeViolations()).toEqual([]);
   });
 });

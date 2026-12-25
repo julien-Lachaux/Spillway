@@ -74,7 +74,7 @@ describe("what fails or is done", () => {
     client.retryTask = () => Promise.reject(new Error("unreachable"));
     const read = vi.spyOn(client, "listEnvironments");
     const screen = mount(client, "#/tasks/local%2Ft-2");
-    await user.click(await screen.findByRole("button", { name: "Relancer" }));
+    await user.click(await screen.findByRole("button", { name: "Relancer la tâche" }));
     expect((await screen.findByRole("alert")).textContent).toContain("unreachable");
     expect(read).toHaveBeenCalledTimes(2);
   });

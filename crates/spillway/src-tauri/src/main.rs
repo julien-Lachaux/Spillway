@@ -54,7 +54,7 @@ commands! {
     activity();
     journal();
     configuration();
-    save_configuration(shortcuts_enabled: Option<bool>, thresholds: Option<Value>, shortcuts: Option<Value>, welcome: Option<Value>);
+    save_configuration(shortcuts_enabled: Option<bool>, thresholds: Option<Value>, environment_thresholds: Option<Value>, shortcuts: Option<Value>, welcome: Option<Value>);
     workspace_up(environment: String, project: String, branch: String, base: Option<String>);
     workspace_down(environment: String, slug: String);
     workspace_open(environment: String, slug: String);
@@ -88,6 +88,8 @@ commands! {
     project_abandon(environment: String, repository: String);
     github_unlink();
     github_repositories(page: u32);
+    key_check(environment: String, project: String);
+    environment_limit(environment: String, key: String, value: u32);
 }
 
 /// Whether the window may go to `url`: the embedded view only, never a remote page.

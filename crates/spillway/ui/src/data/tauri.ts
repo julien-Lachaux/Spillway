@@ -1,4 +1,5 @@
 import type { DataClient } from "./client";
+import type { KeyState } from "./types";
 
 /** `invoke` of Tauri, or anything that runs a command of the core by its name. */
 export type Invoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
@@ -41,6 +42,10 @@ export function tauriClient(invoke: Invoke): DataClient {
     startWorkspace: (workspace) => call("workspace_up", { ...workspace }),
     openWorkspace: (environment, slug) => call("workspace_open", { environment, slug }),
     removeWorktree: (environment, path) => call("worktree_remove", { environment, path }),
+    requestLimit: async (environment, key, value) =>
+      ((await call("environment_limit", { environment, key, value })) as { pending: boolean }).pending,
+    checkKey: async (environment, project) =>
+      ((await call("key_check", { environment, project })) as { state: KeyState }).state,
     removeRoute: (environment, address) => call("route_remove", { environment, address }),
     probeRoute: (environment, host) => call("route_probe", { environment, host }),
     removeEnvironment: (environment) => call("environment_remove", { environment }),

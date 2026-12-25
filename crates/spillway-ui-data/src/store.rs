@@ -24,6 +24,8 @@ pub enum Kind {
     Checks,
     Runs,
     Worktrees,
+    /// The clones whose deploy key GitHub refused when it was last checked.
+    RevokedKeys,
 }
 
 impl Kind {
@@ -36,6 +38,7 @@ impl Kind {
             Self::Checks => "checks",
             Self::Runs => "runs",
             Self::Worktrees => "worktrees",
+            Self::RevokedKeys => "revoked-keys",
         }
     }
 }

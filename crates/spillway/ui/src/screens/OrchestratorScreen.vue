@@ -1,18 +1,24 @@
 <script setup lang="ts">
+import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
 import { computed } from "vue";
 
 import MoveProject from "../components/MoveProject.vue";
 import type { DataClient } from "../data/client";
-import type { EnvironmentSnapshot, Orchestrator } from "../data/types";
+import type { Collected, EnvironmentSnapshot, Orchestrator, TrackedTask } from "../data/types";
 import { dateTime } from "../format";
+import { orchestratorProjects } from "../model";
 import { href } from "../route";
 import { text } from "../strings";
+import TasksScreen from "./TasksScreen.vue";
 
 const props = defineProps<{
   client: DataClient;
   environments: EnvironmentSnapshot[];
   /** `null`: they could not be read. */
   orchestrators: Orchestrator[] | null;
+  tasks: Collected<TrackedTask>;
+  /** `projects` or `processes`: the tab to open on. */
+  tab: string | null;
 }>();
 
 /** Running orchestrators of environments that answer: a move needs both ends. */
@@ -27,38 +33,83 @@ const able = computed(() =>
 );
 const targets = (from: string) =>
   able.value.includes(from) ? able.value.filter((name) => name !== from) : [];
+
+const projects = computed(() =>
+  orchestratorProjects(props.orchestrators ?? [], props.tasks.items),
+);
+const where = (environment: string) =>
+  environment === "local" ? text.workstation : text.serviceOn(environment);
+const opened = props.tab === "projects" || props.tab === "processes" ? props.tab : "tasks";
 </script>
 
 <template>
-  <p v-if="orchestrators === null" class="reason">{{ text.unknown }}</p>
-  <p v-else-if="orchestrators.length === 0" class="detail">{{ text.noOrchestrator }}</p>
-  <div v-else class="scroll" role="region" tabindex="0" :aria-label="text.sections.orchestrator">
-    <table>
-      <caption class="visually-hidden">{{ text.sections.orchestrator }}</caption>
-      <thead>
-        <tr><th v-for="column in text.orchestratorColumns" :key="column" scope="col">{{ column }}</th></tr>
-      </thead>
-      <tbody>
-        <tr v-for="one in orchestrators" :key="one.environment">
-          <th scope="row"><a :href="href('environments', one.environment)">{{ one.environment }}</a></th>
-          <td>{{ text.orchestratorState[one.state] }}</td>
-          <td>{{ one.since ? dateTime(one.since) : "—" }}</td>
-          <td class="mono">{{ one.version ?? text.unknown }}</td>
-          <td>
-            <div v-for="project in one.projects" :key="project">
-              <a :href="href('projects', project)">{{ project }}</a>
-              <MoveProject
-                v-if="targets(one.environment).length"
-                :client="client"
-                :project="project"
-                :from="one.environment"
-                :targets="targets(one.environment)"
-              />
-            </div>
-            <span v-if="one.projects.length === 0" class="detail">{{ text.noResult }}</span>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  <TabsRoot :default-value="opened" activation-mode="automatic">
+    <TabsList class="tabs" :aria-label="text.orchestratorTabs">
+      <TabsTrigger value="tasks">{{ text.tabTasks }} ({{ tasks.items.length }})</TabsTrigger>
+      <TabsTrigger value="projects">{{ text.tabProjects }} ({{ projects.length }})</TabsTrigger>
+      <TabsTrigger value="processes">{{ text.tabProcesses }} ({{ orchestrators?.length ?? 0 }})</TabsTrigger>
+    </TabsList>
+
+    <TabsContent value="tasks">
+      <TasksScreen :tasks="tasks" :environments="environments" />
+    </TabsContent>
+
+    <TabsContent value="projects">
+      <p v-if="orchestrators === null" class="reason">{{ text.unknown }}</p>
+      <p v-else-if="projects.length === 0" class="detail">{{ text.noOrchestrator }}</p>
+      <template v-else>
+        <section v-for="project in projects" :key="`${project.orchestrator.environment}/${project.name}`" class="card">
+          <h2><a :href="href('projects', project.name)">{{ project.name }}</a></h2>
+          <p>
+            <span class="badge" :data-state="project.orchestrator.state === 'running' ? 'running' : 'stopped'">
+              {{ project.orchestrator.state === "running" ? text.activeOrchestrator : text.orchestratorState[project.orchestrator.state] }}
+            </span>
+          </p>
+          <p class="detail">
+            {{ text.orchestratorRuns(where(project.orchestrator.environment), project.orchestrator.since ? dateTime(project.orchestrator.since) : null, project.count("running")) }}
+          </p>
+          <MoveProject
+            v-if="targets(project.orchestrator.environment).length"
+            :client="client"
+            :project="project.name"
+            :from="project.orchestrator.environment"
+            :targets="targets(project.orchestrator.environment)"
+          />
+          <p v-else class="detail">{{ text.noOtherOrchestrator }}</p>
+          <p class="detail">{{ text.stopNotYet }}</p>
+        </section>
+      </template>
+    </TabsContent>
+
+    <TabsContent value="processes">
+      <p v-if="orchestrators === null" class="reason">{{ text.unknown }}</p>
+      <p v-else-if="orchestrators.length === 0" class="detail">{{ text.noOrchestrator }}</p>
+      <template v-else>
+        <div class="scroll" role="region" tabindex="0" :aria-label="text.tabProcesses">
+          <table>
+            <caption class="visually-hidden">{{ text.tabProcesses }}</caption>
+            <thead>
+              <tr><th v-for="column in text.processColumns" :key="column" scope="col">{{ column }}</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="one in orchestrators" :key="one.environment">
+                <th scope="row">
+                  <span class="mono">spillway-orchestrator</span>
+                  <span class="detail">{{ one.version ?? text.unknown }}</span>
+                </th>
+                <td><a :href="href('environments', one.environment)">{{ one.environment }}</a></td>
+                <td>{{ text.orchestratorState[one.state] }}</td>
+                <td>{{ one.since ? dateTime(one.since) : "—" }}</td>
+                <td>
+                  <span v-for="name in one.projects" :key="name"><a :href="href('projects', name)">{{ name }}</a> </span>
+                  <span v-if="one.projects.length === 0" class="detail">{{ text.noResult }}</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="detail">{{ text.processNote }}</p>
+      </template>
+    </TabsContent>
+  </TabsRoot>
 </template>

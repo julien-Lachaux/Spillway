@@ -43,6 +43,8 @@ const COMMANDS: &[&str] = &[
     "project_abandon",
     "github_unlink",
     "github_repositories",
+    "key_check",
+    "environment_limit",
 ];
 
 fn main() {

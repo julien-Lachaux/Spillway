@@ -56,6 +56,8 @@ fn programs_are_called_locally_and_over_ssh_with_constant_command_lines() {
     let member = |name: Option<&str>, address: Option<&str>| Member {
         name: name.map(String::from),
         address: address.map(String::from),
+        // The one the list above pins.
+        fingerprint: (name == Some("dev-1")).then(|| "SHA256:x".into()),
     };
     assert_eq!(
         SshFleet.members().unwrap(),

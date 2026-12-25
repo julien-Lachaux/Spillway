@@ -9,14 +9,15 @@ use spillway::client::{self, Environment};
 use spillway::environments::{self, Entry, LOCAL};
 use spillway::moving::{self, Stopped};
 use spillway::transport::Program;
-use spillway_common::environment::Check;
+use spillway_common::environment::{Check, EnvironmentInfo, Kind as EnvironmentKind};
+use spillway_common::repository::Repository;
 use spillway_common::workspace::{Route, Workspace};
-use spillway_ui_data::{Kind, Thresholds};
+use spillway_ui_data::{Kind, Overrides, Thresholds};
 
 use crate::app::{lock, now, App};
 use crate::reads::Configuration;
 use crate::settings::Welcome;
-use crate::snapshots::ask;
+use crate::snapshots::{ask, revoked_keys};
 use crate::{open, settings, CommandError, Fleet};
 
 /// What `task.create` takes, and the orchestrator that gets it. The values are checked there.
@@ -37,6 +38,28 @@ pub(crate) struct NewTask {
     language: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     environment: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum KeyState {
+    Active,
+    Revoked,
+    Unknown,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct KeyCheck {
+    state: KeyState,
+}
+
+/// Workspaces at once on the workstation, as `spillway env set-limit` bounds them.
+const LOCAL_WORKSPACES_MAX: u32 = 16;
+
+#[derive(Debug, Serialize)]
+pub(crate) struct LimitAsked {
+    /// The environment has taken the request and has not applied it yet.
+    pending: bool,
 }
 
 impl<F: Fleet> App<F> {
@@ -131,6 +154,25 @@ impl<F: Fleet> App<F> {
             .ok_or_else(|| CommandError::new("invalid_request", "no route has this address"))
     }
 
+    /// `repo.check`: whether GitHub still accepts the deploy key of this clone, asked now.
+    pub(crate) fn key_check(
+        &self,
+        environment: &str,
+        project: &str,
+    ) -> Result<KeyCheck, CommandError> {
+        self.usable(environment)?;
+        let args = Map::from_iter([("project".to_string(), Value::from(project))]);
+        let repository: Repository = ask(&self.fleet, environment, "repo.check", args, None)?;
+        let state = match repository.key.access.as_ref().and_then(|a| a.read) {
+            Some(true) => KeyState::Active,
+            Some(false) => KeyState::Revoked,
+            // GitHub cannot be reached from the environment.
+            None => KeyState::Unknown,
+        };
+        self.remember_key(environment, project, &state, repository.key.fingerprint)?;
+        Ok(KeyCheck { state })
+    }
+
     /// As `spillway env rm`: the client stops managing it, nothing is erased on the machine,
     /// which is not contacted.
     pub(crate) fn environment_remove(&self, name: &str) -> Result<(), CommandError> {
@@ -166,12 +208,80 @@ impl<F: Fleet> App<F> {
         let _ = std::fs::remove_file(environments::key_file(&self.config, name));
         client::forget(name);
         self.changed();
+        // Nor its own thresholds: another machine may get this name.
+        let mut kept = settings::load(&self.config)?;
+        if kept.environment_thresholds.remove(name).is_some() {
+            settings::save(&self.config, &kept)?;
+        }
         lock(&self.curves).forget(name);
         // Another machine may get this name: what was read of this one goes. At time 0 no
         // read mark is old enough to be purged.
         let left: Vec<&str> = left.iter().map(String::as_str).collect();
         lock(&self.store).purge(&left, &[], 0)?;
         Ok(())
+    }
+
+    /// A refused key waits for the operator until a check says otherwise. `unknown` changes
+    /// nothing.
+    fn remember_key(
+        &self,
+        environment: &str,
+        project: &str,
+        state: &KeyState,
+        fingerprint: Option<String>,
+    ) -> Result<(), CommandError> {
+        {
+            let store = lock(&self.store);
+            let mut refused = revoked_keys(&store, environment)?;
+            let changed = match (state, fingerprint) {
+                (KeyState::Revoked, Some(key)) => {
+                    refused.insert(project.to_string(), key.clone()) != Some(key)
+                }
+                (KeyState::Active, _) => refused.remove(project).is_some(),
+                _ => false,
+            };
+            if !changed {
+                return Ok(());
+            }
+            store.save_state(environment, Kind::RevokedKeys, now(), &refused)?;
+        }
+        self.changed();
+        Ok(())
+    }
+
+    /// `environment.request-limit`: applied at once on a local environment; a remote one takes a
+    /// request its root service applies, and refuses what is above its ceiling.
+    pub(crate) fn environment_limit(
+        &self,
+        environment: &str,
+        key: &str,
+        value: u32,
+    ) -> Result<LimitAsked, CommandError> {
+        let refused = |why: &str| CommandError::new("invalid_request", why);
+        if !["max_workspaces", "max_runs"].contains(&key) || value == 0 {
+            return Err(refused("a limit is a whole number of workspaces or runs"));
+        }
+        self.usable(environment)?;
+        // The bound of the command line: a remote environment has its own ceiling.
+        if key == "max_workspaces" && value > LOCAL_WORKSPACES_MAX {
+            let none = Map::new();
+            let info: EnvironmentInfo =
+                ask(&self.fleet, environment, "environment.info", none, None)?;
+            if info.kind == EnvironmentKind::Local {
+                return Err(refused("the limit of this workstation goes from 1 to 16"));
+            }
+        }
+        let args = Map::from_iter([(key.to_string(), Value::from(value))]);
+        let answer: Value = ask(
+            &self.fleet,
+            environment,
+            "environment.request-limit",
+            args,
+            None,
+        )?;
+        self.changed();
+        let pending = answer["request"]["state"] == "pending";
+        Ok(LimitAsked { pending })
     }
 
     pub(crate) fn check_environment(&self, environment: &str) -> Result<(), CommandError> {
@@ -301,6 +411,7 @@ impl<F: Fleet> App<F> {
         &self,
         shortcuts_enabled: Option<bool>,
         thresholds: Option<Thresholds>,
+        environment_thresholds: Option<Overrides>,
         shortcuts: Option<BTreeMap<String, String>>,
         welcome: Option<Welcome>,
     ) -> Result<Configuration, CommandError> {
@@ -310,6 +421,9 @@ impl<F: Fleet> App<F> {
         }
         if let Some(thresholds) = thresholds {
             kept.thresholds = thresholds;
+        }
+        if let Some(own) = environment_thresholds {
+            kept.environment_thresholds = own;
         }
         if let Some(shortcuts) = shortcuts {
             kept.shortcuts = shortcuts;

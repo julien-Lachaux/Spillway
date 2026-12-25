@@ -27,6 +27,15 @@ checks its list of commands, its permissions, its content security policy and it
   `t` for a new task, `?` for the list of keys, where all but `Ctrl K` can be changed. The arrows
   move inside a row's "⋯".
 - A narrow window keeps only the icons of the sidebar.
+- "Orchestrateur" has the tabs "Tâches", "Projets" (move a project) and "Processus". A task's page
+  links its card, its pull request and the workspace where the work can be tried.
+- "Aperçu" leads to a new workspace or task and shows each project's orchestrator. "Journal"
+  filters by environment, project, agent, type and severity. A deploy key found revoked by a check
+  appears in "À traiter".
+- "Configuration" has one page per rubric. "Limites" sets the workspaces and runs an environment
+  takes at once; "Seuils d'alerte" can give an environment thresholds of its own.
+- A workspace has the tabs "Informations" and "Journaux". The page of an environment or a project
+  checks a deploy key on request; the rotation command is shown, not run.
 - The first launch ("Premiers pas") opens while nothing is set up, until "Terminer". Each step can
   be skipped and resumed.
 

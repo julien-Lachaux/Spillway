@@ -57,6 +57,7 @@ impl Fleet for Fake {
         let named = |name: &str, address: Option<&str>| Member {
             name: Some(name.into()),
             address: address.map(String::from),
+            fingerprint: address.map(|a| format!("SHA256:{a}")),
         };
         Ok(vec![
             named("local", None),
@@ -64,6 +65,7 @@ impl Fleet for Fake {
             Member {
                 name: None,
                 address: Some("agent@bare".into()),
+                fingerprint: None,
             },
         ])
     }
@@ -181,10 +183,18 @@ fn actions() -> Vec<(&'static str, Value)> {
     let task = json!({"orchestrator": "dev-1", "task": "t1"});
     vec![
         (
+            "key_check",
+            json!({"environment": "dev-1", "project": "demo"}),
+        ),
+        (
             "workspace_down",
             json!({"environment": "dev-1", "slug": "a"}),
         ),
         ("check_environment", json!({"environment": "dev-1"})),
+        (
+            "environment_limit",
+            json!({"environment": "dev-1", "key": "max_workspaces", "value": 3}),
+        ),
         (
             "workspace_up",
             json!({"environment": "dev-1", "project": "demo", "branch": "x"}),
@@ -271,6 +281,7 @@ fn actions_send_exactly_their_command() {
         "task.retry",
         "worktree.remove",
         "route.remove",
+        "environment.request-limit",
     ] {
         setup.fleet.answer("dev-1", command, json!({}));
     }
@@ -283,6 +294,13 @@ fn actions_send_exactly_their_command() {
     setup
         .fleet
         .answer("dev-1", "route.list", json!({"routes": [route]}));
+    let repository = json!({
+        "project": "demo", "forge": "github.com", "dir": "/r",
+        "remote": "github/acme/demo", "default_branch": "main",
+        "key": {"fingerprint": "SHA256:k", "read": true, "write": true},
+        "has_up_command": true, "min_version": null, "last_fetch": null,
+    });
+    setup.fleet.answer("dev-1", "repo.check", repository);
     for (command, args) in actions() {
         setup.run(command, args);
     }
@@ -760,4 +778,128 @@ fn the_keys_of_the_new_actions_are_saved() {
     let change = json!({"shortcuts": {"workspace-new": "w", "help": "h"}});
     let read = setup.run("save_configuration", change.clone());
     assert_eq!(read["shortcuts"], change["shortcuts"]);
+}
+
+#[test]
+fn the_pinned_host_key_of_a_remote_environment_is_shown() {
+    let s = setup();
+    let all = s.run("list_environments", json!({}));
+    assert_eq!(all[0]["fingerprint"], Value::Null);
+    assert_eq!(all[1]["fingerprint"], json!("SHA256:agent@dev-1"));
+}
+
+#[test]
+fn a_deploy_key_is_checked_on_its_environment_when_asked() {
+    let s = setup();
+    let args = json!({"environment": "dev-1", "project": "demo"});
+    for (read, state) in [
+        (json!(true), "active"),
+        (json!(false), "revoked"),
+        (Value::Null, "unknown"),
+    ] {
+        let repository = json!({
+            "project": "demo", "forge": "github.com", "dir": "/r",
+            "remote": "github/acme/demo", "default_branch": "main",
+            "key": {"fingerprint": "SHA256:k", "read": read, "write": read},
+            "has_up_command": true, "min_version": null, "last_fetch": null,
+        });
+        s.fleet.answer("dev-1", "repo.check", repository);
+        assert_eq!(s.run("key_check", args.clone()), json!({"state": state}));
+    }
+    let sent = s.fleet.sent("repo.check");
+    assert_eq!(sent[0], ("dev-1".to_string(), json!({"project": "demo"})));
+    s.fleet.silence("dev-1");
+    assert_eq!(s.code("key_check", args), "unreachable");
+}
+
+#[test]
+fn a_refused_deploy_key_needs_attention_until_it_is_accepted_or_replaced() {
+    let s = setup();
+    let args = json!({"environment": "dev-1", "project": "demo"});
+    let repository = |key: &str, read: Value| {
+        json!({
+            "project": "demo", "forge": "github.com", "dir": "/r",
+            "remote": "github/acme/demo", "default_branch": "main",
+            "key": {"fingerprint": key, "read": read, "write": read},
+            "has_up_command": true, "min_version": null, "last_fetch": null,
+        })
+    };
+    let listed = |key: &str| {
+        s.fleet.answer(
+            "dev-1",
+            "repo.list",
+            json!({"repositories": [repository(key, Value::Null)]}),
+        );
+    };
+    let checked = |read: bool| {
+        s.fleet
+            .answer("dev-1", "repo.check", repository("SHA256:k", json!(read)));
+        s.run("key_check", args.clone());
+    };
+    let refused = || {
+        let issues = s.run("attention", json!({}));
+        let found = issues.as_array().unwrap().iter();
+        found
+            .filter(|i| i["type"] == "key-revoked" && i["project"] == "demo")
+            .count()
+    };
+    listed("SHA256:k");
+    assert_eq!(refused(), 0);
+    checked(false);
+    assert_eq!(refused(), 1);
+    checked(true);
+    assert_eq!(refused(), 0);
+    checked(false);
+    listed("SHA256:new");
+    // Any action drops the shared collection.
+    s.run("check_environment", json!({"environment": "dev-1"}));
+    assert_eq!(refused(), 0);
+}
+
+#[test]
+fn a_limit_is_applied_or_left_pending_as_the_environment_answers() {
+    let s = setup();
+    let limit = |environment: &str, key: &str, value: u32| json!({"environment": environment, "key": key, "value": value});
+    s.fleet
+        .answer("dev-1", "environment.request-limit", json!({"limits": {}}));
+    let asked = limit("dev-1", "max_workspaces", 6);
+    assert_eq!(s.run("environment_limit", asked), json!({"pending": false}));
+    let pending = json!({"request": {"kind": "limit", "value": 2, "state": "pending"}});
+    s.fleet
+        .answer("dev-1", "environment.request-limit", pending);
+    let asked = limit("dev-1", "max_runs", 2);
+    assert_eq!(s.run("environment_limit", asked), json!({"pending": true}));
+    let sent = s.fleet.sent("environment.request-limit");
+    assert_eq!(sent[0].1, json!({"max_workspaces": 6}));
+    assert_eq!(sent[1].1, json!({"max_runs": 2}));
+    for bad in [
+        limit("dev-1", "max_workspaces", 0),
+        limit("dev-1", "roles", 1),
+    ] {
+        assert_eq!(s.code("environment_limit", bad), "invalid_request");
+    }
+    assert_eq!(s.fleet.sent("environment.request-limit").len(), 2);
+}
+
+#[test]
+fn an_environment_may_have_thresholds_of_its_own() {
+    let s = setup();
+    let file = s.folder.path().join("ui.toml");
+    s.run(
+        "save_configuration",
+        json!({"thresholds": {"cpu": 90, "memory": 90}}),
+    );
+    let written = std::fs::read_to_string(&file).unwrap();
+    assert!(!written.contains("environment_thresholds"), "{written}");
+    let saved = s.run(
+        "save_configuration",
+        json!({"environment_thresholds": {"dev-1": {"cpu": 1}}}),
+    );
+    assert_eq!(
+        saved["environment_thresholds"],
+        json!({"dev-1": {"cpu": 1}})
+    );
+    assert_eq!(saved["thresholds"], json!({"cpu": 90, "memory": 90}));
+    let bad = json!({"environment_thresholds": {"dev-1": {"memory": 101}}});
+    assert_eq!(s.code("save_configuration", bad), "invalid_request");
 }

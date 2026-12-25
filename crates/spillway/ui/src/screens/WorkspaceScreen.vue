@@ -1,14 +1,17 @@
 <script setup lang="ts">
+import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
+
 import ActionButton from "../components/ActionButton.vue";
 import CopyButton from "../components/CopyButton.vue";
 import OpenButton from "../components/OpenButton.vue";
 import RestartButton from "../components/RestartButton.vue";
 import RouteProbe from "../components/RouteProbe.vue";
 import type { DataClient } from "../data/client";
-import type { EnvironmentSnapshot, Workspace } from "../data/types";
-import { computed } from "vue";
+import type { Collected, EnvironmentSnapshot, TrackedTask, Workspace } from "../data/types";
+import { computed, ref, useId } from "vue";
 import { dateTime } from "../format";
 import { useLoad } from "../load";
+import { executionEnvironment } from "../model";
 import { href } from "../route";
 import { text, workspaceState } from "../strings";
 import { webLink } from "../url";
@@ -17,7 +20,19 @@ const props = defineProps<{
   client: DataClient;
   environment: EnvironmentSnapshot & { name: string };
   workspace: Workspace;
+  tasks: Collected<TrackedTask>;
+  /** `logs`: opened on the logs, as a workspace that failed is. */
+  part: string | null;
 }>();
+
+const linked = computed(() =>
+  props.tasks.items.find(
+    (t) =>
+      t.task.workspace === props.workspace.slug &&
+      executionEnvironment(t) === props.environment.name,
+  ),
+);
+const tab = props.part === "logs" || props.workspace.state === "failed" ? "logs" : "information";
 
 const containers = useLoad(() => props.client.containers(props.environment.name, props.workspace.slug));
 const host = computed(() => {
@@ -25,12 +40,23 @@ const host = computed(() => {
   return url && webLink(url) && URL.canParse(url) ? new URL(url).hostname : null;
 });
 const logs = useLoad(() => props.client.logs(props.environment.name, props.workspace.slug));
+const source = ref("");
+const sourceId = useId();
+const sources = computed(() => [...new Set((logs.value ?? []).map((l) => l.container))].sort());
+const lines = computed(() =>
+  (logs.value ?? []).filter((l) => source.value === "" || l.container === source.value),
+);
 </script>
 
 <template>
   <p><a :href="href('workspaces')">{{ text.allWorkspaces }}</a></p>
   <p v-if="environment.status !== 'ok'" class="reason">{{ environment.reason }}</p>
-  <p v-if="workspace.error" class="reason">{{ workspace.error.message }}</p>
+  <div v-if="workspace.state === 'failed'" class="reason">
+    <p><strong>{{ text.failedTitle }}</strong></p>
+    <p v-if="workspace.error">{{ workspace.error.message }}</p>
+    <p>{{ text.failedWhatNext }}</p>
+  </div>
+  <p v-else-if="workspace.error" class="reason">{{ workspace.error.message }}</p>
   <p v-if="environment.status === 'ok'" class="actions">
     <OpenButton :client="client" :environment="environment.name" :workspace="workspace" />
     <RestartButton :client="client" :environment="environment.name" :workspace="workspace" />
@@ -43,6 +69,12 @@ const logs = useLoad(() => props.client.logs(props.environment.name, props.works
     />
   </p>
 
+  <TabsRoot :default-value="tab" activation-mode="automatic">
+  <TabsList class="tabs" :aria-label="text.tabsLabel(workspace.slug)">
+    <TabsTrigger value="information">{{ text.information }}</TabsTrigger>
+    <TabsTrigger value="logs">{{ text.logs }}</TabsTrigger>
+  </TabsList>
+  <TabsContent value="information">
   <div class="card">
     <h2>{{ text.information }}</h2>
     <dl>
@@ -71,6 +103,12 @@ const logs = useLoad(() => props.client.logs(props.environment.name, props.works
       <dd class="mono">{{ workspace.worktree }}</dd>
       <dt>{{ text.created }}</dt>
       <dd>{{ dateTime(workspace.created_at) }}, {{ workspace.created_by }}</dd>
+      <dt>{{ text.linkedTask }}</dt>
+      <dd>
+        <a v-if="linked" :href="href('tasks', `${linked.orchestrator}/${linked.task.id}`)">{{ linked.task.title }}</a>
+        <template v-else-if="tasks.missing.length">{{ text.linkedTaskUnknown(tasks.missing.join(", ")) }}</template>
+        <template v-else>{{ text.noLinkedTask }}</template>
+      </dd>
     </dl>
   </div>
 
@@ -104,12 +142,25 @@ const logs = useLoad(() => props.client.logs(props.environment.name, props.works
     </div>
   </section>
 
+  </TabsContent>
+  <TabsContent value="logs">
   <section aria-labelledby="workspace-logs">
     <h2 id="workspace-logs">{{ text.logs }}</h2>
     <p v-if="logs === undefined" role="status">{{ text.loading }}</p>
     <p v-else-if="logs === null" class="detail">{{ text.logsUnknown }}</p>
     <p v-else-if="logs.length === 0" class="detail">{{ text.noLog }}</p>
     <!-- Output of the project's containers: plain text only, never markup. -->
-    <pre v-else class="log" role="log" tabindex="0" :aria-label="text.logsLabel"><template v-for="(line, index) in logs" :key="index">{{ line.time }} {{ line.container }} {{ line.text + "\n" }}</template></pre>
+    <template v-else>
+      <p>
+        <label :for="sourceId">{{ text.logSource }}</label>
+        <select :id="sourceId" v-model="source">
+          <option value="">{{ text.allSources }}</option>
+          <option v-for="name in sources" :key="name" :value="name">{{ name }}</option>
+        </select>
+      </p>
+      <pre class="log" role="log" tabindex="0" :aria-label="text.logsLabel"><template v-for="(line, index) in lines" :key="index">{{ line.time }} {{ line.container }} {{ line.text + "\n" }}</template></pre>
+    </template>
   </section>
+  </TabsContent>
+  </TabsRoot>
 </template>
