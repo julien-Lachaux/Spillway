@@ -97,6 +97,7 @@ const tabs = computed(() => [
         :description="text.runsGauge(running, info.limits.max_runs)"
       />
       <p v-if="!info || (dev && !environment.workspaces)" class="detail">{{ text.noLoad }}</p>
+      <p><a :href="href('configuration', 'limits')">{{ text.editLimits }}</a></p>
     </section>
 
     <section class="card" aria-labelledby="card-roles">

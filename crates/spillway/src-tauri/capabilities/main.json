@@ -47,6 +47,7 @@
     "allow-project-abandon",
     "allow-github-unlink",
     "allow-github-repositories",
-    "allow-key-check"
+    "allow-key-check",
+    "allow-environment-limit"
   ]
 }

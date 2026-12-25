@@ -64,7 +64,7 @@ describe("back and breadcrumb", () => {
 });
 
 it("shows the client version in the status bar and in the configuration", async () => {
-  mount(fakeClient(), "#/configuration");
+  mount(fakeClient(), "#/configuration/versions");
   const bar = await page.findByRole("contentinfo", { name: "État des environnements" });
   await expect.poll(() => bar.textContent).toContain("spillway 0.1.0");
   expect(main().getByText("spillway (ce poste)")).toBeTruthy();

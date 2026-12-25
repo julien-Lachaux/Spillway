@@ -47,6 +47,28 @@ impl Default for Thresholds {
     }
 }
 
+/// The thresholds one environment has of its own; what is not given follows the global one.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Override {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cpu: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memory: Option<u64>,
+}
+
+/// By environment name.
+pub type Overrides = BTreeMap<String, Override>;
+
+impl Thresholds {
+    fn with(self, own: Option<&Override>) -> Self {
+        Self {
+            cpu: own.and_then(|o| o.cpu).unwrap_or(self.cpu),
+            memory: own.and_then(|o| o.memory).unwrap_or(self.memory),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Severity {
@@ -291,6 +313,19 @@ pub fn attention(
     onsets: &mut Onsets,
     now: &str,
 ) -> Vec<Issue> {
+    let own = Overrides::new();
+    attention_with(environments, tasks, thresholds, &own, onsets, now)
+}
+
+/// [`attention`], with the thresholds some environments have of their own.
+pub fn attention_with(
+    environments: &[Snapshot],
+    tasks: &[Tracked],
+    thresholds: Thresholds,
+    overrides: &Overrides,
+    onsets: &mut Onsets,
+    now: &str,
+) -> Vec<Issue> {
     let mut next = Onsets::new();
     let mut issues = Vec::new();
     for environment in environments {
@@ -318,7 +353,8 @@ pub fn attention(
             let kept = onsets.iter().filter(|(key, _)| key.starts_with(&keys));
             next.extend(kept.map(|(k, v)| (k.clone(), v.clone())));
         }
-        let mut all = of(environment, thresholds);
+        let of_its_own = environment.name.as_deref().and_then(|n| overrides.get(n));
+        let mut all = of(environment, thresholds.with(of_its_own));
         if environment.status == Status::Ok {
             let own = tasks
                 .iter()

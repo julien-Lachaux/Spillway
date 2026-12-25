@@ -23,6 +23,9 @@ export const thresholds = { cpu: 85, memory: 85 };
 
 /** Those of the configuration, given by the app to what draws a measure. */
 export const thresholdsKey: InjectionKey<Ref<typeof thresholds>> = Symbol("thresholds");
+/** By environment name: what it has of its own instead of the global threshold. */
+export type OwnThresholds = Record<string, Partial<typeof thresholds>>;
+export const ownThresholdsKey: InjectionKey<Ref<OwnThresholds>> = Symbol("own thresholds");
 
 export function environmentName(environment: EnvironmentSnapshot): string {
   return environment.name ?? environment.address ?? "?";

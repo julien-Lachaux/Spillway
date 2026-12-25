@@ -757,6 +757,7 @@
       "cpu": 85,
       "memory": 85
     },
+    "environment_thresholds": {},
     "shortcuts_enabled": true,
     "shortcuts": {},
     "welcome": {

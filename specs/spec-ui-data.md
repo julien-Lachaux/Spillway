@@ -152,12 +152,13 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `route_remove` | `environment`, `address` | `route.remove` |
 | `route_probe` | `environment`, `host` | `route.list` with `probe`; answers with that route |
 | `environment_remove` | `environment` | as `spillway env rm` |
+| `environment_limit` | `environment`, `key` (`max_workspaces` or `max_runs`), `value` | `environment.request-limit`; answers `{pending}` |
 | `check_environment` | `environment` | `environment.check` |
 | `task_stop`, `task_retry` | `orchestrator`, `task` | `task.stop`, `task.retry` |
 | `task_approve` | `orchestrator`, `task` | `task.approve`, the level of the task, by `operator` |
 | `task_create` | `orchestrator`, `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?` | `task.create`; answers with the task's id |
 | `project_move` | `project`, `from`, `to` | as `spillway task move`: `project.export`, `project.import`, `project.assign`, `project.release` |
-| `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `shortcuts?`, `welcome?` | client settings; what is not given is kept |
+| `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `environment_thresholds?`, `shortcuts?`, `welcome?` | client settings; what is not given is kept |
 | `mark_read` | `ids` | the database |
 
 An action that removes or stops something is confirmed in the view first; a deletion also needs a
@@ -216,6 +217,19 @@ long press. The actor is `operator`.
   (`revoked-keys` in `last_state`) and raises `key-revoked` while the clone keeps that key. A later
   check that accepts it ends it. The client does not check keys on its own, so the alert is only as
   fresh as the last check.
+
+### Configuration
+
+- **Rubrics**: GitHub, providers, versions, limits, alert thresholds and keys, one shown at a time
+  (`#/configuration/<rubric>`).
+- **Limits**: `environment_limit` asks `environment.request-limit`. The workstation applies it at
+  once and refuses less than its workspaces; a remote environment leaves it pending for its root
+  service and refuses what is above its ceiling. Workspaces on the workstation go from 1 to 16, as
+  on the command line.
+- **Thresholds of an environment**: `environment_thresholds` in `ui.toml`, per name, `cpu` and
+  `memory` each optional; what is absent follows the global one. It replaces the whole table, is
+  written only when not empty, and goes with the environment when it is removed. A client of an
+  earlier version refuses a `ui.toml` that has it.
 
 ### The application shell
 
@@ -365,7 +379,6 @@ Everything an environment or GitHub says (fingerprint, key, messages, notes) is 
 ## Not here
 
 The data core has no SSH transport and makes no query: the command layer does, with the client's
-transport. The view and the Tauri shell are elsewhere. Purging the database is not wired yet, and
-there is no per-environment alert threshold. Adding an environment, GitHub and projects are described
+transport. The view and the Tauri shell are elsewhere. Purging the database is not wired yet. Adding an environment, GitHub and projects are described
 above; approving the commands of a project (`project.approve`), the rotation of a deploy key
 (`spillway project key --rotate`) and forced removals stay on the command line.

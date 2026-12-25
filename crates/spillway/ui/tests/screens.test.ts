@@ -95,13 +95,13 @@ describe("the shortcuts", () => {
 
   it("can be turned off in the configuration, then on again", async () => {
     const user = userEvent.setup();
-    const screen = mount(fakeClient(), "#/configuration");
+    const screen = mount(fakeClient(), "#/configuration/shortcuts");
     const box = await screen.findByRole("checkbox", { name: /raccourcis/ });
     await user.click(box);
     await expect.poll(() => (box as HTMLInputElement).checked).toBe(false);
     box.blur();
     await user.keyboard("gj");
-    expect(location.hash).toBe("#/configuration");
+    expect(location.hash).toBe("#/configuration/shortcuts");
     await user.click(box);
     box.blur();
     await user.keyboard("gj");

@@ -49,7 +49,7 @@ test("moves a project once confirmed", async ({ page }) => {
 });
 
 test("rebinds a key, which then works", async ({ page }) => {
-  await open(page, "#/configuration");
+  await open(page, "#/configuration/shortcuts");
   const field = page.getByLabel("Touche pour Aller à Environnements");
   await field.fill("a");
   await field.press("Tab");

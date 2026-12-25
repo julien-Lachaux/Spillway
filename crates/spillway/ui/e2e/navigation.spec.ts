@@ -113,14 +113,14 @@ test.describe("g then a letter", () => {
   });
 
   test("can be turned off, then on again", async ({ page }) => {
-    await open(page, "#/configuration");
+    await open(page, "#/configuration/shortcuts");
     const box = page.getByRole("checkbox", { name: /Activer les raccourcis/ });
     await box.uncheck();
     await title(page).focus();
     await go(page, "e");
     // Nothing to wait for: leave the time a navigation would take.
     await page.waitForTimeout(300);
-    expect(fragment(page)).toBe("#/configuration");
+    expect(fragment(page)).toBe("#/configuration/shortcuts");
 
     await box.check();
     await title(page).focus();

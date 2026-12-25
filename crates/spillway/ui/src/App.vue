@@ -47,7 +47,7 @@ import WelcomeScreen from "./screens/WelcomeScreen.vue";
 import { keysOf } from "./keys";
 import EnvironmentScreen from "./screens/EnvironmentScreen.vue";
 import EnvironmentsScreen from "./screens/EnvironmentsScreen.vue";
-import { environmentName, linked, thresholds, thresholdsKey } from "./model";
+import { environmentName, linked, ownThresholdsKey, thresholds, thresholdsKey } from "./model";
 import OverviewScreen from "./screens/OverviewScreen.vue";
 import ProjectScreen from "./screens/ProjectScreen.vue";
 import ProjectsScreen from "./screens/ProjectsScreen.vue";
@@ -203,7 +203,7 @@ async function load(): Promise<void> {
 async function save(change: Partial<Settings>): Promise<void> {
   configuration.value = await props.client.saveConfiguration(change);
   // The thresholds change what needs attention.
-  if (change.thresholds) issues.value = await props.client.attention();
+  if (change.thresholds || change.environment_thresholds) issues.value = await props.client.attention();
 }
 async function testProviders(): Promise<void> {
   configuration.value = await props.client.testProviders();
@@ -213,6 +213,10 @@ const { toasts, show, close } = useToasts();
 provide(
   thresholdsKey,
   computed(() => configuration.value?.thresholds ?? thresholds),
+);
+provide(
+  ownThresholdsKey,
+  computed(() => configuration.value?.environment_thresholds ?? {}),
 );
 provide(performKey, async (action, done) => {
   const from = location.hash;
@@ -242,11 +246,11 @@ function dismiss(id: number, byHand: boolean): void {
 
 /** A new screen is announced by moving the focus to its title, or to the part asked for. */
 function arrive(): void {
-  const shortcuts =
-    route.value.screen === "configuration" && route.value.item === SHORTCUTS
-      ? document.getElementById("configuration-shortcuts")
+  const rubric =
+    route.value.screen === "configuration" && route.value.item !== null
+      ? document.getElementById(`configuration-${route.value.item}`)
       : null;
-  (shortcuts ?? heading.value)?.focus();
+  (rubric ?? heading.value)?.focus();
 }
 function help(): void {
   const wanted = href("configuration", SHORTCUTS);
@@ -391,6 +395,7 @@ watch(route, async () => {
         :environments="environments"
         :save="save"
         :test="testProviders"
+        :item="route.item"
       />
       <template v-else-if="route.screen === 'tasks'">
         <TasksScreen v-if="route.item === null" :tasks="tasks" :environments="environments" />

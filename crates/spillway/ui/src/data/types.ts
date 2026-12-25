@@ -333,6 +333,8 @@ export interface JournalLine {
 
 export interface Configuration {
   thresholds: { cpu: number; memory: number };
+  /** By environment name: what it has of its own instead of the global threshold. */
+  environment_thresholds: Record<string, { cpu?: number; memory?: number }>;
   /** The `g` then letter shortcuts, which can be turned off (WCAG 2.1.4). */
   shortcuts_enabled: boolean;
   /** Keys the operator chose, by action: `go:<screen>`, or one of `keys.ts`. */
@@ -360,7 +362,7 @@ export interface Welcome {
 
 export type Settings = Pick<
   Configuration,
-  "shortcuts_enabled" | "thresholds" | "shortcuts" | "welcome"
+  "shortcuts_enabled" | "thresholds" | "environment_thresholds" | "shortcuts" | "welcome"
 >;
 
 /** What `task.create` takes, and the orchestrator that gets it. */

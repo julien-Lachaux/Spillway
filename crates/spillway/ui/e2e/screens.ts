@@ -36,4 +36,7 @@ export const screens: [string, string, string, string][] = [
   ["activity", "#/activity", "Activité", "Revue en attente"],
   ["journal", "#/journal", "Journal", "billing-rules · niveau 5"],
   ["configuration", "#/configuration", "Configuration", "Fournisseurs de modèles"],
+  ["configuration-limits", "#/configuration/limits", "Configuration", "Ateliers simultanés"],
+  ["configuration-alerts", "#/configuration/alerts", "Configuration", "Seuils globaux"],
+  ["configuration-shortcuts", "#/configuration/shortcuts", "Configuration", "Activer les raccourcis"],
 ];

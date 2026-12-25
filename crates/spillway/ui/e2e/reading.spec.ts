@@ -52,3 +52,12 @@ test("shows each project's orchestrator on the overview", async ({ page }) => {
   await expect(section.getByRole("link", { name: "demo-site" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Nouvel atelier" })).toBeVisible();
 });
+
+test("moves between the configuration rubrics by the keyboard", async ({ page }) => {
+  await page.goto("/#/configuration");
+  const limits = page.getByRole("navigation", { name: "Rubriques de configuration" }).getByRole("link", { name: "Limites" });
+  await limits.focus();
+  await page.keyboard.press("Enter");
+  await expect(limits).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("heading", { name: "Limites" })).toBeFocused();
+});

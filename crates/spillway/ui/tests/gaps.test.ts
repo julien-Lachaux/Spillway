@@ -131,7 +131,7 @@ describe("the configuration", () => {
   it("changes a threshold, and what needs attention follows", async () => {
     const user = userEvent.setup();
     const client = fakeClient();
-    mount(client, "#/configuration");
+    mount(client, "#/configuration/alerts");
     const memory = await page.findByLabelText("Seuil Mémoire (%)");
     await user.clear(memory);
     await user.type(memory, "95");
@@ -143,7 +143,7 @@ describe("the configuration", () => {
   it("tests the providers only when asked", async () => {
     const user = userEvent.setup();
     const providers = [{ provider: "example", environment: "local", configured: true, responds: null }];
-    mount(fakeClient({ configuration: { ...fake.configuration, providers } } as never), "#/configuration");
+    mount(fakeClient({ configuration: { ...fake.configuration, providers } } as never), "#/configuration/providers");
     expect(await page.findByText("Non testé")).toBeTruthy();
     await user.click(page.getByRole("button", { name: "Tester les fournisseurs" }));
     expect(await page.findByText("Fournisseurs testés.")).toBeTruthy();
@@ -153,7 +153,7 @@ describe("the configuration", () => {
   it("changes the letter of a section, and refuses one that is taken", async () => {
     const user = userEvent.setup();
     const client = fakeClient();
-    mount(client, "#/configuration");
+    mount(client, "#/configuration/shortcuts");
     const field = await page.findByLabelText("Touche pour Aller à Environnements");
     await user.type(field, "a", { initialSelectionStart: 0, initialSelectionEnd: 1 });
     await user.tab();
