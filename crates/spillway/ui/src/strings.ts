@@ -31,6 +31,7 @@ export const checkName: Record<Check["id"], string> = {
   proxy: "Proxy",
   identity: "Identité Git",
   runner: "Runner",
+  queue: "File de runs",
   isolation: "Isolation des agents",
   metrics: "Relevés",
 };

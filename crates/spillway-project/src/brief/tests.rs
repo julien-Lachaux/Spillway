@@ -299,7 +299,7 @@ fn a_key_the_catalogue_does_not_have_is_refused() {
         ),
         (
             "agents",
-            json!({"roles": {"back-dev": {"image": "docker.io/library/node:22"}}}),
+            json!({"roles": {"back-dev": {"image": "to-be-decided"}}}),
             "unknown_agent",
         ),
         (
