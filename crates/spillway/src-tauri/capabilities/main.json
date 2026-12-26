@@ -61,11 +61,18 @@
     "allow-github-repositories",
     "allow-key-check",
     "allow-environment-limit",
+    "allow-environment-runner",
+    "allow-identity-status",
+    "allow-identity-setup",
     "allow-rules",
     "allow-rule-runs",
     "allow-rule-enable",
     "allow-project-agents",
-    "allow-matrix",
+    "allow-latest-release",
+    "allow-environment-update",
+    "allow-model-matrix",
+    "allow-approvals",
+    "allow-approve",
     "allow-task-lower-level"
   ]
 }

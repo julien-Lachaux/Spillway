@@ -3,14 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fakeClient } from "../src/data/client";
-import type { Matrix, TrackedTask } from "../src/data/types";
-import { modelsOf, topByDefault } from "../src/matrix";
+import type { ModelMatrix, TrackedTask } from "../src/data/types";
+import { modelsOf, topByDefault, topOf } from "../src/matrix";
 import { axeViolations } from "./axe";
 import { choose, mount, unmountAll } from "./mount";
 
 afterEach(unmountAll);
 
-const matrix: Matrix = await fakeClient().matrix();
+const matrix: ModelMatrix = await fakeClient().modelMatrix();
 
 /** The task that waits for the top level, changed. */
 async function approval(change: Partial<TrackedTask["task"]>) {
@@ -21,11 +21,14 @@ async function approval(change: Partial<TrackedTask["task"]>) {
 describe("the matrix", () => {
   it("keeps the order of the pick and leaves a private project the models it may have", () => {
     const open = modelsOf(matrix, 1, "demo-site");
-    expect(open.map((m) => [m.access, m.excluded])).toEqual([
+    // The single-request lane is not one an agent takes.
+    expect(open.map((m) => m.id)).toEqual(["example-provider/small@1"]);
+    expect(modelsOf(matrix, 2, "demo-site").map((m) => [m.access, m.excluded])).toEqual([
       ["free", false],
       ["subscription", false],
     ]);
-    expect(modelsOf(matrix, 1, "demo-api").map((m) => m.excluded)).toEqual([true, false]);
+    expect(modelsOf(matrix, 2, "demo-api").map((m) => m.excluded)).toEqual([true, false]);
+    expect(topOf(matrix)).toBe(5);
     expect(modelsOf(matrix, 9, "demo-api")).toEqual([]);
   });
 
@@ -46,8 +49,8 @@ describe("a new task", () => {
     mount(fakeClient(), "#/tasks/new");
     const listed = await models(2);
     expect(within(listed).getAllByRole("listitem").map((i) => i.textContent)).toEqual([
-      expect.stringContaining("provider-a/example-medium-free@1"),
-      expect.stringContaining("provider-b/example-medium@1"),
+      expect.stringContaining("example-provider/medium-free@1"),
+      expect.stringContaining("other-provider/medium@1"),
     ]);
     expect(screen.queryByRole("combobox", { name: "Modèle" })).toBeNull();
     expect(screen.getByText(/jamais de descente/)).toBeTruthy();
@@ -110,7 +113,8 @@ describe("a new task", () => {
     const { user, create } = await filled(client);
     await user.click(box());
     await user.click(submit());
-    expect((await screen.findByRole("alert")).textContent).toMatch(/créée.*refusée.*journal_unavailable/);
+    expect(await screen.findByText(/créée, mais la validation a été refusée/)).toBeTruthy();
+    expect(screen.getByText(/journal_unavailable/)).toBeTruthy();
     const link = screen.getByRole("link", { name: "Voir la tâche" });
     expect(link.getAttribute("href")).toBe("#/tasks/local%2Ft-6");
     expect(document.activeElement).toBe(link);
@@ -120,7 +124,7 @@ describe("a new task", () => {
   });
 
   it("says when there is no matrix, and can still be created", async () => {
-    const client = { ...fakeClient(), matrix: () => Promise.reject(new Error("matrix_unavailable")) };
+    const client = { ...fakeClient(), modelMatrix: () => Promise.reject(new Error("unreadable")) };
     mount(client, "#/tasks/new");
     expect(await screen.findByText(/Matrice illisible/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Créer la tâche" })).toBeTruthy();

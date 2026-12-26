@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use spillway_common::contract::is_dns_label;
 use spillway_common::environment::{AutoUpdate, Kind, Role};
+use spillway_common::operator::{is_account_name, may_exist};
 use spillway_engine::{ImageRef, NetworkName};
 
 use crate::machine::{read_bounded, Machine};
@@ -22,8 +23,7 @@ pub const ENV_NAME: &str = "SPILLWAY_ENV_NAME";
 pub const DEV_DOMAIN: &str = "SPILLWAY_DEV_DOMAIN";
 pub const OPERATOR: &str = "SPILLWAY_OPERATOR";
 /// The Unix account of the operator, apart from the agents' (`spillway-operator` by default).
-pub const OPERATOR_USER: &str = "SPILLWAY_OPERATOR_USER";
-pub const DEFAULT_OPERATOR_USER: &str = "spillway-operator";
+pub use spillway_common::operator::{DEFAULT_OPERATOR_USER, OPERATOR_USER};
 pub const MAX_WORKSPACES: &str = "SPILLWAY_MAX_WORKSPACES";
 pub const MAX_WORKSPACES_CEILING: &str = "SPILLWAY_MAX_WORKSPACES_CEILING";
 pub const MAX_RUNS: &str = "SPILLWAY_MAX_RUNS";
@@ -52,6 +52,10 @@ pub const AGENT_MEMORY: &str = "SPILLWAY_AGENT_CONTAINER_MEMORY";
 pub const AGENT_PIDS: &str = "SPILLWAY_AGENT_CONTAINER_PIDS";
 pub const GATEWAY_IMAGE: &str = "SPILLWAY_GATEWAY_IMAGE";
 
+/// CPUs and memory of all the containers of an isolated workspace together.
+pub const WORKSPACE_CPUS: &str = "SPILLWAY_WORKSPACE_CPUS";
+pub const WORKSPACE_MEMORY: &str = "SPILLWAY_WORKSPACE_MEMORY";
+
 struct Key {
     name: &'static str,
     /// Name before the `SPILLWAY_` prefix (2026-12-22), read with a warning.
@@ -68,7 +72,7 @@ const KEYS: &[Key] = &[
     key(ENV_NAME, Some("ENV_NAME"), is_dns_label),
     key(DEV_DOMAIN, Some("DEV_DOMAIN"), is_domain),
     key(OPERATOR, None, is_person),
-    key(OPERATOR_USER, None, is_account),
+    key(OPERATOR_USER, None, is_account_name),
     key(MAX_WORKSPACES, Some("MAX_WORKSPACES"), is_count),
     key(
         MAX_WORKSPACES_CEILING,
@@ -82,7 +86,7 @@ const KEYS: &[Key] = &[
     }),
     key(ROLES, None, |v| parse_roles(v).is_some()),
     key(RUNNER, None, is_dns_label),
-    key(RUNNER_USER, None, is_account),
+    key(RUNNER_USER, None, is_account_name),
     key(RUNQ_HOME, None, is_root_path),
     key(METRICS_RETENTION_DAYS, None, |v| {
         v.parse().is_ok_and(|days: u32| (1..=365).contains(&days))
@@ -110,6 +114,8 @@ const KEYS: &[Key] = &[
         |v| is_count(v) && v.parse() != Ok(0u32),
     ),
     key(AGENT_CPUS, None, is_cpus),
+    key(WORKSPACE_CPUS, None, is_cpus),
+    key(WORKSPACE_MEMORY, None, is_memory),
     key(AGENT_MEMORY, None, is_memory),
     key(AGENT_PIDS, None, |v| is_count(v) && v.parse() != Ok(0u32)),
     key(GATEWAY_IMAGE, None, |v| {
@@ -359,26 +365,6 @@ impl Settings {
             .map(|(old, new)| format!("{old} (now {new})"))
             .collect();
         names.join(", ")
-    }
-}
-
-fn is_account(value: &str) -> bool {
-    let first = value.bytes().next();
-    value.len() <= 31
-        && first.is_some_and(|b| b.is_ascii_lowercase() || b == b'_')
-        && value
-            .bytes()
-            .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'-'))
-}
-
-/// Also true when the file cannot be looked at: its folder may be closed to this account.
-fn may_exist(file: &Path) -> bool {
-    match std::fs::metadata(file) {
-        Ok(_) => true,
-        Err(e) => !matches!(
-            e.kind(),
-            io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
-        ),
     }
 }
 

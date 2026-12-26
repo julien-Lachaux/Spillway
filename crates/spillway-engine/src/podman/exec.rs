@@ -2,7 +2,7 @@
 
 use std::collections::VecDeque;
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -51,6 +51,9 @@ pub(super) trait Exec: Send + Sync {
     /// `limit`: `None` waits as long as it takes.
     async fn run(&self, args: &[String], limit: Option<Duration>) -> Result<Output, EngineError>;
 
+    /// `systemd-run` with these arguments, in the same environment.
+    async fn run_scope(&self, args: &[String], limit: Duration) -> Result<Output, EngineError>;
+
     /// Keep the last `tail` lines of each stream, whatever the amount of output.
     async fn run_lines(
         &self,
@@ -62,11 +65,12 @@ pub(super) trait Exec: Send + Sync {
 
 pub(super) struct ProcessExec {
     program: PathBuf,
+    scope_program: PathBuf,
     environment: Vec<(&'static str, OsString)>,
 }
 
 impl ProcessExec {
-    pub fn new(program: PathBuf) -> Self {
+    pub fn new(program: PathBuf, scope_program: PathBuf) -> Self {
         let mut environment: Vec<_> = PASSED_VARIABLES
             .into_iter()
             .filter_map(|name| Some((name, std::env::var_os(name)?)))
@@ -74,12 +78,33 @@ impl ProcessExec {
         environment.push(("PATH", SEARCH_PATH.into()));
         Self {
             program,
+            scope_program,
             environment,
         }
     }
 
-    fn spawn(&self, args: &[String]) -> Result<Child, EngineError> {
-        Command::new(&self.program)
+    async fn output(
+        &self,
+        program: &Path,
+        args: &[String],
+        limit: Option<Duration>,
+    ) -> Result<Output, EngineError> {
+        within(args, limit, async {
+            let mut child = self.spawn(program, args)?;
+            let (out, err) = (child.stdout.take(), child.stderr.take());
+            let (stdout, stderr) = tokio::try_join!(read_capped(out), read_end(err))?;
+            let status = child.wait().await.map_err(io_error)?;
+            Ok(Output {
+                success: status.success(),
+                stdout,
+                stderr: String::from_utf8_lossy(&stderr).into_owned(),
+            })
+        })
+        .await
+    }
+
+    fn spawn(&self, program: &Path, args: &[String]) -> Result<Child, EngineError> {
+        Command::new(program)
             .args(args)
             .env_clear()
             .envs(self.environment.iter().map(|(k, v)| (k, v)))
@@ -120,18 +145,11 @@ async fn within<T>(
 #[async_trait]
 impl Exec for ProcessExec {
     async fn run(&self, args: &[String], limit: Option<Duration>) -> Result<Output, EngineError> {
-        within(args, limit, async {
-            let mut child = self.spawn(args)?;
-            let (out, err) = (child.stdout.take(), child.stderr.take());
-            let (stdout, stderr) = tokio::try_join!(read_capped(out), read_end(err))?;
-            let status = child.wait().await.map_err(io_error)?;
-            Ok(Output {
-                success: status.success(),
-                stdout,
-                stderr: String::from_utf8_lossy(&stderr).into_owned(),
-            })
-        })
-        .await
+        self.output(&self.program, args, limit).await
+    }
+
+    async fn run_scope(&self, args: &[String], limit: Duration) -> Result<Output, EngineError> {
+        self.output(&self.scope_program, args, Some(limit)).await
     }
 
     async fn run_lines(
@@ -141,7 +159,7 @@ impl Exec for ProcessExec {
         tail: usize,
     ) -> Result<Lines, EngineError> {
         within(args, Some(limit), async {
-            let mut child = self.spawn(args)?;
+            let mut child = self.spawn(&self.program, args)?;
             let (out, err) = (child.stdout.take(), child.stderr.take());
             let (stdout, stderr) = tokio::try_join!(read_lines(out, tail), read_lines(err, tail))?;
             let status = child.wait().await.map_err(io_error)?;
@@ -242,7 +260,7 @@ mod tests {
 
     /// A shell stands for the CLI: the tests need a process, not Podman.
     fn shell() -> ProcessExec {
-        ProcessExec::new("/bin/sh".into())
+        ProcessExec::new("/bin/sh".into(), "/bin/echo".into())
     }
 
     fn script(text: &str) -> Vec<String> {
@@ -329,7 +347,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_missing_program_is_an_unavailable_engine() {
-        let error = ProcessExec::new("/nonexistent/engine".into())
+        let error = ProcessExec::new("/nonexistent/engine".into(), "/nonexistent/run".into())
             .run(&[], Some(LIMIT))
             .await
             .err()

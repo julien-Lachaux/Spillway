@@ -5,10 +5,12 @@ import DialogAction from "../components/DialogAction.vue";
 import LevelModels from "../components/LevelModels.vue";
 import SelectBox from "../components/SelectBox.vue";
 import { usePerform } from "../actions";
+import FailureNote from "../components/FailureNote.vue";
+import { explain, type Explained } from "../failure";
 import type { DataClient } from "../data/client";
 import values from "../data/task-values.json";
 import type { Orchestrator } from "../data/types";
-import { topByDefault, useMatrix } from "../matrix";
+import { topByDefault, topOf, useMatrix } from "../matrix";
 import { cardId, type Project } from "../model";
 import { href } from "../route";
 import { formText, levelName, levelText, taskType, text } from "../strings";
@@ -17,6 +19,8 @@ const props = defineProps<{
   client: DataClient;
   orchestrators: Orchestrator[];
   projects: Project[];
+  /** The environment chosen in the configuration; empty: automatic. */
+  defaultEnvironment?: string;
 }>();
 
 /** Each project of an orchestrator that runs: only it can take a task. */
@@ -33,7 +37,6 @@ const form = reactive({
   level: 2,
   agent: values.agents[0]!,
   language: "",
-  environment: "",
   card: "",
   list: "",
   approveNow: false,
@@ -46,9 +49,24 @@ const environments = computed(
       .find((p) => p.id === target.value?.project)
       ?.clones.map((c) => c.environment.name) ?? [],
 );
+/** What the operator chose for this project; `null`: nothing yet. */
+const chosen = ref<string | null>(null);
+watch(
+  () => target.value?.project,
+  () => (chosen.value = null),
+);
+/** Until a choice is made, the preferred environment, whenever it or the clones are read. */
+const environment = computed({
+  get: () => {
+    if (chosen.value !== null) return chosen.value;
+    const preferred = props.defaultEnvironment ?? "";
+    return environments.value.includes(preferred) ? preferred : "";
+  },
+  set: (value: string) => (chosen.value = value),
+});
 const id = useId();
 const matrix = useMatrix(props.client);
-const top = computed(() => matrix.value?.top_level ?? 5);
+const top = computed(() => matrix.value ? topOf(matrix.value) : 5);
 const byDefault = computed(() =>
   matrix.value && target.value ? topByDefault(matrix.value, target.value.project, form.agent) : null,
 );
@@ -61,9 +79,9 @@ watch(
   () => [form.target, form.level, form.agent],
   () => (form.approveNow = false),
 );
-const failure = ref<string | null>(null);
+const failure = ref<Explained | null>(null);
 /** The task exists and its validation was refused: it is not to be created again. */
-const refused = ref<{ link: string; why: string } | null>(null);
+const refused = ref<{ link: string; why: Explained } | null>(null);
 const createdLink = ref<HTMLAnchorElement | null>(null);
 const busy = ref(false);
 const perform = usePerform();
@@ -74,7 +92,7 @@ async function create(): Promise<void> {
   const card = form.card.trim();
   const found = card ? cardId(card) : null;
   if (card && !found) {
-    failure.value = formText.cardInvalid;
+    failure.value = { text: formText.cardInvalid, detail: null };
     return;
   }
   const approve = askable.value && form.approveNow;
@@ -91,7 +109,7 @@ async function create(): Promise<void> {
         level: form.level,
         agent: form.agent,
         ...(form.language.trim() ? { language: form.language.trim() } : {}),
-        ...(environments.value.includes(form.environment) ? { environment: form.environment } : {}),
+        ...(environments.value.includes(environment.value) ? { environment: environment.value } : {}),
         // The card is named after its task: its own title is not read from Trello.
         ...(found ? { card: { id: found, title: form.title.trim(), list: form.list.trim() } } : {}),
       });
@@ -101,7 +119,7 @@ async function create(): Promise<void> {
       try {
         await perform(() => props.client.approveTask(to.orchestrator, task), text.approved);
       } catch (error) {
-        refused.value = { link, why: error instanceof Error ? error.message : String(error) };
+        refused.value = { link, why: explain(error) };
         await nextTick();
         createdLink.value?.focus();
         return;
@@ -109,7 +127,7 @@ async function create(): Promise<void> {
     }
     location.hash = link;
   } catch (error) {
-    failure.value = error instanceof Error ? error.message : String(error);
+    failure.value = explain(error);
   } finally {
     busy.value = false;
   }
@@ -185,7 +203,7 @@ async function create(): Promise<void> {
         <label :for="`${id}-environment`">{{ text.executionEnvironment }}</label>
         <SelectBox
           :id="`${id}-environment`"
-          v-model="form.environment"
+          v-model="environment"
           :aria-describedby="`${id}-environment-hint`"
           :options="[{ value: '', label: text.automatic }, ...environments.map((name) => ({ value: name, label: name }))]"
         />
@@ -213,9 +231,10 @@ async function create(): Promise<void> {
       <button type="submit" class="primary" :form="`${id}-form`" :aria-disabled="busy">{{ text.createTask }}</button>
     </DialogAction>
     <template v-if="refused">
-      <p role="alert" class="reason">{{ levelText.approvalRefused(refused.why) }}</p>
+      <p role="alert" class="reason">{{ levelText.approvalRefused }}</p>
+      <p><FailureNote :failure="refused.why" /></p>
       <p><a ref="createdLink" :href="refused.link">{{ levelText.openCreated }}</a></p>
     </template>
-    <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
+    <p v-if="failure"><FailureNote :failure="failure" /></p>
   </form>
 </template>

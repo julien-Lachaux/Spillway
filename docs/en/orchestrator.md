@@ -38,6 +38,7 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | `task.show`, `task.log` | `task` | No |
 | `project.assign` (operator) | `project`, `environments[]`, `max_attempts?` (1 to 100, default 6), `session_timeout_seconds?` (60 to 86400, default 7200) | Yes |
 | `task.approve` (operator) | `task`, `level`, `by`, `reason?` | Yes |
+| `task.lower-level` (operator) | `task`, `level` | Yes |
 | `task.stop`, `task.retry` | `task` | Yes |
 | `task.publication` (operator) | `task`, `number`, `title` | Yes |
 | `task.pull-request` (operator) | `task`, `state` (`open`, `merged`, `closed`), `done?` (with `closed`: the task is done) | Yes |
@@ -45,11 +46,11 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | `project.stop` (operator) | `project`, `stop_tasks?` | Yes |
 | `project.start` (operator) | `project` | Yes |
 | `project.export`, `project.release` (operator) | `project` | Yes |
-| `project.import` (operator) | `project`, `tasks[]`, `rules?` (what `project.export` gave) | Yes |
+| `project.import` (operator) | `project`, `tasks[]`, `rules?` (accepted from older clients, enables nothing) | Yes |
 | `rule.list` | `project?` | No |
 | `rule.runs` | `project`, `rule` | No |
 | `rule.enable` (operator) | `project`, `rule`, `environment`, `enabled` | Yes |
-| `provider.list` | `test?` | No |
+| `provider.list` | `test?`, `provider?` | No |
 | `event.list` | `after?` | No |
 | `task.create` | `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | Yes |
 
@@ -103,9 +104,8 @@ environment by its last part.
 
 ## What `serve` does
 
-**Not unattended yet** (operator decision, 2026-12-26): until approvals belong to the operator
-account ([spec](../../specs/spec-hostile-agent.md#order)), an agent can forge one. Stay there while
-`serve` runs tasks.
+**Not unattended yet** (operator decision, 2026-12-26): step 1 of the
+[spec](../../specs/spec-hostile-agent.md#order) comes first. Stay there while `serve` runs tasks.
 
 Every 5 seconds, oldest task first:
 
@@ -132,7 +132,7 @@ Every 5 seconds, oldest task first:
 
 | Waits for | Meaning |
 | --- | --- |
-| `approval` | the top level: `task.approve` |
+| `approval` | the top level: `task.approve`, or `task.lower-level` |
 | `no_environment`, `limit`, `no_model` | looked at again after 30 seconds |
 | `operator` | something was refused (see the task's log), tried again after 5 minutes |
 | `environment_unreachable` | still running there; never restarted elsewhere |
@@ -158,10 +158,6 @@ environment. One `workspace.up` at a time: a long one delays the other tasks.
 
 ## Rules
 
-**Not on a machine with unattended agents yet**: a separate operator account is not enough to
-protect which rules are enabled. Until enabling a rule goes through that account, enable none where
-agents run without someone watching.
-
 A project can define reactions in [`.spillway/rules.toml`](spillway-project.md#rules): on a push,
 an opened pull request or a time of day, start an agent or a run. `serve` reads them from the base
 branch of the project. A rule starts nothing until the operator enables it, per environment:
@@ -170,6 +166,26 @@ branch of the project. A rule starts nothing until the operator enables it, per 
 echo '{"contract":1,"command":"rule.enable","actor":"operator","args":{"project":"demo-site",
   "rule":"security","environment":"dev-server-1","enabled":true}}' | spillway-orchestrator rpc
 ```
+
+**On a remote environment, only the operator account enables a rule**: send the request to the
+orchestrator's machine under that account (`... | ssh dev-operator spillway-orchestrator rpc`). The
+agents' account gets `not_permitted`, and what it writes in the state of the orchestrator enables
+nothing.
+
+- The choice is in `/var/lib/spillway/operator/rules.json`, trusted under the same conditions as the
+  [approvals](spillway-env.md#approval-of-project-commands). If it cannot be, no rule is enabled and
+  `rule.list` says why (`switches_error`).
+- Turning a rule off always works, from both accounts, and drops the passes that wait. From the
+  agents' account it holds until the operator account enables the rule again, but that record is the
+  agents' account's: to be sure, turn it off under the operator account too.
+- The operator account cannot read the state of the orchestrator, so neither the names nor the
+  presence of a runner are checked, and the answer says so (`note`): look at `rule.list`, under the
+  agents' account, afterwards. `serve` sees the change within a minute.
+- `serve` refuses to run under the operator account.
+- Rules enabled before this version are off: enable them again.
+
+On a local environment there is one account and the actor is declared: enable no rule there while
+agents run without someone watching.
 
 - A rule that starts an agent is enabled on a `dev` environment of the project, one that starts a
   run on a runner that such an environment uses. The command of a run must first be approved on
@@ -213,7 +229,8 @@ Neither `publish` nor `sync` runs by itself yet.
 stopped and their tasks wait again), imports its tasks one by one on the new orchestrator, assigns
 it there and releases the old one. A failure before the release gives it back to the old one.
 Approvals stay in the journal of the old machine: a task at the top level needs `task.approve`
-again. Journal events stay where they were written.
+again. Its rules are turned off on the new one, whatever the old one says: `task move` lists those
+to enable again. Journal events stay where they were written.
 
 `provider.list` asks each development environment of the managed projects (`test: true` runs the
 providers' test commands). `event.list` gives at most 1000 events after the number `after`:

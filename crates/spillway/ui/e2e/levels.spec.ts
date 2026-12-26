@@ -5,7 +5,7 @@ test("a new task recalls the models of the chosen level", async ({ page }) => {
   await expect(page.getByRole("list", { name: /^Modèles du niveau 2/ }).getByRole("listitem")).toHaveCount(2);
   await choose(page, page.getByRole("combobox", { name: "Niveau" }), "5 · critique");
   await expect(page.getByText(/attend votre validation avant/)).toBeVisible();
-  await expect(page.getByRole("list", { name: /^Modèles du niveau 5/ })).toContainText("provider-d/example-top@1");
+  await expect(page.getByRole("list", { name: /^Modèles du niveau 5/ })).toContainText("top-provider/top@1");
   expect(await axeViolations(page)).toEqual([]);
 });
 

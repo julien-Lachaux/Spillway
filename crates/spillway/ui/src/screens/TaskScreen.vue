@@ -9,7 +9,7 @@ import OpenButton from "../components/OpenButton.vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, TrackedTask } from "../data/types";
 import { dateTime } from "../format";
-import { topByDefault, useMatrix } from "../matrix";
+import { topByDefault, topOf, useMatrix } from "../matrix";
 import { cardUrl, executionEnvironment, taskWorkspace } from "../model";
 import { href } from "../route";
 import {
@@ -48,7 +48,7 @@ const blocked = computed(() => {
 });
 const matrix = useMatrix(props.client);
 /** An approval is only ever asked for the highest level, whatever the level of the task. */
-const top = computed(() => matrix.value?.top_level ?? 5);
+const top = computed(() => matrix.value ? topOf(matrix.value) : 5);
 const byDefault = computed(() =>
   matrix.value ? topByDefault(matrix.value, task.value.project, task.value.agent) : null,
 );

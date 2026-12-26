@@ -15,6 +15,7 @@ pub mod github;
 pub mod github_app;
 pub mod mode;
 pub mod moving;
+pub mod operator;
 pub mod programs;
 pub mod release;
 pub mod transport;

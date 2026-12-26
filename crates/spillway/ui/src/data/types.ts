@@ -4,6 +4,13 @@
 
 export type Role = "dev" | "runner" | "orchestrator" | "sensei";
 
+/** `identity.status`: whether each part of the Git identity is set. */
+export interface IdentityStatus {
+  operator_set: boolean;
+  use_config_only: boolean;
+  emails: { github: boolean; gitlab: boolean };
+}
+
 export interface EnvironmentInfo {
   name: string;
   kind: "local" | "remote";
@@ -34,6 +41,9 @@ export interface EnvironmentInfo {
 
 export type WorkspaceState = "starting" | "running" | "stopped" | "failed" | "removing";
 
+/** Where a start is. `unrecognised`: a step added by a newer `spillway-env`. */
+export type StartStep = "worktree" | "containers" | "route" | "unrecognised";
+
 export interface Workspace {
   slug: string;
   project: string;
@@ -42,6 +52,8 @@ export interface Workspace {
   /** `null`: the project declares no `workspace.up`. */
   url: string | null;
   state: WorkspaceState;
+  /** The step of the start in progress or failed; `null` else, and from an older environment. */
+  step: StartStep | null;
   error: { code: string; message: string } | null;
   containers: { running: number; total: number };
   warnings: {
@@ -87,7 +99,7 @@ export interface History {
 }
 
 export interface Check {
-  id: "settings" | "engine" | "proxy" | "identity" | "runner" | "queue" | "isolation" | "metrics";
+  id: "settings" | "engine" | "proxy" | "identity" | "runner" | "queue" | "isolation" | "metrics" | "approvals";
   ok: boolean;
   message: string;
 }
@@ -190,6 +202,8 @@ export interface EnvironmentSnapshot {
   status: EnvironmentStatus;
   /** Why the status is not `ok`. */
   reason: string | null;
+  /** The code of that reason. */
+  code?: string | null;
   version: string | null;
   /** UTC, RFC 3339. */
   last_contact: string | null;
@@ -200,6 +214,57 @@ export interface EnvironmentSnapshot {
   repositories: Repository[] | null;
   /** `null`: never read. */
   workspaces: Workspace[] | null;
+  /** The commands that wait for the operator's approval; absent or `null`: not known. */
+  approvals?: Unapproved[] | null;
+}
+
+/** A command that is not launched until the operator approves it. */
+export interface Unapproved {
+  project: string;
+  command: string;
+  /** The workspaces that declare it so; none when it comes from the clone alone. */
+  workspaces: string[];
+  fingerprint: string;
+}
+
+export type DiffLine =
+  | { kind: "same" | "added" | "removed"; text: string }
+  /** Unchanged lines that are not shown. */
+  | { kind: "skipped"; count: number };
+
+/** One command to approve, with the content of the files it covers. The texts come from an agent. */
+export interface ToApprove extends Unapproved {
+  environment: string;
+  argv: string[];
+  /** The arguments approved last from this workstation, when they are others. */
+  argv_before: string[] | null;
+  files: {
+    path: string;
+    /** Against what was approved last from this workstation. */
+    state: "unknown" | "added" | "changed" | "same" | "removed";
+    /** `false`: the project names it, and it is not there. */
+    exists: boolean;
+    omitted: "binary" | "large" | null;
+    /** Of a file that cannot be shown: to compare with the one read elsewhere. */
+    sha256: string | null;
+    /** Whether `lines` are the changes, or the whole content. */
+    compared: boolean;
+    lines: DiffLine[];
+  }[];
+}
+
+export interface Approvals extends Collected<ToApprove> {
+  /** What cannot be reviewed, and why. */
+  skipped: { environment: string; project: string; workspace: string | null; message: string }[];
+}
+
+/** One command as it was shown: its fingerprint says which. */
+export type ChosenCommand = Pick<ToApprove, "environment" | "project" | "command" | "fingerprint">;
+
+export interface ApprovalResult {
+  approved: ChosenCommand[];
+  /** An environment may refuse after another accepted. */
+  failed: { environment: string; code: string; message: string }[];
 }
 
 /** What the core says needs attention (`spillway-ui-data`). The view only words it. */
@@ -212,17 +277,18 @@ export type Issue = {
   named: boolean;
   read: boolean;
 } & (
-  | { type: "status"; status: Exclude<EnvironmentStatus, "ok">; reason: string | null }
+  | { type: "status"; status: Exclude<EnvironmentStatus, "ok">; reason: string | null; code: string | null }
   | { type: "limit"; used: number; limit: number }
   | { type: "cpu" | "memory"; value: number; threshold: number }
-  | { type: "workspace-failed"; slug: string; message: string | null }
+  | { type: "workspace-failed"; slug: string; code: string | null; message: string | null }
   | { type: "workspace-containers"; slug: string }
   | { type: "check"; check: Check["id"]; message: string }
-  | { type: "warning"; message: string }
+  | { type: "warning"; code: string; message: string }
   | { type: "update"; version: string; message: string | null }
   | { type: "task-failed"; task: string; title: string; error: string | null }
   | { type: "task-approval" | "task-review"; task: string; title: string }
   | { type: "key-revoked"; project: string }
+  | { type: "commands"; commands: { project: string; command: string }[] }
 );
 
 /** What `repo.check` says of a deploy key; `unknown`: GitHub cannot be reached from there. */
@@ -344,6 +410,8 @@ export interface Configuration {
   environment_thresholds: Record<string, { cpu?: number; memory?: number }>;
   /** The `g` then letter shortcuts, which can be turned off (WCAG 2.1.4). */
   shortcuts_enabled: boolean;
+  /** The operator key comes from `ssh-agent`: no passphrase is asked. */
+  ssh_agent: boolean;
   /** Keys the operator chose, by action: `go:<screen>`, or one of `keys.ts`. */
   shortcuts: Record<string, string>;
   /** `responds` is `null` for a provider that was not tested. */
@@ -352,8 +420,15 @@ export interface Configuration {
     environment: string;
     configured: boolean;
     responds: boolean | null;
+    /** The operator's words about it, from the environment's `providers.toml`. */
+    quota?: string | null;
+    note?: string | null;
   }[];
+  /** Environments that gave no providers to their orchestrator. */
+  unanswered?: string[];
   welcome: Welcome;
+  /** An environment name, or empty: the workstation, and the first environment with room. */
+  defaults?: { orchestrator: string; execution: string };
   /** The client's own version. */
   version: string;
 }
@@ -369,7 +444,7 @@ export interface Welcome {
 
 export type Settings = Pick<
   Configuration,
-  "shortcuts_enabled" | "thresholds" | "environment_thresholds" | "shortcuts" | "welcome"
+  "shortcuts_enabled" | "thresholds" | "environment_thresholds" | "shortcuts" | "welcome" | "defaults" | "ssh_agent"
 >;
 
 /** What `task.create` takes, and the orchestrator that gets it. */
@@ -551,19 +626,22 @@ export interface ProjectAgents {
   agents: { key: string; kind: "agent"; active: boolean; reason: string }[];
 }
 
-/** What the view shows of `routing.toml`: the models of the agent lane, in the order of the pick. */
-export interface Matrix {
-  /** The highest level: the one that needs the operator's validation. */
-  top_level: number;
+/** `model_matrix`: the workstation's `routing.toml`, the models in the order of the pick. */
+export interface ModelMatrix {
+  levels: { number: number; meaning: string }[];
   models: {
+    level: number;
+    lane: "agent" | "single";
     id: string;
     provider: string;
     access: "free" | "subscription";
-    level: number;
+    validation: boolean;
     private_code: boolean;
   }[];
   /** Every other project is private. */
   public_projects: string[];
   level_5_projects: string[];
   level_5_agents: string[];
+  /** Why the file cannot be used; with no level and no problem, there is none. */
+  problem: string | null;
 }

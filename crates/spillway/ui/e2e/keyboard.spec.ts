@@ -53,7 +53,7 @@ for (const [name, hash] of screens.filter(([name]) => dialogs.includes(name))) {
           inside: element.closest("[role=dialog]") !== null,
           // A drop-down shows its focus with a halo over an unseen outline.
           outline: getComputedStyle(element).outlineStyle !== "none",
-          name: element.id || element.textContent || "",
+          name: element.id || element.textContent || element.closest("label")?.textContent || "",
         };
       });
       expect([focused.inside, focused.outline], `stop ${stop}`).toEqual([true, true]);

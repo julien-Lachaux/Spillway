@@ -72,7 +72,7 @@ nothing until a task is given to it, a missing one blocks work.
 | Key | Meaning | Active without override |
 | --- | --- | --- |
 | `unit-tests` | a change comes with its unit tests | `tests.unit` is declared |
-| `e2e-tests` | a user-visible change comes with its end-to-end tests | `tests.e2e` and `workspace.up` are declared |
+| `e2e-tests` | a user-visible change comes with its end-to-end tests | `tests.e2e` is declared, and `workspace.up` or `workspace.containers` |
 
 These keep the provisional keys of the schema and make them final. An absent key never makes a
 field mandatory, so the schema's `if`/`then` rules (which fire only on `enabled = true`) stay as
@@ -169,7 +169,7 @@ Unit, table of cases (definition → active agents and conventions). "Always" = 
 | 4 | `surfaces=["ui"]`, `tests.unit`, `tests.e2e`, `workspace.up` | always, `dev-front`, `qa-front`, both conventions |
 | 5 | `surfaces=["ui","service"]`, `tests.unit` | always, both `dev-*`, both `qa-*`, `unit-tests` |
 | 6 | `surfaces="to-be-decided"`, `tests.unit` | as case 5 |
-| 7 | `tests.e2e` without `workspace.up` | `e2e-tests` inactive |
+| 7 | `tests.e2e` without `workspace.up` nor `workspace.containers` | `e2e-tests` inactive |
 | 8 | case 3 + `conventions.unit-tests.enabled=false` | `qa-back` and `unit-tests` inactive |
 | 9 | case 4 + `agents.dev-front.enabled=false` | `dev-front` inactive, `qa-front` still active |
 | 10 | case 3 + `agents.dev-front.enabled=true` | `dev-front` active (override) |

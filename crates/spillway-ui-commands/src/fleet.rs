@@ -4,7 +4,9 @@
 use serde_json::{Map, Value};
 use spillway::client::{Environment, Problem};
 use spillway::environments::{self, Entry, LOCAL};
+use spillway::operator::{self, Key, Refused, Unlock};
 use spillway::transport::Program;
+use spillway::versions;
 use spillway_common::envelope::VersionInfo;
 use spillway_common::request::Actor;
 
@@ -35,6 +37,20 @@ pub trait Fleet: Send + Sync {
         args: Map<String, Value>,
     ) -> Result<Value, Problem>;
 
+    /// The newest stable release published, asked without any account. `None`: none is.
+    fn latest_release(&self) -> Result<Option<String>, String>;
+    /// One command under the operator account of a remote environment: what only the operator
+    /// decides.
+    fn operator_call(
+        &self,
+        environment: &str,
+        key: &Key,
+        unlock: &Unlock,
+        program: Program,
+        command: &str,
+        args: Map<String, Value>,
+    ) -> Result<Value, Refused>;
+
     /// A web address, already checked, in the browser of the workstation.
     fn open_url(&self, url: &str) -> Result<(), String>;
 }
@@ -51,7 +67,7 @@ impl SshFleet {
     fn find(name: &str) -> Result<Environment, Problem> {
         environments::folder()
             .and_then(|folder| Environment::listed(&folder, name))
-            .map_err(Problem::Unreachable)?
+            .map_err(|e| Problem::Unreachable(e.into()))?
             .ok_or_else(|| Problem::Unreachable("it is not in the list any more".into()))
     }
 }
@@ -97,15 +113,49 @@ impl Fleet for SshFleet {
         let actor = Actor::Operator;
         match program {
             Program::Orchestrator => environment.orchestrator(command, args, &actor),
-            // These run a project's hook, or ask every route: they may take long.
+            // These run a project's hook, ask every route, or download a binary: they may take
+            // long.
             Program::Env
-                if matches!(command, "workspace.up" | "workspace.down")
-                    || (command == "route.list" && args.contains_key("probe")) =>
+                if matches!(
+                    command,
+                    // A local update downloads the binaries: it must not be cut short.
+                    "workspace.up"
+                        | "workspace.down"
+                        | "environment.request-update"
+                        | "environment.request-roles"
+                ) || (command == "route.list" && args.contains_key("probe")) =>
             {
                 environment.long(command, args, &actor, |_| {})
             }
             Program::Env => environment.read(command, args, &actor),
         }
+    }
+
+    fn latest_release(&self) -> Result<Option<String>, String> {
+        Ok(versions::latest()?.map(|v| v.to_string()))
+    }
+
+    fn operator_call(
+        &self,
+        environment: &str,
+        key: &Key,
+        unlock: &Unlock,
+        program: Program,
+        command: &str,
+        args: Map<String, Value>,
+    ) -> Result<Value, Refused> {
+        let entries =
+            Self::entries().map_err(|e| Refused::Problem(Problem::Unreachable(e.into())))?;
+        let named = entries.into_iter().find_map(|entry| match entry {
+            Entry::Named(named) if named.name == environment => Some(named),
+            _ => None,
+        });
+        let named = named.ok_or_else(|| {
+            Refused::Problem(Problem::Unreachable(
+                "it is not in the list any more".into(),
+            ))
+        })?;
+        operator::call(&named, key, unlock, program, command, args)
     }
 
     fn open_url(&self, url: &str) -> Result<(), String> {

@@ -64,10 +64,15 @@ Commands:
   identity status     whether the Git identity is configured
   identity setup --github-email <address> --gitlab-email <address>
                       configure Git to use it
+  project review [<project>] [--workspace <slug>] [--pending] [--contents]
+                      the project's up, down, test and rule commands and the files they
+                      cover: what the operator account approves on a remote environment
   project approve <project> [--workspace <slug>] [--fingerprint <fingerprint>]
-                      operator only (--actor operator): show the project's up, down, test
-                      and rule commands and their fingerprint; with it, approve them on this
-                      environment
+                      local environment, operator only (--actor operator): show these
+                      commands and their fingerprint; with it, approve them
+  project approve --from <file|-> [--fingerprint <fingerprint>]
+                      remote environment, under the operator account: the same for a copy
+                      made by `project review --contents --json`
   workspace list [--project <project>]
   workspace show <slug>
   workspace up <project> <branch> [--base <ref>]
@@ -98,7 +103,7 @@ Commands:
   workspace tests-show <slug> [--tail <n>]
   workspace changes <slug> --base <ref>
                       head commit, clean or not, files changed since the base
-  provider check [--test]
+  provider check [--test] [--provider <name>]
                       providers of agents configured here; --test runs their test
   journal export [--since YYYY-MM-DD]
                       events of the attempt journal (read-only)
@@ -156,6 +161,10 @@ pub enum Invocation {
     /// `egress <list>`, run by a gateway container: the command line only.
     Egress {
         list: String,
+    },
+    /// `forward <name>:<port>`, run by the front of an isolated workspace: the command line only.
+    Forward {
+        target: String,
     },
     Run(Request),
 }
@@ -216,6 +225,11 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
     }
     if let ["egress", list] = words[..] {
         return Ok(Invocation::Egress { list: list.into() });
+    }
+    if let ["forward", target] = words[..] {
+        return Ok(Invocation::Forward {
+            target: target.into(),
+        });
     }
     if let ["agent", "supervise", slug] = words[..] {
         return Ok(Invocation::Supervise { slug: slug.into() });

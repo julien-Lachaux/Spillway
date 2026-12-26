@@ -40,7 +40,7 @@ today's behaviour), how `spillway-env`, containerised agents and runner runs use
 Out of scope: installing the engine on an environment (machine setup: subordinate ID ranges,
 cgroup delegation, packages, stays with setup), the proxy itself (Traefik and its routes), the
 agent container card (one container per agent, referenced in section 7.2 only), the runner queue
-(runq, task T4 of the handover; no runq spec exists yet, referenced in section 7.3 only).
+(runq, task T4 of the handover; no runq spec exists yet, referenced in section 7.4 only).
 
 Nothing here depends on a project's technology (language, framework, build tool). Vocabulary:
 environment, project, workspace, runner, run.
@@ -109,6 +109,10 @@ pub trait ContainerEngine: Send + Sync {
     async fn connect(&self, id: &ContainerId, net: &NetworkName, aliases: &[DnsLabel]) -> Result<(), EngineError>;
     async fn list_networks(&self, sel: &Selector) -> Result<Vec<NetworkInfo>, EngineError>;
     async fn remove_network(&self, name: &NetworkName) -> Result<Removed, EngineError>;
+
+    // Groups of containers that share limits
+    async fn create_group(&self, spec: &GroupSpec) -> Result<(), EngineError>;
+    async fn remove_group(&self, name: &GroupName) -> Result<Removed, EngineError>;
 
     // Volumes
     async fn ensure_volume(&self, spec: &VolumeSpec) -> Result<VolumeName, EngineError>;
@@ -211,6 +215,7 @@ socket service that grants full control of the engine; it stays possible later b
 | `ensure_network("edge")` | `podman network exists` / `create`. On an environment set up by `traefik-setup.sh` the Quadlet `edge.network` already provides it; the adapter only checks it there. |
 | `create` | `podman create` with `--name`, `--label`, `--network <n> --network-alias <a>`, `--cpus`, `--memory` and `--memory-swap` equal (no swap beyond the limit), `--pids-limit`, `--read-only`, `--cap-drop=all`, `--security-opt no-new-privileges`, `--mount` (with `ro` where asked), `--tmpfs`, `--env` one per variable. Never `--privileged`, `--network host`, `--pid host`, `--device`, or a mount of the Podman socket. |
 | `start`, `stop`, `remove`, `wait` | `podman start`, `stop -t`, `rm -f`, `wait` (with the timeout done by the adapter). OOM read from `inspect` (`State.OOMKilled`). |
+| `create_group`, `remove_group` | A pod used for its control group only: `podman pod create --infra=false --share=none` with `--cpus`, `--memory` and `--memory-swap`; `create` puts a container in it with `--pod`. The containers keep their networks and namespaces. A pod has no limit on processes. When the ceiling is reached, `State.OOMKilled` of the container may stay `false` (seen on Podman 6.2). By default Podman puts `conmon`, which watches a container, in the pod's control group (`oci_conmon_linux.go`, unless `INVOCATION_ID` is set): the kernel then kills it first, and logs and state are lost. So these containers are created with `--cgroups=no-conmon`, which leaves it with the caller, and started through `systemd-run --user --scope`, so that it does not end with the caller's service or session. |
 | `list_*` | `podman ps -a`, `network ls`, `volume ls` with `--filter label=...`; name rules applied by the adapter on the parsed result (not as a regex passed to Podman). |
 | `inspect` | `podman inspect` → `ContainerPosture` (`HostConfig.Privileged`, `NetworkMode`, `CapAdd`, `ReadonlyRootfs`, `Memory`, `NanoCpus`, `PidsLimit`, mounts). |
 | `stats` | `podman stats --no-stream --format json`; percentages and sizes parsed into numbers. |
@@ -349,7 +354,32 @@ removal of one agent. `agent.start` of `spillway-env` uses them for a project th
   is never turned off.
 - **Logs.** The Podman adapter bounds the log of every container it creates (16 MB).
 
-### 7.3 Runner runs (reference: runq, not specified yet)
+### 7.3 The application of an isolated workspace
+
+`spillway_engine::application` creates the containers that a project with isolated agents declares
+(`workspace.containers`, `spec-project-definition.md`). `workspace.up` uses it instead of the project's
+command.
+
+- **Objects.** `ws-<slug>_app` is the container that serves, `ws-<slug>_app_<name>` the others,
+  `ws-<slug>-web` the front, `ws-<slug>_inside` their network and `ws-<slug>_data_<name>` the volumes. `_`
+  is in no slug and no declared name, so none of them is the name of another workspace's object.
+- **Network.** The project's containers are on `ws-<slug>_inside` only, which has no route to the outside,
+  and know each other by their declared name. The front is on it and on `edge`. It runs `spillway-env
+  forward`, which hands connections on port 8080 to the container that serves. No container of the
+  project is ever on `edge`, so none reaches another workspace.
+- **Mounts.** The worktree when it is declared, with its `.git` file read-only over it, volumes of the
+  workspace, folders in memory. No other path of the environment can be named.
+- **Posture.** Read-only root, no capability but those declared from the allowlist, the limits of the
+  environment: what the project declares lowers them, and never raises them, because an agent may have
+  written it. Images are pinned by digest and never pulled.
+- **Ceiling.** The project's containers are in one group, `ws-<slug>_limits`, whose CPUs and memory are the
+  environment's setting (`SPILLWAY_WORKSPACE_CPUS`, `SPILLWAY_WORKSPACE_MEMORY`): an agent chooses how many
+  containers there are, not what they use together. The front is not in it. Processes are limited per
+  container only.
+- **Again.** `up` replaces the containers and the network and keeps the volumes. It is refused (`busy`)
+  while an agent works in the workspace. The posture audit runs afterwards, as for any workspace.
+
+### 7.4 Runner runs (reference: runq, not specified yet)
 
 A run executes a project's declared command in a container: `ensure_image` (image declared by the
 project), `create` with the checked-out commit mounted, a scratch volume or tmpfs for writes,

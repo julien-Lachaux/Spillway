@@ -8,13 +8,11 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Map};
 use spillway::checks::{self, Check, Passed, Wanted};
 use spillway::client::{self, Environment};
 use spillway::deploy::{self, Owner, Report, Repositories};
 use spillway::enroll;
-use spillway::environments;
-use spillway::failure::{failed, usage, Failure};
+use spillway::failure::{failed, Failure};
 use spillway::github::{self, DeviceFlow};
 use spillway::github_app;
 use spillway::transport::Program;
@@ -274,22 +272,6 @@ impl<F: Fleet> App<F> {
         })?;
         self.changed();
         Ok(Offered::new(name, address, added))
-    }
-
-    /// The roles a remote environment must take: they replace those it has.
-    pub(crate) fn environment_roles(
-        &self,
-        environment: &str,
-        roles: &[String],
-    ) -> Result<(), CommandError> {
-        let roles: Vec<&str> = roles.iter().map(String::as_str).collect();
-        environments::check_roles(&roles).map_err(usage)?;
-        self.env_request(
-            environment,
-            "environment.request-roles",
-            Map::from_iter([("roles".to_string(), json!(roles))]),
-        )?;
-        Ok(())
     }
 
     pub(crate) fn github_status(&self) -> Result<Linked, CommandError> {

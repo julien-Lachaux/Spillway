@@ -11,12 +11,13 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use spillway_common::contract::{suffixed_workspace_slug, workspace_slug};
 use spillway_common::envelope::{ContractError, ErrorCode};
 use spillway_common::environment::Kind;
-use spillway_common::workspace::{ApplicableLimits, LimitWarning, WorkspaceState};
+use spillway_common::workspace::{ApplicableLimits, LimitWarning, StartStep, WorkspaceState};
+use spillway_engine::application::FRONT_PORT;
 use spillway_engine::posture::{self, Excess, MountRules};
 use spillway_engine::workspace::{self, AuditReport};
 use spillway_engine::{
-    clean_text, AddedCapability, Labels, NetworkName, NetworkSpec, ObjectKind, ResourceLimits,
-    Timestamp,
+    clean_text, AddedCapability, DeclaredLimits, Labels, NetworkName, NetworkSpec, ObjectKind,
+    ResourceLimits, Timestamp,
 };
 
 use super::agent;
@@ -25,11 +26,15 @@ use super::exec::{self, Spec};
 use super::git::Git;
 use super::project::{self, Definition, Project};
 use super::store::{canonical, create_private_dir, Record};
-use super::{engine_error, internal, read, route, run_settings, runtime, Context, Output};
+use super::{
+    application, engine_error, internal, read, route, run_settings, runtime, Context, Output,
+};
 use crate::machine::{Machine, SEARCH_PATH};
 use crate::repo;
 use crate::settings;
 
+/// Where a project's own web container listens.
+const WEB_PORT: u16 = 80;
 /// Time between a container being asked to stop and being killed.
 const STOP_GRACE: Duration = Duration::from_secs(10);
 /// Time the URL has to answer.
@@ -63,7 +68,8 @@ pub async fn run(context: &Context<'_>, input: &Input<'_>) -> Result<Output, Con
     let git = Git::new(context.machine)?;
     git.check_branch(&project.repo, input.branch).await?;
 
-    let (mut record, new, _lock) = reserve(context, &project, input)?;
+    let (mut record, before, _lock) = reserve(context, &project, input)?;
+    let new = before.is_none();
     let made = ensure_worktree(context, &git, &project, input, &record, new).await;
     if made.is_ok() {
         run_settings::name_on_runner(context, &git, &project).await;
@@ -84,6 +90,7 @@ pub async fn run(context: &Context<'_>, input: &Input<'_>) -> Result<Output, Con
     match result {
         Ok(()) => {
             record.state = WorkspaceState::Running;
+            record.step = None;
             record.error = None;
             record.hook_output.clear();
             context.store.save(&record)?;
@@ -92,8 +99,14 @@ pub async fn run(context: &Context<'_>, input: &Input<'_>) -> Result<Output, Con
             Ok(Output::Workspace(Box::new(shown)))
         }
         Err(error) => {
-            record.fail(&error);
-            context.store.save(&record)?;
+            match before {
+                // Nothing was touched: the workspace is as the agent found it.
+                Some(before) if error.code == ErrorCode::Busy => context.store.save(&before)?,
+                _ => {
+                    record.fail(&error);
+                    context.store.save(&record)?;
+                }
+            }
             Err(error.detail("slug", record.slug))
         }
     }
@@ -184,12 +197,12 @@ fn now() -> Result<String, ContractError> {
 }
 
 /// Under the environment lock: find the workspace of this branch, or reserve a slug within the
-/// limit. Returns it in `starting`, with its own lock held.
+/// limit. Returns it in `starting`, as it was before when it existed, and its own lock, held.
 fn reserve(
     context: &Context<'_>,
     project: &Project,
     input: &Input<'_>,
-) -> Result<(Record, bool, super::store::Lock), ContractError> {
+) -> Result<(Record, Option<Record>, super::store::Lock), ContractError> {
     let _environment = context.store.lock_environment()?;
     let stored = context.store.load_all()?;
     let existing = stored
@@ -198,11 +211,13 @@ fn reserve(
         .find(|r| r.project == project.id && r.branch == input.branch);
     if let Some(found) = existing {
         let lock = context.store.lock_workspace(&found.slug)?;
-        let mut record = context.store.load(&found.slug)?;
+        let before = context.store.load(&found.slug)?;
+        let mut record = before.clone();
         record.state = WorkspaceState::Starting;
+        record.step = Some(StartStep::Worktree);
         record.error = None;
         context.store.save(&record)?;
-        return Ok((record, false, lock));
+        return Ok((record, Some(before), lock));
     }
     // A workspace with the slug `<slug>-web` would own `ws-<slug>-web`, the web container of
     // `<slug>`, which would then be left out of the audit and the cleanup of `<slug>`.
@@ -232,8 +247,19 @@ fn reserve(
     let mut record = Record::new(&slug, &project.id, input.branch, worktree);
     record.created_at = now()?;
     record.created_by = input.actor.clone();
+    record.step = Some(StartStep::Worktree);
     context.store.save(&record)?;
-    Ok((record, true, lock))
+    Ok((record, None, lock))
+}
+
+/// What starts the application of the workspace.
+#[derive(PartialEq)]
+enum How {
+    Nothing,
+    /// `workspace.up`, on the environment.
+    Command(Vec<String>),
+    /// `workspace.containers`, for an isolated project.
+    Containers,
 }
 
 /// Everything once the worktree is there.
@@ -241,7 +267,37 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
     trust(context, &record.worktree).await;
     project::check_version(&record.worktree, spillway_common::version())?;
     let definition = project::definition(&record.worktree)?;
-    let Some(argv) = definition.up.clone() else {
+    let application = !definition.containers.is_empty();
+    let isolated = (application || definition.up.is_some())
+        && agent::isolation(context, record).await?.is_some();
+    let how =
+        match &definition.up {
+            _ if isolated && application => How::Containers,
+            Some(_) if isolated => return Err(ContractError::new(
+                ErrorCode::NotConfigured,
+                "the project isolates its agents (agents.isolation = \"container\"): what they \
+                 write does not run on the environment, so its workspace.up command is not run; \
+                 declare the application in workspace.containers",
+            )),
+            Some(argv) => How::Command(argv.clone()),
+            None => How::Nothing,
+        };
+    // Replacing the containers of the workspace would take the agent's away.
+    let earlier = how != How::Containers && application::was_started(context, &record.slug);
+    if (how == How::Containers || earlier) && agent::is_busy(context, &record.slug).await? {
+        return Err(ContractError::new(
+            ErrorCode::Busy,
+            "an agent is at work in this workspace: its containers are not replaced meanwhile",
+        ));
+    }
+    if earlier {
+        context
+            .events
+            .step("containers", "removing the containers of an earlier up");
+        let engine = context.engine_for_changes()?;
+        application::remove(context, engine.as_ref(), &record.slug).await?;
+    }
+    if how == How::Nothing {
         // An earlier definition may have had an application.
         context
             .routes
@@ -251,13 +307,6 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
         record.warnings.clear();
         record.limits = None;
         return Ok(());
-    };
-    if agent::isolation(context, record).await?.is_some() {
-        return Err(ContractError::new(
-            ErrorCode::NotConfigured,
-            "the project isolates its agents (agents.isolation = \"container\"): what they write \
-             does not run on the environment, so its workspace.up command is not run",
-        ));
     }
 
     let remote = context.settings.kind == Kind::Remote;
@@ -279,8 +328,9 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
     }
     record.url = Some(context.settings.url(&host));
     // Read before the command: it must not change what its containers are checked against.
-    let (limits, applicable) = environment_limits(context, &definition)?;
+    let (limits, applicable) = environment_limits(context, &definition, isolated)?;
     record.limits = Some(limits);
+    record.step = Some(StartStep::Containers);
     context.store.save(record)?;
 
     let engine = context.engine_for_changes()?;
@@ -294,7 +344,7 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
     };
     let labels = Labels::new(ObjectKind::Infra, owner).map_err(engine_error)?;
     let network = NetworkSpec {
-        name: edge,
+        name: edge.clone(),
         labels,
         internal: false,
     };
@@ -307,10 +357,25 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
     let mut mounts = mount_rules(context, &record.project, &record.worktree);
     lend_rules(context, record, &mut mounts)?;
 
-    context
-        .events
-        .step("hook", "running the project's up command");
-    let hook = run_command(context, record, &definition, Hook::Up, &argv).await;
+    let (hook, port) = match &how {
+        How::Command(argv) => {
+            context
+                .events
+                .step("hook", "running the project's up command");
+            let done = run_command(context, record, &definition, Hook::Up, argv).await;
+            (done, WEB_PORT)
+        }
+        _ => {
+            context
+                .events
+                .step("containers", "starting the containers the project declares");
+            let declared = &definition.containers;
+            let engine = engine.as_ref();
+            let done =
+                application::start(context, engine, record, declared, applicable, &edge).await;
+            (done, FRONT_PORT)
+        }
+    };
 
     // Even when the command failed: what it started before failing is still running.
     let audited = async {
@@ -351,10 +416,12 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
     }
     hook?;
 
+    record.step = Some(StartStep::Route);
+    context.store.save(record)?;
     context.events.step("route", &format!("routing {host}"));
     context
         .routes
-        .write(&record.slug, &host, remote)
+        .write(&record.slug, &host, remote, port)
         .map_err(|e| runtime(format!("cannot write the route: {e}")))?;
     wait(context, &host, remote, context.settings.proxy_port()).await
 }
@@ -548,6 +615,10 @@ fn mount_rules(context: &Context<'_>, project: &str, worktree: &Path) -> MountRu
         rules.allow(root.join(inside));
     }
     rules.allow(worktree.to_path_buf());
+    // The program of the workspace's front: nothing else is there.
+    if let Some(slug) = worktree.file_name().and_then(OsStr::to_str) {
+        rules.allow_read_only(application::front_dir(context, slug));
+    }
     if let Some((group, _)) = project.split_once('/') {
         for base in [&context.root, &root] {
             rules.allow_read_only(base.join(group).join("context"));
@@ -556,9 +627,12 @@ fn mount_rules(context: &Context<'_>, project: &str, worktree: &Path) -> MountRu
     rules
 }
 
+/// `capped`: what the project declares only lowers the environment's values. An agent of an
+/// isolated project may have written it.
 fn environment_limits(
     context: &Context<'_>,
     definition: &Definition,
+    capped: bool,
 ) -> Result<(ApplicableLimits, ResourceLimits), ContractError> {
     let get = |key: &str| context.settings.get(key);
     let environment = [
@@ -566,7 +640,14 @@ fn environment_limits(
         get("SPILLWAY_WORKSPACE_CONTAINER_MEMORY"),
         get("SPILLWAY_WORKSPACE_CONTAINER_PIDS"),
     ];
-    project::limits(environment, &definition.limits)
+    let mut declared = definition.limits;
+    if capped {
+        let (_, most) = project::limits(environment, &DeclaredLimits::default())?;
+        declared.cpus = declared.cpus.filter(|v| *v <= most.cpus());
+        declared.memory_bytes = declared.memory_bytes.filter(|v| *v <= most.memory_bytes());
+        declared.pids = declared.pids.filter(|v| *v <= most.pids());
+    }
+    project::limits(environment, &declared)
 }
 
 /// The program of a declared command: a name looked up in the system folders, or a file of the
@@ -603,7 +684,7 @@ pub async fn run_command(
     let program = program(context.machine, &record.worktree, name)?;
     let limits = match &record.limits {
         Some(limits) => limits.clone(),
-        None => environment_limits(context, definition)?.0,
+        None => environment_limits(context, definition, false)?.0,
     };
     let url = record.url.clone().unwrap_or_default();
     let host = route::host_in(&url);
@@ -652,7 +733,7 @@ pub async fn run_command(
     let mut sent = 0;
     // Last thing before the execution, on the very arguments that are run.
     approval::check(
-        context.store.dir(),
+        context,
         &record.project,
         Some(&record.slug),
         &hook,

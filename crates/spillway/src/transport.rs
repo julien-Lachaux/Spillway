@@ -16,6 +16,8 @@ use crate::programs;
 
 /// Time to open the connection before the environment is declared unreachable.
 const CONNECT_SECONDS: u32 = 10;
+/// The longest a call may take and still be a reading.
+const SHORT_CALL: Duration = Duration::from_secs(60);
 /// One line, hence one result.
 const MAX_LINE_BYTES: u64 = 16 * 1024 * 1024;
 /// Everything read during one call.
@@ -111,32 +113,61 @@ pub enum Verb {
     Rpc,
 }
 
-fn command(target: &Target, program: Program, verb: Verb) -> Result<Command, String> {
-    let verb = match verb {
-        Verb::Version => "version",
-        Verb::Rpc => "rpc",
-    };
-    let (address, pin) = match target {
+/// How `ssh` notices that the machine at the other end is gone: seconds between two questions, and
+/// how many may stay without an answer. The server answers them whatever the program is doing.
+fn alive(limit: Duration) -> [String; 2] {
+    // A long call holds through a short cut of the network. A reading is made again soon.
+    let (interval, count) = if limit > SHORT_CALL { (15, 4) } else { (5, 3) };
+    [
+        format!("ServerAliveInterval={interval}"),
+        format!("ServerAliveCountMax={count}"),
+    ]
+}
+
+impl Verb {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Version => "version",
+            Self::Rpc => "rpc",
+        }
+    }
+}
+
+fn command(
+    target: &Target,
+    program: Program,
+    verb: Verb,
+    limit: Duration,
+) -> Result<Command, String> {
+    match target {
         Target::Local => {
             let path = programs::find(program.name())
                 .map_err(|trouble| trouble.of(program.name()).message)?;
             let mut command = Command::new(path);
-            command.arg(verb);
-            return Ok(command);
+            command.arg(verb.name());
+            Ok(command)
         }
-        Target::Remote { address, pin } => (address, pin),
-    };
-    let mut options: Vec<String> = [
-        "BatchMode=yes",
-        "PreferredAuthentications=publickey",
-        "ServerAliveInterval=15",
-        "ServerAliveCountMax=4",
-    ]
-    .into_iter()
-    .chain(OWN_CONNECTION)
-    .map(String::from)
-    .collect();
+        Target::Remote { address, pin } => {
+            let more = ["BatchMode=yes".into()];
+            ssh(address, pin, &more, program, verb, limit)
+        }
+    }
+}
+
+/// The connection of every remote call. `more`: `-o` options that come first, so that they win.
+pub(crate) fn ssh(
+    address: &str,
+    pin: &Pin,
+    more: &[String],
+    program: Program,
+    verb: Verb,
+    limit: Duration,
+) -> Result<Command, String> {
+    let mut options = more.to_vec();
+    options.push("PreferredAuthentications=publickey".into());
+    options.extend(OWN_CONNECTION.map(String::from));
     options.push(format!("ConnectTimeout={CONNECT_SECONDS}"));
+    options.extend(alive(limit));
     options.extend(pin.options()?);
     let mut command = Command::new("ssh");
     // From the desktop application, `ssh` must not open a console window at each call.
@@ -146,7 +177,10 @@ fn command(target: &Target, program: Program, verb: Verb) -> Result<Command, Str
     for option in options {
         command.arg("-o").arg(option);
     }
-    command.arg("--").arg(address).args([program.name(), verb]);
+    command
+        .arg("--")
+        .arg(address)
+        .args([program.name(), verb.name()]);
     Ok(command)
 }
 
@@ -192,21 +226,33 @@ pub fn call(
     verb: Verb,
     input: Option<&str>,
     limit: Duration,
+    on_line: impl FnMut(&str),
+) -> Result<Ended, String> {
+    let started = match target {
+        Target::Local => program.name(),
+        Target::Remote { .. } => "ssh",
+    };
+    let command = command(target, program, verb, limit)?;
+    run(command, started, input, limit, |_| {}, on_line)
+}
+
+/// Run one command, called `name` in the messages. `started` gets its process id at once.
+pub(crate) fn run(
+    mut command: Command,
+    name: &str,
+    input: Option<&str>,
+    limit: Duration,
+    started: impl FnOnce(u32),
     mut on_line: impl FnMut(&str),
 ) -> Result<Ended, String> {
     let limit = limit_of(limit);
-    let mut child = command(target, program, verb)?
+    let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| {
-            let started = match target {
-                Target::Local => program.name(),
-                Target::Remote { .. } => "ssh",
-            };
-            format!("cannot start {started}: {e}")
-        })?;
+        .map_err(|e| format!("cannot start {name}: {e}"))?;
+    started(child.id());
     let deadline = Instant::now() + limit;
     let (Some(mut stdin), Some(stdout), Some(stderr)) =
         (child.stdin.take(), child.stdout.take(), child.stderr.take())

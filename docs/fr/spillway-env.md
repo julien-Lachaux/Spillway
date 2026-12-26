@@ -27,7 +27,7 @@ spillway-env environment info [--json] [--actor <actor>]
 
 La sortie est du texte simple ; `--json` affiche la ligne de résultat décrite plus bas. `<actor>` est `operator`,
 `orchestrator` ou `provider/model@version` ; sans l'option, c'est `$SPILLWAY_MODEL`, sinon `unknown`. Il est déclaré, pas
-vérifié.
+vérifié : sur un environnement distant, [`project approve`](#approbation-des-commandes-du-projet) regarde le compte à la place.
 
 ## Environnement local
 
@@ -164,6 +164,13 @@ utilisateur) : rien d'autre de l'appelant. Son délai est le `timeout_seconds` d
 `SPILLWAY_HOOK_TIMEOUT_SECONDS` (300), et jamais plus de `SPILLWAY_HOOK_TIMEOUT_MAX_SECONDS` (1800). Sans `workspace.up`, le
 workspace n'est qu'un worktree et n'a pas d'URL.
 
+L'objet workspace de `up`, `show` et `list` dit dans son champ `step` où en est un démarrage :
+`worktree`, `containers` (la commande du projet ou les conteneurs déclarés, puis leur audit) ou `route`
+(la route et l'attente de l'URL). Il est renseigné tant que l'état est `starting`, garde l'étape où un
+démarrage s'est arrêté une fois qu'il est `failed`, et vaut `null` sinon. Un projet sans `workspace.up` ni
+`workspace.containers` n'a que l'étape `worktree`. Un `spillway-env` plus ancien n'envoie pas ce champ, et un client ignore
+une étape qu'il ne connaît pas.
+
 Un worktree dont le `.spillway/lock.toml` épingle un Spillway plus récent que ce `spillway-env` est refusé
 (`project_requires_newer`) par `up`, `agent start`, `workspace.tests-start` et `workspace.changes` : mettez à jour
 `spillway-env`. `down` et les autres commandes qui lisent ou nettoient continuent de fonctionner.
@@ -263,7 +270,7 @@ spillway-env agent start <slug> --role <role> --provider <name> --model <model> 
 spillway-env agent show|stop <slug>
 spillway-env agent logs <slug> [--tail <n>]
 spillway-env workspace changes <slug> --base <ref>
-spillway-env provider check [--test]
+spillway-env provider check [--test] [--provider <name>]
 ```
 
 En RPC, `agent.start` prend `slug`, `role`, `provider`, `model`, `brief` (64 Kio au plus), `attempt` et `timeout_seconds` (86400
@@ -271,7 +278,7 @@ au plus). Il ne prend ni argv ni variable d'environnement. `agent.start` et `age
 `operator` ou `orchestrator`.
 
 **Isolation.** Les agents tournent directement sur l'environnement, sous le compte partagé des agents
-(`agents.isolation = "shared"`, le défaut), ou chacun dans [son propre conteneur](#agents-en-conteneur) (`"container"`). La
+(`agents.isolation = "standard"`, le défaut), ou chacun dans [son propre conteneur](#agents-en-conteneur) (`"container"`). La
 définition est lue sur la branche de base par défaut (telle que récupérée en dernier) et dans le worktree du workspace : il
 suffit que l'une des deux demande des conteneurs. Quand l'une d'elles ne peut pas être lue, `agent start` répond
 `not_configured` ; il ne se rabat jamais sur l'environnement. La vérification `isolation` d'`environment check` échoue quand des
@@ -284,7 +291,14 @@ projets mélangent les deux modes : un agent du compte partagé peut atteindre t
 [providers.example]
 command = ["/usr/local/bin/example-agent", "{model}", "{role}"]
 test = ["/usr/local/bin/example-agent", "--version"]   # optional
+quota = "40 requests a minute"                             # optional
+note = "Prompts are recorded"                              # optional
 ```
+
+`quota` et `note` sont des mots de l'opérateur sur le fournisseur : l'application de bureau les affiche tels
+quels, et rien ne les interprète. Chacun tient en une ligne de 200 caractères au plus, et ne contient jamais de
+secret. Un `spillway-env` qui ne connaît pas ces clés refuse un fichier qui les contient : mettez-le à jour
+d'abord.
 
 Le programme est un chemin absolu ou un nom de `/usr/local/bin`, `/usr/bin` ou `/bin` ; il n'y a pas de shell. Un argument qui
 vaut exactement `{model}` ou `{role}` est remplacé. Le programme reçoit :
@@ -354,11 +368,54 @@ worktree, pour la tentative suivante. Les dépôts qu'il a créés sont laissés
 **Limites** :
 
 - `workspace.up` et `workspace.down` du projet ne tournent pas : ce sont des commandes libres, sur des fichiers qu'un agent a
-  écrits. `workspace up` répond `not_configured` quand la définition en déclare une.
+  écrits. Le projet [déclare ses conteneurs](#application-dun-projet-isolé) à la place. `workspace up` répond
+  `not_configured` quand il ne déclare qu'une commande.
 - Un projet avec des sous-modules est refusé.
 - `agent logs` donne les 5000 dernières lignes une fois la session finie.
 - Un domaine listé est une sortie pour tout ce que l'agent peut lire. Gardez une liste courte.
 - Les filtres de la configuration Git de l'environnement, comme LFS, tournent sur des fichiers que l'agent a écrits.
+
+### Application d'un projet isolé
+
+`workspace up` crée les conteneurs que le worktree déclare :
+
+```toml
+[workspace.containers.app]
+image = "docker.io/library/node:22@sha256:<digest>"
+command = ["npm", "run", "dev"]
+worktree = "read-write"      # the branch's files, in /workspace
+port = 3000                  # this container serves the URL; exactly one does
+tmpfs = ["/tmp"]
+
+[workspace.containers.db]
+image = "docker.io/library/postgres:17@sha256:<digest>"
+env = { POSTGRES_HOST_AUTH_METHOD = "trust" }
+volumes = { data = "/var/lib/postgresql/data" }
+tmpfs = ["/run/postgresql", "/tmp"]
+capabilities = ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]
+```
+
+- **Images.** L'opérateur les télécharge, sous le compte des agents, avec celle de la passerelle. `workspace up`
+  nomme celle qui manque.
+- **Réseau.** Les conteneurs se joignent par leur nom (`db:5432`), et ne joignent rien d'autre : ni Internet, ni
+  un autre atelier, ni l'environnement. L'application doit écouter sur toutes les interfaces (`0.0.0.0`).
+  Installez les dépendances dans le worktree avec l'agent, dont la passerelle laisse passer les noms de
+  domaine listés.
+- **Fichiers.** La racine est en lecture seule. Donnez un volume ou un `tmpfs` à chaque dossier dans lequel on
+  écrit. Le `workspace up` suivant garde les volumes, `workspace down` les supprime.
+- **Limites.** Chaque conteneur a celles de l'environnement (`SPILLWAY_WORKSPACE_CONTAINER_*`).
+  `[workspace.limits]` peut les baisser, pas les augmenter. Tous ensemble, ils restent aussi sous le plafond de
+  l'atelier (`SPILLWAY_WORKSPACE_CPUS`, `SPILLWAY_WORKSPACE_MEMORY`), quel que soit leur nombre : au-dessus, le
+  noyau arrête un de leurs processus, et le moteur ne dit pas toujours que la mémoire en est la cause. Le
+  nombre de processus n'est limité que par conteneur.
+- **Démarrage.** Celui qui sert l'URL démarre en dernier, sans attendre que les autres soient prêts : il doit
+  réessayer jusqu'à ce qu'ils le soient. Un conteneur qui s'arrête n'est pas redémarré.
+- `workspace up` répond `busy` pendant qu'un agent travaille dans l'atelier.
+- **Retour à `standard`.** Le `workspace up` suivant supprime ces conteneurs, puis lance la commande du projet. Les
+  volumes restent jusqu'à `workspace down`.
+
+Ces conteneurs reçoivent `SPILLWAY_WORKSPACE_SLUG`, `SPILLWAY_WORKSPACE_HOST` et `SPILLWAY_WORKSPACE_URL`.
+Aucune approbation n'est demandée : rien du projet ne tourne sur l'environnement.
 
 ## Définition et tests de la branche de base
 
@@ -408,15 +465,55 @@ une seconde fois ne démarre rien de plus. `rule show` donne le `state`, l'`outc
 
 ## Approbation des commandes du projet
 
+L'approbation se fait en deux temps. La première commande montre les commandes et une empreinte unique de ce qu'elle montre (le
+projet, chaque argv et les fichiers couverts), et n'approuve rien. Lisez-les, **ainsi que les fichiers**, puis lancez la seconde avec
+cette empreinte : tout est lu une fois, comparé, et ce qui a été comparé est enregistré. Si une commande ou un fichier a changé
+depuis votre lecture, rien n'est approuvé (`command_not_approved`) : relisez.
+
+**Sur un environnement distant, les approbations appartiennent au compte opérateur**
+([`SPILLWAY_OPERATOR_USER`](../../scripts/vps-dev-setup/README.md#operator-account)). Les deux dossiers personnels sont fermés l'un à
+l'autre : le compte des agents remet donc une copie, et l'opérateur approuve cette copie depuis son poste (`dev` et `dev-operator`
+sont les deux comptes de la même machine) :
+
+```bash
+ssh dev spillway-env project review demo-site --contents --json > review.json
+ssh dev-operator spillway-env project approve --from - < review.json    # read what it shows
+ssh dev-operator spillway-env project approve --from - --fingerprint <shown> < review.json
+```
+
+- `project review [<project>] [--workspace <slug>] [--pending] [--contents]` ne change rien. Elle donne les commandes d'un projet, ou
+  de tous les projets et workspaces, avec les fichiers qu'elles couvrent ; `--pending` garde celles qui ne sont pas approuvées,
+  `--contents` ajoute le texte des fichiers.
+- **Lisez la sortie de la commande de l'opérateur, pas le fichier ni ce qu'affiche `review`** : tout ce que donne le compte des agents
+  peut être falsifié. `approve --from` calcule lui-même chaque empreinte à partir de la copie qu'il affiche. Il montre le contenu des
+  fichiers, caractères de contrôle rendus visibles ; un fichier qui n'est pas du texte, ou trop grand, n'est donné que par son
+  SHA-256, et c'est écrit. Une copie qui omet le contenu d'un autre fichier est refusée.
+- Ce qui est approuvé est ce qui a été affiché. Si la copie mentait, ce que l'environnement lance ensuite a une autre empreinte et
+  n'est pas approuvé.
+- Une copie peut contenir les commandes de plusieurs projets : une seule empreinte approuve tout le lot, ou rien.
+- Supprimer ou déplacer un dépôt met de côté ses approbations passées. Cette trace appartient au compte des agents, qui peut
+  l'annuler : ce qui revient alors n'est que ce que l'opérateur avait bien approuvé.
+- `--actor operator` n'y donne aucun droit : tout autre compte reçoit `not_permitted`.
+
+Les approbations sont dans `/var/lib/spillway/operator/approvals.json`, que tous les comptes lisent et que seul l'opérateur écrit.
+`setup`, lancé par root, crée ce dossier, et refuse un compte opérateur qui serait aussi celui des agents. Une approbation ne compte
+que si le dossier, son parent et le fichier appartiennent à ce compte ou à root, et que ni leur groupe ni les autres ne peuvent les
+écrire ; un lien n'est pas suivi. Tout autre cas vaut « non approuvé ». La vérification `approvals` d'`environment check` dit ce qui
+ne va pas. **Les approbations données avant cette version ne sont pas reprises : approuvez de nouveau les commandes.**
+
+**Sur un environnement local**, tout tourne sous un seul compte :
+
 ```bash
 spillway-env project approve <project> [--workspace <slug>] --actor operator
 spillway-env project approve <project> [--workspace <slug>] --fingerprint <fingerprint> --actor operator
 ```
 
-L'approbation se fait en deux temps. La première commande montre les commandes et une empreinte unique de ce qu'elle montre (le
-projet, chaque argv et les fichiers couverts), et n'approuve rien. Lisez-les, **ainsi que les fichiers**, puis lancez la seconde avec
-cette empreinte : tout est lu une fois, comparé, et ce qui a été comparé est enregistré. Si une commande ou un fichier a changé
-depuis votre lecture, rien n'est approuvé (`command_not_approved`) : relisez.
+`--from` y fonctionne aussi, avec `--actor operator` : il n'approuve que les commandes de la copie, comme le fait
+l'[application de bureau](desktop.md#approuver-des-commandes).
+
+L'acteur y est déclaré, pas vérifié, et les approbations sont dans `~/.local/state/spillway/approvals.json`. Cela empêche un
+changement non relu de tourner ; c'est un rappel, pas une protection contre un agent du même compte. N'y laissez pas l'orchestrateur
+tourner sans surveillance.
 
 Une commande `workspace.up` ou `workspace.down` ne tourne sur un environnement que si son argv exact, avec le contenu des fichiers
 qu'elle couvre, y a été approuvé. La commande d'une règle (`rules.<name>`) suit la même règle, avec les fichiers tels qu'ils sont au
@@ -432,8 +529,8 @@ commit sur lequel elle tourne. Sinon elle ne tourne jamais :
 affiche chaque argument des deux commandes, en entier, en ASCII (les autres caractères sous la forme `\u{...}`), les fichiers
 couverts avec leur SHA-256, et une fois l'approbation donnée enregistre une empreinte par commande. Les 16 dernières approbations
 de chaque commande sont gardées, pour que des branches puissent déclarer des commandes différentes. Supprimer ou déplacer un dépôt
-les oublie. Arguments RPC : `project`, `workspace`, `fingerprint` ; le résultat contient `commands` (avec `files`), `fingerprint`
-et `approved`.
+les oublie. Arguments RPC de `project.approve` : `project`, `workspace`, `fingerprint`, ou `commands` (celles d'une
+réponse de `project.review`) et `fingerprint` ; le résultat contient `commands` (avec `files`), `fingerprint` et `approved`.
 
 **Ce que couvre une approbation.** Changer l'un de ces fichiers demande une nouvelle approbation :
 
@@ -459,13 +556,6 @@ démarrage de la commande, sans être verrouillés : un processus du même compt
 
 Une approbation donnée avant le 2026-12-26 ne reste valable que pour une commande qui ne couvre aucun fichier. Les autres sont à
 approuver de nouveau.
-
-Seul l'opérateur peut la lancer (`not_permitted` sinon) : `--actor operator`, ou l'identité d'`identity export --human`. L'acteur est
-déclaré, pas vérifié, et les approbations sont dans `~/.local/state/spillway/approvals.json`, que le compte des agents peut écrire :
-cela empêche un changement non relu de tourner, pas un agent décidé à fabriquer une approbation. Elles doivent passer au compte
-opérateur, que les agents ne peuvent pas utiliser
-([spec](../../specs/spec-hostile-agent.md#step-1-take-the-trust-out-of-the-agent-account)). D'ici là, ne laissez pas l'orchestrateur
-tourner sans surveillance.
 
 ## Historique du CPU et de la mémoire
 
@@ -696,7 +786,7 @@ l'appelant ne les remplacent pas.
 | `SPILLWAY_ENV_NAME` | aucun, obligatoire | nom de l'environnement |
 | `SPILLWAY_DEV_DOMAIN` | obligatoire à distance ; en local, `localhost` | URL des workspaces |
 | `SPILLWAY_OPERATOR` | aucun | identité Git |
-| `SPILLWAY_OPERATOR_USER` | `spillway-operator` | compte Unix de l'opérateur : ni agent ni commande de projet n'y tourne |
+| `SPILLWAY_OPERATOR_USER` | `spillway-operator` | compte Unix de l'opérateur : ni agent ni commande de projet n'y tourne, et les [approbations](#approbation-des-commandes-du-projet) sont les siennes |
 | `SPILLWAY_MAX_WORKSPACES`, `..._CEILING` | 4, 4 | limite de workspaces |
 | `SPILLWAY_MAX_RUNS`, `..._CEILING` | 1, 4 | runs en parallèle (rôle `runner`) |
 | `SPILLWAY_AUTO_UPDATE` | `patch` | `off`, `patch` ou `minor` |
@@ -708,6 +798,7 @@ l'appelant ne les remplacent pas.
 | `SPILLWAY_EDGE_NETWORK` | `edge` | réseau partagé avec le proxy |
 | `SPILLWAY_PROXY_PORT` | 8880 | en local seulement : port du proxy, dans les URL |
 | `SPILLWAY_AGENT_CONTAINER_CPUS`, `..._MEMORY`, `..._PIDS` | 2, `4g`, 512 | limites du conteneur d'un agent isolé |
+| `SPILLWAY_WORKSPACE_CPUS`, `SPILLWAY_WORKSPACE_MEMORY` | 2, `2g` | plafond de tous les conteneurs d'un atelier isolé, ensemble |
 | `SPILLWAY_GATEWAY_IMAGE` | une image `distroless/cc` | image de la passerelle des agents isolés, épinglée par empreinte ; le message d'`agent start` nomme celle par défaut |
 | `SPILLWAY_METRICS_RETENTION_DAYS` | 30 | jours d'historique du CPU et de la mémoire, 1 à 365 |
 
@@ -716,7 +807,8 @@ nouveau nom l'emporte.
 
 `setup` écrit `SPILLWAY_ROLES` quand il manque (`sensei,dev` sur un environnement local, `dev` sur un environnement distant) et
 `SPILLWAY_RUNNER` avec `--runner <name>` ; il ne remplace jamais ni l'un ni l'autre. Sur un environnement distant, il est lancé par root,
-sur un fichier que root a déjà créé, et installe aussi le [service de mise à jour](#demandes-et-service-de-mise-à-jour) :
+sur un fichier que root a déjà créé, et installe aussi le [service de mise à jour](#demandes-et-service-de-mise-à-jour) et
+le dossier des [approbations](#approbation-des-commandes-du-projet) de l'opérateur :
 
 ```bash
 spillway-env setup --runner runner-1     # as root; --runner and --agent-user are optional
@@ -724,4 +816,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`.
-<!-- translates: baa7f1fef2929f0f6ff51cf54cd35a3e024f21d8 -->
+<!-- translates: b275a554341e408bca011260e94bd912e65c8ca3 -->

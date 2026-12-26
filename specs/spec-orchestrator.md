@@ -57,7 +57,7 @@ contract number does not move):
 | `agent.stop` | M | `slug`. Stops the session's process group. |
 | `agent.logs` | R | `slug`, `tail?`: raw lines, untrusted. |
 | `workspace.changes` | R | `slug`, `base`: commit, clean or not, files with added and removed lines. |
-| `provider.check` | R | per provider: `configured`, `responds` (tested only with `test: true`). |
+| `provider.check` | R | per provider: `configured`, `responds` (tested only with `test: true`, and only that of `provider` when given), `quota` and `note` as `providers.toml` writes them. |
 
 The command that runs a provider's agent is read from the dev environment's own configuration
 (an argv per provider, never a shell). `agent.start` takes **no argv and no environment

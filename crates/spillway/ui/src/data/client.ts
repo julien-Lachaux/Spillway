@@ -1,9 +1,13 @@
+import { atLeast } from "../model";
 import derived from "./derived.json";
 import fake from "./fake.json";
 import { CommandFailure } from "../failure";
 import { isAtWork } from "../model";
 import type {
   Activity,
+  ApprovalResult,
+  Approvals,
+  ChosenCommand,
   Collected,
   Configuration,
   ContainerUsage,
@@ -16,12 +20,13 @@ import type {
   GithubPage,
   GithubRepositories,
   History,
+  IdentityStatus,
   Issue,
   Journal,
   JournalLine,
   KeyState,
   LogEntry,
-  Matrix,
+  ModelMatrix,
   NewRepository,
   NewTask,
   NewWorkspace,
@@ -33,16 +38,18 @@ import type {
   ProjectAgents,
   ProjectGroup,
   ProjectRules,
-  Role,
   Reading,
+  Role,
   Route,
   RulePass,
   Run,
   Settings,
   Task,
   TaskState,
+  ToApprove,
   TrackedTask,
   Wanted,
+  Workspace,
   Worktree,
 } from "./types";
 
@@ -69,14 +76,25 @@ export interface DataClient {
   configuration(): Promise<Configuration>;
   /** `rule.list` of every orchestrator that answers. */
   rules(): Promise<Collected<ProjectRules>>;
+  /** `project.review` of every environment that answers: what waits, with the files it covers. */
+  approvals(): Promise<Approvals>;
   /** `rule.runs`: the passes of a rule, the last first. */
   ruleRuns(orchestrator: string, project: string, rule: string): Promise<RulePass[]>;
   /** The agents of the catalogue for the definition on a clone's base branch. */
   projectAgents(environment: string, project: string): Promise<ProjectAgents>;
   /** What is not given is kept. */
   saveConfiguration(change: Partial<Settings>): Promise<Configuration>;
-  /** `provider.list` with `test: true`: the providers' own test commands run. */
-  testProviders(): Promise<Configuration>;
+  /** `provider.list` with `test: true`: the providers' own test commands run, or one's only. */
+  testProviders(provider?: string): Promise<Configuration>;
+  /** The matrix of the workstation's `routing.toml`. */
+  modelMatrix(): Promise<ModelMatrix>;
+  /** The newest stable release published; `null`: none is. */
+  latestRelease(): Promise<string | null>;
+  /**
+   * `environment.request-update`, only to a newer stable version. The environment verifies the
+   * release before it replaces anything. `true` when it has not applied it yet.
+   */
+  requestUpdate(environment: string, version: string): Promise<boolean>;
   // Actions. Each answers once done and fails with the code of the refusal. None is possible on
   // an environment that cannot be reached.
   /** `workspace.up`: a new workspace, or one started again. Answers with its slug. */
@@ -99,17 +117,38 @@ export interface DataClient {
   workspaceDown(environment: string, slug: string): Promise<void>;
   /** `environment.check`. */
   checkEnvironment(environment: string): Promise<void>;
+  /** `environment.request-roles`; `true` when the environment has not applied it yet. */
+  requestRoles(environment: string, roles: Role[]): Promise<boolean>;
+  /** `environment.request-runner`, `null` to run here; `true` when not applied yet. */
+  requestRunner(environment: string, runner: string | null): Promise<boolean>;
+  /** `identity.status`: what is set. No address is ever read. */
+  identityStatus(environment: string): Promise<IdentityStatus>;
+  /** `identity.setup`: both addresses, written on the environment. */
+  setUpIdentity(environment: string, github: string, gitlab: string): Promise<IdentityStatus>;
   stopTask(orchestrator: string, task: string): Promise<void>;
   retryTask(orchestrator: string, task: string): Promise<void>;
   approveTask(orchestrator: string, task: string): Promise<void>;
   /** `task.lower-level`: the other answer to a task that waits for the highest level. */
   lowerTaskLevel(orchestrator: string, task: string, level: number): Promise<void>;
-  /** The `routing.toml` of the workstation; fails when there is none that can be used. */
-  matrix(): Promise<Matrix>;
   /** `task.create`. Answers with the identifier of the task. */
   createTask(task: NewTask): Promise<string>;
-  /** `rule.enable`, on one environment of the project. */
-  enableRule(orchestrator: string, project: string, rule: string, environment: string, enabled: boolean): Promise<void>;
+  /**
+   * `rule.enable`, on one environment of the project. On a remote orchestrator, turning a rule on
+   * needs the operator key: `passphrase` opens it, unless `ssh-agent` holds it.
+   */
+  enableRule(
+    orchestrator: string,
+    project: string,
+    rule: string,
+    environment: string,
+    enabled: boolean,
+    passphrase?: string,
+  ): Promise<void>;
+  /**
+   * `project.approve`, of what `approvals` gave last and nothing else. `passphrase` opens the
+   * operator key for this batch, unless it is all on the workstation or `ssh-agent` holds the key.
+   */
+  approve(commands: ChosenCommand[], passphrase?: string): Promise<ApprovalResult>;
   /** Export on `from`, import and assign on `to`, release on `from`. */
   moveProject(project: string, from: string, to: string): Promise<void>;
   /** `project.stop`: refused while tasks are at work, unless `stopTasks`. */
@@ -121,8 +160,6 @@ export interface DataClient {
   probeEnvironment(name: string, address: string): Promise<OfferedEnvironment>;
   /** Pins the key with this fingerprint, the one the operator confirmed, and no other. */
   addEnvironment(name: string, address: string, fingerprint: string): Promise<OfferedEnvironment>;
-  /** The roles a remote environment must take, in place of its own. */
-  requestRoles(environment: string, roles: Role[]): Promise<void>;
   /** The linked account, or `null`. The token is never given to the view. */
   githubStatus(): Promise<string | null>;
   githubApp(): Promise<GithubApp>;
@@ -181,8 +218,8 @@ export interface FakeData {
   activity: Activity[];
   journal: JournalLine[];
   configuration: Configuration;
-  matrix: Matrix;
   rules: ProjectRules[];
+  approvals: ToApprove[];
   /** By `<project>/<rule>`. */
   rule_runs: Record<string, RulePass[]>;
   /** By project. */
@@ -196,6 +233,8 @@ export interface FakeData {
   /** The account linked to GitHub. */
   github: string | null;
   githubApp: GithubApp;
+  latestRelease: string | null;
+  matrix: ModelMatrix;
   /** The checks before a deployment that fail: the code of each, and its subject. */
   refused: Partial<Record<Preflight, [code: string, subject?: string]>>;
 }
@@ -204,6 +243,33 @@ const defaults = {
   ...fake,
   ...derived,
   githubApp: { client_id: "Iv1.example", from_variable: false },
+  latestRelease: "0.2.0",
+  matrix: {
+    levels: [1, 2, 3, 4, 5].map((number) => ({ number, meaning: ["trivial", "standard", "complex", "hard", "critical"][number - 1] })),
+    models: [
+      ...[
+        [1, "example-provider/small@1", "free", true],
+        [2, "example-provider/medium-free@1", "free", false],
+        [2, "other-provider/medium@1", "subscription", true],
+        [3, "other-provider/large-3@1", "subscription", true],
+        [4, "example-provider/xlarge@1", "free", true],
+        [5, "top-provider/top@1", "subscription", true],
+      ].map(([level, id, access, private_code]) => ({
+        level,
+        lane: "agent",
+        id,
+        provider: (id as string).split("/")[0],
+        access,
+        validation: level === 5,
+        private_code,
+      })),
+      { level: 1, lane: "single", id: "other-provider/large@1", provider: "other-provider", access: "subscription", validation: false, private_code: true },
+    ],
+    public_projects: ["demo-site"],
+    level_5_projects: ["demo-lib"],
+    level_5_agents: ["project-lead", "review-release"],
+    problem: null,
+  },
   refused: {},
 } as unknown as FakeData;
 
@@ -229,8 +295,12 @@ function curve(end: EnvironmentSnapshot, from: string, to: string, step: number)
   return { from, to, step, points };
 }
 
-/** Fake data. A Rust test checks that it still matches the contract types. */
-export function fakeClient(data: Partial<FakeData> = {}): DataClient {
+/**
+ * Fake data. A Rust test checks that it still matches the contract types. The start of a branch
+ * named `*slow*` takes `stepMs` per step; that of a branch named `*broken*` fails at its
+ * containers.
+ */
+export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataClient {
   // A copy: the actions change it.
   const all = structuredClone({ ...defaults, ...data });
   const { environments, runs, worktrees, routes, containers, logs } = all;
@@ -337,6 +407,11 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
     return structuredClone(value());
   }
 
+  /** As [`answer`], without the copy: the fake goes on changing what it returns. */
+  async function answerHeld<T>(value: () => T): Promise<T> {
+    return value();
+  }
+
   let configuration = structuredClone(all.configuration);
   const silent = () => environments.filter((e) => e.status !== "ok" && e.name !== null);
   /** What the answering environments hold; the others are named. */
@@ -347,6 +422,13 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
 
   const thresholdOf = (environment: string, measure: "cpu" | "memory") =>
     configuration.environment_thresholds[environment]?.[measure] ?? configuration.thresholds[measure];
+
+  /** The operator key: the passphrase `wrong` does not open it. */
+  function unlock(passphrase: string | undefined): void {
+    if (configuration.ssh_agent) return;
+    if (!passphrase) throw new CommandFailure("passphrase_required");
+    if (passphrase === "wrong") throw new CommandFailure("passphrase_refused");
+  }
 
   /** Whether what the fake core computed still holds after the actions. */
   function holds(issue: Issue): boolean {
@@ -360,6 +442,7 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
         (t) => t.orchestrator === issue.environment && t.task.id === issue.task && t.task.state === state,
       );
     }
+    if (issue.type === "commands") return !!environment?.approvals?.length;
     if (issue.type === "cpu" || issue.type === "memory") {
       return issue.value >= thresholdOf(issue.environment, issue.type);
     }
@@ -387,16 +470,83 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
     });
   }
 
-  return {
-    startWorkspace: ({ environment: name, project, branch }) =>
+  /** Whether each environment has its Git identity; the addresses are not kept. */
+  const identities = new Map<string, IdentityStatus>();
+  function identity(name: string): IdentityStatus {
+    const info = reachable(name).info;
+    return (
+      identities.get(name) ?? {
+        operator_set: info?.operator_set ?? false,
+        use_config_only: true,
+        emails: { github: true, gitlab: info?.kind === "local" },
+      }
+    );
+  }
+
+  const settings: Pick<DataClient, "requestRoles" | "requestRunner" | "identityStatus" | "setUpIdentity"> = {
+    requestRoles: (name, roles) =>
       answer(() => {
+        const environment = reachable(name);
+        const info = environment.info;
+        if (!info) throw new CommandFailure("unreachable");
+        if (roles.length === 0) throw new CommandFailure("invalid_request");
+        if (!roles.includes("dev") && environment.workspaces?.length) throw new CommandFailure("invalid_request");
+        if (info.kind !== "local") return true;
+        const sensei: Role[] = info.roles?.includes("sensei") ? ["sensei"] : [];
+        environment.info = { ...info, roles: [...sensei, ...roles] };
+        return false;
+      }),
+    requestRunner: (name, runner) =>
+      answer(() => {
+        const environment = reachable(name);
+        const info = environment.info;
+        if (!info) throw new CommandFailure("unreachable");
+        if (runner !== null && runner !== info.name && runner !== info.runner) throw new CommandFailure("update_refused");
+        if (info.kind !== "local") return true;
+        environment.info = { ...info, runner };
+        return false;
+      }),
+    identityStatus: (name) => answer(() => identity(name)),
+    setUpIdentity: (name, github, gitlab) =>
+      answer(() => {
+        const status: IdentityStatus = {
+          operator_set: identity(name).operator_set,
+          use_config_only: true,
+          emails: { github: github !== "", gitlab: gitlab !== "" },
+        };
+        identities.set(name, status);
+        return status;
+      }),
+  };
+
+  const wait = () => new Promise((done) => setTimeout(done, stepMs));
+
+  /** `up`, step by step, for the branches that ask for it; else at once. */
+  async function start(found: Workspace): Promise<string> {
+    const broken = found.branch.includes("broken");
+    if (broken || found.branch.includes("slow")) {
+      for (const step of ["worktree", "containers", "route"] as const) {
+        Object.assign(found, { state: "starting", step, error: null });
+        await wait();
+        if (broken && step === "containers") {
+          const message = "the project's up command failed with status 1";
+          Object.assign(found, { state: "failed", error: { code: "hook_failed", message } });
+          throw new Error(`${message} (hook_failed)`);
+        }
+      }
+    }
+    Object.assign(found, { state: "running", step: null, error: null });
+    return found.slug;
+  }
+
+  return {
+    ...settings,
+    startWorkspace: async ({ environment: name, project, branch }) => {
+      const found = await answerHeld(() => {
         const environment = reachable(name);
         const workspaces = (environment.workspaces ??= []);
         const known = workspaces.find((w) => w.project === project && w.branch === branch);
-        if (known) {
-          Object.assign(known, { state: "running", error: null });
-          return known.slug;
-        }
+        if (known) return known;
         if (!environment.repositories?.some((r) => r.project === project)) {
           throw new Error("unknown_repo");
         }
@@ -406,21 +556,25 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
         const limit = environment.info?.limits.max_workspaces;
         if (limit !== undefined && workspaces.length >= limit) throw new Error("limit_reached");
         const slug = `${project}-${branch}`.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-        workspaces.push({
+        const made: Workspace = {
           slug,
           project,
           branch,
           worktree: `/home/agent/spillway/${project}/worktrees/${slug}`,
           url: `https://${slug}.dev.example.com`,
-          state: "running",
+          state: "starting",
+          step: "worktree",
           error: null,
           containers: { running: 1, total: 1 },
           warnings: [],
           created_at: new Date().toISOString(),
           created_by: "operator",
-        });
-        return slug;
-      }),
+        };
+        workspaces.push(made);
+        return made;
+      });
+      return start(found);
+    },
     openWorkspace: (name, slug) =>
       answer(() => {
         const found = reachable(name).workspaces?.find((w) => w.slug === slug);
@@ -434,6 +588,21 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
         if (found.main || found.workspace !== null) throw new Error("worktree_in_use");
         if (found.dirty_files !== 0) throw new Error("worktree_dirty");
         worktrees[name] = worktrees[name]!.filter((t) => t !== found);
+      }),
+    latestRelease: () => answer(() => all.latestRelease),
+    requestUpdate: (name, version) =>
+      answer(() => {
+        const environment = reachable(name);
+        const info = environment.info;
+        if (!info || !environment.version) throw new Error("unreachable");
+        if (atLeast(environment.version, version) !== false) throw new Error("update_refused");
+        if (info.kind !== "local") {
+          info.update = { version, state: "pending", message: null };
+          return true;
+        }
+        environment.version = info.version = version;
+        info.update = { version, state: "done", message: null };
+        return false;
       }),
     requestLimit: (name, key, value) =>
       answer(() => {
@@ -504,7 +673,6 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
       changeTask(orchestrator, task, ["waiting"], { waiting_reason: null }),
     lowerTaskLevel: (orchestrator, task, level) =>
       changeTask(orchestrator, task, ["waiting"], { level, waiting_reason: null }),
-    matrix: () => answer(() => structuredClone(all.matrix)),
     createTask: ({ orchestrator: on, ...given }) =>
       answer(() => {
         if (!orchestrator(on).projects.includes(given.project)) {
@@ -574,8 +742,25 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
         if (!found.projects.includes(project)) throw new Error("project_not_assigned");
         found.stopped = found.stopped.filter((p) => p !== project);
       }),
-    enableRule: (on, project, rule, environment, enabled) =>
+    approvals: () =>
+      answer(() => ({ ...collected(all.approvals, (a) => a.environment), skipped: [] })),
+    approve: (commands, passphrase) =>
       answer(() => {
+        const shown = commands.map((c) =>
+          all.approvals.find((a) => a.environment === c.environment && a.fingerprint === c.fingerprint),
+        );
+        if (!shown.length || shown.includes(undefined)) throw new CommandFailure("review_changed");
+        if (commands.some((c) => c.environment !== "local")) unlock(passphrase);
+        all.approvals = all.approvals.filter((a) => !shown.includes(a));
+        for (const { environment, fingerprint } of commands) {
+          const found = reachable(environment);
+          found.approvals = found.approvals?.filter((a) => a.fingerprint !== fingerprint) ?? null;
+        }
+        return { approved: commands, failed: [] };
+      }),
+    enableRule: (on, project, rule, environment, enabled, passphrase) =>
+      answer(() => {
+        if (enabled && on !== "local") unlock(passphrase);
         if (!orchestrator(on).projects.includes(project)) throw new Error("project_not_assigned");
         const found = all.rules
           .find((p) => p.orchestrator === on && p.project === project)
@@ -595,11 +780,13 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
         if (!found) throw new Error("unknown_repo");
         return found;
       }),
-    testProviders: () =>
+    modelMatrix: () => answer(() => all.matrix),
+    testProviders: (provider) =>
       answer(() => {
         for (const one of configuration.providers) {
           const on = environments.find((e) => e.name === one.environment);
-          if (on?.status === "ok") one.responds = one.configured;
+          if (on?.status !== "ok") continue;
+          one.responds = provider === undefined || one.provider === provider ? one.configured : null;
         }
         return configuration;
       }),
@@ -609,6 +796,13 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
       answer(() => {
         const found = offered(name, address);
         if (found.fingerprint !== fingerprint) throw new CommandFailure("fingerprint_changed");
+        // What the server already declares; one whose address says so is an orchestrator.
+        const model = environments.find((e) => e.info?.kind === "remote")?.info;
+        const roles: Role[] = address.includes("orchestrator") ? ["orchestrator"] : ["dev"];
+        const info =
+          model && !found.blocked
+            ? { ...model, name, roles, runner: null, usage: { workspaces: 0 }, warnings: [] }
+            : null;
         environments.push({
           name,
           address,
@@ -616,15 +810,14 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
           reason: found.blocked,
           version: found.version,
           last_contact: null,
-          info: null,
+          info,
           stats: null,
           checks: null,
-          repositories: null,
-          workspaces: null,
+          repositories: info ? [] : null,
+          workspaces: info ? [] : null,
         });
         return found;
       }),
-    requestRoles: (environment) => answer(() => void reachable(environment)),
     githubStatus: () => answer(() => account),
     githubApp: () => answer(() => ({ ...app })),
     saveGithubApp: (clientId) =>

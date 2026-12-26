@@ -183,10 +183,10 @@ function missing(element: Element): string | null {
   return halo(style) && style.borderTopColor === pink ? null : "no halo";
 }
 
-test("every clickable of every screen answers the pointer as its kind does", async ({ page }) => {
-  test.setTimeout(600_000);
-  const wrong: string[] = [];
-  for (const [name, hash] of screens) {
+// One test per screen: a single one over all of them fills its time limit in WebKit.
+for (const [name, hash] of screens) {
+  test(`every clickable answers the pointer as its kind does: ${name}`, async ({ page }) => {
+    const wrong: string[] = [];
     await open(page, hash);
     // Under a dialog, nothing else answers.
     const root = dialogs.includes(name) ? page.getByRole("dialog") : page.locator("body");
@@ -199,9 +199,9 @@ test("every clickable of every screen answers the pointer as its kind does", asy
       const problem = await control.evaluate(missing);
       if (problem) wrong.push(`${name}: ${problem}: ${await control.evaluate((e) => e.outerHTML.slice(0, 120))}`);
     }
-  }
-  expect(wrong).toEqual([]);
-});
+    expect(wrong).toEqual([]);
+  });
+}
 
 test("hovered controls keep their contrast", async ({ page }) => {
   for (const [hash, target] of [

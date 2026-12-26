@@ -4,6 +4,7 @@
 // No console window on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::process::ExitCode;
 use std::sync::Arc;
 
 use serde_json::{json, Value};
@@ -54,7 +55,7 @@ commands! {
     activity();
     journal();
     configuration();
-    save_configuration(shortcuts_enabled: Option<bool>, thresholds: Option<Value>, environment_thresholds: Option<Value>, shortcuts: Option<Value>, welcome: Option<Value>);
+    save_configuration(shortcuts_enabled: Option<bool>, thresholds: Option<Value>, environment_thresholds: Option<Value>, shortcuts: Option<Value>, welcome: Option<Value>, defaults: Option<Value>, ssh_agent: Option<bool>);
     workspace_up(environment: String, project: String, branch: String, base: Option<String>);
     workspace_down(environment: String, slug: String);
     workspace_open(environment: String, slug: String);
@@ -70,7 +71,7 @@ commands! {
     project_move(project: String, from: String, to: String);
     project_stop(orchestrator: String, project: String, stop_tasks: bool);
     project_start(orchestrator: String, project: String);
-    provider_test();
+    provider_test(provider: Option<String>);
     mark_read(ids: Vec<String>);
     history(environment: String, from: String, to: String, step: u64);
     list_runs(environment: String);
@@ -102,11 +103,18 @@ commands! {
     github_repositories(page: u32);
     key_check(environment: String, project: String);
     environment_limit(environment: String, key: String, value: u32);
+    environment_runner(environment: String, runner: Option<String>);
+    identity_status(environment: String);
+    identity_setup(environment: String, github: String, gitlab: String);
     rules();
     rule_runs(orchestrator: String, project: String, rule: String);
-    rule_enable(orchestrator: String, project: String, rule: String, environment: String, enabled: bool);
+    rule_enable(orchestrator: String, project: String, rule: String, environment: String, enabled: bool, passphrase: Option<String>);
     project_agents(environment: String, project: String);
-    matrix();
+    latest_release();
+    environment_update(environment: String, version: String);
+    model_matrix();
+    approvals();
+    approve(commands: Vec<Value>, passphrase: Option<String>);
     task_lower_level(orchestrator: String, task: String, level: u32);
 }
 
@@ -120,7 +128,11 @@ fn own_page(url: &Url) -> bool {
     url.scheme() == scheme && url.host_str() == Some(host) && url.port().is_none()
 }
 
-fn main() {
+fn main() -> ExitCode {
+    // Started by `ssh` to ask for the passphrase of the operator key: no window.
+    if let Some(ended) = spillway_ui_commands::answer_ssh() {
+        return ended;
+    }
     tauri::Builder::default()
         .invoke_handler(handler())
         .setup(|app| {
@@ -136,6 +148,7 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("cannot run the application");
+    ExitCode::SUCCESS
 }
 
 #[cfg(test)]

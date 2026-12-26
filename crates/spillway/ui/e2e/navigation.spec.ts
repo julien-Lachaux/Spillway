@@ -38,7 +38,7 @@ test("an unknown address leads to the overview", async ({ page }) => {
 test("goes from a list to a detail and back, and follows the history", async ({ page }) => {
   await open(page, "#/environments");
   const main = page.getByRole("main");
-  await main.getByRole("link", { name: "dev-server-1" }).click();
+  await main.getByRole("link", { name: "dev-server-1", exact: true }).click();
   await expect(title(page)).toHaveText("dev-server-1");
   await page.getByRole("navigation", { name: "Fil d'Ariane" }).getByRole("link", { name: "Environnements" }).click();
   await expect(title(page)).toHaveText("Environnements");

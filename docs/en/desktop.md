@@ -37,6 +37,9 @@ checks its list of commands, its permissions, its content security policy and it
   move inside a row's "⋯".
 - "Orchestrateur" has the tabs "Tâches", "Projets" (move a project) and "Processus". A task's page
   links its card, its pull request and the workspace where the work can be tried.
+- A new task recalls the models of its level, read from this workstation's `routing.toml`; the
+  matrix picks one, there is no manual choice. A level 5 task can be validated as it is created. A
+  task that waits for the highest level can be approved, or moved to the level below.
 - "Aperçu" leads to a new workspace or task and shows each project's orchestrator. "Journal"
   filters by environment, project, agent, type and severity. A deploy key found revoked by a check
   appears in "À traiter".
@@ -44,6 +47,8 @@ checks its list of commands, its permissions, its content security policy and it
   per environment and the history of its passes. Rules are written in the project
   ([`.spillway/rules.toml`](spillway-project.md#rules)); only the switches change here. The name of
   an agent leads to its row on the page of the project, which lists its agents and why each is on.
+- "Commandes à approuver" is reached from "À traiter", the page of a workspace, or the palette: see
+  [below](#approving-commands).
 - "Configuration" has one page per rubric. "Limites" sets the workspaces and runs an environment
   takes at once; "Seuils d'alerte" can give an environment thresholds of its own.
 - A workspace has the tabs "Informations" and "Journaux". The page of an environment or a project
@@ -67,7 +72,11 @@ the command line does ([spec](../../specs/spec-ui-data.md#setting-up-environment
 
 - **Ajouter un environnement** takes the address and the roles of the machine, tests the connection,
   shows where the address really leads and the fingerprint of the host key, and adds the machine once
-  you confirm it. The roles replace those the machine has.
+  you confirm it. The roles replace those the machine has: when this would remove some, or when they
+  cannot be read, the window names them and waits for you to choose between replacing and keeping them.
+- The page of an environment changes its roles (**Modifier les rôles**), its runner (**Modifier le
+  runner**) and its Git identity (**Configurer**). The e-mail addresses are sent to the environment
+  and never shown again.
 - **Votre GitHub App**, in the first launch, the linking page and **Configuration > GitHub**, opens
   GitHub's form already filled in and saves the client id of [your app](projects.md#your-github-app-once).
   Linking is offered once there is one.
@@ -95,6 +104,43 @@ folder, from the release of its version, checked against the checksums.
 
 What fails is kept in `errors.log`, beside the database of the interface: the command, its code and
 its message, never its arguments.
+
+## Approving commands
+
+A command of a project is launched only once [approved](spillway-env.md#approval-of-project-commands),
+with the content of the files it covers. "Commandes à approuver" lists what waits on every
+environment that answers: the command, its files, and what changed since you last approved it from
+this computer, or the whole content. Read it, then approve one command or all of them. If anything
+changed in the meantime, nothing is approved.
+
+On a remote environment, this uses the key of your
+[operator account](../../scripts/vps-dev-setup/README.md#operator-account):
+
+- the key is `~/.ssh/spillway_operator`, the account `spillway-operator`, at the address the
+  environment already has. Another key or account goes in `ui.toml`, next to `environments.toml`:
+
+  ```toml
+  [approvals]
+  user = "my-operator"
+  key = "/home/me/.ssh/my_operator_key"
+  ```
+
+- its passphrase is asked once per batch, then forgotten. It is never written, logged, or given to
+  another program than `ssh`;
+- turning on a [rule](orchestrator.md) of a remote orchestrator asks for it too. Turning one off
+  never does.
+
+**Give this key a passphrase, and never put it on an environment.** On Windows, the passphrase
+cannot be asked by the application yet: use `ssh-agent`.
+
+**Configuration > Approbations** can use `ssh-agent` instead, off by default. While the key is
+loaded, every program of your account can use it, an agent that runs there included. Load it with
+`ssh-add -c` (each use is confirmed) or `ssh-add -t 15m` (forgotten after 15 minutes), and run the
+agents of this computer under another account.
+
+On the workstation, which has one account, no key is asked: there an approval is a reminder to read,
+not a protection against an agent of the same account. The screen says so whenever a command of the
+workstation waits.
 
 ## From a release
 

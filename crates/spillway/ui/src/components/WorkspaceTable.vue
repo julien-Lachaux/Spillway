@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
+import { useRemoval } from "../approvals";
 import type { DataClient } from "../data/client";
 import type { Workspace, Worktree } from "../data/types";
+import { workspaceReason } from "../failure";
 import { dateTime, shortTime } from "../format";
 import { href } from "../route";
 import { overviewText, text, workspaceState } from "../strings";
@@ -33,6 +35,7 @@ const props = defineProps<{
   showEnvironment?: boolean;
 }>();
 
+const removal = useRemoval();
 /** Shown where the worktrees are read. */
 const showWorktree = computed(() => props.rows.some((row) => row.worktree));
 const creator = (by: string) => (by === "operator" ? text.byOperator : text.byAgent(by));
@@ -68,7 +71,7 @@ const short = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, ""
           </td>
           <td>
             <span class="badge" :data-state="workspace.state">{{ workspaceState[workspace.state] }}</span>
-            <span v-if="workspace.error" class="detail error">{{ workspace.error.message }}</span>
+            <span v-if="workspace.error" class="detail error">{{ workspaceReason(workspace.error.code) }}</span>
           </td>
           <td class="url">
             <span v-if="workspace.url === null" class="detail">{{ text.noUrl }}</span>
@@ -101,7 +104,7 @@ const short = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, ""
                   :label="text.removeLeftover"
                   :name="text.deleteName(workspace.slug)"
                   :done="text.removed(workspace.slug)"
-                  :confirm="{ title: text.removeTitle(workspace.slug), detail: text.removeDetail }"
+                  :confirm="removal(environment, workspace.slug)"
                   hold
                   :action="() => client.workspaceDown(environment, workspace.slug)"
                 />
