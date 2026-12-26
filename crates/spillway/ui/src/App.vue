@@ -368,8 +368,24 @@ async function save(change: Partial<Settings>): Promise<void> {
   // The thresholds change what needs attention.
   if (change.thresholds || change.environment_thresholds) issues.value = await props.client.attention();
 }
-async function testProviders(): Promise<void> {
-  configuration.value = await props.client.testProviders();
+async function testProviders(provider?: string): Promise<Configuration> {
+  const before = configuration.value;
+  const next = await props.client.testProviders(provider);
+  if (provider === undefined || !before) {
+    configuration.value = next;
+    return next;
+  }
+  // One provider tested: the other rows stay as they were. A row of this provider that got no
+  // answer is kept, without the result of an earlier test.
+  configuration.value = {
+    ...next,
+    providers: before.providers.map((one) =>
+      one.provider !== provider
+        ? one
+        : (next.providers.find((p) => p.provider === provider && p.environment === one.environment) ?? { ...one, responds: null }),
+    ),
+  };
+  return next;
 }
 
 const { toasts, show, close } = useToasts();
@@ -583,7 +599,7 @@ watch(route, async () => {
         />
       </template>
       <template v-else-if="route.screen === 'add-environment'">
-        <EnvironmentsScreen :environments="environments" />
+        <EnvironmentsScreen :client="client" :environments="environments" />
       </template>
       <ApprovalsScreen v-else-if="route.screen === 'approvals'" :client="client" />
       <LinkGithubScreen v-else-if="route.screen === 'link-github'" :client="client" />
@@ -714,7 +730,7 @@ watch(route, async () => {
           <p>{{ text.unknownTask }}</p>
         </template>
       </template>
-      <EnvironmentsScreen v-else-if="route.item === null" :environments="environments" />
+      <EnvironmentsScreen v-else-if="route.item === null" :client="client" :environments="environments" />
       <EnvironmentScreen
         v-else-if="environment"
         :key="`${environment.name}/${route.part}`"
@@ -723,6 +739,7 @@ watch(route, async () => {
         :environments="environments"
         :environment="environment"
         :tasks="tasks.items"
+        :orchestrators="orchestrators ?? []"
       />
       <template v-else>
         <p>{{ text.unknownEnvironment }}</p>
@@ -734,6 +751,7 @@ watch(route, async () => {
           :client="client"
           :orchestrators="orchestrators ?? []"
           :projects="linkedProjects"
+          :default-environment="configuration?.defaults?.execution"
         />
         <EditGroupScreen
           v-else-if="creating.list === 'groups'"

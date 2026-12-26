@@ -51,6 +51,7 @@ export const screens: [string, string, string, string][] = [
   ["project-agent", "#/projects/demo-api/agent-review-release", "demo-api", "Relecteur de version"],
   ["configuration", "#/configuration", "Configuration", "Fournisseurs de modèles"],
   ["configuration-providers", "#/configuration/providers", "Configuration", "Fournisseurs de modèles"],
+  ["configuration-orchestrator", "#/configuration/orchestrator", "Configuration", "Valeurs par défaut de l'orchestrateur"],
   ["configuration-approvals", "#/configuration/approvals", "Configuration", "Utiliser ssh-agent"],
   ["configuration-versions", "#/configuration/versions", "Configuration", "spillway (ce poste)"],
   ["configuration-limits", "#/configuration/limits", "Configuration", "Ateliers simultanés"],

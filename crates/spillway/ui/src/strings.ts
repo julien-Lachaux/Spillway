@@ -258,7 +258,6 @@ export const text = {
   lastContact: "Dernier contact",
   curve: (measure: string, environment: string, low: number, high: number, now: number) =>
     `${measure} de ${environment} sur les 30 dernières minutes : de ${low} à ${high} %, actuellement ${now} %`,
-  environmentColumns: ["Environnement", "Rôles", "Accès", "État", "spillway-env", "Compatibilité", "Limite"],
   accessLocal: "Local (ce poste)",
   accessSsh: "SSH",
   compatible: "Compatible",
@@ -373,7 +372,6 @@ export const text = {
   stopDetail: "La session de l'agent est arrêtée. L'atelier reste.",
   stopped: "Tâche arrêtée.",
   retried: "Tâche remise en attente.",
-  approveTask: "Valider",
   approved: "Tâche validée.",
   markedRead: "Notification marquée comme lue.",
   markedUnread: "Notification marquée comme non lue.",
@@ -629,7 +627,7 @@ export const text = {
   taskCreated: "Tâche créée.",
   saveThresholds: "Enregistrer les seuils",
   rubricsLabel: "Rubriques de configuration",
-  rubrics: { github: "GitHub", providers: "Fournisseurs de modèles", approvals: "Approbations", versions: "Versions", limits: "Limites", alerts: "Seuils d'alerte", notifications: "Notifications et zone de notification", shortcuts: "Raccourcis clavier" },
+  rubrics: { github: "GitHub", providers: "Fournisseurs de modèles", orchestrator: "Orchestrateur", approvals: "Approbations", versions: "Versions", limits: "Limites", alerts: "Seuils d'alerte", notifications: "Notifications et zone de notification", shortcuts: "Raccourcis clavier" },
   workspaceLimits: "Ateliers simultanés = agents en parallèle",
   workspaceLimitsNote: "Chaque environnement a un nombre maximal d'ateliers en même temps. Un seul agent travaille dans un atelier : cette limite est aussi celle des agents en parallèle. Un atelier en échec compte tant qu'il n'est pas supprimé.",
   noLimit: "Aucun environnement.",
@@ -668,7 +666,7 @@ export const text = {
   saveFailed: "L'enregistrement a échoué.",
   thresholdsTitle: "Seuils d'alerte",
   providersTitle: "Fournisseurs de modèles",
-  providerColumns: ["Fournisseur", "Environnement", "Configuré", "Répond"],
+  providerColumns: ["Fournisseur", "Environnement", "Accès", "Configuré", "Répond", "Quota", "Remarque", "Actions"],
   noProvider: "Aucun fournisseur.",
   yes: "Oui",
   no: "Non",
@@ -846,7 +844,7 @@ export const settingsText = {
   subscriptions:
     "Aucun paiement à l'usage : seulement les abonnements déjà payés et les accès gratuits.",
   programsTable: "Tableau des versions",
-  programColumns: ["Programme", "Emplacement", "Installée", "État"],
+  programColumns: ["Programme", "Emplacement", "Installée", "État", "Actions"],
   programState: {
     current: "À jour",
     different: "Différente du client",
@@ -856,7 +854,6 @@ export const settingsText = {
   autoUpdateTitle: "Mise à jour automatique",
   autoUpdateTable: "Tableau de la mise à jour automatique",
   autoUpdateColumns: ["Environnement", "Mode"],
-  autoUpdateNote: "Appliquée seulement quand aucun agent ne tourne. Le mode se règle sur la machine.",
   fontLicences: "Polices incluses",
   fontLicence: (font: string) => `Licence de ${font} (SIL OFL 1.1)`,
   action: "Action",
@@ -872,6 +869,74 @@ export const settingsText = {
     ["Échap", "Fermer la fenêtre, le panneau ou la palette"],
     ["Tab / Maj Tab", "Naviguer entre les éléments"],
   ] as [string, string][],
+};
+
+/** Configuration › Orchestrateur, Versions and the providers' quota. */
+export const configurationText = {
+  defaultsTitle: "Valeurs par défaut de l'orchestrateur",
+  newProjectOrchestrator: "Où tourne l'orchestrateur d'un nouveau projet",
+  newProjectHint:
+    "Chaque projet peut ensuite choisir autre chose (écran Orchestrateur). Ce choix est enregistré sur ce poste : la création d'un projet ne l'applique pas encore.",
+  serviceOn: (environment: string) => `Service sur ${environment}`,
+  defaultExecution: "Environnement d'exécution par défaut des tâches",
+  firstWithRoom: "Automatique (le premier environnement dev avec un emplacement libre)",
+  notListed: (environment: string) => `${environment} (plus proposé)`,
+  defaultSaved: "Valeur par défaut enregistrée.",
+
+  available: (version: string) => `La version ${version} est disponible`,
+  availableDetail:
+    "Une seule version pour tous les programmes. Chaque environnement vérifie la signature et la somme de contrôle avant tout remplacement, et ne revient jamais à une version plus ancienne. L'application de bureau ne se met pas à jour d'ici : téléchargez le fichier de la nouvelle version.",
+  upToDate: "Tout est à jour",
+  noUpdate: "Aucune mise à jour disponible.",
+  someUnknown: "Certaines versions sont inconnues.",
+  nothingPublished: "Aucune version publiée.",
+  checking: "Recherche d'une nouvelle version…",
+  checkFailed: "Impossible de savoir si une version plus récente est publiée.",
+  updateAll: (version: string) => `Tout mettre à jour vers ${version}`,
+  updateAllTitle: (version: string) => `Mettre à jour vers ${version} ?`,
+  updateAllDetail:
+    "spillway-env et spillway-orchestrator se mettent à jour ensemble, quand aucun agent ne tourne. Les ateliers restent en place, mais les actions peuvent être indisponibles quelques instants. L'application de bureau n'est pas remplacée : si la nouvelle version change de contrat, ses actions seront bloquées jusqu'à ce que vous la mettiez à jour.",
+  updated: "Mise à jour",
+  notUpdated: "Ne seront pas mis à jour",
+  confirmUpdate: "Mettre à jour",
+  allDone: (version: string) => `Mise à jour vers ${version} demandée.`,
+  someFailed: (failures: string[]) => failures.join(" · "),
+  updateTo: (version: string) => `Mettre à jour vers ${version}`,
+  updateToName: (version: string, environment: string) => `Mettre à jour vers ${version} : ${environment}`,
+  updatedOn: (environment: string, version: string) => `${environment} est à jour (${version}).`,
+  requestedOn: (environment: string) =>
+    `Mise à jour demandée sur ${environment} : signature et somme de contrôle vérifiées avant remplacement.`,
+  updateAvailable: "Mise à jour disponible",
+  updateAvailableTo: (version: string) => `Mise à jour disponible (${version})`,
+  lastRequest: (version: string, state: string) => `Mise à jour vers ${version} : ${state}`,
+  autoUpdateNote: "Appliquée seulement quand aucun agent ne tourne. Sur un environnement distant, le mode est AUTO_UPDATE dans environment.conf (root) : lecture seule ici.",
+  noLocalAutoUpdate: "Ce poste se met à jour à la demande : la mise à jour automatique n'y existe pas encore.",
+  fixedByRoot: "fixé en root",
+  noQuota: "Non renseigné",
+  access: { free: "Gratuit", subscription: "Abonnement" },
+  unknownAccess: "Non renseigné",
+  test: "Tester",
+  testName: (provider: string, environment: string) => `Tester ${provider} sur ${environment}`,
+  testedOn: (provider: string, environment: string) => `${provider} testé sur ${environment}.`,
+  notAnswered: (provider: string, environment: string) =>
+    `${environment} n'a pas répondu : ${provider} n'y a pas été testé. Si le problème persiste, mettez à jour l'orchestrateur et spillway-env.`,
+  noTestCommand: (provider: string, environment: string) =>
+    `${provider} n'a pas été testé sur ${environment} : aucune commande de test n'y a été lancée.`,
+  testedExcept: (environments: string[]) => `Fournisseurs testés, sauf sur : ${environments.join(", ")}.`,
+  unansweredList: "Environnements sans réponse sur leurs fournisseurs",
+  silent: (environment: string) => `${environment} : injoignable, ses fournisseurs ne sont pas connus.`,
+  refusedProviders: (environment: string) =>
+    `${environment} : n'a pas donné ses fournisseurs. Cause possible : un spillway-env trop ancien pour les clés quota ou note refuse tout son providers.toml. Mettez-le à jour, ou retirez ces clés.`,
+  matrixTitle: "Matrice des modèles",
+  matrixNote:
+    "Un niveau de difficulté = un niveau de modèles. Dans un niveau, les accès gratuits passent d'abord, puis l'abonnement. Un modèle indisponible cède la place au suivant ; un niveau épuisé fait monter la tâche, jamais descendre. Le plus haut niveau demande une validation.",
+  matrixSource: "Lue dans routing.toml sur ce poste, en lecture seule.",
+  matrixColumns: ["Niveau", "Modèle", "Fournisseur", "Accès"],
+  noMatrix: "Aucune matrice sur ce poste (routing.toml).",
+  matrixFailed: "La matrice ne peut pas être lue.",
+  matrixRefused: (why: string) => `La matrice ne peut pas être utilisée : ${why}`,
+  singleCall: "travail en un seul appel",
+  onValidation: "sur validation",
 };
 
 /** The first launch. */
@@ -1476,6 +1541,112 @@ export const rulesText = {
   placeState: (environment: string, enabled: boolean) => `${environment} : ${enabled ? "activée" : "désactivée"}`,
   agentOff: "Agent désactivé",
   count: (active: number, total: number) => (total === 0 ? "Aucune" : `${active} active${active > 1 ? "s" : ""} sur ${total}`),
+};
+
+/** The models of a level, and the two answers to a task that waits for the highest one. */
+export const levelText = {
+  reading: "Lecture de la matrice…",
+  noMatrix: "Matrice illisible sur ce poste : lancez « spillway routing check ».",
+  modelsOf: (level: number) => `Modèles du niveau ${level}, dans l'ordre où la matrice les prend`,
+  excluded: "écarté : projet privé",
+  noModel: "Aucun modèle à ce niveau.",
+  source: "Matrice de ce poste (routing.toml) ; l'orchestrateur applique sa copie.",
+  picked: "La matrice choisit le modèle : le premier disponible du niveau, gratuit d'abord, puis abonnement. Il n'y a pas de choix manuel.",
+  goesUp: (level: number, top: number) =>
+    level < top - 1
+      ? `Si le niveau est épuisé, la tâche monte, jusqu'au niveau ${top - 1} sans validation : jamais de descente.`
+      : "Si le niveau est épuisé, la tâche attend : jamais de descente.",
+  topWaits: (top: number) =>
+    `Niveau ${top} : la tâche attend votre validation avant tout usage des modèles du niveau ${top} ci-dessous.`,
+  approveNow: (top: number) =>
+    `Je valide maintenant les modèles du niveau ${top} ci-dessous pour cette tâche seulement, tentatives et relectures comprises. Sinon, elle attend ma validation.`,
+  approvalRefused: "La tâche est créée, mais la validation a été refusée. La tâche attend toujours votre validation.",
+  openCreated: "Voir la tâche",
+  byDefault: {
+    project: (top: number) => `Ce projet utilise le niveau ${top} par défaut : il remplace le niveau choisi.`,
+    role: (top: number) => `Ce rôle d'agent utilise le niveau ${top} par défaut : il remplace le niveau choisi.`,
+  },
+  movedUp: (level: number, top: number) =>
+    `Cette tâche de niveau ${level} a maintenant besoin d'un modèle du niveau ${top}.`,
+  approveAllows: (top: number) =>
+    `Valider autorise les modèles du niveau ${top} ci-dessous pour cette tâche seulement, dans ce dépôt : tentatives suivantes et relectures comprises. La validation est inscrite au journal.`,
+  lower: (level: number) => `Passer au niveau ${level}`,
+  lowerDoes: (level: number, top: number) =>
+    `Passer au niveau ${level} retire la demande : la matrice prend un modèle de ce niveau, et la tâche ne revient au niveau ${top} qu'après des échecs, avec votre validation.`,
+  noLower: "Le niveau ne peut pas être baissé : le projet ou le rôle d'agent utilise le plus haut par défaut.",
+  lowerTitle: (title: string, level: number) => `Passer « ${title} » au niveau ${level} ?`,
+  lowerDetail: "Le niveau d'une tâche ne se remonte pas depuis l'application.",
+  lowered: (level: number) => `Tâche passée au niveau ${level}.`,
+  approveNeedsMatrix: "La validation demande la matrice de ce poste.",
+};
+
+/** The list of environments and the settings changed from the page of one. */
+export const envSettingsText = {
+  columns: ["Environnement", "Rôles", "Accès", "État", "spillway-env", "Compatibilité", "Limite", "Utilisation"],
+  actions: "Actions",
+  check: "Vérifier",
+  checkOf: (name: string) => `Vérifier la connexion de ${name}`,
+  detail: "Détail",
+  detailOf: (name: string) => `Détail de ${name}`,
+  runs: (most: number) => `${most} run${most > 1 ? "s" : ""}`,
+  runsUsed: (used: number, most: number) => `${used} / ${most} run${most > 1 ? "s" : ""}`,
+  edit: "Modifier",
+  editRoles: "Modifier les rôles",
+  editRunner: "Modifier le runner",
+  apply: "Appliquer",
+  save: "Enregistrer",
+  sending: "Envoi en cours…",
+  notAnswering: (name: string) => `${name} ne répond pas : rien ne peut y être changé.`,
+  requested: (name: string) => `Demande envoyée : le service root de ${name} l'applique.`,
+  rolesTitle: (name: string) => `Rôles de ${name}`,
+  rolesLegend: "Rôles",
+  rolesLocal: "Ce poste n'a pas de service root : le changement est appliqué tout de suite. Ajouter Orchestrateur télécharge spillway-orchestrator, ce qui peut prendre quelques minutes.",
+  rolesRemote: (name: string) => `La demande est déposée sur ${name} : son service root la vérifie puis l'applique. Jusque-là la fiche montre les anciens rôles, et un refus du service n'apparaît pas ici.`,
+  rolesSaved: (name: string) => `Rôles de ${name} mis à jour.`,
+  senseiStays: "Ce poste est le sensei : ce rôle est permanent.",
+  keepOneRole: "Gardez au moins un rôle parmi Dev, Runner et Orchestrateur. Pour arrêter l'environnement, retirez-le.",
+  devHolds: (count: number) => `Dev ne peut pas être retiré : ${count} atelier${count > 1 ? "s" : ""} existe${count > 1 ? "nt" : ""} encore ici. Supprimez-les ou attendez leur fusion.`,
+  runnerQueued: (count: number) => `Runner ne peut pas être retiré : ${count} run${count > 1 ? "s" : ""} dans la file. Attendez qu'elle se vide.`,
+  runnerFeeds: (names: string[]) => `Runner ne peut pas être retiré : des runs arrivent de ${names.join(", ")}. Détachez d'abord ${names.length > 1 ? "ces environnements" : "cet environnement"}.`,
+  orchestratorRuns: (projects: string[]) => `Orchestrateur ne peut pas être retiré : l'orchestrateur de ${projects.join(", ")} tourne ici. Déplacez-le d'abord.`,
+  runner: "Runner",
+  runnerTitle: (name: string) => `Runner de ${name}`,
+  runnerLocal: "Les runs de ce poste (vérifications, tests…) partent vers ce runner. Ce poste n'a pas de service root : le changement est appliqué tout de suite.",
+  runnerRemote: (name: string) => `Les runs de ${name} (vérifications, tests…) partent vers ce runner. La demande passe par le service root de l'environnement.`,
+  runnerSaved: (name: string) => `Runner de ${name} mis à jour.`,
+  noRunner: "Aucun : exécuter les runs ici",
+  noOtherRunner: "Aucun autre environnement n'a le rôle Runner.",
+  runnerNeedsRoot: (runner: string, name: string) => `${name} refuse ${runner} : il ne peut pas vérifier que c'est un runner. Rattachez-le en root (runq-client-setup, puis SPILLWAY_RUNNER dans environment.conf).`,
+  identity: "Identité Git",
+  configure: "Configurer",
+  configureIdentity: "Configurer l'identité Git",
+  identityTitle: (name: string) => `Identité Git de ${name}`,
+  identityLead: "Les commits des agents et les vôtres portent le nom de l'opérateur et l'e-mail de la forge. Les adresses restent sur l'environnement : Spillway ne les relit pas, il sait seulement si elles sont définies.",
+  identityBoth: "Les deux adresses sont enregistrées ensemble : saisissez les deux. L'enregistrement retire aussi user.name et user.email de la configuration Git globale.",
+  addressLabel: { github: "E-mail GitHub", gitlab: "E-mail GitLab" },
+  addressSet: "défini, à saisir de nouveau",
+  addressExample: "id+nom@users.noreply.github.com",
+  addressInvalid: "Cette adresse n'est pas acceptée : lettres sans accent, chiffres et . _ + - autour d'un seul @.",
+  noreply: "L'adresse « noreply » de la forge évite d'exposer la vôtre dans l'historique.",
+  identitySaved: "Identité Git enregistrée.",
+  identityUnknown: "Inconnue : l'environnement ne la donne pas.",
+  operator: "Opérateur",
+  operatorHint: "Le nom de l'opérateur est SPILLWAY_OPERATOR dans environment.conf.",
+  githubEmail: "E-mail GitHub",
+  gitlabEmail: "E-mail GitLab",
+  configOnly: "Config. seule",
+  defined: "défini",
+  undefined: "non défini",
+  yes: "oui",
+  no: "non",
+  rolesRemoved: (name: string, removed: string[]) => `${name} est ajouté. La demande remplace tous ses rôles : elle retirerait ${removed.join(", ")}.`,
+  rolesInPlaceUnknown: (name: string) => `${name} est ajouté, mais ses rôles en place sont inconnus. La demande remplace tous ses rôles : elle peut en retirer.`,
+  rolesAsked: (asked: string[]) => `Rôles demandés : ${asked.join(", ")}.`,
+  keepRoles: "Garder les rôles en place",
+  replaceRoles: "Remplacer les rôles",
+  orchestratorUnknown: "État de l'orchestrateur : état inconnu. S'il suit des projets, son retrait les interrompt.",
+  orchestratorConfirm: "Retirer Orchestrateur sans connaître son état",
+  signature: "Les commits des agents signent <opérateur> via Spillway Agent (<modèle>). Les adresses ne quittent pas l'environnement.",
 };
 
 /** When the system is told, by setting. The alerts themselves are written by the core. */

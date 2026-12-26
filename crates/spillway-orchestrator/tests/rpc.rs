@@ -716,6 +716,52 @@ fn one_project_is_stopped_and_started_while_another_works() {
     panic!("not started again: {}", shown(&id));
 }
 
+#[test]
+fn only_the_operator_lowers_a_task_that_waits_for_the_top_level() {
+    let home = Home::new();
+    fake_env(&home);
+    let _serve = home.serve();
+    home.ok(
+        "project.assign",
+        json!({"project": "demo", "environments": ["local"]}),
+    );
+    let id = home.ok("task.create", task())["task"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let show = || home.ok("task.show", json!({ "task": id }))["task"].clone();
+    for _ in 0..200 {
+        if show()["waiting_reason"] == "approval" {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert_eq!(show()["waiting_reason"], "approval", "{}", show());
+
+    let lower = json!({"task": id, "level": 1});
+    for actor in ["orchestrator", "acme/free@1"] {
+        let (reply, status) = home.call("task.lower-level", actor, lower.clone());
+        assert_eq!(
+            (&reply["error"]["code"], status),
+            (&json!("not_permitted"), 1)
+        );
+    }
+    assert_eq!(show()["level"], 2);
+    home.fails(
+        "task.lower-level",
+        json!({"task": id, "level": 2}),
+        "invalid_request",
+    );
+    assert_eq!(
+        home.ok("task.lower-level", lower.clone())["task"]["level"],
+        1
+    );
+    // It no longer waits for the operator: a model of its new level takes it.
+    let running = home.reaches(&id, "running");
+    assert_eq!(running["attempts"][0]["model"], "acme/free@1");
+    home.fails("task.lower-level", lower, "invalid_state");
+}
+
 /// The machine of a remote orchestrator, with nothing on it yet. Its `ssh` reaches `dev-1` as the
 /// fake environment does, and refuses a call that does not present the dedicated key.
 fn remote_orchestrator() -> Home {

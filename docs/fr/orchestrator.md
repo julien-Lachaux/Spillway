@@ -39,6 +39,7 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | `configuration.import` (opérateur) | `matrix` (le texte de `routing.toml`), `environments[]?` (`name`, `address`, `fingerprint`, `host_key`), `shared_agents?` | Oui |
 | `project.assign` (opérateur) | `project`, `environments[]`, `max_attempts?` (1 à 100, 6 par défaut), `session_timeout_seconds?` (60 à 86400, 7200 par défaut) | Oui |
 | `task.approve` (opérateur) | `task`, `level`, `by`, `reason?` | Oui |
+| `task.lower-level` (opérateur) | `task`, `level` | Oui |
 | `task.stop`, `task.retry` | `task` | Oui |
 | `task.review` (opérateur) | `task` | Oui |
 | `task.publication` (opérateur) | `task`, `number`, `title` | Oui |
@@ -51,7 +52,7 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | `rule.list` | `project?` | Non |
 | `rule.runs` | `project?`, `rule?` | Non |
 | `rule.enable` (opérateur) | `project`, `rule`, `environment`, `enabled` | Oui |
-| `provider.list` | `test?` | Non |
+| `provider.list` | `test?`, `provider?` | Non |
 | `event.list` | `after?` | Non |
 | `task.create` | `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | Oui |
 
@@ -183,7 +184,7 @@ Toutes les 5 secondes, la tâche la plus ancienne d'abord :
 
 | Attend | Sens |
 | --- | --- |
-| `approval` | le niveau le plus haut : `task.approve` |
+| `approval` | le niveau le plus haut : `task.approve`, ou `task.lower-level` |
 | `no_environment`, `limit`, `no_model` | regardé de nouveau après 30 secondes |
 | `operator` | quelque chose a été refusé (voir le journal de la tâche), réessayé après 5 minutes |
 | `environment_unreachable` | tourne toujours là-bas ; jamais relancée ailleurs |
@@ -320,4 +321,4 @@ fichier JSON par tâche. Les consignes peuvent contenir du code privé : le doss
 ou `failed` est retirée 90 jours après sa dernière entrée de journal ; une tâche `done` dont le workspace reste à
 supprimer est gardée. Au démarrage, `serve` reprend d'après les fichiers : une tâche en cours dont la session a disparu
 est une tentative en échec (`interrupted`).
-<!-- translates: 205823cb653e98b0b7a6a92ab2538c75e3bdef1b -->
+<!-- translates: f16b1885d510dde446c8fa9966b2f83593749229 -->

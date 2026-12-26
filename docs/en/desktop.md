@@ -42,6 +42,9 @@ checks its list of commands, its permissions, its content security policy and it
 - A reviewed task has a "Publier…" button. A window sums up what will be sent (repository, branch,
   commits, reviewed commit) and says when the repository is public. The page then follows the
   [publication](orchestrator.md#publication) step by step, and says what to do when it stops.
+- A new task recalls the models of its level, read from this workstation's `routing.toml`; the
+  matrix picks one, there is no manual choice. A level 5 task can be validated as it is created. A
+  task that waits for the highest level can be approved, or moved to the level below.
 - "Aperçu" leads to a new workspace or task and shows each project's orchestrator. "Journal"
   filters by environment, project, agent, type and severity. It shows the
   attempts of the agents, the passes of the rules, and what changed in workspaces, environments and
@@ -98,7 +101,11 @@ the command line does ([spec](../../specs/spec-ui-data.md#setting-up-environment
 
 - **Ajouter un environnement** takes the address and the roles of the machine, tests the connection,
   shows where the address really leads and the fingerprint of the host key, and adds the machine once
-  you confirm it. The roles replace those the machine has.
+  you confirm it. The roles replace those the machine has: when this would remove some, or when they
+  cannot be read, the window names them and waits for you to choose between replacing and keeping them.
+- The page of an environment changes its roles (**Modifier les rôles**), its runner (**Modifier le
+  runner**) and its Git identity (**Configurer**). The e-mail addresses are sent to the environment
+  and never shown again.
 - **Votre GitHub App**, in the first launch, the linking page and **Configuration > GitHub**, is set
   up in [four guided steps](guide/github.md): create [your app](projects.md#your-github-app-once),
   give its client id, link your account, install the app. Each step is checked, and the setup can be
