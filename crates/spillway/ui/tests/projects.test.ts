@@ -44,3 +44,20 @@ describe("the projects screen", () => {
     },
   );
 });
+
+describe("the project screen", () => {
+  it("sums the project up: version, commands and orchestrator", async () => {
+    const screen = mount(fakeClient(), "#/projects/demo-api");
+    await screen.findByRole("heading", { level: 1, name: "demo-api" });
+    const summary = document.querySelector(".summary")!.textContent;
+    expect(summary).toContain("Satisfaite par le client 0.1.0");
+    expect(summary).toContain("Poste de travail");
+    expect(screen.getByRole("link", { name: "Gérer l'orchestrateur du projet" })).toBeTruthy();
+    expect(screen.queryByText("Projet sans commande de démarrage")).toBeNull();
+  });
+
+  it("warns of a project without a start command", async () => {
+    const screen = mount(fakeClient(), "#/projects/demo-lib");
+    expect(await screen.findByText("Projet sans commande de démarrage")).toBeTruthy();
+  });
+});

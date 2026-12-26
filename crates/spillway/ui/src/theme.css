@@ -1899,3 +1899,8 @@ td.worktree {
   margin: 0;
   padding-left: 18px;
 }
+
+.banner[data-severity="info"] {
+  border-color: color-mix(in oklab, var(--color-muted) 40%, transparent);
+  border-left-color: var(--color-muted);
+}

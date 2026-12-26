@@ -784,3 +784,23 @@ export const detailText = {
     `${count} tâche${count > 1 ? "s" : ""} en cours ou en attente de son orchestrateur`,
   typeToConfirm: (name: string) => `Pour confirmer, saisissez ${name}`,
 };
+
+export const projectText = {
+  identifier: "Identifiant",
+  githubRepository: "Dépôt GitHub",
+  satisfied: (client: string) => `Satisfaite par le client ${client}`,
+  unsatisfied: (client: string) => `Non satisfaite par le client ${client}`,
+  commands: "Commandes d'atelier",
+  declared: "workspace.up déclarée",
+  notDeclared: "Aucune commande de démarrage déclarée",
+  declaredSome: "workspace.up absente d'au moins un clone",
+  orchestrator: "Orchestrateur",
+  noOrchestrator: "Aucun",
+  manage: "Gérer",
+  manageName: "Gérer l'orchestrateur du projet",
+  deploy: "Déployer sur un environnement",
+  deployName: (repository: string) => `Déployer sur un environnement : ${repository}`,
+  noCommandTitle: "Projet sans commande de démarrage",
+  noCommandDetail:
+    "La définition du projet ne déclare pas de commande workspace.up : ses ateliers sont créés sans application lancée. Déclarez workspace.up et workspace.down dans la définition du projet pour les lancer.",
+};

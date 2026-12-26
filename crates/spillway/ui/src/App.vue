@@ -437,7 +437,14 @@ watch(route, async () => {
           :environments="environments"
           :projects="linkedProjects"
         />
-        <ProjectScreen v-else-if="project" :key="project.id" :client="client" :project="project" />
+        <ProjectScreen
+          v-else-if="project"
+          :key="project.id"
+          :client="client"
+          :project="project"
+          :orchestrators="orchestrators"
+          :version="configuration?.version ?? null"
+        />
         <template v-else>
           <p>{{ text.unknownProject }}</p>
         </template>

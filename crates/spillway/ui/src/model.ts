@@ -203,3 +203,12 @@ export function unreadRepositories(environments: EnvironmentSnapshot[]): string[
     .filter((e) => e.name !== null && hasRole(e, "dev") && !e.repositories)
     .map(environmentName);
 }
+
+/** Whether a version is at least another one, both `x.y.z`; `null`: not comparable. */
+export function atLeast(version: string, minimum: string): boolean | null {
+  const parts = (v: string) => /^(\d+)\.(\d+)\.(\d+)$/.exec(v)?.slice(1).map(Number);
+  const [a, b] = [parts(version), parts(minimum)];
+  if (!a || !b) return null;
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i]! > b[i]!;
+  return true;
+}
