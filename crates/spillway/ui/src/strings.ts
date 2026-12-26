@@ -491,6 +491,8 @@ export const text = {
   bellUnread: (count: number) => (count === 0 ? "Tout est lu" : `${count} non lue${count > 1 ? "s" : ""}`),
   allOfThem: "Voir toutes les notifications",
   closeToast: "Fermer",
+  foldSidebar: "Replier le menu",
+  unfoldSidebar: "Déplier le menu",
   clientVersion: (version: string) => `spillway ${version}`,
   clientName: "spillway (ce poste)",
   keyFor: (action: string) => `Touche pour ${action}`,

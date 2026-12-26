@@ -45,6 +45,7 @@ import OrchestratorScreen from "./screens/OrchestratorScreen.vue";
 import TaskScreen from "./screens/TaskScreen.vue";
 import TasksScreen from "./screens/TasksScreen.vue";
 import { useShortcuts } from "./shortcuts";
+import logotype from "./assets/logotype-on-dark.svg";
 import EditGroupScreen from "./screens/EditGroupScreen.vue";
 import GroupScreen from "./screens/GroupScreen.vue";
 import GroupsScreen from "./screens/GroupsScreen.vue";
@@ -98,6 +99,8 @@ const orchestrators = shallowRef<Orchestrator[] | null>(null);
 const rules = shallowRef<Collected<ProjectRules> | null>(null);
 const failed = ref(false);
 const palette = ref(false);
+/** The sidebar keeps only its icons, until the window closes. */
+const folded = ref(false);
 const route = useRoute();
 const depth = useHistory();
 const environment = computed(() =>
@@ -529,8 +532,10 @@ watch(route, async () => {
   />
   <template v-else>
   <a class="skip" href="#content" @click.prevent="content?.focus()">{{ text.skip }}</a>
+  <!-- A region of its own, named once: by its label, not by the picture too. -->
+  <section class="titlebar" aria-label="Spillway"><img :src="logotype" alt="" /></section>
   <div class="shell">
-    <nav class="sidebar" :aria-label="text.sectionsLabel">
+    <nav id="sidebar" class="sidebar" :class="{ folded }" :aria-label="text.sectionsLabel">
       <ul>
         <li v-for="screen in sections" :key="screen" :class="{ separated: screen === 'notifications' }">
           <!-- The title names the icon once the sidebar is too narrow for its words. -->
@@ -560,6 +565,8 @@ watch(route, async () => {
       :refreshing="refreshing"
       :missed="missed"
       :said="refreshSaid"
+      :folded="folded"
+      @fold="folded = !folded"
       @refresh="refresh(true)"
     />
     <main id="content" ref="content" tabindex="-1">

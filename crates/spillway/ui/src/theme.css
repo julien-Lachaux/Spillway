@@ -1,47 +1,6 @@
-/* Dark theme only, pink accent: the colours of the validated prototype. Every colour is a token:
-   tests/contrast.test.ts checks them. */
+/* The rules of the elements. Colours, halos and fonts are the tokens of tokens.css. */
 :root {
-  --color-chrome: #0b0f14;
-  --color-bg: #0f1319;
-  --color-surface: #141922;
-  --color-raised: #1a212c;
-  --color-track: #222b38;
-  --color-text: #d9dfe8;
-  --color-muted: #9aa5b5;
-  --color-accent: #f472b6;
-  --color-accent-bg: #312535;
-  /* The lit tube of the sidebar and of the bell. */
-  --color-neon: #ffd0e8;
-  --color-ok: #52cf9b;
-  --color-warning: #e8b64f;
-  --color-danger: #f2766e;
-  --color-info: #7fb4ff;
-  /* Boundary of a control: 3:1 at least. */
-  --color-border: #6b7a90;
-  /* Decorative separators only: they carry no information. */
-  --color-divider: #242c38;
-  /* The resting line of a tag or a banner: decorative too. */
-  --color-line: #323d4d;
-  /* Column heads and hints: quieter than muted, still AA on every surface. */
-  --color-faint: #8591a2;
-  /* Dark tint of a primary button, at rest and under the pointer. */
-  --color-primary: #1d1219;
-  --color-primary-hover: #25141f;
-  /* Tints the table row under the pointer. */
-  --color-row-hover: #ffffff;
-  /* The halo of a framed control: thin outline plus medium glow. */
-  --neon:
-    0 0 0 1px color-mix(in oklab, var(--color-accent) 75%, transparent),
-    0 0 8px color-mix(in oklab, var(--color-accent) 55%, transparent),
-    0 0 20px color-mix(in oklab, var(--color-accent) 28%, transparent);
-  /* A picture lit like a tube. */
-  --neon-picture: drop-shadow(0 0 1px var(--color-accent))
-    drop-shadow(0 0 4px color-mix(in oklab, var(--color-accent) 85%, transparent))
-    drop-shadow(0 0 9px color-mix(in oklab, var(--color-accent) 45%, transparent));
   color-scheme: dark;
-  /* Bundled with the application (main.ts): nothing is loaded from elsewhere. */
-  --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   font-family: var(--font-ui);
   /* 1rem is the base size of the text. */
   font-size: 13px;
@@ -128,7 +87,7 @@ h1:focus-visible,
 h2:focus-visible,
 [role="tab"]:focus-visible,
 [role="tabpanel"]:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--glow);
   outline-offset: 2px;
 }
 
@@ -136,7 +95,7 @@ button {
   box-sizing: border-box;
   min-height: 28px;
   padding: 0 12px;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-line);
   border-radius: 6px;
   background: var(--color-raised);
   color: var(--color-text);
@@ -151,22 +110,22 @@ button {
   align-items: center;
   min-height: 28px;
   padding: 0 12px;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-line);
   border-radius: 6px;
   background: var(--color-raised);
   color: var(--color-text);
 }
 
 .primary {
-  border-color: var(--color-accent);
-  background: var(--color-primary);
+  border-color: var(--color-brand);
+  background: var(--color-accent-bg);
   color: var(--color-accent);
   font-weight: 600;
-  box-shadow: 0 0 6px color-mix(in oklab, var(--color-accent) 35%, transparent);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--color-brand) 35%, transparent);
 }
 
 .danger {
-  border-color: color-mix(in oklab, var(--color-danger) 45%, transparent);
+  border-color: color-mix(in srgb, var(--color-danger) 45%, transparent);
   background: transparent;
   color: var(--color-danger);
 }
@@ -198,38 +157,56 @@ button:disabled {
   cursor: not-allowed;
 }
 
-/* Every framed clickable, under the pointer and under the keyboard. */
+/* Every framed clickable, under the pointer and under the keyboard: a halo of its own colour. */
 :is(button, a.btn, .skip, .row-menu-items a, summary):not(
     .ghost,
     .search,
-    .bell,
+    .picture,
     .tabs button,
     [aria-disabled="true"],
     :disabled
   ):is(:hover, :focus-visible) {
-  border-color: var(--color-accent);
+  border-color: var(--glow);
   box-shadow: var(--neon);
 }
 
 :is(button, a.btn):not(
     .ghost,
     .search,
-    .bell,
+    .picture,
     .primary,
     .danger,
     .tabs button,
-    .toast button,
     [aria-pressed="true"]
   ):hover {
   background-color: var(--color-track);
 }
 
 .primary:hover {
-  background-color: var(--color-primary-hover);
+  background-color: var(--color-accent-bg-hover);
 }
 
-.danger:hover {
-  background-color: color-mix(in oklab, var(--color-danger) 12%, transparent);
+.danger:is(:hover, :focus-visible) {
+  background-color: var(--color-danger-hover);
+}
+
+/* A button that is a picture alone has no frame: the picture lights up, in its own colour. */
+.picture {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-muted);
+}
+
+.picture:is(:hover, :focus-visible) .icon,
+.picture.lit .icon {
+  color: var(--glow-core);
+  filter: var(--neon-picture);
 }
 
 .sub-nav a {
@@ -291,14 +268,24 @@ details[open] > summary:not(.ghost)::before {
 
 /* A state: glyph and label in its colour, without a frame. The glyph repeats the label: not read. */
 .badge {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   color: var(--color-muted);
   font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
   white-space: nowrap;
 }
 
+/* One size for every sign. */
 .badge::before {
-  margin-right: 0.3rem;
+  flex: none;
+  width: 14px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
 }
 
 .badge:is([data-status="ok"], [data-state="running"], [data-severity="ok"], [data-run="done"], [data-task="done"]) {
@@ -342,12 +329,12 @@ details[open] > summary:not(.ghost)::before {
    stay under forced colours. */
 .badge:is([data-state="starting"], [data-run="running"], [data-task="running"])::before {
   content: "";
-  display: inline-block;
   box-sizing: border-box;
-  width: 0.75em;
-  height: 0.75em;
+  width: 10px;
+  height: 10px;
+  margin: 0 2px;
   border: solid currentColor;
-  border-width: 1px 1px 1px 0.375em;
+  border-width: 1px 1px 1px 5px;
   border-radius: 50%;
 }
 
@@ -383,6 +370,9 @@ details[open] > summary:not(.ghost)::before {
   )::before {
   content: "×";
   content: "×" / "";
+  /* This glyph fills half of its box: drawn larger, it is seen as large as the others. */
+  font-size: 22px;
+  line-height: 14px;
 }
 
 .detail {
@@ -441,7 +431,7 @@ tbody th {
 }
 
 tbody tr:hover :is(td, th) {
-  background: color-mix(in oklab, var(--color-row-hover) 2.5%, transparent);
+  background: color-mix(in srgb, var(--color-paper) 2.5%, transparent);
 }
 
 /* A second line under the name of a row. */
@@ -465,6 +455,25 @@ tbody th .wrap {
   display: flex;
   flex-direction: column;
   height: 100vh;
+}
+
+/* The bar of the brand, above everything: the logotype and nothing beside it. */
+.titlebar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  box-sizing: border-box;
+  height: 44px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--color-divider);
+  background: var(--color-chrome);
+}
+
+/* The file has its own margin above and below the letters. */
+.titlebar img {
+  display: block;
+  width: auto;
+  height: 38px;
 }
 
 .shell {
@@ -535,14 +544,14 @@ tbody th .wrap {
 .sidebar :is(a, .search):is(:hover, :focus-visible) {
   background: linear-gradient(
     90deg,
-    color-mix(in oklab, var(--color-accent) 8%, transparent),
+    color-mix(in srgb, var(--color-brand) 8%, transparent),
     transparent 70%
   );
   color: var(--color-text);
 }
 
 .sidebar :is(a, .search):is(:hover, :focus-visible)::before {
-  background: color-mix(in oklab, var(--color-accent) 55%, transparent);
+  background: color-mix(in srgb, var(--color-brand) 55%, transparent);
 }
 
 /* Told apart from the current entry: the outline is not pink. */
@@ -554,8 +563,8 @@ tbody th .wrap {
 .sidebar a[aria-current="page"]:is(:hover, :focus-visible) {
   background: linear-gradient(
     90deg,
-    color-mix(in oklab, var(--color-accent) 18%, transparent),
-    color-mix(in oklab, var(--color-accent) 3%, transparent) 80%
+    color-mix(in srgb, var(--color-brand) 18%, transparent),
+    color-mix(in srgb, var(--color-brand) 3%, transparent) 80%
   );
 }
 
@@ -578,9 +587,9 @@ tbody th .wrap {
   bottom: 4px;
   background: var(--color-neon);
   box-shadow:
-    0 0 0 1px var(--color-accent),
-    0 0 8px 2px var(--color-accent),
-    0 0 18px 4px color-mix(in oklab, var(--color-accent) 45%, transparent);
+    0 0 0 1px var(--color-brand),
+    0 0 8px 2px color-mix(in srgb, var(--color-brand) 85%, transparent),
+    0 0 18px 4px color-mix(in srgb, var(--color-brand) 45%, transparent);
 }
 
 .sidebar .icon {
@@ -601,11 +610,6 @@ tbody th .wrap {
 
 .sidebar .search {
   margin-top: auto;
-}
-
-/* The indent stands for an icon, shown once the sidebar is narrow. */
-.sidebar .search .icon {
-  visibility: hidden;
 }
 
 kbd {
@@ -749,20 +753,9 @@ kbd {
 
 .bell {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 32px;
   height: 32px;
   margin-left: auto;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--color-muted);
-}
-
-.bell:hover .icon {
-  color: var(--color-text);
 }
 
 .bell .icon {
@@ -770,9 +763,14 @@ kbd {
   height: 20px;
 }
 
-.bell.lit .icon {
-  color: var(--color-neon);
-  filter: var(--neon-picture);
+.sidebar-toggle {
+  width: 28px;
+  height: 28px;
+}
+
+.sidebar-toggle .icon {
+  width: 18px;
+  height: 18px;
 }
 
 .bell-count {
@@ -780,7 +778,7 @@ kbd {
   top: 0;
   right: 1px;
   color: var(--color-accent);
-  text-shadow: 0 0 6px color-mix(in oklab, var(--color-accent) 70%, transparent);
+  text-shadow: 0 0 6px color-mix(in srgb, var(--color-brand) 70%, transparent);
   font-size: 11px;
   font-weight: 700;
   line-height: 1;
@@ -816,7 +814,7 @@ kbd {
 
 .unread-dot[data-unread="true"] {
   background: var(--color-accent);
-  box-shadow: 0 0 6px color-mix(in oklab, var(--color-accent) 80%, transparent);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--color-brand) 80%, transparent);
 }
 
 @media (forced-colors: active) {
@@ -889,16 +887,15 @@ kbd {
 .banner {
   margin-bottom: 12px;
   padding: 10px 12px;
-  border: 1px solid color-mix(in oklab, var(--color-danger) 45%, transparent);
-  border-left: 3px solid var(--color-danger);
+  border: 1px solid var(--color-danger);
+  border-left-width: 3px;
   border-radius: 6px;
-  background: color-mix(in oklab, var(--color-danger) 7%, var(--color-surface));
+  background: var(--color-danger-bg);
 }
 
 .banner[data-severity="warning"] {
-  border-color: color-mix(in oklab, var(--color-warning) 40%, transparent);
-  border-left-color: var(--color-warning);
-  background: color-mix(in oklab, var(--color-warning) 6%, var(--color-surface));
+  border-color: var(--color-warning);
+  background: var(--color-warning-bg);
 }
 
 .banner p {
@@ -911,9 +908,10 @@ kbd {
   max-height: min(30rem, var(--reka-popover-content-available-height));
   overflow-y: auto;
   padding: 0.75rem 1rem;
-  border: 1px solid var(--color-border);
-  border-radius: 0.5rem;
-  background: var(--color-raised);
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-float);
 }
 
 .toasts {
@@ -941,23 +939,35 @@ kbd {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--color-border);
-  border-left: 3px solid var(--color-ok);
-  border-radius: 0.4rem;
-  background: var(--color-raised);
+  padding: 9px 12px;
+  border: 1px solid var(--color-info);
+  border-left-width: 3px;
+  border-radius: 6px;
+  background: var(--color-info-bg);
+  box-shadow: var(--shadow-float);
   overflow-wrap: anywhere;
   pointer-events: auto;
 }
 
-.toast button {
-  border: 0;
-  background: none;
-  color: var(--color-muted);
+.toast[data-kind="ok"] {
+  border-color: var(--color-ok);
+  background: var(--color-ok-bg);
 }
 
 .toast[data-kind="error"] {
-  border-left-color: var(--color-danger);
+  border-color: var(--color-danger);
+  background: var(--color-danger-bg);
+}
+
+.toast .picture {
+  width: 24px;
+  margin: -3px -4px -3px auto;
+}
+
+.toast .picture .icon {
+  width: 14px;
+  height: 14px;
+  stroke-width: 3;
 }
 
 .client-version {
@@ -1023,7 +1033,7 @@ main section > h2 {
 
 .tile:has(a:hover),
 .tile:has(a:focus-visible) {
-  border-color: var(--color-accent);
+  border-color: var(--color-brand);
   box-shadow: var(--neon);
 }
 
@@ -1033,7 +1043,7 @@ main section > h2 {
 }
 
 .tile:has(a:focus-visible) {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--glow);
   outline-offset: 2px;
 }
 
@@ -1080,7 +1090,7 @@ code {
 
 .chip[data-role="sensei"] {
   background: var(--color-accent-bg);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 45%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-brand) 45%, transparent);
 }
 
 .chip[data-role="sensei"] svg {
@@ -1244,7 +1254,7 @@ code {
 }
 
 .tabs button[aria-selected="true"] {
-  border-bottom-color: var(--color-accent);
+  border-bottom-color: var(--color-brand);
   color: var(--color-accent);
   font-weight: 600;
 }
@@ -1279,7 +1289,7 @@ code {
 /* The halo and the pink border are the focus indicator. The outline stays, unseen, so that
    forced colours draw it. */
 .select-field.select-field:is(:hover, :focus, [aria-expanded="true"]):not(:disabled) {
-  border-color: var(--color-accent);
+  border-color: var(--color-brand);
   background: var(--color-chrome);
   box-shadow: var(--neon);
   outline: 2px solid transparent;
@@ -1325,13 +1335,13 @@ code {
   margin: 0;
   padding: 0;
   overflow: hidden auto;
-  border: 1px solid var(--color-accent);
+  border: 1px solid var(--color-brand);
   border-radius: 6px;
   background: var(--color-chrome);
   color: var(--color-text);
   box-shadow:
     var(--neon),
-    0 12px 32px color-mix(in oklab, var(--color-chrome) 70%, transparent);
+    0 12px 32px color-mix(in srgb, var(--color-chrome) 70%, transparent);
   text-align: left;
 }
 
@@ -1469,7 +1479,7 @@ code {
   bottom: 0;
   width: 0;
   height: 3px;
-  background: var(--color-accent);
+  background: var(--glow);
 }
 
 .hold.holding::after {
@@ -1557,8 +1567,19 @@ textarea {
 
 input:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--glow);
   outline-offset: 2px;
+}
+
+/* The halo and the pink border are the focus indicator, as for a drop-down. */
+:is(input[type="text"], input[type="password"], input[type="number"], textarea):focus-visible {
+  border-color: var(--color-brand);
+  box-shadow: var(--neon);
+  outline-color: transparent;
+}
+
+:is(input, textarea)[aria-invalid="true"] {
+  border-color: var(--color-danger);
 }
 
 .form {
@@ -1578,7 +1599,7 @@ input.key {
 }
 
 .filters button[aria-pressed="true"] {
-  border-color: var(--color-accent);
+  border-color: var(--color-brand);
   background: var(--color-accent-bg);
   color: var(--color-accent);
 }
@@ -1707,7 +1728,7 @@ input.key {
 }
 
 .row-menu summary:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--glow);
   outline-offset: 2px;
 }
 
@@ -1744,7 +1765,7 @@ input.key {
   color: var(--color-text);
 }
 
-.row-menu-items :is(button, a):is(:hover, :focus-visible) {
+.row-menu-items :is(button, a):not(.danger):is(:hover, :focus-visible) {
   background-color: var(--color-track);
 }
 
@@ -1838,10 +1859,6 @@ td.worktree {
     white-space: nowrap;
   }
 
-  .sidebar .search .icon {
-    visibility: visible;
-  }
-
   main {
     padding: 14px 14px 28px;
   }
@@ -1855,6 +1872,38 @@ td.worktree {
   .sidebar a,
   .sidebar .search {
     padding: 0 10px;
+  }
+}
+
+/* The same, asked for by the button of the top bar. A narrow window has it already: no button. */
+@media (max-width: 1000px) {
+  .sidebar-toggle {
+    display: none;
+  }
+}
+
+@media (min-width: 1001px) {
+  .sidebar.folded {
+    width: 60px;
+    padding: 14px 0;
+    overflow-x: hidden;
+  }
+
+  .sidebar.folded a,
+  .sidebar.folded .search {
+    justify-content: center;
+    padding: 0 3px 0 0;
+    border-radius: 0;
+  }
+
+  .sidebar.folded .label,
+  .sidebar.folded kbd {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
@@ -2068,7 +2117,7 @@ a.btn.ghost:is(:hover, :focus-visible) {
   width: 14px;
   color: var(--color-info);
   text-align: center;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .glyph[data-level="ok"] {
@@ -2081,6 +2130,9 @@ a.btn.ghost:is(:hover, :focus-visible) {
 
 .glyph[data-level="danger"] {
   color: var(--color-danger);
+  /* As in a state: this glyph fills half of its box. */
+  font-size: 22px;
+  line-height: 19px;
 }
 
 /* Configuration. */
@@ -2170,7 +2222,7 @@ td kbd + .detail {
 }
 
 .progress li.current {
-  border-color: var(--color-accent);
+  border-color: var(--color-brand);
   color: var(--color-text);
 }
 
@@ -2225,7 +2277,7 @@ td kbd + .detail {
 
 /* Inside its own frame: the bar cuts what would go past it. */
 .statusbar > .envs:focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--glow);
   outline-offset: -2px;
 }
 
@@ -2344,9 +2396,8 @@ tr.is-stale > td a {
 }
 
 .banner[data-severity="info"] {
-  border-color: color-mix(in oklab, var(--color-info) 40%, transparent);
-  border-left-color: var(--color-info);
-  background: color-mix(in oklab, var(--color-info) 6%, var(--color-surface));
+  border-color: var(--color-info);
+  background: var(--color-info-bg);
 }
 
 .kv dl,
@@ -2385,14 +2436,14 @@ tr.is-stale > td a {
 }
 
 .segments button[aria-pressed="true"] {
-  border-color: var(--color-accent);
+  border-color: var(--color-brand);
   background: var(--color-accent-bg);
   color: var(--color-accent);
   font-weight: 600;
 }
 
 .tabs button[aria-pressed="true"] {
-  border-bottom-color: var(--color-accent);
+  border-bottom-color: var(--color-brand);
   color: var(--color-accent);
   font-weight: 600;
 }
@@ -2451,7 +2502,7 @@ tr.is-stale > td a {
 }
 
 .stepper li[aria-current="step"] .number {
-  border-color: var(--color-accent);
+  border-color: var(--color-brand);
 }
 
 .deployment progress {
@@ -2501,7 +2552,7 @@ tr.is-stale > td a {
 }
 
 .form label.choice:has(:checked) {
-  border-color: var(--color-accent);
+  border-color: var(--color-brand);
   background: var(--color-accent-bg);
 }
 
@@ -2600,7 +2651,7 @@ tr.is-stale > td a {
 }
 
 .switch.switch[aria-checked="true"] {
-  border-color: var(--color-accent);
+  border-color: var(--color-brand);
   background: var(--color-accent-bg);
 }
 
@@ -2857,11 +2908,11 @@ tr.is-stale > td a {
 }
 
 .guided-status[data-state="checked"] {
-  border-color: color-mix(in oklab, var(--color-ok) 45%, transparent);
+  border-color: color-mix(in srgb, var(--color-ok) 45%, transparent);
 }
 
 .guided-status[data-state="failed"] {
-  border-color: color-mix(in oklab, var(--color-danger) 45%, transparent);
+  border-color: color-mix(in srgb, var(--color-danger) 45%, transparent);
 }
 
 .spinner {
@@ -2941,8 +2992,8 @@ tr.is-stale > td a {
   justify-self: start;
   max-width: 100%;
   box-sizing: border-box;
-  border: 2px solid var(--color-accent);
-  box-shadow: 0 0 10px color-mix(in oklab, var(--color-accent) 40%, transparent);
+  border: 2px solid var(--color-brand);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--color-brand) 40%, transparent);
   font-weight: 600;
 }
 

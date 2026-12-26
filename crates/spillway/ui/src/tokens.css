@@ -1,0 +1,96 @@
+/* The tokens of the design system: the only place where a colour is written. One dark theme. Each
+   comment gives the name of the token in the design system, where it differs. A change of the design
+   system is made here alone; tests/contrast.test.ts then checks every pair that is used. */
+:root {
+  /* Surfaces, from the deepest to the closest: well, bg, bg2, bg3, bg4. */
+  --color-chrome: #0b0f14;
+  --color-bg: #0f1319;
+  --color-surface: #141922;
+  --color-raised: #1a212c;
+  --color-track: #222b38;
+
+  /* Texts: text, dim, faint. All are AA on every surface where they are used. */
+  --color-text: #d9dfe8;
+  --color-muted: #9aa5b5;
+  --color-faint: #8591a2;
+
+  /* The pink of the logo, for what is drawn: borders, focus, halos. Never for text (4.2:1). */
+  --color-brand: #e3197e;
+  /* The light pink, for what is read: links, labels, gauges and curves. */
+  --color-accent: #f472b6;
+  /* The lit core of the neon (brand-hot). */
+  --color-neon: #ffd0e8;
+  /* What is selected, and the primary button, at rest then under the pointer. */
+  --color-accent-bg: color-mix(in srgb, var(--color-brand) 16%, transparent);
+  --color-accent-bg-hover: color-mix(in srgb, var(--color-brand) 26%, transparent);
+
+  /* States (ok, warn, crit, info), then the ground of a banner or a toast, where the text stays in
+     the colour of texts. */
+  --color-ok: #19e391;
+  --color-warning: #e3a019;
+  --color-danger: #f25131;
+  --color-info: #2e8af2;
+  --color-ok-bg: #11342c;
+  --color-warning-bg: #312a19;
+  --color-danger-bg: #331d1d;
+  --color-info-bg: #14263c;
+  /* Under the red label of a hovered button: danger-bg would leave it just below 4.5:1. */
+  --color-danger-hover: color-mix(in srgb, var(--color-danger) 14%, var(--color-bg));
+
+  /* Boundary of a field, a switch or a box to tick: 3:1 at least (ctl). */
+  --color-border: #6b7a90;
+  /* Separators (line), then frames of cards, tags and buttons (line2): they carry no information. */
+  --color-divider: #242c38;
+  --color-line: #323d4d;
+
+  /* The off-white of the brand (paper): never pure white. Tints the row under the pointer. */
+  --color-paper: #f5f7fa;
+
+  /* What floats over the page. */
+  --shadow-float: 0 8px 24px color-mix(in srgb, var(--color-chrome) 75%, transparent);
+
+  /* Bundled with the application (main.ts): nothing is loaded from elsewhere. */
+  --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  /* What lights up does so in its own colour: pink, unless told otherwise below. `--glow` is the
+     halo, `--glow-core` the picture inside it. */
+  --glow: var(--color-brand);
+  --glow-core: var(--color-neon);
+}
+
+.danger {
+  --glow: var(--color-danger);
+  --glow-core: var(--color-danger);
+}
+
+.toast {
+  --glow: var(--color-info);
+  --glow-core: var(--color-info);
+}
+
+.toast[data-kind="ok"] {
+  --glow: var(--color-ok);
+  --glow-core: var(--color-ok);
+}
+
+.toast[data-kind="error"] {
+  --glow: var(--color-danger);
+  --glow-core: var(--color-danger);
+}
+
+/* Written once, for each place that sets `--glow`: a custom property is computed where it is
+   declared, so a halo inherited from the root would stay pink. */
+:root,
+.danger,
+.toast {
+  /* A framed control: thin outline plus two glows. */
+  --neon:
+    0 0 0 1px color-mix(in srgb, var(--glow) 75%, transparent),
+    0 0 8px color-mix(in srgb, var(--glow) 55%, transparent),
+    0 0 20px color-mix(in srgb, var(--glow) 28%, transparent);
+  /* A picture lit like a tube. */
+  --neon-picture: drop-shadow(0 0 1px var(--glow))
+    drop-shadow(0 0 4px color-mix(in srgb, var(--glow) 85%, transparent))
+    drop-shadow(0 0 9px color-mix(in srgb, var(--glow) 45%, transparent));
+}

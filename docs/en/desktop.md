@@ -23,7 +23,8 @@ checks its list of commands, its permissions, its content security policy and it
 
 ## Finding your way
 
-- The sidebar lists the sections, each with its keys; it keeps only the icons in a narrow window.
+- The sidebar lists the sections, each with its keys; it keeps only the icons in a narrow window, or
+  when you fold it with the button at the left of the top bar, until the application ends.
   Tasks are a tab of "Orchestrateur"; "Activité" is reached from the palette.
 - "← Retour" goes back one screen; detail screens show the section they belong to.
 - A new workspace, a new task and a new environment are dialogs over their list; "Annuler" or
