@@ -398,7 +398,8 @@ install the app. Nothing is kept of the progress: each step is known by asking (
 `github_status`, `github_access`), so the setup is taken up again at the first step that does not
 hold. Creating the app is the one step the operator confirms, since GitHub gives no way to see it
 before the client id. While the app is being installed, `github_access` is asked after 1, 2, 3, 4,
-then every 5 seconds, only while that step is shown.
+then every 5 seconds, only while that step is shown and for 15 minutes at most. After that the
+operator asks again with a button.
 
 ### The GitHub token
 

@@ -793,6 +793,9 @@ export const githubSetupText = {
         missing: "Ouvrir les permissions de l'app",
       },
       waiting: "En attente de GitHub…",
+      stopped: (minutes: number) =>
+        `Rien n'a changé sur GitHub en ${minutes} minutes : Spillway a arrêté de vérifier. Terminez l'étape sur GitHub, puis vérifiez à nouveau.`,
+      check: "Vérifier à nouveau",
       ok: (repositories: number, creates: boolean) =>
         `App installée sur ${plural(repositories, "dépôt", "dépôts")}, ${
           creates

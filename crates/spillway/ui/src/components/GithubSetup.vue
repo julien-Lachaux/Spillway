@@ -25,6 +25,8 @@ const emit = defineEmits<{ quit: []; finish: [] }>();
 
 /** While the app is being installed, GitHub is asked soon, then less and less often, up to this. */
 const INSTALL_SECONDS = 5;
+/** The page may stay open and forgotten: GitHub is not asked for ever. */
+const INSTALL_MINUTES = 15;
 
 const checked = ref(new Set<SetupStep>(props.done));
 const first = setupSteps.findIndex((step) => !checked.value.has(step));
@@ -33,6 +35,8 @@ const step = computed<SetupStep | undefined>(() => setupSteps[at.value]);
 
 const state = ref<GuidedState>("idle");
 const status = ref("");
+/** The installation was waited for too long: it is asked again on demand. */
+const stopped = ref(false);
 const typed = ref(props.app?.client_id ?? "");
 const code = ref<GithubCode | null>(null);
 const login = ref(props.login);
@@ -59,6 +63,7 @@ const okText = computed<Record<SetupStep, string>>(() => ({
 
 function show(next: GuidedState, said = ""): void {
   state.value = next;
+  stopped.value = false;
   status.value = said;
 }
 
@@ -192,10 +197,15 @@ async function link(): Promise<void> {
 }
 
 async function install(): Promise<void> {
-  const mine = turn;
   const again = state.value === "waiting";
-  const seen = JSON.stringify(problem.value);
   if (!(await open(pageOf(problem.value ?? { kind: "absent" }))) || again) return;
+  waitForInstallation();
+}
+
+function waitForInstallation(): void {
+  const mine = turn;
+  const seen = JSON.stringify(problem.value);
+  const end = Date.now() + INSTALL_MINUTES * 60_000;
   show("waiting", words.steps.install.waiting);
   wait((nth) => Math.min(nth, INSTALL_SECONDS), async () => {
     const found = await props.client.githubAccess();
@@ -204,8 +214,11 @@ async function install(): Promise<void> {
     problem.value = judge(found);
     if (!problem.value) passed("install");
     // What was wrong when the page was opened is being solved there.
-    else if (JSON.stringify(problem.value) === seen) return false;
-    else show("failed", words.problem(problem.value));
+    else if (JSON.stringify(problem.value) === seen) {
+      if (Date.now() < end) return false;
+      show("failed", words.steps.install.stopped(INSTALL_MINUTES));
+      stopped.value = true;
+    } else show("failed", words.problem(problem.value));
     return true;
   });
 }
@@ -252,9 +265,11 @@ const todo = computed<string[]>(() => {
         :state="state"
         :status="status"
         :previous="at > 0"
+        :check="stopped ? words.steps.install.check : undefined"
         @act="act"
         @next="go(at + 1)"
         @previous="go(at - 1)"
+        @check="waitForInstallation"
       >
         <form v-if="step === 'client'" class="form" @submit.prevent="checkClient">
           <label :for="`${id}-client`">{{ words.clientId }}</label>
