@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "../components/PageHeader.vue";
 import { computed } from "vue";
 
 import StatusBadge from "../components/StatusBadge.vue";
@@ -35,6 +36,7 @@ const last = (list: Run[]) =>
 </script>
 
 <template>
+  <PageHeader :subtitle="text.runnersAbout" />
   <p v-if="runners.length === 0" class="detail">{{ text.noRunner }}</p>
   <p v-else-if="runs === undefined" role="status">{{ text.loading }}</p>
   <div v-else class="scroll" role="region" tabindex="0" :aria-label="text.sections.runners">

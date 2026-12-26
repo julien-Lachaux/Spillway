@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "../components/PageHeader.vue";
 import { computed } from "vue";
 
 import type { Project } from "../model";
@@ -22,7 +23,7 @@ const workspaces = (projects: Project[]) =>
 </script>
 
 <template>
-  <p class="detail">{{ text.groupsAbout }}</p>
+  <PageHeader :subtitle="text.groupsAbout" />
   <p v-if="groups.length === 0" class="detail">{{ text.noGroupYet }}</p>
   <div v-else class="scroll" role="region" tabindex="0" :aria-label="text.sections.groups">
     <table>

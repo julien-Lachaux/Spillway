@@ -328,8 +328,17 @@ watch(route, async () => {
     <div class="column">
     <TopBar :client="client" :issues="issues" :back="depth > 0" :parent="parent" />
     <main id="content" ref="content" tabindex="-1">
+      <div class="page-head">
+        <div class="page-title">
+          <div class="title-line">
+            <h1 ref="heading" tabindex="-1">{{ title }}</h1>
+            <span id="page-state"></span>
+          </div>
+          <div id="page-subtitle"></div>
+        </div>
+        <div id="page-actions"></div>
+      </div>
       <EnvironmentBanner v-for="one in troubled" :key="environmentName(one)" :environment="one" />
-      <h1 ref="heading" tabindex="-1">{{ title }}</h1>
       <div class="toasts">
         <div role="status" aria-atomic="false">
           <ToastItem v-for="toast in toasts.filter((t) => t.kind !== 'error')" :key="toast.id" :toast="toast" @close="(byHand) => dismiss(toast.id, byHand)" />
@@ -395,7 +404,6 @@ watch(route, async () => {
         />
         <template v-else>
           <p>{{ text.unknownWorkspace }}</p>
-          <p><a :href="href('workspaces')">{{ text.allWorkspaces }}</a></p>
         </template>
       </template>
       <template v-else-if="route.screen === 'projects'">
@@ -407,7 +415,6 @@ watch(route, async () => {
         <ProjectScreen v-else-if="project" :key="project.id" :client="client" :project="project" />
         <template v-else>
           <p>{{ text.unknownProject }}</p>
-          <p><a :href="href('projects')">{{ text.allProjectsBack }}</a></p>
         </template>
       </template>
       <OrchestratorScreen
@@ -446,7 +453,6 @@ watch(route, async () => {
         />
         <template v-else>
           <p>{{ text.unknownTask }}</p>
-          <p><a :href="href('tasks')">{{ text.allTasks }}</a></p>
         </template>
       </template>
       <EnvironmentsScreen v-else-if="route.item === null" :environments="environments" />
@@ -459,7 +465,6 @@ watch(route, async () => {
       />
       <template v-else>
         <p>{{ text.unknownEnvironment }}</p>
-        <p><a :href="href('environments')">{{ text.backToList }}</a></p>
       </template>
     </main>
     </div>

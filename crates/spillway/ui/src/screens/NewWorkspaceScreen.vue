@@ -65,7 +65,6 @@ async function create(): Promise<void> {
 </script>
 
 <template>
-  <p><a :href="href('workspaces')">{{ text.allWorkspaces }}</a></p>
   <p v-if="!target" class="detail">{{ text.noWorkspaceTarget }}</p>
   <form v-else class="form" @submit.prevent="create">
     <label :for="`${id}-environment`">{{ text.environmentColumn }}</label>

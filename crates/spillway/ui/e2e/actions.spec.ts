@@ -95,7 +95,7 @@ test("runs the actions that need no confirmation", async ({ page }) => {
   await expect(page.getByText("Tâche remise en attente.")).toBeVisible();
 
   await open(page, "#/environments/dev-server-1");
-  await button(page, "Vérifier").click();
+  await button(page, "Vérifier la connexion").click();
   await expect(page.getByText("Vérifications refaites.")).toBeVisible();
 
   await open(page, "#/overview");
@@ -110,7 +110,7 @@ test.describe("a silent environment", () => {
     test(`offers no action on ${environment}`, async ({ page }) => {
       await open(page, `#/environments/${environment}`);
       await expect(title(page)).toHaveText(environment);
-      await expect(button(page, "Vérifier")).toHaveCount(0);
+      await expect(button(page, "Vérifier la connexion")).toHaveCount(0);
       // No sample is shown as current.
       await expect(page.getByText("Mesures indisponibles.")).toBeVisible();
     });

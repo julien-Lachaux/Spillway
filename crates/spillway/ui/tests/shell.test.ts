@@ -172,7 +172,7 @@ describe("messages", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     mount(fakeClient(), "#/environments/local");
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    const check = await page.findByRole("button", { name: "Vérifier" });
+    const check = await page.findByRole("button", { name: "Vérifier la connexion" });
     await user.click(check);
     const said = await page.findByText("Vérifications refaites.");
     expect(said.closest("[role=status]")).toBeTruthy();
@@ -183,7 +183,7 @@ describe("messages", () => {
     await vi.advanceTimersByTimeAsync(4600);
     expect(page.queryByText("Vérifications refaites.")).toBeNull();
 
-    await user.click(button("Vérifier"));
+    await user.click(button("Vérifier la connexion"));
     await page.findByText("Vérifications refaites.");
     await user.click(button("Fermer"));
     expect(page.queryByText("Vérifications refaites.")).toBeNull();

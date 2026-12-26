@@ -765,6 +765,55 @@ kbd {
   }
 }
 
+/* The header of a screen: title and subtitle at the left, actions at the right. */
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.page-title {
+  flex: 1 1 260px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+#page-subtitle p {
+  max-width: 78ch;
+  margin: 3px 0 0;
+  color: var(--color-muted);
+}
+
+#page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* What an action says while it is held or under way takes no room: the button must not move from
+   under the pointer. */
+#page-actions .action {
+  position: relative;
+}
+
+#page-actions .action > [role="status"] {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  white-space: nowrap;
+}
+
 .banner {
   margin-bottom: 12px;
   padding: 10px 12px;

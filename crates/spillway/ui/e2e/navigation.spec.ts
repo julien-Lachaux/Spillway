@@ -39,7 +39,7 @@ test("goes from a list to a detail and back, and follows the history", async ({ 
   const main = page.getByRole("main");
   await main.getByRole("link", { name: "dev-server-1" }).click();
   await expect(title(page)).toHaveText("dev-server-1");
-  await main.getByRole("link", { name: "Tous les environnements" }).click();
+  await page.getByRole("navigation", { name: "Fil d'Ariane" }).getByRole("link", { name: "Environnements" }).click();
   await expect(title(page)).toHaveText("Environnements");
   await page.goBack();
   await expect(title(page)).toHaveText("dev-server-1");

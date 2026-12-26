@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "../components/PageHeader.vue";
 import { computed } from "vue";
 
 import type { EnvironmentSnapshot } from "../data/types";
@@ -17,7 +18,9 @@ const withoutCommand = (project: Project) =>
 </script>
 
 <template>
-  <p><a class="btn primary" :href="href('new-project')">{{ text.newProject }}</a></p>
+  <PageHeader>
+    <template #actions><a class="btn primary" :href="href('new-project')">{{ text.newProject }}</a></template>
+  </PageHeader>
   <p v-if="unread.length" class="reason">{{ text.repositoriesNotRead(unread.join(", ")) }}</p>
   <p v-if="projects.length === 0" class="detail">{{ text.noProject }}</p>
   <div v-else class="scroll" role="region" tabindex="0" :aria-label="text.sections.projects">

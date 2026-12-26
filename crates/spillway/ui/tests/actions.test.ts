@@ -116,7 +116,7 @@ describe("the actions", () => {
   it("runs the checks of a reachable environment", async () => {
     const user = userEvent.setup();
     const screen = mount(fakeClient(), "#/environments/dev-server-1");
-    await user.click(await screen.findByRole("button", { name: "Vérifier" }));
+    await user.click(await screen.findByRole("button", { name: "Vérifier la connexion" }));
     expect(await screen.findByText("Vérifications refaites.")).toBeTruthy();
   });
 });

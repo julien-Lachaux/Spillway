@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "../components/PageHeader.vue";
 import { computed } from "vue";
 
 import IssueList from "../components/IssueList.vue";
@@ -62,10 +63,12 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
 </script>
 
 <template>
-  <p class="actions">
-    <a class="btn primary" :href="href('workspaces', 'new')">{{ text.newWorkspace }}</a>
-    <a class="btn" :href="href('tasks', 'new')">{{ text.newTask }}</a>
-  </p>
+  <PageHeader>
+    <template #actions>
+      <a class="btn primary" :href="href('workspaces', 'new')">{{ text.newWorkspace }}</a>
+      <a class="btn" :href="href('tasks', 'new')">{{ text.newTask }}</a>
+    </template>
+  </PageHeader>
   <ul class="tiles" :aria-label="text.indicators">
     <li class="tile">
       <span class="detail">{{ text.attention }}</span>

@@ -80,7 +80,6 @@ async function add(): Promise<void> {
 </script>
 
 <template>
-  <p><a :href="href('environments')">{{ text.backToList }}</a></p>
   <form class="form" @submit.prevent="test">
     <label :for="`${id}-name`">{{ text.environmentName }}</label>
     <input :id="`${id}-name`" v-model.trim="form.name" type="text" required maxlength="63" autocomplete="off" spellcheck="false" />

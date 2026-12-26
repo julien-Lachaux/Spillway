@@ -73,7 +73,7 @@ test("n opens a new workspace, ? the shortcuts, and the palette both", async ({ 
 
 test("a message stays over the next screen, then leaves", async ({ page }) => {
   await open(page, "#/environments/local");
-  await page.getByRole("button", { name: "Vérifier" }).press("Enter");
+  await page.getByRole("button", { name: "Vérifier la connexion" }).press("Enter");
   const said = page.getByRole("status").getByText("Vérifications refaites.");
   await expect(said).toBeVisible();
   // Held by the pointer: the scan may take longer than the message stays.

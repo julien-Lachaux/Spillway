@@ -174,7 +174,6 @@ onMounted(async () => {
 </script>
 
 <template>
-  <p><a :href="href('projects')">{{ text.allProjectsBack }}</a></p>
   <p v-if="login === undefined" role="status">{{ text.githubChecking }}</p>
   <p v-else-if="login === null">
     {{ text.githubFirst }} <a class="inline" :href="href('link-github')">{{ text.linkGithub }}</a>

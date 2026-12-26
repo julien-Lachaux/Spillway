@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "../components/PageHeader.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import type { EnvironmentSnapshot } from "../data/types";
 import { dateTime } from "../format";
@@ -17,7 +18,9 @@ function workspaces(environment: EnvironmentSnapshot): string {
 </script>
 
 <template>
-  <p><a class="btn primary" :href="href('add-environment')">{{ text.addEnvironment }}</a></p>
+  <PageHeader>
+    <template #actions><a class="btn primary" :href="href('add-environment')">{{ text.addEnvironment }}</a></template>
+  </PageHeader>
   <div class="scroll" role="region" tabindex="0" :aria-label="text.sections.environments">
     <table>
       <caption class="visually-hidden">{{ text.sections.environments }}</caption>

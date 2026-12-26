@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "../components/PageHeader.vue";
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
 import { computed } from "vue";
 
@@ -43,6 +44,9 @@ const opened = props.tab === "projects" || props.tab === "processes" ? props.tab
 </script>
 
 <template>
+  <PageHeader>
+    <template #actions><a class="btn primary" :href="href('tasks', 'new')">{{ text.newTask }}</a></template>
+  </PageHeader>
   <TabsRoot :default-value="opened" activation-mode="automatic">
     <TabsList class="tabs" :aria-label="text.orchestratorTabs">
       <TabsTrigger value="tasks">{{ text.tabTasks }} ({{ tasks.items.length }})</TabsTrigger>
@@ -51,7 +55,7 @@ const opened = props.tab === "projects" || props.tab === "processes" ? props.tab
     </TabsList>
 
     <TabsContent value="tasks">
-      <TasksScreen :tasks="tasks" :environments="environments" />
+      <TasksScreen :tasks="tasks" :environments="environments" embedded />
     </TabsContent>
 
     <TabsContent value="projects">

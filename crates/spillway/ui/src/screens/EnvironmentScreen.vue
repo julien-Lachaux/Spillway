@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "../components/PageHeader.vue";
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
 import { computed, nextTick } from "vue";
 
@@ -53,21 +54,29 @@ const tabs = computed(() => [
 </script>
 
 <template>
-  <p><a :href="href('environments')">{{ text.backToList }}</a></p>
-  <p class="status-line">
-    <StatusBadge :status="environment.status" />
-    <span class="detail">{{ environment.name === "local" ? text.local : environment.address }}</span>
-  </p>
-  <p>
-    <ActionButton
-      :label="text.removeEnvironment"
-      :done="text.environmentRemoved(environment.name)"
-      :confirm="{ title: text.removeEnvironmentTitle(environment.name), detail: text.removeEnvironmentDetail }"
-      hold
-      :blocked="environment.name === 'local' ? text.cannotRemoveLocal : undefined"
-      :action="remove"
-    />
-  </p>
+  <PageHeader>
+    <template #state><StatusBadge :status="environment.status" /></template>
+    <template #subtitle>
+      {{ environment.name === "local" ? text.local : environment.address }}
+      <template v-if="info?.os"> · {{ info.os }}</template>
+    </template>
+    <template #actions>
+      <ActionButton
+        v-if="environment.status === 'ok'"
+        :label="text.runChecks"
+        :done="text.checked"
+        :action="() => client.checkEnvironment(environment.name)"
+      />
+      <ActionButton
+        :label="text.removeEnvironment"
+        :done="text.environmentRemoved(environment.name)"
+        :confirm="{ title: text.removeEnvironmentTitle(environment.name), detail: text.removeEnvironmentDetail }"
+        hold
+        :blocked="environment.name === 'local' ? text.cannotRemoveLocal : undefined"
+        :action="remove"
+      />
+    </template>
+  </PageHeader>
   <!-- An unreachable or incompatible environment says why in the banner above. -->
   <p v-if="environment.reason && environment.status !== 'stale' && environment.status !== 'incompatible'" class="reason">{{ environment.reason }}</p>
   <p v-if="environment.status !== 'ok' && environment.last_contact" class="detail">
@@ -155,13 +164,6 @@ const tabs = computed(() => [
         </li>
       </ul>
       <p v-else class="detail">{{ text.noChecks }}</p>
-      <p v-if="environment.status === 'ok'">
-        <ActionButton
-          :label="text.runChecks"
-          :done="text.checked"
-          :action="() => client.checkEnvironment(environment.name)"
-        />
-      </p>
     </section>
 
     <section class="card" aria-labelledby="card-connection">
