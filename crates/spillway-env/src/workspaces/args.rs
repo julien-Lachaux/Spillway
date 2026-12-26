@@ -113,7 +113,7 @@ pub fn from_cli(command: &str, rest: &[&str]) -> Result<Map<String, Value>, Cont
                         "brief" if from_file => std::fs::read_to_string(value)
                             .map(Value::from)
                             .map_err(|e| wrong(format!("cannot read the brief: {e}")))?,
-                        "commands" => approval::read_copy(value).map_err(&wrong)?,
+                        "commands" => approval::read_copy(value).map_err(wrong)?,
                         _ => value.into(),
                     }
                 } else if flags.contains(&name) && attached.is_none() {
