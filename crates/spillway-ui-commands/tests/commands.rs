@@ -1099,3 +1099,15 @@ fn one_provider_can_be_tested_and_the_matrix_is_read_in_the_order_of_the_pick() 
     assert_eq!(matrix["models"][0]["id"], "free@1");
     assert_eq!(matrix["models"][1]["id"], "paid@1");
 }
+
+#[test]
+fn an_environment_that_gave_no_providers_is_named() {
+    let s = setup();
+    let listed = json!({"providers": [], "unreachable": ["old-env", "old-env", "a\u{1b}b", 3]});
+    s.fleet.answer("dev-1", "provider.list", listed);
+    let answer = s.run("configuration", json!({}));
+    let named = answer["unanswered"].as_array().unwrap();
+    assert_eq!(named.len(), 2);
+    assert!(named.contains(&json!("old-env")));
+    assert!(!named.iter().any(|n| n.as_str().unwrap().contains('\u{1b}')));
+}

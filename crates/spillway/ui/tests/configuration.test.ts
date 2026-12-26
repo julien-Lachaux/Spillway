@@ -105,19 +105,50 @@ describe("the model providers", () => {
     expect(screen.getByText("Passe en premier à niveau égal.")).toBeTruthy();
     expect(await screen.findByRole("rowheader", { name: /example-provider\/small@1/ })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Tester example-provider sur local" }));
-    expect(await screen.findByText("Fournisseurs testés.")).toBeTruthy();
+    expect(await screen.findByText("example-provider testé sur local.")).toBeTruthy();
     expect(await axeViolations()).toEqual([]);
   });
 });
 
-describe("a provider that cannot be tested alone", () => {
-  it("keeps every row and says so", async () => {
+/** One provider on two environments, as a test of it answers for both. */
+async function twoPlaces(answering: string[], unanswered: string[] = []) {
+  const client = fakeClient();
+  const base = await client.configuration();
+  const row = (environment: string, responds: boolean | null) => ({ provider: "example", environment, configured: true, responds });
+  client.configuration = async () => ({ ...base, providers: [row("local", null), row("dev-server-1", null)], unanswered: [] });
+  client.testProviders = async () => ({ ...base, providers: answering.map((e) => row(e, true)), unanswered });
+  return client;
+}
+
+describe("the test of one provider on one environment", () => {
+  it("does not say tested when that environment did not answer", async () => {
     const user = userEvent.setup();
+    const screen = mount(await twoPlaces(["local"], ["dev-server-1"]), "#/configuration/providers");
+    await user.click(await screen.findByRole("button", { name: "Tester example sur dev-server-1" }));
+    expect(await screen.findByText("dev-server-1 n'a pas répondu", { exact: false })).toBeTruthy();
+    expect(screen.queryByText("testé sur", { exact: false })).toBeNull();
+    expect(screen.getAllByRole("rowheader", { name: "example" })).toHaveLength(2);
+    expect(await axeViolations()).toEqual([]);
+  });
+
+  it("names the environment it was tested on", async () => {
+    const user = userEvent.setup();
+    const screen = mount(await twoPlaces(["local", "dev-server-1"]), "#/configuration/providers");
+    await user.click(await screen.findByRole("button", { name: "Tester example sur dev-server-1" }));
+    expect(await screen.findByText("example testé sur dev-server-1.")).toBeTruthy();
+  });
+});
+
+describe("an environment that gave no providers", () => {
+  it("is listed by name with the possible cause, also when no provider is left", async () => {
     const client = fakeClient();
-    client.testProviders = async () => ({ ...(await client.configuration()), providers: [] });
+    const base = await client.configuration();
+    client.configuration = async () => ({ ...base, providers: [], unanswered: ["local", "dev-server-2"] });
     const screen = mount(client, "#/configuration/providers");
-    await user.click(await screen.findByRole("button", { name: "Tester example-provider sur local" }));
-    expect(await screen.findByText("n'a pas pu être testé seul", { exact: false })).toBeTruthy();
-    expect(screen.getByRole("rowheader", { name: "other-provider" })).toBeTruthy();
+    const list = await screen.findByRole("list", { name: "Environnements sans réponse sur leurs fournisseurs" });
+    expect(list.textContent).toContain("local : n'a pas donné ses fournisseurs");
+    expect(list.textContent).toContain("quota ou note");
+    expect(list.textContent).toContain("dev-server-2 : injoignable");
+    expect(screen.queryByText("Aucun fournisseur.")).toBeNull();
   });
 });

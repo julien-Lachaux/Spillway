@@ -32,7 +32,6 @@ const form = reactive({
   level: 2,
   agent: values.agents[0]!,
   language: "",
-  environment: "",
   card: "",
   list: "",
 });
@@ -44,15 +43,21 @@ const environments = computed(
       .find((p) => p.id === target.value?.project)
       ?.clones.map((c) => c.environment.name) ?? [],
 );
-// The preferred environment, where this project is cloned there.
+/** What the operator chose for this project; `null`: nothing yet. */
+const chosen = ref<string | null>(null);
 watch(
   () => target.value?.project,
-  () => {
-    const preferred = props.defaultEnvironment ?? "";
-    form.environment = environments.value.includes(preferred) ? preferred : "";
-  },
-  { immediate: true },
+  () => (chosen.value = null),
 );
+/** Until a choice is made, the preferred environment, whenever it or the clones are read. */
+const environment = computed({
+  get: () => {
+    if (chosen.value !== null) return chosen.value;
+    const preferred = props.defaultEnvironment ?? "";
+    return environments.value.includes(preferred) ? preferred : "";
+  },
+  set: (value: string) => (chosen.value = value),
+});
 const id = useId();
 const failure = ref<string | null>(null);
 const busy = ref(false);
@@ -80,7 +85,7 @@ async function create(): Promise<void> {
         level: form.level,
         agent: form.agent,
         ...(form.language.trim() ? { language: form.language.trim() } : {}),
-        ...(environments.value.includes(form.environment) ? { environment: form.environment } : {}),
+        ...(environments.value.includes(environment.value) ? { environment: environment.value } : {}),
         // The card is named after its task: its own title is not read from Trello.
         ...(found ? { card: { id: found, title: form.title.trim(), list: form.list.trim() } } : {}),
       });
@@ -149,7 +154,7 @@ async function create(): Promise<void> {
         <label :for="`${id}-environment`">{{ text.executionEnvironment }}</label>
         <SelectBox
           :id="`${id}-environment`"
-          v-model="form.environment"
+          v-model="environment"
           :aria-describedby="`${id}-environment-hint`"
           :options="[{ value: '', label: text.automatic }, ...environments.map((name) => ({ value: name, label: name }))]"
         />

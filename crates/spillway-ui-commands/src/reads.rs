@@ -1,5 +1,7 @@
 //! The reading commands.
 
+use std::collections::BTreeSet;
+
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -117,6 +119,9 @@ pub(crate) struct Configuration {
     shortcuts_enabled: bool,
     shortcuts: std::collections::BTreeMap<String, String>,
     providers: Vec<Provider>,
+    /// The environments an orchestrator asked and got no providers from: a silent one, or one
+    /// whose `spillway-env` refuses its `providers.toml`.
+    unanswered: Vec<String>,
     welcome: settings::Welcome,
     defaults: settings::Defaults,
     /// The client's: every Spillway binary of a release shares it.
@@ -464,7 +469,8 @@ impl<F: Fleet> App<F> {
     fn configured(&self, test: Option<Option<&str>>) -> Result<Configuration, CommandError> {
         let settings = settings::load(&self.config)?;
         let environments = self.environments()?;
-        let providers = hosts(&environments)
+        let mut unanswered = BTreeSet::new();
+        let providers: Vec<Provider> = hosts(&environments)
             .filter(|(_, s)| s.status == Status::Ok)
             .filter_map(|(name, _)| {
                 self.fleet.version(name, Program::Orchestrator).ok()?;
@@ -479,6 +485,8 @@ impl<F: Fleet> App<F> {
                     .fleet
                     .call(name, Program::Orchestrator, "provider.list", args)
                     .ok()?;
+                let missing = list(data.clone(), "unreachable").unwrap_or_default();
+                unanswered.extend(missing.iter().filter_map(Value::as_str).map(plain));
                 list(data, "providers")
             })
             .flatten()
@@ -495,6 +503,7 @@ impl<F: Fleet> App<F> {
             shortcuts_enabled: settings.shortcuts_enabled,
             shortcuts: settings.shortcuts,
             providers,
+            unanswered: unanswered.into_iter().collect(),
             welcome: settings.welcome,
             defaults: settings.defaults,
             version: env!("CARGO_PKG_VERSION"),

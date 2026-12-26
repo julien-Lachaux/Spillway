@@ -26,7 +26,7 @@ const props = defineProps<{
   /** `null`: they could not be read. */
   orchestrators?: Orchestrator[] | null;
   save: (change: Partial<Settings>) => Promise<void>;
-  test: (provider?: string) => Promise<void>;
+  test: (provider?: string) => Promise<Configuration>;
   /** The rubric shown. */
   item: string | null;
 }>();
@@ -65,7 +65,7 @@ const shown = computed(() => items.find((i) => i === props.item) ?? "github");
 
       <section v-if="shown === 'providers'" aria-labelledby="configuration-providers">
         <h2 id="configuration-providers" tabindex="-1">{{ text.providersTitle }}</h2>
-        <ProviderSettings :client="client" :configuration="configuration" :test="test" />
+        <ProviderSettings :client="client" :configuration="configuration" :environments="environments" :test="test" />
       </section>
 
       <section v-if="shown === 'orchestrator'" aria-labelledby="configuration-orchestrator">

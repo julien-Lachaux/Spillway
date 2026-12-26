@@ -60,7 +60,7 @@ import RulesScreen from "./screens/RulesScreen.vue";
 import RunnersScreen from "./screens/RunnersScreen.vue";
 import WorkspaceScreen from "./screens/WorkspaceScreen.vue";
 import WorkspacesScreen from "./screens/WorkspacesScreen.vue";
-import { text, wizardText, configurationText } from "./strings";
+import { text, wizardText } from "./strings";
 import { useToasts } from "./toasts";
 
 const props = defineProps<{ client: DataClient }>();
@@ -269,21 +269,24 @@ async function save(change: Partial<Settings>): Promise<void> {
   // The thresholds change what needs attention.
   if (change.thresholds || change.environment_thresholds) issues.value = await props.client.attention();
 }
-async function testProviders(provider?: string): Promise<void> {
+async function testProviders(provider?: string): Promise<Configuration> {
   const before = configuration.value;
   const next = await props.client.testProviders(provider);
   if (provider === undefined || !before) {
     configuration.value = next;
-    return;
+    return next;
   }
-  // One provider tested: the other rows stay as they were. An older program refuses to test one
-  // alone and gives no row: nothing is taken away for that.
-  const tested = next.providers.filter((p) => p.provider === provider);
-  if (tested.length === 0) throw new Error(configurationText.testNotRun);
+  // One provider tested: the other rows stay as they were. A row of this provider that got no
+  // answer is kept, without the result of an earlier test.
   configuration.value = {
     ...next,
-    providers: before.providers.map((one) => tested.find((p) => p.environment === one.environment && p.provider === one.provider) ?? one),
+    providers: before.providers.map((one) =>
+      one.provider !== provider
+        ? one
+        : (next.providers.find((p) => p.provider === provider && p.environment === one.environment) ?? { ...one, responds: null }),
+    ),
   };
+  return next;
 }
 
 const { toasts, show, close } = useToasts();

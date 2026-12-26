@@ -134,7 +134,7 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `list_tasks` | | tasks | orchestrator `task.list`, `task.show` |
 | `activity` | | events, newest first | orchestrator `event.list` |
 | `journal` | | attempt events | `journal.export` of each environment |
-| `configuration` | | thresholds, shortcuts, providers, `welcome`, `defaults`, `version` (the client's) | client settings, `provider.list` |
+| `configuration` | | thresholds, shortcuts, providers, `unanswered` (environments that gave none), `welcome`, `defaults`, `version` (the client's) | client settings, `provider.list` |
 | `provider_test` | `provider?` | as `configuration` | `provider.list` with `test: true` |
 | `model_matrix` | | `{levels, models, problem}`, the models in the order of the pick | the workstation's `routing.toml` |
 | `latest_release` | | `{latest}`, `null` when none is published | the public list of releases |

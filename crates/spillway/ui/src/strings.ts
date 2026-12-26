@@ -866,7 +866,16 @@ export const configurationText = {
   unknownAccess: "Non renseigné",
   test: "Tester",
   testName: (provider: string, environment: string) => `Tester ${provider} sur ${environment}`,
-  testNotRun: "ce fournisseur n'a pas pu être testé seul : mettez à jour l'orchestrateur et les environnements.",
+  testedOn: (provider: string, environment: string) => `${provider} testé sur ${environment}.`,
+  notAnswered: (provider: string, environment: string) =>
+    `${environment} n'a pas répondu : ${provider} n'y a pas été testé. Si le problème persiste, mettez à jour l'orchestrateur et spillway-env.`,
+  noTestCommand: (provider: string, environment: string) =>
+    `${provider} n'a pas été testé sur ${environment} : aucune commande de test n'y a été lancée.`,
+  testedExcept: (environments: string[]) => `Fournisseurs testés, sauf sur : ${environments.join(", ")}.`,
+  unansweredList: "Environnements sans réponse sur leurs fournisseurs",
+  silent: (environment: string) => `${environment} : injoignable, ses fournisseurs ne sont pas connus.`,
+  refusedProviders: (environment: string) =>
+    `${environment} : n'a pas donné ses fournisseurs. Cause possible : un spillway-env trop ancien pour les clés quota ou note refuse tout son providers.toml. Mettez-le à jour, ou retirez ces clés.`,
   matrixTitle: "Matrice des modèles",
   matrixNote:
     "Un niveau de difficulté = un niveau de modèles. Dans un niveau, les accès gratuits passent d'abord, puis l'abonnement. Un modèle indisponible cède la place au suivant ; un niveau épuisé fait monter la tâche, jamais descendre. Le plus haut niveau demande une validation.",

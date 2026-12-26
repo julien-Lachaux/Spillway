@@ -2,15 +2,24 @@
 import { computed, ref } from "vue";
 
 import type { DataClient } from "../data/client";
-import type { Configuration, ModelMatrix } from "../data/types";
+import type { Configuration, EnvironmentSnapshot, ModelMatrix } from "../data/types";
 import { useLoad } from "../load";
 import { configurationText, settingsText, text } from "../strings";
 
 const props = defineProps<{
   client: DataClient;
   configuration: Configuration;
-  test: (provider?: string) => Promise<void>;
+  environments: EnvironmentSnapshot[];
+  /** Answers with what the test itself returned. */
+  test: (provider?: string) => Promise<Configuration>;
 }>();
+
+const unanswered = computed(() => props.configuration.unanswered ?? []);
+/** Why an environment gave nothing, as far as this workstation can tell. */
+function cause(name: string): string {
+  const known = props.environments.find((e) => e.name === name);
+  return known && known.status !== "ok" ? configurationText.silent(name) : configurationText.refusedProviders(name);
+}
 
 const matrix = useLoad<ModelMatrix>(() => props.client.modelMatrix());
 const levels = computed(() => new Map(matrix.value?.levels.map((l) => [l.number, l.meaning]) ?? []));
@@ -25,13 +34,23 @@ function access(provider: string): string {
 const testing = ref(false);
 const said = ref("");
 
-async function run(provider?: string): Promise<void> {
+/** `one`: the row clicked. Without it, every provider is tested. */
+async function run(one?: { provider: string; environment: string }): Promise<void> {
   if (testing.value) return;
   testing.value = true;
   said.value = "";
   try {
-    await props.test(provider);
-    said.value = text.providersTested;
+    const answer = await props.test(one?.provider);
+    if (!one) {
+      const missing = answer.unanswered ?? [];
+      said.value = missing.length ? configurationText.testedExcept(missing) : text.providersTested;
+      return;
+    }
+    // The command asks every environment: only the row clicked says how this one went.
+    const row = answer.providers.find((p) => p.provider === one.provider && p.environment === one.environment);
+    if (!row) said.value = configurationText.notAnswered(one.provider, one.environment);
+    else if (row.responds === null) said.value = configurationText.noTestCommand(one.provider, one.environment);
+    else said.value = configurationText.testedOn(one.provider, one.environment);
   } catch (error) {
     said.value = text.actionFailed(error instanceof Error ? error.message : String(error));
   } finally {
@@ -41,8 +60,11 @@ async function run(provider?: string): Promise<void> {
 </script>
 
 <template>
-  <p v-if="configuration.providers.length === 0" class="detail">{{ text.noProvider }}</p>
-  <template v-else>
+  <ul v-if="unanswered.length" :aria-label="configurationText.unansweredList">
+    <li v-for="name in unanswered" :key="name">{{ cause(name) }}</li>
+  </ul>
+  <p v-if="configuration.providers.length === 0 && unanswered.length === 0" class="detail">{{ text.noProvider }}</p>
+  <template v-if="configuration.providers.length">
     <div class="scroll" role="region" tabindex="0" :aria-label="text.providersTable">
       <table>
         <caption class="visually-hidden">{{ text.providersTable }}</caption>
@@ -70,7 +92,7 @@ async function run(provider?: string): Promise<void> {
                 type="button"
                 :aria-disabled="testing"
                 :aria-label="configurationText.testName(one.provider, one.environment)"
-                @click="run(one.provider)"
+                @click="run(one)"
               >
                 {{ configurationText.test }}
               </button>

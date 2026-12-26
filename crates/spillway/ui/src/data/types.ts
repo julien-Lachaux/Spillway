@@ -349,6 +349,8 @@ export interface Configuration {
     quota?: string | null;
     note?: string | null;
   }[];
+  /** Environments that gave no providers to their orchestrator. */
+  unanswered?: string[];
   welcome: Welcome;
   /** An environment name, or empty: the workstation, and the first environment with room. */
   defaults?: { orchestrator: string; execution: string };
