@@ -25,7 +25,7 @@ fn problem(code: &str, message: &str, hint: &str) -> Vec<Problem> {
 }
 
 /// Replace a value, and keep the comment beside it.
-fn set(item: &mut Item, text: &str) {
+pub(super) fn set(item: &mut Item, text: &str) {
     let mut new = Value::from(text);
     if let Some(old) = item.as_value() {
         *new.decor_mut() = old.decor().clone();

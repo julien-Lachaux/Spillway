@@ -5,6 +5,7 @@ import type {
   Check,
   EnvironmentInfo,
   EnvironmentStatus,
+  JobReason,
   KeyState,
   Passed,
   Preflight,
@@ -1781,6 +1782,51 @@ const pointName: Record<string, string> = {
   others: "Autres conditions, inconnues de la définition",
 };
 const targetName: Record<string, string> = { branch: "Branches", tag: "Tags" };
+const jobReason: Record<JobReason, string> = {
+  variable: "nom variable",
+  "not-on-pull-requests": "pas lancé sur les pull requests",
+  "some-pull-requests": "pas lancé sur toutes les pull requests",
+  twice: "nom présent deux fois",
+  elsewhere: "défini dans un autre dépôt",
+  name: "nom non accepté",
+};
+
+export const reviewsText = {
+  title: "Revues exigées",
+  kind: { code: "Pull request", security: "Sécurité" },
+  reason: jobReason,
+  absent: "introuvable dans la CI",
+  unsure: "non vérifié : un fichier de CI n'a pas pu être lu",
+  about: "Ces deux jobs de la CI doivent réussir avant une fusion. Les autres contrôles ne regardent que le projet.",
+  choose: "Choisir",
+  chooseName: "Choisir les jobs des deux revues",
+  reading: "Lecture de la CI…",
+  waiting: (number: number) => `Changement en attente : PR #${number}`,
+  waitingDetail: (asked: { code: string; security: string } | null) =>
+    `${asked ? `Revue de la pull request : ${asked.code}. Revue de sécurité : ${asked.security}. ` : ""}Le choix s'applique une fois la pull request fusionnée.`,
+  openRequest: "Ouvrir la PR",
+  blocked: (number: number) => `La PR #${number} attend déjà sa relecture.`,
+  unreadTitle: "GitHub est injoignable",
+  unreadDetail: "La CI du projet ne peut pas être lue. Le choix actuel ne change pas.",
+  retry: "Réessayer",
+  retryName: "Réessayer de lire la CI",
+  dialogTitle: "Choisir les deux revues",
+  lead: "Choisissez les jobs de la CI qui font ces revues. GitHub exige des jobs entiers, pas des steps.",
+  field: { code: "Revue de la pull request", security: "Revue de sécurité" },
+  hint: "Un autre job que la revue de la pull request.",
+  placeholder: "Choisir un job",
+  taken: "déjà choisi pour l'autre revue",
+  option: (name: string, files: string[], why: string | null) => `${name} · ${files.join(" et ")}${why ? ` (${why})` : ""}`,
+  note: "Liste lue dans .github/workflows, sur la branche par défaut. Le choix s'écrit dans .spillway/project.toml. Après la fusion, mettez à jour la règle sur GitHub : elle exige encore les anciens noms.",
+  unreadFiles: (files: string[]) => `Fichiers non lus, leurs jobs manquent ici : ${files.join(", ")}.`,
+  noneTitle: "La CI n'a encore aucun job à proposer",
+  noneDetail: "Aucun fichier de .github/workflows ne lance de job sur les pull requests. Ajoutez-y vos deux revues, puis relisez la CI.",
+  readAgain: "Relire la CI",
+  noneAdvice: (code: string, security: string) => `Nommez ces deux jobs ${code} et ${security} : il n'y aura alors rien à choisir.`,
+  submit: "Ouvrir une pull request",
+  opened: (number: number) => `Pull request #${number} ouverte.`,
+};
+
 export const rulesetText = {
   title: "Règles GitHub",
   readAt: (when: string) => `Lues à ${when}`,
@@ -1962,7 +2008,7 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   brief_unfinished: () => "La description du projet n'est pas terminée : revenez aux étapes précédentes.",
   nothing_decided: () => "Aucun point n'est décidé : il n'y a rien à proposer.",
   definition_changed: () => "La définition a changé sur GitHub depuis l'ouverture de cette page. Quittez, puis reprenez : vos réponses sont gardées.",
-  change_pending: () => "Une pull request change déjà la définition : fusionnez-la ou fermez-la d'abord.",
+  change_pending: (request) => `Une pull request${request ? ` (${request})` : ""} change déjà la définition : fusionnez-la ou fermez-la d'abord.`,
   session_mismatch: () => "Cette action appartient à une autre session.",
   posture_violation: () => "L'atelier ne respecte pas les règles de sécurité de l'environnement : il n'est pas démarré.",
   unknown_command: () => "L'environnement ne connaît pas cette action : mettez-y Spillway à jour.",
@@ -2047,6 +2093,7 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   no_access: () => "GitHub ne montre pas ce dépôt à votre app. Ajoutez-le à son installation.",
   project_managed: (environment) =>
     `L'orchestrateur ${environment === "local" ? "de ce poste" : `de ${environment}`} gère ce projet : retirez-le-lui d'abord.`,
+  review_job_refused: () => "Un de ces jobs ne peut plus être exigé : la CI de la branche par défaut a changé. Relisez la CI, puis choisissez à nouveau.",
   /** Several environments are separated by commas. */
   half_moved: (environments) =>
     `Le déplacement s'est arrêté en chemin. Retour en arrière impossible sur : ${environments ?? "un environnement"}. Le projet y a déjà son nouveau groupe.`,

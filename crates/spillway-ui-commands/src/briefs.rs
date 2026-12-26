@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 use spillway::brief::{self, Content, Paused, Reading, Status};
-use spillway::mode::Pending;
+use spillway::proposal::Pending;
 use spillway_routing::plain;
 
 use crate::app::App;

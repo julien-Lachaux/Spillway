@@ -88,7 +88,7 @@ pub(crate) enum RepositoryPage {
     Access,
 }
 
-fn linked() -> Result<Token, CommandError> {
+pub(crate) fn linked() -> Result<Token, CommandError> {
     if !github::is_linked().map_err(failed)? {
         return Err(CommandError::new(
             "github_not_linked",

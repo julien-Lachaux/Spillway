@@ -17,7 +17,7 @@ use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 86] = [
+pub const COMMANDS: [&str; 88] = [
     "list_environments",
     "attention",
     "notices",
@@ -98,6 +98,8 @@ pub const COMMANDS: [&str; 86] = [
     "github_known",
     "github_rule_files",
     "github_repository_open",
+    "github_reviews",
+    "github_reviews_change",
     "approvals",
     "approve",
     "task_lower_level",
@@ -385,6 +387,14 @@ struct OfRepository {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct ChooseReviews {
+    repository: String,
+    code: String,
+    security: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RuleFiles {
     repository: String,
     rules: Vec<String>,
@@ -588,6 +598,14 @@ impl<F: Fleet> App<F> {
             "github_rule_files" => {
                 let a: RuleFiles = arguments(args)?;
                 result(self.github_rule_files(&a.repository, &a.rules))
+            }
+            "github_reviews" => {
+                let a: OfRepository = arguments(args)?;
+                result(self.github_reviews(&a.repository))
+            }
+            "github_reviews_change" => {
+                let a: ChooseReviews = arguments(args)?;
+                result(self.github_reviews_change(&a.repository, &a.code, &a.security))
             }
             "github_repository_open" => {
                 let a: OpenRepository = arguments(args)?;

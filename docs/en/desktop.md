@@ -134,6 +134,14 @@ the command line does ([spec](../../specs/spec-ui-data.md#setting-up-environment
   visible to Spillway. **Terminer les réglages** goes through what is left, one step at a time: the
   access of the app, the deploy key, the rulesets and the default branch. Spillway writes the files
   to import and opens the right page; it never changes these settings itself.
+- **Revues exigées**, on the page of a project, names the two jobs of the CI that review its pull
+  requests and its security, and says when the CI has no such job. **Choisir** lists the jobs read in
+  `.github/workflows`, on the default branch; those that cannot be required are listed with the
+  reason (a name known only when the job runs, a workflow that does not run on every pull request, a
+  name used twice). The choice opens a pull request on `.spillway/project.toml`, with the Git access
+  of this workstation, and applies once it is merged. The ruleset on GitHub still requires the former
+  names then: update it too. Spillway does not judge the `branches` filters nor the `if` of a job,
+  and does not list a CI other than GitHub Actions: name its two checks in `[github.reviews]` by hand.
 - **Changer**, beside the group of a project, moves its clone on every environment, or on none. It is
   refused while the project has workspaces or an orchestrator manages it, and the commands that were
   approved are to be approved again.

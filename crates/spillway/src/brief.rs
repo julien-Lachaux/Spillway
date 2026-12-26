@@ -14,7 +14,7 @@ use spillway_project::definition::{suspicious_lines, Problem, DEFINITION_PATH, M
 
 use crate::deploy::{edit_list, full_name, read_list, token};
 use crate::failure::{coded, usage, Failure};
-use crate::mode::{self, Change, Pending};
+use crate::proposal::{self, Change, Pending};
 
 const BRIEFS: &str = "briefs";
 const BRANCH: &str = "spillway/definition";
@@ -170,9 +170,9 @@ pub fn open(full: &str) -> Result<Reading, Failure> {
     if let Some(draft) = known.as_ref().filter(|d| d.creation().is_some()) {
         return Ok(draft.reading());
     }
-    let found = mode::found(&token()?, full)?;
+    let found = proposal::found(&token()?, full)?;
     if let Some(text) = &found {
-        brief::read_draft(text).map_err(|problems| mode::refused(&problems))?;
+        brief::read_draft(text).map_err(|problems| proposal::refused(&problems))?;
     }
     edit_list(BRIEFS, |all: &mut BTreeMap<String, Draft>| {
         let draft = all.entry(key(full)).or_insert_with(|| Draft::empty(full));
@@ -246,7 +246,7 @@ pub(crate) fn place(full: &str, clone: &Path) -> Result<(), Failure> {
     let Some(draft) = draft(full)?.filter(|d| d.ready) else {
         return Ok(());
     };
-    if mode::read_file(clone, DEFINITION_PATH)?.is_some() {
+    if proposal::read_file(clone, DEFINITION_PATH)?.is_some() {
         return Ok(());
     }
     draft.files()?.write(clone)
@@ -264,18 +264,18 @@ pub(crate) fn placed(full: &str) -> Result<(), Failure> {
 pub fn status(full: &str) -> Result<Status, Failure> {
     let full = full_name(full)?;
     let token = token()?;
-    let text = mode::found(&token, full)?;
+    let text = proposal::found(&token, full)?;
     let left = match &text {
         None => 0,
         Some(text) => {
-            let tree = brief::read_draft(text).map_err(|problems| mode::refused(&problems))?;
+            let tree = brief::read_draft(text).map_err(|problems| proposal::refused(&problems))?;
             brief::points(&tree).len()
         }
     };
     Ok(Status {
         defined: text.is_some(),
         left,
-        pending: mode::pending(&token, full, BRANCH)?,
+        pending: proposal::pending(&token, full, BRANCH)?,
     })
 }
 
@@ -297,18 +297,10 @@ pub fn propose(full: &str) -> Result<Pending, Failure> {
             format!("{DEFINITION_PATH} changed on GitHub since this brief was opened"),
         )
     };
-    if mode::found(&token, full)? != *definition {
+    if proposal::found(&token, full)? != *definition {
         return Err(changed());
     }
-    if let Some(waiting) = mode::pending(&token, full, BRANCH)? {
-        return Err(coded(
-            "change_pending",
-            format!(
-                "a change of the definition already waits for a review: merge or close {}",
-                waiting.url
-            ),
-        ));
-    }
+    proposal::none_pending(&token, full, BRANCH)?;
     let (title, does) = match definition {
         None => ("chore: describe the project", "Adds"),
         Some(_) => ("chore: complete the project definition", "Completes"),
@@ -318,20 +310,21 @@ pub fn propose(full: &str) -> Result<Pending, Failure> {
          The commands it declares were not run: the first run of each asks for an approval."
     );
     let change = Change {
+        kind: "definition",
         branch: BRANCH,
         title,
         body: &body,
         paths: &[DEFINITION_PATH, STARTING_PROMPT_PATH],
     };
-    let pending = mode::propose(&token, full, &change, |clone| {
-        if mode::read_file(clone, DEFINITION_PATH)? != *definition {
+    let pending = proposal::propose(&token, full, &change, |clone| {
+        if proposal::read_file(clone, DEFINITION_PATH)? != *definition {
             return Err(changed());
         }
         if definition.is_none() {
             return files.write(clone);
         }
         let answers = draft.settled()?.answers;
-        let prompt = mode::read_file(clone, STARTING_PROMPT_PATH)?.unwrap_or_default();
+        let prompt = proposal::read_file(clone, STARTING_PROMPT_PATH)?.unwrap_or_default();
         let prompt = match answers.as_slice() {
             // Not a byte changes without an answer; a project may have no prompt at all.
             [] => prompt,
@@ -349,11 +342,11 @@ pub fn propose(full: &str) -> Result<Pending, Failure> {
 
 impl Files {
     fn write(&self, clone: &Path) -> Result<(), Failure> {
-        mode::write_file(clone, DEFINITION_PATH, &self.definition)?;
+        proposal::write_file(clone, DEFINITION_PATH, &self.definition)?;
         if self.prompt.is_empty() {
             return Ok(());
         }
-        mode::write_file(clone, STARTING_PROMPT_PATH, &self.prompt)
+        proposal::write_file(clone, STARTING_PROMPT_PATH, &self.prompt)
     }
 }
 
@@ -462,7 +455,7 @@ impl Draft {
         let text = self
             .definition()
             .ok_or_else(|| coded("brief_unfinished", "the answer of the model is missing"))?
-            .map_err(|problems| mode::refused(&problems))?;
+            .map_err(|problems| proposal::refused(&problems))?;
         let points = brief::points(&tree(&text));
         self.settle(&text, &points).map_err(|refused| {
             let keys: Vec<_> = refused.iter().map(|r| r.key.as_str()).collect();
