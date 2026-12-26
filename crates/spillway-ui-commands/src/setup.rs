@@ -8,6 +8,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
+use spillway::brief;
 use spillway::checks::{self, Check, Passed, Wanted};
 use spillway::client::{self, Environment};
 use spillway::deploy::{self, Owner, Report, Repositories};
@@ -244,7 +245,7 @@ fn invalid(message: impl AsRef<str>) -> CommandError {
 }
 
 /// Held while a repository is deployed: two runs would share its temporary clone.
-struct Deploying<'a>(&'a Mutex<BTreeSet<String>>, String);
+pub(crate) struct Deploying<'a>(&'a Mutex<BTreeSet<String>>, String);
 
 impl<'a> Deploying<'a> {
     fn start(all: &'a Mutex<BTreeSet<String>>, name: &str) -> Result<Self, CommandError> {
@@ -459,11 +460,16 @@ impl<F: Fleet> App<F> {
         name: &str,
         owner: Option<&str>,
         public: bool,
+        described: bool,
     ) -> Result<Ready, CommandError> {
         let environment = self.listed(environment)?;
         let _running = Deploying::start(&self.ongoing.deploying, name)?;
         let mut notes = Notes::default();
         let owner = owner.filter(|o| !o.is_empty());
+        if described {
+            let owner = owner.ok_or_else(|| invalid("a brief goes with an owner"))?;
+            brief::complete(&format!("{owner}/{name}"))?;
+        }
         let full = deploy::create(
             &environment,
             owner,
@@ -473,7 +479,10 @@ impl<F: Fleet> App<F> {
             &Actor::Operator,
             &mut notes,
         )?;
+        // First: whatever fails next, the repository has a deployment to go on with. Creating
+        // again then only finishes this.
         let deployment = deploy::begin(&environment.name, &full)?;
+        brief::created(&full, described)?;
         Ok(Ready::new(deployment, notes))
     }
 
@@ -532,7 +541,7 @@ impl<F: Fleet> App<F> {
         Ok(())
     }
 
-    fn running(&self, repository: &str) -> Result<Deploying<'_>, CommandError> {
+    pub(crate) fn running(&self, repository: &str) -> Result<Deploying<'_>, CommandError> {
         let full = deploy::full_name(repository)?;
         let name = full.rsplit('/').next().unwrap_or(full);
         Deploying::start(&self.ongoing.deploying, name)

@@ -19,6 +19,8 @@ const props = defineProps<{
   /** What the steps are for: a repository, an account. */
   subject?: string;
   steps: GuidedStepEntry[];
+  /** What a step behind is, when nothing was checked: « Vérifiée » by default. */
+  past?: string;
 }>();
 const emit = defineEmits<{ quit: [] }>();
 defineSlots<{
@@ -59,7 +61,7 @@ const position = computed(() => {
           <ol class="guided-rail" :aria-label="guidedText.steps">
             <li v-for="step in steps" :key="step.id" :data-state="step.state" :aria-current="step.state === 'current' ? 'step' : undefined">
               {{ step.label }}
-              <small><span v-if="step.state === 'checked'" class="ok" aria-hidden="true">✓ </span>{{ guidedText.state[step.state] }}</small>
+              <small><span v-if="step.state === 'checked'" class="ok" aria-hidden="true">✓ </span>{{ step.state === "checked" && past ? past : guidedText.state[step.state] }}</small>
             </li>
           </ol>
           <div class="guided-main"><slot :position="position" /></div>
