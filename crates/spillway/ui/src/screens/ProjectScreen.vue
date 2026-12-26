@@ -133,8 +133,8 @@ const rows = computed(() =>
       <dt>{{ agentModeText.title }}</dt>
       <dd>
         <template v-if="agents">
-          {{ agents.isolated ? agentModeText.isolated : agentModeText.standard }}
-          <p class="detail">{{ agents.isolated ? agentModeText.isolatedDetail : agentModeText.standardDetail }} {{ agentModeText.where }}</p>
+          {{ agentModeText.name[agents.mode] }}
+          <p class="detail">{{ agentModeText.detail[agents.mode] }} {{ agentModeText.where }}</p>
         </template>
         <template v-else>{{ text.unknown }}</template>
       </dd>

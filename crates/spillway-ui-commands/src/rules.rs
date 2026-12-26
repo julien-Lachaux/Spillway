@@ -20,13 +20,36 @@ pub(crate) struct OfProject {
     listed: Listed,
 }
 
+/// How the agent sessions of a project are isolated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Mode {
+    Standard,
+    Sandbox,
+    Container,
+    /// Not a mode this version knows: never taken for the standard one.
+    Unknown,
+}
+
+impl Mode {
+    fn read(isolation: &Value) -> Self {
+        match (isolation, isolation.as_str()) {
+            (Value::Null, _) => Self::Standard,
+            // `shared`: the former name of the standard mode.
+            (_, Some("standard" | "shared")) => Self::Standard,
+            (_, Some("sandbox")) => Self::Sandbox,
+            (_, Some("container")) => Self::Container,
+            _ => Self::Unknown,
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub(crate) struct Agents {
     base: Option<String>,
     /// Whether the project has a definition. Without one, nothing is turned off.
     defined: bool,
-    /// Each agent session runs in a container.
-    isolated: bool,
+    mode: Mode,
     agents: Vec<Item>,
 }
 
@@ -122,8 +145,29 @@ impl<F: Fleet> App<F> {
         Ok(Agents {
             base: answer.get("base").and_then(Value::as_str).map(Into::into),
             defined: text.is_some(),
-            isolated: definition["agents"]["isolation"] == "container",
+            mode: Mode::read(&definition["agents"]["isolation"]),
             agents,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_mode_that_is_not_known_is_never_the_standard_one() {
+        for (isolation, mode) in [
+            (Value::Null, Mode::Standard),
+            (json!("standard"), Mode::Standard),
+            (json!("shared"), Mode::Standard),
+            (json!("sandbox"), Mode::Sandbox),
+            (json!("container"), Mode::Container),
+            (json!("vm"), Mode::Unknown),
+            (json!(1), Mode::Unknown),
+        ] {
+            assert_eq!(Mode::read(&isolation), mode, "{isolation}");
+        }
     }
 }

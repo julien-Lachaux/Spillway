@@ -138,7 +138,7 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `provider_test` | | as `configuration` | `provider.list` with `test: true` |
 | `rules` | | `{items, missing}`: the rules of each project with their switches, and the orchestrators that did not give theirs | orchestrator `rule.list` |
 | `rule_runs` | `orchestrator`, `project`, `rule` | passes, newest first | orchestrator `rule.runs` |
-| `project_agents` | `environment`, `project` | `{base, defined, isolated, agents}`: each agent of the catalogue, active or not and why; `isolated`: their sessions run in a container (`agents.isolation`) | `project.definition`, `spillway-project` catalogue |
+| `project_agents` | `environment`, `project` | `{base, defined, mode, agents}`: each agent of the catalogue, active or not and why; `mode`: `standard`, `sandbox`, `container`, or `unknown` for a value of `agents.isolation` this version does not know | `project.definition`, `spillway-project` catalogue |
 | `key_check` | `environment`, `project` | `{state}`: `active`, `revoked` or `unknown` | `repo.check`, on request |
 | `key_show` | `environment`, `project` | `{title, public_key}`: the public half of the deploy key of a clone, to add on GitHub again | `repo.prepare`, without `rotate` |
 

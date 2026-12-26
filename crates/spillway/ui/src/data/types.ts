@@ -553,8 +553,8 @@ export interface ProjectAgents {
   base: string | null;
   /** `false`: the project has no definition, nothing is turned off. */
   defined: boolean;
-  /** Each agent runs in a container of its own. */
-  isolated: boolean;
+  /** How agent sessions are isolated. `unknown`: not a mode this version knows. */
+  mode: "standard" | "sandbox" | "container" | "unknown";
   agents: { key: string; kind: "agent"; active: boolean; reason: string }[];
 }
 

@@ -268,6 +268,17 @@ describe("the summary of a project", () => {
     await waitFor(() => expect(document.querySelector(".summary")!.textContent).toContain("Privé"));
   });
 
+  it("names each mode of the agents, and one it does not know", async () => {
+    for (const [mode, name] of [["sandbox", "Sandbox"], ["unknown", "Mode inconnu"]] as const) {
+      const client = linked();
+      const read = client.projectAgents.bind(client);
+      client.projectAgents = async (...of) => ({ ...(await read(...of)), mode });
+      mount(client, "#/projects/demo-site");
+      await page.findByText(name);
+      unmountAll();
+    }
+  });
+
   it("is told of a refused key in the list", async () => {
     const client = linked();
     const issue = { id: "k", severity: "warning", environment: "dev-server-1", named: true, read: false, type: "key-revoked", project: "demo-api" } as const;

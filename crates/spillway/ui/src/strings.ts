@@ -1487,10 +1487,13 @@ export const regroupText = {
 
 export const agentModeText = {
   title: "Mode des agents",
-  standard: "Standard",
-  standardDetail: "Sessions d'agents classiques, sans isolation entre elles.",
-  isolated: "Conteneur",
-  isolatedDetail: "Un conteneur par agent, avec seulement son atelier monté.",
+  name: { standard: "Standard", sandbox: "Sandbox", container: "Conteneur", unknown: "Mode inconnu" },
+  detail: {
+    standard: "Sessions d'agents classiques, sans isolation entre elles.",
+    sandbox: "Chaque session tourne dans un bac à sable du système.",
+    container: "Un conteneur par agent, avec seulement son atelier monté.",
+    unknown: "Cette version de Spillway ne connaît pas le mode déclaré.",
+  },
   where: "Se règle dans .spillway/project.toml (agents.isolation).",
 };
 
