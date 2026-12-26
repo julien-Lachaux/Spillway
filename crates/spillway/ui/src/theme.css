@@ -2887,3 +2887,13 @@ main > .actions {
 .deployment + .actions {
   margin-top: 12px;
 }
+
+/* What the core says, for a report: a long word breaks instead of widening the page. */
+.failure > .detail,
+.detail code {
+  overflow-wrap: anywhere;
+}
+
+.failure > .detail {
+  display: block;
+}

@@ -1,0 +1,62 @@
+import { readFileSync } from "node:fs";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { fakeClient } from "../src/data/client";
+import { CommandFailure, explain, workspaceReason } from "../src/failure";
+import { failureText } from "../src/strings";
+import { axeViolations } from "./axe";
+import { mount, unmountAll } from "./mount";
+
+afterEach(unmountAll);
+
+/** What the core says in English of environments and workspaces of the fake data. */
+const ENGLISH = /unreachable:|ended with status|host key|speaks contracts|not configured/;
+
+describe("why something failed", () => {
+  it("has French words for every code of the contract", () => {
+    const source = readFileSync("../../spillway-common/src/envelope.rs", "utf8");
+    const listed = source.slice(source.indexOf("error_codes! {\n"));
+    const codes = [...listed.slice(0, listed.indexOf("\n}")).matchAll(/=> "([a-z_]+)"/g)].map((m) => m[1]!);
+    expect(codes.length).toBeGreaterThan(30);
+    expect(codes.filter((code) => !(code in failureText))).toEqual([]);
+  });
+
+  it("keeps the words of the core apart, whatever the code", () => {
+    expect(explain(new CommandFailure("busy", "another call runs"))).toEqual({
+      text: "Une autre opération est en cours. Réessayez quand elle sera finie.",
+      detail: "another call runs",
+    });
+    expect(explain(new CommandFailure("from_later", "new words"))).toEqual({
+      text: "L'action a échoué, pour une raison que cette application ne connaît pas.",
+      detail: "new words (from_later)",
+    });
+    expect(workspaceReason("from_later")).toBe("L'atelier signale une erreur.");
+    expect(workspaceReason(null)).toBe("L'atelier signale une erreur.");
+  });
+
+  it.each(["#/overview", "#/environments", "#/notifications", "#/configuration/limits", "#/workspaces"])(
+    "shows no English words of the core on %s",
+    async (hash) => {
+      const screen = mount(fakeClient(), hash);
+      await screen.findByRole("heading", { level: 1 });
+      await expect.poll(() => document.querySelector("main")!.textContent!.length).toBeGreaterThan(200);
+      // The banners give them apart, as a technical detail.
+      document.querySelectorAll("main code").forEach((e) => e.remove());
+      expect(document.querySelector("main")!.textContent).not.toMatch(ENGLISH);
+    },
+  );
+
+  it("announces the French sentence and leaves the detail beside it", async () => {
+    const user = userEvent.setup();
+    const client = fakeClient();
+    client.checkEnvironment = () => Promise.reject(new CommandFailure("unreachable", "ended with status 255"));
+    const screen = mount(client, "#/environments/dev-server-1");
+    await user.click(await screen.findByRole("button", { name: "Vérifier la connexion" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("La machine ne répond pas");
+    expect(alert.textContent).not.toContain("status 255");
+    expect(screen.getByText("ended with status 255")).toBeTruthy();
+    expect(await axeViolations()).toEqual([]);
+  });
+});

@@ -3,6 +3,7 @@ import { computed } from "vue";
 
 import type { DataClient } from "../data/client";
 import type { Workspace, Worktree } from "../data/types";
+import { workspaceReason } from "../failure";
 import { dateTime, shortTime } from "../format";
 import { href } from "../route";
 import { overviewText, text, workspaceState } from "../strings";
@@ -67,7 +68,7 @@ const short = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, ""
           </td>
           <td>
             <span class="badge" :data-state="workspace.state">{{ workspaceState[workspace.state] }}</span>
-            <span v-if="workspace.error" class="detail error">{{ workspace.error.message }}</span>
+            <span v-if="workspace.error" class="detail error">{{ workspaceReason(workspace.error.code) }}</span>
           </td>
           <td class="url">
             <span v-if="workspace.url === null" class="detail">{{ text.noUrl }}</span>

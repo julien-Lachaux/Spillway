@@ -3,6 +3,7 @@ import { computed, reactive, useId } from "vue";
 
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot } from "../data/types";
+import { environmentReason } from "../failure";
 import { useLoad } from "../load";
 import { hasRole } from "../model";
 import { href } from "../route";
@@ -75,7 +76,7 @@ const done = (environment: Named) =>
                   :action="request(environment.name, 'max_workspaces', typed[`w/${environment.name}`] ?? environment.info.limits.max_workspaces)"
                 />
               </template>
-              <span v-else>{{ environment.info.limits.max_workspaces }} <span class="detail">{{ environment.reason }}</span></span>
+              <span v-else>{{ environment.info.limits.max_workspaces }} <span class="detail">{{ environmentReason(environment.status) }}</span></span>
               <span v-if="environment.info.limits.ceiling !== null" class="detail">{{ text.rootCeiling(environment.info.limits.ceiling) }}</span>
             </template>
             <span v-else class="detail">{{ text.unknown }}</span>
@@ -120,7 +121,7 @@ const done = (environment: Named) =>
                     :action="request(environment.name, 'max_runs', typed[`r/${environment.name}`] ?? environment.info.limits.max_runs)"
                   />
                 </template>
-                <span v-else>{{ environment.info.limits.max_runs }} <span class="detail">{{ environment.reason }}</span></span>
+                <span v-else>{{ environment.info.limits.max_runs }} <span class="detail">{{ environmentReason(environment.status) }}</span></span>
                 <span v-if="environment.info.limits.runs_ceiling !== null" class="detail">{{ text.rootCeiling(environment.info.limits.runs_ceiling) }}</span>
               </template>
               <span v-else class="detail">{{ text.unknown }}</span>

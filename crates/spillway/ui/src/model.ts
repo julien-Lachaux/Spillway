@@ -17,8 +17,9 @@ import type {
   TrackedTask,
   Workspace,
 } from "./data/types";
+import { environmentReason, workspaceReason } from "./failure";
 import { href } from "./route";
-import { overviewText, text } from "./strings";
+import { checkFailure, overviewText, text, warningText } from "./strings";
 
 /** Default resource alert thresholds (2026-12-19): client configuration. */
 export const thresholds = { cpu: 85, memory: 85 };
@@ -141,7 +142,7 @@ export function describe(issue: Issue) {
   });
   switch (issue.type) {
     case "status":
-      return words(text.issue[issue.status](name), issue.reason ?? "");
+      return words(text.issue[issue.status](name), environmentReason(issue.status));
     case "limit":
       return words(text.issue.limit(name), text.issue.limitDetail(issue.used, issue.limit));
     case "cpu":
@@ -151,13 +152,13 @@ export function describe(issue: Issue) {
         text.issue.thresholdDetail(issue.value, issue.threshold),
       );
     case "workspace-failed":
-      return words(text.issue.failed(issue.slug), issue.message ?? name);
+      return words(text.issue.failed(issue.slug), workspaceReason(issue.code));
     case "workspace-containers":
       return words(text.issue.containers(issue.slug), name);
     case "check":
-      return words(text.issue.check(name), issue.message);
+      return words(text.issue.check(name), checkFailure[issue.check] ?? issue.message);
     case "warning":
-      return words(text.issue.warning(name), issue.message);
+      return words(text.issue.warning(name), warningText[issue.code] ?? issue.message);
     case "update":
       return words(text.issue.update(name, issue.version), issue.message ?? "");
     case "task-failed":

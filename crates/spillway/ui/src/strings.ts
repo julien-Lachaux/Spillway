@@ -298,6 +298,9 @@ export const text = {
   held: "Appui validé : confirmez la suppression.",
   holdCancelled: "Suppression annulée : relâché trop tôt.",
   holdHint: "Maintenez le bouton appuyé pour supprimer.",
+  failedUnknown: "L'action a échoué, pour une raison que cette application ne connaît pas.",
+  technicalDetail: "Détail technique :",
+  workspaceError: "L'atelier signale une erreur.",
   actionFailed: (code: string) => `L'action a échoué : ${code}`,
   removeWorkspace: "Supprimer l'atelier",
   removeTitle: (slug: string) => `Supprimer ${slug} ?`,
@@ -1226,6 +1229,47 @@ export const guidedText = {
 
 /** By code of the core. A code that is not here is shown as it is. */
 export const failureText: Record<string, (subject: string | null) => string> = {
+  invalid_request: () => "La demande est mal formée : vérifiez ce qui est saisi.",
+  session_mismatch: () => "Cette action appartient à une autre session.",
+  posture_violation: () => "L'atelier ne respecte pas les règles de sécurité de l'environnement : il n'est pas démarré.",
+  unknown_command: () => "L'environnement ne connaît pas cette action : mettez-y Spillway à jour.",
+  not_configured: () => "L'environnement n'est pas entièrement configuré pour cette action.",
+  not_permitted: () => "L'environnement ne permet pas cette action.",
+  busy: () => "Une autre opération est en cours. Réessayez quand elle sera finie.",
+  limit_reached: () => "La limite de l'environnement est atteinte. Libérez une place, puis réessayez.",
+  limit_above_ceiling: () => "Cette limite dépasse le plafond fixé par l'administrateur de la machine.",
+  unknown_workspace: () => "Cet atelier n'existe plus.",
+  unknown_repo: () => "Ce projet n'est pas cloné sur cet environnement.",
+  unknown_worktree: () => "Ce worktree n'existe plus.",
+  unknown_run: () => "Ce run n'existe plus.",
+  unknown_environment: () => "Cet environnement n'est plus dans la liste.",
+  invalid_branch: () => "Ce nom de branche n'est pas accepté.",
+  hook_failed: () => "Une commande du projet a échoué. Les journaux de l'atelier disent pourquoi.",
+  command_not_approved: () => "Les commandes du projet ne sont pas encore approuvées sur cet environnement.",
+  route_in_use: () => "Cette adresse sert encore à un atelier.",
+  update_refused: () => "La mise à jour a été refusée.",
+  workspace_not_ready: () => "L'atelier n'est pas devenu prêt à temps. Ses journaux disent où il en est.",
+  interrupted: () => "L'opération a été interrompue avant la fin.",
+  worktree_dirty: () => "Le worktree contient des changements non enregistrés : validez-les ou écartez-les d'abord.",
+  worktree_in_use: () => "Ce worktree sert encore à un atelier.",
+  repo_in_use: () => "Ce projet sert encore à un atelier.",
+  unsupported_url: () => "Cette adresse de dépôt n'est pas acceptée.",
+  deploy_key_rejected: () => "GitHub refuse la clé de déploiement de ce projet.",
+  clone_failed: () => "Le dépôt n'a pas pu être cloné.",
+  project_requires_newer: () => "Le projet demande une version plus récente de Spillway que celle de l'environnement.",
+  runtime_error: () => "Un programme de l'environnement a échoué.",
+  internal: () => "Spillway a rencontré une erreur interne.",
+  unknown_task: () => "Cette tâche n'existe plus.",
+  invalid_state: () => "L'état actuel ne permet pas cette action.",
+  agent_inactive: () => "Cet agent n'est pas actif dans le projet.",
+  unknown_level: () => "Ce niveau n'existe pas.",
+  approval_required: () => "Cette tâche attend votre validation.",
+  no_model: () => "Aucun modèle n'est disponible pour ce niveau.",
+  too_many_attempts: () => "Le nombre d'essais permis est atteint.",
+  project_not_assigned: () => "Ce projet n'est attribué à aucun orchestrateur.",
+  project_already_assigned: () => "Un autre orchestrateur a déjà ce projet.",
+  journal_unavailable: () => "Le journal ne peut pas être écrit : rien n'est lancé.",
+  local_data: () => "Les données de l'application sur ce poste ne peuvent pas être lues ou écrites.",
   program_missing: (program) => `Il manque ${program ?? "un programme"} sur ce poste.`,
   program_version: (program) => `${program ?? "Un programme"} n'est pas à la même version que cette application sur ce poste.`,
   program_unsafe: (program) =>
@@ -1268,6 +1312,30 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   fingerprint_changed: () =>
     "La machine présente maintenant une autre clé que celle confirmée : rien n'est ajouté. Vérifiez la nouvelle empreinte avant de la confirmer.",
   incompatible_contract: () => "L'environnement et cette application n'ont pas de version commune : mettez à jour le plus ancien des deux.",
+};
+
+/** Why an environment cannot be used, by its state. */
+export const statusReason: Record<Exclude<EnvironmentStatus, "ok">, string> = {
+  stale: "Pas de réponse, ou connexion refusée.",
+  incompatible: "Sa version et celle de cette application ne se comprennent pas : mettez à jour la plus ancienne.",
+  error: "La machine répond, mais refuse de donner son état.",
+  unconfirmed: "Sa clé d'hôte n'est pas confirmée. Ajoutez la machine avec « Ajouter un environnement » pour l'utiliser.",
+};
+
+/** What a failed check means. */
+export const checkFailure: Record<Check["id"], string> = {
+  settings: "Les réglages de la machine sont incomplets ou invalides.",
+  engine: "Le moteur de conteneurs ne répond pas comme prévu : les ateliers ne peuvent pas démarrer.",
+  proxy: "Le proxy ne fonctionne pas : les adresses des ateliers ne s'ouvrent pas.",
+  identity: "L'identité Git de l'opérateur est absente ou incomplète.",
+  runner: "Le runner de cet environnement n'est pas utilisable.",
+  isolation: "Les agents ne sont pas isolés comme prévu.",
+  metrics: "Le relevé des mesures ne tourne pas.",
+};
+
+/** The warnings of an environment, by code. */
+export const warningText: Record<string, string> = {
+  isolation_mixed: "Tous les agents de cet environnement n'ont pas le même mode d'isolation.",
 };
 
 export const projectFormText = {

@@ -3,12 +3,13 @@
 // create the repository only at the very end.
 import { computed, nextTick, onMounted, reactive, ref, useId, useTemplateRef, watch } from "vue";
 
+import FailureNote from "../components/FailureNote.vue";
 import GithubRepositoryPicker from "../components/GithubRepositoryPicker.vue";
 import ProjectChecks from "../components/ProjectChecks.vue";
 import SelectBox from "../components/SelectBox.vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, Owner, Wanted } from "../data/types";
-import { explain } from "../failure";
+import { explain, type Explained } from "../failure";
 import { hasRole } from "../model";
 import { href } from "../route";
 import { projectFormText as say, text } from "../strings";
@@ -37,7 +38,7 @@ const form = reactive({
 });
 /** Why the current step cannot be left, tied to its field. */
 const refused = ref("");
-const failure = ref("");
+const failure = ref<Explained | null>(null);
 const busy = ref(false);
 const ready = ref(false);
 const running = ref(false);
@@ -75,7 +76,7 @@ const wanted = computed<Wanted>(() =>
 async function go(to: Step): Promise<void> {
   step.value = to;
   refused.value = "";
-  failure.value = "";
+  failure.value = null;
   ready.value = false;
   await nextTick();
   heading.value?.focus();
@@ -97,7 +98,7 @@ function next(): void {
 async function start(): Promise<void> {
   if (busy.value || !ready.value) return;
   busy.value = true;
-  failure.value = "";
+  failure.value = null;
   try {
     const begun = creates
       ? await props.client.createProject({
@@ -109,7 +110,7 @@ async function start(): Promise<void> {
       : await props.client.deployProject(form.environment, form.repository.trim());
     location.hash = href("deployment", `${begun.environment}/${begun.repository}`);
   } catch (error) {
-    failure.value = explain(error).text;
+    failure.value = explain(error);
   } finally {
     busy.value = false;
   }
@@ -123,7 +124,7 @@ onMounted(async () => {
       form.owner = owners.value[0]?.account ?? "";
     }
   } catch (error) {
-    failure.value = explain(error).text;
+    failure.value = explain(error);
     login.value ??= null;
   }
 });
@@ -210,5 +211,5 @@ onMounted(async () => {
       </template>
     </p>
   </form>
-  <p v-if="failure" role="alert" class="reason">{{ failure }}</p>
+  <p v-if="failure"><FailureNote :failure="failure" /></p>
 </template>

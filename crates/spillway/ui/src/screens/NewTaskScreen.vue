@@ -3,6 +3,8 @@ import { computed, reactive, ref, useId } from "vue";
 
 import SelectBox from "../components/SelectBox.vue";
 import { usePerform } from "../actions";
+import FailureNote from "../components/FailureNote.vue";
+import { explain, type Explained } from "../failure";
 import type { DataClient } from "../data/client";
 import values from "../data/task-values.json";
 import type { Orchestrator } from "../data/types";
@@ -43,7 +45,7 @@ const environments = computed(
       ?.clones.map((c) => c.environment.name) ?? [],
 );
 const id = useId();
-const failure = ref<string | null>(null);
+const failure = ref<Explained | null>(null);
 const busy = ref(false);
 const perform = usePerform();
 
@@ -53,7 +55,7 @@ async function create(): Promise<void> {
   const card = form.card.trim();
   const found = card ? cardId(card) : null;
   if (card && !found) {
-    failure.value = formText.cardInvalid;
+    failure.value = { text: formText.cardInvalid, detail: null };
     return;
   }
   busy.value = true;
@@ -76,7 +78,7 @@ async function create(): Promise<void> {
     }, text.taskCreated);
     location.hash = href("tasks", `${to.orchestrator}/${task}`);
   } catch (error) {
-    failure.value = error instanceof Error ? error.message : String(error);
+    failure.value = explain(error);
   } finally {
     busy.value = false;
   }
@@ -163,6 +165,6 @@ async function create(): Promise<void> {
     </div>
 
     <p><button type="submit" class="primary" :aria-disabled="busy">{{ text.createTask }}</button></p>
-    <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
+    <p v-if="failure"><FailureNote :failure="failure" /></p>
   </form>
 </template>

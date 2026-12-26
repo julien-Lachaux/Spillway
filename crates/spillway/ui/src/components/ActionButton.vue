@@ -13,6 +13,8 @@ import {
 import { computed, onUnmounted, ref, useId } from "vue";
 
 import { usePerform } from "../actions";
+import FailureNote from "./FailureNote.vue";
+import { explain, type Explained } from "../failure";
 import { text } from "../strings";
 
 /** How long a deletion's button is held before it asks. */
@@ -49,7 +51,7 @@ const reasonId = useId();
 
 const perform = usePerform();
 const busy = ref(false);
-const failure = ref<string | null>(null);
+const failure = ref<Explained | null>(null);
 const open = ref(false);
 const holding = ref(false);
 const status = ref("");
@@ -111,7 +113,7 @@ async function run(): Promise<void> {
   try {
     await perform(props.action, props.done);
   } catch (error) {
-    failure.value = error instanceof Error ? error.message : String(error);
+    failure.value = explain(error);
   } finally {
     status.value = "";
     busy.value = false;
@@ -168,6 +170,6 @@ async function run(): Promise<void> {
     </AlertDialogRoot>
     <button v-else type="button" :class="look" :aria-label="name" :aria-disabled="busy" @click="run">{{ label }}</button>
     <span role="status" class="detail">{{ status }}</span>
-    <span v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</span>
+    <FailureNote v-if="failure" :failure="failure" />
   </span>
 </template>
