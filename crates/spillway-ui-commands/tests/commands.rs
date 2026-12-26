@@ -489,7 +489,11 @@ fn a_task_that_cannot_be_read_does_not_hide_the_others() {
 
 #[test]
 fn lines_of_the_journal_that_cannot_be_read_are_counted() {
-    let Setup { fleet, app, .. } = setup();
+    let Setup {
+        fleet,
+        app,
+        folder: _folder,
+    } = setup();
     let approval = |id: &str| {
         json!({"v": 1, "event": "approve", "id": id, "at": "2026-12-20T10:00:00Z",
                "task": "t-1", "level": 5, "by": "operator"})
