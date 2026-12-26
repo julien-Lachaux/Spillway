@@ -95,6 +95,14 @@ mod tests {
     use super::*;
     use crate::paths::check_managed;
 
+    /// A build on Windows from a CRLF checkout would write a hook that does not start.
+    #[test]
+    fn embedded_files_have_unix_line_endings() {
+        for file in SET {
+            assert!(!file.content.contains('\r'), "{} has a CR", file.path);
+        }
+    }
+
     #[test]
     fn whoever_writes_briefs_is_told_to_wait_for_the_approval_of_level_5() {
         for path in [
