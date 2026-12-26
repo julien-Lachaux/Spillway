@@ -235,7 +235,8 @@ exec {PODMAN} "$@""#
         self.git(&repo, &["commit", "--quiet", "-m", "c"]);
         self.git(&repo, &["push", "--quiet", "-u", "origin", "main"]);
         self.git(&repo, &["remote", "set-head", "origin", "main"]);
-        let copy = self.cli(&["project", "review", &self.project, "--json"]);
+        let review = ["project", "review", &self.project, "--contents", "--json"];
+        let copy = self.cli(&review);
         data(&copy);
         self.write("copy.json", &String::from_utf8(copy.stdout).unwrap());
         let copy = self.text("copy.json");
