@@ -1,5 +1,6 @@
 import derived from "./derived.json";
 import fake from "./fake.json";
+import { CommandFailure } from "../failure";
 import type {
   Activity,
   Collected,
@@ -9,8 +10,10 @@ import type {
   DeploymentReady,
   DeploymentStep,
   EnvironmentSnapshot,
+  GithubAccess,
   GithubApp,
   GithubCode,
+  GithubPage,
   GithubRepositories,
   History,
   Issue,
@@ -22,6 +25,9 @@ import type {
   NewWorkspace,
   OfferedEnvironment,
   Orchestrator,
+  Owner,
+  Passed,
+  Preflight,
   ProjectAgents,
   ProjectGroup,
   ProjectRules,
@@ -33,6 +39,7 @@ import type {
   Task,
   TaskState,
   TrackedTask,
+  Wanted,
   Worktree,
 } from "./types";
 
@@ -107,9 +114,10 @@ export interface DataClient {
   /** The linked account, or `null`. The token is never given to the view. */
   githubStatus(): Promise<string | null>;
   githubApp(): Promise<GithubApp>;
-  saveGithubApp(clientId: string): Promise<GithubApp>;
-  /** GitHub's form for a new app, in the browser. */
-  openNewGithubApp(): Promise<void>;
+  /** Saves the client id once GitHub knows the app and lets it link. */
+  checkGithubApp(clientId: string): Promise<GithubApp>;
+  /** Where the app is installed. */
+  githubAccess(): Promise<GithubAccess[]>;
   startGithubLink(): Promise<GithubCode>;
   /** `null` while GitHub waits for the code. */
   pollGithubLink(): Promise<string | null>;
@@ -117,6 +125,18 @@ export interface DataClient {
   unlinkGithub(): Promise<void>;
   /** `page` starts at 1. */
   githubRepositories(page: number): Promise<GithubRepositories>;
+  /** The linked account first, then the organisations the app is installed on. */
+  githubOwners(): Promise<Owner[]>;
+  /** In the browser; `repository` goes with `deploy-key`. */
+  openGithubPage(page: GithubPage, repository?: string): Promise<void>;
+  /** Makes this workstation know the host keys GitHub publishes. */
+  trustGithub(): Promise<void>;
+  /** The public SSH key of this account, or `null`. */
+  workstationKey(): Promise<string | null>;
+  /** Looks at one thing a deployment needs, without changing anything. Rejects when it is missing. */
+  checkProject(check: Preflight, environment: string, wanted: Wanted): Promise<Passed>;
+  /** Installs `spillway-project` for this account, from the release of this version. */
+  installProjectTool(): Promise<void>;
   deployments(): Promise<Deployment[]>;
   /** A new repository, then its deployment, ready for its first step. */
   createProject(repository: NewRepository): Promise<DeploymentReady>;
@@ -164,12 +184,27 @@ export interface FakeData {
   /** The account linked to GitHub. */
   github: string | null;
   githubApp: GithubApp;
+  /** Where the app is installed; a page of GitHub that is opened installs it when nowhere. */
+  access: GithubAccess[];
+  /** The checks before a deployment that fail: the code of each, and its subject. */
+  refused: Partial<Record<Preflight, [code: string, subject?: string]>>;
 }
+
+const installed: GithubAccess = {
+  account: "octo-example",
+  repositories: 4,
+  all: false,
+  suspended: false,
+  missing: [],
+  creates: true,
+};
 
 const defaults = {
   ...fake,
   ...derived,
   githubApp: { client_id: "Iv1.example", from_variable: false },
+  access: [installed],
+  refused: {},
 } as unknown as FakeData;
 
 /** A made-up curve that ends on the last sample, with one gap. */
@@ -552,13 +587,18 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
       }),
     githubStatus: () => answer(() => account),
     githubApp: () => answer(() => ({ ...app })),
-    saveGithubApp: (clientId) =>
+    checkGithubApp: (clientId) =>
       answer(() => {
-        if (!/^[\w.-]{1,100}$/.test(clientId)) throw new Error("this is not a client id (invalid_request)");
+        if (!/^[\w.-]{1,100}$/.test(clientId)) throw new CommandFailure("invalid_request");
+        if (/^\d+$/.test(clientId)) throw new CommandFailure("unknown_client_id");
         app.client_id = clientId;
         return { ...app };
       }),
-    openNewGithubApp: () => answer(() => undefined),
+    githubAccess: () =>
+      answer(() => {
+        if (!account) throw new Error("not linked to GitHub");
+        return all.access;
+      }),
     startGithubLink: () =>
       answer(() => {
         if (app.client_id === null) throw new Error("no GitHub App is set (no_github_app)");
@@ -586,6 +626,35 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
           { repository: "acme/demo-legacy", private: true, spillway: null },
         ];
         return { repositories: page === 1 ? repositories : [], more: false, installed: true };
+      }),
+    githubOwners: () =>
+      answer(() => {
+        if (!account) throw new Error("not linked to GitHub");
+        return [
+          { account, organization: false },
+          { account: "acme", organization: true },
+        ];
+      }),
+    openGithubPage: (page) =>
+      answer(() => {
+        if (page === "apps" && !all.access.length) all.access.push(installed);
+      }),
+    trustGithub: () =>
+      answer(() => {
+        delete all.refused.git;
+      }),
+    workstationKey: () => answer(() => "ssh-ed25519 AAAAmade-up-workstation"),
+    checkProject: (check, environment, wanted) =>
+      answer(() => {
+        reachable(environment);
+        const why = all.refused[check];
+        if (why) throw new CommandFailure(why[0], "", why[1] ?? null);
+        const adopted = "repository" in wanted && wanted.repository === "acme/demo-api";
+        return adopted && ["tools", "release", "git"].includes(check) ? "not_needed" : "good";
+      }),
+    installProjectTool: () =>
+      answer(() => {
+        delete all.refused.tools;
       }),
     deployments: () => answer(() => deployments),
     createProject: ({ environment, name, owner }) =>

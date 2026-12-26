@@ -1012,12 +1012,46 @@ fn the_agents_of_a_project_come_from_its_definition() {
 }
 
 #[test]
-fn the_form_for_a_new_github_app_is_opened_without_an_address_from_the_view() {
+fn the_pages_of_the_account_setup_are_opened() {
     let s = setup();
-    s.run("github_app_open", json!({}));
+    for page in ["new-app", "device", "apps"] {
+        s.run("github_page", json!({"page": page}));
+    }
     let opened = s.fleet.world().opened.clone();
-    assert_eq!(opened.len(), 1);
     assert!(opened[0].starts_with("https://github.com/settings/apps/new?"));
-    let with_address = json!({"url": "https://example.com"});
-    assert_eq!(s.code("github_app_open", with_address), "invalid_request");
+    assert!(opened[0].contains("&name=spillway-"), "{}", opened[0]);
+    assert_eq!(
+        opened[1..],
+        [
+            "https://github.com/login/device",
+            "https://github.com/settings/apps"
+        ]
+    );
+}
+
+#[test]
+fn a_page_of_github_is_opened_by_its_name_only() {
+    let s = setup();
+    s.run(
+        "github_page",
+        json!({"page": "deploy-key", "repository": "acme/demo"}),
+    );
+    s.run("github_page", json!({"page": "ssh-key"}));
+    s.run("github_page", json!({"page": "installations"}));
+    let opened = [
+        "https://github.com/acme/demo/settings/keys/new",
+        "https://github.com/settings/ssh/new",
+        "https://github.com/settings/installations",
+    ];
+    assert_eq!(s.fleet.world().opened, opened);
+    for args in [
+        json!({"page": "deploy-key"}),
+        json!({"page": "deploy-key", "repository": "../x"}),
+        json!({"page": "deploy-key", "repository": "acme/demo?x"}),
+        json!({"page": "ssh-key", "repository": "acme/demo"}),
+        json!({"page": "https://example.com"}),
+    ] {
+        assert_eq!(s.code("github_page", args), "invalid_request");
+    }
+    assert_eq!(s.fleet.world().opened.len(), opened.len());
 }

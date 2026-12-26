@@ -1,0 +1,29 @@
+<script setup lang="ts">
+// The last page of guided steps: what was checked, and the way out.
+import { onMounted, useTemplateRef } from "vue";
+
+import { guidedText } from "../strings";
+
+defineProps<{ title: string; checked: { label: string; text: string }[] }>();
+const emit = defineEmits<{ finish: [] }>();
+
+const heading = useTemplateRef("heading");
+onMounted(() => heading.value?.focus());
+</script>
+
+<template>
+  <div class="guided-end">
+    <h1 ref="heading" tabindex="-1">{{ title }}</h1>
+    <p class="say">{{ guidedText.allChecked }}</p>
+    <ul class="card">
+      <li v-for="one in checked" :key="one.label">
+        <span class="ok" aria-hidden="true">✓</span>
+        <div>
+          <strong>{{ one.label }}</strong>
+          <div class="detail">{{ one.text }}</div>
+        </div>
+      </li>
+    </ul>
+    <p class="actions"><button type="button" class="large primary" @click="emit('finish')">{{ guidedText.finish }}</button></p>
+  </div>
+</template>

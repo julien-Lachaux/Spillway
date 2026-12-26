@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 
 import { tauriClient } from "../src/data/tauri";
+import { explain } from "../src/failure";
 import { mount, unmountAll } from "./mount";
 
 afterEach(unmountAll);
@@ -50,8 +51,8 @@ test("setting up invokes its commands, and reads the account alone", async () =>
   await client.addEnvironment("dev-1", "a@b", "SHA256:x");
   expect(await client.githubStatus()).toBe("octo");
   await client.githubApp();
-  await client.saveGithubApp("Iv1.abc");
-  await client.openNewGithubApp();
+  await client.checkGithubApp("Iv1.abc");
+  await client.githubAccess();
   await client.startGithubLink();
   expect(await client.pollGithubLink()).toBe("octo");
   await client.createProject({ environment: "local", name: "demo", public: false });
@@ -59,6 +60,14 @@ test("setting up invokes its commands, and reads the account alone", async () =>
   await client.stepDeployment("local", "acme/demo");
   await client.abandonDeployment("local", "acme/demo");
   await client.githubRepositories(2);
+  await client.githubOwners();
+  await client.openGithubPage("deploy-key", "acme/demo");
+  await client.openGithubPage("ssh-key");
+  await client.trustGithub();
+  await client.workstationKey();
+  await client.checkProject("git", "local", { name: "demo", owner: "acme" });
+  await client.checkProject("tools", "local", { repository: "acme/demo" });
+  await client.installProjectTool();
   await client.unlinkGithub();
 
   expect(invoke.mock.calls).toEqual([
@@ -66,8 +75,8 @@ test("setting up invokes its commands, and reads the account alone", async () =>
     ["environment_add", { name: "dev-1", address: "a@b", fingerprint: "SHA256:x" }],
     ["github_status", {}],
     ["github_app", {}],
-    ["github_app_save", { client_id: "Iv1.abc" }],
-    ["github_app_open", {}],
+    ["github_app_check", { client_id: "Iv1.abc" }],
+    ["github_access", {}],
     ["github_link_start", {}],
     ["github_link_poll", {}],
     ["project_create", { environment: "local", name: "demo", public: false }],
@@ -75,6 +84,14 @@ test("setting up invokes its commands, and reads the account alone", async () =>
     ["project_step", { environment: "local", repository: "acme/demo" }],
     ["project_abandon", { environment: "local", repository: "acme/demo" }],
     ["github_repositories", { page: 2 }],
+    ["github_owners", {}],
+    ["github_page", { page: "deploy-key", repository: "acme/demo" }],
+    ["github_page", { page: "ssh-key" }],
+    ["github_trust", {}],
+    ["workstation_key", {}],
+    ["project_check", { check: "git", environment: "local", name: "demo", owner: "acme" }],
+    ["project_check", { check: "tools", environment: "local", repository: "acme/demo" }],
+    ["project_tool_install", {}],
     ["github_unlink", {}],
   ]);
 });
@@ -86,6 +103,12 @@ test("a refusal of the core is an error with its message and code", async () => 
   await expect(refused.workspaceDown("dev-1", "a")).rejects.toThrow(
     "uncommitted changes (worktree_dirty)",
   );
+  const missing = tauriClient(async () => {
+    throw { code: "program_missing", message: "x is not there", subject: "x" };
+  });
+  const error = await missing.installProjectTool().catch((e: unknown) => e);
+  expect(explain(error)).toEqual({ text: "Il manque x sur ce poste.", detail: "x is not there" });
+  expect(explain(new Error("boom"))).toEqual({ text: "L'action a échoué : boom", detail: null });
   const broken = tauriClient(async () => {
     throw "no such command";
   });

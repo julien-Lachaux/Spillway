@@ -50,6 +50,7 @@ import NewWorkspaceScreen from "./screens/NewWorkspaceScreen.vue";
 import NotificationsScreen from "./screens/NotificationsScreen.vue";
 import WelcomeScreen from "./screens/WelcomeScreen.vue";
 import { keysOf, type Action } from "./keys";
+import DeploymentScreen from "./screens/DeploymentScreen.vue";
 import EnvironmentScreen from "./screens/EnvironmentScreen.vue";
 import EnvironmentsScreen from "./screens/EnvironmentsScreen.vue";
 import { environmentName, linked, ownThresholdsKey, thresholds, thresholdsKey } from "./model";
@@ -60,7 +61,7 @@ import RulesScreen from "./screens/RulesScreen.vue";
 import RunnersScreen from "./screens/RunnersScreen.vue";
 import WorkspaceScreen from "./screens/WorkspaceScreen.vue";
 import WorkspacesScreen from "./screens/WorkspacesScreen.vue";
-import { text, wizardText } from "./strings";
+import { deployText, projectFormText, text, wizardText } from "./strings";
 import { useToasts } from "./toasts";
 
 const props = defineProps<{ client: DataClient }>();
@@ -70,6 +71,7 @@ const placeTitles = {
   "add-environment": text.addEnvironment,
   "link-github": text.linkGithub,
   "new-project": text.newProject,
+  deployment: text.sections.projects,
 };
 
 const environments = shallowRef<EnvironmentSnapshot[] | null>(null);
@@ -115,6 +117,12 @@ const workspace = computed(() => {
   }
   return null;
 });
+/** The item of a deployment is `<environment>/<owner>/<repo>`. */
+const deployment = computed(() => {
+  const { screen, item } = route.value;
+  const [at, owner, repo, ...rest] = (screen === "deployment" && item?.split("/")) || [];
+  return at && owner && repo && !rest.length ? { environment: at, repository: `${owner}/${repo}` } : null;
+});
 const group = computed(() => (route.value.screen === "groups" ? route.value.item : null));
 const title = computed(
   () =>
@@ -123,11 +131,14 @@ const title = computed(
     workspace.value?.workspace.branch ??
     task.value?.task.title ??
     group.value ??
+    (deployment.value && deployText.title(deployment.value.repository, deployment.value.environment)) ??
     (newTask.value
       ? text.newTask
       : newWorkspace.value
         ? text.newWorkspace
-        : route.value.screen === "welcome"
+        : creating.value
+          ? creating.value.title
+          : route.value.screen === "welcome"
           ? wizardText.title
           : (placeTitles[route.value.screen as keyof typeof placeTitles] ??
             text.sections[route.value.screen as Screen])),
@@ -138,6 +149,10 @@ const creating = computed(() => {
   if (newTask.value) return { list: "tasks" as const, title: text.newTask };
   if (route.value.screen === "add-environment") {
     return { list: "environments" as const, title: text.addEnvironment };
+  }
+  if (route.value.screen === "new-project") {
+    const title = route.value.item === null ? projectFormText.createTitle : projectFormText.linkTitle;
+    return { list: "projects" as const, title };
   }
   return null;
 });
@@ -156,13 +171,14 @@ const placeParents: Record<Exclude<Place, Screen>, Screen> = {
   "add-environment": "environments",
   "link-github": "configuration",
   "new-project": "projects",
+  deployment: "projects",
 };
 /** The place of the shortcuts, inside the configuration. */
 const SHORTCUTS = "shortcuts";
 const parent = computed(() => {
   if (creating.value) return null;
   const { screen, item } = route.value;
-  const section = (places as readonly string[]).includes(screen)
+  const section = screen in placeParents
     ? placeParents[screen as keyof typeof placeParents]
     : item === null || screen === "configuration" || screen === "orchestrator" || screen === "rules"
       ? null
@@ -184,7 +200,9 @@ const current = computed(() =>
     ? "orchestrator"
     : route.value.screen === "add-environment"
       ? "environments"
-      : route.value.screen,
+      : route.value.screen === "new-project" || route.value.screen === "deployment"
+        ? "projects"
+        : route.value.screen,
 );
 /** The keys of a section, shown beside it while the shortcuts are on. */
 const hint = (action: Action) => {
@@ -419,13 +437,23 @@ watch(route, async () => {
         <EnvironmentsScreen :environments="environments" />
       </template>
       <LinkGithubScreen v-else-if="route.screen === 'link-github'" :client="client" />
-      <NewProjectScreen
+      <ProjectsScreen
         v-else-if="route.screen === 'new-project'"
-        :key="route.item ?? ''"
-        :repository="route.item"
         :client="client"
         :environments="environments"
+        :projects="linkedProjects"
+        :rules="rules"
       />
+      <template v-else-if="route.screen === 'deployment'">
+        <DeploymentScreen
+          v-if="deployment"
+          :key="route.item ?? ''"
+          :client="client"
+          :environment="deployment.environment"
+          :repository="deployment.repository"
+        />
+        <p v-else>{{ deployText.unknown }}</p>
+      </template>
       <template v-else-if="route.screen === 'groups'">
         <GroupsScreen v-if="group === null" :projects="linkedProjects" />
         <GroupScreen v-else :key="group" :group="group" :projects="linkedProjects" />
@@ -453,6 +481,7 @@ watch(route, async () => {
       <template v-else-if="route.screen === 'projects'">
         <ProjectsScreen
           v-if="route.item === null"
+          :client="client"
           :environments="environments"
           :projects="linkedProjects"
           :rules="rules"
@@ -533,6 +562,13 @@ watch(route, async () => {
           :client="client"
           :orchestrators="orchestrators ?? []"
           :projects="linkedProjects"
+        />
+        <NewProjectScreen
+          v-else-if="creating.list === 'projects'"
+          :key="route.item ?? ''"
+          :client="client"
+          :environments="environments"
+          :repository="route.item"
         />
         <AddEnvironmentScreen v-else :client="client" />
       </FormDialog>

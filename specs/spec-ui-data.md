@@ -303,20 +303,43 @@ lists with its own code, over the same calls.
 | `environment_add` | `name`, `address`, `fingerprint` | the same, once added |
 | `github_status` | | `{login}`; `null` when not linked |
 | `github_app` | | `{client_id, from_variable}`; `client_id` is `null` when none is set; `from_variable`: it comes from `SPILLWAY_GITHUB_CLIENT_ID`, which wins over the saved one |
-| `github_app_save` | `client_id` | the same, once saved in `github.toml`, next to `environments.toml` |
-| `github_app_open` | | nothing; opens GitHub's form for a new app, already filled in, in the browser |
+| `github_app_check` | `client_id` | the same, once GitHub knows the app and its device flow is on; saved in `github.toml`, next to `environments.toml` |
+| `github_page` | `page`: `new-app`, `device`, `apps`, `installations`, `permissions`, `ssh-key`, or `deploy-key` with a `repository` | nothing; opens that page of GitHub in the browser. `new-app` is the form for a new app, already filled in; `permissions` is the list of apps when the app is installed nowhere, since its name is then unknown |
+| `github_access` | | `[{account, repositories, all, suspended, missing, creates}]`: where the app is installed. `missing` holds permissions in the words of GitHub's API; `creates` is `null` when GitHub does not say whether the app may create repositories |
 | `github_link_start` | | `{code, page, interval}` |
 | `github_link_poll` | | `{login}`; `null` while GitHub waits for the code |
 | `github_unlink` | | nothing; erases the tokens and drops a link waiting for its code |
 | `github_repositories` | `page` (from 1) | `{repositories: [{repository, private, spillway}], more, installed}` |
+| `github_owners` | | `[{account, organization}]`: the linked account, then the organisations the app is installed on |
+| `github_page` | `page`, `repository?` | nothing; opens in the browser `deploy-key` (with `repository`), `ssh-key`, `installations` or `permissions`; the address is made here, never given by the view |
+| `github_trust` | | nothing; adds the host keys GitHub publishes (`/meta`, over HTTPS) to `~/.ssh/known_hosts` |
+| `workstation_key` | | `{public_key}`: the first of `id_ed25519.pub`, `id_ecdsa.pub` and `id_rsa.pub` in `~/.ssh`, or `null` |
+| `project_check` | `check`, `environment`, and `repository` or `name`, `owner?` | `{passed}`; changes nothing (below) |
+| `project_tool_install` | | nothing; installs `spillway-project` of this version for the account |
 | `deployments` | | `[{repository, environment, next}]`, `next` being `adopt`, `key`, `clone`, `workspace` or `done` |
-| `project_create` | `environment`, `name`, `owner?`, `public` | `{repository, environment, next, notes}`; creates the repository, runs no step |
+| `project_create` | `environment`, `name`, `owner?`, `public` | `{repository, environment, next, notes}`; creates the repository once every check passes, runs no step |
 | `project_deploy` | `environment`, `repository` (`owner/repo`) | the same, for an existing repository or a deployment that stopped; runs no step |
 | `project_step` | `environment`, `repository` | `{repository, environment, next, key, url, notes}`; runs the next step only |
 | `project_abandon` | `environment`, `repository` | nothing; takes the deployment off the list |
 
 A repository page holds 30, last pushed first, those the app has access to. `spillway` says whether
 its default branch has `.spillway/`; it is `null` when GitHub did not say, never taken for no.
+
+### Checks before a project
+
+`project_check` looks at one thing; the view asks for them in this order and stops at the first that
+fails. `project_create` runs them all again before it creates the repository. `passed` is `good`,
+`unsure` (good as far as can be known before trying) or `not_needed` (the repository has
+`.spillway/lock.toml` already). An error has the `subject` it is about, when there is one.
+
+| `check` | Holds when | Codes |
+| --- | --- | --- |
+| `tools` | `git` and `ssh` run; `spillway-project` is found at this version | `program_missing`, `program_version`, `program_unsafe` |
+| `release` | the release of this version is published, and signed when this workstation has the release key (else `unsure`) | `release_missing`, `release_unreachable`, `release_signature` |
+| `git` | `git ls-remote` reaches GitHub with the operator's key; a repository not found is an accepted key | `git_key_refused`, `git_host_unknown`, `git_host_changed`, `git_failed` |
+| `permission`, new | the app is installed on the owner and may create a repository (`unsure` when GitHub does not list the permission), and the name is free | `app_not_installed`, `app_cannot_create`, `repository_exists` |
+| `permission`, existing | the app sees the repository and the account administers it | `repository_hidden`, `repository_not_administered` |
+| `environment` | it answers, shares a contract and has room for a workspace | `unreachable`, `incompatible_contract`, `environment_full` |
 
 ### Host key of a new environment
 
@@ -345,20 +368,38 @@ The first connection to an unconfirmed machine does authenticate and ask for `ve
 | | the name is already used | `name_taken` |
 | | no connection, no answer within the limits, or key refused by the machine | `unreachable` |
 | `environment_add` | the machine presents another key than the confirmed one | `fingerprint_changed` |
-| `github_app_save` | malformed client id | `invalid_request` |
+| `github_app_check` | malformed client id | `invalid_request` |
+| | GitHub does not know it | `unknown_client_id` |
+| | the device flow of the app is off | `device_flow_disabled` |
 | `github_link_start` | no GitHub App is set | `no_github_app` |
 | | no system keychain (before any code is shown) | `failed` |
 | `github_link_poll` | no link was started | `no_link_pending` |
-| | refused on GitHub, expired, or GitHub or the keychain fails: the link is to be started again | `failed` |
+| | refused on GitHub: the link is to be started again, as for the next two | `link_refused` |
+| | the code expired | `code_expired` |
+| | GitHub or the keychain fails | `failed` |
+| `github_access` | not linked, or GitHub does not answer | `failed` |
 | `project_create`, `project_deploy`, `project_step`, `project_abandon` | malformed owner, name or repository; unknown environment (not for `project_abandon`); no such deployment, or none with a step left | `invalid_request` |
 | | the environment does not answer or shares no contract (not for `project_abandon`) | `unreachable`, `incompatible_contract` |
 | | the same repository is already being deployed by this application | `already_running` |
 | `project_create` | not linked, no right to create, name taken | `failed` |
-| `project_step` | not linked, no access or no administration right, protected branch, any failed step | `failed`, or the environment's code |
+| | a check fails | the code of the check |
+| `project_step` | no access, no administration right, protected branch | `repository_hidden`, `repository_not_administered`, `branch_protected` |
+| | not linked, any other failed step | `failed`, the code of a check, or the environment's code |
+| `project_tool_install` | no such release, a download that is not the published file, no program for this system | the codes of `release`, `release_no_program` |
 | `github_unlink` | the keychain cannot be reached or does not erase | `failed` |
 | `github_repositories` | not linked, or GitHub does not answer | `failed` |
 
 An incompatible environment can be added: `blocked` says why, and every action on it stays refused.
+
+### The account setup
+
+Four steps, one at a time over the window: create the app, give its client id, link the account,
+install the app. Nothing is kept of the progress: each step is known by asking (`github_app`,
+`github_status`, `github_access`), so the setup is taken up again at the first step that does not
+hold. Creating the app is the one step the operator confirms, since GitHub gives no way to see it
+before the client id. While the app is being installed, `github_access` is asked after 1, 2, 3, 4,
+then every 5 seconds, only while that step is shown and for 15 minutes at most. After that the
+operator asks again with a button.
 
 ### The GitHub token
 
@@ -376,21 +417,22 @@ runs the recorded next step and advances only if it succeeds:
 | --- | --- |
 | `adopt` | checks the administration right, then `spillway-project init`, unless already adopted |
 | `key` | checks the right again, then `repo.prepare`; stays the next step until GitHub accepts the key |
-| `clone` | `repo.clone`; refuses a key that cannot write |
+| `clone` | `repo.clone`; with a key that cannot write, stays the next step and gives the `key` to add again |
 | `workspace` | finds the clone with `repo.list`, then `workspace.up` |
 
 The view shows one state per step (to do, running, done, failed, key to add) and calls
 `project_step` until the deployment is done, a step fails or the key is to be added. A failed step is
-retried alone, without running the earlier ones again; the view then waits to be told to go on. A
+retried alone, without running the earlier ones again, and the next ones follow. Once the operator
+opened the page of GitHub, the view runs the step again every few seconds for a few minutes. A
 deployment that stopped is resumed where it stopped; one that is finished is deployed again from
 `adopt`. Leaving the screen lets the running step finish and starts no other.
 
 Abandoning removes the deployment from the list and nothing else: the repository, the adoption, the
-deploy key, the clone and the environment are left as they are. `adopt` runs `git` and
-`spillway-project` from the workstation's `PATH`. The first workspace is on the branch
+deploy key, the clone and the environment are left as they are. `adopt` runs `git` from the
+workstation's `PATH`, and the `spillway-project` that `tools` found. The first workspace is on the branch
 `first-workspace`.
 
-The deployment screen is also reached from the page of a project with a clone on GitHub, the
+The form of a new project is also reached from the page of a project with a clone on GitHub, the
 repository filled in. Unlinking is in the GitHub section of the configuration, confirmed first; the
 view then says how to revoke the access on GitHub.
 
