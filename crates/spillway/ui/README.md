@@ -17,7 +17,7 @@ answer. A deletion needs a long press, then a confirmation; a workspace's other 
 "⋯" on its row. The first launch is a three-step wizard over the whole window, without the sidebar,
 top bar and status bar; its steps can be skipped and resumed.
 
-The Tauri 2 shell is `../src-tauri` ([docs/desktop.md](../../../docs/desktop.md)): there is no Rust
+The Tauri 2 shell is `../src-tauri` ([docs/en/desktop.md](../../../docs/en/desktop.md)): there is no Rust
 or Tauri code in this folder, and the workspace's Rust build does not use Node. The view never
 reaches SSH or the database; it reads a `DataClient` (`src/data/client.ts`).
 Inside the application it is `src/data/tauri.ts`, which invokes the commands of the Rust core

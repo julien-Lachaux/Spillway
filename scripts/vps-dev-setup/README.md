@@ -19,7 +19,7 @@ The full plan, decisions and lessons learned live in the Spillway project docs
 (`claude/plan-setup-vps-dev.md`, `contexte.md`). This README is the practical summary.
 
 **Vocabulary.** The machine is the *environment*; each branch of a project runs in a *workspace*
-(worktree, running app, URL). See [docs/glossary.md](../../docs/glossary.md). `spillway-env` is
+(worktree, running app, URL). See [docs/en/glossary.md](../../docs/en/glossary.md). `spillway-env` is
 the CLI of the environment; its `workspace` subcommands manage the workspaces.
 `environment.conf` is the machine's file.
 
@@ -30,7 +30,7 @@ the CLI of the environment; its `workspace` subcommands manage the workspaces.
 | `vps/` | on the VPS, as **root** | `bootstrap.sh`, `podman-setup.sh` |
 | `agent/` | on the VPS, as **spillway-agent**; installed in `/usr/local/lib/spillway/setup/` | `traefik-setup.sh`, `git-identity-setup.sh`, `runq-client-setup.sh` (run by `spillway-env setup`, the last one when a runner is given), `claude-agent-setup.sh` (run by hand) |
 | `bin/` | installed in `/usr/local/bin` on the VPS | `repo-add.sh`, `spillway-env.sh`, `spillway-group.sh`, `spillway-git-identity.sh`, `spillway-migrate.sh`, `spillway-update.sh`, `claude-trust.sh`, and `spillway-settings.sh`, the library they read their settings with |
-| `client/` | on the operator's workstation | `spillway-agent-run.sh`: starts an agent with the read-only GitHub token only (see [docs/agents-github-readonly.md](../../docs/agents-github-readonly.md)) |
+| `client/` | on the operator's workstation | `spillway-agent-run.sh`: starts an agent with the read-only GitHub token only (see [docs/en/agents-github-readonly.md](../../docs/en/agents-github-readonly.md)) |
 | `migrations/` | installed in `/usr/local/lib/spillway/migrations/` on the VPS | `NNNN-<name>.sh` layout migrations, applied by `spillway-migrate` (root) |
 | `runq/` | `server/`: on a runner, as the runs' account, installed in `/usr/local/lib/spillway/runq/`; `client/`: on dev environments and the operator workstation | run queue for heavy runs (`runq`, `runq-gate`, `runq-remote`), see [specs/spec-runq.md](../../specs/spec-runq.md) |
 | `verify/` | from a client on the Tailnet, except `verify-workspaces.sh` (on the VPS, installed in `/usr/local/lib/spillway/verify/`) | `verify-access.sh`, `verify-podman.sh`, `verify-http.sh`, `verify-workspaces.sh` |
@@ -452,7 +452,7 @@ workspace gets a worktree in `<project-dir>/worktrees/<slug>` and the URL
 **This Bash `spillway-env` applies none of the isolation refusals between workspaces.** A
 container may mount `~/.ssh`, a Spillway folder or another workspace's volume, or take another
 workspace's name on the shared network: nothing is refused or warned about. Only the Rust binary
-[refuses these](../../docs/spillway-env.md#what-a-workspaces-containers-may-not-take). After
+[refuses these](../../docs/en/spillway-env.md#what-a-workspaces-containers-may-not-take). After
 `up`, the Bash tool does run the rest of the audit (engine socket, privileges, capabilities,
 limits, ports and namespaces: every criterion of the
 [container engine spec](../../specs/spec-container-engine.md) but 10 and 11).
@@ -496,7 +496,7 @@ It is still the one on existing environments. The refusals of the Rust `spillway
 alias of another workspace; mounts of `~/.ssh`, `/run`, Spillway's folders or another
 workspace's volume, read-only ones included) and its `shared_mount` warnings have not been
 ported: here a container may take them
-([what the Rust binary checks](../../docs/spillway-env.md#what-a-workspaces-containers-may-not-take)).
+([what the Rust binary checks](../../docs/en/spillway-env.md#what-a-workspaces-containers-may-not-take)).
 
 Spillway does not choose how the project creates its containers and does not change them: the
 project declares the settings itself. On **each** container:
@@ -568,12 +568,8 @@ needs `runq/server/`. It then:
   tool. To write your own `env.sh`, remove its first line: the script then leaves it alone;
 - writes the keys of the clients.
 
-Runs that start containers also need `podman-setup.sh`. Then declare each project, as root (the
-command changes to the account of the runs by itself):
-
-```bash
-/usr/local/lib/spillway/runq/runq init <project>
-```
+Runs that start containers also need `podman-setup.sh`. Then [declare each
+project](#run-queue-declare-a-project).
 
 **Clients.** Each environment that sends runs has one file, `/etc/spillway/runner-clients/<name>.pub`,
 owned by root, with its bare `ssh-ed25519` public key. `<name>` is the name of that environment, and is
@@ -603,8 +599,66 @@ prints it: move it to a source file, or pass `SPILLWAY_DROP_UNKNOWN_KEYS=yes` to
 ### Keys of a remote orchestrator
 
 On an environment with the role `dev`, `/etc/spillway/orchestrator-clients/<name>.pub` authorizes a
-[remote orchestrator](../../docs/orchestrator.md#a-remote-orchestrator), for the projects of its first
+[remote orchestrator](../../docs/en/orchestrator.md#a-remote-orchestrator), for the projects of its first
 line only. The rules of the files, and `bootstrap.sh keys`, are those of the run queue clients.
+
+### Run queue: declare a project
+
+The project says how its runs are prepared in its definition, `.spillway/project.toml`
+([specs/spec-project-definition.md](../../specs/spec-project-definition.md#runs)):
+
+```toml
+[runs]
+prepare = ["npm", "ci"]             # before each run, in the working directory
+env = { TEST_MAX_WORKERS = "2" }    # variables of every run
+env_template = ".env.test.example"  # copied to .env before each run
+# project_name = "shop-site"        # its name on the runner, when it differs
+```
+
+No secret in it, and no address of a development database: a run executes the code of any branch.
+A runner knows a project by this name alone. The same project on two environments shares its place
+there, as intended. Two **different** projects with the same name need a `project_name`, or the second
+one declared would replace the settings of the first and use its folder. Within one environment,
+`workspace up` and `project run-settings` refuse such a name; between two environments nothing checks
+it. A `project_name` is also needed when the name has an upper-case letter or a dot.
+
+**Declare it, or apply changed settings.** From the operator's workstation. The settings are those of
+the default branch, so a change counts once it is merged:
+
+```bash
+ssh dev-server-1 spillway-env project run-settings <project> --json   # read them
+ssh dev-server-1 spillway-env project run-settings <project> > settings
+scp settings runner-1-operator:
+```
+
+then as root on the runner (the program changes to the account of the runs by itself):
+
+```bash
+/usr/local/lib/spillway/runq/runq declare <name on the runner> < /home/spillway-operator/settings
+```
+
+The new settings replace those declared before. They apply from the next run that starts. The key of
+the runs cannot do this: `runq-gate` refuses it. `runq init <project>` still creates a project without
+settings.
+
+On the dev environment there is nothing to set: `spillway-env workspace up` gives the project its name
+for `runq-remote`.
+
+**Settings of this runner only.** Files written by hand in `/var/lib/spillway/runq/projects/<project>/`
+are stronger than the declared ones, and a new declaration leaves them alone: `project.conf` (variables),
+`dotenv` (the `.env`), `prepare` (a program).
+
+**Start again from a clean folder.** The working directory is reused from one run to the next, with the
+files Git ignores (dependencies, caches, `.env`). To remove them, as root:
+
+```bash
+/usr/local/lib/spillway/runq/runq clean <project>
+```
+
+It waits for its turn in the queue. Use it after removing `env_template`, or when a run fails for no
+reason in its code.
+
+**Projects share the runner.** One run at a time, all projects together, in the order they arrive.
 
 ### Run queue: link an environment to a runner
 
@@ -635,7 +689,7 @@ its side, and one file added on the runner.
    `bootstrap.sh keys` (see [Install a runner](#run-queue-install-a-runner)). Never add it to an
    `authorized_keys` file yourself: without its restrictions it would open a shell.
 4. From the client, check the link. `SPILLWAY_RUNQ_PROJECT` is a project already initialised on the runner
-   (`runq init`); without it the push check is skipped, and without a runner all seven are:
+   (`runq declare`); without it the push check is skipped, and without a runner all seven are:
 
    ```bash
    SPILLWAY_RUNQ_PROJECT=<project> verify/verify-access.sh
@@ -712,7 +766,9 @@ Security notes:
 
 The human operator logs in as `spillway-operator` (`SPILLWAY_OPERATOR_USER`), by key, from the
 tailnet. It is the only account that can become root (`/bin/su -`, root password). `spillway-agent`
-stays the account of agents and of the Spillway client. Root SSH login stays disabled.
+stays the account of agents and of the Spillway client. Root SSH login stays disabled. With the Rust
+`spillway-env`, it is also the only account that approves the commands of the projects
+([how](../../docs/en/spillway-env.md#approval-of-project-commands)).
 
 - Use a **separate SSH key with a passphrase** for it: agents may run on your workstation. Keep it
   out of any ssh-agent they can reach (`IdentityAgent none` in `ssh_config.snippet`). The server

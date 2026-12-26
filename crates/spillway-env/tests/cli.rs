@@ -10,7 +10,8 @@ mod executable;
 
 use executable::write_executable;
 use std::fs;
-use std::io::Write;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 
@@ -49,6 +50,15 @@ impl Machine {
             "root/proc/meminfo",
             "MemTotal: 4000 kB\nMemAvailable: 3000 kB\n",
         );
+        let folder = m.path("root/var/lib/spillway/operator");
+        fs::create_dir_all(&folder).unwrap();
+        for folder in [&folder, folder.parent().unwrap()] {
+            fs::set_permissions(folder, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        // What belongs to root is trusted whoever the operator is.
+        let uid = fs::metadata(&folder).unwrap().uid().max(1);
+        let account = format!("spillway-operator:x:{uid}:1::/home/o:/bin/sh\n");
+        m.write("root/etc/passwd", &account);
         m.engine("edge");
         m.program("systemctl", "exit 0");
         m.program(
@@ -486,6 +496,7 @@ fn a_working_environment_passes_every_check_that_applies() {
             "proxy",
             "identity",
             "isolation",
+            "approvals",
             "metrics"
         ]
     );
@@ -524,6 +535,16 @@ fn the_proxy_check_needs_the_service_and_the_edge_network() {
     m.engine("edge");
     m.program("systemctl", "case \"$*\" in *traefik*) exit 3 ;; esac");
     assert_eq!(failed(&data(&m.call("environment.check"))), ["proxy"]);
+}
+
+#[test]
+fn the_approvals_check_needs_a_folder_that_only_the_operator_writes() {
+    let m = Machine::new();
+    let folder = m.path("root/var/lib/spillway/operator");
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o777)).unwrap();
+    assert_eq!(failed(&data(&m.call("environment.check"))), ["approvals"]);
+    fs::remove_dir(&folder).unwrap();
+    assert_eq!(failed(&data(&m.call("environment.check"))), ["approvals"]);
 }
 
 #[test]
@@ -567,14 +588,14 @@ fn mixed_isolation_modes_are_a_warning() {
 }
 
 #[test]
-fn containers_that_cannot_start_yet_fail_the_isolation_check() {
+fn an_environment_of_isolated_projects_passes_the_isolation_check() {
     let m = Machine::new();
     m.write(
         "home/spillway/one/repo/.spillway/project.toml",
         "[agents]\nisolation = \"container\"\n",
     );
     let report = data(&m.call("environment.check"));
-    assert_eq!(failed(&report), ["isolation"]);
+    assert_eq!(check(&report, "isolation").unwrap()["ok"], true);
     // Nothing is mixed: the environment itself has nothing to warn about.
     let info = data(&m.call("environment.info"));
     assert_eq!(info["warnings"], serde_json::json!([]), "{info}");
@@ -896,4 +917,51 @@ fn runs_need_the_runner_role_and_may_be_none() {
         &format!("{SETTINGS}SPILLWAY_ROLES=dev\n"),
     );
     failure(&m.run(&["run", "list", "--json"]), "invalid_request", 2);
+}
+
+#[test]
+fn the_gateway_starts_with_a_right_list_only() {
+    let dir = TempDir::new().unwrap();
+    let list = dir.path().join("egress.toml");
+    let gateway = |port: u16| {
+        let mut command = Command::new(BIN);
+        command
+            .env_clear()
+            .env("SPILLWAY_TEST_GATEWAY_PORT", port.to_string())
+            .arg("egress")
+            .arg(&list);
+        command
+    };
+    let missing = gateway(0).output().unwrap();
+    assert_eq!(missing.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("cannot read the list"));
+    fs::write(&list, "domains = [\"secret-looking value\"]").unwrap();
+    let wrong = gateway(0).output().unwrap();
+    assert_eq!(wrong.status.code(), Some(1));
+    let message = String::from_utf8_lossy(&wrong.stderr).into_owned();
+    assert!(message.contains("domain 1 is not a name"), "{message}");
+    assert!(!message.contains("secret-looking"), "{message}");
+
+    fs::write(&list, "domains = [\"api.example.com\"]").unwrap();
+    let port = {
+        let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        free.local_addr().unwrap().port()
+    };
+    let mut running = gateway(port).stdout(Stdio::piped()).spawn().unwrap();
+    let mut lines = BufReader::new(running.stdout.take().unwrap()).lines();
+    assert_eq!(lines.next().unwrap().unwrap(), "gateway: ready");
+    let mut client = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    client
+        .write_all(b"CONNECT example.net:443 HTTP/1.1\r\n\r\n")
+        .unwrap();
+    let mut answer = String::new();
+    client.read_to_string(&mut answer).unwrap();
+    let refusal = lines.next().unwrap().unwrap();
+    running.kill().unwrap();
+    running.wait().unwrap();
+    assert!(answer.starts_with("HTTP/1.1 403 "), "{answer}");
+    assert!(
+        refusal.starts_with("gateway: refused: example.net"),
+        "{refusal}"
+    );
 }

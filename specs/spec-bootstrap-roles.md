@@ -6,7 +6,7 @@
 
 Area: the environment tooling ([scripts/vps-dev-setup/](../scripts/vps-dev-setup/), see its
 `CLAUDE.md`). Scope `vps`. Related: [spec-runq.md](spec-runq.md), the
-[glossary](../docs/glossary.md).
+[glossary](../docs/en/glossary.md).
 
 ## Why
 

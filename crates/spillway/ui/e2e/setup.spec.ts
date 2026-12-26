@@ -1,11 +1,14 @@
-import { axeViolations, expect, open, test, title, choose } from "./fixtures";
+import type { Page } from "@playwright/test";
+
+import { axeViolations, expect, open, test, title } from "./fixtures";
 
 test("an environment is added with the keyboard, after the fingerprint is confirmed", async ({ page }) => {
   await open(page, "#/add-environment");
   await page.getByLabel(/^Nom/).fill("dev-9");
-  await page.getByLabel(/^Adresse/).fill("agent@dev-9");
+  await page.getByLabel(/^Adresse/).fill("dev-9");
   await page.getByLabel(/^Adresse/).press("Enter");
   await expect(page.getByText("SHA256:made-up-fingerprint-of-dev-9")).toBeVisible();
+  await expect(page.getByText("agent@dev-9.example.com, port 22")).toBeVisible();
   const add = page.getByRole("button", { name: "Ajouter", exact: true });
   await expect(add).toHaveAttribute("aria-disabled", "true");
   expect(await axeViolations(page)).toEqual([]);
@@ -13,6 +16,27 @@ test("an environment is added with the keyboard, after the fingerprint is confir
   await add.press("Enter");
   await expect(title(page)).toHaveText("dev-9");
 });
+
+for (const [address, why, tied] of [
+  ["agent@refused", /refuse la clé SSH/, true],
+  ["unknown", /Aucune machine ne porte ce nom/, true],
+  ["agent@unreachable", /ne répond pas/, false],
+  ["agent@empty", /n'y est pas installé/, false],
+  ["agent@legacy", /ancien outil/, false],
+  ["-oProxyCommand=id", /sans tiret au début/, true],
+] as const) {
+  test(`an environment at ${address} is refused with its own message`, async ({ page }) => {
+    await open(page, "#/add-environment");
+    await page.getByLabel(/^Nom/).fill("dev-9");
+    const field = page.getByLabel(/^Adresse/);
+    await field.fill(address);
+    await page.getByRole("button", { name: "Tester la connexion" }).press("Enter");
+    await expect(page.getByRole("alert")).toHaveText(why);
+    await expect(field).toHaveAttribute("aria-invalid", String(tied));
+    if (tied) await expect(field).toBeFocused();
+    expect(await axeViolations(page)).toEqual([]);
+  });
+}
 
 test("the GitHub App is changed with the keyboard, from the configuration", async ({ page }) => {
   await open(page, "#/configuration");
@@ -26,38 +50,54 @@ test("the GitHub App is changed with the keyboard, from the configuration", asyn
   await expect(page.getByRole("button", { name: "Changer d'app" })).toBeFocused();
 });
 
-test("GitHub is linked, then a project is created", async ({ page }) => {
+async function link(page: Page): Promise<void> {
   await open(page, "#/link-github");
   await page.getByRole("button", { name: "Lier un compte" }).press("Enter");
-  await expect(page.getByText("ABCD-1234")).toBeVisible();
-  expect(await axeViolations(page)).toEqual([]);
   await expect(page.getByText("Compte lié : octo-example")).toBeVisible();
   // The fake client lives as long as the page: go on without loading it again.
   await page.getByRole("link", { name: "Ajouter un projet" }).press("Enter");
-  await page.getByLabel("Nom du dépôt").fill("demo-new");
-  await page.getByLabel("Nom du dépôt").press("Enter");
-  await expect(page.getByText("ssh-ed25519 AAAAmade-up")).toBeVisible();
+}
+
+test("GitHub is linked, then a project is created, with the keyboard", async ({ page }) => {
+  await link(page);
+  await page.getByLabel("Nom du projet").fill("demo-new");
   expect(await axeViolations(page)).toEqual([]);
-  await page.getByRole("button", { name: "J'ai ajouté la clé : vérifier" }).press("Enter");
-  await expect(page.getByText("octo-example/demo-new est déployé sur local.")).toBeVisible();
+  await page.getByLabel("Nom du projet").press("Enter");
+  await page.getByRole("button", { name: "Continuer" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Vérifications avant de commencer" })).toBeFocused();
+  await expect(page.getByText("Tout est prêt.")).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole("button", { name: "Créer le dépôt" }).press("Enter");
+  await expect(page.getByRole("heading", { name: /Ajoutez la clé de déploiement/ })).toBeFocused();
+  expect(await axeViolations(page)).toEqual([]);
+  // Nothing of the text or of the picture leaves its place, however narrow the window.
+  for (const width of [1280, 800]) {
+    await page.setViewportSize({ width, height: 800 });
+    const guide = page.getByRole("dialog");
+    expect(await guide.evaluate((g) => g.scrollWidth - g.clientWidth)).toBeLessThanOrEqual(0);
+  }
+  await page.getByRole("button", { name: /^Copier la clé et ouvrir GitHub/ }).press("Enter");
+  await page.getByRole("button", { name: "Continuer" }).press("Enter", { timeout: 15_000 });
+  await expect(page.getByText(/octo-example\/demo-new est cloné sur local/)).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
 });
 
-test("a failed step is retried alone, and GitHub is unlinked, with the keyboard", async ({ page }) => {
-  await open(page, "#/link-github");
-  await page.getByRole("button", { name: "Lier un compte" }).press("Enter");
-  await expect(page.getByText("Compte lié : octo-example")).toBeVisible();
-  await page.getByRole("link", { name: "Ajouter un projet" }).press("Enter");
-  await choose(page, page.getByLabel("Dépôt", { exact: true }), "Dépôt existant");
-  await expect(page.getByRole("table", { name: "Dépôts accessibles" })).toBeVisible();
+test("a deployment is left, resumed, and a failed step retried alone; then GitHub is unlinked", async ({ page }) => {
+  await link(page);
+  await page.getByLabel("Nom du projet").fill("demo-flaky");
+  await page.getByLabel("Nom du projet").press("Enter");
+  await page.getByRole("button", { name: "Continuer" }).press("Enter");
+  await page.getByRole("button", { name: "Créer le dépôt" }).press("Enter");
+  await page.getByRole("button", { name: "Quitter et reprendre plus tard" }).press("Enter");
+  await expect(page.getByText("Il manque une action de votre part.")).toBeVisible();
   expect(await axeViolations(page)).toEqual([]);
-  await page.getByLabel(/propriétaire\/dépôt/).fill("acme/demo-flaky");
-  await page.getByLabel(/propriétaire\/dépôt/).press("Enter");
-  await page.getByRole("button", { name: "J'ai ajouté la clé : vérifier" }).press("Enter");
+  await page.getByRole("link", { name: "Projets", exact: true }).first().press("Enter");
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole("link", { name: "Reprendre octo-example/demo-flaky sur local" }).press("Enter");
   await expect(page.getByRole("alert")).toContainText("cannot clone");
   expect(await axeViolations(page)).toEqual([]);
-  await page.getByRole("button", { name: "Réessayer cette étape" }).press("Enter");
-  await page.getByRole("button", { name: "Continuer le déploiement" }).press("Enter");
-  await expect(page.getByText("acme/demo-flaky est déployé sur local.")).toBeVisible();
+  await page.getByRole("button", { name: "Réessayer l'étape 4" }).press("Enter");
+  await expect(page.getByText(/octo-example\/demo-flaky est cloné sur local/)).toBeVisible();
 
   // The same page goes on: the fake client keeps the link.
   await page.getByRole("link", { name: "Configuration" }).press("Enter");
@@ -66,4 +106,12 @@ test("a failed step is retried alone, and GitHub is unlinked, with the keyboard"
   expect(await axeViolations(page)).toEqual([]);
   await question.getByRole("button", { name: "Délier le compte GitHub" }).press("Enter");
   await expect(page.getByText("Aucun compte GitHub n'est lié.")).toBeVisible();
+});
+
+test("the checks of an environment keep their state beside their name", async ({ page }) => {
+  await open(page, "#/environments/dev-server-1");
+  const line = page.locator("ul.checks li").first();
+  const state = (await line.locator(".badge").boundingBox())!;
+  const name = (await line.locator("strong").boundingBox())!;
+  expect(state.x + state.width).toBeLessThanOrEqual(name.x);
 });

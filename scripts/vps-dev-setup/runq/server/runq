@@ -3,6 +3,9 @@
 # (FIFO). See specs/spec-runq.md.
 #
 #   runq init <project> [--seed <local repo>]   create the bare repo and the project settings
+#   runq declare <project>                      the same, with the settings of the project's
+#                                               definition, read on the input (spillway-env project
+#                                               run-settings); replaces those of an earlier call
 #   runq run --project P --sha S [--job J] [--client C] [--label L] [--stdin] [-- command…]
 #   runq status                                 queue (running task and waiting tasks)
 #   runq cancel <task>                          stop a running or waiting task
@@ -17,7 +20,9 @@
 #   queue/.lock          short lock (flock) guarding seq and tickets; never held during a run
 #   repos/<project>.git  bare repo that receives the snapshots (refs/runq/<task>)
 #   work/<project>       single working directory of the project, reused from one task to the next
-#   projects/<project>/  project.conf (environment variables), dotenv (copied to .env), prepare
+#   projects/<project>/  declared: settings of the project's definition, one per line, never run by a
+#                        shell. Written by hand, and stronger: project.conf (environment variables),
+#                        dotenv (copied to .env), prepare
 #   logs/<task>.log      output of the task; history.tsv: one line per finished task
 #
 # Exit codes of `run`: the command's; 124 timeout; 130 cancelled or client disconnected;
@@ -42,9 +47,11 @@ if [ "$EUID" -eq 0 ]; then
   if [ -n "$account" ] && [ "$account" != root ]; then
     home="$(getent passwd "$account" | cut -d: -f6)"
     cd /
+    # The settings to declare are the only input it needs, and never root's terminal.
+    if [ "${1:-}" != declare ] || [ -t 0 ]; then exec </dev/null; fi
     # Its own session and no control characters: what a run wrote cannot act on root's terminal.
     setsid --wait runuser -u "$account" -- env -i HOME="$home" PATH=/usr/local/bin:/usr/bin:/bin \
-      "$here/runq" "$@" </dev/null 2>&1 |
+      "$here/runq" "$@" 2>&1 |
       LC_ALL=C sed -u -e 's/[\x00-\x08\x0b-\x1f\x7f]//g' -e ':c1' -e 's/\xc2[\x80-\x9f]//g' -e 'tc1' || exit $?
     exit 0
   fi
@@ -227,6 +234,49 @@ CONF
   say "project $name ready: $repo"
 }
 
+# --- declare --------------------------------------------------------------------------------------
+# Input, one line each, values in base64, then "GO": "E <NAME=value>" (variable of every run),
+# "P <argument>" (preparation command, in order), "T <content>" (the .env of the runs). The whole is
+# checked before anything is written.
+MAX_DECLARED=1048576
+cmd_declare() {
+  local name="${1:-}" line value pair text="" size=0 envs=0 args=0 template=0 complete=0
+  valid_name "$name" && [ "$#" -eq 1 ] || die "usage: runq declare <project> (name: a-z 0-9 _ -; settings on the input)"
+  while IFS= read -r -n "$MAX_DECLARED" line; do
+    size=$((size + ${#line} + 1))
+    [ "$size" -le "$MAX_DECLARED" ] || die "settings too large"
+    [ "$line" != GO ] || {
+      complete=1
+      break
+    }
+    value="${line:2}"
+    [[ "$line" =~ ^[EPT]\  && "$value" =~ ^[A-Za-z0-9+/]*={0,2}$ ]] &&
+      printf '%s' "$value" | base64 -d >/dev/null 2>&1 || die "invalid settings"
+    case "$line" in
+      E*)
+        pair="$(printf '%s' "$value" | base64 -d | tr '\000' ' ')"
+        [[ "$pair" =~ ^([A-Z_][A-Z0-9_]{0,63})= ]] || die "invalid variable"
+        # The first two are Spillway's; Bash, which starts the run, keeps the others for itself.
+        case "${BASH_REMATCH[1]}" in
+          SPILLWAY_* | RUNQ_* | BASH* | SHELLOPTS | IFS | UID | EUID | PPID) die "reserved variable: ${BASH_REMATCH[1]}" ;;
+        esac
+        envs=$((envs + 1))
+        ;;
+      P*) args=$((args + 1)) ;;
+      T*) template=$((template + 1)) ;;
+    esac
+    text+="$line"$'\n'
+  done
+  [ "$complete" = 1 ] || die "incomplete settings, nothing changed"
+  [ "$envs" -le 50 ] && [ "$args" -le 64 ] && [ "$template" -le 1 ] || die "too many settings"
+  cmd_init "$name"
+  # Moved in place: a run that starts now reads the former settings or the new ones, never a mix.
+  local file="$SPILLWAY_RUNQ_HOME/projects/$name/declared"
+  printf '%s' "$text" >"$file.$$"
+  mv -f "$file.$$" "$file"
+  say "settings of $name: $envs variable(s), $([ "$args" -gt 0 ] && echo a || echo no) preparation command, $([ "$template" -gt 0 ] && echo a || echo no) .env"
+}
+
 # --- status / cancel / log / clean ------------------------------------------------------------------
 cmd_status() {
   ensure_dirs
@@ -315,6 +365,17 @@ printf "%s\n" "$repo/objects" >"$work/.git/objects/info/alternates"
 cd "$work"
 git checkout -q -f --detach "$sha"
 git clean -q -fd
+prepare=()
+if [ -f "$proj/declared" ]; then
+  while read -r kind value; do
+    case "$kind" in
+      T) printf %s "$value" | base64 -d >.env ;;
+      # The final character keeps the line ends that $(…) would remove.
+      E) value="$(printf %s "$value" | base64 -d; printf x)"; export "${value%x}" ;;
+      P) value="$(printf %s "$value" | base64 -d; printf x)"; prepare+=("${value%x}") ;;
+    esac
+  done <"$proj/declared"
+fi
 if [ -f "$proj/dotenv" ]; then cp "$proj/dotenv" .env; fi
 if [ -f "$proj/project.conf" ]; then set -a; . "$proj/project.conf"; set +a; fi
 . "$settings_lib"
@@ -326,7 +387,8 @@ if [ -n "$base" ]; then
   git check-ref-format "refs/remotes/${SPILLWAY_RUNQ_BASE_REF:-origin/develop}"
   git update-ref "refs/remotes/${SPILLWAY_RUNQ_BASE_REF:-origin/develop}" "$base"
 fi
-if [ -x "$proj/prepare" ]; then "$proj/prepare"; fi
+if [ -x "$proj/prepare" ]; then "$proj/prepare"
+elif [ "${#prepare[@]}" -gt 0 ]; then "${prepare[@]}"; fi
 if [ -n "$sub" ]; then cd "$sub"; fi
 exec "$@"
 '
@@ -549,10 +611,11 @@ cmd_run() {
 
 case "${1:-}" in
   init) shift; cmd_init "$@" ;;
+  declare) shift; cmd_declare "$@" ;;
   run) shift; cmd_run "$@" ;;
   status) cmd_status ;;
   cancel) shift; cmd_cancel "$@" ;;
   log) shift; cmd_log "$@" ;;
   clean) shift; cmd_clean "$@" ;;
-  *) die "usage: runq init|run|status|cancel|log|clean (see the header of the script)" ;;
+  *) die "usage: runq init|declare|run|status|cancel|log|clean (see the header of the script)" ;;
 esac

@@ -29,6 +29,15 @@ describe("the list of tasks", () => {
     expect(link("Carte Trello")).toBe("https://trello.com/c/c1");
   });
 
+  it("announces a branch to create only for a task still waiting", async () => {
+    const tasks = await changed("t-2", { branch: null });
+    const screen = mount(fakeClient({ tasks }), "#/tasks");
+    const { title, level } = tasks[1]!.task;
+    const row = (await screen.findByRole("link", { name: title })).closest("tr")!;
+    expect(within(row).getByText(`niveau ${level}`)).toBeTruthy();
+    expect(within(row).queryByText(/branche à créer/)).toBeNull();
+  });
+
   it("clears filters that match nothing, and keeps the focus", async () => {
     const user = userEvent.setup();
     const screen = mount(fakeClient(), "#/tasks");
@@ -76,6 +85,37 @@ describe("the orchestrator", () => {
     await user.click(screen.getByRole("tab", { name: "Processus (3)" }));
     expect(screen.getByRole("columnheader", { name: "Emplacement" })).toBeTruthy();
     expect(await axeViolations()).toEqual([]);
+  });
+
+  it("shows the tab of the address, from a link or the menu", async () => {
+    const user = userEvent.setup();
+    const screen = mount(fakeClient(), "#/orchestrator/processes");
+    const selected = (name: RegExp) => screen.getByRole("tab", { name }).getAttribute("aria-selected");
+    await screen.findByRole("tab", { name: /^Processus/ });
+    expect(selected(/^Processus/)).toBe("true");
+
+    location.hash = "#/orchestrator/projects";
+    await expect.poll(() => selected(/^Projets/)).toBe("true");
+    await user.click(screen.getByRole("link", { name: "Orchestrateur" }));
+    await expect.poll(() => selected(/^Tâches/)).toBe("true");
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
+
+    // Chosen by hand, then the menu again.
+    await user.click(screen.getByRole("tab", { name: /^Projets/ }));
+    expect(location.hash).toBe("#/orchestrator/projects");
+    await user.click(screen.getByRole("link", { name: "Orchestrateur" }));
+    await expect.poll(() => selected(/^Tâches/)).toBe("true");
+  });
+
+  it("keeps the focus on the tabs while the arrows move between them", async () => {
+    const user = userEvent.setup();
+    const screen = mount(fakeClient(), "#/orchestrator");
+    (await screen.findByRole("tab", { name: /^Tâches/ })).focus();
+    await user.keyboard("{ArrowRight}");
+    await expect.poll(() => location.hash).toBe("#/orchestrator/projects");
+    await user.keyboard("{ArrowRight}");
+    await expect.poll(() => location.hash).toBe("#/orchestrator/processes");
+    expect(document.activeElement).toBe(screen.getByRole("tab", { name: /^Processus/ }));
   });
 });
 
