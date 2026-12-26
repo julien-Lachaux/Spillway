@@ -105,6 +105,44 @@ impl Source {
     }
 }
 
+/// The repository a remote URL names, in one form for SSH and HTTPS: `github.com/owner/repo`. No
+/// user, no token, no port, which differs from one protocol to the other, and no case, which the
+/// forges ignore. `None` for a local path, and for an SSH alias other than Spillway's: it means
+/// nothing on another machine.
+pub fn identity(url: &str) -> Option<String> {
+    if let Some(source) = Source::from_remote_url(url) {
+        return identity(&source.web_url());
+    }
+    if url.len() > MAX_URL_LEN {
+        return None;
+    }
+    let (authority, path) = match url.split_once("://") {
+        Some(("https" | "http" | "ssh" | "git", rest)) => rest.split_once('/')?,
+        Some(_) => return None,
+        None => url.split_once(':')?,
+    };
+    let host = authority.rsplit('@').next()?;
+    let host = match host.split_once(':') {
+        Some((host, port)) if port.bytes().all(|b| b.is_ascii_digit()) => host,
+        Some(_) => return None,
+        None => host,
+    };
+    let named = |text: &str, others: &str| {
+        text.chars()
+            .all(|c| c.is_ascii_alphanumeric() || others.contains(c))
+    };
+    let path = path.trim_matches('/');
+    let path = path.strip_suffix(".git").unwrap_or(path);
+    let fine = host.contains('.')
+        && host.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && named(host, ".-")
+        && !path.contains("..")
+        && path.split('/').all(|part| !part.is_empty())
+        && named(path, "/._~+-");
+    let identity = format!("{host}/{path}").to_ascii_lowercase();
+    (fine && identity.len() <= MAX_PATH_LEN).then_some(identity)
+}
+
 fn parse(url: &str) -> Option<Source> {
     if url.len() > MAX_URL_LEN {
         return None;
@@ -145,6 +183,53 @@ mod tests {
     fn parsed(url: &str) -> (&'static str, String) {
         let source = Source::parse(url).unwrap();
         (source.forge.host(), source.path)
+    }
+
+    #[test]
+    fn one_repository_has_one_identity() {
+        for url in [
+            "git@github-jane-doe-shop:Jane-Doe/Shop.git",
+            "git@github.com:jane-doe/shop.git",
+            "ssh://git@github.com/jane-doe/shop",
+            "ssh://git@github.com:22/jane-doe/shop.git",
+            "https://github.com/jane-doe/shop",
+            "https://GitHub.com/jane-doe/shop.git/",
+            "https://jane:s3cret@github.com/jane-doe/shop.git",
+        ] {
+            assert_eq!(
+                identity(url).as_deref(),
+                Some("github.com/jane-doe/shop"),
+                "{url}"
+            );
+        }
+        for url in [
+            "git@forge.example.com:team/tools/shop.git",
+            "https://forge.example.com:8443/team/tools/shop",
+        ] {
+            assert_eq!(
+                identity(url).as_deref(),
+                Some("forge.example.com/team/tools/shop"),
+                "{url}"
+            );
+        }
+        let long = format!("https://github.com/jane/{}", "a".repeat(200));
+        for url in [
+            "",
+            "/srv/git/shop.git",
+            "../shop",
+            "file:///srv/git/shop.git",
+            "git@work:jane/shop.git",
+            "https://github.com",
+            "https://github.com/",
+            "https://github.com/jane/../shop",
+            "https://github.com/jane//shop",
+            "https://github.com/jane/sh op",
+            "https://jane:s3/cret@github.com/jane/shop",
+            "https://-x.example.com/jane/shop",
+            &long,
+        ] {
+            assert_eq!(identity(url), None, "{url}");
+        }
     }
 
     #[test]

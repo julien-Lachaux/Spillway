@@ -198,6 +198,48 @@ fn failed(report: &Value) -> Vec<&str> {
 // --- Entry points -----------------------------------------------------------
 
 #[test]
+fn the_gate_gives_the_key_of_an_orchestrator_its_own_commands_only() {
+    let machine = Machine::new();
+    let gate = |asked: Option<&str>, command: &str, actor: &str| {
+        let mut gate = machine.command(&["gate", "orchestrator", "demo"]);
+        if let Some(asked) = asked {
+            gate.env("SSH_ORIGINAL_COMMAND", asked);
+        }
+        let request = json!({"contract": 1, "command": command, "actor": actor});
+        feed(gate, request.to_string().as_bytes())
+    };
+    let rpc = Some("spillway-env rpc");
+    let info = data(&gate(rpc, "environment.info", "orchestrator"));
+    assert_eq!(info["name"], "dev-server-1");
+    let version = gate(Some("spillway-env version"), "", "");
+    assert!(version.status.success());
+    assert!(stdout(&version).contains("contract_min"));
+
+    failure(
+        &gate(rpc, "environment.info", "operator"),
+        "not_permitted",
+        1,
+    );
+    failure(
+        &gate(rpc, "project.approve", "orchestrator"),
+        "not_permitted",
+        1,
+    );
+    failure(&gate(Some("sh -c id"), "", ""), "not_permitted", 1);
+    // A line of authorized_keys that names no project opens nothing.
+    failure(
+        &machine.run(&["gate", "orchestrator"]),
+        "invalid_request",
+        2,
+    );
+    failure(
+        &gate(None, "environment.info", "orchestrator"),
+        "not_permitted",
+        1,
+    );
+}
+
+#[test]
 fn version_flag_prints_the_shared_workspace_version() {
     for flag in ["--version", "-V"] {
         let o = Machine::bare().run(&[flag]);
@@ -994,4 +1036,50 @@ fn the_gateway_starts_with_a_right_list_only() {
         refusal.starts_with("gateway: refused: example.net"),
         "{refusal}"
     );
+}
+
+/// The parent is a shell that asks the kernel for nothing, as when a security profile made it forget.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_gateway_of_a_sandbox_ends_with_its_parent() {
+    let dir = TempDir::new().unwrap();
+    let list = dir.path().join("egress.toml");
+    fs::write(&list, "domains = [\"api.example.com\"]").unwrap();
+    let start = |script: &str| {
+        let mut command = Command::new("/bin/sh");
+        command
+            .args(["-c", script, BIN])
+            .args([&list, &dir.path().join("socket")])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        command.spawn().unwrap()
+    };
+
+    let mut parent = start("\"$0\" egress \"$1\" \"$2\" & echo $!; wait");
+    let mut lines = BufReader::new(parent.stdout.take().unwrap()).lines();
+    let gateway = lines.next().unwrap().unwrap();
+    assert_eq!(lines.next().unwrap().unwrap(), "gateway: ready");
+    parent.kill().unwrap();
+    parent.wait().unwrap();
+    // Its output is still read here: only the end of its parent can end it.
+    let over = || match fs::read_to_string(format!("/proc/{gateway}/stat")) {
+        Ok(stat) => stat.contains(") Z "),
+        Err(_) => true,
+    };
+    let ended = (0..100).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        over()
+    });
+    assert!(ended, "the gateway outlives its parent");
+
+    // Nobody is left when it starts: it does not.
+    fs::remove_file(dir.path().join("socket")).unwrap();
+    let mut late = start("read go; exec \"$0\" egress \"$1\" \"$2\"");
+    drop(late.stdout.take());
+    late.stdin.take().unwrap().write_all(b"go\n").unwrap();
+    let late = late.wait_with_output().unwrap();
+    assert_eq!(late.status.code(), Some(1));
+    let message = String::from_utf8_lossy(&late.stderr).into_owned();
+    assert!(message.contains("nobody waits"), "{message}");
 }

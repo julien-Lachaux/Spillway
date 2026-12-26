@@ -7,7 +7,7 @@
 
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
@@ -116,6 +116,11 @@ fn files(context: &Context<'_>, id: &str) -> Result<Files, ContractError> {
     Ok(Files {
         dir: context.store.dir().join("rules").join(id),
     })
+}
+
+/// Where the project of a run is written.
+pub(super) fn project_file(context: &Context<'_>, id: &str) -> Result<PathBuf, ContractError> {
+    Ok(files(context, id)?.dir.join(PROJECT))
 }
 
 fn status(files: &Files, id: &str, tail: usize) -> Result<Output, ContractError> {

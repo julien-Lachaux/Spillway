@@ -15,6 +15,7 @@ spillway-env: CLI of one Spillway environment
 Usage: spillway-env <group> <verb> [--json] [--actor <actor>]
        spillway-env version
        spillway-env rpc
+       spillway-env gate orchestrator <project>...
 
 Commands:
   environment info    name, roles, limits and use of this environment
@@ -113,6 +114,10 @@ Commands:
                       end of the output of a run (200 lines by default)
   version             version and supported contracts, one JSON line
   rpc                 read one JSON request on stdin, answer in JSON lines
+  gate orchestrator <project>...
+                      what sshd runs for the key of a remote orchestrator: only version and
+                      the rpc commands an orchestrator needs, for these projects, as the
+                      actor orchestrator
 
 Options:
   --json              print the result as JSON (the same as rpc)
@@ -134,6 +139,10 @@ pub enum Invocation {
     /// `version`: the frozen line of the contract.
     ContractVersion,
     Rpc,
+    /// `gate orchestrator`: the forced command of an SSH key.
+    Gate {
+        projects: Vec<String>,
+    },
     /// `setup`: the command line only, never a request.
     Setup(local::setup::Options),
     /// `install`: the command line only, never a request.
@@ -158,9 +167,15 @@ pub enum Invocation {
     SelfUpdate {
         agent_user: String,
     },
-    /// `egress <list>`, run by a gateway container: the command line only.
+    /// `egress <list> [<socket>]`, run by a gateway: the command line only.
     Egress {
         list: String,
+        socket: Option<String>,
+    },
+    /// `confined <socket> <argv...>`, the first process of a sandbox: the command line only.
+    Confined {
+        socket: String,
+        argv: Vec<String>,
     },
     /// `forward <name>:<port>`, run by the front of an isolated workspace: the command line only.
     Forward {
@@ -171,11 +186,22 @@ pub enum Invocation {
 
 /// Whether results and failures are printed as JSON. Known even when the rest is wrong.
 pub fn wants_json(args: &[OsString]) -> bool {
-    args.first().is_some_and(|a| a == "rpc") || args.iter().any(|a| a == "--json")
+    args.first().is_some_and(|a| a == "rpc" || a == "gate") || args.iter().any(|a| a == "--json")
 }
 
 /// `model` is `$SPILLWAY_MODEL`.
 pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, ContractError> {
+    // First: what follows is the command of an agent, whose options are its own.
+    if args.first().is_some_and(|a| a == "confined") {
+        let given: Option<Vec<&str>> = args[1..].iter().map(|a| a.to_str()).collect();
+        let Some([socket, argv @ ..]) = given.as_deref() else {
+            return Err(usage("confined takes <socket> <argv...>, in UTF-8".into()));
+        };
+        return Ok(Invocation::Confined {
+            socket: (*socket).into(),
+            argv: argv.iter().map(ToString::to_string).collect(),
+        });
+    }
     let mut words = Vec::new();
     let mut actor = None;
     let mut args = args.iter().map(|a| {
@@ -223,8 +249,13 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
             agent_user: agent_user.into(),
         });
     }
-    if let ["egress", list] = words[..] {
-        return Ok(Invocation::Egress { list: list.into() });
+    if let ["egress", list, ref socket @ ..] = words[..] {
+        if socket.len() < 2 {
+            return Ok(Invocation::Egress {
+                list: list.into(),
+                socket: socket.first().map(ToString::to_string),
+            });
+        }
     }
     if let ["forward", target] = words[..] {
         return Ok(Invocation::Forward {
@@ -273,6 +304,12 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
             "the actor of an rpc call is in the request",
         )),
         ["rpc"] => Ok(Invocation::Rpc),
+        ["gate", "orchestrator", ref projects @ ..] if actor.is_none() && !projects.is_empty() => {
+            Ok(Invocation::Gate {
+                projects: projects.iter().map(|p| p.to_string()).collect(),
+            })
+        }
+        ["gate", ..] => Err(usage("expected 'gate orchestrator <project>...'".into())),
         ["metrics", "collect"] => Ok(Invocation::MetricsCollect),
         ["metrics", "install"] => Ok(Invocation::MetricsInstall),
         ["version" | "rpc", extra, ..] => Err(usage(format!("unexpected argument {extra:?}"))),
@@ -401,6 +438,12 @@ mod tests {
             ("version", Invocation::ContractVersion),
             ("version --json", Invocation::ContractVersion),
             ("rpc", Invocation::Rpc),
+            (
+                "gate orchestrator demo shop/api",
+                Invocation::Gate {
+                    projects: vec!["demo".into(), "shop/api".into()],
+                },
+            ),
         ] {
             assert_eq!(parse(&args(line), None), Ok(expected), "{line}");
         }

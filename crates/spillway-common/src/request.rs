@@ -11,10 +11,36 @@ use crate::envelope::{ContractError, CONTRACT, CONTRACT_MAX, CONTRACT_MIN};
 /// Largest request read, in bytes.
 pub const MAX_REQUEST_BYTES: usize = 64 * 1024;
 /// Largest request of [`LONG_COMMANDS`]: a brief alone may hold 64 KiB, which JSON
-/// can write on six bytes each, a task holds its instructions and log, and an approval may name
-/// many files.
+/// can write on six bytes each, a task holds its instructions and log, an approval may name
+/// many files, and a configuration holds a whole matrix.
 pub const MAX_LONG_REQUEST_BYTES: usize = 512 * 1024;
-const LONG_COMMANDS: [&str; 3] = ["agent.start", "project.approve", "project.import"];
+const LONG_COMMANDS: [&str; 4] = [
+    "agent.start",
+    "configuration.import",
+    "project.approve",
+    "project.import",
+];
+/// Every command `spillway-orchestrator` sends to `spillway-env`, and no other: all that the SSH key
+/// of a remote orchestrator may run.
+pub const ORCHESTRATOR_COMMANDS: [&str; 17] = [
+    "agent.logs",
+    "agent.show",
+    "agent.start",
+    "agent.stop",
+    "environment.info",
+    "project.definition",
+    "project.refs",
+    "provider.check",
+    "repo.list",
+    "rule.show",
+    "rule.start",
+    "workspace.changes",
+    "workspace.down",
+    "workspace.list",
+    "workspace.tests-show",
+    "workspace.tests-start",
+    "workspace.up",
+];
 const MAX_COMMAND_LEN: usize = 64;
 const MAX_ACTOR_LEN: usize = 128;
 

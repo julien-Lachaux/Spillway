@@ -6,7 +6,7 @@ mod git;
 pub(crate) mod group;
 pub(crate) mod layout;
 mod ssh;
-mod url;
+pub mod url;
 
 use std::fs;
 use std::io;

@@ -3,6 +3,7 @@
 
 pub mod activation;
 pub mod api;
+pub mod configuration;
 pub mod environments;
 pub mod error;
 pub mod events;

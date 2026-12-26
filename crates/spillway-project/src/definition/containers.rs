@@ -152,6 +152,8 @@ mod tests {
     fn what_the_mode_does_not_use_is_a_warning() {
         let shared = "[workspace.containers.app]\nimage = \"IMAGE\"\nport = 80\n";
         assert_eq!(codes(Level::Final, shared), ["workspace_containers_unused"]);
+        let sandbox = format!("[agents]\nisolation = \"sandbox\"\nimage = \"IMAGE\"\n{shared}");
+        assert_eq!(codes(Level::Final, &sandbox), ["agent_image_unused"]);
         let up = format!("{ISOLATED}image = \"IMAGE\"\n[workspace]\nup = [\"make\"]\n");
         assert!(codes(Level::Final, &up).contains(&"workspace_up_unused".to_string()));
     }
