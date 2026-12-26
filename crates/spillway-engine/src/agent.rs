@@ -1,14 +1,17 @@
 //! The container of a containerised agent (`agents.isolation = container`,
-//! `specs/spec-container-engine.md`, section 7.2): one per workspace, seeing its worktree and
-//! nothing else of the environment. Engine-neutral: no adapter is named here.
+//! `specs/spec-container-engine.md`, section 7.2): one per workspace, seeing its worktree, what it
+//! needs to run (read-only), and nothing else of the environment. It has no route to the outside:
+//! its [`gateway`] lets the allowed domain names through. Engine-neutral: no adapter is named here.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use crate::gateway::{self, Gateway};
 use crate::{
-    ContainerEngine, ContainerId, ContainerName, ContainerSpec, EngineError, ImageRef, Labels,
-    Mount, NetworkAttachment, NetworkName, NetworkSpec, ObjectKind, PullPolicy, RemoveOpts,
-    ResourceLimits, WorkspaceNames, LABEL_PROJECT, LABEL_WORKSPACE,
+    ContainerEngine, ContainerId, ContainerInfo, ContainerName, ContainerSpec, EngineError,
+    ImageRef, Labels, Mount, NetworkAttachment, NetworkInfo, NetworkName, NetworkSpec, ObjectKind,
+    PullPolicy, RemoveOpts, ResourceLimits, Selector, WorkspaceNames, LABEL_KIND, LABEL_PROJECT,
+    LABEL_WORKSPACE,
 };
 
 /// Where the worktree is in the container.
@@ -16,6 +19,16 @@ pub const WORKTREE_DIR: &str = "/workspace";
 /// The home folder of the agent: in memory, gone with the container.
 pub const HOME_DIR: &str = "/home/agent";
 const TMPFS_BYTES: u64 = 256 << 20;
+
+/// Something the agent reads: its program, its brief. Never writable, so that no session changes
+/// what the next one runs.
+#[derive(Debug, Clone, Copy)]
+pub struct Input<'a> {
+    /// A file or a folder of the environment, absolute.
+    pub source: &'a Path,
+    /// Its place in the container, outside the worktree.
+    pub target: &'a str,
+}
 
 /// What the caller decides about one agent.
 #[derive(Debug, Clone)]
@@ -25,18 +38,24 @@ pub struct Agent<'a> {
     pub project: &'a str,
     /// The workspace's Git worktree, absolute, as Git created it.
     pub worktree: &'a Path,
-    /// From the project (`agents.image` or the role's own).
+    /// From the project (`agents.image` or the role's own), pinned by digest.
     pub image: ImageRef,
+    /// The program and its arguments: the entry point of the image is not used.
     pub argv: Vec<String>,
-    /// The whole environment of the agent, besides `HOME`. Nothing is inherited.
+    /// The whole environment of the agent, besides `HOME` and the proxy variables. Nothing is
+    /// inherited.
     pub env: BTreeMap<String, String>,
+    pub inputs: &'a [Input<'a>],
     pub resources: ResourceLimits,
+    pub gateway: Gateway<'a>,
 }
 
-/// The network and the container of one agent.
+/// The networks and the containers of one agent.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AgentPlan {
-    pub network: NetworkSpec,
+    /// The agent's, without a route to the outside, then the one the gateway goes out by.
+    pub networks: [NetworkSpec; 2],
+    pub gateway: ContainerSpec,
     pub container: ContainerSpec,
 }
 
@@ -50,10 +69,22 @@ pub fn name(workspace: &WorkspaceNames) -> String {
     format!("agent-{}", workspace.slug())
 }
 
-/// Refuses a worktree that would give the container more than the worktree: a link, or a `.git`
-/// that is not the plain file of a linked worktree (a clone would expose every branch and the
-/// hooks that run on the environment).
+/// `_` is in no slug: the gateway of `demo` never has the name of the agent of another workspace.
+fn gateway_name(workspace: &WorkspaceNames) -> String {
+    format!("{}_gateway", name(workspace))
+}
+
+fn labels(agent: &Agent<'_>) -> Result<Labels, EngineError> {
+    Labels::new(ObjectKind::Agent, agent.environment)?
+        .with(LABEL_PROJECT, agent.project)?
+        .with(LABEL_WORKSPACE, agent.workspace.slug())
+}
+
+/// Refuses an image that a tag could change, and a worktree that would give the container more than
+/// the worktree: a link, or a `.git` that is not the plain file of a linked worktree (a clone would
+/// expose every branch and the hooks that run on the environment).
 pub fn plan(agent: Agent<'_>) -> Result<AgentPlan, EngineError> {
+    gateway::pinned("agent", &agent.image)?;
     let is = |path: &Path, wanted: fn(&std::fs::Metadata) -> bool| {
         path.symlink_metadata().is_ok_and(|m| wanted(&m))
     };
@@ -64,18 +95,23 @@ pub fn plan(agent: Agent<'_>) -> Result<AgentPlan, EngineError> {
             "worktree: expected the folder of a linked Git worktree",
         ));
     }
-    let (Some(worktree), Some(git_file)) = (agent.worktree.to_str(), git_file.to_str()) else {
-        return Err(invalid("worktree: expected a UTF-8 path"));
-    };
-    let labels = Labels::new(ObjectKind::Agent, agent.environment)?
-        .with(LABEL_PROJECT, agent.project)?
-        .with(LABEL_WORKSPACE, agent.workspace.slug())?;
-    let network = NetworkSpec {
-        name: NetworkName::new(name(agent.workspace))?,
+    let labels = labels(&agent)?;
+    let inside = NetworkName::new(name(agent.workspace))?;
+    let outside = NetworkName::new(gateway_name(agent.workspace))?;
+    let network = |name: &NetworkName, internal| NetworkSpec {
+        name: name.clone(),
         labels: labels.clone(),
-        // The agent reaches its model provider.
-        internal: false,
+        internal,
     };
+    let networks = [network(&inside, true), network(&outside, false)];
+    let gateway = gateway::container(
+        agent.gateway,
+        ContainerName::new(gateway_name(agent.workspace))?,
+        labels.clone(),
+        &inside,
+        &outside,
+    )?;
+
     let mut container = ContainerSpec::new(
         ContainerName::new(name(agent.workspace))?,
         agent.image,
@@ -83,22 +119,38 @@ pub fn plan(agent: Agent<'_>) -> Result<AgentPlan, EngineError> {
         agent.resources,
     );
     container.argv = agent.argv;
+    container.skip_entrypoint = true;
     container.env = agent.env;
     container.env.insert("HOME".into(), HOME_DIR.into());
+    for (key, value) in gateway::variables() {
+        container.env.insert(key.into(), value);
+    }
     container.workdir = Some(WORKTREE_DIR.into());
     container.mounts = vec![
         Mount::Bind {
-            source: worktree.into(),
+            source: gateway::utf8("worktree", agent.worktree)?.into(),
             target: WORKTREE_DIR.into(),
             read_only: false,
         },
-        // Git on the environment follows this file: the agent must not redirect it.
+        // Git on the environment follows this file: the agent must not redirect it. The folder it
+        // names is not in the container.
         Mount::Bind {
-            source: git_file.into(),
+            source: gateway::utf8("worktree", &git_file)?.into(),
             target: format!("{WORKTREE_DIR}/.git"),
             read_only: true,
         },
     ];
+    for input in agent.inputs {
+        // Mounting there would create the target in the worktree itself.
+        if Path::new(input.target).starts_with(WORKTREE_DIR) {
+            return Err(invalid("input: its place cannot be in the worktree"));
+        }
+        container.mounts.push(Mount::Bind {
+            source: gateway::utf8("input", input.source)?.into(),
+            target: input.target.into(),
+            read_only: true,
+        });
+    }
     for target in ["/tmp", HOME_DIR] {
         container.mounts.push(Mount::Tmpfs {
             target: target.into(),
@@ -106,34 +158,88 @@ pub fn plan(agent: Agent<'_>) -> Result<AgentPlan, EngineError> {
         });
     }
     container.networks = vec![NetworkAttachment {
-        network: network.name.clone(),
+        network: inside,
         aliases: Vec::new(),
     }];
     // Root of a rootless engine is the agent account, which owns the worktree; no capability.
     container.security.user = Some("0:0".into());
     container.validate()?;
-    Ok(AgentPlan { network, container })
+    Ok(AgentPlan {
+        networks,
+        gateway,
+        container,
+    })
 }
 
-/// Create the agent's network and container, and start it. The image must already be on the
-/// environment: no registry is contacted. A container that does not start is removed.
+/// Create the networks, the gateway and the container of the agent, and start it. The images must
+/// already be on the environment: no registry is contacted. What an earlier agent of the workspace
+/// left is removed first, so that a network that already exists is not taken as it is. After an
+/// error, nothing runs.
 pub async fn start(
     engine: &dyn ContainerEngine,
+    workspace: &WorkspaceNames,
     plan: &AgentPlan,
 ) -> Result<ContainerId, EngineError> {
-    engine
-        .ensure_image(&plan.container.image, PullPolicy::Never)
-        .await?;
-    engine.ensure_network(&plan.network).await?;
-    let id = engine.create(&plan.container).await?;
-    if let Err(error) = engine.start(&id).await {
-        let opts = RemoveOpts {
-            force: true,
-            anonymous_volumes: true,
-        };
-        // The first error is the one to report; `workspace.down` removes what stays.
-        let _ = engine.remove(&id, opts).await;
-        return Err(error);
+    for image in [&plan.gateway.image, &plan.container.image] {
+        engine.ensure_image(image, PullPolicy::Never).await?;
     }
-    Ok(id)
+    remove(engine, workspace).await?;
+    let started = async {
+        for network in &plan.networks {
+            engine.ensure_network(network).await?;
+        }
+        gateway::start(engine, &plan.gateway).await?;
+        let id = engine.create(&plan.container).await?;
+        engine.start(&id).await?;
+        Ok(id)
+    }
+    .await;
+    if started.is_err() {
+        // The first error is the one to report; `workspace.down` removes what stays.
+        let _ = remove(engine, workspace).await;
+    }
+    started
+}
+
+/// The container of the workspace's agent, in any state.
+pub async fn find(
+    engine: &dyn ContainerEngine,
+    workspace: &WorkspaceNames,
+) -> Result<Option<ContainerInfo>, EngineError> {
+    let name = name(workspace);
+    let found = engine.list_containers(&selector(workspace)?).await?;
+    Ok(found
+        .into_iter()
+        .find(|c| c.name.as_str() == name && is_agent(&c.labels)))
+}
+
+fn selector(workspace: &WorkspaceNames) -> Result<Selector, EngineError> {
+    Selector::label(LABEL_WORKSPACE, workspace.slug())
+}
+
+fn is_agent(labels: &BTreeMap<String, String>) -> bool {
+    labels.get(LABEL_KIND).map(String::as_str) == Some(ObjectKind::Agent.as_str())
+}
+
+/// Remove the agent of the workspace, running or not, with its gateway and its networks. Nothing
+/// there is a success.
+pub async fn remove(
+    engine: &dyn ContainerEngine,
+    workspace: &WorkspaceNames,
+) -> Result<(), EngineError> {
+    let selector = selector(workspace)?;
+    let opts = RemoveOpts {
+        force: true,
+        anonymous_volumes: true,
+    };
+    for container in engine.list_containers(&selector).await? {
+        if is_agent(&container.labels) {
+            engine.remove(&container.id, opts).await?;
+        }
+    }
+    let networks: Vec<NetworkInfo> = engine.list_networks(&selector).await?;
+    for network in networks.iter().filter(|n| is_agent(&n.labels)) {
+        engine.remove_network(&network.name).await?;
+    }
+    Ok(())
 }

@@ -170,6 +170,8 @@ pub struct ContainerSpec {
     /// Arguments given to the image's entry point; empty: the image's own command. An argument
     /// list, never a shell string.
     pub argv: Vec<String>,
+    /// Run `argv` itself: the image's entry point is not used.
+    pub skip_entrypoint: bool,
     /// The whole environment Spillway adds. Nothing is inherited from the calling process.
     pub env: BTreeMap<String, String>,
     pub workdir: Option<String>,
@@ -195,6 +197,7 @@ impl ContainerSpec {
             name,
             image,
             argv: Vec::new(),
+            skip_entrypoint: false,
             env: BTreeMap::new(),
             workdir: None,
             mounts: Vec::new(),
@@ -227,6 +230,9 @@ impl ContainerSpec {
     pub fn validate(&self) -> Result<(), EngineError> {
         if self.argv.iter().any(|a| a.contains('\0')) {
             return Err(bad("argv: NUL byte"));
+        }
+        if self.skip_entrypoint && self.argv.first().is_none_or(String::is_empty) {
+            return Err(bad("argv: a program is required without the entry point"));
         }
         for (key, value) in &self.env {
             let key_ok = key.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
