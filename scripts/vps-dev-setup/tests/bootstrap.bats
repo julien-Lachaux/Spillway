@@ -394,7 +394,7 @@ restrict,command=\"/usr/local/bin/spillway-env gate orchestrator blog\",from=\"1
   load_helpers
   local dir="$BATS_TEST_TMPDIR/orchestrators" bad
   for bad in '' '# projects:' '# projects: a"b' "# projects: a'b" '# projects: a;id' '# projects: $(id)' '# projects: a`id`' \
-      '# projects: a\ b' '# projects: a,b' '# projects: -x' '# projects: ../x' '# projects: a/b/c' '# projects: *' \
+      '# projects: a\ b' '# projects: a,b' '# projects: -x' '# projects: -n a' '# projects: -e a' $'# projects: a\r' '# projects: ../x' '# projects: a/b/c' '# projects: *' \
       $'# projects: a\n# projects: b' $'# note\n# projects: a' $'# projects: a\n# from: 0.0.0.0/0'; do
     orchestrator orch-1 "$bad"
     run orchestrator_keys "$dir"

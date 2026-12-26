@@ -240,7 +240,7 @@ runner_keys() { restricted_keys runner "$1"; }
 orchestrator_keys() { restricted_keys orchestrator "$1"; }
 
 restricted_keys() {
-  local LC_ALL=C kind=$1 dir=$2 file name line number from count head projects command seen=" "
+  local LC_ALL=C kind=$1 dir=$2 file name line number from count head projects words command seen=" "
   local project='[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)?'
   refuse() { echo "$file${number:+, line $number}: $1" >&2; }
   for file in "$dir"/*.pub; do
@@ -262,7 +262,8 @@ restricted_keys() {
       elif [[ "$kind" == orchestrator && "$line" =~ ^#[[:space:]]*projects[[:space:]]*:(.*)$ ]]; then
         (( number == ++head )) && [[ -z "$projects" ]] \
           || { refuse "'# projects:' must come first, once"; return 1; }
-        projects=$(xargs -r <<< "${BASH_REMATCH[1]//[\\\'\"]/!}")
+        read -ra words <<< "${BASH_REMATCH[1]}"
+        projects="${words[*]}"
         [[ "$projects" =~ ^$project(\ $project)*$ ]] \
           || { refuse "'# projects:' takes <project> or <group>/<project>, separated by spaces"; return 1; }
       elif [[ "$line" =~ ^ssh-ed25519\ (AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+/]{43})(\ .*)?$ ]]; then
@@ -588,21 +589,26 @@ if [[ "$ONLY_KEYS" == yes ]]; then
   operator_keys="$KEYS_DIR/$(o=$(recorded_operator "$CONF"); echo "${o:-$OPERATOR_USER}")"
   runner=no
   if has_role runner && [[ -n "$(recorded "$CONF" SPILLWAY_RUNNER_USER)" && -x "$RUNQ_LIB/runq-gate" ]]; then runner=yes; fi
-  [[ "$runner" == yes ]] || has_role dev \
+  # The keys that open a shell stay as they are: their source file is not kept on this machine.
+  : > "$WORK/agent"
+  [[ ! -f "$KEYS_DIR/$AGENT_USER" ]] || not_orchestrators "$KEYS_DIR/$AGENT_USER" > "$WORK/agent"
+  # Without the role dev, the lines of orchestrators left there are removed.
+  agent=no
+  if has_role dev || { [[ -f "$KEYS_DIR/$AGENT_USER" ]] && ! cmp -s "$WORK/agent" "$KEYS_DIR/$AGENT_USER"; }; then agent=yes; fi
+  [[ "$runner" == yes || "$agent" == yes ]] \
     || die "no run queue here: run bootstrap.sh with SPILLWAY_ROLES=runner first"
   # Everything is checked before the first change.
   : > "$WORK/orchestrators"
   if has_role dev; then
     [[ -f "$KEYS_DIR/$AGENT_USER" ]] || die "no keys of $AGENT_USER here: run bootstrap.sh first"
-    # The keys that open a shell stay as they are: their source file is not kept on this machine.
-    not_orchestrators "$KEYS_DIR/$AGENT_USER" > "$WORK/agent"
     prepare_orchestrator_keys "$WORK/agent" "$operator_keys"
   fi
   if [[ "$runner" == yes ]]; then
     prepare_runner_keys "$KEYS_DIR/$AGENT_USER" "$operator_keys" "$WORK/orchestrators"
     write_runner_keys
   fi
-  if has_role dev; then
+  if [[ "$agent" == yes ]]; then
+    has_role dev || echo "No role dev here: no orchestrator keeps its access, whatever $ORCHESTRATORS_DIR holds"
     cat "$WORK/agent" "$WORK/orchestrators" | put_file "$KEYS_DIR/$AGENT_USER" 644
     echo "Remote orchestrators: $(sed -E 's/.* //' "$WORK/orchestrators" | sort -u | tr '\n' ' ')"
   fi
