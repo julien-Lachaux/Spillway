@@ -14,6 +14,10 @@ import type {
   Activity,
   WorkspaceState,
 } from "./data/types";
+import type { InstallProblem } from "./github-setup";
+
+/** In French, zero is singular. */
+const plural = (count: number, one: string, more: string) => `${count} ${Math.abs(count) < 2 ? one : more}`;
 
 export const runState: Record<RunState, string> = {
   waiting: "En attente",
@@ -509,10 +513,6 @@ export const text = {
   githubAbout: "Le jeton reste dans le trousseau de ce poste : il n'est jamais affiché.",
   githubChecking: "Vérification du lien…",
   githubLinked: (login: string) => `Compte lié : ${login}`,
-  startLink: "Lier un compte",
-  codeLabel: "Code à saisir",
-  pageLabel: "Page à ouvrir dans votre navigateur",
-  waitingGithub: "En attente de la saisie du code sur GitHub…",
   githubFirst: "Aucun compte GitHub n'est lié.",
   repositoryKind: "Dépôt",
   newRepository: "Nouveau dépôt",
@@ -764,24 +764,90 @@ export const journalText = {
 };
 
 /** The configuration. */
-export const githubAppText = {
-  title: "Votre GitHub App",
-  why: "Spillway passe par une GitHub App que vous créez une fois. Elle n'appartient qu'à vous : personne d'autre n'a accès à vos dépôts.",
-  steps: [
-    "Ouvrez le formulaire GitHub, déjà rempli avec les permissions utiles.",
-    "Donnez un nom à l'app, cochez « Enable Device Flow », laissez « Expire user authorization tokens » coché, puis créez-la.",
-    "Dans « Install App », installez-la sur les dépôts de votre choix.",
-    "Copiez son « Client ID » (page « General ») dans le champ ci-dessous.",
-  ],
-  open: "Ouvrir le formulaire GitHub",
-  opened: "Formulaire ouvert dans votre navigateur.",
+export const githubSetupText = {
+  name: "Configurer GitHub",
+  end: "GitHub est prêt",
+  fourSteps: "Quatre étapes, à faire une seule fois",
+  why: "Spillway ouvre les bonnes pages, remplit ce qu'il peut et vérifie chaque étape. L'app créée n'appartient qu'à vous : personne d'autre n'a accès à vos dépôts.",
+  started: "Configuration commencée",
+  resume: (count: number) =>
+    `${plural(count, "étape vérifiée", "étapes vérifiées")} sur 4. Vous reprenez là où vous en étiez.`,
+  takeUp: "Reprendre la configuration",
+  yours: "Votre GitHub App",
   clientId: "Client ID",
-  hint: "Ce n'est ni l'App ID ni un secret. Il est enregistré sur ce poste.",
-  save: "Enregistrer",
-  saved: "Client ID enregistré : il servira à la prochaine liaison.",
+  clientHint: "Ce n'est pas un secret. Il est enregistré sur ce poste.",
   change: "Changer d'app",
-  fromVariable:
-    "Fixé par la variable SPILLWAY_GITHUB_CLIENT_ID : retirez-la pour choisir l'app ici.",
+  fromVariable: "Fixé par la variable SPILLWAY_GITHUB_CLIENT_ID : retirez-la pour choisir l'app ici.",
+  steps: {
+    app: {
+      short: "Créer l'app",
+      title: "Créez votre app GitHub",
+      say: "Le formulaire s'ouvre déjà rempli, permissions comprises.",
+      todo: ["Cochez **Enable Device Flow**.", "Cliquez sur **Create GitHub App**, tout en bas."],
+      action: "Ouvrir le formulaire",
+      manual: "J'ai créé l'app",
+      ok: "App créée.",
+      picture: "Le reste est déjà rempli.",
+    },
+    client: {
+      short: "Client ID",
+      title: "Collez le Client ID de l'app",
+      say: "Il est affiché en haut de la page de l'app que vous venez de créer.",
+      action: "Vérifier",
+      waiting: "Vérification auprès de GitHub…",
+      empty: "Collez d'abord le Client ID.",
+      malformed: "Ce texte ne ressemble pas à un Client ID. Il commence en général par « Iv ».",
+      ok: "Client ID reconnu, Device Flow activé.",
+      picture: "Page General de votre app.",
+    },
+    link: {
+      short: "Lier le compte",
+      title: "Liez votre compte",
+      say: "Collez ce code sur la page GitHub, puis autorisez votre app.",
+      action: "Copier le code et ouvrir GitHub",
+      waiting: "En attente de votre autorisation sur GitHub…",
+      ok: (login: string) => `Compte ${login} lié. Le jeton reste dans le trousseau de ce poste.`,
+      picture: "Deux clics, l'un après l'autre.",
+    },
+    install: {
+      short: "Installer l'app",
+      title: "Choisissez les dépôts de Spillway",
+      say: "Votre app ne voit que les dépôts où vous l'installez.",
+      todo: [
+        "À côté de votre app, cliquez sur **Edit**, puis sur **Install App** dans le menu.",
+        "Cliquez sur **Install** à côté de votre compte.",
+        "Choisissez **All repositories**, ou **Only select repositories**, puis **Install**.",
+      ],
+      action: {
+        absent: "Ouvrir vos apps",
+        suspended: "Ouvrir les installations",
+        missing: "Ouvrir les permissions de l'app",
+      },
+      waiting: "En attente de GitHub…",
+      ok: (repositories: number, creates: boolean) =>
+        `App installée sur ${plural(repositories, "dépôt", "dépôts")}, ${
+          creates
+            ? "permissions complètes."
+            : "avec les permissions de lecture et de pull request. GitHub ne dit pas si elle peut créer un dépôt : ce sera vérifié à la première création."
+        }`,
+      picture: "Le choix se change plus tard.",
+    },
+  },
+  problem: (problem: InstallProblem) => {
+    if (problem.kind === "absent") return "L'app n'est plus installée.";
+    if (problem.kind === "suspended") {
+      return `L'installation de l'app sur ${problem.account} est suspendue. Rétablissez-la dans ses réglages, tout en bas de la page.`;
+    }
+    const names = problem.missing.map((name) => permissionNames[name] ?? `« ${name} »`).join(", ");
+    return `L'app est installée sur ${problem.account}, mais il lui manque : ${names}. Ajoutez-le dans « Permissions & events », enregistrez, puis acceptez la demande sur GitHub.`;
+  },
+};
+/** As written on GitHub's pages, with the level Spillway needs. */
+const permissionNames: Record<string, string> = {
+  metadata: "« Metadata » en lecture",
+  contents: "« Contents » en lecture",
+  pull_requests: "« Pull requests » en écriture",
+  repository_creation: "« Repository creation » en écriture",
 };
 export const settingsText = {
   linkedAccount: "Compte lié",
@@ -1197,6 +1263,8 @@ export const guidedText = {
   previous: "← Étape précédente",
   again: "Rouvrir la page",
   retry: "Réessayer",
+  allChecked: "Tout a été vérifié auprès de GitHub.",
+  finish: "Terminer",
   comeBack: "Revenez ici quand c'est fait : la suite est détectée toute seule.",
 };
 
@@ -1212,6 +1280,12 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   release_signature: () =>
     "La version publiée ne peut pas être vérifiée : sa signature ou ses sommes de contrôle ne correspondent pas. Rien n'en est installé.",
   release_no_program: () => "La version publiée ne contient pas ce programme pour ce système.",
+  no_github_app: () => "Aucune app GitHub n'est enregistrée sur ce poste.",
+  unknown_client_id: () => "GitHub ne connaît pas ce Client ID. Copiez la ligne « Client ID », pas « App ID ».",
+  device_flow_disabled: () =>
+    "Device Flow n'est pas activé sur cette app. Cochez « Enable Device Flow » sur sa page General, enregistrez, puis vérifiez à nouveau.",
+  link_refused: () => "L'autorisation a été refusée sur GitHub. Réessayez, puis choisissez « Authorize ».",
+  code_expired: () => "Le code a expiré. Réessayez pour en recevoir un nouveau.",
   git_key_refused: () => "GitHub refuse la clé SSH de ce poste. Ajoutez-la à votre compte, puis vérifiez à nouveau.",
   git_host_unknown: () => "Ce poste ne connaît pas encore les clés d'identité de GitHub. Spillway peut les lire chez GitHub et les enregistrer.",
   git_host_changed: () =>

@@ -1,113 +1,61 @@
 <script setup lang="ts">
-// The operator's own GitHub App: how to create it, then its client id, saved on this computer.
-import { nextTick, onMounted, ref, useId, useTemplateRef } from "vue";
+// The way into the guided setup of GitHub: the first launch, the configuration and the link screen
+// share it.
+import { computed, nextTick, ref, useId, useTemplateRef } from "vue";
 
 import type { DataClient } from "../data/client";
-import type { GithubApp } from "../data/types";
-import { githubAppText, text } from "../strings";
-import ActionButton from "./ActionButton.vue";
+import { setupSteps, type GithubSetupState } from "../github-setup";
+import { githubSetupText as words } from "../strings";
+import GithubSetup from "./GithubSetup.vue";
 
-const props = defineProps<{ client: DataClient; heading: "h2" | "h3" }>();
-/** Whether there is an app to link through. */
-const emit = defineEmits<{ ready: [ready: boolean] }>();
+const props = defineProps<{ client: DataClient; heading: "h2" | "h3"; setup: GithubSetupState }>();
+/** The four steps are checked. */
+const emit = defineEmits<{ finish: [] }>();
 
-/** `null`: not known yet. */
-const app = ref<GithubApp | null>(null);
-const editing = ref(false);
-const typed = ref("");
-const busy = ref(false);
-const status = ref("");
-const failure = ref<string | null>(null);
 const id = useId();
-const field = useTemplateRef("field");
-const change = useTemplateRef("change");
+const { app, login, access, done, failure } = props.setup;
+const known = computed(() => app.value !== undefined && login.value !== undefined);
+const complete = computed(() => done.value.length === setupSteps.length);
+/** `over`: from the first step, with another app. */
+const open = ref<"on" | "over" | null>(null);
+const opener = useTemplateRef("opener");
 
-function took(found: GithubApp): void {
-  app.value = found;
-  editing.value = found.client_id === null;
-  emit("ready", found.client_id !== null);
-}
-
-async function edit(): Promise<void> {
-  typed.value = app.value?.client_id ?? "";
-  status.value = "";
-  editing.value = true;
+async function close(finished: boolean): Promise<void> {
+  open.value = null;
+  await props.setup.refresh();
+  if (finished) emit("finish");
   await nextTick();
-  field.value?.focus();
+  opener.value?.focus();
 }
-
-/** The form leaves with its buttons: the focus goes back to where it came from. */
-async function leave(): Promise<void> {
-  editing.value = false;
-  failure.value = null;
-  await nextTick();
-  change.value?.focus();
-}
-
-async function save(): Promise<void> {
-  if (busy.value) return;
-  busy.value = true;
-  failure.value = null;
-  try {
-    took(await props.client.saveGithubApp(typed.value.trim()));
-    status.value = githubAppText.saved;
-    await leave();
-  } catch (error) {
-    failure.value = error instanceof Error ? error.message : String(error);
-  } finally {
-    busy.value = false;
-  }
-}
-
-onMounted(async () => {
-  try {
-    took(await props.client.githubApp());
-  } catch (error) {
-    failure.value = error instanceof Error ? error.message : String(error);
-    // Saving a client id replaces a file that cannot be read.
-    editing.value = true;
-  }
-});
 </script>
 
 <template>
-  <section :aria-labelledby="`${id}-title`">
-    <component :is="heading" :id="`${id}-title`">{{ githubAppText.title }}</component>
-    <template v-if="editing">
-      <p>{{ githubAppText.why }}</p>
-      <ol>
-        <li v-for="step in githubAppText.steps" :key="step">{{ step }}</li>
-      </ol>
-      <ActionButton :label="githubAppText.open" :done="githubAppText.opened" :action="() => client.openNewGithubApp()" />
-      <form class="form" @submit.prevent="save">
-        <label :for="`${id}-client`">{{ githubAppText.clientId }}</label>
-        <input
-          :id="`${id}-client`"
-          ref="field"
-          v-model="typed"
-          type="text"
-          required
-          maxlength="100"
-          autocomplete="off"
-          spellcheck="false"
-          :aria-describedby="`${id}-hint`"
-        />
-        <p :id="`${id}-hint`" class="detail">{{ githubAppText.hint }}</p>
-        <p class="actions">
-          <button type="submit" class="primary" :aria-disabled="busy">{{ githubAppText.save }}</button>
-          <button v-if="app?.client_id" type="button" class="ghost" @click="leave">{{ text.cancel }}</button>
-        </p>
-      </form>
-    </template>
-    <template v-else-if="app?.client_id">
+  <section v-if="known" :aria-labelledby="`${id}-title`">
+    <component :is="heading" :id="`${id}-title`">{{
+      complete ? words.yours : done.length ? words.started : words.fourSteps
+    }}</component>
+    <template v-if="complete">
       <dl class="pairs">
-        <dt>{{ githubAppText.clientId }}</dt>
-        <dd class="mono">{{ app.client_id }}</dd>
+        <dt>{{ words.clientId }}</dt>
+        <dd class="mono">{{ app?.client_id }}</dd>
       </dl>
-      <p v-if="app.from_variable" class="detail">{{ githubAppText.fromVariable }}</p>
-      <p v-else><button ref="change" type="button" @click="edit">{{ githubAppText.change }}</button></p>
+      <p v-if="app?.from_variable" class="detail">{{ words.fromVariable }}</p>
+      <p v-else><button ref="opener" type="button" @click="open = 'over'">{{ words.change }}</button></p>
     </template>
-    <p role="status">{{ status }}</p>
-    <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
+    <template v-else>
+      <p class="detail">{{ done.length ? words.resume(done.length) : words.why }}</p>
+      <p v-if="failure" role="alert" class="reason">{{ failure }}</p>
+      <p><button ref="opener" type="button" class="primary" @click="open = 'on'">{{ done.length ? words.takeUp : words.name }}</button></p>
+    </template>
+    <GithubSetup
+      v-if="open"
+      :client="client"
+      :app="app ?? null"
+      :login="login ?? null"
+      :access="access"
+      :done="open === 'over' ? [] : done"
+      @quit="close(false)"
+      @finish="close(true)"
+    />
   </section>
 </template>

@@ -2611,13 +2611,37 @@ tr.is-stale > td a {
 .guided-step h1 {
   font-size: 22px;
   line-height: 1.25;
-  outline: none;
 }
 
 .guided-step .say {
   max-width: 60ch;
   margin: 8px 0 16px;
   font-size: 15px;
+}
+
+.guided-end h1 {
+  font-size: 22px;
+}
+
+.guided-end ul {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 20px;
+  list-style: none;
+}
+
+.guided-end li {
+  display: flex;
+  gap: 10px;
+}
+
+.guided-end li > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.guided-end .ok {
+  color: var(--color-ok);
 }
 
 .guided-copy {

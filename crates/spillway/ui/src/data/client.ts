@@ -10,6 +10,7 @@ import type {
   DeploymentReady,
   DeploymentStep,
   EnvironmentSnapshot,
+  GithubAccess,
   GithubApp,
   GithubCode,
   GithubPage,
@@ -113,9 +114,10 @@ export interface DataClient {
   /** The linked account, or `null`. The token is never given to the view. */
   githubStatus(): Promise<string | null>;
   githubApp(): Promise<GithubApp>;
-  saveGithubApp(clientId: string): Promise<GithubApp>;
-  /** GitHub's form for a new app, in the browser. */
-  openNewGithubApp(): Promise<void>;
+  /** Saves the client id once GitHub knows the app and lets it link. */
+  checkGithubApp(clientId: string): Promise<GithubApp>;
+  /** Where the app is installed. */
+  githubAccess(): Promise<GithubAccess[]>;
   startGithubLink(): Promise<GithubCode>;
   /** `null` while GitHub waits for the code. */
   pollGithubLink(): Promise<string | null>;
@@ -182,14 +184,26 @@ export interface FakeData {
   /** The account linked to GitHub. */
   github: string | null;
   githubApp: GithubApp;
+  /** Where the app is installed; a page of GitHub that is opened installs it when nowhere. */
+  access: GithubAccess[];
   /** The checks before a deployment that fail: the code of each, and its subject. */
   refused: Partial<Record<Preflight, [code: string, subject?: string]>>;
 }
+
+const installed: GithubAccess = {
+  account: "octo-example",
+  repositories: 4,
+  all: false,
+  suspended: false,
+  missing: [],
+  creates: true,
+};
 
 const defaults = {
   ...fake,
   ...derived,
   githubApp: { client_id: "Iv1.example", from_variable: false },
+  access: [installed],
   refused: {},
 } as unknown as FakeData;
 
@@ -573,13 +587,18 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
       }),
     githubStatus: () => answer(() => account),
     githubApp: () => answer(() => ({ ...app })),
-    saveGithubApp: (clientId) =>
+    checkGithubApp: (clientId) =>
       answer(() => {
-        if (!/^[\w.-]{1,100}$/.test(clientId)) throw new Error("this is not a client id (invalid_request)");
+        if (!/^[\w.-]{1,100}$/.test(clientId)) throw new CommandFailure("invalid_request");
+        if (/^\d+$/.test(clientId)) throw new CommandFailure("unknown_client_id");
         app.client_id = clientId;
         return { ...app };
       }),
-    openNewGithubApp: () => answer(() => undefined),
+    githubAccess: () =>
+      answer(() => {
+        if (!account) throw new Error("not linked to GitHub");
+        return all.access;
+      }),
     startGithubLink: () =>
       answer(() => {
         if (app.client_id === null) throw new Error("no GitHub App is set (no_github_app)");
@@ -616,7 +635,10 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
           { account: "acme", organization: true },
         ];
       }),
-    openGithubPage: () => answer(() => undefined),
+    openGithubPage: (page) =>
+      answer(() => {
+        if (page === "apps" && !all.access.length) all.access.push(installed);
+      }),
     trustGithub: () =>
       answer(() => {
         delete all.refused.git;

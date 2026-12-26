@@ -51,8 +51,8 @@ test("setting up invokes its commands, and reads the account alone", async () =>
   await client.addEnvironment("dev-1", "a@b", "SHA256:x");
   expect(await client.githubStatus()).toBe("octo");
   await client.githubApp();
-  await client.saveGithubApp("Iv1.abc");
-  await client.openNewGithubApp();
+  await client.checkGithubApp("Iv1.abc");
+  await client.githubAccess();
   await client.startGithubLink();
   expect(await client.pollGithubLink()).toBe("octo");
   await client.createProject({ environment: "local", name: "demo", public: false });
@@ -75,8 +75,8 @@ test("setting up invokes its commands, and reads the account alone", async () =>
     ["environment_add", { name: "dev-1", address: "a@b", fingerprint: "SHA256:x" }],
     ["github_status", {}],
     ["github_app", {}],
-    ["github_app_save", { client_id: "Iv1.abc" }],
-    ["github_app_open", {}],
+    ["github_app_check", { client_id: "Iv1.abc" }],
+    ["github_access", {}],
     ["github_link_start", {}],
     ["github_link_poll", {}],
     ["project_create", { environment: "local", name: "demo", public: false }],

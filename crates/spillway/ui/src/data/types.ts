@@ -397,6 +397,19 @@ export interface GithubApp {
   from_variable: boolean;
 }
 
+/** An account the app is installed on. */
+export interface GithubAccess {
+  account: string;
+  repositories: number;
+  /** Every repository of the account, the next ones included. */
+  all: boolean;
+  suspended: boolean;
+  /** Permissions the app lacks there, in the words of GitHub's API. */
+  missing: string[];
+  /** Whether it may create repositories; `null`: GitHub does not say. */
+  creates: boolean | null;
+}
+
 /** The code to type on github.com. The device code stays in the core. */
 export interface GithubCode {
   code: string;
@@ -435,7 +448,7 @@ export interface Owner {
 }
 
 /** A page of GitHub: the core knows its address. */
-export type GithubPage = "deploy-key" | "ssh-key" | "installations" | "permissions";
+export type GithubPage = "deploy-key" | "ssh-key" | "installations" | "permissions" | "new-app" | "device" | "apps";
 
 /** A deployment recorded and ready for its next step: nothing of it was run by the call. */
 export interface DeploymentReady extends Deployment {

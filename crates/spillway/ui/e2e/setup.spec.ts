@@ -1,3 +1,5 @@
+import type { Page } from "@playwright/test";
+
 import { axeViolations, expect, open, test, title, choose } from "./fixtures";
 
 test("an environment is added with the keyboard, after the fingerprint is confirmed", async ({ page }) => {
@@ -14,24 +16,40 @@ test("an environment is added with the keyboard, after the fingerprint is confir
   await expect(title(page)).toHaveText("dev-9");
 });
 
-test("the GitHub App is changed with the keyboard, from the configuration", async ({ page }) => {
+test("GitHub is set up with the keyboard, from the configuration", async ({ page }) => {
   await open(page, "#/configuration");
-  await page.getByRole("button", { name: "Changer d'app" }).press("Enter");
-  const field = page.getByLabel("Client ID");
-  await expect(field).toBeFocused();
+  await page.getByRole("button", { name: "Reprendre la configuration" }).press("Enter");
+  const step = (name: string) => page.getByRole("heading", { level: 1, name });
+  await expect(step("Étape 3 sur 4 : Liez votre compte")).toBeFocused();
+  await expect(page.locator("code", { hasText: "ABCD-1234" })).toBeVisible();
   expect(await axeViolations(page)).toEqual([]);
-  await field.fill("Iv1.mine");
-  await field.press("Enter");
-  await expect(page.getByText("Iv1.mine")).toBeVisible();
+  // Left, then taken up again at the same step, with the focus back where it came from.
+  await page.getByRole("button", { name: "Quitter et reprendre plus tard" }).press("Enter");
+  const takeUp = page.getByRole("button", { name: "Reprendre la configuration" });
+  await expect(takeUp).toBeFocused();
+  await takeUp.press("Enter");
+  await page.getByRole("button", { name: "Copier le code et ouvrir GitHub" }).press("Enter");
+  await expect(page.getByText("Compte octo-example lié.", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Continuer" }).press("Enter");
+  await expect(step("Étape 4 sur 4 : Choisissez les dépôts de Spillway")).toBeFocused();
+  await page.getByRole("button", { name: "Continuer" }).press("Enter");
+  await expect(step("GitHub est prêt")).toBeFocused();
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole("button", { name: "Terminer" }).press("Enter");
   await expect(page.getByRole("button", { name: "Changer d'app" })).toBeFocused();
 });
 
-test("GitHub is linked, then a project is created", async ({ page }) => {
+/** From a linked app, the account: the two steps left. */
+async function link(page: Page) {
   await open(page, "#/link-github");
-  await page.getByRole("button", { name: "Lier un compte" }).press("Enter");
-  await expect(page.getByText("ABCD-1234")).toBeVisible();
-  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole("button", { name: "Reprendre la configuration" }).press("Enter");
+  await page.getByRole("button", { name: "Copier le code et ouvrir GitHub" }).press("Enter");
+  for (const name of ["Continuer", "Continuer", "Terminer"]) await page.getByRole("button", { name }).press("Enter");
   await expect(page.getByText("Compte lié : octo-example")).toBeVisible();
+}
+
+test("GitHub is linked, then a project is created", async ({ page }) => {
+  await link(page);
   // The fake client lives as long as the page: go on without loading it again.
   await page.getByRole("link", { name: "Ajouter un projet" }).press("Enter");
   await page.getByLabel("Nom du dépôt").fill("demo-new");
@@ -43,9 +61,7 @@ test("GitHub is linked, then a project is created", async ({ page }) => {
 });
 
 test("a failed step is retried alone, and GitHub is unlinked, with the keyboard", async ({ page }) => {
-  await open(page, "#/link-github");
-  await page.getByRole("button", { name: "Lier un compte" }).press("Enter");
-  await expect(page.getByText("Compte lié : octo-example")).toBeVisible();
+  await link(page);
   await page.getByRole("link", { name: "Ajouter un projet" }).press("Enter");
   await choose(page, page.getByLabel("Dépôt", { exact: true }), "Dépôt existant");
   await expect(page.getByRole("table", { name: "Dépôts accessibles" })).toBeVisible();
