@@ -57,7 +57,7 @@ contract number does not move):
 | `agent.stop` | M | `slug`. Stops the session's process group. |
 | `agent.logs` | R | `slug`, `tail?`: raw lines, untrusted. |
 | `workspace.changes` | R | `slug`, `base`: commit, clean or not, files with added and removed lines. |
-| `provider.check` | R | per provider: `configured`, `responds` (tested only with `test: true`). |
+| `provider.check` | R | per provider: `configured`, `responds` (tested only with `test: true`, and only that of `provider` when given), `quota` and `note` as `providers.toml` writes them. |
 
 The command that runs a provider's agent is read from the dev environment's own configuration
 (an argv per provider, never a shell). `agent.start` takes **no argv and no environment
@@ -110,7 +110,8 @@ any non-final state `-> failed`; `failed -> waiting` only by `task.retry`.
 ### Levels and models
 
 - The level (1 to 5) comes from the brief and is never changed by the orchestrator: it is passed
-  as is to `pick`, with `--failures`.
+  as is to `pick`, with `--failures`. Only the operator changes it, and only downwards, on a
+  task that waits for an approval (`task.lower-level`).
 - `pick` is the library call behind `spillway-orchestrator routing pick`, with the matrix of this
   machine (the operator's copy).
 - Approval needed (exit 5): the task waits with `approval`. `task.approve` (operator) runs
@@ -211,6 +212,7 @@ is not copied by the orchestrator: the managed agent definition tells the agent 
 | `task.stop` | M | stops the session; `failed` (`stopped`). The workspace stays. |
 | `task.retry` | M | `failed -> waiting`, attempts kept |
 | `task.approve` | O | `task`, `level`, `by`, `reason?` |
+| `task.lower-level` | O | `task`, `level`: under the task's and under the highest one; refused (`invalid_state`) when the task does not wait for an approval, or when a default or its failures would send it back up |
 | `task.link`, `task.publication`, `task.pull-request` | O | data from the client |
 | `rule.list`, `rule.enable`, `rule.runs` | R, O, R | [spec-rules.md](spec-rules.md) |
 | `provider.list` | R | per provider and dev environment: configured, responds; `test: true` tests now |

@@ -132,6 +132,8 @@ describe("adding an environment", () => {
     await user.click(button("Tester la connexion"));
     await user.click(await page.findByRole("checkbox", { name: /Cette empreinte/ }));
     await user.click(button("Ajouter"));
+    // The server is a `dev` one already: that role goes only if the operator says so.
+    await user.click(await page.findByRole("button", { name: "Remplacer les rôles" }));
     expect(await heading("dev-9")).toBeTruthy();
     expect(roles).toHaveBeenCalledWith("dev-9", ["runner"]);
   });

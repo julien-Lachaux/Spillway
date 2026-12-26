@@ -285,7 +285,7 @@ spillway-env agent start <slug> --role <role> --provider <name> --model <model> 
 spillway-env agent show|stop <slug>
 spillway-env agent logs <slug> [--tail <n>]
 spillway-env workspace changes <slug> --base <ref>
-spillway-env provider check [--test]
+spillway-env provider check [--test] [--provider <name>]
 ```
 
 En RPC, `agent.start` prend `slug`, `role`, `provider`, `model`, `brief` (64 Kio au plus), `attempt`, `timeout_seconds` (86400
@@ -319,7 +319,14 @@ fusionnez la pull request. `repo list --json` donne la règle de chaque projet (
 [providers.example]
 command = ["/usr/local/bin/example-agent", "{model}", "{role}"]
 test = ["/usr/local/bin/example-agent", "--version"]   # optional
+quota = "40 requests a minute"                             # optional
+note = "Prompts are recorded"                              # optional
 ```
+
+`quota` et `note` sont des mots de l'opérateur sur le fournisseur : l'application de bureau les affiche tels
+quels, et rien ne les interprète. Chacun tient en une ligne de 200 caractères au plus, et ne contient jamais de
+secret. Un `spillway-env` qui ne connaît pas ces clés refuse un fichier qui les contient : mettez-le à jour
+d'abord.
 
 Le programme est un chemin absolu ou un nom de `/usr/local/bin`, `/usr/bin` ou `/bin` ; il n'y a pas de shell. Un argument qui
 vaut exactement `{model}` ou `{role}` est remplacé. Le programme reçoit :
@@ -905,4 +912,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`.
-<!-- translates: 557d4e6b6e4193cc8c9d88bb9a4ef6e9c53389a6 -->
+<!-- translates: d0d975e19e294789b5b205bac7d3e33cb8d2ddd1 -->

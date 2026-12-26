@@ -3305,6 +3305,56 @@ main > .actions {
   }
 }
 
+/* The models of a level (new task, task that waits for the highest one). */
+.level-box > p,
+.level-models {
+  margin: 0 0 6px;
+}
+
+.level-models {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 6px 16px;
+  padding: 0;
+  list-style-position: inside;
+}
+
+.level-models li {
+  overflow-wrap: anywhere;
+}
+
+.level-models li > .detail {
+  display: block;
+}
+
+.level-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Environment settings: the help of a choice goes under its name, the parts of a line are apart,
+   and a gauge beside its figures is the bar alone. */
+.form label.choice .detail {
+  display: block;
+}
+
+.feeders li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.measure[data-bare] {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.measure[data-bare] .gauge {
+  width: 100%;
+}
+
 /* The workspace page: texts that follow each other keep a space between them. */
 .workspace-worktree,
 .log-filter,
