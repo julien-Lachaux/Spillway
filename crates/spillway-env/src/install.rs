@@ -23,6 +23,7 @@ use spillway_common::environment::{Kind, Role};
 use spillway_common::release::{asset_name, checksums, Curl, Http, DOWNLOADS, KEY_FILE};
 use spillway_engine::clean_text;
 
+use crate::local;
 use crate::machine::{read_bounded, Machine};
 use crate::settings::{self, Settings, Source};
 use crate::update::release;
@@ -174,7 +175,8 @@ fn target(machine: &Machine, settings: &Settings) -> Result<Target, ContractErro
     }
 }
 
-/// The declared roles win: `--roles` is for an environment that declares none yet.
+/// The declared roles win: `--roles` is for an environment that declares none yet, and may only
+/// repeat them afterwards.
 fn roles(settings: &Settings, asked: Option<&[Role]>) -> Result<Vec<Role>, ContractError> {
     if settings.is_invalid(settings::ROLES) || matches!(settings.source, Source::Unreadable(..)) {
         return Err(ContractError::new(
@@ -184,14 +186,56 @@ fn roles(settings: &Settings, asked: Option<&[Role]>) -> Result<Vec<Role>, Contr
     }
     match (settings.roles(), asked) {
         (Some(declared), None) => Ok(declared),
-        (Some(_), Some(_)) => Err(ContractError::invalid(
-            "--roles: this environment already declares its roles in its settings",
-        )),
+        (Some(declared), Some(asked)) => {
+            let same = Role::ALL
+                .iter()
+                .all(|r| declared.contains(r) == asked.contains(r));
+            if !same {
+                return Err(ContractError::invalid(
+                    "--roles: this environment already declares other roles in its settings",
+                ));
+            }
+            Ok(declared)
+        }
         (None, Some(asked)) => Ok(asked.to_vec()),
         (None, None) => Err(ContractError::invalid(
             "this environment declares no role yet: give --roles <dev,runner,orchestrator,sensei>",
         )),
     }
+}
+
+/// Keep the roles of a first install in the settings, where `setup` and every later install read
+/// them. Whether the settings declare them once done.
+///
+/// Root never creates the file of a remote environment: `bootstrap.sh` does, with other values,
+/// and leaves an existing one alone.
+fn declare(
+    machine: &Machine,
+    settings: &Settings,
+    roles: &[Role],
+    system: bool,
+) -> Result<bool, ContractError> {
+    if settings.roles().is_some() {
+        return Ok(true);
+    }
+    let values = [(settings::ROLES, names(roles))];
+    let written = match &settings.source {
+        Source::Read(file) if system => local::write_remote_settings(file, &values),
+        _ if system => return Ok(false),
+        _ => local::declare(machine, &values),
+    };
+    written.map(|()| true).map_err(|mut e| {
+        e.message = format!(
+            "the binaries are installed, but their roles are not declared: {}",
+            e.message
+        );
+        e
+    })
+}
+
+fn names(roles: &[Role]) -> String {
+    let names: Vec<_> = roles.iter().map(|r| r.as_str()).collect();
+    names.join(",")
 }
 
 /// The target triple of this machine, as release assets name it.
@@ -441,6 +485,9 @@ pub struct Report {
     unchanged: Vec<&'static str>,
     /// Installed here earlier, and no role needs them now.
     unneeded: Vec<String>,
+    roles: Vec<Role>,
+    /// Whether the settings declare these roles.
+    declared: bool,
     /// Whether the signature of the release was checked.
     signed: bool,
     /// Where the release key is looked for.
@@ -455,6 +502,8 @@ impl Report {
             "installed": self.installed,
             "unchanged": self.unchanged,
             "unneeded": self.unneeded,
+            "roles": self.roles.iter().map(|r| r.as_str()).collect::<Vec<_>>(),
+            "roles_declared": self.declared,
             "signature": if self.signed { "verified" } else { "not_checked" },
         })
     }
@@ -468,6 +517,14 @@ impl Report {
             let key = self.key_file.display();
             format!("signature not checked: no release key in {key} (checksums only)\n")
         };
+        text += &format!("roles      {}\n", names(&self.roles));
+        if !self.declared {
+            text += &format!(
+                "roles not declared: no settings file yet; set {}={} in it once it is there\n",
+                settings::ROLES,
+                names(&self.roles)
+            );
+        }
         for name in &self.installed {
             text += &format!("installed  {name}\n");
         }
@@ -597,7 +654,13 @@ pub fn run(machine: &Machine, options: &Options) -> Result<Report, ContractError
 fn install(machine: &Machine, options: &Options, http: &dyn Http) -> Result<Report, ContractError> {
     let settings = Settings::load(machine);
     let target = target(machine, &settings)?;
-    let names = binaries(&roles(&settings, options.roles.as_deref())?);
+    let roles = roles(&settings, options.roles.as_deref())?;
+    if target.system && options.roles.is_some() && roles.contains(&Role::Sensei) {
+        return Err(ContractError::invalid(
+            "--roles: sensei is the local environment only",
+        ));
+    }
+    let names = binaries(&roles);
     let Target { dir, state, system } = &target;
     let version = &options.version;
     // A key that cannot be used refuses the install before anything is written.
@@ -687,8 +750,11 @@ fn install(machine: &Machine, options: &Options, http: &dyn Http) -> Result<Repo
         let _ = fs::remove_file(staged(dir, name));
     }
     written?;
+    let declared = declare(machine, &settings, &roles, *system)?;
 
     Ok(Report {
+        roles,
+        declared,
         signed: key.is_some(),
         key_file: machine.path(KEY_FILE),
         version: version.clone(),
