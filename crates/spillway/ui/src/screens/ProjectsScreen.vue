@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import PageHeader from "../components/PageHeader.vue";
+import UnfinishedDeployments from "../components/UnfinishedDeployments.vue";
 import { computed } from "vue";
 
+import type { DataClient } from "../data/client";
 import type { Collected, EnvironmentSnapshot, ProjectRules } from "../data/types";
 import { isEnabled, rulesOf, unreadRepositories, type Project } from "../model";
 import { href } from "../route";
 import { listText, rulesText, text } from "../strings";
 
-const props = defineProps<{ environments: EnvironmentSnapshot[]; projects: Project[]; rules: Collected<ProjectRules> | null }>();
+const props = defineProps<{ client: DataClient; environments: EnvironmentSnapshot[]; projects: Project[]; rules: Collected<ProjectRules> | null }>();
 
 const unread = computed(() => unreadRepositories(props.environments));
 const distinct = (values: (string | null)[]) => [...new Set(values.filter((v) => v !== null))].join(", ");
@@ -29,6 +31,7 @@ const withoutCommand = (project: Project) =>
       <a class="btn" :href="href('new-project', 'existing')">{{ listText.linkRepository }}</a>
     </template>
   </PageHeader>
+  <UnfinishedDeployments :client="client" />
   <p v-if="unread.length" class="reason">{{ text.repositoriesNotRead(unread.join(", ")) }}</p>
   <p v-if="projects.length === 0" class="detail">{{ text.noProject }}</p>
   <div v-else class="scroll" role="region" tabindex="0" :aria-label="text.sections.projects">

@@ -2906,9 +2906,11 @@ name = "spillway"
 version = "0.1.0"
 dependencies = [
  "jiff",
+ "rustix",
  "semver",
  "serde",
  "serde_json",
+ "sha2",
  "spillway-common",
  "spillway-log",
  "spillway-routing",
