@@ -98,6 +98,18 @@
       "title": "Rewrite the billing rules"
     },
     {
+      "id": "local/task-publish/t-6/2026-12-23T08:00:00Z",
+      "severity": "warning",
+      "environment": "local",
+      "named": true,
+      "since": "2026-12-23T08:00:00Z",
+      "read": false,
+      "type": "task-publish",
+      "task": "t-6",
+      "title": "Empty cart message",
+      "project": "demo-site"
+    },
+    {
       "id": "dev-server-1/memory/-/2026-12-23T08:00:00Z",
       "severity": "warning",
       "environment": "dev-server-1",

@@ -5,15 +5,17 @@ import { computed } from "vue";
 import ActionButton from "../components/ActionButton.vue";
 import CopyButton from "../components/CopyButton.vue";
 import OpenButton from "../components/OpenButton.vue";
+import PublishTask from "../components/PublishTask.vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, TrackedTask } from "../data/types";
 import { dateTime } from "../format";
-import { cardUrl, executionEnvironment, taskWorkspace } from "../model";
+import { cardUrl, executionEnvironment, phaseOf, taskWorkspace } from "../model";
+import { pullRequestUrl, taskBadge } from "../publication";
 import { href } from "../route";
 import {
   levelName,
+  pullRequestState,
   reviewState,
-  taskState,
   taskText,
   taskType,
   testResult,
@@ -44,13 +46,15 @@ const blocked = computed(() => {
     : undefined;
 });
 const card = computed(() => (task.value.card ? cardUrl(task.value.card.id) : null));
+const phase = computed(() => phaseOf(task.value));
+const pullRequest = computed(() => pullRequestUrl(props.tracked, props.environments));
 const files = computed(() => task.value.result?.files ?? []);
 const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total + f[key], 0);
 </script>
 
 <template>
   <PageHeader>
-    <template #state><span class="badge" :data-task="task.state">{{ taskState[task.state] }}</span></template>
+    <template #state><span class="badge" :data-task="taskBadge(task).look">{{ taskBadge(task).label }}</span></template>
     <template #subtitle>{{ task.project }} · <span class="mono">{{ task.branch ?? "—" }}</span></template>
     <template v-if="reachable" #actions>
       <ActionButton
@@ -72,6 +76,7 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
     </template>
   </PageHeader>
 
+  <PublishTask v-if="phase" :client="client" :tracked="tracked" :environments="environments" :reachable="reachable" />
   <div v-if="task.state === 'failed'" class="banner">
     <p><strong>{{ text.taskFailedTitle }}</strong></p>
     <p v-if="task.error">{{ task.error }}</p>
@@ -90,11 +95,11 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
       :action="() => client.approveTask(tracked.orchestrator, task.id)"
     />
   </div>
-  <div v-else-if="task.waiting_reason" class="banner" data-severity="warning">
+  <div v-else-if="task.waiting_reason && !phase" class="banner" data-severity="warning">
     <p><strong>{{ taskText.waitingTitle }}</strong></p>
     <p>{{ text.waitsFor(waitingReason[task.waiting_reason]) }}</p>
   </div>
-  <div v-if="task.state === 'review' && task.review" class="banner" data-severity="warning">
+  <div v-if="task.state === 'review' && task.review && !phase" class="banner" data-severity="warning">
     <p><strong>{{ text.reviewWaitingTitle }}</strong></p>
     <p>{{ text.reviewWaiting(task.review.reviewer) }}</p>
   </div>
@@ -174,8 +179,10 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
           <dt>{{ text.pullRequest }}</dt>
           <dd>
             <template v-if="task.pull_request">
-              #{{ task.pull_request.number }} {{ task.pull_request.title }}
-              <span class="detail">{{ task.pull_request.state }}</span>
+              <a v-if="pullRequest" :href="pullRequest" target="_blank" rel="noreferrer">#{{ task.pull_request.number }} {{ task.pull_request.title }}</a>
+              <template v-else>#{{ task.pull_request.number }} {{ task.pull_request.title }}</template>
+              {{ " " }}
+              <span class="detail">{{ pullRequestState[task.pull_request.state] ?? task.pull_request.state }}</span>
             </template>
             <span v-else class="detail">{{ text.noPullRequest }}</span>
           </dd>

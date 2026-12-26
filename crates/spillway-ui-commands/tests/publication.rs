@@ -132,7 +132,7 @@ fn a_task_is_published_step_by_step_and_its_pull_request_followed() {
     checker(&home, "exit 0");
     github(&home, 403, json!({"message": "Resource not accessible"}));
     let (code, _) = refused(&app, "task_publish", publish.clone());
-    assert_eq!(code, "pull_request_refused");
+    assert_eq!(code, "github_forbidden");
     assert_eq!(progress()["step"], "pull_request");
     let pushed = git(&home, "forge", &["rev-parse", BRANCH]);
     assert_eq!(pushed, commit);

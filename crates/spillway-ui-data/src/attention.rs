@@ -20,6 +20,16 @@ pub struct Task {
     pub state: String,
     pub waiting_reason: Option<String>,
     pub error: Option<String>,
+    #[serde(default)]
+    pub project: String,
+    #[serde(default)]
+    pub pull_request: Option<PullRequest>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct PullRequest {
+    pub number: u64,
+    pub state: String,
 }
 
 /// A task and the environment of the orchestrator that manages it.
@@ -138,6 +148,19 @@ pub enum What {
     TaskReview {
         task: String,
         title: String,
+    },
+    /// Accepted by its reviewers, and only on the environment that made it.
+    TaskPublish {
+        task: String,
+        title: String,
+        project: String,
+    },
+    /// Its pull request was closed without merge: only the operator knows what that means.
+    TaskDecide {
+        task: String,
+        title: String,
+        project: String,
+        number: u64,
     },
     KeyRevoked {
         project: String,
@@ -347,6 +370,30 @@ fn of_task(task: &Task) -> Option<Found> {
             Warning,
             What::TaskApproval { task: id, title },
         ),
+        "review" if task.waiting_reason.as_deref() == Some("publication") => {
+            let project = task.project.clone();
+            match &task.pull_request {
+                None => {
+                    let what = What::TaskPublish {
+                        task: id,
+                        title,
+                        project,
+                    };
+                    ("task-publish", Warning, what)
+                }
+                Some(closed) if closed.state == "closed" => {
+                    let what = What::TaskDecide {
+                        task: id,
+                        title,
+                        project,
+                        number: closed.number,
+                    };
+                    ("task-decide", Warning, what)
+                }
+                // Open: it is read and merged on GitHub.
+                Some(_) => return None,
+            }
+        }
         "review" => ("task-review", Warning, What::TaskReview { task: id, title }),
         _ => return None,
     };

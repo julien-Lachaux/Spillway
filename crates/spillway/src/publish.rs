@@ -277,9 +277,10 @@ fn push_failure(failure: Failure) -> Failure {
 
 /// `github` answers with a text: the network, or GitHub.
 fn github_failure(refused: &str, why: String) -> Failure {
-    let network = why.starts_with("cannot reach GitHub");
-    let code = if network {
+    let code = if why.starts_with("cannot reach GitHub") {
         "github_unreachable"
+    } else if why.starts_with("GitHub answered 403") {
+        "github_forbidden"
     } else {
         refused
     };
@@ -525,6 +526,10 @@ mod tests {
         assert_eq!(github_failure("x", network).code, "github_unreachable");
         assert_eq!(
             github_failure("x", "GitHub answered 403: no".into()).code,
+            "github_forbidden"
+        );
+        assert_eq!(
+            github_failure("x", "GitHub answered 422: no".into()).code,
             "x"
         );
     }

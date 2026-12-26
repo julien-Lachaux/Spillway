@@ -5,8 +5,9 @@ import { computed, ref, useId } from "vue";
 import SelectBox from "../components/SelectBox.vue";
 import TaskLinks from "../components/TaskLinks.vue";
 import type { Collected, EnvironmentSnapshot, TaskState, TrackedTask } from "../data/types";
-import { executionEnvironment } from "../model";
+import { executionEnvironment, phaseOf } from "../model";
 import { href } from "../route";
+import { taskBadge } from "../publication";
 import { taskState, text, waitingReason } from "../strings";
 
 const props = defineProps<{
@@ -86,9 +87,9 @@ function clear(): void {
             </th>
             <td>{{ task.project }}</td>
             <td>
-              <span class="badge" :data-task="task.state">{{ taskState[task.state] }}</span>
+              <span class="badge" :data-task="taskBadge(task).look">{{ taskBadge(task).label }}</span>
               <span v-if="task.state === 'running'" class="detail">{{ text.percent(task.progress.percent) }}</span>
-              <span v-if="task.waiting_reason" class="detail">{{ text.waitsFor(waitingReason[task.waiting_reason]) }}</span>
+              <span v-if="task.waiting_reason && !phaseOf(task)" class="detail">{{ text.waitsFor(waitingReason[task.waiting_reason]) }}</span>
             </td>
             <td>
               <template v-if="task.model">{{ task.model }}</template>

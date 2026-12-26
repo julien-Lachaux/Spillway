@@ -620,7 +620,7 @@
         "language": "typescript",
         "lane": "single",
         "state": "review",
-        "waiting_reason": null,
+        "waiting_reason": "reviewer",
         "error": null,
         "model": "example-provider/example-model@1",
         "environment": "automatic",
@@ -645,11 +645,7 @@
           "tests": "passed"
         },
         "attempts": [],
-        "pull_request": {
-          "number": 12,
-          "title": "feat: rotate tokens",
-          "state": "open"
-        },
+        "pull_request": null,
         "card": null,
         "review": {
           "reviewer": "example-reviewer",
@@ -731,6 +727,61 @@
           "list": "Done"
         },
         "review": null
+      }
+    },
+    {
+      "orchestrator": "local",
+      "task": {
+        "format": 1,
+        "id": "t-6",
+        "title": "Empty cart message",
+        "project": "demo-site",
+        "type": "code",
+        "instructions": "Made-up instructions: say so when the cart is empty.",
+        "level": 2,
+        "agent": "dev-front",
+        "language": "typescript",
+        "lane": "single",
+        "state": "review",
+        "waiting_reason": "publication",
+        "error": null,
+        "model": "example-provider/example-model@1",
+        "environment": "local",
+        "branch": "task/20261223-empty-cart",
+        "workspace": null,
+        "created_at": "2026-12-23T07:00:00Z",
+        "started_at": null,
+        "progress": {
+          "percent": 80,
+          "done": [],
+          "current": null
+        },
+        "log": [],
+        "result": {
+          "files": [
+            {
+              "path": "src/cart.ts",
+              "added": 80,
+              "removed": 10
+            },
+            {
+              "path": "tests/cart.test.ts",
+              "added": 6,
+              "removed": 2
+            }
+          ],
+          "tests": "passed"
+        },
+        "attempts": [],
+        "pull_request": null,
+        "card": null,
+        "review": {
+          "reviewer": "example-reviewer",
+          "state": "accepted",
+          "remarks": [],
+          "workspace": null
+        },
+        "accepted": "4f2c9ab04f2c9ab04f2c9ab04f2c9ab04f2c9ab0"
       }
     }
   ],
