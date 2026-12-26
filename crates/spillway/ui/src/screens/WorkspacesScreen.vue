@@ -9,7 +9,7 @@ import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, Reading, Route, Worktree } from "../data/types";
 import { environmentName, hasRole } from "../model";
 import { href } from "../route";
-import { text } from "../strings";
+import { listText, text } from "../strings";
 
 const props = defineProps<{ client: DataClient; environments: EnvironmentSnapshot[] }>();
 
@@ -84,6 +84,13 @@ const rows = computed<WorkspaceRow[]>(() =>
 );
 const unread = computed(() => dev.value.filter((e) => wanted(e.name) && !e.workspaces).map(environmentName));
 
+const full = computed(() =>
+  dev.value
+    .filter((e) => wanted(e.name) && e.status === "ok" && e.info && e.workspaces)
+    .filter((e) => e.workspaces!.length >= e.info!.limits.max_workspaces)
+    .map((e) => e.name),
+);
+
 const leftovers = computed(() => {
   const names = dev.value.map((e) => e.name).filter(wanted);
   return {
@@ -138,6 +145,8 @@ const leftovers = computed(() => {
     <p><button type="button" @click="clearFilters">{{ text.clearFilters }}</button></p>
   </div>
   <p v-else class="detail">{{ text.noWorkspace }}</p>
+
+  <p v-if="rows.length && full.length" class="detail">{{ listText.slotFootnote(full.join(", ")) }}</p>
 
   <Leftovers
     :client="client"

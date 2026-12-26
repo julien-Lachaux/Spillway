@@ -93,3 +93,13 @@ describe("the workspaces screen", () => {
     expect(await axeViolations()).toEqual([]);
   });
 });
+
+it("says which environments have no slot left, and counts the leftovers", async () => {
+  const data = fakeClient();
+  const environments = await data.listEnvironments();
+  const local = environments[0]!;
+  local.info!.limits.max_workspaces = local.workspaces!.length;
+  const screen = mount(fakeClient({ environments }), "#/workspaces");
+  expect(await screen.findByText(/local : limite atteinte\./)).toBeTruthy();
+  expect(await screen.findByText(/\d+ worktrees?, \d+ URLs?/)).toBeTruthy();
+});
