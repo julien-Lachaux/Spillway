@@ -55,6 +55,10 @@ path = "src/main.rs"
 name = "operator"
 harness = false
 
+[[test]]
+name = "own_key"
+harness = false
+
 [dev-dependencies]
 # The fake data of the view must be what the core computes.
 spillway-ui-data = { path = "../spillway-ui-data" }

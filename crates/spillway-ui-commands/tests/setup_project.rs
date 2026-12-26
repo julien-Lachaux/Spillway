@@ -261,7 +261,12 @@ fn github_is_linked_and_a_project_created_without_the_token_leaving_the_keychain
         "git.refused",
         "git@github.com: Permission denied (publickey).\n",
     );
-    assert_eq!(check("git").unwrap_err().code, "git_key_refused");
+    assert_eq!(check("git").unwrap_err().code, "git_key_missing");
+    home.write(".ssh/id_ed25519", "private");
+    let error = check("git").unwrap_err();
+    assert_eq!(error.code, "git_key_no_public");
+    assert!(error.subject.unwrap().ends_with("/.ssh/id_ed25519"));
+    std::fs::remove_file(home.path(".ssh/id_ed25519")).unwrap();
     std::fs::remove_file(home.path("git.refused")).unwrap();
     assert_eq!(refused(&app, "github_trust", json!({})).0, "failed");
     api(
@@ -298,6 +303,33 @@ fn github_is_linked_and_a_project_created_without_the_token_leaving_the_keychain
         run("workstation_key", json!({})).unwrap()["public_key"],
         "ssh-ed25519 AAAA me"
     );
+    // The key itself is tried with the real OpenSSH, by the tests of the library.
+    for (command, passphrase, code) in [
+        ("workstation_key_create", json!(null), "key_exists"),
+        (
+            "workstation_key_create",
+            json!("SECRETshort"),
+            "invalid_request",
+        ),
+        ("workstation_key_create", json!(""), "invalid_request"),
+        (
+            "workstation_key_create",
+            json!("SECRETlong\nSECRETlong"),
+            "invalid_request",
+        ),
+        ("workstation_key_open", json!(null), "passphrase_required"),
+        (
+            "workstation_key_open",
+            json!("SECRETlongenough"),
+            "invalid_request",
+        ),
+        ("workstation_key_recover", json!(null), "invalid_request"),
+    ] {
+        let error = run(command, json!({"passphrase": passphrase})).unwrap_err();
+        assert_eq!(error.code, code, "{command} {passphrase}");
+        assert!(!format!("{error:?}").contains("SECRET"));
+    }
+    assert_eq!(home.read(".ssh/id_ed25519.pub"), "ssh-ed25519 AAAA me\n");
 
     api(
         &home,
@@ -492,7 +524,7 @@ fn github_is_linked_and_a_project_created_without_the_token_leaving_the_keychain
         + &home.read("state/spillway/client/deployments.json");
     // What failed is kept, without its arguments.
     let log = home.read("state/errors.log");
-    assert!(log.contains(" project_check git_key_refused: "), "{log}");
+    assert!(log.contains(" project_check git_key_missing: "), "{log}");
     assert!(!log.contains("\"environment\""), "{log}");
     for secret in [TOKEN, REFRESH, DEVICE] {
         assert!(!shown.contains(secret), "{secret}");

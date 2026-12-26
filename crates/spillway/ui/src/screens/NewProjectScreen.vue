@@ -7,6 +7,7 @@ import FailureNote from "../components/FailureNote.vue";
 import GithubRepositoryPicker from "../components/GithubRepositoryPicker.vue";
 import ProjectChecks from "../components/ProjectChecks.vue";
 import SelectBox from "../components/SelectBox.vue";
+import WorkstationKey, { type KeyTask } from "../components/WorkstationKey.vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, Owner, Wanted } from "../data/types";
 import { explain, type Explained } from "../failure";
@@ -42,6 +43,8 @@ const failure = ref<Explained | null>(null);
 const busy = ref(false);
 const ready = ref(false);
 const running = ref(false);
+/** What to do with the key of the workstation, before the checks go on. */
+const key = ref<{ task: KeyTask; file: string | null } | null>(null);
 const heading = useTemplateRef("heading");
 const nameField = useTemplateRef("nameField");
 const checks = useTemplateRef("checks");
@@ -75,6 +78,7 @@ const wanted = computed<Wanted>(() =>
 
 async function go(to: Step): Promise<void> {
   step.value = to;
+  key.value = null;
   refused.value = "";
   failure.value = null;
   ready.value = false;
@@ -139,6 +143,8 @@ onMounted(async () => {
     <p><a class="btn primary" :href="href('link-github')">{{ text.linkGithub }}</a></p>
   </template>
 
+  <WorkstationKey v-else-if="key" :client="client" :task="key.task" :file="key.file" @back="go('checks')" @done="go('checks')" />
+
   <form v-else class="form" @submit.prevent="step === 'checks' ? start() : next()">
     <p v-if="step !== 'checks'" class="detail">{{ creates ? say.createLead : say.linkLead }}</p>
     <h2 :id="`${id}-step`" ref="heading" tabindex="-1">{{ creates || step !== "what" ? say.step[step] : say.chooseRepository }}</h2>
@@ -197,7 +203,7 @@ onMounted(async () => {
 
     <template v-else>
       <p class="detail">{{ creates ? say.nothingYet : say.nothingYetExisting }}</p>
-      <ProjectChecks ref="checks" v-model:ready="ready" v-model:running="running" :client="client" :environment="form.environment" :wanted="wanted" />
+      <ProjectChecks ref="checks" v-model:ready="ready" v-model:running="running" :client="client" :environment="form.environment" :wanted="wanted" @key="(task, file) => (key = { task, file })" />
     </template>
 
     <p v-if="busy" role="status">{{ creates ? say.creating : say.starting }}</p>

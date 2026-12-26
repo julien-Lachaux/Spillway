@@ -24,30 +24,24 @@ fn main() -> std::process::ExitCode {
 mod executable;
 
 #[cfg(any(target_os = "linux", windows))]
+#[path = "support/openssh.rs"]
+mod openssh;
+
+#[cfg(any(target_os = "linux", windows))]
 mod common {
     use std::fs;
     use std::io::Read;
-    use std::net::TcpStream;
     use std::path::{Path, PathBuf};
-    use std::process::{Child, Command, Stdio};
-    use std::time::Duration;
 
     use serde_json::{json, Map, Value};
     use spillway::environments::Named;
     use spillway::operator::{call, Key, Passphrase, Refused, Unlock};
     use spillway::transport::Program;
 
+    use super::openssh::{keygen, slashes};
+
     pub const SECRET: &str = "correct horse battery";
     pub const FAKE_ENV: &str = "fake-env";
-
-    pub struct Stopped(pub Child);
-
-    impl Drop for Stopped {
-        fn drop(&mut self) {
-            let _ = self.0.kill();
-            let _ = self.0.wait();
-        }
-    }
 
     /// What the server runs, whatever it is asked: it notes it in `home`.
     pub fn fake_env(home: &Path) {
@@ -62,25 +56,18 @@ mod common {
         );
     }
 
-    pub fn output(program: &str, args: &[&str]) -> String {
-        let done = Command::new(program).args(args).output().unwrap();
-        assert!(done.status.success(), "{program}: {done:?}");
-        String::from_utf8(done.stdout).unwrap().trim().to_string()
-    }
-
-    pub fn keygen(file: &Path, secret: &str) {
-        let file = file.to_str().unwrap();
-        output(
-            "ssh-keygen",
-            &["-q", "-t", "ed25519", "-N", secret, "-C", "", "-f", file],
-        );
-    }
-
     /// The keys of the server and of the operator.
     pub fn keys(home: &Path) {
         keygen(&home.join("host"), "");
         keygen(&home.join("op"), SECRET);
         keygen(&home.join("other"), SECRET);
+        fs::copy(home.join("op.pub"), home.join("authorized")).unwrap();
+    }
+
+    /// This program, as `spillway-env`.
+    pub fn command(home: &Path) -> String {
+        let own = std::env::current_exe().unwrap();
+        format!("{} {FAKE_ENV} {}", slashes(&own), slashes(home))
     }
 
     /// The host keys that the operator confirmed, in the `folder` of the configuration. The one of
@@ -91,52 +78,6 @@ mod common {
             let key = fs::read_to_string(home.join(key)).unwrap();
             fs::write(folder.join(name), format!("spillway-{name} {key}")).unwrap();
         }
-    }
-
-    /// It lets one key in, and runs this program.
-    pub fn server(sshd: &Path, home: &Path, address: &str, port: u16) -> Stopped {
-        // `\` is an escape in this file, and Windows takes `/` as well.
-        let at = |path: &Path| path.display().to_string().replace('\\', "/");
-        fs::write(
-            home.join("sshd_config"),
-            format!(
-                "ListenAddress {address}:{port}\nHostKey {}\nAuthorizedKeysFile {}\nPidFile none\n\
-                 StrictModes no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\n\
-                 PermitRootLogin prohibit-password\nForceCommand {} {FAKE_ENV} {}\n",
-                at(&home.join("host")),
-                at(&home.join("op.pub")),
-                at(&std::env::current_exe().unwrap()),
-                at(home),
-            ),
-        )
-        .unwrap();
-        let config = home.join("sshd_config");
-        // Since OpenSSH 9.8, a server turns away for a while an address that failed several times,
-        // as these tests do on purpose. An older one does not know the option.
-        let lenient = ["-o", "PerSourcePenalties=no"];
-        let known = Command::new(sshd)
-            .args(["-t", "-f"])
-            .arg(&config)
-            .args(lenient)
-            .stderr(Stdio::null())
-            .status()
-            .unwrap()
-            .success();
-        let child = Command::new(sshd)
-            .args(["-D", "-e", "-f"])
-            .arg(&config)
-            .args(lenient.iter().filter(|_| known))
-            .stderr(fs::File::create(home.join("sshd.log")).unwrap())
-            .spawn()
-            .unwrap();
-        let server = Stopped(child);
-        for _ in 0..200 {
-            if TcpStream::connect((address, port)).is_ok() {
-                return server;
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        panic!("{}", fs::read_to_string(home.join("sshd.log")).unwrap());
     }
 
     pub struct World {
@@ -227,7 +168,8 @@ mod system {
     use std::thread;
     use std::time::Duration;
 
-    use super::common::{confirm, keys, server, World, SECRET};
+    use super::common::{command, confirm, keys, World, SECRET};
+    use super::openssh::{server, slashes};
 
     /// Not the usual loopback address, where the machine may have a server of its own on this port.
     const ADDRESS: &str = "127.0.0.2";
@@ -253,7 +195,7 @@ mod system {
         }
         keys(home);
         confirm(home, &home.join(r"spillway\known_hosts.d"));
-        let _server = server(&sshd, home, ADDRESS, 22);
+        let _server = server(&sshd, home, ADDRESS, 22, &command(home));
 
         let user = std::env::var("USERNAME").unwrap();
         let world = World {
@@ -287,7 +229,7 @@ mod system {
             .write(true)
             .open(pipe)
             .ok()?;
-        let key = key.display().to_string().replace('\\', "/");
+        let key = slashes(key);
         let mut answer = String::new();
         let _ = writeln!(pipe, "Enter passphrase for key '{key}': ");
         let _ = pipe.read_to_string(&mut answer);
@@ -330,8 +272,9 @@ mod system {
 
     use spillway::operator::{Refused, Unlock};
 
-    use super::common::{confirm, keys, output, server, Stopped, World, SECRET};
+    use super::common::{command, confirm, keys, World, SECRET};
     use super::executable::write_executable;
+    use super::openssh::{output, server, Stopped};
 
     const SSHD: &str = "/usr/sbin/sshd";
 
@@ -352,7 +295,7 @@ mod system {
         let free = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = free.local_addr().unwrap().port();
         drop(free);
-        let _server = server(Path::new(SSHD), home, "127.0.0.1", port);
+        let _server = server(Path::new(SSHD), home, "127.0.0.1", port, &command(home));
 
         // The configuration of `ssh` of the operator, which also names another key.
         fs::write(

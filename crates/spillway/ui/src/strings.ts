@@ -1441,6 +1441,58 @@ export const alertsText = {
   settingsAbout: "Réglages des notifications",
 };
 
+/** The SSH key of this workstation, which Git shows to GitHub. */
+export const ownKeyText = {
+  title: {
+    create: "Créer la clé SSH de ce poste",
+    open: "Ouvrir la clé SSH de ce poste",
+    recover: "Retrouver la clé publique",
+  },
+  createLead: "GitHub reconnaît ce poste grâce à elle. Sa partie privée ne quitte jamais ce poste.",
+  openLead: ["Clé", ". Spillway garde la phrase en mémoire jusqu'à sa fermeture, jamais sur le disque."],
+  recoverLead: [
+    "Spillway la recalcule depuis",
+    ", sans modifier ce fichier. Si la clé n'a pas de phrase secrète, laissez le champ vide.",
+  ],
+  passphrase: "Phrase secrète",
+  passphraseOf: "Phrase secrète de la clé",
+  hint: (min: number) =>
+    `${min} caractères au moins. Gardez-la dans votre gestionnaire de mots de passe : Spillway ne l'enregistre pas et ne peut pas la retrouver.`,
+  hintOf: "La phrase de cette clé, pas votre mot de passe GitHub.",
+  repeat: "Répétez la phrase secrète",
+  show: "Afficher",
+  showWhat: "la phrase secrète",
+  without: "Créer la clé sans phrase secrète",
+  withoutTitle: "Clé utilisable par tout programme de votre session.",
+  withoutDetail: "Avec elle, tout programme lancé sous votre compte, agents compris, pourra envoyer du code sur vos dépôts sans rien vous demander.",
+  place: "La clé est créée dans le dossier .ssh de votre compte.",
+  asked: "Spillway demandera la phrase une fois à chaque ouverture de l'application, au premier accès à GitHub.",
+  tooShort: (min: number) => `Il faut ${min} caractères au moins.`,
+  different: "Les deux phrases sont différentes.",
+  missing: "Saisissez la phrase secrète.",
+  submit: { create: "Créer la clé", open: "Ouvrir la clé", recover: "Retrouver la clé" },
+  working: "En cours…",
+  back: "Retour",
+  addTitle: "Ajoutez la clé à votre compte GitHub",
+  addSay: "Elle donne accès aux dépôts de votre compte : ajoutez-la à votre compte, pas à un dépôt.",
+  created: "Clé créée sur ce poste.",
+  recovered: "Clé publique retrouvée.",
+  name: "Titre",
+  value: "Clé",
+  todo: [
+    "Collez la clé dans **Key**.",
+    "Laissez **Key type** sur **Authentication Key**.",
+    "Cliquez sur **Add SSH key**.",
+    "Revenez ici et lancez la vérification.",
+  ],
+  caption: "Settings, puis SSH and GPG keys.",
+  copyAndOpen: "Copier la clé et ouvrir GitHub",
+  openAgain: "Rouvrir GitHub",
+  verify: "J'ai ajouté la clé, vérifier",
+  copied: "Clé copiée. Une fois ajoutée sur GitHub, lancez la vérification.",
+  notCopied: "La clé n'a pas pu être copiée : copiez-la avec le bouton à côté d'elle.",
+};
+
 export const guidedText = {
   about: "Une étape à la fois. Votre progression est gardée si vous quittez.",
   steps: "Étapes",
@@ -1515,6 +1567,17 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   release_signature: () =>
     "La version publiée ne peut pas être vérifiée : sa signature ou ses sommes de contrôle ne correspondent pas. Rien n'en est installé.",
   release_no_program: () => "La version publiée ne contient pas ce programme pour ce système.",
+  git_key_missing: () =>
+    "Ce poste n'a pas encore de clé SSH. Spillway peut la créer, puis vous guider pour l'ajouter à GitHub.",
+  git_key_locked: () => "La clé SSH de ce poste est protégée par une phrase secrète. Saisissez-la pour continuer.",
+  git_key_no_public: (file) =>
+    `Le fichier ${file ?? "de la clé"} existe déjà, mais sa clé publique manque. Spillway ne remplace pas ce fichier : il peut en retrouver la clé publique.`,
+  key_exists: (file) => `Le fichier ${file ?? "de la clé"} existe déjà : Spillway ne le remplace pas.`,
+  key_passphrase: () => "Cette phrase n'ouvre pas la clé.",
+  key_not_written: (place) =>
+    `Rien n'a pu être écrit dans ${place ?? "le dossier .ssh"} : vérifiez que votre compte en a le droit. Aucun fichier n'a été modifié.`,
+  key_no_passphrase: () =>
+    "Sur ce poste, Spillway ne peut pas donner de phrase secrète à OpenSSH. Mettez OpenSSH à jour, puis réessayez.",
   git_key_refused: () => "GitHub refuse la clé SSH de ce poste. Ajoutez-la à votre compte, puis vérifiez à nouveau.",
   git_host_unknown: () => "Ce poste ne connaît pas encore les clés d'identité de GitHub. Spillway peut les lire chez GitHub et les enregistrer.",
   git_host_changed: () =>
@@ -1663,7 +1726,10 @@ export const checksText = {
   ready: "Tout est prêt.",
   repairing: "En cours…",
   thenCheck: "Une fois fait sur GitHub, vérifiez à nouveau.",
-  noKey: "Aucune clé SSH publique trouvée dans le dossier .ssh de ce poste : il faut d'abord en créer une.",
+  noKey: "La clé que Git montre à GitHub n'est pas dans le dossier .ssh de ce poste : copiez-la depuis l'outil qui la garde.",
+  createKey: "Créer une clé SSH",
+  openKey: "Saisir la phrase secrète",
+  recoverKey: "Retrouver la clé publique",
   install: (program: string) => `Installer ${program}`,
   versions: "Voir les versions",
   trust: "Enregistrer les clés de GitHub",

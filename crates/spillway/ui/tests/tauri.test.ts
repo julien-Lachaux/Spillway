@@ -74,6 +74,9 @@ test("setting up invokes its commands, and reads the account alone", async () =>
   await client.openGithubPage("ssh-key");
   await client.trustGithub();
   await client.workstationKey();
+  await client.createWorkstationKey("a passphrase");
+  await client.openWorkstationKey("a passphrase");
+  await client.recoverWorkstationKey();
   await client.checkProject("git", "local", { name: "demo", owner: "acme" });
   await client.checkProject("tools", "local", { repository: "acme/demo" });
   await client.installProjectTool();
@@ -99,6 +102,9 @@ test("setting up invokes its commands, and reads the account alone", async () =>
     ["github_page", { page: "ssh-key" }],
     ["github_trust", {}],
     ["workstation_key", {}],
+    ["workstation_key_create", { passphrase: "a passphrase" }],
+    ["workstation_key_open", { passphrase: "a passphrase" }],
+    ["workstation_key_recover", { passphrase: undefined }],
     ["project_check", { check: "git", environment: "local", name: "demo", owner: "acme" }],
     ["project_check", { check: "tools", environment: "local", repository: "acme/demo" }],
     ["project_tool_install", {}],

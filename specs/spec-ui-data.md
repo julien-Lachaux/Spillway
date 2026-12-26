@@ -465,6 +465,9 @@ lists with its own code, over the same calls.
 | `github_page` | `page`, `repository?` | nothing; opens in the browser `deploy-key` (with `repository`), `ssh-key`, `installations` or `permissions`; the address is made here, never given by the view |
 | `github_trust` | | nothing; adds the host keys GitHub publishes (`/meta`, over HTTPS) to `~/.ssh/known_hosts` |
 | `workstation_key` | | `{public_key}`: the first of `id_ed25519.pub`, `id_ecdsa.pub` and `id_rsa.pub` in `~/.ssh`, or `null` |
+| `workstation_key_create` | `passphrase?` | `{public_key}` of a new `~/.ssh/id_ed25519`; `key_exists`, `key_not_written`, `key_no_passphrase` |
+| `workstation_key_open` | `passphrase` | nothing; keeps the passphrase of the key that GitHub waits for; `key_passphrase`, `key_no_passphrase` |
+| `workstation_key_recover` | `passphrase?` | `{public_key}`, written next to the private key that lacks it; `key_passphrase`, `key_not_written` |
 | `project_check` | `check`, `environment`, and `repository` or `name`, `owner?` | `{passed}`; changes nothing (below) |
 | `project_tool_install` | | nothing; installs `spillway-project` of this version for the account |
 | `deployments` | | `[{repository, environment, next}]`, `next` being `adopt`, `key`, `clone`, `workspace` or `done` |
@@ -487,10 +490,32 @@ fails. `project_create` runs them all again before it creates the repository. `p
 | --- | --- | --- |
 | `tools` | `git` and `ssh` run; `spillway-project` is found at this version | `program_missing`, `program_version`, `program_unsafe` |
 | `release` | the release of this version is published, and signed when this workstation has the release key (else `unsure`) | `release_missing`, `release_unreachable`, `release_signature` |
-| `git` | `git ls-remote` reaches GitHub with the operator's key; a repository not found is an accepted key | `git_key_refused`, `git_host_unknown`, `git_host_changed`, `git_failed` |
+| `git` | `git ls-remote` reaches GitHub with the operator's key; a repository not found is an accepted key | `git_key_missing`, `git_key_locked`, `git_key_no_public`, `git_key_refused`, `git_host_unknown`, `git_host_changed`, `git_failed` |
 | `permission`, new | the app is installed on the owner and may create a repository (`unsure` when GitHub does not list the permission), and the name is free | `app_not_installed`, `app_cannot_create`, `repository_exists` |
 | `permission`, existing | the app sees the repository and the account administers it | `repository_hidden`, `repository_not_administered` |
 | `environment` | it answers, shares a contract and has room for a workspace | `unreachable`, `incompatible_contract`, `environment_full` |
+
+### SSH key of the workstation
+
+Decided on 2026-12-26: the passphrase is optional, with a warning in words of what a key without one
+allows. With one, it is asked once each time the application is opened.
+
+- **What is missing** is told only when GitHub refuses the workstation. `git_key_locked`: GitHub
+  accepted the public key, and `ssh` asked for the passphrase in vain. Otherwise `git_key_missing`
+  and `git_key_no_public` are told from the files that `ssh -G` names for GitHub and the usual ones;
+  a key held by an agent is neither. The `subject` is the file of the key.
+- **Creation**: `ssh-keygen` makes an ed25519 key in a closed folder inside `~/.ssh` (`0700` if it is
+  created), and the files are then linked to their place: a link never replaces a file, even one that
+  appeared meanwhile. The comment is `spillway`, not the account and the machine. A passphrase takes 12
+  characters at least. The key is kept only if it cannot be read without the passphrase that was
+  asked.
+- **The passphrase** goes through the same channel as the one of the operator key, never in an
+  argument: `ssh-keygen -N` is used for "none" only. It is kept in the memory of the core, for one
+  key, until the process ends. For `git`, which starts `ssh`, the question is answered if it comes
+  from a process below the `git` that was started.
+- Any step of a deployment may answer `git_key_locked`, for one resumed after a restart: the view
+  asks for the passphrase there, then runs the step again.
+- No private key reaches the view, nor is it read by the core.
 
 ### Address of a new environment
 

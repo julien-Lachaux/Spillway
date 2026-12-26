@@ -5,11 +5,11 @@ use std::fs;
 use std::io::{self, ErrorKind, Read, Write};
 use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
-pub fn usable() -> Result<(), String> {
+pub fn usable(_: &Path) -> Result<(), String> {
     Ok(())
 }
 

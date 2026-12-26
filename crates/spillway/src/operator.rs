@@ -13,7 +13,6 @@ use std::time::Duration;
 use serde_json::{Map, Value};
 use spillway_common::request::{Actor, Request};
 
-#[cfg(any(target_os = "linux", windows))]
 use crate::askpass;
 use crate::client::{self, Problem};
 use crate::environments::{self, Named};
@@ -39,6 +38,10 @@ impl Passphrase {
         let good = (1..=MAX_PASSPHRASE_BYTES).contains(&bytes.len())
             && !bytes.iter().any(|b| matches!(b, b'\n' | b'\r' | 0));
         good.then_some(passphrase)
+    }
+
+    pub(crate) fn chars(&self) -> usize {
+        std::str::from_utf8(&self.0).map_or(0, |text| text.chars().count())
     }
 }
 
@@ -209,28 +212,6 @@ pub fn answer_ssh() -> Option<ExitCode> {
     let socket = std::env::var_os(SOCKET)?;
     let prompt = std::env::args().nth(1).unwrap_or_default();
     Some(askpass::ask(&socket, &prompt))
-}
-
-/// Where no channel to `ssh` is written yet.
-#[cfg(not(any(target_os = "linux", windows)))]
-mod askpass {
-    use std::ffi::OsStr;
-    use std::process::{Command, ExitCode};
-
-    use super::{Passphrase, Refused};
-    use crate::transport::Ended;
-
-    pub fn run(_: Command, _: &Passphrase, _: &str, _: &str) -> Result<Ended, Refused> {
-        Err(Refused::Key(
-            "on this system, the key can only be used through ssh-agent: turn that option on in \
-             the configuration"
-                .into(),
-        ))
-    }
-
-    pub fn ask(_: &OsStr, _: &str) -> ExitCode {
-        ExitCode::FAILURE
-    }
 }
 
 #[cfg(test)]

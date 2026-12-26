@@ -15,7 +15,7 @@ use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 66] = [
+pub const COMMANDS: [&str; 69] = [
     "list_environments",
     "attention",
     "notices",
@@ -65,6 +65,9 @@ pub const COMMANDS: [&str; 66] = [
     "github_page",
     "github_trust",
     "workstation_key",
+    "workstation_key_create",
+    "workstation_key_open",
+    "workstation_key_recover",
     "project_create",
     "project_deploy",
     "project_step",
@@ -171,6 +174,13 @@ struct Enable {
 #[serde(deny_unknown_fields)]
 struct Approve {
     commands: Vec<Chosen>,
+    passphrase: Option<String>,
+}
+
+/// Without a passphrase: the key has none.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OwnKey {
     passphrase: Option<String>,
 }
 
@@ -428,6 +438,14 @@ impl<F: Fleet> App<F> {
             "github_page" => {
                 let a: Opened = arguments(args)?;
                 result(self.github_page(a.page, a.repository.as_deref()))
+            }
+            "workstation_key_create" | "workstation_key_open" | "workstation_key_recover" => {
+                let OwnKey { passphrase } = arguments(args)?;
+                match command {
+                    "workstation_key_create" => result(self.workstation_key_create(passphrase)),
+                    "workstation_key_open" => result(self.workstation_key_open(passphrase)),
+                    _ => result(self.workstation_key_recover(passphrase)),
+                }
             }
             "project_create" => {
                 let a: Create = arguments(args)?;

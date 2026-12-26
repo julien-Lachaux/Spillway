@@ -1543,6 +1543,7 @@ code {
 }
 
 input[type="text"],
+input[type="password"],
 input[type="number"],
 textarea {
   box-sizing: border-box;
@@ -3088,4 +3089,22 @@ main > .actions {
   .todo li > div {
     flex-basis: calc(100% - 15px);
   }
+}
+
+/* The key of the workstation: the steps, then where to click, side by side when there is room. */
+.key-guide {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  gap: 14px 18px;
+  align-items: start;
+}
+
+.with-button {
+  display: flex;
+  gap: 8px;
+}
+
+.with-button input {
+  flex: 1;
+  min-width: 0;
 }

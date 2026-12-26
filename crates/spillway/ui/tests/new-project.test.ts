@@ -111,8 +111,141 @@ describe("the form of a new project", () => {
     expect(await navigator.clipboard.readText()).toBe("ssh-ed25519 AAAAmade-up-workstation");
     client.workstationKey = async () => null;
     await press(user, /^Copier la clé et ouvrir GitHub/);
-    expect(await page.findByText(/Aucune clé SSH publique/)).toBeTruthy();
+    expect(await page.findByText(/n'est pas dans le dossier .ssh/)).toBeTruthy();
     expect(open).toHaveBeenCalledOnce();
+  });
+
+  describe("when the workstation has no key it can use", () => {
+    const SECRET = "correct horse battery";
+
+    it("creates one, guides to GitHub, and checks again", async () => {
+      const user = userEvent.setup();
+      const client = linked({ refused: { git: ["git_key_missing"] } });
+      const create = vi.spyOn(client, "createWorkstationKey");
+      const open = vi.spyOn(client, "openGithubPage");
+      mount(client, "#/new-project");
+      await toChecks(user);
+      await press(user, "Créer une clé SSH");
+      expect(document.activeElement).toBe(await page.findByRole("heading", { name: "Créer la clé SSH de ce poste" }));
+      expect(await axeViolations()).toEqual([]);
+
+      const first = page.getByLabelText<HTMLInputElement>("Phrase secrète");
+      await user.type(first, "short{Enter}");
+      const why = await page.findByText("Il faut 12 caractères au moins.");
+      expect(first.getAttribute("aria-describedby")?.split(" ")).toContain(why.id);
+      expect(document.activeElement).toBe(first);
+      await user.clear(first);
+      await user.type(first, SECRET);
+      const second = page.getByLabelText<HTMLInputElement>("Répétez la phrase secrète");
+      await user.type(second, "another{Enter}");
+      expect(await page.findByText("Les deux phrases sont différentes.")).toBeTruthy();
+      expect(document.activeElement).toBe(second);
+      expect(create).not.toHaveBeenCalled();
+      const show = page.getByRole("button", { name: "Afficher la phrase secrète" });
+      expect(first.type).toBe("password");
+      await user.click(show);
+      expect([first.type, second.type, show.getAttribute("aria-pressed")]).toEqual(["text", "text", "true"]);
+      await user.clear(second);
+      await user.type(second, `${SECRET}{Enter}`);
+
+      expect(document.activeElement).toBe(await page.findByRole("heading", { name: "Ajoutez la clé à votre compte GitHub" }));
+      expect(create.mock.calls).toEqual([[SECRET]]);
+      expect(document.body.innerHTML).not.toContain(SECRET);
+      expect(await axeViolations()).toEqual([]);
+      await press(user, /^Copier la clé et ouvrir GitHub/);
+      const verify = await page.findByRole("button", { name: "J'ai ajouté la clé, vérifier" });
+      expect(document.activeElement).toBe(verify);
+      expect(open.mock.calls).toEqual([["ssh-key"]]);
+      expect(await navigator.clipboard.readText()).toBe("ssh-ed25519 AAAAmade-up-workstation");
+      await user.click(verify);
+      expect(await page.findByRole("button", { name: "Créer le dépôt" })).toBeTruthy();
+    });
+
+    it("creates one without a passphrase, and says what that allows", async () => {
+      const user = userEvent.setup();
+      const client = linked({ refused: { git: ["git_key_missing"] } });
+      const create = vi.spyOn(client, "createWorkstationKey");
+      mount(client, "#/new-project");
+      await toChecks(user);
+      await press(user, "Créer une clé SSH");
+      await user.type(await page.findByLabelText("Phrase secrète"), "typed before");
+      await user.click(page.getByRole("checkbox", { name: "Créer la clé sans phrase secrète" }));
+      expect(page.queryByLabelText("Phrase secrète")).toBeNull();
+      expect(page.getByText(/tout programme lancé sous votre compte, agents compris/).closest("[role=status]")).toBeTruthy();
+      expect(await axeViolations()).toEqual([]);
+      await press(user, "Créer la clé");
+      await page.findByRole("heading", { name: "Ajoutez la clé à votre compte GitHub" });
+      expect(create.mock.calls).toEqual([[undefined]]);
+      // Left before it is added: GitHub refuses it for now.
+      await press(user, "Retour");
+      expect((await page.findByRole("alert")).textContent).toContain("GitHub refuse la clé SSH");
+    });
+
+    it("goes back to the checks when a file appeared, and stays when nothing can be written", async () => {
+      const user = userEvent.setup();
+      const client = linked({ refused: { git: ["git_key_missing"] } });
+      client.createWorkstationKey = () => Promise.reject(new CommandFailure("key_not_written", "", "/home/me/.ssh"));
+      mount(client, "#/new-project");
+      await toChecks(user);
+      await press(user, "Créer une clé SSH");
+      await user.click(await page.findByRole("checkbox"));
+      await press(user, "Créer la clé");
+      expect((await page.findByRole("alert")).textContent).toContain("Rien n'a pu être écrit dans /home/me/.ssh");
+      client.createWorkstationKey = () => Promise.reject(new CommandFailure("key_exists"));
+      await press(user, "Créer la clé");
+      expect(await page.findByRole("heading", { name: "Vérifications avant de commencer" })).toBeTruthy();
+    });
+
+    it("opens a locked one with its passphrase", async () => {
+      const user = userEvent.setup();
+      const client = linked({ refused: { git: ["git_key_locked", "/home/me/.ssh/id_ed25519"] } });
+      mount(client, "#/new-project");
+      await toChecks(user);
+      await press(user, "Saisir la phrase secrète");
+      expect(await page.findByText("/home/me/.ssh/id_ed25519")).toBeTruthy();
+      const field = page.getByLabelText<HTMLInputElement>("Phrase secrète de la clé");
+      await user.type(field, "{Enter}");
+      expect(await page.findByText("Saisissez la phrase secrète.")).toBeTruthy();
+      await user.type(field, "wrong{Enter}");
+      expect(await page.findByText("Cette phrase n'ouvre pas la clé.")).toBeTruthy();
+      expect([field.value, document.activeElement]).toEqual(["", field]);
+      expect(await axeViolations()).toEqual([]);
+      await user.type(field, "right{Enter}");
+      expect(await page.findByRole("button", { name: "Créer le dépôt" })).toBeTruthy();
+    });
+
+    it("finds a public key again, with a passphrase or not", async () => {
+      const user = userEvent.setup();
+      const client = linked({ refused: { git: ["git_key_no_public", "/home/me/.ssh/id_rsa"] } });
+      const recover = vi.spyOn(client, "recoverWorkstationKey");
+      mount(client, "#/new-project");
+      await toChecks(user);
+      await press(user, "Retrouver la clé publique");
+      await press(user, "Retrouver la clé");
+      expect(await page.findByText(/Clé publique retrouvée/)).toBeTruthy();
+      expect(recover.mock.calls).toEqual([[undefined]]);
+    });
+
+    it("is asked for its passphrase by a deployment that is resumed", async () => {
+      const user = userEvent.setup();
+      const client = linked();
+      const step = client.stepDeployment;
+      let locked = true;
+      client.stepDeployment = (...args) =>
+        locked ? Promise.reject(new CommandFailure("git_key_locked", "", "/home/me/.ssh/id_ed25519")) : step(...args);
+      const open = vi.spyOn(client, "openWorkstationKey").mockImplementation(async () => {
+        locked = false;
+      });
+      mount(client, "#/new-project");
+      await deploy(user);
+      await press(user, "Saisir la phrase secrète");
+      const field = await page.findByLabelText("Phrase secrète de la clé");
+      expect(document.activeElement).toBe(field);
+      expect(await axeViolations()).toEqual([]);
+      await user.type(field, `${SECRET}{Enter}`);
+      expect(await page.findByRole("heading", { name: /Ajoutez la clé de déploiement/ })).toBeTruthy();
+      expect(open.mock.calls).toEqual([[SECRET]]);
+    });
   });
 
   it.each([

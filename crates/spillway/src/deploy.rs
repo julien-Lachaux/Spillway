@@ -20,7 +20,7 @@ use crate::client::{self, Environment, Problem};
 use crate::environments;
 use crate::failure::{coded, failed, of, usage, Failure};
 use crate::github::{self, Token};
-use crate::{programs, release};
+use crate::{own_key, programs, release};
 
 const FIRST_BRANCH: &str = "first-workspace";
 
@@ -315,10 +315,32 @@ pub(crate) fn tool(
     args: &[&str],
     folder: Option<&Path>,
 ) -> Result<(), String> {
-    let program = program.as_ref();
+    ran(program.as_ref(), args, folder).map_err(|(why, _)| why)
+}
+
+/// Run `git` with the operator's own access to GitHub. `cannot` words what git says, unless the
+/// key of this account waits for its passphrase: that failure has its own code.
+pub(crate) fn remote_git(
+    args: &[&str],
+    folder: Option<&Path>,
+    cannot: impl FnOnce(String) -> Failure,
+) -> Result<(), Failure> {
+    ran(Path::new("git"), args, folder).map_err(|(why, locked)| match locked {
+        Some(key) => own_key::is_locked(&key),
+        None => cannot(why),
+    })
+}
+
+/// The error comes with the key that git could not use for want of its passphrase.
+fn ran(
+    program: &Path,
+    args: &[&str],
+    folder: Option<&Path>,
+) -> Result<(), (String, Option<PathBuf>)> {
     let mut command = Command::new(program);
     programs::quiet(&mut command);
-    if program == Path::new("git") {
+    let is_git = program == Path::new("git");
+    if is_git {
         // The repository must not run a script of its own on the workstation.
         command.args(["-c", "core.hooksPath=/dev/null"]);
     }
@@ -326,10 +348,21 @@ pub(crate) fn tool(
     if let Some(folder) = folder {
         command.current_dir(folder);
     }
-    let output = command
+    command
         .stdin(std::process::Stdio::null())
-        .output()
-        .map_err(|e| format!("cannot run {}: {e}", program.display()))?;
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    let run = |mut command: Command, started: &dyn Fn(u32)| {
+        let child = command.spawn()?;
+        started(child.id());
+        child.wait_with_output()
+    };
+    let (output, locked) = if is_git {
+        own_key::with_git(command, run)
+    } else {
+        (run(command, &|_| {}), None)
+    };
+    let output = output.map_err(|e| (format!("cannot run {}: {e}", program.display()), None))?;
     if output.status.success() {
         return Ok(());
     }
@@ -337,7 +370,7 @@ pub(crate) fn tool(
     said.push_str(&String::from_utf8_lossy(&output.stdout));
     let lines: Vec<_> = said.lines().filter(|l| !l.trim().is_empty()).collect();
     let last = lines[lines.len().saturating_sub(5)..].join(" | ");
-    Err(plain(&last.chars().take(600).collect::<String>()))
+    Err((plain(&last.chars().take(600).collect::<String>()), locked))
 }
 
 /// A folder for clones of private repositories: closed to other accounts.
@@ -365,12 +398,11 @@ fn adopt(full: &str, version: &str) -> Result<(), Failure> {
         .to_str()
         .ok_or_else(|| failed("the state folder has an unusual name"))?;
     let url = format!("git@github.com:{full}.git");
-    tool(
-        "git",
+    remote_git(
         &["clone", "--quiet", "--depth", "1", "--", &url, target],
         None,
-    )
-    .map_err(|why| failed(format!("cannot clone with your Git access: {why}")))?;
+        |why| failed(format!("cannot clone with your Git access: {why}")),
+    )?;
     tool(
         project,
         &["init", "--version", version, "--project-dir", target],
@@ -381,20 +413,24 @@ fn adopt(full: &str, version: &str) -> Result<(), Failure> {
     tool("git", &["add", "--all"], Some(&folder))
         .and_then(|()| tool("git", &["commit", "--quiet", "-m", &message], Some(&folder)))
         .map_err(|why| failed(format!("cannot commit: {why}")))?;
-    tool("git", &["push", "--quiet", "origin", "HEAD"], Some(&folder)).map_err(|why| {
-        let lower = why.to_ascii_lowercase();
-        if lower.contains("protected branch") || lower.contains("gh006") {
-            coded(
-                "branch_protected",
-                format!(
-                    "the default branch is protected. The commit is in {target}: push it to a \
+    remote_git(
+        &["push", "--quiet", "origin", "HEAD"],
+        Some(&folder),
+        |why| {
+            let lower = why.to_ascii_lowercase();
+            if lower.contains("protected branch") || lower.contains("gh006") {
+                coded(
+                    "branch_protected",
+                    format!(
+                        "the default branch is protected. The commit is in {target}: push it to a \
                  branch, merge its pull request, then run the command again"
-                ),
-            )
-        } else {
-            failed(format!("cannot push: {why}"))
-        }
-    })?;
+                    ),
+                )
+            } else {
+                failed(format!("cannot push: {why}"))
+            }
+        },
+    )?;
     let _ = std::fs::remove_dir_all(&folder);
     Ok(())
 }

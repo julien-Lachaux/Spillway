@@ -107,6 +107,9 @@ commands! {
     github_page(page: String, repository: Option<String>);
     github_trust();
     workstation_key();
+    workstation_key_create(passphrase: Option<String>);
+    workstation_key_open(passphrase: Option<String>);
+    workstation_key_recover(passphrase: Option<String>);
     project_create(environment: String, name: String, owner: Option<String>, public: bool);
     project_deploy(environment: String, repository: String);
     project_step(environment: String, repository: String);

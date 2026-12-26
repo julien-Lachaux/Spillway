@@ -7,6 +7,7 @@ use std::io::{self, ErrorKind, Read, Write};
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::ptr::null_mut;
 use std::thread;
@@ -43,10 +44,10 @@ const PAUSE: Duration = Duration::from_millis(5);
 /// The first version that can be told to always use `SSH_ASKPASS`.
 const OLDEST: (u32, u32) = (8, 4);
 
-/// Whether the `ssh` found here can ask this way: it is the one of Windows, and not too old.
+/// Whether this `ssh` can ask this way: it is the one of Windows, and not too old.
 /// Another one would wait for a passphrase on a console that nobody sees.
-pub fn usable() -> Result<(), String> {
-    let mut command = Command::new("ssh");
+pub fn usable(ssh: &Path) -> Result<(), String> {
+    let mut command = Command::new(ssh);
     std::os::windows::process::CommandExt::creation_flags(&mut command, CREATE_NO_WINDOW);
     let said = command
         .arg("-V")

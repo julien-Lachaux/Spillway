@@ -107,6 +107,17 @@ ligne de commande ([spec](../../specs/spec-ui-data.md#setting-up-environment-git
   accès Git à GitHub, les permissions de votre app et la place sur l'environnement. Ce qui manque est accompagné
   de ce qui le répare. La liste des dépôts contient ceux auxquels la GitHub App a accès, et dit si chacun a
   `.spillway/`. La page d'un projet sur GitHub y mène aussi.
+- **La clé SSH de ce poste**, que Git montre à GitHub, est créée par ces vérifications quand il n'y en a pas
+  (`~/.ssh/id_ed25519`), puis la fenêtre vous guide pour l'ajouter à votre compte GitHub. Un fichier existant
+  n'est jamais remplacé. S'il ne reste que la clé privée, sa partie publique est réécrite à côté.
+  - La phrase secrète est à votre choix. **Sans elle, tout programme lancé sous votre compte, agents compris, peut
+    pousser sur vos dépôts avec la clé.**
+  - Avec elle, la phrase est demandée une fois à chaque ouverture de l'application, au premier accès à GitHub.
+    Elle reste dans la mémoire de l'application. La clé peut aussi être dans `ssh-agent` : rien n'est alors
+    demandé. Les connexions aux environnements n'utilisent pas cette phrase : pour elles, chargez la clé dans
+    `ssh-agent`.
+  - Dans l'application, `ssh` s'adresse à l'application, et non plus à une autre fenêtre de votre système. Sous
+    Windows, il faut l'OpenSSH du système, 8.4 ou plus récent ; sous macOS, chargez la clé dans `ssh-agent`.
 - Un déploiement montre l'état de chaque étape. La clé de déploiement est la seule faite à la main :
   l'application la copie, ouvre la page de GitHub et voit quand elle est ajoutée. Une étape en échec se relance seule. Un déploiement interrompu
   est listé pour être repris ou abandonné ; l'abandonner le retire seulement de la liste, et ne défait rien sur
@@ -267,4 +278,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 9129052e006d4793777ef04d1a3b49baa0f5f5d6 -->
+<!-- translates: 5b1b392c1e13b84b215949927aad3f1f0bf0acaa -->

@@ -6,6 +6,7 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 import type { DataClient } from "../data/client";
 import type { GithubPage, Passed, Preflight, Wanted } from "../data/types";
 import { CommandFailure, explain, type Explained } from "../failure";
+import type { KeyTask } from "./WorkstationKey.vue";
 import { href } from "../route";
 import { checksText } from "../strings";
 import TechnicalDetail from "./TechnicalDetail.vue";
@@ -14,6 +15,9 @@ const props = defineProps<{ client: DataClient; environment: string; wanted: Wan
 /** Whether everything holds. */
 const ready = defineModel<boolean>("ready", { required: true });
 const running = defineModel<boolean>("running", { required: true });
+
+/** The key of the workstation is to be dealt with, in the place of the list. */
+const emit = defineEmits<{ key: [task: KeyTask, file: string | null] }>();
 
 const CHECKS: Preflight[] = ["tools", "release", "git", "permission", "environment"];
 const TOOL = "spillway-project";
@@ -75,6 +79,12 @@ const repair = computed<Repair | null>(() => {
       return { label: checksText.versions, to: href("configuration", "versions") };
     case "git_host_unknown":
       return { label: checksText.trust, act: async () => (await props.client.trustGithub(), await again()) };
+    case "git_key_missing":
+      return { label: checksText.createKey, act: async () => emit("key", "create", null) };
+    case "git_key_locked":
+      return { label: checksText.openKey, act: async () => emit("key", "open", found.subject) };
+    case "git_key_no_public":
+      return { label: checksText.recoverKey, act: async () => emit("key", "recover", found.subject) };
     case "git_key_refused":
       return {
         label: checksText.copyKey,

@@ -182,6 +182,15 @@ export interface DataClient {
   trustGithub(): Promise<void>;
   /** The public SSH key of this account, or `null`. */
   workstationKey(): Promise<string | null>;
+  /**
+   * Creates the SSH key of this account, and gives its public half. Without a passphrase, every
+   * program of the account can use it. An existing file is never replaced.
+   */
+  createWorkstationKey(passphrase?: string): Promise<string>;
+  /** Opens the key GitHub waits for: its passphrase is kept in memory until the application ends. */
+  openWorkstationKey(passphrase: string): Promise<void>;
+  /** Writes the public key that is missing next to a private key, and gives it. */
+  recoverWorkstationKey(passphrase?: string): Promise<string>;
   /** Looks at one thing a deployment needs, without changing anything. Rejects when it is missing. */
   checkProject(check: Preflight, environment: string, wanted: Wanted): Promise<Passed>;
   /** Installs `spillway-project` for this account, from the release of this version. */
@@ -269,6 +278,8 @@ function curve(end: EnvironmentSnapshot, from: string, to: string, step: number)
   return { from, to, step, points };
 }
 
+const MADE_UP_KEY = "ssh-ed25519 AAAAmade-up-workstation";
+
 /** Fake data. A Rust test checks that it still matches the contract types. */
 export function fakeClient(data: Partial<FakeData> = {}): DataClient {
   // A copy: the actions change it.
@@ -276,6 +287,7 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
   const { environments, runs, worktrees, routes, containers, logs } = all;
   const read = new Set<string>();
   let account = all.github ?? null;
+  let hasKey = false;
   const app = all.githubApp;
   /** Polls left before the code is taken as typed; `null`: no link started. */
   let polls: number | null = null;
@@ -799,15 +811,40 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
           { account: "acme", organization: true },
         ];
       }),
-    openGithubPage: () => answer(() => undefined),
+    openGithubPage: (page) =>
+      answer(() => {
+        // The operator adds the key there.
+        if (page === "ssh-key") delete all.refused.git;
+      }),
     trustGithub: () =>
       answer(() => {
         delete all.refused.git;
       }),
-    workstationKey: () => answer(() => "ssh-ed25519 AAAAmade-up-workstation"),
+    workstationKey: () => answer(() => MADE_UP_KEY),
+    createWorkstationKey: () =>
+      answer(() => {
+        hasKey = true;
+        // Not yet at GitHub.
+        all.refused.git = ["git_key_refused"];
+        return MADE_UP_KEY;
+      }),
+    openWorkstationKey: (passphrase) =>
+      answer(() => {
+        if (passphrase === "wrong") throw new CommandFailure("key_passphrase");
+        delete all.refused.git;
+      }),
+    recoverWorkstationKey: (passphrase) =>
+      answer(() => {
+        if (passphrase === "wrong") throw new CommandFailure("key_passphrase");
+        all.refused.git = ["git_key_refused"];
+        return MADE_UP_KEY;
+      }),
     checkProject: (check, environment, wanted) =>
       answer(() => {
         reachable(environment);
+        // A name to see it with: this workstation has no key until one is created.
+        if (check === "git" && "name" in wanted && wanted.name === "demo-no-key" && !hasKey)
+          throw new CommandFailure("git_key_missing");
         const why = all.refused[check];
         if (why) throw new CommandFailure(why[0], "", why[1] ?? null);
         const adopted = "repository" in wanted && wanted.repository === "acme/demo-api";

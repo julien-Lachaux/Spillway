@@ -12,7 +12,7 @@ use spillway_project::definition::{
 };
 use spillway_routing::plain;
 
-use crate::deploy::{full_name, private_folder, state_folder, token, tool};
+use crate::deploy::{full_name, private_folder, remote_git, state_folder, token, tool};
 use crate::failure::{failed, usage, Failure};
 use crate::github::{self, Token};
 
@@ -134,18 +134,21 @@ fn push(
         .to_str()
         .ok_or_else(|| failed("the state folder has an unusual name"))?;
     let url = format!("git@github.com:{full}.git");
-    tool(
-        "git",
+    remote_git(
         &["clone", "--quiet", "--depth", "1", "--", &url, target],
         None,
-    )
-    .map_err(|why| failed(format!("cannot clone with your Git access: {why}")))?;
+        |why| failed(format!("cannot clone with your Git access: {why}")),
+    )?;
     edit(folder, isolation, image)?;
     let git = |args: &[&str]| tool("git", args, Some(folder));
     git(&["switch", "--quiet", "--create", branch])
         .and_then(|()| git(&["commit", "--quiet", "-m", message, "--", DEFINITION_PATH]))
         .map_err(|why| failed(format!("cannot commit: {why}")))?;
-    git(&["push", "--quiet", "origin", "HEAD"]).map_err(|why| failed(format!("cannot push: {why}")))
+    remote_git(
+        &["push", "--quiet", "origin", "HEAD"],
+        Some(folder),
+        |why| failed(format!("cannot push: {why}")),
+    )
 }
 
 /// Change the definition of the clone. A repository could hold a link there, which would have
