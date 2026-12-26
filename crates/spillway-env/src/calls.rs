@@ -218,7 +218,7 @@ mod tests {
 
     #[test]
     fn every_command_is_recorded_or_a_read() {
-        const READS: [&str; 23] = [
+        const READS: [&str; 25] = [
             "version",
             "environment.info",
             "environment.check",
@@ -230,6 +230,8 @@ mod tests {
             "identity.export",
             "identity.status",
             "journal.export",
+            "run.list",
+            "run.output",
             "workspace.list",
             "workspace.show",
             "workspace.stats",

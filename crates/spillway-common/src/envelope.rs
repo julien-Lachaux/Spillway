@@ -76,6 +76,7 @@ error_codes! {
     UnknownWorkspace => "unknown_workspace",
     UnknownRepo => "unknown_repo",
     UnknownWorktree => "unknown_worktree",
+    UnknownRun => "unknown_run",
     InvalidBranch => "invalid_branch",
     HookFailed => "hook_failed",
     CommandNotApproved => "command_not_approved",
@@ -268,7 +269,7 @@ mod tests {
             };
             assert_eq!(code.exit_status(), status, "{code}");
         }
-        assert_eq!(ErrorCode::ALL.len(), 39);
+        assert_eq!(ErrorCode::ALL.len(), 40);
         assert_eq!(
             serde_json::from_str::<ErrorCode>(r#""added_later""#).unwrap(),
             ErrorCode::Unrecognised

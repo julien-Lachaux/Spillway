@@ -246,7 +246,7 @@ fn wrong_command_lines_exit_2() {
     for args in [
         &["no-such-command"][..],
         &["workspace"],
-        &["run", "list"],
+        &["log", "list"],
         &["environment", "info", "extra"],
         &["environment", "info", "--force"],
         &["environment", "info", "--actor", "root"],
@@ -256,7 +256,7 @@ fn wrong_command_lines_exit_2() {
         assert!(o.stdout.is_empty(), "{args:?}: nothing on stdout");
         assert!(stderr(&o).starts_with("spillway-env: error: "), "{args:?}");
     }
-    let error = failure(&m.run(&["run", "list", "--json"]), "unknown_command", 2);
+    let error = failure(&m.run(&["log", "list", "--json"]), "unknown_command", 2);
     assert!(error["message"]
         .as_str()
         .unwrap()
@@ -317,7 +317,7 @@ fn oversized_requests_are_refused() {
 fn unknown_commands_and_other_contracts_have_their_own_status() {
     let m = Machine::new();
     failure(&m.call("environment.destroy"), "unknown_command", 2);
-    failure(&m.call("run.list"), "unknown_command", 2);
+    failure(&m.call("log.list"), "unknown_command", 2);
     let o = m.rpc(br#"{"contract":2,"command":"environment.info","args":7}"#);
     let error = failure(&o, "incompatible_contract", 3);
     assert_eq!(error["details"], json!({"contract_min":1,"contract_max":1}));
@@ -654,4 +654,150 @@ fn journal_export_fails_rather_than_answering_empty() {
         let o = m.run(&[&["journal", "export"][..], args].concat());
         assert_eq!(o.status.code(), Some(2), "{args:?}");
     }
+}
+
+/// A runner with one run in each part of its queue. Process 42 owns both tickets.
+fn runner() -> Machine {
+    let m = Machine::new();
+    m.write(
+        &format!("root/{SETTINGS_FILE}"),
+        &format!("{SETTINGS}SPILLWAY_ROLES=runner\n"),
+    );
+    m.write(
+        "root/proc/42/stat",
+        "42 (a) b) S 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 777 20 21\n",
+    );
+    let ticket = |id: &str, start: u32, rest: &str| {
+        format!("job={id}\nproject=demo\npid=42\nstart={start}\nenq=1798200000\nclient=192.0.2.1\nlabel=unit\ncmd=x\n{rest}\n")
+    };
+    let sha = "a".repeat(40);
+    for (number, text) in [
+        (
+            1,
+            ticket(
+                "running-1",
+                777,
+                &format!("state=running\nrun_since=1798200060\nsha={sha}"),
+            ),
+        ),
+        (2, ticket("waiting-1", 777, "state=waiting")),
+        // Its owner is gone: the process has another start time.
+        (3, ticket("gone-1", 5, "state=waiting")),
+        // Ended between the two reads: the history wins.
+        (4, ticket("failed-1", 777, "state=running")),
+    ] {
+        m.write(&format!("home/runq/queue/tickets/{number:012}"), &text);
+    }
+    m.write(
+        "home/runq/history.tsv",
+        &format!(
+            "2026-12-25 10:00:00\tdone-1\tother\t\tlocal\t0\t5\t0\tdone\nbroken line\n\
+             2026-12-25 11:00:00\tfailed-1\tdemo\tlint\t192.0.2.1\t10\t20\t3\tdone\t{sha}\n"
+        ),
+    );
+    m.write(
+        "home/runq/logs/failed-1.log",
+        "one\n\u{1b}[31mtwo\n<b>three</b>\n",
+    );
+    m
+}
+
+/// Without the time zone of the machine that runs the tests.
+fn in_utc(m: &Machine, args: &[&str]) -> Output {
+    m.command(args).env("TZ", "UTC").output().unwrap()
+}
+
+#[test]
+fn run_list_joins_the_queue_and_the_history() {
+    let m = runner();
+    let list = data(&in_utc(&m, &["run", "list", "--json"]));
+    let runs = list["runs"].as_array().unwrap();
+    let seen: Vec<_> = runs
+        .iter()
+        .map(|r| (r["id"].as_str().unwrap(), r["state"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("waiting-1", "waiting"),
+            ("running-1", "running"),
+            ("failed-1", "failed"),
+            ("done-1", "done"),
+        ]
+    );
+    assert_eq!(
+        runs[2],
+        json!({
+            "id": "failed-1", "project": "demo", "commit": "a".repeat(40), "task": "lint",
+            "state": "failed", "exit_code": 3, "started_at": "2026-12-25T11:00:10Z",
+            "finished_at": "2026-12-25T11:00:30Z", "source": "192.0.2.1",
+        })
+    );
+    assert_eq!(runs[0]["started_at"], Value::Null);
+    assert_eq!(runs[1]["exit_code"], Value::Null);
+    assert_eq!(runs[3]["commit"], Value::Null);
+
+    let some = &["run", "list", "--project", "demo", "--limit", "1", "--json"];
+    let some = data(&in_utc(&m, some));
+    assert_eq!(some["runs"].as_array().unwrap().len(), 1);
+    let text = in_utc(&m, &["run", "list", "--project", "other"]);
+    let text = String::from_utf8(text.stdout).unwrap();
+    assert_eq!(
+        text,
+        "done-1  done  0  other  2026-12-25T10:00:00Z  2026-12-25T10:00:05Z  -\n"
+    );
+}
+
+#[test]
+fn run_output_gives_the_end_of_the_log_as_plain_text() {
+    let m = runner();
+    let output = |args: &str| {
+        let request = format!(r#"{{"contract":1,"command":"run.output","args":{args}}}"#);
+        m.rpc(request.as_bytes())
+    };
+    assert_eq!(
+        data(&output(r#"{"id":"failed-1","tail":2}"#)),
+        json!({"lines": ["\u{1b}[31mtwo", "<b>three</b>"], "truncated": true, "expired": false})
+    );
+    let nothing = |expired: bool| json!({"lines": [], "truncated": false, "expired": expired});
+    assert_eq!(data(&output(r#"{"id":"done-1"}"#)), nothing(true));
+    assert_eq!(data(&output(r#"{"id":"waiting-1"}"#)), nothing(false));
+
+    let text = m.run(&["run", "output", "failed-1"]);
+    let text = String::from_utf8(text.stdout).unwrap();
+    assert!(!text.contains('\u{1b}'), "{text:?}");
+
+    let error = failure(&output(r#"{"id":"nobody"}"#), "unknown_run", 1);
+    assert_eq!(error["details"]["id"], "nobody");
+    for args in [
+        r#"{}"#,
+        r#"{"id":"../history"}"#,
+        r#"{"id":1}"#,
+        r#"{"id":"failed-1","tail":5001}"#,
+        r#"{"id":"failed-1","other":1}"#,
+    ] {
+        failure(&output(args), "invalid_request", 2);
+    }
+}
+
+#[test]
+fn a_log_that_is_a_link_is_not_followed() {
+    let m = runner();
+    m.write("home/secret", "secret\n");
+    let link = m.path("home/runq/logs/done-1.log");
+    std::os::unix::fs::symlink(m.path("home/secret"), link).unwrap();
+    let output = m.run(&["run", "output", "done-1", "--json"]);
+    failure(&output, "runtime_error", 1);
+}
+
+#[test]
+fn runs_need_the_runner_role_and_may_be_none() {
+    let m = Machine::new();
+    let none = data(&m.run(&["run", "list", "--json"]));
+    assert_eq!(none, json!({"runs": []}));
+    m.write(
+        &format!("root/{SETTINGS_FILE}"),
+        &format!("{SETTINGS}SPILLWAY_ROLES=dev\n"),
+    );
+    failure(&m.run(&["run", "list", "--json"]), "invalid_request", 2);
 }

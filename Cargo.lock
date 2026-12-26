@@ -441,6 +441,7 @@ dependencies = [
  "portable-atomic",
  "portable-atomic-util",
  "serde_core",
+ "windows-link 0.2.1",
 ]
 
 [[package]]
@@ -1076,6 +1077,7 @@ name = "spillway"
 version = "0.1.0"
 dependencies = [
  "jiff",
+ "semver",
  "serde",
  "serde_json",
  "spillway-common",
@@ -1094,6 +1096,7 @@ version = "0.1.0"
 dependencies = [
  "minisign",
  "minisign-verify",
+ "semver",
  "serde",
  "serde_json",
 ]
@@ -1113,6 +1116,7 @@ dependencies = [
 name = "spillway-env"
 version = "0.1.0"
 dependencies = [
+ "jiff",
  "minisign",
  "minisign-verify",
  "rustix",

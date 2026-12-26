@@ -412,6 +412,7 @@ cmd_run() {
     printf 'job=%s\nproject=%s\npid=%s\nstart=%s\nenq=%s\nstate=waiting\n' \
       "$job" "$project" "$main" "$(proc_start "$main" && printf '%s' "$REPLY")" "$enq"
     printf 'client=%s\nlabel=%s\ncmd=%s\n' "$(clean_line "$client")" "$(clean_line "$label")" "$(clean_line "${cmd[*]}")"
+    printf 'sha=%s\n' "$sha"
   } >"$Q/tmp/t.$$"
   mv "$Q/tmp/t.$$" "$ticket"
   unlock
@@ -512,9 +513,9 @@ cmd_run() {
   esac
   local end
   end="$(date +%s)"
-  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -d "@$enq" '+%Y-%m-%d %H:%M:%S')" "$job" "$project" \
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -d "@$enq" '+%Y-%m-%d %H:%M:%S')" "$job" "$project" \
     "$(clean_line "$label")" "$(clean_line "$client")" "$((run_since - enq))" "$((end - run_since))" "$rc" \
-    "${reason:-done}" >>"$SPILLWAY_RUNQ_HOME/history.tsv"
+    "${reason:-done}" "$sha" >>"$SPILLWAY_RUNQ_HOME/history.tsv"
   say "end of $job: code $rc, ${reason:-done}, $((end - run_since)) s"
   # Logs: the LOG_KEEP most recent ones are kept.
   # shellcheck disable=SC2012

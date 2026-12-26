@@ -13,3 +13,4 @@ pub mod failure;
 pub mod github;
 pub mod moving;
 pub mod transport;
+pub mod versions;

@@ -11,9 +11,9 @@ use spillway_engine::clean_text;
 use crate::machine::Machine;
 use crate::settings::{Settings, Source};
 use crate::workspaces::{self, Events};
-use crate::{engine, environment, identity, journal, local, metrics, repo, requests};
+use crate::{engine, environment, identity, journal, local, metrics, repo, requests, runs};
 
-const KNOWN: [&str; 20] = [
+const KNOWN: [&str; 22] = [
     "version",
     "environment.info",
     "environment.check",
@@ -34,10 +34,12 @@ const KNOWN: [&str; 20] = [
     "identity.status",
     "identity.setup",
     "journal.export",
+    "run.list",
+    "run.output",
 ];
 
 /// In the contract, but not in this version.
-const PLANNED: &[&str] = &["run.list", "run.output", "log.list", "log.show"];
+const PLANNED: &[&str] = &["log.list", "log.show"];
 
 /// Longest text of a value printed for people.
 const MAX_TEXT_CHARS: usize = 1000;
@@ -94,6 +96,10 @@ pub async fn run(
         Some(("repo", _)) => return repo::run(machine, &load_settings(machine), request).await,
         Some(("identity", _)) => {
             return identity::run(machine, &load_settings(machine), request).await
+        }
+        Some(("run", _)) => {
+            return runs::run(machine, &load_settings(machine), request)
+                .map(|(json, text)| Answer::Other { json, text })
         }
         _ if command == "environment.history" => {
             return metrics::history::run(machine, request).map(Answer::History)

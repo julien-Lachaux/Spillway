@@ -19,6 +19,7 @@ use crate::enroll;
 use crate::environments::{self, Entry, LOCAL};
 pub use crate::failure::{failed, of, usage, Failure};
 use crate::routing::emit;
+use crate::versions;
 
 /// Workspaces at once on the workstation.
 const LOCAL_WORKSPACES: std::ops::RangeInclusive<u32> = 1..=16;
@@ -31,6 +32,8 @@ Usage: spillway env <command> [--json]
 Commands:
   ls                           every environment, its state and its use
   info <name>                  roles and limits of one environment
+  versions                     Spillway on every environment, and whether a newer
+                               release is published; changes nothing
   add <name> <user@server> [--fingerprint SHA256:...]
                                confirm the host key of a machine and add it
   rm <name>                    stop managing it; nothing is erased on the machine
@@ -298,6 +301,10 @@ fn run_env(line: &Line) -> Result<String, Failure> {
             line.allow(&[], &[])?;
             list_environments(line)
         }
+        ["versions"] => {
+            line.allow(&[], &[])?;
+            list_versions(line)
+        }
         ["info", name] => {
             line.allow(&[], &[])?;
             info(line, &find(name)?)
@@ -414,6 +421,61 @@ fn info(line: &Line, environment: &Environment) -> Result<String, Failure> {
         rows.iter()
             .map(|(name, value)| format!("{name:<16}{}\n", plain(value)))
             .collect()
+    }))
+}
+
+/// A release list that cannot be read, or an environment that does not answer, leaves its lines
+/// `unknown`: the others are still worth reading.
+fn list_versions(line: &Line) -> Result<String, Failure> {
+    let (list, bare) = known()?;
+    let (latest, unread) = match versions::latest() {
+        Ok(latest) => (latest, None),
+        Err(why) => (None, Some(why)),
+    };
+    if let Some(why) = &unread {
+        eprintln!("spillway: {why}");
+    }
+    for destination in bare {
+        eprintln!(
+            "spillway: {}: not listed, no confirmed host key (see 'spillway env ls')",
+            plain(&destination)
+        );
+    }
+    let installed = versions::installed(&list, latest.as_ref(), &actor());
+    let mut rows = Vec::new();
+    let mut values = Vec::new();
+    for i in &installed {
+        if let Some(reason) = &i.reason {
+            eprintln!(
+                "spillway: {}: {}: {}",
+                i.environment,
+                i.program,
+                plain(reason)
+            );
+        }
+        rows.push(vec![
+            i.program.into(),
+            i.environment.clone(),
+            or_dash(i.version.as_deref()),
+            i.standing.as_str().into(),
+        ]);
+        values.push(json!({
+            "program": i.program, "environment": i.environment, "version": i.version,
+            "state": i.standing.as_str(), "reason": i.reason,
+        }));
+    }
+    let latest = latest.map(|v| v.to_string());
+    let value = json!({ "latest": latest, "latest_error": unread, "programs": values });
+    Ok(printed(line, &value, || {
+        let published = match (&latest, &unread) {
+            (Some(version), _) => version.as_str(),
+            (None, None) => "none published",
+            (None, Some(_)) => "unknown",
+        };
+        format!(
+            "latest release: {published}\n\n{}",
+            table(&["PROGRAM", "ENVIRONMENT", "INSTALLED", "STATE"], &rows)
+        )
     }))
 }
 

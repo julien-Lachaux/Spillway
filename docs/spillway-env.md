@@ -5,7 +5,7 @@ One binary per environment, run under the agent account, never as root (except `
 
 Implemented today: `version`, `environment info|check|stats|history`,
 [`metrics collect|install`](#cpu-and-memory-history),
-[`journal export`](#attempt-journal), the
+[`journal export`](#attempt-journal), [`run list|output`](#runs-of-a-runner), the
 [`repo`](#repositories-and-deploy-keys) and [`identity`](#git-identity) commands,
 `workspace list|show|up|down|stats|logs`, `worktree list|remove`, `route list|remove` and
 [`project approve`](#approval-of-project-commands), and
@@ -58,7 +58,8 @@ spillway-env workspace up demo-site fix/login
 - writes `~/.config/spillway/traefik/traefik.yml` and the user unit
   `~/.config/containers/systemd/traefik.container` (`traefik.service`, container
   `spillway-proxy`, pinned to the image that was pulled);
-- starts it and waits for it to answer on `127.0.0.1:<port>`;
+- starts it and waits for it to answer on `127.0.0.1:<port>`; with SELinux, starting it relabels
+  `~/.config/spillway/traefik` so that containers can read it;
 - installs and starts the [metrics collector](#cpu-and-memory-history).
 
 The proxy listens on the loopback address only, over plain HTTP, has no API and no access to
@@ -469,6 +470,38 @@ the first at `from`; it gathers the minutes that start in that span, means weigh
 samples. A span without any has no point. `step` is 60 at least and by default. There are at
 most 2000 points: a step too small for the period is not refused but raised to the smallest
 whole number of minutes that fits, and `step` in the answer is the one used.
+
+## Runs of a runner
+
+```bash
+spillway-env run list [--project <project>] [--limit <n>] [--json]
+spillway-env run output <id> [--tail <n>] [--json]
+```
+
+Both only read the state of the [run queue](../specs/spec-runq.md) in `~/runq`, on an
+environment with the `runner` role (any other answers `invalid_request`).
+
+`run.list` (arguments `project` and `limit`, 50 by default and 500 at most) gives `runs`, the
+last to arrive first:
+
+| Field | |
+|---|---|
+| `id`, `project` | as the queue knows them |
+| `commit` | the snapshot that ran; `null` for a run made by a `runq` that did not record it |
+| `task` | the label the client gave, may be empty |
+| `state` | `waiting`, `running`, `done` (status 0), `failed` (any other), `cancelled`, `timeout`, `disconnected` |
+| `exit_code` | `null` until the run ends; 124 for `timeout`, 130 for `cancelled` and `disconnected` |
+| `started_at`, `finished_at` | UTC; `null` when not reached |
+| `source` | where the request came from: the address of the client, or `local`. Not the name of an environment, which the queue does not know |
+
+A run cancelled before it started leaves no trace. The history is read over its last 4 MiB.
+
+`run.output` (arguments `id`, and `tail`, 200 by default and 5000 at most) gives `lines`,
+`truncated` (earlier output was left out: beyond `tail`, or beyond the last 2 MiB) and `expired`
+(the run is known but its log was rotated out). A run that waits has no line yet. An id nobody
+knows is `unknown_run`. The output comes from the code of the project: it is **untrusted**,
+returned as is in JSON, to show as plain text and never as HTML. Without `--json`, control
+characters are removed.
 
 ## Attempt journal
 
