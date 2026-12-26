@@ -935,8 +935,7 @@ fn roles_and_runner_are_applied_or_left_pending() {
 #[test]
 fn a_refusal_of_the_environment_reaches_the_view() {
     let s = setup();
-    let refused = &mut s.fleet.world().refused;
-    refused.insert(
+    s.fleet.world().refused.insert(
         "environment.request-roles".into(),
         ErrorCode::InvalidRequest,
     );
