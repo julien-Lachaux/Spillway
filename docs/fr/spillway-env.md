@@ -308,9 +308,9 @@ son rapport et son journal : les deux sont ce qu'elle dit, pas une preuve.
 `agent logs` donne les dernières lignes de la sortie standard et d'erreur (200 par défaut, 5000 au plus ; les 2 à 4 derniers Mio
 sont gardés), telles quelles : **non fiables**.
 
-`workspace changes` donne le `commit` de tête, si le worktree est `clean`, et les `files` commités depuis que la branche a quitté
-`base` (`origin/<base>` quand le clone l'a) avec les lignes `added` et `removed` (`null` pour un fichier binaire). Il ne récupère
-rien.
+`workspace changes` donne le `commit` de tête, si le worktree est `clean`, le nombre de `commits` que `base` n'a pas
+(`origin/<base>` quand le clone l'a), et les `files` commités depuis que la branche l'a quittée, avec les lignes `added` et
+`removed` (`null` pour un fichier binaire). Il ne récupère rien.
 
 `provider check` donne par fournisseur `configured` (son programme est là) et `responds` (`null` sauf avec `--test`, qui lance sa
 commande `test`).

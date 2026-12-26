@@ -2022,8 +2022,8 @@ fn changes_list_what_the_branch_holds_beyond_its_base() {
     let args = json!({"slug": "demo-feat", "base": "main"});
     let start = data(&m.rpc("workspace.changes", args.clone()));
     assert_eq!(
-        (&start["clean"], &start["files"]),
-        (&json!(true), &json!([]))
+        (&start["clean"], &start["commits"], &start["files"]),
+        (&json!(true), &json!(0), &json!([]))
     );
 
     let worktree = m.worktree("demo-feat").display().to_string();
@@ -2033,6 +2033,7 @@ fn changes_list_what_the_branch_holds_beyond_its_base() {
     fs::write(m.worktree("demo-feat").join("left"), "x").unwrap();
     let changed = data(&m.rpc("workspace.changes", args));
     assert_eq!(changed["clean"], false);
+    assert_eq!(changed["commits"], 1);
     assert_ne!(changed["commit"], start["commit"]);
     assert_eq!(changed["commit"].as_str().unwrap().len(), 40);
     assert_eq!(
