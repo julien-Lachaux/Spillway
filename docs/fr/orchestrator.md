@@ -193,6 +193,10 @@ Un environnement qui a à la fois les rôles `orchestrator` et `dev` ne lance, s
 haut accordé par défaut à un projet ou à un rôle : ses agents peuvent lire ce que détient l'orchestrateur. Quand la
 machine de l'orchestrateur a les deux, `serve` le dit au démarrage et `status` le liste dans `warnings`.
 
+Là où [l'isolation est exigée](spillway-env.md#agents), un environnement ne prend aucune tâche d'un projet en
+`standard`. Si aucun autre environnement du projet ne la prend, la tâche attend avec `operator`, son journal dit quoi
+faire, et aucune tentative n'est perdue. Une revue due attend aussi.
+
 La définition de la branche de base (`project.definition`) dit quels agents et quels relecteurs sont actifs, et le
 langage d'une tâche qui n'en nomme aucun.
 
@@ -292,4 +296,4 @@ fichier JSON par tâche. Les consignes peuvent contenir du code privé : le doss
 ou `failed` est retirée 90 jours après sa dernière entrée de journal ; une tâche `done` dont le workspace reste à
 supprimer est gardée. Au démarrage, `serve` reprend d'après les fichiers : une tâche en cours dont la session a disparu
 est une tentative en échec (`interrupted`).
-<!-- translates: b3a3f5199c77eb4958af0d76efee83678027a970 -->
+<!-- translates: a0422665234fd17914faf54b7f1fe67b4f3371d3 -->

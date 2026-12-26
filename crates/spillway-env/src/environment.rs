@@ -236,6 +236,14 @@ async fn check_isolation(machine: &Machine, settings: &Settings, root: &Path) ->
         }
         faults.extend(Tools::load(machine, settings.kind, root).err());
     }
+    let exposed = projects::untrusted_without_isolation(settings, root);
+    if !exposed.is_empty() {
+        faults.push(format!(
+            "marked untrusted ({}) and without agents until they are in a sandbox or a container: {}",
+            settings::UNTRUSTED_PROJECTS,
+            exposed.join(", ")
+        ));
+    }
     let ok = faults.is_empty() && !modes.mixed();
     faults.push(modes.message());
     entry(CheckId::Isolation, ok, faults.join("; "))

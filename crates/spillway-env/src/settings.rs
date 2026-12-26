@@ -52,6 +52,9 @@ pub const AGENT_MEMORY: &str = "SPILLWAY_AGENT_CONTAINER_MEMORY";
 pub const AGENT_PIDS: &str = "SPILLWAY_AGENT_CONTAINER_PIDS";
 pub const GATEWAY_IMAGE: &str = "SPILLWAY_GATEWAY_IMAGE";
 
+/// Projects whose code the operator does not trust, by name, comma-separated.
+pub const UNTRUSTED_PROJECTS: &str = "SPILLWAY_UNTRUSTED_PROJECTS";
+
 /// CPUs and memory of all the containers of an isolated workspace together.
 pub const WORKSPACE_CPUS: &str = "SPILLWAY_WORKSPACE_CPUS";
 pub const WORKSPACE_MEMORY: &str = "SPILLWAY_WORKSPACE_MEMORY";
@@ -113,6 +116,7 @@ const KEYS: &[Key] = &[
         Some("WORKSPACE_CONTAINER_PIDS"),
         |v| is_count(v) && v.parse() != Ok(0u32),
     ),
+    key(UNTRUSTED_PROJECTS, None, |v| names(v).all(is_project_name)),
     key(AGENT_CPUS, None, is_cpus),
     key(WORKSPACE_CPUS, None, is_cpus),
     key(WORKSPACE_MEMORY, None, is_memory),
@@ -183,7 +187,7 @@ impl Settings {
         }
     }
 
-    fn parse(kind: Kind, file: PathBuf, text: &str) -> Self {
+    pub(crate) fn parse(kind: Kind, file: PathBuf, text: &str) -> Self {
         let mut settings = Self::empty(kind, Source::Read(file));
         let mut problems = Vec::new();
         // The last line of a key wins.
@@ -291,6 +295,15 @@ impl Settings {
     /// look at it rather than hide a failure.
     pub fn may_have_role(&self, role: Role) -> bool {
         self.roles().is_none_or(|roles| roles.contains(&role))
+    }
+
+    /// Whether the operator marked the project untrusted. The group it is in does not matter: moving
+    /// a project must not make it trusted. A list that cannot be read trusts nothing.
+    pub fn is_untrusted(&self, project: &str) -> bool {
+        self.is_invalid(UNTRUSTED_PROJECTS)
+            || self
+                .get(UNTRUSTED_PROJECTS)
+                .is_some_and(|list| names(list).any(|name| name.eq_ignore_ascii_case(project)))
     }
 
     /// `None` when the value is invalid: what the updater does then is not known here.
@@ -483,6 +496,16 @@ fn parse_auto_update(value: &str) -> Option<AutoUpdate> {
 }
 
 /// `dev,runner`: at least one role, each named once.
+/// The folder of a project, without its group.
+fn is_project_name(name: &str) -> bool {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "._-".contains(c);
+    (1..=128).contains(&name.len()) && name.chars().all(plain)
+}
+
+fn names(list: &str) -> impl Iterator<Item = &str> {
+    list.split(',').map(str::trim)
+}
+
 fn parse_roles(value: &str) -> Option<Vec<Role>> {
     let mut roles = Vec::new();
     for name in value.split(',') {

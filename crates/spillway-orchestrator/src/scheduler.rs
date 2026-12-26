@@ -126,6 +126,8 @@ struct Chosen {
     /// The agent is one the project turns off.
     inactive: bool,
     language: Option<String>,
+    /// The task is at the level the operator validates.
+    top_level: bool,
 }
 
 /// Why a waiting task gets no environment.
@@ -133,6 +135,8 @@ enum Unchosen {
     Missing(Missing),
     /// The project pins a version this orchestrator cannot serve.
     Version(String),
+    /// Agents of the project must be in a sandbox or a container wherever there is room.
+    Isolation(String),
 }
 
 /// What is missing to choose; the later of two says more.
@@ -362,7 +366,7 @@ impl Scheduler<'_> {
             Err(Unchosen::Missing(missing)) => {
                 return self.wait(&task, missing.reason(), RETRY_SECONDS, None, None);
             }
-            Err(Unchosen::Version(why)) => {
+            Err(Unchosen::Version(why) | Unchosen::Isolation(why)) => {
                 return self.wait(
                     &task,
                     WaitingReason::Operator,
@@ -460,6 +464,7 @@ impl Scheduler<'_> {
             vec![task.environment.clone()]
         };
         let mut missing = Missing::Environment;
+        let mut exposed = None;
         for environment in candidates {
             let read = |command: &str| self.call(&environment, command, json!({})).ok();
             let Some(info) = read("environment.info")
@@ -544,6 +549,12 @@ impl Scheduler<'_> {
                     continue;
                 }
             };
+            let top_level = task.level.max(pick.model.level) >= matrix.top_level();
+            let required = repository.isolation_required;
+            if let Some(why) = definition.exposed(&task.project, required, top_level) {
+                exposed.get_or_insert(format!("{environment}: {why}"));
+                continue;
+            }
             // Where agents can read the orchestrator's key and state, no top level runs
             // without the operator having said so for this task.
             let shared = info
@@ -569,11 +580,15 @@ impl Scheduler<'_> {
                     .filter(|_| pick.level_5 == Some(Level5::Approval)),
                 inactive: !definition.active(&task.agent),
                 language: definition.language,
+                top_level,
                 environment,
                 repository,
             }));
         }
-        Ok(Err(Unchosen::Missing(missing)))
+        Ok(Err(match (missing, exposed) {
+            (Missing::Environment, Some(why)) => Unchosen::Isolation(why),
+            _ => Unchosen::Missing(missing),
+        }))
     }
 
     /// Whether the environment already has the workspace of the task: one that did not come up
@@ -704,15 +719,15 @@ impl Scheduler<'_> {
             return journal::finish(self.journal, (self.now)(), ended)
                 .map_err(|why| Failure::new("journal_unavailable", why));
         };
-        let answer = self.call(
-            &chosen.environment,
-            "agent.start",
-            json!({
-                "slug": slug, "role": agent, "provider": chosen.provider,
-                "model": chosen.model, "brief": brief(&running, &branch),
-                "attempt": number, "timeout_seconds": session_timeout(project),
-            }),
-        );
+        let mut args = json!({
+            "slug": slug, "role": agent, "provider": chosen.provider,
+            "model": chosen.model, "brief": brief(&running, &branch),
+            "attempt": number, "timeout_seconds": session_timeout(project),
+        });
+        if chosen.top_level {
+            args["top_level"] = true.into();
+        }
+        let answer = self.call(&chosen.environment, "agent.start", args);
         match answer {
             Ok(_) => {
                 // Stopped while it was starting: do not leave it at work.

@@ -588,6 +588,24 @@ fn mixed_isolation_modes_are_a_warning() {
 }
 
 #[test]
+fn an_untrusted_project_in_the_standard_mode_fails_the_isolation_check() {
+    let m = Machine::new();
+    m.write(
+        "home/spillway/demo/repo/.spillway/project.toml",
+        "[agents]\nisolation = \"standard\"\n",
+    );
+    m.write(
+        &format!("root/{SETTINGS_FILE}"),
+        &format!("{SETTINGS}SPILLWAY_UNTRUSTED_PROJECTS=demo\n"),
+    );
+    let report = data(&m.call("environment.check"));
+    assert_eq!(failed(&report), ["isolation"]);
+    let message = check(&report, "isolation").unwrap()["message"].clone();
+    let message = message.as_str().unwrap();
+    assert!(message.contains("untrusted") && message.contains("demo"));
+}
+
+#[test]
 fn an_environment_of_isolated_projects_passes_the_isolation_check() {
     let m = Machine::new();
     m.write(

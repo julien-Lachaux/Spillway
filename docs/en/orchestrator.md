@@ -195,6 +195,10 @@ An environment that has both the roles `orchestrator` and `dev` runs no top leve
 project or a role without `task.approve`: its agents can read what the orchestrator holds. When the
 orchestrator's own machine has both, `serve` says so at start and `status` lists it in `warnings`.
 
+Where [isolation is required](spillway-env.md#agents), an environment takes no task of a `standard`
+project. If no other environment of the project takes it, the task waits with `operator`, its log says
+what to do, and no attempt is lost. A review that is due waits too.
+
 The definition of the base branch (`project.definition`) says which agents and reviewers are on,
 and the language of a task that names none.
 

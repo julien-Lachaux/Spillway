@@ -51,7 +51,7 @@ const SHAPES: [Shape; 25] = [
             "attempt",
             "timeout_seconds",
         ],
-        &[],
+        &["top_level"],
     ),
     ("agent.show", &["slug"], &[], &[]),
     ("agent.stop", &["slug"], &[], &[]),
@@ -101,6 +101,7 @@ pub fn from_cli(command: &str, rest: &[&str]) -> Result<Map<String, Value>, Cont
                     "from" if copied => "commands",
                     "commands" => "",
                     "timeout-seconds" => "timeout_seconds",
+                    "top-level" => "top_level",
                     name => name,
                 };
                 let value = if values.contains(&name) {

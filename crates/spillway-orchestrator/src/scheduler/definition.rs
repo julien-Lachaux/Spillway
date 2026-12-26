@@ -3,6 +3,7 @@
 //! orchestrator assign its tasks. Read with `project.definition`.
 
 use serde_json::{json, Value};
+use spillway_common::repository::IsolationRequired;
 use spillway_project::catalog;
 use spillway_project::definition::RULES_PATH;
 
@@ -24,6 +25,8 @@ pub(super) struct Definition {
     /// The rules file is there and cannot be given.
     pub rules_omitted: bool,
     pub items: Option<Vec<catalog::Item>>,
+    /// Its agents run in a sandbox or a container.
+    isolated: bool,
 }
 
 impl Definition {
@@ -31,6 +34,18 @@ impl Definition {
         self.agents
             .as_ref()
             .is_none_or(|a| a.iter().any(|k| k == agent))
+    }
+
+    /// Why no agent of the project may start there, asked before anything is recorded:
+    /// `spillway-env` refuses it too. An environment that does not tell counts as a shared one.
+    pub fn exposed(
+        &self,
+        project: &str,
+        required: Option<IsolationRequired>,
+        top_level: bool,
+    ) -> Option<String> {
+        let required = required.unwrap_or(IsolationRequired::TopLevel);
+        (!self.isolated && required.applies(top_level)).then(|| required.refusal(project))
     }
 }
 
@@ -80,6 +95,10 @@ pub(super) fn read(
         .collect::<Vec<_>>();
     Ok(Definition {
         language,
+        isolated: matches!(
+            value["agents"]["isolation"].as_str(),
+            Some("sandbox" | "container")
+        ),
         agents: Some(agents),
         items: Some(items),
         ..known

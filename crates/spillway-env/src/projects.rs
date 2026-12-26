@@ -7,7 +7,11 @@ use std::path::{Path, PathBuf};
 /// How a project has its agents run: `agents.isolation` of its definition.
 pub use spillway_project::definition::Isolation as Mode;
 
+use spillway_common::environment::{Kind, Role};
+use spillway_common::repository::IsolationRequired;
+
 use crate::machine::{read_bounded, Machine};
+use crate::settings::Settings;
 
 const MAX_DEFINITION_BYTES: u64 = 64 * 1024;
 /// Entries looked at in one folder.
@@ -168,6 +172,37 @@ pub fn repos(root: &Path) -> Vec<PathBuf> {
     found
 }
 
+/// Whether agents of the shared account can reach more here than their own project: another one, or
+/// what the other roles and a workstation hold. What cannot be told counts as shared.
+pub fn is_shared(settings: &Settings, root: &Path) -> bool {
+    settings.kind == Kind::Local
+        || settings.roles().is_none_or(|roles| roles != [Role::Dev])
+        || repos(root).len() != 1
+}
+
+/// Which agents of `project`, a name without its group, run only in a sandbox or a container.
+pub fn isolation_required(settings: &Settings, root: &Path, project: &str) -> IsolationRequired {
+    if settings.is_untrusted(project) {
+        IsolationRequired::Always
+    } else if is_shared(settings, root) {
+        IsolationRequired::TopLevel
+    } else {
+        IsolationRequired::Never
+    }
+}
+
+/// The projects marked untrusted whose agents are not isolated: they get none.
+pub fn untrusted_without_isolation(settings: &Settings, root: &Path) -> Vec<String> {
+    let mut found: Vec<String> = repos(root)
+        .iter()
+        .filter(|repo| !matches!(mode_of(repo), Some(Mode::Sandbox | Mode::Container)))
+        .filter_map(|repo| Some(repo.parent()?.file_name()?.to_str()?.to_string()))
+        .filter(|name| settings.is_untrusted(name))
+        .collect();
+    found.sort();
+    found
+}
+
 /// `None`: the definition is there but cannot be understood. The file is untrusted.
 fn mode_of(repo: &Path) -> Option<Mode> {
     let bytes = match read_bounded(&repo.join(".spillway/project.toml"), MAX_DEFINITION_BYTES) {
@@ -263,6 +298,46 @@ mod tests {
     }
 
     const CONTAINER: &str = "[agents]\nisolation = \"container\"\n";
+
+    #[test]
+    fn the_environment_decides_which_agents_must_be_isolated() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        project(root, "group/demo", None);
+        std::fs::write(root.join("group/.spillway-group"), "").unwrap();
+        let required = |kind, text: &str| {
+            let settings = Settings::parse(kind, "/conf".into(), text);
+            isolation_required(&settings, root, "demo")
+        };
+        let (remote, local) = (Kind::Remote, Kind::Local);
+        let dev = "SPILLWAY_ROLES=dev\n";
+        // Its only project, on a machine that does nothing else.
+        assert_eq!(required(remote, dev), IsolationRequired::Never);
+        for (kind, text) in [
+            (local, dev),
+            (remote, "SPILLWAY_ROLES=dev,runner\n"),
+            (remote, "SPILLWAY_ROLES=what\n"),
+        ] {
+            assert_eq!(required(kind, text), IsolationRequired::TopLevel, "{text}");
+        }
+        // Marked by name, whatever its group; a list that cannot be read trusts nothing.
+        for list in ["demo", "other, Demo", "group/demo", "demo;x", ","] {
+            let text = format!("{dev}SPILLWAY_UNTRUSTED_PROJECTS={list}\n");
+            assert_eq!(required(remote, &text), IsolationRequired::Always, "{list}");
+        }
+        let other = format!("{dev}SPILLWAY_UNTRUSTED_PROJECTS=demo-2\n");
+        assert_eq!(required(remote, &other), IsolationRequired::Never);
+        // A second project shares the machine.
+        project(root, "two", Some(CONTAINER));
+        assert_eq!(required(remote, dev), IsolationRequired::TopLevel);
+
+        let all = Settings::parse(
+            remote,
+            "/conf".into(),
+            "SPILLWAY_UNTRUSTED_PROJECTS=demo,two,absent\n",
+        );
+        assert_eq!(untrusted_without_isolation(&all, root), ["demo"]);
+    }
 
     #[test]
     fn projects_are_found_at_the_root_and_in_groups() {

@@ -7,6 +7,7 @@
 
 use serde_json::{json, Value};
 use spillway_common::envelope::ErrorCode;
+use spillway_common::repository::IsolationRequired;
 use spillway_log::fields;
 use spillway_routing::{Lane, PickRequest, Refusal};
 
@@ -75,7 +76,7 @@ fn start(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(),
         Err(e) => return later(scheduler, &task, RETRY_SECONDS, e.message),
     };
     let configured = scheduler.configured(&task.environment);
-    let Some((repo, base)) = repository(scheduler, &task) else {
+    let Some((repo, base, required)) = repository(scheduler, &task) else {
         return later(
             scheduler,
             &task,
@@ -119,6 +120,11 @@ fn start(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(),
             }
         })?;
         return Ok(());
+    }
+    // Once an attempt was made at the top level, so is what is read of it.
+    let top_level = task.level.max(author.level) >= matrix.top_level();
+    if let Some(why) = definition.exposed(&task.project, required, top_level) {
+        return later(scheduler, &task, OPERATOR_SECONDS, why);
     }
     let approved_level = match &task.approval {
         Some(id) => journal::approved_level(scheduler.journal, id, &task.id, &repo)
@@ -199,14 +205,14 @@ fn start(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(),
     let Some(reviewing) = committed else {
         return Ok(());
     };
-    let answer = scheduler.call(
-        &task.environment,
-        "agent.start",
-        json!({
-            "slug": slug, "role": role, "provider": provider, "model": model, "brief": brief,
-            "attempt": author.number, "timeout_seconds": session_timeout(project),
-        }),
-    );
+    let mut args = json!({
+        "slug": slug, "role": role, "provider": provider, "model": model, "brief": brief,
+        "attempt": author.number, "timeout_seconds": session_timeout(project),
+    });
+    if top_level {
+        args["top_level"] = true.into();
+    }
+    let answer = scheduler.call(&task.environment, "agent.start", args);
     match answer {
         Ok(_) => {
             // Stopped while it was starting, alone or with its project.
@@ -230,9 +236,12 @@ fn said(error: &CallError) -> String {
     }
 }
 
-/// The task's repository on its environment, asked again: `owner/repo` and the branch the work
-/// is compared with.
-fn repository(scheduler: &Scheduler<'_>, task: &Task) -> Option<(String, String)> {
+/// The task's repository on its environment, asked again: `owner/repo`, the branch the work is
+/// compared with, and which of its agents must be isolated.
+fn repository(
+    scheduler: &Scheduler<'_>,
+    task: &Task,
+) -> Option<(String, String, Option<IsolationRequired>)> {
     let list = scheduler
         .call(&task.environment, "repo.list", json!({}))
         .ok()?;
@@ -240,7 +249,10 @@ fn repository(scheduler: &Scheduler<'_>, task: &Task) -> Option<(String, String)
         let project = r["project"].as_str()?;
         (project.rsplit('/').next() == Some(task.project.as_str())).then(|| {
             let base = r["default_branch"].as_str().unwrap_or("main");
-            (project.to_string(), base.to_string())
+            let required = serde_json::from_value(r["isolation_required"].clone())
+                .ok()
+                .flatten();
+            (project.to_string(), base.to_string(), required)
         })
     })
 }
@@ -340,7 +352,7 @@ fn poll(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(), 
         return no_verdict(scheduler, &task, "no verdict line");
     };
     // A verdict is about what was given to read.
-    let Some((_, base)) = repository(scheduler, &task) else {
+    let Some((_, base, _)) = repository(scheduler, &task) else {
         return Ok(());
     };
     match head(scheduler, &task, &base) {

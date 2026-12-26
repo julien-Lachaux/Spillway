@@ -308,7 +308,7 @@ the Bash tool.
 
 ```bash
 spillway-env agent start <slug> --role <role> --provider <name> --model <model> \
-    --brief-file <path> --attempt <n> --timeout-seconds <n> --actor operator
+    --brief-file <path> --attempt <n> --timeout-seconds <n> [--top-level] --actor operator
 spillway-env agent show|stop <slug>
 spillway-env agent logs <slug> [--tail <n>]
 spillway-env workspace changes <slug> --base <ref>
@@ -316,7 +316,7 @@ spillway-env provider check [--test]
 ```
 
 Over RPC, `agent.start` takes `slug`, `role`, `provider`, `model`, `brief` (64 KiB at most),
-`attempt` and `timeout_seconds` (86400 at most). It takes no argv and no environment variable.
+`attempt`, `timeout_seconds` (86400 at most) and `top_level` (optional). It takes no argv and no environment variable.
 `agent.start` and `agent.stop` are refused to an actor other than `operator` or `orchestrator`.
 
 **Isolation.** Agents run directly on the environment, under the shared agent account
@@ -326,6 +326,18 @@ fetched) and in the workspace's worktree: either one is enough to ask for isolat
 cannot be read, `agent start` answers `not_configured`; it never falls back to the environment. The
 `isolation` check of `environment check` fails while `standard` projects are beside isolated ones: an
 agent of the shared account can reach every worktree.
+
+**When isolation is required.** `agent start` answers `not_permitted` for a `standard` agent:
+
+- of a project listed in `SPILLWAY_UNTRUSTED_PROJECTS`: names separated by commas, without their group.
+  With an invalid value, every project is untrusted;
+- of a task at the highest level of the matrix (`--top-level`, which the orchestrator passes), when the
+  environment is shared: a workstation, several projects, or roles other than `dev` alone. Declare
+  `SPILLWAY_ROLES=dev` on an environment that serves one project.
+
+To go on, put the project in a sandbox or a container ([`spillway project mode`](projects.md#agent-mode))
+and merge the pull request. `repo list --json` gives the rule per project (`isolation_required`: `never`,
+`top_level`, `always`), and the `isolation` check fails while an untrusted project is `standard`.
 
 **Providers** are configured by the operator in `providers.toml`, beside the settings file
 (`/etc/spillway/providers.toml`, root's, on a remote environment; `~/.config/spillway/` on a
@@ -944,6 +956,7 @@ do not replace them.
 | `SPILLWAY_ROOT` | `~/spillway` | folder of the projects |
 | `SPILLWAY_EDGE_NETWORK` | `edge` | network shared with the proxy |
 | `SPILLWAY_PROXY_PORT` | 8880 | local only: port of the proxy, in the URLs |
+| `SPILLWAY_UNTRUSTED_PROJECTS` | none | projects whose agents run only in a sandbox or a container, by name, comma-separated ([when isolation is required](#agents)) |
 | `SPILLWAY_AGENT_CONTAINER_CPUS`, `..._MEMORY`, `..._PIDS` | 2, `4g`, 512 | limits of the container or the sandbox of an isolated agent |
 | `SPILLWAY_WORKSPACE_CPUS`, `SPILLWAY_WORKSPACE_MEMORY` | 2, `2g` | ceiling of all the containers of an isolated workspace together |
 | `SPILLWAY_GATEWAY_IMAGE` | a `distroless/cc` image | image of the gateway of isolated agents, pinned by digest; the message of `agent start` names the default one |

@@ -366,6 +366,22 @@ pub async fn isolation(
     Ok(asked)
 }
 
+/// Refuse an agent of the shared account where the operator requires a sandbox or a container.
+fn may_share_the_account(
+    context: &Context<'_>,
+    project: &str,
+    top_level: bool,
+) -> Result<(), ContractError> {
+    let required = projects::isolation_required(&context.settings, &context.root, project);
+    if !required.applies(top_level) {
+        return Ok(());
+    }
+    Err(
+        ContractError::new(ErrorCode::NotPermitted, required.refusal(project))
+            .detail("reason", "isolation_required"),
+    )
+}
+
 /// Whether an agent is at work in the workspace.
 pub async fn is_busy(context: &Context<'_>, slug: &str) -> Result<bool, ContractError> {
     let files = Files::new(context.store.dir(), slug);
@@ -413,6 +429,8 @@ struct Asked<'a> {
     brief: &'a str,
     attempt: u64,
     timeout_seconds: u64,
+    /// The task is at the level the operator validates.
+    top_level: bool,
 }
 
 fn asked(args: &Map<String, Value>) -> Result<Asked<'_>, ContractError> {
@@ -455,6 +473,11 @@ fn asked(args: &Map<String, Value>) -> Result<Asked<'_>, ContractError> {
         brief,
         attempt: number("attempt", MAX_ATTEMPT)?,
         timeout_seconds: number("timeout_seconds", MAX_TIMEOUT_SECONDS)?,
+        top_level: match args.get("top_level") {
+            None | Some(Value::Null) => false,
+            Some(Value::Bool(value)) => *value,
+            Some(_) => return Err(wrong("top_level", "must be true or false".into())),
+        },
     })
 }
 
@@ -490,6 +513,7 @@ pub async fn start(
     let isolation = isolation(context, &record).await?;
     match &isolation {
         None => {
+            may_share_the_account(context, &project.name, asked.top_level)?;
             provider::program(context.machine, &configured.command[0]).ok_or_else(unusable)?;
         }
         Some(isolation) => {

@@ -101,7 +101,45 @@ that asks for a mode Spillway cannot provide gets no agent.
 
 1. **Step 1 before any unattended run of the orchestrator.** Not finished: see what is left below.
 2. Then the sandbox and container modes (steps 2 and 3). **One of the two is required** for an
-   untrusted repository, or for a level 5 task on a shared machine.
+   untrusted repository, or for a level 5 task on a shared machine: see
+   [below](#when-isolation-is-required).
+
+### When isolation is required
+
+An agent in the `standard` mode is refused in two cases. The environment decides, never the project.
+
+| Case | Refused in the standard mode |
+| --- | --- |
+| the project is **untrusted** | every agent |
+| the environment is **shared** | the agents of a task at the top level |
+
+- **Untrusted**: the operator says so on each environment, in `SPILLWAY_UNTRUSTED_PROJECTS`: names of
+  projects, comma-separated, without their group, so that moving a project does not make it trusted.
+  Case is ignored. A repository cannot say that it is trusted. If the value is invalid, every project
+  is untrusted.
+- **Shared**: agents of the agent account could reach more than their project. That is an environment
+  with several projects, with another role than `dev`, or on a workstation. One whose roles are not
+  declared or not valid is shared, and so is one that does not tell.
+- **Top level**: the highest level of the matrix (level 5), the one the operator validates. A task is
+  at it when it asks for it, or once an attempt is made with a model of that level. Its reviews are
+  too.
+
+`spillway-env` works this out, gives it in `repo.list` (`isolation_required`: `never`, `top_level` or
+`always`) and enforces it: `agent.start` answers `not_permitted`, with `reason: isolation_required`,
+why, and what to do. It knows the level only from its caller (`top_level`), so an agent the operator
+starts by hand without it is refused for an untrusted project only. The mode must be read in the
+definition, as for any agent: at the base branch or in the worktree.
+
+The orchestrator applies the same rule **before** it takes a place. It tries the next environment of the
+project; if none is left, the task waits for the operator with the message, and loses no attempt.
+A review waits in the same way. The rule comes in addition to the one on environments that are
+`orchestrator` and `dev`.
+
+`environment check` (`isolation`) fails while an untrusted project is in the standard mode.
+
+Not covered: an agent somebody runs in a terminal without `spillway-env`; `workspace.up`, tests and
+rules, which run commands the operator approved; a standard project beside an isolated one, still a
+warning.
 
 ### Step 1: take the trust out of the agent account
 
@@ -233,6 +271,11 @@ For container mode it is in `crates/spillway-env/tests/e2e_podman.rs` (the tests
 agent): files, engine, network, neighbour, traps left in the worktree, process that goes on. What
 goes through the broker is not in it: an isolated agent has no access to the broker.
 
+[When isolation is required](#when-isolation-is-required): unit tests of the rule on each kind of
+environment, a list that cannot be read included; `agent.start` through the binary, refused in the
+standard mode and accepted in a sandbox; the orchestrator, which tries the next environment, then waits
+without losing an attempt, for an author and for a reviewer.
+
 Unit tests cover the broker's permission table (every command times every role, refused by
 default). The suite runs against each engine adapter.
 
@@ -264,7 +307,7 @@ signing of commits and releases.
    modes: standard (default), sandbox, container.
 9. Points 1 to 3 first, required before any unattended run of the orchestrator; then the sandbox and
    container modes, one of which is required for an untrusted repository or a level 5 task on a
-   shared machine.
+   shared machine ([definitions](#when-isolation-is-required)).
 
 Added the same day, for point 2: approving from the desktop application asks for the operator key's
 passphrase once per batch; an option uses `ssh-agent` instead, with a warning.

@@ -397,6 +397,17 @@ fn clone_then_list_and_check() {
         listed["key"],
         json!({"fingerprint": cloned["key"]["fingerprint"]})
     );
+    // Which of its agents must be isolated follows the settings.
+    assert_eq!(listed["isolation_required"], "top_level");
+    for (more, required) in [
+        ("SPILLWAY_ROLES=dev", "never"),
+        ("SPILLWAY_UNTRUSTED_PROJECTS=demo", "always"),
+    ] {
+        m.write(SETTINGS_FILE, &format!("{SETTINGS}{more}\n"));
+        let listed = data(&m.call("repo.list", json!({})));
+        assert_eq!(listed["repositories"][0]["isolation_required"], required);
+    }
+    m.write(SETTINGS_FILE, SETTINGS);
 
     m.write("readonly", "");
     let checked = data(&m.call("repo.check", json!({"project": "demo"})));
