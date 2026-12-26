@@ -92,8 +92,19 @@ mod linux {
         if output("id", &["-u"]) == "0" {
             fs::create_dir_all("/run/sshd").unwrap();
         }
+        // Since OpenSSH 9.8, a server turns away for a while an address that failed several times,
+        // as these tests do on purpose. An older one does not know the option.
+        let lenient = ["-o", "PerSourcePenalties=no"];
+        let known = Command::new(SSHD)
+            .args(["-t", "-f", &at("sshd_config")])
+            .args(lenient)
+            .stderr(Stdio::null())
+            .status()
+            .unwrap()
+            .success();
         let child = Command::new(SSHD)
             .args(["-D", "-e", "-f", &at("sshd_config")])
+            .args(lenient.iter().filter(|_| known))
             .stderr(fs::File::create(home.join("sshd.log")).unwrap())
             .spawn()
             .unwrap();
