@@ -57,7 +57,9 @@ pub struct Confined<'a> {
     pub limits: ResourceLimits,
 }
 
-/// The command that starts a sandbox. The end of whoever runs it ends everything in the sandbox.
+/// The command that starts a sandbox. The end of whoever runs it ends everything in the sandbox. The
+/// program is its first process: it reaps the others, and none is left once the command ended by
+/// itself.
 #[derive(Debug)]
 pub struct Launch {
     pub program: PathBuf,
