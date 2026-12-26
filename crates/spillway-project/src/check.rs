@@ -1,13 +1,16 @@
 //! `check`: offline and read-only. It compares the project with its lock, and never runs anything
 //! that comes from the project.
 
+use spillway_project::definition::{read_rules, MAX_BYTES};
+
 use crate::agents;
 use crate::fingerprint;
 use crate::lock::{self, Lock, ManagedFile};
 use crate::managed;
 use crate::output::{Problem, Report};
-use crate::paths::LOCK;
+use crate::paths::{LOCK, RULES};
 use crate::tree::{Entry, Tree};
+use crate::validator::convert;
 
 /// Largest managed file read.
 pub const MAX_MANAGED: u64 = 16 * 1024 * 1024;
@@ -51,12 +54,41 @@ pub fn check(tree: &dyn Tree, lock_text: &str) -> Report {
             .filter_map(|f| managed_file(tree, f, &version)),
     );
     let definition = tree.definition();
-    if let Some(found) = agents::deduce(tree, &definition) {
+    let deduced = agents::deduce(tree, &definition);
+    problems.extend(rules(tree, deduced.as_ref()));
+    if let Some(found) = deduced {
         problems.extend(found.problems);
     }
     problems.extend(definition);
     problems.extend(tree.clone_warnings());
     Report::new(version, lock.managed_files.len(), problems)
+}
+
+/// Problems of the reaction rules, if the project has any.
+fn rules(tree: &dyn Tree, deduced: Option<&agents::Deduction>) -> Vec<Problem> {
+    let invalid = |message: &str| {
+        vec![Problem::error("rules_invalid", RULES, message)
+            .fix("Write it as a regular UTF-8 text file of the project, not a link.")]
+    };
+    match tree.read(RULES, MAX_BYTES as u64) {
+        Ok(Entry::Missing) => Vec::new(),
+        Ok(Entry::NotAFile) => invalid("must be a regular file."),
+        Ok(Entry::TooLarge) => vec![Problem::error(
+            "rules_too_large",
+            RULES,
+            format!("the file is larger than {MAX_BYTES} bytes."),
+        )
+        .fix("Move long instructions to documentation.")],
+        Ok(Entry::File(bytes)) => match std::str::from_utf8(&bytes) {
+            Err(_) => invalid("the file is not valid UTF-8."),
+            Ok(text) => read_rules(text, deduced.map(|d| d.items.as_slice()))
+                .1
+                .into_iter()
+                .map(convert)
+                .collect(),
+        },
+        Err(p) => vec![p],
+    }
 }
 
 /// Where the lock differs from the managed set of this version: a lock edited by hand could
