@@ -1,9 +1,9 @@
 //! Replacing the installed binaries: each in one rename, all of them or none.
 
-use std::fs::{self, File};
+use std::fs::{self, File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use semver::Version;
 use serde_json::Value;
@@ -21,6 +21,8 @@ pub const BINARIES: [&str; 4] = [
     "spillway-project",
 ];
 const VERSION_LIMIT: Duration = Duration::from_secs(20);
+/// A program being started closes what it inherited at once.
+const CLOSE_LIMIT: Duration = Duration::from_secs(3);
 
 pub fn installed(machine: &Machine) -> Vec<&'static str> {
     let folder = machine.path(BIN_DIR);
@@ -59,25 +61,40 @@ async fn answers(
     }
 }
 
-fn executable(from: &Path, to: &Path) -> io::Result<()> {
+async fn executable(from: &Path, to: &Path) -> io::Result<()> {
     let _ = fs::remove_file(to);
-    let mut file = File::create_new(to)?;
+    let mut options = File::options();
+    options.write(true).create_new(true);
+    // Until it is ready, no other account can open it, so none can take its lock.
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(to)?;
     let locked = file.lock().is_ok();
     io::copy(&mut File::open(from)?, &mut file)?;
-    #[cfg(unix)]
-    file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
     drop(file);
     if locked {
-        wait_until_closed(to)?;
+        wait_until_closed(to, CLOSE_LIMIT).await?;
     }
+    #[cfg(unix)]
+    fs::set_permissions(to, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
     Ok(())
 }
 
 /// Wait until nothing holds the descriptor through which `file` was written and locked. A program
 /// that another thread starts at that time inherits a copy until its `exec`, and Linux refuses to
 /// run a file open for writing ("Text file busy"). The lock lasts as long as the last copy.
-fn wait_until_closed(file: &Path) -> io::Result<()> {
-    File::open(file)?.lock_shared()
+///
+/// Never longer than `limit`: whoever can open the file can hold a lock on it. The file is then
+/// run anyway, and says itself if it cannot.
+async fn wait_until_closed(file: &Path, limit: Duration) -> io::Result<()> {
+    let file = File::open(file)?;
+    let deadline = Instant::now() + limit;
+    while matches!(file.try_lock_shared(), Err(TryLockError::WouldBlock))
+        && Instant::now() < deadline
+    {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    Ok(())
 }
 
 /// Install in `folder` the `names` downloaded in `work`. The previous files are kept as `<name>.previous`;
@@ -93,6 +110,7 @@ pub async fn install(
     // Everything is next to its destination and has answered before anything is replaced.
     for name in names {
         executable(&work.join(name), &new(name))
+            .await
             .map_err(|e| format!("cannot write {name}: {e}"))?;
         if let Err(why) = answers(machine, &new(name), name, version).await {
             for name in names {
@@ -151,8 +169,8 @@ mod tests {
         fs::set_permissions(file, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     }
 
-    #[test]
-    fn a_new_file_is_ready_once_every_copy_of_its_descriptor_is_closed() {
+    #[tokio::test]
+    async fn a_new_file_is_ready_once_every_copy_of_its_descriptor_is_closed() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("program");
         let file = File::create_new(&path).unwrap();
@@ -166,9 +184,38 @@ mod tests {
             closing.send(()).unwrap();
             drop(copy);
         });
-        wait_until_closed(&path).unwrap();
+        wait_until_closed(&path, Duration::from_secs(20))
+            .await
+            .unwrap();
         closed.try_recv().expect("it did not wait");
         holder.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_lock_that_is_never_released_does_not_stop_the_installation() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("program");
+        fs::write(&path, "").unwrap();
+        // Reading is enough to take it.
+        let other = File::open(&path).unwrap();
+        other.lock().unwrap();
+        let limit = Duration::from_millis(100);
+        let waited = tokio::time::timeout(CLOSE_LIMIT, wait_until_closed(&path, limit)).await;
+        waited.expect("it waits without limit").unwrap();
+        drop(other);
+    }
+
+    #[tokio::test]
+    async fn a_new_file_can_be_run_once_ready() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let (from, to) = (dir.path().join("from"), dir.path().join("to"));
+        script(&from, "exit 0");
+        executable(&from, &to).await.unwrap();
+        assert_eq!(
+            fs::metadata(&to).unwrap().permissions().mode() & 0o777,
+            0o755
+        );
     }
 
     #[tokio::test]
