@@ -236,10 +236,18 @@ mod tests {
 
     #[test]
     fn the_signature_must_be_of_this_key_and_this_version() {
-        use minisign::{KeyAlgorithm, KeyPair};
+        use minisign::KeyAlgorithm;
+        // What `minisign -G` makes since version 2, then what it made before.
+        signatures_of(KeyAlgorithm::SlhDsa);
+        signatures_of(KeyAlgorithm::Ed25519);
+        assert!(ReleaseKey::decode("not a key").is_none());
+    }
+
+    fn signatures_of(algorithm: minisign::KeyAlgorithm) {
+        use minisign::KeyPair;
         // Throwaway keys, kept in memory only.
-        let pair = KeyPair::generate_unencrypted_keypair(KeyAlgorithm::Ed25519).unwrap();
-        let other = KeyPair::generate_unencrypted_keypair(KeyAlgorithm::Ed25519).unwrap();
+        let pair = KeyPair::generate_unencrypted_keypair(algorithm).unwrap();
+        let other = KeyPair::generate_unencrypted_keypair(algorithm).unwrap();
         let public = |p: &KeyPair| {
             ReleaseKey::decode(&p.pk.clone().to_box().unwrap().into_string()).unwrap()
         };
@@ -262,7 +270,6 @@ mod tests {
         assert!(public(&pair)
             .verify(sums, "not a signature", "1.2.3")
             .is_err());
-        assert!(ReleaseKey::decode("not a key").is_none());
     }
 
     #[test]

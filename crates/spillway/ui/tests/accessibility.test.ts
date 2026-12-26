@@ -27,7 +27,7 @@ describe("keyboard", () => {
       const user = userEvent.setup();
       const screen = mount(fakeClient(), hash);
       await screen.findByRole("heading", { level: 1 });
-      await expect.poll(() => document.querySelector("main a[href], main input")).toBeTruthy();
+      await expect.poll(() => document.querySelector("main a[href], main input, main button.primary")).toBeTruthy();
       // A tab list is one stop, on its selected tab: the arrows move inside it. jsdom also goes into
       // a closed row menu, which a browser skips: e2e/keyboard.spec.ts checks that.
       const controls = [...document.querySelectorAll<HTMLElement>("a[href], button, summary, select, input, textarea, [tabindex='0']")]

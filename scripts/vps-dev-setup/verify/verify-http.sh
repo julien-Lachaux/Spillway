@@ -2,6 +2,7 @@
 # Verify the HTTPS entry point of the Spillway VPS. Run from a client machine on
 # the Tailnet. Deploys a throwaway "whoami" container, checks it, then removes it.
 #
+#   export SPILLWAY_HOST=dev-server-1 SPILLWAY_DEV_DOMAIN=dev.example.com
 #   SPILLWAY_PUBLIC_IP=203.0.113.10 SPILLWAY_PUBLIC_IP6=2001:db8::10 ./verify-http.sh
 set -uo pipefail
 
@@ -14,7 +15,7 @@ done
 adopt_former SPILLWAY_HOST SPILLWAY_DEV_DOMAIN SPILLWAY_PUBLIC_IP SPILLWAY_PUBLIC_IP6 \
   SPILLWAY_WHOAMI_IMAGE SPILLWAY_CERT_WAIT_SECONDS
 
-HOST="${SPILLWAY_HOST:-vps-dev-1}"
+HOST="${SPILLWAY_HOST:?set SPILLWAY_HOST to the SSH host of the environment, e.g. dev-server-1}"
 SPILLWAY_DEV_DOMAIN="${SPILLWAY_DEV_DOMAIN:?set SPILLWAY_DEV_DOMAIN to the dev domain, e.g. dev.example.com}"
 SPILLWAY_PUBLIC_IP="${SPILLWAY_PUBLIC_IP:-}"
 SPILLWAY_PUBLIC_IP6="${SPILLWAY_PUBLIC_IP6:-}"   # IPv6 checks need IPv6 connectivity on this machine

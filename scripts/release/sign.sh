@@ -24,21 +24,13 @@ done
 git fetch --quiet origin '+refs/heads/main:refs/remotes/origin/main' "+refs/tags/$tag:refs/tags/$tag"
 "$here/check-tag.sh" "$tag"
 
-draft=$(gh release view "$tag" --json isDraft --jq .isDraft) || die "no release of $tag"
-[ "$draft" = true ] || die "the release of $tag is not a draft"
-
+# The rest runs in a temporary folder, where `gh` cannot tell the repository by itself.
+GH_REPO=$(gh repo view --json nameWithOwner --jq .nameWithOwner) || die "gh does not find the repository"
+export GH_REPO
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-gh release download "$tag" --dir "$work"
 cd "$work"
-rm -f checksums.txt.minisig # left by an earlier run
-
-expected=$(printf '%s\n' "${assets[@]}" | sort)
-[ "$(find . -type f ! -name checksums.txt -printf '%f\n' | sort)" = "$expected" ] ||
-  die "the draft does not hold exactly the files of a release and checksums.txt"
-[ "$(awk '{print $2}' checksums.txt | sort)" = "$expected" ] ||
-  die "checksums.txt does not list exactly the files of a release"
-sha256sum --check --strict checksums.txt
+check_draft "$tag"
 
 echo
 cat checksums.txt
@@ -48,9 +40,11 @@ read -r -p "Type $tag to sign them: " answer || answer=
 [ "$answer" = "$tag" ] || die "not signed"
 
 # `self-update` wants the version as a word of the trusted comment, and a prehashed signature.
-minisign -S -H -s "$key" -m checksums.txt -t "spillway $tag"
-minisign -V -p "$public" -m checksums.txt || die "the signature does not match $3: wrong key"
-gh release upload "$tag" checksums.txt.minisig --clobber
+# `-x`: with an SLH-DSA key, minisign 2 would name the signature checksums.txt.minisig2.
+signature=checksums.txt.minisig
+minisign -S -H -s "$key" -m checksums.txt -x "$signature" -t "spillway $tag"
+minisign -V -p "$public" -m checksums.txt -x "$signature" || die "the signature does not match $3: wrong key"
+gh release upload "$tag" "$signature" --clobber
 
 echo
-echo "Signed. Publish with:  gh release edit $tag --draft=false"
+echo "Signed. Publish with:  $here/publish.sh $tag $public"

@@ -302,7 +302,10 @@ lists with its own code, over the same calls.
 | `environment_probe` | `name`, `address` | `{name, address, fingerprint, version, blocked}`; nothing is kept |
 | `environment_add` | `name`, `address`, `fingerprint` | the same, once added |
 | `github_status` | | `{login}`; `null` when not linked |
-| `github_link_start` | `client_id?` | `{code, page, interval}` |
+| `github_app` | | `{client_id, from_variable}`; `client_id` is `null` when none is set; `from_variable`: it comes from `SPILLWAY_GITHUB_CLIENT_ID`, which wins over the saved one |
+| `github_app_save` | `client_id` | the same, once saved in `github.toml`, next to `environments.toml` |
+| `github_app_open` | | nothing; opens GitHub's form for a new app, already filled in, in the browser |
+| `github_link_start` | | `{code, page, interval}` |
 | `github_link_poll` | | `{login}`; `null` while GitHub waits for the code |
 | `github_unlink` | | nothing; erases the tokens and drops a link waiting for its code |
 | `github_repositories` | `page` (from 1) | `{repositories: [{repository, private, spillway}], more, installed}` |
@@ -342,7 +345,8 @@ The first connection to an unconfirmed machine does authenticate and ask for `ve
 | | the name is already used | `name_taken` |
 | | no connection, no answer within the limits, or key refused by the machine | `unreachable` |
 | `environment_add` | the machine presents another key than the confirmed one | `fingerprint_changed` |
-| `github_link_start` | no client id, or a malformed one | `invalid_request` |
+| `github_app_save` | malformed client id | `invalid_request` |
+| `github_link_start` | no GitHub App is set | `no_github_app` |
 | | no system keychain (before any code is shown) | `failed` |
 | `github_link_poll` | no link was started | `no_link_pending` |
 | | refused on GitHub, expired, or GitHub or the keychain fails: the link is to be started again | `failed` |

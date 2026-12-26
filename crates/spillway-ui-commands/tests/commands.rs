@@ -1010,3 +1010,14 @@ fn the_agents_of_a_project_come_from_its_definition() {
     answer(json!("not toml ="));
     assert_eq!(setup.code("project_agents", args), "definition_invalid");
 }
+
+#[test]
+fn the_form_for_a_new_github_app_is_opened_without_an_address_from_the_view() {
+    let s = setup();
+    s.run("github_app_open", json!({}));
+    let opened = s.fleet.world().opened.clone();
+    assert_eq!(opened.len(), 1);
+    assert!(opened[0].starts_with("https://github.com/settings/apps/new?"));
+    let with_address = json!({"url": "https://example.com"});
+    assert_eq!(s.code("github_app_open", with_address), "invalid_request");
+}

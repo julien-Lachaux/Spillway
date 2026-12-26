@@ -14,6 +14,18 @@ test("an environment is added with the keyboard, after the fingerprint is confir
   await expect(title(page)).toHaveText("dev-9");
 });
 
+test("the GitHub App is changed with the keyboard, from the configuration", async ({ page }) => {
+  await open(page, "#/configuration");
+  await page.getByRole("button", { name: "Changer d'app" }).press("Enter");
+  const field = page.getByLabel("Client ID");
+  await expect(field).toBeFocused();
+  expect(await axeViolations(page)).toEqual([]);
+  await field.fill("Iv1.mine");
+  await field.press("Enter");
+  await expect(page.getByText("Iv1.mine")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Changer d'app" })).toBeFocused();
+});
+
 test("GitHub is linked, then a project is created", async ({ page }) => {
   await open(page, "#/link-github");
   await page.getByRole("button", { name: "Lier un compte" }).press("Enter");

@@ -12,7 +12,7 @@ use crate::settings::Welcome;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 48] = [
+pub const COMMANDS: [&str; 51] = [
     "list_environments",
     "attention",
     "projects",
@@ -46,6 +46,9 @@ pub const COMMANDS: [&str; 48] = [
     "environment_probe",
     "environment_add",
     "github_status",
+    "github_app",
+    "github_app_save",
+    "github_app_open",
     "github_link_start",
     "github_link_poll",
     "deployments",
@@ -200,8 +203,8 @@ struct Add {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Link {
-    client_id: Option<String>,
+struct SaveApp {
+    client_id: String,
 }
 
 #[derive(Deserialize)]
@@ -240,7 +243,8 @@ impl<F: Fleet> App<F> {
         match command {
             "list_environments" | "attention" | "projects" | "orchestrators" | "tasks"
             | "activity" | "journal" | "configuration" | "provider_test" | "github_status"
-            | "github_link_poll" | "github_unlink" | "deployments" | "rules" => {
+            | "github_app" | "github_app_open" | "github_link_start" | "github_link_poll"
+            | "github_unlink" | "deployments" | "rules" => {
                 let Nothing {} = arguments(args)?;
                 match command {
                     "list_environments" => result(self.list_environments()),
@@ -252,6 +256,9 @@ impl<F: Fleet> App<F> {
                     "journal" => result(self.journal()),
                     "provider_test" => result(self.provider_test()),
                     "github_status" => result(self.github_status()),
+                    "github_app" => result(self.github_app()),
+                    "github_app_open" => result(self.github_app_open()),
+                    "github_link_start" => result(self.github_link_start()),
                     "github_link_poll" => result(self.github_link_poll()),
                     "github_unlink" => result(self.github_unlink()),
                     "deployments" => result(self.deployments()),
@@ -267,9 +274,9 @@ impl<F: Fleet> App<F> {
                 let a: Add = arguments(args)?;
                 result(self.environment_add(&a.name, &a.address, &a.fingerprint))
             }
-            "github_link_start" => {
-                let a: Link = arguments(args)?;
-                result(self.github_link_start(a.client_id.as_deref()))
+            "github_app_save" => {
+                let a: SaveApp = arguments(args)?;
+                result(self.github_app_save(&a.client_id))
             }
             "project_create" => {
                 let a: Create = arguments(args)?;

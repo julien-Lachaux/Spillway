@@ -79,7 +79,10 @@ commands! {
     environment_probe(name: String, address: String);
     environment_add(name: String, address: String, fingerprint: String);
     github_status();
-    github_link_start(client_id: Option<String>);
+    github_app();
+    github_app_save(client_id: String);
+    github_app_open();
+    github_link_start();
     github_link_poll();
     deployments();
     project_create(environment: String, name: String, owner: Option<String>, public: bool);

@@ -8,7 +8,7 @@ migration `0002-project-folders.sh` and bumps `LAYOUT_VERSION` to 2 in every gua
 
 ## Why
 
-On `vps-dev-1` the agent's working files are spread over three top-level folders with three
+On an environment the agent's working files are spread over three top-level folders with three
 different layouts:
 
 | What | Today | Set by |

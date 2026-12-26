@@ -390,6 +390,13 @@ export interface OfferedEnvironment {
   blocked: string | null;
 }
 
+/** The operator's own GitHub App. */
+export interface GithubApp {
+  client_id: string | null;
+  /** The client id comes from an environment variable, which wins over the saved one. */
+  from_variable: boolean;
+}
+
 /** The code to type on github.com. The device code stays in the core. */
 export interface GithubCode {
   code: string;
