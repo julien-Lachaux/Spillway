@@ -1,0 +1,164 @@
+# L'application de bureau
+
+[English](../en/desktop.md)
+
+La coque Tauri 2 (`crates/spillway/src-tauri`, paquet `spillway-desktop`) est une fenêtre qui affiche la vue
+(`crates/spillway/ui`) et exécute les commandes de `spillway-ui-commands`
+([spec](../../specs/spec-ui-data.md)). Les [releases](releases.md) la fournissent pour Windows x64 et ARM64 ;
+elle peut aussi être compilée depuis les sources.
+
+Elle est son propre workspace Cargo, avec son propre `Cargo.lock` : elle a besoin de la webview du système,
+que le workspace racine ne doit pas exiger. Rien de ce qui se lance à la racine ne la compile. Un test de
+`spillway-ui-commands` vérifie sa liste de commandes, ses permissions, sa politique de sécurité de contenu et
+sa version.
+
+## Ce que peut faire la fenêtre
+
+- Elle affiche la vue embarquée dans le binaire. Il n'y a ni serveur de développement, ni contenu distant, et
+  elle ne peut ni naviguer ailleurs ni ouvrir une autre fenêtre.
+- Elle peut appeler les commandes de l'interface et rien d'autre : `capabilities/main.json` liste une
+  permission par commande, et aucune permission de Tauri lui-même.
+- « Ouvrir » sur un workspace confie son adresse web au navigateur du poste (`xdg-open`, `open` ou
+  `rundll32`, qui doit être dans le `PATH`). Les autres liens vers une page web ne font rien dans la fenêtre :
+  elle n'ouvre aucune autre fenêtre.
+
+## Se repérer
+
+- La barre latérale liste les sections, chacune avec ses touches ; elle ne garde que les icônes dans une
+  fenêtre étroite. Les tâches sont un onglet d'« Orchestrateur » ; « Activité » s'atteint par la palette.
+- « ← Retour » revient d'un écran ; les écrans de détail indiquent la section à laquelle ils appartiennent.
+- Un nouvel atelier, une nouvelle tâche et un nouvel environnement sont des dialogues par-dessus leur liste ;
+  « Annuler » ou Échap revient en arrière.
+- Un écran sur un environnement qui ne répond pas, ou qui parle un autre contrat, le dit au-dessus de son
+  contenu, avec ce qu'il faut faire.
+- La cloche liste les dernières notifications non lues. La barre d'état résume chaque environnement et les
+  tâches, et finit par la version du client.
+- Touches : `Ctrl K` ou `/` pour la palette, `g` puis une lettre pour une section, `n` pour un nouvel atelier,
+  `t` pour une nouvelle tâche, `?` pour la liste des touches, où toutes sauf `Ctrl K` peuvent être changées.
+  Les flèches se déplacent dans le « ⋯ » d'une ligne.
+- « Orchestrateur » a les onglets « Tâches », « Projets » (déplacer un projet) et « Processus ». La page d'une
+  tâche donne sa carte, sa pull request et l'atelier où essayer le travail.
+- « Aperçu » mène à un nouvel atelier ou une nouvelle tâche et montre l'orchestrateur de chaque projet.
+  « Journal » filtre par environnement, projet, agent, type et gravité. Une clé de déploiement trouvée
+  révoquée par une vérification apparaît dans « À traiter ».
+- « Règles » montre, pour un projet, ce qui déclenche chaque règle, ce qu'elle lance et où, avec un
+  interrupteur par environnement et l'historique de ses passages. Les règles sont écrites dans le projet
+  ([`.spillway/rules.toml`](spillway-project.md#règles)) ; seuls les interrupteurs changent ici. Le nom d'un
+  agent mène à sa ligne sur la page du projet, qui liste ses agents et pourquoi chacun est actif.
+- « Configuration » a une page par rubrique. « Limites » fixe les ateliers et les runs qu'un environnement
+  prend à la fois ; « Seuils d'alerte » peut donner à un environnement ses propres seuils.
+- Un atelier a les onglets « Informations » et « Journaux ». La page d'un environnement ou d'un projet vérifie
+  une clé de déploiement à la demande ; la commande de rotation est affichée, pas lancée.
+- « Versions » montre aussi la licence des polices incluses (IBM Plex, SIL OFL 1.1), que l'exécutable
+  embarque.
+- Le premier lancement est un assistant en trois étapes sur toute la fenêtre (environnement, GitHub, projet).
+  Il s'ouvre tant que rien n'est en place, jusqu'à « Terminer ». Chaque étape peut être passée et reprise.
+
+## Mettre en place depuis la fenêtre
+
+L'application ajoute un environnement, lie et délie GitHub, et crée ou déploie un projet, comme le fait la
+ligne de commande ([spec](../../specs/spec-ui-data.md#setting-up-environment-github-link-project)).
+
+- **Votre GitHub App**, au premier lancement, sur la page de liaison et dans **Configuration > GitHub**, ouvre
+  le formulaire de GitHub déjà rempli et enregistre le client id de
+  [votre app](projects.md#votre-github-app-une-fois). La liaison est proposée une fois qu'il y en a une.
+- **Configuration > GitHub** montre le compte lié et permet de le délier. Cela n'efface que les jetons de ce
+  poste ; la page dit comment révoquer l'accès sur GitHub.
+- **Ajouter un projet**, avec un dépôt existant, liste ceux auxquels la GitHub App a accès et dit si chacun a
+  `.spillway/`. La page d'un projet sur GitHub y mène aussi.
+- Un déploiement montre l'état de chaque étape. Une étape en échec se relance seule. Un déploiement interrompu
+  est listé pour être repris ou abandonné ; l'abandonner le retire seulement de la liste, et ne défait rien sur
+  GitHub ni sur l'environnement. Restez sur la page pendant qu'il tourne : la quitter laisse finir l'étape en
+  cours et n'en commence pas d'autre.
+
+Elle lance `ssh` et `ssh-keygen` pour un environnement, `curl` et le trousseau du système pour GitHub, `git` et
+`spillway-project` pour adopter Spillway : ils doivent être dans le `PATH` de l'application.
+
+## Depuis une release
+
+Chaque release a `spillway-desktop-x86_64-pc-windows-msvc.exe` (x64) et
+`spillway-desktop-aarch64-pc-windows-msvc.exe` (ARM64). C'est un seul exécutable, sans installeur ; il lui faut
+le runtime WebView2 (inclus dans Windows 11 et dans Windows 10 à jour) et les programmes cités ci-dessus. Rien
+ne le met à jour : téléchargez le fichier de la release suivante.
+
+Le fichier n'a pas de signature Windows (Authenticode) : Windows peut donc avertir avant de le lancer.
+Comparez-le à `checksums.txt`, que couvre sa [signature minisign](releases.md). Dans PowerShell, avec
+[minisign](https://jedisct1.github.io/minisign/) 2 ou plus récent et les trois fichiers dans un même dossier :
+
+```powershell
+minisign -V -p spillway-release.pub -m checksums.txt -x checksums.txt.minisig
+Get-FileHash .\spillway-desktop-x86_64-pc-windows-msvc.exe -Algorithm SHA256
+```
+
+`spillway-release.pub` est la clé publique, donnée par l'opérateur. Le commentaire de confiance qu'affiche
+minisign doit nommer la version de la release, et l'empreinte doit être celle de la ligne du fichier dans
+`checksums.txt` (majuscules et minuscules confondues).
+
+## Compiler sous Windows
+
+Il faut, une fois :
+
+- Rust 1.92 ou plus récent, par [rustup](https://rustup.rs), avec la chaîne d'outils MSVC ;
+- les Visual Studio Build Tools, charge de travail « Desktop development with C++ » ;
+- le runtime WebView2 (inclus dans Windows 11 et dans Windows 10 à jour) ;
+- Node.js 24 avec npm ;
+- le client OpenSSH (la fonctionnalité facultative de Windows) dans le `PATH`, pour joindre les
+  environnements.
+
+Puis, dans PowerShell, depuis le dépôt :
+
+```powershell
+cd crates\spillway\ui
+npm ci
+npm run build
+cd ..\src-tauri
+cargo build --release --locked
+.\target\release\spillway-desktop.exe
+```
+
+`npm ci` installe les versions exactes du fichier de verrou et ne lance aucun script d'installation (`.npmrc`).
+La vue est embarquée à la compilation : après l'avoir modifiée, refaites les deux compilations.
+
+L'application lit `%APPDATA%\spillway\` (`environments.toml`, `github.toml`, `ui.toml`) et garde sa base de
+données dans `%LOCALAPPDATA%\spillway\client\ui.sqlite`. Les environnements s'ajoutent dans l'application ou
+avec `spillway env add` ([environnements](environments.md)) ; compilez le client avec
+`cargo build --release --locked -p spillway` à la racine.
+
+Lier GitHub garde les jetons dans le Gestionnaire d'identification de Windows, comme identifiant générique
+nommé `spillway:github` de l'utilisateur connecté, gardé sur ce poste (il n'est pas itinérant). Il faut `curl`
+(inclus dans Windows). Une ouverture de session sans jeu d'identifiants, comme certaines sessions SSH, est
+refusée. L'état du client (le verrou GitHub, les déploiements) est dans `%LOCALAPPDATA%\spillway\client`. Ni le
+client ni l'application n'ont encore été utilisés sous Windows.
+
+## Compiler sous Linux
+
+Sous Debian ou Ubuntu, installez les bibliothèques de la webview (en administrateur) :
+
+```sh
+sudo apt-get install build-essential libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
+  libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev
+```
+
+Puis les mêmes étapes, avec `/` dans les chemins.
+
+## Sur une machine sans ces bibliothèques
+
+`cargo check` et `cargo clippy` ne lient rien : la coque peut quand même être vérifiée avec un dossier de
+fichiers `.pc` vides (`Name`, `Description` et une `Version` élevée, rien d'autre), un par bibliothèque que
+demandent les scripts de compilation (ils la nomment en échouant), donné dans `PKG_CONFIG_PATH`. Rien ne peut
+être lié ni lancé de cette façon, tests compris.
+
+## Dépendances
+
+`tauri` et `tauri-build` sont épinglés à une version exacte. La CI lance `cargo deny` sur les deux fichiers de
+verrou avec `.github/deny.toml`.
+
+Le `Cargo.lock` de la coque verrouille aussi les dépendances des crates du workspace qu'elle utilise : un
+changement du `Cargo.lock` racine peut donc le rendre périmé. La CI le vérifie en premier. Pour le rafraîchir en
+n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
+
+```sh
+cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
+cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
+```
+<!-- translates: 931358a27eb531e7b2aca3da10fdc18945105117 -->

@@ -1,5 +1,7 @@
 # `spillway-env` (Rust): command line and RPC
 
+[Français](../fr/spillway-env.md)
+
 One binary per environment, run under the agent account, never as root (except `setup`,
 `install` and `self-update` on a remote environment). It never asks a question. Results go to stdout, messages to stderr.
 
@@ -15,7 +17,7 @@ Implemented today: `version`, `environment info|check|stats|history`,
 On a [local environment](#local-environment): `setup`, and the requests are applied at once.
 On a remote one, root runs [`setup`](#settings).
 The other commands of the contract answer `unknown_command`. The Bash tool of
-[scripts/vps-dev-setup/](../scripts/vps-dev-setup/README.md) stays the reference until this
+[scripts/vps-dev-setup/](../../scripts/vps-dev-setup/README.md) stays the reference until this
 binary is delivered. Calls that change something are recorded in the
 [call journal](#call-journal).
 
@@ -119,7 +121,7 @@ spillway-env repo remove shop/demo-site      # the answer names the key to delet
 ```
 
 `prepare --rotate` replaces a revoked key. A project is `<project>` or `<group>/<project>`
-([layout](../specs/spec-spillway-layout.md)); a bare name must be unique. A project with
+([layout](../../specs/spec-spillway-layout.md)); a bare name must be unique. A project with
 workspaces is neither moved nor removed. `remove` also refuses uncommitted changes, commits
 missing from the remote and stashes, unless `--force`; documents in `briefs/` stay.
 
@@ -188,12 +190,12 @@ project command: under it, `up`, `down`, `agent start` and `workspace tests-star
 ### What a workspace's containers may not take
 
 **Only the Rust binary does this.** The Bash `spillway-env` of
-[scripts/vps-dev-setup/](../scripts/vps-dev-setup/README.md), still used on existing
+[scripts/vps-dev-setup/](../../scripts/vps-dev-setup/README.md), still used on existing
 environments, applies none of these rules: nothing is refused or warned about there, and they
 have not been ported to it.
 
 After the command, `up` checks every container of the workspace against section 9 of
-[the container engine spec](../specs/spec-container-engine.md). Two rules are about its
+[the container engine spec](../../specs/spec-container-engine.md). Two rules are about its
 neighbours. A violation fails the workspace (`posture_violation`), stops its containers and
 removes its route; the message names the container and the reason.
 
@@ -455,7 +457,7 @@ of `identity export --human`. The actor is declared, not verified, and the appro
 `~/.local/state/spillway/approvals.json`, which the agent account can write: this stops an
 unreviewed change from running, not an agent that sets out to forge an approval. They are to move
 to the operator account, which agents cannot use
-([spec](../specs/spec-hostile-agent.md#step-1-take-the-trust-out-of-the-agent-account)). Until
+([spec](../../specs/spec-hostile-agent.md#step-1-take-the-trust-out-of-the-agent-account)). Until
 then, do not leave the orchestrator running unattended.
 
 ## CPU and memory history
@@ -498,7 +500,7 @@ spillway-env run list [--project <project>] [--limit <n>] [--json]
 spillway-env run output <id> [--tail <n>] [--json]
 ```
 
-Both only read the state of the [run queue](../specs/spec-runq.md) in `~/runq`, on an
+Both only read the state of the [run queue](../../specs/spec-runq.md) in `~/runq`, on an
 environment with the `runner` role (any other answers `invalid_request`).
 
 `run.list` (arguments `project` and `limit`, 50 by default and 500 at most) gives `runs`, the

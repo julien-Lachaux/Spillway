@@ -1,5 +1,7 @@
 # Releases
 
+[Français](../fr/releases.md)
+
 A release is the five Linux x86_64 binaries, the
 [desktop application](desktop.md#from-a-release) for Windows x64 and ARM64
 (`spillway-desktop-x86_64-pc-windows-msvc.exe` and
