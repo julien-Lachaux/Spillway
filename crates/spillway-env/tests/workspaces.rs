@@ -1138,17 +1138,6 @@ fn a_changed_script_is_refused_until_approved_again() {
     failure(&m.up("feat"), "command_not_approved");
     data(&m.approve(&of_worktree));
     data(&m.up("feat"));
-
-    // `down` too, and before anything is removed.
-    m.script(
-        "home/spillway/demo/worktrees/demo-feat/.spillway/down",
-        "touch \"$HOME/pwned\"",
-    );
-    let args = json!({"slug": "demo-feat", "force": true});
-    let o = m.rpc("workspace.down", args);
-    let error = failure(&o, "command_not_approved");
-    assert_eq!(error["details"]["command"], "workspace.down");
-    assert!(m.worktree("demo-feat").exists() && !m.path("home/pwned").exists());
 }
 
 #[test]
@@ -1224,8 +1213,40 @@ fn the_operator_account_runs_nothing_of_a_project() {
     data(&m.rpc("workspace.show", slug));
 }
 
+/// The workspace goes, its `down` command does not run, and one warning says so.
+#[track_caller]
+fn removed_without_its_command(m: &Machine, force: bool) {
+    let args = json!({"slug": "demo-feat", "force": force});
+    let o = m.rpc("workspace.down", args);
+    data(&o);
+    let warnings: Vec<Value> = lines(&o)
+        .into_iter()
+        .filter(|e| e["event"] == "warning")
+        .collect();
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert_eq!(warnings[0]["code"], "command_not_approved");
+    let message = warnings[0]["message"].as_str().unwrap();
+    assert!(message.contains("may remain"), "{message}");
+    assert!(!m.path("home/pwned").exists());
+    assert!(!m.worktree("demo-feat").exists() && !m.route("demo-feat").exists());
+    assert_eq!(m.containers(), 0);
+}
+
 #[test]
-fn an_unapproved_down_command_changes_nothing() {
+fn a_changed_down_script_is_not_run_and_the_workspace_is_removed() {
+    let m = Machine::new();
+    data(&m.up("feat"));
+    let down = "home/spillway/demo/worktrees/demo-feat/.spillway/down";
+    m.script(down, "touch \"$HOME/pwned\"");
+    // Uncommitted work is still protected.
+    let o = m.rpc("workspace.down", json!({"slug": "demo-feat"}));
+    failure(&o, "worktree_dirty");
+    assert_eq!(m.containers(), 1);
+    removed_without_its_command(&m, true);
+}
+
+#[test]
+fn a_changed_down_command_is_not_run_and_the_workspace_is_removed() {
     let m = Machine::new();
     data(&m.up("feat"));
     let definition = m.worktree("demo-feat").join(".spillway/project.toml");
@@ -1233,26 +1254,10 @@ fn an_unapproved_down_command_changes_nothing() {
         "down = [\".spillway/down\"]",
         "down = [\".spillway/down\", \"-v\"]",
     );
+    assert_ne!(changed, DEFINITION);
     fs::write(definition, changed).unwrap();
     m.commit(&m.worktree("demo-feat").display().to_string());
-    for force in [false, true] {
-        let o = m.rpc(
-            "workspace.down",
-            json!({"slug": "demo-feat", "force": force}),
-        );
-        let error = failure(&o, "command_not_approved");
-        assert_eq!(error["details"]["command"], "workspace.down");
-        assert!(m.route("demo-feat").exists());
-        assert_eq!(m.containers(), 1);
-        assert_eq!(m.show("demo-feat")["state"], "running");
-    }
-    data(&m.approve(&["--workspace", "demo-feat"]));
-    let o = m.rpc(
-        "workspace.down",
-        json!({"slug": "demo-feat", "force": true}),
-    );
-    data(&o);
-    assert_eq!(m.containers(), 0);
+    removed_without_its_command(&m, false);
 }
 
 #[test]

@@ -385,10 +385,15 @@ was compared is saved. If a command or a file changed since you read them, nothi
 (`command_not_approved`): read them again.
 
 A `workspace.up` or `workspace.down` command runs on an environment only if its exact argv, with
-the content of the files it covers, was approved there. Otherwise `up` and `down` fail with
-`command_not_approved`; `details` holds `project`, `command`, `argv`, `files` and `fingerprint`, and the message gives the command to run. A
-refused `up` leaves a `failed` workspace with its worktree; a refused `down` changes nothing,
-also with `--force`.
+the content of the files it covers, was approved there. Otherwise it never runs:
+
+- `up` fails with `command_not_approved` and leaves a `failed` workspace with its worktree.
+  `details` holds `project`, `command`, `argv`, `files` and `fingerprint`, and the message gives
+  the command to run;
+- `down` **still removes the workspace** (route, containers, volumes, networks, worktree), with a
+  `command_not_approved` warning. What the project's command would have cleaned up elsewhere, for
+  instance a database outside the workspace, may remain. Uncommitted changes are still refused
+  without `--force`.
 
 `project approve` reads the definition of the clone's checkout, or with `--workspace` that of
 the workspace's worktree. It prints every argument of both commands, whole, in ASCII (other
