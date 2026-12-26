@@ -788,6 +788,8 @@ export const settingsText = {
   autoUpdateTable: "Tableau de la mise à jour automatique",
   autoUpdateColumns: ["Environnement", "Mode"],
   autoUpdateNote: "Appliquée seulement quand aucun agent ne tourne. Le mode se règle sur la machine.",
+  fontLicences: "Polices incluses",
+  fontLicence: (font: string) => `Licence de ${font} (SIL OFL 1.1)`,
   action: "Action",
   shortcut: "Raccourci",
   edit: "Modifier",

@@ -42,6 +42,8 @@ checks its list of commands, its permissions, its content security policy and it
   takes at once; "Seuils d'alerte" can give an environment thresholds of its own.
 - A workspace has the tabs "Informations" and "Journaux". The page of an environment or a project
   checks a deploy key on request; the rotation command is shown, not run.
+- "Versions" also shows the licence of the bundled fonts (IBM Plex, SIL OFL 1.1), which the
+  executable carries.
 - The first launch is a three-step wizard over the whole window (environment, GitHub, project). It
   opens while nothing is set up, until "Terminer". Each step can be skipped and resumed.
 

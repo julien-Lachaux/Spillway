@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 
+import FontLicences from "../components/FontLicences.vue";
 import GithubSettings from "../components/GithubSettings.vue";
 import KeyEditor from "../components/KeyEditor.vue";
 import LimitSettings from "../components/LimitSettings.vue";
@@ -177,6 +178,7 @@ const programs = computed(() => {
             </tbody>
           </table>
         </div>
+        <FontLicences />
       </section>
 
       <section v-if="shown === 'limits'" aria-labelledby="configuration-limits">

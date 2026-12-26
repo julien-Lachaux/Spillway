@@ -101,3 +101,12 @@ test("the status bar never hides the focused control", async ({ page }) => {
     await expect.poll(hidden, { message: `stop ${stop}` }).toBe(false);
   }
 });
+
+test("shows the licence of the bundled fonts", async ({ page }) => {
+  await open(page, "#/configuration/versions");
+  await page.getByText("Licence de IBM Plex Mono (SIL OFL 1.1)").click();
+  await expect(page.getByRole("region", { name: "Licence de IBM Plex Mono (SIL OFL 1.1)" })).toContainText(
+    "SIL OPEN FONT LICENSE Version 1.1",
+  );
+  expect(await axeViolations(page)).toEqual([]);
+});

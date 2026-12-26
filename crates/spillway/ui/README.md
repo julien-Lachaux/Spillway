@@ -32,7 +32,8 @@ journal's. Navigation uses the URL fragment (`src/route.ts`).
 
 Colours and sizes are those of the validated prototype; colours are tokens of `src/theme.css`. The
 text is 13 px IBM Plex Sans and Mono (SIL Open Font License 1.1), bundled from the `@fontsource`
-packages: nothing is loaded from elsewhere.
+packages: nothing is loaded from elsewhere. The licence of each is part of the built application,
+which shows it under Configuration, Versions (`src/components/FontLicences.vue`).
 
 Hover and focus effects are the prototype's, set by element in `src/theme.css`: a framed control has
 a halo, a link an underline, a text button (class `ghost`) turns pink, a navigation entry shows its
