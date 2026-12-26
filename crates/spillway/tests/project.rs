@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 
 use serde_json::{json, Value};
+use spillway::deploy::APP_CLIENT_ID;
 
 const BIN: &str = env!("CARGO_BIN_EXE_spillway");
 const TOKEN: &str = "ghu_SECRETSECRET123";
@@ -141,9 +142,14 @@ impl Home {
     }
 
     fn run(&self, args: &[&str]) -> Output {
+        self.run_with(args, &[])
+    }
+
+    fn run_with(&self, args: &[&str], variables: &[(&str, &str)]) -> Output {
         let o = Command::new(BIN)
             .args(args)
             .env_clear()
+            .envs(variables.iter().copied())
             .env("HOME", self.0.path())
             .env(
                 "PATH",
@@ -243,6 +249,23 @@ fn the_device_flow_links_checks_and_unlinks() {
     let o = home.run(&["github", "unlink"]);
     assert!(ok(&o).contains("Authorized GitHub Apps > Revoke"));
     assert!(!home.path("keychain").exists());
+}
+
+#[test]
+fn the_link_goes_through_the_built_in_app_unless_another_is_given() {
+    let link = ["github", "link"];
+    let other = [("SPILLWAY_GITHUB_CLIENT_ID", "Iv1.variable")];
+    let asked = |args: &[&str], variables: &[(&str, &str)]| {
+        let home = Home::new();
+        // GitHub answers 404: only the app it is asked for matters here.
+        assert_eq!(home.run_with(args, variables).status.code(), Some(1));
+        home.read("curl.config")
+    };
+    assert!(asked(&link, &[]).contains(APP_CLIENT_ID));
+    let sent = asked(&link, &other);
+    assert!(sent.contains("Iv1.variable") && !sent.contains(APP_CLIENT_ID));
+    let sent = asked(&["github", "link", "--client-id", "Iv1.option"], &other);
+    assert!(sent.contains("Iv1.option") && !sent.contains("Iv1.variable"));
 }
 
 #[test]

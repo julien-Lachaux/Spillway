@@ -32,8 +32,8 @@ Usage: spillway github <command> [--json]
 
 Commands:
   link [--client-id <id>]  link through a GitHub App: show a code to type on github.com
-                           (the app: --client-id, $SPILLWAY_GITHUB_CLIENT_ID, or the
-                           one built into this binary, if any)
+                           (the app: --client-id, $SPILLWAY_GITHUB_CLIENT_ID, or
+                           Spillway's own, built into this binary)
   status                   check the link
   unlink                   erase the tokens here and say how to revoke them; deploy keys stay
   repos [--page <n>]       repositories the app has access to, and whether each has .spillway/

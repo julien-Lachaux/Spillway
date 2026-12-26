@@ -7,8 +7,10 @@ on GitHub by hand.
 
 ## Registering the GitHub App (once)
 
-Spillway links through a [GitHub App](https://docs.github.com/en/apps) that you register. It
-needs no private key, no client secret and no webhook.
+Spillway links through a [GitHub App](https://docs.github.com/en/apps). The client id of Spillway's
+own app is built into the binary. That app can only be installed on the account that owns it:
+to use Spillway with another account, register yours as below. It needs no private key, no client
+secret and no webhook.
 
 1. On GitHub: your picture > **Settings** > **Developer settings** > **GitHub Apps** >
    **New GitHub App**.
@@ -39,15 +41,9 @@ except `project create`.
 
 ## Linking
 
-To build the client id into the binary, so that `link` needs no option, put it in this line of
-`crates/spillway/src/project.rs`, between the quotes, and build again:
-
-```rust
-const APP_CLIENT_ID: &str = "";
-```
-
-`--client-id` and `SPILLWAY_GITHUB_CLIENT_ID` still override it. While the line is empty, one of
-them is required.
+`link` needs no option with Spillway's own app. For another one, give its client id with
+`--client-id`, else with `SPILLWAY_GITHUB_CLIENT_ID`; both override the built-in id. To build yours
+into the binary instead, change `APP_CLIENT_ID` in `crates/spillway/src/deploy.rs`.
 
 ```bash
 spillway github link                    # --client-id <id> or SPILLWAY_GITHUB_CLIENT_ID for another app

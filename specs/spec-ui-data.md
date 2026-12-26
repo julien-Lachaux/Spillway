@@ -326,7 +326,7 @@ The first connection to an unconfirmed machine does authenticate and ask for `ve
 | | the name is already used | `name_taken` |
 | | no connection, no answer within the limits, or key refused by the machine | `unreachable` |
 | `environment_add` | the machine presents another key than the confirmed one | `fingerprint_changed` |
-| `github_link_start` | no client id, or a malformed one | `invalid_request` |
+| `github_link_start` | malformed client id (without one, the built-in app is used) | `invalid_request` |
 | | no system keychain (before any code is shown) | `failed` |
 | `github_link_poll` | no link was started | `no_link_pending` |
 | | refused on GitHub, expired, or GitHub or the keychain fails: the link is to be started again | `failed` |

@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use home::{refused, Home};
 use serde_json::{json, Value};
+use spillway::deploy;
 
 const TOKEN: &str = "ghu_SECRETSECRET123";
 const REFRESH: &str = "ghr_SECRETREFRESH123";
@@ -24,6 +25,7 @@ fn fakes(home: &Home) {
          case \"$config\" in *data-binary*) method=POST ;; esac\n\
          name=$(printf '%s %s' \"$method\" \"${url%%\\?*}\" | tr ' /' '__')\n\
          printf '%s\\n' \"$name\" >> \"$HOME/calls\"\n\
+         printf '%s\\n' \"$config\" >> \"$HOME/asked\"\n\
          if [ -f \"$HOME/github/$name\" ]; then\n\
          cat \"$HOME/github/$name\"; printf '\\n'\n\
          cat \"$HOME/github/$name.status\" 2>/dev/null || printf 200\n\
@@ -91,11 +93,6 @@ fn github_is_linked_and_a_project_created_without_the_token_leaving_the_keychain
         refused(&app, "github_link_poll", json!({})).0,
         "no_link_pending"
     );
-    // No app to link through.
-    assert_eq!(
-        refused(&app, "github_link_start", json!({})).0,
-        "invalid_request"
-    );
     assert_eq!(
         refused(&app, "github_link_start", json!({"client_id": "a b"})).0,
         "invalid_request"
@@ -108,7 +105,9 @@ fn github_is_linked_and_a_project_created_without_the_token_leaving_the_keychain
         json!({"device_code": DEVICE, "user_code": "ABCD-1234", "interval": 1,
                "verification_uri": "https://github.com/login/device", "expires_in": 900}),
     );
-    let started = run("github_link_start", json!({"client_id": "Iv1.abc"})).unwrap();
+    // No client id given: through the app built into the binary.
+    let started = run("github_link_start", json!({})).unwrap();
+    assert!(home.read("asked").contains(deploy::APP_CLIENT_ID));
     assert_eq!(
         started,
         json!({"code": "ABCD-1234", "page": "https://github.com/login/device", "interval": 1})

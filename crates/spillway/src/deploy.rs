@@ -23,8 +23,8 @@ use crate::github::{self, Token};
 /// The variable holding the client id of the GitHub App.
 pub const CLIENT_ID: &str = "SPILLWAY_GITHUB_CLIENT_ID";
 /// The public client id of Spillway's GitHub App, built into the binary: it is not a secret.
-/// Empty until the app is registered (docs/projects.md).
-pub const APP_CLIENT_ID: &str = "";
+/// A fork registers its own app (docs/projects.md).
+pub const APP_CLIENT_ID: &str = "Iv23libNqhuQPa16lKXg";
 const FIRST_BRANCH: &str = "first-workspace";
 
 /// How a deployment is followed.
@@ -722,7 +722,7 @@ mod tests {
         // A malformed value never falls back to the built-in one.
         assert_eq!(pick(Some("a b"), None, "c"), None);
         assert_eq!(pick(None, Some("a b"), "c"), None);
-        // What gets written in the constant must be usable.
-        assert!(APP_CLIENT_ID.is_empty() || is_name(APP_CLIENT_ID));
+        // What is written in the constant must be usable.
+        assert!(is_name(APP_CLIENT_ID));
     }
 }
