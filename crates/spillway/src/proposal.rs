@@ -68,9 +68,10 @@ pub fn propose(
     let (number, title) =
         github::open_pull_request(token, full, &branch, base, change.title, change.body).map_err(
             |why| {
-                failed(format!(
-                    "the branch {branch} is pushed, but its pull request cannot be opened: {why}"
-                ))
+                coded(
+            "pull_request_failed",
+            format!("the branch {branch} is pushed, but its pull request cannot be opened: {why}"),
+        )
             },
         )?;
     Ok(request(full, number, title))
@@ -101,25 +102,32 @@ fn push(
     remote_git(
         &["clone", "--quiet", "--depth", "1", "--", &url, target],
         None,
-        |why| failed(format!("cannot clone with your Git access: {why}")),
+        |why| {
+            coded(
+                "git_failed",
+                format!("cannot clone with your Git access: {why}"),
+            )
+        },
     )?;
     edit(folder)?;
-    let git = |args: &[&str]| tool("git", args, Some(folder));
-    let on_paths = |start: &[&'static str]| -> Vec<&str> {
-        let mut args = start.to_vec();
-        args.push("--");
-        args.extend(change.paths.iter().filter(|p| folder.join(p).is_file()));
-        args
-    };
-    git(&["switch", "--quiet", "--create", branch])
-        .and_then(|()| git(&on_paths(&["add"])))
-        .and_then(|()| git(&["commit", "--quiet", "-m", change.title]))
-        .map_err(|why| failed(format!("cannot commit: {why}")))?;
+    commit(folder, branch, change)?;
     remote_git(
         &["push", "--quiet", "origin", "HEAD"],
         Some(folder),
-        |why| failed(format!("cannot push: {why}")),
+        |why| coded("git_failed", format!("cannot push: {why}")),
     )
+}
+
+/// The files of the change, committed on `branch`. It stays on this workstation: a failure here
+/// is not one of reaching GitHub.
+fn commit(folder: &Path, branch: &str, change: &Change<'_>) -> Result<(), Failure> {
+    let git = |args: &[&str]| tool("git", args, Some(folder));
+    let mut add = vec!["add", "--"];
+    add.extend(change.paths.iter().filter(|p| folder.join(p).is_file()));
+    git(&["switch", "--quiet", "--create", branch])
+        .and_then(|()| git(&add))
+        .and_then(|()| git(&["commit", "--quiet", "-m", change.title]))
+        .map_err(|why| coded("git_commit_failed", format!("cannot commit: {why}")))
 }
 
 /// The place of a file of `.spillway/` in a clone, and whether it is there. A repository could
@@ -173,15 +181,21 @@ pub fn refused(problems: &[Problem]) -> Failure {
         .take(MAX_LISTED)
         .map(|p| plain(&format!("{}: {} {}", p.pointer, p.message, p.hint)))
         .collect();
-    failed(format!("{DEFINITION_PATH} is refused: {}", said.join("; ")))
+    coded(
+        "definition_refused",
+        format!("{DEFINITION_PATH} is refused: {}", said.join("; ")),
+    )
 }
 
 /// The definition of the default branch, that must have one.
 pub fn definition(token: &Token, full: &str) -> Result<String, Failure> {
     found(token, full)?.ok_or_else(|| {
-        failed(format!(
-            "the default branch of {full} has no {DEFINITION_PATH}, or the app has no access to it"
-        ))
+        coded(
+            "definition_missing",
+            format!(
+                "the default branch of {full} has no {DEFINITION_PATH}, or the app has no access to it"
+            ),
+        )
     })
 }
 
@@ -298,6 +312,22 @@ mod tests {
         assert_eq!(decode("aMOp\nIQ==\n").unwrap(), "hé!".as_bytes());
         assert_eq!(decode("++//").unwrap(), [0xfb, 0xef, 0xff]);
         assert!(decode("a-b_").is_none());
+    }
+
+    #[test]
+    fn a_commit_that_fails_is_not_a_failure_to_reach_github() {
+        let clone = tempfile::tempdir().unwrap();
+        tool("git", &["init", "--quiet"], Some(clone.path())).unwrap();
+        let change = Change {
+            kind: "test",
+            branch: BRANCH,
+            title: "chore: test",
+            body: "",
+            paths: &[DEFINITION_PATH],
+        };
+        // Nothing to commit: refused whatever the identity of whoever runs the tests.
+        let refused = commit(clone.path(), "spillway/agents-test", &change).unwrap_err();
+        assert_eq!(refused.code, "git_commit_failed");
     }
 
     #[test]

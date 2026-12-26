@@ -40,6 +40,9 @@ sa version.
   Les flèches se déplacent dans le « ⋯ » d'une ligne.
 - « Orchestrateur » a les onglets « Tâches », « Projets » (déplacer un projet) et « Processus ». La page d'une
   tâche donne sa carte, sa pull request et l'atelier où essayer le travail.
+- Une tâche relue a un bouton « Publier… ». Une fenêtre récapitule ce qui sera envoyé (dépôt, branche, commits,
+  commit relu) et prévient quand le dépôt est public. La page suit ensuite la
+  [publication](orchestrator.md#publication) étape par étape, et dit quoi faire quand elle s'arrête.
 - Une nouvelle tâche rappelle les modèles de son niveau, lus dans le `routing.toml` de ce poste ; la
   matrice en choisit un, il n'y a pas de choix manuel. Une tâche de niveau 5 peut être validée dès sa
   création. Une tâche qui attend le niveau le plus haut peut être validée, ou passée au niveau du dessous.
@@ -156,6 +159,9 @@ ligne de commande ([spec](../../specs/spec-ui-data.md#setting-up-environment-git
 - **Changer**, à côté du groupe d'un projet, déplace son clone sur tous les environnements, ou sur aucun. C'est
   refusé tant que le projet a des ateliers ou qu'un orchestrateur le gère, et les commandes déjà approuvées sont
   à approuver de nouveau.
+- **Changer**, à côté du mode des agents, demande un autre mode par une pull request : la branche par défaut
+  n'est jamais écrite, et aucun autre choix n'est proposé tant qu'une demande attend sa revue
+  ([mode des agents](projects.md#mode-des-agents)).
 
 Elle lance `ssh` et `ssh-keygen` pour un environnement, `curl` et le trousseau du système pour GitHub, `git` et
 `spillway-project` pour adopter Spillway. Les programmes du système doivent être dans le `PATH` de l'application.
@@ -311,4 +317,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 1d1d55cea4bc43d30888535ce761b195a43d84c3 -->
+<!-- translates: 8955be68686744e2bd4c6e819b5da3932ac323ef -->

@@ -189,7 +189,10 @@ fn a_project_is_described_before_it_exists_then_completed_by_a_pull_request() {
     assert!(reading["correction"].is_string());
     let new = json!({"environment": "local", "name": "demo", "owner": "octo", "public": true,
         "brief": true});
-    assert_eq!(refused(&app, "project_create", new.clone()).0, "failed");
+    assert_eq!(
+        refused(&app, "project_create", new.clone()).0,
+        "definition_refused"
+    );
 
     // Left aside, then found again.
     assert_eq!(

@@ -34,7 +34,7 @@ const READS: [&str; 9] = [
     "task.show",
     "task.log",
 ];
-const MUTATIONS: [&str; 16] = [
+const MUTATIONS: [&str; 17] = [
     "configuration.import",
     "rule.enable",
     "project.stop",
@@ -48,6 +48,7 @@ const MUTATIONS: [&str; 16] = [
     "task.lower-level",
     "task.stop",
     "task.retry",
+    "task.review",
     "task.publication",
     "task.pull-request",
     "task.link",
@@ -375,6 +376,7 @@ pub fn mutate(store: &Store, cx: &Context, request: &Request) -> Result<Value, F
         "project.export" => moving::export(store, cx, request),
         "project.import" => moving::import(store, request),
         "project.release" => moving::release(store, request),
+        "task.review" => publication::review_again(store, cx, request),
         "task.publication" => publication::publication(store, cx.now, request),
         "task.pull-request" => publication::pull_request(store, cx.now, request),
         "task.link" => publication::link(store, cx.now, request),

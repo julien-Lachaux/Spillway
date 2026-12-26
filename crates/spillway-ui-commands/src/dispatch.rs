@@ -17,7 +17,7 @@ use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 91] = [
+pub const COMMANDS: [&str; 99] = [
     "list_environments",
     "attention",
     "notices",
@@ -39,6 +39,12 @@ pub const COMMANDS: [&str; 91] = [
     "task_stop",
     "task_retry",
     "task_approve",
+    "task_review",
+    "task_publication_recap",
+    "task_publish",
+    "task_publication",
+    "task_sync",
+    "task_done",
     "task_create",
     "project_move",
     "project_regroup",
@@ -94,6 +100,8 @@ pub const COMMANDS: [&str; 91] = [
     "rule_runs",
     "rule_enable",
     "project_agents",
+    "agent_mode",
+    "agent_mode_change",
     "latest_release",
     "environment_update",
     "model_matrix",
@@ -181,6 +189,16 @@ struct Lowered {
 struct OfTask {
     orchestrator: String,
     task: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Publish {
+    orchestrator: String,
+    task: String,
+    title: String,
+    /// The reviewed commit the operator was shown.
+    commit: String,
 }
 
 #[derive(Deserialize)]
@@ -416,6 +434,15 @@ struct OpenRepository {
     repository: String,
     page: RepositoryPage,
     rule: Option<u64>,
+    pull: Option<u64>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChangeMode {
+    repository: String,
+    isolation: String,
+    image: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -627,7 +654,15 @@ impl<F: Fleet> App<F> {
             }
             "github_repository_open" => {
                 let a: OpenRepository = arguments(args)?;
-                result(self.github_repository_open(&a.repository, a.page, a.rule))
+                result(self.github_repository_open(&a.repository, a.page, a.rule, a.pull))
+            }
+            "agent_mode" => {
+                let a: OfRepository = arguments(args)?;
+                result(self.agent_mode(&a.repository))
+            }
+            "agent_mode_change" => {
+                let a: ChangeMode = arguments(args)?;
+                result(self.agent_mode_change(&a.repository, &a.isolation, a.image.as_deref()))
             }
             "github_repositories" => {
                 let a: Listing = arguments(args)?;
@@ -751,9 +786,29 @@ impl<F: Fleet> App<F> {
                     _ => result(self.logs(&a.environment, &a.slug)),
                 }
             }
-            "task_stop" | "task_retry" | "task_approve" => {
+            "task_publish" => {
+                let a: Publish = arguments(args)?;
+                result(self.task_publish(&a.orchestrator, &a.task, &a.title, &a.commit))
+            }
+            "task_stop"
+            | "task_retry"
+            | "task_approve"
+            | "task_review"
+            | "task_publication_recap"
+            | "task_publication"
+            | "task_sync"
+            | "task_done" => {
                 let a: OfTask = arguments(args)?;
                 match command {
+                    "task_review" => result(self.task_review(&a.orchestrator, &a.task)),
+                    "task_publication_recap" => {
+                        result(self.task_publication_recap(&a.orchestrator, &a.task))
+                    }
+                    "task_publication" => {
+                        result(Ok(self.task_publication(&a.orchestrator, &a.task)))
+                    }
+                    "task_sync" => result(self.task_sync(&a.orchestrator, &a.task)),
+                    "task_done" => result(self.task_done(&a.orchestrator, &a.task)),
                     "task_stop" => result(self.task_stop(&a.orchestrator, &a.task)),
                     "task_retry" => result(self.task_retry(&a.orchestrator, &a.task)),
                     _ => result(self.task_approve(&a.orchestrator, &a.task)),

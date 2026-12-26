@@ -282,7 +282,8 @@ fn actions() -> Vec<(&'static str, Value)> {
         ),
         ("task_stop", task.clone()),
         ("task_retry", task.clone()),
-        ("task_approve", task),
+        ("task_approve", task.clone()),
+        ("task_review", task),
         (
             "task_lower_level",
             json!({"orchestrator": "dev-1", "task": "t1", "level": 4}),
@@ -306,6 +307,21 @@ fn actions() -> Vec<(&'static str, Value)> {
             json!({"environment": "dev-1", "project": "demo"}),
         ),
         ("group_sync", sync_context()),
+    ]
+}
+
+/// They go through the client itself: `publication.rs` runs them.
+fn publications() -> Vec<(&'static str, Value)> {
+    let task = json!({"orchestrator": "dev-1", "task": "t1"});
+    vec![
+        ("task_publication_recap", task.clone()),
+        ("task_sync", task.clone()),
+        ("task_done", task),
+        (
+            "task_publish",
+            json!({"orchestrator": "dev-1", "task": "t1", "title": "A search field",
+                "commit": "0"}),
+        ),
     ]
 }
 
@@ -344,7 +360,7 @@ fn no_action_reaches_a_silent_or_incompatible_environment() {
             setup.fleet.silence("dev-1");
         }
         setup.fleet.world().sent.clear();
-        for (command, args) in actions() {
+        for (command, args) in actions().into_iter().chain(publications()) {
             assert_eq!(setup.code(command, args), code, "{command}");
         }
         assert!(setup.fleet.world().sent.is_empty(), "nothing was sent");
@@ -386,6 +402,7 @@ fn actions_send_exactly_their_command() {
         "task.lower-level",
         "task.stop",
         "task.retry",
+        "task.review",
         "worktree.remove",
         "route.remove",
         "environment.request-limit",
@@ -431,6 +448,7 @@ fn actions_send_exactly_their_command() {
     assert_eq!(one("task.lower-level"), lowered);
     assert_eq!(one("task.stop"), json!({"task": "t1"}));
     assert_eq!(one("task.retry"), json!({"task": "t1"}));
+    assert_eq!(one("task.review"), json!({"task": "t1"}));
     let forced = json!({"environment": "dev-1", "slug": "a", "force": true});
     assert_eq!(setup.code("workspace_down", forced), "invalid_request");
 }
@@ -2219,4 +2237,70 @@ fn only_an_unknown_command_makes_an_environment_too_old_for_the_groups() {
         let shop = all.iter().find(|g| g["name"] == "shop").unwrap();
         assert_eq!(shop["places"][1]["state"], state);
     }
+}
+
+#[test]
+fn a_mode_is_asked_of_a_repository_and_among_the_delivered_ones_only() {
+    let s = setup();
+    for repository in ["demo", "acme/demo/../x", "-x/demo"] {
+        let of = json!({ "repository": repository });
+        assert_eq!(s.code("agent_mode", of), "invalid_request", "{repository}");
+    }
+    let to = json!({"repository": "acme/demo", "isolation": "vm"});
+    assert_eq!(s.code("agent_mode_change", to), "invalid_request");
+}
+
+#[test]
+fn what_is_about_to_be_published_is_shown_first() {
+    let setup = setup();
+    let accepted = "a".repeat(40);
+    let mut task = a_task("review", json!("publication"));
+    task["environment"] = json!("dev-1");
+    task["project"] = json!("demo");
+    task["branch"] = json!("task/20261223-abc");
+    task["workspace"] = json!("demo-abc");
+    task["accepted"] = json!(accepted);
+    setup
+        .fleet
+        .answer("dev-1", "task.show", json!({ "task": task }));
+    let repository = |remote: &str| {
+        json!({"repositories": [{"project": "shop/demo", "forge": "github.com", "dir": "/r",
+            "remote": remote, "default_branch": "develop", "key": {"fingerprint": "SHA256:x"},
+            "has_up_command": false, "min_version": null, "last_fetch": null}]})
+    };
+    let changes = |commit: &str| {
+        json!({"slug": "demo-abc", "commit": commit, "clean": true, "commits": 3, "files": [
+            {"path": "a", "added": 4, "removed": 1}, {"path": "img", "added": null, "removed": null}]})
+    };
+    let of = json!({"orchestrator": "dev-1", "task": "t1"});
+    setup
+        .fleet
+        .answer("dev-1", "repo.list", repository("github/acme/demo"));
+    setup
+        .fleet
+        .answer("dev-1", "workspace.changes", changes(&accepted));
+    let mut recap = setup.run("task_publication_recap", of.clone());
+    // Asked of GitHub, which this test does not reach.
+    recap.as_object_mut().unwrap().remove("public");
+    // Depends on the machine: `publication.rs` checks it.
+    recap.as_object_mut().unwrap().remove("release_key");
+    let expected = json!({"repository": "acme/demo", "base": "develop",
+        "branch": "task/20261223-abc", "commit": accepted, "commits": 3, "files": 2,
+        "added": 4, "removed": 1});
+    assert_eq!(recap, expected);
+
+    // The counts would be those of other work than what was reviewed.
+    setup
+        .fleet
+        .answer("dev-1", "workspace.changes", changes(&"b".repeat(40)));
+    let recap = setup.run("task_publication_recap", of.clone());
+    assert_eq!(
+        (&recap["commits"], &recap["files"]),
+        (&Value::Null, &Value::Null)
+    );
+
+    setup
+        .fleet
+        .answer("dev-1", "repo.list", repository("gitlab/acme/demo"));
+    assert_eq!(setup.code("task_publication_recap", of), "not_on_github");
 }

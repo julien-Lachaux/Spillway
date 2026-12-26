@@ -2,6 +2,7 @@
 import PageHeader from "../components/PageHeader.vue";
 import { computed } from "vue";
 
+import AgentMode from "../components/AgentMode.vue";
 import AgentTable from "../components/AgentTable.vue";
 import DefinitionNote from "../components/DefinitionNote.vue";
 import GithubRules from "../components/GithubRules.vue";
@@ -137,11 +138,7 @@ const rows = computed(() =>
       </template>
       <dt>{{ agentModeText.title }}</dt>
       <dd>
-        <template v-if="agents">
-          {{ agentModeText.name[agents.mode] }}
-          <p class="detail">{{ agentModeText.detail[agents.mode] }} {{ agentModeText.where }}</p>
-        </template>
-        <template v-else>{{ text.unknown }}</template>
+        <AgentMode :key="repository ?? ''" :client="client" :project="project.id" :repository="repository" :declared="agents?.mode ?? null" />
       </dd>
       <dt>{{ projectText.orchestrator }}</dt>
       <dd>

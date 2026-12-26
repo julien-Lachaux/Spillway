@@ -119,7 +119,10 @@ fn the_two_reviews_are_chosen_among_the_jobs_and_asked_for_by_a_pull_request() {
     }
     assert_eq!(home.read("git.args"), "");
     let same = choose("Code review", "Code review");
-    assert_eq!(refused(&app, "github_reviews_change", same).0, "failed");
+    assert_eq!(
+        refused(&app, "github_reviews_change", same).0,
+        "definition_refused"
+    );
 
     api(
         &home,

@@ -254,6 +254,43 @@ fn a_task_that_waits_for_the_operator_is_raised_by_its_orchestrator() {
 }
 
 #[test]
+fn a_reviewed_task_is_to_publish_then_to_decide_only_if_its_pull_request_is_closed() {
+    let raised = |pull_request: Value| {
+        let tracked: Tracked = serde_json::from_value(json!({"orchestrator": "a", "task": {
+            "id": "1", "title": "t", "project": "demo", "state": "review",
+            "waiting_reason": "publication", "error": null, "pull_request": pull_request,
+        }}))
+        .unwrap();
+        let mut quiet = environment("a", "ok", "running");
+        quiet.stats = None;
+        let mut onsets = Onsets::new();
+        let found = attention(
+            &[quiet],
+            &[tracked],
+            Thresholds::default(),
+            &mut onsets,
+            "t",
+        );
+        found
+            .into_iter()
+            .map(|i| serde_json::to_value(i).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let publish = &raised(Value::Null)[0];
+    assert_eq!(
+        (&publish["type"], &publish["project"]),
+        (&json!("task-publish"), &json!("demo"))
+    );
+    let with = |state: &str| raised(json!({"number": 7, "title": "t", "state": state}));
+    assert!(with("open").is_empty());
+    let decide = &with("closed")[0];
+    assert_eq!(
+        (&decide["type"], &decide["number"]),
+        (&json!("task-decide"), &json!(7))
+    );
+}
+
+#[test]
 fn a_read_mark_stays_with_its_occurrence_only() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = Store::open(&dir.path().join("s/ui.sqlite")).unwrap();

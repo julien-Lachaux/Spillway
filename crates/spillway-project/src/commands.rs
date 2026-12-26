@@ -1,8 +1,9 @@
-//! `init`, `sync`, `upgrade` and `prune`: the commands that change a project or the cache. Only
-//! the first three may use the network. They never commit, push or stage anything.
+//! `init`, `sync`, `upgrade`, `fetch` and `prune`: the commands that change a project or the cache.
+//! All but the last may use the network. They never commit, push or stage anything.
 
 use std::collections::HashSet;
 use std::ffi::OsString;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use semver::Version;
@@ -11,7 +12,7 @@ use spillway_common::release::ReleaseKey;
 use spillway_project::brief::to_toml;
 use spillway_project::definition::{upgrade_tree, MAX_BYTES as MAX_DEFINITION};
 
-use crate::cache::{self, Cache};
+use crate::cache::{self, Cache, ReleaseSource};
 use crate::check;
 use crate::cli::Args;
 use crate::files::{self, Change};
@@ -22,9 +23,9 @@ use crate::lock::{exact_version, Header, Lock};
 use crate::managed::{self, Embedded, HOOKS_DIR, INSTALLED_HOOKS};
 use crate::output::{self, Problem, CONTRACT};
 use crate::paths::{DEFINITION, LOCK};
-use crate::release::{curl, GitHub, Http};
+use crate::release::{curl, GitHub, Http, Signed};
 use crate::signature;
-use crate::tree::{Entry, Tree, WorkTree};
+use crate::tree::{CommitTree, Entry, Tree, WorkTree};
 
 /// What the commands take from the machine; replaced in tests.
 struct Context<'a> {
@@ -150,6 +151,10 @@ fn execute(cx: &Context, command: &str, args: &Args, raw: &[OsString]) -> Result
         "init" => init(cx, args, raw, &strict),
         "sync" => sync(cx, args, raw, &strict),
         "upgrade" => upgrade(cx, args, raw, &strict),
+        "fetch" => {
+            strict()?;
+            fetch_pinned(cx, args).map_err(|p| vec![p])
+        }
         _ => {
             strict()?;
             prune(cx, args)
@@ -200,23 +205,63 @@ fn progress(cx: &Context, message: String) {
     }
 }
 
+fn say_unsigned(cx: &Context) {
+    let files: Vec<_> = signature::key_files()
+        .iter()
+        .map(|f| f.display().to_string())
+        .collect();
+    let files = files.join(" or ");
+    progress(
+        cx,
+        format!("No release key in {files}: the signature of the release is not checked."),
+    );
+}
+
+/// The releases, for the version a lock pins. A download that nothing but that lock vouches for
+/// is said.
+struct Pinned<'a> {
+    cx: &'a Context<'a>,
+    releases: GitHub<'a>,
+}
+
+impl ReleaseSource for Pinned<'_> {
+    fn binary(&self, version: &Version, target: &str, out: &mut dyn Write) -> io::Result<()> {
+        // A key that cannot be used stopped the command before.
+        if matches!((self.cx.key)(), Ok(None)) {
+            say_unsigned(self.cx);
+        }
+        self.releases.binary(version, target, out)
+    }
+
+    fn signed(&self, version: &Version, key: &ReleaseKey) -> Result<Signed, Problem> {
+        self.releases.signed(version, key)
+    }
+}
+
+/// Who runs a command of the project, downloaded when it is not in the cache.
+fn plan(cx: &Context, header: &Header) -> Result<Plan, Problem> {
+    let source = Pinned {
+        cx,
+        releases: GitHub(cx.http),
+    };
+    launcher::plan(
+        &cx.own,
+        cx.dispatched,
+        header,
+        cx.cache,
+        &cx.target,
+        Some(&source),
+        cx.key,
+    )
+}
+
 /// The checksums of the release, signed when a key is configured, with its binary for this
 /// machine checked and in the cache.
 fn fetch(cx: &Context, version: &Version) -> Result<(Header, PathBuf), Problem> {
     progress(cx, format!("Fetching Spillway {version}."));
     let key = (cx.key)()?;
     if key.is_none() {
-        let files: Vec<_> = signature::key_files()
-            .iter()
-            .map(|f| f.display().to_string())
-            .collect();
-        progress(
-            cx,
-            format!(
-                "No release key in {}: the signature of the release is not checked.",
-                files.join(" or ")
-            ),
-        );
+        say_unsigned(cx);
     }
     let github = GitHub(cx.http);
     let (checksums, signed) = github.checksums(version, key.as_ref())?;
@@ -511,17 +556,7 @@ fn pinned(root: &Path) -> Result<(String, Header), Problem> {
 fn sync(cx: &Context, args: &Args, raw: &[OsString], strict: &Strict) -> Result<Outcome, Failure> {
     let root = project_root(args).map_err(|p| vec![p])?;
     let (text, header) = pinned(&root).map_err(|p| vec![p])?;
-    let source = GitHub(cx.http);
-    let plan = launcher::plan(
-        &cx.own,
-        cx.dispatched,
-        &header,
-        cx.cache,
-        &cx.target,
-        Some(&source),
-        cx.key,
-    )
-    .map_err(|p| vec![p])?;
+    let plan = plan(cx, &header).map_err(|p| vec![p])?;
     if let Plan::Start(binary) = plan {
         return Ok(Outcome::HandOver {
             binary,
@@ -818,6 +853,22 @@ fn migrate(tree: &WorkTree) -> Result<Option<Migration>, Failure> {
             executable: false,
         },
     }))
+}
+
+/// Only the cache changes: `check`, which never downloads, can then run at the pinned version.
+fn fetch_pinned(cx: &Context, args: &Args) -> Result<Outcome, Problem> {
+    let root = project_root(args)?;
+    let tree: Box<dyn Tree> = match &args.rev {
+        Some(rev) => Box::new(CommitTree::new(&root, rev)?),
+        None => Box::new(WorkTree { root }),
+    };
+    let header = Header::parse(&check::read_lock(tree.as_ref())?)?;
+    plan(cx, &header)?;
+    let version = header.version.to_string();
+    let mut done = Done::default();
+    done.lines.push(format!("Spillway {version} is ready."));
+    done.data.insert("version".into(), json!(version));
+    Ok(Outcome::Done(done))
 }
 
 /// Keeps the running version and the one the current project pins, if any.
