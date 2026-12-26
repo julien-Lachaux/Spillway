@@ -7,13 +7,15 @@ import { usePerform } from "../actions";
 import ActionButton from "../components/ActionButton.vue";
 import CopyButton from "../components/CopyButton.vue";
 import DeployKeyGuide from "../components/DeployKeyGuide.vue";
+import FormDialog from "../components/FormDialog.vue";
 import TechnicalDetail from "../components/TechnicalDetail.vue";
+import WorkstationKey from "../components/WorkstationKey.vue";
 import type { GuidedState } from "../components/GuidedStep.vue";
 import type { DataClient } from "../data/client";
 import type { Deployment, DeploymentStep } from "../data/types";
 import { CommandFailure, explain, type Explained } from "../failure";
 import { href } from "../route";
-import { deployText, text } from "../strings";
+import { checksText, deployText, ownKeyText, text } from "../strings";
 
 const props = defineProps<{ client: DataClient; environment: string; repository: string }>();
 
@@ -27,7 +29,9 @@ const POLLS = 36;
 const known = ref<Deployment | null | undefined>(undefined);
 const next = ref<Deployment["next"]>("adopt");
 const running = ref(false);
-const failure = ref<(Explained & { code: string }) | null>(null);
+const failure = ref<(Explained & { code: string; subject: string | null }) | null>(null);
+/** The passphrase of the key of the workstation is being asked. */
+const opening = ref(false);
 const notes = ref<string[]>([]);
 const url = ref<string | null>(null);
 /** The key to add, kept while its guide is open even once GitHub accepts it. */
@@ -103,7 +107,8 @@ async function run(): Promise<void> {
       }
     }, "");
   } catch (error) {
-    failure.value = { ...explain(error), code: error instanceof CommandFailure ? error.code : "" };
+    const known = error instanceof CommandFailure ? error : null;
+    failure.value = { ...explain(error), code: known?.code ?? "", subject: known?.subject ?? null };
   } finally {
     running.value = false;
   }
@@ -160,6 +165,11 @@ function quit(): void {
   if (guided.value === "checked") void run();
 }
 
+async function opened(): Promise<void> {
+  opening.value = false;
+  await run();
+}
+
 async function abandon(): Promise<void> {
   clearTimeout(timer);
   await props.client.abandonDeployment(props.environment, props.repository);
@@ -171,7 +181,7 @@ onMounted(async () => {
     const all = await props.client.deployments();
     known.value = all.find((d) => d.environment === props.environment && d.repository === props.repository) ?? null;
   } catch (error) {
-    failure.value = { ...explain(error), code: "" };
+    failure.value = { ...explain(error), code: "", subject: null };
     return;
   }
   if (!known.value || left) return;
@@ -224,7 +234,8 @@ onMounted(async () => {
   </section>
 
   <div v-if="known && !done && !running" class="actions">
-    <button v-if="failure" type="button" class="primary" @click="run">{{ deployText.retry(count + 1) }}</button>
+    <button v-if="failure?.code === 'git_key_locked'" type="button" class="primary" @click="opening = true">{{ checksText.openKey }}</button>
+    <button v-else-if="failure" type="button" class="primary" @click="run">{{ deployText.retry(count + 1) }}</button>
     <ActionButton
       :label="deployText.abandon"
       tone="danger"
@@ -234,6 +245,10 @@ onMounted(async () => {
     />
     <span class="detail">{{ deployText.kept }}</span>
   </div>
+
+  <FormDialog v-if="opening && failure" :title="ownKeyText.title.open" @close="opening = false">
+    <WorkstationKey :client="client" task="open" :file="failure.subject" titled @back="opening = false" @done="opened" />
+  </FormDialog>
 
   <DeployKeyGuide
     v-if="guide && key"
