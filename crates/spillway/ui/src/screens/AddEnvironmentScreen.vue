@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref, useId, watch } from "vue";
+import { nextTick, reactive, ref, useId, useTemplateRef, watch } from "vue";
 
 import { usePerform } from "../actions";
 import type { DataClient } from "../data/client";
@@ -13,6 +13,12 @@ const form = reactive({ name: "", address: "" });
 const ASKABLE = ["dev", "runner", "orchestrator"] as const;
 /** Nothing ticked: the roles already set on the server stay, and nothing is asked. */
 const roles = ref<Role[]>([]);
+/**
+ * A request replaces every role of the server: one that would remove some, or whose roles in place
+ * are not known, waits for the operator. `removed` is `null` when they are not known.
+ */
+const replacing = ref<{ name: string; asked: Role[]; removed: Role[] | null } | null>(null);
+const keep = useTemplateRef("keep");
 const offered = ref<OfferedEnvironment | null>(null);
 /** The operator says the fingerprint is the machine's: never ticked for them. */
 const confirmed = ref(false);
@@ -79,21 +85,58 @@ async function add(): Promise<void> {
     }
     // An environment whose actions are blocked takes no request.
     const asked = shown.blocked || roles.value.length === 0 ? null : ASKABLE.filter((r) => roles.value.includes(r));
-    // Asked from this screen, then left: a refusal is still announced on the next one.
-    const requested = asked
-      ? perform(
-          async () => void (await props.client.requestRoles(shown.name, asked)),
-          environmentText.requested(shown.name),
-        )
-      : null;
-    location.hash = href("environments", shown.name);
-    await requested?.catch(() => {});
+    if (!asked) return leave(shown.name);
+    const current = await rolesInPlace(shown.name);
+    // `sensei` is what an environment is: no request removes it.
+    const removed = current?.filter((r) => r !== "sensei" && !asked.some((a) => a === r)) ?? null;
+    if (removed?.length === 0) return send(shown.name, asked);
+    offered.value = null;
+    status.value = "";
+    replacing.value = { name: shown.name, asked, removed };
+    await nextTick();
+    // The choice that changes nothing has the focus.
+    keep.value?.focus();
   });
+}
+
+async function rolesInPlace(name: string): Promise<Role[] | null> {
+  try {
+    const found = (await props.client.listEnvironments()).find((e) => e.name === name);
+    return found?.status === "ok" ? (found.info?.roles ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+
+function leave(name: string): void {
+  location.hash = href("environments", name);
+}
+
+/** Asked from this screen, then left: a refusal is still announced on the next one. */
+async function send(name: string, asked: Role[]): Promise<void> {
+  const requested = perform(
+    async () => void (await props.client.requestRoles(name, asked)),
+    environmentText.requested(name),
+  );
+  leave(name);
+  await requested.catch(() => {});
 }
 </script>
 
 <template>
-  <form class="form" @submit.prevent="test">
+  <div v-if="replacing" class="form">
+    <div role="alert">
+      <p class="reason">{{ replacing.removed
+        ? environmentText.rolesRemoved(replacing.name, replacing.removed.map((r) => role[r]))
+        : environmentText.rolesInPlaceUnknown(replacing.name) }}</p>
+    </div>
+    <p class="detail">{{ environmentText.rolesAsked(replacing.asked.map((r) => role[r])) }}</p>
+    <p class="dialog-actions">
+      <button ref="keep" type="button" @click="leave(replacing.name)">{{ environmentText.keepRoles }}</button>
+      <button type="button" class="primary" @click="send(replacing.name, replacing.asked)">{{ environmentText.replaceRoles }}</button>
+    </p>
+  </div>
+  <form v-if="!replacing" class="form" @submit.prevent="test">
     <p class="detail">{{ formText.environmentLead }}</p>
     <!-- This computer is always there: only a server can be added. -->
     <fieldset class="choices">

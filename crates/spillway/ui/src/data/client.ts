@@ -591,6 +591,13 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
       answer(() => {
         const found = offered(name, address);
         if (found.fingerprint !== fingerprint) throw new Error("fingerprint_changed");
+        // What the server already declares; one whose address says so is an orchestrator.
+        const model = environments.find((e) => e.info?.kind === "remote")?.info;
+        const roles: Role[] = address.includes("orchestrator") ? ["orchestrator"] : ["dev"];
+        const info =
+          model && !found.blocked
+            ? { ...model, name, roles, runner: null, usage: { workspaces: 0 }, warnings: [] }
+            : null;
         environments.push({
           name,
           address,
@@ -598,11 +605,11 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
           reason: found.blocked,
           version: found.version,
           last_contact: null,
-          info: null,
+          info,
           stats: null,
           checks: null,
-          repositories: null,
-          workspaces: null,
+          repositories: info ? [] : null,
+          workspaces: info ? [] : null,
         });
         return found;
       }),

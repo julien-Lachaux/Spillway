@@ -76,3 +76,19 @@ test("asks the roles of a new environment", async ({ page }, info) => {
   await shot(page, info.project.name, "add-environment-roles");
   expect(await axeViolations(page)).toEqual([]);
 });
+
+test("warns before the roles of a new environment remove one", async ({ page }, info) => {
+  await open(page, "#/add-environment");
+  await page.getByLabel("Nom de l'environnement").fill("dev-9");
+  await page.getByLabel("Adresse SSH").fill("agent@orchestrator-9");
+  await page.getByRole("checkbox", { name: /^Dev/ }).check();
+  await button(page, "Tester la connexion").click();
+  await page.getByRole("checkbox", { name: /Cette empreinte/ }).check();
+  await button(page, "Ajouter").click();
+  await expect(dialog(page)).toContainText("elle retirerait Orchestrateur");
+  await expect(button(page, "Garder les rôles en place")).toBeFocused();
+  await shot(page, info.project.name, "add-environment-replace");
+  expect(await axeViolations(page)).toEqual([]);
+  await button(page, "Garder les rôles en place").press("Enter");
+  await expect(dialog(page)).toHaveCount(0);
+});

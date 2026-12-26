@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, useId } from "vue";
+import { computed, reactive, ref, useId, watch } from "vue";
 
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, Orchestrator, Role, Run } from "../data/types";
@@ -25,7 +25,10 @@ const id = useId();
 const local = computed(() => props.environment.info?.kind === "local");
 const current = computed<Role[]>(() => props.environment.info?.roles ?? []);
 const chosen = reactive<Record<Askable, boolean>>({ dev: false, runner: false, orchestrator: false });
+/** The operator removes the orchestrator without knowing its state. */
+const confirmed = ref(false);
 function reset(): void {
+  confirmed.value = false;
   for (const name of ASKABLE) chosen[name] = current.value.includes(name);
 }
 const asked = computed(() => ASKABLE.filter((name) => chosen[name]));
@@ -50,9 +53,20 @@ const refusals = computed(() => {
   }
   return found;
 });
+/** Not listed, or silent: it may run projects. */
+const unknown = computed(
+  () => removes("orchestrator") && (props.orchestrator === undefined || props.orchestrator.state === "unknown"),
+);
+watch(unknown, () => (confirmed.value = false));
 const none = computed(() => asked.value.length === 0);
 const unchanged = computed(() => ASKABLE.every((name) => chosen[name] === current.value.includes(name)));
-const held = computed(() => unchanged.value || none.value || Object.keys(refusals.value).length > 0);
+const held = computed(
+  () =>
+    unchanged.value ||
+    none.value ||
+    Object.keys(refusals.value).length > 0 ||
+    (unknown.value && !confirmed.value),
+);
 </script>
 
 <template>
@@ -90,6 +104,13 @@ const held = computed(() => unchanged.value || none.value || Object.keys(refusal
           <p v-for="why in refusals[name] ?? []" :key="why" class="reason">{{ why }}</p>
         </div>
       </div>
+      <template v-if="unknown">
+        <p :id="`${id}-unknown`" role="alert" class="reason">{{ environmentText.orchestratorUnknown }}</p>
+        <label class="check">
+          <input v-model="confirmed" type="checkbox" :aria-describedby="`${id}-unknown`" />
+          {{ environmentText.orchestratorConfirm }}
+        </label>
+      </template>
       <p v-if="none" role="alert" class="reason">{{ environmentText.keepOneRole }}</p>
     </fieldset>
   </SettingDialog>

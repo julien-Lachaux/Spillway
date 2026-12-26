@@ -2,7 +2,7 @@ import userEvent from "@testing-library/user-event";
 import { within } from "@testing-library/dom";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { fakeClient } from "../src/data/client";
+import { fakeClient, type DataClient } from "../src/data/client";
 import fake from "../src/data/fake.json";
 import type { EnvironmentSnapshot } from "../src/data/types";
 import { axeViolations } from "./axe";
@@ -167,12 +167,72 @@ describe("the settings of an environment", () => {
     expect(await axeViolations()).toEqual([]);
   });
 
-  it("asks a remote environment for another runner, and explains what only root attaches", async () => {
-    const screen = await detail("dev-server-1");
+  /** `dev-server-1` as given, beside another runner; the runner requests are kept. */
+  function withRunners(runner: string | null) {
+    const all = structuredClone(fake.environments) as unknown as EnvironmentSnapshot[];
+    const first = all[1]!;
+    first.info!.runner = runner;
+    const other = structuredClone(first);
+    Object.assign(other, { name: "dev-server-9", address: "agent@dev-server-9" });
+    Object.assign(other.info!, { name: "dev-server-9", roles: ["runner"], runner: null });
+    const client = fakeClient({ environments: [...all, other] });
+    const asked: unknown[] = [];
+    client.requestRunner = async (...args) => (asked.push(args), true);
+    return { screen: mount(client, "#/environments/dev-server-1"), asked };
+  }
+
+  it("asks nothing for a runner that only root attaches, and says why", async () => {
+    const { screen, asked } = withRunners(null);
     const [actions, form] = await open(screen, "Modifier le runner");
-    await choose(actions, form.getByRole("combobox", { name: "Runner" }), "Aucun : exécuter les runs ici");
     // It has no runner yet: nothing changed.
     expect(apply(form).getAttribute("aria-disabled")).toBe("true");
+    const field = form.getByRole("combobox", { name: "Runner" });
+    await choose(actions, field, "dev-server-9");
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(form.getByRole("alert").textContent).toContain("Rattachez-le en root");
+    expect(apply(form).getAttribute("aria-disabled")).toBe("true");
+    await actions.click(apply(form));
+    expect(asked).toEqual([]);
+  });
+
+  it("asks a remote environment to remove the runner in place", async () => {
+    const { screen, asked } = withRunners("dev-server-9");
+    const [actions, form] = await open(screen, "Modifier le runner");
+    await choose(actions, form.getByRole("combobox", { name: "Runner" }), "Aucun : exécuter les runs ici");
+    await actions.click(apply(form));
+    expect(await screen.findByText(/Demande envoyée/)).toBeTruthy();
+    expect(asked).toEqual([["dev-server-1", null]]);
+  });
+
+  it.each([
+    ["not listed", []],
+    ["silent", [{ environment: "local", state: "unknown" as const, since: null, version: null, projects: [] }]],
+  ])("asks a confirmation to remove an orchestrator that is %s", async (_, orchestrators) => {
+    const environments = structuredClone(fake.environments) as unknown as EnvironmentSnapshot[];
+    environments[0]!.info!.roles = ["sensei", "dev", "orchestrator"];
+    const client = fakeClient({ environments, orchestrators });
+    const asked: unknown[] = [];
+    client.requestRoles = async (...args) => (asked.push(args), false);
+    const screen = mount(client, "#/environments/local");
+    await screen.findByRole("heading", { level: 1, name: "local" });
+    const [actions, form] = await open(screen, "Modifier les rôles");
+    const orchestrator = form.getByRole("checkbox", { name: "Orchestrateur" });
+    await actions.click(orchestrator);
+    expect(form.getByText(/état inconnu/)).toBeTruthy();
+    expect(apply(form).getAttribute("aria-disabled")).toBe("true");
+    await actions.click(apply(form));
+    expect(asked).toEqual([]);
+    const confirm = () => form.getByRole("checkbox", { name: /sans connaître son état/ }) as HTMLInputElement;
+    await actions.click(confirm());
+    // Ticked again, then removed again: the confirmation is asked again.
+    await actions.click(orchestrator);
+    await actions.click(orchestrator);
+    expect(confirm().checked).toBe(false);
+    await actions.click(confirm());
+    expect(await axeViolations()).toEqual([]);
+    await actions.click(apply(form));
+    expect(await screen.findByText("Rôles de local mis à jour.")).toBeTruthy();
+    expect(asked).toEqual([["local", ["dev"]]]);
   });
 
   it("shows whether the identity is set and never an address", async () => {
@@ -221,28 +281,62 @@ describe("the columns of the list", () => {
 });
 
 describe("the roles of a new environment", () => {
-  async function add(tick: string[]) {
+  async function add(tick: string[], address = "agent@dev-9", patch: (client: DataClient) => void = () => {}) {
     const client = fakeClient();
     const asked: unknown[] = [];
     client.requestRoles = async (...args) => (asked.push(args), true);
+    patch(client);
     const screen = mount(client, "#/add-environment");
     const actions = userEvent.setup();
     const page = within(document.body);
     await actions.type(await page.findByLabelText("Nom de l'environnement"), "dev-9");
-    await actions.type(page.getByLabelText("Adresse SSH"), "agent@dev-9");
+    await actions.type(page.getByLabelText("Adresse SSH"), address);
     for (const name of tick) await actions.click(page.getByRole("checkbox", { name: new RegExp(`^${name}`) }));
     await actions.click(page.getByRole("button", { name: "Tester la connexion" }));
     await actions.click(await page.findByRole("checkbox", { name: /Cette empreinte/ }));
     await actions.click(page.getByRole("button", { name: "Ajouter" }));
-    await screen.findByRole("heading", { level: 1, name: "dev-9" });
-    return asked;
+    return { screen, page, actions, asked };
   }
+  const added = (screen: Awaited<ReturnType<typeof add>>["screen"]) =>
+    screen.findByRole("heading", { level: 1, name: "dev-9" });
 
-  it("asks for the ticked ones once added", async () => {
-    expect(await add(["Runner", "Dev"])).toEqual([["dev-9", ["dev", "runner"]]]);
+  it("says that the ticked roles replace those of the server", async () => {
+    mount(fakeClient(), "#/add-environment");
+    expect(await within(document.body).findByText(/les rôles cochés remplacent tous ceux du serveur/)).toBeTruthy();
+  });
+
+  it("asks for the ticked ones once added, when none is removed", async () => {
+    const { screen, asked } = await add(["Runner", "Dev"]);
+    await added(screen);
+    expect(asked).toEqual([["dev-9", ["dev", "runner"]]]);
   });
 
   it("leaves the server's own when nothing is ticked", async () => {
-    expect(await add([])).toEqual([]);
+    const { screen, asked } = await add([]);
+    await added(screen);
+    expect(asked).toEqual([]);
+  });
+
+  it.each([
+    ["Garder les rôles en place", []],
+    ["Remplacer les rôles", [["dev-9", ["dev"]]]],
+  ])("warns before removing a role: %s", async (button, sent) => {
+    const { screen, page, actions, asked } = await add(["Dev"], "agent@orchestrator-9");
+    expect((await page.findByText(/elle retirerait/)).textContent).toContain("Orchestrateur");
+    expect(asked).toEqual([]);
+    expect(await axeViolations()).toEqual([]);
+    await actions.click(page.getByRole("button", { name: button }));
+    await added(screen);
+    expect(asked).toEqual(sent);
+  });
+
+  it("warns when the roles in place cannot be read", async () => {
+    const { page, asked } = await add(["Dev"], "agent@dev-9", (client) => {
+      const list = client.listEnvironments;
+      client.listEnvironments = async () =>
+        (await list()).map((e) => (e.name === "dev-9" ? { ...e, info: null } : e));
+    });
+    expect(await page.findByText(/rôles en place sont inconnus/)).toBeTruthy();
+    expect(asked).toEqual([]);
   });
 });
