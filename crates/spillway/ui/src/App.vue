@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, provide, ref, shallowRef, useTemplateRef, watch } from "vue";
 
-import { performKey } from "./actions";
+import { performKey, watchKey, WATCH_MS } from "./actions";
 import CommandPalette, { type Entry } from "./components/CommandPalette.vue";
 import EnvironmentBanner from "./components/EnvironmentBanner.vue";
 import SectionIcon from "./components/SectionIcon.vue";
@@ -368,8 +368,24 @@ async function save(change: Partial<Settings>): Promise<void> {
   // The thresholds change what needs attention.
   if (change.thresholds || change.environment_thresholds) issues.value = await props.client.attention();
 }
-async function testProviders(): Promise<void> {
-  configuration.value = await props.client.testProviders();
+async function testProviders(provider?: string): Promise<Configuration> {
+  const before = configuration.value;
+  const next = await props.client.testProviders(provider);
+  if (provider === undefined || !before) {
+    configuration.value = next;
+    return next;
+  }
+  // One provider tested: the other rows stay as they were. A row of this provider that got no
+  // answer is kept, without the result of an earlier test.
+  configuration.value = {
+    ...next,
+    providers: before.providers.map((one) =>
+      one.provider !== provider
+        ? one
+        : (next.providers.find((p) => p.provider === provider && p.environment === one.environment) ?? { ...one, responds: null }),
+    ),
+  };
+  return next;
 }
 
 const { toasts, show, close } = useToasts();
@@ -410,6 +426,40 @@ provide(performKey, async (action, done) => {
   await nextTick();
   // What had the focus may be gone with what the action removed.
   if (!document.activeElement || document.activeElement === document.body) heading.value?.focus();
+});
+
+/** Starts asked from here and not answered yet. */
+const asked = ref(0);
+provide(watchKey, async (action) => {
+  asked.value++;
+  try {
+    return await action();
+  } finally {
+    asked.value--;
+  }
+});
+/** A start moves on by itself: read the environments again while one is shown or awaited. */
+const watching = computed(() => asked.value > 0 || workspace.value?.workspace.state === "starting");
+watch(watching, (on, _, onCleanup) => {
+  if (!on) return;
+  let timer: ReturnType<typeof setTimeout>;
+  let over = false;
+  const next = () => {
+    timer = setTimeout(async () => {
+      try {
+        const all = await props.client.listEnvironments();
+        if (!over) environments.value = all;
+      } catch {
+        // What is shown stays; the next reading may answer.
+      }
+      if (!over) next();
+    }, WATCH_MS);
+  };
+  next();
+  onCleanup(() => {
+    over = true;
+    clearTimeout(timer);
+  });
 });
 
 function dismiss(id: number, byHand: boolean): void {
@@ -549,7 +599,7 @@ watch(route, async () => {
         />
       </template>
       <template v-else-if="route.screen === 'add-environment'">
-        <EnvironmentsScreen :environments="environments" />
+        <EnvironmentsScreen :client="client" :environments="environments" />
       </template>
       <ApprovalsScreen v-else-if="route.screen === 'approvals'" :client="client" />
       <LinkGithubScreen v-else-if="route.screen === 'link-github'" :client="client" />
@@ -596,6 +646,7 @@ watch(route, async () => {
           :key="`${route.item}/${route.part}`"
           :client="client"
           v-bind="workspace"
+          :environments="environments"
           :tasks="tasks"
           :part="route.part"
         />
@@ -679,7 +730,7 @@ watch(route, async () => {
           <p>{{ text.unknownTask }}</p>
         </template>
       </template>
-      <EnvironmentsScreen v-else-if="route.item === null" :environments="environments" />
+      <EnvironmentsScreen v-else-if="route.item === null" :client="client" :environments="environments" />
       <EnvironmentScreen
         v-else-if="environment"
         :key="`${environment.name}/${route.part}`"
@@ -688,6 +739,7 @@ watch(route, async () => {
         :environments="environments"
         :environment="environment"
         :tasks="tasks.items"
+        :orchestrators="orchestrators ?? []"
       />
       <template v-else>
         <p>{{ text.unknownEnvironment }}</p>
@@ -699,6 +751,7 @@ watch(route, async () => {
           :client="client"
           :orchestrators="orchestrators ?? []"
           :projects="linkedProjects"
+          :default-environment="configuration?.defaults?.execution"
         />
         <EditGroupScreen
           v-else-if="creating.list === 'groups'"

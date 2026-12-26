@@ -23,6 +23,8 @@ mod read;
 pub(crate) mod route;
 mod rule_run;
 mod run_settings;
+mod sandboxed;
+mod scope;
 mod session;
 pub(crate) mod store;
 mod tests_run;
@@ -40,6 +42,7 @@ use spillway_engine::workspace::Scope;
 use spillway_engine::{ContainerEngine, EngineError, NetworkName, WorkspaceNames};
 
 pub use events::Events;
+pub use scope::Covered;
 
 use crate::engine;
 use crate::machine::Machine;
@@ -340,7 +343,9 @@ pub async fn run(
             rule_run::start(&context, request, &asked).await
         }
         "rule.show" => rule_run::show(&context, args.required("id")?, args.tail()?),
-        "provider.check" => provider::check(&context, args.flag("test")?).await,
+        "provider.check" => {
+            provider::check(&context, args.flag("test")?, args.text("provider")?).await
+        }
         other => Err(internal(format!("{other} has no implementation"))),
     }
 }

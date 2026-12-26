@@ -42,9 +42,10 @@ export function tauriClient(invoke: Invoke): DataClient {
     journal: () => call("journal"),
     configuration: () => call("configuration"),
     saveConfiguration: (change) => call("save_configuration", { ...change }),
+    testProviders: (provider) => call("provider_test", { provider: provider ?? null }),
+    modelMatrix: () => call("model_matrix"),
     desktop: () => call("desktop"),
     testNotification: () => call("notification_test"),
-    testProviders: () => call("provider_test"),
     createTask: ({ type, ...task }) => call("task_create", { ...task, task_type: type }),
     moveProject: (project, from, to) => call("project_move", { project, from, to }),
     stopProject: (orchestrator, project, stopTasks) =>
@@ -53,8 +54,18 @@ export function tauriClient(invoke: Invoke): DataClient {
     startWorkspace: (workspace) => call("workspace_up", { ...workspace }),
     openWorkspace: (environment, slug) => call("workspace_open", { environment, slug }),
     removeWorktree: (environment, path) => call("worktree_remove", { environment, path }),
+    latestRelease: async () => ((await call("latest_release")) as { latest: string | null }).latest,
+    requestUpdate: async (environment, version) =>
+      ((await call("environment_update", { environment, version })) as { pending: boolean }).pending,
     requestLimit: async (environment, key, value) =>
       ((await call("environment_limit", { environment, key, value })) as { pending: boolean }).pending,
+    requestRoles: async (environment, roles) =>
+      ((await call("environment_roles", { environment, roles })) as { pending: boolean }).pending,
+    requestRunner: async (environment, runner) =>
+      ((await call("environment_runner", { environment, runner })) as { pending: boolean }).pending,
+    identityStatus: (environment) => call("identity_status", { environment }),
+    setUpIdentity: (environment, github, gitlab) =>
+      call("identity_setup", { environment, github, gitlab }),
     checkKey: async (environment, project) =>
       ((await call("key_check", { environment, project })) as { state: KeyState }).state,
     showKey: (environment, project) => call("key_show", { environment, project }),
@@ -83,6 +94,8 @@ export function tauriClient(invoke: Invoke): DataClient {
     approvals: () => call("approvals"),
     approve: (commands, passphrase) => call("approve", { commands, passphrase }),
     projectAgents: (environment, project) => call("project_agents", { environment, project }),
+    lowerTaskLevel: (orchestrator, task, level) =>
+      call("task_lower_level", { orchestrator, task, level }),
     groups: () => call("groups"),
     saveGroup: (values) => call("group_save", { ...values }),
     syncGroup: (environment, group, context) => call("group_sync", { environment, group, context }),
@@ -90,7 +103,6 @@ export function tauriClient(invoke: Invoke): DataClient {
     probeEnvironment: (name, address) => call("environment_probe", { name, address }),
     addEnvironment: (name, address, fingerprint) =>
       call("environment_add", { name, address, fingerprint }),
-    requestRoles: (environment, roles) => call("environment_roles", { environment, roles }),
     githubStatus: () => login(call("github_status")),
     githubApp: () => call("github_app"),
     checkGithubApp: (clientId) => call("github_app_check", { client_id: clientId }),

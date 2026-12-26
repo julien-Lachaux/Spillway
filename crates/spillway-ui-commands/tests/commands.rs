@@ -22,6 +22,8 @@ struct World {
     /// Orchestrators that do not answer while their environment does.
     no_orchestrator: HashSet<String>,
     refused: HashMap<String, ErrorCode>,
+    /// What a refusal of this command says.
+    says: HashMap<String, String>,
     /// Every command sent: `environment command args`.
     sent: Vec<(String, String, Value)>,
     opened: Vec<String>,
@@ -63,6 +65,10 @@ impl Fake {
 }
 
 impl Fleet for Fake {
+    fn latest_release(&self) -> Result<Option<String>, String> {
+        Ok(Some("999.0.0".into()))
+    }
+
     fn open_url(&self, url: &str) -> Result<(), String> {
         self.world().opened.push(url.into());
         Ok(())
@@ -157,7 +163,10 @@ impl Fleet for Fake {
         if let Some(code) = world.refused.get(command) {
             return Err(Problem::Refused(ContractError::new(
                 *code,
-                "refused\u{1b}[2J",
+                world
+                    .says
+                    .get(command)
+                    .map_or("refused\u{1b}[2J", String::as_str),
             )));
         }
         world
@@ -274,6 +283,10 @@ fn actions() -> Vec<(&'static str, Value)> {
         ("task_stop", task.clone()),
         ("task_retry", task.clone()),
         ("task_approve", task),
+        (
+            "task_lower_level",
+            json!({"orchestrator": "dev-1", "task": "t1", "level": 4}),
+        ),
         ("task_create", a_new_task()),
         (
             "project_move",
@@ -370,6 +383,7 @@ fn actions_send_exactly_their_command() {
     }
     for command in [
         "task.approve",
+        "task.lower-level",
         "task.stop",
         "task.retry",
         "worktree.remove",
@@ -413,6 +427,8 @@ fn actions_send_exactly_their_command() {
     assert_eq!(one("workspace.down"), json!({"slug": "a"}));
     let approval = json!({"task": "t1", "level": 3, "by": "operator"});
     assert_eq!(one("task.approve"), approval);
+    let lowered = json!({"task": "t1", "level": 4});
+    assert_eq!(one("task.lower-level"), lowered);
     assert_eq!(one("task.stop"), json!({"task": "t1"}));
     assert_eq!(one("task.retry"), json!({"task": "t1"}));
     let forced = json!({"environment": "dev-1", "slug": "a", "force": true});
@@ -1135,6 +1151,77 @@ fn a_limit_is_applied_or_left_pending_as_the_environment_answers() {
 }
 
 #[test]
+fn roles_and_runner_are_applied_or_left_pending() {
+    let s = setup();
+    let request = |state: &str| json!({"request": {"kind": "roles", "value": [], "state": state}});
+    s.fleet
+        .answer("local", "environment.request-roles", request("done"));
+    s.fleet
+        .answer("dev-1", "environment.request-runner", request("pending"));
+    let args = json!({"environment": "local", "roles": ["dev", "orchestrator"]});
+    assert_eq!(s.run("environment_roles", args), json!({"pending": false}));
+    for runner in [json!(null), json!("dev-1")] {
+        let args = json!({"environment": "dev-1", "runner": runner});
+        assert_eq!(s.run("environment_runner", args), json!({"pending": true}));
+    }
+    let roles = s.fleet.sent("environment.request-roles");
+    assert_eq!(roles[0].1, json!({"roles": ["dev", "orchestrator"]}));
+    let runner = s.fleet.sent("environment.request-runner");
+    assert_eq!(runner[0].1, json!({"runner": null}));
+    assert_eq!(runner[1].1, json!({"runner": "dev-1"}));
+}
+
+#[test]
+fn a_refusal_of_the_environment_reaches_the_view() {
+    let s = setup();
+    s.fleet.world().refused.insert(
+        "environment.request-roles".into(),
+        ErrorCode::InvalidRequest,
+    );
+    let args = json!({"environment": "dev-1", "roles": ["dev"]});
+    assert_eq!(s.code("environment_roles", args), "invalid_request");
+}
+
+#[test]
+fn the_identity_is_read_and_set_without_an_address_coming_back() {
+    let s = setup();
+    let status = json!({"operator_set": true, "use_config_only": true,
+                        "emails": {"github": true, "gitlab": false}});
+    s.fleet.answer("dev-1", "identity.status", status.clone());
+    s.fleet.answer("dev-1", "identity.setup", status.clone());
+    let of = json!({"environment": "dev-1"});
+    assert_eq!(s.run("identity_status", of), status);
+    let args = json!({"environment": "dev-1", "github": "a@example.com",
+                      "gitlab": "b@example.com"});
+    assert_eq!(s.run("identity_setup", args), status);
+    let sent = s.fleet.sent("identity.setup");
+    let emails = json!({"github": "a@example.com", "gitlab": "b@example.com"});
+    assert_eq!(sent[0].1, json!({ "emails": emails }));
+    // Arguments that do not parse are not repeated either.
+    let wrong = json!({"environment": "dev-1", "github": ["a@example.com"], "gitlab": ""});
+    assert_eq!(s.code("identity_setup", wrong), "invalid_request");
+}
+
+#[test]
+fn a_refusal_of_the_identity_is_given_without_the_addresses() {
+    let s = setup();
+    let command = "identity.setup";
+    // The first address is the end of the second.
+    let said = "cannot write b.a@example.com nor a@example.com (a@example.com)";
+    s.fleet
+        .world()
+        .refused
+        .insert(command.into(), ErrorCode::InvalidRequest);
+    s.fleet.world().says.insert(command.into(), said.into());
+    let args = json!({"environment": "dev-1", "github": "a@example.com",
+                      "gitlab": "b.a@example.com"});
+    let error = s.app.dispatch("identity_setup", args).unwrap_err();
+    assert_eq!(error.code, "invalid_request");
+    assert_eq!(error.message, "cannot write … nor … (…)");
+    assert_eq!(error.subject, None);
+}
+
+#[test]
 fn an_environment_may_have_thresholds_of_its_own() {
     let s = setup();
     let file = s.folder.path().join("ui.toml");
@@ -1250,6 +1337,212 @@ fn the_pages_of_the_account_setup_are_opened() {
             "https://github.com/settings/apps"
         ]
     );
+}
+
+/// Levels 1 to 2, the second on validation: `demo` is private, `demo-open` is not.
+const MATRIX: &str = r#"format = 1
+[[levels]]
+number = 1
+meaning = "trivial"
+[[levels]]
+number = 2
+meaning = "critical"
+[[models]]
+id = "a/paid@1"
+provider = "a"
+access = "subscription"
+level = 1
+[[models]]
+id = "b/free@1"
+provider = "b"
+access = "free"
+level = 1
+private_code = true
+[[models]]
+id = "c/top@1"
+provider = "c"
+access = "subscription"
+level = 2
+validation = true
+[[models]]
+id = "c/single@1"
+provider = "c"
+access = "free"
+level = 1
+lane = "single"
+[projects.demo-open]
+private = false
+"#;
+
+#[test]
+fn the_matrix_says_what_a_new_task_needs() {
+    let setup = setup();
+    std::fs::write(setup.folder.path().join("routing.toml"), MATRIX).unwrap();
+    let matrix = setup.run("model_matrix", json!({}));
+    let agent: Vec<(&str, bool)> = matrix["models"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["lane"] == "agent")
+        .map(|m| {
+            (
+                m["id"].as_str().unwrap(),
+                m["private_code"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        agent,
+        [("b/free@1", true), ("a/paid@1", false), ("c/top@1", false)]
+    );
+    assert_eq!(matrix["public_projects"], json!(["demo-open"]));
+    assert_eq!(matrix["level_5_projects"], json!([]));
+    assert_eq!(
+        matrix["level_5_agents"],
+        json!(["project-lead", "review-release"])
+    );
+}
+
+#[test]
+fn a_task_that_failures_moved_up_is_approved_at_the_highest_level() {
+    let setup = setup();
+    std::fs::write(setup.folder.path().join("routing.toml"), MATRIX).unwrap();
+    let mut task = a_task("waiting", json!("approval"));
+    task["level"] = json!(1);
+    let shown = json!({ "task": task });
+    setup.fleet.answer("dev-1", "task.show", shown);
+    setup.fleet.answer("dev-1", "task.approve", json!({}));
+    setup.run(
+        "task_approve",
+        json!({"orchestrator": "dev-1", "task": "t1"}),
+    );
+    let sent = setup.fleet.sent("task.approve");
+    assert_eq!(sent[0].1["level"], 2);
+}
+
+#[test]
+fn an_update_is_asked_only_to_a_newer_stable_version() {
+    let s = setup();
+    assert_eq!(
+        s.run("latest_release", json!({})),
+        json!({"latest": "999.0.0"})
+    );
+    let installed = VersionInfo::current().version;
+    for version in [installed.as_str(), "0.0.1", "999.0.0-rc.1", "newest"] {
+        let args = json!({"environment": "dev-1", "version": version});
+        assert_eq!(s.code("environment_update", args), "update_refused");
+    }
+    assert!(s.fleet.sent("environment.request-update").is_empty());
+
+    let pending = json!({"request": {"state": "pending"}});
+    s.fleet
+        .answer("dev-1", "environment.request-update", pending);
+    let args = json!({"environment": "dev-1", "version": "999.0.0"});
+    assert_eq!(
+        s.run("environment_update", args.clone()),
+        json!({"pending": true})
+    );
+    assert_eq!(
+        s.fleet.sent("environment.request-update"),
+        [("dev-1".into(), json!({"version": "999.0.0"}))]
+    );
+    s.fleet.silence("dev-1");
+    assert_eq!(s.code("environment_update", args), "unreachable");
+}
+
+#[test]
+fn the_defaults_are_kept_and_forget_an_environment_that_leaves() {
+    let mut s = setup();
+    assert!(!s.folder.path().join("ui.toml").exists());
+    let chosen = json!({"orchestrator": "dev-1", "execution": "dev-1"});
+    s.run("save_configuration", json!({"defaults": chosen}));
+    s.restart();
+    assert_eq!(s.run("configuration", json!({}))["defaults"], chosen);
+    let long = json!({"defaults": {"orchestrator": "a".repeat(65)}});
+    assert_eq!(s.code("save_configuration", long), "invalid_request");
+}
+
+#[test]
+fn one_provider_can_be_tested_and_the_matrix_is_read_in_the_order_of_the_pick() {
+    let s = setup();
+    s.fleet
+        .answer("dev-1", "provider.list", json!({"providers": []}));
+    s.run("provider_test", json!({"provider": "example"}));
+    assert!(s
+        .fleet
+        .sent("provider.list")
+        .iter()
+        .any(|(_, a)| *a == json!({"test": true, "provider": "example"})));
+
+    let none = json!({"levels": [], "models": [], "public_projects": [],
+                      "level_5_projects": [], "level_5_agents": [], "problem": null});
+    assert_eq!(s.run("model_matrix", json!({})), none);
+    let file = s.folder.path().join("routing.toml");
+    std::fs::write(&file, "format = 9").unwrap();
+    assert!(s.run("model_matrix", json!({}))["problem"].is_string());
+    let model = |id: &str, access: &str| {
+        format!("[[models]]\nid = \"{id}\"\nprovider = \"p\"\naccess = \"{access}\"\nlevel = 1\nvalidation = true\n")
+    };
+    let text = format!(
+        "format = 1\n[[levels]]\nnumber = 1\nmeaning = \"trivial\"\n{}{}",
+        model("paid@1", "subscription"),
+        model("free@1", "free")
+    );
+    std::fs::write(&file, text).unwrap();
+    let matrix = s.run("model_matrix", json!({}));
+    assert_eq!(matrix["problem"], json!(null));
+    assert_eq!(matrix["models"][0]["id"], "free@1");
+    assert_eq!(matrix["models"][1]["id"], "paid@1");
+}
+
+#[test]
+fn an_environment_that_gave_no_providers_is_named() {
+    let s = setup();
+    let listed = json!({"providers": [], "unreachable": ["old-env", "old-env", "a\u{1b}b", 3]});
+    s.fleet.answer("dev-1", "provider.list", listed);
+    let answer = s.run("configuration", json!({}));
+    let named = answer["unanswered"].as_array().unwrap();
+    assert_eq!(named.len(), 2);
+    assert!(named.contains(&json!("old-env")));
+    assert!(!named.iter().any(|n| n.as_str().unwrap().contains('\u{1b}')));
+}
+
+#[test]
+fn the_watcher_tells_what_is_new_once_and_counts_for_the_icon() {
+    let mut setup = setup();
+    let first = setup.app.watch(false).unwrap();
+    assert_eq!(first.alerts, [], "what is already there is on the screen");
+    let waiting = first.waiting;
+
+    setup.fleet.silence("dev-1");
+    setup.restart();
+    let watched = setup.app.watch(false).unwrap();
+    let titles: Vec<_> = watched.alerts.iter().map(|a| a.title.as_str()).collect();
+    assert_eq!(titles, ["Environnement injoignable"]);
+    assert_eq!(watched.alerts[0].body, "dev-1");
+    assert!(watched.waiting > waiting);
+    // Not again, after a restart either.
+    setup.restart();
+    assert_eq!(setup.app.watch(false).unwrap().alerts, []);
+}
+
+#[test]
+fn the_choices_about_the_alerts_are_kept_and_written_only_once_changed() {
+    let setup = setup();
+    let file = setup.folder.path().join("ui.toml");
+    let on = setup.run("configuration", json!({}))["notifications"].clone();
+    assert_eq!(on["task_done"], json!(true));
+    assert_eq!(on["update"], json!(false));
+    setup.run("save_configuration", json!({"shortcuts_enabled": true}));
+    assert!(!fs::read_to_string(&file).unwrap().contains("notifications"));
+
+    let mut chosen = on;
+    chosen["tray"] = json!(false);
+    let saved = setup.run("save_configuration", json!({"notifications": chosen}));
+    assert_eq!(saved["notifications"], chosen);
+    assert!(!setup.app.notifications().unwrap().tray);
+    let bad = json!({"notifications": {"nonsense": true}});
+    assert_eq!(setup.code("save_configuration", bad), "invalid_request");
 }
 
 /// The lines of the journal the workstation recorded, the newest first.
@@ -1401,44 +1694,6 @@ fn every_page_of_the_events_is_read() {
         .map(|(_, a)| &a["after"])
         .collect();
     assert_eq!(after, [&json!(0), &json!(1000)]);
-}
-
-#[test]
-fn the_watcher_tells_what_is_new_once_and_counts_for_the_icon() {
-    let mut setup = setup();
-    let first = setup.app.watch(false).unwrap();
-    assert_eq!(first.alerts, [], "what is already there is on the screen");
-    let waiting = first.waiting;
-
-    setup.fleet.silence("dev-1");
-    setup.restart();
-    let watched = setup.app.watch(false).unwrap();
-    let titles: Vec<_> = watched.alerts.iter().map(|a| a.title.as_str()).collect();
-    assert_eq!(titles, ["Environnement injoignable"]);
-    assert_eq!(watched.alerts[0].body, "dev-1");
-    assert!(watched.waiting > waiting);
-    // Not again, after a restart either.
-    setup.restart();
-    assert_eq!(setup.app.watch(false).unwrap().alerts, []);
-}
-
-#[test]
-fn the_choices_about_the_alerts_are_kept_and_written_only_once_changed() {
-    let setup = setup();
-    let file = setup.folder.path().join("ui.toml");
-    let on = setup.run("configuration", json!({}))["notifications"].clone();
-    assert_eq!(on["task_done"], json!(true));
-    assert_eq!(on["update"], json!(false));
-    setup.run("save_configuration", json!({"shortcuts_enabled": true}));
-    assert!(!fs::read_to_string(&file).unwrap().contains("notifications"));
-
-    let mut chosen = on;
-    chosen["tray"] = json!(false);
-    let saved = setup.run("save_configuration", json!({"notifications": chosen}));
-    assert_eq!(saved["notifications"], chosen);
-    assert!(!setup.app.notifications().unwrap().tray);
-    let bad = json!({"notifications": {"nonsense": true}});
-    assert_eq!(setup.code("save_configuration", bad), "invalid_request");
 }
 
 /// `workspace.up` of `demo`, covering one script.

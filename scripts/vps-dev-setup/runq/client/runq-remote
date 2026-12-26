@@ -6,6 +6,8 @@
 #
 #   runq-remote [--project P] [--label L] -- <command…>
 #   runq-remote status | cancel <task> | log <task>
+#   runq-remote declare <project>       create the project on the runner, or replace its settings, read
+#                                       on the input (spillway-env project run-settings)
 #
 # Settings, strongest first: option, environment, `git config runq.<key>`, file
 # ${XDG_CONFIG_HOME:-~/.config}/runq/config (shell assignments).
@@ -73,20 +75,24 @@ fi
 read -ra ssh <<<"$ssh_cmd"
 ssh+=(-T -o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
 
-remote() { # requests without the queue: status, cancel, log
+remote() { # requests without the queue
   [ -n "$host" ] || die "SPILLWAY_RUNQ_HOST missing"
   local rc=0
-  "${ssh[@]}" "$host" "$@" </dev/null || rc=$?
+  "${ssh[@]}" "$host" "$@" || rc=$?
   [ "$rc" -ne 255 ] || die "runner $host unreachable" 69
   exit "$rc"
 }
 
 label=""
 case "${1:-}" in
-  status) remote "runq status" ;;
+  status) remote "runq status" </dev/null ;;
   cancel | log)
     [[ "${2:-}" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$ ]] || die "usage: runq-remote $1 <task>"
-    remote "runq $1 $2"
+    remote "runq $1 $2" </dev/null
+    ;;
+  declare)
+    [[ "$#" -eq 2 && "$2" =~ ^[a-z0-9][a-z0-9_-]{0,63}$ ]] || die "usage: runq-remote declare <project> (settings on the input)"
+    remote "runq declare $2"
     ;;
 esac
 while [ "$#" -gt 0 ]; do

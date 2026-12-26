@@ -8,6 +8,8 @@ import OpenButton from "../components/OpenButton.vue";
 import RestartButton from "../components/RestartButton.vue";
 import RouteProbe from "../components/RouteProbe.vue";
 import SelectBox from "../components/SelectBox.vue";
+import StartSteps from "../components/StartSteps.vue";
+import WorkspaceRuns from "../components/WorkspaceRuns.vue";
 import TechnicalDetail from "../components/TechnicalDetail.vue";
 import WorkStatus from "../components/WorkStatus.vue";
 import type { DataClient } from "../data/client";
@@ -19,13 +21,14 @@ import { useLoad } from "../load";
 import { executionEnvironment } from "../model";
 import { href } from "../route";
 import { useRemoval, useWaiting } from "../approvals";
-import { approvalText, text, workspaceState, workspaceText } from "../strings";
+import { approvalText, containerStateText, text, workspaceState, workspaceText } from "../strings";
 import { webLink } from "../url";
 
 const props = defineProps<{
   client: DataClient;
   environment: EnvironmentSnapshot & { name: string };
   workspace: Workspace;
+  environments: EnvironmentSnapshot[];
   tasks: Collected<TrackedTask>;
   /** `logs`: opened on the logs, as a workspace that failed is. */
   part: string | null;
@@ -44,13 +47,24 @@ const linked = computed(() =>
 );
 const tab = props.part === "logs" || props.workspace.state === "failed" ? "logs" : "information";
 
-const containers = useLoad(() => props.client.containers(props.environment.name, props.workspace.slug));
+// Computed, so that reading the environments again does not ask for all of these again.
+const on = computed(() => props.environment.name);
+const slug = computed(() => props.workspace.slug);
+/** Containers and logs are read again once a start is over. */
+const starting = computed(() => props.workspace.state === "starting");
+const containers = useLoad(() => (starting.value, props.client.containers(on.value, slug.value)));
+/** Unknown: the three steps are shown, as for most projects. */
+const hasUp = computed(
+  () =>
+    props.environment.repositories?.find((r) => r.project === props.workspace.project)
+      ?.has_up_command !== false,
+);
 const host = computed(() => {
   const url = props.workspace.url;
   return url && webLink(url) && URL.canParse(url) ? new URL(url).hostname : null;
 });
-const logs = useLoad(() => props.client.logs(props.environment.name, props.workspace.slug));
-const worktrees = useLoad(() => props.client.listWorktrees(props.environment.name));
+const logs = useLoad(() => (starting.value, props.client.logs(on.value, slug.value)));
+const worktrees = useLoad(() => (starting.value, props.client.listWorktrees(on.value)));
 const worktree = computed(() => worktrees.value?.items.find((t) => t.workspace === props.workspace.slug));
 const creator = computed(() =>
   props.workspace.created_by === "operator" ? text.byOperator : text.byAgent(props.workspace.created_by),
@@ -69,6 +83,7 @@ const lines = computed(() =>
     <template #subtitle>{{ text.projectOn(workspace.project, environment.name) }}</template>
     <template v-if="environment.status === 'ok'" #actions>
       <OpenButton
+        class="workspace-open"
         :client="client"
         :environment="environment.name"
         :workspace="workspace"
@@ -102,6 +117,7 @@ const lines = computed(() =>
     <p class="reason">{{ workspaceReason(workspace.error.code) }}</p>
     <p><TechnicalDetail :words="workspace.error.message" /></p>
   </template>
+  <StartSteps :workspace="workspace" :has-up="hasUp" />
   <TabsRoot :default-value="tab" activation-mode="automatic">
   <TabsList class="tabs" :aria-label="text.tabsLabel(workspace.slug)">
     <TabsTrigger value="information">{{ text.information }}</TabsTrigger>
@@ -132,7 +148,7 @@ const lines = computed(() =>
         <dd><RouteProbe :client="client" :environment="environment.name" :host="host" /></dd>
       </template>
       <dt>{{ text.worktree }}</dt>
-      <dd>
+      <dd class="workspace-worktree">
         <span class="mono">{{ workspace.worktree }}</span>
         <template v-if="worktree">
           <WorkStatus :worktree="worktree" />
@@ -164,7 +180,7 @@ const lines = computed(() =>
         <tbody>
           <tr v-for="container in containers" :key="container.name">
             <th scope="row">{{ container.name }}</th>
-            <td>{{ container.state }}</td>
+            <td>{{ containerStateText(container.state) }}</td>
             <td>{{ container.cpu_percent === null ? "—" : `${container.cpu_percent} %` }}</td>
             <td>
               {{ container.mem_bytes === null ? "—" : text.megabytes(container.mem_bytes) }}
@@ -180,6 +196,7 @@ const lines = computed(() =>
     </div>
   </section>
 
+  <WorkspaceRuns :client="client" :environments="environments" :slug="workspace.slug" />
   </TabsContent>
   <TabsContent value="logs">
   <section aria-labelledby="workspace-logs">
@@ -189,7 +206,7 @@ const lines = computed(() =>
     <p v-else-if="logs.length === 0" class="detail">{{ text.noLog }}</p>
     <!-- Output of the project's containers: plain text only, never markup. -->
     <template v-else>
-      <p>
+      <p class="log-filter">
         <label :for="sourceId">{{ text.logSource }}</label>
         <SelectBox
           :id="sourceId"
