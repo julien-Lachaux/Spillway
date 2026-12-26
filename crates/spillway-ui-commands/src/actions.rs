@@ -370,6 +370,28 @@ impl<F: Fleet> App<F> {
         id.ok_or_else(CommandError::answer)
     }
 
+    /// `stop_tasks`: the operator agreed to stop what is at work.
+    pub(crate) fn project_stop(
+        &self,
+        orchestrator: &str,
+        project: &str,
+        stop_tasks: bool,
+    ) -> Result<(), CommandError> {
+        self.usable_orchestrator(orchestrator)?;
+        let args = json!({ "project": project, "stop_tasks": stop_tasks });
+        self.task_action(orchestrator, "project.stop", args)
+    }
+
+    pub(crate) fn project_start(
+        &self,
+        orchestrator: &str,
+        project: &str,
+    ) -> Result<(), CommandError> {
+        self.usable_orchestrator(orchestrator)?;
+        let args = json!({ "project": project });
+        self.task_action(orchestrator, "project.start", args)
+    }
+
     /// As `spillway task move` does it.
     pub(crate) fn project_move(
         &self,

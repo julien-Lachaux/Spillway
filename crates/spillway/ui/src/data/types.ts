@@ -308,6 +308,8 @@ export interface Orchestrator {
   since: string | null;
   version: string | null;
   projects: string[];
+  /** Those of `projects` that were stopped, alone. */
+  stopped: string[];
 }
 
 export interface Activity {

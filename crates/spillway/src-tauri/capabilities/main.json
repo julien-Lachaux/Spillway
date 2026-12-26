@@ -27,6 +27,8 @@
     "allow-task-approve",
     "allow-task-create",
     "allow-project-move",
+    "allow-project-stop",
+    "allow-project-start",
     "allow-provider-test",
     "allow-mark-read",
     "allow-history",

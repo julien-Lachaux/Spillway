@@ -59,12 +59,12 @@ fn change(
         .writer
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
-    // Moved meanwhile: its state is not ours any more.
+    // Moved meanwhile, its state is not ours any more; stopped, nothing starts.
     if scheduler
         .store
         .projects()?
         .get(project)
-        .is_none_or(|p| p.exported)
+        .is_none_or(|p| !p.is_scheduled())
     {
         return Ok(());
     }

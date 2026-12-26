@@ -190,8 +190,8 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
       <li v-for="project in projects" :key="`${project.orchestrator.environment}/${project.name}`" class="card">
         <div class="card-head">
           <h3><a :href="href('projects', project.name)">{{ project.name }}</a></h3>
-          <span class="badge" :data-state="project.orchestrator.state === 'running' ? 'running' : 'stopped'">
-            {{ project.orchestrator.state === "running" ? text.activeOrchestrator : text.orchestratorState[project.orchestrator.state] }}
+          <span class="badge" :data-state="project.state === 'running' ? 'running' : 'stopped'">
+            {{ project.state === "running" ? text.activeOrchestrator : text.orchestratorState[project.state] }}
           </span>
         </div>
         <p class="detail">

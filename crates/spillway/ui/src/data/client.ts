@@ -1,5 +1,6 @@
 import derived from "./derived.json";
 import fake from "./fake.json";
+import { isAtWork } from "../model";
 import type {
   Activity,
   Collected,
@@ -98,6 +99,9 @@ export interface DataClient {
   enableRule(orchestrator: string, project: string, rule: string, environment: string, enabled: boolean): Promise<void>;
   /** Export on `from`, import and assign on `to`, release on `from`. */
   moveProject(project: string, from: string, to: string): Promise<void>;
+  /** `project.stop`: refused while tasks are at work, unless `stopTasks`. */
+  stopProject(orchestrator: string, project: string, stopTasks: boolean): Promise<void>;
+  startProject(orchestrator: string, project: string): Promise<void>;
   markRead(ids: string[]): Promise<void>;
   // Setting up (`specs/spec-ui-data.md`).
   /** The test of the connection to a new environment: nothing is kept. */
@@ -492,6 +496,7 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
         if (!old.projects.includes(project)) throw new Error("project_not_assigned");
         if (next.projects.includes(project)) throw new Error("project_already_assigned");
         old.projects = old.projects.filter((p) => p !== project);
+        old.stopped = old.stopped.filter((p) => p !== project);
         next.projects = [...next.projects, project].sort();
         for (const tracked of all.tasks) {
           if (tracked.orchestrator !== from || tracked.task.project !== project) continue;
@@ -499,6 +504,27 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
           // Its session is stopped: it waits again.
           if (tracked.task.state === "running") tracked.task.state = "waiting";
         }
+      }),
+    stopProject: (on, project, stopTasks) =>
+      answer(() => {
+        const found = orchestrator(on);
+        if (!found.projects.includes(project)) throw new Error("project_not_assigned");
+        const busy = all.tasks.filter(
+          (t) => t.orchestrator === on && t.task.project === project && isAtWork(t.task),
+        );
+        if (busy.length && !stopTasks) throw new Error("tasks_running");
+        for (const { task } of busy) {
+          if (task.state === "running") task.state = "waiting";
+          for (const attempt of task.attempts) attempt.outcome ??= "error";
+          if (task.review?.state === "running") task.review.state = "no_verdict";
+        }
+        if (!found.stopped.includes(project)) found.stopped.push(project);
+      }),
+    startProject: (on, project) =>
+      answer(() => {
+        const found = orchestrator(on);
+        if (!found.projects.includes(project)) throw new Error("project_not_assigned");
+        found.stopped = found.stopped.filter((p) => p !== project);
       }),
     enableRule: (on, project, rule, environment, enabled) =>
       answer(() => {

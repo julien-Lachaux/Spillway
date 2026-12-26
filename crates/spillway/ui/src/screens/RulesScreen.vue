@@ -37,6 +37,8 @@ const project = computed({
 const found = computed(() => rulesOf(props.rules?.items ?? [], project.value));
 const orchestrator = computed(() => props.orchestrators?.find((o) => o.environment === found.value?.orchestrator));
 const stopped = computed(() => found.value !== null && orchestrator.value?.state !== "running");
+/** The process runs, but the project was stopped alone: its rules can still be turned on or off. */
+const stoppedAlone = computed(() => orchestrator.value?.stopped.includes(found.value?.project ?? "") ?? false);
 const onWorkstation = computed(() => found.value?.orchestrator === "local");
 const active = computed(() => found.value?.rules.some(isEnabled) ?? false);
 </script>
@@ -66,7 +68,7 @@ const active = computed(() => found.value?.rules.some(isEnabled) ?? false);
       </div>
     </template>
     <template v-else>
-      <div v-if="active && stopped" class="banner split">
+      <div v-if="active && (stopped || stoppedAlone)" class="banner split">
         <p><strong>{{ rulesText.stoppedTitle }}</strong> {{ rulesText.stoppedDetail(project) }}</p>
         <a class="btn" :href="href('orchestrator', 'projects')">{{ rulesText.startOrchestrator }}</a>
       </div>

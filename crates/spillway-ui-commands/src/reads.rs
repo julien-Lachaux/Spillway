@@ -43,6 +43,8 @@ pub(crate) struct Orchestrator {
     since: Option<String>,
     version: Option<String>,
     projects: Vec<String>,
+    /// Those of `projects` the operator stopped, alone.
+    stopped: Vec<String>,
 }
 
 /// An entry of `event.list`. The command does not exist yet: this shape is provisional.
@@ -279,6 +281,7 @@ impl<F: Fleet> App<F> {
                 since: None,
                 version: None,
                 projects: Vec::new(),
+                stopped: Vec::new(),
             };
             if let Some((version, status)) = answer {
                 let text = |key: &str| status.get(key).and_then(Value::as_str).map(String::from);
@@ -287,11 +290,15 @@ impl<F: Fleet> App<F> {
                 if let Some(state @ ("running" | "stopped")) = text("state").as_deref() {
                     found.state = state.into();
                 }
-                found.projects = list(status.clone(), "projects")
-                    .unwrap_or_default()
-                    .iter()
-                    .filter_map(|p| Some(p.get("project")?.as_str()?.to_string()))
-                    .collect();
+                for project in list(status.clone(), "projects").unwrap_or_default() {
+                    let Some(name) = project.get("project").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    found.projects.push(name.into());
+                    if project.get("stopped_at").is_some_and(Value::is_string) {
+                        found.stopped.push(name.into());
+                    }
+                }
             }
             found
         });
