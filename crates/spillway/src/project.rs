@@ -13,11 +13,12 @@ use spillway_routing::plain;
 
 use crate::client::{self, Environment, Problem};
 pub(crate) use crate::deploy::token;
-use crate::deploy::{self, Outcome, Report, Step, CLIENT_ID};
+use crate::deploy::{self, Outcome, Report, Step};
 use crate::env::{
     actor, failed, find, finish, of, operator_only, printed, progress, table, usage, Failure, Line,
 };
 use crate::github;
+use crate::github_app;
 
 /// Repositories per page of `github repos`: each takes one more call.
 const PAGE: usize = 30;
@@ -31,9 +32,11 @@ spillway github: the link of this workstation to GitHub
 Usage: spillway github <command> [--json]
 
 Commands:
-  link [--client-id <id>]  link through a GitHub App: show a code to type on github.com
+  app [--client-id <id>]   show the GitHub App in use, or save the client id of yours;
+                           without any, say how to create one
+  link [--client-id <id>]  link through your GitHub App: show a code to type on github.com
                            (the app: --client-id, $SPILLWAY_GITHUB_CLIENT_ID, or the
-                           one built into this binary, if any)
+                           saved one)
   status                   check the link
   unlink                   erase the tokens here and say how to revoke them; deploy keys stay
   repos [--page <n>]       repositories the app has access to, and whether each has .spillway/
@@ -79,6 +82,10 @@ fn run_github(line: &Line) -> Result<String, Failure> {
     let words: Vec<&str> = line.words.iter().map(String::as_str).collect();
     operator_only(&actor())?;
     match words[..] {
+        ["app"] => {
+            line.allow(&["--client-id"], &[])?;
+            app(line)
+        }
         ["link"] => {
             line.allow(&["--client-id"], &[])?;
             link(line)
@@ -110,16 +117,32 @@ fn run_github(line: &Line) -> Result<String, Failure> {
     }
 }
 
+/// The app in use, once the one given is saved.
+fn app(line: &Line) -> Result<String, Failure> {
+    let folder = crate::environments::folder().map_err(failed)?;
+    if let Some(client_id) = line.value("--client-id") {
+        github_app::save(&folder, client_id)?;
+        eprintln!("saved: run 'spillway github link' to link through this app");
+    }
+    let app = github_app::chosen(&folder)?;
+    let value = json!({
+        "client_id": app.as_ref().map(|a| &a.client_id),
+        "from_variable": app.as_ref().is_some_and(|a| a.from_variable),
+        "new_app": github_app::NEW_APP,
+    });
+    Ok(printed(line, &value, || match &app {
+        None => format!("no GitHub App is set.\n{}\n", github_app::how_to_create()),
+        Some(app) if app.from_variable => format!(
+            "GitHub App: {} (from {}, which wins over the saved one)\n",
+            app.client_id,
+            github_app::VARIABLE
+        ),
+        Some(app) => format!("GitHub App: {}\n", app.client_id),
+    }))
+}
+
 fn link(line: &Line) -> Result<String, Failure> {
-    let from_environment = std::env::var(CLIENT_ID).ok();
-    let option = line.value("--client-id");
-    let client_id =
-        deploy::client_id(option, from_environment, deploy::APP_CLIENT_ID).ok_or_else(|| {
-            usage(format!(
-                "give the client id of your GitHub App (device flow enabled): \
-                 --client-id or ${CLIENT_ID}"
-            ))
-        })?;
+    let client_id = github_app::to_link(line.value("--client-id"))?;
     let session = github::device_flow(&client_id, |code, page| {
         eprintln!("Open {page} and type the code {code}");
     })

@@ -5,52 +5,58 @@ in the system keychain (`secret-tool` on Linux, the login keychain on macOS, Cre
 on Windows; other systems are not supported). An environment only receives a deploy key of one repository, which you add
 on GitHub by hand.
 
-## Registering the GitHub App (once)
+## Your GitHub App (once)
 
-Spillway links through a [GitHub App](https://docs.github.com/en/apps) that you register. It
-needs no private key, no client secret and no webhook.
+Spillway links through a [GitHub App](https://docs.github.com/en/apps) that you create. Spillway
+ships none, and none is shared: the owner of an app can act on the repositories it is installed on,
+so yours must belong to you. It needs no private key, no client secret and no webhook.
 
-1. On GitHub: your picture > **Settings** > **Developer settings** > **GitHub Apps** >
-   **New GitHub App**.
-2. **GitHub App name**: any free name. **Homepage URL**: any, such as your profile.
-3. **Callback URL**: empty.
+1. Run `spillway github app` and open the address it prints, or use **Ouvrir le formulaire GitHub**
+   in the application: the form is filled in, permissions included. By hand: your picture >
+   **Settings** > **Developer settings** > **GitHub Apps** > **New GitHub App**.
+2. **GitHub App name**: any free name, 34 characters at most.
+3. Select **Enable Device Flow** (the address cannot do it).
 4. Keep **Expire user authorization tokens** selected (Spillway refuses tokens that never
    expire).
-5. Select **Enable Device Flow**.
-6. Under **Webhook**, clear **Active**.
-7. **Repository permissions**, and nothing else:
+5. Check the rest: **Homepage URL** may be any, **Callback URL** stays empty, **Webhook > Active**
+   is cleared.
+6. **Repository permissions**, and nothing else:
 
    | Permission | Access | Used for |
    |---|---|---|
    | Metadata | Read-only (set by GitHub) | listing and reading repositories |
    | Contents | Read-only | whether a repository has `.spillway/` |
-   | Administration | Read and write | creating a repository (`project create`) |
+   | Repository creation | Read and write | creating a repository (`project create`) |
+   | Pull requests | Read and write | opening the pull request of a reviewed task, reading its state |
 
-8. **Where can this GitHub App be installed?**: **Only on this account**, or **Any account** if
-   you also create or deploy in organisations.
-9. **Create GitHub App**, and note its **Client ID** (not the App ID). It is not a secret.
-10. **Install App** (left menu): install it on your account and each organisation, on all
-    repositories or the chosen ones. Repositories it has no access to are not listed.
+7. **Where can this GitHub App be installed?**: **Only on this account**. To create or deploy in an
+   organisation, create the app there, in the organisation's settings.
+8. **Create GitHub App**, and copy its **Client ID** (not the App ID). It is not a secret.
+9. **Install App** (left menu): install it on all repositories or the chosen ones. Repositories it
+   has no access to are not listed.
+10. Save the client id on this workstation:
 
-`Administration` also allows, on GitHub's side, to change or delete those repositories.
-Spillway does neither: the only write it sends is a repository creation. Whoever reads the
-keychain of this account gets that right, though. Without the permission, everything works
-except `project create`.
+    ```bash
+    spillway github app --client-id <client id>
+    ```
+
+It is kept in `github.toml`, next to `environments.toml`. `SPILLWAY_GITHUB_CLIENT_ID` wins over it,
+and `--client-id` of `link` over both.
+
+Leave `Administration` on **No access**: it would also allow deleting those repositories, for
+whoever reads the keychain of this account. The only writes Spillway sends are a repository
+creation and the opening of a pull request. Without `Repository creation`, everything works except
+`project create`.
+
+Deploy keys are added by hand: adding one through the API would need `Administration: write`.
+
+After changing the permissions of the app, accept them on each installation: **Settings** >
+**Applications** > **Installed GitHub Apps** > **Configure**.
 
 ## Linking
 
-To build the client id into the binary, so that `link` needs no option, put it in this line of
-`crates/spillway/src/project.rs`, between the quotes, and build again:
-
-```rust
-const APP_CLIENT_ID: &str = "";
-```
-
-`--client-id` and `SPILLWAY_GITHUB_CLIENT_ID` still override it. While the line is empty, one of
-them is required.
-
 ```bash
-spillway github link                    # --client-id <id> or SPILLWAY_GITHUB_CLIENT_ID for another app
+spillway github link
 spillway github status
 spillway github repos                   # those of the installations, and whether each has .spillway/
 spillway github unlink                  # erases the tokens here; deploy keys stay
@@ -75,7 +81,7 @@ spillway project deploy acme/demo --env dev-server-1
 spillway project ls
 ```
 
-`create` needs the app's `Administration` permission. When GitHub refuses the creation, create
+`create` needs the app's `Repository creation` permission. When GitHub refuses the creation, create
 the repository on GitHub, give the app access to it, then `deploy` it. When the app has no
 access to a repository just created, `create` says where to give it; run it again after.
 

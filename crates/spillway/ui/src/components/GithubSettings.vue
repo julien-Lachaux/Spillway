@@ -5,6 +5,7 @@ import type { DataClient } from "../data/client";
 import { href } from "../route";
 import { settingsText, text } from "../strings";
 import ActionButton from "./ActionButton.vue";
+import GithubApp from "./GithubApp.vue";
 
 const props = defineProps<{ client: DataClient }>();
 
@@ -58,5 +59,6 @@ onMounted(async () => {
       :action="unlink"
     />
   </p>
+  <GithubApp :client="client" heading="h3" />
   <p class="detail">{{ settingsText.deployKeys }}</p>
 </template>

@@ -11,6 +11,7 @@ pub mod enroll;
 pub mod environments;
 pub mod failure;
 pub mod github;
+pub mod github_app;
 pub mod moving;
 pub mod transport;
 pub mod versions;
