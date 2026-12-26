@@ -1,0 +1,12 @@
+#! level draft
+#! schema_violation 12 /tests/unit/extra unknown field "extra"
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+
+[tests.unit]
+tool = "CTest"
+command = ["ctest"]
+extra = 1

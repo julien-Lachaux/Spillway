@@ -1,0 +1,10 @@
+#! level draft
+#! schema_violation 10 /runs/env/PORT must be a string, found an integer
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+
+[runs.env]
+PORT = 80

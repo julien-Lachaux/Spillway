@@ -2,8 +2,8 @@
 # repo-add: give the VPS clone + push access to one GitHub or GitLab repo, with a
 # dedicated deploy key, then clone it.
 #
-#   repo-add <git-url>          # https://github.com/owner/repo, git@gitlab.com:group/sub/repo.git, ...
-#   repo-add --list             # repos set up on this machine
+#   repo-add <git-url> [--group <group>]   # https://github.com/owner/repo, git@gitlab.com:group/sub/repo.git, ...
+#   repo-add --list                         # projects set up on this machine
 #
 # One key per repo: a leaked key only exposes its own repo, and each repo can be
 # revoked alone. Keys have no passphrase (agents use them) and are readable by
@@ -12,10 +12,18 @@
 # Run as spillway-agent, with a TTY (it waits while you add the key on the forge).
 set -euo pipefail
 
-REPOS_DIR="${REPOS_DIR:-$HOME/repos}"
-KEYS_DIR="${KEYS_DIR:-$HOME/.ssh/repos}"
-SSH_CONF_DIR="${SSH_CONF_DIR:-$HOME/.ssh/config.d}"
-KNOWN_HOSTS_FILE="${KNOWN_HOSTS_FILE:-$HOME/.ssh/known_hosts.forges}"
+# Settings helper: next to this script, in the repo and once installed.
+SETTINGS_LIB="$(dirname "${BASH_SOURCE[0]}")/spillway-settings"
+[[ -r "$SETTINGS_LIB" ]] || SETTINGS_LIB="$SETTINGS_LIB.sh"
+# shellcheck source=spillway-settings.sh
+. "$SETTINGS_LIB"
+adopt_former SPILLWAY_LIMITS_FILE SPILLWAY_KEYS_DIR SPILLWAY_SSH_CONF_DIR \
+  SPILLWAY_KNOWN_HOSTS_FILE SPILLWAY_LAYOUT_VERSION_FILE SPILLWAY_MIGRATE_LOCK_FILE
+
+SPILLWAY_LIMITS_FILE="${SPILLWAY_LIMITS_FILE:-/etc/spillway/environment.conf}"
+SPILLWAY_KEYS_DIR="${SPILLWAY_KEYS_DIR:-$HOME/.ssh/repos}"
+SPILLWAY_SSH_CONF_DIR="${SPILLWAY_SSH_CONF_DIR:-$HOME/.ssh/config.d}"
+SPILLWAY_KNOWN_HOSTS_FILE="${SPILLWAY_KNOWN_HOSTS_FILE:-$HOME/.ssh/known_hosts.forges}"
 
 # Host keys pinned from the forges' documentation (ED25519), so the first
 # connection cannot be intercepted:
@@ -23,6 +31,14 @@ KNOWN_HOSTS_FILE="${KNOWN_HOSTS_FILE:-$HOME/.ssh/known_hosts.forges}"
 #   https://docs.gitlab.com/user/gitlab_com/
 PINNED_HOST_KEYS='github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
 gitlab.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfuCHKVTjquxvt6CM6tdG4SLp1Btn/nOeHHE5UOzRdf'
+
+# --- Layout guard (see spillway-migrate) -------------------------------------
+# These tools refuse to run (exit code 3) when the machine's layout version differs
+# from LAYOUT_VERSION; read-only subcommands still run, with a warning on stderr.
+LAYOUT_VERSION=5
+SPILLWAY_LAYOUT_VERSION_FILE="${SPILLWAY_LAYOUT_VERSION_FILE:-/etc/spillway/layout-version}"
+SPILLWAY_MIGRATE_LOCK_FILE="${SPILLWAY_MIGRATE_LOCK_FILE:-/run/spillway/spillway-migrate.lock}"
+LAYOUT_EXIT_CODE=3
 
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
@@ -61,56 +77,168 @@ deploy_key_url() {
   esac
 }
 
+# spillway_root -> projects root: $SPILLWAY_ROOT, then SPILLWAY_ROOT in the conf
+# file, then $HOME/spillway. Must be an absolute path without "..".
+spillway_root() {
+  local root="${SPILLWAY_ROOT:-}"
+  [[ -n "$root" ]] || root=$(conf_get "$SPILLWAY_LIMITS_FILE" SPILLWAY_ROOT)
+  root="${root:-$HOME/spillway}"
+  case "$root" in /*) ;; *) return 1 ;; esac
+  [[ "$root" != *".."* ]] || return 1
+  printf '%s\n' "$root"
+}
+
+# project_name <forge-path> -> last segment (git@github.com:o/my_site.git -> my_site)
+project_name() {
+  local p=${1%/}
+  p=${p%.git}
+  printf '%s\n' "${p##*/}"
+}
+
+# project_dir <root> <group> <project> -> the project folder
+project_dir() {
+  if [[ -n "$2" ]]; then printf '%s/%s/%s\n' "$1" "$2" "$3"
+  else printf '%s/%s\n' "$1" "$3"; fi
+}
+
+# origin_alias <repo-dir> -> SSH host alias of the origin remote (git@<alias>:...)
+origin_alias() {
+  local url
+  url=$(git -C "$1" remote get-url origin 2>/dev/null) || return 1
+  case "$url" in
+    git@*:*) url=${url#git@}; printf '%s\n' "${url%%:*}" ;;
+    *) return 1 ;;
+  esac
+}
+
+# compare_layout <current> <expected> -> equal|lower|higher|unknown
+compare_layout() {
+  local cur=$1 exp=$2
+  if [[ ! "$cur" =~ ^[0-9]+$ ]]; then printf 'unknown\n'; return 0; fi
+  if (( cur < exp )); then printf 'lower\n'; return 0; fi
+  if (( cur > exp )); then printf 'higher\n'; return 0; fi
+  printf 'equal\n'
+}
+
+# migration_lock_held -> 0 when another process holds the spillway-migrate lock
+migration_lock_held() {
+  [[ -e "$SPILLWAY_MIGRATE_LOCK_FILE" ]] || return 1
+  ! ( flock -n 9 ) 9<"$SPILLWAY_MIGRATE_LOCK_FILE" 2>/dev/null
+}
+
+# require_layout <expected> -> 0 when the machine layout matches, 3 + a message otherwise
+require_layout() {
+  local expected=$1 current cmp
+  if migration_lock_held; then
+    printf 'layout check: migration in progress (%s held)\n' "$SPILLWAY_MIGRATE_LOCK_FILE" >&2
+    return "$LAYOUT_EXIT_CODE"
+  fi
+  current=$(cat "$SPILLWAY_LAYOUT_VERSION_FILE" 2>/dev/null || true)
+  cmp=$(compare_layout "$current" "$expected")
+  case "$cmp" in
+    equal) return 0 ;;
+    lower)   printf "layout v%s, these tools expect v%s: the operator must run 'spillway-migrate apply'\n" "$current" "$expected" >&2 ;;
+    higher)  printf 'layout v%s is newer than these tools (v%s): the operator must run spillway-update\n' "$current" "$expected" >&2 ;;
+    unknown) printf 'layout version unknown: the operator must run spillway-update\n' >&2 ;;
+  esac
+  return "$LAYOUT_EXIT_CODE"
+}
+
 # --- Side effects ----------------------------------------------------------
 
 ensure_ssh_layout() {
-  install -d -m 700 "$HOME/.ssh" "$KEYS_DIR" "$SSH_CONF_DIR"
-  printf '%s\n' "$PINNED_HOST_KEYS" > "$KNOWN_HOSTS_FILE"
-  chmod 600 "$KNOWN_HOSTS_FILE"
+  install -d -m 700 "$HOME/.ssh" "$SPILLWAY_KEYS_DIR" "$SPILLWAY_SSH_CONF_DIR"
+  printf '%s\n' "$PINNED_HOST_KEYS" > "$SPILLWAY_KNOWN_HOSTS_FILE"
+  chmod 600 "$SPILLWAY_KNOWN_HOSTS_FILE"
   touch "$HOME/.ssh/config"; chmod 600 "$HOME/.ssh/config"
   # Include must come first in ~/.ssh/config to apply to every host.
-  if ! grep -qxF "Include $SSH_CONF_DIR/*.conf" "$HOME/.ssh/config"; then
-    { echo "Include $SSH_CONF_DIR/*.conf"; cat "$HOME/.ssh/config"; } > "$HOME/.ssh/config.tmp"
+  if ! grep -qxF "Include $SPILLWAY_SSH_CONF_DIR/*.conf" "$HOME/.ssh/config"; then
+    { echo "Include $SPILLWAY_SSH_CONF_DIR/*.conf"; cat "$HOME/.ssh/config"; } > "$HOME/.ssh/config.tmp"
     mv "$HOME/.ssh/config.tmp" "$HOME/.ssh/config"
   fi
 }
 
 write_ssh_alias() { # alias host
-  cat > "$SSH_CONF_DIR/$1.conf" <<EOF
+  cat > "$SPILLWAY_SSH_CONF_DIR/$1.conf" <<EOF
 # Managed by repo-add.
 Host $1
     HostName $2
     User git
-    IdentityFile $KEYS_DIR/$1
+    IdentityFile $SPILLWAY_KEYS_DIR/$1
     IdentitiesOnly yes
-    UserKnownHostsFile $KNOWN_HOSTS_FILE
+    UserKnownHostsFile $SPILLWAY_KNOWN_HOSTS_FILE
     StrictHostKeyChecking yes
     HostKeyAlgorithms ssh-ed25519
 EOF
-  chmod 600 "$SSH_CONF_DIR/$1.conf"
+  chmod 600 "$SPILLWAY_SSH_CONF_DIR/$1.conf"
 }
 
 list_repos() {
-  local conf alias
+  local root d g ref alias
+  root=$(spillway_root) || die "invalid SPILLWAY_ROOT: must be an absolute path without '..'"
   shopt -s nullglob
-  for conf in "$SSH_CONF_DIR"/*.conf; do
-    alias=$(basename "$conf" .conf)
-    printf '%-50s %s\n' "$alias" "$(grep -rl "git@$alias:" "$REPOS_DIR"/*/*/.git/config "$REPOS_DIR"/*/*/*/.git/config 2>/dev/null | head -n1 | sed 's|/.git/config||')"
+  for d in "$root"/*/; do
+    d=${d%/}
+    if [[ -f "$d/.spillway-group" ]]; then
+      for g in "$d"/*/; do
+        g=${g%/}
+        [[ -d "$g/repo/.git" ]] || continue
+        ref="$(basename "$d")/$(basename "$g")"
+        alias=$(origin_alias "$g/repo") || alias='?'
+        printf '%-40s %s\n' "$ref" "$alias"
+      done
+    elif [[ -d "$d/repo/.git" ]]; then
+      alias=$(origin_alias "$d/repo") || alias='?'
+      printf '%-40s %s\n' "$(basename "$d")" "$alias"
+    fi
   done
+  shopt -u nullglob
 }
 
 main() {
   [[ $EUID -ne 0 ]] || die "run as the agent user, not root"
-  [[ $# -eq 1 ]] || die "usage: repo-add <git-url> | repo-add --list"
-  if [[ "$1" == "--list" ]]; then list_repos; return; fi
+  local url="" group="" read_only=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --list) read_only=1; shift ;;
+      --group) group=${2:?--group needs a name}; shift 2 ;;
+      -h|--help) echo "usage: repo-add <git-url> [--group <group>] | repo-add --list"; exit 0 ;;
+      *) [[ -z "$url" ]] || die "unexpected argument: $1"; url=$1; shift ;;
+    esac
+  done
+  if ! require_layout "$LAYOUT_VERSION"; then
+    if (( read_only )); then
+      printf 'WARNING: read-only command, continuing despite the layout message above\n' >&2
+    else
+      exit "$LAYOUT_EXIT_CODE"
+    fi
+  fi
+  if (( read_only )); then list_repos; return; fi
+  [[ -n "$url" ]] || die "usage: repo-add <git-url> [--group <group>] | repo-add --list"
 
-  local parsed host path alias key remote target
-  parsed=$(parse_url "$1") || die "unsupported URL: $1 (github.com or gitlab.com, owner/repo)"
+  local root parsed host path alias key remote project pdir target old_remote
+  root=$(spillway_root) || die "invalid SPILLWAY_ROOT: must be an absolute path without '..'"
+  parsed=$(parse_url "$url") || die "unsupported URL: $url (github.com or gitlab.com, owner/repo)"
   read -r host path <<<"$parsed"
   alias=$(repo_alias "$host" "$path")
-  key="$KEYS_DIR/$alias"
+  key="$SPILLWAY_KEYS_DIR/$alias"
   remote="git@$alias:$path.git"
-  target="$REPOS_DIR/${host%%.*}/$path"
+  project=$(project_name "$path")
+
+  # A group name must not be a project name at the root, and the other way round.
+  if [[ -n "$group" ]]; then
+    [[ "$group" =~ ^[A-Za-z0-9._-]+$ && "$group" != *..* ]] || die "invalid group name: $group"
+    [[ ! -d "$root/$group/repo" ]] || die "'$group' is already a project at the root; choose another group name"
+  else
+    [[ ! -f "$root/$project/.spillway-group" ]] || die "'$project' is already a group; use --group or another project name"
+  fi
+  pdir=$(project_dir "$root" "$group" "$project")
+  target="$pdir/repo"
+  # Same place, different origin: refuse (that is what groups are for).
+  if [[ -d "$target/.git" ]]; then
+    old_remote=$(git -C "$target" remote get-url origin 2>/dev/null || true)
+    [[ "$old_remote" == "$remote" ]] || die "a different repo already lives at $target (origin: $old_remote); use --group to place '$project' in a group"
+  fi
 
   ensure_ssh_layout
   write_ssh_alias "$alias" "$host"
@@ -139,9 +267,14 @@ EOF
     git -C "$target" remote set-url origin "$remote"
     git -C "$target" fetch -q origin
   else
-    install -d -m 700 "$(dirname "$target")"
+    install -d -m 700 "$pdir"
+    if [[ -n "$group" && ! -f "$root/$group/.spillway-group" ]]; then
+      install -d -m 700 "$root/$group"
+      touch "$root/$group/.spillway-group"
+    fi
     git clone -q "$remote" "$target"
   fi
+  install -d -m 700 "$pdir/worktrees" "$pdir/briefs"
   echo "Cloned: $target"
 
   # Read-only deploy keys are rejected when git-receive-pack starts, before any

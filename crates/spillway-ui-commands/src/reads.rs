@@ -1,0 +1,551 @@
+//! The reading commands.
+
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
+use spillway::client::Problem;
+use spillway::transport::Program;
+use spillway_common::environment::{History, Role};
+use spillway_common::workspace::{ContainerUsage, LogEntry, Route, Worktree};
+use spillway_orchestrator::task::Task;
+use spillway_ui_data::{
+    attention_with, projects, reading, set_read, Issue, Kind, Project, Range, Reading, Snapshot,
+    Status, Tracked,
+};
+
+use crate::app::{lock, now, App};
+use crate::snapshots::ask;
+use crate::{settings, CommandError, Fleet};
+
+/// Tasks of one orchestrator read one by one; beyond, it is named as not fully read.
+const MAX_TASKS: usize = 500;
+
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct TrackedTask {
+    pub orchestrator: String,
+    pub task: Task,
+}
+
+/// What was gathered from several environments, and those that did not answer.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct Collected<T> {
+    pub items: Vec<T>,
+    pub missing: Vec<String>,
+}
+
+pub(crate) type Tasks = Collected<TrackedTask>;
+
+#[derive(Debug, Serialize)]
+pub(crate) struct Orchestrator {
+    environment: String,
+    /// `running`, `stopped`, or `unknown` when it does not answer.
+    state: String,
+    since: Option<String>,
+    version: Option<String>,
+    projects: Vec<String>,
+}
+
+/// An entry of `event.list`. The command does not exist yet: this shape is provisional.
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct Activity {
+    #[serde(rename = "type")]
+    kind: ActivityKind,
+    at: String,
+    environment: String,
+    project: Option<String>,
+    task: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+enum ActivityKind {
+    #[serde(rename = "task.done")]
+    Done,
+    #[serde(rename = "task.failed")]
+    Failed,
+    #[serde(rename = "task.review_waiting")]
+    Review,
+    #[serde(rename = "environment.unreachable")]
+    Unreachable,
+}
+
+/// An entry of `provider.list`.
+#[derive(Debug, Serialize, Deserialize)]
+struct Provider {
+    provider: String,
+    environment: String,
+    configured: bool,
+    /// `null`: not tested.
+    responds: Option<bool>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct Configuration {
+    thresholds: spillway_ui_data::Thresholds,
+    environment_thresholds: spillway_ui_data::Overrides,
+    shortcuts_enabled: bool,
+    shortcuts: std::collections::BTreeMap<String, String>,
+    providers: Vec<Provider>,
+    welcome: settings::Welcome,
+    /// The client's: every Spillway binary of a release shares it.
+    version: &'static str,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct JournalLine {
+    environment: String,
+    entry: spillway_log::event::Event,
+}
+
+/// The lines of an environment's journal that could not be read.
+#[derive(Debug, Serialize)]
+pub(crate) struct Unreadable {
+    environment: String,
+    lines: u64,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct Journal {
+    #[serde(flatten)]
+    collected: Collected<JournalLine>,
+    /// Never left out in silence: the journal is not what it seems.
+    unreadable: Vec<Unreadable>,
+}
+
+/// An entry of `run.list`, which the contract crate does not type yet.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct Run {
+    id: String,
+    project: String,
+    commit: String,
+    task: String,
+    state: String,
+    exit_code: Option<i64>,
+    started_at: Option<String>,
+    finished_at: Option<String>,
+    source: String,
+}
+
+/// The named environments that host an orchestrator, as last known.
+pub(crate) fn hosts(all: &[Snapshot]) -> impl Iterator<Item = (&str, &Snapshot)> {
+    all.iter()
+        .filter(|s| s.has_role(Role::Orchestrator))
+        .filter_map(|s| Some((s.name.as_deref()?, s)))
+}
+
+/// The list under `key` of an orchestrator's answer.
+fn list(mut data: Value, key: &str) -> Option<Vec<Value>> {
+    match data.get_mut(key).map(Value::take) {
+        Some(Value::Array(list)) => Some(list),
+        _ => None,
+    }
+}
+
+/// The summaries to read, in the order listed (the oldest first): past the bound, the finished
+/// tasks are left out before the others, and the old ones before the new.
+fn within_bound(listed: &[Value]) -> Vec<&Value> {
+    let done = |summary: &Value| summary.get("state").and_then(Value::as_str) == Some("done");
+    let mut chosen: Vec<usize> = (0..listed.len()).rev().collect();
+    chosen.sort_by_key(|i| done(&listed[*i]));
+    chosen.truncate(MAX_TASKS);
+    chosen.sort_unstable();
+    chosen.into_iter().map(|i| &listed[i]).collect()
+}
+
+pub(crate) fn argument(name: &str, value: impl Into<Value>) -> Map<String, Value> {
+    Map::from_iter([(name.to_string(), value.into())])
+}
+
+impl<F: Fleet> App<F> {
+    pub(crate) fn list_environments(&self) -> Result<Vec<Snapshot>, CommandError> {
+        Ok(self.environments()?.to_vec())
+    }
+
+    pub(crate) fn projects(&self) -> Result<Vec<Project>, CommandError> {
+        Ok(projects(&self.environments()?))
+    }
+
+    pub(crate) fn attention(&self) -> Result<Vec<Issue>, CommandError> {
+        let environments = self.environments()?;
+        let tasks = self.tracked()?;
+        let judged = tasks
+            .items
+            .iter()
+            .map(|t| {
+                let value = serde_json::to_value(t).map_err(|_| CommandError::answer())?;
+                serde_json::from_value(value).map_err(|_| CommandError::answer())
+            })
+            .collect::<Result<Vec<Tracked>, _>>()?;
+        let kept = settings::load(&self.config)?;
+        let at = jiff::Timestamp::from_second(now()).map_err(|_| CommandError::answer())?;
+
+        let mut store = lock(&self.store);
+        let mut onsets = store.onsets()?;
+        // An orchestrator that did not answer keeps what it had raised, like a silent
+        // environment: it is not a new notification when it comes back.
+        let held: Vec<_> = onsets
+            .iter()
+            .filter(|(key, _)| {
+                tasks.missing.iter().any(|m| {
+                    key.strip_prefix(m.as_str())
+                        .is_some_and(|rest| rest.starts_with("/task-"))
+                })
+            })
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        let mut issues = attention_with(
+            &environments,
+            &judged,
+            kept.thresholds,
+            &kept.environment_thresholds,
+            &mut onsets,
+            &at.to_string(),
+        );
+        onsets.extend(held);
+        store.save_onsets(&onsets)?;
+        set_read(&mut issues, &store)?;
+        Ok(issues)
+    }
+
+    fn tracked(&self) -> Result<std::sync::Arc<Tasks>, CommandError> {
+        let environments = self.environments()?;
+        self.tasks.get(|| {
+            let mut all = Tasks {
+                items: Vec::new(),
+                missing: Vec::new(),
+            };
+            for (name, snapshot) in hosts(&environments) {
+                match (snapshot.status == Status::Ok)
+                    .then(|| self.tasks_of(name))
+                    .flatten()
+                {
+                    Some((tasks, complete)) => {
+                        all.items.extend(tasks);
+                        if !complete {
+                            all.missing.push(name.into());
+                        }
+                    }
+                    None => all.missing.push(name.into()),
+                }
+            }
+            Ok(all)
+        })
+    }
+
+    /// One `task.list` with the whole tasks. An entry that is only a summary (an orchestrator
+    /// without `full`) is read with `task.show`. `None`: the orchestrator did not answer. A task
+    /// that cannot be read is left out, and the list is said to be incomplete.
+    fn tasks_of(&self, name: &str) -> Option<(Vec<TrackedTask>, bool)> {
+        self.fleet.version(name, Program::Orchestrator).ok()?;
+        let ask = |command: &str, args| self.fleet.call(name, Program::Orchestrator, command, args);
+        // An older orchestrator refuses the argument.
+        let full = Map::from_iter([("full".to_string(), Value::Bool(true))]);
+        let answer = match ask("task.list", full) {
+            Err(Problem::Refused(_)) => ask("task.list", Map::new()),
+            answer => answer,
+        };
+        let listed = list(answer.ok()?, "tasks")?;
+        let mut complete = listed.len() <= MAX_TASKS;
+        let mut tasks = Vec::new();
+        for summary in within_bound(&listed) {
+            let mut task = serde_json::from_value(summary.clone()).ok();
+            if task.is_none() {
+                if let Some(id) = summary.get("id").and_then(Value::as_str) {
+                    task = match ask("task.show", argument("task", id)) {
+                        Ok(mut shown) => shown
+                            .get_mut("task")
+                            .and_then(|t| serde_json::from_value(t.take()).ok()),
+                        Err(Problem::Refused(_)) => None,
+                        // It stopped answering: asking for the rest would only wait.
+                        Err(_) => return None,
+                    };
+                }
+            }
+            match task {
+                Some(task) => tasks.push(TrackedTask {
+                    orchestrator: name.into(),
+                    task,
+                }),
+                None => complete = false,
+            }
+        }
+        Some((tasks, complete))
+    }
+
+    pub(crate) fn tasks(&self) -> Result<Tasks, CommandError> {
+        Ok(self.tracked()?.as_ref().clone())
+    }
+
+    pub(crate) fn orchestrators(&self) -> Result<Vec<Orchestrator>, CommandError> {
+        let environments = self.environments()?;
+        let all = hosts(&environments).map(|(name, snapshot)| {
+            let answer = (snapshot.status == Status::Ok)
+                .then(|| {
+                    let version = self.fleet.version(name, Program::Orchestrator).ok()?;
+                    let status = self
+                        .fleet
+                        .call(name, Program::Orchestrator, "status", Map::new())
+                        .ok()?;
+                    Some((version.version, status))
+                })
+                .flatten();
+            let mut found = Orchestrator {
+                environment: name.into(),
+                state: "unknown".into(),
+                since: None,
+                version: None,
+                projects: Vec::new(),
+            };
+            if let Some((version, status)) = answer {
+                let text = |key: &str| status.get(key).and_then(Value::as_str).map(String::from);
+                found.version = Some(version);
+                found.since = text("since");
+                if let Some(state @ ("running" | "stopped")) = text("state").as_deref() {
+                    found.state = state.into();
+                }
+                found.projects = list(status.clone(), "projects")
+                    .unwrap_or_default()
+                    .iter()
+                    .filter_map(|p| Some(p.get("project")?.as_str()?.to_string()))
+                    .collect();
+            }
+            found
+        });
+        Ok(all.collect())
+    }
+
+    pub(crate) fn activity(&self) -> Result<Collected<Activity>, CommandError> {
+        let environments = self.environments()?;
+        let mut all = Collected {
+            items: Vec::new(),
+            missing: Vec::new(),
+        };
+        for (name, snapshot) in hosts(&environments) {
+            let events = (snapshot.status == Status::Ok)
+                .then(|| {
+                    self.fleet.version(name, Program::Orchestrator).ok()?;
+                    let data = self
+                        .fleet
+                        .call(name, Program::Orchestrator, "event.list", Map::new())
+                        .ok()?;
+                    list(data, "events")
+                })
+                .flatten();
+            match events {
+                // A kind added by a newer orchestrator is left out.
+                Some(events) => all.items.extend(
+                    events
+                        .into_iter()
+                        .filter_map(|e| serde_json::from_value::<Activity>(e).ok()),
+                ),
+                None => all.missing.push(name.into()),
+            }
+        }
+        all.items.sort_by(|a, b| b.at.cmp(&a.at));
+        Ok(all)
+    }
+
+    pub(crate) fn journal(&self) -> Result<Journal, CommandError> {
+        let environments = self.environments()?;
+        let mut all = Collected {
+            items: Vec::new(),
+            missing: Vec::new(),
+        };
+        let mut unreadable = Vec::new();
+        for snapshot in environments.iter() {
+            let Some(name) = snapshot.name.as_deref() else {
+                continue;
+            };
+            let answer = (snapshot.status == Status::Ok)
+                .then(|| {
+                    let data = self
+                        .fleet
+                        .call(name, Program::Env, "journal.export", Map::new())
+                        .ok()?;
+                    // Those the environment could not read itself.
+                    let skipped = data.get("skipped").and_then(Value::as_u64).unwrap_or(0);
+                    Some((list(data, "events")?, skipped))
+                })
+                .flatten();
+            let Some((events, mut lines)) = answer else {
+                all.missing.push(name.into());
+                continue;
+            };
+            // Read as a journal line is: same format, same rules.
+            for value in &events {
+                match spillway_log::event::Event::from_line(value.to_string().as_bytes()) {
+                    Ok(entry) => all.items.push(JournalLine {
+                        environment: name.into(),
+                        entry,
+                    }),
+                    Err(_) => lines = lines.saturating_add(1),
+                }
+            }
+            if lines > 0 {
+                unreadable.push(Unreadable {
+                    environment: name.into(),
+                    lines,
+                });
+            }
+        }
+        all.items.sort_by_cached_key(|line| {
+            std::cmp::Reverse(
+                serde_json::to_value(&line.entry)
+                    .ok()
+                    .and_then(|v| v.get("at")?.as_str().map(String::from)),
+            )
+        });
+        Ok(Journal {
+            collected: all,
+            unreadable,
+        })
+    }
+
+    pub(crate) fn configuration(&self) -> Result<Configuration, CommandError> {
+        self.configured(false)
+    }
+
+    /// The configuration, after the providers' own test commands ran.
+    pub(crate) fn provider_test(&self) -> Result<Configuration, CommandError> {
+        self.configured(true)
+    }
+
+    fn configured(&self, test: bool) -> Result<Configuration, CommandError> {
+        let settings = settings::load(&self.config)?;
+        let environments = self.environments()?;
+        let providers = hosts(&environments)
+            .filter(|(_, s)| s.status == Status::Ok)
+            .filter_map(|(name, _)| {
+                self.fleet.version(name, Program::Orchestrator).ok()?;
+                let mut args = Map::new();
+                if test {
+                    args.insert("test".into(), Value::Bool(true));
+                }
+                let data = self
+                    .fleet
+                    .call(name, Program::Orchestrator, "provider.list", args)
+                    .ok()?;
+                list(data, "providers")
+            })
+            .flatten()
+            .filter_map(|p| serde_json::from_value(p).ok())
+            .collect();
+        Ok(Configuration {
+            thresholds: settings.thresholds,
+            environment_thresholds: settings.environment_thresholds,
+            shortcuts_enabled: settings.shortcuts_enabled,
+            shortcuts: settings.shortcuts,
+            providers,
+            welcome: settings.welcome,
+            version: env!("CARGO_PKG_VERSION"),
+        })
+    }
+
+    pub(crate) fn history(
+        &self,
+        environment: &str,
+        from: &str,
+        to: &str,
+        step: u64,
+    ) -> Result<History, CommandError> {
+        let second = |text: &str| {
+            text.parse::<jiff::Timestamp>()
+                .map(|t| t.as_second())
+                .map_err(|_| CommandError::new("invalid_request", "unreadable time"))
+        };
+        let period = Range {
+            from: second(from)?,
+            to: second(to)?,
+        };
+        let missing = lock(&self.curves).missing(environment, period, step)?;
+        if !missing.is_empty() {
+            self.usable(environment)?;
+        }
+        for range in missing {
+            let time = |s| crate::snapshots::time(s).ok_or_else(CommandError::answer);
+            let args = Map::from_iter([
+                ("from".to_string(), json!(time(range.from)?)),
+                ("to".to_string(), json!(time(range.to)?)),
+                ("step".to_string(), json!(step)),
+            ]);
+            let answer: History = ask(&self.fleet, environment, "environment.history", args, None)?;
+            lock(&self.curves).insert(environment, range, step, &answer, now())?;
+        }
+        let points = lock(&self.curves).points(environment, period, step)?;
+        Ok(History {
+            from: from.into(),
+            to: to.into(),
+            step,
+            points,
+        })
+    }
+
+    /// The current list, else the one read last when the environment does not answer. A refusal
+    /// of an environment that answers is an error, not an old reading.
+    fn remembered<T: Serialize + DeserializeOwned>(
+        &self,
+        environment: &str,
+        kind: Kind,
+        command: &str,
+        key: &str,
+    ) -> Result<Reading<T>, CommandError> {
+        let answer = self.usable(environment).and_then(|()| {
+            ask::<Vec<T>>(&self.fleet, environment, command, Map::new(), Some(key))
+                .map_err(CommandError::from)
+        });
+        let (answer, why) = match answer {
+            Ok(items) => (Some(items), None),
+            Err(e) if ["unreachable", "incompatible_contract"].contains(&e.code.as_str()) => {
+                (None, Some(e))
+            }
+            Err(refused) => return Err(refused),
+        };
+        reading(&lock(&self.store), environment, kind, answer, now())?
+            .ok_or_else(|| why.unwrap_or_else(CommandError::answer))
+    }
+
+    pub(crate) fn list_runs(&self, environment: &str) -> Result<Reading<Run>, CommandError> {
+        self.remembered(environment, Kind::Runs, "run.list", "runs")
+    }
+
+    pub(crate) fn list_worktrees(
+        &self,
+        environment: &str,
+    ) -> Result<Reading<Worktree>, CommandError> {
+        self.remembered(environment, Kind::Worktrees, "worktree.list", "worktrees")
+    }
+
+    /// A list of one environment that answers now.
+    fn current<T: DeserializeOwned>(
+        &self,
+        environment: &str,
+        command: &str,
+        args: Map<String, Value>,
+        key: &str,
+    ) -> Result<Vec<T>, CommandError> {
+        self.usable(environment)?;
+        let list: Result<Vec<T>, Problem> = ask(&self.fleet, environment, command, args, Some(key));
+        Ok(list?)
+    }
+
+    pub(crate) fn list_routes(&self, environment: &str) -> Result<Vec<Route>, CommandError> {
+        self.current(environment, "route.list", Map::new(), "routes")
+    }
+
+    pub(crate) fn containers(
+        &self,
+        environment: &str,
+        slug: &str,
+    ) -> Result<Vec<ContainerUsage>, CommandError> {
+        let args = argument("slug", slug);
+        self.current(environment, "workspace.stats", args, "containers")
+    }
+
+    pub(crate) fn logs(
+        &self,
+        environment: &str,
+        slug: &str,
+    ) -> Result<Vec<LogEntry>, CommandError> {
+        let args = argument("slug", slug);
+        self.current(environment, "workspace.logs", args, "lines")
+    }
+}

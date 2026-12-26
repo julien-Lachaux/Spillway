@@ -1,0 +1,7 @@
+#! level draft
+#! schema_violation 7 /project/name maxLength 100
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"

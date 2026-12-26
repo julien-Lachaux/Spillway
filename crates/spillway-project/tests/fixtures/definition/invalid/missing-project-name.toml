@@ -1,0 +1,7 @@
+#! level draft
+#! schema_violation 6 /project missing required field "name"
+schema_version = 1
+languages = ["C"]
+
+[project]
+group = "shop"

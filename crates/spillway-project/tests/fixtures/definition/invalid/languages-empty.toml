@@ -1,0 +1,7 @@
+#! level draft
+#! schema_violation 4 /languages must not be empty (rule: minItems 1)
+schema_version = 1
+languages = []
+
+[project]
+name = "demo-lib"

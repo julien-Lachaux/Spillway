@@ -1,0 +1,7 @@
+#! level draft
+#! schema_violation 4 /languages must be a list of strings or "to-be-decided"
+schema_version = 1
+languages = "C"
+
+[project]
+name = "demo-lib"

@@ -1,0 +1,10 @@
+#! level draft
+#! schema_violation 10 /workspace/up/1 must be a string, found an integer
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+
+[workspace]
+up = ["podman", 1]

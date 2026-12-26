@@ -1,0 +1,16 @@
+# cargo-deny, run by CI: `cargo deny check advisories sources`. Licenses and bans are not
+# checked. An advisory that cannot be fixed yet is listed in `ignore` with its reason.
+
+[graph]
+# Every feature and target: an advisory on a dependency that is rarely built still counts.
+all-features = true
+
+[advisories]
+yanked = "deny"
+ignore = []
+
+# crates.io only: no git dependency, no other registry.
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

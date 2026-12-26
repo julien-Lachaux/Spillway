@@ -1,0 +1,11 @@
+#! level draft
+#! schema_violation 11 /open_questions/0/field rule: pattern
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+
+[[open_questions]]
+question = "Which one?"
+field = "tests/e2e"

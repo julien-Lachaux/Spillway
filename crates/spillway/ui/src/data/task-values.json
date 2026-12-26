@@ -1,0 +1,4 @@
+{
+  "types": ["code", "tests", "refactor", "docs", "debug", "planning", "commit-message", "deploy", "env-setup", "misc"],
+  "agents": ["dev-back", "dev-front", "qa-back", "qa-front", "lead-architect", "project-lead", "fixer", "review-code", "review-pr", "review-security", "review-accessibility", "review-release"]
+}

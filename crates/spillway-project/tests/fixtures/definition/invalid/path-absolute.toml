@@ -1,0 +1,10 @@
+#! level draft
+#! schema_violation 10 /agents/code-review/overlay rule: pattern
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+
+[agents]
+code-review = { enabled = true, overlay = "/etc/notes.md" }

@@ -1,0 +1,10 @@
+#! level draft
+#! schema_violation 9 /tests/unit missing required field "tool"
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+
+[tests.unit]
+command = ["ctest"]

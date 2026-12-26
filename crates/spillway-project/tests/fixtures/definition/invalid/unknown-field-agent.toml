@@ -1,0 +1,11 @@
+#! level draft
+#! schema_violation 11 /agents/code-review/extra unknown field "extra"
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+
+[agents.code-review]
+enabled = true
+extra = 1

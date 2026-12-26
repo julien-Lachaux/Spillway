@@ -1,0 +1,21 @@
+[
+ {
+  "Name": "ws-demo_engine",
+  "Driver": "local",
+  "Mountpoint": "/home/agent/.local/share/containers/storage/volumes/ws-demo_engine/_data",
+  "CreatedAt": "2026-12-21T21:34:20.378588385Z",
+  "Labels": {
+   "io.spillway.test": "fixture"
+  },
+  "Scope": "local",
+  "Options": {
+   "device": "/run/user/1000/podman",
+   "o": "bind",
+   "type": "none"
+  },
+  "MountCount": 0,
+  "NeedsCopyUp": true,
+  "NeedsChown": true,
+  "LockNumber": 67
+ }
+]

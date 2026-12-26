@@ -1,0 +1,10 @@
+#! level draft
+#! schema_violation 10 /runs/env_template rule: pattern
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+
+[runs]
+env_template = "../.env"

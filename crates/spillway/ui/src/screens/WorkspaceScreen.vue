@@ -1,0 +1,189 @@
+<script setup lang="ts">
+import PageHeader from "../components/PageHeader.vue";
+import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
+
+import ActionButton from "../components/ActionButton.vue";
+import CopyButton from "../components/CopyButton.vue";
+import OpenButton from "../components/OpenButton.vue";
+import RestartButton from "../components/RestartButton.vue";
+import RouteProbe from "../components/RouteProbe.vue";
+import SelectBox from "../components/SelectBox.vue";
+import WorkStatus from "../components/WorkStatus.vue";
+import type { DataClient } from "../data/client";
+import type { Collected, EnvironmentSnapshot, TrackedTask, Workspace } from "../data/types";
+import { computed, ref, useId } from "vue";
+import { dateTime } from "../format";
+import { useLoad } from "../load";
+import { executionEnvironment } from "../model";
+import { href } from "../route";
+import { text, workspaceState, workspaceText } from "../strings";
+import { webLink } from "../url";
+
+const props = defineProps<{
+  client: DataClient;
+  environment: EnvironmentSnapshot & { name: string };
+  workspace: Workspace;
+  tasks: Collected<TrackedTask>;
+  /** `logs`: opened on the logs, as a workspace that failed is. */
+  part: string | null;
+}>();
+
+const linked = computed(() =>
+  props.tasks.items.find(
+    (t) =>
+      t.task.workspace === props.workspace.slug &&
+      executionEnvironment(t) === props.environment.name,
+  ),
+);
+const tab = props.part === "logs" || props.workspace.state === "failed" ? "logs" : "information";
+
+const containers = useLoad(() => props.client.containers(props.environment.name, props.workspace.slug));
+const host = computed(() => {
+  const url = props.workspace.url;
+  return url && webLink(url) && URL.canParse(url) ? new URL(url).hostname : null;
+});
+const logs = useLoad(() => props.client.logs(props.environment.name, props.workspace.slug));
+const worktrees = useLoad(() => props.client.listWorktrees(props.environment.name));
+const worktree = computed(() => worktrees.value?.items.find((t) => t.workspace === props.workspace.slug));
+const creator = computed(() =>
+  props.workspace.created_by === "operator" ? text.byOperator : text.byAgent(props.workspace.created_by),
+);
+const source = ref("");
+const sourceId = useId();
+const sources = computed(() => [...new Set((logs.value ?? []).map((l) => l.container))].sort());
+const lines = computed(() =>
+  (logs.value ?? []).filter((l) => source.value === "" || l.container === source.value),
+);
+</script>
+
+<template>
+  <PageHeader>
+    <template #state><span class="badge" :data-state="workspace.state">{{ workspaceState[workspace.state] }}</span></template>
+    <template #subtitle>{{ text.projectOn(workspace.project, environment.name) }}</template>
+    <template v-if="environment.status === 'ok'" #actions>
+      <OpenButton
+        :client="client"
+        :environment="environment.name"
+        :workspace="workspace"
+        :wording="{ label: workspaceText.openUrl, name: workspaceText.openUrlName(workspace.slug) }"
+      />
+      <RestartButton :client="client" :environment="environment.name" :workspace="workspace" />
+      <ActionButton
+        :label="workspaceText.remove"
+        :name="text.removeWorkspace"
+        :done="text.removed(workspace.slug)"
+        :confirm="{ title: text.removeTitle(workspace.slug), detail: text.removeDetail }"
+        hold
+        :action="() => client.workspaceDown(environment.name, workspace.slug)"
+      />
+    </template>
+  </PageHeader>
+  <p v-if="environment.status === 'error' || environment.status === 'unconfirmed'" class="reason">{{ environment.reason }}</p>
+  <div v-if="workspace.state === 'failed'" class="banner">
+    <p><strong>{{ text.failedTitle }}</strong></p>
+    <p v-if="workspace.error">{{ workspace.error.message }}</p>
+    <p class="detail">{{ text.failedWhatNext }}</p>
+  </div>
+  <p v-else-if="workspace.error" class="reason">{{ workspace.error.message }}</p>
+  <TabsRoot :default-value="tab" activation-mode="automatic">
+  <TabsList class="tabs" :aria-label="text.tabsLabel(workspace.slug)">
+    <TabsTrigger value="information">{{ text.information }}</TabsTrigger>
+    <TabsTrigger value="logs">{{ text.logs }}</TabsTrigger>
+  </TabsList>
+  <TabsContent value="information">
+  <div class="card kv">
+    <dl>
+      <dt>{{ text.project }}</dt>
+      <dd><a :href="href('projects', workspace.project)">{{ workspace.project }}</a></dd>
+      <dt>{{ text.branch }}</dt>
+      <dd class="mono">{{ workspace.branch }}</dd>
+      <dt>{{ text.environmentColumn }}</dt>
+      <dd><a :href="href('environments', environment.name)">{{ environment.name }}</a></dd>
+      <dt>{{ text.state }}</dt>
+      <dd><span class="badge" :data-state="workspace.state">{{ workspaceState[workspace.state] }}</span></dd>
+      <dt>{{ text.url }}</dt>
+      <dd>
+        <span v-if="workspace.url === null">{{ text.noUrl }}</span>
+        <template v-else>
+          <a v-if="webLink(workspace.url)" :href="workspace.url" target="_blank" rel="noreferrer">{{ workspace.url }}</a>
+          <span v-else>{{ workspace.url }}</span>
+          <CopyButton :value="workspace.url" />
+        </template>
+      </dd>
+      <template v-if="environment.status === 'ok' && host">
+        <dt>{{ text.urlAnswer }}</dt>
+        <dd><RouteProbe :client="client" :environment="environment.name" :host="host" /></dd>
+      </template>
+      <dt>{{ text.worktree }}</dt>
+      <dd>
+        <span class="mono">{{ workspace.worktree }}</span>
+        <template v-if="worktree">
+          <WorkStatus :worktree="worktree" />
+          <span v-if="worktrees?.observed_at" class="detail stale">{{ text.readOn(dateTime(worktrees.observed_at)) }}</span>
+        </template>
+      </dd>
+      <dt>{{ text.created }}</dt>
+      <dd>{{ workspaceText.createdBy(dateTime(workspace.created_at), creator) }}</dd>
+      <dt>{{ text.linkedTask }}</dt>
+      <dd>
+        <a v-if="linked" :href="href('tasks', `${linked.orchestrator}/${linked.task.id}`)">{{ linked.task.title }}</a>
+        <template v-else-if="tasks.missing.length">{{ text.linkedTaskUnknown(tasks.missing.join(", ")) }}</template>
+        <template v-else>{{ text.noLinkedTask }}</template>
+      </dd>
+    </dl>
+  </div>
+
+  <section aria-labelledby="workspace-containers">
+    <h2 id="workspace-containers">{{ text.containersTitle }}</h2>
+    <p v-if="containers === undefined" role="status">{{ text.loading }}</p>
+    <p v-else-if="containers === null" class="detail">{{ text.containersUnknown }}</p>
+    <p v-else-if="containers.length === 0" class="detail">{{ text.noContainer }}</p>
+    <div v-else class="scroll" role="region" tabindex="0" :aria-label="text.containersTitle + ' de ' + workspace.slug">
+      <table>
+        <caption class="visually-hidden">{{ text.containersTitle }}</caption>
+        <thead>
+          <tr><th v-for="column in text.containerColumns" :key="column" scope="col">{{ column }}</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="container in containers" :key="container.name">
+            <th scope="row">{{ container.name }}</th>
+            <td>{{ container.state }}</td>
+            <td>{{ container.cpu_percent === null ? "—" : `${container.cpu_percent} %` }}</td>
+            <td>
+              {{ container.mem_bytes === null ? "—" : text.megabytes(container.mem_bytes) }}
+              <template v-if="container.mem_limit_bytes !== null">/ {{ text.megabytes(container.mem_limit_bytes) }}</template>
+            </td>
+            <td>{{ container.pids ?? "—" }}</td>
+            <td>
+              {{ container.limits ? text.containerLimits(container.limits.cpus, container.limits.memory, container.limits.pids, container.limits.origin) : "—" }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  </TabsContent>
+  <TabsContent value="logs">
+  <section aria-labelledby="workspace-logs">
+    <h2 id="workspace-logs">{{ text.logs }}</h2>
+    <p v-if="logs === undefined" role="status">{{ text.loading }}</p>
+    <p v-else-if="logs === null" class="detail">{{ text.logsUnknown }}</p>
+    <p v-else-if="logs.length === 0" class="detail">{{ text.noLog }}</p>
+    <!-- Output of the project's containers: plain text only, never markup. -->
+    <template v-else>
+      <p>
+        <label :for="sourceId">{{ text.logSource }}</label>
+        <SelectBox
+          :id="sourceId"
+          v-model="source"
+          :options="[{ value: '', label: text.allSources }, ...sources.map((name) => ({ value: name, label: name }))]"
+        />
+        <span class="detail">{{ workspaceText.lastLines }}</span>
+      </p>
+      <pre class="log" role="log" tabindex="0" :aria-label="text.logsLabel"><template v-for="(line, index) in lines" :key="index">{{ line.time }} {{ line.container }} {{ line.text + "\n" }}</template></pre>
+    </template>
+  </section>
+  </TabsContent>
+  </TabsRoot>
+</template>

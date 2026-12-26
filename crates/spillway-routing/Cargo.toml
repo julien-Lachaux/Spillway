@@ -1,0 +1,16 @@
+[package]
+name = "spillway-routing"
+version.workspace = true
+edition.workspace = true
+description = "The model matrix (routing.toml): format, checks and ordering, shared by spillway and spillway-orchestrator"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+
+[dev-dependencies]
+proptest = "1.12.0"
+tempfile = "3"

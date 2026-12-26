@@ -81,7 +81,7 @@ never reaches a stored operator credential (covered by a test). 19 bats tests in
 |---|---|
 | herdr tabs (workstation, defined in each project, not in Spillway) | `GH_TOKEN` read-only, no SSH agent; but Git HTTPS helpers and on-disk SSH keys were not neutralised. Switch to `spillway-agent-run` |
 | `spillway-agent` sessions on the VPS (SSH, VS Code Remote) | No token, no `gh` (decision 2026-12-07). **One deploy key per repo, with write access** (`repo-add` asks for it and checks it with a dry-run push) |
-| `skills/spillway-env` | Starts no agent; uses the repo's deploy key through `git` |
+| `skills/spillway-workspace` | Starts no agent; uses the repo's deploy key through `git` |
 | `agent/*.sh`, `verify/*.sh` | Setup and checks; start no agent, no GitHub credential |
 
 **VPS status.** Not checked on the machine (no access from this session); from the code, no
@@ -90,6 +90,10 @@ against "only the operator writes". **Proposal (not applied):** add deploy keys 
 "Allow write access" (`repo-add --read-only`, with the write check replaced by a check that the
 push is refused), and push agent branches from the operator's session. The operator decides, as it
 changes the VPS workflow (agents push their branches today). Check commands are in the doc.
+
+**Decided since.** Only the operator workstation pushes (2026-12-21), and deploy keys on `dev`
+environments become read-only **later** (2026-12-23): until that is built, they keep their write
+access, which nothing must use to push.
 
 **Acceptance commands** run on the workstation by the operator (the token is not reachable from
 this session): see `docs/agents-github-readonly.md`, "Check".

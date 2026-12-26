@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Fake ssh for tests/runq.bats: skips the options, ignores the address and hands the request to
+# runq-gate, as sshd would with a forced-command key.
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -o) shift 2 ;;
+    -*) shift ;;
+    *) break ;;
+  esac
+done
+shift
+SSH_ORIGINAL_COMMAND="$*" SSH_CLIENT="127.0.0.1 0 22" exec "$RUNQ_BIN/runq-gate"

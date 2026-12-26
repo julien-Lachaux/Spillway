@@ -1,0 +1,8 @@
+#! level draft
+#! definition_too_new 3 /schema_version schema version 2
+schema_version = 2
+languages = ["C"]
+new_field = true
+
+[project]
+name = "demo-lib"

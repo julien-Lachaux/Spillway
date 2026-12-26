@@ -1,0 +1,199 @@
+# The desktop application
+
+The Tauri 2 shell (`crates/spillway/src-tauri`, package `spillway-desktop`) is one window that shows
+the view (`crates/spillway/ui`) and runs the commands of `spillway-ui-commands`
+([spec](../specs/spec-ui-data.md)). [Releases](releases.md) ship it for Linux and Windows, on
+x86_64 and ARM64; it can also be built from the sources.
+
+It is its own Cargo workspace with its own `Cargo.lock`: it needs the system webview, which the
+root workspace must not require. Nothing run at the root builds it. A test of `spillway-ui-commands`
+checks its list of commands, its permissions, its content security policy and its version.
+
+## What the window can do
+
+- It shows the view embedded in the binary. There is no development server, no remote content, and
+  it cannot navigate elsewhere or open another window.
+- It can invoke the commands of the interface and nothing else: `capabilities/main.json` lists one
+  permission per command, and no permission of Tauri itself.
+- "Ouvrir" on a workspace hands its web address to the browser of the workstation (`xdg-open`,
+  `open` or `rundll32`, which must be on the `PATH`). The other links to a web page do nothing in
+  the window: it opens no other window.
+
+## Finding your way
+
+- The sidebar lists the sections, each with its keys; it keeps only the icons in a narrow window.
+  Tasks are a tab of "Orchestrateur"; "Activité" is reached from the palette.
+- "← Retour" goes back one screen; detail screens show the section they belong to.
+- A new workspace, a new task and a new environment are dialogs over their list; "Annuler" or
+  Escape goes back.
+- A screen about an environment that does not answer, or speaks another contract, says so above
+  its content, with what to do.
+- The bell lists the latest unread notifications. The status bar sums up each environment and the
+  tasks, and ends with the client's version.
+- Keys: `Ctrl K` or `/` for the palette, `g` then a letter for a section, `n` for a new workspace,
+  `t` for a new task, `?` for the list of keys, where all but `Ctrl K` can be changed. The arrows
+  move inside a row's "⋯".
+- "Orchestrateur" has the tabs "Tâches", "Projets" (move a project) and "Processus". A task's page
+  links its card, its pull request and the workspace where the work can be tried.
+- "Aperçu" leads to a new workspace or task and shows each project's orchestrator. "Journal"
+  filters by environment, project, agent, type and severity. A deploy key found revoked by a check
+  appears in "À traiter".
+- "Règles" shows, for one project, what starts each rule, what it launches and where, with a switch
+  per environment and the history of its passes. Rules are written in the project
+  ([`.spillway/rules.toml`](spillway-project.md#rules)); only the switches change here. The name of
+  an agent leads to its row on the page of the project, which lists its agents and why each is on.
+- "Configuration" has one page per rubric. "Limites" sets the workspaces and runs an environment
+  takes at once; "Seuils d'alerte" can give an environment thresholds of its own.
+- A workspace has the tabs "Informations" and "Journaux". The page of an environment or a project
+  checks a deploy key on request; the rotation command is shown, not run.
+- "Versions" also shows the licence of the bundled fonts (IBM Plex, SIL OFL 1.1), which the
+  executable carries.
+- The first launch is a three-step wizard over the whole window (environment, GitHub, project). It
+  opens while nothing is set up, until "Terminer". Each step can be skipped and resumed.
+
+## How fresh the data is
+
+The window reads everything again every minute while it is visible, and as soon as it is again after
+more than that. What is shown stays until the answer, and the time of the last reading is at the top,
+with an "Actualiser" button to read at once. The settings are not read again: a change made to their
+files outside the application shows after the next action, or at the next start.
+
+## Setting up from the window
+
+The application adds an environment, links and unlinks GitHub, and creates or deploys a project, as
+the command line does ([spec](../specs/spec-ui-data.md#setting-up-environment-github-link-project)).
+
+- **Ajouter un environnement** takes the address and the roles of the machine, tests the connection,
+  shows where the address really leads and the fingerprint of the host key, and adds the machine once
+  you confirm it. The roles replace those the machine has.
+- **Votre GitHub App**, in the first launch, the linking page and **Configuration > GitHub**, opens
+  GitHub's form already filled in and saves the client id of [your app](projects.md#your-github-app-once).
+  Linking is offered once there is one.
+- **Configuration > GitHub** shows the linked account and unlinks it. Unlinking erases the tokens of
+  this computer only; the page says how to revoke the access on GitHub.
+- **Créer un projet** and **Lier un dépôt existant** ask what and where, then check everything the
+  deployment needs before anything is created: the programs of this computer, the release to pin,
+  your Git access to GitHub, the permissions of your app, and room on the environment. What is
+  missing comes with what repairs it. The list of repositories holds those the GitHub App has access
+  to, and whether each has `.spillway/`. The page of a project on GitHub leads there too.
+- A deployment shows the state of each step. The deploy key is the only one done by hand: the
+  application copies it, opens the page of GitHub and sees when it is added. A failed step can be retried alone. A deployment that
+  stopped is listed to be resumed or abandoned; abandoning removes it from the list only, and undoes
+  nothing on GitHub or on the environment. Stay on the page while it runs: leaving lets the current
+  step finish and starts no other.
+
+It runs
+`ssh` and `ssh-keygen` for an environment, `curl` and the system keychain for GitHub, and `git` and
+`spillway-project` to adopt Spillway. The system's programs must be on the `PATH` of the application.
+Spillway's own are looked for beside the application, then in its own folder
+(`~/.local/share/spillway/bin`, `%LOCALAPPDATA%\spillway\bin` on Windows), in `~/.local/bin`, and on
+the `PATH`. One that another account could have written is not run, and `spillway-project` must be at
+the version of the application: when it is missing, the application offers to install it in its own
+folder, from the release of its version, checked against the checksums.
+
+What fails is kept in `errors.log`, beside the database of the interface: the command, its code and
+its message, never its arguments.
+
+## From a release
+
+| System | File |
+| --- | --- |
+| Linux x86_64 | `spillway-desktop` |
+| Linux ARM64 | `spillway-desktop-aarch64-unknown-linux-gnu` |
+| Windows x86_64 | `spillway-desktop-x86_64-pc-windows-msvc.exe` |
+| Windows ARM64 | `spillway-desktop-aarch64-pc-windows-msvc.exe` |
+
+It is one executable with no installer. Nothing updates it: download the next release's file. It
+needs the programs listed above and the system's webview:
+
+- Windows: the WebView2 runtime, part of Windows 11 and of up-to-date Windows 10.
+- Linux: WebKitGTK 4.1, in the package `webkit2gtk4.1` on Fedora and `libwebkit2gtk-4.1-0` on
+  Debian or Ubuntu.
+
+Check the file against `checksums.txt`, whose [minisign signature](releases.md) covers it, with
+[minisign](https://jedisct1.github.io/minisign/) 2 or later and the three files in one folder. On
+Linux, with the name of your file:
+
+```bash
+minisign -V -p spillway-release.pub -m checksums.txt -x checksums.txt.minisig
+grep ' spillway-desktop$' checksums.txt | sha256sum --check --strict && chmod +x spillway-desktop
+```
+
+On Windows, in PowerShell. The file has no Windows (Authenticode) signature, so Windows may warn
+before running it:
+
+```powershell
+minisign -V -p spillway-release.pub -m checksums.txt -x checksums.txt.minisig
+Get-FileHash .\spillway-desktop-x86_64-pc-windows-msvc.exe -Algorithm SHA256
+```
+
+`spillway-release.pub` is the public key, from the operator. The trusted comment that minisign
+prints must name the release's version, and the hash must be the one of the file's line in
+`checksums.txt` (letter case aside).
+
+## Build on Windows
+
+Needed once:
+
+- Rust 1.92 or later, from [rustup](https://rustup.rs), with the MSVC toolchain;
+- the Visual Studio Build Tools, workload "Desktop development with C++";
+- the WebView2 runtime (part of Windows 11 and of up-to-date Windows 10);
+- Node.js 24 with npm;
+- the OpenSSH client (the Windows optional feature) on the `PATH`, to reach the environments.
+
+Then, in PowerShell, from the repository:
+
+```powershell
+cd crates\spillway\ui
+npm ci
+npm run build
+cd ..\src-tauri
+cargo build --release --locked
+.\target\release\spillway-desktop.exe
+```
+
+`npm ci` installs the exact versions of the lockfile and runs no install script (`.npmrc`). The view
+is embedded at compile time: after changing it, run both builds again.
+
+The application reads `%APPDATA%\spillway\` (`environments.toml`, `github.toml`, `ui.toml`) and keeps its database
+in `%LOCALAPPDATA%\spillway\client\ui.sqlite`. Environments are added in the application or with
+`spillway env add` ([environments](environments.md)); build the client with
+`cargo build --release --locked -p spillway` at the root.
+
+Linking GitHub keeps the tokens in Windows Credential Manager, as a generic credential named
+`spillway:github` of the signed-in user, kept on this computer (it does not roam). It needs `curl`
+(part of Windows). A sign-in without a credential set, such as some SSH sessions, is refused. The
+client's state (the GitHub lock, the deployments) is in `%LOCALAPPDATA%\spillway\client`. Neither
+the client nor the application has been used on Windows yet.
+
+## Build on Linux
+
+On Debian or Ubuntu, install the libraries of the webview (as an administrator):
+
+```sh
+sudo apt-get install build-essential libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
+  libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev
+```
+
+Then the same steps, with `/` in the paths.
+
+## On a machine without these libraries
+
+`cargo check` and `cargo clippy` link nothing: the shell can still be type-checked with a folder of
+empty `.pc` files (`Name`, `Description` and a high `Version`, nothing else), one per library the
+build scripts ask for (they name it when they fail), given in `PKG_CONFIG_PATH`. Nothing can be
+linked or run that way, tests included.
+
+## Dependencies
+
+`tauri` and `tauri-build` are pinned to an exact version. CI runs `cargo deny` on both lockfiles
+with `.github/deny.toml`.
+
+The shell's `Cargo.lock` also locks the dependencies of the workspace crates it uses, so a change
+in the root `Cargo.lock` can make it stale. CI checks it first. To refresh it, adding only what is
+missing, then check it (from the root):
+
+```sh
+cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
+cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
+```

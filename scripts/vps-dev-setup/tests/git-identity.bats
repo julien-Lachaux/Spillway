@@ -59,12 +59,28 @@ setup() {
   [ "$status" -eq 2 ]; [ -z "$output" ]
 }
 
+@test "operator: from the settings file, the environment wins, an error with neither" {
+  export SPILLWAY_LIMITS_FILE="$BATS_TEST_TMPDIR/conf"
+  echo 'SPILLWAY_OPERATOR=John Smith' > "$SPILLWAY_LIMITS_FILE"
+  [ "$(operator_name "$SPILLWAY_LIMITS_FILE")" = "Jane Doe" ]
+  unset SPILLWAY_OPERATOR
+  run bash "$IDENTITY" --human
+  [ "$status" -eq 0 ]
+  eval "$output"
+  [ "$GIT_AUTHOR_NAME" = "John Smith via Spillway Agent (human)" ]
+  echo 'SPILLWAY_OPERATOR="John Smith"' > "$SPILLWAY_LIMITS_FILE"   # quotes tolerated
+  [ "$(operator_name "$SPILLWAY_LIMITS_FILE")" = "John Smith" ]
+  rm "$SPILLWAY_LIMITS_FILE"
+  run --separate-stderr bash "$IDENTITY" --human
+  [ "$status" -ne 0 ]; [ -z "$output" ]; [[ "$stderr" == *"SPILLWAY_OPERATOR"* ]]
+}
+
 # --- end-to-end (throwaway HOME) --------------------------------------------
 
 e2e_setup() {
   export HOME="$BATS_TEST_TMPDIR/home"; mkdir -p "$HOME"
-  GITHUB_EMAIL=1+jane@users.noreply.github.com GITLAB_EMAIL=2-jane@users.noreply.gitlab.com bash "$SETUP" >/dev/null
-  git init -q "$BATS_TEST_TMPDIR/repo"; cd "$BATS_TEST_TMPDIR/repo"
+  SPILLWAY_GITHUB_EMAIL=1+jane@users.noreply.github.com SPILLWAY_GITLAB_EMAIL=2-jane@users.noreply.gitlab.com bash "$SETUP" >/dev/null
+  git init -q "$BATS_TEST_TMPDIR/repo"; cd "$BATS_TEST_TMPDIR/repo" || exit
   echo a > f; git add f
 }
 
@@ -100,6 +116,6 @@ e2e_setup() {
 
 @test "e2e: setup is idempotent" {
   e2e_setup
-  GITHUB_EMAIL=1+jane@users.noreply.github.com GITLAB_EMAIL=2-jane@users.noreply.gitlab.com bash "$SETUP" >/dev/null
+  SPILLWAY_GITHUB_EMAIL=1+jane@users.noreply.github.com SPILLWAY_GITLAB_EMAIL=2-jane@users.noreply.gitlab.com bash "$SETUP" >/dev/null
   [ "$(git config --global --get-all 'includeIf.hasconfig:remote.*.url:git@github-*:*/**.path' | wc -l)" -eq 1 ]
 }

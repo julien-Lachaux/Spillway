@@ -1,0 +1,119 @@
+//! The providers of agents of this environment, and `provider.check`.
+//!
+//! The command that runs a provider's agent is configuration of the environment, never of a
+//! request or a project: `providers.toml`, beside the settings file (root's on a remote
+//! environment).
+
+use std::collections::BTreeMap;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use spillway_common::envelope::{ContractError, ErrorCode};
+use spillway_common::environment::Kind;
+
+use super::{Context, Output};
+use crate::machine::{read_bounded, Machine};
+use crate::process;
+
+const REMOTE_FILE: &str = "etc/spillway/providers.toml";
+const LOCAL_FILE: &str = ".config/spillway/providers.toml";
+const MAX_FILE_BYTES: u64 = 64 * 1024;
+const TEST_LIMIT: Duration = Duration::from_secs(60);
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Provider {
+    /// The argv of an agent session. A whole argument `{model}` or `{role}` is replaced.
+    pub command: Vec<String>,
+    /// The argv that exits 0 when the provider answers.
+    pub test: Option<Vec<String>>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct File {
+    #[serde(default)]
+    providers: BTreeMap<String, Provider>,
+}
+
+fn invalid_file(path: &Path, why: &str) -> ContractError {
+    ContractError::new(
+        ErrorCode::NotConfigured,
+        format!("cannot use {}: {why}", path.display()),
+    )
+}
+
+/// The configured providers; none without a file.
+pub fn load(machine: &Machine, kind: Kind) -> Result<BTreeMap<String, Provider>, ContractError> {
+    let path = match kind {
+        Kind::Remote => Some(machine.path(REMOTE_FILE)),
+        Kind::Local => machine.in_home(LOCAL_FILE),
+    };
+    let Some(path) = path else {
+        return Ok(BTreeMap::new());
+    };
+    let bytes = match read_bounded(&path, MAX_FILE_BYTES) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
+        Err(e) => return Err(invalid_file(&path, &e.to_string())),
+    };
+    let text = String::from_utf8(bytes).map_err(|_| invalid_file(&path, "not UTF-8"))?;
+    // The parser's message may quote the file: only the fact is reported.
+    let file: File = toml::from_str(&text)
+        .map_err(|_| invalid_file(&path, "not the expected TOML of [providers.<name>]"))?;
+    let empty = |argv: &Vec<String>| argv.first().is_none_or(|p| p.is_empty());
+    if file
+        .providers
+        .values()
+        .any(|p| empty(&p.command) || p.test.as_ref().is_some_and(empty))
+    {
+        return Err(invalid_file(&path, "a command has no program"));
+    }
+    Ok(file.providers)
+}
+
+/// An absolute path, or a name looked for where programs are; never relative to a folder.
+pub fn program(machine: &Machine, name: &str) -> Option<PathBuf> {
+    let path = Path::new(name);
+    let found = if path.is_absolute() {
+        Some(path.to_path_buf())
+    } else if name.contains(['/', '\\']) {
+        None
+    } else {
+        machine.program(name)
+    };
+    found.filter(|p| p.is_file())
+}
+
+#[derive(Debug, Serialize)]
+pub struct ProviderState {
+    pub provider: String,
+    pub configured: bool,
+    /// `null`: not tested.
+    pub responds: Option<bool>,
+}
+
+pub async fn check(context: &Context<'_>, test: bool) -> Result<Output, ContractError> {
+    let mut providers = Vec::new();
+    for (name, provider) in load(context.machine, context.settings.kind)? {
+        let configured = program(context.machine, &provider.command[0]).is_some();
+        let mut responds = None;
+        if let Some(argv) = provider.test.as_ref().filter(|_| test) {
+            let args: Vec<&str> = argv[1..].iter().map(String::as_str).collect();
+            responds = Some(match program(context.machine, &argv[0]) {
+                Some(path) => process::run(context.machine, &path, &args, TEST_LIMIT)
+                    .await
+                    .is_ok_and(|done| done.code == Some(0)),
+                None => false,
+            });
+        }
+        providers.push(ProviderState {
+            provider: name,
+            configured,
+            responds,
+        });
+    }
+    Ok(Output::Providers { providers })
+}

@@ -15,6 +15,9 @@
 # - Git over HTTPS to github.com uses the read-only token: every credential helper from
 #   the user's Git config is reset for the command, so Git never falls back to a stored
 #   credential of the operator.
+# - No credential prompt: GIT_ASKPASS is empty (Git then ignores core.askPass and SSH_ASKPASS),
+#   GIT_TERMINAL_PROMPT is 0 and SSH_ASKPASS_REQUIRE is never. Without a credential, Git fails
+#   instead of opening a window on the operator's screen.
 #
 # The token value is read with a shell builtin and only ever passed through the
 # environment: it never appears in a command line, a log or a process list.
@@ -95,7 +98,8 @@ main() {
 
   # GH_TOKEN goes through the environment of `env`, not its arguments.
   GH_TOKEN="$token" exec env \
-    -u SSH_AUTH_SOCK -u GITHUB_TOKEN -u GH_ENTERPRISE_TOKEN -u GITHUB_ENTERPRISE_TOKEN -- \
+    -u SSH_AUTH_SOCK -u GITHUB_TOKEN -u GH_ENTERPRISE_TOKEN -u GITHUB_ENTERPRISE_TOKEN \
+    -u SSH_ASKPASS -- GIT_ASKPASS= GIT_TERMINAL_PROMPT=0 SSH_ASKPASS_REQUIRE=never \
     "${gitenv[@]}" "$@"
 }
 

@@ -1,0 +1,7 @@
+#! level draft
+#! schema_violation 7 /project/name rule: pattern
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "-demo lib"

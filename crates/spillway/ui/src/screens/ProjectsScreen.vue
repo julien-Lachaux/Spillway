@@ -1,0 +1,68 @@
+<script setup lang="ts">
+import PageHeader from "../components/PageHeader.vue";
+import UnfinishedDeployments from "../components/UnfinishedDeployments.vue";
+import { computed } from "vue";
+
+import type { DataClient } from "../data/client";
+import type { Collected, EnvironmentSnapshot, ProjectRules } from "../data/types";
+import { isEnabled, rulesOf, unreadRepositories, type Project } from "../model";
+import { href } from "../route";
+import { listText, rulesText, text } from "../strings";
+
+const props = defineProps<{ client: DataClient; environments: EnvironmentSnapshot[]; projects: Project[]; rules: Collected<ProjectRules> | null }>();
+
+const unread = computed(() => unreadRepositories(props.environments));
+const distinct = (values: (string | null)[]) => [...new Set(values.filter((v) => v !== null))].join(", ");
+const remote = (project: Project) =>
+  distinct(project.clones.map((c) => c.repository.remote?.replace(/^github\//, "") ?? null));
+const pinned = (project: Project) => distinct(project.clones.map((c) => c.repository.min_version));
+const ruleCount = (project: Project) => {
+  const found = rulesOf(props.rules?.items ?? [], project.id);
+  return found && rulesText.count(found.rules.filter(isEnabled).length, found.rules.length);
+};
+const withoutCommand = (project: Project) =>
+  project.clones.length > 0 && project.clones.every((c) => !c.repository.has_up_command);
+</script>
+
+<template>
+  <PageHeader>
+    <template #actions>
+      <a class="btn primary" :href="href('new-project')">{{ listText.createProject }}</a>
+      <a class="btn" :href="href('new-project', 'existing')">{{ listText.linkRepository }}</a>
+    </template>
+  </PageHeader>
+  <UnfinishedDeployments :client="client" />
+  <p v-if="unread.length" class="reason">{{ text.repositoriesNotRead(unread.join(", ")) }}</p>
+  <p v-if="projects.length === 0" class="detail">{{ text.noProject }}</p>
+  <div v-else class="scroll" role="region" tabindex="0" :aria-label="text.sections.projects">
+    <table>
+      <caption class="visually-hidden">{{ text.sections.projects }}</caption>
+      <thead>
+        <tr><th v-for="column in text.projectColumns" :key="column" scope="col">{{ column }}</th></tr>
+      </thead>
+      <tbody>
+        <tr v-for="project in projects" :key="project.id">
+          <th scope="row">
+            <a :href="href('projects', project.id)">{{ project.id }}</a>
+            <span v-if="withoutCommand(project)" class="detail">{{ text.noUpCommand }}</span>
+          </th>
+          <td>{{ project.group ?? text.noGroup }}</td>
+          <td><code>{{ remote(project) || text.unknown }}</code></td>
+          <td>
+            <span v-if="project.clones.length === 0" class="detail">{{ text.noClone }}</span>
+            <span v-for="{ environment } in project.clones" :key="environment.name" class="clone">
+              <a :href="href('environments', environment.name)">{{ environment.name }}</a>
+              <span v-if="environment.status !== 'ok'" class="detail stale">{{ text.stale }}</span>
+            </span>
+          </td>
+          <td class="mono">{{ pinned(project) || text.noPin }}</td>
+          <td>{{ project.workspaces.length }}</td>
+          <td>
+            <a v-if="ruleCount(project)" :href="href('rules', project.id)" :aria-label="`${rulesText.manageOf(project.id)} : ${ruleCount(project)}`">{{ ruleCount(project) }}</a>
+            <template v-else>{{ text.unknown }}</template>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</template>

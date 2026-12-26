@@ -1,0 +1,46 @@
+[
+ {
+  "AutoRemove": false,
+  "Command": [
+   "sh",
+   "-c",
+   "echo out; echo err >&2; printf \"a\\033[31mb\\n\"; exec sleep 60"
+  ],
+  "CreatedAt": "2 seconds ago",
+  "CIDFile": "",
+  "Exited": false,
+  "ExitedAt": -62135596800,
+  "ExitCode": 0,
+  "ExposedPorts": null,
+  "Id": "6e0ab36f1bb9f8c94256dbc60994d0d4a8c14f2fe715aff8d94c39533fe95ab2",
+  "Image": "docker.io/library/alpine:3.22",
+  "ImageID": "812e99317af7009fea987b5ad913e63f8494c2d6e596b59b6ac8b8f91f7766e8",
+  "IsInfra": false,
+  "Labels": {
+   "io.spillway.test": "fixture",
+   "io.spillway.workspace": "demo"
+  },
+  "Mounts": [
+   "/src",
+   "/tmp",
+   "/data"
+  ],
+  "Names": [
+   "ws-demo-web"
+  ],
+  "Namespaces": {},
+  "Networks": [
+   "ws-demo_app"
+  ],
+  "Pid": 2474702,
+  "Pod": "",
+  "PodName": "",
+  "Ports": null,
+  "Restarts": 0,
+  "Size": null,
+  "StartedAt": 1797888101,
+  "State": "running",
+  "Status": "Up 2 seconds",
+  "Created": 1797888100
+ }
+]
