@@ -2,6 +2,7 @@
 //! one declares: its commands, its limits and the Spillway version it pins. Everything read in
 //! a worktree is untrusted.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -214,6 +215,45 @@ pub fn test_commands(text: &str) -> Result<Vec<(String, Vec<String>)>, ContractE
         commands.push((format!("tests.{name}"), argv));
     }
     Ok(commands)
+}
+
+/// What a definition says of the runs of the project on a runner.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Runs {
+    pub project_name: Option<String>,
+    pub prepare: Vec<String>,
+    pub env: BTreeMap<String, String>,
+    pub env_template: Option<String>,
+}
+
+pub fn runs(text: &str) -> Result<Runs, ContractError> {
+    parse_definition(text)?;
+    let tree: toml::Table = text
+        .parse()
+        .map_err(|_| broken("the project definition is not valid TOML".into()))?;
+    let Some(runs) = tree.get("runs").and_then(toml::Value::as_table) else {
+        return Ok(Runs::default());
+    };
+    let string = |v: &toml::Value| v.as_str().map(str::to_string);
+    let prepare = match runs.get("prepare") {
+        None => Vec::new(),
+        Some(value) => value
+            .as_array()
+            .and_then(|items| items.iter().map(string).collect::<Option<Vec<_>>>())
+            .ok_or_else(|| broken("runs.prepare is still to be decided".into()))?,
+    };
+    Ok(Runs {
+        project_name: runs.get("project_name").and_then(string),
+        prepare,
+        env: runs
+            .get("env")
+            .and_then(toml::Value::as_table)
+            .into_iter()
+            .flatten()
+            .filter_map(|(name, value)| Some((name.clone(), string(value)?)))
+            .collect(),
+        env_template: runs.get("env_template").and_then(string),
+    })
 }
 
 /// The rules of a rules file that start a run, with their argv. A file with an error has none.

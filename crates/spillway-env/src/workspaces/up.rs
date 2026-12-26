@@ -25,7 +25,7 @@ use super::exec::{self, Spec};
 use super::git::Git;
 use super::project::{self, Definition, Project};
 use super::store::{canonical, create_private_dir, Record};
-use super::{engine_error, internal, read, route, runtime, Context, Output};
+use super::{engine_error, internal, read, route, run_settings, runtime, Context, Output};
 use crate::machine::{Machine, SEARCH_PATH};
 use crate::repo;
 use crate::settings;
@@ -65,6 +65,9 @@ pub async fn run(context: &Context<'_>, input: &Input<'_>) -> Result<Output, Con
 
     let (mut record, new, _lock) = reserve(context, &project, input)?;
     let made = ensure_worktree(context, &git, &project, input, &record, new).await;
+    if made.is_ok() {
+        run_settings::name_on_runner(context, &git, &project).await;
+    }
     drop(repositories);
     let result = match made {
         Ok(()) => match start(context, &mut record).await {
@@ -621,6 +624,10 @@ pub async fn run_command(
         (
             "SPILLWAY_ENV_NAME",
             context.settings.get(settings::ENV_NAME).unwrap_or_default(),
+        ),
+        (
+            settings::RUNNER,
+            context.settings.get(settings::RUNNER).unwrap_or_default(),
         ),
         ("SPILLWAY_EDGE_NETWORK", context.edge()),
         ("SPILLWAY_CONTAINER_CPUS", cpus.as_str()),

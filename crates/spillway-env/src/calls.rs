@@ -226,7 +226,7 @@ mod tests {
 
     #[test]
     fn every_command_is_recorded_or_a_read() {
-        const READS: [&str; 28] = [
+        const READS: [&str; 29] = [
             "version",
             "environment.info",
             "environment.check",
@@ -252,6 +252,7 @@ mod tests {
             "workspace.changes",
             "provider.check",
             "project.definition",
+            "project.run-settings",
             "project.refs",
             "rule.show",
             "workspace.tests-show",

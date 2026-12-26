@@ -107,7 +107,7 @@ async function markAll(): Promise<void> {
           <div class="popover-head">
             <h2>{{ text.bellTitle }}</h2>
             <span class="detail">{{ text.bellUnread(unread.length) }}</span>
-            <button v-if="unread.length" type="button" class="ghost" @click="markAll">{{ text.markAllShort }}</button>
+            <button v-if="unread.length" type="button" class="ghost" @click="markAll">{{ text.markAllRead }}</button>
           </div>
           <p v-if="failure"><FailureNote :failure="failure" /></p>
           <p v-if="shown.length === 0" class="detail">{{ text.noUnread }}</p>
