@@ -867,6 +867,18 @@ kbd {
   white-space: nowrap;
 }
 
+/* Why it failed goes under the whole row: the buttons stay side by side. */
+#page-actions .action:has(> .failure) {
+  display: contents;
+}
+
+#page-actions .failure {
+  order: 1;
+  flex: 1 0 100%;
+  /* As wide as the buttons: a long sentence must not push them under the title. */
+  contain: inline-size;
+}
+
 .banner {
   margin-bottom: 12px;
   padding: 10px 12px;
@@ -3006,6 +3018,16 @@ main > .actions {
 
 .deployment + .actions {
   margin-top: 12px;
+}
+
+/* What the core says, for a report: a long word breaks instead of widening the page. */
+.failure > .detail,
+.detail code {
+  overflow-wrap: anywhere;
+}
+
+.failure > .detail {
+  display: block;
 }
 
 /* No text leaves its block: what stays on one line elsewhere wraps inside a card. A table in a

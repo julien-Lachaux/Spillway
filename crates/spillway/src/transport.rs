@@ -16,6 +16,8 @@ use crate::programs;
 
 /// Time to open the connection before the environment is declared unreachable.
 const CONNECT_SECONDS: u32 = 10;
+/// The longest a call may take and still be a reading.
+const SHORT_CALL: Duration = Duration::from_secs(60);
 /// One line, hence one result.
 const MAX_LINE_BYTES: u64 = 16 * 1024 * 1024;
 /// Everything read during one call.
@@ -129,6 +131,17 @@ pub enum Verb {
     Rpc,
 }
 
+/// How `ssh` notices that the machine at the other end is gone: seconds between two questions, and
+/// how many may stay without an answer. The server answers them whatever the program is doing.
+fn alive(limit: Duration) -> [String; 2] {
+    // A long call holds through a short cut of the network. A reading is made again soon.
+    let (interval, count) = if limit > SHORT_CALL { (15, 4) } else { (5, 3) };
+    [
+        format!("ServerAliveInterval={interval}"),
+        format!("ServerAliveCountMax={count}"),
+    ]
+}
+
 impl Verb {
     fn name(self) -> &'static str {
         match self {
@@ -138,7 +151,12 @@ impl Verb {
     }
 }
 
-fn command(target: &Target, program: Program, verb: Verb) -> Result<Command, String> {
+fn command(
+    target: &Target,
+    program: Program,
+    verb: Verb,
+    limit: Duration,
+) -> Result<Command, String> {
     match target {
         Target::Local => {
             let path = programs::find(program.name())
@@ -152,7 +170,7 @@ fn command(target: &Target, program: Program, verb: Verb) -> Result<Command, Str
             if let Some(key) = key {
                 options.extend(key_options(key)?);
             }
-            ssh(address, pin, &options, program, verb)
+            ssh(address, pin, &options, program, verb, limit)
         }
     }
 }
@@ -164,18 +182,13 @@ pub(crate) fn ssh(
     more: &[String],
     program: Program,
     verb: Verb,
+    limit: Duration,
 ) -> Result<Command, String> {
     let mut options = more.to_vec();
-    let own = [
-        "PreferredAuthentications=publickey",
-        "ServerAliveInterval=15",
-        "ServerAliveCountMax=4",
-    ]
-    .into_iter()
-    .chain(OWN_CONNECTION)
-    .map(String::from);
-    options.extend(own);
+    options.push("PreferredAuthentications=publickey".into());
+    options.extend(OWN_CONNECTION.map(String::from));
     options.push(format!("ConnectTimeout={CONNECT_SECONDS}"));
+    options.extend(alive(limit));
     options.extend(pin.options()?);
     let mut command = Command::new("ssh");
     // From the desktop application, `ssh` must not open a console window at each call.
@@ -240,7 +253,7 @@ pub fn call(
         Target::Local => program.name(),
         Target::Remote { .. } => "ssh",
     };
-    let command = command(target, program, verb)?;
+    let command = command(target, program, verb, limit)?;
     run(command, started, input, limit, |_| {}, on_line)
 }
 
