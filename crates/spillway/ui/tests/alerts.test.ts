@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fakeClient } from "../src/data/client";
+import { CommandFailure } from "../src/failure";
 import { axeViolations } from "./axe";
 import { mount, unmountAll } from "./mount";
 
@@ -42,10 +43,11 @@ describe("the notifications of the system", () => {
 
   it("says why a test did not leave", async () => {
     const user = userEvent.setup();
-    const testNotification = () => Promise.reject(new Error("no server"));
+    const testNotification = () => Promise.reject(new CommandFailure("notification_failed", "no server"));
     const screen = mount({ ...fakeClient(), testNotification }, hash);
     await user.click(await screen.findByRole("button", { name: "Tester une notification" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("no server");
+    expect((await screen.findByRole("alert")).textContent).toContain("n'a pas pris la notification");
+    expect(document.body.textContent).toContain("no server");
   });
 
   it("reads again when the window comes back after a while, and keeps what it shows on a failure", async () => {

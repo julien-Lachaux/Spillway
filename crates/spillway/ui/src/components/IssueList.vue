@@ -2,6 +2,8 @@
 import { nextTick, ref, useTemplateRef } from "vue";
 
 import { usePerform } from "../actions";
+import FailureNote from "./FailureNote.vue";
+import { explain, type Explained } from "../failure";
 import type { DataClient } from "../data/client";
 import { dateTime, shortTime } from "../format";
 import { levelGlyph } from "../model";
@@ -17,7 +19,7 @@ const props = defineProps<{
 }>();
 
 const perform = usePerform();
-const failure = ref<string | null>(null);
+const failure = ref<Explained | null>(null);
 const list = useTemplateRef<HTMLElement>("list");
 /** The button stays with the other action, and keeps the focus. A row that leaves the list gives it to
  * the next one; after the last, the window gives it to the title. */
@@ -35,13 +37,13 @@ async function mark(one: News, event: MouseEvent): Promise<void> {
     const rows = list.value?.querySelectorAll<HTMLElement>("li > button") ?? [];
     (rows[at] ?? rows[rows.length - 1])?.focus();
   } catch (error) {
-    failure.value = error instanceof Error ? error.message : String(error);
+    failure.value = explain(error);
   }
 }
 </script>
 
 <template>
-  <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
+  <p v-if="failure"><FailureNote :failure="failure" /></p>
   <ul ref="list" class="issues" :class="compact ? 'compact' : 'page'">
     <li v-for="one in news" :key="one.id">
       <span class="unread-dot" :data-unread="!one.read" aria-hidden="true"></span>

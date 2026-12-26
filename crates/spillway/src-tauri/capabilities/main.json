@@ -68,6 +68,9 @@
     "allow-project-agents",
     "allow-approvals",
     "allow-approve",
+    "allow-groups",
+    "allow-group-save",
+    "allow-group-sync",
     "allow-desktop",
     "allow-notification-test"
   ]

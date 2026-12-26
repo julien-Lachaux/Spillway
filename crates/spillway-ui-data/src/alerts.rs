@@ -263,6 +263,7 @@ mod tests {
         let on = Notifications::default();
         let stale = What::Status {
             status: Status::Stale,
+            code: None,
             reason: Some("secret".into()),
         };
         let title = || ("t-1".to_string(), "secret title".to_string());

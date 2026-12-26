@@ -16,6 +16,7 @@ import type {
   Configuration,
   EnvironmentSnapshot,
   Issue,
+  KnownGroup,
   Notice,
   Orchestrator,
   ProjectGroup,
@@ -44,6 +45,7 @@ import OrchestratorScreen from "./screens/OrchestratorScreen.vue";
 import TaskScreen from "./screens/TaskScreen.vue";
 import TasksScreen from "./screens/TasksScreen.vue";
 import { useShortcuts } from "./shortcuts";
+import EditGroupScreen from "./screens/EditGroupScreen.vue";
 import GroupScreen from "./screens/GroupScreen.vue";
 import GroupsScreen from "./screens/GroupsScreen.vue";
 import NewTaskScreen from "./screens/NewTaskScreen.vue";
@@ -64,7 +66,7 @@ import WorkspaceScreen from "./screens/WorkspaceScreen.vue";
 import WorkspacesScreen from "./screens/WorkspacesScreen.vue";
 import { sshAgentKey, waitingKey, waitingOf } from "./approvals";
 import ApprovalsScreen from "./screens/ApprovalsScreen.vue";
-import { approvalText, deployText, projectFormText, text, wizardText } from "./strings";
+import { approvalText, deployText, groupText, projectFormText, text, wizardText } from "./strings";
 import { explain } from "./failure";
 import { reread } from "./load";
 import { newsOf } from "./news";
@@ -78,6 +80,7 @@ const placeTitles = {
   "add-environment": text.addEnvironment,
   "link-github": text.linkGithub,
   "new-project": text.newProject,
+  "new-group": groupText.create,
   approvals: approvalText.screen,
   deployment: text.sections.projects,
 };
@@ -88,6 +91,7 @@ const issues = shallowRef<Issue[]>([]);
 const notices = shallowRef<Collected<Notice> | null>(null);
 const news = computed(() => newsOf(issues.value, notices.value?.items ?? []));
 const projects = shallowRef<ProjectGroup[]>([]);
+const groups = shallowRef<KnownGroup[]>([]);
 const tasks = shallowRef<Collected<TrackedTask>>({ items: [], missing: [] });
 const configuration = shallowRef<Configuration | null>(null);
 const orchestrators = shallowRef<Orchestrator[] | null>(null);
@@ -141,7 +145,7 @@ const title = computed(
     project.value?.id ??
     workspace.value?.workspace.branch ??
     task.value?.task.title ??
-    group.value ??
+    groups.value.find((g) => g.name === group.value)?.name ??
     (deployment.value && deployText.title(deployment.value.repository, deployment.value.environment)) ??
     (newTask.value
       ? text.newTask
@@ -155,26 +159,29 @@ const title = computed(
             text.sections[route.value.screen as Screen])),
 );
 /** The creation form shown, over the list it adds to. */
-const creating = computed(() => {
-  if (newWorkspace.value) return { list: "workspaces" as const, title: text.newWorkspace };
-  if (newTask.value) return { list: "tasks" as const, title: text.newTask };
+const creating = computed((): { list: "workspaces" | "tasks" | "environments" | "groups" | "projects"; title: string; item?: string } | null => {
+  if (newWorkspace.value) return { list: "workspaces", title: text.newWorkspace };
+  if (newTask.value) return { list: "tasks", title: text.newTask };
   if (route.value.screen === "add-environment") {
-    return { list: "environments" as const, title: text.addEnvironment };
+    return { list: "environments", title: text.addEnvironment };
   }
+  if (route.value.screen === "new-group") return { list: "groups", title: groupText.create };
+  const edited = route.value.part === "edit" && groups.value.find((g) => g.name === group.value);
+  if (edited) return { list: "groups", title: groupText.editName(edited.name), item: edited.name };
   if (route.value.screen === "new-project") {
     const title = route.value.item === null ? projectFormText.createTitle : projectFormText.linkTitle;
-    return { list: "projects" as const, title };
+    return { list: "projects", title };
   }
   return null;
 });
 /** The title of the page: under a form, the one of its list. */
 const pageTitle = computed(() =>
-  creating.value ? text.sections[creating.value.list] : title.value,
+  creating.value ? (creating.value.item ?? text.sections[creating.value.list]) : title.value,
 );
 /** Leaves a form for where it was opened from. */
 function leave(): void {
   if (depth.value > 0) history.back();
-  else if (creating.value) replace(href(creating.value.list));
+  else if (creating.value) replace(href(creating.value.list, creating.value.item));
 }
 /** Where the screens outside the sections belong. */
 const placeParents: Record<Exclude<Place, Screen>, Screen> = {
@@ -182,13 +189,14 @@ const placeParents: Record<Exclude<Place, Screen>, Screen> = {
   "add-environment": "environments",
   "link-github": "configuration",
   "new-project": "projects",
+  "new-group": "groups",
   approvals: "projects",
   deployment: "projects",
 };
 /** The place of the shortcuts, inside the configuration. */
 const SHORTCUTS = "shortcuts";
 const parent = computed(() => {
-  if (creating.value) return null;
+  if (creating.value && !creating.value.item) return null;
   const { screen, item } = route.value;
   const section = screen in placeParents
     ? placeParents[screen as keyof typeof placeParents]
@@ -212,9 +220,11 @@ const current = computed(() =>
     ? "orchestrator"
     : route.value.screen === "add-environment"
       ? "environments"
-      : ["new-project", "deployment", "approvals"].includes(route.value.screen)
-        ? "projects"
-        : route.value.screen,
+      : route.value.screen === "new-group"
+        ? "groups"
+        : ["new-project", "deployment", "approvals"].includes(route.value.screen)
+          ? "projects"
+          : route.value.screen,
 );
 /** The keys of a section, shown beside it while the shortcuts are on. */
 const hint = (action: Action) => {
@@ -285,18 +295,20 @@ function live() {
     props.client.attention(),
     props.client.projects(),
     props.client.tasks(),
+    props.client.groups(),
     props.client.orchestrators().catch(() => null),
     props.client.rules().catch(() => null),
     props.client.notices().catch(() => null),
   ]);
 }
-function put([all, waiting, grouped, tracked, processes, reactions, ended]: Awaited<ReturnType<typeof live>>): void {
+function put([all, waiting, grouped, tracked, known, processes, reactions, ended]: Awaited<ReturnType<typeof live>>): void {
   rules.value = reactions;
   notices.value = ended;
   orchestrators.value = processes;
   tasks.value = tracked;
   issues.value = waiting;
   projects.value = grouped;
+  groups.value = known;
   environments.value = all;
   readAt.value = new Date().toISOString();
   missed.value = false;
@@ -435,7 +447,7 @@ useShortcuts({
   palette: () => (palette.value = environments.value !== null),
   help,
 });
-watch(title, (value) => (document.title = `${value} · Spillway`), { immediate: true });
+watch(() => creating.value?.title ?? title.value, (value) => (document.title = `${value} · Spillway`), { immediate: true });
 watch(route, async () => {
   if (turning) {
     turning = false;
@@ -552,9 +564,16 @@ watch(route, async () => {
         />
         <p v-else>{{ deployText.unknown }}</p>
       </template>
-      <template v-else-if="route.screen === 'groups'">
-        <GroupsScreen v-if="group === null" :projects="linkedProjects" />
-        <GroupScreen v-else :key="group" :group="group" :projects="linkedProjects" />
+      <template v-else-if="route.screen === 'groups' || route.screen === 'new-group'">
+        <GroupsScreen v-if="group === null" :groups="groups" :projects="linkedProjects" />
+        <GroupScreen
+          v-else
+          :key="group"
+          :client="client"
+          :environments="environments"
+          :group="groups.find((g) => g.name === group) ?? null"
+          :projects="linkedProjects"
+        />
       </template>
       <NotificationsScreen
         v-else-if="route.screen === 'notifications'"
@@ -669,6 +688,14 @@ watch(route, async () => {
           v-else-if="creating.list === 'tasks'"
           :client="client"
           :orchestrators="orchestrators ?? []"
+          :projects="linkedProjects"
+        />
+        <EditGroupScreen
+          v-else-if="creating.list === 'groups'"
+          :key="creating.item ?? ''"
+          :client="client"
+          :group="groups.find((g) => g.name === creating?.item) ?? null"
+          :groups="groups"
           :projects="linkedProjects"
         />
         <NewProjectScreen

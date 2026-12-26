@@ -9,6 +9,7 @@ mod dispatch;
 mod error;
 mod errors;
 mod fleet;
+mod groups;
 mod news;
 mod open;
 mod reads;

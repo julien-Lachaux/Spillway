@@ -191,6 +191,8 @@ export interface EnvironmentSnapshot {
   status: EnvironmentStatus;
   /** Why the status is not `ok`. */
   reason: string | null;
+  /** The code of that reason. */
+  code?: string | null;
   version: string | null;
   /** UTC, RFC 3339. */
   last_contact: string | null;
@@ -199,6 +201,8 @@ export interface EnvironmentSnapshot {
   stats: EnvironmentStats | null;
   checks: Check[] | null;
   repositories: Repository[] | null;
+  /** `null`: never read, or its `spillway-env` does not know them. */
+  groups?: Group[] | null;
   /** `null`: never read. */
   workspaces: Workspace[] | null;
   /** The commands that wait for the operator's approval; absent or `null`: not known. */
@@ -266,13 +270,13 @@ export type Issue = {
   since: string;
   read: boolean;
 } & (
-  | { type: "status"; status: Exclude<EnvironmentStatus, "ok">; reason: string | null }
+  | { type: "status"; status: Exclude<EnvironmentStatus, "ok">; reason: string | null; code: string | null }
   | { type: "limit"; used: number; limit: number }
   | { type: "cpu" | "memory"; value: number; threshold: number }
-  | { type: "workspace-failed"; slug: string; message: string | null }
+  | { type: "workspace-failed"; slug: string; code: string | null; message: string | null }
   | { type: "workspace-containers"; slug: string }
   | { type: "check"; check: Check["id"]; message: string }
-  | { type: "warning"; message: string }
+  | { type: "warning"; code: string; message: string }
   | { type: "update"; version: string; message: string | null }
   | { type: "task-failed"; task: string; title: string; error: string | null }
   | { type: "task-approval" | "task-review"; task: string; title: string }
@@ -295,6 +299,72 @@ export interface ProjectGroup {
   group: string | null;
   clones: { environment: string; repository: Repository }[];
   workspaces: { environment: string; workspace: Workspace }[];
+}
+
+/** The shared context of a group on one environment (`group.list`). */
+export interface SharedContext {
+  /** `<forge>/<owner>/<repo>`. */
+  remote: string;
+  dir: string;
+  cloned: boolean;
+  commit: string | null;
+  last_fetch: string | null;
+  key: { fingerprint: string | null };
+}
+
+/** A group as one environment says it (`group.list`). */
+export interface Group {
+  name: string;
+  description: string;
+  context: SharedContext | null;
+  projects: string[];
+  updated_at: string | null;
+}
+
+/** What at least one environment says of a group. */
+export interface GroupValue {
+  description: string;
+  /** `<forge>/<owner>/<repo>`. */
+  context: string | null;
+  environments: string[];
+}
+
+/** `outdated`: its `spillway-env` does not know the groups. `unknown`: it never said. */
+export type PlaceState = "same" | "different" | "missing" | "outdated" | "unknown";
+
+/** A group of every environment, as the core gathers them. */
+export interface KnownGroup {
+  name: string;
+  /** One: the values of the group. Several: the operator chooses. None: nothing was said. */
+  values: GroupValue[];
+  /** The `dev` environments, by name. */
+  places: { environment: string; state: PlaceState; context: SharedContext | null }[];
+}
+
+/** What creating or changing a group asks for. */
+export interface GroupValues {
+  name: string;
+  description: string;
+  /** `owner/repo` on GitHub, or `<forge>/<owner>/<repo>`. */
+  context: string | null;
+  /** Refused when the group exists. */
+  create: boolean;
+}
+
+/** What one environment did with it. */
+export interface GroupSaved {
+  environment: string;
+  error: { code: string; message: string } | null;
+  /** Fingerprint of a key to delete on the forge. */
+  removed_key: string | null;
+}
+
+/** A deploy key to add on the forge, read-only, before the context can be cloned. */
+export interface ContextKey {
+  page: string;
+  title: string;
+  public_key: string;
+  fingerprint: string;
 }
 
 export type TaskState = "waiting" | "running" | "review" | "done" | "failed";

@@ -5,9 +5,10 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::Value;
 use spillway_common::environment::{Check, EnvironmentInfo, EnvironmentStats};
+use spillway_common::group::Group;
 use spillway_common::repository::Repository;
 use spillway_common::workspace::{ContainerUsage, LogEntry, Route, Workspace, Worktree};
-use spillway_ui_data::{attention, projects, Onsets, Snapshot, Thresholds, Tracked};
+use spillway_ui_data::{attention, groups, projects, Onsets, Snapshot, Thresholds, Tracked};
 
 const FAKE: &str = include_str!("../ui/src/data/fake.json");
 
@@ -34,6 +35,9 @@ fn the_fake_data_of_the_view_follows_the_contract() {
         }
         if let Some(list) = environment["repositories"].as_array() {
             list.iter().for_each(round_trip::<Repository>);
+        }
+        if let Some(list) = environment["groups"].as_array() {
+            list.iter().for_each(round_trip::<Group>);
         }
         if let Some(list) = environment["workspaces"].as_array() {
             list.iter().for_each(round_trip::<Workspace>);
@@ -67,7 +71,7 @@ fn the_fake_data_of_the_view_follows_the_contract() {
     }
 }
 
-/// What the fake client answers for `attention` and `projects`: the view computes neither.
+/// What the fake client answers for `attention`, `projects` and `groups`: the view computes none.
 /// `SPILLWAY_UPDATE_FIXTURES=1 cargo test -p spillway --test ui_fake_data` writes it again.
 #[test]
 fn the_derived_data_of_the_view_is_what_the_core_computes() {
@@ -82,7 +86,8 @@ fn the_derived_data_of_the_view_is_what_the_core_computes() {
         &mut Onsets::new(),
         "2026-12-23T08:00:00Z",
     );
-    let computed = serde_json::json!({"attention": issues, "projects": projects(&environments)});
+    let computed = serde_json::json!({"attention": issues, "projects": projects(&environments),
+        "groups": groups(&environments)});
     if std::env::var_os("SPILLWAY_UPDATE_FIXTURES").is_some() {
         let text = serde_json::to_string_pretty(&computed).unwrap() + "\n";
         std::fs::write(path, text).unwrap();

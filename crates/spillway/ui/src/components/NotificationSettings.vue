@@ -3,7 +3,9 @@ import { computed, onMounted, ref, useId } from "vue";
 
 import type { DataClient } from "../data/client";
 import type { Configuration, Desktop, Notifications, Settings } from "../data/types";
-import { alertCases, alertsText, text } from "../strings";
+import { explain, type Explained } from "../failure";
+import { alertCases, alertsText } from "../strings";
+import FailureNote from "./FailureNote.vue";
 
 const props = defineProps<{
   client: DataClient;
@@ -29,7 +31,7 @@ const noBackground = computed(
   () => noIcon.value ?? (chosen.value.tray ? null : alertsText.iconFirst),
 );
 
-const failure = ref<string | null>(null);
+const failure = ref<Explained | null>(null);
 const busy = ref(false);
 async function toggle(key: keyof Notifications, reason: string | null = null): Promise<void> {
   if (busy.value || reason) return;
@@ -38,7 +40,7 @@ async function toggle(key: keyof Notifications, reason: string | null = null): P
   try {
     await props.save({ notifications: { ...chosen.value, [key]: !chosen.value[key] } });
   } catch (error) {
-    failure.value = text.actionFailed(error instanceof Error ? error.message : String(error));
+    failure.value = explain(error);
   } finally {
     busy.value = false;
   }
@@ -52,7 +54,7 @@ async function test(): Promise<void> {
     await props.client.testNotification();
     said.value = alertsText.tested;
   } catch (error) {
-    failure.value = alertsText.testFailed(error instanceof Error ? error.message : String(error));
+    failure.value = explain(error);
   }
 }
 </script>
@@ -111,7 +113,7 @@ async function test(): Promise<void> {
     </ul>
     <p><button type="button" @click="test">{{ alertsText.test }}</button></p>
     <p role="status" class="detail">{{ said }}</p>
-    <p v-if="failure" role="alert" class="reason">{{ failure }}</p>
+    <p v-if="failure"><FailureNote :failure="failure" /></p>
   </div>
   <template v-if="chosen.tray && !noIcon">
     <h3>{{ alertsText.preview }}</h3>

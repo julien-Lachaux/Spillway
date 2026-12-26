@@ -36,7 +36,7 @@ Everything below this line is an implementation choice, open to change.
 ### Tables
 
 - `last_state(environment, kind, observed_at, body)`: one row per environment and kind (`info`,
-  `stats`, `workspaces`, `repositories`, `checks`, `runs`, `worktrees`, and `seen`,
+  `stats`, `workspaces`, `repositories`, `groups`, `checks`, `runs`, `worktrees`, and `seen`,
   `seen-orchestrator`: the last reading events are compared with; `told`: the notifications the
   watcher already saw), replaced at each save. `body` is the JSON of
   the contract type, 1 MiB at most. A body that no longer decodes (the types changed) counts as
@@ -170,6 +170,15 @@ the shell, which tells the system. The window does not take part: it can be clos
 The projects of every environment, grouped by `[<group>/]<project>`, from repositories and
 workspaces; each clone and workspace names its environment.
 
+### Groups
+
+The groups of every environment ([spec](spec-groups.md)), from `group.list` and the projects:
+`{name, values, places}`. `values` has one entry per distinct `{description, context}` with its
+`environments`; a marker that says nothing has none. One entry is the value of the group; with
+several, none is current, whatever `updated_at` says. `places` gives, for each `dev` environment, its
+`state` (`same`, `different`, `missing`, `outdated` when its `spillway-env` does not know the groups,
+`unknown` when they could not be read) and its shared context.
+
 ### Last known runs and worktrees
 
 The database also keeps `runs` and `worktrees`. A silent environment answers with what was read
@@ -200,6 +209,7 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `attention` | | issues | core |
 | `notices` | | `{items, missing}`: what has ended, newest first | `run.list`, orchestrator `event.list` and `task.show`, database |
 | `projects` | | project groups | core |
+| `groups` | | groups, their values and places | core |
 | `history` | `environment`, `from`, `to`, `step` | curve | `environment.history`, memory cache |
 | `list_runs`, `list_worktrees` | `environment` | reading | `run.list`, `worktree.list`, last state |
 | `list_routes` | `environment` | routes | `route.list` |
@@ -238,6 +248,8 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `rule_enable` | `orchestrator`, `project`, `rule`, `environment`, `enabled`, `passphrase?` | `rule.enable`; under the operator account to turn a rule on at a remote orchestrator |
 | `approve` | `commands` (`environment`, `project`, `command`, `fingerprint` of each), `passphrase?` | `project.approve`, once per environment; answers `{approved, failed}` |
 | `project_move` | `project`, `from`, `to` | as `spillway task move`: `project.export`, `project.import`, `project.assign`, `project.release` |
+| `group_save` | `name`, `description`, `context` (`owner/repo`, `<forge>/<owner>/<repo>` or null), `create` | `group.set` on every `dev` environment; answers `{environment, error, removed_key}` for each, and fails when none did it. `name_taken` for a new group whose name a group or project has |
+| `group_sync` | `environment`, `group`, `context` (as shown) | `repo.prepare`, then `group.sync` once the forge accepts the key; answers the key to add (`page`, `title`, `public_key`, `fingerprint`), or null when done. `values_differ` unless every environment that says something says this context |
 | `project_stop` | `orchestrator`, `project`, `stop_tasks` | `project.stop`; `stop_tasks` is what the operator agreed to |
 | `project_start` | `orchestrator`, `project` | `project.start` |
 | `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `environment_thresholds?`, `shortcuts?`, `welcome?`, `notifications?`, `ssh_agent?` | client settings; what is not given is kept |
@@ -517,6 +529,7 @@ The first connection to an unconfirmed machine does authenticate and ask for `ve
 | | the machine answered and refused the key | `ssh_key_refused` |
 | | it answered without `spillway-env` (status 127), with the Bash one, or with something else | `spillway_env_missing`, `legacy_spillway_env`, `unexpected_answer` |
 | `environment_add` | the machine presents another key than the confirmed one | `fingerprint_changed` |
+| any command to an environment | as above when it gives no answer, and: the machine presents another key than the pinned one | `server_unknown`, `unreachable`, `ssh_key_refused`, `spillway_env_missing`, `legacy_spillway_env`, `unexpected_answer`, `host_key_changed` |
 | `environment_roles` | no role, or one a remote environment cannot have | `invalid_request` |
 | `github_app_save` | malformed client id | `invalid_request` |
 | `github_link_start` | no GitHub App is set | `no_github_app` |

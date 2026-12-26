@@ -64,7 +64,7 @@ impl SshFleet {
     fn find(name: &str) -> Result<Environment, Problem> {
         environments::folder()
             .and_then(|folder| Environment::listed(&folder, name))
-            .map_err(Problem::Unreachable)?
+            .map_err(|e| Problem::Unreachable(e.into()))?
             .ok_or_else(|| Problem::Unreachable("it is not in the list any more".into()))
     }
 }
@@ -110,9 +110,9 @@ impl Fleet for SshFleet {
         let actor = Actor::Operator;
         match program {
             Program::Orchestrator => environment.orchestrator(command, args, &actor),
-            // These run a project's hook, or ask every route: they may take long.
+            // These run a project's hook, clone a repository or ask every route: they may take long.
             Program::Env
-                if matches!(command, "workspace.up" | "workspace.down")
+                if matches!(command, "workspace.up" | "workspace.down" | "group.sync")
                     || (command == "route.list" && args.contains_key("probe")) =>
             {
                 environment.long(command, args, &actor, |_| {})
@@ -130,7 +130,8 @@ impl Fleet for SshFleet {
         command: &str,
         args: Map<String, Value>,
     ) -> Result<Value, Refused> {
-        let entries = Self::entries().map_err(|e| Refused::Problem(Problem::Unreachable(e)))?;
+        let entries =
+            Self::entries().map_err(|e| Refused::Problem(Problem::Unreachable(e.into())))?;
         let named = entries.into_iter().find_map(|entry| match entry {
             Entry::Named(named) if named.name == environment => Some(named),
             _ => None,
