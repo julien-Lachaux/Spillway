@@ -34,6 +34,8 @@ pub enum Kind {
     SeenOrchestrator,
     /// The notifications the watcher already saw ([`crate::alerts`]).
     Told,
+    /// What the operator approved from this workstation, to say what changed since.
+    Approved,
 }
 
 impl Kind {
@@ -50,6 +52,7 @@ impl Kind {
             Self::Seen => "seen",
             Self::SeenOrchestrator => "seen-orchestrator",
             Self::Told => "told",
+            Self::Approved => "approved",
         }
     }
 }

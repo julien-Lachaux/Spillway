@@ -1,0 +1,11 @@
+[book]
+title = "Documentation de Spillway"
+description = "Utiliser et faire tourner Spillway."
+language = "fr"
+src = "src"
+
+[output.html]
+default-theme = "light"
+preferred-dark-theme = "navy"
+git-repository-url = "https://github.com/julien-Lachaux/Spillway"
+additional-css = ["contrast.css"]

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::thread;
 
 use serde::Serialize;
-use serde_json::Map;
+use serde_json::{Map, Value};
 use spillway::transport::Program;
 use spillway_common::environment::Role;
 use spillway_orchestrator::rules::{Ended as PassEnd, PassOf, PassState};
@@ -69,6 +69,21 @@ impl Line {
     }
 }
 
+/// The lines of an environment's journal of attempts that could not be read.
+#[derive(Debug, Serialize)]
+pub(crate) struct Unreadable {
+    environment: String,
+    lines: u64,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct Journal {
+    #[serde(flatten)]
+    collected: Collected<Line>,
+    /// Never left out in silence: the journal is not what it seems.
+    unreadable: Vec<Unreadable>,
+}
+
 /// What runners and orchestrators say has ended.
 pub(crate) struct Ended {
     runs: Vec<EndedRun>,
@@ -88,23 +103,32 @@ fn together<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<Op
 }
 
 impl<F: Fleet> App<F> {
-    /// The attempts of an environment. `None`: it did not answer.
-    fn attempts(&self, name: &str) -> Option<Vec<Line>> {
+    /// The attempts of an environment, and how many of its lines could not be read. `None`: it did
+    /// not answer.
+    fn attempts(&self, name: &str) -> Option<(Vec<Line>, u64)> {
         let data = self
             .fleet
             .call(name, Program::Env, "journal.export", Map::new())
             .ok()?;
+        // Those the environment could not read itself.
+        let mut unreadable = data.get("skipped").and_then(Value::as_u64).unwrap_or(0);
         // Read as a journal line is: same format, same rules.
-        let lines = list(data, "events")?.into_iter().filter_map(|value| {
+        let read = |value: &Value| {
             let entry = spillway_log::event::Event::from_line(value.to_string().as_bytes()).ok()?;
-            let at = value.get("at")?.as_str()?.to_string();
             Some(Line::Attempt {
                 environment: name.into(),
-                at,
+                at: value.get("at")?.as_str()?.to_string(),
                 entry: Box::new(entry),
             })
-        });
-        Some(lines.collect())
+        };
+        let mut lines = Vec::new();
+        for value in list(data, "events")? {
+            match read(&value) {
+                Some(line) => lines.push(line),
+                None => unreadable = unreadable.saturating_add(1),
+            }
+        }
+        Some((lines, unreadable))
     }
 
     /// The passes of every rule of an orchestrator. `None`: it did not answer, or is too old to
@@ -145,7 +169,7 @@ impl<F: Fleet> App<F> {
         Some(lines.collect())
     }
 
-    pub(crate) fn journal(&self) -> Result<Collected<Line>, CommandError> {
+    pub(crate) fn journal(&self) -> Result<Journal, CommandError> {
         let environments = self.environments()?;
         let named: Vec<(&str, bool)> = environments
             .iter()
@@ -167,9 +191,18 @@ impl<F: Fleet> App<F> {
         });
         let mut missing = BTreeSet::new();
         let mut items = Vec::new();
-        for ((name, _), lines) in named.iter().zip(attempts) {
-            match lines.flatten() {
-                Some(lines) => items.extend(lines),
+        let mut unreadable = Vec::new();
+        for ((name, _), answer) in named.iter().zip(attempts) {
+            match answer.flatten() {
+                Some((read, lines)) => {
+                    items.extend(read);
+                    if lines > 0 {
+                        unreadable.push(Unreadable {
+                            environment: (*name).into(),
+                            lines,
+                        });
+                    }
+                }
                 None => drop(missing.insert((*name).to_string())),
             }
         }
@@ -190,9 +223,12 @@ impl<F: Fleet> App<F> {
             std::cmp::Reverse(line.at().parse::<jiff::Timestamp>().unwrap_or_default())
         });
         items.truncate(MAX_LINES);
-        Ok(Collected {
-            items,
-            missing: missing.into_iter().collect(),
+        Ok(Journal {
+            collected: Collected {
+                items,
+                missing: missing.into_iter().collect(),
+            },
+            unreadable,
         })
     }
 

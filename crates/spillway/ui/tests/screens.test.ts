@@ -49,7 +49,7 @@ describe("the orchestrator, tasks, activity and journal screens", () => {
 
   it("lists the activity, newest first, with a way to the task", async () => {
     const screen = mount(fakeClient(), "#/activity");
-    const link = await screen.findByRole("link", { name: "Voir : Revue en attente, t-3" });
+    const link = await screen.findByRole("link", { name: "Ouvrir : Revue en attente, t-3" });
     expect(link.getAttribute("href")).toBe("#/tasks/local%2Ft-3");
   });
 

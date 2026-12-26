@@ -46,6 +46,8 @@ pub(crate) struct Orchestrator {
     pub since: Option<String>,
     version: Option<String>,
     pub projects: Vec<String>,
+    /// Those of `projects` the operator stopped, alone.
+    stopped: Vec<String>,
 }
 
 /// An entry of `event.list`.
@@ -90,6 +92,8 @@ pub(crate) struct Configuration {
     providers: Vec<Provider>,
     welcome: settings::Welcome,
     notifications: spillway_ui_data::Notifications,
+    /// The operator key comes from `ssh-agent`: no passphrase is asked.
+    ssh_agent: bool,
     /// The client's: every Spillway binary of a release shares it.
     version: &'static str,
 }
@@ -278,6 +282,7 @@ impl<F: Fleet> App<F> {
                 since: None,
                 version: None,
                 projects: Vec::new(),
+                stopped: Vec::new(),
             };
             if let Some((version, status)) = answer {
                 let text = |key: &str| status.get(key).and_then(Value::as_str).map(String::from);
@@ -286,11 +291,15 @@ impl<F: Fleet> App<F> {
                 if let Some(state @ ("running" | "stopped")) = text("state").as_deref() {
                     found.state = state.into();
                 }
-                found.projects = list(status.clone(), "projects")
-                    .unwrap_or_default()
-                    .iter()
-                    .filter_map(|p| Some(p.get("project")?.as_str()?.to_string()))
-                    .collect();
+                for project in list(status.clone(), "projects").unwrap_or_default() {
+                    let Some(name) = project.get("project").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    found.projects.push(name.into());
+                    if project.get("stopped_at").is_some_and(Value::is_string) {
+                        found.stopped.push(name.into());
+                    }
+                }
             }
             found
         });
@@ -382,6 +391,7 @@ impl<F: Fleet> App<F> {
             providers,
             welcome: settings.welcome,
             notifications: settings.notifications,
+            ssh_agent: settings.approvals.ssh_agent,
             version: env!("CARGO_PKG_VERSION"),
         })
     }

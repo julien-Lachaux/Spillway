@@ -87,7 +87,7 @@ export interface History {
 }
 
 export interface Check {
-  id: "settings" | "engine" | "proxy" | "identity" | "runner" | "isolation" | "metrics";
+  id: "settings" | "engine" | "proxy" | "identity" | "runner" | "queue" | "isolation" | "metrics" | "approvals";
   ok: boolean;
   message: string;
 }
@@ -201,6 +201,57 @@ export interface EnvironmentSnapshot {
   repositories: Repository[] | null;
   /** `null`: never read. */
   workspaces: Workspace[] | null;
+  /** The commands that wait for the operator's approval; absent or `null`: not known. */
+  approvals?: Unapproved[] | null;
+}
+
+/** A command that is not launched until the operator approves it. */
+export interface Unapproved {
+  project: string;
+  command: string;
+  /** The workspaces that declare it so; none when it comes from the clone alone. */
+  workspaces: string[];
+  fingerprint: string;
+}
+
+export type DiffLine =
+  | { kind: "same" | "added" | "removed"; text: string }
+  /** Unchanged lines that are not shown. */
+  | { kind: "skipped"; count: number };
+
+/** One command to approve, with the content of the files it covers. The texts come from an agent. */
+export interface ToApprove extends Unapproved {
+  environment: string;
+  argv: string[];
+  /** The arguments approved last from this workstation, when they are others. */
+  argv_before: string[] | null;
+  files: {
+    path: string;
+    /** Against what was approved last from this workstation. */
+    state: "unknown" | "added" | "changed" | "same" | "removed";
+    /** `false`: the project names it, and it is not there. */
+    exists: boolean;
+    omitted: "binary" | "large" | null;
+    /** Of a file that cannot be shown: to compare with the one read elsewhere. */
+    sha256: string | null;
+    /** Whether `lines` are the changes, or the whole content. */
+    compared: boolean;
+    lines: DiffLine[];
+  }[];
+}
+
+export interface Approvals extends Collected<ToApprove> {
+  /** What cannot be reviewed, and why. */
+  skipped: { environment: string; project: string; workspace: string | null; message: string }[];
+}
+
+/** One command as it was shown: its fingerprint says which. */
+export type ChosenCommand = Pick<ToApprove, "environment" | "project" | "command" | "fingerprint">;
+
+export interface ApprovalResult {
+  approved: ChosenCommand[];
+  /** An environment may refuse after another accepted. */
+  failed: { environment: string; code: string; message: string }[];
 }
 
 /** What the core says needs attention (`spillway-ui-data`). The view only words it. */
@@ -226,6 +277,7 @@ export type Issue = {
   | { type: "task-failed"; task: string; title: string; error: string | null }
   | { type: "task-approval" | "task-review"; task: string; title: string }
   | { type: "key-revoked"; project: string }
+  | { type: "commands"; commands: { project: string; command: string }[] }
 );
 
 /** What `repo.check` says of a deploy key; `unknown`: GitHub cannot be reached from there. */
@@ -311,6 +363,8 @@ export interface Orchestrator {
   since: string | null;
   version: string | null;
   projects: string[];
+  /** Those of `projects` that were stopped, alone. */
+  stopped: string[];
 }
 
 export interface Activity {
@@ -370,12 +424,19 @@ export type Notice = {
   | { type: "update-available"; version: string }
 );
 
+export interface Journal extends Collected<JournalLine> {
+  /** Lines that could not be read, by environment that has some. */
+  unreadable: { environment: string; lines: number }[];
+}
+
 export interface Configuration {
   thresholds: { cpu: number; memory: number };
   /** By environment name: what it has of its own instead of the global threshold. */
   environment_thresholds: Record<string, { cpu?: number; memory?: number }>;
   /** The `g` then letter shortcuts, which can be turned off (WCAG 2.1.4). */
   shortcuts_enabled: boolean;
+  /** The operator key comes from `ssh-agent`: no passphrase is asked. */
+  ssh_agent: boolean;
   /** Keys the operator chose, by action: `go:<screen>`, or one of `keys.ts`. */
   shortcuts: Record<string, string>;
   /** `responds` is `null` for a provider that was not tested. */
@@ -425,7 +486,7 @@ export interface Welcome {
 
 export type Settings = Pick<
   Configuration,
-  "shortcuts_enabled" | "thresholds" | "environment_thresholds" | "shortcuts" | "welcome" | "notifications"
+  "shortcuts_enabled" | "thresholds" | "environment_thresholds" | "shortcuts" | "welcome" | "notifications" | "ssh_agent"
 >;
 
 /** What `task.create` takes, and the orchestrator that gets it. */
@@ -447,6 +508,8 @@ export interface NewTask {
 export interface OfferedEnvironment {
   name: string;
   address: string;
+  /** Where the address leads, once the `ssh` configuration has completed it. */
+  target: { user: string; server: string; port: string };
   fingerprint: string;
   version: string;
   /** Why every action would be refused. */
@@ -481,6 +544,24 @@ export interface NewRepository {
   owner?: string;
   public: boolean;
 }
+
+/** What a deployment needs, in the order it is looked at. */
+export type Preflight = "tools" | "release" | "git" | "permission" | "environment";
+
+/** `unsure`: good as far as can be known before trying; `not_needed`: the repository has Spillway. */
+export type Passed = "good" | "unsure" | "not_needed";
+
+/** The repository to create, or an existing one. */
+export type Wanted = { repository: string } | { name: string; owner?: string };
+
+/** An account a repository can be created for. */
+export interface Owner {
+  account: string;
+  organization: boolean;
+}
+
+/** A page of GitHub: the core knows its address. */
+export type GithubPage = "deploy-key" | "ssh-key" | "installations" | "permissions";
 
 /** A deployment recorded and ready for its next step: nothing of it was run by the call. */
 export interface DeploymentReady extends Deployment {

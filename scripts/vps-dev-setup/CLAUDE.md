@@ -1,7 +1,7 @@
 # scripts/vps-dev-setup: agent instructions
 
 Bash tooling that sets up a Spillway remote dev environment and runs one
-*workspace* per branch on it (see [docs/glossary.md](../../docs/glossary.md)). Read
+*workspace* per branch on it (see [docs/en/glossary.md](../../docs/en/glossary.md)). Read
 [README.md](README.md) first for what each script does and where it runs.
 
 ## Scope
@@ -31,8 +31,8 @@ Bash tooling that sets up a Spillway remote dev environment and runs one
 - `migrations/`: installed as `/usr/local/lib/spillway/migrations/` (no `.sh` change), applied
   by `spillway-migrate` (root only). One `NNNN-<name>.sh` per layout change, frozen once
   released.
-- `runq/`: the run queue (`server/` on a runner, `client/` on its clients), installed per account
-  under final names without `.sh`; whole programs, not sourceable. See `specs/spec-runq.md`.
+- `runq/`: the run queue, under final names without `.sh`. `server/` on a runner, root-owned in
+  `/usr/local/lib/spillway/runq/`; `client/` on its clients, installed per account; whole programs, not sourceable. See `specs/spec-runq.md`.
 - `verify/`: end-to-end checks, from the client except `verify-workspaces.sh` (on the VPS).
 - `tests/`: bats. `skills/`: agent skills copied to `~/.claude/skills/` on the VPS.
 

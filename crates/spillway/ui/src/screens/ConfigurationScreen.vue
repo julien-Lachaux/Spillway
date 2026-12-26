@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 
+import ApprovalSettings from "../components/ApprovalSettings.vue";
 import FontLicences from "../components/FontLicences.vue";
 import GithubSettings from "../components/GithubSettings.vue";
 import KeyEditor from "../components/KeyEditor.vue";
@@ -47,7 +48,7 @@ async function toggle(event: Event): Promise<void> {
   }
 }
 
-const items = ["github", "providers", "versions", "limits", "alerts", "notifications", "shortcuts"] as const;
+const items = ["github", "providers", "approvals", "versions", "limits", "alerts", "notifications", "shortcuts"] as const;
 const shown = computed(() => items.find((i) => i === props.item) ?? "github");
 
 const testing = ref(false);
@@ -140,6 +141,11 @@ const programs = computed(() => {
           <p role="status" class="detail">{{ testSaid }}</p>
         </template>
         <p class="detail">{{ settingsText.subscriptions }}</p>
+      </section>
+
+      <section v-if="shown === 'approvals'" aria-labelledby="configuration-approvals">
+        <h2 id="configuration-approvals" tabindex="-1">{{ text.rubrics.approvals }}</h2>
+        <ApprovalSettings :ssh-agent="configuration.ssh_agent" :save="save" />
       </section>
 
       <section v-if="shown === 'versions'" aria-labelledby="configuration-versions">
@@ -250,5 +256,29 @@ const programs = computed(() => {
 
 h3 {
   margin-top: 22px;
+}
+
+/* Little room: the rubrics go above the pane, which gets the whole width. */
+@container content (max-width: 820px) {
+  .split {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+  }
+
+  .sub-nav {
+    width: auto;
+  }
+
+  .sub-nav ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .pane {
+    flex: none;
+    min-width: 0;
+  }
 }
 </style>

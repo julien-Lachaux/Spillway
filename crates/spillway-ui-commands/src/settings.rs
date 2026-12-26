@@ -32,6 +32,29 @@ pub(crate) struct Settings {
     /// Same.
     #[serde(skip_serializing_if = "Notifications::untouched")]
     pub notifications: Notifications,
+    #[serde(skip_serializing_if = "Approvals::untouched")]
+    pub approvals: Approvals,
+}
+
+/// How what only the operator decides is sent to a remote environment.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct Approvals {
+    /// The key comes from `ssh-agent`, where every program of the account can use it: off unless
+    /// chosen, the passphrase is asked instead.
+    pub ssh_agent: bool,
+    /// Only written by hand: another account than `spillway-operator`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub user: Option<String>,
+    /// Only written by hand: another key than `~/.ssh/spillway_operator`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<PathBuf>,
+}
+
+impl Approvals {
+    fn untouched(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 /// Where the operator is with the first launch.
@@ -67,6 +90,7 @@ impl Default for Settings {
             shortcuts: BTreeMap::new(),
             welcome: Welcome::default(),
             notifications: Notifications::default(),
+            approvals: Approvals::default(),
         }
     }
 }

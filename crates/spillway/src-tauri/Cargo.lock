@@ -3135,11 +3135,14 @@ name = "spillway"
 version = "0.1.0"
 dependencies = [
  "jiff",
+ "rustix",
  "semver",
  "serde",
  "serde_json",
+ "sha2",
  "spillway-common",
  "spillway-log",
+ "spillway-project",
  "spillway-routing",
  "toml",
  "windows-sys 0.61.2",
@@ -3153,6 +3156,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -3209,6 +3213,7 @@ dependencies = [
  "sha2",
  "spillway-common",
  "toml",
+ "toml_edit",
  "toml_parser",
 ]
 
@@ -3845,6 +3850,7 @@ dependencies = [
  "indexmap",
  "toml_datetime",
  "toml_parser",
+ "toml_writer",
  "winnow",
 ]
 

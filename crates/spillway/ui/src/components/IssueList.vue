@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef } from "vue";
+import { nextTick, ref, useTemplateRef } from "vue";
 
 import { usePerform } from "../actions";
 import type { DataClient } from "../data/client";
@@ -16,9 +16,6 @@ const props = defineProps<{
   compact?: boolean;
 }>();
 
-const words = computed(() =>
-  props.compact ? { ...text, open: text.see, openAbout: text.seeAbout } : notificationText,
-);
 const perform = usePerform();
 const failure = ref<string | null>(null);
 const list = useTemplateRef<HTMLElement>("list");
@@ -58,14 +55,14 @@ async function mark(one: News, event: MouseEvent): Promise<void> {
           {{ (compact ? [one.detail] : [one.kind, one.detail]).filter(Boolean).join(" · ") }}<template v-if="one.open && !compact"> · <a class="inline" :href="href('overview')">{{ notificationText.stillOpen }}</a></template>
         </span>
       </div>
-      <a v-if="one.href" :href="one.href" :aria-label="words.openAbout(one.title)">{{ words.open }}</a>
+      <a v-if="one.href" :href="one.href" :aria-label="notificationText.openAbout(one.title)">{{ notificationText.open }}</a>
       <button
         type="button"
         class="ghost"
-        :aria-label="one.read ? words.markUnreadAbout(one.title) : words.markReadAbout(one.title)"
+        :aria-label="one.read ? notificationText.markUnreadAbout(one.title) : notificationText.markReadAbout(one.title)"
         @click="mark(one, $event)"
       >
-        {{ one.read ? words.markUnread : words.markRead }}
+        {{ one.read ? notificationText.markUnread : notificationText.markRead }}
       </button>
     </li>
   </ul>

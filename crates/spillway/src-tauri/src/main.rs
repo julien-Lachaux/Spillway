@@ -7,6 +7,7 @@
 
 mod desktop;
 
+use std::process::ExitCode;
 use std::sync::Arc;
 
 use serde_json::{json, Value};
@@ -66,7 +67,7 @@ commands! {
     activity();
     journal();
     configuration();
-    save_configuration(shortcuts_enabled: Option<bool>, thresholds: Option<Value>, environment_thresholds: Option<Value>, shortcuts: Option<Value>, welcome: Option<Value>, notifications: Option<Value>);
+    save_configuration(shortcuts_enabled: Option<bool>, thresholds: Option<Value>, environment_thresholds: Option<Value>, shortcuts: Option<Value>, welcome: Option<Value>, notifications: Option<Value>, ssh_agent: Option<bool>);
     workspace_up(environment: String, project: String, branch: String, base: Option<String>);
     workspace_down(environment: String, slug: String);
     workspace_open(environment: String, slug: String);
@@ -80,6 +81,8 @@ commands! {
     task_approve(orchestrator: String, task: String);
     task_create(orchestrator: String, project: String, title: String, task_type: String, instructions: String, level: u32, agent: String, language: Option<String>, environment: Option<String>, card: Option<Value>);
     project_move(project: String, from: String, to: String);
+    project_stop(orchestrator: String, project: String, stop_tasks: bool);
+    project_start(orchestrator: String, project: String);
     provider_test();
     mark_read(ids: Vec<String>, read: Option<bool>);
     history(environment: String, from: String, to: String, step: u64);
@@ -90,6 +93,7 @@ commands! {
     logs(environment: String, slug: String);
     environment_probe(name: String, address: String);
     environment_add(name: String, address: String, fingerprint: String);
+    environment_roles(environment: String, roles: Vec<String>);
     github_status();
     github_app();
     github_app_save(client_id: String);
@@ -97,6 +101,12 @@ commands! {
     github_link_start();
     github_link_poll();
     deployments();
+    project_check(check: String, environment: String, repository: Option<String>, owner: Option<String>, name: Option<String>);
+    project_tool_install();
+    github_owners();
+    github_page(page: String, repository: Option<String>);
+    github_trust();
+    workstation_key();
     project_create(environment: String, name: String, owner: Option<String>, public: bool);
     project_deploy(environment: String, repository: String);
     project_step(environment: String, repository: String);
@@ -107,8 +117,10 @@ commands! {
     environment_limit(environment: String, key: String, value: u32);
     rules();
     rule_runs(orchestrator: String, project: String, rule: String);
-    rule_enable(orchestrator: String, project: String, rule: String, environment: String, enabled: bool);
+    rule_enable(orchestrator: String, project: String, rule: String, environment: String, enabled: bool, passphrase: Option<String>);
     project_agents(environment: String, project: String);
+    approvals();
+    approve(commands: Vec<Value>, passphrase: Option<String>);
 }
 
 /// What this desktop allows, and whether alerts are paused.
@@ -144,7 +156,11 @@ fn own_page(url: &Url) -> bool {
     url.scheme() == scheme && url.host_str() == Some(host) && url.port().is_none()
 }
 
-fn main() {
+fn main() -> ExitCode {
+    // Started by `ssh` to ask for the passphrase of the operator key: no window.
+    if let Some(ended) = spillway_ui_commands::answer_ssh() {
+        return ended;
+    }
     tauri::Builder::default()
         // First: a second launch shows the window of the one that runs, which may be hidden.
         .plugin(tauri_plugin_single_instance::init(
@@ -177,6 +193,7 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("cannot run the application");
+    ExitCode::SUCCESS
 }
 
 #[cfg(test)]
