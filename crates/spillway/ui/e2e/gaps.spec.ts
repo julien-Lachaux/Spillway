@@ -50,20 +50,38 @@ test("moves a project once confirmed", async ({ page }) => {
 
 test("rebinds a key, which then works", async ({ page }) => {
   await open(page, "#/configuration/shortcuts");
+  await page.getByRole("button", { name: "Modifier : Aller à Environnements" }).click();
   const field = page.getByLabel("Touche pour Aller à Environnements");
   await field.fill("a");
-  await field.press("Tab");
+  await field.press("Enter");
   await expect(page.getByRole("alert")).toContainText("déjà prise");
   await expect(field).toHaveValue("e");
   expect(await axeViolations(page)).toEqual([]);
   await field.fill("z");
-  await field.press("Tab");
+  await field.press("Enter");
   await expect(page.getByText("Touche « z » enregistrée")).toBeVisible();
   await title(page).focus();
   await page.keyboard.press("g");
   await page.keyboard.press("z");
   await expect(title(page)).toHaveText("Environnements");
 });
+
+for (const width of [1280, 800]) {
+  test(`the status bar holds on one line at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await open(page, "#/overview");
+    const bar = page.getByRole("contentinfo", { name: "État des environnements" });
+    await expect(bar).toContainText("dev-server-2 injoignable");
+    expect((await bar.boundingBox())!.height).toBe(26);
+    for (const kept of [bar.getByText(/^Orchestrateur/), bar.locator(".client-version")]) {
+      const box = (await kept.boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+    }
+    // At the usual width, every environment is there whole.
+    const cut = await bar.locator(".envs").evaluate((element) => element.scrollWidth - element.clientWidth);
+    if (width === 1280) expect(cut).toBeLessThanOrEqual(1);
+  });
+}
 
 test("the status bar never hides the focused control", async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 500 });
@@ -82,4 +100,13 @@ test("the status bar never hides the focused control", async ({ page }) => {
     });
     await expect.poll(hidden, { message: `stop ${stop}` }).toBe(false);
   }
+});
+
+test("shows the licence of the bundled fonts", async ({ page }) => {
+  await open(page, "#/configuration/versions");
+  await page.getByText("Licence de IBM Plex Mono (SIL OFL 1.1)").click();
+  await expect(page.getByRole("region", { name: "Licence de IBM Plex Mono (SIL OFL 1.1)" })).toContainText(
+    "SIL OPEN FONT LICENSE Version 1.1",
+  );
+  expect(await axeViolations(page)).toEqual([]);
 });

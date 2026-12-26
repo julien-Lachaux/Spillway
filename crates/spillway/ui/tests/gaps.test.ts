@@ -41,15 +41,13 @@ describe("the new screens", () => {
     expect(main().getAllByRole("button", { name: /^Lu : / }).length).toBeGreaterThan(1);
   });
 
-  it("names the steps of a first launch with their commands", async () => {
+  it("shows the first launch one step at a time, without the command line", async () => {
     mount(fakeClient(), "#/welcome");
-    await title("Premiers pas");
-    expect(await page.findByText("spillway github link")).toBeTruthy();
-    // Nothing tells the view whether GitHub is linked.
-    const github = page.getByRole("heading", { name: "Lier un compte GitHub" }).closest("li")!;
-    expect(within(github).queryByText("Fait")).toBeNull();
-    expect(within(github).queryByText("À faire")).toBeNull();
+    await title("Bienvenue dans Spillway");
+    expect((await page.findByRole("heading", { level: 2 })).textContent).toBe("Ajoutez un environnement");
+    expect(page.queryByText(/spillway github link/)).toBeNull();
   });
+
 });
 
 describe("a notification that cannot be marked as read", () => {
@@ -154,16 +152,20 @@ describe("the configuration", () => {
     const user = userEvent.setup();
     const client = fakeClient();
     mount(client, "#/configuration/shortcuts");
-    const field = await page.findByLabelText("Touche pour Aller à Environnements");
-    await user.type(field, "a", { initialSelectionStart: 0, initialSelectionEnd: 1 });
-    await user.tab();
+    const open = async () => {
+      await user.click(await page.findByRole("button", { name: "Modifier : Aller à Environnements" }));
+      return page.findByLabelText("Touche pour Aller à Environnements");
+    };
+    const field = await open();
+    await user.type(field, "a{Enter}", { initialSelectionStart: 0, initialSelectionEnd: 1 });
     expect((await page.findByRole("alert")).textContent).toContain("déjà prise");
     expect((field as HTMLInputElement).value).toBe("e");
 
-    await user.type(field, "z", { initialSelectionStart: 0, initialSelectionEnd: 1 });
-    await user.tab();
+    await user.type(field, "z{Enter}", { initialSelectionStart: 0, initialSelectionEnd: 1 });
     expect(await page.findByText(/Touche « z » enregistrée/)).toBeTruthy();
     expect((await client.configuration()).shortcuts).toEqual({ "go:environments": "z" });
+    const edit = page.getByRole("button", { name: "Modifier : Aller à Environnements" });
+    await expect.poll(() => document.activeElement).toBe(edit);
     // Shortcuts are ignored in a field.
     (document.activeElement as HTMLElement).blur();
     await user.keyboard("gz");
@@ -228,7 +230,7 @@ describe("the status bar", () => {
     mount(fakeClient(), "#/overview");
     const bar = await page.findByRole("contentinfo", { name: "État des environnements" });
     expect(bar.textContent).toContain("local 2/4 ateliers");
-    expect(bar.textContent).toContain("dev-server-2  injoignable");
+    expect(bar.textContent).toContain("dev-server-2 injoignable");
     expect(bar.textContent).toContain("Orchestrateur : 1 en cours, 1 en attente");
   });
 });

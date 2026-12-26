@@ -156,7 +156,7 @@ describe("the GitHub section of the configuration", () => {
     const client = linked();
     const unlink = vi.spyOn(client, "unlinkGithub");
     mount(client, "#/configuration");
-    expect(await page.findByText("Compte lié : octo-example")).toBeTruthy();
+    expect(await page.findByText("octo-example")).toBeTruthy();
     await user.click(button("Délier le compte GitHub"));
     const question = await page.findByRole("alertdialog");
     await user.click(within(question).getByRole("button", { name: "Annuler" }));

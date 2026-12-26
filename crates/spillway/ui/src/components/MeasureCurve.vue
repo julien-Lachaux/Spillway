@@ -58,7 +58,7 @@ const summary = computed(() => {
     <template v-if="!large">
       <span class="mono">{{ value }} %</span>
       <span v-if="value >= limit" class="alert" :data-saturated="value >= 100">
-        <span aria-hidden="true">▲</span> {{ value >= 100 ? text.saturated : text.above(limit) }}
+        <span aria-hidden="true">↑</span> {{ value >= 100 ? text.saturated : text.above(limit) }}
       </span>
     </template>
     <span v-if="large && detail" class="detail">{{ detail }}</span>

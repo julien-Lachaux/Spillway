@@ -441,7 +441,6 @@ export const text = {
   taskLog: "Journal de la tâche",
   noTaskLog: "Aucune ligne pour l'instant.",
   noActivity: "Aucun événement.",
-  journalColumns: ["Date", "Environnement", "Événement", "Gravité", "Détail", "Tâche"],
   allAgents: "Tous les agents",
   eventType: "Type d'événement",
   allTypes: "Tous les types",
@@ -452,20 +451,13 @@ export const text = {
   noEventMatches: "Aucun événement ne correspond à ces filtres.",
   openTask: (title: string) => `Ouvrir la tâche ${title}`,
   openOrchestrator: "Ouvrir l'orchestrateur",
-  projectTasks: (running: number, waiting: number, review: number, failed: number) =>
-    `${running} en cours · ${waiting} en attente · ${review} en revue · ${failed} en échec`,
   noProjectTask: "Aucune tâche",
   noJournal: "Le journal est vide.",
   journalEvent: { start: "Début", finish: "Fin", review: "Revue", approve: "Validation" },
-  journalStart: (task: string, model: string, level: number) => `${task} · ${model} · niveau ${level}`,
-  journalFinish: (id: string, outcome: string, attempts: number) => `${id} · ${outcome} · ${attempts} tentative${attempts > 1 ? "s" : ""}`,
-  journalReview: (id: string, verdict: string, reviewer: string) => `${id} · ${verdict} · ${reviewer}`,
-  journalApprove: (task: string, level: number, by: string) => `${task} · niveau ${level} · par ${by}`,
   shortcutsTitle: "Raccourcis clavier",
   shortcutsTable: "Tableau des raccourcis",
   providersTable: "Tableau des fournisseurs",
   shortcutsEnabled: "Activer les raccourcis « g puis une lettre »",
-  shortcutColumns: ["Action", "Touche"],
   then: "puis",
   goTo: (section: string) => `Aller à ${section}`,
   actionName: {
@@ -492,18 +484,8 @@ export const text = {
   keySaved: (action: string, key: string) => `Touche « ${key} » enregistrée pour ${action}.`,
   resetKeys: "Rétablir les touches par défaut",
   keysReset: "Touches par défaut rétablies.",
-  paletteAlways: "Ctrl K ouvre toujours la palette.",
   welcome: "Premiers pas",
-  welcomeAbout: "Trois étapes, à faire ici ou en ligne de commande sur ce poste. Chacune peut être passée et reprise plus tard.",
   skipStep: "Passer cette étape",
-  skipStepName: (step: string) => `Passer cette étape : ${step}`,
-  resumeStep: "Reprendre cette étape",
-  resumeStepName: (step: string) => `Reprendre cette étape : ${step}`,
-  stepSkipped: "Passée",
-  stepPassedSaid: (step: string) => `Étape passée : ${step}.`,
-  stepResumedSaid: (step: string) => `Étape reprise : ${step}.`,
-  finishWelcome: "Terminer : ne plus ouvrir au démarrage",
-  welcomeClosed: "Cet écran ne s'ouvre plus au démarrage.",
   needsEnvironment: "Il manque un environnement joignable avec le rôle dev.",
   needsGithub: "Aucun compte GitHub n'est lié.",
   addEnvironment: "Ajouter un environnement",
@@ -603,14 +585,6 @@ export const text = {
     done: "déployé",
   },
   resume: (repository: string, environment: string) => `Reprendre ${repository} sur ${environment}`,
-  welcomeSteps: {
-    environment: { title: "Ajouter un environnement", detail: "Ce poste est déjà là. Un serveur distant s'ajoute après confirmation de sa clé d'hôte.", command: "spillway env add <nom> <utilisateur@serveur>" },
-    github: { title: "Lier un compte GitHub", detail: "Le jeton reste sur ce poste.", command: "spillway github link" },
-    project: { title: "Ajouter un premier projet", detail: "Un dépôt existant, ou un nouveau avec « spillway project create ».", command: "spillway project deploy <propriétaire/dépôt> --env <env>" },
-  },
-  stepDone: "Fait",
-  stepToDo: "À faire",
-  toOverview: "Voir l'aperçu",
   firstSteps: "Aucun projet pour l'instant.",
   search: "Rechercher…",
   searchKeys: "Ctrl K",
@@ -745,6 +719,119 @@ export const text = {
   },
 };
 
+/** The overview. */
+export const overviewText = {
+  nothingWaiting: "Rien en attente",
+  tasksTile: "Tâches",
+  tasksDetail: (waiting: number, review: number) =>
+    `en cours · ${waiting} en attente · ${review} en revue`,
+  allEnvironments: "Tous les environnements",
+  unanswered: (count: number) => `${count} environnement${count > 1 ? "s" : ""} sans réponse`,
+  staleAt: (when: string) => `périmé · ${when}`,
+  waitingRuns: (count: number) => `+${count} en attente`,
+  projectTasks: { running: "en cours", waiting: "en attente", review: "en revue", failed: "en échec" },
+  attentionCount: (count: number) => `(${count})`,
+  see: {
+    environment: "Voir l'environnement",
+    versions: "Voir les versions",
+    workspaces: "Voir les ateliers",
+    workspace: "Voir l'atelier",
+    task: "Voir la tâche",
+    project: "Voir le projet",
+  },
+  seeAbout: (label: string, title: string) => `${label} : ${title}`,
+};
+
+/** The journal. */
+const attemptCount = (count: number) => `${count} tentative${count > 1 ? "s" : ""}`;
+export const journalText = {
+  openEnvironment: (name: string) => `Ouvrir l'environnement ${name}`,
+  start: (task: string, model: string, level: number) =>
+    `Tâche « ${task} » démarrée avec ${model}, niveau ${level}`,
+  finish: (task: string, outcome: string, attempts: number) => {
+    if (outcome === "done") return `Tâche « ${task} » terminée après ${attemptCount(attempts)}`;
+    const why = outcome === "quota" ? "interrompue par un quota" : `en échec (${outcome})`;
+    return `Tâche « ${task} » ${why} après ${attemptCount(attempts)}`;
+  },
+  review: (task: string, verdict: string, reviewer: string) => {
+    const said = { accepted: "acceptée", changes: "à corriger", rejected: "refusée" }[verdict] ?? verdict;
+    return `Revue de « ${task} » : ${said}, par ${reviewer}`;
+  },
+  approve: (task: string, level: number, by: string) =>
+    `Niveau ${level} de « ${task} » validé par ${by}`,
+};
+
+/** The configuration. */
+export const settingsText = {
+  linkedAccount: "Compte lié",
+  token: "Jeton d'accès",
+  tokenKept: "Jamais affiché : il reste sur ce poste, dans le trousseau du système.",
+  githubFirstWhy: "Sans compte lié, vous ne pouvez ni créer ni lier de dépôt.",
+  deployKeys:
+    "Aucun environnement, poste compris, ne donne votre accès GitHub aux agents : chacun reçoit une clé de déploiement par dépôt.",
+  subscriptions:
+    "Aucun paiement à l'usage : seulement les abonnements déjà payés et les accès gratuits.",
+  programsTable: "Tableau des versions",
+  programColumns: ["Programme", "Emplacement", "Installée", "État"],
+  programState: {
+    current: "À jour",
+    different: "Différente du client",
+    incompatible: "Incompatible (contrat)",
+    unknown: "Inconnu : environnement injoignable",
+  },
+  autoUpdateTitle: "Mise à jour automatique",
+  autoUpdateTable: "Tableau de la mise à jour automatique",
+  autoUpdateColumns: ["Environnement", "Mode"],
+  autoUpdateNote: "Appliquée seulement quand aucun agent ne tourne. Le mode se règle sur la machine.",
+  fontLicences: "Polices incluses",
+  fontLicence: (font: string) => `Licence de ${font} (SIL OFL 1.1)`,
+  action: "Action",
+  shortcut: "Raccourci",
+  edit: "Modifier",
+  editName: (action: string) => `Modifier : ${action}`,
+  restore: "Par défaut",
+  restoreName: (action: string) => `Par défaut : ${action}`,
+  changed: "modifié",
+  fixed: "fixe",
+  fixedKeys: [
+    ["Ctrl K", "Ouvrir la palette de commandes, toujours"],
+    ["Échap", "Fermer la fenêtre, le panneau ou la palette"],
+    ["Tab / Maj Tab", "Naviguer entre les éléments"],
+  ] as [string, string][],
+};
+
+/** The first launch. */
+export const wizardText = {
+  title: "Bienvenue dans Spillway",
+  about: "Trois étapes pour être prêt. Chacune peut être passée et reprise plus tard.",
+  progress: "Progression",
+  step: (number: number) => `Étape ${number}`,
+  done: "faite",
+  skipped: "passée",
+  previous: "← Précédent",
+  next: "Continuer",
+  finish: "Terminer",
+  finishWithout: "Terminer sans projet",
+  steps: {
+    environment: {
+      short: "Environnement",
+      title: "Ajoutez un environnement",
+      detail:
+        "Un environnement est une machine qui porte des ateliers. Ce poste est déjà là ; un serveur distant s'ajoute quand vous voulez.",
+    },
+    github: {
+      short: "GitHub",
+      title: "Liez votre compte GitHub",
+      detail:
+        "Le lien sert à créer des dépôts et à enregistrer les clés de déploiement. Le jeton reste sur ce poste.",
+    },
+    project: {
+      short: "Projet",
+      title: "Créez ou liez un premier projet",
+      detail: "Un projet est un dépôt GitHub. Vous pourrez en ajouter d'autres plus tard.",
+    },
+  },
+};
 /** Detail screens, lists and creation forms: kept together. */
 export const roleHelp: Record<Role, string> = {
   sensei: "Environnement principal : ce poste. Il porte l'interface, le jeton GitHub et le pilotage. Un seul, toujours local.",

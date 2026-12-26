@@ -58,7 +58,7 @@ import ProjectsScreen from "./screens/ProjectsScreen.vue";
 import RunnersScreen from "./screens/RunnersScreen.vue";
 import WorkspaceScreen from "./screens/WorkspaceScreen.vue";
 import WorkspacesScreen from "./screens/WorkspacesScreen.vue";
-import { text } from "./strings";
+import { text, wizardText } from "./strings";
 import { useToasts } from "./toasts";
 
 const props = defineProps<{ client: DataClient }>();
@@ -124,8 +124,10 @@ const title = computed(
       ? text.newTask
       : newWorkspace.value
         ? text.newWorkspace
-        : (placeTitles[route.value.screen as keyof typeof placeTitles] ??
-          text.sections[route.value.screen as Screen])),
+        : route.value.screen === "welcome"
+          ? wizardText.title
+          : (placeTitles[route.value.screen as keyof typeof placeTitles] ??
+            text.sections[route.value.screen as Screen])),
 );
 /** The creation form shown, over the list it adds to. */
 const creating = computed(() => {
@@ -334,6 +336,17 @@ watch(route, async () => {
 </script>
 
 <template>
+  <!-- The first launch covers the window: neither sidebar nor status bar. -->
+  <WelcomeScreen
+    v-if="route.screen === 'welcome' && configuration && environments"
+    :client="client"
+    :environments="environments"
+    :projects="projects.length"
+    :welcome="configuration.welcome"
+    :save="save"
+    :step="route.item"
+  />
+  <template v-else>
   <a class="skip" href="#content" @click.prevent="content?.focus()">{{ text.skip }}</a>
   <div class="shell">
     <nav class="sidebar" :aria-label="text.sectionsLabel">
@@ -394,14 +407,6 @@ watch(route, async () => {
           :tasks="tasks"
         />
       </template>
-      <WelcomeScreen
-        v-else-if="route.screen === 'welcome' && configuration"
-        :client="client"
-        :environments="environments"
-        :projects="projects.length"
-        :welcome="configuration.welcome"
-        :save="save"
-      />
       <template v-else-if="route.screen === 'add-environment'">
         <EnvironmentsScreen :environments="environments" />
       </template>
@@ -470,6 +475,7 @@ watch(route, async () => {
         :client="client"
         :configuration="configuration"
         :environments="environments"
+        :orchestrators="orchestrators"
         :save="save"
         :test="testProviders"
         :item="route.item"
@@ -520,5 +526,6 @@ watch(route, async () => {
     :tasks="tasks.items"
     :version="configuration?.version ?? null"
   />
+  </template>
   <CommandPalette v-model:open="palette" :entries="entries" />
 </template>

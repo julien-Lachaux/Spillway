@@ -98,9 +98,10 @@ test("runs the actions that need no confirmation", async ({ page }) => {
   await button(page, "Vérifier la connexion").click();
   await expect(page.getByText("Vérifications refaites.")).toBeVisible();
 
-  await open(page, "#/overview");
+  await open(page, "#/notifications");
   const name = "Environnement dev-server-2 injoignable";
-  await button(page, `Marquer comme lu : ${name}`).click();
+  await page.getByRole("button", { name: /^Toutes/ }).click();
+  await button(page, `Marquer lue : ${name}`).click();
   await expect(button(page, `Lu : ${name}`)).toBeFocused();
   await expect(button(page, `Lu : ${name}`)).toHaveAttribute("aria-disabled", "true");
 });
