@@ -384,8 +384,14 @@ itself is used.
 | `github_settings` | `repository` | read on GitHub now, and kept: `{observed_at, access, private, default_branch: {expected, actual}, definition, rulesets, declared, rules}` |
 | `github_known` | | the last reading of each repository, by `owner/repo`; GitHub is not asked |
 | `github_rule_files` | `repository`, `rules` (names) | names of the files written in the folder of downloads, one per ruleset, to import on GitHub; no file is replaced |
-| `github_repository_open` | `repository`, `page`: `settings`, `rules`, `access`, or `rule` with its number in `rule` | nothing; opens that page of GitHub in the browser |
+| `github_repository_open` | `repository`, `page`: `settings`, `rules`, `access`, `rule` with its number in `rule`, or `pull` with the number of a pull request in `pull` | nothing; opens that page of GitHub in the browser |
+| `agent_mode` | `repository` | `{repository, isolation, image, needs_image, has_up_command, pending, modes}`: the mode on the default branch, the pull request that changes it and is still open (`{number, title, url}` or `null`), and the modes this version provides |
+| `agent_mode_change` | `repository`, `isolation`, `image` (optional, pinned by digest) | `{pull_request}`, `null` when the default branch already says so. Never writes the default branch |
 
+- `agent_mode` and `agent_mode_change` are [`spillway project mode`](../docs/en/projects.md#agent-mode):
+  `github_not_linked`, `definition_missing`, `definition_refused`, `change_pending` (one at a time),
+  `git_failed` (clone, commit or push with the operator's Git access), and `pull_request_failed`
+  (the branch is pushed, the request is not opened).
 - `definition` is `read`, `missing` or `invalid`; `rulesets` is `read`, `not-in-plan` (a private
   repository on a plan without rulesets) or `refused`. Unless both are `read`, `rules` proves
   nothing and the view never shows it as compliant. `access`: the app is installed on it.

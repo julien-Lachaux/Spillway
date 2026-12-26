@@ -16,7 +16,7 @@ use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 79] = [
+pub const COMMANDS: [&str; 81] = [
     "list_environments",
     "attention",
     "notices",
@@ -83,6 +83,8 @@ pub const COMMANDS: [&str; 79] = [
     "rule_runs",
     "rule_enable",
     "project_agents",
+    "agent_mode",
+    "agent_mode_change",
     "latest_release",
     "environment_update",
     "model_matrix",
@@ -365,6 +367,15 @@ struct OpenRepository {
     repository: String,
     page: RepositoryPage,
     rule: Option<u64>,
+    pull: Option<u64>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChangeMode {
+    repository: String,
+    isolation: String,
+    image: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -540,7 +551,15 @@ impl<F: Fleet> App<F> {
             }
             "github_repository_open" => {
                 let a: OpenRepository = arguments(args)?;
-                result(self.github_repository_open(&a.repository, a.page, a.rule))
+                result(self.github_repository_open(&a.repository, a.page, a.rule, a.pull))
+            }
+            "agent_mode" => {
+                let a: OfRepository = arguments(args)?;
+                result(self.agent_mode(&a.repository))
+            }
+            "agent_mode_change" => {
+                let a: ChangeMode = arguments(args)?;
+                result(self.agent_mode_change(&a.repository, &a.isolation, a.image.as_deref()))
             }
             "github_repositories" => {
                 let a: Listing = arguments(args)?;

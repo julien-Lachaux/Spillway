@@ -124,13 +124,15 @@ commands! {
     rule_runs(orchestrator: String, project: String, rule: String);
     rule_enable(orchestrator: String, project: String, rule: String, environment: String, enabled: bool, passphrase: Option<String>);
     project_agents(environment: String, project: String);
+    agent_mode(repository: String);
+    agent_mode_change(repository: String, isolation: String, image: Option<String>);
     latest_release();
     environment_update(environment: String, version: String);
     model_matrix();
     github_settings(repository: String);
     github_known();
     github_rule_files(repository: String, rules: Vec<String>);
-    github_repository_open(repository: String, page: String, rule: Option<u64>);
+    github_repository_open(repository: String, page: String, rule: Option<u64>, pull: Option<u64>);
     approvals();
     approve(commands: Vec<Value>, passphrase: Option<String>);
     task_lower_level(orchestrator: String, task: String, level: u32);

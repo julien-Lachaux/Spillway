@@ -12,6 +12,7 @@ mod fleet;
 mod github_repository;
 mod github_rules;
 mod groups;
+mod mode;
 mod news;
 mod open;
 mod reads;

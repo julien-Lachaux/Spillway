@@ -78,6 +78,8 @@ pub struct App<F: Fleet = SshFleet> {
     pub(crate) ended: Shared<Ended>,
     pub(crate) ongoing: Ongoing,
     pub(crate) reviewed: Mutex<Vec<Shown>>,
+    /// One change of a mode at a time: two would share a clone, and open two pull requests.
+    pub(crate) mode_change: Mutex<()>,
     pub(crate) errors: ErrorLog,
 }
 
@@ -103,6 +105,7 @@ impl<F: Fleet> App<F> {
             ended: Shared::new(ENDED_FRESH),
             ongoing: Ongoing::default(),
             reviewed: Mutex::default(),
+            mode_change: Mutex::default(),
             errors: ErrorLog::beside(database),
         })
     }

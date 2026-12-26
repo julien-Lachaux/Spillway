@@ -1951,6 +1951,37 @@ export const agentModeText = {
     unknown: "Cette version de Spillway ne connaît pas le mode déclaré.",
   },
   where: "Se règle dans .spillway/project.toml (agents.isolation).",
+  change: "Changer",
+  changeName: "Changer le mode des agents",
+  dialogTitle: (project: string) => `Mode des agents de ${project}`,
+  lead:
+    "Spillway ouvre une pull request sur GitHub : la branche par défaut n'est pas modifiée. Le mode change quand vous la fusionnez, pour les prochaines sessions.",
+  byDefault: "(par défaut)",
+  current: "(actuel)",
+  requirement:
+    "Sandbox ou conteneur est exigé pour un dépôt non fiable, ou pour une tâche de niveau 5 sur une machine partagée.",
+  imageLabel: "Image des agents",
+  imageHelp: "Épinglée par empreinte : registre/chemin[:étiquette]@sha256:<64 caractères hexadécimaux>.",
+  imageDeclared: "Image déclarée par le projet :",
+  commandsWarning:
+    "Ce projet déclare des commandes d'atelier (workspace.up) : elles ne sont pas lancées dans ce mode. L'environnement ne crée que les conteneurs déclarés dans workspace.containers.",
+  same: "C'est le mode actuel : choisissez-en un autre.",
+  noImage: "Indiquez l'image des agents pour le mode conteneur.",
+  badImage: "Cette image n'est pas épinglée par empreinte.",
+  submit: "Ouvrir la pull request",
+  sending: "Ouverture de la pull request…",
+  done: "Pull request ouverte : fusionnez-la pour changer le mode.",
+  unchanged: "La branche par défaut a déjà ce mode : aucune pull request n'est nécessaire.",
+  reading: "Lecture du mode sur GitHub…",
+  noGithub: "Ce projet n'a pas de dépôt sur GitHub : changez le mode dans le fichier, à la main.",
+  unread: "Le mode ne peut pas être changé tant que GitHub n'est pas lu.",
+  link: "Lier un compte GitHub",
+  waiting: "Un changement attend sa revue : fusionnez ou fermez sa pull request avant d'en demander un autre.",
+  pending: (number: number) => `Pull request n° ${number} en attente de revue`,
+  open: "Ouvrir la pull request sur GitHub",
+  openName: (number: number) => `Ouvrir la pull request sur GitHub, n° ${number}`,
+  again: "Vérifier à nouveau",
+  againName: "Vérifier à nouveau le mode des agents",
 };
 
 /** By code of the core. A code that is not here is shown as it is. */
@@ -2023,6 +2054,12 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   git_host_unknown: () => "Ce poste ne connaît pas encore les clés d'identité de GitHub. Spillway peut les lire chez GitHub et les enregistrer.",
   git_host_changed: () =>
     "Le serveur qui répond à la place de GitHub n'a pas la clé que ce poste connaît. Par prudence, Spillway s'arrête : vérifiez le réseau et le fichier known_hosts de ce poste.",
+  change_pending: () => "Un changement de mode attend déjà sa revue : fusionnez ou fermez sa pull request.",
+  definition_missing: () =>
+    "La branche par défaut n'a pas de .spillway/project.toml, ou votre app n'a pas accès à ce dépôt.",
+  definition_refused: () => "La définition du projet (.spillway/project.toml) est refusée.",
+  pull_request_failed: () =>
+    "La branche est poussée, mais sa pull request n'a pas pu être ouverte. Ouvrez-la sur GitHub, ou réessayez.",
   git_failed: () => "Git ne joint pas GitHub depuis ce poste. Vérifiez la connexion, puis réessayez.",
   app_not_installed: (account) => `Votre app GitHub n'est pas installée sur ${account ?? "ce compte"}.`,
   app_cannot_create: () =>

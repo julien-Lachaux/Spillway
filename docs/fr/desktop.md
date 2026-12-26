@@ -132,6 +132,9 @@ ligne de commande ([spec](../../specs/spec-ui-data.md#setting-up-environment-git
 - **Changer**, à côté du groupe d'un projet, déplace son clone sur tous les environnements, ou sur aucun. C'est
   refusé tant que le projet a des ateliers ou qu'un orchestrateur le gère, et les commandes déjà approuvées sont
   à approuver de nouveau.
+- **Changer**, à côté du mode des agents, demande un autre mode par une pull request : la branche par défaut
+  n'est jamais écrite, et aucun autre choix n'est proposé tant qu'une demande attend sa revue
+  ([mode des agents](projects.md#mode-des-agents)).
 
 Elle lance `ssh` et `ssh-keygen` pour un environnement, `curl` et le trousseau du système pour GitHub, `git` et
 `spillway-project` pour adopter Spillway. Les programmes du système doivent être dans le `PATH` de l'application.
@@ -285,4 +288,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 7fac76ee1bf3eaeb1895c062f2dea910dd9ec750 -->
+<!-- translates: 113c1865157da35861e4a89c4f6069e11c19830f -->

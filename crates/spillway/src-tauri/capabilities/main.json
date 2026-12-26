@@ -71,6 +71,8 @@
     "allow-rule-runs",
     "allow-rule-enable",
     "allow-project-agents",
+    "allow-agent-mode",
+    "allow-agent-mode-change",
     "allow-latest-release",
     "allow-environment-update",
     "allow-model-matrix",

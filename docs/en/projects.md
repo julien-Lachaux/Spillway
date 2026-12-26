@@ -139,6 +139,9 @@ In `sandbox` and `container` modes, the environment does not run the project's `
 commands. The command needs a version of `spillway-env` that provides this mode on every
 environment of the project.
 
+The desktop application does the same from the page of a project (**Mode des agents**, **Changer**),
+with the linked GitHub account and your own Git access.
+
 ## Deploy keys
 
 ```bash

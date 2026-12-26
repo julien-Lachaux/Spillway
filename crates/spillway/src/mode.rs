@@ -13,7 +13,7 @@ use spillway_project::definition::{
 use spillway_routing::plain;
 
 use crate::deploy::{full_name, private_folder, state_folder, token, tool};
-use crate::failure::{failed, usage, Failure};
+use crate::failure::{coded, failed, usage, Failure};
 use crate::github::{self, Token};
 
 /// Every branch made here starts with it: this is how a change that waits is recognised.
@@ -36,6 +36,8 @@ pub struct Mode {
     pub isolation: &'static str,
     /// The default image of the agents, kept when the mode is `standard`.
     pub image: Option<String>,
+    /// `container` cannot be asked for without giving an image.
+    pub needs_image: bool,
     /// The project declares commands for its workspaces, which do not run in container mode.
     pub has_up_command: bool,
     pub pending: Option<Pending>,
@@ -70,10 +72,13 @@ pub fn change(
         return Ok(None);
     }
     if let Some(waiting) = pending(&token, full)? {
-        return Err(failed(format!(
-            "a change of the mode already waits for a review: merge or close {}",
-            waiting.url
-        )));
+        return Err(coded(
+            "change_pending",
+            format!(
+                "a change of the mode already waits for a review: merge or close {}",
+                waiting.url
+            ),
+        ));
     }
     let answer = github::get(&token, &format!("/repos/{full}")).map_err(failed)?;
     let base = answer.body["default_branch"]
@@ -103,9 +108,12 @@ pub fn change(
     );
     let (number, title) = github::open_pull_request(&token, full, &branch, base, title, &body)
         .map_err(|why| {
-            failed(format!(
-                "the branch {branch} is pushed, but its pull request cannot be opened: {why}"
-            ))
+            coded(
+                "pull_request_failed",
+                format!(
+                    "the branch {branch} is pushed, but its pull request cannot be opened: {why}"
+                ),
+            )
         })?;
     Ok(Some(request(full, number, title)))
 }
@@ -140,13 +148,19 @@ fn push(
         &["clone", "--quiet", "--depth", "1", "--", &url, target],
         None,
     )
-    .map_err(|why| failed(format!("cannot clone with your Git access: {why}")))?;
+    .map_err(|why| {
+        coded(
+            "git_failed",
+            format!("cannot clone with your Git access: {why}"),
+        )
+    })?;
     edit(folder, isolation, image)?;
     let git = |args: &[&str]| tool("git", args, Some(folder));
     git(&["switch", "--quiet", "--create", branch])
         .and_then(|()| git(&["commit", "--quiet", "-m", message, "--", DEFINITION_PATH]))
-        .map_err(|why| failed(format!("cannot commit: {why}")))?;
-    git(&["push", "--quiet", "origin", "HEAD"]).map_err(|why| failed(format!("cannot push: {why}")))
+        .map_err(|why| coded("git_failed", format!("cannot commit: {why}")))?;
+    git(&["push", "--quiet", "origin", "HEAD"])
+        .map_err(|why| coded("git_failed", format!("cannot push: {why}")))
 }
 
 /// Change the definition of the clone. A repository could hold a link there, which would have
@@ -175,7 +189,10 @@ fn refused(problems: &[Problem]) -> Failure {
         .take(MAX_LISTED)
         .map(|p| plain(&format!("{}: {} {}", p.pointer, p.message, p.hint)))
         .collect();
-    failed(format!("{DEFINITION_PATH} is refused: {}", said.join("; ")))
+    coded(
+        "definition_refused",
+        format!("{DEFINITION_PATH} is refused: {}", said.join("; ")),
+    )
 }
 
 fn mode(full: &str, text: &str, pending: Option<Pending>) -> Result<Mode, Failure> {
@@ -186,6 +203,7 @@ fn mode(full: &str, text: &str, pending: Option<Pending>) -> Result<Mode, Failur
         repository: full.into(),
         isolation: settings.isolation.name(),
         image: settings.image().map(str::to_string),
+        needs_image: set_isolation(text, "container", None).is_err(),
         has_up_command: tree.get("workspace").is_some_and(|w| w.get("up").is_some()),
         pending,
     })
@@ -196,9 +214,12 @@ fn definition(token: &Token, full: &str) -> Result<String, Failure> {
     let path = format!("/repos/{full}/contents/{DEFINITION_PATH}");
     let answer = github::get(token, &path).map_err(failed)?;
     if answer.status == 404 {
-        return Err(failed(format!(
-            "the default branch of {full} has no {DEFINITION_PATH}, or the app has no access to it"
-        )));
+        return Err(coded(
+            "definition_missing",
+            format!(
+                "the default branch of {full} has no {DEFINITION_PATH}, or the app has no access to it"
+            ),
+        ));
     }
     if answer.status != 200 {
         return Err(failed(answer.why()));
@@ -285,6 +306,7 @@ mod tests {
     fn the_mode_comes_from_the_definition() {
         let found = mode("acme/demo", TEXT, None).unwrap();
         assert_eq!((found.isolation, found.has_up_command), ("standard", false));
+        assert_eq!((found.needs_image, found.pending), (true, None));
         let image = format!("example.com/a@sha256:{}", "0".repeat(64));
         let text = format!(
             "{TEXT}[workspace]\nup = [\"true\"]\n\
@@ -292,8 +314,9 @@ mod tests {
         );
         let found = mode("acme/demo", &text, None).unwrap();
         assert_eq!((found.isolation, found.has_up_command), ("container", true));
-        assert_eq!(found.image, Some(image));
-        assert!(mode("acme/demo", "languages = 3", None).is_err());
+        assert_eq!((found.image, found.needs_image), (Some(image), false));
+        let refused = mode("acme/demo", "languages = 3", None).unwrap_err();
+        assert_eq!(refused.code, "definition_refused");
     }
 
     #[test]

@@ -132,6 +132,9 @@ the command line does ([spec](../../specs/spec-ui-data.md#setting-up-environment
 - **Changer**, beside the group of a project, moves its clone on every environment, or on none. It is
   refused while the project has workspaces or an orchestrator manages it, and the commands that were
   approved are to be approved again.
+- **Changer**, beside the mode of the agents, asks for another mode by a pull request: the default
+  branch is never written, and no other choice is offered while one waits for its review
+  ([agent mode](projects.md#agent-mode)).
 
 It runs
 `ssh` and `ssh-keygen` for an environment, `curl` and the system keychain for GitHub, and `git` and

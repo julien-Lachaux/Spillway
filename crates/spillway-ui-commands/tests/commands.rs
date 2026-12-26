@@ -2220,3 +2220,14 @@ fn only_an_unknown_command_makes_an_environment_too_old_for_the_groups() {
         assert_eq!(shop["places"][1]["state"], state);
     }
 }
+
+#[test]
+fn a_mode_is_asked_of_a_repository_and_among_the_delivered_ones_only() {
+    let s = setup();
+    for repository in ["demo", "acme/demo/../x", "-x/demo"] {
+        let of = json!({ "repository": repository });
+        assert_eq!(s.code("agent_mode", of), "invalid_request", "{repository}");
+    }
+    let to = json!({"repository": "acme/demo", "isolation": "vm"});
+    assert_eq!(s.code("agent_mode_change", to), "invalid_request");
+}

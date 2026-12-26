@@ -1,6 +1,6 @@
 import type { DataClient } from "./client";
 import { CommandFailure } from "../failure";
-import type { KeyState, Passed } from "./types";
+import type { KeyState, ModeChange, Passed } from "./types";
 
 /** `invoke` of Tauri, or anything that runs a command of the core by its name. */
 export type Invoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
@@ -73,7 +73,12 @@ export function tauriClient(invoke: Invoke): DataClient {
     knownSettings: () => call("github_known"),
     writeRuleFiles: (repository, rules) => call("github_rule_files", { repository, rules }),
     openRepositoryPage: (repository, page) => {
-      const wanted = typeof page === "string" ? { page } : { page: "rule", rule: page.rule };
+      const wanted =
+        typeof page === "string"
+          ? { page }
+          : "rule" in page
+            ? { page: "rule", rule: page.rule }
+            : { page: "pull", pull: page.pull };
       return call("github_repository_open", { repository, ...wanted });
     },
     regroupProject: (project, group) => call("project_regroup", { project, group }),
@@ -92,6 +97,10 @@ export function tauriClient(invoke: Invoke): DataClient {
     approvals: () => call("approvals"),
     approve: (commands, passphrase) => call("approve", { commands, passphrase }),
     projectAgents: (environment, project) => call("project_agents", { environment, project }),
+    agentMode: (repository) => call("agent_mode", { repository }),
+    changeAgentMode: async (repository, isolation, image) =>
+      ((await call("agent_mode_change", { repository, isolation, image })) as { pull_request: ModeChange | null })
+        .pull_request,
     lowerTaskLevel: (orchestrator, task, level) =>
       call("task_lower_level", { orchestrator, task, level }),
     groups: () => call("groups"),

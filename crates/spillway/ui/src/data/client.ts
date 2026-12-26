@@ -6,6 +6,9 @@ import { CommandFailure } from "../failure";
 import { isAtWork } from "../model";
 import type {
   Activity,
+  AgentMode,
+  Isolation,
+  ModeChange,
   ApprovalResult,
   Approvals,
   ChosenCommand,
@@ -96,6 +99,9 @@ export interface DataClient {
   ruleRuns(orchestrator: string, project: string, rule: string): Promise<RulePass[]>;
   /** The agents of the catalogue for the definition on a clone's base branch. */
   projectAgents(environment: string, project: string): Promise<ProjectAgents>;
+  agentMode(repository: string): Promise<AgentMode>;
+  /** Opens a pull request; `null`: the default branch already says so. */
+  changeAgentMode(repository: string, isolation: Isolation, image: string | null): Promise<ModeChange | null>;
   /** What is not given is kept. */
   saveConfiguration(change: Partial<Settings>): Promise<Configuration>;
   /** `provider.list` with `test: true`: the providers' own test commands run, or one's only. */
@@ -280,6 +286,8 @@ export interface FakeData {
   access: GithubAccess[];
   /** By `owner/repo`; a page of GitHub that is opened corrects what it is about. */
   settings: Record<string, RepositorySettings>;
+  /** By `owner/repo`: what differs from what the project's clones and agents say. */
+  modes: Record<string, Partial<AgentMode>>;
   /** The checks before a deployment that fail: the code of each, and its subject. */
   refused: Partial<Record<Preflight, [code: string, subject?: string]>>;
 }
@@ -296,6 +304,7 @@ const installed: GithubAccess = {
 const defaults = {
   ...fake,
   ...derived,
+  modes: {},
   githubApp: { client_id: "Iv1.example", from_variable: false },
   latestRelease: "0.2.0",
   matrix: {
@@ -458,8 +467,31 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
     return found;
   }
 
+  /** The changes of mode asked for, by repository. */
+  const requested = new Map<string, ModeChange>();
+  function modeOf(repository: string): AgentMode {
+    if (!account) throw new CommandFailure("github_not_linked");
+    const project = all.projects.find((p) => p.clones.some((c) => c.repository.remote === `github/${repository}`));
+    if (!project) throw new CommandFailure("definition_missing");
+    const said = all.agents[project.id]?.mode;
+    // A mode this version does not know makes the definition refused.
+    if (said === "unknown") throw new CommandFailure("definition_refused");
+    const isolation = said ?? "standard";
+    const image = isolation === "container" ? `registry.example.com/agent:1@sha256:${"ab".repeat(32)}` : null;
+    return {
+      repository,
+      isolation,
+      image,
+      needs_image: image === null,
+      has_up_command: project.clones.some((c) => c.repository.has_up_command),
+      pending: requested.get(repository) ?? null,
+      modes: ["standard", "sandbox", "container"],
+      ...all.modes[repository],
+    };
+  }
+
   /** As if the operator had corrected what the page is about. */
-  function correct(found: RepositorySettings, page: RepositoryPage): void {
+  function correct(found: RepositorySettings, page: Exclude<RepositoryPage, { pull: number }>): void {
     if (page === "access") found.access = true;
     else if (page === "settings") found.default_branch.actual = found.default_branch.expected ?? found.default_branch.actual;
     else {
@@ -744,7 +776,27 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         if (!names.length || !names.every((n) => rules.some((r) => r.name === n))) throw new CommandFailure("invalid_request");
         return names.map((n) => `spillway-${repository.split("/")[1]}-${n.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json`);
       }),
-    openRepositoryPage: (repository, page) => answer(() => correct(onGithub(repository), page)),
+    // A pull request is only looked at: merging it is not the fake's to play.
+    openRepositoryPage: (repository, page) =>
+      answer(() => {
+        if (typeof page === "object" && "pull" in page) return;
+        correct(onGithub(repository), page);
+      }),
+    agentMode: (repository) => answer(() => modeOf(repository)),
+    changeAgentMode: (repository, isolation, image) =>
+      answer(() => {
+        const current = modeOf(repository);
+        if (isolation === current.isolation && image === null) return null;
+        if (current.pending) throw new CommandFailure("change_pending");
+        if (isolation === "container" && current.needs_image && image === null) throw new CommandFailure("definition_refused");
+        const change = {
+          number: 40 + requested.size,
+          title: `chore: run the agents (${isolation})`,
+          url: `https://github.com/${repository}/pull/${40 + requested.size}`,
+        };
+        requested.set(repository, change);
+        return change;
+      }),
     regroupProject: (id, group) =>
       answer(() => {
         const found = all.projects.find((p) => p.id === id);

@@ -137,6 +137,9 @@ En mode `sandbox`, les agents utilisent les programmes de l'environnement, confi
 Dans les modes `sandbox` et `container`, l'environnement ne lance pas les commandes `workspace.up` et `down` du projet. La
 commande demande une version de `spillway-env` qui fournit ce mode sur chaque environnement du projet.
 
+L'application de bureau fait de même depuis la page d'un projet (**Mode des agents**, **Changer**), avec le
+compte GitHub lié et votre propre accès Git.
+
 ## Clés de déploiement
 
 ```bash
@@ -145,4 +148,4 @@ spillway project key acme/demo --env dev-server-1 --rotate   # new key, to add b
 ```
 
 Après une rotation, supprimez l'ancienne clé sur GitHub (son empreinte est affichée).
-<!-- translates: d56424ce4e2fb498d61aba063746ffdb1d8ff26a -->
+<!-- translates: 2e7b765f363e40d66370f87ab3b6bf7ea3a3cab9 -->

@@ -773,6 +773,29 @@ export interface ProjectAgents {
   agents: { key: string; kind: "agent"; active: boolean; reason: string }[];
 }
 
+export type Isolation = "standard" | "sandbox" | "container";
+
+/** A pull request that changes the mode of the agents and waits for a review. */
+export interface ModeChange {
+  number: number;
+  title: string;
+  url: string;
+}
+
+/** `agent_mode`: how the default branch on GitHub isolates the agents. */
+export interface AgentMode {
+  repository: string;
+  isolation: Isolation;
+  image: string | null;
+  /** `container` cannot be asked for without giving an image. */
+  needs_image: boolean;
+  /** The project declares `workspace.up`, which is not run for isolated agents. */
+  has_up_command: boolean;
+  pending: ModeChange | null;
+  /** The modes this version can provide. */
+  modes: Isolation[];
+}
+
 /** `model_matrix`: the workstation's `routing.toml`, the models in the order of the pick. */
 export interface ModelMatrix {
   levels: { number: number; meaning: string }[];
@@ -838,4 +861,4 @@ export interface RepositorySettings {
 }
 
 /** A page of a repository on GitHub: the core knows its address. */
-export type RepositoryPage = "settings" | "rules" | "access" | { rule: number };
+export type RepositoryPage = "settings" | "rules" | "access" | { rule: number } | { pull: number };

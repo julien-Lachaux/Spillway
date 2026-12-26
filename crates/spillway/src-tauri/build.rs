@@ -67,6 +67,8 @@ const COMMANDS: &[&str] = &[
     "rule_runs",
     "rule_enable",
     "project_agents",
+    "agent_mode",
+    "agent_mode_change",
     "latest_release",
     "environment_update",
     "model_matrix",
