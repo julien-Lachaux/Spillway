@@ -9,7 +9,8 @@
 #   runq log <task>                             log of a task
 #   runq clean <project>                        reset the working directory (git clean -fdx)
 #
-# State: $SPILLWAY_RUNQ_HOME (default ~/runq)
+# State: $SPILLWAY_RUNQ_HOME (environment, else environment.conf, else ~/runq). Run by root, it goes on as
+# the runner account of environment.conf: root never works in folders that a run can change.
 #   queue/seq            last ticket number handed out
 #   queue/tickets/<n>    one file per live task, number on 12 digits: the order of the names is the
 #                        arrival order; the task at the head is the only one allowed to run
@@ -35,7 +36,27 @@ done
   exit 64
 }
 
+environment_conf="${SPILLWAY_LIMITS_FILE:-/etc/spillway/environment.conf}"
+if [ "$EUID" -eq 0 ]; then
+  account="$(conf_get "$environment_conf" SPILLWAY_RUNNER_USER)" || true
+  if [ -n "$account" ] && [ "$account" != root ]; then
+    home="$(getent passwd "$account" | cut -d: -f6)"
+    cd /
+    # Its own session and no control characters: what a run wrote cannot act on root's terminal.
+    setsid --wait runuser -u "$account" -- env -i HOME="$home" PATH=/usr/local/bin:/usr/bin:/bin \
+      "$here/runq" "$@" </dev/null 2>&1 |
+      LC_ALL=C sed -u -e 's/[\x00-\x08\x0b-\x1f\x7f]//g' -e ':c1' -e 's/\xc2[\x80-\x9f]//g' -e 'tc1' || exit $?
+    exit 0
+  fi
+fi
+
+# The agents' group may read the queue and the logs, other accounts nothing. The runs themselves
+# keep the umask of the account.
+run_umask="$(umask)"
+umask 027
+
 adopt_former SPILLWAY_RUNQ_HOME
+SPILLWAY_RUNQ_HOME="${SPILLWAY_RUNQ_HOME:-$(conf_get "$environment_conf" SPILLWAY_RUNQ_HOME || true)}"
 export SPILLWAY_RUNQ_HOME="${SPILLWAY_RUNQ_HOME:-$HOME/runq}"
 # env.sh and the projects' own scripts may still read the former name.
 export RUNQ_HOME="$SPILLWAY_RUNQ_HOME"
@@ -461,9 +482,12 @@ cmd_run() {
   # Descriptors 5, 7 and 8 closed for the task: a daemon it detaches keeps neither the client's
   # input nor the queue lock.
   # RUNQ_JOB and RUNQ_PROJECT: former names, for the projects' scripts that still read them.
-  SPILLWAY_RUNQ_JOB="$job" SPILLWAY_RUNQ_PROJECT="$project" RUNQ_JOB="$job" RUNQ_PROJECT="$project" \
-    setsid bash -c "$JOB_SCRIPT" runq-job \
-    "$repo" "$work" "$sha" "$proj" "$sub" "$base_sha" "$settings_lib" "${cmd[@]}" </dev/null >&3 2>&1 5<&- 8>&- &
+  (
+    umask "$run_umask"
+    export SPILLWAY_RUNQ_JOB="$job" SPILLWAY_RUNQ_PROJECT="$project" RUNQ_JOB="$job" RUNQ_PROJECT="$project"
+    exec setsid bash -c "$JOB_SCRIPT" runq-job \
+      "$repo" "$work" "$sha" "$proj" "$sub" "$base_sha" "$settings_lib" "${cmd[@]}"
+  ) </dev/null >&3 2>&1 5<&- 8>&- &
   jobpid=$!
   trap 'on_signal cancelled' TERM INT
   trap 'on_signal disconnected' HUP USR1

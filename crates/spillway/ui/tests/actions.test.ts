@@ -120,4 +120,27 @@ describe("the actions", () => {
     await user.click(await screen.findByRole("button", { name: "Vérifier la connexion" }));
     expect(await screen.findByText("Vérifications refaites.")).toBeTruthy();
   });
+
+  it("checks an environment that does not answer, until it does", async () => {
+    const user = userEvent.setup();
+    const client = fakeClient();
+    const list = client.listEnvironments;
+    let back = false;
+    client.listEnvironments = async () =>
+      (await list()).map((e) => (back && e.name === "dev-server-2" ? { ...e, status: "ok" as const, reason: null } : e));
+    client.checkEnvironment = async () => {
+      if (!back) throw new Error("timed out (unreachable)");
+    };
+    const screen = mount(client, "#/environments/dev-server-2");
+    const check = await screen.findByRole("button", { name: "Vérifier la connexion" });
+    await user.click(check);
+    expect((await screen.findByRole("alert")).textContent).toContain("timed out");
+    expect(document.activeElement).toBe(check);
+
+    back = true;
+    await user.click(check);
+    expect(await screen.findByText("Vérifications refaites.")).toBeTruthy();
+    expect(document.querySelector(".banner")).toBeNull();
+    expect(check.isConnected).toBe(true);
+  });
 });

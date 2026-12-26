@@ -22,14 +22,15 @@ use serde_json::{Map, Value};
 use spillway_common::envelope::{ContractError, ErrorCode};
 use spillway_common::request::{Actor, Request};
 use spillway_common::workspace::WorkspaceState;
-use spillway_engine::WorkspaceNames;
+use spillway_engine::{clean_text, WorkspaceNames};
 use spillway_log::fields;
 use spillway_project::definition::{DEFINITION_PATH, MAX_BYTES};
 
+use super::contained::{self, Isolation};
 use super::exec::{self, Spec};
 use super::git::Git;
 use super::store::{create_private_dir, write_atomically, Record};
-use super::{declared, internal, project, provider, runtime, up, Context, Output};
+use super::{commit, declared, internal, project, provider, runtime, up, Context, Output};
 use crate::machine::{read_bounded, read_untrusted};
 use crate::{projects, settings};
 
@@ -46,6 +47,8 @@ const MAX_REPORT_BYTES: u64 = 4096;
 /// Time a session has to end once asked, before it is killed.
 const STOP_GRACE: Duration = Duration::from_secs(5);
 const STOP_WAIT: Duration = Duration::from_secs(10);
+/// The same for a container, which may still be starting.
+const CONTAINER_STOP_WAIT: Duration = Duration::from_secs(60);
 const POLL: Duration = Duration::from_millis(50);
 
 /// Exit statuses of a provider's command that say more than "it failed".
@@ -68,6 +71,9 @@ struct Session {
     outcome: Option<String>,
     tokens_in: Option<u64>,
     tokens_out: Option<u64>,
+    /// In a container of its own.
+    #[serde(default)]
+    container: bool,
     /// The supervisor's process, leader of the Unix session of the agent.
     supervisor: Option<i32>,
 }
@@ -308,19 +314,20 @@ fn not_for_agents(request: &Request) -> Result<(), ContractError> {
     }
 }
 
-/// Containers for agents are not wired yet: a project that asks for them gets no agent, rather
-/// than one running directly on the environment. Its definition is read at the default base
-/// branch, which an edit in a worktree does not change, and in the worktree, for a branch that
-/// asks for containers itself. One that cannot be read refuses too.
-async fn require_shared(context: &Context<'_>, record: &Record) -> Result<(), ContractError> {
-    let refused = |why: &str| {
-        ContractError::new(ErrorCode::NotConfigured, why).detail("slug", record.slug.as_str())
-    };
+/// How the project isolates its agents: `None` for the shared account. Its definition is read at
+/// the default base branch, which an edit in a worktree does not change, and in the worktree, for
+/// a branch that asks for containers itself: either is enough, and the base branch's is followed.
+/// One that cannot be read is an error, never a fallback to the environment.
+pub async fn isolation(
+    context: &Context<'_>,
+    record: &Record,
+) -> Result<Option<Isolation>, ContractError> {
     let unreadable = || {
-        refused(
-            "no agent is started: the project definition cannot be read, so how it isolates \
-             its agents is unknown",
+        ContractError::new(
+            ErrorCode::NotConfigured,
+            "the project definition cannot be read, so how it isolates its agents is unknown",
         )
+        .detail("slug", record.slug.as_str())
     };
     let repo = project::resolve(&context.root, &record.project)?.repo;
     let git = Git::new(context.machine)?;
@@ -341,22 +348,31 @@ async fn require_shared(context: &Context<'_>, record: &Record) -> Result<(), Co
                 .ok_or_else(unreadable)?,
         ),
     };
+    let mut asked = None;
     for text in [at_base, in_worktree].into_iter().flatten() {
         if projects::asks_for_containers(&text).ok_or_else(unreadable)? {
-            return Err(refused(
-                "no agent is started: the project asks for one container per agent \
-                 (agents.isolation = \"container\"), which this version of spillway-env \
-                 cannot provide yet",
-            ));
+            asked.get_or_insert(Isolation::new(text));
         }
     }
-    Ok(())
+    Ok(asked)
 }
 
 /// Whether an agent is at work in the workspace.
-pub fn is_busy(context: &Context<'_>, slug: &str) -> Result<bool, ContractError> {
+pub async fn is_busy(context: &Context<'_>, slug: &str) -> Result<bool, ContractError> {
     let files = Files::new(context.store.dir(), slug);
-    Ok(files.load()?.is_some_and(|s| files.alive(&s)))
+    let Some(session) = files.load()? else {
+        return Ok(false);
+    };
+    if files.alive(&session) {
+        return Ok(true);
+    }
+    // Its supervisor is gone: the container may not be.
+    if !session.container || session.finished_at.is_some() {
+        return Ok(false);
+    }
+    let engine = context.engine()?;
+    let running = contained::running(engine.as_ref(), slug).await;
+    Ok(running.map_err(runtime)?.is_some())
 }
 
 /// Lock the file of a run that is over, waiting a little for its supervisor to leave.
@@ -441,15 +457,13 @@ pub async fn start(
     not_for_agents(request)?;
     let asked = asked(&request.args)?;
     let providers = provider::load(context.machine, context.settings.kind)?;
-    let configured = providers
-        .get(asked.provider)
-        .filter(|p| provider::program(context.machine, &p.command[0]).is_some());
-    if configured.is_none() {
-        return Err(ContractError::new(
+    let unusable = || {
+        ContractError::new(
             ErrorCode::NotConfigured,
             "this environment has no usable command for this provider (providers.toml)",
-        ));
-    }
+        )
+    };
+    let configured = providers.get(asked.provider).ok_or_else(unusable)?;
 
     // Against a `down` of the same workspace, and against another `start`.
     context.store.load(slug)?;
@@ -463,15 +477,33 @@ pub async fn start(
         )
         .detail("slug", slug));
     }
-    up::present_worktree(context, &record).await?;
-    require_shared(context, &record).await?;
+    let project = up::present_worktree(context, &record).await?;
+    let isolation = isolation(context, &record).await?;
+    match &isolation {
+        None => {
+            provider::program(context.machine, &configured.command[0]).ok_or_else(unusable)?;
+        }
+        Some(isolation) => {
+            let git = Git::new(context.machine)?;
+            commit::check(&git, &project.repo, &record.worktree).await?;
+            let engine = context.engine_for_changes()?;
+            contained::ready(
+                context,
+                engine.as_ref(),
+                isolation,
+                asked.provider,
+                asked.role,
+            )
+            .await?;
+        }
+    }
 
     let files = Files::new(context.store.dir(), slug);
     let busy = || {
         ContractError::new(ErrorCode::Busy, "an agent is at work in this workspace")
             .detail("slug", slug)
     };
-    if is_busy(context, slug)? {
+    if is_busy(context, slug).await? {
         return Err(busy());
     }
     let lock = files.open_lock()?;
@@ -505,6 +537,7 @@ pub async fn start(
         outcome: None,
         tokens_in: None,
         tokens_out: None,
+        container: isolation.is_some(),
         supervisor: None,
     };
     files.save(&session)?;
@@ -537,12 +570,22 @@ pub fn show(context: &Context<'_>, slug: &str) -> Result<Output, ContractError> 
     output(&Files::new(context.store.dir(), slug), slug)
 }
 
-pub fn stop(context: &Context<'_>, request: &Request, slug: &str) -> Result<Output, ContractError> {
+pub async fn stop(
+    context: &Context<'_>,
+    request: &Request,
+    slug: &str,
+) -> Result<Output, ContractError> {
     not_for_agents(request)?;
     context.store.load(slug)?;
     let _lock = context.store.lock_workspace(slug)?;
     let files = Files::new(context.store.dir(), slug);
-    if let Some(session) = files.load()?.filter(|s| files.alive(s)) {
+    let session = files.load()?;
+    if session
+        .as_ref()
+        .is_some_and(|s| s.container && s.finished_at.is_none())
+    {
+        stop_contained(context, &files, slug).await?;
+    } else if let Some(session) = session.filter(|s| files.alive(s)) {
         let started = Instant::now();
         // The supervisor may not have started the agent yet: look again until it is gone.
         while files.alive(&session) {
@@ -560,9 +603,53 @@ pub fn stop(context: &Context<'_>, request: &Request, slug: &str) -> Result<Outp
     output(&files, slug)
 }
 
-pub fn logs(context: &Context<'_>, slug: &str, tail: u32) -> Result<Output, ContractError> {
+/// The supervisor of a container sees it end, keeps its output and removes it. Without a
+/// supervisor, this does.
+async fn stop_contained(
+    context: &Context<'_>,
+    files: &Files,
+    slug: &str,
+) -> Result<(), ContractError> {
+    let engine = context.engine_for_changes()?;
+    let started = Instant::now();
+    while files.supervised() {
+        // It may not be there yet: look again until its supervisor is gone.
+        if let Ok(Some(id)) = contained::running(engine.as_ref(), slug).await {
+            // It may also end by itself.
+            let _ = engine.stop(&id, STOP_GRACE).await;
+        }
+        if started.elapsed() > CONTAINER_STOP_WAIT {
+            return Err(runtime(
+                "the session is still ending (it may be committing its work): look at `agent show`",
+            ));
+        }
+        tokio::time::sleep(POLL).await;
+    }
+    contained::remove(engine.as_ref(), slug)
+        .await
+        .map_err(runtime)?;
+    contained::forget(&files.dir).map_err(|e| io_error("cannot clear the session", e))
+}
+
+pub async fn logs(context: &Context<'_>, slug: &str, tail: u32) -> Result<Output, ContractError> {
     context.store.load(slug)?;
     let files = Files::new(context.store.dir(), slug);
+    // The log of the session is written at the end: until then, the engine has the output.
+    if files
+        .load()?
+        .is_some_and(|s| s.container && s.finished_at.is_none())
+    {
+        let engine = context.engine()?;
+        if let Some(id) = contained::running(engine.as_ref(), slug)
+            .await
+            .map_err(runtime)?
+        {
+            let lines = contained::logs(engine.as_ref(), &id, tail).await;
+            return Ok(Output::AgentLogs {
+                lines: lines.map_err(runtime)?,
+            });
+        }
+    }
     let tail = tail as usize;
     let mut lines = VecDeque::new();
     for file in [files.old_log(), files.log()] {
@@ -614,10 +701,8 @@ impl Log<'_> {
 }
 
 /// What the session says it used. Anything unexpected is "unknown".
-fn tokens(report: &Path) -> (Option<u64>, Option<u64>) {
-    let value: Option<Value> = read_untrusted(report, MAX_REPORT_BYTES)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+fn tokens(report: &[u8]) -> (Option<u64>, Option<u64>) {
+    let value: Option<Value> = serde_json::from_slice(report).ok();
     let read = |name: &str| value.as_ref().and_then(|v| v.get(name)?.as_u64());
     (read("tokens_in"), read("tokens_out"))
 }
@@ -646,8 +731,21 @@ pub async fn supervise(context: &Context<'_>, slug: &str) -> Result<(), Contract
         file: None,
         bytes: 0,
     };
-    let done = run(context, &files, &session, &record, &mut log).await;
-    end_processes(&session.marker, leader);
+    let done = if session.container {
+        run_contained(context, &files, &session, &record, &mut log).await
+    } else {
+        let done = run(context, &files, &session, &record, &mut log).await;
+        end_processes(&session.marker, leader);
+        done.map(|code| {
+            let report = read_untrusted(&files.report(), MAX_REPORT_BYTES);
+            (code, report.unwrap_or_default())
+        })
+    };
+    let mut report = Vec::new();
+    let done = done.map(|(code, said)| {
+        report = said;
+        code
+    });
     let (code, outcome) = match done {
         Ok(code) => (
             code,
@@ -663,11 +761,94 @@ pub async fn supervise(context: &Context<'_>, slug: &str) -> Result<(), Contract
             (None, "error")
         }
     };
-    (session.tokens_in, session.tokens_out) = tokens(&files.report());
+    (session.tokens_in, session.tokens_out) = tokens(&report);
     session.exit_code = code;
     session.outcome = Some(outcome.into());
     session.finished_at = Some(now());
     files.save(&session)
+}
+
+/// The name its commits bear.
+fn identity(context: &Context<'_>, session: &Session) -> Option<String> {
+    context
+        .settings
+        .get(settings::OPERATOR)
+        .map(|operator| format!("{operator} via Spillway Agent ({})", session.model))
+}
+
+/// The session in its container, then the commit of its work when it says it is done. What an
+/// agent that did not finish leaves stays in the worktree, for the next attempt.
+async fn run_contained(
+    context: &Context<'_>,
+    files: &Files,
+    session: &Session,
+    record: &Record,
+    log: &mut Log<'_>,
+) -> Result<(Option<i32>, Vec<u8>), String> {
+    let said = |e: ContractError| e.message;
+    let isolation = isolation(context, record).await.map_err(said)?;
+    let isolation = isolation.ok_or("the project no longer isolates its agents: start again")?;
+    let engine = context.engine_for_changes().map_err(said)?;
+    let engine = engine.as_ref();
+    let ready = contained::ready(
+        context,
+        engine,
+        &isolation,
+        &session.provider,
+        &session.role,
+    )
+    .await
+    .map_err(said)?;
+    let env = [
+        (MARKER, session.marker.clone()),
+        ("SPILLWAY_MODEL", session.model.clone()),
+        ("SPILLWAY_AGENT_ROLE", session.role.clone()),
+        ("SPILLWAY_AGENT_ATTEMPT", session.attempt.to_string()),
+        ("SPILLWAY_WORKSPACE_SLUG", record.slug.clone()),
+    ];
+    let work = contained::Work {
+        slug: &record.slug,
+        project: &record.project,
+        worktree: &session.worktree,
+        dir: &files.dir,
+        brief: &files.brief(),
+        role: &session.role,
+        model: &session.model,
+        env: env.map(|(name, value)| (name.into(), value)).into(),
+        limit: Duration::from_secs(session.timeout_seconds),
+    };
+    let end = contained::run(context, engine, ready, work, &mut |line| log.line(line)).await?;
+    if end.code == Some(0) {
+        let repo = project::resolve(&context.root, &record.project)
+            .map_err(said)?
+            .repo;
+        let report: Option<Value> = serde_json::from_str(&end.report).ok();
+        let message = report
+            .as_ref()
+            .and_then(|r| r.get("commit_message")?.as_str());
+        let name = identity(context, session);
+        let what = commit::Commit {
+            repo: &repo,
+            worktree: &session.worktree,
+            message: message.unwrap_or_default(),
+            name: name.as_deref(),
+        };
+        let git = Git::new(context.machine).map_err(said)?;
+        let done = commit::everything(&git, &what)
+            .await
+            .map_err(|e| format!("the work of the agent is not committed: {}", e.message))?;
+        for path in done.left_out {
+            log.line(&format!(
+                "spillway-env: not committed, a Git repository of its own: {}",
+                clean_text(&path.to_string_lossy(), 200)
+            ));
+        }
+        log.line(&match done.commit {
+            Some(commit) => format!("spillway-env: committed {commit}"),
+            None => "spillway-env: nothing to commit".into(),
+        });
+    }
+    Ok((end.code, end.report.into_bytes()))
 }
 
 async fn run(
@@ -685,20 +866,11 @@ async fn run(
         .command;
     let program = provider::program(context.machine, &command[0])
         .ok_or("the program of the provider is not there")?;
-    let args: Vec<&OsStr> = command[1..]
-        .iter()
-        .map(|a| match a.as_str() {
-            "{model}" => OsStr::new(&session.model),
-            "{role}" => OsStr::new(&session.role),
-            other => OsStr::new(other),
-        })
-        .collect();
+    let args = provider::arguments(&command[1..], &session.model, &session.role);
+    let args: Vec<&OsStr> = args.iter().map(OsStr::new).collect();
     let attempt = session.attempt.to_string();
     let report = files.report().display().to_string();
-    let identity = context
-        .settings
-        .get(settings::OPERATOR)
-        .map(|operator| format!("{operator} via Spillway Agent ({})", session.model));
+    let identity = identity(context, session);
     let mut env = vec![
         (MARKER, session.marker.as_str()),
         ("SPILLWAY_MODEL", &session.model),
@@ -752,14 +924,11 @@ mod tests {
 
     #[test]
     fn a_report_that_is_not_as_expected_is_unknown() {
-        let dir = tempfile::tempdir().unwrap();
-        let report = dir.path().join("r");
-        assert_eq!(tokens(&report), (None, None));
+        assert_eq!(tokens(b""), (None, None));
         for text in ["", "[]", r#"{"tokens_in":-1,"tokens_out":"3"}"#] {
-            fs::write(&report, text).unwrap();
-            assert_eq!(tokens(&report), (None, None), "{text}");
+            assert_eq!(tokens(text.as_bytes()), (None, None), "{text}");
         }
-        fs::write(&report, r#"{"tokens_in":10,"tokens_out":2}"#).unwrap();
-        assert_eq!(tokens(&report), (Some(10), Some(2)));
+        let report = br#"{"tokens_in":10,"tokens_out":2}"#;
+        assert_eq!(tokens(report), (Some(10), Some(2)));
     }
 }

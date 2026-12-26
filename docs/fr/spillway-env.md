@@ -271,11 +271,11 @@ au plus). Il ne prend ni argv ni variable d'environnement. `agent.start` et `age
 `operator` ou `orchestrator`.
 
 **Isolation.** Les agents tournent directement sur l'environnement, sous le compte partagé des agents
-(`agents.isolation = "shared"`, le défaut). Les conteneurs pour les agents ne sont pas encore disponibles : `agent start` répond
-`not_configured` pour un projet dont la définition demande `agents.isolation = "container"`, sur la branche de base par défaut
-(telle que récupérée en dernier) ou dans le worktree du workspace, et quand l'une de ces définitions ne peut pas être lue. Les
-tâches d'un tel projet ne tournent pas tant que les conteneurs ne sont pas disponibles. Tant qu'un projet demande des
-conteneurs, la vérification `isolation` d'`environment check` échoue : elle signale, elle ne bloque rien.
+(`agents.isolation = "shared"`, le défaut), ou chacun dans [son propre conteneur](#agents-en-conteneur) (`"container"`). La
+définition est lue sur la branche de base par défaut (telle que récupérée en dernier) et dans le worktree du workspace : il
+suffit que l'une des deux demande des conteneurs. Quand l'une d'elles ne peut pas être lue, `agent start` répond
+`not_configured` ; il ne se rabat jamais sur l'environnement. La vérification `isolation` d'`environment check` échoue quand des
+projets mélangent les deux modes : un agent du compte partagé peut atteindre tous les worktrees.
 
 **Les fournisseurs** sont configurés par l'opérateur dans `providers.toml`, à côté du fichier de réglages
 (`/etc/spillway/providers.toml`, à root, sur un environnement distant ; `~/.config/spillway/` sur un environnement local) :
@@ -314,6 +314,51 @@ rien.
 
 `provider check` donne par fournisseur `configured` (son programme est là) et `responds` (`null` sauf avec `--test`, qui lance sa
 commande `test`).
+
+### Agents en conteneur
+
+Pour un projet dont la définition a `agents.isolation = "container"` et une image épinglée par empreinte (`agents.image`, ou
+l'image du rôle). `agent start` répond `not_configured`, en disant ce qui manque, tant que l'opérateur n'a pas fait ceci :
+
+1. **Images.** Récupérez l'image du projet et celle de la passerelle avec le moteur de conteneurs, sous le compte des agents.
+   `spillway-env` n'en récupère jamais. L'image du projet doit avoir `/bin/sh`.
+2. **Fournisseur.** Dites comment le fournisseur tourne dans un conteneur, dans `providers.toml` :
+
+   ```toml
+   [providers.example.container]
+   program = "/opt/example-agent"           # the file or the folder of the program, seen at /agent
+   command = ["/agent/bin/example", "{model}", "{role}"]
+   key = "EXAMPLE_API_KEY"                  # optional: the variable that gets the key
+   key_file = "/etc/spillway/keys/example"  # readable by the agent account
+   ```
+
+   Le dossier du programme est monté en lecture seule et rien de plus large n'est accepté : ni un dossier personnel, ni `/usr`,
+   ni `~/.config`.
+3. **Noms de domaine.** Listez ce que les agents peuvent atteindre dans `egress.toml`, à côté du fichier de réglages (à root sur
+   un environnement distant). Sans ce fichier, rien n'est joignable, pas même le fournisseur.
+
+   ```toml
+   domains = ["api.example.com", "*.docs.example.com"]
+   ```
+
+**Ce que l'agent a** : le worktree dans `/workspace`, son programme, son brief sur l'entrée standard, sa clé, les variables
+listées plus haut, `/tmp` et son dossier personnel en mémoire. **Ce qu'il n'a pas** : les données de Git (aucune commande `git`
+ne marche), les autres dossiers, le moteur, une route vers un réseau. Le HTTPS passe par la passerelle (`HTTPS_PROXY`), sur le
+port 443 des noms listés seulement. Chaque refus se retrouve dans `agent logs`.
+
+**Son travail est commité pour lui**, sur l'environnement, une fois son conteneur disparu et seulement quand il finit avec le
+code 0. Le message est `commit_message` dans le fichier que nomme `SPILLWAY_AGENT_REPORT`
+(`{"tokens_in":1,"tokens_out":2,"commit_message":"feat: …"}`, 4000 octets au plus). Sinon ses changements restent dans le
+worktree, pour la tentative suivante. Les dépôts qu'il a créés sont laissés de côté.
+
+**Limites** :
+
+- `workspace.up` et `workspace.down` du projet ne tournent pas : ce sont des commandes libres, sur des fichiers qu'un agent a
+  écrits. `workspace up` répond `not_configured` quand la définition en déclare une.
+- Un projet avec des sous-modules est refusé.
+- `agent logs` donne les 5000 dernières lignes une fois la session finie.
+- Un domaine listé est une sortie pour tout ce que l'agent peut lire. Gardez une liste courte.
+- Les filtres de la configuration Git de l'environnement, comme LFS, tournent sur des fichiers que l'agent a écrits.
 
 ## Définition et tests de la branche de base
 
@@ -662,6 +707,8 @@ l'appelant ne les remplacent pas.
 | `SPILLWAY_ROOT` | `~/spillway` | dossier des projets |
 | `SPILLWAY_EDGE_NETWORK` | `edge` | réseau partagé avec le proxy |
 | `SPILLWAY_PROXY_PORT` | 8880 | en local seulement : port du proxy, dans les URL |
+| `SPILLWAY_AGENT_CONTAINER_CPUS`, `..._MEMORY`, `..._PIDS` | 2, `4g`, 512 | limites du conteneur d'un agent isolé |
+| `SPILLWAY_GATEWAY_IMAGE` | une image `distroless/cc` | image de la passerelle des agents isolés, épinglée par empreinte ; le message d'`agent start` nomme celle par défaut |
 | `SPILLWAY_METRICS_RETENTION_DAYS` | 30 | jours d'historique du CPU et de la mémoire, 1 à 365 |
 
 Les noms utilisés avant le préfixe `SPILLWAY_` (`ENV_NAME`, `MAX_WORKSPACES`...) sont toujours lus, avec un avertissement sur stderr ; le
@@ -677,4 +724,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`.
-<!-- translates: d92cbb6ce1af0148f9b14f4bb589f75c110ca620 -->
+<!-- translates: baa7f1fef2929f0f6ff51cf54cd35a3e024f21d8 -->

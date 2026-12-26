@@ -9,7 +9,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use spillway_common::envelope::ContractError;
+use spillway_common::envelope::{ContractError, ErrorCode};
 use spillway_engine::clean_text;
 
 use super::git::{failure, is_commit, path_of, Git, LOCAL_LIMIT};
@@ -106,34 +106,49 @@ impl Repository<'_> {
     }
 }
 
-/// Commit everything that changed, on the branch of the worktree. Nothing of the agent may run
-/// any more in the worktree.
-pub async fn everything(git: &Git<'_>, what: &Commit<'_>) -> Result<Committed, ContractError> {
-    let data = data_of(what.repo, what.worktree)
-        .ok_or_else(|| failure("the clone does not know this worktree"))?;
-    let (Some(data), Some(tree)) = (data.to_str(), what.worktree.to_str()) else {
+async fn open<'a>(
+    git: &'a Git<'a>,
+    data: &'a Path,
+    worktree: &'a Path,
+    name: Option<&'a str>,
+) -> Result<Repository<'a>, ContractError> {
+    let (Some(data), Some(tree)) = (data.to_str(), worktree.to_str()) else {
         return Err(failure("the path of the worktree is not UTF-8"));
     };
     let mut env = vec![("GIT_DIR", data), ("GIT_WORK_TREE", tree)];
-    if let Some(name) = what.name {
+    if let Some(name) = name {
         env.extend([("GIT_AUTHOR_NAME", name), ("GIT_COMMITTER_NAME", name)]);
     }
-    let repository = Repository {
-        git,
-        worktree: what.worktree,
-        env,
-    };
-
+    let repository = Repository { git, worktree, env };
     // Git enters the folder of a submodule to see whether it changed.
     let index = repository.plain(&["ls-files", "--stage", "-z"]).await?;
     if index
         .split(|b| *b == 0)
         .any(|entry| entry.starts_with(SUBMODULE))
     {
-        return Err(failure(
-            "a repository with submodules has no commit made for its isolated agents",
+        return Err(ContractError::new(
+            ErrorCode::NotConfigured,
+            "a project with submodules cannot isolate its agents in containers",
         ));
     }
+    Ok(repository)
+}
+
+fn known_data(repo: &Path, worktree: &Path) -> Result<PathBuf, ContractError> {
+    data_of(repo, worktree).ok_or_else(|| failure("the clone does not know this worktree"))
+}
+
+/// Whether the work of an agent in this worktree can be committed: asked before it starts.
+pub async fn check(git: &Git<'_>, repo: &Path, worktree: &Path) -> Result<(), ContractError> {
+    let data = known_data(repo, worktree)?;
+    open(git, &data, worktree, None).await.map(drop)
+}
+
+/// Commit everything that changed, on the branch of the worktree. Nothing of the agent may run
+/// any more in the worktree.
+pub async fn everything(git: &Git<'_>, what: &Commit<'_>) -> Result<Committed, ContractError> {
+    let data = known_data(what.repo, what.worktree)?;
+    let repository = open(git, &data, what.worktree, what.name).await?;
     // The only names with a final slash are the folders that are repositories.
     let others = repository
         .plain(&["ls-files", "--others", "--exclude-standard", "-z"])
@@ -312,9 +327,10 @@ mod tests {
     fn a_repository_left_by_the_agent_is_never_entered() {
         let world = World::new();
         let proof = world.dir.path().join("ran");
-        for (name, with_commit) in [("lib", true), ("empty", false)] {
+        // The last one is a folder that the project already has.
+        for (name, with_commit) in [("lib", true), ("empty", false), ("folder", false)] {
             let nested = world.tree().join(name);
-            fs::create_dir(&nested).unwrap();
+            fs::create_dir_all(&nested).unwrap();
             world.git(&nested, &["init", "-q"]);
             fs::write(nested.join("file"), "x").unwrap();
             if with_commit {
@@ -334,7 +350,10 @@ mod tests {
         left_out.sort();
         assert_eq!(left_out, [Path::new("empty"), Path::new("lib")]);
         let changed = ["diff", "--name-only", "main", "work"];
-        assert_eq!(world.git(&world.repo(), &changed), "kept\n");
+        assert_eq!(
+            world.git(&world.repo(), &changed),
+            "folder/.gitattributes\nfolder/file\nkept\n"
+        );
         assert!(!proof.exists());
     }
 

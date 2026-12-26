@@ -8,11 +8,8 @@ mod agent;
 pub(crate) mod approval;
 pub mod args;
 mod changes;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "called once agents start in containers")
-)]
 mod commit;
+mod contained;
 mod coverage;
 mod declared;
 mod down;
@@ -309,8 +306,8 @@ pub async fn run(
         "route.remove" => worktree::remove_route(&context, args.required("address")?),
         "agent.start" => agent::start(&context, request, args.required("slug")?).await,
         "agent.show" => agent::show(&context, args.required("slug")?),
-        "agent.stop" => agent::stop(&context, request, args.required("slug")?),
-        "agent.logs" => agent::logs(&context, args.required("slug")?, args.tail()?),
+        "agent.stop" => agent::stop(&context, request, args.required("slug")?).await,
+        "agent.logs" => agent::logs(&context, args.required("slug")?, args.tail()?).await,
         "workspace.changes" => {
             changes::run(&context, args.required("slug")?, args.required("base")?).await
         }

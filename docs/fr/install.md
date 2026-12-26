@@ -21,7 +21,8 @@ Chaque environnement reçoit les binaires de ses rôles :
 
 Les rôles sont ceux des réglages de l'environnement. `--roles` sert à la première installation, quand
 ils n'en déclarent encore aucun : une fois les binaires en place, `install` y écrit les rôles, et
-`spillway-env setup` les garde. Ensuite, `spillway env set-roles` les change.
+`spillway-env setup` les garde. Pour les changer ensuite, voir la fin de
+la [première installation](#première-installation).
 
 Sur un environnement distant, `install` ne crée pas le fichier de réglages (`bootstrap.sh` s'en
 charge). Sans ce fichier, il dit que les rôles restent à déclarer.
@@ -44,6 +45,10 @@ grep " $file\$" checksums.txt | sha256sum --check --strict &&
   chmod +x "$file" &&
   "./$file" install --version "$VERSION" --roles "$ROLES"
 ```
+
+`install` déclare ces rôles, et [`setup`](spillway-env.md), à lancer ensuite, les garde. Pour les changer
+plus tard : `spillway env set-roles <name> dev,orchestrator` depuis le poste, ou `spillway-env
+environment request-roles` sur un poste lui-même.
 
 ## Mise à jour
 
@@ -103,4 +108,4 @@ si un binaire ne répond pas. Il n'installe rien tant que la clé publique des r
 [les demandes et le service de mise à jour](spillway-env.md#demandes-et-service-de-mise-à-jour).
 
 Pour la CI d'un projet, voir [spillway-project](spillway-project.md#ci).
-<!-- translates: 7dc80d13a1366805e39ac1e3d9023f3e729e51d6 -->
+<!-- translates: 34afc5368b12b3ff5ced942fc5c40d2818d811b1 -->

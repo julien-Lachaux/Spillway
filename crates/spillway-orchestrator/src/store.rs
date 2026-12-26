@@ -28,6 +28,16 @@ pub struct Project {
     /// Being moved to another orchestrator: nothing is scheduled.
     #[serde(default)]
     pub exported: bool,
+    /// Since when the operator stopped the project here: it stays, but nothing is scheduled.
+    #[serde(default)]
+    pub stopped_at: Option<String>,
+}
+
+impl Project {
+    /// Whether its tasks are given out and its rules start.
+    pub fn is_scheduled(&self) -> bool {
+        !self.exported && self.stopped_at.is_none()
+    }
 }
 
 pub const DEFAULT_MAX_ATTEMPTS: u32 = 6;

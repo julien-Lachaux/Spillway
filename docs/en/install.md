@@ -21,7 +21,8 @@ Each environment gets the binaries of its roles:
 
 The roles are those of the environment's settings. `--roles` is for the first install, when they
 declare none yet: once the binaries are in place, `install` writes the roles there, and
-`spillway-env setup` keeps them. Afterwards, `spillway env set-roles` changes them.
+`spillway-env setup` keeps them. To change them later, see the end
+of the [first install](#first-install).
 
 On a remote environment, `install` does not create the settings file (`bootstrap.sh` does). Without
 one, it says that the roles are still to be declared.
@@ -43,6 +44,10 @@ grep " $file\$" checksums.txt | sha256sum --check --strict &&
   chmod +x "$file" &&
   "./$file" install --version "$VERSION" --roles "$ROLES"
 ```
+
+`install` declares these roles, and [`setup`](spillway-env.md), run next, keeps them. To change them
+later: `spillway env set-roles <name> dev,orchestrator` from the workstation, or `spillway-env
+environment request-roles` on a workstation itself.
 
 ## Update
 
