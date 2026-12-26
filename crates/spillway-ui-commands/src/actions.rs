@@ -81,11 +81,20 @@ impl<F: Fleet> App<F> {
         command: &str,
         args: &[(&str, &str)],
     ) -> Result<Value, CommandError> {
-        self.usable(environment)?;
         let args = args
             .iter()
             .map(|(name, value)| (name.to_string(), Value::from(*value)))
             .collect();
+        self.env_request(environment, command, args)
+    }
+
+    pub(crate) fn env_request(
+        &self,
+        environment: &str,
+        command: &str,
+        args: Map<String, Value>,
+    ) -> Result<Value, CommandError> {
+        self.usable(environment)?;
         let done = self.fleet.call(environment, Program::Env, command, args);
         // Even a failure may have changed something.
         self.changed();

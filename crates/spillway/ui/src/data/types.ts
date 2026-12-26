@@ -384,6 +384,8 @@ export interface NewTask {
 export interface OfferedEnvironment {
   name: string;
   address: string;
+  /** Where the address leads, once the `ssh` configuration has completed it. */
+  target: { user: string; server: string; port: string };
   fingerprint: string;
   version: string;
   /** Why every action would be refused. */
@@ -418,6 +420,24 @@ export interface NewRepository {
   owner?: string;
   public: boolean;
 }
+
+/** What a deployment needs, in the order it is looked at. */
+export type Preflight = "tools" | "release" | "git" | "permission" | "environment";
+
+/** `unsure`: good as far as can be known before trying; `not_needed`: the repository has Spillway. */
+export type Passed = "good" | "unsure" | "not_needed";
+
+/** The repository to create, or an existing one. */
+export type Wanted = { repository: string } | { name: string; owner?: string };
+
+/** An account a repository can be created for. */
+export interface Owner {
+  account: string;
+  organization: boolean;
+}
+
+/** A page of GitHub: the core knows its address. */
+export type GithubPage = "deploy-key" | "ssh-key" | "installations" | "permissions";
 
 /** A deployment recorded and ready for its next step: nothing of it was run by the call. */
 export interface DeploymentReady extends Deployment {

@@ -12,8 +12,9 @@ spillway env add dev-server-1 agent@dev-server-1
 
 The [desktop application](desktop.md) does the same from its "Ajouter un environnement" screen.
 
-The name is unique (lowercase letters, digits, `-`), the address is `user@server`. Reach the
-machine over your private network (Tailscale), with a key: no password is ever asked, and SSH
+The name is unique (lowercase letters, digits, `-`). The address is `user@server`, or `server`
+alone when `~/.ssh/config` gives the user; `server` can be a `Host` of that file. Before you
+confirm, the user, server and port that `ssh` will really use are shown. Reach the machine over your private network (Tailscale), with a key: no password is ever asked, and SSH
 must not need a prompt. A port or a key file is set in `~/.ssh/config` for the server name.
 
 The command connects, shows the fingerprint of the machine's host key and adds it once you
@@ -23,6 +24,17 @@ at every connection; if the machine is reinstalled, `env rm` then `env add` agai
 
 The connection test happens before the confirmation: your key authenticates to the machine,
 and nothing but `spillway-env version` is run.
+
+When the machine cannot be added, the message says which of these it is:
+
+| What happened | What to do |
+| --- | --- |
+| No machine has this name | check the address, or the `Host` in `~/.ssh/config` |
+| The machine does not answer | check that it is on, and on the same private network |
+| It refuses the SSH key | check the user, and that your public key is authorised for it |
+| `spillway-env` is not installed for this account | [install it](install.md) on the machine |
+| It has the `spillway-env` from before the binaries | migrate the machine first |
+| It answers something else | look at what `spillway-env version` prints there |
 
 ## Commands
 

@@ -1,5 +1,6 @@
 import derived from "./derived.json";
 import fake from "./fake.json";
+import { CommandFailure } from "../failure";
 import type {
   Activity,
   Collected,
@@ -11,6 +12,7 @@ import type {
   EnvironmentSnapshot,
   GithubApp,
   GithubCode,
+  GithubPage,
   GithubRepositories,
   History,
   Issue,
@@ -22,9 +24,13 @@ import type {
   NewWorkspace,
   OfferedEnvironment,
   Orchestrator,
+  Owner,
+  Passed,
+  Preflight,
   ProjectAgents,
   ProjectGroup,
   ProjectRules,
+  Role,
   Reading,
   Route,
   RulePass,
@@ -33,6 +39,7 @@ import type {
   Task,
   TaskState,
   TrackedTask,
+  Wanted,
   Worktree,
 } from "./types";
 
@@ -104,6 +111,8 @@ export interface DataClient {
   probeEnvironment(name: string, address: string): Promise<OfferedEnvironment>;
   /** Pins the key with this fingerprint, the one the operator confirmed, and no other. */
   addEnvironment(name: string, address: string, fingerprint: string): Promise<OfferedEnvironment>;
+  /** The roles a remote environment must take, in place of its own. */
+  requestRoles(environment: string, roles: Role[]): Promise<void>;
   /** The linked account, or `null`. The token is never given to the view. */
   githubStatus(): Promise<string | null>;
   githubApp(): Promise<GithubApp>;
@@ -117,6 +126,18 @@ export interface DataClient {
   unlinkGithub(): Promise<void>;
   /** `page` starts at 1. */
   githubRepositories(page: number): Promise<GithubRepositories>;
+  /** The linked account first, then the organisations the app is installed on. */
+  githubOwners(): Promise<Owner[]>;
+  /** In the browser; `repository` goes with `deploy-key`. */
+  openGithubPage(page: GithubPage, repository?: string): Promise<void>;
+  /** Makes this workstation know the host keys GitHub publishes. */
+  trustGithub(): Promise<void>;
+  /** The public SSH key of this account, or `null`. */
+  workstationKey(): Promise<string | null>;
+  /** Looks at one thing a deployment needs, without changing anything. Rejects when it is missing. */
+  checkProject(check: Preflight, environment: string, wanted: Wanted): Promise<Passed>;
+  /** Installs `spillway-project` for this account, from the release of this version. */
+  installProjectTool(): Promise<void>;
   deployments(): Promise<Deployment[]>;
   /** A new repository, then its deployment, ready for its first step. */
   createProject(repository: NewRepository): Promise<DeploymentReady>;
@@ -164,12 +185,15 @@ export interface FakeData {
   /** The account linked to GitHub. */
   github: string | null;
   githubApp: GithubApp;
+  /** The checks before a deployment that fail: the code of each, and its subject. */
+  refused: Partial<Record<Preflight, [code: string, subject?: string]>>;
 }
 
 const defaults = {
   ...fake,
   ...derived,
   githubApp: { client_id: "Iv1.example", from_variable: false },
+  refused: {},
 } as unknown as FakeData;
 
 /** A made-up curve that ends on the last sample, with one gap. */
@@ -206,17 +230,31 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
   let polls: number | null = null;
   const deployments: Deployment[] = [];
 
-  /** As the core: a new name, and an address without spaces or options. */
+  /** As the core: a new name, and an address that is no option of `ssh`. */
   function offered(name: string, address: string): OfferedEnvironment {
     const part = "[A-Za-z0-9_.][A-Za-z0-9_.-]*";
-    if (name === "local" || !/^[a-z0-9][a-z0-9-]*$/.test(name)) throw new Error("invalid_request");
-    if (!new RegExp(`^${part}@${part}$`).test(address)) throw new Error("invalid_request");
-    if (environments.some((e) => e.name === name)) throw new Error("name_taken");
-    if (address.includes("unreachable")) throw new Error("unreachable");
-    const old = address.includes("outdated");
+    const refuse = (code: string, detail = "") => {
+      throw new CommandFailure(code, detail);
+    };
+    if (name === "local" || !/^[a-z0-9][a-z0-9-]*$/.test(name)) refuse("invalid_request");
+    if (!new RegExp(`^(${part}@)?${part}$`).test(address)) refuse("invalid_request");
+    if (environments.some((e) => e.name === name)) refuse("name_taken");
+    const [user, server] = address.includes("@") ? address.split("@") : ["agent", address];
+    // The name of the server chooses how the test ends.
+    const ends: Record<string, [code: string, detail: string]> = {
+      unreachable: ["unreachable", "ssh: connect to host unreachable port 22: Connection timed out"],
+      unknown: ["server_unknown", "ssh: Could not resolve hostname unknown"],
+      refused: ["ssh_key_refused", "Permission denied (publickey)."],
+      empty: ["spillway_env_missing", "ended with status 127 and no result: spillway-env: command not found"],
+      legacy: ["legacy_spillway_env", "[spillway-env] ERROR: unknown command: version (up, down, ls, stats)"],
+    };
+    const end = ends[server!];
+    if (end) refuse(...end);
+    const old = server === "outdated";
     return {
       name,
       address,
+      target: { user: user!, server: `${server}.example.com`, port: "22" },
       fingerprint: `SHA256:made-up-fingerprint-of-${name}`,
       version: old ? "9.0.0" : "0.1.0",
       blocked: old ? "incompatible: update the spillway client" : null,
@@ -534,7 +572,7 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
     addEnvironment: (name, address, fingerprint) =>
       answer(() => {
         const found = offered(name, address);
-        if (found.fingerprint !== fingerprint) throw new Error("fingerprint_changed");
+        if (found.fingerprint !== fingerprint) throw new CommandFailure("fingerprint_changed");
         environments.push({
           name,
           address,
@@ -550,6 +588,7 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
         });
         return found;
       }),
+    requestRoles: (environment) => answer(() => void reachable(environment)),
     githubStatus: () => answer(() => account),
     githubApp: () => answer(() => ({ ...app })),
     saveGithubApp: (clientId) =>
@@ -586,6 +625,32 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
           { repository: "acme/demo-legacy", private: true, spillway: null },
         ];
         return { repositories: page === 1 ? repositories : [], more: false, installed: true };
+      }),
+    githubOwners: () =>
+      answer(() => {
+        if (!account) throw new Error("not linked to GitHub");
+        return [
+          { account, organization: false },
+          { account: "acme", organization: true },
+        ];
+      }),
+    openGithubPage: () => answer(() => undefined),
+    trustGithub: () =>
+      answer(() => {
+        delete all.refused.git;
+      }),
+    workstationKey: () => answer(() => "ssh-ed25519 AAAAmade-up-workstation"),
+    checkProject: (check, environment, wanted) =>
+      answer(() => {
+        reachable(environment);
+        const why = all.refused[check];
+        if (why) throw new CommandFailure(why[0], "", why[1] ?? null);
+        const adopted = "repository" in wanted && wanted.repository === "acme/demo-api";
+        return adopted && ["tools", "release", "git"].includes(check) ? "not_needed" : "good";
+      }),
+    installProjectTool: () =>
+      answer(() => {
+        delete all.refused.tools;
       }),
     deployments: () => answer(() => deployments),
     createProject: ({ environment, name, owner }) =>

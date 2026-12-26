@@ -13,6 +13,7 @@ use std::process::{Command, Output, Stdio};
 use serde_json::{json, Value};
 
 const BIN: &str = env!("CARGO_BIN_EXE_spillway");
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 const TOKEN: &str = "ghu_SECRETSECRET123";
 const REFRESH: &str = "ghr_SECRETREFRESH123";
 const DEPLOY: [&str; 5] = ["project", "deploy", "acme/demo", "--env", "local"];
@@ -26,12 +27,18 @@ impl Home {
         home.program(
             "curl",
             "printf '%s\\n' \"$*\" >> \"$HOME/curl.args\"\n\
+             case \"$*\" in *' --url '*) for url; do :; done\n\
+             file=\"$HOME/release/${url##*/download/}\"\n\
+             printf '%s\\n' \"$url\" >> \"$HOME/downloads\"\n\
+             if [ -f \"$file\" ]; then cat \"$file\"; exit; fi\n\
+             echo 'curl: (22) The requested URL returned error: 404' >&2; exit 22 ;; esac\n\
              config=$(cat)\n\
              printf '%s\\n' \"$config\" >> \"$HOME/curl.config\"\n\
              url=$(printf '%s\\n' \"$config\" | sed -n 's/^url = \"https:\\/\\/\\(.*\\)\"$/\\1/p')\n\
              method=GET\n\
              case \"$config\" in *data-binary*) method=POST ;; esac\n\
              name=$(printf '%s %s' \"$method\" \"${url%%\\?*}\" | tr ' /' '__')\n\
+             case \"$name\" in POST*_repos) cp \"$HOME\"/created/* \"$HOME/github/\" 2>/dev/null ;; esac\n\
              if [ -f \"$HOME/github/$name\" ]; then\n\
              cat \"$HOME/github/$name\"; printf '\\n'\n\
              cat \"$HOME/github/$name.status\" 2>/dev/null || printf 200\n\
@@ -51,13 +58,22 @@ impl Home {
             "printf '%s\\n' \"$*\" >> \"$HOME/git.args\"\n\
              case \"$*\" in\n\
              *\" clone \"*) for last; do :; done; mkdir -p \"$last\" ;;\n\
+             *\" ls-remote \"*) cat \"$HOME/git.refused\" >&2 2>/dev/null && exit 128; exit 0 ;;\n\
              *\" push \"*) if [ -f \"$HOME/protected\" ]; then\n\
              echo 'remote: error: GH006: Protected branch update failed' >&2; exit 1; fi ;;\n\
              esac",
         );
         home.program(
             "spillway-project",
-            "printf '%s\\n' \"$*\" >> \"$HOME/project.args\"",
+            &format!(
+                "if [ \"$1\" = --version ]; then echo 'spillway-project {VERSION}'; exit; fi\n\
+                 printf '%s\\n' \"$*\" >> \"$HOME/project.args\""
+            ),
+        );
+        home.program("ssh", "exit 0");
+        home.write(
+            &format!("release/v{VERSION}/checksums.txt"),
+            &format!("{}  spillway-project\n", "a".repeat(64)),
         );
         home.program(
             "spillway-env",
@@ -80,12 +96,14 @@ impl Home {
         home.env("repo.clone", repository(true));
         home.env("workspace.up", workspace());
         home.env("workspace.list", json!({"workspaces": []}));
+        home.env("environment.info", info(4));
         home
     }
 
     fn linked() -> Self {
         let home = Self::new();
         home.keep(9_999_999_999);
+        home.installed(json!([]));
         home
     }
 
@@ -100,7 +118,8 @@ impl Home {
         self.api(
             "GET api.github.com/user/installations",
             200,
-            json!({"installations": [{"id": 7, "account": {"login": "octo"},
+            json!({"installations": [{"id": 7, "account": {"login": "octo", "type": "User"},
+                "permissions": {"repository_creation": "write"},
                 "html_url": "https://github.com/settings/installations/7"}]}),
         );
         self.api(
@@ -133,6 +152,12 @@ impl Home {
         let name = call.replace([' ', '/'], "_");
         self.write(&format!("github/{name}"), &body.to_string());
         self.write(&format!("github/{name}.status"), &status.to_string());
+    }
+
+    /// What GitHub answers once a repository is created, and not before.
+    fn once_created(&self, call: &str, body: Value) {
+        let name = call.replace([' ', '/'], "_");
+        self.write(&format!("created/{name}"), &body.to_string());
     }
 
     fn env(&self, command: &str, data: Value) {
@@ -191,6 +216,15 @@ fn workspace() -> Value {
            "worktree": "/w", "url": "http://demo.localhost", "state": "running", "error": null,
            "containers": {"running": 1, "total": 1}, "warnings": [],
            "created_at": "2026-12-22T10:00:00Z", "created_by": "operator"})
+}
+
+fn info(max_workspaces: u32) -> Value {
+    json!({"name": "local", "kind": "local", "roles": ["dev"], "runner": null, "os": null,
+           "engine": "podman", "version": "9.9.9", "domain": "localhost", "url_scheme": "http",
+           "limits": {"max_workspaces": max_workspaces, "ceiling": null, "max_runs": 1,
+                      "runs_ceiling": 4, "editable": true},
+           "usage": {"workspaces": 0}, "auto_update": null, "update": null,
+           "operator_set": true, "warnings": []})
 }
 
 fn text(bytes: &[u8]) -> &str {
@@ -414,7 +448,6 @@ fn a_refused_creation_says_how_to_do_it_by_hand() {
 #[test]
 fn a_new_repository_the_app_cannot_reach_is_told() {
     let home = Home::linked();
-    home.installed(json!([]));
     home.api("POST api.github.com/user/repos", 201, json!({}));
     let o = home.run(&["project", "create", "fresh", "--env", "local"]);
     fails(&o, "the app has no");
@@ -507,9 +540,8 @@ fn each_refusal_is_explained() {
 fn a_new_repository_is_private_by_default() {
     let home = Home::linked();
     home.api("POST api.github.com/user/repos", 201, json!({}));
-    home.api(
+    home.once_created(
         "GET api.github.com/repos/octo/fresh",
-        200,
         json!({"permissions": {"admin": true}}),
     );
     ok(&home.run(&["project", "create", "fresh", "--env", "local"]));
@@ -555,4 +587,107 @@ fn unlinking_waits_for_a_renewal_in_progress() {
         ok(&unlink.join().unwrap());
     });
     assert!(!home.path("keychain").exists());
+}
+
+/// Each problem is found before GitHub is asked to create anything.
+#[test]
+fn nothing_is_created_unless_every_check_passes() {
+    type Break = fn(&Home);
+    let cases: [(Break, &str); 12] = [
+        (
+            |h| fs::remove_file(h.path("bin/spillway-project")).unwrap(),
+            "spillway-project is not on this workstation",
+        ),
+        (
+            |h| h.program("spillway-project", "echo 'spillway-project 0.0.1'"),
+            "spillway-project is at version 0.0.1",
+        ),
+        (
+            |h| {
+                let open = std::os::unix::fs::PermissionsExt::from_mode(0o777);
+                fs::set_permissions(h.path("bin/spillway-project"), open).unwrap();
+            },
+            "can be written by other accounts",
+        ),
+        (
+            |h| fs::remove_dir_all(h.path("release")).unwrap(),
+            "is not published",
+        ),
+        (
+            |h| {
+                h.write(
+                    "git.refused",
+                    "git@github.com: Permission denied (publickey).\n",
+                )
+            },
+            "Permission denied (publickey)",
+        ),
+        (
+            |h| {
+                h.api(
+                    "GET api.github.com/user/installations",
+                    200,
+                    json!({"installations": []}),
+                )
+            },
+            "the app is not installed on the account octo",
+        ),
+        (
+            |h| {
+                h.api(
+                    "GET api.github.com/user/installations",
+                    200,
+                    json!({"installations": [{"id": 7, "account": {"login": "octo"},
+                        "permissions": {"repository_creation": "read"}}]}),
+                )
+            },
+            "no permission 'Repository creation'",
+        ),
+        (
+            |h| h.api("GET api.github.com/repos/octo/fresh", 200, json!({})),
+            "github.com/octo/fresh exists",
+        ),
+        (
+            |h| h.api("GET api.github.com/repos/octo/fresh", 500, json!({})),
+            "GitHub answered 500",
+        ),
+        (
+            |h| h.env("environment.info", info(0)),
+            "no room for the first workspace: 0 of 0",
+        ),
+        (
+            |h| fs::remove_file(h.path("env/environment.info")).unwrap(),
+            "local:",
+        ),
+        (|h| h.program("spillway-env", "exit 127"), "local:"),
+    ];
+    for (break_it, expected) in cases {
+        let home = Home::linked();
+        home.api("POST api.github.com/user/repos", 201, json!({}));
+        break_it(&home);
+        let o = home.run(&["project", "create", "fresh", "--env", "local"]);
+        assert!(!o.status.success(), "{expected}");
+        assert!(text(&o.stderr).contains(expected), "{}", text(&o.stderr));
+        assert!(
+            !home.read("curl.config").contains("/user/repos"),
+            "{expected}"
+        );
+        assert_eq!(
+            ok(&home.run(&["project", "ls", "--json"])),
+            "{\"deployments\":[]}\n"
+        );
+    }
+}
+
+#[test]
+fn a_repository_is_not_cloned_when_it_could_not_be_adopted() {
+    let home = Home::linked();
+    fs::remove_dir_all(home.path("release")).unwrap();
+    fails(&home.run(&DEPLOY), "is not published");
+    fs::remove_file(home.path("bin/spillway-project")).unwrap();
+    fails(
+        &home.run(&DEPLOY),
+        "spillway-project is not on this workstation",
+    );
+    assert_eq!(home.read("git.args"), "");
 }
