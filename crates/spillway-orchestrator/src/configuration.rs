@@ -12,6 +12,8 @@ use spillway::environments::{self, Named, LOCAL};
 use spillway_common::request::{Actor, Request};
 use spillway_routing::{plain, Matrix, MAX_BYTES};
 
+use crate::api;
+use crate::environments::Environments;
 use crate::error::Failure;
 use crate::store::Store;
 
@@ -126,12 +128,33 @@ fn public_key(folder: &Path) -> Result<String, String> {
 }
 
 /// Replace the matrix, and the environments when they are given.
-pub fn import(store: &Store, folder: &Path, request: &Request) -> Result<Value, Failure> {
-    request.allow_args(&["matrix", "environments"])?;
+///
+/// Where agents also work on this machine, they could read the key and use it on every environment
+/// that authorizes it: refused unless the operator accepts it with `shared_agents`.
+pub fn import(
+    store: &Store,
+    folder: &Path,
+    calls: &dyn Environments,
+    request: &Request,
+) -> Result<Value, Failure> {
+    request.allow_args(&["matrix", "environments", "shared_agents"])?;
     if request.actor != Actor::Operator {
         return Err(Failure::new(
             "not_permitted",
             "configuration.import is for the operator",
+        ));
+    }
+    let accepted = match request.args.get("shared_agents") {
+        None | Some(Value::Null) => false,
+        Some(value) => value
+            .as_bool()
+            .ok_or_else(|| Failure::invalid("`shared_agents` must be true or false"))?,
+    };
+    if !accepted && api::shared_environment(calls).is_some() {
+        return Err(Failure::new(
+            "not_permitted",
+            "this machine also has the role dev: its agents could read the SSH key of the \
+             orchestrator. Use a machine without agents, or accept it with `shared_agents`",
         ));
     }
     let matrix = request
@@ -190,9 +213,9 @@ pub fn import(store: &Store, folder: &Path, request: &Request) -> Result<Value, 
         environments::write_private(&environments::key_file(folder, &g.name), &text)
             .map_err(failed)?;
     }
-    environments::write_private(&matrix_file, matrix).map_err(failed)?;
-    // Last: it says that the rest is a copy.
+    // Before the matrix: it says that the rest is a copy, so an import cut short can be sent again.
     environments::write_copy(folder, &after).map_err(failed)?;
+    environments::write_private(&matrix_file, matrix).map_err(failed)?;
     for gone in before.iter().filter(|b| !known(&b.name)) {
         let _ = fs::remove_file(environments::key_file(folder, &gone.name));
     }
@@ -205,11 +228,23 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
 
     use super::*;
+    use crate::environments::CallError;
     use crate::store::Project;
 
     const MATRIX: &str = include_str!("../../spillway-routing/examples/routing.toml");
 
+    /// This machine, with its roles.
+    struct Local(Value);
+
+    impl Environments for Local {
+        fn call(&self, environment: &str, command: &str, _: Value) -> Result<Value, CallError> {
+            assert_eq!((environment, command), (LOCAL, "environment.info"));
+            Ok(json!({ "roles": self.0 }))
+        }
+    }
+
     struct World {
+        roles: Value,
         dir: tempfile::TempDir,
         store: Store,
     }
@@ -226,7 +261,11 @@ mod tests {
                 root: dir.path().join("state"),
             };
             store.prepare().unwrap();
-            Self { dir, store }
+            Self {
+                roles: json!(["orchestrator"]),
+                dir,
+                store,
+            }
         }
 
         fn folder(&self) -> PathBuf {
@@ -243,7 +282,12 @@ mod tests {
                 actor,
                 args: args.as_object().unwrap().clone(),
             };
-            import(&self.store, &self.folder(), &request)
+            import(
+                &self.store,
+                &self.folder(),
+                &Local(self.roles.clone()),
+                &request,
+            )
         }
 
         fn import(&self, args: Value) -> Result<Value, Failure> {
@@ -293,6 +337,22 @@ mod tests {
         assert_eq!(third["environments"], json!(["dev-2"]));
         assert!(!world.folder().join("known_hosts.d/dev-1").exists());
         assert!(world.folder().join("known_hosts.d/dev-2").exists());
+    }
+
+    #[test]
+    fn a_machine_with_agents_gets_a_key_only_if_the_operator_accepts_it() {
+        let mut world = World::new();
+        world.roles = json!(["dev", "orchestrator"]);
+        world.refuses(json!({ "matrix": MATRIX }), "not_permitted");
+        world.refuses(
+            json!({"matrix": MATRIX, "shared_agents": "yes"}),
+            "invalid_request",
+        );
+        assert!(!world.folder().exists());
+        world
+            .import(json!({"matrix": MATRIX, "shared_agents": true}))
+            .unwrap();
+        assert!(key_file(&world.folder()).exists());
     }
 
     #[test]
@@ -351,6 +411,22 @@ mod tests {
 
         environments::update(&world.folder(), |_| Ok(())).unwrap();
         world.refuses(json!({ "matrix": MATRIX }), "invalid_state");
+    }
+
+    #[test]
+    fn an_import_cut_short_can_be_sent_again_with_another_matrix() {
+        let world = World::new();
+        // A folder in its place: the matrix cannot be written.
+        let matrix = world.folder().join("routing.toml");
+        fs::create_dir_all(world.folder()).unwrap();
+        environments::write_copy(&world.folder(), &[]).unwrap();
+        fs::create_dir(&matrix).unwrap();
+        world.refuses(json!({ "matrix": MATRIX }), "runtime_error");
+        fs::remove_dir(&matrix).unwrap();
+        // Half written by the import that failed.
+        fs::write(&matrix, "# other").unwrap();
+        world.import(json!({ "matrix": MATRIX })).unwrap();
+        assert_eq!(world.text("routing.toml"), MATRIX);
     }
 
     #[test]

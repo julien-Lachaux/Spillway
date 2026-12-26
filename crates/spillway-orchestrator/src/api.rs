@@ -325,7 +325,7 @@ pub fn mutate(store: &Store, cx: &Context, request: &Request) -> Result<Value, F
         "configuration.import" => {
             let folder = spillway::environments::folder()
                 .map_err(|why| Failure::new("not_configured", why))?;
-            configuration::import(store, &folder, request)
+            configuration::import(store, &folder, cx.environments, request)
         }
         "rule.enable" => enable(store, cx, request),
         "task.create" => create(store, cx, request),

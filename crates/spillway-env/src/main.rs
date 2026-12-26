@@ -90,9 +90,11 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
     let wants_json = cli::wants_json(args);
     let model = std::env::var("SPILLWAY_MODEL").ok();
     let mut invocation = cli::parse(args, model.as_deref())?;
-    let gated = invocation == Invocation::Gate;
-    if gated {
+    // The projects of the key, when `sshd` runs this for one.
+    let mut gated = None;
+    if let Invocation::Gate { projects } = invocation {
         invocation = gate::asked(std::env::var_os(gate::ASKED).as_deref())?;
+        gated = Some(projects);
     }
     // These read nothing on the machine and answer anywhere, also for root: the update service
     // checks a new binary with `version`.
@@ -112,7 +114,7 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
             ));
         }
         Invocation::Rpc
-        | Invocation::Gate
+        | Invocation::Gate { .. }
         | Invocation::Setup(_)
         | Invocation::Install(_)
         | Invocation::Run(_)
@@ -212,9 +214,6 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
         }
         _ => {
             let request = read_request()?;
-            if gated {
-                gate::check(&request)?;
-            }
             if request.command == "identity.export" {
                 return Err(ContractError::invalid(
                     "identity.export prints shell code: command line only (use identity.show)",
@@ -226,7 +225,10 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
     // Dropped before the result is printed: every event line comes first.
     let events = Events::new(wants_json);
     let pending = calls::begin(&machine, &request);
-    let result = block_on(command::run(&machine, &request, &events)).and_then(|r| r);
+    let result = match &gated {
+        Some(projects) => gate::run(&machine, &request, &events, projects),
+        None => block_on(command::run(&machine, &request, &events)).and_then(|r| r),
+    };
     calls::end(pending, result.as_ref().map(Some));
     result.map(Output::Answer)
 }
