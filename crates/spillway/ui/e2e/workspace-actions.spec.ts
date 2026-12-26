@@ -58,7 +58,8 @@ test("chooses in a drop-down of a dialog, where Escape closes the list first", a
   await open(page, "#/workspaces");
   await page.getByRole("link", { name: "Nouvel atelier" }).click();
   const dialog = page.getByRole("dialog", { name: "Nouvel atelier" });
-  const field = page.getByRole("combobox", { name: "Environnement" });
+  // Scoped to the dialog: the list behind it has a filter of the same name.
+  const field = dialog.getByRole("combobox", { name: "Environnement" });
   await choose(page, field, "dev-server-1");
   await expect(dialog).toBeVisible();
   await expect(field).toContainText("dev-server-1");
