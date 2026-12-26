@@ -21,6 +21,7 @@ pub mod operator;
 pub mod own_key;
 pub mod programs;
 pub mod proposal;
+pub mod publish;
 pub mod release;
 pub mod transport;
 pub mod versions;

@@ -79,6 +79,12 @@ commands! {
     task_stop(orchestrator: String, task: String);
     task_retry(orchestrator: String, task: String);
     task_approve(orchestrator: String, task: String);
+    task_review(orchestrator: String, task: String);
+    task_publication_recap(orchestrator: String, task: String);
+    task_publish(orchestrator: String, task: String, title: String);
+    task_publication(orchestrator: String, task: String);
+    task_sync(orchestrator: String, task: String);
+    task_done(orchestrator: String, task: String);
     task_create(orchestrator: String, project: String, title: String, task_type: String, instructions: String, level: u32, agent: String, language: Option<String>, environment: Option<String>, card: Option<Value>);
     project_move(project: String, from: String, to: String);
     project_regroup(project: String, group: Option<String>);

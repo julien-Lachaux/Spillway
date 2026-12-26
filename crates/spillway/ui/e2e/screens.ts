@@ -27,6 +27,7 @@ export const screens: [string, string, string, string][] = [
   ["task-running", "#/tasks/local%2Ft-1", "Add a search field", "Writing the tests"],
   ["task-failed", "#/tasks/local%2Ft-2", "Export the list", "Tests still fail after two attempts."],
   ["task-review", "#/tasks/local%2Ft-3", "Rotate the tokens", "src/tokens.ts"],
+  ["task-publish", "#/tasks/local%2Ft-6", "Empty cart message", "Travail relu et accepté"],
   ["task-approval", "#/tasks/local%2Ft-4", "Rewrite the billing rules", "validation de l'opérateur"],
   ["task-unknown", "#/tasks/local%2Fnothing", "Tâches", "Cette tâche n'est pas connue."],
   ["groups", "#/groups", "Groupes", "tools/demo-cli"],

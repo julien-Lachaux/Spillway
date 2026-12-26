@@ -368,9 +368,9 @@ runs under the same account as its report and log: both are what it says, not pr
 `agent logs` gives the last lines of standard output and error (200 by default, 5000 at most;
 the last 2 to 4 MiB are kept), as they are: **untrusted**.
 
-`workspace changes` gives the head `commit`, whether the worktree is `clean`, and the `files`
-committed since the branch left `base` (`origin/<base>` when the clone has it) with `added` and
-`removed` lines (`null` for a binary file). It fetches nothing.
+`workspace changes` gives the head `commit`, whether the worktree is `clean`, how many `commits`
+`base` does not have (`origin/<base>` when the clone has it), and the `files` committed since the
+branch left it, with `added` and `removed` lines (`null` for a binary file). It fetches nothing.
 
 `provider check` gives per provider `configured` (its program is there) and `responds` (`null`
 unless `--test`, which runs its `test` command).

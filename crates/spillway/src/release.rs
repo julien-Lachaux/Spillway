@@ -78,6 +78,11 @@ fn published_from(
     })
 }
 
+/// Whether the signature of a release can be checked here.
+pub fn has_key() -> Result<bool, Failure> {
+    Ok(key()?.is_some())
+}
+
 /// The release key of this workstation: root's, else the operator's, as `spillway-project`. One
 /// that cannot be used is an error, never "no key".
 fn key() -> Result<Option<ReleaseKey>, Failure> {

@@ -55,6 +55,8 @@ import type {
   ProjectAgents,
   ProjectGroup,
   ProjectRules,
+  Publication,
+  PublicationRecap,
   Reading,
   Role,
   RepositoryPage,
@@ -175,6 +177,18 @@ export interface DataClient {
   setUpIdentity(environment: string, github: string, gitlab: string): Promise<IdentityStatus>;
   stopTask(orchestrator: string, task: string): Promise<void>;
   retryTask(orchestrator: string, task: string): Promise<void>;
+  /** What publishing a reviewed task would send. */
+  publicationRecap(orchestrator: string, task: string): Promise<PublicationRecap>;
+  /** From this workstation to GitHub. Answers at the end, with the number of the pull request. */
+  publishTask(orchestrator: string, task: string, title: string, commit: string): Promise<number>;
+  /** The publication at work, or what stopped the last one; `null`: neither. */
+  publication(orchestrator: string, task: string): Promise<Publication | null>;
+  /** What became of the pull request, asked of GitHub now. */
+  syncTask(orchestrator: string, task: string): Promise<{ number: number; state: "open" | "merged" | "closed" }>;
+  /** The pull request was closed without merge, and the work is done all the same. */
+  finishTask(orchestrator: string, task: string): Promise<void>;
+  /** Tests, then both reviews, on what the branch holds now. */
+  reviewTaskAgain(orchestrator: string, task: string): Promise<void>;
   approveTask(orchestrator: string, task: string): Promise<void>;
   /** `task.lower-level`: the other answer to a task that waits for the highest level. */
   lowerTaskLevel(orchestrator: string, task: string, level: number): Promise<void>;
@@ -411,6 +425,38 @@ function curve(end: EnvironmentSnapshot, from: string, to: string, step: number)
 
 const MADE_UP_KEY = "ssh-ed25519 AAAAmade-up-workstation";
 
+const FAKE_STEP_MS = 60;
+/** What the title of a pull request makes go wrong here: the screens of each stop can be looked at. */
+export const publicationStops: Record<string, Publication> = {
+  moved: { step: "verify", failure: { code: "publication_moved", subject: null, output: ["the branch moved"] } },
+  check: {
+    step: "push",
+    failure: {
+      code: "publication_check_failed",
+      subject: null,
+      output: ["error: .claude/agents/spillway-fixer.md: managed_file_modified", "check failed: 1 problem."],
+    },
+  },
+  version: {
+    step: "push",
+    failure: {
+      code: "publication_check_unavailable",
+      subject: null,
+      output: ["error: cannot download Spillway 0.2.0 [network_error]"],
+    },
+  },
+  outdated: { step: "fetch", failure: { code: "publication_outdated", subject: null, output: ["another commit"] } },
+  locked: {
+    step: "push",
+    failure: { code: "git_key_locked", subject: "/home/me/.ssh/id_ed25519", output: ["its passphrase is needed"] },
+  },
+  offline: { step: "push", failure: { code: "github_unreachable", subject: null, output: ["cannot reach GitHub"] } },
+  forbidden: {
+    step: "pull_request",
+    failure: { code: "github_forbidden", subject: null, output: ["GitHub answered 403: Resource not accessible"] },
+  },
+};
+
 /**
  * Fake data. A Rust test checks that it still matches the contract types. The start of a branch
  * named `*slow*` takes `stepMs` per step; that of a branch named `*broken*` fails at its
@@ -636,6 +682,11 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         (t) => t.orchestrator === issue.environment && t.task.id === issue.task && t.task.state === state,
       );
     }
+    if (issue.type === "task-publish" || issue.type === "task-decide") {
+      const task = all.tasks.find((t) => t.orchestrator === issue.environment && t.task.id === issue.task)?.task;
+      const wanted = issue.type === "task-publish" ? undefined : "closed";
+      return task?.waiting_reason === "publication" && task.pull_request?.state === wanted;
+    }
     if (issue.type === "commands") return !!environment?.approvals?.length;
     if (issue.type === "cpu" || issue.type === "memory") {
       return issue.value >= thresholdOf(issue.environment, issue.type);
@@ -653,6 +704,13 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
 
   async function act(name: string, change: (environment: EnvironmentSnapshot) => void): Promise<void> {
     change(reachable(name));
+  }
+
+  const publications = new Map<string, Publication>();
+  function taskOf(orchestrator: string, id: string): Task {
+    const found = all.tasks.find((t) => t.orchestrator === orchestrator && t.task.id === id);
+    if (!found) throw new CommandFailure("unknown_task");
+    return found.task;
   }
 
   function changeTask(orchestrator: string, id: string, from: TaskState[], change: Partial<Task>) {
@@ -928,6 +986,48 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
       }),
     retryTask: (orchestrator, task) =>
       changeTask(orchestrator, task, ["failed"], { state: "waiting", error: null }),
+    publicationRecap: (orchestrator, task) =>
+      answer(() => ({
+        repository: "acme/demo-site",
+        base: "main",
+        branch: taskOf(orchestrator, task).branch ?? "",
+        commit: "4f2c9ab0".repeat(5),
+        commits: 3,
+        files: 2,
+        added: 86,
+        removed: 12,
+        public: true,
+        release_key: true,
+      })),
+    publishTask: async (orchestrator, id, title) => {
+      const task = taskOf(orchestrator, id);
+      const key = `${orchestrator}/${id}`;
+      const stop = publicationStops[title];
+      for (const step of ["fetch", "verify", "push", "pull_request"] as const) {
+        publications.set(key, { step, failure: null });
+        await new Promise((next) => setTimeout(next, FAKE_STEP_MS));
+        if (stop?.step === step) {
+          publications.set(key, stop);
+          throw new CommandFailure(stop.failure!.code, stop.failure!.output.join(" "));
+        }
+      }
+      publications.delete(key);
+      task.pull_request = { number: 42, title, state: "open" };
+      return 42;
+    },
+    publication: (orchestrator, task) => answer(() => publications.get(`${orchestrator}/${task}`) ?? null),
+    syncTask: (orchestrator, id) =>
+      answer(() => {
+        const { number, state } = taskOf(orchestrator, id).pull_request ?? {};
+        if (number === undefined) throw new CommandFailure("invalid_state");
+        return { number, state: state as "open" };
+      }),
+    finishTask: (orchestrator, task) =>
+      changeTask(orchestrator, task, ["review"], { state: "done", waiting_reason: null }),
+    reviewTaskAgain: async (orchestrator, task) => {
+      await changeTask(orchestrator, task, ["review"], { waiting_reason: "reviewer", review: null });
+      publications.delete(`${orchestrator}/${task}`);
+    },
     approveTask: (orchestrator, task) =>
       changeTask(orchestrator, task, ["waiting"], { waiting_reason: null }),
     lowerTaskLevel: (orchestrator, task, level) =>

@@ -205,7 +205,7 @@ fields. What `spillway-project` does with it:
 
 ### Fetching a version
 
-Only `init`, `sync` and `upgrade` may reach the network, and only when the version they need is
+Only `init`, `sync`, `upgrade` and `fetch` may reach the network, and only when the version they need is
 not in the cache.
 
 - Source: the GitHub releases of the Spillway repository, URL compiled into the binary and never
@@ -328,13 +328,19 @@ released** (fix forward, as for layout migrations). Each has fixtures and tests.
 `{"name":"spillway-project","version":"0.4.0","lock_format_max":1,"contract":1}` on one line,
 frozen like `spillway-env version`. Needs no project and no network.
 
+### `fetch`
+
+`fetch [--rev <commit>]` puts the version pinned by the lock (of the commit) in the cache, with the
+rules of "Fetching a version", and changes nothing else. It never hands over. The workstation runs
+it before the `check` of a publication, which stays offline.
+
 ## Offline behaviour
 
 | Command | Network |
 | --- | --- |
 | `check` | Never, even if the pinned version is missing (exit 4 instead). |
 | `version`, `--help` | Never. |
-| `sync` | Only if the pinned version is not cached. |
+| `sync`, `fetch` | Only if the pinned version is not cached. |
 | `init`, `upgrade` | Only to fetch the checksum file and the binary when not cached; `upgrade --list` to list versions. |
 
 A test proves `check` makes no connection (release URL pointed at a listener that fails the

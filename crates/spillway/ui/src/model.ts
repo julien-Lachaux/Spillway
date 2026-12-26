@@ -22,7 +22,7 @@ import type {
 } from "./data/types";
 import { environmentReason, workspaceReason } from "./failure";
 import { href } from "./route";
-import { checkFailure, overviewText, rulesetState, text, warningText } from "./strings";
+import { checkFailure, overviewText, publishText, rulesetState, text, warningText } from "./strings";
 
 /** Default resource alert thresholds (2026-12-19): client configuration. */
 export const thresholds = { cpu: 85, memory: 85 };
@@ -102,6 +102,15 @@ export function isAtWork(task: Task): boolean {
   );
 }
 
+/** Reviewed, and what became of its pull request. A merge ends the task: `null` like the others. */
+export type Phase = "ready" | "open" | "closed";
+
+export function phaseOf(task: Task): Phase | null {
+  if (task.state !== "review" || task.waiting_reason !== "publication") return null;
+  if (!task.pull_request) return "ready";
+  return task.pull_request.state === "closed" ? "closed" : "open";
+}
+
 /** The projects the orchestrators manage, each with the tasks it has there. */
 export function orchestratorProjects(orchestrators: Orchestrator[], tasks: TrackedTask[]) {
   return orchestrators.flatMap((orchestrator) =>
@@ -109,7 +118,9 @@ export function orchestratorProjects(orchestrators: Orchestrator[], tasks: Track
       const own = tasks.filter(
         (t) => t.orchestrator === orchestrator.environment && t.task.project === name,
       );
-      const count = (state: TaskState) => own.filter((t) => t.task.state === state).length;
+      // What is to be published is counted apart from what is being reviewed.
+      const count = (state: TaskState | "publish") =>
+        own.filter(({ task }) => (phaseOf(task) === "ready" ? "publish" : task.state) === state).length;
       // Stopped alone, while its orchestrator runs.
       const stopped = orchestrator.stopped.includes(name);
       const state = stopped && orchestrator.state === "running" ? "stopped" : orchestrator.state;
@@ -196,6 +207,10 @@ export function describe(issue: Issue) {
       return words(text.issue.taskApproval(issue.title), name, issue.task);
     case "task-review":
       return words(text.issue.taskReview(issue.title), name, issue.task);
+    case "task-publish":
+      return words(publishText.issue(issue.title), publishText.issueDetail(issue.project), issue.task);
+    case "task-decide":
+      return words(publishText.decide(issue.title), publishText.decideDetail(issue.project, issue.number), issue.task);
     case "commands":
       return {
         title: text.issue.commands(issue.commands.length),
@@ -241,6 +256,8 @@ export function issueTarget(issue: Issue): { label: string; href: string } | nul
     case "task-failed":
     case "task-approval":
     case "task-review":
+    case "task-publish":
+    case "task-decide":
       return to("task", "tasks", `${name}/${issue.task}`);
     case "commands":
       return to("approvals", "approvals");
