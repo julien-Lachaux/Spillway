@@ -11,7 +11,7 @@ environment is the Bash scripts of [scripts/vps-dev-setup/](scripts/vps-dev-setu
 | Binary | Where it runs | What works today |
 | --- | --- | --- |
 | `spillway` | the operator's workstation | `env`, `workspace`, `github`, `project`, `task`, `routing`; `orchestrator` is partly implemented (`assign`, `status`) |
-| `spillway-env` | every environment | workspaces, worktrees, routes, repositories, identity, providers and agent sessions, tests on the runner, metrics, requests, `setup`, `install` and `self-update`; `run` is not implemented |
+| `spillway-env` | every environment | workspaces, worktrees, routes, repositories, identity, providers and agent sessions, tests on the runner, the runs of a runner, metrics, requests, `setup`, `install` and `self-update` |
 | `spillway-orchestrator` | the workstation, or environments with that role | `routing pick`, `serve` (tasks, agent sessions, tests, reviews), `rpc`, `service` |
 | `spillway-project` | workstation, runners, CI | `init`, `sync`, `check`, `agents`, `upgrade`, `prune`, `brief` |
 | `spillway-log` | every environment | the attempt journal and its figures |

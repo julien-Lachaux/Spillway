@@ -8,6 +8,8 @@ description = "CLI of one environment (dev, runner or orchestrator role), instal
 rust-version = "1.89"
 
 [dependencies]
+# The times of the runs: the history of the queue has local ones.
+jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
