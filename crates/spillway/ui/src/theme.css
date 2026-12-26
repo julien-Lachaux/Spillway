@@ -2799,7 +2799,7 @@ tr.is-stale > td a {
   }
 }
 
-.checks {
+.preflight {
   display: grid;
   gap: 10px;
   margin: 0;
@@ -2807,31 +2807,31 @@ tr.is-stale > td a {
   list-style: none;
 }
 
-.checks li {
+.preflight li {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);
   gap: 10px;
   overflow-wrap: anywhere;
 }
 
-.checks p {
+.preflight p {
   margin: 0;
 }
 
-.checks .reason,
-.checks .reason + p {
+.preflight .reason,
+.preflight .reason + p {
   margin: 2px 0 6px;
 }
 
-.checks .mark {
+.preflight .mark {
   color: var(--color-muted);
 }
 
-.checks li[data-state="good"] .mark {
+.preflight li[data-state="good"] .mark {
   color: var(--color-ok);
 }
 
-.checks li[data-state="failed"] .mark {
+.preflight li[data-state="failed"] .mark {
   color: var(--color-danger);
 }
 

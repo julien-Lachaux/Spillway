@@ -107,3 +107,11 @@ test("a deployment is left, resumed, and a failed step retried alone; then GitHu
   await question.getByRole("button", { name: "Délier le compte GitHub" }).press("Enter");
   await expect(page.getByText("Aucun compte GitHub n'est lié.")).toBeVisible();
 });
+
+test("the checks of an environment keep their state beside their name", async ({ page }) => {
+  await open(page, "#/environments/dev-server-1");
+  const line = page.locator("ul.checks li").first();
+  const state = (await line.locator(".badge").boundingBox())!;
+  const name = (await line.locator("strong").boundingBox())!;
+  expect(state.x + state.width).toBeLessThanOrEqual(name.x);
+});
