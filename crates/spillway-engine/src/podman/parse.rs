@@ -677,15 +677,16 @@ impl Inspected {
         let mut engine_storage_mounted = false;
         let mut mounts = Vec::new();
         for mount in self.mounts.iter().flatten() {
-            let volume = |name: &str| {
+            let volume = |name: &str, writable: bool| {
                 volumes.get(name).map(|details| ObservedMount::Volume {
                     name: name.to_string(),
                     labels: details.labels.clone(),
                     unknown_options: details.unknown_options.clone(),
+                    writable,
                 })
             };
             let sources = if mount.kind == "volume" {
-                mounts.extend(volume(&mount.name));
+                mounts.extend(volume(&mount.name, mount.writable));
                 volumes.get(&mount.name).map_or_else(Vec::new, |details| {
                     details
                         .sources
@@ -700,7 +701,10 @@ impl Inspected {
                 let paths = seen_paths(source);
                 for path in &paths {
                     engine_socket_mounted |= exposes_socket(path, engine_socket);
-                    match storage.volume_of(path).and_then(|name| volume(&name)) {
+                    match storage
+                        .volume_of(path)
+                        .and_then(|name| volume(&name, writable))
+                    {
                         Some(found) => mounts.push(found),
                         None => engine_storage_mounted |= storage.touches(path),
                     }

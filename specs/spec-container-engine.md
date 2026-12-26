@@ -254,14 +254,18 @@ ranges, `podman secret`) stay in the adapter or in setup; no type of section 4 m
   links lead to (`posture::MountRules`, filled by `spillway-env`); a bind of a volume's folder
   is that volume. Every option of a volume that names a folder (`device`, and `lowerdir`,
   `upperdir`, `workdir` among its mount options) is judged as a mount; an option Spillway does
-  not know only warns (`shared_mount`). A volume is another workspace's when its label or name says so, or, for an
+  not know only warns (`shared_mount`).
+  **A container writes only inside its workspace** (operator decision, 2026-12-26): a writable
+  mount whose source is not in the worktree (`MountRules::allow`), or a writable volume that no
+  name or label gives to the workspace, is a violation. An anonymous volume is of the workspace
+  whose container made it. A volume is another workspace's when its label or name says so, or, for an
   anonymous one (named by the engine, 64 hexadecimal digits), when a container of another
   workspace mounted it first (one created no later than the audited one: the creator keeps its
   volume although a refused borrower is still there). An owner that recreates its containers
   while a borrower's is left over is refused too, with that container named, until it is removed.
-  **Shared mounts only warn** (operator decision, 2026-12-23; `shared_mount`): the `.git` folder
-  of the project's own clone (`MountRules::warn_only`), and a volume with a name that says no
-  owner, mounted by another workspace's container. **A project that uses a refused mount or
+  **Read-only, shared mounts only warn** (`shared_mount`): the `.git` folder of the project's own
+  clone (`MountRules::warn_only`), and a volume with a name that says no owner, mounted by another
+  workspace's container. Writable, they warned too from 2026-12-23 to 2026-12-26. **A project that uses a refused mount or
   alias must adapt**: its next `up` fails.
 - **What the project declares for its containers** (2026-12-22). Spillway never rewrites the
   containers a project command creates; it hands over values and checks the result. The command

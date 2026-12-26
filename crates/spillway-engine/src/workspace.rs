@@ -567,8 +567,9 @@ impl<'a> Elsewhere<'a> {
     /// The volumes of `posture` that are of another workspace, to refuse: by their label or name,
     /// or, for an anonymous one, because a container of another workspace mounted it first: one
     /// created no later than this one, `created`. A later borrower is refused by its own audit
-    /// and takes nothing from the owner. A volume with a name of nobody's, mounted that way by
-    /// another workspace, is shared: it only warns.
+    /// and takes nothing from the owner. A volume with a name of nobody's outlives the workspace
+    /// and is open to the others: refused when it is writable; read-only, it only warns when
+    /// another workspace mounted it that way.
     async fn foreign_volumes(
         &mut self,
         posture: &ContainerPosture,
@@ -578,7 +579,13 @@ impl<'a> Elsewhere<'a> {
         let mut found = Vec::new();
         let mut shared = Vec::new();
         for mount in &posture.mounts {
-            let ObservedMount::Volume { name, labels, .. } = mount else {
+            let ObservedMount::Volume {
+                name,
+                labels,
+                writable,
+                ..
+            } = mount
+            else {
                 continue;
             };
             let foreign = |workspace: String, holder: Option<String>| Violation::ForeignVolume {
@@ -594,6 +601,10 @@ impl<'a> Elsewhere<'a> {
                 continue;
             }
             let anonymous = is_anonymous(name);
+            if *writable && !anonymous {
+                found.push(Violation::WritableVolume(clean_text(name, 100)));
+                continue;
+            }
             let around = self.around;
             for container in around {
                 let Some(other) = scope.other_owner(container.name.as_str(), &container.labels)
