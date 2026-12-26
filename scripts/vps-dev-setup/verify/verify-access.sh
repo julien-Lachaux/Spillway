@@ -24,6 +24,7 @@ SPILLWAY_PUBLIC_IP="${SPILLWAY_PUBLIC_IP:-}"
 AGENT_USER="${SPILLWAY_AGENT_USER:-spillway-agent}"
 KEY="${SPILLWAY_KEY:-$HOME/.ssh/spillway_vps}"
 OPERATOR_USER="${SPILLWAY_OPERATOR_USER:-spillway-operator}"
+RUNNER_USER="${SPILLWAY_RUNNER_USER:-spillway-runner}"
 SPILLWAY_OPERATOR_KEY="${SPILLWAY_OPERATOR_KEY:-}"
 SU_GROUP="${SPILLWAY_SU_GROUP:-su-users}"
 SPILLWAY_RUNQ_PROJECT="${SPILLWAY_RUNQ_PROJECT:-}"
@@ -133,6 +134,49 @@ echo "== Runtime"
 check "lingering enabled"                     remote 'loginctl show-user "$USER" -p Linger | grep -q yes'
 check "cgroup cpu controller delegated"       remote 'grep -qw cpu "/sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/cgroup.controllers"'
 check "firewall table loaded"                 remote 'test -r /etc/nftables.conf && grep -q "table inet spillway" /etc/nftables.conf'
+# As bootstrap.sh reads it: a file without the key means yes for a dev environment.
+https_probe() {
+  local conf=/etc/spillway/environment.conf redirect roles
+  redirect=$(sed -n 's/^SPILLWAY_HTTPS_REDIRECT=//p' "$conf" | tail -n1)
+  roles=$(sed -n 's/^SPILLWAY_ROLES=//p' "$conf" | tail -n1)
+  if [[ -z "$redirect" ]]; then
+    case ",${roles:-dev}," in *,dev,*) redirect=yes ;; *) redirect=no ;; esac
+  fi
+  echo "$redirect"
+}
+case "$(remote "$(declare -f https_probe); https_probe" 2>/dev/null)" in
+  yes) check "HTTPS redirected to Traefik"    remote 'grep -q "tcp dport 443 redirect to :8443" /etc/nftables.conf' ;;
+  no)  check "HTTPS closed by the firewall"   remote '! grep -qE "443" /etc/nftables.conf' ;;
+  *)   check "SPILLWAY_HTTPS_REDIRECT readable" false ;;
+esac
+
+# Runs on the environment (sent with declare -f), as the agents' account: it reads the queue of a
+# runner and changes nothing of it.
+runner_probe() { # check account
+  local home lib=/usr/local/lib/spillway/runq queue=/var/lib/spillway/runq f
+  home=$(getent passwd "$2" | cut -d: -f6)
+  case "$1" in
+    role) if grep -qE '^SPILLWAY_ROLES=.*runner' /etc/spillway/environment.conf; then echo yes; else echo no; fi ;;
+    account) [[ -n "$home" && ! -r "$home" && ! -x "$home" && " $(id -nG "$2") " == " $(id -gn "$2") " ]] ;;
+    programs) for f in "$lib" "$lib"/{runq,runq-gate,spillway-settings} "$queue" "$queue/env.sh"; do
+        [[ -r "$f" && ! -w "$f" && "$(stat -c %u "$f")" == 0 ]] || return 1
+      done ;;
+    queue) for f in "$queue/queue/tickets" "$queue/logs" "$queue/history.tsv"; do
+        [[ -r "$f" && ! -w "$f" ]] || return 1
+      done ;;
+    projects) [[ -d "$queue/projects" && ! -r "$queue/projects" && ! -x "$queue/projects" ]] ;;
+    *) return 2 ;;
+  esac
+}
+runner_remote() { remote "$(declare -f runner_probe); runner_probe $(printf '%q ' "$1" "$RUNNER_USER")"; }
+if [[ "$(runner_remote role 2>/dev/null)" == yes ]]; then
+  echo "== Runner role, seen from $AGENT_USER"
+  check "runner account closed, no group shared"  runner_remote account
+  check "agent key refused for the runner"      not ssh_to "$HOST" "$RUNNER_USER" true
+  check "queue programs and env.sh belong to root" runner_remote programs
+  check "queue and logs readable, not writable" runner_remote queue
+  check "projects of the runs closed"           runner_remote projects
+fi
 
 # Runs on the environment (sent with declare -f), which connects to its runner through the alias
 # of runq-client-setup.sh. A refusal only counts with the runner's own message: a runner that

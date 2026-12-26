@@ -12,7 +12,7 @@ use spillway_engine::{clean_text, ContainerEngine, EngineCheck, EngineError};
 use crate::machine::Machine;
 use crate::settings::{self, Settings, Source};
 use crate::workspaces::route;
-use crate::{identity, linux, process, projects, requests};
+use crate::{identity, linux, process, projects, requests, runs};
 
 /// The engine's entry about the network shared with the proxy.
 const EDGE_NETWORK_CHECK: &str = "edge-network";
@@ -187,9 +187,14 @@ pub async fn check(
             *check = entry(CheckId::Proxy, false, message);
         }
     }
+    let queue = settings.declares(Role::Runner).then(|| {
+        let state = runs::check(machine, settings);
+        let ok = state.is_ok();
+        entry(CheckId::Queue, ok, state.unwrap_or_else(|why| why))
+    });
     let mut checks = vec![check_settings(settings), check_engine(&engine)];
     checks.extend(
-        [proxy, Some(identity), runner, isolation]
+        [proxy, Some(identity), runner, queue, isolation]
             .into_iter()
             .flatten(),
     );

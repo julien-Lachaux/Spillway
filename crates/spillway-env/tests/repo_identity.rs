@@ -56,7 +56,7 @@ impl Machine {
             fs::create_dir(m.path(folder)).unwrap();
         }
         m.write(SETTINGS_FILE, SETTINGS);
-        m.write(LAYOUT_FILE, "5\n");
+        m.write(LAYOUT_FILE, "6\n");
         m.write("root/proc/sys/kernel/hostname", "dev-server-1\n");
         m.program("ssh-keygen", KEYGEN);
         let marks = m.dir.path().display().to_string();
@@ -638,7 +638,7 @@ fn another_layout_or_a_migration_blocks_changes_but_not_reads() {
         1,
     );
 
-    m.write(LAYOUT_FILE, "5\n");
+    m.write(LAYOUT_FILE, "6\n");
     m.write("root/run/spillway/spillway-migrate.lock", "");
     let held = fs::File::open(m.path("root/run/spillway/spillway-migrate.lock")).unwrap();
     held.lock().unwrap();

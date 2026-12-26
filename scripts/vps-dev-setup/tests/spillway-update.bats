@@ -60,7 +60,8 @@ EOF
   mkdir -p "$src/scripts/vps-dev-setup/agent" "$src/scripts/vps-dev-setup/verify"
   cp "$BATS_TEST_DIRNAME"/../agent/*.sh "$src/scripts/vps-dev-setup/agent/"
   cp "$BATS_TEST_DIRNAME"/../verify/*.sh "$src/scripts/vps-dev-setup/verify/"
-  mkdir -p "$src/scripts/vps-dev-setup/runq/client"
+  mkdir -p "$src/scripts/vps-dev-setup/runq/client" "$src/scripts/vps-dev-setup/runq/server"
+  cp "$BATS_TEST_DIRNAME"/../runq/server/* "$src/scripts/vps-dev-setup/runq/server/"
   cp "$BATS_TEST_DIRNAME/../runq/client/runq-remote" "$src/scripts/vps-dev-setup/runq/client/"
   ARCHIVE="$BATS_TEST_TMPDIR/tools.tar"
   tar -cf "$ARCHIVE" -C "$src" scripts
@@ -236,6 +237,8 @@ EOF
 @test "installs runq-remote where runq-client-setup.sh looks for it" {
   bash "$SU" "$ARCHIVE" --sha256 "$HASH" >/dev/null 2>&1
   [ -x "$SPILLWAY_LIB_INSTALL_DIR/setup/../runq/client/runq-remote" ]
+  # The programs of a runner, as bootstrap.sh lays them out.
+  [ "$(ls -A "$SPILLWAY_LIB_INSTALL_DIR/runq" | tr '\n' ' ')" = "client runq runq-gate spillway-settings " ]
   # Recorded by an older spillway-update, without runq/: installed again.
   rm -r "$SPILLWAY_LIB_INSTALL_DIR/runq"
   run bash "$SU" "$ARCHIVE" --sha256 "$HASH"

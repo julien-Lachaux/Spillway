@@ -1,5 +1,5 @@
 //! `run.list` and `run.output`: the runs of this runner, read from the state the run queue
-//! (`runq`) keeps in `~/runq`. Read-only (class R): the queue lock is not taken and nothing is
+//! (`runq`) keeps in `SPILLWAY_RUNQ_HOME`. Read-only (class R): the queue lock is not taken and nothing is
 //! created, repaired or changed.
 //!
 //! Everything read here was written by, or next to, the code of the projects: an unreadable
@@ -22,8 +22,6 @@ use spillway_engine::clean_text;
 use crate::machine::{open_untrusted, read_untrusted, Machine};
 use crate::settings::Settings;
 
-/// The state of the queue, from the home folder.
-const HOME: &str = "runq";
 const DEFAULT_LIMIT: u64 = 50;
 const MAX_LIMIT: u64 = 500;
 const DEFAULT_TAIL: u64 = 200;
@@ -73,7 +71,8 @@ struct Run {
     exit_code: Option<i64>,
     started_at: Option<String>,
     finished_at: Option<String>,
-    /// As the queue knows it: the address the request came from, or `local`.
+    /// As the queue knows it: the environment that sent the run, its address when its key has no
+    /// name, or `local`.
     source: String,
 }
 
@@ -137,13 +136,45 @@ pub fn run(
         )));
     }
     let home = machine
-        .in_home(HOME)
+        .home
+        .as_deref()
         .ok_or_else(|| failed("the home folder cannot be found (HOME)"))?;
+    let home = settings.queue(machine, home);
+    if settings.declares(Role::Runner) {
+        installed(&home)?;
+    }
     if listing {
         list(machine, &home, request)
     } else {
         output(machine, &home, request)
     }
+}
+
+/// A queue that is not there is not an empty queue.
+fn installed(home: &Path) -> Result<(), ContractError> {
+    match std::fs::read_dir(home.join("queue/tickets")) {
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == ErrorKind::NotFound => Err(ContractError::new(
+            ErrorCode::NotConfigured,
+            format!(
+                "the run queue is not installed in {}: root must run bootstrap.sh",
+                home.display()
+            ),
+        )),
+        Err(e) => Err(failed(format!("cannot read the queue: {e}"))),
+    }
+}
+
+/// The entry of `environment.check` about the queue of this runner.
+pub fn check(machine: &Machine, settings: &Settings) -> Result<String, String> {
+    let home = machine
+        .home
+        .as_deref()
+        .ok_or("the home folder cannot be found (HOME)")?;
+    let home = settings.queue(machine, home);
+    installed(&home).map_err(|e| e.message)?;
+    let runs = tickets(machine, &home).map_err(|e| e.message)?;
+    Ok(format!("{}: {} in the queue", home.display(), runs.len()))
 }
 
 fn list(

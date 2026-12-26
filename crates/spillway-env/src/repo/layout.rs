@@ -18,7 +18,7 @@ const GROUP_CONTEXT: &str = "context";
 const MAX_NAME_LEN: usize = 100;
 
 /// The layout of the machine these commands write (`spillway-migrate`).
-const LAYOUT_VERSION: u32 = 5;
+const LAYOUT_VERSION: u32 = 6;
 const LAYOUT_FILE: &str = "etc/spillway/layout-version";
 const MIGRATION_LOCK: &str = "run/spillway/spillway-migrate.lock";
 const REPO_LOCK: &str = ".local/state/spillway/repos.lock";

@@ -155,33 +155,42 @@ pub struct Facts {
 
 impl Facts {
     /// `home` is the agent account's: everything read there is its own word.
-    pub fn read(machine: &Machine, home: &Path) -> Self {
-        let count =
-            |folder: &str, extension: Option<&str>| match std::fs::read_dir(home.join(folder)) {
-                Ok(entries) => Some(
-                    entries
-                        .take(MAX_ENTRIES)
-                        .filter_map(Result::ok)
-                        .filter(|e| {
-                            extension.is_none_or(|x| e.path().extension().is_some_and(|y| y == x))
-                        })
-                        .count(),
-                ),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(0),
-                Err(_) => None,
-            };
+    pub fn read(machine: &Machine, settings: &Settings, home: &Path) -> Self {
+        let count = |folder: PathBuf, extension: Option<&str>| match std::fs::read_dir(folder) {
+            Ok(entries) => Some(
+                entries
+                    .take(MAX_ENTRIES)
+                    .filter_map(Result::ok)
+                    .filter(|e| {
+                        extension.is_none_or(|x| e.path().extension().is_some_and(|y| y == x))
+                    })
+                    .count(),
+            ),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(0),
+            Err(_) => None,
+        };
         // sshd reads the file root manages where `bootstrap.sh` set it, else the account's own.
         let managed = machine
             .account_name(home)
             .map(|name| machine.path("etc/ssh/authorized_keys").join(name));
+        let runner = settings
+            .get(settings::RUNNER_USER)
+            .map(|name| machine.path("etc/ssh/authorized_keys").join(name));
         let attached = managed
             .into_iter()
+            .chain(runner)
             .chain([home.join(".ssh/authorized_keys")])
             .map(|file| holds_queue_key(&file))
             .try_fold(false, |found, one| Some(found | one?));
+        let tickets = settings.queue(machine, home).join("queue/tickets");
+        // A declared runner without a queue is not a runner whose queue is empty.
+        let missing = settings.declares(Role::Runner) && !tickets.is_dir();
         Self {
-            workspaces: count(".local/state/spillway/workspaces", Some("workspace")),
-            queued_runs: count("runq/queue/tickets", None),
+            workspaces: count(
+                home.join(".local/state/spillway/workspaces"),
+                Some("workspace"),
+            ),
+            queued_runs: if missing { None } else { count(tickets, None) },
             attached_devs: attached,
             installed: installed_version(),
         }
@@ -281,7 +290,8 @@ pub fn validate(asked: &Asked, settings: &Settings, facts: &Facts) -> Result<(),
                 if facts.attached_devs != Some(false) {
                     return Err(ContractError::invalid(
                         "runner cannot be removed while a dev environment is attached to it: \
-                         remove its runq-gate key from authorized_keys first",
+                         root removes its file from /etc/spillway/runner-clients, then runs \
+                         `bootstrap.sh keys`",
                     ));
                 }
             }
@@ -368,7 +378,7 @@ pub fn submit(machine: &Machine, settings: &Settings, asked: &Asked) -> Result<(
         .home
         .as_deref()
         .ok_or_else(|| ContractError::new(ErrorCode::Internal, "the home folder is not known"))?;
-    validate(asked, settings, &Facts::read(machine, home))?;
+    validate(asked, settings, &Facts::read(machine, settings, home))?;
     let folder = machine.path(REQUESTS_DIR);
     if !folder.is_dir() {
         return Err(ContractError::new(
@@ -603,13 +613,49 @@ mod tests {
         std::fs::create_dir_all(&keys).unwrap();
         let passwd = format!("spillway-agent:x:1000:1000::{}:/bin/bash\n", home.display());
         std::fs::write(machine.path("etc/passwd"), passwd).unwrap();
-        assert_eq!(Facts::read(&machine, &home).attached_devs, Some(false));
-        std::fs::write(
-            keys.join("spillway-agent"),
-            "restrict,command=\"/usr/local/bin/runq-gate\" ssh-ed25519 AAAA\n",
-        )
-        .unwrap();
-        assert_eq!(Facts::read(&machine, &home).attached_devs, Some(true));
+        let runner = Settings::from_text(
+            EnvKind::Remote,
+            "SPILLWAY_ROLES=dev,runner\nSPILLWAY_RUNNER_USER=spillway-runner\n",
+        );
+        assert_eq!(
+            Facts::read(&machine, &runner, &home).attached_devs,
+            Some(false)
+        );
+        // The runner account's file, then the one of a runner installed by hand.
+        for name in ["spillway-runner", "spillway-agent"] {
+            let line = "restrict,command=\"/usr/local/bin/runq-gate dev-1\" ssh-ed25519 AAAA\n";
+            std::fs::write(keys.join(name), line).unwrap();
+            assert_eq!(
+                Facts::read(&machine, &runner, &home).attached_devs,
+                Some(true)
+            );
+            std::fs::remove_file(keys.join(name)).unwrap();
+        }
+    }
+
+    #[test]
+    fn the_queue_of_a_declared_runner_is_read_where_the_settings_say() {
+        let root = tempfile::tempdir().unwrap();
+        let machine = Machine {
+            root: root.path().to_path_buf(),
+            home: None,
+            programs: None,
+            uid: Some(0),
+            session: None,
+        };
+        let home = root.path().join("home");
+        let queued = |text: &str| {
+            let settings = Settings::from_text(EnvKind::Remote, text);
+            Facts::read(&machine, &settings, &home).queued_runs
+        };
+        let runner = "SPILLWAY_ROLES=runner\nSPILLWAY_RUNQ_HOME=/var/lib/spillway/runq\n";
+        assert_eq!(queued(runner), None, "missing is not empty");
+        let tickets = machine.path("var/lib/spillway/runq/queue/tickets");
+        std::fs::create_dir_all(&tickets).unwrap();
+        assert_eq!(queued(runner), Some(0));
+        std::fs::write(tickets.join("000000000001"), "").unwrap();
+        assert_eq!(queued(runner), Some(1));
+        assert_eq!(queued("SPILLWAY_ROLES=dev\n"), Some(0));
     }
 
     #[test]
@@ -622,7 +668,8 @@ mod tests {
             uid: Some(0),
             session: None,
         };
-        let none = Facts::read(&machine, home.path());
+        let undeclared = Settings::from_text(EnvKind::Remote, "");
+        let none = Facts::read(&machine, &undeclared, home.path());
         assert_eq!(
             (none.workspaces, none.queued_runs, none.attached_devs),
             (Some(0), Some(0), Some(false))
@@ -641,7 +688,7 @@ mod tests {
             "# runq-gate\ncommand=\"/usr/local/bin/runq-gate\" ssh-ed25519 AAAA\n",
         )
         .unwrap();
-        let some = Facts::read(&machine, home.path());
+        let some = Facts::read(&machine, &undeclared, home.path());
         assert_eq!(
             (some.workspaces, some.queued_runs, some.attached_devs),
             (Some(1), Some(1), Some(true))
