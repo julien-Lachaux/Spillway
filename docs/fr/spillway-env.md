@@ -390,8 +390,10 @@ capabilities = ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]
 - **Fichiers.** La racine est en lecture seule. Donnez un volume ou un `tmpfs` à chaque dossier dans lequel on
   écrit. Le `workspace up` suivant garde les volumes, `workspace down` les supprime.
 - **Limites.** Chaque conteneur a celles de l'environnement (`SPILLWAY_WORKSPACE_CONTAINER_*`).
-  `[workspace.limits]` peut les baisser, pas les augmenter. Elles ne sont pas partagées : un atelier qui
-  déclare 8 conteneurs, le maximum, peut consommer 8 fois plus. Tenez-en compte en les réglant.
+  `[workspace.limits]` peut les baisser, pas les augmenter. Tous ensemble, ils restent aussi sous le plafond de
+  l'atelier (`SPILLWAY_WORKSPACE_CPUS`, `SPILLWAY_WORKSPACE_MEMORY`), quel que soit leur nombre : au-dessus, le
+  noyau arrête un de leurs processus, et le moteur ne dit pas toujours que la mémoire en est la cause. Le
+  nombre de processus n'est limité que par conteneur.
 - **Démarrage.** Celui qui sert l'URL démarre en dernier, sans attendre que les autres soient prêts : il doit
   réessayer jusqu'à ce qu'ils le soient. Un conteneur qui s'arrête n'est pas redémarré.
 - `workspace up` répond `busy` pendant qu'un agent travaille dans l'atelier.
@@ -749,6 +751,7 @@ l'appelant ne les remplacent pas.
 | `SPILLWAY_EDGE_NETWORK` | `edge` | réseau partagé avec le proxy |
 | `SPILLWAY_PROXY_PORT` | 8880 | en local seulement : port du proxy, dans les URL |
 | `SPILLWAY_AGENT_CONTAINER_CPUS`, `..._MEMORY`, `..._PIDS` | 2, `4g`, 512 | limites du conteneur d'un agent isolé |
+| `SPILLWAY_WORKSPACE_CPUS`, `SPILLWAY_WORKSPACE_MEMORY` | 2, `2g` | plafond de tous les conteneurs d'un atelier isolé, ensemble |
 | `SPILLWAY_GATEWAY_IMAGE` | une image `distroless/cc` | image de la passerelle des agents isolés, épinglée par empreinte ; le message d'`agent start` nomme celle par défaut |
 | `SPILLWAY_METRICS_RETENTION_DAYS` | 30 | jours d'historique du CPU et de la mémoire, 1 à 365 |
 
@@ -765,4 +768,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`.
-<!-- translates: bf8d171a896ff5f7ba6b8991412718ff796c8075 -->
+<!-- translates: ed246f0c70804c55eedd37e4a6ecb4480712bfd4 -->
