@@ -191,7 +191,7 @@ fn failed(report: &Value) -> Vec<&str> {
 fn the_gate_gives_the_key_of_an_orchestrator_its_own_commands_only() {
     let machine = Machine::new();
     let gate = |asked: Option<&str>, command: &str, actor: &str| {
-        let mut gate = machine.command(&["gate", "orchestrator"]);
+        let mut gate = machine.command(&["gate", "orchestrator", "demo"]);
         if let Some(asked) = asked {
             gate.env("SSH_ORIGINAL_COMMAND", asked);
         }
@@ -216,6 +216,12 @@ fn the_gate_gives_the_key_of_an_orchestrator_its_own_commands_only() {
         1,
     );
     failure(&gate(Some("sh -c id"), "", ""), "not_permitted", 1);
+    // A line of authorized_keys that names no project opens nothing.
+    failure(
+        &machine.run(&["gate", "orchestrator"]),
+        "invalid_request",
+        2,
+    );
     failure(
         &gate(None, "environment.info", "orchestrator"),
         "not_permitted",

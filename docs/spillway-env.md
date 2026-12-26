@@ -660,12 +660,14 @@ publishing: see [releases](releases.md). The same file makes
 
 ## Key of a remote orchestrator
 
-`spillway-env gate orchestrator` is the forced command of the SSH key of a
+`spillway-env gate orchestrator <project>...` is the forced command of the SSH key of a
 [remote orchestrator](orchestrator.md#a-remote-orchestrator). It reads the command line the client
 asked for (`SSH_ORIGINAL_COMMAND`) and never runs it: only `spillway-env version` and
 `spillway-env rpc`, exactly, are answered. An `rpc` request must have the actor `orchestrator` and
 one of the commands the scheduler uses: workspaces, sessions, tests and rules, never an approval, a
-repository, a role or a limit. Anything else is `not_permitted`. The other keys of the account are not
+repository, a role or a limit. It must also be about one of the projects named: `<project>`, if only one
+here has this name, or `<group>/<project>`. `repo.list` and `workspace.list` leave the others out.
+Without a project, the line opens nothing. Anything else is `not_permitted`. The other keys of the account are not
 concerned.
 
 ## RPC form

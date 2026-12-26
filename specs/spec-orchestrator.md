@@ -200,7 +200,7 @@ is not copied by the orchestrator: the managed agent definition tells the agent 
 | Command | Class | Arguments and result |
 | --- | --- | --- |
 | `version`, `status` | R | version and contract; state, since when, projects, counts per task state |
-| `configuration.import` | O | `matrix`, `environments[]?`: see [A remote orchestrator](#a-remote-orchestrator); answers `environments`, `public_key` |
+| `configuration.import` | O | `matrix`, `environments[]?`, `shared_agents?`: see [A remote orchestrator](#a-remote-orchestrator); answers `environments`, `public_key` |
 | `project.assign` | O | `project`, `environments[]`: starts managing it. `not_configured` if one of them is not known here. |
 | `project.stop` | O | `project`, `stop_tasks?`: its waiting tasks are no longer given out, its rules no longer start. Refused with `tasks_running` (their ids in `details.tasks`) while tasks are at work, unless `stop_tasks`: they are stopped and wait again. |
 | `project.start` | O | `project`: works on it again |
@@ -246,8 +246,10 @@ A project that works on `local` does not move: `local` is another machine for th
 ### A remote orchestrator
 
 The client sends its configuration (`spillway orchestrator configure`, `configuration.import`):
-the matrix, and the environments the operator names, with their confirmed host keys. Never the
-GitHub access, a private key or the rest of the list. What the operator wrote on that machine is
+the matrix without the projects this orchestrator does not manage, and the environments the operator
+names, with their confirmed host keys. Never the GitHub access, a private key or the rest of the
+list. A machine that also has the role `dev` is refused (`not_permitted`), unless the operator
+accepts it (`shared_agents`): its agents could read the key. What the operator wrote on that machine is
 not replaced: `invalid_state`. The orchestrator makes its own SSH key and gives only the public
 part. Every connection then presents that key alone.
 
@@ -294,13 +296,14 @@ is processed; a session that is gone gives a failed attempt `interrupted` (outco
   interpreted as commands, never passed to a shell, control characters stripped on display.
 - The orchestrator never runs a project's command itself and holds no forge token.
 - It needs an SSH key to reach the dev environments. That key must be restricted on each of them
-  (root-owned keys file) with the forced command `spillway-env gate orchestrator`: `version`, and
-  `rpc` as the actor `orchestrator` for the commands of the scheduler only. The list is one constant
+  (root-owned keys file) with the forced command `spillway-env gate orchestrator <project>...`:
+  `version`, and `rpc` as the actor `orchestrator`, for the commands of the scheduler and the
+  projects named only. The list is one constant
   (`ORCHESTRATOR_COMMANDS`), checked by the tests of both programs.
 - **On an environment that is both `orchestrator` and `dev` with shared agents, an agent can read
   that key, the state, the matrix and the journal, and approve its own level 5.** The
-  orchestrator warns on such an environment and does not refuse it (the workstation needs both
-  roles), and runs no unattended level 5 there until agents are isolated.
+  orchestrator warns on such an environment. It does not refuse the workstation, which needs both
+  roles; a remote one gets its key only if the operator accepts it (`shared_agents`). It runs no unattended level 5 there until agents are isolated.
 
 ## Errors
 

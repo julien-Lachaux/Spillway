@@ -624,12 +624,28 @@ fn a_remote_orchestrator_gets_the_matrix_and_the_chosen_environments_only() {
         home.write("remote/configuration.import", &format!("{line}\n"));
     };
     answer("ssh-ed25519 AAAAkey");
-    let o = home.run(&["orchestrator", "configure", "box", "box"]);
+    let manages = |projects: Value| {
+        let line = json!({"ok": true, "contract": 1, "data": {"projects": projects}});
+        home.write("remote/status", &format!("{line}\n"));
+    };
+    let managed = |name: &str| {
+        json!([{"project": name, "environments": ["box"],
+                "assigned_at": "2026-12-26T10:00:00Z"}])
+    };
+    manages(managed("demo"));
+    let o = home.run(&[
+        "orchestrator",
+        "configure",
+        "box",
+        "box",
+        "--projects",
+        "example-public-project",
+    ]);
     let text = said(&o);
     assert_eq!(o.status.code(), Some(0), "{text}");
     assert!(
         text.contains(
-            "command=\"/usr/local/bin/spillway-env gate orchestrator\" ssh-ed25519 AAAAkey\n"
+            "command=\"/usr/local/bin/spillway-env gate orchestrator demo example-public-project\" ssh-ed25519 AAAAkey\n"
         ),
         "{text}"
     );
@@ -641,9 +657,12 @@ fn a_remote_orchestrator_gets_the_matrix_and_the_chosen_environments_only() {
         .unwrap();
     let request: Value = serde_json::from_str(sent).unwrap();
     assert_eq!(request["actor"], "operator");
+    let sent = request["args"]["matrix"].as_str().unwrap();
+    assert!(sent.contains("[projects.example-public-project]"), "{sent}");
+    assert!(!sent.contains("example-project"), "{sent}");
     assert_eq!(
         request["args"],
-        json!({"matrix": matrix, "environments": [{"name": "box", "address": "dev@box",
+        json!({"matrix": sent, "environments": [{"name": "box", "address": "dev@box",
                "fingerprint": "SHA256:x", "host_key": host_key}]})
     );
     // Nothing of the operator's GitHub access.
@@ -653,6 +672,15 @@ fn a_remote_orchestrator_gets_the_matrix_and_the_chosen_environments_only() {
     answer("ssh-ed25519 AAAA\nssh-ed25519 BBBB");
     let o = home.run(&["orchestrator", "configure", "box"]);
     assert_eq!(o.status.code(), Some(1), "{}", said(&o));
+
+    // Nor may a project name add anything to that line.
+    answer("ssh-ed25519 AAAAkey");
+    for projects in [managed("a\" ssh-ed25519 BBBB"), json!([])] {
+        manages(projects);
+        let o = home.run(&["orchestrator", "configure", "box"]);
+        assert_eq!(o.status.code(), Some(2), "{}", said(&o));
+    }
+    manages(managed("demo"));
 
     fs::remove_file(home.path("requests")).unwrap();
     for args in [&["local"][..], &["box", "local"], &["box", "bxo"]] {

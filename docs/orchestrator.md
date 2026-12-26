@@ -34,7 +34,7 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | `version`, `status` | none | No |
 | `task.list` | `project?`, `state?`, `full?` (whole tasks, the last 50 log entries) | No |
 | `task.show`, `task.log` | `task` | No |
-| `configuration.import` (operator) | `matrix` (the text of `routing.toml`), `environments[]?` (`name`, `address`, `fingerprint`, `host_key`) | Yes |
+| `configuration.import` (operator) | `matrix` (the text of `routing.toml`), `environments[]?` (`name`, `address`, `fingerprint`, `host_key`), `shared_agents?` | Yes |
 | `project.assign` (operator) | `project`, `environments[]`, `max_attempts?` (1 to 100, default 6), `session_timeout_seconds?` (60 to 86400, default 7200) | Yes |
 | `task.approve` (operator) | `task`, `level`, `by`, `reason?` | Yes |
 | `task.stop`, `task.retry` | `task` | Yes |
@@ -65,7 +65,7 @@ spillway orchestrator assign <project> <env>... [--orchestrator <env>] \
     [--max-attempts <n>] [--session-timeout <seconds>]
 spillway orchestrator stop <project> [--stop-tasks] [--orchestrator <env>]
 spillway orchestrator start <project> [--orchestrator <env>]
-spillway orchestrator configure <orchestrator> [<env>...]
+spillway orchestrator configure <orchestrator> [<env>...] [--projects <a,b>] [--shared-agents]
 spillway orchestrator status [--orchestrator <env>] [--json]
 spillway task link <task-id> --card <id> --title <title> --list <list> [--orchestrator <env>]
 spillway task done <task-id> [--orchestrator <env>]
@@ -107,14 +107,21 @@ environment by its last part.
 `serve` runs there as on the workstation, with a configuration of its own, sent by:
 
 ```bash
-spillway orchestrator configure orch-server-1 dev-server-1 dev-server-2
+spillway orchestrator configure orch-server-1 dev-server-1 dev-server-2 --projects demo-site
 ```
 
-- It copies the matrix and the environments named, with the host keys you confirmed. Nothing else:
-  no GitHub access, no other environment, none of your keys. `local` is refused: there, it would
+- It concerns the projects this orchestrator manages now and those of `--projects`.
+- It copies the matrix, without your other projects and without its comments, and the environments
+  named, with the host keys you confirmed. Nothing else: no GitHub access, no other project or
+  environment, none of your keys. `local` is refused: there, it would
   be the other machine.
 - Run it again after each change of the matrix. Without environments, those it has are kept; with
   some, they replace the list. One that a project of that orchestrator works on cannot be left out.
+- A machine that also has the role `dev` is refused: its agents could read the key and use it on
+  every environment that authorizes it. Prefer a machine without agents; `--shared-agents` accepts
+  the risk.
+- Before moving another project there, run it again with that project, and replace the line below:
+  until then the environments refuse what is asked for it, and its tasks wait.
 - It never replaces a matrix or a list written on that machine by hand or by `spillway env`.
 - The orchestrator makes its own SSH key, `orchestrator_key`, next to its matrix. The private part
   never leaves the machine, and `configure` prints the public part. To change the key, delete the
@@ -124,7 +131,7 @@ spillway orchestrator configure orch-server-1 dev-server-1 dev-server-2
 the file `sshd` reads for the agent account (`/etc/ssh/authorized_keys/<agent account>`):
 
 ```text
-restrict,from="100.64.0.0/10,fd7a:115c:a1e0::/48",command="/usr/local/bin/spillway-env gate orchestrator" ssh-ed25519 AAAA...
+restrict,from="100.64.0.0/10,fd7a:115c:a1e0::/48",command="/usr/local/bin/spillway-env gate orchestrator demo-site" ssh-ed25519 AAAA...
 ```
 
 `from` holds the addresses of Tailscale; put the address of the orchestrator alone to be stricter.
@@ -132,9 +139,9 @@ With this line the key opens no shell and forwards nothing: see
 [the gate](spillway-env.md#key-of-a-remote-orchestrator). `bootstrap.sh` does not know this line
 yet: it writes that file again from its own source, so add the line again after running it.
 
-The key can still start agents and run approved commands on these environments: remove the line as
-soon as the orchestrator's machine is in doubt. If that machine is also `dev`, its agents can read
-the key.
+The key can still start agents and run approved commands for its projects: remove the line as soon
+as the orchestrator's machine is in doubt. The projects bound what the key can ask, not what an
+agent it starts can reach: until agents are isolated, those of an environment share one account.
 
 ## What `serve` does
 

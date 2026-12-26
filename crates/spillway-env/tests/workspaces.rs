@@ -2242,3 +2242,107 @@ fn the_rules_and_the_refs_of_the_forge_are_read() {
     assert_eq!(read["rules"], json!(null));
     assert_eq!(read["omitted"], json!([".spillway/rules.toml"]));
 }
+
+#[test]
+fn the_key_of_an_orchestrator_reaches_its_own_projects_only() {
+    let m = Machine::new();
+    m.project("other", None);
+    for project in ["demo", "other"] {
+        let remote = format!("git@github-acme-{project}:acme/{project}.git");
+        m.git(&m.repo(project), &["remote", "add", "origin", &remote]);
+        data(&m.rpc("workspace.up", json!({"repo": project, "branch": "feat"})));
+    }
+    m.write("home/.local/state/spillway/rules/r-1/project", "other");
+    let gate = |command: &str, args: Value| {
+        let mut gate = m.command(&["gate", "orchestrator", "demo", "absent"]);
+        gate.env("SSH_ORIGINAL_COMMAND", "spillway-env rpc");
+        let request = json!({"contract": 1, "command": command, "actor": "orchestrator",
+                             "args": args});
+        let mut child = gate.stdin(Stdio::piped()).spawn().unwrap();
+        let mut input = child.stdin.take().unwrap();
+        input.write_all(request.to_string().as_bytes()).unwrap();
+        drop(input);
+        child.wait_with_output().unwrap()
+    };
+    // Its own.
+    for (command, args) in [
+        ("workspace.up", json!({"repo": "demo", "branch": "feat"})),
+        (
+            "workspace.changes",
+            json!({"slug": "demo-feat", "base": "main"}),
+        ),
+        ("agent.show", json!({"slug": "demo-feat"})),
+        ("project.definition", json!({"project": "demo"})),
+    ] {
+        let answer = gate(command, args);
+        let reply = String::from_utf8_lossy(&answer.stdout).into_owned();
+        assert!(!reply.contains("not_permitted"), "{command}: {reply}");
+    }
+    let slugs = |answer: &Value, list: &str| -> Vec<String> {
+        answer[list]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["project"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(
+        slugs(&data(&gate("workspace.list", json!({}))), "workspaces"),
+        ["demo"]
+    );
+    assert_eq!(
+        slugs(&data(&gate("repo.list", json!({}))), "repositories"),
+        ["demo"]
+    );
+    // Those of others, by name, path, workspace or run.
+    let commit = "a".repeat(40);
+    for (command, args) in [
+        ("workspace.up", json!({"repo": "other", "branch": "feat"})),
+        (
+            "workspace.up",
+            json!({"repo": m.repo("other"), "branch": "feat"}),
+        ),
+        ("project.definition", json!({"project": "other"})),
+        ("project.refs", json!({"project": "other"})),
+        (
+            "workspace.down",
+            json!({"slug": "other-feat", "force": true}),
+        ),
+        (
+            "workspace.changes",
+            json!({"slug": "other-feat", "base": "main"}),
+        ),
+        (
+            "workspace.tests-start",
+            json!({"slug": "other-feat", "base": "main"}),
+        ),
+        ("workspace.tests-show", json!({"slug": "other-feat"})),
+        ("agent.start", json!({"slug": "other-feat"})),
+        ("agent.show", json!({"slug": "other-feat"})),
+        ("agent.stop", json!({"slug": "other-feat"})),
+        ("agent.logs", json!({"slug": "other-feat"})),
+        ("rule.show", json!({"id": "r-1"})),
+        (
+            "rule.start",
+            json!({"project": "other", "rule": "nightly", "base": "main",
+                              "commit": commit, "id": "r-2"}),
+        ),
+        (
+            "rule.start",
+            json!({"project": "demo", "rule": "nightly", "base": "main",
+                              "commit": commit, "id": "r-1"}),
+        ),
+    ] {
+        failure(&gate(command, args), "not_permitted");
+    }
+    // The scheduler counts on this code.
+    let gone = gate("agent.stop", json!({"slug": "demo-gone"}));
+    failure(&gone, "unknown_workspace");
+    for (command, list) in [
+        ("workspace.list", "workspaces"),
+        ("repo.list", "repositories"),
+    ] {
+        let all = data(&m.rpc(command, json!({})));
+        assert_eq!(slugs(&all, list), ["demo", "other"], "{command}");
+    }
+}

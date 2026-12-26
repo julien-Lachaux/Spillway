@@ -15,7 +15,7 @@ spillway-env: CLI of one Spillway environment
 Usage: spillway-env <group> <verb> [--json] [--actor <actor>]
        spillway-env version
        spillway-env rpc
-       spillway-env gate orchestrator
+       spillway-env gate orchestrator <project>...
 
 Commands:
   environment info    name, roles, limits and use of this environment
@@ -103,8 +103,10 @@ Commands:
                       end of the output of a run (200 lines by default)
   version             version and supported contracts, one JSON line
   rpc                 read one JSON request on stdin, answer in JSON lines
-  gate orchestrator   what sshd runs for the key of a remote orchestrator: only version and
-                      the rpc commands an orchestrator needs, as the actor orchestrator
+  gate orchestrator <project>...
+                      what sshd runs for the key of a remote orchestrator: only version and
+                      the rpc commands an orchestrator needs, for these projects, as the
+                      actor orchestrator
 
 Options:
   --json              print the result as JSON (the same as rpc)
@@ -127,7 +129,9 @@ pub enum Invocation {
     ContractVersion,
     Rpc,
     /// `gate orchestrator`: the forced command of an SSH key.
-    Gate,
+    Gate {
+        projects: Vec<String>,
+    },
     /// `setup`: the command line only, never a request.
     Setup(local::setup::Options),
     /// `install`: the command line only, never a request.
@@ -250,8 +254,12 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
             "the actor of an rpc call is in the request",
         )),
         ["rpc"] => Ok(Invocation::Rpc),
-        ["gate", "orchestrator"] if actor.is_none() => Ok(Invocation::Gate),
-        ["gate", ..] => Err(usage("expected 'gate orchestrator'".into())),
+        ["gate", "orchestrator", ref projects @ ..] if actor.is_none() && !projects.is_empty() => {
+            Ok(Invocation::Gate {
+                projects: projects.iter().map(|p| p.to_string()).collect(),
+            })
+        }
+        ["gate", ..] => Err(usage("expected 'gate orchestrator <project>...'".into())),
         ["metrics", "collect"] => Ok(Invocation::MetricsCollect),
         ["metrics", "install"] => Ok(Invocation::MetricsInstall),
         ["version" | "rpc", extra, ..] => Err(usage(format!("unexpected argument {extra:?}"))),
@@ -380,7 +388,12 @@ mod tests {
             ("version", Invocation::ContractVersion),
             ("version --json", Invocation::ContractVersion),
             ("rpc", Invocation::Rpc),
-            ("gate orchestrator", Invocation::Gate),
+            (
+                "gate orchestrator demo shop/api",
+                Invocation::Gate {
+                    projects: vec!["demo".into(), "shop/api".into()],
+                },
+            ),
         ] {
             assert_eq!(parse(&args(line), None), Ok(expected), "{line}");
         }

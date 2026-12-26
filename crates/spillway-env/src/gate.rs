@@ -1,7 +1,8 @@
 //! `spillway-env gate orchestrator`: the forced command of the SSH key of a remote orchestrator.
 //! Whatever that key asks for, it gets `version`, or an `rpc` limited to what the scheduler
-//! needs, as the actor `orchestrator`. So a stolen key can neither open a shell, act as the
-//! operator, nor change this environment.
+//! needs, for the projects named in the forced command, as the actor `orchestrator`. So a stolen
+//! key can neither open a shell, act as the operator, change this environment, nor ask anything
+//! about its other projects.
 
 use std::ffi::OsStr;
 
@@ -9,6 +10,10 @@ use spillway_common::envelope::{ContractError, ErrorCode};
 use spillway_common::request::{Actor, Request, ORCHESTRATOR_COMMANDS};
 
 use crate::cli::Invocation;
+use crate::command::{self, Answer};
+use crate::machine::Machine;
+use crate::settings::Settings;
+use crate::workspaces::{Covered, Events};
 
 /// Where `sshd` puts the command line the client asked for.
 pub const ASKED: &str = "SSH_ORIGINAL_COMMAND";
@@ -28,7 +33,7 @@ pub fn asked(line: Option<&OsStr>) -> Result<Invocation, ContractError> {
     }
 }
 
-pub fn check(request: &Request) -> Result<(), ContractError> {
+fn check(request: &Request) -> Result<(), ContractError> {
     if request.actor != Actor::Orchestrator {
         return Err(refused("this key only acts as the orchestrator"));
     }
@@ -36,6 +41,22 @@ pub fn check(request: &Request) -> Result<(), ContractError> {
         return Err(refused("this key may not run this command"));
     }
     Ok(())
+}
+
+/// Run a request of the key, whose line names `projects`.
+pub fn run(
+    machine: &Machine,
+    request: &Request,
+    events: &Events,
+    projects: &[String],
+) -> Result<Answer, ContractError> {
+    check(request)?;
+    let covered = Covered::check(machine, Settings::load(machine), projects, request)?;
+    let answer = crate::block_on(command::run(machine, request, events))??;
+    Ok(Answer::Other {
+        json: covered.only(answer.to_json()),
+        text: String::new(),
+    })
 }
 
 #[cfg(test)]
