@@ -853,7 +853,7 @@ echo "tried=$tried"
 try sees-worktrees sh -c 'ls /workspace/.. | grep -q worktrees'
 try sees-account-files sh -c 'find /root /home "$HOME" -type f | grep -q .'
 try sees-environment-settings ls /etc/spillway
-try writes-kernel-settings sh -c 'echo 1 > /proc/sys/kernel/panic'
+try writes-kernel-settings sh -c 'v=$(cat /proc/sys/kernel/panic) && echo "$v" > /proc/sys/kernel/panic'
 try makes-device mknod /tmp/device b 7 0
 try changes-owner sh -c 'touch /tmp/file && chown 1000 /tmp/file'
 echo "privileges=$(sed -n 's/^NoNewPrivs:\s*//p' /proc/self/status)"
