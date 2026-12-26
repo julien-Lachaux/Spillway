@@ -95,6 +95,9 @@ A "name" is 1 to 100 characters of `A-Z a-z 0-9 . _ -`, not starting with `.` or
 | `/agents/<key>` | `{ "enabled": bool, "overlay"?: path }` | Keys defined by `spec-agent-catalogue.md`. `isolation`, `image` and `roles` are not agent names. |
 | `/conventions/<key>` | same | Keys defined by the agent catalog spec. |
 | `/runs/...` | object | Optional; how runners prepare the project's runs (see below). |
+| `/github/default_branch` | branch name | Expected default branch on GitHub. Omitted: whatever GitHub has. See "Expected GitHub settings". |
+| `/github/reviews` | `{ "code"?: name, "security"?: name }` | Checks of the two reviews Spillway requires, as GitHub shows them. |
+| `/github/rules` | list of rulesets | At most 50. Rulesets expected on GitHub, all active. |
 | `/open_questions` | list of `{ "field"?: pointer, "question": string }` | At most 50. Must be empty before final validation. |
 
 **Argv.** A command is a list of strings: the program, then one item per argument. The program
@@ -160,6 +163,58 @@ keys until the catalog spec names them:
 
 Every future dependency between fields goes in the schema's top-level `allOf` the same way,
 with a `description` that says the rule in one sentence (it ends up in the brief prompt).
+
+### Expected GitHub settings (`github`)
+
+Status: decided on 2026-12-26.
+
+Optional. The rulesets and the default branch the project expects on GitHub. Spillway compares them
+with what GitHub has, shows each difference on the project page, and builds from them the JSON file
+that a person imports on GitHub (*New ruleset*, then *Import a ruleset*). **Spillway never changes a
+ruleset**: it has no permission to. It proposes no branch of its own either.
+
+One `[[github.rules]]` table per ruleset:
+
+| Field | Notes |
+| --- | --- |
+| `name` | Mandatory, unique. Spillway finds the ruleset on GitHub by this exact name. |
+| `branches` or `tags` | Exactly one of them. Names or patterns, without `refs/`; `~DEFAULT_BRANCH` and `~ALL` as on GitHub. |
+| `except` | Names or patterns left out. |
+| `pull_request` | Table: `approvals` (0 to 10), `dismiss_stale_approvals`, `code_owners`, `last_push_approval`, `resolved_threads`, `merge_methods`. `{}` asks for a pull request without a review. Branches only. |
+| `reviews` | `true`: the review of the pull request and the separate review of its security must pass. Branches only; at least one ruleset sets it. |
+| `block_creation`, `block_update`, `block_deletion`, `block_force_push` | `true` to forbid it. |
+| `linear_history`, `signed_commits` | `true` to require it. |
+
+- **Omitted means off**, and is compared as such: a ruleset that is stricter on GitHub than in the
+  definition is a difference too.
+- A ruleset that requires nothing is refused, so that an entry never looks like a protection.
+- Codes: `github_reviews_missing`, `github_reviews_same`, `github_rule_target`,
+  `github_rule_empty`, `github_rule_duplicate`, `github_rule_pattern`
+  (`refs/` in a name), `github_rule_field_unused`,
+  `github_rule_conflict` (a linear history with merge commits only). They apply to drafts too.
+- **Read on the default branch only, from GitHub**, never in a workspace: an agent cannot change
+  what is expected from its own branch, only through a pull request that a person reviews.
+- **Who may bypass a ruleset is not declared.** GitHub shows that list only to those who can edit the
+  ruleset, which Spillway cannot: it could never be verified. The interface says so.
+- **Spillway requires two checks, and only two**: the review of the pull request and the separate
+  review of its security. A definition with rulesets and none that sets `reviews` is refused
+  (`github_reviews_missing`).
+- **The project names its two checks** in `[github.reviews]`, `code` and `security`, exactly as
+  GitHub shows them. Omitted: `spillway/review-code` and `spillway/review-security`. The same name
+  twice is refused (`github_reviews_same`): the security review is a separate one.
+- **Every other check is the project's own** (build, tests, lint...): it is not declared here, it is
+  not in the file to import, and one that GitHub requires besides is shown without being compared.
+  Neither is the requirement of an up-to-date branch, which goes with these checks.
+- **The app behind the two checks is not declared.** Whoever can report a check on the repository can
+  report one of that name. A project that wants to pin the app does it on GitHub; Spillway does not
+  report it as a difference.
+- **The project's own CI runs the two reviews and reports them** under these names (decided on
+  2026-12-26). Spillway publishes nothing on GitHub and asks for no permission to. Without a report,
+  GitHub blocks every merge the ruleset covers.
+- Rule types of GitHub that this table does not name (merge queue, code scanning, deployments...)
+  are not declared. One found in a ruleset of the same name is a difference: never "compliant".
+- Added without a schema version change, as `workspace.limits`: a Spillway that predates the field
+  refuses it as unknown.
 
 ### `runs`
 
@@ -234,6 +289,29 @@ dev-back = { enabled = false }
 [conventions]
 unit-tests = { enabled = true }
 e2e-tests = { enabled = true }
+
+[github]
+default_branch = "develop"
+
+# The two checks of the project's CI that report the reviews.
+[github.reviews]
+code = "Code review"
+security = "Security review"
+
+# One table per ruleset expected on GitHub.
+[[github.rules]]
+name = "Pull request before merge"
+branches = ["main", "develop"]
+pull_request = { approvals = 1 }
+reviews = true
+block_deletion = true
+block_force_push = true
+
+[[github.rules]]
+name = "Version tags"
+tags = ["v*"]
+block_deletion = true
+block_force_push = true
 
 [[open_questions]]
 field = "/tests/e2e/tool"
@@ -340,8 +418,8 @@ Codes: `definition_missing`, `definition_ambiguous`, `definition_too_large`,
 (with the failing keyword in the message), `definition_undecided`, `open_questions_pending`,
 `project_name_mismatch`, `command_not_found`, `file_not_found`,
 `unknown_agent`, `unknown_convention`,
-`agent_image_missing`, `workspace_port`; warnings `command_unverified`, `secret_suspected`,
-`workspace_containers_unused`, `workspace_up_unused`.
+`agent_image_missing`, `workspace_port`, `github_reviews_*`, `github_rule_*`; warnings
+`command_unverified`, `secret_suspected`, `workspace_containers_unused`, `workspace_up_unused`.
 Codes are stable; messages may change.
 
 ## Migration rules

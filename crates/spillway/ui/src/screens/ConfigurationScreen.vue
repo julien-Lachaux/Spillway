@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 
+import ApprovalSettings from "../components/ApprovalSettings.vue";
 import FontLicences from "../components/FontLicences.vue";
 import GithubSettings from "../components/GithubSettings.vue";
 import KeyEditor from "../components/KeyEditor.vue";
@@ -43,7 +44,7 @@ async function toggle(event: Event): Promise<void> {
   }
 }
 
-const items = ["github", "providers", "versions", "limits", "alerts", "shortcuts"] as const;
+const items = ["github", "providers", "approvals", "versions", "limits", "alerts", "shortcuts"] as const;
 const shown = computed(() => items.find((i) => i === props.item) ?? "github");
 
 const testing = ref(false);
@@ -136,6 +137,11 @@ const programs = computed(() => {
           <p role="status" class="detail">{{ testSaid }}</p>
         </template>
         <p class="detail">{{ settingsText.subscriptions }}</p>
+      </section>
+
+      <section v-if="shown === 'approvals'" aria-labelledby="configuration-approvals">
+        <h2 id="configuration-approvals" tabindex="-1">{{ text.rubrics.approvals }}</h2>
+        <ApprovalSettings :ssh-agent="configuration.ssh_agent" :save="save" />
       </section>
 
       <section v-if="shown === 'versions'" aria-labelledby="configuration-versions">

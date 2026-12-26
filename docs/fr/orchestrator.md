@@ -46,7 +46,7 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | `project.stop` (opérateur) | `project`, `stop_tasks?` | Oui |
 | `project.start` (opérateur) | `project` | Oui |
 | `project.export`, `project.release` (opérateur) | `project` | Oui |
-| `project.import` (opérateur) | `project`, `tasks[]`, `rules?` (ce qu'a donné `project.export`) | Oui |
+| `project.import` (opérateur) | `project`, `tasks[]`, `rules?` (accepté des anciens clients, n'active rien) | Oui |
 | `rule.list` | `project?` | Non |
 | `rule.runs` | `project`, `rule` | Non |
 | `rule.enable` (opérateur) | `project`, `rule`, `environment`, `enabled` | Oui |
@@ -194,10 +194,6 @@ Les requêtes qui changent quelque chose sont traitées une à la fois, et `task
 
 ## Règles
 
-**Pas encore sur une machine où des agents tournent sans surveillance** : un compte opérateur séparé ne suffit pas à
-protéger le choix des règles activées. Tant que l'activation d'une règle ne passe pas par ce compte, n'en activez aucune
-là où des agents tournent sans que personne ne regarde.
-
 Un projet peut définir des réactions dans [`.spillway/rules.toml`](spillway-project.md#règles) : sur un push, une pull
 request ouverte ou une heure du jour, lancer un agent ou un run. `serve` les lit sur la branche de base du projet. Une
 règle ne démarre rien tant que l'opérateur ne l'a pas activée, par environnement :
@@ -206,6 +202,24 @@ règle ne démarre rien tant que l'opérateur ne l'a pas activée, par environne
 echo '{"contract":1,"command":"rule.enable","actor":"operator","args":{"project":"demo-site",
   "rule":"security","environment":"dev-server-1","enabled":true}}' | spillway-orchestrator rpc
 ```
+
+**Sur un environnement distant, seul le compte opérateur active une règle** : envoyez la requête à la machine de
+l'orchestrateur sous ce compte (`... | ssh dev-operator spillway-orchestrator rpc`). Le compte des agents reçoit
+`not_permitted`, et ce qu'il écrit dans l'état de l'orchestrateur n'active rien.
+
+- Le choix est dans `/var/lib/spillway/operator/rules.json`, admis aux mêmes conditions que les
+  [approbations](spillway-env.md#approbation-des-commandes-du-projet). S'il ne peut pas l'être, aucune règle n'est activée
+  et `rule.list` dit pourquoi (`switches_error`).
+- Désactiver une règle marche toujours, depuis les deux comptes, et abandonne les passages en attente. Depuis le compte
+  des agents, cela tient jusqu'à ce que le compte opérateur active de nouveau la règle, mais cette trace est celle du
+  compte des agents : pour en être sûr, désactivez-la aussi sous le compte opérateur.
+- Le compte opérateur ne peut pas lire l'état de l'orchestrateur, donc ni les noms ni la présence
+  d'un runner ne sont vérifiés, et la réponse le dit (`note`) : regardez ensuite `rule.list`, sous le compte des agents. `serve` voit le changement en moins d'une minute.
+- `serve` refuse de tourner sous le compte opérateur.
+- Les règles activées avant cette version sont désactivées : activez-les de nouveau.
+
+Sur un environnement local il n'y a qu'un compte et l'acteur est déclaré : n'y activez aucune règle pendant que des agents
+tournent sans que personne ne regarde.
 
 - Une règle qui lance un agent s'active sur un environnement `dev` du projet, une règle qui lance un run sur un runner
   qu'utilise un tel environnement. La commande d'un run doit d'abord être approuvée sur l'environnement qui utilise le
@@ -246,8 +260,10 @@ Ni `publish` ni `sync` ne tournent d'eux-mêmes pour l'instant.
 `spillway task move <project> --from <env> --to <env>` exporte le projet (ses sessions sont arrêtées et leurs tâches
 remises en attente), importe ses tâches une à une sur le nouvel orchestrateur, l'y attribue et libère l'ancien. Un échec
 avant la libération le rend à l'ancien. Un projet qui travaille sur `local` ne se déplace pas, car `local` est une autre
-machine pour le nouvel orchestrateur, et celui-ci doit connaître ses environnements (`configure`). Les approbations restent dans le journal de l'ancienne machine : une tâche du
-niveau le plus haut a de nouveau besoin de `task.approve`. Les événements du journal restent là où ils ont été écrits.
+machine pour le nouvel orchestrateur, et celui-ci doit connaître ses environnements (`configure`). Les approbations
+restent dans le journal de l'ancienne machine : une tâche du niveau le plus haut a de nouveau besoin de `task.approve`.
+Ses règles sont désactivées sur le nouveau, quoi que dise l'ancien : `task move` liste celles à activer de nouveau. Les
+événements du journal restent là où ils ont été écrits.
 
 `provider.list` interroge chaque environnement de développement des projets gérés (`test: true` lance les commandes
 d'essai des fournisseurs). `event.list` donne au plus 1000 événements après le numéro `after` : `task.done`,
@@ -261,4 +277,4 @@ fichier JSON par tâche. Les consignes peuvent contenir du code privé : le doss
 ou `failed` est retirée 90 jours après sa dernière entrée de journal ; une tâche `done` dont le workspace reste à
 supprimer est gardée. Au démarrage, `serve` reprend d'après les fichiers : une tâche en cours dont la session a disparu
 est une tentative en échec (`interrupted`).
-<!-- translates: 8a6cf72797ccb17a355106f29f51d0f43fbde2f8 -->
+<!-- translates: a8b54d493faa390e6db9091d9c2e1b7c89dbe275 -->
