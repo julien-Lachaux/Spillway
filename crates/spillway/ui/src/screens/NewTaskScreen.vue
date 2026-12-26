@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, useId } from "vue";
+import { computed, nextTick, reactive, ref, useId, watch } from "vue";
 
 import DialogAction from "../components/DialogAction.vue";
 import LevelModels from "../components/LevelModels.vue";
@@ -36,6 +36,7 @@ const form = reactive({
   environment: "",
   card: "",
   list: "",
+  approveNow: false,
 });
 const target = computed(() => targets.value[form.target]);
 /** Where the project is cloned; the orchestrator checks its own list. */
@@ -53,19 +54,30 @@ const byDefault = computed(() =>
 );
 /** The level the task will be picked at. */
 const picked = computed(() => (byDefault.value ? top.value : form.level));
+/** A level that waits for the operator, who may validate it with the creation. */
+const askable = computed(() => !byDefault.value && form.level >= top.value);
+// A validation is for what was on screen when it was ticked.
+watch(
+  () => [form.target, form.level, form.agent],
+  () => (form.approveNow = false),
+);
 const failure = ref<string | null>(null);
+/** The task exists and its validation was refused: it is not to be created again. */
+const refused = ref<{ link: string; why: string } | null>(null);
+const createdLink = ref<HTMLAnchorElement | null>(null);
 const busy = ref(false);
 const perform = usePerform();
 
 async function create(): Promise<void> {
   const to = target.value;
-  if (!to || busy.value) return;
+  if (!to || busy.value || refused.value) return;
   const card = form.card.trim();
   const found = card ? cardId(card) : null;
   if (card && !found) {
     failure.value = formText.cardInvalid;
     return;
   }
+  const approve = askable.value && form.approveNow;
   busy.value = true;
   failure.value = null;
   try {
@@ -84,7 +96,18 @@ async function create(): Promise<void> {
         ...(found ? { card: { id: found, title: form.title.trim(), list: form.list.trim() } } : {}),
       });
     }, text.taskCreated);
-    location.hash = href("tasks", `${to.orchestrator}/${task}`);
+    const link = href("tasks", `${to.orchestrator}/${task}`);
+    if (approve) {
+      try {
+        await perform(() => props.client.approveTask(to.orchestrator, task), text.approved);
+      } catch (error) {
+        refused.value = { link, why: error instanceof Error ? error.message : String(error) };
+        await nextTick();
+        createdLink.value?.focus();
+        return;
+      }
+    }
+    location.hash = link;
   } catch (error) {
     failure.value = error instanceof Error ? error.message : String(error);
   } finally {
@@ -146,6 +169,10 @@ async function create(): Promise<void> {
     <div v-if="target" class="level-box">
       <p v-if="byDefault">{{ levelText.byDefault[byDefault](top) }}</p>
       <p v-else-if="picked >= top">{{ levelText.topWaits(top) }}</p>
+      <label v-if="askable" class="check">
+        <input v-model="form.approveNow" type="checkbox" />
+        <span>{{ levelText.approveNow(top) }}</span>
+      </label>
       <LevelModels :matrix="matrix" :level="picked" :project="target.project" />
       <p class="detail">
         {{ levelText.picked }}
@@ -182,9 +209,13 @@ async function create(): Promise<void> {
       </div>
     </div>
 
-    <DialogAction>
+    <DialogAction v-if="!refused">
       <button type="submit" class="primary" :form="`${id}-form`" :aria-disabled="busy">{{ text.createTask }}</button>
     </DialogAction>
+    <template v-if="refused">
+      <p role="alert" class="reason">{{ levelText.approvalRefused(refused.why) }}</p>
+      <p><a ref="createdLink" :href="refused.link">{{ levelText.openCreated }}</a></p>
+    </template>
     <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
   </form>
 </template>

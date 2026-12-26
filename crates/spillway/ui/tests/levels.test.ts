@@ -1,6 +1,6 @@
 import { within } from "@testing-library/dom";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fakeClient } from "../src/data/client";
 import type { Matrix, TrackedTask } from "../src/data/types";
@@ -65,6 +65,60 @@ describe("a new task", () => {
     expect(screen.getByText(/il remplace le niveau choisi/)).toBeTruthy();
   });
 
+  async function filled(client = fakeClient()) {
+    const user = userEvent.setup();
+    const create = vi.spyOn(client, "createTask");
+    const approve = vi.spyOn(client, "approveTask");
+    mount(client, "#/tasks/new");
+    await user.type(await screen.findByRole("textbox", { name: "Titre" }), "A title");
+    await user.type(screen.getByRole("textbox", { name: "Consignes" }), "Do it.");
+    await choose(user, screen.getByRole("combobox", { name: "Niveau" }), "5 · critique");
+    return { user, create, approve };
+  }
+  const box = () => screen.getByRole<HTMLInputElement>("checkbox", { name: /^Je valide maintenant/ });
+  const submit = () => screen.getByRole("button", { name: "Créer la tâche" });
+
+  it("validates a level 5 task only when ticked, unticked at first", async () => {
+    const { user, create, approve } = await filled();
+    expect(box().checked).toBe(false);
+    await user.click(submit());
+    await vi.waitFor(() => expect(location.hash).toMatch(/^#\/tasks\/local/));
+    expect(create).toHaveBeenCalledOnce();
+    expect(approve).not.toHaveBeenCalled();
+  });
+
+  it("creates, then validates, a ticked task", async () => {
+    const { user, approve } = await filled();
+    await user.click(box());
+    expect(await axeViolations()).toEqual([]);
+    await user.click(submit());
+    await vi.waitFor(() => expect(approve).toHaveBeenCalledWith("local", "t-6"));
+    await vi.waitFor(() => expect(location.hash).toBe("#/tasks/local%2Ft-6"));
+  });
+
+  it("forgets the tick when the level changes", async () => {
+    const { user } = await filled();
+    await user.click(box());
+    await choose(user, screen.getByRole("combobox", { name: "Niveau" }), "2 · standard");
+    expect(screen.queryByRole("checkbox", { name: /^Je valide/ })).toBeNull();
+    await choose(user, screen.getByRole("combobox", { name: "Niveau" }), "5 · critique");
+    expect(box().checked).toBe(false);
+  });
+
+  it("says that the validation was refused, and does not create the task twice", async () => {
+    const client = { ...fakeClient(), approveTask: () => Promise.reject(new Error("journal_unavailable")) };
+    const { user, create } = await filled(client);
+    await user.click(box());
+    await user.click(submit());
+    expect((await screen.findByRole("alert")).textContent).toMatch(/créée.*refusée.*journal_unavailable/);
+    const link = screen.getByRole("link", { name: "Voir la tâche" });
+    expect(link.getAttribute("href")).toBe("#/tasks/local%2Ft-6");
+    expect(document.activeElement).toBe(link);
+    expect(screen.queryByRole("button", { name: "Créer la tâche" })).toBeNull();
+    await user.type(screen.getByRole("textbox", { name: "Titre" }), "{Enter}");
+    expect(create).toHaveBeenCalledOnce();
+  });
+
   it("says when there is no matrix, and can still be created", async () => {
     const client = { ...fakeClient(), matrix: () => Promise.reject(new Error("matrix_unavailable")) };
     mount(client, "#/tasks/new");
@@ -77,7 +131,7 @@ describe("a task that waits for the highest level", () => {
   it("says what approving allows, and can be lowered once confirmed", async () => {
     const user = userEvent.setup();
     const screen = mount(fakeClient(), "#/tasks/local%2Ft-4");
-    expect(await screen.findByText(/Valider autorise les modèles Anthropic du niveau 5/)).toBeTruthy();
+    expect(await screen.findByText(/Valider autorise les modèles du niveau 5 ci-dessous/)).toBeTruthy();
     await screen.findByRole("list", { name: /^Modèles du niveau 5/ });
     expect(await axeViolations()).toEqual([]);
     await user.click(screen.getByRole("button", { name: "Passer au niveau 4" }));
