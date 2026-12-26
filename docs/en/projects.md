@@ -117,7 +117,7 @@ On another environment, the same `deploy` command skips the adoption.
 ## Agent mode
 
 ```bash
-spillway project mode acme/demo                              # shared or container
+spillway project mode acme/demo                              # standard or container
 spillway project mode acme/demo container --image registry.example.com/agent:1@sha256:<digest>
 spillway project mode acme/demo standard
 ```

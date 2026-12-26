@@ -116,7 +116,7 @@ Sur un autre environnement, la même commande `deploy` saute l'adoption.
 ## Mode des agents
 
 ```bash
-spillway project mode acme/demo                              # shared or container
+spillway project mode acme/demo                              # standard or container
 spillway project mode acme/demo container --image registry.example.com/agent:1@sha256:<digest>
 spillway project mode acme/demo standard
 ```
@@ -139,4 +139,4 @@ spillway project key acme/demo --env dev-server-1 --rotate   # new key, to add b
 ```
 
 Après une rotation, supprimez l'ancienne clé sur GitHub (son empreinte est affichée).
-<!-- translates: 588430a125e4f92a85dc021a24bede9636027d44 -->
+<!-- translates: 2335b21264f1a03fd593fdaf8ae04c677afc3b5b -->
