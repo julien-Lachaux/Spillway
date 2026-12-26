@@ -8,7 +8,7 @@ use serde_json::Value;
 use spillway::deploy;
 use spillway::failure::{coded, failed};
 use spillway::github::{self, Token};
-use spillway::proposal::{self, Pending, Proposal};
+use spillway::proposal::{self, Change, Pending};
 use spillway_project::definition::{
     github_settings, set_reviews, GithubSettings, ReviewChecks, DEFINITION_PATH,
 };
@@ -136,7 +136,7 @@ impl<F: Fleet> App<F> {
         // Only shown: a pull request that cannot be read does not hide the rest.
         let asked = pending
             .as_ref()
-            .and_then(|p| proposal::proposed(&token, repository, p.number).ok())
+            .and_then(|p| proposal::proposed(&token, repository, p.number).ok()?)
             .and_then(|text| settings(&text).ok())
             .map(|s| s.reviews.into());
         let found = read_jobs(&token, repository)?;
@@ -170,6 +170,7 @@ impl<F: Fleet> App<F> {
                 "the project already requires these two reviews",
             ));
         }
+        proposal::none_pending(&token, repository, BRANCH)?;
         let found = read_jobs(&token, repository)?;
         for name in [code, security] {
             let job = found.jobs.iter().find(|job| job.name == name);
@@ -188,16 +189,18 @@ impl<F: Fleet> App<F> {
              code and its security.\n\nOnce this is merged, the ruleset on GitHub still requires \
              the former names: update it too.\n\nOpened from the Spillway application."
         );
-        let proposal = Proposal {
+        let change = Change {
             kind: "reviews",
-            prefix: BRANCH,
-            name: "jobs",
+            branch: &format!("{BRANCH}jobs"),
             title: "chore: choose the two required reviews",
             body: &body,
+            paths: &[DEFINITION_PATH],
         };
         let edit = |text: &str| {
             set_reviews(text, code, security).map_err(|problems| proposal::refused(&problems))
         };
-        Ok(proposal::propose(&token, repository, &proposal, edit)?)
+        Ok(proposal::propose(&token, repository, &change, |clone| {
+            proposal::edit_definition(clone, edit)
+        })?)
     }
 }

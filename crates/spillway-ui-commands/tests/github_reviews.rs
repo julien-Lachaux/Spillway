@@ -161,7 +161,7 @@ fn the_two_reviews_are_chosen_among_the_jobs_and_asked_for_by_a_pull_request() {
     assert!(asked.contains("project.toml?ref=refs/pull/43/head"));
     definition(&home, DEFINITION);
     let error = app.dispatch("github_reviews_change", both).unwrap_err();
-    assert_eq!(error.code, "change_waiting");
+    assert_eq!(error.code, "change_pending");
     assert_eq!(error.subject.as_deref(), Some("#43"));
 
     // A file GitHub does not give makes the whole reading fail: a job would be missing unsaid.

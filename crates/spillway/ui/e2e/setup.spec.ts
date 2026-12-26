@@ -69,7 +69,8 @@ test("GitHub is linked, then a project is created, with the keyboard", async ({ 
   await expect(page.getByRole("heading", { name: "Vérifications avant de commencer" })).toBeFocused();
   await expect(page.getByText("Tout est prêt.")).toBeVisible();
   expect(await axeViolations(page)).toEqual([]);
-  await page.getByRole("button", { name: "Créer le dépôt" }).press("Enter");
+  await page.getByRole("button", { name: "Décrire le projet" }).press("Enter");
+  await page.getByRole("button", { name: "Passer, je le ferai plus tard" }).press("Enter");
   await expect(page.getByRole("heading", { name: /Ajoutez la clé de déploiement/ })).toBeFocused();
   expect(await axeViolations(page)).toEqual([]);
   // Nothing of the text or of the picture leaves its place, however narrow the window.
@@ -90,7 +91,8 @@ test("a deployment is left, resumed, and a failed step retried alone; then GitHu
   await page.getByLabel("Nom du projet").fill("demo-flaky");
   await page.getByLabel("Nom du projet").press("Enter");
   await page.getByRole("button", { name: "Continuer" }).press("Enter");
-  await page.getByRole("button", { name: "Créer le dépôt" }).press("Enter");
+  await page.getByRole("button", { name: "Décrire le projet" }).press("Enter");
+  await page.getByRole("button", { name: "Passer, je le ferai plus tard" }).press("Enter");
   await page.getByRole("button", { name: "Quitter et reprendre plus tard" }).press("Enter");
   await expect(page.getByText("Il manque une action de votre part.")).toBeVisible();
   expect(await axeViolations(page)).toEqual([]);

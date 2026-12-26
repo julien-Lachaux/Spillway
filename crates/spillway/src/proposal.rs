@@ -1,8 +1,10 @@
-//! A change of the definition of a project, asked for by a pull request so that it is reviewed like
+//! A change of the files of `.spillway/`, asked for by a pull request so that it is reviewed like
 //! any other. The clone and the push use the operator's own Git access; the token only reads GitHub
 //! and opens the request.
 
-use std::path::Path;
+use std::fs::Metadata;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
@@ -16,7 +18,7 @@ use crate::github::{self, Token};
 
 const MAX_LISTED: usize = 3;
 
-/// A pull request made here that is still open.
+/// A pull request opened by Spillway that is still open.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Pending {
     pub number: u64,
@@ -24,39 +26,26 @@ pub struct Pending {
     pub url: String,
 }
 
-/// What to ask for. Every text is Spillway's own: nothing read in a repository goes in them.
-pub struct Proposal<'a> {
+/// A pull request to open. Every text is Spillway's own: nothing read in a repository goes in them.
+pub struct Change<'a> {
     /// The folder of its clones, in the state of the client.
     pub kind: &'a str,
-    /// Every branch of this kind starts with it: this is how a change that waits is recognised.
-    pub prefix: &'a str,
-    /// What follows the prefix in the name of the branch, before the time.
-    pub name: &'a str,
+    /// The start of the name of its branch: the time follows.
+    pub branch: &'a str,
+    /// Of the commit too.
     pub title: &'a str,
     pub body: &'a str,
+    /// The files `edit` may write: nothing else is committed.
+    pub paths: &'a [&'a str],
 }
 
-/// Open the pull request. `edit` gives the new text of the definition from the current one; it is
-/// run on the clone, which may be newer than what was read before. Refused while another change of
-/// this kind waits.
+/// Make a change in a temporary clone, push it on a branch of its own and open its pull request.
 pub fn propose(
     token: &Token,
     full: &str,
-    proposal: &Proposal<'_>,
-    edit: impl Fn(&str) -> Result<String, Failure>,
+    change: &Change<'_>,
+    edit: impl FnOnce(&Path) -> Result<(), Failure>,
 ) -> Result<Pending, Failure> {
-    if let Some(waiting) = pending(token, full, proposal.prefix)? {
-        return Err(Failure {
-            subject: Some(format!("#{}", waiting.number)),
-            ..coded(
-                "change_waiting",
-                format!(
-                    "such a change already waits for a review: merge or close {}",
-                    waiting.url
-                ),
-            )
-        });
-    }
     let answer = github::get(token, &format!("/repos/{full}")).map_err(failed)?;
     let base = answer.body["default_branch"]
         .as_str()
@@ -67,30 +56,29 @@ pub fn propose(
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
-    let branch = format!("{}{}-{now}", proposal.prefix, proposal.name);
+    let branch = format!("{}-{now}", change.branch);
     let folder = state_folder()?
-        .join(proposal.kind)
+        .join(change.kind)
         .join(full.replace('/', "--"));
     clean(&folder)?;
-    let pushed = push(full, &folder, &branch, proposal.title, edit);
+    let pushed = push(full, &folder, &branch, change, edit);
     let cleaned = clean(&folder);
     pushed?;
     cleaned?;
     let (number, title) =
-        github::open_pull_request(token, full, &branch, base, proposal.title, proposal.body)
-            .map_err(|why| {
+        github::open_pull_request(token, full, &branch, base, change.title, change.body).map_err(
+            |why| {
                 failed(format!(
                     "the branch {branch} is pushed, but its pull request cannot be opened: {why}"
                 ))
-            })?;
+            },
+        )?;
     Ok(request(full, number, title))
 }
 
 fn clean(folder: &Path) -> Result<(), Failure> {
     match std::fs::remove_dir_all(folder) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-            Err(failed(format!("cannot clean up: {e}")))
-        }
+        Err(e) if e.kind() != ErrorKind::NotFound => Err(failed(format!("cannot clean up: {e}"))),
         _ => Ok(()),
     }
 }
@@ -100,8 +88,8 @@ fn push(
     full: &str,
     folder: &Path,
     branch: &str,
-    message: &str,
-    edit: impl Fn(&str) -> Result<String, Failure>,
+    change: &Change<'_>,
+    edit: impl FnOnce(&Path) -> Result<(), Failure>,
 ) -> Result<(), Failure> {
     if let Some(parent) = folder.parent() {
         private_folder(parent).map_err(|e| failed(e.to_string()))?;
@@ -116,30 +104,65 @@ fn push(
         None,
     )
     .map_err(|why| failed(format!("cannot clone with your Git access: {why}")))?;
-    write(folder, edit)?;
+    edit(folder)?;
     let git = |args: &[&str]| tool("git", args, Some(folder));
+    let on_paths = |start: &[&'static str]| -> Vec<&str> {
+        let mut args = start.to_vec();
+        args.push("--");
+        args.extend(change.paths.iter().filter(|p| folder.join(p).is_file()));
+        args
+    };
     git(&["switch", "--quiet", "--create", branch])
-        .and_then(|()| git(&["commit", "--quiet", "-m", message, "--", DEFINITION_PATH]))
+        .and_then(|()| git(&on_paths(&["add"])))
+        .and_then(|()| git(&["commit", "--quiet", "-m", change.title]))
         .map_err(|why| failed(format!("cannot commit: {why}")))?;
     git(&["push", "--quiet", "origin", "HEAD"]).map_err(|why| failed(format!("cannot push: {why}")))
 }
 
-/// Change the definition of the clone. A repository could hold a link there, which would have
-/// another file of the workstation written: only a real file in a real folder is.
-fn write(clone: &Path, edit: impl Fn(&str) -> Result<String, Failure>) -> Result<(), Failure> {
-    let cannot = |e: std::io::Error| failed(format!("cannot change {DEFINITION_PATH}: {e}"));
-    let file = clone.join(DEFINITION_PATH);
-    let folder = file.parent().unwrap_or(clone);
-    let real = folder.symlink_metadata().map_err(cannot)?.is_dir()
-        && file.symlink_metadata().map_err(cannot)?.is_file();
-    if !real {
-        return Err(failed(format!("{DEFINITION_PATH} is not a regular file")));
-    }
-    let text = std::fs::read_to_string(&file).map_err(cannot)?;
-    std::fs::write(&file, edit(&text)?).map_err(cannot)
+/// The place of a file of `.spillway/` in a clone, and whether it is there. A repository could
+/// hold a link, which would have another file of the workstation read or written: only a real
+/// file in a real folder is.
+fn place(clone: &Path, path: &str) -> Result<(PathBuf, bool), Failure> {
+    let file = clone.join(path);
+    let real = |place: &Path, is: fn(&Metadata) -> bool| match place.symlink_metadata() {
+        Ok(found) if is(&found) => Ok(true),
+        Ok(_) => Err(failed(format!("{path} is not a regular file"))),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(failed(format!("cannot read {path}: {e}"))),
+    };
+    let there =
+        real(file.parent().unwrap_or(clone), Metadata::is_dir)? && real(&file, Metadata::is_file)?;
+    Ok((file, there))
 }
 
-/// Why a definition, or what it would become, is not valid.
+/// A file of `.spillway/` in a clone, if it is there.
+pub fn read_file(clone: &Path, path: &str) -> Result<Option<String>, Failure> {
+    let (file, there) = place(clone, path)?;
+    if !there {
+        return Ok(None);
+    }
+    std::fs::read_to_string(file)
+        .map(Some)
+        .map_err(|e| failed(format!("cannot read {path}: {e}")))
+}
+
+pub fn write_file(clone: &Path, path: &str, text: &str) -> Result<(), Failure> {
+    let (file, _) = place(clone, path)?;
+    std::fs::create_dir_all(file.parent().unwrap_or(clone))
+        .and_then(|()| std::fs::write(&file, text))
+        .map_err(|e| failed(format!("cannot change {path}: {e}")))
+}
+
+/// Change the definition of a clone, which may be newer than what was read before.
+pub fn edit_definition(
+    clone: &Path,
+    edit: impl FnOnce(&str) -> Result<String, Failure>,
+) -> Result<(), Failure> {
+    let text = read_file(clone, DEFINITION_PATH)?
+        .ok_or_else(|| failed(format!("{DEFINITION_PATH} is not a regular file")))?;
+    write_file(clone, DEFINITION_PATH, &edit(&text)?)
+}
+
 pub fn refused(problems: &[Problem]) -> Failure {
     let said: Vec<_> = problems
         .iter()
@@ -150,23 +173,30 @@ pub fn refused(problems: &[Problem]) -> Failure {
     failed(format!("{DEFINITION_PATH} is refused: {}", said.join("; ")))
 }
 
-/// The definition of the default branch.
+/// The definition of the default branch, that must have one.
 pub fn definition(token: &Token, full: &str) -> Result<String, Failure> {
-    definition_at(token, full, "")
+    found(token, full)?.ok_or_else(|| {
+        failed(format!(
+            "the default branch of {full} has no {DEFINITION_PATH}, or the app has no access to it"
+        ))
+    })
+}
+
+/// The definition of the default branch, if it has one.
+pub fn found(token: &Token, full: &str) -> Result<Option<String>, Failure> {
+    found_at(token, full, "")
 }
 
 /// The definition a pull request would bring.
-pub fn proposed(token: &Token, full: &str, number: u64) -> Result<String, Failure> {
-    definition_at(token, full, &format!("?ref=refs/pull/{number}/head"))
+pub fn proposed(token: &Token, full: &str, number: u64) -> Result<Option<String>, Failure> {
+    found_at(token, full, &format!("?ref=refs/pull/{number}/head"))
 }
 
-fn definition_at(token: &Token, full: &str, query: &str) -> Result<String, Failure> {
+fn found_at(token: &Token, full: &str, query: &str) -> Result<Option<String>, Failure> {
     let path = format!("/repos/{full}/contents/{DEFINITION_PATH}{query}");
     let answer = github::get(token, &path).map_err(failed)?;
     if answer.status == 404 {
-        return Err(failed(format!(
-            "the default branch of {full} has no {DEFINITION_PATH}, or the app has no access to it"
-        )));
+        return Ok(None);
     }
     if answer.status != 200 {
         return Err(failed(answer.why()));
@@ -177,6 +207,7 @@ fn definition_at(token: &Token, full: &str, query: &str) -> Result<String, Failu
         .and_then(|body| decode(body["content"].as_str()?))
         .filter(|bytes| bytes.len() <= MAX_BYTES)
         .and_then(|bytes| String::from_utf8(bytes).ok())
+        .map(Some)
         .ok_or_else(|| failed(format!("{DEFINITION_PATH} is not a readable text file")))
 }
 
@@ -213,8 +244,8 @@ fn request(full: &str, number: u64, title: String) -> Pending {
     }
 }
 
-/// The open pull request whose branch starts with `prefix`. One from a fork is somebody else's.
-pub fn pending(token: &Token, full: &str, prefix: &str) -> Result<Option<Pending>, Failure> {
+/// The open pull request whose branch starts with `branch`. One from a fork is somebody else's.
+pub fn pending(token: &Token, full: &str, branch: &str) -> Result<Option<Pending>, Failure> {
     let path = format!("/repos/{full}/pulls?state=open&per_page=100");
     let answer = github::get(token, &path).map_err(failed)?;
     let list = answer
@@ -222,12 +253,29 @@ pub fn pending(token: &Token, full: &str, prefix: &str) -> Result<Option<Pending
         .as_array()
         .filter(|_| answer.status == 200)
         .ok_or_else(|| failed(answer.why()))?;
-    Ok(list.iter().find_map(|pull| waiting(full, prefix, pull)))
+    Ok(list.iter().find_map(|pull| waiting(full, pull, branch)))
 }
 
-fn waiting(full: &str, prefix: &str, pull: &Value) -> Option<Pending> {
+/// Refuse to go on while a change of this kind waits for its review.
+pub fn none_pending(token: &Token, full: &str, branch: &str) -> Result<(), Failure> {
+    let Some(waiting) = pending(token, full, branch)? else {
+        return Ok(());
+    };
+    Err(Failure {
+        subject: Some(format!("#{}", waiting.number)),
+        ..coded(
+            "change_pending",
+            format!(
+                "such a change already waits for a review: merge or close {}",
+                waiting.url
+            ),
+        )
+    })
+}
+
+fn waiting(full: &str, pull: &Value, branch: &str) -> Option<Pending> {
     let head = &pull["head"];
-    let ours = head["ref"].as_str()?.starts_with(prefix)
+    let ours = head["ref"].as_str()?.starts_with(branch)
         && head["repo"]["full_name"]
             .as_str()?
             .eq_ignore_ascii_case(full);
@@ -239,6 +287,8 @@ fn waiting(full: &str, prefix: &str, pull: &Value) -> Option<Pending> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    const BRANCH: &str = "spillway/agents-";
 
     #[test]
     fn base64_is_read_on_several_lines() {
@@ -255,8 +305,8 @@ mod tests {
         };
         let found = waiting(
             "acme/demo",
-            "spillway/agents-",
             &pull("spillway/agents-shared-1", "Acme/demo"),
+            BRANCH,
         )
         .unwrap();
         assert_eq!(found.url, "https://github.com/acme/demo/pull/7");
@@ -266,7 +316,7 @@ mod tests {
             pull("feature", "acme/demo"),
             json!({"head": {"ref": "spillway/agents-shared-1", "repo": null}}),
         ] {
-            assert_eq!(waiting("acme/demo", "spillway/agents-", &other), None);
+            assert_eq!(waiting("acme/demo", &other, BRANCH), None);
         }
     }
 
@@ -279,11 +329,11 @@ mod tests {
         std::fs::write(&victim, "kept").unwrap();
         let folder = clone.path().join(".spillway");
         std::os::unix::fs::symlink(outside.path(), &folder).unwrap();
-        assert!(write(clone.path(), |_| Ok("changed".into())).is_err());
+        assert!(edit_definition(clone.path(), |_| Ok("changed".into())).is_err());
         std::fs::remove_file(&folder).unwrap();
         std::fs::create_dir(&folder).unwrap();
         std::os::unix::fs::symlink(&victim, folder.join("project.toml")).unwrap();
-        assert!(write(clone.path(), |_| Ok("changed".into())).is_err());
+        assert!(edit_definition(clone.path(), |_| Ok("changed".into())).is_err());
         assert_eq!(std::fs::read_to_string(&victim).unwrap(), "kept");
     }
 }

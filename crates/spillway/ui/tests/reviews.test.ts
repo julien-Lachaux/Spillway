@@ -142,11 +142,11 @@ describe("the two required reviews", () => {
   it("shows a refusal in the dialog, that stays open", async () => {
     const user = userEvent.setup();
     const client = linked();
-    client.changeReviews = () => Promise.reject(new CommandFailure("change_waiting", "", "#12"));
+    client.changeReviews = () => Promise.reject(new CommandFailure("change_pending", "", "#12"));
     mount(client, "#/projects/demo-api");
     const dialog = await open(user);
     await choose(user, await within(dialog).findByRole("combobox", { name: "Revue de sécurité" }), /^build/);
     await user.click(submit(dialog));
-    expect((await within(dialog).findByRole("alert")).textContent).toContain("PR #12");
+    expect((await within(dialog).findByRole("alert")).textContent).toContain("(#12)");
   });
 });

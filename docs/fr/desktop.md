@@ -115,6 +115,11 @@ ligne de commande ([spec](../../specs/spec-ui-data.md#setting-up-environment-git
   accès Git à GitHub, les permissions de votre app et la place sur l'environnement. Ce qui manque est accompagné
   de ce qui le répare. La liste des dépôts contient ceux auxquels la GitHub App a accès, et dit si chacun a
   `.spillway/`. La page d'un projet sur GitHub y mène aussi.
+- Un nouveau projet est ensuite [décrit](guide/start.md#décrire-le-projet) : votre idée, la réponse d'un modèle
+  que vous interrogez vous-même, les points qui vous reviennent, les agents qui en découlent. Le dépôt est
+  créé à la fin. Ce que vous saisissez reste jusque-là sur ce poste, dans `briefs.json` du dossier d'état du
+  client ; un texte qui semble contenir un secret n'est pas gardé. La définition d'un projet existant s'écrit
+  ou se complète de la même façon, par une pull request.
 - Un déploiement montre l'état de chaque étape. La clé de déploiement est la seule faite à la main :
   l'application la copie, ouvre la page de GitHub et voit quand elle est ajoutée. Une étape en échec se relance seule. Un déploiement interrompu
   est listé pour être repris ou abandonné ; l'abandonner le retire seulement de la liste, et ne défait rien sur
@@ -293,4 +298,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 9862ca256f72115f3bc6a03ed16486a258ac7491 -->
+<!-- translates: b8d0bf35e5e265e6785a4ae6d76867b2dc5e710b -->

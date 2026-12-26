@@ -6,7 +6,9 @@ use spillway_project::definition::{agent_settings, set_isolation, DEFINITION_PAT
 
 use crate::deploy::{full_name, token};
 use crate::failure::{failed, usage, Failure};
-use crate::proposal::{definition, pending, propose, refused, Pending, Proposal};
+use crate::proposal::{
+    definition, edit_definition, none_pending, pending, propose, refused, Change, Pending,
+};
 
 /// Every branch made here starts with it: this is how a change that waits is recognised.
 const BRANCH: &str = "spillway/agents-";
@@ -52,6 +54,7 @@ pub fn change(
     if edited(&text, isolation, image)? == text {
         return Ok(None);
     }
+    none_pending(&token, full, BRANCH)?;
     let title = match isolation {
         "container" => "chore: run the agents in containers",
         "sandbox" => "chore: run the agents in a sandbox",
@@ -61,15 +64,15 @@ pub fn change(
         "Sets `agents.isolation` to `{isolation}` in `{DEFINITION_PATH}`. \
          It applies to the agents started once this is merged.\n\nOpened by `spillway project mode`."
     );
-    let proposal = Proposal {
+    let change = Change {
         kind: "mode",
-        prefix: BRANCH,
-        name: isolation,
+        branch: &format!("{BRANCH}{isolation}"),
         title,
         body: &body,
+        paths: &[DEFINITION_PATH],
     };
-    propose(&token, full, &proposal, |text| {
-        edited(text, isolation, image)
+    propose(&token, full, &change, |clone| {
+        edit_definition(clone, |text| edited(text, isolation, image))
     })
     .map(Some)
 }
