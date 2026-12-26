@@ -27,6 +27,7 @@ secret and no webhook.
    | Metadata | Read-only (set by GitHub) | listing and reading repositories |
    | Contents | Read-only | whether a repository has `.spillway/` |
    | Administration | Read and write | creating a repository (`project create`) |
+   | Pull requests | Read and write | opening the pull request of a reviewed task, reading its state |
 
 8. **Where can this GitHub App be installed?**: **Only on this account**, or **Any account** if
    you also create or deploy in organisations.
@@ -35,9 +36,9 @@ secret and no webhook.
     repositories or the chosen ones. Repositories it has no access to are not listed.
 
 `Administration` also allows, on GitHub's side, to change or delete those repositories.
-Spillway does neither: the only write it sends is a repository creation. Whoever reads the
-keychain of this account gets that right, though. Without the permission, everything works
-except `project create`.
+Spillway does neither: the only writes it sends are a repository creation and the opening of a
+pull request. Whoever reads the keychain of this account gets that right, though. Without the
+permission, everything works except `project create`.
 
 ## Linking
 
