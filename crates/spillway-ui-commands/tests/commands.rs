@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Map, Value};
-use spillway_common::approval::{hex, CoveredFile, Reviewed};
+use spillway_common::approval::{hex, CoveredFile, Omitted, Reviewed};
 use spillway_common::envelope::{ContractError, ErrorCode, VersionInfo};
 use spillway_ui_commands::{App, Fleet, Key, Member, Problem, Program, Refused, Unlock, COMMANDS};
 
@@ -1189,6 +1189,16 @@ fn a_file_whose_content_is_withheld_cannot_be_approved() {
     let shown = setup.run("approvals", json!({}));
     assert_eq!(shown["items"], json!([]));
     assert_eq!(shown["skipped"][0]["environment"], "dev-1");
+    // A file that is not text: said, with its hash.
+    let mut binary = to_approve("a").without_contents();
+    binary.files[0].omitted = Some(Omitted::Binary);
+    let hash = binary.files[0].sha256.clone();
+    waits(&setup, "dev-1", &[binary]);
+    let file = setup.run("approvals", json!({}))["items"][0]["files"][0].clone();
+    assert_eq!(
+        (&file["omitted"], &file["sha256"]),
+        (&json!("binary"), &json!(hash))
+    );
     // A content that is not that of its hash: the whole answer is refused.
     let mut forged = to_approve("a");
     forged.files[0].content = Some("b".into());

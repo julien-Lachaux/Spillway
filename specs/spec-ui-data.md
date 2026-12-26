@@ -84,8 +84,8 @@ view writes the text from `type` and the values.
 | Part | Value |
 | --- | --- |
 | `environment` | its name, or its address when it has none |
-| `kind` | `status`, `limit`, `cpu`, `memory`, `workspace-failed`, `workspace-containers`, `check`, `warning`, `update`, `task-failed`, `task-approval`, `task-review` |
-| `object` | the workspace, check, warning code, version or task concerned; `-` when the kind has one only |
+| `kind` | `status`, `limit`, `cpu`, `memory`, `workspace-failed`, `workspace-containers`, `check`, `warning`, `update`, `task-failed`, `task-approval`, `task-review`, `key`, `commands` |
+| `object` | the workspace, check, warning code, version, task or project concerned; for `commands`, a digest of the fingerprints that wait, so that another command is another notification; `-` when the kind has one only |
 | `occurrence` | when the workstation first saw the condition (UTC, RFC 3339) |
 
 No contract field says since when a condition holds, so the core keeps the time of the first
@@ -139,6 +139,7 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `rules` | | `{items, missing}`: the rules of each project with their switches, and the orchestrators that did not give theirs | orchestrator `rule.list` |
 | `rule_runs` | `orchestrator`, `project`, `rule` | passes, newest first | orchestrator `rule.runs` |
 | `project_agents` | `environment`, `project` | `{base, defined, agents}`: each agent of the catalogue, active or not and why | `project.definition`, `spillway-project` catalogue |
+| `approvals` | | `{items, skipped, missing}`: the commands that wait, with their files and what changed; what cannot be reviewed; the environments that did not say | `project.review` with `pending` and `contents` |
 | `key_check` | `environment`, `project` | `{state}`: `active`, `revoked` or `unknown` | `repo.check`, on request |
 
 ### Actions
@@ -160,9 +161,10 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `task_stop`, `task_retry` | `orchestrator`, `task` | `task.stop`, `task.retry` |
 | `task_approve` | `orchestrator`, `task` | `task.approve`, the level of the task, by `operator` |
 | `task_create` | `orchestrator`, `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | `task.create`; answers with the task's id |
-| `rule_enable` | `orchestrator`, `project`, `rule`, `environment`, `enabled` | `rule.enable` |
+| `rule_enable` | `orchestrator`, `project`, `rule`, `environment`, `enabled`, `passphrase?` | `rule.enable`; under the operator account to turn a rule on at a remote orchestrator |
+| `approve` | `commands` (`environment`, `project`, `command`, `fingerprint` of each), `passphrase?` | `project.approve`, once per environment; answers `{approved, failed}` |
 | `project_move` | `project`, `from`, `to` | as `spillway task move`: `project.export`, `project.import`, `project.assign`, `project.release` |
-| `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `environment_thresholds?`, `shortcuts?`, `welcome?` | client settings; what is not given is kept |
+| `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `environment_thresholds?`, `shortcuts?`, `welcome?`, `ssh_agent?` | client settings; what is not given is kept |
 | `mark_read` | `ids` | the database |
 
 An action that removes or stops something is confirmed in the view first; a deletion also needs a
@@ -179,6 +181,37 @@ long press. The actor is `operator`.
   (`#/projects/<project>/agent-<key>`), turned off or not. The row takes the focus.
 - A rule whose agent is turned off is flagged. A switch can always be turned off; it cannot be
   turned on where the environment does not answer or lacks the role.
+
+### Commands to approve
+
+What an environment gives is a copy made by the account of its agents: nothing it says about
+itself is used.
+
+- `list_environments` gives, for each environment that answers, `approvals`: the commands that
+  wait (`project`, `command`, `workspaces`, `fingerprint`), `null` when it does not say. The
+  overview, the page of a workspace and the question before its removal use it.
+- `approvals` checks each copy as `spillway-env` does, computes the hashes and fingerprints again
+  from the contents, and writes out control and text-direction characters. A file without its
+  content is in an item only when the environment says why (`omitted`: `binary` or `large`), with
+  its SHA-256; a command with any other file without content is in `skipped`.
+- `approve` takes only what `approvals` gave last. It first asks every environment of the batch
+  what waits now: if one fingerprint is not there any more, `review_changed`, and nothing is
+  approved. Then one `project.approve` is sent per environment, with the hashes and without the
+  contents. One may refuse after another accepted: `failed` says which and why.
+- On a remote environment the call is made as the operator account, `spillway-operator` at the
+  same address with the same pinned host key, with the key `~/.ssh/spillway_operator`. `user` and
+  `key` of `[approvals]` in `ui.toml` give others. On the workstation, `project.approve` is called
+  directly, with the declared actor.
+- **The passphrase** is an argument of `approve` and `rule_enable`, kept for that call. `ssh` starts
+  the application again as its `SSH_ASKPASS`, which asks for it on a socket in a folder of this
+  account; the core answers only a child of the `ssh` it started. It is never on disk, in a log, in
+  an argument or in the environment of a process. Linux only: elsewhere, `ssh_agent` is needed.
+- **`ssh_agent`** (`[approvals]`, off by default): the key comes from the agent, no passphrase is
+  asked. The view warns before it is turned on.
+- What was approved is kept, contents included, in `last_state` (`approved`), to show the changes
+  next time. It decides nothing. Without it, or above 1 MiB, the whole content is shown.
+- Files are shown as plain text. Added and removed lines are said in words, not by colour alone.
+- Turning a rule off never needs the key.
 
 ### Workspace, leftover and environment actions
 
@@ -236,7 +269,7 @@ long press. The actor is `operator`.
 
 ### Configuration
 
-- **Rubrics**: GitHub, providers, versions, limits, alert thresholds and keys, one shown at a time
+- **Rubrics**: GitHub, providers, approvals, versions, limits, alert thresholds and keys, one shown at a time
   (`#/configuration/<rubric>`).
 - **Limits**: `environment_limit` asks `environment.request-limit`. The workstation applies it at
   once and refuses less than its workspaces; a remote environment leaves it pending for its root
@@ -280,7 +313,7 @@ long press. The actor is `operator`.
 - An orchestrator that does not answer keeps the first-seen times of its tasks' notifications.
 - At most 500 tasks are read per orchestrator; beyond, it is named in `missing`.
 - Settings of the interface: `ui.toml` next to `environments.toml` (`shortcuts_enabled`,
-  `[thresholds]`, `[shortcuts]`, `[welcome]`). A threshold is from 1 to 100. A key is one character:
+  `[thresholds]`, `[shortcuts]`, `[welcome]`, `[approvals]`). A threshold is from 1 to 100. A key is one character:
   a letter after `g`, or a letter other than `g`, `/` or `?` for `palette`, `workspace-new`,
   `task-new` and `help`; none is used twice. `[welcome]` has `closed` (boolean) and `skipped`
   (among `environment`, `github`, `project`); it is written only once it differs from the default,
@@ -341,6 +374,10 @@ The first connection to an unconfirmed machine does authenticate and ask for `ve
 
 | Command | Refused when | Code |
 | --- | --- | --- |
+| `approve` | a command is not what `approvals` gave, or does not wait any more | `review_changed` |
+| `approve`, `rule_enable` | a passphrase is needed and was not given | `passphrase_required` |
+| | it does not open the key | `passphrase_refused` |
+| | no key, not accepted by the environment, or no way to ask for its passphrase | `operator_key` |
 | `environment_probe`, `environment_add` | malformed name or address, or the name `local` | `invalid_request` |
 | | the name is already used | `name_taken` |
 | | no connection, no answer within the limits, or key refused by the machine | `unreachable` |

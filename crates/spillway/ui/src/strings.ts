@@ -656,7 +656,7 @@ export const text = {
   moved: (project: string, to: string) => `${project} déplacé vers ${to}.`,
   saveThresholds: "Enregistrer les seuils",
   rubricsLabel: "Rubriques de configuration",
-  rubrics: { github: "GitHub", providers: "Fournisseurs de modèles", versions: "Versions", limits: "Limites", alerts: "Seuils d'alerte", shortcuts: "Raccourcis clavier" },
+  rubrics: { github: "GitHub", providers: "Fournisseurs de modèles", approvals: "Approbations", versions: "Versions", limits: "Limites", alerts: "Seuils d'alerte", shortcuts: "Raccourcis clavier" },
   workspaceLimits: "Ateliers simultanés = agents en parallèle",
   workspaceLimitsNote: "Chaque environnement a un nombre maximal d'ateliers en même temps. Un seul agent travaille dans un atelier : cette limite est aussi celle des agents en parallèle. Un atelier en échec compte tant qu'il n'est pas supprimé.",
   noLimit: "Aucun environnement.",
@@ -701,6 +701,9 @@ export const text = {
   no: "Non",
   versionsTitle: "Versions",
   issue: {
+    commands: (count: number) => `${count} commande${count > 1 ? "s" : ""} à approuver`,
+    commandsDetail: (list: string, environment: string) =>
+      `${list}, sur ${environment} : à relire avant leur prochain lancement.`,
     taskFailed: (title: string) => `Tâche en échec : ${title}`,
     taskApproval: (title: string) => `Validation attendue : ${title}`,
     taskReview: (title: string) => `Revue en attente : ${title}`,
@@ -741,6 +744,7 @@ export const overviewText = {
     workspace: "Voir l'atelier",
     task: "Voir la tâche",
     project: "Voir le projet",
+    approvals: "Relire et approuver",
   },
   seeAbout: (label: string, title: string) => `${label} : ${title}`,
 };
@@ -1111,6 +1115,93 @@ export const passReason: Record<string, string> = {
   cancelled: "Annulée",
   unreachable: "Environnement injoignable",
   error: "Erreur",
+};
+
+/** The commands the operator approves, and their key. */
+export const approvalText = {
+  screen: "Commandes à approuver",
+  about:
+    "Votre accord couvre la commande et le contenu des fichiers qu'elle lit. Si l'un d'eux change, elle ne se lance plus avant une nouvelle relecture.",
+  reading: "Lecture des commandes et de leurs fichiers…",
+  unread: "Les commandes à approuver n'ont pas pu être lues.",
+  missingTitle: "Liste incomplète",
+  missing: (names: string) => `Sans réponse, ou trop ancien pour les approbations : ${names}.`,
+  skippedTitle: "Commandes impossibles à relire",
+  none: "Rien à approuver",
+  noneDetail: "Toutes les commandes de vos ateliers ont votre accord.",
+  noneAnswered: "Les environnements qui ont répondu n'attendent aucun accord.",
+  all: (count: number) => (count > 1 ? `Approuver les ${count} commandes…` : "Approuver la commande…"),
+  alone: "Approuver seule",
+  aloneName: (command: string, project: string, environment: string) =>
+    `Approuver seule ${command} de ${project} sur ${environment}`,
+  workspaces: (count: number) => (count > 1 ? "Ateliers" : "Atelier"),
+  clone: "Aucun : déclarée par le dépôt cloné",
+  on: (environment: string) => `sur ${environment}`,
+  command: "Commande",
+  before: "Avant :",
+  files: "Fichiers couverts",
+  noFile: "Aucun fichier du dépôt",
+  state: {
+    unknown: "Jamais approuvé depuis ce poste",
+    added: "Nouveau",
+    changed: "Modifié",
+    same: "inchangé",
+    removed: "N'est plus couvert",
+  },
+  absent: "(absent)",
+  changes: (path: string) => `Ce qui a changé dans ${path}`,
+  content: (path: string) => `Contenu de ${path}`,
+  omittedTitle: "Contenu non affiché",
+  omitted: {
+    binary: "Ce fichier n'est pas du texte. Relisez-le dans l'atelier et comparez son empreinte avant d'approuver.",
+    large: "Ce fichier est trop long pour être affiché ici. Relisez-le dans l'atelier et comparez son empreinte avant d'approuver.",
+  },
+  line: { added: "Ajouté : ", removed: "Retiré : " },
+  skippedLines: (count: number) => `… ${count} ligne${count > 1 ? "s" : ""} inchangée${count > 1 ? "s" : ""} …`,
+  onlyCommand: "Seule la commande a changé.",
+  nothingToRead: "Aucun contenu à relire : seule la commande est à approuver.",
+  title: (count: number) => (count > 1 ? `Approuver ${count} commandes ?` : "Approuver cette commande ?"),
+  lead: "Vous approuvez exactement ce qui est affiché. Si un fichier change entre-temps, rien n'est approuvé.",
+  approve: "Approuver",
+  where: (project: string, environment: string) => `${project} sur ${environment}`,
+  passphrase: "Phrase secrète de la clé opérateur",
+  passphraseMissing: "Saisissez la phrase secrète de la clé opérateur.",
+  help: (count: number) =>
+    `Demandée une fois pour ${count > 1 ? `ces ${count} commandes` : "cette commande"}, puis oubliée.`,
+  helpRule: "Demandée pour cette activation, puis oubliée. Désactiver une règle ne la demande jamais.",
+  agentTitle: "Clé prise dans ssh-agent.",
+  agentDetail:
+    "Aucune phrase secrète à saisir. Si la clé a été chargée avec ssh-add -c, votre système vous demande de confirmer.",
+  sending: "Envoi en cours…",
+  done: (count: number) => (count > 1 ? `${count} commandes approuvées.` : "Commande approuvée."),
+  failedTitle: "Certaines commandes n'ont pas été approuvées",
+  failures: {
+    passphrase_refused: () => "Cette phrase secrète n'ouvre pas la clé opérateur. Rien n'a été fait.",
+    passphrase_required: () => "La phrase secrète de la clé opérateur est nécessaire.",
+    review_changed: () =>
+      "Une commande ou un fichier a changé depuis l'affichage. Rien n'a été approuvé : fermez cette fenêtre et relisez.",
+    operator_key: (said: string) => `La clé opérateur n'a pas pu être utilisée : ${said}`,
+  } as Record<string, (said: string) => string>,
+  waitingTitle: (commands: string) => `Commande à approuver : ${commands}`,
+  waitingDetail: "Elle ne sera pas lancée tant que vous ne l'avez pas relue.",
+  review: "Relire et approuver",
+  reviewFirst: "Relire et approuver d'abord",
+  downTitle: "Le script de nettoyage ne sera pas lancé",
+  downDetail:
+    "workspace.down n'a pas votre accord dans sa version actuelle. Spillway supprime lui-même les conteneurs, les volumes et l'URL. Ce que le script aurait nettoyé ailleurs peut rester.",
+  ruleTitle: (rule: string, environment: string) => `Activer « ${rule} » sur ${environment} ?`,
+  ruleLead: "Sur un environnement distant, seul le compte opérateur active une règle : elle lancera du travail sans vous.",
+  ruleEnable: "Activer",
+  settingsAbout: "Approuver une commande ou activer une règle utilise votre clé opérateur, distincte du compte des agents.",
+  agent: "Utiliser ssh-agent",
+  agentOn: "La clé chargée avec ssh-add sert directement.",
+  agentOff: "Désactivé : la phrase secrète est demandée une fois par lot d'approbations.",
+  agentSwitch: "Utiliser ssh-agent pour les approbations",
+  agentAsk: "Utiliser ssh-agent pour les approbations ?",
+  agentEnable: "Activer",
+  agentWarningTitle: "Tout programme de votre compte peut utiliser la clé",
+  agentWarning:
+    "Tant que la clé est chargée, un agent lancé sous votre compte pourrait approuver à votre place. Pour réduire ce risque, chargez-la avec ssh-add -c (confirmation à chaque usage) ou ssh-add -t 15m (déchargée après 15 minutes), et faites tourner les agents locaux sous un autre compte.",
 };
 
 export const rulesText = {

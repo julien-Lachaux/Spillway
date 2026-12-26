@@ -57,7 +57,7 @@ describe("the rules screen", () => {
     button.focus();
     await user.keyboard(" ");
     await expect.poll(() => screen.getByRole("switch", { name }).getAttribute("aria-checked")).toBe("true");
-    expect(enable.mock.calls).toEqual([["local", "demo-site", "review", "local", true]]);
+    expect(enable.mock.calls).toEqual([["local", "demo-site", "review", "local", true, undefined]]);
     expect(document.activeElement).toBe(screen.getByRole("switch", { name }));
     expect(await screen.findByText(/activée sur local/)).toBeTruthy();
   });

@@ -42,6 +42,8 @@ struct File {
     exists: bool,
     /// Why its content cannot be shown.
     omitted: Option<Omitted>,
+    /// Of a file that cannot be shown: to compare with the one read elsewhere.
+    sha256: Option<String>,
     /// Whether `lines` are the changes, or the whole content.
     compared: bool,
     /// None for an unchanged file.
@@ -209,6 +211,7 @@ fn shown_file(file: &CoveredFile, before: Option<&Reviewed>) -> File {
         state,
         exists: !gone,
         omitted: file.omitted,
+        sha256: file.omitted.and(file.sha256.clone()),
         compared,
         lines: lines(shown),
     }
@@ -225,6 +228,7 @@ fn shown(environment: &str, of: &Reviewed, before: Option<&Reviewed>) -> ToAppro
                 state: FileState::Removed,
                 exists: true,
                 omitted: None,
+                sha256: None,
                 compared: true,
                 lines: Vec::new(),
             }),

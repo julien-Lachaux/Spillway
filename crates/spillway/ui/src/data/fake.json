@@ -123,6 +123,16 @@
           "created_at": "2026-12-20T09:00:00Z",
           "created_by": "operator"
         }
+      ],
+      "approvals": [
+        {
+          "project": "demo-lib",
+          "command": "workspace.up",
+          "workspaces": [
+            "demo-lib-docs-readme"
+          ],
+          "fingerprint": "75a288c0d6898c5f7b054590845978a82a3ad79fcce3d43ff68a7501e5a91ee9"
+        }
       ]
     },
     {
@@ -259,6 +269,16 @@
           "warnings": [],
           "created_at": "2026-12-20T09:00:00Z",
           "created_by": "operator"
+        }
+      ],
+      "approvals": [
+        {
+          "project": "demo-site",
+          "command": "workspace.down",
+          "workspaces": [
+            "demo-site-feat-search"
+          ],
+          "fingerprint": "908aec4512d80ff4fefb1970899091e9de8e734b36b8fdb7678e77dc092f6959"
         }
       ]
     },
@@ -778,7 +798,8 @@
         "configured": false,
         "responds": false
       }
-    ]
+    ],
+    "ssh_agent": false
   },
   "worktrees": {
     "dev-server-2": [
@@ -1583,5 +1604,103 @@
         }
       ]
     }
-  }
+  },
+  "approvals": [
+    {
+      "environment": "dev-server-1",
+      "project": "demo-site",
+      "command": "workspace.down",
+      "workspaces": [
+        "demo-site-feat-search"
+      ],
+      "argv": [
+        ".spillway/down"
+      ],
+      "argv_before": null,
+      "files": [
+        {
+          "path": ".spillway/down",
+          "state": "changed",
+          "exists": true,
+          "omitted": null,
+          "sha256": null,
+          "compared": true,
+          "lines": [
+            {
+              "kind": "skipped",
+              "count": 4
+            },
+            {
+              "kind": "same",
+              "text": "podman compose down --volumes"
+            },
+            {
+              "kind": "added",
+              "text": "rm -rf \"$HOME/.cache/demo-site\""
+            }
+          ]
+        }
+      ],
+      "fingerprint": "908aec4512d80ff4fefb1970899091e9de8e734b36b8fdb7678e77dc092f6959"
+    },
+    {
+      "environment": "local",
+      "project": "demo-lib",
+      "command": "workspace.up",
+      "workspaces": [
+        "demo-lib-docs-readme"
+      ],
+      "argv": [
+        "podman",
+        "compose",
+        "up",
+        "--detach",
+        "--build"
+      ],
+      "argv_before": [
+        "podman",
+        "compose",
+        "up",
+        "--detach"
+      ],
+      "files": [
+        {
+          "path": "Containerfile",
+          "state": "same",
+          "exists": true,
+          "omitted": null,
+          "sha256": null,
+          "compared": true,
+          "lines": []
+        },
+        {
+          "path": "compose.yaml",
+          "state": "changed",
+          "exists": true,
+          "omitted": null,
+          "sha256": null,
+          "compared": true,
+          "lines": [
+            {
+              "kind": "same",
+              "text": "  docs:"
+            },
+            {
+              "kind": "removed",
+              "text": "    image: demo-docs:dev"
+            },
+            {
+              "kind": "added",
+              "text": "    build: ."
+            },
+            {
+              "kind": "added",
+              "text": "    command: [\"node\", \"serve.js\"]"
+            }
+          ]
+        }
+      ],
+      "fingerprint": "75a288c0d6898c5f7b054590845978a82a3ad79fcce3d43ff68a7501e5a91ee9"
+    }
+  ]
 }

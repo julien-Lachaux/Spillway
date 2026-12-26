@@ -443,6 +443,9 @@ spillway-env project approve <project> [--workspace <slug>] --actor operator
 spillway-env project approve <project> [--workspace <slug>] --fingerprint <fingerprint> --actor operator
 ```
 
+`--from` works there too, with `--actor operator`: it approves only the commands of the copy, as the
+[desktop application](desktop.md#approving-commands) does.
+
 There the actor is declared, not verified, and the approvals are in
 `~/.local/state/spillway/approvals.json`. This stops an unreviewed change from running; it is a
 reminder, not a control against an agent of the same account. Do not leave the orchestrator
