@@ -376,6 +376,23 @@ impl Home {
             self.ok("task.show", json!({ "task": id }))
         );
     }
+
+    /// The journal of the attempts, once it has `count` whole lines. The end of an attempt is
+    /// written after the new state of its task: reading the task does not say that it is there.
+    fn journal(&self, count: usize) -> String {
+        let path = self.0.path().join(".local/state/spillway/attempts.jsonl");
+        let mut lines = String::new();
+        for _ in 0..200 {
+            lines = fs::read_to_string(&path).unwrap();
+            if lines.matches('\n').count() >= count {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        assert_eq!(lines.matches('\n').count(), count, "{lines}");
+        assert_eq!(mode(&path), 0o600);
+        lines
+    }
 }
 
 #[test]
@@ -415,10 +432,7 @@ fn a_task_is_run_to_review_through_the_local_environment() {
         .unwrap()
         .contains(instructions));
 
-    let journal = home.0.path().join(".local/state/spillway/attempts.jsonl");
-    assert_eq!(mode(&journal), 0o600);
-    let lines = fs::read_to_string(&journal).unwrap();
-    assert_eq!(lines.lines().count(), 2, "{lines}");
+    let lines = home.journal(2);
     assert!(!lines.contains("second line"));
 
     home.ok("task.stop", json!({ "task": id }));
