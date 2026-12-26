@@ -171,7 +171,7 @@ Host runq-runner
 env_setup() { # fake lib: each setup script logs its name
   export SPILLWAY_LIB="$BATS_TEST_TMPDIR/lib" SPILLWAY_LIMITS_FILE="$BATS_TEST_TMPDIR/limits" SPILLWAY_DEV_DOMAIN=dev.example.com
   export SPILLWAY_LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" SPILLWAY_MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
-  export SPILLWAY_GITHUB_EMAIL=a@example.com SPILLWAY_GITLAB_EMAIL=a@example.com CALLS="$BATS_TEST_TMPDIR/calls"
+  export SPILLWAY_DNS_RESOLVERS=ns1.example.com:53 SPILLWAY_GITHUB_EMAIL=a@example.com SPILLWAY_GITLAB_EMAIL=a@example.com CALLS="$BATS_TEST_TMPDIR/calls"
   echo 5 > "$SPILLWAY_LAYOUT_VERSION_FILE"; mkdir -p "$SPILLWAY_LIB/setup"
   local s
   for s in traefik-setup git-identity-setup runq-client-setup; do

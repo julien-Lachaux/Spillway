@@ -73,12 +73,15 @@ was itself tampered with. A release published without a signature cannot be inst
 machine that has the key.
 
 `install` cannot check the `spillway-env` you downloaded by hand to run it. To check that one
-too, with [minisign](https://jedisct1.github.io/minisign/) and the public key in `release.pub`,
-download `checksums.txt.minisig`, then before anything else:
+too, with [minisign](https://jedisct1.github.io/minisign/) 2 or later and the public key in
+`release.pub`, download `checksums.txt.minisig`, then before anything else:
 
 ```bash
-minisign -V -p release.pub -m checksums.txt   # the trusted comment must name v$VERSION
+minisign -V -p release.pub -m checksums.txt -x checksums.txt.minisig   # the trusted comment must name v$VERSION
 ```
+
+Debian 13 ships minisign 0.12, which [cannot check it](releases.md#1-the-key): check on the
+workstation, then copy the binary to the environment.
 
 ## Unattended updates
 

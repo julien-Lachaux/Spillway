@@ -506,7 +506,6 @@ export const text = {
   githubAbout: "Le jeton reste dans le trousseau de ce poste : il n'est jamais affiché.",
   githubChecking: "Vérification du lien…",
   githubLinked: (login: string) => `Compte lié : ${login}`,
-  clientId: "Identifiant client de la GitHub App (facultatif)",
   startLink: "Lier un compte",
   codeLabel: "Code à saisir",
   pageLabel: "Page à ouvrir dans votre navigateur",
@@ -762,6 +761,25 @@ export const journalText = {
 };
 
 /** The configuration. */
+export const githubAppText = {
+  title: "Votre GitHub App",
+  why: "Spillway passe par une GitHub App que vous créez une fois. Elle n'appartient qu'à vous : personne d'autre n'a accès à vos dépôts.",
+  steps: [
+    "Ouvrez le formulaire GitHub, déjà rempli avec les permissions utiles.",
+    "Donnez un nom à l'app, cochez « Enable Device Flow », laissez « Expire user authorization tokens » coché, puis créez-la.",
+    "Dans « Install App », installez-la sur les dépôts de votre choix.",
+    "Copiez son « Client ID » (page « General ») dans le champ ci-dessous.",
+  ],
+  open: "Ouvrir le formulaire GitHub",
+  opened: "Formulaire ouvert dans votre navigateur.",
+  clientId: "Client ID",
+  hint: "Ce n'est ni l'App ID ni un secret. Il est enregistré sur ce poste.",
+  save: "Enregistrer",
+  saved: "Client ID enregistré : il servira à la prochaine liaison.",
+  change: "Changer d'app",
+  fromVariable:
+    "Fixé par la variable SPILLWAY_GITHUB_CLIENT_ID : retirez-la pour choisir l'app ici.",
+};
 export const settingsText = {
   linkedAccount: "Compte lié",
   token: "Jeton d'accès",
@@ -823,7 +841,7 @@ export const wizardText = {
       short: "GitHub",
       title: "Liez votre compte GitHub",
       detail:
-        "Le lien sert à créer des dépôts et à enregistrer les clés de déploiement. Le jeton reste sur ce poste.",
+        "Le lien sert à lister et à créer des dépôts, et à ouvrir des pull requests. Le jeton reste sur ce poste.",
     },
     project: {
       short: "Projet",

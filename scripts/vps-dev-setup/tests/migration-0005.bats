@@ -176,7 +176,7 @@ $(cat "$T/op.pub")"
 @test "0005: its sshd lines are those of bootstrap.sh" {
   start_apply
   echo abort >&7; exec 7>&-; run wait "$APPLY"
-  export SPILLWAY_PUBKEY_FILE=/dev/null SPILLWAY_ENV_NAME=a SPILLWAY_DEV_DOMAIN=a.example SPILLWAY_OPERATOR=b
+  export SPILLWAY_PUBKEY_FILE=/dev/null SPILLWAY_ENV_NAME=a SPILLWAY_DEV_DOMAIN=a.example SPILLWAY_OPERATOR=b SPILLWAY_TS_HOSTNAME=a
   local boot
   boot=$(unset SPILLWAY_AGENT_USER; source "$BATS_TEST_DIRNAME/../vps/bootstrap.sh"; sshd_dropin)
   [ "$(sed -n '/^Match /,$p' <<< "$boot")" = "$(sed -n '/^Match /,$p' "$SPILLWAY_SSHD_DROPIN")" ]

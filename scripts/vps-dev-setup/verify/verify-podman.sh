@@ -2,7 +2,7 @@
 # Verify rootless Podman, swap and per-container limits on the Spillway VPS.
 # Run from a client machine on the Tailnet:
 #
-#   ./verify-podman.sh
+#   SPILLWAY_HOST=dev-server-1 ./verify-podman.sh
 set -uo pipefail
 
 # Settings helper: next to this script when it was copied alone, else in the repo or installed.
@@ -13,7 +13,7 @@ done
 . "$SETTINGS_LIB" || { echo "ERROR: copy bin/spillway-settings.sh next to this script" >&2; exit 1; }
 adopt_former SPILLWAY_HOST SPILLWAY_TEST_IMAGE SPILLWAY_MIN_SWAP_GB
 
-HOST="${SPILLWAY_HOST:-vps-dev-1}"
+HOST="${SPILLWAY_HOST:?set SPILLWAY_HOST to the SSH host of the environment, e.g. dev-server-1}"
 SPILLWAY_TEST_IMAGE="${SPILLWAY_TEST_IMAGE:-docker.io/library/alpine:3.22}"
 SPILLWAY_MIN_SWAP_GB="${SPILLWAY_MIN_SWAP_GB:-4}"
 

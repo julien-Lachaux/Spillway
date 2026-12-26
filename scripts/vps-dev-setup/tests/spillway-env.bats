@@ -467,6 +467,7 @@ teardown() { [ ! -d "$BATS_TEST_TMPDIR/closed" ] || chmod 755 "$BATS_TEST_TMPDIR
 # --- setup ----------------------------------------------------------------------
 
 setup_scripts() { # fake setup scripts that log their name and SPILLWAY_DEV_DOMAIN
+  export SPILLWAY_DNS_RESOLVERS="ns1.example.com:53 ns2.example.com:53"
   export SPILLWAY_LIB="$BATS_TEST_TMPDIR/lib" SPILLWAY_GITHUB_EMAIL=a@example.com SPILLWAY_GITLAB_EMAIL=b@example.com
   mkdir -p "$SPILLWAY_LIB/setup" "$SPILLWAY_LIB/verify"
   local n
@@ -486,8 +487,11 @@ setup/git-identity-setup dev.example.org" ]
 
 @test "setup: stops at the first failing script, and before any when a value is missing" {
   lifecycle_setup; setup_scripts
-  run env -u SPILLWAY_GITLAB_EMAIL bash "$SE" setup
-  [ "$status" -eq 1 ]; [[ "$output" == *"SPILLWAY_GITLAB_EMAIL"* ]]; [ ! -e "$HOME/setup.log" ]
+  local v
+  for v in SPILLWAY_DNS_RESOLVERS SPILLWAY_GITLAB_EMAIL; do
+    run env -u "$v" bash "$SE" setup
+    [ "$status" -eq 1 ]; [[ "$output" == *"set $v"* ]]; [ ! -e "$HOME/setup.log" ]
+  done
   echo 'exit 7' > "$SPILLWAY_LIB/setup/traefik-setup.sh"
   run bash "$SE" setup
   [ "$status" -eq 1 ]; [[ "$output" == *"traefik-setup failed"* ]]; [ ! -e "$HOME/setup.log" ]

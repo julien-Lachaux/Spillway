@@ -46,7 +46,7 @@ SETTINGS_LIB="$(dirname "${BASH_SOURCE[0]}")/spillway-settings"
 adopt_former SPILLWAY_DEV_DOMAIN SPILLWAY_EDGE_NETWORK SPILLWAY_ROUTES_DIR SPILLWAY_STATE_DIR \
   SPILLWAY_LIMITS_FILE SPILLWAY_LAYOUT_VERSION_FILE SPILLWAY_MIGRATE_LOCK_FILE \
   SPILLWAY_GITHUB_EMAIL SPILLWAY_GITLAB_EMAIL SPILLWAY_RUNQ_RUNNER_HOST SPILLWAY_RUNQ_RUNNER_USER \
-  SPILLWAY_RUNQ_RUNNER_HOSTKEY
+  SPILLWAY_RUNQ_RUNNER_HOSTKEY SPILLWAY_DNS_RESOLVERS
 
 SPILLWAY_EDGE_NETWORK="${SPILLWAY_EDGE_NETWORK:-edge}"
 SPILLWAY_ROUTES_DIR="${SPILLWAY_ROUTES_DIR:-$HOME/.config/spillway/traefik/routes}"
@@ -828,7 +828,7 @@ cmd_info() {
 
 # Agent side only: the root side (vps/*.sh) stays in root scripts, setup never escalates.
 cmd_setup() {
-  local script v scripts=(traefik-setup git-identity-setup) required=(SPILLWAY_GITHUB_EMAIL SPILLWAY_GITLAB_EMAIL)
+  local script v scripts=(traefik-setup git-identity-setup) required=(SPILLWAY_DNS_RESOLVERS SPILLWAY_GITHUB_EMAIL SPILLWAY_GITLAB_EMAIL)
   [[ $# -eq 0 || ( $# -eq 1 && "$1" == --check ) ]] || usage "usage: spillway-env setup [--check]"
   if [[ "${1:-}" == --check ]]; then
     script="$SPILLWAY_LIB/verify/verify-workspaces.sh"
@@ -846,7 +846,7 @@ cmd_setup() {
   done
   # Checked up front, so a missing value does not stop the setup half-way.
   for v in "${required[@]}"; do
-    [[ -n "${!v:-}" ]] || die "set $v (commit e-mails: see git-identity-setup.sh; runner: see runq-client-setup.sh)"
+    [[ -n "${!v:-}" ]] || die "set $v (DNS servers: see traefik-setup.sh; commit e-mails: see git-identity-setup.sh; runner: see runq-client-setup.sh)"
   done
   for script in "${scripts[@]}"; do
     log "setup: $script"

@@ -1,14 +1,14 @@
 # Add to ~/.ssh/config on Fedora
-Host vps-dev-1
-    HostName vps-dev-1
+Host dev-server-1
+    HostName dev-server-1
     User spillway-agent
     IdentityFile ~/.ssh/spillway_vps
     IdentitiesOnly yes
 
 # The human operator only. A key of its own, with a passphrase, never loaded in an ssh-agent
 # that agents can reach.
-Host vps-dev-1-operator
-    HostName vps-dev-1
+Host dev-server-1-operator
+    HostName dev-server-1
     User spillway-operator
     IdentityFile ~/.ssh/spillway_operator
     IdentitiesOnly yes

@@ -52,6 +52,9 @@ checks its list of commands, its permissions, its content security policy and it
 The application adds an environment, links and unlinks GitHub, and creates or deploys a project, as
 the command line does ([spec](../specs/spec-ui-data.md#setting-up-environment-github-link-project)).
 
+- **Votre GitHub App**, in the first launch, the linking page and **Configuration > GitHub**, opens
+  GitHub's form already filled in and saves the client id of [your app](projects.md#your-github-app-once).
+  Linking is offered once there is one.
 - **Configuration > GitHub** shows the linked account and unlinks it. Unlinking erases the tokens of
   this computer only; the page says how to revoke the access on GitHub.
 - **Ajouter un projet**, with an existing repository, lists those the GitHub App has access to and
@@ -74,10 +77,10 @@ listed above. Nothing updates it: download the next release's file.
 
 The file has no Windows (Authenticode) signature, so Windows may warn before running it. Check it
 against `checksums.txt`, whose [minisign signature](releases.md) covers it. In PowerShell, with
-[minisign](https://jedisct1.github.io/minisign/) and the three files in one folder:
+[minisign](https://jedisct1.github.io/minisign/) 2 or later and the three files in one folder:
 
 ```powershell
-minisign -V -p spillway-release.pub -m checksums.txt
+minisign -V -p spillway-release.pub -m checksums.txt -x checksums.txt.minisig
 Get-FileHash .\spillway-desktop-x86_64-pc-windows-msvc.exe -Algorithm SHA256
 ```
 
@@ -109,7 +112,7 @@ cargo build --release --locked
 `npm ci` installs the exact versions of the lockfile and runs no install script (`.npmrc`). The view
 is embedded at compile time: after changing it, run both builds again.
 
-The application reads `%APPDATA%\spillway\` (`environments.toml`, `ui.toml`) and keeps its database
+The application reads `%APPDATA%\spillway\` (`environments.toml`, `github.toml`, `ui.toml`) and keeps its database
 in `%LOCALAPPDATA%\spillway\client\ui.sqlite`. Environments are added in the application or with
 `spillway env add` ([environments](environments.md)); build the client with
 `cargo build --release --locked -p spillway` at the root.

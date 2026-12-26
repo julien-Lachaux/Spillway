@@ -36,7 +36,7 @@ the CLI of the environment; its `workspace` subcommands manage the workspaces.
 | `verify/` | from a client on the Tailnet, except `verify-workspaces.sh` (on the VPS, installed in `/usr/local/lib/spillway/verify/`) | `verify-access.sh`, `verify-podman.sh`, `verify-http.sh`, `verify-workspaces.sh` |
 | `tests/` | anywhere with `bats` | unit and lifecycle tests |
 | `skills/spillway-workspace/` | `~/.claude/skills/` on the VPS | agent skill for `spillway-env workspace` |
-| `ssh_config.snippet` | client `~/.ssh/config` | `Host vps-dev-1` block |
+| `ssh_config.snippet` | client `~/.ssh/config` | `Host dev-server-1` block (put your own name) |
 
 ## Prerequisites
 
@@ -72,9 +72,19 @@ On the VPS they live in the root-owned `/etc/spillway/environment.conf`, which
 `SPILLWAY_OPERATOR` exported in the environment override the file; nothing needs to be
 exported in `.bashrc` any more.
 
-On the client, export `SPILLWAY_DEV_DOMAIN` before running `verify-http.sh`. Other variables have
-generic defaults at the top of each script (`SPILLWAY_AGENT_USER`, `SPILLWAY_TS_HOSTNAME`,
-`SPILLWAY_HOST`, `SPILLWAY_DNS_RESOLVERS`, etc.).
+Three more have no default, and are not in that file. The script that needs one stops at once and
+names it:
+
+- `SPILLWAY_TS_HOSTNAME`: the machine's host name, also its name on the tailnet. Used by
+  `bootstrap.sh`, which sets it at **every** run: on an existing machine, give the current name
+  (`hostname`).
+- `SPILLWAY_DNS_RESOLVERS`: the authoritative DNS servers of the zone, as `<server>:53` separated
+  by spaces (`dig +short NS <your-domain>`). Used by `traefik-setup.sh`, so by `spillway-env setup`.
+- `SPILLWAY_HOST`: the environment's SSH host. Used on the client by `verify-access.sh`,
+  `verify-podman.sh` and `verify-http.sh`.
+
+On the client, export `SPILLWAY_HOST`, and `SPILLWAY_DEV_DOMAIN` for `verify-http.sh`. Other
+variables have generic defaults at the top of each script (`SPILLWAY_AGENT_USER`, etc.).
 
 **Names.** Every setting, in a file or in the environment, is named `SPILLWAY_<NAME>`. Before
 2026-12-22 most had no prefix (`DEV_DOMAIN`, `MAX_WORKSPACES`, `RUNQ_HOST`...). A former name still
@@ -103,7 +113,7 @@ Root never runs or installs a file from a folder the agents' account can write.
   # workstation, from the Spillway repo:
   git archive <ref> scripts/vps-dev-setup > spillway-tools.tar
   sha256sum spillway-tools.tar     # note the hash
-  scp spillway-tools.tar vps-dev-1-operator:
+  scp spillway-tools.tar dev-server-1-operator:
   ```
 
   Then, as root, copy it, check the copy and unpack it in a new folder of root's. The
@@ -126,6 +136,7 @@ and operator **public** keys to root's folder on the VPS (see [The files root ru
 
 ```bash
 export SPILLWAY_ENV_NAME=dev-server-1 SPILLWAY_DEV_DOMAIN=dev.<your-domain> SPILLWAY_OPERATOR="<Your Name>"
+export SPILLWAY_TS_HOSTNAME=dev-server-1
 SPILLWAY_PUBKEY_FILE=/root/spillway_vps.pub SPILLWAY_OPERATOR_PUBKEY_FILE=/root/spillway_operator.pub bash bootstrap.sh
 ```
 
@@ -134,19 +145,20 @@ creates `spillway-agent` and `spillway-operator` (see [Operator account](#operat
 addresses, joins the tailnet, installs the nftables firewall, hardens sshd, and enables
 cgroup delegation and lingering for the agent. It also creates
 `/etc/spillway/environment.conf` when it is missing; an existing file is never rewritten.
-Optional variables: `SPILLWAY_TS_AUTHKEY`, `SPILLWAY_TS_HOSTNAME`, `SPILLWAY_TS_TAG`, `SPILLWAY_AGENT_USER`, `SPILLWAY_OPERATOR_USER`
+Optional variables: `SPILLWAY_TS_AUTHKEY`, `SPILLWAY_TS_TAG`, `SPILLWAY_AGENT_USER`, `SPILLWAY_OPERATOR_USER`
 (default `spillway-operator`), `SPILLWAY_SU_GROUP`,
 `SPILLWAY_MAX_WORKSPACES` (default 4, used only when the file is created).
 
 **Keep this root session open.** Add `ssh_config.snippet` to the client `~/.ssh/config`,
-then from the client log in with `ssh vps-dev-1-operator`, check that `/bin/su -` works, and run:
+then from the client log in with `ssh dev-server-1-operator`, check that `/bin/su -` works, and run:
 
 ```bash
+export SPILLWAY_HOST=dev-server-1
 verify/verify-access.sh                                     # Tailnet checks
 SPILLWAY_PUBLIC_IP=<public IPv4 of the VPS> verify/verify-access.sh  # + public exposure checks
 ```
 
-Once it passes and the provider console works, close public SSH (same three variables, still exported):
+Once it passes and the provider console works, close public SSH (same variables, still exported):
 
 ```bash
 SPILLWAY_ALLOW_PUBLIC_SSH=no SPILLWAY_PUBKEY_FILE=/root/spillway_vps.pub \
@@ -156,7 +168,7 @@ SPILLWAY_ALLOW_PUBLIC_SSH=no SPILLWAY_PUBKEY_FILE=/root/spillway_vps.pub \
 ### Phase 3: rootless Podman, swap (root, on the VPS)
 
 ```bash
-ssh vps-dev-1-operator
+ssh dev-server-1-operator
 /bin/su -
 # in the verified folder, see "The files root runs"
 bash vps/podman-setup.sh    # SPILLWAY_SWAP_SIZE_GB=4 by default
@@ -175,14 +187,15 @@ swap active).
    stores them as Podman secrets):
 
    ```bash
-   scp agent/traefik-setup.sh bin/spillway-settings.sh vps-dev-1:
-   ssh -t vps-dev-1 SPILLWAY_DEV_DOMAIN=dev.<your-domain> bash traefik-setup.sh
+   scp agent/traefik-setup.sh bin/spillway-settings.sh dev-server-1:
+   ssh -t dev-server-1 SPILLWAY_DEV_DOMAIN=dev.<your-domain> \
+     SPILLWAY_DNS_RESOLVERS="'<server>:53 <server>:53'" bash traefik-setup.sh
    ```
 
    Once the tooling is installed (phase 5), `spillway-env setup` runs this script again when
-   needed. Optional variables: `SPILLWAY_ACME_EMAIL`, `SPILLWAY_ACME_STAGING=yes` (test certificates),
-   `SPILLWAY_DNS_RESOLVERS` (defaults to the zone's authoritative OVH servers: public resolvers
-   answered `REFUSED` from the VPS). Follow the certificate request with
+   needed. `SPILLWAY_DNS_RESOLVERS` is required: the zone's own servers, since public resolvers may
+   answer `REFUSED` from a VPS. Optional variables: `SPILLWAY_ACME_EMAIL`,
+   `SPILLWAY_ACME_STAGING=yes` (test certificates). Follow the certificate request with
    `journalctl --user -u traefik.service -f`.
 3. From the client:
 
@@ -216,6 +229,7 @@ skill):
 ```bash
 # Traefik (as in phase 4, idempotent), then the commit e-mail per forge: a dedicated alias
 # on your own domain, verified on each forge
+SPILLWAY_DNS_RESOLVERS="<server>:53 <server>:53" \
 SPILLWAY_GITHUB_EMAIL=spillway-agent@<your-domain> \
 SPILLWAY_GITLAB_EMAIL=spillway-agent@<your-domain> spillway-env setup
 
@@ -247,8 +261,8 @@ from a ref they chose — never from a folder the agent can write:
 # workstation, from the Spillway repo:
 git archive <ref> scripts/vps-dev-setup > spillway-tools.tar
 sha256sum spillway-tools.tar     # note the hash
-scp spillway-tools.tar vps-dev-1-operator:
-# VPS, as root (ssh vps-dev-1-operator, then /bin/su -):
+scp spillway-tools.tar dev-server-1-operator:
+# VPS, as root (ssh dev-server-1-operator, then /bin/su -):
 spillway-update /home/spillway-operator/spillway-tools.tar --sha256 <hash>
 ```
 
@@ -590,13 +604,18 @@ stays the account of agents and of the Spillway client. Root SSH login stays dis
 - Do not run anything of the agents' account from the operator session, and put no secret on a
   command line: every account sees the command lines of the others (`/proc` is not restricted).
 
+**Tested, and not tested.** The migration was run from start to finish on disposable Debian 13
+machines, a virtual machine included (real logins, reboot, power cut while it waits). The real
+Tailscale and the Debian image of your provider were not part of it: **keep the provider console
+open**, logged in as root, until a new login of the operator account becomes root.
+
 **Existing environment.** Install the new tooling with `spillway-update` (the last time from
 `spillway-agent`), then run `spillway-migrate apply`, preferably from the provider console: the root
 password is then not typed in the agents' account again. The migration:
 
 1. asks for the account name and the public key, creates the account and lets it in, without
    removing anything;
-2. waits. In a second terminal: `ssh vps-dev-1-operator`, `/bin/su -`, then the `confirm` command
+2. waits. In a second terminal: `ssh dev-server-1-operator`, `/bin/su -`, then the `confirm` command
    it printed, which only accepts a shell coming from a login of the new account;
 3. then removes `su` from `spillway-agent` and installs the polkit rule.
 

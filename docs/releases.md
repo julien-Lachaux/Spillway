@@ -17,6 +17,10 @@ its passphrase never go to GitHub: not in the repository, not in a secret, not i
 
 A draft is invisible to `install`, `self-update` and `spillway-project`.
 
+Releases are **immutable** (repository setting): once published, a release keeps its files and its
+tag for good. Nothing can be added either, so everything, the signature included, is uploaded to
+the draft. Only the title, the notes and the pre-release and latest marks can still change.
+
 ## Once
 
 Before the first publication, settle the application identifier of the desktop application:
@@ -26,7 +30,8 @@ leaves that data behind.
 
 ### 1. The key
 
-On the workstation, with `minisign`, `git` and `gh` (logged in) installed:
+On the workstation, with `minisign` 2 or later (`minisign -v`), `git` and `gh` (logged in)
+installed:
 
 ```bash
 mkdir -p ~/.minisign && chmod 700 ~/.minisign
@@ -35,6 +40,12 @@ minisign -G -p ~/.minisign/spillway-release.pub -s ~/.minisign/spillway-release.
 
 Give it a passphrase (do not use `-W`, which leaves the key unprotected). Keep a copy of the
 secret key and of the passphrase somewhere safe, apart from each other.
+
+minisign 2 makes an SLH-DSA key (post-quantum), whose public half starts with `U0`, and says that
+minisign 0.12 and earlier cannot verify its signatures. That is expected: Spillway's binaries
+verify them on their own, without the `minisign` command. Only a check by hand needs minisign 2,
+which Debian 13 does not have (it ships 0.12): do it on the workstation. An Ed25519 key (`RW`,
+`minisign -G -E`) works too, and every version of minisign verifies it.
 
 ### 2. The public key on each environment
 
@@ -61,6 +72,11 @@ In the repository settings, add a tag ruleset for `v*` that restricts creation, 
 deletion to the operator. It is what stops someone else from releasing: the checks of the
 workflow live in the tagged commit itself.
 
+### 4. Immutable releases
+
+In the repository settings, under **Releases**, enable release immutability. It applies to a
+release when it is published, not to drafts.
+
 ## Each release
 
 1. Set `version` in the root `Cargo.toml` (and `Cargo.lock`), and bring that commit to
@@ -85,17 +101,42 @@ workflow live in the tagged commit itself.
    job**: a file replaced in the draft shows there. It then asks you to type the tag, asks
    minisign for the passphrase, signs, checks the signature against your public key and
    uploads it.
-5. Publish:
+5. Publish, with the script and never from the web page or with `gh release edit`, which check
+   nothing:
 
    ```bash
-   gh release edit vX.Y.Z --draft=false
+   scripts/release/publish.sh vX.Y.Z ~/.minisign/spillway-release.pub
    ```
+
+   It downloads the draft again and publishes it only if it holds exactly the files of a release,
+   they match `checksums.txt`, and the signature is there, from your key and for this version.
+   **Publishing cannot be undone.**
 
 The signature's trusted comment is `spillway vX.Y.Z`: the signed list of one version served
 under another is refused.
 
-If the CI job is run again, delete the unpublished draft first. A published release is never
-rewritten: release a new version.
+## A release that went wrong
+
+**Before publishing**, nothing is lost:
+
+- The CI failed for a reason outside the code (network, runner): delete the draft if there is one
+  (`gh release delete vX.Y.Z`, without `--cleanup-tag`), then run the failed jobs again.
+- The code or a file is wrong: delete the draft and release a **new version**. Do not move the tag.
+
+**After publishing**, the release cannot be repaired, and its tag name can never be used again, even
+if the release is deleted:
+
+1. Fix the code and release a new version (the next patch number). `self-update` never goes back to an older
+   version, so that is also how an environment leaves the bad one.
+2. Meanwhile, mark the bad one as a pre-release, so that no environment takes it by itself, and say
+   why in its notes:
+
+   ```bash
+   gh release edit vX.Y.Z --prerelease --notes "Do not install: <reason>. Use <new version>."
+   ```
+
+3. Delete it only if it is dangerous to run (a leaked secret, a compromised build). Projects whose
+   lock file pins that version can then no longer download it.
 
 ## What the signature covers
 

@@ -2,6 +2,7 @@
 // The first launch: three steps over the whole window, outside the shell.
 import { computed, nextTick, onMounted, ref, useId, useTemplateRef, watch } from "vue";
 
+import GithubApp from "../components/GithubApp.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, Settings, Welcome, WelcomeStep } from "../data/types";
@@ -22,6 +23,8 @@ const props = defineProps<{
 /** The linked account; `undefined`: being read; `null`: none. */
 const login = ref<string | null | undefined>(undefined);
 const unread = ref<string | null>(null);
+/** There is a GitHub App to link through. */
+const ready = ref(false);
 onMounted(async () => {
   title.value?.focus();
   try {
@@ -129,7 +132,10 @@ async function finish(skipped: WelcomeStep[]): Promise<void> {
         <template v-else-if="current === 'github'">
           <p v-if="login === undefined" role="status">{{ text.githubChecking }}</p>
           <p v-else-if="login">{{ text.githubLinked(login) }}</p>
-          <p v-else><a class="btn" :href="href('link-github')">{{ text.linkGithub }}</a></p>
+          <template v-else>
+            <GithubApp :client="client" heading="h3" @ready="ready = $event" />
+            <p v-if="ready"><a class="btn" :href="href('link-github')">{{ text.linkGithub }}</a></p>
+          </template>
           <p v-if="unread" role="alert" class="reason">{{ unread }}</p>
         </template>
 

@@ -13,7 +13,7 @@ mod schedule;
 mod task;
 
 use spillway::{
-    client, deploy, enroll, environments, failure, github, moving, transport, versions,
+    client, deploy, enroll, environments, failure, github, github_app, moving, transport, versions,
 };
 use std::ffi::OsString;
 use std::process::ExitCode;

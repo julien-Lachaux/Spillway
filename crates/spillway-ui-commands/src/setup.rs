@@ -12,6 +12,7 @@ use spillway::deploy::{self, Report, Repositories};
 use spillway::enroll;
 use spillway::failure::{failed, Failure};
 use spillway::github::{self, DeviceFlow};
+use spillway::github_app;
 use spillway::transport::Program;
 use spillway_common::envelope::{Event, VersionInfo};
 use spillway_common::repository::PreparedKey;
@@ -20,6 +21,13 @@ use spillway_routing::plain;
 
 use crate::app::{lock, App};
 use crate::{CommandError, Fleet};
+
+#[derive(Serialize)]
+pub(crate) struct GithubApp {
+    client_id: Option<String>,
+    /// The client id comes from the environment variable, which wins over the saved one.
+    from_variable: bool,
+}
 
 /// What the application holds between two commands.
 #[derive(Default)]
@@ -205,19 +213,33 @@ impl<F: Fleet> App<F> {
         Ok(Linked { login: Some(login) })
     }
 
-    pub(crate) fn github_link_start(
-        &self,
-        client_id: Option<&str>,
-    ) -> Result<Started, CommandError> {
-        let client_id = deploy::client_id(
-            client_id.filter(|id| !id.is_empty()),
-            std::env::var(deploy::CLIENT_ID).ok(),
-            deploy::APP_CLIENT_ID,
-        )
-        .ok_or_else(|| invalid("give the client id of your GitHub App (device flow enabled)"))?;
+    /// The operator's GitHub App.
+    pub(crate) fn github_app(&self) -> Result<GithubApp, CommandError> {
+        let app = github_app::chosen(&self.config)?;
+        Ok(GithubApp {
+            from_variable: app.as_ref().is_some_and(|a| a.from_variable),
+            client_id: app.map(|a| a.client_id),
+        })
+    }
+
+    pub(crate) fn github_app_save(&self, client_id: &str) -> Result<GithubApp, CommandError> {
+        github_app::save(&self.config, client_id)?;
+        self.github_app()
+    }
+
+    /// GitHub's form for a new app, in the browser. The view gives no address.
+    pub(crate) fn github_app_open(&self) -> Result<(), CommandError> {
+        self.fleet
+            .open_url(github_app::NEW_APP)
+            .map_err(|why| CommandError::new("failed", why))
+    }
+
+    pub(crate) fn github_link_start(&self) -> Result<Started, CommandError> {
+        let app = github_app::chosen(&self.config)?
+            .ok_or_else(|| CommandError::new("no_github_app", "no GitHub App is set"))?;
         // Before showing a code: the token must have somewhere to go.
         github::is_linked().map_err(failed)?;
-        let flow = DeviceFlow::start(&client_id).map_err(failed)?;
+        let flow = DeviceFlow::start(&app.client_id).map_err(failed)?;
         let started = Started {
             code: flow.code.clone(),
             page: flow.page.clone(),

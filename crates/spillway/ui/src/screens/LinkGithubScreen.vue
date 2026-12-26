@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, useId } from "vue";
+import { onMounted, onUnmounted, ref } from "vue";
 
 import CopyButton from "../components/CopyButton.vue";
+import GithubApp from "../components/GithubApp.vue";
 import type { DataClient } from "../data/client";
 import type { GithubCode } from "../data/types";
 import { href } from "../route";
@@ -12,11 +13,11 @@ const props = defineProps<{ client: DataClient }>();
 /** `undefined`: not known yet. */
 const login = ref<string | null | undefined>(undefined);
 const code = ref<GithubCode | null>(null);
-const clientId = ref("");
+/** There is an app to link through. */
+const ready = ref(false);
 const busy = ref(false);
 const status = ref(text.githubChecking);
 const failure = ref<string | null>(null);
-const id = useId();
 let timer: ReturnType<typeof setTimeout> | undefined;
 let left = false;
 
@@ -51,7 +52,7 @@ async function start(): Promise<void> {
   busy.value = true;
   failure.value = null;
   try {
-    const started = await props.client.startGithubLink(clientId.value.trim() || undefined);
+    const started = await props.client.startGithubLink();
     if (left) return;
     code.value = started;
     status.value = text.waitingGithub;
@@ -92,10 +93,9 @@ onUnmounted(() => {
     <dt>{{ text.pageLabel }}</dt>
     <dd><code>{{ code.page }}</code> <CopyButton :value="code.page" :label="text.copyValue(code.page)" /></dd>
   </dl>
-  <form v-else-if="login === null" class="form" @submit.prevent="start">
-    <label :for="`${id}-client`">{{ text.clientId }}</label>
-    <input :id="`${id}-client`" v-model="clientId" type="text" maxlength="100" autocomplete="off" spellcheck="false" />
-    <p><button type="submit" class="primary" :aria-disabled="busy">{{ text.startLink }}</button></p>
-  </form>
+  <template v-else-if="login === null">
+    <GithubApp :client="client" heading="h2" @ready="ready = $event" />
+    <p v-if="ready"><button type="button" class="primary" :aria-disabled="busy" @click="start">{{ text.startLink }}</button></p>
+  </template>
   <p v-if="login"><a class="btn primary" :href="href('new-project')">{{ text.newProject }}</a></p>
 </template>
