@@ -75,13 +75,16 @@ pub async fn run(context: &Context<'_>, slug: &str, force: bool) -> Result<Outpu
     record.state = WorkspaceState::Removing;
     record.error = None;
     context.store.save(&record)?;
-    match remove(context, &git, &mut record, definition, force).await {
+    let removed = match remove(context, &git, &mut record, definition, force).await {
+        Ok(removed) => application::forget(context, slug).await.map(|()| removed),
+        Err(error) => Err(error),
+    };
+    match removed {
         Ok(removed) => {
             if let Some(project) = &project {
                 git.prune_worktrees(&project.repo).await?;
             }
             agent::forget(context, slug)?;
-            application::forget(context, slug)?;
             tests_run::forget(context, slug)?;
             context.store.delete(slug)?;
             Ok(Output::Down(Removal {

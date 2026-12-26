@@ -235,7 +235,7 @@ pub fn rule_runs(text: &str) -> Vec<(String, Vec<String>)> {
 }
 
 /// `<n>k`, `<n>m` or `<n>g`, in bytes.
-fn memory_bytes(text: &str) -> Option<u64> {
+pub fn memory_bytes(text: &str) -> Option<u64> {
     let shift = match text.chars().last()? {
         'k' => 10,
         'm' => 20,

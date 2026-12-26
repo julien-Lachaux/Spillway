@@ -416,8 +416,10 @@ capabilities = ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]
 - **Files.** The root file system is read-only. Give a volume or a `tmpfs` to each folder that is
   written to. Volumes are kept by the next `workspace up` and removed by `workspace down`.
 - **Limits.** Each container has the environment's (`SPILLWAY_WORKSPACE_CONTAINER_*`).
-  `[workspace.limits]` can lower them, not raise them. They are not shared out: a workspace that
-  declares 8 containers, the most there can be, can use 8 times as much. Count with it when you set them.
+  `[workspace.limits]` can lower them, not raise them. All of them together also stay under the
+  workspace's ceiling (`SPILLWAY_WORKSPACE_CPUS`, `SPILLWAY_WORKSPACE_MEMORY`), however many there are:
+  above it, the kernel stops one of their processes, and the engine does not always say that memory was
+  the reason. The number of processes is limited per container only.
 - **Start.** The one that serves starts last, without waiting for the others to be ready: it has to
   try again until they are. A container that stops is not started again.
 - `workspace up` answers `busy` while an agent works in the workspace.
@@ -807,6 +809,7 @@ do not replace them.
 | `SPILLWAY_EDGE_NETWORK` | `edge` | network shared with the proxy |
 | `SPILLWAY_PROXY_PORT` | 8880 | local only: port of the proxy, in the URLs |
 | `SPILLWAY_AGENT_CONTAINER_CPUS`, `..._MEMORY`, `..._PIDS` | 2, `4g`, 512 | limits of the container of an isolated agent |
+| `SPILLWAY_WORKSPACE_CPUS`, `SPILLWAY_WORKSPACE_MEMORY` | 2, `2g` | ceiling of all the containers of an isolated workspace together |
 | `SPILLWAY_GATEWAY_IMAGE` | a `distroless/cc` image | image of the gateway of isolated agents, pinned by digest; the message of `agent start` names the default one |
 | `SPILLWAY_METRICS_RETENTION_DAYS` | 30 | days of CPU and memory history, 1 to 365 |
 

@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use crate::{
-    CapabilityName, ContainerName, DnsLabel, EngineError, ImageRef, Labels, NetworkName, Timestamp,
-    VolumeName,
+    CapabilityName, ContainerName, DnsLabel, EngineError, GroupName, ImageRef, Labels, NetworkName,
+    Timestamp, VolumeName,
 };
 
 /// Most log lines one query returns (the `workspace.logs` contract's maximum).
@@ -180,6 +180,8 @@ pub struct ContainerSpec {
     pub networks: Vec<NetworkAttachment>,
     pub labels: Labels,
     pub resources: ResourceLimits,
+    /// Counted against the limits of this group too, which must exist.
+    pub group: Option<GroupName>,
     pub security: Security,
     pub stop_timeout: Duration,
 }
@@ -204,6 +206,7 @@ impl ContainerSpec {
             networks: Vec::new(),
             labels,
             resources,
+            group: None,
             security: Security::default(),
             stop_timeout: Duration::from_secs(10),
         }
@@ -333,6 +336,42 @@ pub(crate) fn check_bind_source(source: &str) -> Result<(), EngineError> {
         ));
     }
     Ok(())
+}
+
+/// Limits that several containers share, whatever each one is allowed. It shares nothing else
+/// between them: no network, no namespace.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GroupSpec {
+    pub name: GroupName,
+    pub labels: Labels,
+    cpus: f64,
+    memory_bytes: u64,
+}
+
+impl GroupSpec {
+    /// The values a container may have ([`ResourceLimits::new`]).
+    pub fn new(
+        name: GroupName,
+        labels: Labels,
+        cpus: f64,
+        memory_bytes: u64,
+    ) -> Result<Self, EngineError> {
+        ResourceLimits::new(cpus, memory_bytes, 1)?;
+        Ok(Self {
+            name,
+            labels,
+            cpus,
+            memory_bytes,
+        })
+    }
+
+    pub fn cpus(&self) -> f64 {
+        self.cpus
+    }
+
+    pub fn memory_bytes(&self) -> u64 {
+        self.memory_bytes
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

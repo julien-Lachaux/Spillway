@@ -72,6 +72,11 @@ impl Exec for ScriptedExec {
         }
     }
 
+    async fn run_scope(&self, args: &[String], limit: Duration) -> Result<Output, EngineError> {
+        let line = [&["systemd-run".to_string()], args].concat();
+        self.run(&line, Some(limit)).await
+    }
+
     async fn run_lines(
         &self,
         args: &[String],
@@ -434,4 +439,54 @@ async fn pulling() {
     // Present: the registry is not asked.
     assert!(engine.ensure_image(&app, PullPolicy::Missing).await.is_ok());
     assert_eq!(commands(&exec).len(), 5);
+}
+
+#[tokio::test]
+async fn what_watches_a_container_of_a_group_starts_in_a_scope_of_its_own() {
+    let id = id();
+    let inspect = format!("container inspect --format={{{{.Pod}}}} {id}");
+    let scope = format!(
+        "systemd-run --user --scope --quiet --collect \
+         --description=Spillway: watches container {id} -- /usr/bin/podman start {id}"
+    );
+    let (subject, exec) = engine(vec![
+        ("container inspect", ok("5e1f\n")),
+        ("systemd-run", ok(id.as_str())),
+    ]);
+    subject.start(&id).await.unwrap();
+    assert_eq!(commands(&exec), [inspect.clone(), scope]);
+
+    // Alone, it has one from the engine.
+    let (subject, exec) = engine(vec![("container inspect", ok("\n")), ("start", ok(""))]);
+    subject.start(&id).await.unwrap();
+    assert_eq!(commands(&exec), [inspect, format!("start {id}")]);
+
+    // No systemd, no scope.
+    let info = INFO.replace(
+        "\"cgroupManager\": \"systemd\"",
+        "\"cgroupManager\": \"cgroupfs\"",
+    );
+    assert_ne!(info, INFO);
+    let (subject, exec) = engine_with(info, vec![("start", ok(""))]);
+    subject.start(&id).await.unwrap();
+    assert_eq!(commands(&exec), [format!("start {id}")]);
+
+    let (subject, _) = engine(vec![
+        ("container inspect", ok("5e1f\n")),
+        ("systemd-run", fail("no such container")),
+    ]);
+    let error = subject.start(&id).await.unwrap_err();
+    assert!(matches!(error, EngineError::NotFound(_)), "{error:?}");
+
+    let bus =
+        "Failed to connect to user scope bus via local transport: No such file or directory\n";
+    let (subject, _) = engine(vec![
+        ("container inspect", ok("5e1f\n")),
+        ("systemd-run", Err(bus.into())),
+    ]);
+    let error = subject.start(&id).await.unwrap_err();
+    assert!(matches!(error, EngineError::Unavailable(_)), "{error:?}");
+    let message = error.to_string();
+    assert!(message.contains("enable-linger"), "{message}");
+    println!("{message}");
 }

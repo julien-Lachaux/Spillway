@@ -420,6 +420,8 @@ fn log_streams_are_merged_cleaned_and_cut() {
 fn error_messages() {
     for (stderr, expected) in [
         ("Error: no container with name or ID \"x\" found: no such container", "not_found"),
+        ("Error: no pod with name or ID x found: no such pod", "not_found"),
+        ("Error: adding pod to state: name \"x\" is in use: pod already exists", "conflict"),
         ("Error: no volume with name \"x\" found: no such volume", "not_found"),
         ("Error: unable to find network with name or ID x: network not found", "not_found"),
         ("Error: localhost/x: image not known", "not_found"),

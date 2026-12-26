@@ -6,9 +6,9 @@ use async_trait::async_trait;
 
 use crate::{
     Capabilities, ContainerId, ContainerInfo, ContainerPosture, ContainerSpec, ContainerStats,
-    DnsLabel, EngineCheck, EngineError, EngineKind, ExitOutcome, ImageId, ImageRef, LogLine,
-    LogQuery, NetworkInfo, NetworkName, NetworkSpec, PullPolicy, RemoveOpts, Removed, Selector,
-    VolumeInfo, VolumeName, VolumeSpec,
+    DnsLabel, EngineCheck, EngineError, EngineKind, ExitOutcome, GroupName, GroupSpec, ImageId,
+    ImageRef, LogLine, LogQuery, NetworkInfo, NetworkName, NetworkSpec, PullPolicy, RemoveOpts,
+    Removed, Selector, VolumeInfo, VolumeName, VolumeSpec,
 };
 
 /// One container engine on one environment.
@@ -80,6 +80,13 @@ pub trait ContainerEngine: Send + Sync {
 
     /// Never forced: a network in use is a [`EngineError::Conflict`].
     async fn remove_network(&self, name: &NetworkName) -> Result<Removed, EngineError>;
+
+    /// Create a group of containers with limits of its own. One that exists is a
+    /// [`EngineError::Conflict`]: its limits are not known to be these.
+    async fn create_group(&self, spec: &GroupSpec) -> Result<(), EngineError>;
+
+    /// Never forced: a group whose containers run is a [`EngineError::Conflict`].
+    async fn remove_group(&self, name: &GroupName) -> Result<Removed, EngineError>;
 
     /// Create the volume unless it exists.
     async fn ensure_volume(&self, spec: &VolumeSpec) -> Result<VolumeName, EngineError>;
