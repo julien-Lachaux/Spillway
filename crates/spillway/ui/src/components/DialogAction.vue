@@ -10,6 +10,6 @@ const inDialog = footer !== null;
 </script>
 
 <template>
-  <p v-if="!inDialog"><slot /></p>
+  <p v-if="!inDialog" class="actions"><slot /></p>
   <Teleport v-else-if="footer" :to="footer"><slot /></Teleport>
 </template>

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { fakeClient } from "../src/data/client";
-import type { Issue, JournalLine } from "../src/data/types";
+import type { Issue, Journal, JournalLine } from "../src/data/types";
 import { describe as words, journalLevel, journalLines } from "../src/model";
 import { axeViolations } from "./axe";
 import { choose, mount, unmountAll } from "./mount";
@@ -45,7 +45,7 @@ describe("the journal", () => {
 
   it("filters by project and severity, leads to the task, and clears the filters", async () => {
     const user = userEvent.setup();
-    const client = { ...fakeClient(), journal: async () => ({ items: lines, missing: [] }) };
+    const client = { ...fakeClient(), journal: async () => ({ items: lines, missing: [], unreadable: [] }) };
     const screen = mount(client, "#/journal");
     await screen.findByText("3 événements");
     await choose(user, screen.getByRole("combobox", { name: "Projet" }), "demo-site");
@@ -56,6 +56,36 @@ describe("the journal", () => {
     expect(screen.getByText("3 événements")).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Environnement" }));
     expect(await axeViolations()).toEqual([]);
+  });
+});
+
+describe("a journal that cannot be read in full", () => {
+  const opened = (journal: Partial<Journal>) => {
+    const client = { ...fakeClient(), journal: async () => ({ items: [], missing: [], unreadable: [], ...journal }) };
+    return mount(client, "#/journal");
+  };
+
+  it("says how many lines are unreadable, and where, beside those it shows", async () => {
+    const unreadable = [
+      { environment: "local", lines: 3 },
+      { environment: "dev-server-1", lines: 1 },
+    ];
+    const screen = opened({ items: lines, unreadable });
+    expect((await screen.findByText(/local : 3 lignes, dev-server-1 : 1 ligne\./)).textContent).toContain("illisibles");
+    expect(screen.getByText("3 événements")).toBeTruthy();
+    expect(await axeViolations()).toEqual([]);
+  });
+
+  it("is said to be empty only when it is", async () => {
+    let screen = opened({ unreadable: [{ environment: "local", lines: 2 }] });
+    expect(await screen.findByText("Aucun événement n'a pu être lu.")).toBeTruthy();
+    expect(screen.queryByText("Le journal est vide.")).toBeNull();
+    unmountAll();
+    screen = opened({ missing: ["local"] });
+    expect(await screen.findByText("Aucun événement n'a pu être lu.")).toBeTruthy();
+    unmountAll();
+    screen = opened({});
+    expect(await screen.findByText("Le journal est vide.")).toBeTruthy();
   });
 });
 

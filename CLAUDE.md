@@ -8,7 +8,8 @@ Spillway version pinned in a lock file in the project. Updating it is an explici
 visible in review. The project keeps its own technology choices and can add an overlay to the
 agents without editing the managed files.
 
-- Reply to the operator in French; write code, comments, commit messages and docs in English.
+- Reply to the operator in French; write code, comments, commit messages and specs in
+  English, and the docs in English and French.
 - Conventional Commits, with a scope per area (e.g. `vps`).
 - Decisions and open questions live in the claude.ai Project "Spillway" (`contexte.md`):
   do not contradict them; ask the operator if you cannot read them.
@@ -17,7 +18,12 @@ agents without editing the managed files.
 
 - `Cargo.toml` + `crates/`: the Rust workspace (one repo, one workspace, one version;
   five binaries + the `spillway-common` and `spillway-engine` libraries). `.github/`: Spillway's own CI.
-- `docs/`: documentation of the software (how to use and run it).
+- `docs/`: documentation of the software (how to use and run it), whole in English (`docs/en/`) and
+  in French (`docs/fr/`), with the same file names. English is the reference. A change of an English
+  page goes with its French page, in the same pull request: translate it, then run
+  `scripts/docs/check-translations.sh --stamp <page>`; CI refuses a page that is missing or out of
+  date. A new page also goes in both `SUMMARY.md`. `README.md` and `README.fr.md` go together too.
+  `specs/` and the `CLAUDE.md` files are in English only.
 - `specs/`: task specifications, one file per task (`spec-<topic>.md`), handed to the
   implementing model. Specs written before 2026-12-11 stay in the claude.ai Project.
 - Nothing else at the root: no loose specs or notes.
@@ -26,7 +32,7 @@ agents without editing the managed files.
 
 An **environment** is a machine (remote server or workstation); it hosts **projects**; a
 project has **workspaces** (`workspace` in code), one per branch or ticket: worktree, running app and
-HTTPS URL. Never say "host" for the machine. See [docs/glossary.md](docs/glossary.md).
+HTTPS URL. Never say "host" for the machine. See [docs/en/glossary.md](docs/en/glossary.md).
 
 ## Areas
 

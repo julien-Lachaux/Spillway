@@ -4,7 +4,7 @@
 # network. Each test gets its own runner state (SPILLWAY_RUNQ_HOME) and its own source repo.
 #
 # Port of the prototype's tests/test-runq.sh: 29 original checks (P01-P29) plus the 6 checks of
-# the client base (B1-B6), and later additions (S1-S5). Each @test name starts with its id; the mapping
+# the client base (B1-B6), and later additions (S1-S5, C1-C3). Each @test name starts with its id; the mapping
 # is in specs/spec-runq.md.
 
 bats_require_minimum_version 1.5.0
@@ -554,4 +554,46 @@ former() { grep -c 'is deprecated' <<<"$stderr"; }
     run "$d/$(basename "$p")" status 3>&-
     [ "$status" -eq 64 ]; [[ "$output" == *"spillway-settings missing"* ]]
   done
+}
+
+# --- installed by bootstrap.sh --------------------------------------------------------------------
+
+@test "C1 the gate records the name of the client, else its address, and refuses another name" {
+  local sha
+  sha="$(pushed_head)"
+  git push -q "$SPILLWAY_RUNQ_HOME/repos/toy.git" "HEAD:refs/runq/c1" "HEAD:refs/runq/c2" 2>/dev/null
+  export SSH_CLIENT="192.0.2.1 0 22"
+  printf 'A %s\nGO\n' "$(b64 true)" >"$T/in"
+  # The input stays open while the run lasts, as with a client.
+  (cat "$T/in"; sleep 5) | SSH_ORIGINAL_COMMAND="runq run toy c1 $sha" "$GATE" dev-1 3>&- &
+  wait_until grep -qs "	c1	" "$SPILLWAY_RUNQ_HOME/history.tsv"
+  (cat "$T/in"; sleep 5) | SSH_ORIGINAL_COMMAND="runq run toy c2 $sha" "$GATE" 3>&- &
+  wait_until grep -qs "	c2	" "$SPILLWAY_RUNQ_HOME/history.tsv"
+  [ "$(cut -f2,5 "$SPILLWAY_RUNQ_HOME/history.tsv")" = "c1	dev-1
+c2	192.0.2.1" ]
+  local bad
+  for bad in 'a b' A ../x ''; do
+    SSH_ORIGINAL_COMMAND="runq status" run "$GATE" "$bad"
+    [ "$status" -eq 64 ]
+  done
+}
+
+@test "C2 the state is where environment.conf says, unless the environment names another place" {
+  echo "SPILLWAY_RUNQ_HOME=$T/state" >"$T/conf"
+  export SPILLWAY_LIMITS_FILE="$T/conf"
+  env -u SPILLWAY_RUNQ_HOME "$RUNQ" init demo 2>/dev/null
+  [ -d "$T/state/repos/demo.git" ]
+  SSH_ORIGINAL_COMMAND="git-receive-pack 'demo.git'" run env -u SPILLWAY_RUNQ_HOME "$GATE" </dev/null
+  [[ "$output" != *"unknown project"* ]]
+  "$RUNQ" init other 2>/dev/null
+  [ -d "$SPILLWAY_RUNQ_HOME/repos/other.git" ]
+}
+
+@test "C3 other accounts read nothing of the queue; a run keeps the umask of the account" {
+  umask 022
+  export SPILLWAY_RUNQ_HOME="$T/fresh"
+  "$RUNQ" init toy 2>/dev/null
+  run --separate-stderr remote -- sh -c 'umask'
+  [ "$output" = 0022 ]
+  [ "$(stat -c %a "$SPILLWAY_RUNQ_HOME/queue/tickets" "$SPILLWAY_RUNQ_HOME"/logs/*.log "$SPILLWAY_RUNQ_HOME/history.tsv" | tr '\n' ' ')" = '750 640 640 ' ]
 }

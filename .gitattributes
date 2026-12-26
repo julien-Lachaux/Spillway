@@ -1,0 +1,3 @@
+# LF on every system: the release builds embed files of this repository and run its scripts, so a
+# checkout on Windows must hold the same bytes as on Linux.
+* text=auto eol=lf
