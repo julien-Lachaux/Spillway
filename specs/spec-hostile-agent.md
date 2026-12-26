@@ -199,16 +199,10 @@ on 2026-12-19), run on the environment outside any container (2026-12-21).
 
 ### The sandbox mode
 
-Described, not to be built now. The agent runs as a plain process confined by the operating system
-(file system, network, processes), for projects that want protection without an image. To be
-settled in its own spec, before any code:
-
-- the sandboxing tool, behind an abstraction as the container engine is; the agents' own sandboxes
-  differ by provider, and one that the agent can switch off protects nothing;
-- the same promises as the container mode: only the worktree is writable, no key but the provider's,
-  the operator's list of domain names, no engine socket, commits made outside;
-- what `workspace.up` becomes: a free command run outside the sandbox reopens way 1 to any approval
-  mistake.
+Specified in [`spec-sandbox-mode.md`](spec-sandbox-mode.md) (operator's decisions of 2026-12-26). The
+agent runs as a plain process confined by the operating system (file system, network, processes), for
+projects that want protection without an image. The promises are those of the container mode, and
+`workspace.up` is refused as it is there.
 
 ### Step 4: check it
 
