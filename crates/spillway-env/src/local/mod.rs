@@ -78,6 +78,12 @@ fn remove_setting(machine: &Machine, key: &str) -> Result<(), ContractError> {
         .map_err(|e| internal(format!("cannot write {}: {e}", file.display())))
 }
 
+/// Set `values` in the settings file of the operator, created when there is none.
+pub fn declare(machine: &Machine, values: &[(&str, String)]) -> Result<(), ContractError> {
+    let _environment = store(machine)?.lock_environment()?;
+    write_settings(machine, values)
+}
+
 /// Set `values` in the settings file, keeping its other lines. A link to a file elsewhere is
 /// followed, not replaced.
 fn write_settings(machine: &Machine, values: &[(&str, String)]) -> Result<(), ContractError> {

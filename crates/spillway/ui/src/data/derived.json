@@ -52,6 +52,20 @@
       "reason": "unreachable: connection refused"
     },
     {
+      "id": "local/commands/d8c2464b24f55b47/2026-12-23T08:00:00Z",
+      "severity": "warning",
+      "environment": "local",
+      "named": true,
+      "read": false,
+      "type": "commands",
+      "commands": [
+        {
+          "project": "demo-lib",
+          "command": "workspace.up"
+        }
+      ]
+    },
+    {
       "id": "local/task-review/t-3/2026-12-23T08:00:00Z",
       "severity": "warning",
       "environment": "local",
@@ -80,6 +94,20 @@
       "type": "memory",
       "value": 92,
       "threshold": 85
+    },
+    {
+      "id": "dev-server-1/commands/005312c0b10b8101/2026-12-23T08:00:00Z",
+      "severity": "warning",
+      "environment": "dev-server-1",
+      "named": true,
+      "read": false,
+      "type": "commands",
+      "commands": [
+        {
+          "project": "demo-site",
+          "command": "workspace.down"
+        }
+      ]
     },
     {
       "id": "dev-server-1/check/identity/2026-12-23T08:00:00Z",

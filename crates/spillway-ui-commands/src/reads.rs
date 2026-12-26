@@ -88,6 +88,8 @@ pub(crate) struct Configuration {
     shortcuts: std::collections::BTreeMap<String, String>,
     providers: Vec<Provider>,
     welcome: settings::Welcome,
+    /// The operator key comes from `ssh-agent`: no passphrase is asked.
+    ssh_agent: bool,
     /// The client's: every Spillway binary of a release shares it.
     version: &'static str,
 }
@@ -443,6 +445,7 @@ impl<F: Fleet> App<F> {
             shortcuts: settings.shortcuts,
             providers,
             welcome: settings.welcome,
+            ssh_agent: settings.approvals.ssh_agent,
             version: env!("CARGO_PKG_VERSION"),
         })
     }

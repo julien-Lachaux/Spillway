@@ -45,6 +45,8 @@ sa version.
   interrupteur par environnement et l'historique de ses passages. Les règles sont écrites dans le projet
   ([`.spillway/rules.toml`](spillway-project.md#règles)) ; seuls les interrupteurs changent ici. Le nom d'un
   agent mène à sa ligne sur la page du projet, qui liste ses agents et pourquoi chacun est actif.
+- « Commandes à approuver » s'atteint depuis « À traiter », la page d'un atelier ou la palette : voir
+  [plus bas](#approuver-des-commandes).
 - « Configuration » a une page par rubrique. « Limites » fixe les ateliers et les runs qu'un environnement
   prend à la fois ; « Seuils d'alerte » peut donner à un environnement ses propres seuils.
 - Un atelier a les onglets « Informations » et « Journaux ». La page d'un environnement ou d'un projet vérifie
@@ -95,6 +97,42 @@ la release de sa version, après contrôle des sommes.
 
 Ce qui échoue est gardé dans `errors.log`, à côté de la base de l'interface : la commande, son code et son
 message, jamais ses arguments.
+
+## Approuver des commandes
+
+Une commande d'un projet n'est lancée qu'une fois [approuvée](spillway-env.md#approbation-des-commandes-du-projet),
+avec le contenu des fichiers qu'elle couvre. « Commandes à approuver » liste ce qui attend sur chaque
+environnement qui répond : la commande, ses fichiers, et ce qui a changé depuis votre dernière approbation
+depuis ce poste, ou le contenu entier. Relisez, puis approuvez une commande ou toutes. Si quelque chose a
+changé entre-temps, rien n'est approuvé.
+
+Sur un environnement distant, cela utilise la clé de votre
+[compte opérateur](../../scripts/vps-dev-setup/README.md#operator-account) :
+
+- la clé est `~/.ssh/spillway_operator`, le compte `spillway-operator`, à l'adresse que l'environnement a déjà.
+  Une autre clé ou un autre compte se règle dans `ui.toml`, à côté d'`environments.toml` :
+
+  ```toml
+  [approvals]
+  user = "my-operator"
+  key = "/home/me/.ssh/my_operator_key"
+  ```
+
+- sa phrase secrète est demandée une fois par lot, puis oubliée. Elle n'est jamais écrite, ni journalisée, ni
+  donnée à un autre programme que `ssh` ;
+- activer une [règle](orchestrator.md) d'un orchestrateur distant la demande aussi. En désactiver une ne la
+  demande jamais.
+
+**Donnez une phrase secrète à cette clé, et ne la mettez jamais sur un environnement.** Sous Windows,
+l'application ne sait pas encore demander la phrase secrète : utilisez `ssh-agent`.
+
+**Configuration > Approbations** permet d'utiliser `ssh-agent` à la place, désactivé par défaut. Tant que la clé
+est chargée, tout programme de votre compte peut l'utiliser, y compris un agent qui y tourne. Chargez-la avec
+`ssh-add -c` (chaque usage est confirmé) ou `ssh-add -t 15m` (oubliée après 15 minutes), et faites tourner les
+agents de ce poste sous un autre compte.
+
+Sur le poste, qui n'a qu'un compte, aucune clé n'est demandée : une approbation y est un rappel de relire, pas
+une protection contre un agent du même compte. L'écran le dit dès qu'une commande du poste attend.
 
 ## Depuis une release
 
@@ -199,4 +237,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 5dfb8500f4d25d79fc5cb5478d05f2134c9a4df9 -->
+<!-- translates: 4ecc5094c7b28e01fa6b303d7df36f309455982c -->
