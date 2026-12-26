@@ -36,7 +36,7 @@ const blocked = computed(() => {
     reasons.push(text.needsEnvironment);
   }
   if (login.value === undefined) reasons.push(text.githubChecking);
-  else if (login.value === null) reasons.push(unread.value ?? text.needsGithub);
+  else if (login.value === null) reasons.push(unread.value?.text ?? text.needsGithub);
   return reasons.join(" ");
 });
 

@@ -119,28 +119,61 @@ fn folders() -> Vec<PathBuf> {
     }
 }
 
+/// Who owns a file or a folder, and who may write it.
+#[cfg(unix)]
+#[derive(Clone, Copy)]
+struct Held {
+    uid: u32,
+    gid: u32,
+    mode: u32,
+}
+
+#[cfg(unix)]
+impl Held {
+    fn of(path: &Path) -> Option<Self> {
+        use std::os::unix::fs::MetadataExt;
+        path.metadata().ok().map(|m| Self {
+            uid: m.uid(),
+            gid: m.gid(),
+            mode: m.mode(),
+        })
+    }
+
+    /// An owner can always give itself the right to write.
+    fn owned(self, me: u32) -> bool {
+        self.uid == me || self.uid == 0
+    }
+
+    /// Most systems give each account a group of its own, of the same number. Root decides who
+    /// shares the group of what it owns.
+    fn shared(self, me: u32) -> bool {
+        self.mode & 0o002 != 0 || (self.mode & 0o020 != 0 && self.uid != 0 && self.gid != me)
+    }
+
+    /// Only `me` and root can write it.
+    fn closed(self, me: u32) -> bool {
+        self.owned(me) && !self.shared(me)
+    }
+
+    /// Only `me` and root can replace what `me` has in this folder: others may add files where
+    /// the sticky bit keeps ours in place.
+    fn keeps(self, me: u32) -> bool {
+        const STICKY: u32 = 0o1000;
+        self.owned(me) && (!self.shared(me) || self.mode & STICKY != 0)
+    }
+}
+
 /// Whether only this account and root can change the program at `path`.
 #[cfg(unix)]
 fn is_ours(path: &Path) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    const STICKY: u32 = 0o1000;
     let me = rustix::process::geteuid().as_raw();
-    // Most systems give each account a group of its own, of the same number. Root decides who
-    // shares the group of what it owns.
-    let shared = |m: &std::fs::Metadata| {
-        m.mode() & 0o002 != 0 || (m.mode() & 0o020 != 0 && m.uid() != 0 && m.gid() != me)
-    };
-    let closed = |p: &Path| {
-        p.metadata()
-            .is_ok_and(|m| (m.uid() == me || m.uid() == 0) && !shared(&m))
-    };
-    // Above the folder itself, others may add files where the sticky bit keeps ours in place.
+    let closed = |p: &Path| Held::of(p).is_some_and(|h| h.closed(me));
     let kept = |folder: &Path| {
         closed(folder)
-            && folder.ancestors().skip(1).all(|p| {
-                p.metadata()
-                    .is_ok_and(|m| !shared(&m) || m.mode() & STICKY != 0)
-            })
+            && folder
+                .ancestors()
+                .skip(1)
+                .all(|p| Held::of(p).is_some_and(|h| h.keeps(me)))
     };
     // A link and the file it leads to: either could be replaced.
     let (Some(folder), Ok(real)) = (path.parent(), path.canonicalize()) else {
@@ -318,6 +351,37 @@ mod tests {
             // The sticky bit prevents it.
             mode(dir.path(), 0o1777);
             assert_eq!(tool(&folders), Ok(a));
+        }
+
+        #[test]
+        fn a_folder_of_another_account_keeps_nothing_in_place() {
+            const ME: u32 = 1000;
+            const OTHER: u32 = 1001;
+            let held = |uid, gid, mode| Held { uid, gid, mode };
+            for (folder, keeps) in [
+                (held(ME, ME, 0o755), true),
+                (held(ME, ME, 0o775), true),
+                (held(0, 0, 0o755), true),
+                (held(0, 0, 0o1777), true),
+                (held(0, 0, 0o777), false),
+                (held(ME, OTHER, 0o775), false),
+                // Its owner can rename what is in it, whatever the mode says.
+                (held(OTHER, OTHER, 0o755), false),
+                (held(OTHER, OTHER, 0o1777), false),
+            ] {
+                assert_eq!(
+                    folder.keeps(ME),
+                    keeps,
+                    "{} {} {:o}",
+                    folder.uid,
+                    folder.gid,
+                    folder.mode
+                );
+            }
+            // The program itself: the sticky bit protects nothing there.
+            assert!(held(ME, ME, 0o755).closed(ME));
+            assert!(!held(ME, ME, 0o1777).closed(ME));
+            assert!(!held(OTHER, OTHER, 0o755).closed(ME));
         }
 
         #[test]

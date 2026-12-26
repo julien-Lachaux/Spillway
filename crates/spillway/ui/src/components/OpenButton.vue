@@ -2,6 +2,8 @@
 // Opening changes nothing: the data is not read again.
 import { computed, ref, useId } from "vue";
 
+import FailureNote from "./FailureNote.vue";
+import { explain, type Explained } from "../failure";
 import type { DataClient } from "../data/client";
 import type { Workspace } from "../data/types";
 import { text } from "../strings";
@@ -22,7 +24,7 @@ const blocked = computed(() => {
 });
 const reasonId = useId();
 const status = ref("");
-const failure = ref<string | null>(null);
+const failure = ref<Explained | null>(null);
 
 async function open(): Promise<void> {
   if (blocked.value) {
@@ -35,7 +37,7 @@ async function open(): Promise<void> {
     await props.client.openWorkspace(props.environment, props.workspace.slug);
     status.value = text.openAsked;
   } catch (error) {
-    failure.value = error instanceof Error ? error.message : String(error);
+    failure.value = explain(error);
   }
 }
 </script>
@@ -52,6 +54,6 @@ async function open(): Promise<void> {
     >{{ wording?.label ?? text.open }}</button>
     <span v-if="blocked" :id="reasonId" :class="compact ? 'visually-hidden' : 'detail'">{{ blocked }}</span>
     <span role="status" class="detail">{{ status }}</span>
-    <span v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</span>
+    <FailureNote v-if="failure" :failure="failure" />
   </span>
 </template>

@@ -17,6 +17,7 @@ import { onMounted, useTemplateRef } from "vue";
 
 import { guidedText } from "../strings";
 import CopyButton from "./CopyButton.vue";
+import TechnicalDetail from "./TechnicalDetail.vue";
 
 const props = defineProps<{
   title: string;
@@ -34,6 +35,8 @@ const props = defineProps<{
   state: GuidedState;
   /** What the state is: what is waited for, what was checked, or what went wrong. */
   status?: string;
+  /** The words of the core about a failure, not translated. */
+  detail?: string | null;
   /** There is a step before this one. */
   previous?: boolean;
   /** After a failure of an external step: looks again without opening the page. */
@@ -119,6 +122,7 @@ function lookAgain(): void {
           <div>
             {{ status }}
             <div v-if="state === 'waiting' && external" class="detail">{{ guidedText.comeBack }}</div>
+            <div v-if="detail"><TechnicalDetail :words="detail" /></div>
             <div v-if="state === 'failed' && $slots.remedy"><slot name="remedy" /></div>
           </div>
         </div>

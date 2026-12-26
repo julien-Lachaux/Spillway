@@ -4,7 +4,7 @@
 # The Linux binaries, named as `--version` names them: CI runs them to check the tag.
 binaries=(spillway spillway-env spillway-orchestrator spillway-project spillway-log)
 # Built and checked on their own systems by the `release native` job, only listed here: the same
-# binaries for ARM64 Linux, what a Windows workstation runs (docs/desktop.md), and the desktop
+# binaries for ARM64 Linux, what a Windows workstation runs (docs/en/desktop.md), and the desktop
 # application of every system.
 native=("${binaries[@]/%/-aarch64-unknown-linux-gnu}")
 windows=(spillway spillway-project)

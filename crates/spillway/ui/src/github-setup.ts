@@ -4,7 +4,7 @@ import { computed, ref, type Ref } from "vue";
 
 import type { DataClient } from "./data/client";
 import type { GithubAccess, GithubApp, GithubPage } from "./data/types";
-import { explain } from "./failure";
+import { explain, type Explained } from "./failure";
 
 export const setupSteps = ["app", "client", "link", "install"] as const;
 export type SetupStep = (typeof setupSteps)[number];
@@ -35,7 +35,7 @@ export interface GithubSetupState {
   app: Ref<GithubApp | null | undefined>;
   login: Ref<string | null | undefined>;
   access: Ref<GithubAccess[]>;
-  failure: Ref<string | null>;
+  failure: Ref<Explained | null>;
   done: Ref<SetupStep[]>;
   refresh: () => Promise<void>;
 }
@@ -44,15 +44,15 @@ export function useGithubSetup(client: DataClient): GithubSetupState {
   const app: GithubSetupState["app"] = ref(undefined);
   const login: GithubSetupState["login"] = ref(undefined);
   const access = ref<GithubAccess[]>([]);
-  const failure = ref<string | null>(null);
+  const failure = ref<Explained | null>(null);
 
   async function refresh(): Promise<void> {
-    const said: string[] = [];
+    const said: Explained[] = [];
     async function ask<T>(question: Promise<T>, without: T): Promise<T> {
       try {
         return await question;
       } catch (error) {
-        said.push(explain(error).text);
+        said.push(explain(error));
         return without;
       }
     }

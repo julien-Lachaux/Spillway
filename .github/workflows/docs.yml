@@ -1,0 +1,53 @@
+# Publish the documentation site (docs/, one book per language) on GitHub Pages, from `main`: the
+# site then describes the last version merged there. Nothing runs until GitHub Pages is turned on
+# (Settings > Pages > Source: GitHub Actions). Pull requests are checked by the `docs` job of ci.yml.
+name: Documentation site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time, and a publication that started is finished.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && github.event.repository.has_pages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false # nothing after the checkout needs them
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable (2026-12-10)
+        with:
+          toolchain: "1.100.1"
+      # The version of the `docs` job of ci.yml. Change both together.
+      - name: Install mdBook
+        run: cargo install --locked --version 0.5.4 mdbook
+      - name: Build
+        run: scripts/docs/build.sh
+      - name: Internal links
+        run: scripts/docs/check-links.sh target/docs/site
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: target/docs/site
+
+  # Runs nothing that was built: it only publishes the files. No other permission than Pages.
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write # proves to Pages which workflow deploys
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

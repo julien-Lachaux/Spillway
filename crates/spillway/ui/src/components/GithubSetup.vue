@@ -35,6 +35,8 @@ const step = computed<SetupStep | undefined>(() => setupSteps[at.value]);
 
 const state = ref<GuidedState>("idle");
 const status = ref("");
+/** The words of the core about a failure. */
+const detail = ref<string | null>(null);
 /** The installation was waited for too long: it is asked again on demand. */
 const stopped = ref(false);
 const typed = ref(props.app?.client_id ?? "");
@@ -65,11 +67,13 @@ function show(next: GuidedState, said = ""): void {
   state.value = next;
   stopped.value = false;
   status.value = said;
+  detail.value = null;
 }
 
 function failed(error: unknown): void {
-  const { text, detail } = explain(error);
-  show("failed", detail ? `${text} (${detail})` : text);
+  const why = explain(error);
+  show("failed", why.text);
+  detail.value = why.detail;
 }
 
 function passed(one: SetupStep): void {
@@ -264,6 +268,7 @@ const todo = computed<string[]>(() => {
         :manual="words.steps.app.manual"
         :state="state"
         :status="status"
+        :detail="detail"
         :previous="at > 0"
         :check="stopped ? words.steps.install.check : undefined"
         @act="act"

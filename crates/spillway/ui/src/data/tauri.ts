@@ -44,6 +44,9 @@ export function tauriClient(invoke: Invoke): DataClient {
     testProviders: () => call("provider_test"),
     createTask: ({ type, ...task }) => call("task_create", { ...task, task_type: type }),
     moveProject: (project, from, to) => call("project_move", { project, from, to }),
+    stopProject: (orchestrator, project, stopTasks) =>
+      call("project_stop", { orchestrator, project, stop_tasks: stopTasks }),
+    startProject: (orchestrator, project) => call("project_start", { orchestrator, project }),
     startWorkspace: (workspace) => call("workspace_up", { ...workspace }),
     openWorkspace: (environment, slug) => call("workspace_open", { environment, slug }),
     removeWorktree: (environment, path) => call("worktree_remove", { environment, path }),
@@ -61,13 +64,16 @@ export function tauriClient(invoke: Invoke): DataClient {
     approveTask: (orchestrator, task) => call("task_approve", { orchestrator, task }),
     rules: () => call("rules"),
     ruleRuns: (orchestrator, project, rule) => call("rule_runs", { orchestrator, project, rule }),
-    enableRule: (orchestrator, project, rule, environment, enabled) =>
-      call("rule_enable", { orchestrator, project, rule, environment, enabled }),
+    enableRule: (orchestrator, project, rule, environment, enabled, passphrase) =>
+      call("rule_enable", { orchestrator, project, rule, environment, enabled, passphrase }),
+    approvals: () => call("approvals"),
+    approve: (commands, passphrase) => call("approve", { commands, passphrase }),
     projectAgents: (environment, project) => call("project_agents", { environment, project }),
     markRead: (ids) => call("mark_read", { ids }),
     probeEnvironment: (name, address) => call("environment_probe", { name, address }),
     addEnvironment: (name, address, fingerprint) =>
       call("environment_add", { name, address, fingerprint }),
+    requestRoles: (environment, roles) => call("environment_roles", { environment, roles }),
     githubStatus: () => login(call("github_status")),
     githubApp: () => call("github_app"),
     checkGithubApp: (clientId) => call("github_app_check", { client_id: clientId }),

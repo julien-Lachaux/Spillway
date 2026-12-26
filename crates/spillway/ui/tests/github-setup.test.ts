@@ -111,6 +111,8 @@ describe("the guided setup of GitHub", () => {
     check.mockRejectedValueOnce(new CommandFailure("device_flow_disabled", "off"));
     await user.click(await button("Réessayer"));
     await said(/Cochez « Enable Device Flow »/);
+    // The words of the core are apart, and marked as English.
+    expect(page.getByText("off").lang).toBe("en");
     expect(await axeViolations()).toEqual([]);
   });
 

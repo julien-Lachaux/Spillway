@@ -197,6 +197,9 @@ impl<'s> Prompt<'s> {
                 let _ = write!(text, ", {range}{unit}");
             }
         }
+        if let Some(title) = node["title"].as_str() {
+            let _ = write!(text, ", {title}");
+        }
         if let Some(pattern) = node["pattern"].as_str() {
             let _ = write!(text, ", matching `{pattern}`");
         }

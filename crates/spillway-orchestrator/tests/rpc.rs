@@ -69,6 +69,7 @@ impl Home {
             .env("HOME", self.0.path())
             // An installed `spillway-env` must never be reached.
             .env("PATH", self.0.path().join("bin"))
+            .env("SPILLWAY_TEST_ROOT", self.0.path().join("root"))
             .env("SPILLWAY_TEST_TICK_MS", "50");
         c
     }
@@ -338,7 +339,7 @@ fn fake_env(home: &Home) {
          *'\"repo.list\"'*) {repos} ;;\n\
          *'\"provider.check\"'*) {providers} ;;\n\
          *'\"workspace.up\"'*) {up} ;;\n\
-         *'\"agent.start\"'*) {running} ;;\n\
+         *'\"agent.start\"'*|*'\"agent.stop\"'*) {running} ;;\n\
          *'\"agent.show\"'*) if [ -e \"$HOME/ended\" ]; then {done}; else {running}; fi ;;\n\
          *'\"workspace.changes\"'*) {changes} ;;\n\
          *'\"project.definition\"'*) if [ -e \"$HOME/definition\" ]; then cat \"$HOME/definition\"; \
@@ -489,4 +490,209 @@ fn a_rule_is_read_enabled_by_the_operator_and_shown() {
     assert_eq!(mode(&state), 0o600);
     home.ok("rule.enable", enable(false));
     assert_eq!(rule()["environments"][0]["enabled"], false);
+}
+
+/// On a remote environment, with the two real accounts. Root only, since it becomes each of them;
+/// everything is in a temporary folder.
+#[test]
+#[ignore = "needs root, to become each account"]
+fn only_the_operator_account_enables_a_rule_on_a_remote_environment() {
+    use std::os::unix::fs::chown;
+    use std::os::unix::process::CommandExt;
+    const AGENT: u32 = 54321;
+    const OPERATOR: u32 = 54322;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = |relative: &str| dir.path().join(relative);
+    let give = |relative: &str, owner: u32, mode: u32| {
+        chown(path(relative), Some(owner), Some(owner)).unwrap();
+        fs::set_permissions(path(relative), fs::Permissions::from_mode(mode)).unwrap();
+    };
+    for (folder, owner, mode) in [
+        ("", 0, 0o755),
+        ("root", 0, 0o755),
+        ("root/etc", 0, 0o755),
+        ("root/etc/spillway", 0, 0o755),
+        ("root/var", 0, 0o755),
+        ("root/var/lib", 0, 0o755),
+        ("root/var/lib/spillway", 0, 0o755),
+        ("root/var/lib/spillway/operator", OPERATOR, 0o755),
+        ("agent", AGENT, 0o700),
+        ("agent/.config", AGENT, 0o700),
+        ("agent/.config/spillway", AGENT, 0o700),
+        ("operator", OPERATOR, 0o700),
+    ] {
+        fs::create_dir_all(path(folder)).unwrap();
+        give(folder, owner, mode);
+    }
+    let accounts = format!(
+        "agent:x:{AGENT}:{AGENT}::/a:/bin/sh\n\
+         spillway-operator:x:{OPERATOR}:{OPERATOR}::/o:/bin/sh\n"
+    );
+    for (file, text) in [
+        ("root/etc/passwd", accounts.as_str()),
+        (
+            "root/etc/spillway/environment.conf",
+            "SPILLWAY_ENV_NAME=e2e\n",
+        ),
+        ("agent/.config/spillway/routing.toml", MATRIX),
+    ] {
+        fs::write(path(file), text).unwrap();
+        give(
+            file,
+            if file.starts_with("agent") { AGENT } else { 0 },
+            0o644,
+        );
+    }
+    // The program may be in a folder only root can enter.
+    fs::copy(BIN, path("orchestrator")).unwrap();
+    let command = |uid: u32, arg: &str| {
+        let home = path(if uid == AGENT { "agent" } else { "operator" });
+        let mut c = Command::new(path("orchestrator"));
+        c.arg(arg)
+            .uid(uid)
+            .gid(uid)
+            .current_dir(&home)
+            .env_clear()
+            .env("HOME", &home)
+            .env("PATH", home.join("bin"))
+            .env("SPILLWAY_TEST_ROOT", path("root"))
+            .env("SPILLWAY_TEST_TICK_MS", "50");
+        c
+    };
+    let ask = |uid: u32, name: &str, args: Value| -> Value {
+        let mut child = command(uid, "rpc")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let request = json!({"contract": 1, "command": name, "actor": "operator", "args": args});
+        let mut stdin = child.stdin.take().unwrap();
+        stdin.write_all(request.to_string().as_bytes()).unwrap();
+        drop(stdin);
+        serde_json::from_slice(&child.wait_with_output().unwrap().stdout).unwrap()
+    };
+
+    // `serve` runs nothing under the account that decides.
+    let refused = command(OPERATOR, "serve").output().unwrap();
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("operator account"));
+
+    let mut serve = command(AGENT, "serve")
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut first = String::new();
+    BufReader::new(serve.stderr.take().unwrap())
+        .read_line(&mut first)
+        .unwrap();
+    let _serve = Serve(serve);
+    assert!(first.starts_with("serving "), "{first}");
+    let assigned = ask(
+        AGENT,
+        "project.assign",
+        json!({"project": "demo", "environments": ["local"]}),
+    );
+    assert_eq!(assigned["ok"], true, "{assigned}");
+    let switch = |uid: u32, enabled: bool| {
+        let args = json!({"project": "demo", "rule": "scan", "environment": "local",
+                          "enabled": enabled});
+        ask(uid, "rule.enable", args)
+    };
+    // What `serve` takes as enabled, which moving the project gives.
+    let enabled = || {
+        let project = json!({"project": "demo"});
+        let exported = ask(AGENT, "project.export", project);
+        let back = json!({"project": "demo", "environments": ["local"]});
+        assert_eq!(ask(AGENT, "project.assign", back)["ok"], true);
+        exported["data"]["rules"]["scan"]["local"].is_string()
+    };
+
+    assert_eq!(switch(AGENT, true)["error"]["code"], "not_permitted");
+    assert!(!enabled());
+    // The state changed by hand.
+    let state = "agent/.local/state/spillway/orchestrator/rules/demo.json";
+    let forged = json!({"enabled": {"scan": {"local": "2999-01-01T00:00:00Z"}}});
+    fs::write(path(state), forged.to_string()).unwrap();
+    give(state, AGENT, 0o600);
+    assert!(!enabled());
+
+    assert_eq!(switch(OPERATOR, true)["ok"], true);
+    assert!(enabled());
+    assert_eq!(switch(AGENT, false)["ok"], true);
+    assert!(!enabled());
+    assert_eq!(switch(OPERATOR, true)["ok"], true);
+    assert!(enabled());
+    assert_eq!(switch(OPERATOR, false)["ok"], true);
+    assert!(!enabled());
+}
+
+#[test]
+fn one_project_is_stopped_and_started_while_another_works() {
+    let home = Home::new();
+    fake_env(&home);
+    let _serve = home.serve();
+    let demo = json!({"project": "demo"});
+    home.fails("project.stop", demo.clone(), "project_not_assigned");
+    for project in ["demo", "other"] {
+        home.ok(
+            "project.assign",
+            json!({"project": project, "environments": ["local"]}),
+        );
+    }
+    for (command, actor) in [
+        ("project.stop", "orchestrator"),
+        ("project.start", "acme/free@1"),
+    ] {
+        let (reply, status) = home.call(command, actor, demo.clone());
+        assert_eq!(
+            (&reply["error"]["code"], status),
+            (&json!("not_permitted"), 1)
+        );
+    }
+    home.fails(
+        "project.stop",
+        json!({"project": "demo", "stop_tasks": "yes"}),
+        "invalid_request",
+    );
+    let create = |project: &str| {
+        let mut task = with("project", json!(project));
+        task["level"] = json!(1);
+        let made = home.ok("task.create", task);
+        made["task"]["id"].as_str().unwrap().to_string()
+    };
+    let id = create("demo");
+    home.reaches(&id, "running");
+    home.fails("project.stop", demo.clone(), "tasks_running");
+    let stopped = home.ok(
+        "project.stop",
+        json!({"project": "demo", "stop_tasks": true}),
+    );
+    assert_eq!(stopped["tasks"], json!([id]));
+    home.reaches(&id, "waiting");
+
+    // Created while stopped: it waits, and the other project is still looked at.
+    let (kept, other) = (create("demo"), create("other"));
+    for _ in 0..200 {
+        let task = home.ok("task.show", json!({ "task": other }));
+        if task["task"]["waiting_reason"] == "no_environment" {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let shown = |id: &str| home.ok("task.show", json!({ "task": id }))["task"].clone();
+    assert_eq!(shown(&other)["waiting_reason"], "no_environment");
+    assert_eq!(shown(&kept)["state"], "waiting");
+    assert_eq!(shown(&kept)["waiting_reason"], Value::Null);
+    let status = home.ok("status", json!({}));
+    assert!(status["projects"][0]["stopped_at"].is_string(), "{status}");
+    assert_eq!(status["projects"][1]["stopped_at"], Value::Null);
+
+    home.ok("project.start", demo);
+    for _ in 0..200 {
+        if shown(&id)["attempts"][1].is_object() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    panic!("not started again: {}", shown(&id));
 }

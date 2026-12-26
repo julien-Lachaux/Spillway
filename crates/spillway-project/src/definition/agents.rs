@@ -16,6 +16,11 @@ pub struct AgentSettings {
 }
 
 impl AgentSettings {
+    /// The project's default image.
+    pub fn image(&self) -> Option<&str> {
+        self.image.as_deref()
+    }
+
     /// The image of the agents of `role`: the role's own, else the project's default.
     pub fn image_for(&self, role: &str) -> Option<&str> {
         self.role_images.get(role).unwrap_or(&self.image).as_deref()
@@ -89,10 +94,10 @@ mod tests {
     }
 
     #[test]
-    fn shared_is_the_default() {
+    fn standard_is_the_default() {
         assert_eq!(settings("").unwrap(), AgentSettings::default());
         assert!(
-            !settings("[agents]\nisolation = \"shared\"\n")
+            !settings("[agents]\nisolation = \"standard\"\n")
                 .unwrap()
                 .container
         );
@@ -102,6 +107,8 @@ mod tests {
     fn hostile_or_incomplete_settings_are_refused() {
         for bad in [
             "isolation = \"maybe\"",
+            // The former name of `standard`.
+            "isolation = \"shared\"",
             "isolation = { enabled = true }",
             "image = \"alpine\"",
             // A tag alone: what it names can change.

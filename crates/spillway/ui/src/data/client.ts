@@ -1,8 +1,12 @@
 import derived from "./derived.json";
 import fake from "./fake.json";
 import { CommandFailure } from "../failure";
+import { isAtWork } from "../model";
 import type {
   Activity,
+  ApprovalResult,
+  Approvals,
+  ChosenCommand,
   Collected,
   Configuration,
   ContainerUsage,
@@ -17,6 +21,7 @@ import type {
   GithubRepositories,
   History,
   Issue,
+  Journal,
   JournalLine,
   KeyState,
   LogEntry,
@@ -31,6 +36,7 @@ import type {
   ProjectAgents,
   ProjectGroup,
   ProjectRules,
+  Role,
   Reading,
   Route,
   RulePass,
@@ -38,6 +44,7 @@ import type {
   Settings,
   Task,
   TaskState,
+  ToApprove,
   TrackedTask,
   Wanted,
   Worktree,
@@ -62,10 +69,12 @@ export interface DataClient {
   /** `event.list`, newest first. */
   activity(): Promise<Collected<Activity>>;
   /** `journal.export` of every environment that answers, newest first. */
-  journal(): Promise<Collected<JournalLine>>;
+  journal(): Promise<Journal>;
   configuration(): Promise<Configuration>;
   /** `rule.list` of every orchestrator that answers. */
   rules(): Promise<Collected<ProjectRules>>;
+  /** `project.review` of every environment that answers: what waits, with the files it covers. */
+  approvals(): Promise<Approvals>;
   /** `rule.runs`: the passes of a rule, the last first. */
   ruleRuns(orchestrator: string, project: string, rule: string): Promise<RulePass[]>;
   /** The agents of the catalogue for the definition on a clone's base branch. */
@@ -101,16 +110,36 @@ export interface DataClient {
   approveTask(orchestrator: string, task: string): Promise<void>;
   /** `task.create`. Answers with the identifier of the task. */
   createTask(task: NewTask): Promise<string>;
-  /** `rule.enable`, on one environment of the project. */
-  enableRule(orchestrator: string, project: string, rule: string, environment: string, enabled: boolean): Promise<void>;
+  /**
+   * `rule.enable`, on one environment of the project. On a remote orchestrator, turning a rule on
+   * needs the operator key: `passphrase` opens it, unless `ssh-agent` holds it.
+   */
+  enableRule(
+    orchestrator: string,
+    project: string,
+    rule: string,
+    environment: string,
+    enabled: boolean,
+    passphrase?: string,
+  ): Promise<void>;
+  /**
+   * `project.approve`, of what `approvals` gave last and nothing else. `passphrase` opens the
+   * operator key for this batch, unless it is all on the workstation or `ssh-agent` holds the key.
+   */
+  approve(commands: ChosenCommand[], passphrase?: string): Promise<ApprovalResult>;
   /** Export on `from`, import and assign on `to`, release on `from`. */
   moveProject(project: string, from: string, to: string): Promise<void>;
+  /** `project.stop`: refused while tasks are at work, unless `stopTasks`. */
+  stopProject(orchestrator: string, project: string, stopTasks: boolean): Promise<void>;
+  startProject(orchestrator: string, project: string): Promise<void>;
   markRead(ids: string[]): Promise<void>;
   // Setting up (`specs/spec-ui-data.md`).
   /** The test of the connection to a new environment: nothing is kept. */
   probeEnvironment(name: string, address: string): Promise<OfferedEnvironment>;
   /** Pins the key with this fingerprint, the one the operator confirmed, and no other. */
   addEnvironment(name: string, address: string, fingerprint: string): Promise<OfferedEnvironment>;
+  /** The roles a remote environment must take, in place of its own. */
+  requestRoles(environment: string, roles: Role[]): Promise<void>;
   /** The linked account, or `null`. The token is never given to the view. */
   githubStatus(): Promise<string | null>;
   githubApp(): Promise<GithubApp>;
@@ -171,6 +200,7 @@ export interface FakeData {
   journal: JournalLine[];
   configuration: Configuration;
   rules: ProjectRules[];
+  approvals: ToApprove[];
   /** By `<project>/<rule>`. */
   rule_runs: Record<string, RulePass[]>;
   /** By project. */
@@ -241,17 +271,31 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
   let polls: number | null = null;
   const deployments: Deployment[] = [];
 
-  /** As the core: a new name, and an address without spaces or options. */
+  /** As the core: a new name, and an address that is no option of `ssh`. */
   function offered(name: string, address: string): OfferedEnvironment {
     const part = "[A-Za-z0-9_.][A-Za-z0-9_.-]*";
-    if (name === "local" || !/^[a-z0-9][a-z0-9-]*$/.test(name)) throw new Error("invalid_request");
-    if (!new RegExp(`^${part}@${part}$`).test(address)) throw new Error("invalid_request");
-    if (environments.some((e) => e.name === name)) throw new Error("name_taken");
-    if (address.includes("unreachable")) throw new Error("unreachable");
-    const old = address.includes("outdated");
+    const refuse = (code: string, detail = "") => {
+      throw new CommandFailure(code, detail);
+    };
+    if (name === "local" || !/^[a-z0-9][a-z0-9-]*$/.test(name)) refuse("invalid_request");
+    if (!new RegExp(`^(${part}@)?${part}$`).test(address)) refuse("invalid_request");
+    if (environments.some((e) => e.name === name)) refuse("name_taken");
+    const [user, server] = address.includes("@") ? address.split("@") : ["agent", address];
+    // The name of the server chooses how the test ends.
+    const ends: Record<string, [code: string, detail: string]> = {
+      unreachable: ["unreachable", "ssh: connect to host unreachable port 22: Connection timed out"],
+      unknown: ["server_unknown", "ssh: Could not resolve hostname unknown"],
+      refused: ["ssh_key_refused", "Permission denied (publickey)."],
+      empty: ["spillway_env_missing", "ended with status 127 and no result: spillway-env: command not found"],
+      legacy: ["legacy_spillway_env", "[spillway-env] ERROR: unknown command: version (up, down, ls, stats)"],
+    };
+    const end = ends[server!];
+    if (end) refuse(...end);
+    const old = server === "outdated";
     return {
       name,
       address,
+      target: { user: user!, server: `${server}.example.com`, port: "22" },
       fingerprint: `SHA256:made-up-fingerprint-of-${name}`,
       version: old ? "9.0.0" : "0.1.0",
       blocked: old ? "incompatible: update the spillway client" : null,
@@ -334,6 +378,13 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
   const thresholdOf = (environment: string, measure: "cpu" | "memory") =>
     configuration.environment_thresholds[environment]?.[measure] ?? configuration.thresholds[measure];
 
+  /** The operator key: the passphrase `wrong` does not open it. */
+  function unlock(passphrase: string | undefined): void {
+    if (configuration.ssh_agent) return;
+    if (!passphrase) throw new CommandFailure("passphrase_required");
+    if (passphrase === "wrong") throw new CommandFailure("passphrase_refused");
+  }
+
   /** Whether what the fake core computed still holds after the actions. */
   function holds(issue: Issue): boolean {
     const environment = environments.find((e) => e.name === issue.environment);
@@ -346,6 +397,7 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
         (t) => t.orchestrator === issue.environment && t.task.id === issue.task && t.task.state === state,
       );
     }
+    if (issue.type === "commands") return !!environment?.approvals?.length;
     if (issue.type === "cpu" || issue.type === "memory") {
       return issue.value >= thresholdOf(issue.environment, issue.type);
     }
@@ -527,6 +579,7 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
         if (!old.projects.includes(project)) throw new Error("project_not_assigned");
         if (next.projects.includes(project)) throw new Error("project_already_assigned");
         old.projects = old.projects.filter((p) => p !== project);
+        old.stopped = old.stopped.filter((p) => p !== project);
         next.projects = [...next.projects, project].sort();
         for (const tracked of all.tasks) {
           if (tracked.orchestrator !== from || tracked.task.project !== project) continue;
@@ -535,8 +588,46 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
           if (tracked.task.state === "running") tracked.task.state = "waiting";
         }
       }),
-    enableRule: (on, project, rule, environment, enabled) =>
+    stopProject: (on, project, stopTasks) =>
       answer(() => {
+        const found = orchestrator(on);
+        if (!found.projects.includes(project)) throw new Error("project_not_assigned");
+        const busy = all.tasks.filter(
+          (t) => t.orchestrator === on && t.task.project === project && isAtWork(t.task),
+        );
+        if (busy.length && !stopTasks) throw new Error("tasks_running");
+        for (const { task } of busy) {
+          if (task.state === "running") task.state = "waiting";
+          for (const attempt of task.attempts) attempt.outcome ??= "error";
+          if (task.review?.state === "running") task.review.state = "no_verdict";
+        }
+        if (!found.stopped.includes(project)) found.stopped.push(project);
+      }),
+    startProject: (on, project) =>
+      answer(() => {
+        const found = orchestrator(on);
+        if (!found.projects.includes(project)) throw new Error("project_not_assigned");
+        found.stopped = found.stopped.filter((p) => p !== project);
+      }),
+    approvals: () =>
+      answer(() => ({ ...collected(all.approvals, (a) => a.environment), skipped: [] })),
+    approve: (commands, passphrase) =>
+      answer(() => {
+        const shown = commands.map((c) =>
+          all.approvals.find((a) => a.environment === c.environment && a.fingerprint === c.fingerprint),
+        );
+        if (!shown.length || shown.includes(undefined)) throw new CommandFailure("review_changed");
+        if (commands.some((c) => c.environment !== "local")) unlock(passphrase);
+        all.approvals = all.approvals.filter((a) => !shown.includes(a));
+        for (const { environment, fingerprint } of commands) {
+          const found = reachable(environment);
+          found.approvals = found.approvals?.filter((a) => a.fingerprint !== fingerprint) ?? null;
+        }
+        return { approved: commands, failed: [] };
+      }),
+    enableRule: (on, project, rule, environment, enabled, passphrase) =>
+      answer(() => {
+        if (enabled && on !== "local") unlock(passphrase);
         if (!orchestrator(on).projects.includes(project)) throw new Error("project_not_assigned");
         const found = all.rules
           .find((p) => p.orchestrator === on && p.project === project)
@@ -569,7 +660,7 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
     addEnvironment: (name, address, fingerprint) =>
       answer(() => {
         const found = offered(name, address);
-        if (found.fingerprint !== fingerprint) throw new Error("fingerprint_changed");
+        if (found.fingerprint !== fingerprint) throw new CommandFailure("fingerprint_changed");
         environments.push({
           name,
           address,
@@ -585,6 +676,7 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
         });
         return found;
       }),
+    requestRoles: (environment) => answer(() => void reachable(environment)),
     githubStatus: () => answer(() => account),
     githubApp: () => answer(() => ({ ...app })),
     checkGithubApp: (clientId) =>
@@ -671,7 +763,7 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
     tasks: () => answer(() => collected(all.tasks, (t) => t.orchestrator)),
     // The events were read before an environment fell silent: all are kept.
     activity: () => answer(() => ({ items: all.activity, missing: [] })),
-    journal: () => answer(() => collected(all.journal, (l) => l.environment)),
+    journal: () => answer(() => ({ ...collected(all.journal, (l) => l.environment), unreadable: [] })),
     configuration: () => answer(() => configuration),
     saveConfiguration: (change) => answer(() => (configuration = { ...configuration, ...change })),
     listEnvironments: () => answer(() => environments),
