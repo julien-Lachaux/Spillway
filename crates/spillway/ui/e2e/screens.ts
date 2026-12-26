@@ -28,6 +28,7 @@ export const screens: [string, string, string, string][] = [
   ["task-approval", "#/tasks/local%2Ft-4", "Rewrite the billing rules", "validation de l'opérateur"],
   ["task-unknown", "#/tasks/local%2Fnothing", "Tâches", "Cette tâche n'est pas connue."],
   ["groups", "#/groups", "Groupes", "tools/demo-cli"],
+  ["group", "#/groups/tools", "tools", "Projets du groupe"],
   ["new-task", "#/tasks/new", "Nouvelle tâche", "Consignes"],
   ["welcome", "#/welcome", "Premiers pas", "spillway github link"],
   ["add-environment", "#/add-environment", "Ajouter un environnement", "Connexion SSH par clé seulement"],

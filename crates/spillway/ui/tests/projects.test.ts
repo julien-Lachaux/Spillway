@@ -61,3 +61,15 @@ describe("the project screen", () => {
     expect(await screen.findByText("Projet sans commande de démarrage")).toBeTruthy();
   });
 });
+
+it("opens a group on the projects it holds", async () => {
+  const user = userEvent.setup();
+  const screen = mount(fakeClient(), "#/groups");
+  const link = await screen.findByRole("link", { name: "tools" });
+  link.focus();
+  await user.keyboard("{Enter}");
+  await screen.findByRole("heading", { level: 1, name: "tools" });
+  const table = screen.getByRole("region", { name: "Projets du groupe tools" });
+  expect(within(table).getByRole("link", { name: "tools/demo-cli" })).toBeTruthy();
+  expect(await axeViolations()).toEqual([]);
+});

@@ -815,3 +815,10 @@ export const workspaceText = {
 export const taskText = {
   waitingTitle: "La tâche attend",
 };
+
+export const groupText = {
+  unknown: "Ce groupe n'est pas connu.",
+  projects: "Projets du groupe",
+  columns: ["Projet", "Dépôt GitHub", "Cloné sur", "Ateliers"],
+  caption: (group: string) => `Projets du groupe ${group}`,
+};

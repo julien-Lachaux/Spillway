@@ -42,6 +42,7 @@ import OrchestratorScreen from "./screens/OrchestratorScreen.vue";
 import TaskScreen from "./screens/TaskScreen.vue";
 import TasksScreen from "./screens/TasksScreen.vue";
 import { useShortcuts } from "./shortcuts";
+import GroupScreen from "./screens/GroupScreen.vue";
 import GroupsScreen from "./screens/GroupsScreen.vue";
 import NewTaskScreen from "./screens/NewTaskScreen.vue";
 import NewWorkspaceScreen from "./screens/NewWorkspaceScreen.vue";
@@ -111,12 +112,14 @@ const workspace = computed(() => {
   }
   return null;
 });
+const group = computed(() => (route.value.screen === "groups" ? route.value.item : null));
 const title = computed(
   () =>
     environment.value?.name ??
     project.value?.id ??
     workspace.value?.workspace.branch ??
     task.value?.task.title ??
+    group.value ??
     (newTask.value
       ? text.newTask
       : newWorkspace.value
@@ -410,7 +413,10 @@ watch(route, async () => {
         :client="client"
         :environments="environments"
       />
-      <GroupsScreen v-else-if="route.screen === 'groups'" :projects="linkedProjects" />
+      <template v-else-if="route.screen === 'groups'">
+        <GroupsScreen v-if="group === null" :projects="linkedProjects" />
+        <GroupScreen v-else :key="group" :group="group" :projects="linkedProjects" />
+      </template>
       <NotificationsScreen
         v-else-if="route.screen === 'notifications'"
         :client="client"
