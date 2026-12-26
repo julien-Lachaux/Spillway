@@ -14,7 +14,7 @@ const title = (screen: ReturnType<typeof mount>, name: string) =>
 describe("the orchestrator, tasks, activity and journal screens", () => {
   it("does not say that a silent orchestrator is stopped", async () => {
     const screen = mount(fakeClient(), "#/orchestrator/processes");
-    const row = (await screen.findByRole("link", { name: "dev-server-2" })).closest("tr")!;
+    const row = (await screen.findByRole("link", { name: "Service sur dev-server-2" })).closest("tr")!;
     expect(row.textContent).toContain("État inconnu");
   });
 

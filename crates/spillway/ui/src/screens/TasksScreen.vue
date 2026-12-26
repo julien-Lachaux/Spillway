@@ -100,7 +100,7 @@ function clear(): void {
               <span v-else class="detail">{{ text.automatic }}</span>
             </td>
             <td>
-              <a v-if="task.workspace && runsOn" :href="href('workspaces', `${runsOn}/${task.workspace}`)">{{ task.workspace }}</a>
+              <a v-if="task.workspace && runsOn" :href="href('workspaces', `${runsOn}/${task.workspace}`)">{{ task.branch ?? task.workspace }}</a>
               <span v-else class="detail">{{ text.noWorkspaceYet }}</span>
             </td>
             <td><TaskLinks :tracked="{ orchestrator, task }" :environments="environments" /></td>

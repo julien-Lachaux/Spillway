@@ -676,7 +676,6 @@ export const text = {
   executionEnvironment: "Environnement d'exécution",
   createTask: "Créer la tâche",
   taskCreated: "Tâche créée.",
-  moveTo: (project: string) => `Nouvel orchestrateur de ${project}`,
   move: (project: string) => `Déplacer ${project}`,
   moveTitle: (project: string, to: string) => `Déplacer ${project} vers ${to} ?`,
   moveDetail: "Les sessions des agents sont arrêtées et leurs tâches remises en attente. Une tâche de niveau 5 devra être validée de nouveau.",
@@ -835,4 +834,11 @@ export const runnerText = {
   queueName: (runner: string) => `Voir la file de ${runner}`,
   runningRun: (task: string, project: string) => `${task} · ${project}`,
   closing: "La file complète de chaque runner est dans l'onglet File de sa fiche.",
+};
+
+export const orchestratorText = {
+  place: "Où tourne l'orchestrateur de ce projet",
+  placeName: (project: string) => `Où tourne l'orchestrateur de ${project}`,
+  moveTo: (place: string, project: string) => `${place} : déplacer ${project}`,
+  one: "Un seul orchestrateur peut être actif par projet : en passer un en marche arrête l'autre. Le choix de l'environnement d'exécution de chaque tâche est indépendant.",
 };

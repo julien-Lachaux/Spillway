@@ -62,13 +62,13 @@ const opened = props.tab === "projects" || props.tab === "processes" ? props.tab
       <p v-if="orchestrators === null" class="reason">{{ text.unknown }}</p>
       <p v-else-if="projects.length === 0" class="detail">{{ text.noOrchestrator }}</p>
       <template v-else>
-        <section v-for="project in projects" :key="`${project.orchestrator.environment}/${project.name}`" class="card">
-          <h2><a :href="href('projects', project.name)">{{ project.name }}</a></h2>
-          <p>
+        <section v-for="project in projects" :key="`${project.orchestrator.environment}/${project.name}`" class="card project">
+          <div class="card-head">
+            <h2><a :href="href('projects', project.name)">{{ project.name }}</a></h2>
             <span class="badge" :data-state="project.orchestrator.state === 'running' ? 'running' : 'stopped'">
               {{ project.orchestrator.state === "running" ? text.activeOrchestrator : text.orchestratorState[project.orchestrator.state] }}
             </span>
-          </p>
+          </div>
           <p class="detail">
             {{ text.orchestratorRuns(where(project.orchestrator.environment), project.orchestrator.since ? dateTime(project.orchestrator.since) : null, project.count("running")) }}
           </p>
@@ -101,12 +101,16 @@ const opened = props.tab === "projects" || props.tab === "processes" ? props.tab
                   <span class="mono">spillway-orchestrator</span>
                   <span class="detail">{{ one.version ?? text.unknown }}</span>
                 </th>
-                <td><a :href="href('environments', one.environment)">{{ one.environment }}</a></td>
-                <td>{{ text.orchestratorState[one.state] }}</td>
+                <td><a :href="href('environments', one.environment)">{{ where(one.environment) }}</a></td>
+                <td>
+                  <span class="badge" :data-state="one.state === 'running' ? 'running' : 'stopped'">{{ text.orchestratorState[one.state] }}</span>
+                </td>
                 <td>{{ one.since ? dateTime(one.since) : "—" }}</td>
                 <td>
-                  <span v-for="name in one.projects" :key="name"><a :href="href('projects', name)">{{ name }}</a> </span>
-                  <span v-if="one.projects.length === 0" class="detail">{{ text.noResult }}</span>
+                  <ul v-if="one.projects.length" class="chips">
+                    <li v-for="name in one.projects" :key="name" class="chip"><a :href="href('projects', name)">{{ name }}</a></li>
+                  </ul>
+                  <span v-else class="detail">{{ text.noResult }}</span>
                 </td>
               </tr>
             </tbody>

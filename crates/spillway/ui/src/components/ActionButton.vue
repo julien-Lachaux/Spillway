@@ -30,6 +30,8 @@ const props = defineProps<{
     list?: { heading: string; items: string[] };
     /** A name to type before the question can be answered yes. */
     typed?: { label: string; name: string };
+    /** What the confirming button says, when the button's own words would not. */
+    action?: string;
   };
   /** For a deletion: a long press comes before the question. */
   hold?: boolean;
@@ -158,8 +160,8 @@ async function run(): Promise<void> {
           <p class="dialog-actions">
             <AlertDialogCancel type="button">{{ text.cancel }}</AlertDialogCancel>
             <!-- The action closes the question by itself: while the name is missing, a button that does not. -->
-            <button v-if="refused" type="button" :class="look ?? 'primary'" aria-disabled="true">{{ label }}</button>
-            <AlertDialogAction v-else type="button" :class="look ?? 'primary'" @click="run">{{ label }}</AlertDialogAction>
+            <button v-if="refused" type="button" :class="look ?? 'primary'" aria-disabled="true">{{ confirm.action ?? label }}</button>
+            <AlertDialogAction v-else type="button" :class="look ?? 'primary'" @click="run">{{ confirm.action ?? label }}</AlertDialogAction>
           </p>
         </AlertDialogContent>
       </AlertDialogPortal>

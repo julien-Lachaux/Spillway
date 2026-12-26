@@ -107,7 +107,7 @@ describe("moving a project", () => {
     const user = userEvent.setup();
     const client = fakeClient();
     mount(client, "#/orchestrator/projects");
-    await user.click(await page.findByRole("button", { name: "Déplacer demo-site" }));
+    await user.click(await page.findByRole("button", { name: "Service sur dev-server-1 : déplacer demo-site" }));
     const dialog = await page.findByRole("alertdialog");
     await user.click(within(dialog).getByRole("button", { name: "Déplacer demo-site" }));
     expect(await page.findByText("demo-site déplacé vers dev-server-1.")).toBeTruthy();

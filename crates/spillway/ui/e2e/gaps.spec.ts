@@ -41,7 +41,7 @@ test("creates a task, then shows it", async ({ page }) => {
 
 test("moves a project once confirmed", async ({ page }) => {
   await open(page, "#/orchestrator/projects");
-  await page.getByRole("button", { name: "Déplacer demo-site" }).click();
+  await page.getByRole("button", { name: "Service sur dev-server-1 : déplacer demo-site" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Déplacer demo-site" }).click();
   await expect(page.getByText("demo-site déplacé vers dev-server-1.")).toBeAttached();
   const card = page.locator("section").filter({ has: page.getByRole("link", { name: "demo-site", exact: true }) });

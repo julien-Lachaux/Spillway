@@ -1917,3 +1917,32 @@ td.worktree {
   justify-content: space-between;
   gap: 12px;
 }
+
+.card.project h2 {
+  margin: 0;
+}
+
+.place {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+
+.place-label {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.segments {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.segments button[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-bg);
+  color: var(--color-accent);
+  font-weight: 600;
+}
