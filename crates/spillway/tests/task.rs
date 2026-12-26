@@ -457,6 +457,70 @@ fn status_says_which_orchestrator_cannot_be_read() {
 }
 
 #[test]
+fn a_project_is_stopped_and_started_alone() {
+    let home = Home::new();
+    home.answer("project.stop", json!({"project": "demo", "tasks": ["t1"]}));
+    home.answer("project.start", json!({"project": "demo"}));
+    let o = home.run(&["orchestrator", "stop", "demo", "--stop-tasks"]);
+    assert_eq!(
+        said(&o),
+        "demo: stopped on local, 1 task(s) at work put back to waiting\n"
+    );
+    let o = home.run(&["orchestrator", "start", "demo"]);
+    assert_eq!(said(&o), "demo: started on local\n");
+    let asked = home.requests();
+    let sent: Vec<Value> = asked
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(
+        sent[0]["args"],
+        json!({"project": "demo", "stop_tasks": true})
+    );
+    assert_eq!(sent[1]["args"], json!({"project": "demo"}));
+
+    // Nothing is stopped in passing: the refusal says how to agree.
+    home.write(
+        "answers/project.stop",
+        "{\"ok\":false,\"contract\":1,\"error\":{\"code\":\"tasks_running\",\"message\":\"1 at work\"}}\n",
+    );
+    let o = home.run(&["orchestrator", "stop", "demo"]);
+    assert_eq!(o.status.code(), Some(1), "{}", said(&o));
+    assert!(
+        said(&o).contains("(tasks_running); --stop-tasks"),
+        "{}",
+        said(&o)
+    );
+
+    let o = home.run(&["orchestrator", "start", "demo", "--stop-tasks"]);
+    assert_eq!(o.status.code(), Some(2), "{}", said(&o));
+}
+
+#[test]
+fn status_shows_a_project_stopped_alone() {
+    let home = Home::new();
+    let of = |name: &str, stopped: Value| {
+        json!({"project": name, "environments": ["local"],
+               "assigned_at": "2026-12-23T10:00:00Z", "stopped_at": stopped})
+    };
+    home.answer(
+        "status",
+        status_of(json!([
+            of("demo", json!("2026-12-24T09:00:00Z")),
+            of("other", Value::Null)
+        ])),
+    );
+    let o = home.run(&["orchestrator", "status"]);
+    let text = said(&o);
+    let states: Vec<_> = text
+        .lines()
+        .skip(1)
+        .map(|l| l.split_whitespace().nth(1).unwrap())
+        .collect();
+    assert_eq!(states, ["stopped", "running"], "{text}");
+}
+
+#[test]
 fn a_refusal_of_the_orchestrator_is_shown_with_its_code() {
     let home = Home::new();
     home.answer("status", json!({"projects": []}));

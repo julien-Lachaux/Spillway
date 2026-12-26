@@ -10,7 +10,7 @@ import type { DataClient } from "../data/client";
 import type { Collected, Orchestrator, ProjectRules } from "../data/types";
 import { agentHref, atLeast, commandText, isEnabled, rulesOf, type Project } from "../model";
 import { href } from "../route";
-import { agentName, projectText, rulesText, ruleTrigger, text } from "../strings";
+import { agentName, orchestratorText, projectText, rulesText, ruleTrigger, text } from "../strings";
 
 const props = defineProps<{
   client: DataClient;
@@ -50,6 +50,7 @@ const place = computed(() => {
   if (props.orchestrators === null) return text.unknown;
   const found = props.orchestrators.find((o) => o.projects.includes(props.project.id));
   if (!found) return projectText.noOrchestrator;
+  if (found.stopped.includes(props.project.id)) return orchestratorText.stopped;
   return found.environment === "local" ? text.workstation : text.serviceOn(found.environment);
 });
 /** `null`: not known. */

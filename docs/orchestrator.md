@@ -40,6 +40,8 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | `task.publication` (operator) | `task`, `number`, `title` | Yes |
 | `task.pull-request` (operator) | `task`, `state` (`open`, `merged`, `closed`), `done?` (with `closed`: the task is done) | Yes |
 | `task.link` (operator) | `task`, `card` (`id`, `title`, `list`) | Yes |
+| `project.stop` (operator) | `project`, `stop_tasks?` | Yes |
+| `project.start` (operator) | `project` | Yes |
 | `project.export`, `project.release` (operator) | `project` | Yes |
 | `project.import` (operator) | `project`, `tasks[]`, `rules?` (what `project.export` gave) | Yes |
 | `rule.list` | `project?` | No |
@@ -60,6 +62,8 @@ From the workstation, for the operator:
 ```bash
 spillway orchestrator assign <project> <env>... [--orchestrator <env>] \
     [--max-attempts <n>] [--session-timeout <seconds>]
+spillway orchestrator stop <project> [--stop-tasks] [--orchestrator <env>]
+spillway orchestrator start <project> [--orchestrator <env>]
 spillway orchestrator status [--orchestrator <env>] [--json]
 spillway task link <task-id> --card <id> --title <title> --list <list> [--orchestrator <env>]
 spillway task done <task-id> [--orchestrator <env>]
@@ -71,6 +75,11 @@ spillway task done <task-id> [--orchestrator <env>]
   environment is asked first: if one already manages the project, or cannot be checked, nothing
   is assigned. An unreachable environment is passed over only when its roles, as last read, do
   not include `orchestrator`. To change orchestrator, use `spillway task move`.
+- `stop` stops the work on one project; the others go on. Its waiting tasks are no longer given
+  out and its rules start nothing. With tasks at work (a session, its tests or a reviewer) it is
+  refused, unless `--stop-tasks`: they are stopped and wait again, and the interrupted attempt
+  counts. The project stays assigned, and `start` resumes it. A push made meanwhile is seen then,
+  as after a stop of `serve`.
 - `status` lists, for every known environment, the projects its orchestrator manages, their
   environments and since when. It changes nothing. An environment that cannot be asked is listed
   as `unreachable` (or `incompatible`, `error`) and the command succeeds, unless it is the one

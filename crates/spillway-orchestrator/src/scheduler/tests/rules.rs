@@ -498,3 +498,19 @@ fn the_list_and_the_runs_say_what_the_screen_shows() {
         assert_eq!(read("rule.runs", args).unwrap_err().code, code);
     }
 }
+
+#[test]
+fn a_rule_starts_nothing_while_its_project_is_stopped() {
+    let w = World::watching("security", "one");
+    let demo = || json!({"project": "demo"});
+    w.request("project.stop", demo()).unwrap();
+    let asked = w.fake.called("project.refs").len();
+    w.push("main", B);
+    w.look();
+    assert_eq!(w.rules().passes, []);
+    assert_eq!(w.fake.called("project.refs").len(), asked);
+    // As after a stop of `serve`: the last push made meanwhile is seen.
+    w.request("project.start", demo()).unwrap();
+    w.look();
+    assert_eq!(w.rules().passes.len(), 1);
+}
