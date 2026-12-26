@@ -11,6 +11,7 @@ use spillway_common::request::{Actor, Request};
 use spillway_log::fields;
 use spillway_routing::{is_project_id, Matrix};
 
+use crate::configuration;
 use crate::environments::Environments;
 use crate::error::Failure;
 use crate::events;
@@ -33,8 +34,11 @@ const READS: [&str; 9] = [
     "task.show",
     "task.log",
 ];
-const MUTATIONS: [&str; 12] = [
+const MUTATIONS: [&str; 15] = [
+    "configuration.import",
     "rule.enable",
+    "project.stop",
+    "project.start",
     "project.export",
     "project.import",
     "project.release",
@@ -280,7 +284,8 @@ fn status(store: &Store, environments: &dyn Environments) -> Result<Value, Failu
         .projects()?
         .into_iter()
         .map(|(name, p)| {
-            json!({"project": name, "environments": p.environments, "assigned_at": p.assigned_at})
+            json!({"project": name, "environments": p.environments, "assigned_at": p.assigned_at,
+                   "stopped_at": p.stopped_at})
         })
         .collect();
     let (tasks, _) = store.tasks_and_failure()?;
@@ -317,11 +322,18 @@ pub struct Context<'a> {
 pub fn mutate(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failure> {
     match request.command.as_str() {
         "project.assign" => assign(store, cx, request),
+        "configuration.import" => {
+            let folder = spillway::environments::folder()
+                .map_err(|why| Failure::new("not_configured", why))?;
+            configuration::import(store, &folder, request)
+        }
         "rule.enable" => enable(store, cx, request),
         "task.create" => create(store, cx, request),
         "task.approve" => approve(store, cx, request),
         "task.stop" => stop(store, cx, request),
         "task.retry" => retry(store, cx, request),
+        "project.stop" => moving::stop(store, cx, request),
+        "project.start" => moving::start(store, request),
         "project.export" => moving::export(store, cx, request),
         "project.import" => moving::import(store, request),
         "project.release" => moving::release(store, request),
@@ -391,12 +403,23 @@ fn assign(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failu
             "this orchestrator already manages the project",
         ));
     }
+    // A project taken back returns to the environments it had.
+    if !projects.contains_key(project) {
+        if let Some(name) = environments.iter().find(|n| !cx.environments.knows(n)) {
+            return Err(Failure::new(
+                "not_configured",
+                format!("this orchestrator does not know the environment {name}"),
+            ));
+        }
+    }
     let assigned = Project {
         environments,
         assigned_at: cx.now.into(),
         max_attempts,
         session_timeout_seconds,
         exported: false,
+        // Taken back as it was: a move that failed does not start a stopped project.
+        stopped_at: projects.get(project).and_then(|p| p.stopped_at.clone()),
     };
     projects.insert(project.into(), assigned.clone());
     store.save_projects(&projects)?;

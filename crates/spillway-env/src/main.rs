@@ -12,6 +12,7 @@ mod command;
 mod command_line;
 mod engine;
 mod environment;
+mod gate;
 mod identity;
 mod install;
 mod journal;
@@ -88,7 +89,11 @@ fn main() -> ExitCode {
 fn execute(args: &[OsString]) -> Result<Output, ContractError> {
     let wants_json = cli::wants_json(args);
     let model = std::env::var("SPILLWAY_MODEL").ok();
-    let invocation = cli::parse(args, model.as_deref())?;
+    let mut invocation = cli::parse(args, model.as_deref())?;
+    let gated = invocation == Invocation::Gate;
+    if gated {
+        invocation = gate::asked(std::env::var_os(gate::ASKED).as_deref())?;
+    }
     // These read nothing on the machine and answer anywhere, also for root: the update service
     // checks a new binary with `version`.
     match invocation {
@@ -107,6 +112,7 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
             ));
         }
         Invocation::Rpc
+        | Invocation::Gate
         | Invocation::Setup(_)
         | Invocation::Install(_)
         | Invocation::Run(_)
@@ -206,6 +212,9 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
         }
         _ => {
             let request = read_request()?;
+            if gated {
+                gate::check(&request)?;
+            }
             if request.command == "identity.export" {
                 return Err(ContractError::invalid(
                     "identity.export prints shell code: command line only (use identity.show)",

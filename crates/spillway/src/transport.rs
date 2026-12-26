@@ -35,7 +35,12 @@ pub struct Pin {
 
 pub enum Target {
     Local,
-    Remote { address: String, pin: Pin },
+    Remote {
+        address: String,
+        pin: Pin,
+        /// The private key to present, instead of those of the account.
+        key: Option<PathBuf>,
+    },
 }
 
 /// Lend nothing of the workstation to an environment, whatever the `ssh` configuration says: no
@@ -62,18 +67,31 @@ pub fn pinned(file: &Path, name: &str) -> Result<Vec<String>, String> {
     .options()
 }
 
+/// A file as the value of an `ssh` option.
+fn quoted(file: &Path) -> Result<String, String> {
+    file.to_str()
+        // `%` is expanded by ssh, `"` ends the value.
+        .filter(|f| !f.contains(['%', '"', '$']))
+        .map(|f| format!("\"{f}\""))
+        .ok_or_else(|| "the configuration folder has a name ssh cannot take".into())
+}
+
+/// The `-o` options that present this key and none of those an agent holds.
+fn key_options(key: &Path) -> Result<[String; 3], String> {
+    Ok([
+        format!("IdentityFile={}", quoted(key)?),
+        "IdentitiesOnly=yes".into(),
+        "IdentityAgent=none".into(),
+    ])
+}
+
 impl Pin {
     fn options(&self) -> Result<Vec<String>, String> {
-        let file = self
-            .file
-            .to_str()
-            // `%` is expanded by ssh, `"` ends the value.
-            .filter(|f| !f.contains(['%', '"', '$']))
-            .ok_or("the configuration folder has a name ssh cannot take")?;
+        let file = quoted(&self.file)?;
         let checking = if self.learn { "accept-new" } else { "yes" };
         Ok([
             format!("HostKeyAlias={}", key_alias(&self.name)),
-            format!("UserKnownHostsFile=\"{file}\""),
+            format!("UserKnownHostsFile={file}"),
             "GlobalKnownHostsFile=/dev/null".into(),
             format!("StrictHostKeyChecking={checking}"),
             "KnownHostsCommand=none".into(),
@@ -115,13 +133,13 @@ fn command(target: &Target, program: Program, verb: Verb) -> Result<Command, Str
         Verb::Version => "version",
         Verb::Rpc => "rpc",
     };
-    let (address, pin) = match target {
+    let (address, pin, key) = match target {
         Target::Local => {
             let mut command = Command::new(program.name());
             command.arg(verb);
             return Ok(command);
         }
-        Target::Remote { address, pin } => (address, pin),
+        Target::Remote { address, pin, key } => (address, pin, key),
     };
     let mut options: Vec<String> = [
         "BatchMode=yes",
@@ -135,6 +153,9 @@ fn command(target: &Target, program: Program, verb: Verb) -> Result<Command, Str
     .collect();
     options.push(format!("ConnectTimeout={CONNECT_SECONDS}"));
     options.extend(pin.options()?);
+    if let Some(key) = key {
+        options.extend(key_options(key)?);
+    }
     let mut command = Command::new("ssh");
     // From the desktop application, `ssh` must not open a console window at each call.
     #[cfg(windows)]
@@ -309,5 +330,47 @@ impl Ended {
             &self.said
         };
         format!("ended with {status} and no result: {said}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn arguments(key: Option<PathBuf>) -> Result<Vec<String>, String> {
+        let target = Target::Remote {
+            address: "agent@dev-1".into(),
+            pin: Pin {
+                name: "dev-1".into(),
+                file: "/c/known_hosts.d/dev-1".into(),
+                learn: false,
+            },
+            key,
+        };
+        let command = command(&target, Program::Env, Verb::Rpc)?;
+        Ok(command
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect())
+    }
+
+    #[test]
+    fn a_dedicated_key_is_the_only_one_presented() {
+        let with = arguments(Some("/c/a b/key".into())).unwrap();
+        for option in [
+            "IdentityFile=\"/c/a b/key\"",
+            "IdentitiesOnly=yes",
+            "IdentityAgent=none",
+        ] {
+            assert!(with.iter().any(|a| a == option), "{option}: {with:?}");
+        }
+        assert_eq!(
+            with[with.len() - 4..],
+            ["--", "agent@dev-1", "spillway-env", "rpc"]
+        );
+        let without = arguments(None).unwrap();
+        assert!(!without.iter().any(|a| a.starts_with("Identit")));
+        // ssh would expand it.
+        assert!(arguments(Some("/c/%h/key".into())).is_err());
     }
 }

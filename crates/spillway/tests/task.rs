@@ -457,6 +457,70 @@ fn status_says_which_orchestrator_cannot_be_read() {
 }
 
 #[test]
+fn a_project_is_stopped_and_started_alone() {
+    let home = Home::new();
+    home.answer("project.stop", json!({"project": "demo", "tasks": ["t1"]}));
+    home.answer("project.start", json!({"project": "demo"}));
+    let o = home.run(&["orchestrator", "stop", "demo", "--stop-tasks"]);
+    assert_eq!(
+        said(&o),
+        "demo: stopped on local, 1 task(s) at work put back to waiting\n"
+    );
+    let o = home.run(&["orchestrator", "start", "demo"]);
+    assert_eq!(said(&o), "demo: started on local\n");
+    let asked = home.requests();
+    let sent: Vec<Value> = asked
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(
+        sent[0]["args"],
+        json!({"project": "demo", "stop_tasks": true})
+    );
+    assert_eq!(sent[1]["args"], json!({"project": "demo"}));
+
+    // Nothing is stopped in passing: the refusal says how to agree.
+    home.write(
+        "answers/project.stop",
+        "{\"ok\":false,\"contract\":1,\"error\":{\"code\":\"tasks_running\",\"message\":\"1 at work\"}}\n",
+    );
+    let o = home.run(&["orchestrator", "stop", "demo"]);
+    assert_eq!(o.status.code(), Some(1), "{}", said(&o));
+    assert!(
+        said(&o).contains("(tasks_running); --stop-tasks"),
+        "{}",
+        said(&o)
+    );
+
+    let o = home.run(&["orchestrator", "start", "demo", "--stop-tasks"]);
+    assert_eq!(o.status.code(), Some(2), "{}", said(&o));
+}
+
+#[test]
+fn status_shows_a_project_stopped_alone() {
+    let home = Home::new();
+    let of = |name: &str, stopped: Value| {
+        json!({"project": name, "environments": ["local"],
+               "assigned_at": "2026-12-23T10:00:00Z", "stopped_at": stopped})
+    };
+    home.answer(
+        "status",
+        status_of(json!([
+            of("demo", json!("2026-12-24T09:00:00Z")),
+            of("other", Value::Null)
+        ])),
+    );
+    let o = home.run(&["orchestrator", "status"]);
+    let text = said(&o);
+    let states: Vec<_> = text
+        .lines()
+        .skip(1)
+        .map(|l| l.split_whitespace().nth(1).unwrap())
+        .collect();
+    assert_eq!(states, ["stopped", "running"], "{text}");
+}
+
+#[test]
 fn a_refusal_of_the_orchestrator_is_shown_with_its_code() {
     let home = Home::new();
     home.answer("status", json!({"projects": []}));
@@ -544,4 +608,71 @@ fn a_project_moves_and_comes_back_when_the_new_orchestrator_refuses() {
     assert!(asked
         .lines()
         .any(|l| !l.starts_with("box ") && l.contains("project.assign")));
+}
+
+#[test]
+fn a_remote_orchestrator_gets_the_matrix_and_the_chosen_environments_only() {
+    let home = Home::new();
+    box_environment(&home);
+    let matrix = include_str!("../../spillway-routing/examples/routing.toml");
+    home.write(".config/spillway/routing.toml", matrix);
+    let host_key = "spillway-box ssh-ed25519 AAAA\n";
+    home.write(".config/spillway/known_hosts.d/box", host_key);
+    let answer = |key: &str| {
+        let data = json!({"environments": ["box"], "public_key": key});
+        let line = json!({"ok": true, "contract": 1, "data": data});
+        home.write("remote/configuration.import", &format!("{line}\n"));
+    };
+    answer("ssh-ed25519 AAAAkey");
+    let o = home.run(&["orchestrator", "configure", "box", "box"]);
+    let text = said(&o);
+    assert_eq!(o.status.code(), Some(0), "{text}");
+    assert!(
+        text.contains(
+            "command=\"/usr/local/bin/spillway-env gate orchestrator\" ssh-ed25519 AAAAkey\n"
+        ),
+        "{text}"
+    );
+    let asked = home.requests();
+    let sent = asked
+        .lines()
+        .find(|l| l.contains("configuration.import"))
+        .and_then(|l| l.strip_prefix("box "))
+        .unwrap();
+    let request: Value = serde_json::from_str(sent).unwrap();
+    assert_eq!(request["actor"], "operator");
+    assert_eq!(
+        request["args"],
+        json!({"matrix": matrix, "environments": [{"name": "box", "address": "dev@box",
+               "fingerprint": "SHA256:x", "host_key": host_key}]})
+    );
+    // Nothing of the operator's GitHub access.
+    assert!(!asked.contains("SECRET"), "{asked}");
+
+    // What comes back is to be pasted as root.
+    answer("ssh-ed25519 AAAA\nssh-ed25519 BBBB");
+    let o = home.run(&["orchestrator", "configure", "box"]);
+    assert_eq!(o.status.code(), Some(1), "{}", said(&o));
+
+    fs::remove_file(home.path("requests")).unwrap();
+    for args in [&["local"][..], &["box", "local"], &["box", "bxo"]] {
+        let o = home.run(&[&["orchestrator", "configure"], args].concat());
+        assert!(!o.status.success(), "{args:?}");
+    }
+    home.write(".config/spillway/routing.toml", "format = 1");
+    let o = home.run(&["orchestrator", "configure", "box"]);
+    assert!(said(&o).contains("the matrix is refused"), "{}", said(&o));
+    assert!(!home.path("requests").exists());
+}
+
+#[test]
+fn a_project_working_on_local_does_not_move() {
+    let home = Home::new();
+    box_environment(&home);
+    let projects = json!([{"project": "demo", "environments": ["box", "local"]}]);
+    home.answer("status", json!({ "projects": projects }));
+    let o = home.run(&["task", "move", "demo", "--from", "local", "--to", "box"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(said(&o).contains("nothing was moved"), "{}", said(&o));
+    assert!(!home.requests().contains("project.export"));
 }

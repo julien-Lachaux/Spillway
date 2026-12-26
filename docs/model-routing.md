@@ -17,8 +17,10 @@ Specification: [spec-model-routing.md](../specs/spec-model-routing.md).
 
 Also: [private projects](#private-projects), [security limits](#security-limits).
 
-Not built yet: the session wrapper that records attempts by itself and the copy of
-`routing.toml` to the environments. No command calls a model.
+`spillway orchestrator configure` copies `routing.toml` to a
+[remote orchestrator](orchestrator.md#a-remote-orchestrator).
+
+Not built yet: the session wrapper that records attempts by itself. No command calls a model.
 
 The examples use the placeholder names of the
 [example matrix](../crates/spillway-routing/examples/routing.toml) and can be run in order from

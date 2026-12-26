@@ -42,10 +42,26 @@ test("creates a task, then shows it", async ({ page }) => {
 test("moves a project once confirmed", async ({ page }) => {
   await open(page, "#/orchestrator/projects");
   await page.getByRole("button", { name: "Service sur dev-server-1 : déplacer demo-site" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Déplacer demo-site" }).click();
-  await expect(page.getByText("demo-site déplacé vers dev-server-1.")).toBeAttached();
+  await page.getByRole("alertdialog").getByRole("checkbox").check();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Basculer" }).click();
+  await expect(page.getByText("Orchestrateur de demo-site : service sur dev-server-1.")).toBeAttached();
   const card = page.locator("section").filter({ has: page.getByRole("link", { name: "demo-site", exact: true }) });
   await expect(card).toContainText("Service sur dev-server-1");
+});
+
+test("stops one project with the keyboard, the others staying active", async ({ page }) => {
+  await open(page, "#/orchestrator/projects");
+  const card = (name: string) =>
+    page.locator("section").filter({ has: page.getByRole("link", { name, exact: true }) });
+  await page.getByRole("button", { name: "Arrêté : arrêter l'orchestrateur de demo-site" }).press("Enter");
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("ne seront plus distribuées");
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole("checkbox").press("Space");
+  await dialog.getByRole("button", { name: "Arrêter l'orchestrateur" }).press("Enter");
+  await expect(card("demo-site").locator(".badge")).toHaveText("Arrêté");
+  await expect(card("demo-api").locator(".badge")).toHaveText("Actif");
+  expect(await axeViolations(page)).toEqual([]);
 });
 
 test("rebinds a key, which then works", async ({ page }) => {

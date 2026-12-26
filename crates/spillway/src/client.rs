@@ -92,6 +92,7 @@ impl Environment {
                 file: environments::key_file(&folder, &named.name),
                 learn: false,
             },
+            key: None,
         })
     }
 

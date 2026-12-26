@@ -623,6 +623,39 @@ fn a_move_the_new_orchestrator_refuses_gives_the_project_back() {
 }
 
 #[test]
+fn a_project_is_stopped_and_started_on_its_orchestrator() {
+    let setup = setup();
+    setup.fleet.answer("dev-1", "project.stop", json!({}));
+    setup.fleet.answer("dev-1", "project.start", json!({}));
+    let one = json!({"orchestrator": "dev-1", "project": "demo"});
+    let mut stop = one.clone();
+    stop["stop_tasks"] = json!(true);
+    setup.run("project_stop", stop);
+    setup.run("project_start", one.clone());
+    let sent = |command: &str| setup.fleet.sent(command)[0].1.clone();
+    assert_eq!(
+        sent("project.stop"),
+        json!({"project": "demo", "stop_tasks": true})
+    );
+    assert_eq!(sent("project.start"), json!({"project": "demo"}));
+    // Whether tasks may be stopped is always said.
+    assert_eq!(setup.code("project_stop", one), "invalid_request");
+
+    let mut status = status_of(&["demo", "other"]);
+    status["projects"][0]["stopped_at"] = json!("2026-12-22T00:00:00Z");
+    setup.fleet.answer("dev-1", "status", status);
+    let all = setup.run("orchestrators", json!({}));
+    let read = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["environment"] == "dev-1")
+        .unwrap();
+    assert_eq!(read["projects"], json!(["demo", "other"]));
+    assert_eq!(read["stopped"], json!(["demo"]));
+}
+
+#[test]
 fn a_provider_that_was_not_tested_is_listed_as_such() {
     let setup = setup();
     let provider = json!({"environment": "dev-1", "provider": "example",

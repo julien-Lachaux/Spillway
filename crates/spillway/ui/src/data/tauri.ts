@@ -39,6 +39,9 @@ export function tauriClient(invoke: Invoke): DataClient {
     testProviders: () => call("provider_test"),
     createTask: ({ type, ...task }) => call("task_create", { ...task, task_type: type }),
     moveProject: (project, from, to) => call("project_move", { project, from, to }),
+    stopProject: (orchestrator, project, stopTasks) =>
+      call("project_stop", { orchestrator, project, stop_tasks: stopTasks }),
+    startProject: (orchestrator, project) => call("project_start", { orchestrator, project }),
     startWorkspace: (workspace) => call("workspace_up", { ...workspace }),
     openWorkspace: (environment, slug) => call("workspace_open", { environment, slug }),
     removeWorktree: (environment, path) => call("worktree_remove", { environment, path }),

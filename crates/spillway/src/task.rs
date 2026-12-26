@@ -354,6 +354,10 @@ fn move_project(from: &Environment, to: &Environment, project: &str) -> Result<S
         Err(Stopped::AlreadyManaged) => {
             Err(failed("the new orchestrator already manages this project"))
         }
+        Err(Stopped::Local) => Err(failed(
+            "the tasks of this project run on 'local', which is another machine for the new \
+             orchestrator: nothing was moved",
+        )),
         Err(Stopped::Before(failure)) => Err(failure),
         Err(Stopped::Undone {
             error: mut failure,

@@ -55,6 +55,11 @@ impl Home {
         let matrix = home.0.path().join(".config/spillway");
         fs::create_dir_all(&matrix).unwrap();
         fs::write(matrix.join("routing.toml"), MATRIX).unwrap();
+        let list = matrix.join("environments.toml");
+        let known = "environments = [{ name = \"vps-a\", address = \"agent@vps-a\", \
+                     fingerprint = \"SHA256:x\" }]\n";
+        fs::write(&list, known).unwrap();
+        fs::set_permissions(&list, fs::Permissions::from_mode(0o600)).unwrap();
         home
     }
 
@@ -338,7 +343,7 @@ fn fake_env(home: &Home) {
          *'\"repo.list\"'*) {repos} ;;\n\
          *'\"provider.check\"'*) {providers} ;;\n\
          *'\"workspace.up\"'*) {up} ;;\n\
-         *'\"agent.start\"'*) {running} ;;\n\
+         *'\"agent.start\"'*|*'\"agent.stop\"'*) {running} ;;\n\
          *'\"agent.show\"'*) if [ -e \"$HOME/ended\" ]; then {done}; else {running}; fi ;;\n\
          *'\"workspace.changes\"'*) {changes} ;;\n\
          *'\"project.definition\"'*) if [ -e \"$HOME/definition\" ]; then cat \"$HOME/definition\"; \
@@ -489,4 +494,169 @@ fn a_rule_is_read_enabled_by_the_operator_and_shown() {
     assert_eq!(mode(&state), 0o600);
     home.ok("rule.enable", enable(false));
     assert_eq!(rule()["environments"][0]["enabled"], false);
+}
+
+#[test]
+fn one_project_is_stopped_and_started_while_another_works() {
+    let home = Home::new();
+    fake_env(&home);
+    let _serve = home.serve();
+    let demo = json!({"project": "demo"});
+    home.fails("project.stop", demo.clone(), "project_not_assigned");
+    for project in ["demo", "other"] {
+        home.ok(
+            "project.assign",
+            json!({"project": project, "environments": ["local"]}),
+        );
+    }
+    for (command, actor) in [
+        ("project.stop", "orchestrator"),
+        ("project.start", "acme/free@1"),
+    ] {
+        let (reply, status) = home.call(command, actor, demo.clone());
+        assert_eq!(
+            (&reply["error"]["code"], status),
+            (&json!("not_permitted"), 1)
+        );
+    }
+    home.fails(
+        "project.stop",
+        json!({"project": "demo", "stop_tasks": "yes"}),
+        "invalid_request",
+    );
+    let create = |project: &str| {
+        let mut task = with("project", json!(project));
+        task["level"] = json!(1);
+        let made = home.ok("task.create", task);
+        made["task"]["id"].as_str().unwrap().to_string()
+    };
+    let id = create("demo");
+    home.reaches(&id, "running");
+    home.fails("project.stop", demo.clone(), "tasks_running");
+    let stopped = home.ok(
+        "project.stop",
+        json!({"project": "demo", "stop_tasks": true}),
+    );
+    assert_eq!(stopped["tasks"], json!([id]));
+    home.reaches(&id, "waiting");
+
+    // Created while stopped: it waits, and the other project is still looked at.
+    let (kept, other) = (create("demo"), create("other"));
+    for _ in 0..200 {
+        let task = home.ok("task.show", json!({ "task": other }));
+        if task["task"]["waiting_reason"] == "no_environment" {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let shown = |id: &str| home.ok("task.show", json!({ "task": id }))["task"].clone();
+    assert_eq!(shown(&other)["waiting_reason"], "no_environment");
+    assert_eq!(shown(&kept)["state"], "waiting");
+    assert_eq!(shown(&kept)["waiting_reason"], Value::Null);
+    let status = home.ok("status", json!({}));
+    assert!(status["projects"][0]["stopped_at"].is_string(), "{status}");
+    assert_eq!(status["projects"][1]["stopped_at"], Value::Null);
+
+    home.ok("project.start", demo);
+    for _ in 0..200 {
+        if shown(&id)["attempts"][1].is_object() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    panic!("not started again: {}", shown(&id));
+}
+
+/// The machine of a remote orchestrator, with nothing on it yet. Its `ssh` reaches `dev-1` as the
+/// fake environment does, and refuses a call that does not present the dedicated key.
+fn remote_orchestrator() -> Home {
+    let home = Home(tempfile::tempdir().unwrap());
+    fake_env(&home);
+    let bin = home.0.path().join("bin");
+    executable::write_executable(
+        &bin.join("ssh"),
+        r#"#!/bin/sh
+PATH=/usr/bin:/bin:$HOME/bin
+echo "$*" >> "$HOME/ssh-calls"
+key="IdentityFile=\"$HOME/.config/spillway/orchestrator_key\""
+case "$*" in
+*"$key"*IdentitiesOnly=yes*"agent@dev-1 spillway-env rpc") exec spillway-env rpc ;;
+esac
+exit 255
+"#,
+    );
+    std::os::unix::fs::symlink("/usr/bin/ssh-keygen", bin.join("ssh-keygen")).unwrap();
+    home
+}
+
+#[test]
+fn a_project_moves_to_a_remote_orchestrator_once_it_is_configured() {
+    let old = Home::new();
+    let list = old.0.path().join(".config/spillway/environments.toml");
+    let text = fs::read_to_string(&list).unwrap().replace("vps-a", "dev-1");
+    fs::write(&list, text).unwrap();
+    let new = remote_orchestrator();
+    let (_old, _new) = (old.serve(), new.serve());
+    old.ok(
+        "project.assign",
+        json!({"project": "demo", "environments": ["dev-1"]}),
+    );
+    // Its environment is unreachable from the old one: the task waits.
+    let mut task = with("level", json!(1));
+    task["title"] = json!("moved");
+    let id = old.ok("task.create", task)["task"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let transfer = || {
+        let call = |on: &str, command: &str, args: Value| {
+            let home = if on == "old" { &old } else { &new };
+            let (reply, _) = home.call(command, "operator", args);
+            if reply["ok"] == true {
+                Ok(reply["data"].clone())
+            } else {
+                Err(reply["error"]["code"].to_string())
+            }
+        };
+        spillway::moving::project(call, "old", "new", "demo")
+    };
+
+    // Not configured: the project comes back where it was, its task too.
+    match transfer() {
+        Err(spillway::moving::Stopped::Undone { error, back: true }) => {
+            assert_eq!(error, "\"not_configured\"")
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(
+        old.ok("status", json!({}))["projects"][0]["project"],
+        "demo"
+    );
+    assert_eq!(new.ok("status", json!({}))["projects"], json!([]));
+    old.ok("task.show", json!({ "task": id }));
+
+    let answer = new.ok(
+        "configuration.import",
+        json!({"matrix": MATRIX, "environments": [{
+            "name": "dev-1", "address": "agent@dev-1", "fingerprint": "SHA256:x",
+            "host_key": "spillway-dev-1 ssh-ed25519 AAAA"}]}),
+    );
+    assert_eq!(answer["environments"], json!(["dev-1"]));
+    let key = new.0.path().join(".config/spillway/orchestrator_key");
+    assert_eq!(mode(&key), 0o600);
+
+    assert_eq!(transfer().unwrap(), 1);
+    assert_eq!(old.ok("status", json!({}))["projects"], json!([]));
+    // The new one works on it, through its own key.
+    new.reaches(&id, "running");
+    let calls = fs::read_to_string(new.0.path().join("ssh-calls")).unwrap();
+    assert!(calls.contains("UserKnownHostsFile="), "{calls}");
+    assert!(calls.contains("StrictHostKeyChecking=yes"), "{calls}");
+
+    // The list of the workstation is its own.
+    old.fails(
+        "configuration.import",
+        json!({ "matrix": MATRIX }),
+        "invalid_state",
+    );
 }

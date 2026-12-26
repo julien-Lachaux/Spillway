@@ -188,6 +188,42 @@ fn failed(report: &Value) -> Vec<&str> {
 // --- Entry points -----------------------------------------------------------
 
 #[test]
+fn the_gate_gives_the_key_of_an_orchestrator_its_own_commands_only() {
+    let machine = Machine::new();
+    let gate = |asked: Option<&str>, command: &str, actor: &str| {
+        let mut gate = machine.command(&["gate", "orchestrator"]);
+        if let Some(asked) = asked {
+            gate.env("SSH_ORIGINAL_COMMAND", asked);
+        }
+        let request = json!({"contract": 1, "command": command, "actor": actor});
+        feed(gate, request.to_string().as_bytes())
+    };
+    let rpc = Some("spillway-env rpc");
+    let info = data(&gate(rpc, "environment.info", "orchestrator"));
+    assert_eq!(info["name"], "dev-server-1");
+    let version = gate(Some("spillway-env version"), "", "");
+    assert!(version.status.success());
+    assert!(stdout(&version).contains("contract_min"));
+
+    failure(
+        &gate(rpc, "environment.info", "operator"),
+        "not_permitted",
+        1,
+    );
+    failure(
+        &gate(rpc, "project.approve", "orchestrator"),
+        "not_permitted",
+        1,
+    );
+    failure(&gate(Some("sh -c id"), "", ""), "not_permitted", 1);
+    failure(
+        &gate(None, "environment.info", "orchestrator"),
+        "not_permitted",
+        1,
+    );
+}
+
+#[test]
 fn version_flag_prints_the_shared_workspace_version() {
     for flag in ["--version", "-V"] {
         let o = Machine::bare().run(&[flag]);
