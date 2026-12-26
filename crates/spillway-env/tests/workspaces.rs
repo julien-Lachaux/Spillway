@@ -361,6 +361,7 @@ fn up_creates_the_worktree_runs_the_command_and_routes() {
     assert_eq!(workspace["project"], "demo");
     assert_eq!(workspace["url"], "https://demo-feat.dev.example.com");
     assert_eq!(workspace["state"], "running");
+    assert_eq!(workspace["step"], Value::Null);
     assert_eq!(workspace["error"], Value::Null);
     assert_eq!(workspace["warnings"], json!([]));
     assert_eq!(workspace["containers"], json!({"running": 1, "total": 1}));
@@ -702,6 +703,7 @@ fn a_failing_command_leaves_a_failed_workspace_with_its_output() {
     let workspace = m.show("demo-feat");
     assert_eq!(workspace["state"], "failed");
     assert_eq!(workspace["error"]["code"], "hook_failed");
+    assert_eq!(workspace["step"], "containers");
     assert!(!m.route("demo-feat").exists());
     let logs = data(&m.rpc("workspace.logs", json!({"slug": "demo-feat"})));
     // The two streams are read side by side: their lines have no set order.
@@ -853,7 +855,9 @@ fn a_url_that_never_answers_is_not_ready() {
     let m = Machine::new();
     m.write("status", "502");
     failure(&m.up("feat"), "workspace_not_ready");
-    assert_eq!(m.show("demo-feat")["state"], "failed");
+    let workspace = m.show("demo-feat");
+    assert_eq!(workspace["state"], "failed");
+    assert_eq!(workspace["step"], "route");
 }
 
 #[test]
@@ -892,7 +896,9 @@ fn a_killed_up_reads_as_interrupted_and_a_second_call_is_busy() {
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
-    assert_eq!(m.show("demo-feat")["state"], "starting");
+    let starting = m.show("demo-feat");
+    assert_eq!(starting["state"], "starting");
+    assert_eq!(starting["step"], "containers");
     failure(&m.up("feat"), "busy");
     failure(
         &m.rpc("workspace.down", json!({"slug": "demo-feat"})),

@@ -73,6 +73,7 @@ pub async fn run(context: &Context<'_>, slug: &str, force: bool) -> Result<Outpu
     let definition = present.then(|| project::definition(&record.worktree));
 
     record.state = WorkspaceState::Removing;
+    record.step = None;
     record.error = None;
     context.store.save(&record)?;
     match remove(context, &git, &mut record, definition, force).await {

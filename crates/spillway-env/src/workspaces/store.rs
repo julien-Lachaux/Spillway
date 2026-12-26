@@ -11,7 +11,9 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use spillway_common::envelope::{ContractError, ErrorCode};
-use spillway_common::workspace::{ApplicableLimits, LimitWarning, WorkspaceError, WorkspaceState};
+use spillway_common::workspace::{
+    ApplicableLimits, LimitWarning, StartStep, WorkspaceError, WorkspaceState,
+};
 use spillway_engine::WorkspaceNames;
 
 use crate::machine::read_bounded;
@@ -35,6 +37,9 @@ pub struct Record {
     pub worktree: PathBuf,
     pub url: Option<String>,
     pub state: WorkspaceState,
+    /// Of the last `up`, until it ends well.
+    #[serde(default)]
+    pub step: Option<StartStep>,
     pub error: Option<WorkspaceError>,
     #[serde(default)]
     pub warnings: Vec<LimitWarning>,
@@ -58,6 +63,7 @@ impl Record {
             worktree,
             url: None,
             state: WorkspaceState::Starting,
+            step: None,
             error: None,
             warnings: Vec::new(),
             limits: None,
@@ -412,6 +418,14 @@ mod tests {
     }
 
     #[test]
+    fn a_record_without_a_start_step_is_still_read() {
+        let mut old = serde_json::to_value(record("demo")).unwrap();
+        old.as_object_mut().unwrap().remove("step");
+        let old: Record = serde_json::from_value(old).unwrap();
+        assert_eq!(old.step, None);
+    }
+
+    #[test]
     fn workspaces_share_the_repository_lock_against_an_exclusive_holder() {
         let (_dir, store) = store();
         let one = store.lock_repositories().unwrap();
@@ -436,6 +450,8 @@ mod tests {
         drop(lock);
         let seen = store.observed(record("demo"));
         assert_eq!(seen.state, WorkspaceState::Failed);
+        // Where it stopped is kept.
+        assert_eq!(seen.step, record("demo").step);
         assert_eq!(seen.error.unwrap().code, "interrupted");
         // Reading writes nothing.
         assert_eq!(store.load("demo").unwrap().state, WorkspaceState::Starting);
