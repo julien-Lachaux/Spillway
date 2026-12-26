@@ -33,6 +33,14 @@ export function environmentName(environment: EnvironmentSnapshot): string {
   return environment.name ?? environment.address ?? "?";
 }
 
+/**
+ * A run labelled as from this workspace: `tests-start` labels with the slug, `runq-remote`
+ * with `<worktree folder>@<branch>` unless a label is given.
+ */
+export function launchedFrom(run: { task: string }, slug: string): boolean {
+  return run.task === slug || run.task.startsWith(`${slug}@`);
+}
+
 /** An environment whose roles are not known is taken to run workspaces. */
 export function hasRole(environment: EnvironmentSnapshot, role: Role): boolean {
   const roles = environment.info?.roles;

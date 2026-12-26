@@ -8,6 +8,8 @@ import OpenButton from "../components/OpenButton.vue";
 import RestartButton from "../components/RestartButton.vue";
 import RouteProbe from "../components/RouteProbe.vue";
 import SelectBox from "../components/SelectBox.vue";
+import StartSteps from "../components/StartSteps.vue";
+import WorkspaceRuns from "../components/WorkspaceRuns.vue";
 import WorkStatus from "../components/WorkStatus.vue";
 import type { DataClient } from "../data/client";
 import type { Collected, EnvironmentSnapshot, TrackedTask, Workspace } from "../data/types";
@@ -23,6 +25,7 @@ const props = defineProps<{
   client: DataClient;
   environment: EnvironmentSnapshot & { name: string };
   workspace: Workspace;
+  environments: EnvironmentSnapshot[];
   tasks: Collected<TrackedTask>;
   /** `logs`: opened on the logs, as a workspace that failed is. */
   part: string | null;
@@ -37,13 +40,24 @@ const linked = computed(() =>
 );
 const tab = props.part === "logs" || props.workspace.state === "failed" ? "logs" : "information";
 
-const containers = useLoad(() => props.client.containers(props.environment.name, props.workspace.slug));
+// Computed, so that reading the environments again does not ask for all of these again.
+const on = computed(() => props.environment.name);
+const slug = computed(() => props.workspace.slug);
+/** Containers and logs are read again once a start is over. */
+const starting = computed(() => props.workspace.state === "starting");
+const containers = useLoad(() => (starting.value, props.client.containers(on.value, slug.value)));
+/** Unknown: the three steps are shown, as for most projects. */
+const hasUp = computed(
+  () =>
+    props.environment.repositories?.find((r) => r.project === props.workspace.project)
+      ?.has_up_command !== false,
+);
 const host = computed(() => {
   const url = props.workspace.url;
   return url && webLink(url) && URL.canParse(url) ? new URL(url).hostname : null;
 });
-const logs = useLoad(() => props.client.logs(props.environment.name, props.workspace.slug));
-const worktrees = useLoad(() => props.client.listWorktrees(props.environment.name));
+const logs = useLoad(() => (starting.value, props.client.logs(on.value, slug.value)));
+const worktrees = useLoad(() => (starting.value, props.client.listWorktrees(on.value)));
 const worktree = computed(() => worktrees.value?.items.find((t) => t.workspace === props.workspace.slug));
 const creator = computed(() =>
   props.workspace.created_by === "operator" ? text.byOperator : text.byAgent(props.workspace.created_by),
@@ -85,6 +99,7 @@ const lines = computed(() =>
     <p class="detail">{{ text.failedWhatNext }}</p>
   </div>
   <p v-else-if="workspace.error" class="reason">{{ workspace.error.message }}</p>
+  <StartSteps :workspace="workspace" :has-up="hasUp" />
   <TabsRoot :default-value="tab" activation-mode="automatic">
   <TabsList class="tabs" :aria-label="text.tabsLabel(workspace.slug)">
     <TabsTrigger value="information">{{ text.information }}</TabsTrigger>
@@ -163,6 +178,7 @@ const lines = computed(() =>
     </div>
   </section>
 
+  <WorkspaceRuns :client="client" :environments="environments" :slug="workspace.slug" />
   </TabsContent>
   <TabsContent value="logs">
   <section aria-labelledby="workspace-logs">
