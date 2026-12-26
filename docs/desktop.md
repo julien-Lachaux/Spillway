@@ -71,6 +71,16 @@ the command line does ([spec](../specs/spec-ui-data.md#setting-up-environment-gi
   stopped is listed to be resumed or abandoned; abandoning removes it from the list only, and undoes
   nothing on GitHub or on the environment. Stay on the page while it runs: leaving lets the current
   step finish and starts no other.
+- The page of a project reads its repository on GitHub when it opens, and on request. **Règles
+  GitHub** compares each ruleset with the one the project expects
+  ([`[[github.rules]]`](../specs/spec-project-definition.md#expected-github-settings-github)): in
+  red when it is missing or disabled, in orange when it differs. Who may bypass a ruleset is never
+  visible to Spillway. **Terminer les réglages** goes through what is left, one step at a time: the
+  access of the app, the deploy key, the rulesets and the default branch. Spillway writes the files
+  to import and opens the right page; it never changes these settings itself.
+- **Changer**, beside the group of a project, moves its clone on every environment, or on none. It is
+  refused while the project has workspaces or an orchestrator manages it, and the commands that were
+  approved are to be approved again.
 
 It runs
 `ssh` and `ssh-keygen` for an environment, `curl` and the system keychain for GitHub, and `git` and

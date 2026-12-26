@@ -89,8 +89,8 @@ A "name" is 1 to 100 characters of `A-Z a-z 0-9 . _ -`, not starting with `.` or
 | `/tests/e2e` | test tool | Same shape; run against a started workspace. |
 | `/container/requires` | list of capability names | Engine capabilities the project needs (`network-aliases`, `memory-limit`…, list in `specs/spec-container-engine.md` section 5). The engine is chosen per environment, never by the project; compatibility is judged on capabilities, never on the engine kind (decisions of 2026-12-21). Absent: any engine. |
 | `/agents/isolation` | `shared` or `container` | Default `shared`: agents run under the shared agent account. `container`: one container per agent, only its workspace's worktree mounted (`spec-spillway-env`, section 6; decision of 2026-12-22). |
-| `/agents/image` | image reference, or TBD | Image of the agents in containers, registry included. Final validation: `agent_image_missing` when `isolation` is `container` and no image is declared at all. |
-| `/agents/roles/<role>` | `{ "image": image reference or TBD }` | Image of one role, instead of `/agents/image`. A role still to be decided does not fall back to the default. |
+| `/agents/image` | image reference pinned by digest, or TBD | Image of the agents in containers, registry included; a tag alone is refused (decision of 2026-12-26). Final validation: `agent_image_missing` when `isolation` is `container` and no image is declared at all. |
+| `/agents/roles/<role>` | `{ "image": image reference pinned by digest, or TBD }` | Image of one role, instead of `/agents/image`. A role still to be decided does not fall back to the default. |
 | `/agents/<key>` | `{ "enabled": bool, "overlay"?: path }` | Keys defined by `spec-agent-catalogue.md`. `isolation`, `image` and `roles` are not agent names. |
 | `/conventions/<key>` | same | Keys defined by the agent catalog spec. |
 | `/runs/...` | object | Optional; how runners prepare the project's runs (see below). |
