@@ -1,3 +1,4 @@
+import { atLeast } from "../model";
 import derived from "./derived.json";
 import fake from "./fake.json";
 import type {
@@ -17,6 +18,7 @@ import type {
   JournalLine,
   KeyState,
   LogEntry,
+  ModelMatrix,
   NewRepository,
   NewTask,
   NewWorkspace,
@@ -65,8 +67,17 @@ export interface DataClient {
   projectAgents(environment: string, project: string): Promise<ProjectAgents>;
   /** What is not given is kept. */
   saveConfiguration(change: Partial<Settings>): Promise<Configuration>;
-  /** `provider.list` with `test: true`: the providers' own test commands run. */
-  testProviders(): Promise<Configuration>;
+  /** `provider.list` with `test: true`: the providers' own test commands run, or one's only. */
+  testProviders(provider?: string): Promise<Configuration>;
+  /** The matrix of the workstation's `routing.toml`. */
+  modelMatrix(): Promise<ModelMatrix>;
+  /** The newest stable release published; `null`: none is. */
+  latestRelease(): Promise<string | null>;
+  /**
+   * `environment.request-update`, only to a newer stable version. The environment verifies the
+   * release before it replaces anything. `true` when it has not applied it yet.
+   */
+  requestUpdate(environment: string, version: string): Promise<boolean>;
   // Actions. Each answers once done and fails with the code of the refusal. None is possible on
   // an environment that cannot be reached.
   /** `workspace.up`: a new workspace, or one started again. Answers with its slug. */
@@ -164,12 +175,23 @@ export interface FakeData {
   /** The account linked to GitHub. */
   github: string | null;
   githubApp: GithubApp;
+  latestRelease: string | null;
+  matrix: ModelMatrix;
 }
 
 const defaults = {
   ...fake,
   ...derived,
   githubApp: { client_id: "Iv1.example", from_variable: false },
+  latestRelease: "0.2.0",
+  matrix: {
+    levels: [{ number: 1, meaning: "trivial" }],
+    models: [
+      { level: 1, lane: "agent", id: "example-provider/small@1", provider: "example-provider", access: "free", validation: false },
+      { level: 1, lane: "single", id: "other-provider/large@1", provider: "other-provider", access: "subscription", validation: false },
+    ],
+    problem: null,
+  },
 } as unknown as FakeData;
 
 /** A made-up curve that ends on the last sample, with one gap. */
@@ -386,6 +408,21 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
         if (found.dirty_files !== 0) throw new Error("worktree_dirty");
         worktrees[name] = worktrees[name]!.filter((t) => t !== found);
       }),
+    latestRelease: () => answer(() => all.latestRelease),
+    requestUpdate: (name, version) =>
+      answer(() => {
+        const environment = reachable(name);
+        const info = environment.info;
+        if (!info || !environment.version) throw new Error("unreachable");
+        if (atLeast(environment.version, version) !== false) throw new Error("update_refused");
+        if (info.kind !== "local") {
+          info.update = { version, state: "pending", message: null };
+          return true;
+        }
+        environment.version = info.version = version;
+        info.update = { version, state: "done", message: null };
+        return false;
+      }),
     requestLimit: (name, key, value) =>
       answer(() => {
         const environment = reachable(name);
@@ -521,11 +558,13 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
         if (!found) throw new Error("unknown_repo");
         return found;
       }),
-    testProviders: () =>
+    modelMatrix: () => answer(() => all.matrix),
+    testProviders: (provider) =>
       answer(() => {
         for (const one of configuration.providers) {
           const on = environments.find((e) => e.name === one.environment);
-          if (on?.status === "ok") one.responds = one.configured;
+          if (on?.status !== "ok") continue;
+          one.responds = provider === undefined || one.provider === provider ? one.configured : null;
         }
         return configuration;
       }),

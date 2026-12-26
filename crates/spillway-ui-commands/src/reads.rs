@@ -8,6 +8,7 @@ use spillway::transport::Program;
 use spillway_common::environment::{History, Role};
 use spillway_common::workspace::{ContainerUsage, LogEntry, Route, Worktree};
 use spillway_orchestrator::task::Task;
+use spillway_routing::{plain, Lane, LoadError};
 use spillway_ui_data::{
     attention_with, projects, reading, set_read, Issue, Kind, Project, Range, Reading, Snapshot,
     Status, Tracked,
@@ -76,6 +77,37 @@ struct Provider {
     configured: bool,
     /// `null`: not tested.
     responds: Option<bool>,
+    /// What the operator wrote of it; absent from an older environment or orchestrator.
+    #[serde(default)]
+    quota: Option<String>,
+    #[serde(default)]
+    note: Option<String>,
+}
+
+/// The matrix of `routing.toml` on this workstation, read only.
+#[derive(Debug, Serialize)]
+pub(crate) struct ModelMatrix {
+    levels: Vec<MatrixLevel>,
+    /// By level, then lane, each in the order of the pick: free first, then subscription.
+    models: Vec<MatrixModel>,
+    /// Why the file cannot be used. With no level and no problem, there is no file.
+    problem: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct MatrixLevel {
+    number: u32,
+    meaning: String,
+}
+
+#[derive(Debug, Serialize)]
+struct MatrixModel {
+    level: u32,
+    lane: &'static str,
+    id: String,
+    provider: String,
+    access: &'static str,
+    validation: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -86,6 +118,7 @@ pub(crate) struct Configuration {
     shortcuts: std::collections::BTreeMap<String, String>,
     providers: Vec<Provider>,
     welcome: settings::Welcome,
+    defaults: settings::Defaults,
     /// The client's: every Spillway binary of a release shares it.
     version: &'static str,
 }
@@ -373,15 +406,60 @@ impl<F: Fleet> App<F> {
     }
 
     pub(crate) fn configuration(&self) -> Result<Configuration, CommandError> {
-        self.configured(false)
+        self.configured(None)
     }
 
-    /// The configuration, after the providers' own test commands ran.
-    pub(crate) fn provider_test(&self) -> Result<Configuration, CommandError> {
-        self.configured(true)
+    /// The configuration, after the providers' own test commands ran: all of them, or the one
+    /// of `provider`.
+    pub(crate) fn provider_test(
+        &self,
+        provider: Option<&str>,
+    ) -> Result<Configuration, CommandError> {
+        self.configured(Some(provider))
     }
 
-    fn configured(&self, test: bool) -> Result<Configuration, CommandError> {
+    pub(crate) fn model_matrix(&self) -> Result<ModelMatrix, CommandError> {
+        let mut answer = ModelMatrix {
+            levels: Vec::new(),
+            models: Vec::new(),
+            problem: None,
+        };
+        let path = self.config.join("routing.toml");
+        if !path.exists() {
+            return Ok(answer);
+        }
+        let matrix = match spillway_routing::load(&path) {
+            Ok(matrix) => matrix,
+            Err(LoadError::Unusable(why) | LoadError::Io(why)) => {
+                answer.problem = Some(plain(&why));
+                return Ok(answer);
+            }
+            Err(LoadError::Invalid(_)) => {
+                answer.problem = Some("the file is refused: see 'spillway routing check'".into());
+                return Ok(answer);
+            }
+        };
+        for level in &matrix.levels {
+            answer.levels.push(MatrixLevel {
+                number: level.number,
+                meaning: plain(&level.meaning),
+            });
+            for lane in [Lane::Agent, Lane::Single] {
+                let models = matrix.models_at(level.number, lane);
+                answer.models.extend(models.into_iter().map(|m| MatrixModel {
+                    level: m.level,
+                    lane: lane.word(),
+                    id: m.id.clone(),
+                    provider: m.provider.clone(),
+                    access: m.access.word(),
+                    validation: m.validation,
+                }));
+            }
+        }
+        Ok(answer)
+    }
+
+    fn configured(&self, test: Option<Option<&str>>) -> Result<Configuration, CommandError> {
         let settings = settings::load(&self.config)?;
         let environments = self.environments()?;
         let providers = hosts(&environments)
@@ -389,8 +467,11 @@ impl<F: Fleet> App<F> {
             .filter_map(|(name, _)| {
                 self.fleet.version(name, Program::Orchestrator).ok()?;
                 let mut args = Map::new();
-                if test {
+                if let Some(only) = test {
                     args.insert("test".into(), Value::Bool(true));
+                    if let Some(only) = only {
+                        args.insert("provider".into(), only.into());
+                    }
                 }
                 let data = self
                     .fleet
@@ -400,6 +481,11 @@ impl<F: Fleet> App<F> {
             })
             .flatten()
             .filter_map(|p| serde_json::from_value(p).ok())
+            .map(|mut p: Provider| {
+                p.quota = p.quota.map(|q| plain(&q));
+                p.note = p.note.map(|n| plain(&n));
+                p
+            })
             .collect();
         Ok(Configuration {
             thresholds: settings.thresholds,
@@ -408,6 +494,7 @@ impl<F: Fleet> App<F> {
             shortcuts: settings.shortcuts,
             providers,
             welcome: settings.welcome,
+            defaults: settings.defaults,
             version: env!("CARGO_PKG_VERSION"),
         })
     }

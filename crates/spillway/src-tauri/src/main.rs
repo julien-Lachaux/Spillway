@@ -54,7 +54,7 @@ commands! {
     activity();
     journal();
     configuration();
-    save_configuration(shortcuts_enabled: Option<bool>, thresholds: Option<Value>, environment_thresholds: Option<Value>, shortcuts: Option<Value>, welcome: Option<Value>);
+    save_configuration(shortcuts_enabled: Option<bool>, thresholds: Option<Value>, environment_thresholds: Option<Value>, shortcuts: Option<Value>, welcome: Option<Value>, defaults: Option<Value>);
     workspace_up(environment: String, project: String, branch: String, base: Option<String>);
     workspace_down(environment: String, slug: String);
     workspace_open(environment: String, slug: String);
@@ -68,7 +68,7 @@ commands! {
     task_approve(orchestrator: String, task: String);
     task_create(orchestrator: String, project: String, title: String, task_type: String, instructions: String, level: u32, agent: String, language: Option<String>, environment: Option<String>, card: Option<Value>);
     project_move(project: String, from: String, to: String);
-    provider_test();
+    provider_test(provider: Option<String>);
     mark_read(ids: Vec<String>);
     history(environment: String, from: String, to: String, step: u64);
     list_runs(environment: String);
@@ -97,6 +97,9 @@ commands! {
     rule_runs(orchestrator: String, project: String, rule: String);
     rule_enable(orchestrator: String, project: String, rule: String, environment: String, enabled: bool);
     project_agents(environment: String, project: String);
+    latest_release();
+    environment_update(environment: String, version: String);
+    model_matrix();
 }
 
 /// Whether the window may go to `url`: the embedded view only, never a remote page.

@@ -269,8 +269,18 @@ async function save(change: Partial<Settings>): Promise<void> {
   // The thresholds change what needs attention.
   if (change.thresholds || change.environment_thresholds) issues.value = await props.client.attention();
 }
-async function testProviders(): Promise<void> {
-  configuration.value = await props.client.testProviders();
+async function testProviders(provider?: string): Promise<void> {
+  const before = configuration.value?.providers ?? [];
+  const next = await props.client.testProviders(provider);
+  // One provider tested: what was known of the others still holds.
+  if (provider !== undefined) {
+    for (const one of next.providers) {
+      if (one.provider === provider) continue;
+      const known = before.find((p) => p.provider === one.provider && p.environment === one.environment);
+      one.responds = known?.responds ?? null;
+    }
+  }
+  configuration.value = next;
 }
 
 const { toasts, show, close } = useToasts();
@@ -533,6 +543,7 @@ watch(route, async () => {
           :client="client"
           :orchestrators="orchestrators ?? []"
           :projects="linkedProjects"
+          :default-environment="configuration?.defaults?.execution"
         />
         <AddEnvironmentScreen v-else :client="client" />
       </FormDialog>

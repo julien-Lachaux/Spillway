@@ -212,21 +212,34 @@ pub fn read(
             rules::runs(store, project, required(args, "rule")?)
         }
         "provider.list" => {
-            request.allow_args(&["test"])?;
+            request.allow_args(&["test", "provider"])?;
             let test = match args.get("test") {
                 None | Some(Value::Null) => false,
                 Some(value) => value
                     .as_bool()
                     .ok_or_else(|| Failure::invalid("`test` must be true or false"))?,
             };
-            providers(store, environments, test)
+            let only = match args.get("provider") {
+                None | Some(Value::Null) => None,
+                Some(value) => Some(
+                    value
+                        .as_str()
+                        .ok_or_else(|| Failure::invalid("`provider` must be a name"))?,
+                ),
+            };
+            providers(store, environments, test, only)
         }
         _ => Err(Failure::new("internal", "this command is not a read")),
     }
 }
 
 /// What each development environment of the managed projects says about its providers.
-fn providers(store: &Store, environments: &dyn Environments, test: bool) -> Result<Value, Failure> {
+fn providers(
+    store: &Store,
+    environments: &dyn Environments,
+    test: bool,
+    only: Option<&str>,
+) -> Result<Value, Failure> {
     let mut names: Vec<String> = store
         .projects()?
         .into_values()
@@ -246,15 +259,26 @@ fn providers(store: &Store, environments: &dyn Environments, test: bool) -> Resu
         if !dev {
             continue;
         }
-        let Ok(answer) = environments.call(&name, "provider.check", json!({"test": test})) else {
+        let mut args = json!({"test": test});
+        // Only when asked: an older environment refuses the argument.
+        if let Some(only) = only {
+            args["provider"] = only.into();
+        }
+        let Ok(answer) = environments.call(&name, "provider.check", args) else {
             unreachable.push(name);
             continue;
         };
         for p in answer["providers"].as_array().into_iter().flatten() {
-            providers.push(json!({
+            let mut entry = json!({
                 "environment": name, "provider": p["provider"],
                 "configured": p["configured"], "responds": p["responds"],
-            }));
+            });
+            for key in ["quota", "note"] {
+                if p[key].is_string() {
+                    entry[key] = p[key].clone();
+                }
+            }
+            providers.push(entry);
         }
     }
     Ok(json!({ "providers": providers, "unreachable": unreachable }))

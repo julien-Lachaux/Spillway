@@ -336,7 +336,9 @@ pub async fn run(
             rule_run::start(&context, request, &asked).await
         }
         "rule.show" => rule_run::show(&context, args.required("id")?, args.tail()?),
-        "provider.check" => provider::check(&context, args.flag("test")?).await,
+        "provider.check" => {
+            provider::check(&context, args.flag("test")?, args.text("provider")?).await
+        }
         other => Err(internal(format!("{other} has no implementation"))),
     }
 }

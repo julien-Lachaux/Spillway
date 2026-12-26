@@ -345,8 +345,13 @@ export interface Configuration {
     environment: string;
     configured: boolean;
     responds: boolean | null;
+    /** The operator's words about it, from the environment's `providers.toml`. */
+    quota?: string | null;
+    note?: string | null;
   }[];
   welcome: Welcome;
+  /** An environment name, or empty: the workstation, and the first environment with room. */
+  defaults?: { orchestrator: string; execution: string };
   /** The client's own version. */
   version: string;
 }
@@ -362,7 +367,7 @@ export interface Welcome {
 
 export type Settings = Pick<
   Configuration,
-  "shortcuts_enabled" | "thresholds" | "environment_thresholds" | "shortcuts" | "welcome"
+  "shortcuts_enabled" | "thresholds" | "environment_thresholds" | "shortcuts" | "welcome" | "defaults"
 >;
 
 /** What `task.create` takes, and the orchestrator that gets it. */
@@ -521,4 +526,19 @@ export interface ProjectAgents {
   /** `false`: the project has no definition, nothing is turned off. */
   defined: boolean;
   agents: { key: string; kind: "agent"; active: boolean; reason: string }[];
+}
+
+/** `model_matrix`: the workstation's `routing.toml`, the models in the order of the pick. */
+export interface ModelMatrix {
+  levels: { number: number; meaning: string }[];
+  models: {
+    level: number;
+    lane: "agent" | "single";
+    id: string;
+    provider: string;
+    access: "free" | "subscription";
+    validation: boolean;
+  }[];
+  /** Why the file cannot be used; with no level and no problem, there is none. */
+  problem: string | null;
 }

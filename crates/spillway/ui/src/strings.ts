@@ -655,7 +655,7 @@ export const text = {
   moved: (project: string, to: string) => `${project} déplacé vers ${to}.`,
   saveThresholds: "Enregistrer les seuils",
   rubricsLabel: "Rubriques de configuration",
-  rubrics: { github: "GitHub", providers: "Fournisseurs de modèles", versions: "Versions", limits: "Limites", alerts: "Seuils d'alerte", shortcuts: "Raccourcis clavier" },
+  rubrics: { github: "GitHub", providers: "Fournisseurs de modèles", orchestrator: "Orchestrateur", versions: "Versions", limits: "Limites", alerts: "Seuils d'alerte", shortcuts: "Raccourcis clavier" },
   workspaceLimits: "Ateliers simultanés = agents en parallèle",
   workspaceLimitsNote: "Chaque environnement a un nombre maximal d'ateliers en même temps. Un seul agent travaille dans un atelier : cette limite est aussi celle des agents en parallèle. Un atelier en échec compte tant qu'il n'est pas supprimé.",
   noLimit: "Aucun environnement.",
@@ -694,7 +694,7 @@ export const text = {
   saveFailed: "L'enregistrement a échoué.",
   thresholdsTitle: "Seuils d'alerte",
   providersTitle: "Fournisseurs de modèles",
-  providerColumns: ["Fournisseur", "Environnement", "Configuré", "Répond"],
+  providerColumns: ["Fournisseur", "Environnement", "Accès", "Configuré", "Répond", "Quota", "Remarque", "Actions"],
   noProvider: "Aucun fournisseur.",
   yes: "Oui",
   no: "Non",
@@ -793,7 +793,7 @@ export const settingsText = {
   subscriptions:
     "Aucun paiement à l'usage : seulement les abonnements déjà payés et les accès gratuits.",
   programsTable: "Tableau des versions",
-  programColumns: ["Programme", "Emplacement", "Installée", "État"],
+  programColumns: ["Programme", "Emplacement", "Installée", "État", "Actions"],
   programState: {
     current: "À jour",
     different: "Différente du client",
@@ -803,7 +803,6 @@ export const settingsText = {
   autoUpdateTitle: "Mise à jour automatique",
   autoUpdateTable: "Tableau de la mise à jour automatique",
   autoUpdateColumns: ["Environnement", "Mode"],
-  autoUpdateNote: "Appliquée seulement quand aucun agent ne tourne. Le mode se règle sur la machine.",
   fontLicences: "Polices incluses",
   fontLicence: (font: string) => `Licence de ${font} (SIL OFL 1.1)`,
   action: "Action",
@@ -819,6 +818,64 @@ export const settingsText = {
     ["Échap", "Fermer la fenêtre, le panneau ou la palette"],
     ["Tab / Maj Tab", "Naviguer entre les éléments"],
   ] as [string, string][],
+};
+
+/** Configuration › Orchestrateur, Versions and the providers' quota. */
+export const configurationText = {
+  defaultsTitle: "Valeurs par défaut de l'orchestrateur",
+  newProjectOrchestrator: "Où tourne l'orchestrateur d'un nouveau projet",
+  newProjectHint:
+    "Chaque projet peut ensuite choisir autre chose (écran Orchestrateur). Ce choix est enregistré sur ce poste : la création d'un projet ne l'applique pas encore.",
+  serviceOn: (environment: string) => `Service sur ${environment}`,
+  defaultExecution: "Environnement d'exécution par défaut des tâches",
+  firstWithRoom: "Automatique (le premier environnement dev avec un emplacement libre)",
+  notListed: (environment: string) => `${environment} (plus proposé)`,
+  defaultSaved: "Valeur par défaut enregistrée.",
+
+  available: (version: string) => `La version ${version} est disponible`,
+  availableDetail:
+    "Une seule version pour tous les programmes. Chaque environnement vérifie la signature et la somme de contrôle avant tout remplacement, et ne revient jamais à une version plus ancienne. L'application de bureau ne se met pas à jour d'ici : téléchargez le fichier de la nouvelle version.",
+  upToDate: "Tout est à jour",
+  noUpdate: "Aucune mise à jour disponible.",
+  someUnknown: "Certaines versions sont inconnues.",
+  nothingPublished: "Aucune version publiée.",
+  checking: "Recherche d'une nouvelle version…",
+  checkFailed: "Impossible de savoir si une version plus récente est publiée.",
+  updateAll: (version: string) => `Tout mettre à jour vers ${version}`,
+  updateAllTitle: (version: string) => `Mettre à jour vers ${version} ?`,
+  updateAllDetail:
+    "spillway-env et spillway-orchestrator se mettent à jour ensemble, quand aucun agent ne tourne. Les ateliers restent en place, mais les actions peuvent être indisponibles quelques instants. L'application de bureau n'est pas remplacée : si la nouvelle version change de contrat, ses actions seront bloquées jusqu'à ce que vous la mettiez à jour.",
+  updated: "Mise à jour",
+  notUpdated: "Ne seront pas mis à jour",
+  confirmUpdate: "Mettre à jour",
+  allDone: (version: string) => `Mise à jour vers ${version} demandée.`,
+  someFailed: (failures: string[]) => failures.join(" · "),
+  updateTo: (version: string) => `Mettre à jour vers ${version}`,
+  updateToName: (version: string, environment: string) => `Mettre à jour vers ${version} : ${environment}`,
+  updatedOn: (environment: string, version: string) => `${environment} est à jour (${version}).`,
+  requestedOn: (environment: string) =>
+    `Mise à jour demandée sur ${environment} : signature et somme de contrôle vérifiées avant remplacement.`,
+  updateAvailable: "Mise à jour disponible",
+  updateAvailableTo: (version: string) => `Mise à jour disponible (${version})`,
+  lastRequest: (version: string, state: string) => `Mise à jour vers ${version} : ${state}`,
+  autoUpdateNote: "Appliquée seulement quand aucun agent ne tourne. Sur un environnement distant, le mode est AUTO_UPDATE dans environment.conf (root) : lecture seule ici.",
+  noLocalAutoUpdate: "Ce poste se met à jour à la demande : la mise à jour automatique n'y existe pas encore.",
+  fixedByRoot: "fixé en root",
+  noQuota: "Non renseigné",
+  access: { free: "Gratuit", subscription: "Abonnement" },
+  unknownAccess: "Non renseigné",
+  test: "Tester",
+  testName: (provider: string, environment: string) => `Tester ${provider} sur ${environment}`,
+  matrixTitle: "Matrice des modèles",
+  matrixNote:
+    "Un niveau de difficulté = un niveau de modèles. Dans un niveau, les accès gratuits passent d'abord, puis l'abonnement. Un modèle indisponible cède la place au suivant ; un niveau épuisé fait monter la tâche, jamais descendre. Le plus haut niveau demande une validation.",
+  matrixSource: "Lue dans routing.toml sur ce poste, en lecture seule.",
+  matrixColumns: ["Niveau", "Modèle", "Fournisseur", "Accès"],
+  noMatrix: "Aucune matrice sur ce poste (routing.toml).",
+  matrixFailed: "La matrice ne peut pas être lue.",
+  matrixRefused: (why: string) => `La matrice ne peut pas être utilisée : ${why}`,
+  singleCall: "travail en un seul appel",
+  onValidation: "sur validation",
 };
 
 /** The first launch. */

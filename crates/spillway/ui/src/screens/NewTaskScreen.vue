@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, useId } from "vue";
+import { computed, reactive, ref, useId, watch } from "vue";
 
 import SelectBox from "../components/SelectBox.vue";
 import { usePerform } from "../actions";
@@ -14,6 +14,8 @@ const props = defineProps<{
   client: DataClient;
   orchestrators: Orchestrator[];
   projects: Project[];
+  /** The environment chosen in the configuration; empty: automatic. */
+  defaultEnvironment?: string;
 }>();
 
 /** Each project of an orchestrator that runs: only it can take a task. */
@@ -41,6 +43,15 @@ const environments = computed(
     props.projects
       .find((p) => p.id === target.value?.project)
       ?.clones.map((c) => c.environment.name) ?? [],
+);
+// The preferred environment, where this project is cloned there.
+watch(
+  () => target.value?.project,
+  () => {
+    const preferred = props.defaultEnvironment ?? "";
+    form.environment = environments.value.includes(preferred) ? preferred : "";
+  },
+  { immediate: true },
 );
 const id = useId();
 const failure = ref<string | null>(null);

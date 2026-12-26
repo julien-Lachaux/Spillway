@@ -770,7 +770,9 @@
         "provider": "example-provider",
         "environment": "local",
         "configured": true,
-        "responds": true
+        "responds": true,
+        "quota": "≈ 40 requêtes par minute",
+        "note": "Passe en premier à niveau égal."
       },
       {
         "provider": "other-provider",
