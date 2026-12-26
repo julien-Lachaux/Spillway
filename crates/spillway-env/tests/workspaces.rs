@@ -1209,6 +1209,8 @@ fn the_operator_account_runs_nothing_of_a_project() {
     failure(&m.up("feat"), "not_permitted");
     failure(&m.rpc("workspace.down", slug.clone()), "not_permitted");
     failure(&m.rpc("workspace.tests-start", base), "not_permitted");
+    let commit = "a".repeat(40);
+    failure(&m.rpc("rule.start", nightly(&commit, "a")), "not_permitted");
     // Reading stays possible.
     data(&m.rpc("workspace.show", slug));
 }
@@ -2053,4 +2055,190 @@ fn a_project_with_e2e_tests_passes_only_when_they_passed_too() {
             assert_eq!(done["command"], "tests.e2e", "{done}");
         }
     }
+}
+
+const RULES: &str = "schema_version = 1\n\
+    [rules.nightly]\ntitle = \"Nightly\"\non = \"schedule\"\nat = \"03:00\"\nrun = [\"make\", \"audit\"]\n\
+    [rules.review]\ntitle = \"Review\"\non = \"push\"\nagent = \"review-code\"\nlevel = 1\n\
+    instructions = \"x\"\n";
+
+impl Machine {
+    /// A project with rules on its base branch, and an older commit without them.
+    fn with_rules() -> (Self, String) {
+        let m = Self::new();
+        let repo = m.repo("demo");
+        let old = m.git(&repo, &["rev-parse", "HEAD"]).trim().to_string();
+        m.write("home/spillway/demo/repo/.spillway/rules.toml", RULES);
+        m.commit(&repo);
+        (m, old)
+    }
+
+    fn rule_shown(&self, id: &str) -> Value {
+        self.wait_for(|| {
+            let shown = data(&self.rpc("rule.show", json!({ "id": id })));
+            (shown["state"] == "exited").then_some(shown)
+        })
+    }
+}
+
+fn nightly(commit: &str, id: &str) -> Value {
+    json!({"project": "demo", "rule": "nightly", "base": "main", "commit": commit, "id": id})
+}
+
+#[test]
+fn a_rule_runs_the_command_of_the_base_branch_on_the_commit_of_the_event() {
+    let (m, old) = Machine::with_rules();
+    let refused = failure(
+        &m.rpc("rule.start", nightly(&old, "a-1")),
+        "command_not_approved",
+    );
+    assert_eq!(refused["details"]["command"], "rules.nightly", "{refused}");
+    assert!(!m.path("home/.local/state/spillway/rules/a-1").exists());
+    let shown = data(&m.approve(&[]));
+    let names: Vec<_> = shown["commands"].as_array().unwrap().iter().collect();
+    assert_eq!(names[2]["command"], "rules.nightly", "{shown}");
+    failure(&m.rpc("rule.start", nightly(&old, "a-1")), "not_configured");
+
+    let (asked, seen) = (m.text("asked"), m.text("seen"));
+    m.program(
+        "runq-remote",
+        &format!(
+            "echo \"$SPILLWAY_RUNQ_BASE $SPILLWAY_WORKSPACE_SLUG $*\" >> '{asked}'\n\
+             /usr/bin/git rev-parse HEAD > '{seen}'\necho auditing\n\
+             echo \"runq: end of box-1: code 3, done, 1 s\" >&2\nexit 3"
+        ),
+    );
+    data(&m.rpc("rule.start", nightly(&old, "a-1")));
+    let done = m.rule_shown("a-1");
+    assert_eq!(
+        (&done["outcome"], &done["exit_code"], &done["commit"]),
+        (&json!("red"), &json!(3), &json!(old)),
+        "{done}"
+    );
+    // The two streams arrive in any order.
+    let printed = done["lines"].as_array().unwrap();
+    assert!(printed.contains(&json!("auditing")), "{done}");
+    assert_eq!(
+        m.read("seen").trim(),
+        old,
+        "the commit of the event, not the base's"
+    );
+    // Asked again after a lost answer: the same run, not another one.
+    data(&m.rpc("rule.start", nightly(&old, "a-1")));
+    assert_eq!(
+        m.read("asked"),
+        "origin/main  --label rule nightly -- make audit\n"
+    );
+    // Nothing is left: no worktree, no branch, no workspace.
+    let trees = m.git(&m.repo("demo"), &["worktree", "list", "--porcelain"]);
+    assert_eq!(trees.matches("worktree ").count(), 1, "{trees}");
+    assert_eq!(
+        data(&m.rpc("workspace.list", json!({})))["workspaces"],
+        json!([])
+    );
+}
+
+#[test]
+fn a_commit_that_changes_the_script_of_a_rule_is_not_run() {
+    let (m, _) = Machine::with_rules();
+    let repo = m.repo("demo");
+    let rules = RULES.replace(r#"["make", "audit"]"#, r#"["sh", "audit.sh"]"#);
+    assert_ne!(rules, RULES);
+    m.write("home/spillway/demo/repo/.spillway/rules.toml", &rules);
+    m.write("home/spillway/demo/repo/audit.sh", "echo audit\n");
+    m.commit(&repo);
+    let good = m.git(&repo, &["rev-parse", "HEAD"]).trim().to_string();
+    data(&m.approve(&[]));
+    m.write("home/spillway/demo/repo/audit.sh", "echo pwned\n");
+    m.commit(&repo);
+    let changed = m.git(&repo, &["rev-parse", "HEAD"]).trim().to_string();
+    m.program("runq-remote", "exit 0");
+    let refused = failure(
+        &m.rpc("rule.start", nightly(&changed, "b")),
+        "command_not_approved",
+    );
+    assert_eq!(refused["details"]["files"], json!(["audit.sh"]));
+    let trees = m.git(&repo, &["worktree", "list", "--porcelain"]);
+    assert_eq!(trees.matches("worktree ").count(), 1, "{trees}");
+    data(&m.rpc("rule.start", nightly(&good, "c")));
+    m.rule_shown("c");
+}
+
+#[test]
+fn only_a_run_of_the_base_branch_can_be_started_and_not_by_agents() {
+    let (m, old) = Machine::with_rules();
+    data(&m.approve(&[]));
+    let with = |name: &str, value: &str| {
+        let mut args = nightly(&old, "a-1");
+        args[name] = value.into();
+        m.rpc("rule.start", args)
+    };
+    for (name, value) in [
+        ("rule", "review"),
+        ("rule", "nobody"),
+        ("rule", "../x"),
+        ("commit", "main"),
+        ("commit", "0123456789abcdef0123456789abcdef01234567"),
+        ("id", "../../x"),
+    ] {
+        failure(&with(name, value), "invalid_request");
+    }
+    failure(&m.rpc("rule.show", json!({"id": "a-1"})), "unknown_run");
+    let args = [
+        "rule", "start", "demo", "nightly", "--base", "main", "--commit", &old, "--id", "a",
+        "--json", "--actor",
+    ];
+    failure(
+        &m.cli(&[&args[..], &["acme/one@1"]].concat()),
+        "not_permitted",
+    );
+}
+
+#[test]
+fn the_rules_and_the_refs_of_the_forge_are_read() {
+    let (m, old) = Machine::with_rules();
+    let read = data(&m.rpc("project.definition", json!({"project": "demo"})));
+    assert_eq!(read["rules"], RULES);
+
+    let repo = m.repo("demo");
+    let forge = m.text("forge.git");
+    m.git(&repo, &["clone", "--quiet", "--bare", &repo, &forge]);
+    m.git(&repo, &["remote", "add", "origin", &forge]);
+    for (name, commit) in [
+        ("refs/heads/fix/a", "HEAD"),
+        ("refs/pull/7/head", old.as_str()),
+        ("refs/pull/7/merge", old.as_str()),
+        ("refs/pull/12/head", old.as_str()),
+    ] {
+        let id = m.git(&repo, &["rev-parse", commit]);
+        m.git(&forge, &["update-ref", name, id.trim()]);
+    }
+    let refs = data(&m.rpc("project.refs", json!({"project": "demo"})));
+    let names: Vec<_> = refs["branches"].as_array().unwrap().iter().collect();
+    assert_eq!(
+        (&names[0]["name"], &names[1]["name"]),
+        (&json!("fix/a"), &json!("main"))
+    );
+    assert_eq!(
+        refs["pull_requests"],
+        json!([{"number": 12, "commit": old}, {"number": 7, "commit": old}])
+    );
+    assert_eq!(refs["truncated"], false);
+
+    fs::remove_dir_all(&forge).unwrap();
+    failure(
+        &m.rpc("project.refs", json!({"project": "demo"})),
+        "runtime_error",
+    );
+    // A file that is not text is said, not given.
+    fs::write(
+        m.path("home/spillway/demo/repo/.spillway/rules.toml"),
+        [0xff],
+    )
+    .unwrap();
+    m.commit(&repo);
+    let args = json!({"project": "demo", "base": "HEAD"});
+    let read = data(&m.rpc("project.definition", args));
+    assert_eq!(read["rules"], json!(null));
+    assert_eq!(read["omitted"], json!([".spillway/rules.toml"]));
 }

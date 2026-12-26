@@ -7,7 +7,7 @@ use std::path::Path;
 use serde::Serialize;
 use spillway_common::envelope::ContractError;
 use spillway_project::catalog;
-use spillway_project::definition::{DEFINITION_PATH, MAX_BYTES};
+use spillway_project::definition::{DEFINITION_PATH, MAX_BYTES, RULES_PATH};
 
 use super::git::Git;
 use super::{internal, project, Context, Output};
@@ -29,7 +29,9 @@ pub struct ProjectDefinition {
     /// `.spillway/project.toml`; `null` when the branch has none.
     pub definition: Option<String>,
     pub overlays: Vec<Overlay>,
-    /// Declared or default overlays that are there but not given: outside `.spillway/`, too
+    /// `.spillway/rules.toml`; `null` when the branch has none, or one that is not given.
+    pub rules: Option<String>,
+    /// Declared or default overlays, and the rules, that are there but not given: outside `.spillway/`, too
     /// large, or not plain text files.
     pub omitted: Vec<String>,
     /// `.spillway/lock.toml`; `null` when the branch has none.
@@ -77,6 +79,18 @@ pub async fn definition_text(
     }
 }
 
+/// The rules file of a commit, if it has one. `Some(None)`: not a text file of the right size.
+pub async fn rules_text(
+    git: &Git<'_>,
+    repo: &Path,
+    commit: &str,
+) -> Result<Option<Option<String>>, ContractError> {
+    let found = git
+        .file_at(repo, commit, RULES_PATH, MAX_BYTES as u64)
+        .await?;
+    Ok(found.map(|bytes| bytes.and_then(|b| String::from_utf8(b).ok())))
+}
+
 /// The lock of a commit, if it has one. `version` is readable in every lock format.
 async fn lock_of(git: &Git<'_>, repo: &Path, commit: &str) -> Result<Option<Lock>, ContractError> {
     let found = git.file_at(repo, commit, LOCK_PATH, MAX_LOCK_BYTES).await?;
@@ -94,9 +108,13 @@ pub async fn run(
     context: &Context<'_>,
     reference: &str,
     base: Option<&str>,
+    fetch: bool,
 ) -> Result<Output, ContractError> {
     let project = project::resolve(&context.root, reference)?;
     let git = Git::new(context.machine)?;
+    if fetch && !git.fetch(&project.repo).await? {
+        return Err(super::runtime("the clone cannot be fetched"));
+    }
     let base = match base {
         Some(base) => base.to_string(),
         None => {
@@ -139,6 +157,10 @@ pub async fn run(
             Some(None) => omitted.push(path),
         }
     }
+    let rules = rules_text(&git, &project.repo, &commit).await?;
+    if rules == Some(None) {
+        omitted.push(RULES_PATH.into());
+    }
     let lock = lock_of(&git, &project.repo, &commit).await?;
     Ok(Output::Definition(Box::new(ProjectDefinition {
         project: project.id,
@@ -146,6 +168,7 @@ pub async fn run(
         commit,
         definition,
         overlays,
+        rules: rules.flatten(),
         omitted,
         lock,
     })))

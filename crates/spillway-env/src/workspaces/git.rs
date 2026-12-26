@@ -154,6 +154,37 @@ impl<'a> Git<'a> {
         Ok(done.is_ok_and(|d| d.code == Some(0)))
     }
 
+    /// What `origin` has now, asked with the deploy key: branches, and heads of pull or merge
+    /// requests. Nothing is fetched.
+    pub async fn remote_refs(&self, repo: &Path) -> Result<Vec<RemoteRef>, ContractError> {
+        let mut args: Vec<&OsStr> = ["ls-remote", "--quiet", "origin"].map(OsStr::new).to_vec();
+        args.extend(REMOTE_PATTERNS.map(OsStr::new));
+        let done = self.run(repo, &args, FETCH_LIMIT).await?;
+        match done.code {
+            Some(0) => Ok(parse_remote_refs(&String::from_utf8_lossy(&done.stdout))),
+            _ => Err(failure(format!("git ls-remote: {}", done.stderr))),
+        }
+    }
+
+    /// `git worktree add` at a commit, without a branch.
+    pub async fn add_detached(
+        &self,
+        repo: &Path,
+        path: &Path,
+        commit: &str,
+    ) -> Result<(), ContractError> {
+        let mut args: Vec<&OsStr> = ["worktree", "add", "--quiet", "--detach"]
+            .map(OsStr::new)
+            .to_vec();
+        // `path` is absolute and `commit` an identifier: neither can be an option.
+        args.extend([path.as_os_str(), OsStr::new(commit)]);
+        let done = self.run(repo, &args, LOCAL_LIMIT).await?;
+        match done.code {
+            Some(0) => Ok(()),
+            _ => Err(failure(format!("git worktree add: {}", done.stderr))),
+        }
+    }
+
     /// The worktrees of a clone, the clone itself first.
     pub async fn worktrees(&self, repo: &Path) -> Result<Vec<WorktreeEntry>, ContractError> {
         let done = self
@@ -306,6 +337,50 @@ impl<'a> Git<'a> {
     }
 }
 
+/// Branches, then how the known forges name the head of a pull request.
+const REMOTE_PATTERNS: [&str; 3] = [
+    "refs/heads/*",
+    "refs/pull/*/head",
+    "refs/merge-requests/*/head",
+];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RemoteRef {
+    Branch { name: String, commit: String },
+    PullRequest { number: u64, commit: String },
+}
+
+/// A full commit identifier, SHA-1 or SHA-256.
+pub fn is_commit(text: &str) -> bool {
+    matches!(text.len(), 40 | 64)
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn parse_remote_refs(text: &str) -> Vec<RemoteRef> {
+    text.lines()
+        .filter_map(|line| {
+            let (commit, name) = line.split_once('\t')?;
+            if !is_commit(commit) || !is_plain_ref(name) {
+                return None;
+            }
+            let commit = commit.to_string();
+            if let Some(name) = name.strip_prefix("refs/heads/") {
+                let name = name.to_string();
+                return Some(RemoteRef::Branch { name, commit });
+            }
+            let number = name
+                .strip_prefix("refs/pull/")
+                .or_else(|| name.strip_prefix("refs/merge-requests/"))?
+                .strip_suffix("/head")?
+                .parse()
+                .ok()?;
+            Some(RemoteRef::PullRequest { number, commit })
+        })
+        .collect()
+}
+
 fn is_plain_ref(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= MAX_REF_BYTES
@@ -357,6 +432,31 @@ mod tests {
         assert_eq!(
             (found[1].path.as_path(), found[1].branch.as_deref()),
             (Path::new("/w/a b"), None)
+        );
+    }
+
+    #[test]
+    fn remote_refs_are_branches_and_pull_requests() {
+        let id = "0123456789abcdef0123456789abcdef01234567";
+        let text = format!(
+            "{id}\trefs/heads/fix/login\n{id}\trefs/pull/12/head\n\
+             {id}\trefs/merge-requests/3/head\n{id}\trefs/pull/x/head\n\
+             --evil\trefs/heads/a\n{id}\trefs/tags/v1\nnoise\n"
+        );
+        let commit = id.to_string();
+        assert_eq!(
+            parse_remote_refs(&text),
+            [
+                RemoteRef::Branch {
+                    name: "fix/login".into(),
+                    commit: commit.clone()
+                },
+                RemoteRef::PullRequest {
+                    number: 12,
+                    commit: commit.clone()
+                },
+                RemoteRef::PullRequest { number: 3, commit },
+            ]
         );
     }
 

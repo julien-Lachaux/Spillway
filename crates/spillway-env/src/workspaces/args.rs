@@ -15,7 +15,7 @@ type Shape = (
     &'static [&'static str],
 );
 
-const SHAPES: [Shape; 20] = [
+const SHAPES: [Shape; 23] = [
     (
         "project.approve",
         &["project"],
@@ -50,9 +50,17 @@ const SHAPES: [Shape; 20] = [
     ("agent.logs", &["slug"], &["tail"], &[]),
     ("workspace.changes", &["slug"], &["base"], &[]),
     ("provider.check", &[], &[], &["test"]),
-    ("project.definition", &["project"], &["base"], &[]),
+    ("project.definition", &["project"], &["base"], &["fetch"]),
     ("workspace.tests-start", &["slug"], &["base"], &[]),
     ("workspace.tests-show", &["slug"], &["tail"], &[]),
+    ("project.refs", &["project"], &[], &[]),
+    (
+        "rule.start",
+        &["project", "rule"],
+        &["base", "commit", "id"],
+        &[],
+    ),
+    ("rule.show", &["id"], &["tail"], &[]),
 ];
 
 fn shape(command: &str) -> Option<&'static Shape> {

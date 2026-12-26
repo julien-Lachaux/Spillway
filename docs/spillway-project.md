@@ -87,6 +87,25 @@ path in `overlay`): UTF-8, at most 32 KiB, a regular file. It is yours: Spillway
 `check` also reports unknown keys, and warns about an overlay of an inactive agent
 (`overlay_unused`) or a disabled agent that others need (`agent_dependency`).
 
+## Rules
+
+`.spillway/rules.toml` (optional, yours) says what starts by itself: on `push`, `pull-request` or
+`schedule`, an `agent` or a `run`. Format: [spec-rules.md](../specs/spec-rules.md).
+
+```toml
+schema_version = 1
+
+[rules.nightly-audit]
+title = "Nightly dependency audit"
+on = "schedule"
+at = "03:00"
+run = ["make", "audit"]
+```
+
+`check` validates it, and warns about a rule whose agent is inactive in the project. The file
+turns nothing on: the operator enables each rule per environment
+([orchestrator.md](orchestrator.md#rules)). Only the version on the base branch counts.
+
 ## The pre-push hook
 
 `init`, `sync` and `upgrade` write the hook into `spillway-hooks/` inside the clone's common Git

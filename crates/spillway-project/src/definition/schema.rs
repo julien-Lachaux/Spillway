@@ -30,16 +30,26 @@ fn validator() -> &'static Validator {
 }
 
 pub(super) fn check(tree: &Value, report: &mut Report<'_>) {
-    for error in validator().iter_errors(tree) {
+    check_with(schema(), validator(), tree, report);
+}
+
+/// Check a tree against `validator`, compiled from `root`.
+pub(super) fn check_with(
+    root: &'static Value,
+    validator: &Validator,
+    tree: &Value,
+    report: &mut Report<'_>,
+) {
+    for error in validator.iter_errors(tree) {
         if report.errors < MAX_LISTED {
-            explain(&error, report);
+            explain(root, &error, report);
         } else {
             report.count(Severity::Error); // Not listed: do not pay for its message.
         }
     }
 }
 
-fn explain(error: &ValidationError<'_>, report: &mut Report<'_>) {
+fn explain(root: &'static Value, error: &ValidationError<'_>, report: &mut Report<'_>) {
     let mut path = split_pointer(error.instance_path().as_str());
     let mut violation = |path: &[String], message: String, hint: String| {
         report.error(path, "schema_violation", &message, &hint);
@@ -55,14 +65,20 @@ fn explain(error: &ValidationError<'_>, report: &mut Report<'_>) {
             };
             if let Some(branch) = context.iter().find(fits) {
                 for error in branch {
-                    explain(error, report);
+                    explain(root, error, report);
                 }
                 return;
             }
-            let expected = schema()
+            let expected = root
                 .pointer(error.schema_path().as_str())
                 .and_then(Value::as_array)
-                .map(|branches| branches.iter().map(shape).collect::<Vec<_>>().join(" or "))
+                .map(|branches| {
+                    branches
+                        .iter()
+                        .map(|b| shape(root, b))
+                        .collect::<Vec<_>>()
+                        .join(" or ")
+                })
                 .unwrap_or_default();
             format!(
                 "must be {expected}, found {} (rule: anyOf)",
@@ -70,7 +86,7 @@ fn explain(error: &ValidationError<'_>, report: &mut Report<'_>) {
             )
         }
         Kind::AdditionalProperties { unexpected } => {
-            let known = known_fields(&path);
+            let known = known_fields(root, &path);
             for name in unexpected {
                 path.push(name.clone());
                 let hint = if known.is_empty() {
@@ -91,7 +107,7 @@ fn explain(error: &ValidationError<'_>, report: &mut Report<'_>) {
             return;
         }
         Kind::PropertyNames { error: inner } => {
-            let hint = format!("rename it; {}", hint(&path));
+            let hint = format!("rename it; {}", hint(root, &path));
             path.push(inner.instance().as_str().unwrap_or_default().to_string());
             let rule = match inner.kind() {
                 Kind::Not { schema } => format!(
@@ -111,7 +127,7 @@ fn explain(error: &ValidationError<'_>, report: &mut Report<'_>) {
             if path.is_empty() && name == "schema_version" {
                 return; // Already reported with its own code.
             }
-            let (message, hint) = missing(name, &path, error.schema_path().as_str());
+            let (message, hint) = missing(root, name, &path, error.schema_path().as_str());
             violation(&path, message, hint);
             return;
         }
@@ -159,17 +175,22 @@ fn explain(error: &ValidationError<'_>, report: &mut Report<'_>) {
     let hint = if error.instance().is_null() {
         "leave an optional field out instead of setting it to null".to_string()
     } else {
-        hint(&path)
+        hint(root, &path)
     };
     violation(&path, message, hint);
 }
 
 /// Message and hint for a missing field, with the convention that requires it if there is one.
-fn missing(name: &str, path: &[String], schema_path: &str) -> (String, String) {
+fn missing(
+    root: &'static Value,
+    name: &str,
+    path: &[String],
+    schema_path: &str,
+) -> (String, String) {
     let rule = schema_path
         .strip_prefix("/allOf/")
         .and_then(|rest| rest.split_once("/then"))
-        .and_then(|(index, _)| schema().pointer(&format!("/allOf/{index}")));
+        .and_then(|(index, _)| root.pointer(&format!("/allOf/{index}")));
     let convention = rule
         .and_then(|rule| rule.pointer("/if/properties/conventions/required/0"))
         .and_then(Value::as_str);
@@ -178,7 +199,7 @@ fn missing(name: &str, path: &[String], schema_path: &str) -> (String, String) {
     let (Some(rule), Some(convention)) = (rule, convention) else {
         return (
             format!("missing required field \"{name}\" (rule: required)"),
-            format!("add it: {}", hint(&field)),
+            format!("add it: {}", hint(root, &field)),
         );
     };
     // When the whole table is missing, say which of its fields the rule wants.
@@ -197,8 +218,8 @@ fn missing(name: &str, path: &[String], schema_path: &str) -> (String, String) {
 }
 
 /// What the schema says about a field: its nearest description and example.
-fn hint(path: &[String]) -> String {
-    let field = Field::find(path);
+fn hint(root: &'static Value, path: &[String]) -> String {
+    let field = Field::find(root, path);
     let example = field
         .example
         .map(|example| format!("e.g. {example}"))
@@ -214,7 +235,7 @@ fn hint(path: &[String]) -> String {
         (false, false) => format!("{text}; {example}"),
         (false, true) => text,
         (true, false) => example,
-        (true, true) => "see the project definition schema".into(),
+        (true, true) => "see the schema of this file".into(),
     }
 }
 
@@ -235,20 +256,20 @@ struct Field {
 }
 
 impl Field {
-    fn find(path: &[String]) -> Field {
+    fn find(root: &'static Value, path: &[String]) -> Field {
         let mut field = Field {
             description: "",
             example: None,
             argv: false,
         };
-        let mut node = schema();
+        let mut node = root;
         for segment in path {
-            let Some((next, argv)) = step(node, segment) else {
+            let Some((next, argv)) = step(root, node, segment) else {
                 break;
             };
             node = next;
             field.argv = argv;
-            for source in [node, resolve(node)] {
+            for source in [node, resolve(root, node)] {
                 if let Some(text) = source["description"].as_str() {
                     field.description = text;
                     // Tables look different in TOML and in JSON: only show other examples.
@@ -261,10 +282,10 @@ impl Field {
     }
 }
 
-fn resolve(mut node: &'static Value) -> &'static Value {
+fn resolve(root: &'static Value, mut node: &'static Value) -> &'static Value {
     while let Some(target) = node["$ref"]
         .as_str()
-        .and_then(|r| schema().pointer(r.trim_start_matches('#')))
+        .and_then(|r| root.pointer(r.trim_start_matches('#')))
     {
         node = target;
     }
@@ -272,8 +293,12 @@ fn resolve(mut node: &'static Value) -> &'static Value {
 }
 
 /// The subschema of one key or index, and whether it is an item of a command.
-fn step(node: &'static Value, segment: &str) -> Option<(&'static Value, bool)> {
-    let node = resolve(node);
+fn step(
+    root: &'static Value,
+    node: &'static Value,
+    segment: &str,
+) -> Option<(&'static Value, bool)> {
+    let node = resolve(root, node);
     if let Some(field) = node["properties"].get(segment) {
         return Some((field, false));
     }
@@ -291,36 +316,43 @@ fn step(node: &'static Value, segment: &str) -> Option<(&'static Value, bool)> {
     node["anyOf"]
         .as_array()?
         .iter()
-        .find_map(|branch| step(branch, segment))
+        .find_map(|branch| step(root, branch, segment))
 }
 
-/// The subschema of one key or index.
+/// The subschema of one key or index, in the project definition.
 pub(crate) fn child(node: &'static Value, segment: &str) -> Option<&'static Value> {
-    step(node, segment).map(|(child, _)| child)
+    step(schema(), node, segment).map(|(child, _)| child)
 }
 
-/// The declared fields of a table, in the order of the schema.
+/// The declared fields of a table of the project definition, in the order of the schema.
 pub(crate) fn properties(node: &'static Value) -> Option<&'static Map<String, Value>> {
-    resolve(node)["properties"].as_object()
+    properties_of(schema(), node)
+}
+
+fn properties_of(
+    root: &'static Value,
+    node: &'static Value,
+) -> Option<&'static Map<String, Value>> {
+    resolve(root, node)["properties"].as_object()
 }
 
 /// The declared fields of the table at `path`, as a list for a hint.
-fn known_fields(path: &[String]) -> String {
-    let mut node = schema();
+fn known_fields(root: &'static Value, path: &[String]) -> String {
+    let mut node = root;
     for segment in path {
-        match step(node, segment) {
+        match step(root, node, segment) {
             Some((next, _)) => node = next,
             None => return String::new(),
         }
     }
-    properties(node)
+    properties_of(root, node)
         .map(|fields| fields.keys().cloned().collect::<Vec<_>>().join(", "))
         .unwrap_or_default()
 }
 
 /// A subschema in a few words.
-fn shape(node: &'static Value) -> String {
-    let node = resolve(node);
+fn shape(root: &'static Value, node: &'static Value) -> String {
+    let node = resolve(root, node);
     if let Some(value) = node.get("const") {
         return value.to_string();
     }

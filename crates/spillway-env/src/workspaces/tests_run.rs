@@ -39,20 +39,20 @@ const LIMIT: Duration = Duration::from_secs(24 * 3600);
 const UNREACHABLE: i32 = 69;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct Run {
-    marker: String,
-    base: String,
+pub(super) struct Run {
+    pub marker: String,
+    pub base: String,
     /// The head of the worktree when the run started.
-    commit: String,
+    pub commit: String,
     /// Name and argv of each declared command.
-    commands: Vec<(String, Vec<String>)>,
-    started_at: String,
-    finished_at: Option<String>,
-    outcome: Option<String>,
+    pub commands: Vec<(String, Vec<String>)>,
+    pub started_at: String,
+    pub finished_at: Option<String>,
+    pub outcome: Option<String>,
     /// The command that did not end well.
-    command: Option<String>,
-    exit_code: Option<i32>,
-    supervisor: Option<i32>,
+    pub command: Option<String>,
+    pub exit_code: Option<i32>,
+    pub supervisor: Option<i32>,
 }
 
 #[derive(Debug, Serialize)]
@@ -73,8 +73,9 @@ pub struct TestsStatus {
     pub lines: Vec<String>,
 }
 
-struct Files {
-    dir: PathBuf,
+/// The files of one run, in a folder of its own.
+pub(super) struct Files {
+    pub dir: PathBuf,
 }
 
 impl Files {
@@ -94,7 +95,7 @@ impl Files {
         self.dir.join("log")
     }
 
-    fn load(&self) -> Result<Option<Run>, ContractError> {
+    pub fn load(&self) -> Result<Option<Run>, ContractError> {
         match read_bounded(&self.state(), MAX_STATE_BYTES) {
             Ok(bytes) => serde_json::from_slice(&bytes)
                 .map(Some)
@@ -104,19 +105,32 @@ impl Files {
         }
     }
 
-    fn save(&self, run: &Run) -> Result<(), ContractError> {
+    pub fn save(&self, run: &Run) -> Result<(), ContractError> {
         let text = serde_json::to_vec(run).map_err(|e| internal(e.to_string()))?;
         write_atomically(&self.state(), &text, 0o600)
             .map_err(|e| internal(format!("cannot write the test run: {e}")))
     }
 
-    fn supervised(&self) -> bool {
+    /// Create the folder, and open the lock its supervisor holds.
+    pub fn open_lock(&self) -> Result<File, ContractError> {
+        create_private_dir(&self.dir)
+            .map_err(|e| internal(format!("cannot create the run: {e}")))?;
+        let mut options = OpenOptions::new();
+        options.create(true).truncate(false).read(true).write(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        options
+            .open(self.lock())
+            .map_err(|e| internal(format!("cannot open the run lock: {e}")))
+    }
+
+    pub fn supervised(&self) -> bool {
         File::open(self.lock()).is_ok_and(|f| f.try_lock_shared().is_err())
     }
 }
 
 /// `runq-remote` of the system folders, else of the account.
-fn program(machine: &Machine) -> Option<PathBuf> {
+pub(super) fn program(machine: &Machine) -> Option<PathBuf> {
     machine
         .program(PROGRAM)
         .filter(|p| p.is_file())
@@ -127,7 +141,11 @@ fn program(machine: &Machine) -> Option<PathBuf> {
         })
 }
 
-fn status(files: &Files, slug: &str, tail: usize) -> Result<Output, ContractError> {
+/// The run as it stands, whether it goes on, and the end of its output.
+pub(super) fn look(
+    files: &Files,
+    tail: usize,
+) -> Result<(Option<Run>, bool, Vec<String>), ContractError> {
     let mut run = files.load()?;
     let mut running = false;
     if run.as_ref().is_some_and(|r| r.finished_at.is_none()) {
@@ -149,6 +167,11 @@ fn status(files: &Files, slug: &str, tail: usize) -> Result<Output, ContractErro
             }
         }
     }
+    Ok((run, running, lines.into()))
+}
+
+fn status(files: &Files, slug: &str, tail: usize) -> Result<Output, ContractError> {
+    let (run, running, lines) = look(files, tail)?;
     let run = run.as_ref();
     Ok(Output::Tests(Box::new(TestsStatus {
         slug: slug.into(),
@@ -160,7 +183,7 @@ fn status(files: &Files, slug: &str, tail: usize) -> Result<Output, ContractErro
         exit_code: run.and_then(|r| r.exit_code),
         started_at: run.map(|r| r.started_at.clone()),
         finished_at: run.and_then(|r| r.finished_at.clone()),
-        lines: lines.into(),
+        lines,
     })))
 }
 
@@ -211,7 +234,15 @@ pub async fn start(
     for (name, argv) in &commands {
         let hook = Hook::of_test(name);
         let (state, worktree) = (context.store.dir(), &record.worktree);
-        approval::check(state, &record.project, slug, hook, argv, worktree, &[])?;
+        approval::check(
+            state,
+            &record.project,
+            Some(slug),
+            &hook,
+            argv,
+            worktree,
+            &[],
+        )?;
     }
     if !commands.is_empty() && program(context.machine).is_none() {
         return Err(ContractError::new(
@@ -220,14 +251,7 @@ pub async fn start(
         ));
     }
 
-    create_private_dir(&files.dir).map_err(|e| internal(format!("cannot create the run: {e}")))?;
-    let mut options = OpenOptions::new();
-    options.create(true).truncate(false).read(true).write(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let lock = options
-        .open(files.lock())
-        .map_err(|e| internal(format!("cannot open the run lock: {e}")))?;
+    let lock = files.open_lock()?;
     if ended {
         lock_soon(&lock).map_err(|()| busy())?;
     } else {
@@ -250,25 +274,36 @@ pub async fn start(
     };
     files.save(&run)?;
     if !none {
-        // The supervisor gets the locked file as its standard input, and the lock with it.
-        let spawned = std::env::current_exe().and_then(|exe| {
-            std::process::Command::new(exe)
-                .args(["tests", "supervise", slug])
-                .env_remove(MARKER)
-                .current_dir("/")
-                .stdin(Stdio::from(lock))
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn()
-        });
-        if let Err(e) = spawned {
-            run.finished_at = Some(now());
-            run.outcome = Some("error".into());
-            files.save(&run)?;
-            return Err(runtime(format!("cannot start the tests: {e}")));
-        }
+        hand_over(&files, &mut run, lock, ["tests", "supervise", slug])?;
     }
     status(&files, slug, 0)
+}
+
+/// Leave the run to a process that outlives this one: `spillway-env <args>`.
+pub(super) fn hand_over(
+    files: &Files,
+    run: &mut Run,
+    lock: File,
+    args: [&str; 3],
+) -> Result<(), ContractError> {
+    // The supervisor gets the locked file as its standard input, and the lock with it.
+    let spawned = std::env::current_exe().and_then(|exe| {
+        std::process::Command::new(exe)
+            .args(args)
+            .env_remove(MARKER)
+            .current_dir("/")
+            .stdin(Stdio::from(lock))
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+    });
+    if let Err(e) = spawned {
+        run.finished_at = Some(now());
+        run.outcome = Some("error".into());
+        files.save(run)?;
+        return Err(runtime(format!("cannot start the run: {e}")));
+    }
+    Ok(())
 }
 
 pub fn show(context: &Context<'_>, slug: &str, tail: u32) -> Result<Output, ContractError> {
@@ -300,12 +335,7 @@ fn job_status(line: &str) -> Option<i32> {
 
 /// The body of the supervisor (`spillway-env tests supervise <slug>`).
 pub async fn supervise(context: &Context<'_>, slug: &str) -> Result<(), ContractError> {
-    #[cfg(unix)]
-    let leader = rustix::process::setsid()
-        .ok()
-        .map(|pid| pid.as_raw_nonzero().get());
-    #[cfg(not(unix))]
-    let leader = None;
+    let leader = lead();
     WorkspaceNames::new(slug).map_err(|_| ContractError::invalid("invalid workspace slug"))?;
     let files = Files::new(context.store.dir(), slug);
     let mut run = files
@@ -313,8 +343,50 @@ pub async fn supervise(context: &Context<'_>, slug: &str) -> Result<(), Contract
         .filter(|r| r.finished_at.is_none())
         .ok_or_else(|| ContractError::invalid("no test run to supervise"))?;
     let record = context.store.load(slug)?;
+    let place = Place {
+        project: &record.project,
+        worktree: &record.worktree,
+        slug: Some(&record.slug),
+        label: slug,
+        hook: &Hook::of_test,
+    };
+    execute(context, &files, &mut run, leader, &place).await?;
+    files.save(&run)
+}
+
+/// Lead a session of its own, so that everything it starts can be ended with it.
+pub(super) fn lead() -> Option<i32> {
+    #[cfg(unix)]
+    return rustix::process::setsid()
+        .ok()
+        .map(|pid| pid.as_raw_nonzero().get());
+    #[cfg(not(unix))]
+    None
+}
+
+/// Where the commands of a run are run from, and what they are called.
+pub(super) struct Place<'a> {
+    pub project: &'a str,
+    pub worktree: &'a Path,
+    /// The workspace, if the worktree is one.
+    pub slug: Option<&'a str>,
+    /// What the runner shows.
+    pub label: &'a str,
+    /// Under what each command was approved.
+    pub hook: &'a dyn Fn(&str) -> Hook,
+}
+
+/// Run the commands on the runner until one does not end well, and set how it ended. The caller
+/// saves it.
+pub(super) async fn execute(
+    context: &Context<'_>,
+    files: &Files,
+    run: &mut Run,
+    leader: Option<i32>,
+    place: &Place<'_>,
+) -> Result<(), ContractError> {
     run.supervisor = leader;
-    files.save(&run)?;
+    files.save(run)?;
 
     let mut options = OpenOptions::new();
     options.create(true).append(true);
@@ -337,8 +409,9 @@ pub async fn supervise(context: &Context<'_>, slug: &str) -> Result<(), Contract
     let env = [
         (MARKER, run.marker.as_str()),
         ("SPILLWAY_RUNQ_BASE", base.as_str()),
-        ("SPILLWAY_WORKSPACE_SLUG", record.slug.as_str()),
+        ("SPILLWAY_WORKSPACE_SLUG", place.slug.unwrap_or_default()),
     ];
+    let env = &env[..if place.slug.is_some() { 3 } else { 2 }];
     let mut outcome = "passed";
     let (mut command, mut exit_code) = (None, None);
     for (name, argv) in &run.commands {
@@ -347,24 +420,24 @@ pub async fn supervise(context: &Context<'_>, slug: &str) -> Result<(), Contract
         // Last thing before the execution, on the very arguments that are run.
         let approved = approval::check(
             context.store.dir(),
-            &record.project,
-            slug,
-            Hook::of_test(name),
+            place.project,
+            place.slug,
+            &(place.hook)(name),
             argv,
-            &record.worktree,
+            place.worktree,
             &[],
         );
         let done = match (approved, program(context.machine)) {
             (Err(e), _) => Err(e.message),
             (Ok(()), None) => Err("runq-remote is not installed".into()),
             (Ok(()), Some(program)) => {
-                let mut args = vec![OsStr::new("--label"), OsStr::new(slug), OsStr::new("--")];
+                let mut args = ["--label", place.label, "--"].map(OsStr::new).to_vec();
                 args.extend(argv.iter().map(OsStr::new));
                 let spec = Spec {
                     program: &program,
                     args: &args,
-                    cwd: &record.worktree,
-                    env: &env,
+                    cwd: place.worktree,
+                    env,
                     limit: LIMIT,
                 };
                 let mut read = |line: &str| {
@@ -397,7 +470,7 @@ pub async fn supervise(context: &Context<'_>, slug: &str) -> Result<(), Contract
     run.command = command;
     run.exit_code = exit_code;
     run.finished_at = Some(now());
-    files.save(&run)
+    Ok(())
 }
 
 #[cfg(test)]

@@ -2,9 +2,9 @@
 
 /// The machine-managed lock file.
 pub const LOCK: &str = ".spillway/lock.toml";
-/// The project definition, and its refused JSON form.
+/// The project definition, its refused JSON form, and the reaction rules.
 pub use spillway_project::definition::{
-    DEFINITION_PATH as DEFINITION, STRAY_JSON_PATH as DEFINITION_JSON,
+    DEFINITION_PATH as DEFINITION, RULES_PATH as RULES, STRAY_JSON_PATH as DEFINITION_JSON,
 };
 
 /// The person's own prompt, kept by `brief prompt`.
@@ -37,7 +37,7 @@ pub fn check_managed(path: &str) -> Result<(), &'static str> {
             return Err("must not be inside a .git folder");
         }
     }
-    if [LOCK, DEFINITION, DEFINITION_JSON, STARTING_PROMPT]
+    if [LOCK, DEFINITION, DEFINITION_JSON, RULES, STARTING_PROMPT]
         .iter()
         .any(|p| p.eq_ignore_ascii_case(path))
     {
@@ -83,6 +83,7 @@ mod tests {
             ".spillway/lock.toml",
             ".spillway/Project.toml",
             ".spillway/project.json",
+            ".spillway/rules.toml",
             ".spillway/starting-prompt.md",
         ] {
             assert!(check_managed(p).is_err(), "{p:?}");

@@ -74,6 +74,11 @@ const AGENTS: [(&str, Rule); 12] = [
 
 const CONVENTIONS: [&str; 2] = ["e2e-tests", "unit-tests"];
 
+/// Whether the agent changes no file: its definition gives it no tool to edit.
+pub fn reports_only(key: &str) -> bool {
+    key == "project-lead" || key.starts_with("review-")
+}
+
 /// Where the overlay of `key` is when the definition does not say.
 pub fn default_overlay(key: &str) -> String {
     format!(".spillway/overlays/{key}.md")

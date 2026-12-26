@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::Failure;
 use crate::events;
+use crate::rules::ProjectRules;
 use crate::task::Task;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,7 +85,11 @@ pub(crate) fn is_file_id(id: &str) -> bool {
 
 impl Store {
     pub fn prepare(&self) -> Result<(), Failure> {
-        for folder in [self.root.clone(), self.root.join("tasks")] {
+        for folder in [
+            self.root.clone(),
+            self.root.join("tasks"),
+            self.root.join("rules"),
+        ] {
             private_folder(&folder).map_err(|e| cannot("prepare", &folder, e))?;
         }
         Ok(())
@@ -139,6 +144,28 @@ impl Store {
 
     pub fn save_cooldowns(&self, cooldowns: &Cooldowns) -> Result<(), Failure> {
         self.write(&self.root.join("cooldowns.json"), cooldowns)
+    }
+
+    /// What is known of the rules of a project, and what the operator chose. The name is one
+    /// `project.assign` accepted: it has no separator.
+    fn rules_file(&self, project: &str) -> PathBuf {
+        self.root.join("rules").join(format!("{project}.json"))
+    }
+
+    pub fn rules(&self, project: &str) -> Result<ProjectRules, Failure> {
+        Ok(self.read(&self.rules_file(project))?.unwrap_or_default())
+    }
+
+    pub fn save_rules(&self, project: &str, rules: &ProjectRules) -> Result<(), Failure> {
+        self.write(&self.rules_file(project), rules)
+    }
+
+    pub fn remove_rules(&self, project: &str) -> Result<(), Failure> {
+        let path = self.rules_file(project);
+        match fs::remove_file(&path) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(cannot("remove", &path, e)),
+            _ => Ok(()),
+        }
     }
 
     fn task_file(&self, id: &str) -> PathBuf {

@@ -18,9 +18,10 @@ pub fn exit_status(code: &str) -> u8 {
     match code {
         "invalid_usage" => EXIT_USAGE,
         // The two specs name the same case differently: accept both.
-        "lock_format_unsupported" | "definition_schema_newer" | "definition_too_new" => {
-            EXIT_INCOMPATIBLE
-        }
+        "lock_format_unsupported"
+        | "definition_schema_newer"
+        | "definition_too_new"
+        | "rules_too_new" => EXIT_INCOMPATIBLE,
         "version_not_installed"
         | "binary_checksum_mismatch"
         | "io_error"
@@ -289,6 +290,7 @@ mod tests {
             ("lock_format_unsupported", 3),
             ("definition_schema_newer", 3),
             ("definition_too_new", 3),
+            ("rules_too_new", 3),
             ("version_not_installed", 4),
             ("binary_checksum_mismatch", 4),
             ("io_error", 4),

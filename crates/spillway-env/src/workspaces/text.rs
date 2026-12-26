@@ -35,7 +35,7 @@ fn approval(a: &Approval) -> String {
     };
     let mut text = line(&[heading, &a.project]) + &line(&["read from", &a.source]);
     for command in &a.commands {
-        text += &line(&[command.command, &command.fingerprint]);
+        text += &line(&[&command.command, &command.fingerprint]);
         for (at, argument) in command.argv.iter().enumerate() {
             text += &format!("  argv[{at}]  {}\n", quoted(argument));
         }
@@ -153,6 +153,24 @@ impl Output {
             Self::Tests(t) => {
                 let mut text = line(&[&t.slug, t.state, t.outcome.as_deref().unwrap_or("-")]);
                 for l in &t.lines {
+                    text += &line(&[l]);
+                }
+                text
+            }
+            Self::Refs(r) => {
+                let branches = r
+                    .branches
+                    .iter()
+                    .map(|b| line(&["branch", &b.commit, &b.name]));
+                let requests = r
+                    .pull_requests
+                    .iter()
+                    .map(|p| line(&["pull request", &p.commit, &p.number.to_string()]));
+                branches.chain(requests).collect()
+            }
+            Self::Rule(r) => {
+                let mut text = line(&[&r.id, r.state, r.outcome.as_deref().unwrap_or("-")]);
+                for l in &r.lines {
                     text += &line(&[l]);
                 }
                 text

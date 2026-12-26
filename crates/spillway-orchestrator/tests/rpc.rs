@@ -341,7 +341,9 @@ fn fake_env(home: &Home) {
          *'\"agent.start\"'*) {running} ;;\n\
          *'\"agent.show\"'*) if [ -e \"$HOME/ended\" ]; then {done}; else {running}; fi ;;\n\
          *'\"workspace.changes\"'*) {changes} ;;\n\
-         *'\"project.definition\"'*) {definition} ;;\n\
+         *'\"project.definition\"'*) if [ -e \"$HOME/definition\" ]; then cat \"$HOME/definition\"; \
+         else {definition}; fi ;;\n\
+         *'\"project.refs\"'*) cat \"$HOME/refs\" ;;\n\
          *'\"workspace.tests-'*) {tested} ;;\n\
          *) exit 1 ;;\nesac\n",
         info = data(&info),
@@ -424,4 +426,67 @@ fn a_task_is_run_to_review_through_the_local_environment() {
     home.fails("task.approve", approve.clone(), "invalid_state");
     let (reply, _) = home.call("task.approve", "acme/free@1", approve);
     assert_eq!(reply["error"]["code"], "not_permitted");
+}
+
+#[test]
+fn a_rule_is_read_enabled_by_the_operator_and_shown() {
+    let home = Home::new();
+    fake_env(&home);
+    let commit = "a".repeat(40);
+    let rules = "schema_version = 1\n[rules.scan]\ntitle = \"Scan\"\non = \"push\"\n\
+                 agent = \"review-security\"\nlevel = 1\ninstructions = \"Look.\"\n";
+    for (name, data) in [
+        (
+            "refs",
+            json!({"project": "demo", "branches": [{"name": "main", "commit": commit}],
+                   "pull_requests": [], "truncated": false}),
+        ),
+        (
+            "definition",
+            json!({"definition": null, "lock": null, "commit": commit, "rules": rules,
+                   "omitted": []}),
+        ),
+    ] {
+        let answer = json!({"ok": true, "contract": 1, "data": data});
+        fs::write(home.0.path().join(name), format!("{answer}\n")).unwrap();
+    }
+    let _serve = home.serve();
+    home.fails(
+        "rule.runs",
+        json!({"project": "demo", "rule": "scan"}),
+        "project_not_assigned",
+    );
+    home.ok(
+        "project.assign",
+        json!({"project": "demo", "environments": ["local"]}),
+    );
+    let rule =
+        || home.ok("rule.list", json!({"project": "demo"}))["projects"][0]["rules"][0].clone();
+    for _ in 0..200 {
+        if rule().is_object() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let shown = rule();
+    assert_eq!(shown["action"]["agent"], "review-security");
+    assert_eq!(shown["environments"][0]["enabled"], false);
+
+    let enable = |enabled: bool| json!({"project": "demo", "rule": "scan", "environment": "local", "enabled": enabled});
+    for actor in ["orchestrator", "acme/free@1"] {
+        let (reply, status) = home.call("rule.enable", actor, enable(true));
+        assert_eq!(
+            (&reply["error"]["code"], status),
+            (&json!("not_permitted"), 1)
+        );
+    }
+    home.fails("rule.enable", json!({"project": "demo"}), "invalid_request");
+    home.ok("rule.enable", enable(true));
+    assert_eq!(rule()["environments"][0]["enabled"], true);
+    let runs = home.ok("rule.runs", json!({"project": "demo", "rule": "scan"}));
+    assert_eq!(runs["runs"], json!([]));
+    let state = home.state().join("rules/demo.json");
+    assert_eq!(mode(&state), 0o600);
+    home.ok("rule.enable", enable(false));
+    assert_eq!(rule()["environments"][0]["enabled"], false);
 }

@@ -59,6 +59,15 @@ pub fn project<E>(
             let args = json!({"project": project, "tasks": [task]});
             call(to, "project.import", args).map(drop)
         })
+        .and_then(|()| {
+            // An older orchestrator does not know this argument: only given when it says something.
+            let rules = &exported["rules"];
+            if rules.as_object().is_none_or(serde_json::Map::is_empty) {
+                return Ok(());
+            }
+            let args = json!({"project": project, "tasks": [], "rules": rules});
+            call(to, "project.import", args).map(drop)
+        })
         .and_then(|()| call(to, "project.assign", settings.clone()).map(drop));
     if let Err(error) = moved {
         let back = give_back(&mut call, from, project, Some(settings));

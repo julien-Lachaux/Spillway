@@ -11,6 +11,8 @@ use super::*;
 use crate::api;
 use crate::task::sample;
 
+mod rules;
+
 const MATRIX: &str = r#"
 format = 1
 [[levels]]
@@ -64,6 +66,13 @@ struct Machine {
     up_fails: bool,
     /// The clone is in no group.
     ungrouped: bool,
+    /// The runner it uses, the rules file, and what the forge has.
+    runner: Option<&'static str>,
+    rules: Option<String>,
+    branches_there: BTreeMap<&'static str, &'static str>,
+    pull_requests: BTreeMap<u64, &'static str>,
+    /// What `rule.show` answers.
+    run: Option<&'static str>,
 }
 
 #[derive(Default)]
@@ -115,7 +124,7 @@ impl Environments for Fake {
         let slug = args["slug"].as_str().unwrap_or_default().to_string();
         Ok(match command {
             "environment.info" => json!({
-                "name": environment, "kind": "remote", "roles": machine.roles, "runner": null,
+                "name": environment, "kind": "remote", "roles": machine.roles, "runner": machine.runner,
                 "os": null, "engine": "podman", "version": "0.1.0", "domain": "example.com",
                 "url_scheme": "https",
                 "limits": {"max_workspaces": machine.max, "ceiling": 8, "max_runs": null,
@@ -176,7 +185,9 @@ impl Environments for Fake {
             })?,
             "agent.stop" => json!({}),
             "project.definition" => {
-                let mut answer = json!({"definition": machine.definition});
+                let mut answer = json!({"definition": machine.definition,
+                                        "rules": machine.rules, "omitted": [],
+                                        "commit": machine.commit});
                 if let Some(lock) = &machine.lock {
                     answer["lock"] = lock.clone();
                 }
@@ -185,6 +196,25 @@ impl Environments for Fake {
             "workspace.tests-start" | "workspace.tests-show" => json!({
                 "state": "exited", "outcome": machine.tests.unwrap_or("none"),
                 "commit": machine.commit, "lines": ["assertion failed"]}),
+            "project.refs" => {
+                let branches: Vec<_> = machine
+                    .branches_there
+                    .iter()
+                    .map(|(name, commit)| json!({"name": name, "commit": commit}))
+                    .collect();
+                let requests: Vec<_> = machine
+                    .pull_requests
+                    .iter()
+                    .map(|(number, commit)| json!({"number": number, "commit": commit}))
+                    .collect();
+                json!({"project": "group/demo", "truncated": false,
+                       "branches": branches, "pull_requests": requests})
+            }
+            "rule.start" => json!({"id": args["id"], "state": "running"}),
+            "rule.show" => match machine.run {
+                None => json!({"state": "running"}),
+                Some(outcome) => json!({"state": "exited", "outcome": outcome, "exit_code": 3}),
+            },
             "workspace.down" => json!({"slug": args["slug"]}),
             "agent.logs" => json!({"lines": machine.log}),
             "workspace.changes" => json!({"commit": machine.commit, "clean": true,
@@ -760,6 +790,9 @@ fn a_task_waits_for_the_operator_while_the_pinned_version_is_not_its_own() {
     ] {
         let w = World::new();
         w.fake.change("one", |m| m.lock = lock.clone());
+        // The look at the rules asks every environment: it is over before the task comes.
+        w.tick();
+        let asked = w.fake.called("environment.info").len();
         let id = w.add(1, 1);
         w.tick();
         let task = w.task(&id);
@@ -770,7 +803,11 @@ fn a_task_waits_for_the_operator_while_the_pinned_version_is_not_its_own() {
         );
         assert!(w.fake.called("workspace.up").is_empty(), "{lock:?}");
         // The second environment would not change the answer: it is not asked.
-        assert!(w.fake.called("environment.info").len() == 1, "{lock:?}");
+        assert_eq!(
+            w.fake.called("environment.info").len(),
+            asked + 1,
+            "{lock:?}"
+        );
         let said = &task.log.last().unwrap().message;
         if let Some(pinned) = lock.as_ref().and_then(|l| l["version"].as_str()) {
             assert!(

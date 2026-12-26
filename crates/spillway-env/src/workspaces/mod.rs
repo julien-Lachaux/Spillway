@@ -18,6 +18,7 @@ mod project;
 mod provider;
 mod read;
 pub(crate) mod route;
+mod rule_run;
 mod session;
 pub(crate) mod store;
 mod tests_run;
@@ -42,7 +43,7 @@ use crate::repo::layout;
 use crate::settings::{self, Settings};
 use store::{Store, Stored};
 
-pub const COMMANDS: [&str; 20] = [
+pub const COMMANDS: [&str; 23] = [
     "project.approve",
     "workspace.list",
     "workspace.show",
@@ -63,6 +64,9 @@ pub const COMMANDS: [&str; 20] = [
     "project.definition",
     "workspace.tests-start",
     "workspace.tests-show",
+    "project.refs",
+    "rule.start",
+    "rule.show",
 ];
 
 pub(crate) const STATE_DIR: &str = ".local/state/spillway";
@@ -104,6 +108,8 @@ pub enum Output {
     Agent(Box<agent::AgentStatus>),
     Definition(Box<declared::ProjectDefinition>),
     Tests(Box<tests_run::TestsStatus>),
+    Refs(rule_run::Refs),
+    Rule(Box<rule_run::RuleStatus>),
     AgentLogs {
         lines: Vec<String>,
     },
@@ -203,6 +209,16 @@ pub async fn supervise_tests(
     tests_run::supervise(&context(machine, settings, &events)?, slug).await
 }
 
+/// The process that watches the run of a rule, started by `rule.start`.
+pub async fn supervise_rule(
+    machine: &Machine,
+    settings: Settings,
+    id: &str,
+) -> Result<(), ContractError> {
+    let events = Events::new(false);
+    rule_run::supervise(&context(machine, settings, &events)?, id).await
+}
+
 /// Commands that run code of a project or an agent. The operator account, which the approvals
 /// are to belong to, runs none (operator decision, 2026-12-26).
 fn refuse_operator_account(machine: &Machine, settings: &Settings) -> Result<(), ContractError> {
@@ -239,12 +255,13 @@ pub async fn run(
             | "project.approve"
             | "agent.start"
             | "workspace.tests-start"
+            | "rule.start"
     ) {
         layout::check_layout(machine, &settings)?;
     }
     if matches!(
         command,
-        "workspace.up" | "workspace.down" | "agent.start" | "workspace.tests-start"
+        "workspace.up" | "workspace.down" | "agent.start" | "workspace.tests-start" | "rule.start"
     ) {
         refuse_operator_account(machine, &settings)?;
     }
@@ -293,13 +310,32 @@ pub async fn run(
             changes::run(&context, args.required("slug")?, args.required("base")?).await
         }
         "project.definition" => {
-            declared::run(&context, args.required("project")?, args.text("base")?).await
+            let fetch = args.flag("fetch")?;
+            declared::run(
+                &context,
+                args.required("project")?,
+                args.text("base")?,
+                fetch,
+            )
+            .await
         }
         "workspace.tests-start" => {
             let slug = args.required("slug")?;
             tests_run::start(&context, request, slug, args.required("base")?).await
         }
         "workspace.tests-show" => tests_run::show(&context, args.required("slug")?, args.tail()?),
+        "project.refs" => rule_run::refs(&context, args.required("project")?).await,
+        "rule.start" => {
+            let asked = rule_run::Asked {
+                project: args.required("project")?,
+                rule: args.required("rule")?,
+                base: args.required("base")?,
+                commit: args.required("commit")?,
+                id: args.required("id")?,
+            };
+            rule_run::start(&context, request, &asked).await
+        }
+        "rule.show" => rule_run::show(&context, args.required("id")?, args.tail()?),
         "provider.check" => provider::check(&context, args.flag("test")?).await,
         other => Err(internal(format!("{other} has no implementation"))),
     }
