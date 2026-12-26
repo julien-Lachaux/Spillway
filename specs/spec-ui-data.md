@@ -403,8 +403,8 @@ itself is used.
   `reason` is `null` when the check can be required, else `variable` (its name is known only when it
   runs), `not-on-pull-requests`, `some-pull-requests` (a filter of paths or of types), `twice` (two
   jobs report that name), `elsewhere` (a workflow of another repository) or `name` (refused by the
-  definition). `unread` names the files whose jobs are missing: unusable, or above 256 KB or 60
-  files. Any reading that fails makes the command fail: a job is never missing unsaid. Not judged:
+  definition). `unread` names the files whose jobs are missing: unusable, nested too deep (aliases
+  included), above 256 KB, 60 files or 500,000 values in all. Any reading that fails makes the command fail: a job is never missing unsaid. Not judged:
   the `branches` filters and the `if` of a job. A CI outside GitHub Actions is not listed.
 - `github_reviews_change` reads the CI again and refuses a job that cannot be required
   (`review_job_refused`), then opens a pull request on the definition, with the Git access of the

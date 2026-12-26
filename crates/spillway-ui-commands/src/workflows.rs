@@ -11,8 +11,11 @@ use spillway_routing::plain;
 
 /// The folder GitHub reads, without the ones below it.
 pub const FOLDER: &str = ".github/workflows";
-/// Deepest accepted nesting of a file.
+/// Deepest accepted nesting of a file, what the aliases bring included: a node is walked and freed
+/// by recursion.
 const MAX_DEPTH: usize = 40;
+/// Values kept in all: each one takes far more memory than the two bytes that can write it.
+const MAX_NODES: usize = 500_000;
 /// Jobs read in all, those of the called workflows included.
 const MAX_JOBS: usize = 500;
 /// Workflows that call one another; GitHub accepts ten.
@@ -67,7 +70,7 @@ pub struct Found {
 enum Node {
     Text(String),
     List(Vec<Rc<Node>>),
-    Map(Vec<(String, Rc<Node>)>),
+    Map(Vec<(Rc<Node>, Rc<Node>)>),
 }
 
 impl Node {
@@ -75,7 +78,10 @@ impl Node {
         let Self::Map(entries) = self else {
             return None;
         };
-        entries.iter().find(|(k, _)| k == key).map(|(_, v)| v)
+        entries
+            .iter()
+            .find(|(k, _)| k.text() == Some(key))
+            .map(|(_, v)| v)
     }
 
     fn text(&self) -> Option<&str> {
@@ -86,51 +92,71 @@ impl Node {
     }
 }
 
-/// A list or a map being read, with its anchor.
-enum Open {
-    List(usize, Vec<Rc<Node>>),
-    /// The key read last still waits for its value.
-    Map(usize, Vec<(String, Rc<Node>)>, Option<String>),
+/// A list or a map being read.
+struct Open {
+    anchor: usize,
+    map: bool,
+    /// Those of a map alternate: a key, then its value.
+    items: Vec<Rc<Node>>,
+    /// The levels below, aliases included.
+    height: usize,
 }
 
-/// The first document of a file. An alias shares what it points to, so that a few lines cannot
-/// become gigabytes. `None`: not YAML, or too deep.
-fn parse(text: &str) -> Option<Rc<Node>> {
-    let mut anchors: HashMap<usize, Rc<Node>> = HashMap::new();
+impl Open {
+    fn close(self) -> Node {
+        if !self.map {
+            return Node::List(self.items);
+        }
+        let mut items = self.items.into_iter();
+        let pairs = std::iter::from_fn(|| Some((items.next()?, items.next()?)));
+        Node::Map(pairs.collect())
+    }
+}
+
+/// The first document of a file. An alias shares what it points to, as a key too, so that a few
+/// lines cannot become gigabytes. `None`: not YAML, too deep, or more than the `left` values.
+fn parse(text: &str, left: &mut usize) -> Option<Rc<Node>> {
+    // Each with its height.
+    let mut anchors: HashMap<usize, (Rc<Node>, usize)> = HashMap::new();
     let mut open: Vec<Open> = Vec::new();
     for event in Parser::new_from_str(text) {
-        let (anchor, node) = match event.ok()?.0 {
-            Event::SequenceStart(anchor, _) => {
-                open.push(Open::List(anchor, Vec::new()));
+        let (anchor, node, height) = match event.ok()?.0 {
+            event @ (Event::SequenceStart(anchor, _) | Event::MappingStart(anchor, _)) => {
+                open.push(Open {
+                    anchor,
+                    map: matches!(event, Event::MappingStart(..)),
+                    items: Vec::new(),
+                    height: 0,
+                });
                 (open.len() <= MAX_DEPTH).then_some(())?;
                 continue;
             }
-            Event::MappingStart(anchor, _) => {
-                open.push(Open::Map(anchor, Vec::new(), None));
-                (open.len() <= MAX_DEPTH).then_some(())?;
-                continue;
+            Event::Scalar(value, _, anchor, _) => {
+                (anchor, Rc::new(Node::Text(value.into_owned())), 0)
             }
-            Event::Scalar(value, _, anchor, _) => (anchor, Rc::new(Node::Text(value.into_owned()))),
-            // Zero stands for no anchor, below as in the parser.
-            Event::Alias(anchor) => (0, anchors.get(&anchor)?.clone()),
-            Event::SequenceEnd | Event::MappingEnd => match open.pop()? {
-                Open::List(anchor, items) => (anchor, Rc::new(Node::List(items))),
-                Open::Map(anchor, entries, _) => (anchor, Rc::new(Node::Map(entries))),
-            },
+            Event::Alias(anchor) => {
+                let (node, height) = anchors.get(&anchor)?;
+                // Zero stands for no anchor, as in the parser.
+                (0, node.clone(), *height)
+            }
+            Event::SequenceEnd | Event::MappingEnd => {
+                let closed = open.pop()?;
+                let (anchor, height) = (closed.anchor, closed.height);
+                (anchor, Rc::new(closed.close()), height)
+            }
             Event::DocumentEnd | Event::StreamEnd => return None,
             Event::Nothing | Event::StreamStart | Event::DocumentStart(_) => continue,
         };
+        *left = left.checked_sub(1)?;
         if anchor != 0 {
-            anchors.insert(anchor, node.clone());
+            anchors.insert(anchor, (node.clone(), height));
         }
-        match open.last_mut() {
-            None => return Some(node),
-            Some(Open::List(_, items)) => items.push(node),
-            Some(Open::Map(_, entries, key)) => match key.take() {
-                Some(key) => entries.push((key, node)),
-                None => *key = Some(node.text().unwrap_or_default().to_string()),
-            },
-        }
+        let Some(parent) = open.last_mut() else {
+            return Some(node);
+        };
+        parent.height = parent.height.max(height + 1);
+        (parent.height <= MAX_DEPTH).then_some(())?;
+        parent.items.push(node);
     }
     None
 }
@@ -155,7 +181,7 @@ fn runs(on: &Node) -> Runs {
             .collect(),
         Node::Map(events) => events
             .iter()
-            .map(|(e, with)| (&**e, Some(&**with)))
+            .filter_map(|(e, with)| Some((e.text()?, Some(&**with))))
             .collect(),
     };
     let whole = |with: &Option<&Node>| {
@@ -173,6 +199,8 @@ fn runs(on: &Node) -> Runs {
     let requests: Vec<_> = events
         .iter()
         .filter(|(event, _)| matches!(*event, "pull_request" | "pull_request_target"))
+        // One of each: GitHub refuses a key given twice.
+        .take(2)
         .collect();
     Runs {
         reason: if requests.is_empty() {
@@ -209,11 +237,15 @@ fn checks(
             .get("name")
             .and_then(|name| name.text())
             .filter(|name| !name.trim().is_empty())
-            .unwrap_or(id);
+            .or(id.text())
+            .unwrap_or_default();
         let matrix = job.get("strategy").and_then(|s| s.get("matrix")).is_some();
         let variable = (matrix || own.contains("${{")).then_some(Reason::Variable);
+        // An alias can give the same long name to every job: only what tells that it is too long
+        // is copied.
+        let own: String = own.chars().take(MAX_NAME_CHARS + 1).collect();
         let (name, reason) = match prefix {
-            None => (own.to_string(), variable),
+            None => (own, variable),
             Some((caller, reason)) => (format!("{caller} / {own}"), reason.or(variable)),
         };
         let Some(called) = job.get("uses") else {
@@ -240,8 +272,11 @@ fn checks(
 pub fn jobs(files: &[File]) -> Found {
     let mut unread = Vec::new();
     let mut read = Vec::new();
+    let mut left = MAX_NODES;
     for file in files {
-        match parse(&file.text).filter(|w| w.get("on").is_some() && w.get("jobs").is_some()) {
+        match parse(&file.text, &mut left)
+            .filter(|w| w.get("on").is_some() && w.get("jobs").is_some())
+        {
             Some(workflow) => read.push((file.name.as_str(), workflow)),
             None => unread.push(plain(&file.name)),
         }
@@ -455,6 +490,46 @@ mod tests {
         }
         bomb += "jobs:\n  a: {steps: *x29}\n";
         assert_eq!(listed(&[("bomb.yml", &bomb)]), [("a".to_string(), None)]);
+
+        // The same, as a key: its text is not copied.
+        let long = "k".repeat(1000);
+        let keys = format!(
+            "on: pull_request\nx: &x {long}\ny:\n{}jobs:\n  *x : {{}}\n  a: {{name: *x }}\n",
+            "  - *x : 1\n".repeat(2000)
+        );
+        let mut left = MAX_NODES;
+        let Some(Node::Map(entries)) = parse(&keys, &mut left).map(|n| Rc::try_unwrap(n).unwrap())
+        else {
+            panic!("not read");
+        };
+        // The anchor and every use of it are one value.
+        assert_eq!(Rc::strong_count(&entries[1].1), 2003);
+        let all = listed(&[("keys.yml", &keys)]);
+        assert_eq!(all, [("k".repeat(200), Some(Reason::Twice))]);
+
+        // Each alias adds a level, though the file is flat.
+        let chain = |links: usize| {
+            let mut text = String::from("on: pull_request\nx0: &x0 [a]\n");
+            for i in 1..links {
+                text += &format!("x{i}: &x{i} [*x{}]\n", i - 1);
+            }
+            text + "jobs: {a: {}}\n"
+        };
+        assert!(found(&[("chain.yml", &chain(MAX_DEPTH - 1))])
+            .unread
+            .is_empty());
+        for links in [MAX_DEPTH, 25_000] {
+            let all = found(&[("chain.yml", &chain(links))]);
+            assert_eq!((all.jobs.len(), all.unread.len()), (0, 1), "{links}");
+        }
+
+        // What the files hold together is bounded too.
+        let wide = format!(
+            "on: pull_request\njobs: {{a: {{}}}}\nx: [{}]\n",
+            "a,".repeat(120_000)
+        );
+        let all = found(&[("w.yml", wide.as_str()); 6]);
+        assert_eq!(all.unread.len(), 2);
 
         let deep = format!("on: pull_request\njobs: {}", "[".repeat(100_000));
         for text in [&deep, "on: [", "", "a string", "on: push", "*x"] {
