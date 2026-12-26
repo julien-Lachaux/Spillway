@@ -4,8 +4,10 @@
 
 mod actions;
 mod app;
+mod approvals;
 mod dispatch;
 mod error;
+mod errors;
 mod fleet;
 mod news;
 mod open;
@@ -20,4 +22,5 @@ pub use dispatch::COMMANDS;
 pub use error::CommandError;
 pub use fleet::{Fleet, Member, SshFleet};
 pub use spillway::client::Problem;
+pub use spillway::operator::{answer_ssh, Key, Refused, Unlock};
 pub use spillway::transport::Program;

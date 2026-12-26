@@ -9,16 +9,21 @@
 //!
 //! Like `e2e_podman`, it refuses to run where containers are running unless
 //! `SPILLWAY_E2E_SHARED=1` accepts it, names everything after a random identifier, and uses an
-//! image already present (`SPILLWAY_E2E_IMAGE`, default `docker.io/library/alpine:3.22`).
+//! image already present (`SPILLWAY_E2E_IMAGE`, default `docker.io/library/alpine:3.22`), which it
+//! pins by the digest it has here. The gateway is a stand-in that answers on its port: the real one is
+//! tested with `spillway-env`.
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Command, Output};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use spillway_engine::agent::{self, Agent};
+use spillway_engine::agent::{self, Agent, Input};
+use spillway_engine::gateway::Gateway;
 use spillway_engine::podman::{PodmanConfig, PodmanEngine};
+use spillway_engine::posture::MountRules;
 use spillway_engine::workspace::{self, Scope};
 use spillway_engine::{
     ContainerEngine, ExitOutcome, ImageRef, LogQuery, NetworkName, ResourceLimits, WorkspaceNames,
@@ -61,9 +66,27 @@ struct Cleanup(String);
 
 impl Drop for Cleanup {
     fn drop(&mut self) {
-        podman(&["rm", "--force", "--time", "0", "--volumes", &self.0]);
-        podman(&["network", "rm", &self.0]);
+        let gateway = format!("{}_gateway", self.0);
+        for name in [&self.0, &gateway] {
+            podman(&["rm", "--force", "--time", "0", "--volumes", name]);
+        }
+        for name in [&self.0, &gateway] {
+            podman(&["network", "rm", name]);
+        }
     }
+}
+
+/// `image` with the digest the engine knows it by.
+fn pinned(image: &str) -> ImageRef {
+    let out = podman(&[
+        "image",
+        "inspect",
+        "--format",
+        "{{index .RepoDigests 0}}",
+        image,
+    ]);
+    assert!(out.status.success(), "{image} is not on this machine");
+    ImageRef::new(String::from_utf8(out.stdout).unwrap().trim()).unwrap()
 }
 
 #[tokio::test]
@@ -113,24 +136,54 @@ async fn an_agent_sees_its_worktree_only_on_real_podman() {
          echo redirected > /workspace/.git || echo git-file-read-only
          ls {} 2>/dev/null || echo clone-not-visible
          touch /etc/x 2>/dev/null || echo rootfs-read-only
+         touch /opt/agent/x 2>/dev/null || echo program-read-only
+         cat /opt/agent/tool
+         ip route | grep -q ^default || echo no-default-route
+         nc -w 3 1.1.1.1 443 </dev/null 2>/dev/null || echo no-direct-way-out
+         nslookup example.com >/dev/null 2>&1 || echo no-outside-names
+         for i in 1 2 3; do nc -w 5 gateway 3128 </dev/null && break; sleep 1; done
+         echo proxy $HTTPS_PROXY
          echo done",
         clone.display()
     );
+    let program = root.join("agent-program");
+    fs::create_dir(&program).unwrap();
+    fs::write(program.join("tool"), "the-program\n").unwrap();
+    // In place of `spillway-env egress`.
+    let stand_in = root.join("gateway");
+    fs::write(
+        &stand_in,
+        "#!/bin/sh\necho gateway: ready\nexec nc -lk -p 3128 -e /bin/echo from-the-$1\n",
+    )
+    .unwrap();
+    fs::set_permissions(&stand_in, fs::Permissions::from_mode(0o755)).unwrap();
+    let rules = root.join("egress.toml");
+    fs::write(&rules, "").unwrap();
+    let image = pinned(&image);
     let plan = agent::plan(Agent {
         workspace: &names,
         environment: "e2e",
         project: "demo",
         worktree: &worktree,
-        image: ImageRef::new(image).unwrap(),
+        image: image.clone(),
         argv: ["sh", "-c", &script].map(str::to_string).to_vec(),
         env: BTreeMap::from([("GIVEN".to_string(), "yes".to_string())]),
+        inputs: &[Input {
+            source: &program,
+            target: "/opt/agent",
+        }],
         resources: ResourceLimits::new(0.5, 128 << 20, 64).unwrap(),
+        gateway: Gateway {
+            image,
+            program: &stand_in,
+            rules: &rules,
+        },
     })
     .unwrap();
 
     let engine = PodmanEngine::new(PodmanConfig::new(NetworkName::new("edge").unwrap())).unwrap();
     let cleanup = Cleanup(agent::name(&names));
-    let id = agent::start(&engine, &plan).await.unwrap();
+    let id = agent::start(&engine, &names, &plan).await.unwrap();
     let outcome = engine
         .wait(&id, Some(Duration::from_secs(120)))
         .await
@@ -150,6 +203,13 @@ async fn an_agent_sees_its_worktree_only_on_real_podman() {
         "git-file-read-only",
         "clone-not-visible",
         "rootfs-read-only",
+        "program-read-only",
+        "the-program",
+        "no-default-route",
+        "no-direct-way-out",
+        "no-outside-names",
+        "from-the-egress",
+        "proxy http://gateway:3128",
         "done",
     ] {
         // Control characters such as a tab are cleaned out of the lines.
@@ -165,19 +225,17 @@ async fn an_agent_sees_its_worktree_only_on_real_podman() {
     // It is audited and removed as part of its workspace.
     let scope = Scope::new(names, &[], NetworkName::new("edge").unwrap()).unwrap();
     let limits = ResourceLimits::new(1.0, 512 << 20, 256).unwrap();
-    let report = workspace::audit(
-        &engine,
-        &scope,
-        &limits,
-        Duration::from_secs(5),
-        &Default::default(),
-    )
-    .await
-    .unwrap();
+    let mut mounts = MountRules::default();
+    mounts.allow(&worktree);
+    let report = workspace::audit(&engine, &scope, &limits, Duration::from_secs(5), &mounts)
+        .await
+        .unwrap();
     assert!(!report.violated(), "{:?}", report.error_message());
     assert_eq!(report.warnings(), Vec::<String>::new());
     let report = workspace::cleanup(&engine, &scope).await.unwrap();
     assert!(report.is_complete(), "{:?}", report.failures);
     let removed: Vec<&str> = report.removed.iter().map(|o| o.name.as_str()).collect();
-    assert_eq!(removed, [cleanup.0.as_str(), cleanup.0.as_str()]);
+    let gateway = format!("{}_gateway", cleanup.0);
+    let expected = [cleanup.0.as_str(), gateway.as_str()];
+    assert_eq!(removed, [expected, expected].concat());
 }
