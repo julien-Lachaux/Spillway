@@ -10,6 +10,54 @@ use std::path::{Path, PathBuf};
 pub const OPERATOR_DIR: &str = "var/lib/spillway/operator";
 const LOCK: &str = "lock";
 
+/// Root's settings: there on a remote environment, and only there.
+const SETTINGS: &str = "etc/spillway/environment.conf";
+/// The setting that names the Unix account of the operator, apart from the agents'.
+pub const OPERATOR_USER: &str = "SPILLWAY_OPERATOR_USER";
+pub const DEFAULT_OPERATOR_USER: &str = "spillway-operator";
+
+/// An account of the machine, as `/etc/passwd` has it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Account {
+    pub uid: u32,
+    pub gid: u32,
+    pub home: PathBuf,
+}
+
+/// The account of this name in the text of `/etc/passwd`; never root.
+pub fn account(passwd: &str, name: &str) -> Option<Account> {
+    let fields: Vec<&str> = passwd
+        .lines()
+        .map(|l| l.split(':').collect::<Vec<_>>())
+        .find(|f| f.len() == 7 && f[0] == name)?;
+    let account = Account {
+        uid: fields[2].parse().ok()?,
+        gid: fields[3].parse().ok()?,
+        home: PathBuf::from(fields[5]),
+    };
+    (account.uid != 0 && account.home.is_absolute()).then_some(account)
+}
+
+pub fn is_account_name(value: &str) -> bool {
+    let first = value.bytes().next();
+    value.len() <= 31
+        && first.is_some_and(|b| b.is_ascii_lowercase() || b == b'_')
+        && value
+            .bytes()
+            .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'-'))
+}
+
+/// Also true when the file cannot be looked at: its folder may be closed to this account.
+pub fn may_exist(file: &Path) -> bool {
+    match fs::metadata(file) {
+        Ok(_) => true,
+        Err(e) => !matches!(
+            e.kind(),
+            io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+        ),
+    }
+}
+
 pub struct OperatorStore {
     dir: PathBuf,
     /// The user id of the operator account.
@@ -23,6 +71,42 @@ impl OperatorStore {
             dir: root.join(OPERATOR_DIR),
             owner,
         }
+    }
+
+    /// That of this machine; `None` on a local environment, which has one account. For a program
+    /// that does not read the settings otherwise. The error says what is missing.
+    pub fn of_machine(root: &Path) -> Option<Result<Self, String>> {
+        let settings = root.join(SETTINGS);
+        if !may_exist(&settings) {
+            return None;
+        }
+        let read = |path: &Path| {
+            let mut text = String::new();
+            File::open(path)
+                .and_then(|f| f.take(1 << 20).read_to_string(&mut text))
+                .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+            Ok::<_, String>(text)
+        };
+        Some((|| {
+            let text = read(&settings)?;
+            // The last line of a key wins.
+            let named = text
+                .lines()
+                .filter_map(|l| l.trim_end().split_once('='))
+                .rfind(|(key, _)| *key == OPERATOR_USER)
+                .map(|(_, name)| name)
+                .filter(|name| is_account_name(name))
+                .unwrap_or(DEFAULT_OPERATOR_USER);
+            let found = account(&read(&root.join("etc/passwd"))?, named);
+            found
+                .map(|account| Self::new(root, account.uid))
+                .ok_or_else(|| format!("this environment has no operator account ({named})"))
+        })())
+    }
+
+    /// The user id of the operator account.
+    pub fn owner(&self) -> u32 {
+        self.owner
     }
 
     pub fn dir(&self) -> &Path {

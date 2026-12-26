@@ -44,12 +44,14 @@ jobs:
       - name: Test (unit + CLI end-to-end)
         run: cargo test --locked --workspace
       # It becomes each account in turn, in a temporary folder: only root can.
-      - name: Test the approvals with two real accounts
+      - name: Test what the operator decides with two real accounts
         run: |
           set -euo pipefail
-          test=$(cargo test --locked -p spillway-env --test two_accounts --no-run --message-format json |
-            jq -r 'select(.executable != null and .target.name == "two_accounts") | .executable')
-          sudo "$test" --ignored
+          for target in spillway-env/two_accounts spillway-orchestrator/rpc; do
+            test=$(cargo test --locked -p "${target%/*}" --test "${target#*/}" --no-run --message-format json |
+              jq -r --arg name "${target#*/}" 'select(.executable != null and .target.name == $name) | .executable')
+            sudo "$test" --ignored
+          done
       # Its adapter, fake engine and conformance suite are behind features. The end-to-end
       # tests stay ignored: they need a real engine.
       - name: Test spillway-engine (all features)

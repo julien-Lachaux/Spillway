@@ -43,7 +43,14 @@ pub(super) fn step(
 ) -> Result<(), Failure> {
     let state = scheduler.store.rules(project)?;
     let now = (scheduler.now)();
-    if state.next_look.as_deref().is_none_or(|t| !ahead(t, now)) {
+    // Enabled by the operator account since the last look, which planned a long wait.
+    let soon = now + SignedDuration::from_secs(WATCH_SECONDS);
+    let idle = |next: &str| !state.enabled.is_empty() && ahead(next, soon);
+    if state
+        .next_look
+        .as_deref()
+        .is_none_or(|t| !ahead(t, now) || idle(t))
+    {
         look(scheduler, project, settings, &state)?;
     }
     follow(scheduler, project)
@@ -513,6 +520,9 @@ fn follow(scheduler: &Scheduler<'_>, project: &str) -> Result<(), Failure> {
                 (None, Some(via)) => follow_run(scheduler, project, pass, via)?,
                 (None, None) => end(scheduler, project, pass, Ended::Failed, "error", "")?,
             }
+        } else if !state.is_enabled(&pass.rule, &pass.environment) {
+            let why = "the rule was turned off";
+            end(scheduler, project, pass, Ended::Skipped, "disabled", why)?;
         } else if !busy.contains(&key) {
             busy.push(key);
             begin(scheduler, project, &state, pass)?;

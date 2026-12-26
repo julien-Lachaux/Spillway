@@ -96,8 +96,14 @@ fn optional<'a>(args: &'a Map<String, Value>, name: &str) -> Result<Option<&'a s
     }
 }
 
-fn required<'a>(args: &'a Map<String, Value>, name: &str) -> Result<&'a str, Failure> {
+pub(crate) fn required<'a>(args: &'a Map<String, Value>, name: &str) -> Result<&'a str, Failure> {
     optional(args, name)?.ok_or_else(|| Failure::invalid(format!("`{name}` is required")))
+}
+
+pub(crate) fn flag(args: &Map<String, Value>, name: &str) -> Result<bool, Failure> {
+    args.get(name)
+        .and_then(Value::as_bool)
+        .ok_or_else(|| Failure::invalid(format!("`{name}` must be true or false")))
 }
 
 /// One line of text that can be shown as it is.
@@ -391,9 +397,11 @@ fn assign(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failu
             "this orchestrator already manages the project",
         ));
     }
+    // Taken back, it is what it was: the rules the operator enabled still count.
+    let taken_back = projects.get(project).map(|p| p.assigned_at.clone());
     let assigned = Project {
         environments,
-        assigned_at: cx.now.into(),
+        assigned_at: taken_back.unwrap_or_else(|| cx.now.into()),
         max_attempts,
         session_timeout_seconds,
         exported: false,
@@ -419,10 +427,7 @@ fn enable(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failu
     if store.projects()?.get(project).is_none_or(|p| p.exported) {
         return Err(moving::not_assigned());
     }
-    let enabled = args
-        .get("enabled")
-        .and_then(Value::as_bool)
-        .ok_or_else(|| Failure::invalid("`enabled` must be true or false"))?;
+    let enabled = flag(args, "enabled")?;
     let (rule, environment) = (required(args, "rule")?, required(args, "environment")?);
     rules::enable(store, project, rule, environment, enabled, cx.time)
 }
