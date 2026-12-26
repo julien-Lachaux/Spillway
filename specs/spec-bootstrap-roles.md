@@ -1,8 +1,8 @@
-# DRAFT: environment roles in `bootstrap.sh`, restricted keys, runner install
+# Environment roles in `bootstrap.sh`, restricted keys, runner install
 
-> **Draft, to be validated by the operator before any code.** Written 2026-12-23. An earlier
-> version of this spec, dated 2026-12-16, is mentioned in the backlog but is not in the
-> repository and was not read: compare the two before validating. The open choices are at the end.
+> Written 2026-12-23, completed 2026-12-26 with the operator's answers (see
+> [Decisions](#decisions)). An earlier version dated 2026-12-16, mentioned in the backlog, was not
+> found and was not compared.
 
 Area: the environment tooling ([scripts/vps-dev-setup/](../scripts/vps-dev-setup/), see its
 `CLAUDE.md`). Scope `vps`. Related: [spec-runq.md](spec-runq.md), the
@@ -12,8 +12,9 @@ Area: the environment tooling ([scripts/vps-dev-setup/](../scripts/vps-dev-setup
 
 `vps/bootstrap.sh` sets up one kind of environment: a `dev` one, with one account whose keys all
 get the same options. A runner is completed by hand: the programs of the run queue, `env.sh`, and
-one restricted key line per client. A new runner must come out of `bootstrap.sh` with its queue
-working, and a second run of `bootstrap.sh` must keep the keys of its clients.
+one restricted key line per client. Runs execute under the agents' account. A new runner must come
+out of `bootstrap.sh` with its queue working, and a second run of `bootstrap.sh` must keep the
+keys of its clients.
 
 ## Roles
 
@@ -26,13 +27,39 @@ working, and a second run of `bootstrap.sh` must keep the keys of its clients.
   A file without the key gets it added, as `spillway-env setup` does.
 - `bootstrap.sh` never removes a role. Removal stays `environment.request-roles`, with its
   refusals.
+- `environment.request-roles` may still add `runner`: it declares the role and installs no queue,
+  since the update service creates no account and writes no key. `environment.check` then reports
+  the queue as not installed, and the operator runs `bootstrap.sh`.
+
+### Accounts
+
+| Account | Setting | Used for |
+|---|---|---|
+| `spillway-agent` | `SPILLWAY_AGENT_USER` | agents, workspaces, the Spillway client |
+| `spillway-operator` | `SPILLWAY_OPERATOR_USER` | the human operator, the only one that can become root |
+| `spillway-runner` | `SPILLWAY_RUNNER_USER` | runs, on every environment with the `runner` role |
+
+The runner account (operator decision, 2026-12-26) has no password, no sudo, no `su`, no group in
+common with the two others, and a home in mode 700. Its name is recorded in `environment.conf`. The
+script refuses a name that is root's, the agents' or the operator's.
+
+- **Login shell `/bin/sh`** (dash), not Bash. Debian builds Bash so that it reads `~/.bashrc` for a
+  command run by sshd, forced commands included. A run can write that file, so with Bash it could
+  act before the gate on the next connection.
+- **sshd**: the account is added to `AllowUsers`, with a `Match User` block that refuses all
+  forwarding. Its key file holds run queue clients only: no key opens a shell there.
+- **Podman**: runs that start containers need subordinate UID/GID ranges, lingering and the user
+  session bus for this account too. `podman-setup.sh` prepares each account whose role needs it,
+  the runner's included; today it knows the agents' account only.
 
 ### Network tags
 
 One tag per role, so that the network policy can say who reaches whom:
 `tag:spillway-env` (every environment, as today), plus `tag:spillway-dev`,
-`tag:spillway-runner`, `tag:spillway-orchestrator`. `SPILLWAY_TS_TAG` stays the base tag; the
-role tags are added to `--advertise-tags`. The policy itself is not managed by Spillway; the
+`tag:spillway-runner`, `tag:spillway-orchestrator`. The names are settings, so that tags already in
+a policy are reused: `SPILLWAY_TS_TAG` stays the base tag, and `SPILLWAY_TS_TAG_DEV`,
+`SPILLWAY_TS_TAG_RUNNER` and `SPILLWAY_TS_TAG_ORCHESTRATOR` name the others. Each must match
+`tag:[a-z0-9-]+`. They are added to `--advertise-tags`. The policy itself is not managed by Spillway; the
 documentation states the rule it must hold: `dev` reaches `runner` on TCP 22, and `runner`
 reaches no `dev` or production environment.
 
@@ -43,7 +70,8 @@ the expected list and the operator applies it.
 
 | Step | `dev` | `runner` | `orchestrator` |
 |---|---|---|---|
-| Base: packages, account, sshd, firewall, Tailscale | yes | yes | yes |
+| Base: packages, agents' and operator accounts, sshd, firewall, Tailscale | yes | yes | yes |
+| Runner account | no | yes | no |
 | `SPILLWAY_HTTPS_REDIRECT` default | `yes` | `no` | `no` |
 | `podman-setup.sh` (separate, run by the operator) | required | required for runs that start containers | no |
 | Run queue (below) | no | yes | no |
@@ -61,6 +89,10 @@ neither port is opened and no redirection rule is written. The value is recorded
 A file without the key means `yes` when the roles include `dev`, else `no`. `verify-access.sh`
 checks 443 only when it is `yes`.
 
+A runner therefore has its web ports closed unless the operator opens them (operator decision,
+2026-12-26). It shows no workspace, and its end-to-end tests stay on an internal network
+([spec-runner-e2e.md](spec-runner-e2e.md)).
+
 ## Restricted keys
 
 ### Source files
@@ -68,10 +100,10 @@ checks 443 only when it is `yes`.
 Root writes `/etc/ssh/authorized_keys/<account>` from source files of root's, never by appending
 to the result:
 
-| Source | Holds | Options written by `bootstrap.sh` |
-|---|---|---|
-| `SPILLWAY_PUBKEY_FILE` (as today) | keys that open a shell | `from="<tailnet>"`, `no-agent-forwarding`, `no-X11-forwarding`, `no-user-rc` |
-| `/etc/spillway/runner-clients/<name>.pub` | one run queue client each | `restrict`, `command="<gate>"`, `from="<tailnet or narrower>"` |
+| Source | Written for | Holds | Options written by `bootstrap.sh` |
+|---|---|---|---|
+| `SPILLWAY_PUBKEY_FILE` (as today) | the agents' account | keys that open a shell | `from="<tailnet>"`, `no-agent-forwarding`, `no-X11-forwarding`, `no-user-rc` |
+| `/etc/spillway/runner-clients/<name>.pub` | the runner account | one run queue client each | `restrict`, `command="<gate> <name>"`, `from="<tailnet or narrower>"` |
 
 `<name>` is the client environment's name (`[a-z0-9-]`, 63 at most).
 
@@ -83,9 +115,24 @@ Rules:
   address or range must lie inside the tailnet ranges; anything else is refused.
 - The same key in two places (two clients, or a client and the shell keys) is refused: sshd
   applies the options of the first matching line.
-- `command=` is built by the script from a fixed path. No value from a source file enters it.
+- `command=` is built by the script from a fixed path and the client's name, which comes from the
+  file name and is checked against the pattern above. Nothing from the content of a source file
+  enters it.
 - Everything is validated before the file is written; it is written aside, checked with
   `ssh-keygen -l`, then moved. An invalid source leaves the current file untouched.
+
+The operator's key file is written as the operator account branch does, and is not changed here.
+
+### The client's name
+
+The gate passes the name it was given to `runq`, which records it in the ticket and the history in
+place of the network address. Two things need it:
+
+- `run.list` promises in `source` the environment that sent the run, and has only its address;
+- only the client that submitted a run, or a `sensei`, may cancel it (operator decision,
+  2026-12-21, [spec-runq.md](spec-runq.md)). The check itself stays with that spec.
+
+A gate called without a name (a runner installed by hand) keeps the address.
 
 ### Adding and removing a client
 
@@ -101,72 +148,93 @@ operator moves the key into a source file, or passes `SPILLWAY_DROP_UNKNOWN_KEYS
 
 ## What the `runner` role installs
 
-| Item | Where | Owner |
+| Item | Where | Owner, mode |
 |---|---|---|
-| `runq`, `runq-gate`, `spillway-settings` | `/usr/local/lib/spillway/runq/` (choice 2) | root, 755 |
-| `env.sh` | `<runner home>/runq/env.sh` | runner account |
-| `queue/`, `repos/`, `work/`, `projects/`, `logs/` | `<runner home>/runq/` | runner account, 700 |
+| `runq`, `runq-gate`, `spillway-settings` | `/usr/local/lib/spillway/runq/` | root, 755 |
+| State of the queue (`SPILLWAY_RUNQ_HOME`) | `/var/lib/spillway/runq/` | root, 755 |
+| `env.sh` | in it | root, 644 |
+| `queue/`, `logs/`, `history.tsv` | in it | runner account, group of the agents' account, read-only for it (folders 2750, files 640) |
+| `repos/`, `work/`, `projects/` | in it | runner account, 700 |
 | `spillway-project` | with `spillway-env install` (binaries per role) | root |
 
+- **The agents' account reads the queue, and changes nothing in it.** `spillway-env` runs under
+  that account: `run.list`, `run.output` and the refusals of `environment.request-roles` and
+  `request-limit` need the queue, the history and the logs. `runq` runs with `umask 027`. The logs
+  hold the output of project code, so an agent of this environment can read them; `projects/`,
+  which may hold a `dotenv`, stays closed.
+- `SPILLWAY_RUNQ_HOME` is recorded in `environment.conf`. `runq`, `runq-gate` and `spillway-env` all
+  read it there, not from a path in a home folder.
+- **A queue that cannot be read is never an empty queue.** With the `runner` role, a missing or
+  closed folder is an error for `run.list`, and refuses the removal of the role. Today a missing
+  folder counts as no run.
 - `env.sh` sets `PATH` to the folders of the tools found on the runner (`node`, `pnpm` when
-  present): a forced-command session does not read `.bashrc`. It is rewritten only when it starts
-  with the script's own marker line.
-- Root writes nothing under the runner's home by following the account's paths: the folders and
-  `env.sh` are created by a process running as that account.
+  present), since no start-up file is read. Only folders that the runner account cannot write are
+  put there. It is rewritten only when it starts with the script's own marker line.
+- Root creates the folders above under `/var/lib/spillway`, a path no other account can write, and
+  never follows a path inside a folder of the runner account.
 - **No secret** is put on a runner: no forge token, no deploy key, no production `.env`.
 - `runq init <project>` stays manual (or `spillway-env`, later).
 - A new location needs a layout migration (area rule). It takes the number after the operator
-  account migration, and adopts a runner installed by hand: client lines into `runner-clients/`,
-  forced command pointed at the root-owned gate, old programs left in place and listed.
+  account migration, and adopts a runner installed by hand: runner account created, client lines
+  moved from the agents' key file into `runner-clients/`, bare repositories and project settings
+  copied, old programs and folders left in place and listed. It refuses to start while a run is
+  queued. Each client then changes the user of its SSH alias once
+  (`SPILLWAY_RUNQ_RUNNER_USER` of `runq-client-setup.sh`).
 
 ## Dependency
 
 The branch that adds the operator account is not merged. It changes `AllowUsers`, the key files
 and who runs root commands. This work starts after it, and keeps its operator key file as it is.
+`AllowUsers` then names three accounts: whatever rewrites that line must keep the runner's.
 
 ## Tests (`tests/bootstrap.bats`)
 
 Roles parsing and conflicts; the firewall rendered with and without the redirection; key lines
 rendered from fixtures and accepted by `ssh-keygen -l`; refusals (options in a source, duplicate
 key, `from=` outside the tailnet, unknown line in the current file) leaving the file unchanged;
-`env.sh` rendering; a second run changes nothing.
+`env.sh` rendering; a second run changes nothing. Also: the runner account's name refused when it is
+another account's; its shell; `AllowUsers` and its `Match` block; tag names read from the settings;
+modes of the queue folders.
+
+In `spillway-env` (Rust): `run.list`, `run.output` and `request-roles` with the state folder read from
+the settings, and with a folder that is missing or closed. In `tests/runq.bats`: the client's name in
+the ticket and the history, and a gate called without one.
 
 ## Done when
 
-On a new machine, `bootstrap.sh` with `SPILLWAY_ROLES=runner` and one client key, then
-`runq status` from that client, answers that the queue is empty; the client gets no shell; a
-second run changes nothing; bats and `shellcheck -S warning` are clean.
+On a new machine, `bootstrap.sh` with `SPILLWAY_ROLES=runner` and one client key, then `runq
+status` from that client, answers that the queue is empty; the client gets no shell; a run cannot
+write the files of the agents' account, the gate or `env.sh`; `spillway-env run list` shows the
+run under the agents' account; no web port is open; a second run changes nothing; bats and
+`shellcheck -S warning` are clean.
 
 ## Also to correct when implementing
 
 The refusal "`runner` cannot be removed while a dev environment is attached" must read the
-root-managed key file (or `runner-clients/`), which is where client keys are.
+key file of the runner account (or `runner-clients/`), which is where client keys are.
+`spec-runq.md` takes the new locations of the programs and of the state.
 
 ## Out of scope
 
 The orchestrator's own install, `SPILLWAY_MAX_RUNS` above 1, `cancel` ownership, runs in
 containers, managing the network policy.
 
-## Open choices
+## Decisions
 
-1. **Account that runs the queue.** (a) The existing account (`spillway-agent`); (b) a
-   `spillway-runner` account on every runner; (c) a separate account only when the environment
-   also has `dev`. **Recommendation: (b).** Runs execute branch code; one account for agents and
-   runs lets each change the other's files. It changes how the runner in service is reached, so
-   the clients' SSH settings change once.
-2. **Where the queue programs live.** (a) `~/runq/bin/`, as `spec-runq.md` says today; (b)
-   root-owned under `/usr/local/lib/spillway/runq/`. **Recommendation: (b):** a run cannot then
-   change the gate that filters the next connection. It changes the install path of
-   `spec-runq.md`, not its client contract.
-3. **Role tags.** (a) One tag per role beside the base tag; (b) keep the single tag.
-   **Recommendation: (a)**, needed for the rule "`dev` reaches `runner`, not the reverse".
-4. **`SPILLWAY_HTTPS_REDIRECT`.** The name comes from the backlog; the meaning given here is a
-   proposal. (a) A setting with a per-role default; (b) derived from the roles only.
-   **Recommendation: (a).**
-5. **Unknown key lines.** (a) Stop; (b) keep them; (c) drop them (today's behaviour).
-   **Recommendation: (a).**
-6. **Narrowing `from=`.** (a) Tailnet ranges by default, narrower per client; (b) a required
-   address per client. **Recommendation: (a):** the key and the gate are the control, and an
-   address changes when a machine is rejoined.
-7. **Operator workstation as a client.** Same as any client, with its own file.
-   **Recommendation: yes**; who may `cancel` another client's run stays with `spec-runq.md`.
+By the operator, 2026-12-26:
+
+1. **Runs execute under a separate account** on every runner, whether or not it is also `dev`. One
+   account for agents and runs lets each change the other's files.
+2. **One network tag per role**, beside the base tag, with configurable names. Needed for the rule
+   "`dev` reaches `runner`, not the reverse".
+3. **Web ports closed by default on a runner**, with a setting (`SPILLWAY_HTTPS_REDIRECT`) to open
+   them.
+
+Kept from the draft, open to change:
+
+4. The queue programs are root-owned, so that a run cannot change the gate that filters the next
+   connection.
+5. An unknown key line in the current file stops the script.
+6. `from=` is the tailnet ranges by default, narrower per client: the key and the gate are the
+   control, and an address changes when a machine is rejoined.
+7. The operator's workstation is a client like any other, with its own file.
