@@ -331,6 +331,11 @@ export interface JournalLine {
   entry: JournalEntry;
 }
 
+export interface Journal extends Collected<JournalLine> {
+  /** Lines that could not be read, by environment that has some. */
+  unreadable: { environment: string; lines: number }[];
+}
+
 export interface Configuration {
   thresholds: { cpu: number; memory: number };
   /** By environment name: what it has of its own instead of the global threshold. */
