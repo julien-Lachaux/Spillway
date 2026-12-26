@@ -102,7 +102,7 @@ async function submit(): Promise<void> {
             <p><strong>{{ approvalText.agentTitle }}</strong> {{ approvalText.agentDetail }}</p>
           </div>
           <p v-if="failure" :id="`${id}-failure`" role="alert" class="reason">
-            {{ failure.text }} <code v-if="failure.detail">{{ failure.detail }}</code>
+            {{ failure.text }} <code v-if="failure.detail" lang="en">{{ failure.detail }}</code>
           </p>
           <p role="status" class="detail">{{ busy ? approvalText.sending : "" }}</p>
           <p class="dialog-actions">

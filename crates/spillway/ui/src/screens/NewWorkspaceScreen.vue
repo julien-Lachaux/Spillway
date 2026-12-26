@@ -4,6 +4,8 @@ import { computed, reactive, ref, useId } from "vue";
 import DialogAction from "../components/DialogAction.vue";
 import SelectBox from "../components/SelectBox.vue";
 import { usePerform } from "../actions";
+import FailureNote from "../components/FailureNote.vue";
+import { explain, type Explained } from "../failure";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot } from "../data/types";
 import { hasRole } from "../model";
@@ -53,7 +55,7 @@ const full = computed(() => {
     : null;
 });
 const id = useId();
-const failure = ref<string | null>(null);
+const failure = ref<Explained | null>(null);
 const busy = ref(false);
 const perform = usePerform();
 
@@ -74,7 +76,7 @@ async function create(): Promise<void> {
     }, text.workspaceCreated);
     location.hash = href("workspaces", `${environment}/${slug}`);
   } catch (error) {
-    failure.value = error instanceof Error ? error.message : String(error);
+    failure.value = explain(error);
   } finally {
     busy.value = false;
   }
@@ -114,6 +116,6 @@ async function create(): Promise<void> {
       <button type="submit" class="primary" :form="`${id}-form`" :aria-disabled="busy">{{ text.create }}</button>
     </DialogAction>
     <p role="status" class="detail">{{ busy ? text.creating : "" }}</p>
-    <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
+    <p v-if="failure"><FailureNote :failure="failure" /></p>
   </form>
 </template>

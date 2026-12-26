@@ -376,7 +376,8 @@ L'opérateur prépare l'environnement une fois. D'ici là, `agent start` répond
 
 1. **bubblewrap** 0.8 ou plus récent (paquet `bubblewrap`), et une session du gestionnaire de services pour le compte des agents
    (`loginctl enable-linger`), qui applique les limites (`SPILLWAY_AGENT_CONTAINER_*`).
-2. **Sur Ubuntu 23.10 et suivants**, AppArmor l'interdit par défaut. Autorisez ce seul programme, en root, dans
+2. **Sur Ubuntu 24.04**, AppArmor l'interdit par défaut. Ubuntu 26.04 l'autorise déjà : n'y ajoutez rien. Sur 24.04, autorisez ce
+   seul programme, en root, dans
    `/etc/apparmor.d/bwrap`, puis lancez `apparmor_parser -r /etc/apparmor.d/bwrap` :
 
    ```
@@ -852,4 +853,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`.
-<!-- translates: afb0ffdef8c2e80bc4cd7e5d3a99b33a053358d2 -->
+<!-- translates: c626180b36d03e028e7c713bc974904ffd31cada -->

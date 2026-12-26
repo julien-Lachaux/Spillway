@@ -35,7 +35,7 @@ The same promises as the container mode, checked by the same escape suite:
 
 | | Tool | For | Against |
 | --- | --- | --- | --- |
-| A | **bubblewrap** (`bwrap`) | builds a view of the file system from nothing: what is not named does not exist. Own network, processes and users. Small, packaged by the common distributions, needs no root | needs unprivileged user namespaces: Ubuntu 23.10 and later restrict them, and the operator adds an AppArmor profile once |
+| A | **bubblewrap** (`bwrap`) | builds a view of the file system from nothing: what is not named does not exist. Own network, processes and users. Small, packaged by the common distributions, needs no root | needs unprivileged user namespaces: Ubuntu restricts them since 23.10; 26.04 ships an AppArmor profile that allows `bwrap`, and on 24.04 the operator adds one once |
 | B | Landlock, from `spillway-env` itself | nothing to install, no user namespace | forbids rather than hides: `stat`, `chmod`, `chown` and others are not covered; Unix sockets need ABI 9 and UDP ABI 10, that is a very recent kernel; no process limit nor view of its own |
 | C | The provider's own sandbox | already there for some providers | differs by provider and covers part of the agent only. Claude Code's documentation says its own "isn't a security boundary": it covers shell commands, not the file tools or hooks, and a command can be run again outside |
 | D | Anthropic's `sandbox-runtime` | does A with a domain filter; also macOS | research preview whose configuration may change; brings Node.js to every environment |
@@ -164,7 +164,7 @@ No interface is added here. Messages of the CLI say in words what is missing, wi
 
 Operator, 2026-12-26:
 
-1. Built now, with bubblewrap. Each user of Spillway on Ubuntu runs one command as root.
+1. Built now, with bubblewrap. Each user of Spillway on Ubuntu 24.04 runs one command as root.
 2. Toolchains outside `/usr`: a read-only list kept by the operator on each environment.
 3. `workspace.up` is refused in this mode for now.
 4. The default mode is renamed `standard` in the project definition; existing projects are migrated.

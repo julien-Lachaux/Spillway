@@ -7,6 +7,7 @@ import { usePerform } from "../actions";
 import ActionButton from "../components/ActionButton.vue";
 import CopyButton from "../components/CopyButton.vue";
 import DeployKeyGuide from "../components/DeployKeyGuide.vue";
+import TechnicalDetail from "../components/TechnicalDetail.vue";
 import type { GuidedState } from "../components/GuidedStep.vue";
 import type { DataClient } from "../data/client";
 import type { Deployment, DeploymentStep } from "../data/types";
@@ -189,7 +190,7 @@ onMounted(async () => {
   </div>
   <div v-if="failure" class="banner" role="alert">
     <p><strong v-if="known">{{ deployText.failedAt(deployText.step[STEPS[count]!].name) }}</strong> {{ failure.text }}</p>
-    <p v-if="failure.detail" class="detail"><code>{{ failure.detail }}</code></p>
+    <p v-if="failure.detail"><TechnicalDetail :words="failure.detail" /></p>
   </div>
   <div v-if="done" class="banner split" data-severity="info">
     <p><strong>{{ deployText.doneTitle }}</strong> {{ deployText.doneDetail(repository, environment) }}</p>
