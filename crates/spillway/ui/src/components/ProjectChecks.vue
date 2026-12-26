@@ -10,6 +10,7 @@ import type { KeyTask } from "./WorkstationKey.vue";
 import { href } from "../route";
 import { checksText } from "../strings";
 import TechnicalDetail from "./TechnicalDetail.vue";
+import StateSign from "./StateSign.vue";
 
 const props = defineProps<{ client: DataClient; environment: string; wanted: Wanted }>();
 /** Whether everything holds. */
@@ -144,6 +145,7 @@ onMounted(run);
     <li v-for="(check, index) in CHECKS" :key="check" :data-state="stateOf(index)">
       <span class="mark" aria-hidden="true">
         <span v-if="stateOf(index) === 'running'" class="spinner"></span>
+        <StateSign v-else-if="stateOf(index) === 'failed'" level="danger" />
         <template v-else>{{ checksText.mark[stateOf(index)] }}</template>
       </span>
       <div>

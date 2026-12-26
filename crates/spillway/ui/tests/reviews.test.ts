@@ -21,11 +21,12 @@ describe("the two required reviews", () => {
   it("says which ones the CI does not have", async () => {
     mount(linked(), "#/projects/demo-site");
     await waitFor(async () => expect(within(await section()).getAllByText("introuvable dans la CI")).toHaveLength(2));
+    expect((await section()).querySelectorAll('.sign[data-level="warning"]')).toHaveLength(2);
     expect(await axeViolations()).toEqual([]);
     unmountAll();
     mount(linked(), "#/projects/demo-api");
     await within(await section()).findByText("spillway/review-security");
-    expect((await section()).textContent).not.toContain("▲");
+    expect((await section()).querySelector(".sign")).toBeNull();
   });
 
   it("does not call a job absent when a file could not be read", async () => {

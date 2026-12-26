@@ -17,6 +17,7 @@ import FailureNote from "./FailureNote.vue";
 import FormDialog from "./FormDialog.vue";
 import PublishDialog from "./PublishDialog.vue";
 import WorkstationKey from "./WorkstationKey.vue";
+import StateSign from "./StateSign.vue";
 
 /** How often the step at work is read. */
 const POLL_MS = 1000;
@@ -201,6 +202,7 @@ function stateOf(index: number): "good" | "failed" | "waiting" | "running" {
       <li v-for="(step, index) in STEPS" :key="step" :data-state="stateOf(index)">
         <span class="mark" aria-hidden="true">
           <span v-if="stateOf(index) === 'running'" class="spinner"></span>
+          <StateSign v-else-if="stateOf(index) === 'failed'" level="danger" />
           <template v-else>{{ words.mark[stateOf(index)] }}</template>
         </span>
         <div>

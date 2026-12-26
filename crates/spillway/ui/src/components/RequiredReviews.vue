@@ -10,6 +10,7 @@ import { reviewsText as words } from "../strings";
 import { webLink } from "../url";
 import ChooseReviews from "./ChooseReviews.vue";
 import FailureNote from "./FailureNote.vue";
+import StateSign from "./StateSign.vue";
 
 const props = defineProps<{ client: DataClient; repository: string }>();
 
@@ -83,7 +84,7 @@ function opened(request: PullRequest, asked: { code: string; security: string })
             <dt>{{ words.kind[kind] }}</dt>
             <dd>
               <span class="mono">{{ name }}</span>
-              {{ " " }}<span v-if="gap" class="review-gap"><span aria-hidden="true">▲ </span>{{ gap }}</span>
+              {{ " " }}<span v-if="gap" class="review-gap"><StateSign level="warning" />{{ " " }}{{ gap }}</span>
             </dd>
           </template>
         </dl>

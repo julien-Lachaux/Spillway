@@ -9,6 +9,7 @@ import { href } from "../route";
 import { agentName, ruleEvent, rulesText, ruleTrigger, text } from "../strings";
 import PassResult from "./PassResult.vue";
 import RuleSwitch from "./RuleSwitch.vue";
+import StateSign from "./StateSign.vue";
 
 const props = defineProps<{
   client: DataClient;
@@ -52,11 +53,11 @@ const taskOf = (pass: RulePass) =>
   <section class="card rule" :aria-labelledby="id">
     <h2 :id="id">{{ rule.title }}</h2>
     <p v-if="rule.action.kind === 'agent' && rule.agent_active === false" class="notice">
-      <span aria-hidden="true">▲ </span>{{ rulesText.inactiveLead }}
+      <StateSign level="warning" />{{ " " }}{{ rulesText.inactiveLead }}
       <a class="inline" :href="agentHref(project, rule.action.agent)">{{ agentName(rule.action.agent) }}</a>
       {{ rulesText.inactive }}
     </p>
-    <p v-if="missable" class="notice"><span aria-hidden="true">▲ </span>{{ rulesText.missed(missable) }}</p>
+    <p v-if="missable" class="notice"><StateSign level="warning" />{{ " " }}{{ rulesText.missed(missable) }}</p>
     <h3>{{ rulesText.definition }} <span class="tag">{{ rulesText.readOnly }}</span></h3>
     <dl>
       <dt>{{ rulesText.when }}</dt>

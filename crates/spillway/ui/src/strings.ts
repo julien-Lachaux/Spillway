@@ -2540,7 +2540,7 @@ const passedText: Record<Preflight, Record<Passed, string>> = {
 };
 
 export const checksText = {
-  mark: { good: "✓", failed: "✕", waiting: "○", running: "" },
+  mark: { good: "✓", failed: "", waiting: "○", running: "" },
   state: { good: "correct", failed: "à corriger", waiting: "en attente", running: "en cours" },
   name: (check: Preflight, wanted: Wanted, environment: string) =>
     ({
@@ -2619,7 +2619,7 @@ export const publishText = {
       push: "Envoyer la branche sur GitHub",
       pull_request: "Ouvrir la pull request",
     })[step],
-  mark: { good: "✓", failed: "✕", waiting: "○", running: "" },
+  mark: { good: "✓", failed: "", waiting: "○", running: "" },
   state: { good: "fait", failed: "échec", waiting: "à faire", running: "en cours" },
   nothingSent: "Rien n'a été envoyé.",
   branchSent: "La branche est sur GitHub, mais la pull request n'est pas ouverte.",
