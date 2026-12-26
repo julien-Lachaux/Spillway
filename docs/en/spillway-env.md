@@ -404,7 +404,8 @@ is missing, and `environment check` says it too as soon as a project asks for th
 
 1. **bubblewrap** 0.8 or later (package `bubblewrap`), and a session of the service manager for the agent
    account (`loginctl enable-linger`), which applies the limits (`SPILLWAY_AGENT_CONTAINER_*`).
-2. **On Ubuntu 23.10 and later**, AppArmor forbids it by default. Allow this program only, as root, in
+2. **On Ubuntu 24.04**, AppArmor forbids it by default. Ubuntu 26.04 already allows it: add nothing there.
+   On 24.04, allow this program only, as root, in
    `/etc/apparmor.d/bwrap`, then run `apparmor_parser -r /etc/apparmor.d/bwrap`:
 
    ```
