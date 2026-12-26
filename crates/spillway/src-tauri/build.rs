@@ -87,6 +87,8 @@ const COMMANDS: &[&str] = &[
     "github_known",
     "github_rule_files",
     "github_repository_open",
+    "github_reviews",
+    "github_reviews_change",
     "approvals",
     "approve",
     "task_lower_level",

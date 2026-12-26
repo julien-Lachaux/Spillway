@@ -18,6 +18,7 @@ pub mod mode;
 pub mod moving;
 pub mod operator;
 pub mod programs;
+pub mod proposal;
 pub mod publish;
 pub mod release;
 pub mod transport;

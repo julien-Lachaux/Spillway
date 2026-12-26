@@ -121,6 +121,17 @@ test("setting up invokes its commands, and reads the account alone", async () =>
   ]);
 });
 
+test("the required reviews invoke their commands", async () => {
+  const invoke = vi.fn(async () => undefined);
+  const client = tauriClient(invoke);
+  await client.requiredReviews("acme/demo");
+  await client.changeReviews("acme/demo", "Code review", "Security review");
+  expect(invoke.mock.calls).toEqual([
+    ["github_reviews", { repository: "acme/demo" }],
+    ["github_reviews_change", { repository: "acme/demo", code: "Code review", security: "Security review" }],
+  ]);
+});
+
 test("a refusal of the core is an error with its message and code", async () => {
   const refused = tauriClient(async () => {
     throw { code: "worktree_dirty", message: "uncommitted changes" };

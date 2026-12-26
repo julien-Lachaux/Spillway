@@ -76,6 +76,8 @@ export function tauriClient(invoke: Invoke): DataClient {
       const wanted = typeof page === "string" ? { page } : { page: "rule", rule: page.rule };
       return call("github_repository_open", { repository, ...wanted });
     },
+    requiredReviews: (repository) => call("github_reviews", { repository }),
+    changeReviews: (repository, code, security) => call("github_reviews_change", { repository, code, security }),
     regroupProject: (project, group) => call("project_regroup", { project, group }),
     removeRoute: (environment, address) => call("route_remove", { environment, address }),
     probeRoute: (environment, host) => call("route_probe", { environment, host }),

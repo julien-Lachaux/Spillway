@@ -137,6 +137,14 @@ ligne de commande ([spec](../../specs/spec-ui-data.md#setting-up-environment-git
   contourner une ruleset. **Terminer les réglages** parcourt ce qui reste, une étape à la fois : l'accès de
   l'app, la clé de déploiement, les rulesets et la branche par défaut. Spillway écrit les fichiers à importer et
   ouvre la bonne page ; il ne change jamais ces réglages lui-même.
+- **Revues exigées**, sur la page d'un projet, nomme les deux jobs de la CI qui relisent ses pull requests et sa
+  sécurité, et dit quand la CI n'a pas un tel job. **Choisir** liste les jobs lus dans `.github/workflows`, sur la
+  branche par défaut ; ceux qui ne peuvent pas être exigés sont listés avec la raison (un nom connu seulement
+  quand le job tourne, un workflow qui n'est pas lancé sur toutes les pull requests, un nom utilisé deux fois). Le
+  choix ouvre une pull request sur `.spillway/project.toml`, avec l'accès Git de ce poste, et s'applique une fois
+  fusionnée. La ruleset sur GitHub exige encore les anciens noms à ce moment : mettez-la à jour aussi. Spillway ne
+  juge ni les filtres `branches` ni le `if` d'un job, et ne liste pas une CI autre que GitHub Actions : écrivez
+  alors ses deux contrôles dans `[github.reviews]` à la main.
 - **Changer**, à côté du groupe d'un projet, déplace son clone sur tous les environnements, ou sur aucun. C'est
   refusé tant que le projet a des ateliers ou qu'un orchestrateur le gère, et les commandes déjà approuvées sont
   à approuver de nouveau.
@@ -293,4 +301,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 632f2c0d3f07dbdee4d747d401439e204d5e8873 -->
+<!-- translates: a490460e8fa7f11d8bed404a5ddbe0a451c9e252 -->

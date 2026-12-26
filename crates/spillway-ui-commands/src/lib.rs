@@ -17,11 +17,13 @@ mod news;
 mod open;
 mod publication;
 mod reads;
+mod reviews;
 mod rules;
 mod settings;
 mod setup;
 mod snapshots;
 mod watch;
+mod workflows;
 
 pub use app::App;
 pub use dispatch::{COMMANDS, SHELL_COMMANDS};

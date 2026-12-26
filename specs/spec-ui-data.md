@@ -390,6 +390,8 @@ itself is used.
 | `github_settings` | `repository` | read on GitHub now, and kept: `{observed_at, access, private, default_branch: {expected, actual}, definition, rulesets, declared, rules}` |
 | `github_known` | | the last reading of each repository, by `owner/repo`; GitHub is not asked |
 | `github_rule_files` | `repository`, `rules` (names) | names of the files written in the folder of downloads, one per ruleset, to import on GitHub; no file is replaced |
+| `github_reviews` | `repository` | read on GitHub now: `{current, defaults, jobs, unread, pending, asked}` |
+| `github_reviews_change` | `repository`, `code`, `security` (names of jobs) | `{number, title, url}` of the pull request it opens |
 | `github_repository_open` | `repository`, `page`: `settings`, `rules`, `access`, or `rule` with its number in `rule` | nothing; opens that page of GitHub in the browser |
 
 - `definition` is `read`, `missing` or `invalid`; `rulesets` is `read`, `not-in-plan` (a private
@@ -409,7 +411,21 @@ itself is used.
   corrected.
 - The page of a project reads GitHub when it opens and on request. The overview and the list use the
   last reading.
-- Nothing here writes to GitHub: corrections are made there, by the operator.
+- **Required reviews**: `current`, `defaults` and `asked` are `{code, security}`. `jobs` holds
+  `{name, files, reason}`, one per check that the workflows of `.github/workflows` report, on the
+  default branch; the jobs of a called workflow of the same repository are named `caller / job`.
+  `reason` is `null` when the check can be required, else `variable` (its name is known only when it
+  runs), `not-on-pull-requests`, `some-pull-requests` (a filter of paths or of types), `twice` (two
+  jobs report that name), `elsewhere` (a workflow of another repository) or `name` (refused by the
+  definition). `unread` names the files whose jobs are missing: unusable, nested too deep (aliases
+  included), above 256 KB, 60 files or 500,000 values in all. Any reading that fails makes the command fail: a job is never missing unsaid. Not judged:
+  the `branches` filters and the `if` of a job. A CI outside GitHub Actions is not listed.
+- `github_reviews_change` reads the CI again and refuses a job that cannot be required
+  (`review_job_refused`), then opens a pull request on the definition, with the Git access of the
+  workstation. One waits at a time (`change_pending`, whose subject is `#<number>`). `pending` is
+  the one that waits, and `asked` what it asks for. The names of the jobs, which come from the
+  repository, are left out of the title and the body.
+- No ruleset is ever written: corrections are made on GitHub, by the operator.
 - Refusals: `github_not_linked`, `no_access` (GitHub hides the repository from the app),
   `invalid_request`, and `failed` when GitHub does not answer. A failure keeps the last reading.
 
