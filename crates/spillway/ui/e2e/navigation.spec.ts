@@ -78,7 +78,7 @@ test("filters the lists", async ({ page }) => {
 
   await show(page, "Journal");
   await choose(page, page.getByLabel("Environnement", { exact: true }), "dev-server-1");
-  await expect(page.getByRole("main").locator("tbody tr")).toHaveCount(1);
+  await expect(page.getByRole("list", { name: "Journal" }).getByRole("listitem")).toHaveCount(1);
 });
 
 test.describe("g then a letter", () => {

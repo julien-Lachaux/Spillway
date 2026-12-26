@@ -50,14 +50,15 @@ test("moves a project once confirmed", async ({ page }) => {
 
 test("rebinds a key, which then works", async ({ page }) => {
   await open(page, "#/configuration/shortcuts");
+  await page.getByRole("button", { name: "Modifier : Aller à Environnements" }).click();
   const field = page.getByLabel("Touche pour Aller à Environnements");
   await field.fill("a");
-  await field.press("Tab");
+  await field.press("Enter");
   await expect(page.getByRole("alert")).toContainText("déjà prise");
   await expect(field).toHaveValue("e");
   expect(await axeViolations(page)).toEqual([]);
   await field.fill("z");
-  await field.press("Tab");
+  await field.press("Enter");
   await expect(page.getByText("Touche « z » enregistrée")).toBeVisible();
   await title(page).focus();
   await page.keyboard.press("g");

@@ -459,7 +459,6 @@ export const text = {
   shortcutsTable: "Tableau des raccourcis",
   providersTable: "Tableau des fournisseurs",
   shortcutsEnabled: "Activer les raccourcis « g puis une lettre »",
-  shortcutColumns: ["Action", "Touche"],
   then: "puis",
   goTo: (section: string) => `Aller à ${section}`,
   actionName: {
@@ -486,7 +485,6 @@ export const text = {
   keySaved: (action: string, key: string) => `Touche « ${key} » enregistrée pour ${action}.`,
   resetKeys: "Rétablir les touches par défaut",
   keysReset: "Touches par défaut rétablies.",
-  paletteAlways: "Ctrl K ouvre toujours la palette.",
   welcome: "Premiers pas",
   welcomeAbout: "Trois étapes, à faire ici ou en ligne de commande sur ce poste. Chacune peut être passée et reprise plus tard.",
   skipStep: "Passer cette étape",
@@ -783,4 +781,41 @@ export const journalText = {
   },
   approve: (task: string, level: number, by: string) =>
     `Niveau ${level} de « ${task} » validé par ${by}`,
+};
+
+/** The configuration. */
+export const settingsText = {
+  linkedAccount: "Compte lié",
+  token: "Jeton d'accès",
+  tokenKept: "Jamais affiché : il reste sur ce poste, dans le trousseau du système.",
+  githubFirstWhy: "Sans compte lié, vous ne pouvez ni créer ni lier de dépôt.",
+  deployKeys:
+    "Aucun environnement, poste compris, ne donne votre accès GitHub aux agents : chacun reçoit une clé de déploiement par dépôt.",
+  subscriptions:
+    "Aucun paiement à l'usage : seulement les abonnements déjà payés et les accès gratuits.",
+  programsTable: "Tableau des versions",
+  programColumns: ["Programme", "Emplacement", "Installée", "État"],
+  programState: {
+    current: "À jour",
+    different: "Différente du client",
+    incompatible: "Incompatible (contrat)",
+    unknown: "Inconnu : environnement injoignable",
+  },
+  autoUpdateTitle: "Mise à jour automatique",
+  autoUpdateTable: "Tableau de la mise à jour automatique",
+  autoUpdateColumns: ["Environnement", "Mode"],
+  autoUpdateNote: "Appliquée seulement quand aucun agent ne tourne. Le mode se règle sur la machine.",
+  action: "Action",
+  shortcut: "Raccourci",
+  edit: "Modifier",
+  editName: (action: string) => `Modifier : ${action}`,
+  restore: "Par défaut",
+  restoreName: (action: string) => `Par défaut : ${action}`,
+  changed: "modifié",
+  fixed: "fixe",
+  fixedKeys: [
+    ["Ctrl K", "Ouvrir la palette de commandes, toujours"],
+    ["Échap", "Fermer la fenêtre, le panneau ou la palette"],
+    ["Tab / Maj Tab", "Naviguer entre les éléments"],
+  ] as [string, string][],
 };

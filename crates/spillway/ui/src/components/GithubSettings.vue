@@ -3,7 +3,7 @@ import { onMounted, ref } from "vue";
 
 import type { DataClient } from "../data/client";
 import { href } from "../route";
-import { text } from "../strings";
+import { settingsText, text } from "../strings";
 import ActionButton from "./ActionButton.vue";
 
 const props = defineProps<{ client: DataClient }>();
@@ -30,17 +30,27 @@ onMounted(async () => {
 </script>
 
 <template>
-  <p role="status">
-    <template v-if="login">{{ text.githubLinked(login) }}</template>
-    <template v-else-if="login === null">{{ text.githubFirst }}</template>
-    <template v-else-if="!failure">{{ text.githubChecking }}</template>
-  </p>
   <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
+  <div role="status">
+    <p v-if="login === undefined && !failure">{{ text.githubChecking }}</p>
+    <div v-else-if="login === null" class="banner" data-severity="warning">
+      <p><strong>{{ text.githubFirst }}</strong> {{ settingsText.githubFirstWhy }}</p>
+    </div>
+  </div>
+  <div v-if="login" class="card narrow">
+    <dl class="pairs">
+      <dt>{{ settingsText.linkedAccount }}</dt>
+      <dd class="mono">{{ login }}</dd>
+      <dt>{{ settingsText.token }}</dt>
+      <dd>{{ settingsText.tokenKept }}</dd>
+    </dl>
+  </div>
   <p v-if="unlinked" class="detail">{{ text.revoke }}</p>
-  <p><a class="btn primary" :href="href('link-github')">{{ text.linkGithub }}</a></p>
-  <!-- Offered for a link that no longer works too: this is how it is erased. -->
-  <p v-if="login || failure">
+  <p class="actions">
+    <a v-if="login === null || failure" class="btn primary" :href="href('link-github')">{{ text.linkGithub }}</a>
+    <!-- Offered for a link that no longer works too: this is how it is erased. -->
     <ActionButton
+      v-if="login || failure"
       :label="text.unlinkGithub"
       tone="danger"
       :done="text.unlinked"
@@ -48,4 +58,5 @@ onMounted(async () => {
       :action="unlink"
     />
   </p>
+  <p class="detail">{{ settingsText.deployKeys }}</p>
 </template>

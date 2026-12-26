@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, useId } from "vue";
+import { computed, nextTick, ref, useId } from "vue";
 
 import { actions, defaultKeys, keysOf, refusal, type Action, type OwnAction } from "../keys";
 import type { Screen } from "../route";
-import { text } from "../strings";
+import { settingsText, text } from "../strings";
 
 const props = defineProps<{
   chosen: Record<string, string>;
@@ -11,8 +11,12 @@ const props = defineProps<{
 }>();
 
 const keys = computed(() => keysOf(props.chosen));
+const changed = (action: Action) => keys.value[action] !== defaultKeys[action];
 const id = useId();
-/** The field whose key was refused, and why. */
+/** The one row being changed, and what is typed in it. */
+const editing = ref<Action | null>(null);
+const typed = ref("");
+/** The action whose key was refused, and why. */
 const wrong = ref<{ action: Action; why: string } | null>(null);
 const said = ref("");
 
@@ -20,6 +24,25 @@ const nameOf = (action: Action) =>
   action.startsWith("go:")
     ? text.goTo(text.sections[action.slice(3) as Screen])
     : text.actionName[action as OwnAction];
+
+const element = (name: string) => document.getElementById(`${id}-${name}`);
+
+async function edit(action: Action): Promise<void> {
+  editing.value = action;
+  typed.value = keys.value[action];
+  wrong.value = null;
+  said.value = "";
+  await nextTick();
+  element("field")?.focus();
+}
+
+/** Leaves the field, and gives the focus back to the button that opened it. */
+async function close(action: Action): Promise<void> {
+  editing.value = null;
+  wrong.value = null;
+  await nextTick();
+  element(`edit-${action}`)?.focus();
+}
 
 async function store(shortcuts: Record<string, string>): Promise<boolean> {
   try {
@@ -31,63 +54,105 @@ async function store(shortcuts: Record<string, string>): Promise<boolean> {
   }
 }
 
-async function change(action: Action, event: Event): Promise<void> {
-  const field = event.target as HTMLInputElement;
-  const key = field.value.trim().toLowerCase();
+/** Gives `key` to `action`, or says why it cannot have it. */
+async function give(action: Action, key: string): Promise<boolean> {
   said.value = "";
   wrong.value = null;
   const refused = refusal(keys.value, action, key);
   if (refused) {
     const why = "taken" in refused ? text.keyTaken(key, nameOf(refused.taken)) : text.keyInvalid;
     wrong.value = { action, why };
-    field.value = keys.value[action];
-    return;
+    return false;
   }
   const all = { ...keys.value, [action]: key };
   // Only what differs from the defaults is kept.
   const chosen = Object.fromEntries(actions.filter((a) => all[a] && all[a] !== defaultKeys[a]).map((a) => [a, all[a]]));
-  if (await store(chosen)) said.value = text.keySaved(nameOf(action), key);
-  else field.value = keys.value[action];
+  if (!(await store(chosen))) return false;
+  said.value = text.keySaved(nameOf(action), key);
+  return true;
+}
+
+async function submit(action: Action): Promise<void> {
+  if (await give(action, typed.value.trim().toLowerCase())) await close(action);
+  else {
+    typed.value = keys.value[action];
+    element("field")?.focus();
+  }
+}
+
+async function restore(action: Action): Promise<void> {
+  // The button leaves with the change it undoes.
+  if (await give(action, defaultKeys[action])) element(`edit-${action}`)?.focus();
 }
 
 async function reset(): Promise<void> {
   said.value = "";
   wrong.value = null;
-  if (await store({})) said.value = text.keysReset;
+  editing.value = null;
+  if (await store({})) {
+    said.value = text.keysReset;
+    await nextTick();
+    element(`edit-${actions[0]}`)?.focus();
+  }
 }
 </script>
 
 <template>
+  <p v-if="actions.some(changed)" class="actions">
+    <button type="button" @click="reset">{{ text.resetKeys }}</button>
+  </p>
   <div class="scroll" role="region" tabindex="0" :aria-label="text.shortcutsTable">
     <table>
       <caption class="visually-hidden">{{ text.shortcutsTable }}</caption>
       <thead>
-        <tr><th v-for="column in text.shortcutColumns" :key="column" scope="col">{{ column }}</th></tr>
+        <tr>
+          <th scope="col">{{ settingsText.action }}</th>
+          <th scope="col">{{ settingsText.shortcut }}</th>
+          <th scope="col"><span class="visually-hidden">{{ text.actionsColumn }}</span></th>
+        </tr>
       </thead>
       <tbody>
         <tr v-for="action in actions" :key="action">
           <th scope="row">{{ nameOf(action) }}</th>
           <td>
             <span v-if="action.startsWith('go:')" class="prefix"><kbd>g</kbd> {{ text.then }}</span>
-            <input
-              class="key"
-              type="text"
-              maxlength="1"
-              autocomplete="off"
-              :value="keys[action]"
-              :aria-label="text.keyFor(nameOf(action))"
-              :aria-invalid="wrong?.action === action ? true : undefined"
-              :aria-describedby="wrong?.action === action ? `${id}-wrong` : undefined"
-              @focus="($event.target as HTMLInputElement).select()"
-              @change="change(action, $event)"
-            />
+            <form v-if="editing === action" class="key-form" @submit.prevent="submit(action)" @keydown.esc.prevent.stop="close(action)">
+              <input
+                :id="`${id}-field`"
+                v-model="typed"
+                class="key"
+                type="text"
+                maxlength="1"
+                autocomplete="off"
+                :aria-label="text.keyFor(nameOf(action))"
+                :aria-invalid="wrong?.action === action ? true : undefined"
+                :aria-describedby="wrong?.action === action ? `${id}-wrong` : undefined"
+                @focus="($event.target as HTMLInputElement).select()"
+              />
+              <button type="submit" class="primary">{{ text.saveLimit }}</button>
+              <button type="button" class="ghost" @click="close(action)">{{ text.cancel }}</button>
+            </form>
+            <template v-else>
+              <kbd v-if="keys[action]">{{ keys[action] }}</kbd>
+              <span v-else class="detail">{{ text.none_ }}</span>
+              <span v-if="changed(action)" class="detail"> {{ settingsText.changed }}</span>
+            </template>
             <span v-if="wrong?.action === action" :id="`${id}-wrong`" role="alert" class="detail error">{{ wrong.why }}</span>
           </td>
+          <td class="row-actions">
+            <template v-if="editing !== action">
+              <button :id="`${id}-edit-${action}`" type="button" class="ghost" :aria-label="settingsText.editName(nameOf(action))" @click="edit(action)">{{ settingsText.edit }}</button>
+              <button v-if="changed(action)" type="button" class="ghost" :aria-label="settingsText.restoreName(nameOf(action))" @click="restore(action)">{{ settingsText.restore }}</button>
+            </template>
+          </td>
+        </tr>
+        <tr v-for="[key, label] in settingsText.fixedKeys" :key="key">
+          <th scope="row">{{ label }}</th>
+          <td><kbd>{{ key }}</kbd> <span class="detail">{{ settingsText.fixed }}</span></td>
+          <td></td>
         </tr>
       </tbody>
     </table>
   </div>
-  <p class="detail">{{ text.paletteAlways }}</p>
-  <p><button type="button" @click="reset">{{ text.resetKeys }}</button></p>
   <p role="status" class="detail">{{ said }}</p>
 </template>

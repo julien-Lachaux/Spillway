@@ -154,16 +154,20 @@ describe("the configuration", () => {
     const user = userEvent.setup();
     const client = fakeClient();
     mount(client, "#/configuration/shortcuts");
-    const field = await page.findByLabelText("Touche pour Aller à Environnements");
-    await user.type(field, "a", { initialSelectionStart: 0, initialSelectionEnd: 1 });
-    await user.tab();
+    const open = async () => {
+      await user.click(await page.findByRole("button", { name: "Modifier : Aller à Environnements" }));
+      return page.findByLabelText("Touche pour Aller à Environnements");
+    };
+    const field = await open();
+    await user.type(field, "a{Enter}", { initialSelectionStart: 0, initialSelectionEnd: 1 });
     expect((await page.findByRole("alert")).textContent).toContain("déjà prise");
     expect((field as HTMLInputElement).value).toBe("e");
 
-    await user.type(field, "z", { initialSelectionStart: 0, initialSelectionEnd: 1 });
-    await user.tab();
+    await user.type(field, "z{Enter}", { initialSelectionStart: 0, initialSelectionEnd: 1 });
     expect(await page.findByText(/Touche « z » enregistrée/)).toBeTruthy();
     expect((await client.configuration()).shortcuts).toEqual({ "go:environments": "z" });
+    const edit = page.getByRole("button", { name: "Modifier : Aller à Environnements" });
+    await expect.poll(() => document.activeElement).toBe(edit);
     // Shortcuts are ignored in a field.
     (document.activeElement as HTMLElement).blur();
     await user.keyboard("gz");

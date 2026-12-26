@@ -52,14 +52,16 @@ function writeOwn(name: string): Promise<void> {
 
 <template>
   <p class="detail">{{ text.thresholdsNote }}</p>
-  <h3>{{ text.globalThresholds }}</h3>
-  <form class="form" @submit.prevent="write({ thresholds: { ...global } })">
-    <template v-for="measure in measures" :key="measure">
-      <label :for="`${id}-${measure}`">{{ text.thresholdLabel(text.measure[measure]) }}</label>
-      <input :id="`${id}-${measure}`" v-model.number="global[measure]" type="number" min="1" max="100" step="1" required />
-    </template>
-    <p><button type="submit">{{ text.saveThresholds }}</button></p>
-  </form>
+  <div class="card narrow">
+    <h3>{{ text.globalThresholds }}</h3>
+    <form class="inline-form" @submit.prevent="write({ thresholds: { ...global } })">
+      <span v-for="measure in measures" :key="measure">
+        <label :for="`${id}-${measure}`">{{ text.thresholdLabel(text.measure[measure]) }}</label>
+        <input :id="`${id}-${measure}`" v-model.number="global[measure]" type="number" min="1" max="100" step="1" required />
+      </span>
+      <button type="submit">{{ text.saveThresholds }}</button>
+    </form>
+  </div>
   <div v-if="names.length" class="scroll" role="region" tabindex="0" :aria-label="text.ownThresholds">
     <table>
       <caption class="visually-hidden">{{ text.ownThresholds }}</caption>

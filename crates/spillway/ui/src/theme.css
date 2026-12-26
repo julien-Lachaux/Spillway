@@ -1997,3 +1997,53 @@ a.btn.ghost:is(:hover, :focus-visible) {
 .glyph[data-level="danger"] {
   color: var(--color-danger);
 }
+
+/* Configuration. */
+.card.narrow {
+  max-width: 560px;
+}
+
+.pairs {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 7px 12px;
+  margin: 0;
+}
+
+.pairs dt {
+  color: var(--color-faint);
+}
+
+.pairs dd {
+  margin: 0;
+}
+
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.inline-form label {
+  margin-right: 6px;
+  color: var(--color-muted);
+}
+
+.key-form {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pane td input[type="number"],
+.inline-form input[type="number"] {
+  width: 72px;
+  margin-right: 6px;
+}
+
+td kbd + .detail {
+  display: inline;
+}

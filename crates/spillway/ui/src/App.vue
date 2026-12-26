@@ -457,6 +457,7 @@ watch(route, async () => {
         :client="client"
         :configuration="configuration"
         :environments="environments"
+        :orchestrators="orchestrators"
         :save="save"
         :test="testProviders"
         :item="route.item"
