@@ -68,7 +68,13 @@ impl Default for Settings {
 }
 
 /// The actions with a key of their own, outside `g`.
-const ACTIONS: [&str; 4] = ["palette", "task-new", "workspace-new", "help"];
+const ACTIONS: [&str; 5] = [
+    "palette",
+    "task-new",
+    "workspace-new",
+    "help",
+    "context-help",
+];
 const MAX_KEYS: usize = 32;
 const MAX_ENVIRONMENTS: usize = 256;
 

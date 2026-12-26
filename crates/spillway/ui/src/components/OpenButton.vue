@@ -4,6 +4,7 @@ import { computed, ref, useId } from "vue";
 
 import type { DataClient } from "../data/client";
 import type { Workspace } from "../data/types";
+import ErrorHelp from "../documentation/ErrorHelp.vue";
 import { text } from "../strings";
 
 const props = defineProps<{
@@ -52,6 +53,6 @@ async function open(): Promise<void> {
     >{{ wording?.label ?? text.open }}</button>
     <span v-if="blocked" :id="reasonId" :class="compact ? 'visually-hidden' : 'detail'">{{ blocked }}</span>
     <span role="status" class="detail">{{ status }}</span>
-    <span v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</span>
+    <span v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }} <ErrorHelp :error="failure" /></span>
   </span>
 </template>

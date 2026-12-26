@@ -6,6 +6,7 @@ import GithubApp from "../components/GithubApp.vue";
 import type { DataClient } from "../data/client";
 import type { GithubCode } from "../data/types";
 import { href } from "../route";
+import ErrorHelp from "../documentation/ErrorHelp.vue";
 import { text } from "../strings";
 
 const props = defineProps<{ client: DataClient }>();
@@ -85,7 +86,7 @@ onUnmounted(() => {
 <template>
   <p>{{ text.githubAbout }}</p>
   <p role="status">{{ status }}</p>
-  <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
+  <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }} <ErrorHelp :error="failure" /></p>
 
   <dl v-if="code">
     <dt>{{ text.codeLabel }}</dt>

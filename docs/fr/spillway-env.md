@@ -119,8 +119,8 @@ spillway-env repo remove shop/demo-site      # the answer names the key to delet
 « stashes », sauf avec `--force` ; les documents de `briefs/` restent.
 
 Les clés (`~/.ssh/repos/`), les alias (`~/.ssh/config.d/`) et les clés d'hôte épinglées des forges sont ceux de `repo-add`.
-Les commandes qui changent quelque chose sont refusées pendant une migration, ou quand la machine n'est pas à la version 4
-de la disposition.
+Les commandes qui changent quelque chose sont refusées pendant une migration, ou quand la machine n'est pas à la version
+attendue de la disposition.
 
 Arguments RPC : `url`, `rotate`, `project`, `force`, `group` (`null` pour la racine).
 
@@ -244,7 +244,7 @@ donnent les deux côtés. Les appels `rpc` ne sont pas contrôlés. Cela rattrap
 peut changer de dossier. Les refus sont inscrits au [journal des appels](#journal-des-appels).
 
 Comme les commandes `repo` qui changent quelque chose, `up`, `down`, `worktree remove` et `route remove` sont refusés pendant
-une migration, ou quand la machine n'est pas à la version 4 de la disposition. Pendant que `up` crée un worktree, les commandes
+une migration, ou quand la machine n'est pas à la version attendue de la disposition. Pendant que `up` crée un worktree, les commandes
 `repo` qui changent quelque chose répondent `busy`.
 
 `down` ne retire que ce qui est au workspace. Un conteneur qui porte son nom (`ws-<slug>…`) mais est étiqueté comme
@@ -677,4 +677,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`.
-<!-- translates: d92cbb6ce1af0148f9b14f4bb589f75c110ca620 -->
+<!-- translates: ac60d4866a7d465ad3b64d0a1ee3d42efa5ed3df -->

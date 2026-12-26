@@ -14,6 +14,7 @@ export function useShortcuts(options: {
   keys: () => Record<Action, string>;
   palette: () => void;
   help: () => void;
+  contextHelp: () => void;
 }): void {
   let since = Number.NEGATIVE_INFINITY;
   function onKey(event: KeyboardEvent): void {
@@ -44,6 +45,8 @@ export function useShortcuts(options: {
       run = () => (location.hash = href("tasks", "new"));
     } else if (key === keys.help) {
       run = options.help;
+    } else if (key === keys["context-help"]) {
+      run = options.contextHelp;
     }
     if (run) {
       event.preventDefault();

@@ -4,6 +4,7 @@ import { nextTick, onMounted, ref, useId, useTemplateRef } from "vue";
 
 import type { DataClient } from "../data/client";
 import type { GithubApp } from "../data/types";
+import ErrorHelp from "../documentation/ErrorHelp.vue";
 import { githubAppText, text } from "../strings";
 import ActionButton from "./ActionButton.vue";
 
@@ -108,6 +109,6 @@ onMounted(async () => {
       <p v-else><button ref="change" type="button" @click="edit">{{ githubAppText.change }}</button></p>
     </template>
     <p role="status">{{ status }}</p>
-    <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
+    <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }} <ErrorHelp :error="failure" /></p>
   </section>
 </template>

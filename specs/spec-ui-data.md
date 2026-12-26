@@ -282,7 +282,7 @@ long press. The actor is `operator`.
 - Settings of the interface: `ui.toml` next to `environments.toml` (`shortcuts_enabled`,
   `[thresholds]`, `[shortcuts]`, `[welcome]`). A threshold is from 1 to 100. A key is one character:
   a letter after `g`, or a letter other than `g`, `/` or `?` for `palette`, `workspace-new`,
-  `task-new` and `help`; none is used twice. `[welcome]` has `closed` (boolean) and `skipped`
+  `task-new`, `help` and `context-help`; none is used twice. `[welcome]` has `closed` (boolean) and `skipped`
   (among `environment`, `github`, `project`); it is written only once it differs from the default,
   so that a client without it still reads the file.
 - A provider that was not tested has `responds: null`. `run.list`
@@ -305,6 +305,7 @@ lists with its own code, over the same calls.
 | `github_app` | | `{client_id, from_variable}`; `client_id` is `null` when none is set; `from_variable`: it comes from `SPILLWAY_GITHUB_CLIENT_ID`, which wins over the saved one |
 | `github_app_save` | `client_id` | the same, once saved in `github.toml`, next to `environments.toml` |
 | `github_app_open` | | nothing; opens GitHub's form for a new app, already filled in, in the browser |
+| `documentation_open` | `language` (`en` or `fr`), `page` (`guide/start`), `part?` (a heading) | nothing; opens that page of the online documentation in the browser. The address of the site is in the core only |
 | `github_link_start` | | `{code, page, interval}` |
 | `github_link_poll` | | `{login}`; `null` while GitHub waits for the code |
 | `github_unlink` | | nothing; erases the tokens and drops a link waiting for its code |

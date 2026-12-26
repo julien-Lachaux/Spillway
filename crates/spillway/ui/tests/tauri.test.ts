@@ -52,6 +52,7 @@ test("setting up invokes its commands, and reads the account alone", async () =>
   await client.githubApp();
   await client.saveGithubApp("Iv1.abc");
   await client.openNewGithubApp();
+  await client.openDocumentation("fr", "guide/start", null);
   await client.startGithubLink();
   expect(await client.pollGithubLink()).toBe("octo");
   await client.createProject({ environment: "local", name: "demo", public: false });
@@ -68,6 +69,7 @@ test("setting up invokes its commands, and reads the account alone", async () =>
     ["github_app", {}],
     ["github_app_save", { client_id: "Iv1.abc" }],
     ["github_app_open", {}],
+    ["documentation_open", { language: "fr", page: "guide/start", part: null }],
     ["github_link_start", {}],
     ["github_link_poll", {}],
     ["project_create", { environment: "local", name: "demo", public: false }],

@@ -110,6 +110,8 @@ export interface DataClient {
   saveGithubApp(clientId: string): Promise<GithubApp>;
   /** GitHub's form for a new app, in the browser. */
   openNewGithubApp(): Promise<void>;
+  /** A page of the online documentation, in the browser; `part` is one of its headings. */
+  openDocumentation(language: "en" | "fr", page: string, part: string | null): Promise<void>;
   startGithubLink(): Promise<GithubCode>;
   /** `null` while GitHub waits for the code. */
   pollGithubLink(): Promise<string | null>;
@@ -559,6 +561,7 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
         return { ...app };
       }),
     openNewGithubApp: () => answer(() => undefined),
+    openDocumentation: () => answer(() => undefined),
     startGithubLink: () =>
       answer(() => {
         if (app.client_id === null) throw new Error("no GitHub App is set (no_github_app)");

@@ -3,6 +3,7 @@ import { onMounted, ref } from "vue";
 
 import type { DataClient } from "../data/client";
 import { href } from "../route";
+import ErrorHelp from "../documentation/ErrorHelp.vue";
 import { settingsText, text } from "../strings";
 import ActionButton from "./ActionButton.vue";
 import GithubApp from "./GithubApp.vue";
@@ -31,7 +32,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
+  <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }} <ErrorHelp :error="failure" /></p>
   <div role="status">
     <p v-if="login === undefined && !failure">{{ text.githubChecking }}</p>
     <div v-else-if="login === null" class="banner" data-severity="warning">

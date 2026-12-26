@@ -34,7 +34,7 @@ sa version.
 - La cloche liste les dernières notifications non lues. La barre d'état résume chaque environnement et les
   tâches, et finit par la version du client.
 - Touches : `Ctrl K` ou `/` pour la palette, `g` puis une lettre pour une section, `n` pour un nouvel atelier,
-  `t` pour une nouvelle tâche, `?` pour la liste des touches, où toutes sauf `Ctrl K` peuvent être changées.
+  `t` pour une nouvelle tâche, `h` pour l'aide de l'écran, `?` pour la liste des touches, où toutes sauf `Ctrl K` peuvent être changées.
   Les flèches se déplacent dans le « ⋯ » d'une ligne.
 - « Orchestrateur » a les onglets « Tâches », « Projets » (déplacer un projet) et « Processus ». La page d'une
   tâche donne sa carte, sa pull request et l'atelier où essayer le travail.
@@ -49,6 +49,10 @@ sa version.
   prend à la fois ; « Seuils d'alerte » peut donner à un environnement ses propres seuils.
 - Un atelier a les onglets « Informations » et « Journaux ». La page d'un environnement ou d'un projet vérifie
   une clé de déploiement à la demande ; la commande de rotation est affichée, pas lancée.
+- « Documentation » contient le guide et le glossaire, en anglais et en français : ils font partie de
+  l'application et se lisent sans réseau. Les autres pages s'ouvrent dans le navigateur, sur le site de
+  documentation. « Aide » ouvre à côté de l'écran la page qui en parle, et Échap la ferme ; « Que faire ? »
+  après une erreur ouvre la page qui l'explique.
 - « Versions » montre aussi la licence des polices incluses (IBM Plex, SIL OFL 1.1), que l'exécutable
   embarque.
 - Le premier lancement est un assistant en trois étapes sur toute la fenêtre (environnement, GitHub, projet).
@@ -177,4 +181,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 1b74ba27de5221ed006550661dc6b0e0d756d200 -->
+<!-- translates: 43523983f177ffd0815045af3b8c40c7c0b93acc -->

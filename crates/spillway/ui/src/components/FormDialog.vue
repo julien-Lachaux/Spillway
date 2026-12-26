@@ -9,10 +9,15 @@ import {
   DialogTitle,
 } from "reka-ui";
 
+import { provide } from "vue";
+
+import { helpKey } from "../documentation/help";
 import { text } from "../strings";
 
 defineProps<{ title: string }>();
 const emit = defineEmits<{ close: [] }>();
+// The help panel is under the dialog.
+provide(helpKey, null);
 </script>
 
 <template>

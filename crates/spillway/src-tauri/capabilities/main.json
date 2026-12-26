@@ -55,6 +55,7 @@
     "allow-rules",
     "allow-rule-runs",
     "allow-rule-enable",
-    "allow-project-agents"
+    "allow-project-agents",
+    "allow-documentation-open"
   ]
 }

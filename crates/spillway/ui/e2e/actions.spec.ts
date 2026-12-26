@@ -68,7 +68,7 @@ test.describe("the confirm dialog", () => {
     await open(page, dirty);
     await button(page, remove).click({ delay: 900 });
     await dialog(page).getByRole("button", { name: "Supprimer", exact: true }).click();
-    await expect(page.getByRole("alert")).toHaveText("L'action a échoué : worktree_dirty");
+    await expect(page.getByRole("alert")).toHaveText("L'action a échoué : worktree_dirty Que faire ?");
     await expect(title(page)).toHaveText("fix/login");
   });
 

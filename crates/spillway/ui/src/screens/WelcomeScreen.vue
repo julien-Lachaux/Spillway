@@ -2,6 +2,7 @@
 // The first launch: three steps over the whole window, outside the shell.
 import { computed, nextTick, onMounted, ref, useId, useTemplateRef, watch } from "vue";
 
+import SectionIcon from "../components/SectionIcon.vue";
 import GithubApp from "../components/GithubApp.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import type { DataClient } from "../data/client";
@@ -18,7 +19,10 @@ const props = defineProps<{
   save: (change: Partial<Settings>) => Promise<void>;
   /** The step of the address: leaving for one of its screens comes back to it. */
   step: string | null;
+  /** Whether the help panel is open. */
+  help: boolean;
 }>();
+const emit = defineEmits<{ help: [] }>();
 
 /** The linked account; `undefined`: being read; `null`: none. */
 const login = ref<string | null | undefined>(undefined);
@@ -106,7 +110,12 @@ async function finish(skipped: WelcomeStep[]): Promise<void> {
 <template>
   <main class="wizard">
     <div class="wizard-inner">
-      <h1 ref="title" tabindex="-1">{{ wizardText.title }}</h1>
+      <div class="title-line">
+        <h1 ref="title" tabindex="-1">{{ wizardText.title }}</h1>
+        <button id="help-button" type="button" class="ghost help-button" :aria-label="text.helpName" :aria-expanded="help" :aria-controls="help ? 'help-panel' : undefined" @click="emit('help')">
+          <SectionIcon screen="docs" />{{ text.help }}
+        </button>
+      </div>
       <p class="detail">{{ wizardText.about }}</p>
       <ol class="progress" :aria-label="wizardText.progress">
         <li v-for="(id, index) in ids" :key="id" :class="{ current: index === at, done: done[id] }" :aria-current="index === at ? 'step' : undefined">

@@ -3,6 +3,7 @@ import { onMounted, ref, useId } from "vue";
 
 import type { DataClient } from "../data/client";
 import type { GithubRepositories } from "../data/types";
+import ErrorHelp from "../documentation/ErrorHelp.vue";
 import { text } from "../strings";
 
 const props = defineProps<{ client: DataClient }>();
@@ -39,7 +40,7 @@ onMounted(() => read(1));
   <div class="picker">
     <p role="status" class="detail">{{ busy ? text.repositoriesLoading : "" }}</p>
     <template v-if="failure">
-      <p role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
+      <p role="alert" class="reason">{{ text.actionFailed(failure) }} <ErrorHelp :error="failure" /></p>
       <p><button type="button" @click="read(page)">{{ text.retry }}</button></p>
     </template>
     <template v-if="list">

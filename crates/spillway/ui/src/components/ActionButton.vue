@@ -13,6 +13,7 @@ import {
 import { computed, onUnmounted, ref, useId } from "vue";
 
 import { usePerform } from "../actions";
+import ErrorHelp from "../documentation/ErrorHelp.vue";
 import { text } from "../strings";
 
 /** How long a deletion's button is held before it asks. */
@@ -168,6 +169,6 @@ async function run(): Promise<void> {
     </AlertDialogRoot>
     <button v-else type="button" :class="look" :aria-label="name" :aria-disabled="busy" @click="run">{{ label }}</button>
     <span role="status" class="detail">{{ status }}</span>
-    <span v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</span>
+    <span v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }} <ErrorHelp :error="failure" /></span>
   </span>
 </template>

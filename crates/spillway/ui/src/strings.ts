@@ -130,7 +130,7 @@ export const activityType: Record<Activity["type"], string> = {
 };
 
 export const text = {
-  sections: { overview: "Aperçu", environments: "Environnements", groups: "Groupes", projects: "Projets", workspaces: "Ateliers", runners: "Runners", orchestrator: "Orchestrateur", tasks: "Tâches", activity: "Activité", notifications: "Notifications", journal: "Journal", rules: "Règles", configuration: "Configuration" },
+  sections: { overview: "Aperçu", environments: "Environnements", groups: "Groupes", projects: "Projets", workspaces: "Ateliers", runners: "Runners", orchestrator: "Orchestrateur", tasks: "Tâches", activity: "Activité", notifications: "Notifications", journal: "Journal", rules: "Règles", configuration: "Configuration", docs: "Documentation" },
   sectionsLabel: "Sections",
   skip: "Aller au contenu",
   loading: "Chargement…",
@@ -468,10 +468,15 @@ export const text = {
     "workspace-new": "Nouvel atelier",
     "task-new": "Nouvelle tâche",
     help: "Aide sur les raccourcis",
+    "context-help": "Ouvrir ou fermer l'aide de cet écran",
   },
   back: "Retour",
   backName: "Retour à l'écran précédent",
   breadcrumb: "Fil d'Ariane",
+  help: "Aide",
+  helpName: "Aide de cet écran",
+  whatToDo: "Que faire ?",
+  documentationEntry: (title: string) => `Documentation : ${title}`,
   bell: (count: number) =>
     count === 0 ? "Notifications, aucune non lue" : `Notifications, ${count} non lue${count > 1 ? "s" : ""}`,
   bellTitle: "Notifications",
@@ -1184,4 +1189,45 @@ export const rulesText = {
   placeState: (environment: string, enabled: boolean) => `${environment} : ${enabled ? "activée" : "désactivée"}`,
   agentOff: "Agent désactivé",
   count: (active: number, total: number) => (total === 0 ? "Aucune" : `${active} active${active > 1 ? "s" : ""} sur ${total}`),
+};
+
+/** What surrounds a page of the documentation, in the language of the page. */
+export const documentationText = {
+  fr: {
+    name: "Français",
+    language: "Langue de la documentation",
+    pages: "Pages de la documentation",
+    table: (heading: string) => `Tableau : ${heading}`,
+    search: "Rechercher dans la documentation",
+    found: (count: number) =>
+      count === 0 ? "Aucune page ne correspond." : `${count} page${count > 1 ? "s" : ""} trouvée${count > 1 ? "s" : ""}.`,
+    online: "En ligne",
+    offline: "Disponible hors ligne",
+    version: (version: string) => `Version ${version}`,
+    open: "Ouvrir en ligne",
+    openFailed: (reason: string) => `La page ne s'ouvre pas : ${reason}`,
+    isOnline: "Cette page se lit sur le site de documentation.",
+    noNetwork: "Pas de connexion : cette page n'est pas incluse dans l'application.",
+    help: "Aide de cet écran",
+    full: "Ouvrir dans Documentation",
+    close: "Fermer l'aide",
+  },
+  en: {
+    name: "English",
+    language: "Language of the documentation",
+    pages: "Documentation pages",
+    table: (heading: string) => `Table: ${heading}`,
+    search: "Search the documentation",
+    found: (count: number) => (count === 0 ? "No page matches." : `${count} page${count > 1 ? "s" : ""} found.`),
+    online: "Online",
+    offline: "Available offline",
+    version: (version: string) => `Version ${version}`,
+    open: "Open online",
+    openFailed: (reason: string) => `The page does not open: ${reason}`,
+    isOnline: "This page is on the documentation site.",
+    noNetwork: "No connection: this page is not included in the application.",
+    help: "Help for this screen",
+    full: "Open in Documentation",
+    close: "Close help",
+  },
 };

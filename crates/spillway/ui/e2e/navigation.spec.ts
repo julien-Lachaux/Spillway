@@ -14,6 +14,7 @@ const sections: [string, string, string][] = [
   ["j", "journal", "Journal"],
   ["l", "rules", "Règles"],
   ["c", "configuration", "Configuration"],
+  ["d", "docs", "Documentation"],
 ];
 
 const menu = (page: Page) => page.getByRole("navigation", { name: "Sections" });

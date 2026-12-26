@@ -4,6 +4,7 @@ import { computed, ref, useId } from "vue";
 import { usePerform } from "../actions";
 import type { DataClient } from "../data/client";
 import type { Rule, RulePlace } from "../data/types";
+import ErrorHelp from "../documentation/ErrorHelp.vue";
 import { rulesText, text } from "../strings";
 
 const props = defineProps<{
@@ -62,6 +63,6 @@ async function toggle(): Promise<void> {
     <span v-if="!busy" class="detail" aria-hidden="true">{{ place.enabled ? rulesText.on : rulesText.off }}</span>
     <span role="status" class="detail">{{ busy ? rulesText.applying : "" }}</span>
     <span v-if="note" :id="id" class="detail">{{ note }}</span>
-    <span v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</span>
+    <span v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }} <ErrorHelp :error="failure" /></span>
   </div>
 </template>

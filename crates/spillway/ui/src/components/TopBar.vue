@@ -9,6 +9,7 @@ import type { Issue } from "../data/types";
 import { href } from "../route";
 import { text } from "../strings";
 import IssueList from "./IssueList.vue";
+import SectionIcon from "./SectionIcon.vue";
 
 /** How many notifications the bell shows. */
 const SHOWN = 5;
@@ -20,7 +21,10 @@ const props = defineProps<{
   back: boolean;
   /** The screen this one belongs to, when it is not a section itself. */
   parent: { label: string; href: string } | null;
+  /** Whether the help panel is open; `null`: the screen has none. */
+  help: boolean | null;
 }>();
+const emit = defineEmits<{ help: [] }>();
 
 const unread = computed(() => props.issues.filter((i) => !i.read));
 const open = ref(false);
@@ -70,6 +74,18 @@ async function markAll(): Promise<void> {
         <li><a :href="parent.href">{{ parent.label }}</a></li>
       </ol>
     </nav>
+    <button
+      v-if="help !== null"
+      id="help-button"
+      type="button"
+      class="ghost help-button"
+      :aria-label="text.helpName"
+      :aria-expanded="help"
+      :aria-controls="help ? 'help-panel' : undefined"
+      @click="emit('help')"
+    >
+      <SectionIcon screen="docs" />{{ text.help }}
+    </button>
     <PopoverRoot v-model:open="open">
       <PopoverTrigger class="bell" :class="{ lit: unread.length }" :aria-label="text.bell(unread.length)">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
