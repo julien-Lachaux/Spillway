@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use spillway_common::contract::is_dns_label;
 use spillway_common::environment::{AutoUpdate, Kind, Role};
-use spillway_engine::NetworkName;
+use spillway_engine::{ImageRef, NetworkName};
 
 use crate::machine::{read_bounded, Machine};
 
@@ -40,6 +40,12 @@ pub const METRICS_RETENTION_DAYS: &str = "SPILLWAY_METRICS_RETENTION_DAYS";
 /// Time limit of a project command whose project asks for none, and the most one may get.
 pub const HOOK_TIMEOUT: &str = "SPILLWAY_HOOK_TIMEOUT_SECONDS";
 pub const HOOK_TIMEOUT_MAX: &str = "SPILLWAY_HOOK_TIMEOUT_MAX_SECONDS";
+
+/// The container of an isolated agent: its limits, and the image its gateway runs in.
+pub const AGENT_CPUS: &str = "SPILLWAY_AGENT_CONTAINER_CPUS";
+pub const AGENT_MEMORY: &str = "SPILLWAY_AGENT_CONTAINER_MEMORY";
+pub const AGENT_PIDS: &str = "SPILLWAY_AGENT_CONTAINER_PIDS";
+pub const GATEWAY_IMAGE: &str = "SPILLWAY_GATEWAY_IMAGE";
 
 struct Key {
     name: &'static str,
@@ -96,6 +102,12 @@ const KEYS: &[Key] = &[
         Some("WORKSPACE_CONTAINER_PIDS"),
         |v| is_count(v) && v.parse() != Ok(0u32),
     ),
+    key(AGENT_CPUS, None, is_cpus),
+    key(AGENT_MEMORY, None, is_memory),
+    key(AGENT_PIDS, None, |v| is_count(v) && v.parse() != Ok(0u32)),
+    key(GATEWAY_IMAGE, None, |v| {
+        ImageRef::new(v).is_ok_and(|image| image.is_pinned())
+    }),
 ];
 
 /// Whether the file could be read.

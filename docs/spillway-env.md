@@ -291,12 +291,12 @@ Over RPC, `agent.start` takes `slug`, `role`, `provider`, `model`, `brief` (64 K
 `agent.start` and `agent.stop` are refused to an actor other than `operator` or `orchestrator`.
 
 **Isolation.** Agents run directly on the environment, under the shared agent account
-(`agents.isolation = "shared"`, the default). Containers for agents are not available yet:
-`agent start` answers `not_configured` for a project whose definition asks for
-`agents.isolation = "container"`, at the default base branch (as last fetched) or in the
-workspace's worktree, and when either definition cannot be read. The tasks of such a project do
-not run until containers are available. While a project asks for containers, the `isolation` check
-of `environment check` fails: it reports, it blocks nothing.
+(`agents.isolation = "shared"`, the default), or each in a [container of its
+own](#agents-in-containers) (`"container"`). The definition is read at the default base branch (as last
+fetched) and in the workspace's worktree: either one is enough to ask for containers. When one of them
+cannot be read, `agent start` answers `not_configured`; it never falls back to the environment. The
+`isolation` check of `environment check` fails while projects mix both modes: an agent of the shared
+account can reach every worktree.
 
 **Providers** are configured by the operator in `providers.toml`, beside the settings file
 (`/etc/spillway/providers.toml`, root's, on a remote environment; `~/.config/spillway/` on a
@@ -339,6 +339,52 @@ committed since the branch left `base` (`origin/<base>` when the clone has it) w
 
 `provider check` gives per provider `configured` (its program is there) and `responds` (`null`
 unless `--test`, which runs its `test` command).
+
+### Agents in containers
+
+For a project whose definition has `agents.isolation = "container"` and an image pinned by digest
+(`agents.image`, or the image of the role). `agent start` answers `not_configured`, saying what is
+missing, until the operator has done this:
+
+1. **Images.** Pull the project's image and the gateway's with the container engine, under the agent
+   account. `spillway-env` never pulls one. The project's image needs `/bin/sh`.
+2. **Provider.** Say how the provider runs in a container, in `providers.toml`:
+
+   ```toml
+   [providers.example.container]
+   program = "/opt/example-agent"           # the file or the folder of the program, seen at /agent
+   command = ["/agent/bin/example", "{model}", "{role}"]
+   key = "EXAMPLE_API_KEY"                  # optional: the variable that gets the key
+   key_file = "/etc/spillway/keys/example"  # readable by the agent account
+   ```
+
+   The folder of the program is mounted read-only and nothing wider is accepted: not a home folder, nor
+   `/usr`, nor `~/.config`.
+3. **Domain names.** List what agents may reach in `egress.toml`, beside the settings file (root's on a
+   remote environment). Without the file, nothing is reachable, not even the provider.
+
+   ```toml
+   domains = ["api.example.com", "*.docs.example.com"]
+   ```
+
+**What the agent has**: the worktree at `/workspace`, its program, its brief on standard input, its key,
+the variables listed above, `/tmp` and its home folder in memory. **What it does not have**: the Git data
+(no `git` command works), any other folder, the engine, a route to a network. HTTPS goes through the
+gateway (`HTTPS_PROXY`), port 443 of the listed names only. Each refusal ends up in `agent logs`.
+
+**Its work is committed for it**, on the environment, once its container is gone and only when it ends
+with status 0. The message is `commit_message` in the file named by `SPILLWAY_AGENT_REPORT`
+(`{"tokens_in":1,"tokens_out":2,"commit_message":"feat: …"}`, 4000 bytes at most). Otherwise its changes
+stay in the worktree, for the next attempt. Repositories it created are left out.
+
+**Limits**:
+
+- `workspace.up` and `workspace.down` of the project do not run: they are free commands, on files an
+  agent wrote. `workspace up` answers `not_configured` when the definition declares one.
+- A project with submodules is refused.
+- `agent logs` gives the last 5000 lines once the session has ended.
+- A listed domain is a way out for whatever the agent can read. Keep the list short.
+- Filters of the environment's own Git configuration, such as LFS, run on files the agent wrote.
 
 ## Definition and tests at the base branch
 
@@ -718,6 +764,8 @@ do not replace them.
 | `SPILLWAY_ROOT` | `~/spillway` | folder of the projects |
 | `SPILLWAY_EDGE_NETWORK` | `edge` | network shared with the proxy |
 | `SPILLWAY_PROXY_PORT` | 8880 | local only: port of the proxy, in the URLs |
+| `SPILLWAY_AGENT_CONTAINER_CPUS`, `..._MEMORY`, `..._PIDS` | 2, `4g`, 512 | limits of the container of an isolated agent |
+| `SPILLWAY_GATEWAY_IMAGE` | a `distroless/cc` image | image of the gateway of isolated agents, pinned by digest; the message of `agent start` names the default one |
 | `SPILLWAY_METRICS_RETENTION_DAYS` | 30 | days of CPU and memory history, 1 to 365 |
 
 The names used before the `SPILLWAY_` prefix (`ENV_NAME`, `MAX_WORKSPACES`...) are still read,

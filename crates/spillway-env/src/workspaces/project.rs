@@ -286,6 +286,21 @@ pub fn limits(
     Ok((shown, applicable))
 }
 
+/// CPUs, memory and processes, in the form of the settings.
+pub fn resources([cpus, memory, pids]: [&str; 3]) -> Result<ResourceLimits, ContractError> {
+    let wrong = |why: &str| {
+        ContractError::new(
+            ErrorCode::NotConfigured,
+            format!("SPILLWAY_AGENT_CONTAINER_*: {why}"),
+        )
+    };
+    let (Ok(cpus), Some(memory), Ok(pids)) = (cpus.parse(), memory_bytes(memory), pids.parse())
+    else {
+        return Err(wrong("not a number of CPUs, a size and a number"));
+    };
+    ResourceLimits::new(cpus, memory, pids).map_err(|e| wrong(&e.to_string()))
+}
+
 /// Refuse a worktree that pins a newer Spillway than this one. No lock file: no minimum.
 pub fn check_version(worktree: &Path, own: &str) -> Result<(), ContractError> {
     match fs::symlink_metadata(worktree.join(LOCK_PATH)) {

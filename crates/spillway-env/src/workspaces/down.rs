@@ -41,7 +41,7 @@ pub async fn run(context: &Context<'_>, slug: &str, force: bool) -> Result<Outpu
     let _lock = context.store.lock_workspace(slug)?;
     let mut record = context.store.load(slug)?;
     // Forced or not: nothing is removed under a working agent.
-    if agent::is_busy(context, slug)? {
+    if agent::is_busy(context, slug).await? {
         return Err(ContractError::new(
             ErrorCode::Busy,
             "an agent is at work in this workspace: `agent stop` it first",
@@ -186,6 +186,17 @@ async fn run_down(
     record: &mut Record,
     definition: Result<Definition, ContractError>,
 ) {
+    if matches!(agent::isolation(context, record).await, Ok(Some(_))) {
+        // Nor did its `up` run.
+        if definition.is_ok_and(|d| d.down.is_some()) {
+            context.events.warning(
+                "isolated_project",
+                "the workspace.down command was not run: the project isolates its agents, and \
+                 what they wrote does not run on the environment",
+            );
+        }
+        return;
+    }
     let result = match definition {
         Ok(definition) => match definition.down.clone() {
             Some(argv) => {
