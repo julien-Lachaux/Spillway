@@ -337,8 +337,9 @@ itself is used.
 - **Change of group**: the identifier of a project holds its group, so it changes everywhere or
   nowhere. `project_regroup` is refused unless every environment with a clone answers, while the
   project has workspaces (`repo_in_use`), and while an orchestrator manages it (`project_managed`):
-  the orchestrator knows it by its old identifier. When an environment cannot be moved back,
-  `half_moved` names it. Commands that were approved are to be approved again.
+  the orchestrator knows it by its old identifier. When one fails, every
+  environment already moved is asked to move back; `half_moved` names all those that could not, with
+  commas between them. Commands that were approved are to be approved again.
 
 ### GitHub settings of a repository
 

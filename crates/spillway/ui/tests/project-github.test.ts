@@ -248,6 +248,18 @@ describe("the group of a project", () => {
     await page.findByText("Groupe enregistré.");
   });
 
+  it("names every environment that kept the new group", async () => {
+    const user = userEvent.setup();
+    const client = linked();
+    client.regroupProject = () => Promise.reject(new CommandFailure("half_moved", "moved", "local, dev-2"));
+    mount(client, "#/projects/tools%2Fdemo-cli");
+    await user.click(await button("Changer de groupe"));
+    const dialog = await page.findByRole("dialog");
+    await choose(user, within(dialog).getByRole("combobox"), "Aucun groupe");
+    await user.click(within(dialog).getByRole("button", { name: "Appliquer" }));
+    expect((await within(dialog).findByRole("alert")).textContent).toContain("impossible sur : local, dev-2.");
+  });
+
   it("says why it cannot change, and asks nothing", async () => {
     const user = userEvent.setup();
     const client = linked();

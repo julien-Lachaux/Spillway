@@ -1793,8 +1793,9 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   no_access: () => "GitHub ne montre pas ce dépôt à votre app. Ajoutez-le à son installation.",
   project_managed: (environment) =>
     `L'orchestrateur ${environment === "local" ? "de ce poste" : `de ${environment}`} gère ce projet : retirez-le-lui d'abord.`,
-  half_moved: (environment) =>
-    `Le déplacement s'est arrêté en chemin, et ${environment ?? "un environnement"} n'a pas pu revenir en arrière : le projet y a déjà son nouveau groupe.`,
+  /** Several environments are separated by commas. */
+  half_moved: (environments) =>
+    `Le déplacement s'est arrêté en chemin. Retour en arrière impossible sur : ${environments ?? "un environnement"}. Le projet y a déjà son nouveau groupe.`,
   unreachable: () => "La machine ne répond pas. Vérifiez qu'elle est allumée et que ce poste est sur le même réseau privé, puis réessayez.",
   ssh_missing: () => "Le programme ssh manque sur ce poste. Installez le client OpenSSH, puis réessayez.",
   ssh_config: () => "ssh ne sait pas où mène cette adresse. Vérifiez le fichier ~/.ssh/config de ce poste.",

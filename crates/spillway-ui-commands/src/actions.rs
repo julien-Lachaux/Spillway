@@ -280,19 +280,19 @@ impl<F: Fleet> App<F> {
         let mut done: Vec<&str> = Vec::new();
         for clone in &found.clones {
             if let Err(why) = ask_move(&clone.environment, project, group) {
-                // The same project under two names would be two projects.
-                let stuck = done
-                    .iter()
-                    .rfind(|on| ask_move(on, &moved, found.group.as_deref()).is_err());
+                // The same project under two names would be two projects: each one is asked to move
+                // back, whatever the others answered.
+                done.retain(|on| ask_move(on, &moved, found.group.as_deref()).is_err());
                 self.changed();
-                return Err(match stuck {
-                    Some(on) => refuse(
-                        "half_moved",
-                        &format!("moved on {on}, not on {}", clone.environment),
-                        Some(on),
-                    ),
-                    None => why.into(),
-                });
+                if done.is_empty() {
+                    return Err(why.into());
+                }
+                let stuck = done.join(", ");
+                return Err(refuse(
+                    "half_moved",
+                    &format!("moved on {stuck}, not on {}", clone.environment),
+                    Some(&stuck),
+                ));
             }
             done.push(&clone.environment);
         }

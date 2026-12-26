@@ -29,6 +29,10 @@ struct World {
     /// Environments where the operator key opens nothing.
     closed: HashSet<String>,
     wrong_passphrase: bool,
+    /// Environments besides `local` and `dev-1`.
+    more: Vec<String>,
+    /// Environments that refuse to move a project out of its group.
+    stuck: HashSet<String>,
 }
 
 #[derive(Clone, Default)]
@@ -67,7 +71,7 @@ impl Fleet for Fake {
             address: address.map(String::from),
             fingerprint: address.map(|a| format!("SHA256:{a}")),
         };
-        Ok(vec![
+        let mut all = vec![
             named("local", None),
             named("dev-1", Some("agent@dev-1")),
             Member {
@@ -75,7 +79,10 @@ impl Fleet for Fake {
                 address: Some("agent@bare".into()),
                 fingerprint: None,
             },
-        ])
+        ];
+        let world = self.world();
+        all.extend(world.more.iter().map(|name| named(name, Some(name))));
+        Ok(all)
     }
 
     fn version(&self, environment: &str, program: Program) -> Result<VersionInfo, Problem> {
@@ -128,9 +135,16 @@ impl Fleet for Fake {
         args: Map<String, Value>,
     ) -> Result<Value, Problem> {
         let mut world = self.world();
+        let grouped = args
+            .get("project")
+            .and_then(Value::as_str)
+            .is_some_and(|project| project.contains('/'));
         world
             .sent
             .push((environment.into(), command.into(), Value::Object(args)));
+        if command == "repo.move" && grouped && world.stuck.contains(environment) {
+            return Err(Problem::Unreachable("no route".into()));
+        }
         if world.silent_from == Some(command) {
             world.silent.insert(environment.into());
         }
@@ -1664,24 +1678,70 @@ fn a_page_of_github_is_opened_by_its_name_only() {
     assert_eq!(s.fleet.world().opened.len(), opened.len());
 }
 
-#[test]
-fn a_project_changes_group_everywhere_or_nowhere() {
-    let s = setup();
+/// `demo`, without a group, cloned on these environments, which can all move it.
+fn cloned_on(fleet: &Fake, names: &[&str]) {
     let clone = json!({
         "project": "demo", "forge": "github.com", "dir": "/r", "remote": "github/acme/demo",
         "default_branch": "main", "key": {"fingerprint": null}, "has_up_command": true,
         "min_version": null, "last_fetch": null,
     });
-    for name in ["local", "dev-1"] {
-        s.fleet
-            .answer(name, "repo.list", json!({"repositories": [clone]}));
-        s.fleet
-            .answer(name, "workspace.list", json!({"workspaces": []}));
-        s.fleet.answer(name, "status", json!({"projects": []}));
+    for name in names {
+        fleet.answer(name, "repo.list", json!({"repositories": [clone]}));
+        fleet.answer(name, "workspace.list", json!({"workspaces": []}));
+        fleet.answer(name, "status", json!({"projects": []}));
+        fleet.answer(name, "repo.move", json!({}));
     }
+}
+
+#[test]
+fn every_environment_is_asked_to_move_back_and_those_that_cannot_are_named() {
+    let s = setup();
+    let like_dev: Vec<(String, Value)> = {
+        let world = s.fleet.world();
+        let of = world.answers.iter().filter(|((on, _), _)| on == "dev-1");
+        of.map(|((_, command), data)| (command.clone(), data.clone()))
+            .collect()
+    };
+    for name in ["dev-2", "dev-3"] {
+        s.fleet.world().more.push(name.into());
+        for (command, data) in &like_dev {
+            s.fleet.answer(name, command, data.clone());
+        }
+    }
+    cloned_on(&s.fleet, &["local", "dev-1", "dev-2", "dev-3"]);
+    let to = json!({"project": "demo", "group": "shop"});
+    s.run("project_regroup", to.clone());
+    let order: Vec<String> = s
+        .fleet
+        .sent("repo.move")
+        .into_iter()
+        .map(|(on, _)| on)
+        .collect();
+    assert_eq!(order.len(), 4);
+
+    // The last one refuses; the first and the third cannot come back, the second can.
+    let refusing = (order[3].clone(), "repo.move".to_string());
+    s.fleet.world().answers.remove(&refusing);
+    let stuck = [order[0].clone(), order[2].clone()];
+    s.fleet.world().stuck.extend(stuck.clone());
+    let error = s.app.dispatch("project_regroup", to).unwrap_err();
+    assert_eq!(error.code, "half_moved");
+    assert_eq!(error.subject, Some(stuck.join(", ")));
+    let back = json!({"project": "shop/demo", "group": null});
+    let sent = s.fleet.sent("repo.move");
+    let asked: Vec<&String> = sent
+        .iter()
+        .filter(|(_, args)| *args == back)
+        .map(|(on, _)| on)
+        .collect();
+    assert_eq!(asked, [&order[0], &order[1], &order[2]]);
+}
+
+#[test]
+fn a_project_changes_group_everywhere_or_nowhere() {
+    let s = setup();
+    cloned_on(&s.fleet, &["local", "dev-1"]);
     let to = |group: Value| json!({"project": "demo", "group": group});
-    s.fleet.answer("local", "repo.move", json!({}));
-    s.fleet.answer("dev-1", "repo.move", json!({}));
     s.run("project_regroup", to(json!("shop")));
     let sent = s.fleet.sent("repo.move");
     assert_eq!(sent.len(), 2);
