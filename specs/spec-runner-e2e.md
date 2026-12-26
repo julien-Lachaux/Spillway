@@ -106,7 +106,8 @@ An application that requires HTTPS or a particular host name must accept the val
   approves the exact argv of `up`, `down` and the test commands, by fingerprint, **on the
   runner**. An approval given on a dev environment does not travel: no client can declare to a
   runner that something was approved. A changed argv needs a new approval. The fingerprint covers
-  what it covers on a dev environment. For an `e2e` run it also covers `runs.image`: the
+  what it covers on a dev environment: since 2026-12-26, also the content of the files of the
+  checkout that the argv names or that `workspace.reads` lists. For an `e2e` run it also covers `runs.image`: the
   image decides what the approved argv does, so another digest needs a new approval.
 - **Posture audit.** The function of `spillway-env` (`spillway_engine::workspace::audit`), every
   criterion of section 9 of the container engine spec, 10 and 11 included. A violation stops the

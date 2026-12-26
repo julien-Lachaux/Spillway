@@ -72,10 +72,17 @@ pub async fn run(context: &Context<'_>, slug: &str, force: bool) -> Result<Outpu
     // Read once: what is checked here is what runs.
     let definition = present.then(|| project::definition(&record.worktree));
     if let Some(Ok(Definition {
-        down: Some(argv), ..
+        down: Some(argv),
+        reads,
+        ..
     })) = &definition
     {
-        approval::check(context.store.dir(), &record.project, slug, Hook::Down, argv)?;
+        let (state, project) = (context.store.dir(), &record.project);
+        match approval::check(state, project, slug, Hook::Down, argv, &worktree, reads) {
+            // Files that cannot be covered: the command will not run, the rest is removed.
+            Err(error) if error.code == ErrorCode::HookFailed => {}
+            checked => checked?,
+        }
     }
 
     record.state = WorkspaceState::Removing;

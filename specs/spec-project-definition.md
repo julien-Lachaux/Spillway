@@ -81,6 +81,7 @@ A "name" is 1 to 100 characters of `A-Z a-z 0-9 . _ -`, not starting with `.` or
 | `/workspace/up` | argv, or TBD | Starts one workspace. **Absent: the workspace is a worktree only** (no URL). |
 | `/workspace/down` | argv, or TBD | Stops and removes what `up` created. |
 | `/workspace/timeout_seconds` | integer 1–1800 | Omitted: the environment's default (300 s). Capped by the environment's maximum (1800 s), both settable per environment (decision 2026-12-21). |
+| `/workspace/reads` | list of relative paths | At most 100. Files and folders that `up` and `down` read without their argv naming them; the operator's approval covers their content (see "Workspace commands"). |
 | `/workspace/limits/cpus` | number 0.01–1024 | CPUs of each workspace container. Omitted: the environment's value (see "Container limits"). |
 | `/workspace/limits/memory` | `<n>m` (8–999999) or `<n>g` (1–999) | Memory of each workspace container, in MiB or GiB. Omitted: the environment's value. |
 | `/workspace/limits/pids` | integer 1–4194304 | Processes and threads of each workspace container. Omitted: the environment's value. |
@@ -108,6 +109,13 @@ without a shell, from the worktree, with `SPILLWAY_WORKSPACE_SLUG`, `SPILLWAY_WO
 `SPILLWAY_EDGE_NETWORK`, `SPILLWAY_CONTAINER_CPUS`, `SPILLWAY_CONTAINER_MEMORY`,
 `SPILLWAY_CONTAINER_PIDS`, `SPILLWAY_CONTAINER_CAPABILITIES`, and a time limit (`timeout_seconds` capped by the environment). The
 definition only declares them; this spec does not change how they run.
+
+**What their approval covers** (operator decision, 2026-12-26). The operator approves each command
+with the content of the files it runs: a modified script asks for a new approval. `spillway-env`
+finds the files the argv names. It cannot know what a tool reads by itself, which would tie Spillway
+to that tool: the project lists it in `workspace.reads` (compose file, makefile, container build
+file, scripts called by a script). The field is optional and was added without a schema version
+change, as `runs.image`: a Spillway release that predates it refuses it as an unknown field.
 
 **Container limits** (operator decision, 2026-12-22). The optional table `[workspace.limits]`
 replaces, field by field, the values the environment suggests for each workspace container
@@ -186,6 +194,7 @@ description = "Marketing site of a small bakery, with an order form."
 [workspace]
 up = ["podman", "compose", "up", "--detach", "--build"]
 down = ["podman", "compose", "down", "--volumes"]
+reads = ["compose.yaml", ".spillway/scripts"]
 timeout_seconds = 300
 
 [workspace.limits]
@@ -378,7 +387,9 @@ End-to-end tests on `spillway-project check` (temporary Git repository):
 - **Container engine** (closed 2026-12-21): engine per environment, compatibility by required
   capabilities (`container.requires`). Still to confirm: the initial capability names.
 - **Workspace commands vs. "only in a container"** (closed 2026-12-21): workspace commands run
-  outside any container; their human approval covers them.
+  outside any container; their human approval covers them, and since 2026-12-26 the scripts they
+  run. Confirmed on 2026-12-26: only an isolated project declares its containers instead
+  (`spec-hostile-agent.md`).
 - **`workspace.down` when `up` is declared** (closed 2026-12-21): stays optional; `spillway-env`
   removes leftover `ws-<slug>-*` containers, volumes and networks.
 - **Default and maximum `timeout_seconds`** (closed 2026-12-21): 300 s and 1800 s, settable per

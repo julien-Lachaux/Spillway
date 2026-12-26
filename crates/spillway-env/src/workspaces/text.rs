@@ -39,6 +39,14 @@ fn approval(a: &Approval) -> String {
         for (at, argument) in command.argv.iter().enumerate() {
             text += &format!("  argv[{at}]  {}\n", quoted(argument));
         }
+        for file in &command.files {
+            let content = file.sha256.as_deref().unwrap_or("no such file");
+            text += &format!("  covers  {}  {content}\n", quoted(&file.path));
+        }
+        if command.files.is_empty() {
+            text += "  covers no file: what this command reads in the repository may change \
+                     without a new approval (list it in workspace.reads)\n";
+        }
     }
     text += &line(&["fingerprint", &a.fingerprint]);
     if !a.approved {
@@ -50,7 +58,8 @@ fn approval(a: &Approval) -> String {
             "  spillway-env project approve {}{workspace} --fingerprint {} --actor operator",
             a.project, a.fingerprint
         );
-        text += "To approve what is shown above:\n";
+        text += "Read the covered files too: approving accepts their content.\n\
+                 To approve what is shown above:\n";
         text += &line(&[&command]);
     }
     text

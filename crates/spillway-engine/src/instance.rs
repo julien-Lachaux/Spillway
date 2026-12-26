@@ -73,8 +73,9 @@ pub enum Command {
 /// What the runner does for an instance. Errors are messages for the run's report.
 #[async_trait]
 pub trait Host: Send + Sync {
-    /// Whether the operator approved exactly this argv for this command of the project, on this
-    /// runner. An approval given elsewhere does not count.
+    /// Whether the operator approved exactly this argv for this command of the project, with the
+    /// files of the checkout that its approval covers as they are now, on this runner. An approval
+    /// given elsewhere does not count.
     fn approved(&self, command: Command, argv: &[String]) -> Result<(), String>;
 
     /// Write on disk that the instance exists, so that it is removed even after a crash.
