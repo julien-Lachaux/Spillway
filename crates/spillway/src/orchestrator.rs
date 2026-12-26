@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use spillway_common::envelope::ErrorCode;
 use spillway_common::environment::Role;
-use spillway_routing::plain;
+use spillway_routing::{plain, LoadError};
 
 use crate::client::{self, Environment, Problem};
 use crate::env::{
@@ -31,6 +31,10 @@ Commands:
               the other projects go on
   start <project>
               the orchestrator works on it again
+  configure <orchestrator> [<env>...]
+              copy the matrix, and the environments given with their host keys, to a remote
+              orchestrator; prints the public key to authorize on each of them. Without
+              environments, those it already has are kept
   status      the projects each orchestrator manages; changes nothing
 
 Options of status:
@@ -115,6 +119,11 @@ fn run(line: &Line, options: &Options) -> Result<String, Failure> {
             options.allow(&[])?;
             return stop_or_start(line, *verb == "stop", project);
         }
+        ["configure", target, names @ ..] => {
+            options.allow(&[])?;
+            line.allow(&[], &[])?;
+            return configure(target, names);
+        }
         ["status"] => {
             options.allow(&[])?;
             line.allow(&["--orchestrator"], &[])?;
@@ -122,8 +131,8 @@ fn run(line: &Line, options: &Options) -> Result<String, Failure> {
         }
         _ => {
             return Err(usage(
-                "expected 'assign <project> <env>...', 'stop <project>', 'start <project>' \
-                 or 'status' (see --help)",
+                "expected 'assign <project> <env>...', 'stop <project>', 'start <project>', \
+                 'configure <orchestrator> [<env>...]' or 'status' (see --help)",
             ))
         }
     };
@@ -207,6 +216,91 @@ fn stop_or_start(line: &Line, stop: bool, project: &str) -> Result<String, Failu
         "{project}: stopped on {}, {halted} task(s) at work put back to waiting\n",
         target.name
     ))
+}
+
+/// Give a remote orchestrator what it needs of this workstation, and nothing else of it.
+fn configure(target: &str, names: &[&str]) -> Result<String, Failure> {
+    operator_only(&actor())?;
+    if target == LOCAL {
+        return Err(usage(
+            "the local orchestrator already uses the configuration of this workstation",
+        ));
+    }
+    let target = find(target)?;
+    let folder = environments::folder().map_err(failed)?;
+    let mut given = Vec::new();
+    for name in names {
+        if *name == LOCAL {
+            return Err(usage(
+                "'local' is this workstation: a remote orchestrator cannot reach it",
+            ));
+        }
+        let Some(named) = find(name)?.remote else {
+            continue;
+        };
+        let host_key = std::fs::read_to_string(environments::key_file(&folder, name))
+            .map_err(|e| failed(format!("cannot read the host key of {name}: {e}")))?;
+        given.push(json!({
+            "name": named.name, "address": named.address,
+            "fingerprint": named.fingerprint, "host_key": host_key,
+        }));
+    }
+    let matrix = matrix()?;
+    check_role(&target)?;
+    let mut args = Map::new();
+    args.insert("matrix".into(), json!(matrix));
+    if !given.is_empty() {
+        args.insert("environments".into(), json!(given));
+    }
+    let answer = target
+        .orchestrator("configuration.import", args, &actor())
+        .map_err(|p| of(&target.name, &p))?;
+    let known: Vec<String> =
+        client::typed(answer["environments"].clone()).map_err(|p| of(&target.name, &p))?;
+    // It comes from the other machine and is to be pasted as root.
+    let key = answer["public_key"]
+        .as_str()
+        .filter(|key| is_public_key(key))
+        .ok_or_else(|| failed("the orchestrator did not answer with a public key"))?;
+    let known = if known.is_empty() {
+        "none yet".into()
+    } else {
+        plain(&known.join(", "))
+    };
+    Ok(format!(
+        "{}: configured. Environments: {known}\n\
+         Its key, to authorize on each of them, for the agent account, in the file of root that \
+         sshd reads:\n\
+         restrict,from=\"{TAILNET}\",command=\"{GATE}\" {key}\n",
+        target.name
+    ))
+}
+
+/// The addresses Tailscale gives.
+const TAILNET: &str = "100.64.0.0/10,fd7a:115c:a1e0::/48";
+const GATE: &str = "/usr/local/bin/spillway-env gate orchestrator";
+
+fn is_public_key(text: &str) -> bool {
+    text.strip_prefix("ssh-ed25519 ").is_some_and(|key| {
+        !key.is_empty()
+            && key
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
+    })
+}
+
+/// The matrix file of this workstation, checked.
+fn matrix() -> Result<String, Failure> {
+    let path = spillway_routing::default_path(&|name| std::env::var_os(name)).map_err(failed)?;
+    spillway_routing::load(&path).map_err(|e| {
+        failed(match e {
+            LoadError::Unusable(why) | LoadError::Io(why) => why,
+            LoadError::Invalid(_) => {
+                "the matrix is refused: see 'spillway routing check'".to_string()
+            }
+        })
+    })?;
+    std::fs::read_to_string(&path).map_err(|e| failed(format!("cannot read the matrix: {e}")))
 }
 
 /// What each orchestrator says it manages. Read only.
@@ -410,6 +504,20 @@ mod tests {
     fn an_own_option_needs_one_value() {
         for args in [&["--title"][..], &["--title", "a", "--title", "b"]] {
             assert_eq!(taken(args).0.err().unwrap().status, 2, "{args:?}");
+        }
+    }
+
+    #[test]
+    fn a_public_key_holds_nothing_else() {
+        assert!(is_public_key("ssh-ed25519 AAAAC3Nz+/="));
+        for bad in [
+            "",
+            "ssh-ed25519 ",
+            "ssh-rsa AAAA",
+            "ssh-ed25519 AAAA\nssh-ed25519 BBBB",
+            "command=\"sh\" ssh-ed25519 AAAA",
+        ] {
+            assert!(!is_public_key(bad), "{bad:?}");
         }
     }
 

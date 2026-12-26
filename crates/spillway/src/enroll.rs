@@ -73,6 +73,7 @@ fn learn(folder: &Path, name: &str, address: &str) -> Result<(Aside, Offered), F
             file: aside.0.clone(),
             learn: true,
         },
+        key: None,
     };
     let version = client::version_of(&target).map_err(|p| of(name, &p))?;
     let fingerprint = fingerprint(&aside.0)

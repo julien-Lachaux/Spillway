@@ -4,6 +4,8 @@
 
 use serde_json::{json, Value};
 
+use crate::environments::LOCAL;
+
 /// Where a move stopped.
 #[derive(Debug)]
 pub enum Stopped<E> {
@@ -11,6 +13,8 @@ pub enum Stopped<E> {
     NotManaged,
     /// The new one already does.
     AlreadyManaged,
+    /// Its tasks run on `local`, which is another machine for the new orchestrator.
+    Local,
     /// An orchestrator did not answer: nothing was touched.
     Before(E),
     /// It failed before the release. `back`: the old orchestrator has the project again.
@@ -26,16 +30,20 @@ pub fn project<E>(
     to: &str,
     project: &str,
 ) -> Result<usize, Stopped<E>> {
-    let mut manages = |on: &str| -> Result<bool, Stopped<E>> {
+    let mut managed = |on: &str| -> Result<Option<Value>, Stopped<E>> {
         let status = call(on, "status", json!({})).map_err(Stopped::Before)?;
         let projects = status["projects"].as_array();
-        Ok(projects.is_some_and(|p| p.iter().any(|p| p["project"] == project)))
+        Ok(projects.and_then(|p| p.iter().find(|p| p["project"] == project).cloned()))
     };
-    if !manages(from)? {
+    let Some(settings) = managed(from)? else {
         return Err(Stopped::NotManaged);
+    };
+    let environments = settings["environments"].as_array();
+    if environments.is_some_and(|e| e.iter().any(|name| name == LOCAL)) {
+        return Err(Stopped::Local);
     }
     // It must answer, and not have the project already.
-    if manages(to)? {
+    if managed(to)?.is_some() {
         return Err(Stopped::AlreadyManaged);
     }
     let exported = match call(from, "project.export", json!({ "project": project })) {

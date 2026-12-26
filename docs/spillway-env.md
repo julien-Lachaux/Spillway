@@ -658,6 +658,16 @@ publishing: see [releases](releases.md). The same file makes
   newest of the same minor version, `minor` of the same major, `off` nothing. A release that
   failed is not retried by itself.
 
+## Key of a remote orchestrator
+
+`spillway-env gate orchestrator` is the forced command of the SSH key of a
+[remote orchestrator](orchestrator.md#a-remote-orchestrator). It reads the command line the client
+asked for (`SSH_ORIGINAL_COMMAND`) and never runs it: only `spillway-env version` and
+`spillway-env rpc`, exactly, are answered. An `rpc` request must have the actor `orchestrator` and
+one of the commands the scheduler uses: workspaces, sessions, tests and rules, never an approval, a
+repository, a role or a limit. Anything else is `not_permitted`. The other keys of the account are not
+concerned.
+
 ## RPC form
 
 `spillway-env rpc` reads one JSON request on stdin (64 KiB at most, 512 KiB for `agent.start`), up to its end. Over SSH

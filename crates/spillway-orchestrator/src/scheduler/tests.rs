@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use spillway_common::envelope::ContractError;
+use spillway_common::request::ORCHESTRATOR_COMMANDS;
 use spillway_log::event::{Event, Tokens};
 
 use super::*;
@@ -112,6 +113,8 @@ impl Fake {
 
 impl Environments for Fake {
     fn call(&self, environment: &str, command: &str, args: Value) -> Result<Value, CallError> {
+        // The key of a remote orchestrator runs nothing else.
+        assert!(ORCHESTRATOR_COMMANDS.contains(&command), "{command}");
         self.calls
             .lock()
             .unwrap()

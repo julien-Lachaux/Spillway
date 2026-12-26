@@ -609,3 +609,70 @@ fn a_project_moves_and_comes_back_when_the_new_orchestrator_refuses() {
         .lines()
         .any(|l| !l.starts_with("box ") && l.contains("project.assign")));
 }
+
+#[test]
+fn a_remote_orchestrator_gets_the_matrix_and_the_chosen_environments_only() {
+    let home = Home::new();
+    box_environment(&home);
+    let matrix = include_str!("../../spillway-routing/examples/routing.toml");
+    home.write(".config/spillway/routing.toml", matrix);
+    let host_key = "spillway-box ssh-ed25519 AAAA\n";
+    home.write(".config/spillway/known_hosts.d/box", host_key);
+    let answer = |key: &str| {
+        let data = json!({"environments": ["box"], "public_key": key});
+        let line = json!({"ok": true, "contract": 1, "data": data});
+        home.write("remote/configuration.import", &format!("{line}\n"));
+    };
+    answer("ssh-ed25519 AAAAkey");
+    let o = home.run(&["orchestrator", "configure", "box", "box"]);
+    let text = said(&o);
+    assert_eq!(o.status.code(), Some(0), "{text}");
+    assert!(
+        text.contains(
+            "command=\"/usr/local/bin/spillway-env gate orchestrator\" ssh-ed25519 AAAAkey\n"
+        ),
+        "{text}"
+    );
+    let asked = home.requests();
+    let sent = asked
+        .lines()
+        .find(|l| l.contains("configuration.import"))
+        .and_then(|l| l.strip_prefix("box "))
+        .unwrap();
+    let request: Value = serde_json::from_str(sent).unwrap();
+    assert_eq!(request["actor"], "operator");
+    assert_eq!(
+        request["args"],
+        json!({"matrix": matrix, "environments": [{"name": "box", "address": "dev@box",
+               "fingerprint": "SHA256:x", "host_key": host_key}]})
+    );
+    // Nothing of the operator's GitHub access.
+    assert!(!asked.contains("SECRET"), "{asked}");
+
+    // What comes back is to be pasted as root.
+    answer("ssh-ed25519 AAAA\nssh-ed25519 BBBB");
+    let o = home.run(&["orchestrator", "configure", "box"]);
+    assert_eq!(o.status.code(), Some(1), "{}", said(&o));
+
+    fs::remove_file(home.path("requests")).unwrap();
+    for args in [&["local"][..], &["box", "local"], &["box", "bxo"]] {
+        let o = home.run(&[&["orchestrator", "configure"], args].concat());
+        assert!(!o.status.success(), "{args:?}");
+    }
+    home.write(".config/spillway/routing.toml", "format = 1");
+    let o = home.run(&["orchestrator", "configure", "box"]);
+    assert!(said(&o).contains("the matrix is refused"), "{}", said(&o));
+    assert!(!home.path("requests").exists());
+}
+
+#[test]
+fn a_project_working_on_local_does_not_move() {
+    let home = Home::new();
+    box_environment(&home);
+    let projects = json!([{"project": "demo", "environments": ["box", "local"]}]);
+    home.answer("status", json!({ "projects": projects }));
+    let o = home.run(&["task", "move", "demo", "--from", "local", "--to", "box"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(said(&o).contains("nothing was moved"), "{}", said(&o));
+    assert!(!home.requests().contains("project.export"));
+}

@@ -419,6 +419,11 @@ impl<F: Fleet> App<F> {
                 "project_already_assigned",
                 "the new orchestrator already manages this project",
             ),
+            Stopped::Local => CommandError::new(
+                "invalid_state",
+                "the tasks of this project run on 'local', which is another machine for the new \
+                 orchestrator",
+            ),
             Stopped::Before(error) => error,
             Stopped::Undone { error, back } => {
                 let then = if back {

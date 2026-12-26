@@ -11,6 +11,7 @@ use spillway_common::request::{Actor, Request};
 use spillway_log::fields;
 use spillway_routing::{is_project_id, Matrix};
 
+use crate::configuration;
 use crate::environments::Environments;
 use crate::error::Failure;
 use crate::events;
@@ -33,7 +34,8 @@ const READS: [&str; 9] = [
     "task.show",
     "task.log",
 ];
-const MUTATIONS: [&str; 14] = [
+const MUTATIONS: [&str; 15] = [
+    "configuration.import",
     "rule.enable",
     "project.stop",
     "project.start",
@@ -320,6 +322,11 @@ pub struct Context<'a> {
 pub fn mutate(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failure> {
     match request.command.as_str() {
         "project.assign" => assign(store, cx, request),
+        "configuration.import" => {
+            let folder = spillway::environments::folder()
+                .map_err(|why| Failure::new("not_configured", why))?;
+            configuration::import(store, &folder, request)
+        }
         "rule.enable" => enable(store, cx, request),
         "task.create" => create(store, cx, request),
         "task.approve" => approve(store, cx, request),
@@ -395,6 +402,15 @@ fn assign(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failu
             "project_already_assigned",
             "this orchestrator already manages the project",
         ));
+    }
+    // A project taken back returns to the environments it had.
+    if !projects.contains_key(project) {
+        if let Some(name) = environments.iter().find(|n| !cx.environments.knows(n)) {
+            return Err(Failure::new(
+                "not_configured",
+                format!("this orchestrator does not know the environment {name}"),
+            ));
+        }
     }
     let assigned = Project {
         environments,

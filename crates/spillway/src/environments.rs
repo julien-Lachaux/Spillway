@@ -1,6 +1,7 @@
 //! The environments the workstation knows: `environments.toml`, next to the matrix file, and the
-//! host key confirmed for each of them. A file of the workstation only, never copied to an
-//! environment. The local environment is implicit: it is not listed.
+//! host key confirmed for each of them. A file of the workstation. A remote orchestrator gets a list
+//! of its own, with the environments the operator chose for it (`spillway orchestrator configure`).
+//! The local environment is implicit: it is not listed.
 //!
 //! An entry is an SSH destination (a string, read by the weekly review only) or a table
 //! `{ name, address, fingerprint }`, added by `spillway env add`, whose host key is checked at
@@ -15,6 +16,10 @@ use spillway_routing::{default_path, plain};
 
 /// The name of the environment `spillway-env` answers for without SSH.
 pub const LOCAL: &str = "local";
+const LIST_HEADER: &str = "# Environments of this workstation. Written by 'spillway env'.\n";
+/// Tells the list of a remote orchestrator from the operator's own.
+const COPY_HEADER: &str =
+    "# Environments of this orchestrator. Written by 'spillway orchestrator configure'.\n";
 const LIST_FILE: &str = "environments.toml";
 const KEYS_FOLDER: &str = "known_hosts.d";
 const MAX_LIST_BYTES: u64 = 64 * 1024;
@@ -169,11 +174,9 @@ pub fn read(folder: &Path) -> Result<Vec<Entry>, String> {
     Ok(entries)
 }
 
-fn render(entries: &[Entry]) -> String {
+fn render(header: &str, entries: &[Entry]) -> String {
     let text = |s: &str| toml::Value::String(s.into()).to_string();
-    let mut out = String::from(
-        "# Environments of this workstation. Written by 'spillway env'.\nenvironments = [\n",
-    );
+    let mut out = format!("{header}environments = [\n");
     for entry in entries {
         match entry {
             Entry::Destination(destination) => out += &format!("  {},\n", text(destination)),
@@ -229,7 +232,34 @@ pub fn update(
     lock.lock().map_err(cannot)?;
     let mut entries = read(folder)?;
     change(&mut entries)?;
-    write_private(&folder.join(LIST_FILE), &render(&entries))
+    write_private(&folder.join(LIST_FILE), &render(LIST_HEADER, &entries))
+}
+
+/// The environments copied to this machine for its orchestrator. `None`: there is no list yet.
+/// Refused if the list was written here, by hand or by `spillway env`.
+pub fn read_copy(folder: &Path) -> Result<Option<Vec<Named>>, String> {
+    let entries = read(folder)?;
+    match fs::read_to_string(folder.join(LIST_FILE)) {
+        Ok(text) if text.starts_with(COPY_HEADER) => Ok(Some(
+            entries
+                .into_iter()
+                .filter_map(|entry| match entry {
+                    Entry::Named(named) => Some(named),
+                    Entry::Destination(_) => None,
+                })
+                .collect(),
+        )),
+        Ok(_) => Err("this machine has its own list of environments, which is kept".into()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("cannot read the list of environments: {e}")),
+    }
+}
+
+/// Write the copy: only over a missing list or an earlier copy ([`read_copy`]).
+pub fn write_copy(folder: &Path, list: &[Named]) -> Result<(), String> {
+    read_copy(folder)?;
+    let entries: Vec<Entry> = list.iter().cloned().map(Entry::Named).collect();
+    write_private(&folder.join(LIST_FILE), &render(COPY_HEADER, &entries))
 }
 
 #[cfg(test)]
@@ -269,5 +299,28 @@ mod tests {
         })
         .unwrap();
         assert_eq!(read(dir.path()).unwrap(), entries);
+    }
+
+    #[test]
+    fn a_copy_never_replaces_a_list_written_here() {
+        let dir = tempfile::tempdir().unwrap();
+        let named = Named {
+            name: "dev-1".into(),
+            address: "agent@dev-1".into(),
+            fingerprint: "SHA256:x".into(),
+        };
+        assert_eq!(read_copy(dir.path()).unwrap(), None);
+        write_copy(dir.path(), std::slice::from_ref(&named)).unwrap();
+        assert_eq!(read_copy(dir.path()).unwrap(), Some(vec![named]));
+        write_copy(dir.path(), &[]).unwrap();
+        assert_eq!(read_copy(dir.path()).unwrap(), Some(vec![]));
+
+        // `spillway env` makes it a list of this machine.
+        update(dir.path(), |_| Ok(())).unwrap();
+        let before = fs::read_to_string(dir.path().join(LIST_FILE)).unwrap();
+        assert!(read_copy(dir.path()).is_err());
+        assert!(write_copy(dir.path(), &[]).is_err());
+        let after = fs::read_to_string(dir.path().join(LIST_FILE)).unwrap();
+        assert_eq!(after, before);
     }
 }
