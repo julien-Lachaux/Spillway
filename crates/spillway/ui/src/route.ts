@@ -1,0 +1,89 @@
+// Navigation by the URL fragment: no router package for a handful of screens.
+import { onUnmounted, shallowRef } from "vue";
+
+export const screens = [
+  "overview",
+  "environments",
+  "groups",
+  "projects",
+  "workspaces",
+  "runners",
+  "orchestrator",
+  "tasks",
+  "activity",
+  "notifications",
+  "journal",
+  "configuration",
+] as const;
+export type Screen = (typeof screens)[number];
+/** The sections of the sidebar. Tasks are a tab of the orchestrator; activity is in the palette. */
+export type Section = Exclude<Screen, "tasks" | "activity">;
+export const sections = screens.filter((s): s is Section => s !== "tasks" && s !== "activity");
+/** Screens outside the sections: the first launch, and the three things it asks for. */
+export const places = ["welcome", "add-environment", "link-github", "new-project"] as const;
+export type Place = Screen | (typeof places)[number];
+
+export interface Route {
+  screen: Place;
+  /** What the screen shows, for a detail screen. */
+  item: string | null;
+  /** A part of that screen to open on. */
+  part: string | null;
+}
+
+export function href(screen: Place, item?: string, part?: string): string {
+  if (item === undefined) return `#/${screen}`;
+  const to = `#/${screen}/${encodeURIComponent(item)}`;
+  return part === undefined ? to : `${to}/${part}`;
+}
+
+/** Anything unknown or malformed leads to the overview. */
+export function parse(hash: string): Route {
+  const [, name, item, part = null] = hash.split("/");
+  const screen = places.find((p) => p === name) ?? screens.find((s) => s === name) ?? "overview";
+  try {
+    return { screen, item: item ? decodeURIComponent(item) : null, part };
+  } catch {
+    return { screen, item: null, part: null };
+  }
+}
+
+/**
+ * How many screens of this window are behind the current one. Each entry of the history carries its
+ * depth, so that going back, by the button or otherwise, finds it again.
+ */
+export function useHistory() {
+  const depth = shallowRef(0);
+  const mark = () => {
+    const known = (history.state as { depth?: unknown } | null)?.depth;
+    if (typeof known === "number") depth.value = known;
+    else {
+      // A new entry: one further than the one left.
+      depth.value += 1;
+      history.replaceState({ depth: depth.value }, "");
+    }
+  };
+  depth.value = -1;
+  mark();
+  window.addEventListener("hashchange", mark);
+  onUnmounted(() => window.removeEventListener("hashchange", mark));
+  return depth;
+}
+
+/** Another screen in place of this one: going back does not return to it. */
+export function replace(hash: string): void {
+  history.replaceState(history.state, "", hash);
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+}
+
+export function useRoute() {
+  const route = shallowRef(parse(location.hash));
+  const update = () => {
+    const next = parse(location.hash);
+    const { screen, item, part } = route.value;
+    if (next.screen !== screen || next.item !== item || next.part !== part) route.value = next;
+  };
+  window.addEventListener("hashchange", update);
+  onUnmounted(() => window.removeEventListener("hashchange", update));
+  return route;
+}

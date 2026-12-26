@@ -28,12 +28,30 @@ fn quoted(argument: &str) -> String {
 }
 
 fn approval(a: &Approval) -> String {
-    let mut text = line(&["approved for", &a.project]) + &line(&["read from", &a.source]);
+    let heading = if a.approved {
+        "approved for"
+    } else {
+        "NOT approved yet, commands of"
+    };
+    let mut text = line(&[heading, &a.project]) + &line(&["read from", &a.source]);
     for command in &a.commands {
         text += &line(&[command.command, &command.fingerprint]);
         for (at, argument) in command.argv.iter().enumerate() {
             text += &format!("  argv[{at}]  {}\n", quoted(argument));
         }
+    }
+    text += &line(&["fingerprint", &a.fingerprint]);
+    if !a.approved {
+        let workspace = a
+            .workspace
+            .as_deref()
+            .map_or_else(String::new, |slug| format!(" --workspace {slug}"));
+        let command = format!(
+            "  spillway-env project approve {}{workspace} --fingerprint {} --actor operator",
+            a.project, a.fingerprint
+        );
+        text += "To approve what is shown above:\n";
+        text += &line(&[&command]);
     }
     text
 }
@@ -100,6 +118,60 @@ impl Output {
                     let dirty = if w.dirty { "dirty" } else { "clean" };
                     let slug = w.workspace.as_deref().unwrap_or("-");
                     line(&[&w.project, kind, branch, dirty, slug, &w.path])
+                })
+                .collect(),
+            Self::Agent(a) => {
+                let attempt = a.attempt.map_or("-".into(), |n| format!("attempt {n}"));
+                line(&[
+                    &a.slug,
+                    a.state,
+                    a.outcome.as_deref().unwrap_or("-"),
+                    a.role.as_deref().unwrap_or("-"),
+                    a.model.as_deref().unwrap_or("-"),
+                    &attempt,
+                ])
+            }
+            Self::Definition(d) => {
+                let mut text = line(&[&d.project, &d.base, &d.commit]);
+                for overlay in &d.overlays {
+                    text += &line(&[overlay.key, &overlay.path]);
+                }
+                for path in &d.omitted {
+                    text += &line(&["omitted", path]);
+                }
+                text
+            }
+            Self::Tests(t) => {
+                let mut text = line(&[&t.slug, t.state, t.outcome.as_deref().unwrap_or("-")]);
+                for l in &t.lines {
+                    text += &line(&[l]);
+                }
+                text
+            }
+            Self::AgentLogs { lines } => lines.iter().map(|l| line(&[l])).collect(),
+            Self::Changes(c) => {
+                let clean = if c.clean { "clean" } else { "dirty" };
+                let count = |n: Option<u64>| n.map_or("-".into(), |n| n.to_string());
+                let mut text = line(&[&c.slug, &c.commit, clean]);
+                for f in &c.files {
+                    text += &line(&[&count(f.added), &count(f.removed), &f.path]);
+                }
+                text
+            }
+            Self::Providers { providers } => providers
+                .iter()
+                .map(|p| {
+                    let configured = if p.configured {
+                        "configured"
+                    } else {
+                        "not configured"
+                    };
+                    let responds = match p.responds {
+                        Some(true) => "responds",
+                        Some(false) => "does not respond",
+                        None => "not tested",
+                    };
+                    line(&[&p.provider, configured, responds])
                 })
                 .collect(),
             Self::WorktreeRemoved { path } => line(&["removed worktree", path]),

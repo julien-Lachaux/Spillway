@@ -130,6 +130,32 @@ impl Subject for Podman {
         .map(|_| ())
     }
 
+    async fn start_restarting_container(&self, name: &str) -> Result<(), EngineError> {
+        let label = format!("{LABEL_TEST}={}", self.run_id);
+        podman(&[
+            "run",
+            "--detach",
+            "--pull=never",
+            "--network=none",
+            "--restart=always",
+            "--cap-drop=all",
+            "--security-opt=no-new-privileges",
+            "--read-only",
+            "--cpus=0.5",
+            "--memory=64m",
+            "--memory-swap=64m",
+            "--pids-limit=64",
+            "--name",
+            name,
+            "--label",
+            &label,
+            &self.image,
+            "sleep",
+            "600",
+        ])
+        .map(|_| ())
+    }
+
     async fn create_project_storage(&self, volume: &str, network: &str) -> Result<(), EngineError> {
         let label = format!("{LABEL_TEST}={}", self.run_id);
         podman(&["volume", "create", "--label", &label, volume])?;

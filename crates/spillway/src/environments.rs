@@ -221,6 +221,8 @@ pub fn update(
     fs::create_dir_all(folder).map_err(cannot)?;
     let lock = fs::OpenOptions::new()
         .create(true)
+        // Windows only locks a file opened for reading or writing.
+        .read(true)
         .append(true)
         .open(folder.join("environments.lock"))
         .map_err(cannot)?;

@@ -22,6 +22,8 @@ case "$answer" in
 esac
 "#;
 
+const INSTALLED: &str = ".git/spillway-hooks/pre-push";
+
 /// A project whose clone uses the managed hook, with an empty remote named `origin`.
 fn project() -> Project {
     let p = Project::new();
@@ -30,7 +32,8 @@ fn project() -> Project {
     let remote = p.dir.path().join("remote.git");
     p.git(&["init", "-q", "--bare", remote.to_str().unwrap()]);
     p.git(&["remote", "add", "origin", remote.to_str().unwrap()]);
-    p.git(&["config", "core.hooksPath", ".spillway/hooks"]);
+    let o = p.run(&["sync"]);
+    assert!(o.status.success(), "{}", stderr(&o));
     p.git(&["config", "runq.host", "runner-1"]);
     p
 }
@@ -75,7 +78,7 @@ fn start_hook(p: &Project) -> Child {
         format!("refs/heads/main {head} refs/heads/main {zero}\n"),
     )
     .unwrap();
-    p.command(p.root().join(HOOK).to_str().unwrap())
+    p.command(p.root().join(INSTALLED).to_str().unwrap())
         .args(["origin", "url"])
         .stdin(fs::File::open(input).unwrap())
         .stderr(Stdio::piped())
@@ -254,7 +257,7 @@ fn the_test_delays_can_only_shorten_the_real_ones() {
     let o = hook
         .args([
             "-c",
-            "echo \"r $1 r 0\" | .spillway/hooks/pre-push",
+            "echo \"r $1 r 0\" | .git/spillway-hooks/pre-push",
             "sh",
             &head,
         ])
@@ -297,4 +300,242 @@ fn the_runner_is_named_from_the_new_settings_then_the_former_ones() {
     assert_eq!(named(both, &[("RUNQ_HOST", "env")]), "env");
     let env = [("RUNQ_HOST", "env"), ("SPILLWAY_RUNQ_HOST", "env-new")];
     assert_eq!(named(both, &env), "env-new");
+}
+
+/// Where `core.hooksPath` must point, as Git names it.
+fn installed_folder(p: &Project) -> String {
+    let root = p.root().canonicalize().unwrap();
+    root.join(".git/spillway-hooks").display().to_string()
+}
+
+fn hooks_path(p: &Project) -> String {
+    p.git(&["config", "core.hooksPath"])
+}
+
+#[test]
+fn the_installed_hook_is_outside_the_work_tree_and_serves_a_linked_worktree() {
+    let p = project();
+    assert_eq!(hooks_path(&p), installed_folder(&p));
+    assert_eq!(
+        fs::read_to_string(p.root().join(INSTALLED)).unwrap(),
+        HOOK_TEXT
+    );
+    let linked = p.dir.path().join("linked");
+    let linked = linked.to_str().unwrap();
+    p.git(&["worktree", "add", "-q", "-b", "side", linked]);
+    fs::write(p.dir.path().join("linked/README"), "x").unwrap();
+    p.git(&["-C", linked, "add", "-A"]);
+    p.git(&["-C", linked, "commit", "-q", "-m", "side"]);
+    let head = p.git(&["-C", linked, "rev-parse", "HEAD"]);
+    let o = p
+        .command("git")
+        .args(["-C", linked, "push", "origin", "side"])
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", stderr(&o));
+    assert_eq!(
+        calls(&p),
+        [format!(
+            "--label pre-push -- spillway-project check --rev {head}"
+        )]
+    );
+    // From the linked worktree, `sync` finds the same folder.
+    let o = p.run(&["sync", "--project-dir", linked]);
+    assert!(o.status.success(), "{}", stderr(&o));
+    assert!(!stderr(&o).contains("warning"), "{}", stderr(&o));
+    assert_eq!(hooks_path(&p), installed_folder(&p));
+}
+
+#[test]
+fn hooks_added_by_a_branch_do_not_run() {
+    let p = project();
+    let marker = p.dir.path().join("ran");
+    let script = format!("#!/bin/sh\ntouch '{}'\n", marker.display());
+    p.git(&["checkout", "-q", "-b", "other"]);
+    p.write_executable(&p.root().join(".spillway/hooks/post-checkout"), &script);
+    p.write_executable(&p.root().join(HOOK), &script);
+    let head = p.commit("hooks");
+    p.git(&["checkout", "-q", "main"]);
+    p.git(&["checkout", "-q", "other"]);
+    assert!(!marker.exists(), "post-checkout ran");
+
+    let o = push(&p, &["origin", "other"]);
+    let text = stderr(&o);
+    assert!(!o.status.success(), "the changed managed file: {text}");
+    assert!(
+        text.contains(&format!(
+            "warning: commit {head} holds another .spillway/hooks/pre-push"
+        )),
+        "{text}"
+    );
+    assert!(text.contains("spillway-project sync"), "{text}");
+    assert!(!marker.exists(), "a hook of the branch ran");
+
+    let o = p.run(&["sync"]);
+    assert!(o.status.success(), "{}", stderr(&o));
+    assert!(
+        stderr(&o).contains("these do not run: post-checkout."),
+        "{}",
+        stderr(&o)
+    );
+}
+
+#[test]
+fn a_commit_without_a_lock_is_not_checked_and_says_so() {
+    let p = project();
+    p.git(&["checkout", "-q", "--orphan", "plain"]);
+    p.git(&["rm", "-rfq", "."]);
+    p.write("README", "x");
+    let head = p.commit("no spillway");
+    let o = push(&p, &["origin", "plain"]);
+    let text = stderr(&o);
+    assert!(o.status.success(), "{text}");
+    assert!(
+        text.contains(&format!("commit {head} has no .spillway/lock.toml")),
+        "{text}"
+    );
+    assert!(!text.contains("warning"), "{text}");
+    assert_eq!(calls(&p), Vec::<String>::new());
+}
+
+#[test]
+fn the_former_value_is_replaced_and_any_other_is_left_alone() {
+    let p = project();
+    for former in [
+        ".spillway/hooks".to_string(),
+        p.root().join(".spillway/hooks").display().to_string(),
+    ] {
+        p.git(&["config", "core.hooksPath", &former]);
+        assert!(p.run(&["sync"]).status.success());
+        assert_eq!(hooks_path(&p), installed_folder(&p), "{former}");
+    }
+
+    fs::remove_dir_all(p.root().join(".git/spillway-hooks")).unwrap();
+    p.git(&["config", "core.hooksPath", ".husky"]);
+    let o = p.run(&["sync"]);
+    assert!(stderr(&o).contains("already '.husky'"), "{}", stderr(&o));
+    assert_eq!(hooks_path(&p), ".husky");
+    assert!(!p.root().join(INSTALLED).exists());
+
+    p.git(&["config", "--unset", "core.hooksPath"]);
+    p.write_executable(&p.root().join(".git/hooks/pre-commit"), "#!/bin/sh\n");
+    let o = p.run(&["sync"]);
+    assert!(stderr(&o).contains("its own hooks"), "{}", stderr(&o));
+    assert!(!p.root().join(INSTALLED).exists());
+}
+
+#[test]
+fn check_reports_a_moved_clone_and_sync_repairs_it() {
+    let p = project();
+    let gone = p.dir.path().join("before/.git/spillway-hooks");
+    p.git(&["config", "core.hooksPath", gone.to_str().unwrap()]);
+    let o = p.run(&["check"]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let said = stdout(&o) + &stderr(&o);
+    assert!(said.contains("hooks_path_missing"), "{said}");
+    let o = p.run(&["check", "--rev", "HEAD"]);
+    let said = stdout(&o) + &stderr(&o);
+    assert!(!said.contains("hooks_path"), "{said}");
+
+    assert!(p.run(&["sync"]).status.success());
+    assert_eq!(hooks_path(&p), installed_folder(&p));
+    let o = p.run(&["check"]);
+    let said = stdout(&o) + &stderr(&o);
+    assert!(!said.contains("hooks_path"), "{said}");
+}
+
+/// `sync` failed because of the hook, and says what to do.
+fn assert_not_installed(o: &Output) {
+    let text = stderr(o);
+    assert_eq!(o.status.code(), Some(4), "{text}");
+    for part in [
+        "error: hook_not_installed",
+        "core.hooksPath",
+        "run 'spillway-project sync'",
+    ] {
+        assert!(text.contains(part), "{part}: {text}");
+    }
+}
+
+#[test]
+fn a_symbolic_link_in_the_git_directory_is_not_written_through() {
+    let p = project();
+    let outside = p.dir.path().join("outside");
+    fs::create_dir(&outside).unwrap();
+    fs::write(outside.join("target"), "kept").unwrap();
+    let folder = p.root().join(".git/spillway-hooks");
+
+    fs::remove_file(folder.join("pre-push")).unwrap();
+    std::os::unix::fs::symlink(outside.join("target"), folder.join("pre-push")).unwrap();
+    assert_not_installed(&p.run(&["sync"]));
+
+    fs::remove_dir_all(&folder).unwrap();
+    std::os::unix::fs::symlink(&outside, &folder).unwrap();
+    assert_not_installed(&p.run(&["sync"]));
+    assert_eq!(fs::read_to_string(outside.join("target")).unwrap(), "kept");
+    assert_eq!(fs::read_dir(&outside).unwrap().count(), 1);
+}
+
+/// Put a file where the hook's folder goes, so that the hook cannot be written.
+fn block(p: &Project) {
+    let folder = p.root().join(".git/spillway-hooks");
+    fs::remove_dir_all(&folder).unwrap();
+    fs::write(folder, "in the way").unwrap();
+}
+
+#[test]
+fn sync_fails_when_a_clone_of_spillway_cannot_get_the_hook() {
+    let p = project();
+    block(&p);
+    let moved = p.dir.path().join("before/.git/spillway-hooks");
+    for value in [
+        ".spillway/hooks".to_string(),
+        installed_folder(&p),
+        moved.display().to_string(),
+    ] {
+        p.git(&["config", "core.hooksPath", &value]);
+        p.write(AGENT, "changed\n");
+        let o = p.run(&["sync"]);
+        assert_not_installed(&o);
+        assert!(stderr(&o).contains(&value), "{}", stderr(&o));
+        // The rest of the command is done, and said.
+        assert!(stdout(&o).contains(&format!("ok: restored {AGENT}")));
+        assert_eq!(hooks_path(&p), value);
+    }
+    let o = p.run(&["sync", "--json"]);
+    assert_eq!(o.status.code(), Some(4));
+    assert_eq!(json(&o)["error"]["code"], "hook_not_installed");
+}
+
+#[test]
+fn sync_only_warns_when_the_project_runs_its_own_hooks() {
+    let p = project();
+    block(&p);
+    let warns = || {
+        let o = p.run(&["sync"]);
+        assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+        assert!(stderr(&o).contains("warning: "), "{}", stderr(&o));
+    };
+    p.git(&["config", "core.hooksPath", ".husky"]);
+    warns();
+    p.git(&["config", "--unset", "core.hooksPath"]);
+    p.write_executable(&p.root().join(".git/hooks/pre-commit"), "#!/bin/sh\n");
+    warns();
+    // Nothing set and no hooks of its own: the clone ran none before either.
+    fs::remove_file(p.root().join(".git/hooks/pre-commit")).unwrap();
+    warns();
+}
+
+#[test]
+fn a_value_that_overrides_the_clones_fails_only_when_it_is_spillways() {
+    let p = project();
+    p.git(&["config", "extensions.worktreeConfig", "true"]);
+    p.git(&["config", "--worktree", "core.hooksPath", ".spillway/hooks"]);
+    let o = p.run(&["sync"]);
+    assert_not_installed(&o);
+    assert!(stderr(&o).contains("another Git configuration file"));
+
+    p.git(&["config", "--worktree", "core.hooksPath", ".husky"]);
+    let o = p.run(&["sync"]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
 }

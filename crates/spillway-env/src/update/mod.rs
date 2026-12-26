@@ -4,7 +4,7 @@
 
 mod idle;
 pub mod local;
-mod release;
+pub(crate) mod release;
 mod swap;
 
 use std::fs;
@@ -203,7 +203,7 @@ impl Service<'_> {
 
     async fn apply(&self, asked: &Asked) -> Outcome {
         let settings = Settings::load(self.machine);
-        let facts = Facts::read(&self.agent.home);
+        let facts = Facts::read(self.machine, &self.agent.home);
         if let Err(error) = requests::validate(asked, &settings, &facts) {
             return Outcome::Refused(error.message);
         }
@@ -225,7 +225,7 @@ impl Service<'_> {
             Err(why) => return Outcome::Waiting(why),
         };
         let settings = Settings::load(self.machine);
-        let facts = Facts::read(&self.agent.home);
+        let facts = Facts::read(self.machine, &self.agent.home);
         if let Err(error) = requests::validate(asked, &settings, &facts) {
             return Outcome::Refused(error.message);
         }

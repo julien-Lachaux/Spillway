@@ -7,17 +7,14 @@ use std::io::{self, Read};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use minisign_verify::{PublicKey, Signature};
 use semver::Version;
-use serde_json::Value;
 use sha2::{Digest, Sha256};
-use spillway_common::release::{checksums, DOWNLOADS};
+use spillway_common::release::{
+    checksums, stable_versions, ReleaseKey, DOWNLOADS, KEY_FILE, MAX_KEY, RELEASES,
+};
 
 use crate::machine::{read_bounded, Machine, SEARCH_PATH};
 
-const RELEASES: &str = "https://api.github.com/repos/julien-Lachaux/Spillway/releases?per_page=100";
-/// The public half of the release key, put there by root. Without it nothing is installed.
-pub const KEY_FILE: &str = "etc/spillway/release.pub";
 const MAX_TEXT: u64 = 8 << 20;
 const MAX_BINARY: u64 = 200 << 20;
 
@@ -66,40 +63,24 @@ fn text(machine: &Machine, url: &str, file: &Path) -> Result<String, String> {
 
 /// The stable releases published, drafts and pre-releases left out.
 pub fn versions(machine: &Machine, work: &Path) -> Result<Vec<Version>, String> {
-    let list: Vec<Value> =
-        serde_json::from_str(&text(machine, RELEASES, &work.join("releases.json"))?)
-            .map_err(|_| "the list of releases is not understood")?;
-    Ok(list
-        .iter()
-        .filter(|r| r["draft"] == false && r["prerelease"] == false)
-        .filter_map(|r| Version::parse(r["tag_name"].as_str()?.strip_prefix('v')?).ok())
-        .filter(|v| v.pre.is_empty() && v.build.is_empty())
-        .collect())
+    stable_versions(&text(machine, RELEASES, &work.join("releases.json"))?)
+        .ok_or_else(|| "the list of releases is not understood".into())
 }
 
-pub fn key(machine: &Machine) -> Result<PublicKey, String> {
+pub fn key(machine: &Machine) -> Result<ReleaseKey, String> {
     let file = machine.path(KEY_FILE);
     let missing = || format!("no usable release key in {}", file.display());
-    let bytes = read_bounded(&file, 4096).map_err(|_| missing())?;
-    PublicKey::decode(&String::from_utf8_lossy(&bytes)).map_err(|_| missing())
+    let bytes = read_bounded(&file, MAX_KEY).map_err(|_| missing())?;
+    ReleaseKey::decode(&String::from_utf8_lossy(&bytes)).ok_or_else(missing)
 }
 
-/// The signature covers the checksums and, in its trusted comment, the version: a signed list
-/// of an older release cannot be served under a newer number.
-fn verify(key: &PublicKey, sums: &str, signature: &str, version: &Version) -> Result<(), String> {
-    let bad = |_| "the signature of the release does not match the release key".to_string();
-    let signature = Signature::decode(signature).map_err(bad)?;
-    key.verify(sums.as_bytes(), &signature, false)
-        .map_err(bad)?;
-    let expected = format!("v{version}");
-    if !signature
-        .trusted_comment()
-        .split_whitespace()
-        .any(|word| word == expected)
-    {
-        return Err(format!("the signature is not for {expected}"));
+/// The key of this machine for `install`: `None` when root put none. A file that is there and
+/// cannot be used is an error, never the same as none.
+pub fn configured_key(machine: &Machine) -> Result<Option<ReleaseKey>, String> {
+    match fs::symlink_metadata(machine.path(KEY_FILE)) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        _ => key(machine).map(Some),
     }
-    Ok(())
 }
 
 fn sha256(file: &Path) -> io::Result<String> {
@@ -130,6 +111,7 @@ pub fn download(
     if !cfg!(all(target_os = "linux", target_arch = "x86_64")) {
         return Err("releases hold Linux x86_64 binaries only".into());
     }
+    // Without the key of root nothing is installed.
     let key = key(machine)?;
     let base = format!("{DOWNLOADS}/v{version}");
     let sums = text(
@@ -142,7 +124,7 @@ pub fn download(
         &format!("{base}/checksums.txt.minisig"),
         &work.join("checksums.txt.minisig"),
     )?;
-    verify(&key, &sums, &signature, version)?;
+    key.verify(&sums, &signature, &version.to_string())?;
     let sums = checksums(&sums).ok_or("the checksum file of the release is not valid")?;
     for name in names {
         let expected = sums
@@ -156,34 +138,4 @@ pub fn download(
         }
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_signature_must_be_of_this_key_and_this_version() {
-        use minisign::KeyPair;
-        let pair = KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519).unwrap();
-        let other = KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519).unwrap();
-        let public = |p: &KeyPair| PublicKey::from_base64(&p.pk.to_base64()).unwrap();
-        let sums = "abc  spillway-env\n";
-        let signature = minisign::sign(
-            None,
-            &pair.sk,
-            io::Cursor::new(sums),
-            Some("spillway v1.2.3"),
-            None,
-        )
-        .unwrap()
-        .into_string();
-        let v = Version::new(1, 2, 3);
-        assert_eq!(verify(&public(&pair), sums, &signature, &v), Ok(()));
-        assert!(verify(&public(&other), sums, &signature, &v).is_err());
-        assert!(verify(&public(&pair), "changed", &signature, &v).is_err());
-        let next = Version::new(1, 2, 4);
-        assert!(verify(&public(&pair), sums, &signature, &next).is_err());
-        assert!(verify(&public(&pair), sums, "not a signature", &v).is_err());
-    }
 }

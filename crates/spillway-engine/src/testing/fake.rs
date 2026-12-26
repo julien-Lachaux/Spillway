@@ -12,8 +12,8 @@ use crate::{
     ContainerName, ContainerPosture, ContainerSpec, ContainerState, ContainerStats, DnsLabel,
     EngineCheck, EngineError, EngineKind, ExitOutcome, ImageId, ImageRef, Isolation, LabelSupport,
     LimitSupport, LogLine, LogQuery, Mount, NetworkInfo, NetworkName, NetworkSpec, ObservedLimits,
-    PullPolicy, RemoveOpts, Removed, Selector, Timestamp, VolumeInfo, VolumeName, VolumeSpec,
-    MAX_LOG_LINE_CHARS,
+    ObservedMount, PullPolicy, RemoveOpts, Removed, Selector, Timestamp, VolumeInfo, VolumeName,
+    VolumeSpec, MAX_LOG_LINE_CHARS,
 };
 
 pub const FAKE_KIND: EngineKind = EngineKind::new("fake");
@@ -27,6 +27,7 @@ pub enum Op {
     Create,
     Start,
     Stop,
+    DisableRestart,
     Remove,
     Wait,
     ListContainers,
@@ -259,6 +260,18 @@ impl FakeEngine {
         self.lock().rogue_containers.push(info);
     }
 
+    /// What the engine does by itself, after an exit or a reboot of the environment: start every
+    /// container that has a restart policy, a stopped one included.
+    pub fn apply_restart_policies(&self) {
+        let mut state = self.lock();
+        for entry in &mut state.containers {
+            if entry.container.posture.restarts {
+                entry.container.state = ContainerState::Running;
+                entry.outcome = None;
+            }
+        }
+    }
+
     pub fn calls(&self) -> Vec<FakeCall> {
         self.lock().calls.clone()
     }
@@ -454,6 +467,29 @@ fn posture_of(spec: &ContainerSpec) -> ContainerPosture {
             memory_bytes: Some(spec.resources.memory_bytes()),
             pids: Some(u64::from(spec.resources.pids())),
         },
+        mounts: spec
+            .mounts
+            .iter()
+            .filter_map(|m| match m {
+                Mount::Bind {
+                    source, read_only, ..
+                } => Some(ObservedMount::Path {
+                    paths: vec![source.into()],
+                    writable: !read_only,
+                }),
+                Mount::Volume { name, .. } => Some(ObservedMount::Volume {
+                    unknown_options: Vec::new(),
+                    name: name.to_string(),
+                    labels: BTreeMap::new(),
+                }),
+                Mount::Tmpfs { .. } => None,
+            })
+            .collect(),
+        network_names: spec
+            .networks
+            .iter()
+            .flat_map(|n| n.aliases.iter().map(ToString::to_string))
+            .collect(),
         writable_binds: spec
             .mounts
             .iter()
@@ -587,6 +623,12 @@ impl ContainerEngine for FakeEngine {
             entry.container.state = ContainerState::Exited;
             entry.outcome = Some(ExitOutcome::Killed);
         }
+        Ok(())
+    }
+
+    async fn disable_restart(&self, id: &ContainerId) -> Result<(), EngineError> {
+        let (mut state, at) = self.enter_container(Op::DisableRestart, id)?;
+        state.containers[at].container.posture.restarts = false;
         Ok(())
     }
 

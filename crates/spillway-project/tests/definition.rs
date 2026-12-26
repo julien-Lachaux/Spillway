@@ -218,11 +218,12 @@ unit = { tool = "make", command = ["scripts/absent.sh"] }
 e2e = { tool = "touch", command = ["touch", "marker"] }
 
 [agents]
-present = { enabled = true, overlay = "docs/present.md" }
-absent = { enabled = true, overlay = "docs/absent.md" }
+fixer = { enabled = true, overlay = "docs/present.md" }
+qa-back = { enabled = true, overlay = "docs/absent.md" }
 
 [runs]
 env_template = ".env.example"
+image = "docker.io/library/node@sha256:0000000000000000000000000000000000000000000000000000000000000000"
 "#;
     write(&root, FILE, definition);
     let script = "#!/bin/sh\ntouch marker\n";
@@ -255,7 +256,7 @@ env_template = ".env.example"
                 ("command_not_found", "/workspace/down/0", 9),
                 ("command_not_found", "/tests/unit/command/0", 12),
                 ("command_unverified", "/tests/e2e/command/0", 13),
-                ("file_not_found", "/agents/absent/overlay", 17),
+                ("file_not_found", "/agents/qa-back/overlay", 17),
                 ("secret_suspected", "/runs/env_template", 2),
             ],
             "index version {version}"

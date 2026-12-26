@@ -13,7 +13,7 @@ use spillway_common::workspace::Workspace;
 use spillway_routing::plain;
 
 use crate::environments::{self, Named};
-use crate::transport::{self, Pin, Target, Verb};
+use crate::transport::{self, Pin, Program, Target, Verb};
 
 pub const VERSION_LIMIT: Duration = Duration::from_secs(30);
 pub const READ_LIMIT: Duration = Duration::from_secs(60);
@@ -65,6 +65,21 @@ impl Environment {
         }
     }
 
+    /// The local environment, or the one of the list of `folder` under this name.
+    pub fn listed(folder: &std::path::Path, name: &str) -> Result<Option<Self>, String> {
+        if name == environments::LOCAL {
+            return Ok(Some(Self::local()));
+        }
+        let entries = environments::read(folder)?;
+        Ok(entries.into_iter().find_map(|entry| match entry {
+            environments::Entry::Named(n) if n.name == name => Some(Self {
+                name: n.name.clone(),
+                remote: Some(n),
+            }),
+            _ => None,
+        }))
+    }
+
     fn target(&self) -> Result<Target, Problem> {
         let Some(named) = &self.remote else {
             return Ok(Target::Local);
@@ -87,9 +102,39 @@ impl Environment {
         Ok(version)
     }
 
+    /// `spillway-orchestrator version` of this environment, refused like [`Environment::version`].
+    pub fn orchestrator_version(&self) -> Result<VersionInfo, Problem> {
+        let version = program_version(&self.target()?, Program::Orchestrator)?;
+        compatible(&version)?;
+        Ok(version)
+    }
+
+    /// What `program` answers there, whatever contracts it speaks: to show it, not to act.
+    pub fn installed(&self, program: Program) -> Result<VersionInfo, Problem> {
+        program_version(&self.target()?, program)
+    }
+
+    /// One command of the orchestrator of this environment.
+    pub fn orchestrator(
+        &self,
+        command: &str,
+        args: Map<String, Value>,
+        actor: &Actor,
+    ) -> Result<Value, Problem> {
+        self.send(
+            Program::Orchestrator,
+            command,
+            args,
+            actor,
+            READ_LIMIT,
+            |_| {},
+        )
+    }
+
     /// One request. `progress` gets the events of a long command.
     fn send(
         &self,
+        program: Program,
         command: &str,
         args: Map<String, Value>,
         actor: &Actor,
@@ -102,11 +147,18 @@ impl Environment {
             args,
         }
         .to_json();
-        let ended = transport::call(&self.target()?, Verb::Rpc, Some(&request), limit, |line| {
-            if let Ok(event) = serde_json::from_str::<Event>(line) {
-                progress(event);
-            }
-        })
+        let ended = transport::call(
+            &self.target()?,
+            program,
+            Verb::Rpc,
+            Some(&request),
+            limit,
+            |line| {
+                if let Ok(event) = serde_json::from_str::<Event>(line) {
+                    progress(event);
+                }
+            },
+        )
         .map_err(Problem::Unreachable)?;
         match ended.last.as_deref().and_then(Reply::parse_line) {
             // 255 is SSH's own failure: what came before cannot be trusted to be complete.
@@ -124,7 +176,7 @@ impl Environment {
         args: Map<String, Value>,
         actor: &Actor,
     ) -> Result<Value, Problem> {
-        self.send(command, args, actor, READ_LIMIT, |_| {})
+        self.send(Program::Env, command, args, actor, READ_LIMIT, |_| {})
     }
 
     pub fn long(
@@ -139,7 +191,7 @@ impl Environment {
         } else {
             LOCAL_LONG_LIMIT
         };
-        self.send(command, args, actor, limit, progress)
+        self.send(Program::Env, command, args, actor, limit, progress)
     }
 
     pub fn info(&self, actor: &Actor) -> Result<EnvironmentInfo, Problem> {
@@ -164,14 +216,18 @@ pub fn typed<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, Problem>
 }
 
 pub fn version_of(target: &Target) -> Result<VersionInfo, Problem> {
-    let ended = transport::call(target, Verb::Version, None, VERSION_LIMIT, |_| {})
+    program_version(target, Program::Env)
+}
+
+fn program_version(target: &Target, program: Program) -> Result<VersionInfo, Problem> {
+    let ended = transport::call(target, program, Verb::Version, None, VERSION_LIMIT, |_| {})
         .map_err(Problem::Unreachable)?;
     ended
         .last
         .as_deref()
         .filter(|_| ended.status == Some(0))
         .and_then(|line| serde_json::from_str::<VersionInfo>(line).ok())
-        .filter(|v| v.name == "spillway-env")
+        .filter(|v| v.name == program.name())
         .ok_or_else(|| Problem::Unreachable(ended.no_result()))
 }
 

@@ -10,7 +10,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
-use crate::{migrations, name, Error};
+use crate::{migrations, name, Error, Onsets};
 
 const MAX_BODY_BYTES: usize = 1024 * 1024;
 
@@ -22,6 +22,10 @@ pub enum Kind {
     Workspaces,
     Repositories,
     Checks,
+    Runs,
+    Worktrees,
+    /// The clones whose deploy key GitHub refused when it was last checked.
+    RevokedKeys,
 }
 
 impl Kind {
@@ -32,6 +36,9 @@ impl Kind {
             Self::Workspaces => "workspaces",
             Self::Repositories => "repositories",
             Self::Checks => "checks",
+            Self::Runs => "runs",
+            Self::Worktrees => "worktrees",
+            Self::RevokedKeys => "revoked-keys",
         }
     }
 }
@@ -46,10 +53,17 @@ pub struct Saved<T> {
 /// Where the database is, from the environment variables of the client.
 pub fn default_path(var: &dyn Fn(&str) -> Option<OsString>) -> Result<PathBuf, Error> {
     let absolute = |name: &str| var(name).map(PathBuf::from).filter(|p| p.is_absolute());
-    absolute("XDG_STATE_HOME")
-        .or_else(|| absolute("HOME").map(|home| home.join(".local/state")))
-        .map(|base| base.join("spillway/client/ui.sqlite"))
-        .ok_or_else(|| Error::File("cannot find the state folder: set HOME".into()))
+    let (base, needed) = if cfg!(windows) {
+        (absolute("LOCALAPPDATA"), "LOCALAPPDATA")
+    } else {
+        (
+            absolute("XDG_STATE_HOME")
+                .or_else(|| absolute("HOME").map(|home| home.join(".local/state"))),
+            "HOME",
+        )
+    };
+    base.map(|base| base.join("spillway").join("client").join("ui.sqlite"))
+        .ok_or_else(|| Error::File(format!("cannot find the state folder: set {needed}")))
 }
 
 pub struct Store {
@@ -107,6 +121,29 @@ impl Store {
             let value = serde_json::from_str(&body).ok()?;
             Some(Saved { observed_at, value })
         }))
+    }
+
+    /// When each condition that still holds was first seen (see [`crate::attention`]).
+    pub fn onsets(&self) -> Result<Onsets, Error> {
+        let mut statement = self
+            .connection
+            .prepare("SELECT key, since FROM open_issue")?;
+        let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Replace them: what is not there has ended.
+    pub fn save_onsets(&mut self, onsets: &Onsets) -> Result<(), Error> {
+        let transaction = self.connection.transaction()?;
+        transaction.execute("DELETE FROM open_issue", [])?;
+        for (key, since) in onsets {
+            transaction.execute(
+                "INSERT INTO open_issue (key, since) VALUES (?1, ?2)",
+                params![key, since],
+            )?;
+        }
+        transaction.commit()?;
+        Ok(())
     }
 
     /// Mark notifications as read. The first date of a mark is kept.
@@ -266,6 +303,18 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), junk);
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn localappdata_is_used_on_windows() {
+        let vars = |name: &str| (name == "LOCALAPPDATA").then(|| "C:\\a".into());
+        assert_eq!(
+            default_path(&vars).unwrap(),
+            Path::new("C:\\a\\spillway\\client\\ui.sqlite")
+        );
+        assert!(default_path(&|_| None).is_err());
+    }
+
+    #[cfg(not(windows))]
     #[test]
     fn the_path_follows_the_state_folder() {
         let path = |vars: &[(&str, &str)]| {

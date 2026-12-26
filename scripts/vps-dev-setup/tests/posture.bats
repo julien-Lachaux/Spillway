@@ -80,10 +80,12 @@ EOF
 }
 
 @test "audits_object: the name or this workspace's label, whatever the other labels" {
-  audits_object demo ws-demo-web demo-2 demo-2
-  audits_object demo custom demo demo-2
-  run ! audits_object demo traefik "" demo-2
-  run ! audits_object demo ws-demo-2-web demo-2 demo-2
+  audits_object demo ws-demo-web demo-2
+  audits_object demo custom demo
+  # The name of a longer workspace begins like this one's: audited too.
+  audits_object demo ws-demo-2-web demo-2
+  run ! audits_object demo traefik ""
+  run ! audits_object demo ws-demo2-web ""
 }
 
 @test "container_limits: settings file, else the default; zero is not a limit" {
@@ -326,13 +328,15 @@ stops() { sed -n 's/^stop -t [0-9]* //p' "$FAKE/log" | xargs; }
 @test "up: a violation names container and criterion, stops this workspace only, adds no route" {
   fake_setup
   container a1 ws-a-web; container a2 ws-a-db 's/^cpus.*/cpus 0/'
-  container b1 ws-a-b-web 's/^cpus.*/cpus 0/'; container t1 traefik '/^security/d'
+  container b1 ws-a-b-web 's/^cpus.*/cpus 0/'; container b2 ws-a-b-db; container t1 traefik '/^security/d'
   touch "$SPILLWAY_STATE_DIR/a-b.workspace"
   run bash "$SE" workspace up demo a
   [ "$status" -eq 1 ]
   [[ "$output" == *"posture_violation: ws-a-db: no CPU limit (criterion 4)"* ]]
-  [[ "$output" != *ws-a-b-web* && "$output" != *"ws-a-web:"* && "$output" != *traefik* ]]
-  [ "$(stops)" = "a1 a2" ]
+  # One of workspace a-b is audited too, and stopped only for what it breaks itself.
+  [[ "$output" == *"posture_violation: ws-a-b-web: no CPU limit (criterion 4)"* ]]
+  [[ "$output" != *ws-a-b-db* && "$output" != *"ws-a-web:"* && "$output" != *traefik* ]]
+  [ "$(stops)" = "a1 a2 b1" ]
   [ ! -e "$SPILLWAY_ROUTES_DIR/ws-a.yml" ]
 }
 

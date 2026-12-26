@@ -10,6 +10,8 @@ commands of the environment are those of [its contract](spillway-env.md).
 spillway env add dev-server-1 agent@dev-server-1
 ```
 
+The [desktop application](desktop.md) does the same from its "Ajouter un environnement" screen.
+
 The name is unique (lowercase letters, digits, `-`), the address is `user@server`. Reach the
 machine over your private network (Tailscale), with a key: no password is ever asked, and SSH
 must not need a prompt. A port or a key file is set in `~/.ssh/config` for the server name.
@@ -27,6 +29,7 @@ and nothing but `spillway-env version` is run.
 ```bash
 spillway env ls                      # state, version, roles, use and last contact
 spillway env info dev-server-1       # roles and limits
+spillway env versions                # what each one runs, and the newest release
 spillway env set-limit local --max-workspaces 6
 spillway env set-roles dev-server-1 dev,runner
 spillway env rm dev-server-1         # nothing is erased on the machine
@@ -46,6 +49,21 @@ means the request is filed: the root service applies or refuses it afterwards, a
 shows the result. `local` takes `set-limit` only, from 1 to 16 workspaces; `set-roles local` is
 refused. A workstation that has `/etc/spillway/environment.conf` counts as a remote environment
 for its own `spillway-env`: the 1 to 16 range does not apply, root's ceilings do.
+
+`env versions` lists `spillway`, and `spillway-env` and `spillway-orchestrator` where they run,
+next to the newest stable release. It reads the public list of releases of GitHub, without any
+account, and changes nothing.
+
+| State | Meaning |
+| --- | --- |
+| `up-to-date` | the newest stable release, or a newer build |
+| `update-available` | a newer stable release is published; nothing is blocked |
+| `incompatible` | the contract ranges do not meet: every action is blocked |
+| `unknown` | the program did not answer, or no release could be compared |
+
+`spillway-project` is not listed: each project pins its own version. GitHub or an environment that
+cannot be reached is said on stderr, and the command still exits 0. To update, see
+[Installing and updating](install.md#update).
 
 The client has no command to choose a runner or to ask for an update: use
 [`spillway-env environment request-runner|request-update`](spillway-env.md#requests-and-the-update-service)

@@ -508,3 +508,11 @@ setup/git-identity-setup dev.example.org" ]
   run bash "$SE" setup
   [ "$status" -eq 1 ]; [[ "$output" == *"spillway-update"* ]]
 }
+
+@test "audits_object: covers every name that begins like the workspace's, and its label" {
+  run bash -c 'source "$1"
+    audits_object demo ws-demo-web "" && audits_object demo ws-demo-2-web demo-2 &&
+    audits_object demo custom demo && ! audits_object demo ws-demo2-web "" &&
+    ! audits_object demo traefik ""' _ "$BATS_TEST_DIRNAME/../bin/spillway-env.sh"
+  [ "$status" -eq 0 ]
+}

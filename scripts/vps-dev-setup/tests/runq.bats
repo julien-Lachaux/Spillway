@@ -4,7 +4,7 @@
 # network. Each test gets its own runner state (SPILLWAY_RUNQ_HOME) and its own source repo.
 #
 # Port of the prototype's tests/test-runq.sh: 29 original checks (P01-P29) plus the 6 checks of
-# the client base (B1-B6), and later additions (S1-S4). Each @test name starts with its id; the mapping
+# the client base (B1-B6), and later additions (S1-S5). Each @test name starts with its id; the mapping
 # is in specs/spec-runq.md.
 
 bats_require_minimum_version 1.5.0
@@ -97,6 +97,24 @@ no_runq_procs() { [ -z "$(runq_procs)" ]; }
 @test "P02 output of the remote command" {
   run --separate-stderr remote -- sh -c 'echo hello; exit 7'
   [ "$output" = hello ]
+}
+
+@test "E1 a command ending with 2 or 64 keeps its status, and the runner says it ran" {
+  local code
+  for code in 2 64 69; do
+    run --separate-stderr remote -- sh -c "exit $code"
+    [ "$status" -eq "$code" ]
+    # shellcheck disable=SC2154 # $stderr is set by run --separate-stderr
+    [[ "$stderr" == *"runq: end of "*": code $code, done, "* ]]
+  done
+}
+
+@test "E2 a refusal of runq-remote or of the runner: code 64, and no end of task" {
+  run --separate-stderr remote --project "Not Valid" -- true
+  [ "$status" -eq 64 ]
+  run --separate-stderr gate 'runq nothing'
+  [ "$status" -eq 64 ]
+  [[ "$stderr" != *"runq: end of "* ]]
 }
 
 # --- 2. snapshot ----------------------------------------------------------------------------------
@@ -367,27 +385,27 @@ orphan_scenario() {
 
 @test "P20 gate: free command refused" {
   run gate 'cat /etc/passwd'
-  [ "$status" -eq 2 ]
+  [ "$status" -eq 64 ]
 }
 
 @test "P21 gate: interactive session refused" {
   run gate ''
-  [ "$status" -eq 2 ]
+  [ "$status" -eq 64 ]
 }
 
 @test "P22 gate: injection in the request refused" {
   run gate "runq run toy x $(git rev-parse HEAD); id"
-  [ "$status" -eq 2 ]
+  [ "$status" -eq 64 ]
 }
 
 @test "P23 gate: repo path outside the zone refused" {
   run gate "git-receive-pack '../../etc.git'"
-  [ "$status" -eq 2 ]
+  [ "$status" -eq 64 ]
 }
 
 @test "P24 gate: reading the repo refused" {
   run gate "git-upload-pack 'toy.git'"
-  [ "$status" -eq 2 ]
+  [ "$status" -eq 64 ]
 }
 
 @test "P25 push to a branch refused, even after a task changed its git config (husky)" {
@@ -403,7 +421,7 @@ orphan_scenario() {
   local sha
   sha="$(pushed_head)"
   run --separate-stderr runq run --project toy --job never-pushed --sha "$sha" -- true
-  [ "$status" -eq 2 ]
+  [ "$status" -eq 64 ]
   # shellcheck disable=SC2154 # $stderr is set by run --separate-stderr
   [[ "$stderr" == *"snapshot not received"* ]]
 }
@@ -423,6 +441,16 @@ orphan_scenario() {
   remote -- sh -c 'exit 3' 2>/dev/null || true
   [ "$(wc -l <"$SPILLWAY_RUNQ_HOME/history.tsv")" -eq 2 ]
   [ "$(cut -f8,9 "$SPILLWAY_RUNQ_HOME/history.tsv" | tr '\t\n' ': ')" = "0:done 3:done " ]
+}
+
+@test "S5 the commit of a run is in its ticket, then in the history" {
+  local sha
+  sha="$(pushed_head)"
+  # The task reads its own ticket.
+  run runq run --project toy --sha "$sha" -- sh -c "cat '$SPILLWAY_RUNQ_HOME'/queue/tickets/*"
+  [ "$status" -eq 0 ]
+  grep -qx "sha=$sha" <<<"$output"
+  [ "$(cut -f10 "$SPILLWAY_RUNQ_HOME/history.tsv")" = "$sha" ]
 }
 
 @test "P29 snapshot refs removed (task and base)" {
@@ -471,9 +499,9 @@ with_base() {
   [ "$output" = 0 ]
 }
 
-@test "B5 invalid SPILLWAY_RUNQ_BASE: code 2" {
+@test "B5 invalid SPILLWAY_RUNQ_BASE: code 64" {
   SPILLWAY_RUNQ_BASE='../x' run remote -- true
-  [ "$status" -eq 2 ]
+  [ "$status" -eq 64 ]
 }
 
 @test "B6 base name on the runner set by SPILLWAY_RUNQ_BASE_REF" {
@@ -518,12 +546,12 @@ former() { grep -c 'is deprecated' <<<"$stderr"; }
   [ "$(grep -c 'RUNQ_BASE_REF is deprecated' <<<"$output")" -eq 1 ]
 }
 
-@test "N4 without its settings helper, each program stops with code 2, never 69" {
+@test "N4 without its settings helper, each program stops with code 64, never 69" {
   local d="$T/alone" p; mkdir "$d"
   [ ! -e /usr/local/bin/spillway-settings ] || skip "installed on this machine"
   for p in "$REMOTE" "$RUNQ" "$GATE"; do
     cp "$p" "$d/"
     run "$d/$(basename "$p")" status 3>&-
-    [ "$status" -eq 2 ]; [[ "$output" == *"spillway-settings missing"* ]]
+    [ "$status" -eq 64 ]; [[ "$output" == *"spillway-settings missing"* ]]
   done
 }

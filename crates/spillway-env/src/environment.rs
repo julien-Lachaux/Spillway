@@ -170,7 +170,7 @@ pub async fn check(
     );
     let isolation = isolation_root(machine, settings).map(|root| {
         let modes = projects::isolation_modes(&root);
-        entry(CheckId::Isolation, !modes.mixed(), modes.message())
+        entry(CheckId::Isolation, modes.ok(), modes.message())
     });
     let mut proxy = service.map(|service| check_proxy(service, &engine));
     // The local proxy is on a port of the loopback, which is where the URLs lead.

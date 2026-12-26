@@ -94,6 +94,9 @@ pub trait ContainerEngine: Send + Sync {
     async fn create(&self, spec: &ContainerSpec) -> Result<ContainerId, EngineError>;
     async fn start(&self, id: &ContainerId) -> Result<(), EngineError>;
     async fn stop(&self, id: &ContainerId, grace: Duration) -> Result<(), EngineError>;
+    /// Take away the restart policy of a container, running or not.
+    async fn disable_restart(&self, id: &ContainerId) -> Result<(), EngineError>;
+
     async fn remove(&self, id: &ContainerId, opts: RemoveOpts) -> Result<Removed, EngineError>;
     async fn wait(&self, id: &ContainerId, timeout: Option<Duration>) -> Result<ExitOutcome, EngineError>;
     async fn list_containers(&self, sel: &Selector) -> Result<Vec<ContainerInfo>, EngineError>;
@@ -204,7 +207,7 @@ socket service that grants full control of the engine; it stays possible later b
 
 | Trait | Podman today / in the adapter |
 | --- | --- |
-| `capabilities`, `check` | `podman version`, `podman info` (rootless, cgroup version and manager, network backend). Requires rootless and cgroup v2; Podman ≥ 5 (as `verify-podman.sh`). |
+| `capabilities`, `check` | `podman version`, `podman info` (rootless, cgroup version and manager, network backend). Requires rootless and cgroup v2; Podman ≥ 5.1 (decided 2026-12-24: removing a restart policy needs it), else `check` fails, naming the version found and the minimum. `verify-podman.sh` still accepts 5.0. |
 | `ensure_network("edge")` | `podman network exists` / `create`. On an environment set up by `traefik-setup.sh` the Quadlet `edge.network` already provides it; the adapter only checks it there. |
 | `create` | `podman create` with `--name`, `--label`, `--network <n> --network-alias <a>`, `--cpus`, `--memory` and `--memory-swap` equal (no swap beyond the limit), `--pids-limit`, `--read-only`, `--cap-drop=all`, `--security-opt no-new-privileges`, `--mount` (with `ro` where asked), `--tmpfs`, `--env` one per variable. Never `--privileged`, `--network host`, `--pid host`, `--device`, or a mount of the Podman socket. |
 | `start`, `stop`, `remove`, `wait` | `podman start`, `stop -t`, `rm -f`, `wait` (with the timeout done by the adapter). OOM read from `inspect` (`State.OOMKilled`). |
@@ -225,7 +228,8 @@ ranges, `podman secret`) stay in the adapter or in setup; no type of section 4 m
   network, then runs the project's declared `workspace.up` command with the contract's variables
   (`SPILLWAY_WORKSPACE_NAME=ws-<slug>`, `SPILLWAY_EDGE_NETWORK`...). After it, it lists the
   containers to audit (next item) and `inspect`s each: a container that breaks
-  the baseline of section 9 (privileged, environment network, engine socket, no limit) is
+  the baseline of section 9 (privileged, environment network, engine socket, no limit,
+  restart policy) is
   reported in the workspace `error` with its reason, and fails the `up` (`posture_violation`,
   containers stopped; decision of 2026-12-21, section 11).
 - **What the audit covers** (operator decision, 2026-12-22). Every container that bears the
@@ -236,6 +240,29 @@ ranges, `podman secret`) stay in the adapter or in setup; no type of section 4 m
   is `traefik`, which is not a workspace name, so the rule above never reaches it. Audited
   containers are stopped on a violation, **never removed** on that basis: `down` keeps the
   narrower scope below (`Scope::audits` and `Scope::owns`).
+- **Longer workspaces.** `up` also audits the containers whose names begin with the workspace's
+  and are those of a longer known one (`demo-2` for `demo`). Each is judged with that workspace's
+  mount rules (`MountRules::lend`), may not take a name or volume of the audited one, and is
+  stopped only for what it breaks itself.
+- **Names and mounts** (operator decision, 2026-12-23; criteria 10 and 11 of section 9). The
+  names of a container are its own, its host name and its aliases on every network, compared
+  without case. An audited container that answers to a name of another known workspace is a
+  violation. `up` also inspects every other running container of `edge`: one that answers to a
+  name of this workspace, or that belongs to no workspace and answers to a name of another one,
+  is a violation and is stopped with the workspace's containers. One that cannot be inspected
+  fails the `up` and is left running. Mounts are judged on the path given and on the path its
+  links lead to (`posture::MountRules`, filled by `spillway-env`); a bind of a volume's folder
+  is that volume. Every option of a volume that names a folder (`device`, and `lowerdir`,
+  `upperdir`, `workdir` among its mount options) is judged as a mount; an option Spillway does
+  not know only warns (`shared_mount`). A volume is another workspace's when its label or name says so, or, for an
+  anonymous one (named by the engine, 64 hexadecimal digits), when a container of another
+  workspace mounted it first (one created no later than the audited one: the creator keeps its
+  volume although a refused borrower is still there). An owner that recreates its containers
+  while a borrower's is left over is refused too, with that container named, until it is removed.
+  **Shared mounts only warn** (operator decision, 2026-12-23; `shared_mount`): the `.git` folder
+  of the project's own clone (`MountRules::warn_only`), and a volume with a name that says no
+  owner, mounted by another workspace's container. **A project that uses a refused mount or
+  alias must adapt**: its next `up` fails.
 - **What the project declares for its containers** (2026-12-22). Spillway never rewrites the
   containers a project command creates; it hands over values and checks the result. The command
   receives, whatever the project's stack, `SPILLWAY_CONTAINER_CPUS`, `SPILLWAY_CONTAINER_MEMORY`,
@@ -252,7 +279,8 @@ ranges, `podman secret`) stay in the adapter or in setup; no type of section 4 m
   limit, and the workspace runs: `limit_exceeded: <container>: CPU limit 2 is above the applicable
   limit 1 (criterion 4)`. The project's limits are read before its command runs, so the command
   cannot change what it is checked against.
-- **The Bash `spillway-env` applies the same audit** until the Rust one replaces it
+- **The Bash `spillway-env` applies the same audit** until the Rust one replaces it, **except
+  criteria 10, 11 and 12**, which only the Rust one checks
   (`check_posture`; rules and wording of `posture::audit` and `posture::excesses`), also when the
   project command failed, and reports `posture_violation: <container>: <reason> (criterion <n>)`.
 - **`workspace.list` / `show`.** `containers.running` and `containers.total` from
@@ -368,6 +396,24 @@ Each criterion is a test of the conformance suite (section 10), run against ever
    asked for; never panics on bad output.
 9. **No secrets in specs**: environment variables and mounts are explicit; nothing of the
    `spillway-env` process environment is inherited by a container.
+10. **No name of another workspace** (operator decision, 2026-12-23): no container takes the
+    network name or alias of another workspace (section 7.1).
+11. **No mount of what protects the environment or belongs to others** (operator decision,
+    2026-12-23), read-only mounts included: `~/.ssh`, anything under `/run`, a Spillway folder,
+    the engine's storage, the volume of another workspace. Excepted: the workspace's worktree,
+    and its group's shared context, read-only. The clone's `.git` folder and volumes shared
+    between workspaces only warn (section 7.1).
+12. **No restart policy** (operator decision, 2026-12-24): a container created by a project
+    command has no restart policy. It is a violation like the others (criterion 7). The observed
+    posture says whether the engine would restart the container; only the adapter knows how the
+    engine says it (Podman: `HostConfig.RestartPolicy`, where only `no` means none; a missing or
+    unreadable value fails the inspection, an unknown one counts as a policy). Stopping is not
+    enough, because an engine may start a stopped container again (`podman-restart.service` does
+    at boot for `always`): before the stop, `disable_restart` takes the policy away, also from a
+    container that cannot be inspected. The container is kept. If the policy cannot be removed
+    (`podman update --restart` needs Podman 5.1, the minimum of the engine check), the error says so
+    (`AuditReport::restart_failures`). Containers Spillway creates have none; the proxy's unit is
+    not concerned.
 
 ## 10. Tests expected
 

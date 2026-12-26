@@ -1,0 +1,21 @@
+//! The commands of the desktop interface (`specs/spec-ui-data.md`): one per method of the view's
+//! `DataClient`. [`App::dispatch`] runs a command by its name; the Tauri shell only forwards to
+//! it. A call blocks while environments are asked, so the shell runs it off its main thread.
+
+mod actions;
+mod app;
+mod dispatch;
+mod error;
+mod fleet;
+mod open;
+mod reads;
+mod settings;
+mod setup;
+mod snapshots;
+
+pub use app::App;
+pub use dispatch::COMMANDS;
+pub use error::CommandError;
+pub use fleet::{Fleet, Member, SshFleet};
+pub use spillway::client::Problem;
+pub use spillway::transport::Program;

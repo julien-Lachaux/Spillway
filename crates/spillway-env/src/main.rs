@@ -6,6 +6,7 @@
 //! This Rust binary replaces the Bash `spillway-env` (scripts/vps-dev-setup/) under
 //! the same name. How to call it: `docs/spillway-env.md`.
 
+mod calls;
 mod cli;
 mod command;
 mod command_line;
@@ -22,6 +23,7 @@ mod process;
 mod projects;
 mod repo;
 mod requests;
+mod runs;
 mod settings;
 mod update;
 mod workspaces;
@@ -31,8 +33,9 @@ use std::io::{IsTerminal, Read, Write};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::process::ExitCode;
 
+use serde_json::{json, Map};
 use spillway_common::envelope::{ContractError, ErrorCode, Reply, VersionInfo};
-use spillway_common::request::{Request, MAX_REQUEST_BYTES};
+use spillway_common::request::{Request, MAX_LONG_REQUEST_BYTES};
 use spillway_engine::clean_text;
 
 use cli::Invocation;
@@ -107,11 +110,14 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
         | Invocation::Setup(_)
         | Invocation::Install(_)
         | Invocation::Run(_)
+        | Invocation::Supervise { .. }
+        | Invocation::SuperviseTests { .. }
         | Invocation::MetricsCollect
         | Invocation::MetricsInstall
         | Invocation::SelfUpdate { .. } => {}
     }
     let mut machine = Machine::current();
+    let actor = cli::actor(args, model.as_deref());
     // `setup` and `install` write files of root on a remote environment: they sort that out.
     // `self-update` is the service of root.
     let as_root = matches!(
@@ -119,28 +125,68 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
         Invocation::Setup(_) | Invocation::Install(_) | Invocation::SelfUpdate { .. }
     );
     if machine.is_root() && !as_root {
-        return Err(ContractError::new(
+        let refusal = ContractError::new(
             ErrorCode::NotPermitted,
             "spillway-env does not run as root: use the agent account",
-        ));
+        );
+        // What `rpc` would have asked is not read.
+        let pending = match &invocation {
+            Invocation::Run(request) => calls::begin(&machine, request),
+            Invocation::MetricsInstall => {
+                calls::begin_local(&machine, "metrics.install", actor, Map::new())
+            }
+            _ => None,
+        };
+        if let Some(pending) = pending {
+            pending.finish(Err(&refusal));
+        }
+        return Err(refusal);
     }
     let request = match invocation {
         Invocation::MetricsCollect => {
             return metrics::collect::run(&machine).map(|()| Output::Text(String::new()));
         }
+        Invocation::SuperviseTests { slug } => {
+            let settings = settings::Settings::load(&machine);
+            return block_on(workspaces::supervise_tests(&machine, settings, &slug))?
+                .map(|()| Output::Text(String::new()));
+        }
+        Invocation::Supervise { slug } => {
+            let settings = settings::Settings::load(&machine);
+            return block_on(workspaces::supervise(&machine, settings, &slug))?
+                .map(|()| Output::Text(String::new()));
+        }
         Invocation::MetricsInstall => {
-            return block_on(linux::install_collector(&machine))?
-                .map(Output::Text)
-                .map_err(|why| ContractError::new(ErrorCode::RuntimeError, why));
+            let pending = calls::begin_local(&machine, "metrics.install", actor, Map::new());
+            let result = block_on(linux::install_collector(&machine)).and_then(|installed| {
+                installed.map_err(|why| ContractError::new(ErrorCode::RuntimeError, why))
+            });
+            calls::end(pending, result.as_ref().map(|_| None));
+            return result.map(Output::Text);
         }
         Invocation::SelfUpdate { agent_user } => {
-            return block_on(update::run(&machine, &agent_user))?.map(Output::Answer);
+            let pending = calls::begin_local(&machine, "self-update", actor, Map::new());
+            let result = block_on(update::run(&machine, &agent_user)).and_then(|r| r);
+            match (pending, &result) {
+                // The service runs every few minutes: a run with nothing to do is not a line.
+                (Some(pending), Ok(answer)) if answer.to_json()["handled"] == json!([]) => {
+                    pending.discard();
+                }
+                (pending, result) => calls::end(pending, result.as_ref().map(Some)),
+            }
+            return result.map(Output::Answer);
         }
         Invocation::Setup(options) => {
-            return block_on(local::setup::run(&machine, &options))?.map(Output::Answer);
+            let pending = calls::begin_local(&machine, "setup", actor, options.recorded());
+            let result = block_on(local::setup::run(&machine, &options)).and_then(|r| r);
+            calls::end(pending, result.as_ref().map(Some));
+            return result.map(Output::Answer);
         }
         Invocation::Install(options) => {
-            let report = install::run(&machine, &options)?;
+            let pending = calls::begin_local(&machine, "install", actor, options.recorded());
+            let result = install::run(&machine, &options);
+            calls::end(pending, result.as_ref().map(|_| None));
+            let report = result?;
             return Ok(Output::Text(if wants_json {
                 Reply::Success(report.to_json()).to_line() + "\n"
             } else {
@@ -164,7 +210,10 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
     };
     // Dropped before the result is printed: every event line comes first.
     let events = Events::new(wants_json);
-    block_on(command::run(&machine, &request, &events))?.map(Output::Answer)
+    let pending = calls::begin(&machine, &request);
+    let result = block_on(command::run(&machine, &request, &events)).and_then(|r| r);
+    calls::end(pending, result.as_ref().map(Some));
+    result.map(Output::Answer)
 }
 
 fn block_on<T>(work: impl std::future::Future<Output = T>) -> Result<T, ContractError> {
@@ -186,7 +235,7 @@ fn read_request() -> Result<Request, ContractError> {
     let mut bytes = Vec::new();
     stdin
         .lock()
-        .take(MAX_REQUEST_BYTES as u64 + 1)
+        .take(MAX_LONG_REQUEST_BYTES as u64 + 1)
         .read_to_end(&mut bytes)
         .map_err(|e| ContractError::invalid(format!("cannot read the request: {e}")))?;
     Request::parse(&bytes)

@@ -1,5 +1,5 @@
 //! One call to the `spillway-env` of an environment: directly for the local one, over SSH for a
-//! remote one. The remote command line is one of two constants, so nothing crosses the remote
+//! remote one, and the same for `spillway-orchestrator`. The remote command line is one of four constants, so nothing crosses the remote
 //! shell (contract, section 2). What comes back is untrusted: bounded in size and time.
 
 use std::io::{BufRead, BufReader, Read, Write};
@@ -22,6 +22,8 @@ const MAX_TOTAL_BYTES: usize = 64 * 1024 * 1024;
 /// Debug builds only, for the tests: a shorter time limit, in milliseconds.
 const TIME_LIMIT_SEAM: &str = "SPILLWAY_TEST_SSH_LIMIT_MS";
 const MAX_ERROR_CHARS: usize = 200;
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// The host key a connection must present.
 pub struct Pin {
@@ -84,21 +86,38 @@ impl Pin {
     }
 }
 
-/// The two constant command lines.
+/// The programs a call can talk to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Program {
+    Env,
+    /// Orchestrator role only (`specs/spec-orchestrator.md`: a local call, or SSH).
+    Orchestrator,
+}
+
+impl Program {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Env => "spillway-env",
+            Self::Orchestrator => "spillway-orchestrator",
+        }
+    }
+}
+
+/// The two verbs; with the program, the constant command lines.
 #[derive(Clone, Copy)]
 pub enum Verb {
     Version,
     Rpc,
 }
 
-fn command(target: &Target, verb: Verb) -> Result<Command, String> {
+fn command(target: &Target, program: Program, verb: Verb) -> Result<Command, String> {
     let verb = match verb {
         Verb::Version => "version",
         Verb::Rpc => "rpc",
     };
     let (address, pin) = match target {
         Target::Local => {
-            let mut command = Command::new("spillway-env");
+            let mut command = Command::new(program.name());
             command.arg(verb);
             return Ok(command);
         }
@@ -117,11 +136,29 @@ fn command(target: &Target, verb: Verb) -> Result<Command, String> {
     options.push(format!("ConnectTimeout={CONNECT_SECONDS}"));
     options.extend(pin.options()?);
     let mut command = Command::new("ssh");
+    // From the desktop application, `ssh` must not open a console window at each call.
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut command, CREATE_NO_WINDOW);
     command.args(NOTHING_LENT);
     for option in options {
         command.arg("-o").arg(option);
     }
-    command.arg("--").arg(address).args(["spillway-env", verb]);
+    command.arg("--").arg(address).args([program.name(), verb]);
+    Ok(command)
+}
+
+/// The `ssh` Git reaches a named environment with: its confirmed key, by key only.
+pub fn git_ssh(pin: &Pin) -> Result<String, String> {
+    let mut command = String::from("ssh");
+    for word in NOTHING_LENT {
+        command += &format!(" {word}");
+    }
+    let mut options = vec!["BatchMode=yes".to_string()];
+    options.extend(pin.options()?);
+    for option in options {
+        // Git gives the line to a shell.
+        command += &format!(" -o '{}'", option.replace('\'', "'\\''"));
+    }
     Ok(command)
 }
 
@@ -146,23 +183,24 @@ fn limit_of(given: Duration) -> Duration {
 /// environment could not be reached.
 pub fn call(
     target: &Target,
+    program: Program,
     verb: Verb,
     input: Option<&str>,
     limit: Duration,
     mut on_line: impl FnMut(&str),
 ) -> Result<Ended, String> {
     let limit = limit_of(limit);
-    let mut child = command(target, verb)?
+    let mut child = command(target, program, verb)?
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| {
-            let program = match target {
-                Target::Local => "spillway-env",
+            let started = match target {
+                Target::Local => program.name(),
                 Target::Remote { .. } => "ssh",
             };
-            format!("cannot start {program}: {e}")
+            format!("cannot start {started}: {e}")
         })?;
     let deadline = Instant::now() + limit;
     let (Some(mut stdin), Some(stdout), Some(stderr)) =
@@ -171,11 +209,14 @@ pub fn call(
         stop(&mut child);
         return Err("cannot talk to the program".into());
     };
-    if let Some(input) = input {
-        // Far smaller than a pipe holds. If the program already stopped, its status says why.
-        let _ = stdin.write_all(input.as_bytes());
-    }
-    drop(stdin);
+    // Never waited for either: a long request fills the pipe of a connection that is slow to
+    // open. If the program already stopped, its status says why.
+    let input = input.map(str::to_string);
+    thread::spawn(move || {
+        if let Some(input) = input {
+            let _ = stdin.write_all(input.as_bytes());
+        }
+    });
     // Threads that are never waited for: a process started by ssh may keep a pipe open.
     let (lines, output) = mpsc::sync_channel::<Vec<u8>>(64);
     thread::spawn(move || {

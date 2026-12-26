@@ -31,9 +31,11 @@ fn demo() -> Selector {
 }
 
 fn posture(bytes: &[u8]) -> ContainerPosture {
-    inspect(bytes)
-        .unwrap()
-        .posture(&BTreeMap::new(), Some(Path::new(SOCKET)))
+    inspect(bytes).unwrap().posture(
+        &BTreeMap::new(),
+        Some(Path::new(SOCKET)),
+        &Storage::default(),
+    )
 }
 
 fn variant<T: std::fmt::Debug>(result: Result<T, EngineError>) -> &'static str {
@@ -51,8 +53,12 @@ fn facts_from_info() {
     assert_eq!(crate::satisfies(caps, &crate::CapabilityName::ALL), Ok(()));
     assert_eq!(caps.details["cgroup_manager"], "systemd");
     assert_eq!(facts.socket.as_deref(), Some(Path::new(SOCKET)));
-    assert_eq!(major("5.4.2"), Some(5));
-    assert_eq!(major("dev"), None);
+    assert_eq!(release("5.4.2"), Some((5, 4)));
+    assert_eq!(release("5.1.0-rc1"), Some((5, 1)));
+    assert_eq!(release("10.0"), Some((10, 0)));
+    assert_eq!(release("5"), None);
+    assert_eq!(release("5-dev"), None);
+    assert_eq!(release("dev"), None);
 }
 
 #[test]
@@ -145,7 +151,7 @@ fn garbage_is_refused_without_panic_or_echo() {
         assert!(inspect(bytes).is_err() && stats(bytes, &[]).is_err());
         assert!(networks(bytes, &demo()).is_err() && volumes(bytes, &demo()).is_err());
         assert!(image_id(bytes).is_err() && container_id(bytes).is_err());
-        assert!(volume_device(bytes).is_err() && facts(bytes, bytes).is_err());
+        assert!(volume_details(bytes).is_err() && facts(bytes, bytes).is_err());
     }
 }
 
@@ -195,11 +201,11 @@ fn a_project_container_shows_what_it_breaks() {
     let inspected = inspect(INSPECT_PROJECT).unwrap();
     let names = inspected.volume_names().unwrap();
     assert_eq!(names[0].as_str(), "ws-demo_engine");
-    let device = volume_device(fixture!("volume-inspect-bind.json"))
-        .unwrap()
-        .unwrap();
-    let devices = BTreeMap::from([(names[0].to_string(), device)]);
-    let found = audit(&inspected.posture(&devices, Some(Path::new(SOCKET))), &[]);
+    let details = volume_details(fixture!("volume-inspect-bind.json")).unwrap();
+    assert!(!details.sources.is_empty());
+    let volumes = BTreeMap::from([(names[0].to_string(), details)]);
+    let posture = inspected.posture(&volumes, Some(Path::new(SOCKET)), &Storage::default());
+    let found = audit(&posture, &[]);
     for expected in [
         Violation::EngineSocketMounted,
         Violation::NewPrivilegesAllowed,
@@ -265,6 +271,25 @@ fn each_unsafe_setting_is_seen() {
 }
 
 #[test]
+fn only_no_is_read_as_no_restart_policy() {
+    let policy = |value: Value| with(INSPECT, "/0/HostConfig/RestartPolicy", value);
+    assert!(!posture(&policy(json!({"Name": "no"}))).restarts);
+    for name in [
+        "always",
+        "unless-stopped",
+        "on-failure",
+        "something-new",
+        "",
+    ] {
+        assert!(posture(&policy(json!({"Name": name}))).restarts, "{name:?}");
+    }
+    for unreadable in [json!(null), json!({}), json!({"Name": 1}), json!("no")] {
+        let bytes = policy(unreadable.clone());
+        assert_eq!(variant(inspect(&bytes)), "untrusted_output", "{unreadable}");
+    }
+}
+
+#[test]
 fn a_missing_security_field_is_not_read_as_safe() {
     for field in [
         "Privileged",
@@ -272,6 +297,7 @@ fn a_missing_security_field_is_not_read_as_safe() {
         "Memory",
         "ReadonlyRootfs",
         "PidMode",
+        "RestartPolicy",
     ] {
         let mut json: Value = serde_json::from_slice(INSPECT).unwrap();
         json[0]["HostConfig"].as_object_mut().unwrap().remove(field);
@@ -433,5 +459,128 @@ fn the_namespaces_of_a_foreign_container_cannot_be_joined() {
         };
         assert!(broken(&[]), "{field}");
         assert!(!broken(&["abc"]), "{field}");
+    }
+}
+
+const STORAGE_INFO: &str = r#"{"graphRoot": "/srv/store", "volumePath": "/srv/store/volumes"}"#;
+
+fn storage() -> Storage {
+    let store: Value = serde_json::from_str(STORAGE_INFO).unwrap();
+    facts(VERSION, &with(INFO, "/store", store))
+        .unwrap()
+        .storage
+}
+
+#[test]
+fn mounts_and_network_names_are_reported() {
+    let details = VolumeDetails {
+        sources: Vec::new(),
+        unknown_options: Vec::new(),
+        labels: BTreeMap::from([("io.spillway.workspace".into(), "demo".into())]),
+    };
+    let volumes = BTreeMap::from([("ws-demo_data".to_string(), details.clone())]);
+    let found = inspect(INSPECT)
+        .unwrap()
+        .posture(&volumes, None, &storage());
+    assert_eq!(
+        found.mounts,
+        [
+            ObservedMount::Volume {
+                name: "ws-demo_data".into(),
+                labels: details.labels,
+                unknown_options: Vec::new(),
+            },
+            ObservedMount::Path {
+                paths: vec!["/srv/project".into()],
+                writable: false,
+            },
+        ]
+    );
+    assert!(!found.engine_storage_mounted);
+    for name in ["ws-demo-web", "6e0ab36f1bb9"] {
+        assert!(found.network_names.iter().any(|n| n == name), "{name}");
+    }
+    let named = posture(&with(INSPECT, "/0/Config/Hostname", json!("ws-other-web")));
+    assert!(named.network_names.iter().any(|n| n == "ws-other-web"));
+}
+
+#[test]
+fn a_path_into_the_engines_storage_is_seen() {
+    let at = |source: &str| {
+        let bytes = with(INSPECT, "/0/Mounts/1/Source", json!(source));
+        let inspected = inspect(&bytes).unwrap();
+        let by_path = inspected.volume_paths(&storage());
+        let volumes = by_path
+            .iter()
+            .filter(|n| n.as_str() == "ws-other_data")
+            .map(|n| (n.to_string(), VolumeDetails::default()))
+            .collect();
+        inspected.posture(&volumes, None, &storage())
+    };
+    // One volume, by its folder: it is that volume.
+    let volume = at("/srv/store/volumes/ws-other_data/_data");
+    assert!(!volume.engine_storage_mounted);
+    assert!(volume
+        .mounts
+        .iter()
+        .any(|m| matches!(m, ObservedMount::Volume { name, .. } if name == "ws-other_data")));
+    for source in [
+        "/srv",
+        "/srv/store",
+        "/srv/store/overlay",
+        "/srv/store/volumes",
+        "/srv/store/volumes/unknown/_data",
+    ] {
+        assert!(at(source).engine_storage_mounted, "{source}");
+    }
+    assert!(!at("/srv/other").engine_storage_mounted);
+}
+
+#[test]
+fn every_option_of_a_volume_that_names_a_folder_is_judged() {
+    let options = json!({
+        "type": "overlay",
+        "device": "overlay",
+        "o": "lowerdir=/srv/a:/srv/b\\:c,upperdir=/srv/up,workdir=/srv/work,uid=1000,novelty=1",
+        "Sparkle": "yes",
+    });
+    let bytes = with(fixture!("volume-inspect-bind.json"), "/0/Options", options);
+    let details = volume_details(&bytes).unwrap();
+    let found: Vec<_> = details
+        .sources
+        .iter()
+        .map(|s| (s.path.as_str(), s.read_only))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("overlay", false),
+            ("/srv/a", true),
+            ("/srv/b:c", true),
+            ("/srv/up", false),
+            ("/srv/work", false),
+        ]
+    );
+    assert_eq!(details.unknown_options, ["Sparkle", "o=novelty"]);
+}
+
+#[test]
+fn a_folder_named_by_a_volume_option_is_a_mount() {
+    let options = json!({"type": "overlay", "o": "lowerdir=/srv/low,upperdir=/srv/up"});
+    let bytes = with(fixture!("volume-inspect-bind.json"), "/0/Options", options);
+    let details = volume_details(&bytes).unwrap();
+    let inspected = inspect(INSPECT_PROJECT).unwrap();
+    let name = inspected.volume_names().unwrap()[0].to_string();
+    let volumes = BTreeMap::from([(name, details)]);
+    let posture = inspected.posture(&volumes, None, &Storage::default());
+    for expected in ["/srv/low", "/srv/up"] {
+        assert!(
+            posture.mounts.iter().any(|m| matches!(
+                m,
+                ObservedMount::Path { paths, .. } if paths[0] == Path::new(expected)
+            )),
+            "{expected}: {:?}",
+            posture.mounts
+        );
     }
 }

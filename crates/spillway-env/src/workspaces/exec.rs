@@ -101,7 +101,18 @@ pub async fn stream(
     spec: &Spec<'_>,
     each: &mut dyn FnMut(&str),
 ) -> Result<Option<i32>, String> {
+    stream_from(machine, spec, Stdio::null(), each).await
+}
+
+/// [`stream`], the program reading `input`.
+pub async fn stream_from(
+    machine: &Machine,
+    spec: &Spec<'_>,
+    input: Stdio,
+    each: &mut dyn FnMut(&str),
+) -> Result<Option<i32>, String> {
     let mut child = command(machine, spec)
+        .stdin(input)
         .spawn()
         .map_err(|e| format!("cannot run: {e}"))?;
     let (mut out, mut err) = (child.stdout.take(), child.stderr.take());

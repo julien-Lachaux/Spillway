@@ -9,6 +9,7 @@ rust-version = "1.89"
 
 [dependencies]
 jiff = { version = "1", default-features = false, features = ["std"] }
+semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 spillway-common = { path = "../spillway-common" }
@@ -18,9 +19,19 @@ spillway-routing = { path = "../spillway-routing" }
 # The list of environments.
 toml = "1"
 
+# Windows Credential Manager. Microsoft's bindings: declarations only, already locked.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security_Credentials",
+] }
+
 [[bin]]
 name = "spillway"
 path = "src/main.rs"
 
 [dev-dependencies]
+# The fake data of the view must be what the core computes.
+spillway-ui-data = { path = "../spillway-ui-data" }
+spillway-orchestrator = { path = "../spillway-orchestrator" }
 tempfile = "3"

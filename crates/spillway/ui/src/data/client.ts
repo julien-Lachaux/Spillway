@@ -1,0 +1,576 @@
+import derived from "./derived.json";
+import fake from "./fake.json";
+import type {
+  Activity,
+  Collected,
+  Configuration,
+  ContainerUsage,
+  Deployment,
+  DeploymentReady,
+  DeploymentStep,
+  EnvironmentSnapshot,
+  GithubCode,
+  GithubRepositories,
+  History,
+  Issue,
+  JournalLine,
+  KeyState,
+  LogEntry,
+  NewRepository,
+  NewTask,
+  NewWorkspace,
+  OfferedEnvironment,
+  Orchestrator,
+  ProjectGroup,
+  Reading,
+  Route,
+  Run,
+  Settings,
+  Task,
+  TaskState,
+  TrackedTask,
+  Worktree,
+} from "./types";
+
+/**
+ * Where the view gets its data. The view never reaches SSH or the database: in the
+ * application, an implementation will call the Rust core. A call for an environment that
+ * cannot be reached fails, except for runs and worktrees, which answer with what was read
+ * last and when.
+ */
+export interface DataClient {
+  listEnvironments(): Promise<EnvironmentSnapshot[]>;
+  /** What needs attention, computed by the core, the most severe first. */
+  attention(): Promise<Issue[]>;
+  /** The projects of every environment, grouped by the core. */
+  projects(): Promise<ProjectGroup[]>;
+  /** The orchestrator processes, one per environment that hosts one. */
+  orchestrators(): Promise<Orchestrator[]>;
+  /** `task.list` and `task.show` of every orchestrator that answers. */
+  tasks(): Promise<Collected<TrackedTask>>;
+  /** `event.list`, newest first. */
+  activity(): Promise<Collected<Activity>>;
+  /** `journal.export` of every environment that answers, newest first. */
+  journal(): Promise<Collected<JournalLine>>;
+  configuration(): Promise<Configuration>;
+  /** What is not given is kept. */
+  saveConfiguration(change: Partial<Settings>): Promise<Configuration>;
+  /** `provider.list` with `test: true`: the providers' own test commands run. */
+  testProviders(): Promise<Configuration>;
+  // Actions. Each answers once done and fails with the code of the refusal. None is possible on
+  // an environment that cannot be reached.
+  /** `workspace.up`: a new workspace, or one started again. Answers with its slug. */
+  startWorkspace(workspace: NewWorkspace): Promise<string>;
+  /** The URL the environment gives now, in the browser of the workstation. */
+  openWorkspace(environment: string, slug: string): Promise<void>;
+  /** `worktree.remove`, never with `force`. */
+  removeWorktree(environment: string, path: string): Promise<void>;
+  /** `repo.check` of one clone, asked now. */
+  /** `environment.request-limit`; `true` when the environment has not applied it yet. */
+  requestLimit(environment: string, key: "max_workspaces" | "max_runs", value: number): Promise<boolean>;
+  checkKey(environment: string, project: string): Promise<KeyState>;
+  /** `route.remove`. */
+  removeRoute(environment: string, address: string): Promise<void>;
+  /** `route.list` with `probe`, for the route of this host. */
+  probeRoute(environment: string, host: string): Promise<Route>;
+  /** As `spillway env rm`: nothing is erased on the machine. */
+  removeEnvironment(name: string): Promise<void>;
+  /** `workspace.down`, never with `force`. */
+  workspaceDown(environment: string, slug: string): Promise<void>;
+  /** `environment.check`. */
+  checkEnvironment(environment: string): Promise<void>;
+  stopTask(orchestrator: string, task: string): Promise<void>;
+  retryTask(orchestrator: string, task: string): Promise<void>;
+  approveTask(orchestrator: string, task: string): Promise<void>;
+  /** `task.create`. Answers with the identifier of the task. */
+  createTask(task: NewTask): Promise<string>;
+  /** Export on `from`, import and assign on `to`, release on `from`. */
+  moveProject(project: string, from: string, to: string): Promise<void>;
+  markRead(ids: string[]): Promise<void>;
+  // Setting up (`specs/spec-ui-data.md`).
+  /** The test of the connection to a new environment: nothing is kept. */
+  probeEnvironment(name: string, address: string): Promise<OfferedEnvironment>;
+  /** Pins the key with this fingerprint, the one the operator confirmed, and no other. */
+  addEnvironment(name: string, address: string, fingerprint: string): Promise<OfferedEnvironment>;
+  /** The linked account, or `null`. The token is never given to the view. */
+  githubStatus(): Promise<string | null>;
+  startGithubLink(clientId?: string): Promise<GithubCode>;
+  /** `null` while GitHub waits for the code. */
+  pollGithubLink(): Promise<string | null>;
+  /** Erases the tokens on this workstation; deploy keys and repositories stay. */
+  unlinkGithub(): Promise<void>;
+  /** `page` starts at 1. */
+  githubRepositories(page: number): Promise<GithubRepositories>;
+  deployments(): Promise<Deployment[]>;
+  /** A new repository, then its deployment, ready for its first step. */
+  createProject(repository: NewRepository): Promise<DeploymentReady>;
+  /** The deployment of an existing repository, or the one that stopped. */
+  deployProject(environment: string, repository: string): Promise<DeploymentReady>;
+  /** Runs the next step, and that one only: after a failure, it is retried alone. */
+  stepDeployment(environment: string, repository: string): Promise<DeploymentStep>;
+  /** Takes a deployment off the list: what its steps did stays. */
+  abandonDeployment(environment: string, repository: string): Promise<void>;
+  /** `environment.history`, cached in memory by the core. */
+  history(environment: string, from: string, to: string, step: number): Promise<History>;
+  /** `run.list`, asked to a runner. */
+  listRuns(environment: string): Promise<Reading<Run>>;
+  /** `worktree.list`. */
+  listWorktrees(environment: string): Promise<Reading<Worktree>>;
+  /** `route.list`, without probing. */
+  listRoutes(environment: string): Promise<Route[]>;
+  /** `workspace.stats`. */
+  containers(environment: string, slug: string): Promise<ContainerUsage[]>;
+  /** `workspace.logs`, its default of 200 lines. */
+  logs(environment: string, slug: string): Promise<LogEntry[]>;
+}
+
+export interface FakeData {
+  environments: EnvironmentSnapshot[];
+  /** What the core computes from `environments`: a Rust test keeps them in step. */
+  attention: Issue[];
+  projects: ProjectGroup[];
+  orchestrators: Orchestrator[];
+  tasks: TrackedTask[];
+  activity: Activity[];
+  journal: JournalLine[];
+  configuration: Configuration;
+  runs: Record<string, Run[]>;
+  worktrees: Record<string, Worktree[]>;
+  routes: Record<string, Route[]>;
+  /** By workspace slug. */
+  containers: Record<string, ContainerUsage[]>;
+  logs: Record<string, LogEntry[]>;
+  /** The account linked to GitHub. */
+  github: string | null;
+}
+
+const defaults = { ...fake, ...derived } as unknown as FakeData;
+
+/** A made-up curve that ends on the last sample, with one gap. */
+function curve(end: EnvironmentSnapshot, from: string, to: string, step: number): History {
+  const stats = end.stats!;
+  const points: History["points"] = [];
+  const first = Date.parse(from);
+  const count = Math.floor((Date.parse(to) - first) / (step * 1000));
+  for (let i = 0; i <= count; i++) {
+    if (i === Math.floor(count / 3)) continue;
+    const wave = Math.round(Math.sin((count - i) * 0.9) * 6);
+    const cpu = Math.min(100, Math.max(0, stats.cpu_percent + wave));
+    const memory = Math.max(0, stats.mem_used_bytes + wave * 2 ** 24);
+    points.push({
+      time: new Date(first + i * step * 1000).toISOString(),
+      cpu_percent_mean: cpu,
+      cpu_percent_max: cpu,
+      mem_used_bytes_mean: memory,
+      mem_used_bytes_max: memory,
+    });
+  }
+  return { from, to, step, points };
+}
+
+/** Fake data. A Rust test checks that it still matches the contract types. */
+export function fakeClient(data: Partial<FakeData> = {}): DataClient {
+  // A copy: the actions change it.
+  const all = structuredClone({ ...defaults, ...data });
+  const { environments, runs, worktrees, routes, containers, logs } = all;
+  const read = new Set<string>();
+  let account = all.github ?? null;
+  /** Polls left before the code is taken as typed; `null`: no link started. */
+  let polls: number | null = null;
+  const deployments: Deployment[] = [];
+
+  /** As the core: a new name, and an address without spaces or options. */
+  function offered(name: string, address: string): OfferedEnvironment {
+    const part = "[A-Za-z0-9_.][A-Za-z0-9_.-]*";
+    if (name === "local" || !/^[a-z0-9][a-z0-9-]*$/.test(name)) throw new Error("invalid_request");
+    if (!new RegExp(`^${part}@${part}$`).test(address)) throw new Error("invalid_request");
+    if (environments.some((e) => e.name === name)) throw new Error("name_taken");
+    if (address.includes("unreachable")) throw new Error("unreachable");
+    const old = address.includes("outdated");
+    return {
+      name,
+      address,
+      fingerprint: `SHA256:made-up-fingerprint-of-${name}`,
+      version: old ? "9.0.0" : "0.1.0",
+      blocked: old ? "incompatible: update the spillway client" : null,
+    };
+  }
+
+  const find = (environment: string, repository: string) =>
+    deployments.find((d) => d.repository === repository && d.environment === environment);
+  /** Deployments whose key was shown, and those whose clone already failed once. */
+  const shownKeys = new Set<Deployment>();
+  const failedOnce = new Set<Deployment>();
+
+  function begin(environment: string, repository: string): DeploymentReady {
+    reachable(environment);
+    if (!account) throw new Error("not linked to GitHub");
+    if (!/^[^/\s]+\/[^/\s]+$/.test(repository)) throw new Error("invalid_request");
+    let found = find(environment, repository);
+    if (!found) deployments.push((found = { repository, environment, next: "adopt" }));
+    if (found.next === "done") found.next = "adopt";
+    return { ...found, notes: [] };
+  }
+
+  /**
+   * The key is to be added the first time; the clone of a repository named `*flaky*` fails once.
+   */
+  function step(environment: string, repository: string): DeploymentStep {
+    reachable(environment);
+    const found = find(environment, repository);
+    if (!found || found.next === "done") throw new Error("invalid_request");
+    const done: DeploymentStep = { ...found, key: null, url: null, notes: [] };
+    if (found.next === "adopt") {
+      done.notes = ["adopting Spillway 0.1.0"];
+      found.next = "key";
+    } else if (found.next === "key") {
+      if (shownKeys.has(found)) found.next = "clone";
+      else {
+        shownKeys.add(found);
+        done.key = { title: `spillway ${environment}`, public_key: "ssh-ed25519 AAAAmade-up", fingerprint: "SHA256:made-up-deploy-key", old_fingerprint: null };
+      }
+    } else if (found.next === "clone") {
+      if (repository.includes("flaky") && !failedOnce.has(found)) {
+        failedOnce.add(found);
+        throw new Error("cannot clone (failed)");
+      }
+      found.next = "workspace";
+    } else {
+      done.url = `https://${repository.split("/")[1]}-first-workspace.dev.example.com`;
+      found.next = "done";
+    }
+    return { ...done, next: found.next };
+  }
+
+  function reachable(name: string): EnvironmentSnapshot {
+    const found = environments.find((e) => e.name === name);
+    if (found?.status !== "ok") throw new Error(`cannot reach ${name}`);
+    return found;
+  }
+
+  /** What a silent environment said last, when something is held. */
+  function reading<T>(name: string, lists: Record<string, T[]>): Reading<T> {
+    const found = environments.find((e) => e.name === name);
+    if (found?.status === "ok") return { items: lists[name] ?? [], observed_at: null };
+    const items = lists[name];
+    if (!items || !found?.last_contact) throw new Error(`cannot reach ${name}`);
+    return { items, observed_at: found.last_contact };
+  }
+
+  async function answer<T>(value: () => T): Promise<T> {
+    return structuredClone(value());
+  }
+
+  let configuration = structuredClone(all.configuration);
+  const silent = () => environments.filter((e) => e.status !== "ok" && e.name !== null);
+  /** What the answering environments hold; the others are named. */
+  function collected<T>(items: T[], from: (item: T) => string): Collected<T> {
+    const missing = silent().map((e) => e.name!);
+    return { items: items.filter((i) => !missing.includes(from(i))), missing };
+  }
+
+  const thresholdOf = (environment: string, measure: "cpu" | "memory") =>
+    configuration.environment_thresholds[environment]?.[measure] ?? configuration.thresholds[measure];
+
+  /** Whether what the fake core computed still holds after the actions. */
+  function holds(issue: Issue): boolean {
+    const environment = environments.find((e) => e.name === issue.environment);
+    if (issue.type === "workspace-failed" || issue.type === "workspace-containers") {
+      return environment?.workspaces?.some((w) => w.slug === issue.slug) ?? false;
+    }
+    if (issue.type === "task-failed" || issue.type === "task-approval" || issue.type === "task-review") {
+      const state = { "task-failed": "failed", "task-approval": "waiting", "task-review": "review" }[issue.type];
+      return all.tasks.some(
+        (t) => t.orchestrator === issue.environment && t.task.id === issue.task && t.task.state === state,
+      );
+    }
+    if (issue.type === "cpu" || issue.type === "memory") {
+      return issue.value >= thresholdOf(issue.environment, issue.type);
+    }
+    return true;
+  }
+
+  /** An orchestrator that answers and runs: what changes something needs it. */
+  function orchestrator(name: string) {
+    reachable(name);
+    const found = all.orchestrators.find((o) => o.environment === name);
+    if (found?.state !== "running") throw new Error("unreachable");
+    return found;
+  }
+
+  async function act(name: string, change: (environment: EnvironmentSnapshot) => void): Promise<void> {
+    change(reachable(name));
+  }
+
+  function changeTask(orchestrator: string, id: string, from: TaskState[], change: Partial<Task>) {
+    return act(orchestrator, () => {
+      const found = all.tasks.find((t) => t.orchestrator === orchestrator && t.task.id === id);
+      if (!found) throw new Error("unknown_task");
+      if (!from.includes(found.task.state)) throw new Error("invalid_state");
+      Object.assign(found.task, change);
+    });
+  }
+
+  return {
+    startWorkspace: ({ environment: name, project, branch }) =>
+      answer(() => {
+        const environment = reachable(name);
+        const workspaces = (environment.workspaces ??= []);
+        const known = workspaces.find((w) => w.project === project && w.branch === branch);
+        if (known) {
+          Object.assign(known, { state: "running", error: null });
+          return known.slug;
+        }
+        if (!environment.repositories?.some((r) => r.project === project)) {
+          throw new Error("unknown_repo");
+        }
+        if (!/^[A-Za-z0-9._/-]+$/.test(branch) || branch.startsWith("-")) {
+          throw new Error("invalid_branch");
+        }
+        const limit = environment.info?.limits.max_workspaces;
+        if (limit !== undefined && workspaces.length >= limit) throw new Error("limit_reached");
+        const slug = `${project}-${branch}`.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+        workspaces.push({
+          slug,
+          project,
+          branch,
+          worktree: `/home/agent/spillway/${project}/worktrees/${slug}`,
+          url: `https://${slug}.dev.example.com`,
+          state: "running",
+          error: null,
+          containers: { running: 1, total: 1 },
+          warnings: [],
+          created_at: new Date().toISOString(),
+          created_by: "operator",
+        });
+        return slug;
+      }),
+    openWorkspace: (name, slug) =>
+      answer(() => {
+        const found = reachable(name).workspaces?.find((w) => w.slug === slug);
+        if (!found) throw new Error("unknown_workspace");
+        if (!found.url) throw new Error("no_url");
+      }),
+    removeWorktree: (name, path) =>
+      act(name, () => {
+        const found = worktrees[name]?.find((t) => t.path === path);
+        if (!found) throw new Error("unknown_worktree");
+        if (found.main || found.workspace !== null) throw new Error("worktree_in_use");
+        if (found.dirty_files !== 0) throw new Error("worktree_dirty");
+        worktrees[name] = worktrees[name]!.filter((t) => t !== found);
+      }),
+    requestLimit: (name, key, value) =>
+      answer(() => {
+        const environment = reachable(name);
+        const info = environment.info;
+        if (!info) throw new Error("unreachable");
+        // The workstation applies it at once; a remote one leaves it to its service.
+        if (info.kind !== "local") {
+          const ceiling = key === "max_runs" ? info.limits.runs_ceiling : info.limits.ceiling;
+          if (ceiling !== null && value > ceiling) throw new Error("limit_above_ceiling");
+          return true;
+        }
+        if (key === "max_workspaces" && value < (environment.workspaces?.length ?? 0)) {
+          throw new Error("invalid_request");
+        }
+        environment.info = { ...info, limits: { ...info.limits, [key]: value } };
+        return false;
+      }),
+    // The key of a repository named `*revoked*` was taken off GitHub.
+    checkKey: (name, project) =>
+      answer((): KeyState => {
+        const found = reachable(name).repositories?.find((r) => r.project === project);
+        if (!found) throw new Error("unknown_repo");
+        return found.remote.includes("revoked") ? "revoked" : "active";
+      }),
+    removeRoute: (name, address) =>
+      act(name, () => {
+        const found = routes[name]?.find((r) => r.host === address);
+        if (!found) throw new Error("invalid_request");
+        if (found.workspace !== null) throw new Error("route_in_use");
+        routes[name] = routes[name]!.filter((r) => r !== found);
+      }),
+    probeRoute: (name, host) =>
+      answer(() => {
+        const environment = reachable(name);
+        const found = routes[name]?.find((r) => r.host === host);
+        if (!found) throw new Error("invalid_request");
+        const up = environment.workspaces?.some(
+          (w) => w.slug === found.workspace && w.state === "running",
+        );
+        return { ...found, status: up ? 200 : 502, responds: up ?? false };
+      }),
+    removeEnvironment: (name) =>
+      answer(() => {
+        if (name === "local") throw new Error("invalid_request");
+        const at = environments.findIndex((e) => e.name === name);
+        if (at < 0) throw new Error("unknown_environment");
+        environments.splice(at, 1);
+      }),
+    workspaceDown: (name, slug) =>
+      act(name, (environment) => {
+        const worktree = worktrees[name]?.find((t) => t.workspace === slug);
+        if (worktree && worktree.dirty_files !== 0) throw new Error("worktree_dirty");
+        const left = environment.workspaces?.filter((w) => w.slug !== slug);
+        if (!left || left.length === environment.workspaces!.length) throw new Error("unknown_workspace");
+        environment.workspaces = left;
+      }),
+    checkEnvironment: (name) => act(name, () => {}),
+    stopTask: (orchestrator, task) =>
+      changeTask(orchestrator, task, ["waiting", "running", "review"], {
+        state: "failed",
+        waiting_reason: null,
+        error: "stopped",
+      }),
+    retryTask: (orchestrator, task) =>
+      changeTask(orchestrator, task, ["failed"], { state: "waiting", error: null }),
+    approveTask: (orchestrator, task) =>
+      changeTask(orchestrator, task, ["waiting"], { waiting_reason: null }),
+    createTask: ({ orchestrator: on, ...given }) =>
+      answer(() => {
+        if (!orchestrator(on).projects.includes(given.project)) {
+          throw new Error("project_not_assigned");
+        }
+        const id = `t-${all.tasks.length + 1}`;
+        const task: Task = {
+          id,
+          language: null,
+          environment: "automatic",
+          card: null,
+          ...given,
+          lane: "agent",
+          state: "waiting",
+          // The top level of the matrix waits for the operator.
+          waiting_reason: given.level >= 5 ? "approval" : null,
+          error: null,
+          model: null,
+          branch: null,
+          workspace: null,
+          created_at: new Date().toISOString(),
+          started_at: null,
+          progress: { percent: 0, done: [], current: null },
+          log: [],
+          result: null,
+          attempts: [],
+          pull_request: null,
+          review: null,
+        };
+        all.tasks.push({ orchestrator: on, task });
+        return id;
+      }),
+    moveProject: (project, from, to) =>
+      answer(() => {
+        const old = orchestrator(from);
+        const next = orchestrator(to);
+        if (!old.projects.includes(project)) throw new Error("project_not_assigned");
+        if (next.projects.includes(project)) throw new Error("project_already_assigned");
+        old.projects = old.projects.filter((p) => p !== project);
+        next.projects = [...next.projects, project].sort();
+        for (const tracked of all.tasks) {
+          if (tracked.orchestrator !== from || tracked.task.project !== project) continue;
+          tracked.orchestrator = to;
+          // Its session is stopped: it waits again.
+          if (tracked.task.state === "running") tracked.task.state = "waiting";
+        }
+      }),
+    testProviders: () =>
+      answer(() => {
+        for (const one of configuration.providers) {
+          const on = environments.find((e) => e.name === one.environment);
+          if (on?.status === "ok") one.responds = one.configured;
+        }
+        return configuration;
+      }),
+    markRead: (ids) => answer(() => void ids.forEach((id) => read.add(id))),
+    probeEnvironment: (name, address) => answer(() => offered(name, address)),
+    addEnvironment: (name, address, fingerprint) =>
+      answer(() => {
+        const found = offered(name, address);
+        if (found.fingerprint !== fingerprint) throw new Error("fingerprint_changed");
+        environments.push({
+          name,
+          address,
+          status: found.blocked ? "incompatible" : "ok",
+          reason: found.blocked,
+          version: found.version,
+          last_contact: null,
+          info: null,
+          stats: null,
+          checks: null,
+          repositories: null,
+          workspaces: null,
+        });
+        return found;
+      }),
+    githubStatus: () => answer(() => account),
+    startGithubLink: () =>
+      answer(() => {
+        polls = 1;
+        return { code: "ABCD-1234", page: "https://github.com/login/device", interval: 1 };
+      }),
+    pollGithubLink: () =>
+      answer(() => {
+        if (polls === null) throw new Error("no_link_pending");
+        if (polls-- > 0) return null;
+        polls = null;
+        return (account = "octo-example");
+      }),
+    unlinkGithub: () =>
+      answer(() => {
+        account = null;
+        polls = null;
+      }),
+    githubRepositories: (page) =>
+      answer(() => {
+        if (!account) throw new Error("not linked to GitHub");
+        const repositories = [
+          { repository: "acme/demo-api", private: true, spillway: true },
+          { repository: "acme/demo-docs", private: false, spillway: false },
+          { repository: "acme/demo-legacy", private: true, spillway: null },
+        ];
+        return { repositories: page === 1 ? repositories : [], more: false, installed: true };
+      }),
+    deployments: () => answer(() => deployments),
+    createProject: ({ environment, name, owner }) =>
+      answer(() => begin(environment, `${owner || account}/${name}`)),
+    deployProject: (environment, repository) => answer(() => begin(environment, repository)),
+    stepDeployment: (environment, repository) => answer(() => step(environment, repository)),
+    abandonDeployment: (environment, repository) =>
+      answer(() => {
+        const found = find(environment, repository);
+        if (!found) throw new Error("invalid_request");
+        deployments.splice(deployments.indexOf(found), 1);
+      }),
+    orchestrators: () => answer(() => all.orchestrators),
+    tasks: () => answer(() => collected(all.tasks, (t) => t.orchestrator)),
+    // The events were read before an environment fell silent: all are kept.
+    activity: () => answer(() => ({ items: all.activity, missing: [] })),
+    journal: () => answer(() => collected(all.journal, (l) => l.environment)),
+    configuration: () => answer(() => configuration),
+    saveConfiguration: (change) => answer(() => (configuration = { ...configuration, ...change })),
+    listEnvironments: () => answer(() => environments),
+    attention: () =>
+      answer(() =>
+        all.attention.filter(holds).map((i) => ({
+          ...i,
+          ...(i.type === "cpu" || i.type === "memory"
+            ? { threshold: thresholdOf(i.environment, i.type) }
+            : {}),
+          read: read.has(i.id),
+        })),
+      ),
+    projects: () => answer(() => all.projects),
+    history: (name, from, to, step) =>
+      answer(() => {
+        const environment = reachable(name);
+        return environment.stats
+          ? curve(environment, from, to, step)
+          : { from, to, step, points: [] };
+      }),
+    listRuns: (name) => answer(() => reading(name, runs)),
+    listWorktrees: (name) => answer(() => reading(name, worktrees)),
+    listRoutes: (name) => answer(() => (reachable(name), routes[name] ?? [])),
+    containers: (name, slug) => answer(() => (reachable(name), containers[slug] ?? [])),
+    logs: (name, slug) => answer(() => (reachable(name), logs[slug] ?? [])),
+  };
+}

@@ -31,8 +31,35 @@ fn walk(value: &Value, path: &mut Vec<String>, report: &mut Report<'_>) {
         [runs, env, key] if runs == "runs" && env == "env" => Some(key.as_str()),
         _ => None,
     };
-    if let Some(message) = suspicion(key, text) {
+    // The digest that pins an image is long and random, and public.
+    let searched = if is_image(path) {
+        without_digest(text)
+    } else {
+        text
+    };
+    if let Some(message) = suspicion(key, searched) {
         report.warning(path, "secret_suspected", &message, HINT);
+    }
+}
+
+/// The fields that hold an image reference.
+fn is_image(path: &[String]) -> bool {
+    let path: Vec<&str> = path.iter().map(String::as_str).collect();
+    matches!(
+        path.as_slice(),
+        ["runs" | "agents", "image"] | ["agents", "roles", _, "image"]
+    )
+}
+
+/// An image reference without its `@sha256:<digest>`, if it ends with one.
+fn without_digest(reference: &str) -> &str {
+    match reference.split_once("@sha256:") {
+        Some((name, digest))
+            if digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_hexdigit()) =>
+        {
+            name
+        }
+        _ => reference,
     }
 }
 

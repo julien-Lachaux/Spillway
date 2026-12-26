@@ -67,14 +67,27 @@ fn help_lists_every_command() {
 }
 
 #[test]
-fn not_implemented_commands_exit_2_on_stderr() {
-    let o = run(&["orchestrator"]);
-    assert_eq!(o.status.code(), Some(2));
-    assert!(o.stdout.is_empty(), "nothing on stdout");
-    assert_eq!(
-        stderr(&o),
-        "spillway: 'orchestrator' is not implemented yet (see specs/)\n"
-    );
+fn a_command_group_alone_prints_its_help() {
+    for group in ["orchestrator", "task"] {
+        let o = run(&[group]);
+        assert_eq!(o.status.code(), Some(0), "{group}");
+        assert!(stdout(&o).starts_with(&format!("spillway {group}: ")));
+    }
+}
+
+#[test]
+fn a_malformed_orchestrator_or_task_line_exits_2() {
+    for args in [
+        &["orchestrator", "run"][..],
+        &["orchestrator", "assign", "demo"],
+        &["orchestrator", "assign", "demo", "local", "--max-attempts"],
+        &["task", "done", "t-1", "--card", "c"],
+        &["task", "link", "t-1", "--card", "c", "--card", "d"],
+    ] {
+        let o = run(args);
+        assert_eq!(o.status.code(), Some(2), "{args:?}: {}", stderr(&o));
+        assert!(o.stdout.is_empty());
+    }
 }
 
 #[test]

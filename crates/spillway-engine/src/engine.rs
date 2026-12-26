@@ -40,6 +40,10 @@ pub trait ContainerEngine: Send + Sync {
     /// run is a success.
     async fn stop(&self, id: &ContainerId, grace: Duration) -> Result<(), EngineError>;
 
+    /// Take away the restart policy of a container, running or not: from then on the engine
+    /// never starts it by itself.
+    async fn disable_restart(&self, id: &ContainerId) -> Result<(), EngineError>;
+
     async fn remove(&self, id: &ContainerId, opts: RemoveOpts) -> Result<Removed, EngineError>;
 
     /// Wait for the end of the container. On [`ExitOutcome::TimedOut`] it still runs: the caller

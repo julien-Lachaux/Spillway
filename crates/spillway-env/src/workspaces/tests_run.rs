@@ -1,0 +1,413 @@
+//! `workspace.tests-start` and `tests-show`: the test commands the project declares, as they are
+//! at the base branch, run on a runner through `runq-remote` from the worktree.
+//!
+//! Their argv need the operator's approval, as `up` and `down`. Like an agent session, a run is
+//! handed to a supervisor process and outlives the call. `passed` is only ever said of a clean
+//! worktree whose every declared command ended with status 0.
+
+use std::collections::VecDeque;
+use std::ffi::OsStr;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use spillway_common::envelope::{ContractError, ErrorCode};
+use spillway_common::request::{Actor, Request};
+use spillway_common::workspace::WorkspaceState;
+use spillway_engine::WorkspaceNames;
+
+use super::agent::{end_processes, lock_soon, now, MARKER};
+use super::approval::{self, Hook};
+use super::declared;
+use super::exec::{self, Spec};
+use super::git::Git;
+use super::project;
+use super::store::{create_private_dir, write_atomically};
+use super::{internal, runtime, up, Context, Output};
+use crate::machine::{read_bounded, Machine};
+
+const PROGRAM: &str = "runq-remote";
+const MAX_STATE_BYTES: u64 = 64 * 1024;
+const MAX_LOG_BYTES: u64 = 2 << 20;
+const MAX_LINE_CHARS: usize = 2000;
+/// Above the runner's own limit (3 h by default), queueing included.
+const LIMIT: Duration = Duration::from_secs(24 * 3600);
+/// `EX_UNAVAILABLE`: nothing ran.
+const UNREACHABLE: i32 = 69;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Run {
+    marker: String,
+    base: String,
+    /// The head of the worktree when the run started.
+    commit: String,
+    /// Name and argv of each declared command.
+    commands: Vec<(String, Vec<String>)>,
+    started_at: String,
+    finished_at: Option<String>,
+    outcome: Option<String>,
+    /// The command that did not end well.
+    command: Option<String>,
+    exit_code: Option<i32>,
+    supervisor: Option<i32>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct TestsStatus {
+    pub slug: String,
+    /// `running` or `exited`.
+    pub state: &'static str,
+    /// `passed`, `red`, `runner_unreachable`, `timeout`, `cancelled`, `error`, or `none` when the
+    /// project declares no test.
+    pub outcome: Option<String>,
+    pub commit: Option<String>,
+    pub base: Option<String>,
+    pub command: Option<String>,
+    pub exit_code: Option<i32>,
+    pub started_at: Option<String>,
+    pub finished_at: Option<String>,
+    /// The end of the output.
+    pub lines: Vec<String>,
+}
+
+struct Files {
+    dir: PathBuf,
+}
+
+impl Files {
+    fn new(state: &Path, slug: &str) -> Self {
+        Self {
+            dir: state.join("tests").join(slug),
+        }
+    }
+
+    fn state(&self) -> PathBuf {
+        self.dir.join("run.json")
+    }
+    fn lock(&self) -> PathBuf {
+        self.dir.join("run.lock")
+    }
+    fn log(&self) -> PathBuf {
+        self.dir.join("log")
+    }
+
+    fn load(&self) -> Result<Option<Run>, ContractError> {
+        match read_bounded(&self.state(), MAX_STATE_BYTES) {
+            Ok(bytes) => serde_json::from_slice(&bytes)
+                .map(Some)
+                .map_err(|_| internal("the state of the test run cannot be understood")),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(internal(format!("cannot read the test run: {e}"))),
+        }
+    }
+
+    fn save(&self, run: &Run) -> Result<(), ContractError> {
+        let text = serde_json::to_vec(run).map_err(|e| internal(e.to_string()))?;
+        write_atomically(&self.state(), &text, 0o600)
+            .map_err(|e| internal(format!("cannot write the test run: {e}")))
+    }
+
+    fn supervised(&self) -> bool {
+        File::open(self.lock()).is_ok_and(|f| f.try_lock_shared().is_err())
+    }
+}
+
+/// `runq-remote` of the system folders, else of the account.
+fn program(machine: &Machine) -> Option<PathBuf> {
+    machine
+        .program(PROGRAM)
+        .filter(|p| p.is_file())
+        .or_else(|| {
+            machine
+                .in_home(".local/bin/runq-remote")
+                .filter(|p| p.is_file())
+        })
+}
+
+fn status(files: &Files, slug: &str, tail: usize) -> Result<Output, ContractError> {
+    let mut run = files.load()?;
+    let mut running = false;
+    if run.as_ref().is_some_and(|r| r.finished_at.is_none()) {
+        running = files.supervised();
+        if !running {
+            // Read again: the supervisor may just have finished.
+            run = files.load()?;
+            if let Some(gone) = run.as_mut().filter(|r| r.finished_at.is_none()) {
+                gone.outcome = Some("error".into());
+            }
+        }
+    }
+    let mut lines = VecDeque::new();
+    if let Ok(bytes) = read_bounded(&files.log(), MAX_LOG_BYTES * 2) {
+        for line in String::from_utf8_lossy(&bytes).lines() {
+            lines.push_back(line.to_string());
+            if lines.len() > tail {
+                lines.pop_front();
+            }
+        }
+    }
+    let run = run.as_ref();
+    Ok(Output::Tests(Box::new(TestsStatus {
+        slug: slug.into(),
+        state: if running { "running" } else { "exited" },
+        outcome: run.and_then(|r| r.outcome.clone()),
+        commit: run.map(|r| r.commit.clone()),
+        base: run.map(|r| r.base.clone()),
+        command: run.and_then(|r| r.command.clone()),
+        exit_code: run.and_then(|r| r.exit_code),
+        started_at: run.map(|r| r.started_at.clone()),
+        finished_at: run.and_then(|r| r.finished_at.clone()),
+        lines: lines.into(),
+    })))
+}
+
+pub async fn start(
+    context: &Context<'_>,
+    request: &Request,
+    slug: &str,
+    base: &str,
+) -> Result<Output, ContractError> {
+    if !matches!(request.actor, Actor::Operator | Actor::Orchestrator) {
+        return Err(ContractError::new(
+            ErrorCode::NotPermitted,
+            "workspace.tests-start is for the operator and the orchestrator",
+        ));
+    }
+    context.store.load(slug)?;
+    let _repositories = context.store.lock_repositories()?;
+    let _lock = context.store.lock_workspace(slug)?;
+    let record = context.store.load(slug)?;
+    if record.state != WorkspaceState::Running {
+        return Err(ContractError::new(
+            ErrorCode::WorkspaceNotReady,
+            "the workspace is not ready: run `workspace up` first",
+        ));
+    }
+    let project = up::present_worktree(context, &record).await?;
+    let files = Files::new(context.store.dir(), slug);
+    let busy = || ContractError::new(ErrorCode::Busy, "the tests of this workspace are running");
+    // A supervisor that wrote its end still holds the lock for an instant: not a run.
+    let ended = files.load()?.is_some_and(|r| r.finished_at.is_some());
+    if files.supervised() && !ended {
+        return Err(busy());
+    }
+
+    let git = Git::new(context.machine)?;
+    let base_commit = declared::base_commit(&git, &project.repo, base).await?;
+    let commands = match declared::definition_text(&git, &project.repo, &base_commit).await? {
+        Some(text) => project::test_commands(&text)?,
+        None => Vec::new(),
+    };
+    // What runs is what will be published.
+    if !commands.is_empty() && git.dirty_files(&record.worktree).await? > 0 {
+        return Err(ContractError::new(
+            ErrorCode::WorktreeDirty,
+            "the worktree has changes that are not committed: tests run on what is committed",
+        ));
+    }
+    for (name, argv) in &commands {
+        let hook = Hook::of_test(name);
+        approval::check(context.store.dir(), &record.project, slug, hook, argv)?;
+    }
+    if !commands.is_empty() && program(context.machine).is_none() {
+        return Err(ContractError::new(
+            ErrorCode::NotConfigured,
+            "runq-remote is not installed on this environment",
+        ));
+    }
+
+    create_private_dir(&files.dir).map_err(|e| internal(format!("cannot create the run: {e}")))?;
+    let mut options = OpenOptions::new();
+    options.create(true).truncate(false).read(true).write(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let lock = options
+        .open(files.lock())
+        .map_err(|e| internal(format!("cannot open the run lock: {e}")))?;
+    if ended {
+        lock_soon(&lock).map_err(|()| busy())?;
+    } else {
+        lock.try_lock().map_err(|_| busy())?;
+    }
+    let _ = fs::remove_file(files.log());
+    let started_at = now();
+    let none = commands.is_empty();
+    let mut run = Run {
+        marker: format!("{slug}/tests-{started_at}-{}", std::process::id()),
+        base: base.into(),
+        commit: git.commit_of(&record.worktree, "HEAD").await?,
+        commands,
+        started_at: started_at.clone(),
+        finished_at: none.then_some(started_at),
+        outcome: none.then(|| "none".into()),
+        command: None,
+        exit_code: None,
+        supervisor: None,
+    };
+    files.save(&run)?;
+    if !none {
+        // The supervisor gets the locked file as its standard input, and the lock with it.
+        let spawned = std::env::current_exe().and_then(|exe| {
+            std::process::Command::new(exe)
+                .args(["tests", "supervise", slug])
+                .env_remove(MARKER)
+                .current_dir("/")
+                .stdin(Stdio::from(lock))
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+        });
+        if let Err(e) = spawned {
+            run.finished_at = Some(now());
+            run.outcome = Some("error".into());
+            files.save(&run)?;
+            return Err(runtime(format!("cannot start the tests: {e}")));
+        }
+    }
+    status(&files, slug, 0)
+}
+
+pub fn show(context: &Context<'_>, slug: &str, tail: u32) -> Result<Output, ContractError> {
+    context.store.load(slug)?;
+    status(&Files::new(context.store.dir(), slug), slug, tail as usize)
+}
+
+/// End what runs and remove the files of a removed workspace.
+pub fn forget(context: &Context<'_>, slug: &str) -> Result<(), ContractError> {
+    let files = Files::new(context.store.dir(), slug);
+    if let Some(run) = files.load()?.filter(|r| r.finished_at.is_none()) {
+        end_processes(&run.marker, run.supervisor.filter(|_| files.supervised()));
+    }
+    match fs::remove_dir_all(&files.dir) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => {
+            Err(internal(format!("cannot delete the test run: {e}")))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// `N` of the runner's `runq: end of <task>: code N, done, <s> s`: said only of a command that
+/// ran to its end, by every version of `runq`.
+fn job_status(line: &str) -> Option<i32> {
+    let (_, rest) = line.strip_prefix("runq: end of ")?.split_once(": code ")?;
+    let (code, rest) = rest.split_once(", ")?;
+    rest.starts_with("done, ").then(|| code.parse().ok())?
+}
+
+/// The body of the supervisor (`spillway-env tests supervise <slug>`).
+pub async fn supervise(context: &Context<'_>, slug: &str) -> Result<(), ContractError> {
+    #[cfg(unix)]
+    let leader = rustix::process::setsid()
+        .ok()
+        .map(|pid| pid.as_raw_nonzero().get());
+    #[cfg(not(unix))]
+    let leader = None;
+    WorkspaceNames::new(slug).map_err(|_| ContractError::invalid("invalid workspace slug"))?;
+    let files = Files::new(context.store.dir(), slug);
+    let mut run = files
+        .load()?
+        .filter(|r| r.finished_at.is_none())
+        .ok_or_else(|| ContractError::invalid("no test run to supervise"))?;
+    let record = context.store.load(slug)?;
+    run.supervisor = leader;
+    files.save(&run)?;
+
+    let mut options = OpenOptions::new();
+    options.create(true).append(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut log = options.open(files.log()).ok();
+    let mut written = 0;
+    let mut write = |line: &str| {
+        // The end matters most, but a run that prints without end stops being kept.
+        if written < MAX_LOG_BYTES * 2 - MAX_LINE_CHARS as u64 * 4 {
+            if let Some(file) = &mut log {
+                let line: String = line.chars().take(MAX_LINE_CHARS).collect();
+                written += line.len() as u64 + 1;
+                let _ = writeln!(file, "{line}");
+            }
+        }
+    };
+
+    let base = format!("origin/{}", run.base);
+    let env = [
+        (MARKER, run.marker.as_str()),
+        ("SPILLWAY_RUNQ_BASE", base.as_str()),
+        ("SPILLWAY_WORKSPACE_SLUG", record.slug.as_str()),
+    ];
+    let mut outcome = "passed";
+    let (mut command, mut exit_code) = (None, None);
+    for (name, argv) in &run.commands {
+        // The status of this command, if the runner says it ran to its end.
+        let mut ran = None;
+        // Last thing before the execution, on the very arguments that are run.
+        let approved = approval::check(
+            context.store.dir(),
+            &record.project,
+            slug,
+            Hook::of_test(name),
+            argv,
+        );
+        let done = match (approved, program(context.machine)) {
+            (Err(e), _) => Err(e.message),
+            (Ok(()), None) => Err("runq-remote is not installed".into()),
+            (Ok(()), Some(program)) => {
+                let mut args = vec![OsStr::new("--label"), OsStr::new(slug), OsStr::new("--")];
+                args.extend(argv.iter().map(OsStr::new));
+                let spec = Spec {
+                    program: &program,
+                    args: &args,
+                    cwd: &record.worktree,
+                    env: &env,
+                    limit: LIMIT,
+                };
+                let mut read = |line: &str| {
+                    ran = job_status(line).or(ran);
+                    write(line);
+                };
+                exec::stream(context.machine, &spec, &mut read).await
+            }
+        };
+        outcome = match &done {
+            Ok(Some(0)) => continue,
+            // The command's own status, whatever the number.
+            Ok(Some(code)) if ran == Some(*code) => "red",
+            Ok(Some(UNREACHABLE)) => "runner_unreachable",
+            Ok(Some(124)) => "timeout",
+            Ok(Some(130)) | Ok(None) => "cancelled",
+            // `runq-remote` or the runner failed: the command did not run to its end.
+            Ok(Some(_)) => "error",
+            Err(why) => {
+                write(&format!("spillway-env: {why}"));
+                "error"
+            }
+        };
+        command = Some(name.clone());
+        exit_code = done.ok().flatten();
+        break;
+    }
+    end_processes(&run.marker, leader);
+    run.outcome = Some(outcome.into());
+    run.command = command;
+    run.exit_code = exit_code;
+    run.finished_at = Some(now());
+    files.save(&run)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::job_status;
+
+    #[test]
+    fn only_the_end_of_a_command_that_ran_gives_its_status() {
+        let line = |how: &str| format!("runq: end of box-1-2: code 2, {how}, 3 s");
+        assert_eq!(job_status(&line("done")), Some(2));
+        for how in ["timeout", "cancelled", "disconnected"] {
+            assert_eq!(job_status(&line(how)), None, "{how}");
+        }
+        assert_eq!(job_status("runq: request refused"), None);
+    }
+}

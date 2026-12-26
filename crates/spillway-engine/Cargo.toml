@@ -39,3 +39,7 @@ required-features = ["testing", "podman"]
 [[test]]
 name = "agent"
 required-features = ["testing"]
+
+[[test]]
+name = "instance"
+required-features = ["testing"]

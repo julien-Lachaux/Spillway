@@ -24,8 +24,8 @@ const HELP: &str = "\
 spillway-orchestrator routing: choose the model of a task
 
 Usage: spillway-orchestrator routing pick --level <n> --lane agent|single --project <id>
-       [--agent <role>] [--task <id> --approval <approval-id>] [--failures <n>]
-       [--exclude <model>,...] [--json]
+       [--agent <role>] [--task <id> --repo <owner/repo> --approval <approval-id>]
+       [--failures <n>] [--exclude <model>,...] [--json]
 
 Options:
   --level <n>           level of the task, from its brief
@@ -33,7 +33,9 @@ Options:
   --project <id>        project of the task; private unless the matrix says otherwise
   --agent <role>        agent role of the task
   --task <id>           task id, needed with --approval
-  --approval <id>       approval recorded by 'spillway-log approve' for this task
+  --repo <owner/repo>   repository of the task, needed with --approval
+  --approval <id>       approval recorded by 'spillway-log approve' for this task of this
+                        repository
   --failures <n>        failed attempts so far (red tests or refused review)
   --exclude <models>    models out of quota, unreachable or already failed
   --json                print one JSON object on stdout
@@ -52,6 +54,7 @@ struct Options {
     project: String,
     agent: Option<String>,
     task: Option<String>,
+    repo: Option<String>,
     approval: Option<String>,
     failures: u32,
     exclude: Vec<String>,
@@ -76,6 +79,7 @@ fn options(args: Vec<std::ffi::OsString>) -> Result<Option<Options>, String> {
     }
     let (mut level, mut lane, mut project, mut agent) = (None, None, None, None);
     let (mut task, mut approval, mut failures) = (None, None, None);
+    let mut repo = None;
     let mut exclude = Vec::new();
     let mut json = false;
     while let Some(word) = words.next() {
@@ -89,6 +93,7 @@ fn options(args: Vec<std::ffi::OsString>) -> Result<Option<Options>, String> {
             "--project" => &mut project,
             "--agent" => &mut agent,
             "--task" => &mut task,
+            "--repo" => &mut repo,
             "--approval" => &mut approval,
             "--failures" => &mut failures,
             "--exclude" => {
@@ -133,10 +138,13 @@ fn options(args: Vec<std::ffi::OsString>) -> Result<Option<Options>, String> {
     if let Some(task) = &task {
         spillway_log::fields::task(task)?;
     }
+    if let Some(repo) = &repo {
+        spillway_log::fields::repo(repo)?;
+    }
     if let Some(approval) = &approval {
         spillway_log::fields::id(approval)?;
-        if task.is_none() {
-            return Err("--approval needs --task".into());
+        if task.is_none() || repo.is_none() {
+            return Err("--approval needs --task and --repo".into());
         }
     }
     let failures = failures.map_or(Ok(0), |v| number("--failures", &v))?;
@@ -146,6 +154,7 @@ fn options(args: Vec<std::ffi::OsString>) -> Result<Option<Options>, String> {
         project,
         agent,
         task,
+        repo,
         approval,
         failures,
         exclude,
@@ -178,19 +187,24 @@ fn matrix() -> Result<Matrix, Failure> {
     })
 }
 
-/// The level of the approval recorded in this machine's journal under this id, for this task.
-fn approved_level(id: &str, task: &str) -> Result<u32, Failure> {
+/// The level of the approval recorded in this machine's journal under this id, for this task of
+/// this repository.
+fn approved_level(id: &str, task: &str, repo: &str) -> Result<u32, Failure> {
     let path = journal::default_path().map_err(|m| fail(EXIT_INTERNAL, m))?;
     let content = journal::read(&path)
         .map_err(|e| fail(EXIT_INTERNAL, format!("cannot read the journal: {e}")))?;
-    content
-        .events
-        .iter()
-        .find_map(|(_, event)| match event {
-            Event::Approve(a) if a.id == id && a.task == task => Some(a.level),
-            _ => None,
-        })
-        .ok_or_else(|| fail(EXIT_INVALID, "--approval is not an approval of this task."))
+    let found = content.events.iter().find_map(|(_, event)| match event {
+        Event::Approve(a) if a.id == id && a.task == task => Some(a),
+        _ => None,
+    });
+    match found {
+        Some(a) if a.is_of(task, repo) => Ok(a.level),
+        Some(a) if a.repo.is_none() => Err(fail(EXIT_INVALID, a.without_repo_advice(repo))),
+        _ => Err(fail(
+            EXIT_INVALID,
+            "--approval is not an approval of this task of this repository.",
+        )),
+    }
 }
 
 fn reason(o: &Options, pick: &Pick) -> String {
@@ -250,8 +264,8 @@ fn print(text: &str) {
 
 fn pick(o: &Options) -> Result<(), Failure> {
     let matrix = matrix()?;
-    let approved_level = match (&o.approval, &o.task) {
-        (Some(id), Some(task)) => Some(approved_level(id, task)?),
+    let approved_level = match (&o.approval, &o.task, &o.repo) {
+        (Some(id), Some(task), Some(repo)) => Some(approved_level(id, task, repo)?),
         _ => None,
     };
     let pick = matrix

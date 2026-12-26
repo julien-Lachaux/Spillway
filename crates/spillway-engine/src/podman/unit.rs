@@ -53,7 +53,10 @@ pub fn proxy_unit(unit: &ProxyUnit<'_>) -> Result<UnitFile, EngineError> {
                 "a unit file cannot mount {source:?}: letters, digits, '/._-' only"
             )));
         }
-        volumes.push_str(&format!("Volume={source}:{target}:ro\n"));
+        // `z`: with SELinux enforcing, a container cannot read a file of the home folder until it
+        // is relabelled; without SELinux, Podman ignores it. Shared, not private (`Z`): route
+        // files are added while the proxy runs.
+        volumes.push_str(&format!("Volume={source}:{target}:ro,z\n"));
     }
     let ProxyUnit {
         name,
@@ -124,7 +127,7 @@ mod tests {
             "Image=sha256:0123abcd",
             "Network=edge",
             "PublishPort=127.0.0.1:8880:8080",
-            "Volume=/home/a/routes:/etc/traefik/routes:ro",
+            "Volume=/home/a/routes:/etc/traefik/routes:ro,z",
             "DropCapability=ALL",
             "NoNewPrivileges=true",
         ] {

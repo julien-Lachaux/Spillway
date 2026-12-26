@@ -155,7 +155,7 @@ pub struct Facts {
 
 impl Facts {
     /// `home` is the agent account's: everything read there is its own word.
-    pub fn read(home: &Path) -> Self {
+    pub fn read(machine: &Machine, home: &Path) -> Self {
         let count =
             |folder: &str, extension: Option<&str>| match std::fs::read_dir(home.join(folder)) {
                 Ok(entries) => Some(
@@ -170,21 +170,34 @@ impl Facts {
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(0),
                 Err(_) => None,
             };
-        let attached = match read_untrusted(&home.join(".ssh/authorized_keys"), MAX_KEYS_BYTES) {
-            Ok(bytes) => Some(
-                String::from_utf8_lossy(&bytes)
-                    .lines()
-                    .any(|l| !l.trim_start().starts_with('#') && l.contains("runq-gate")),
-            ),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(false),
-            Err(_) => None,
-        };
+        // sshd reads the file root manages where `bootstrap.sh` set it, else the account's own.
+        let managed = machine
+            .account_name(home)
+            .map(|name| machine.path("etc/ssh/authorized_keys").join(name));
+        let attached = managed
+            .into_iter()
+            .chain([home.join(".ssh/authorized_keys")])
+            .map(|file| holds_queue_key(&file))
+            .try_fold(false, |found, one| Some(found | one?));
         Self {
             workspaces: count(".local/state/spillway/workspaces", Some("workspace")),
             queued_runs: count("runq/queue/tickets", None),
             attached_devs: attached,
             installed: installed_version(),
         }
+    }
+}
+
+/// Whether the keys file lets a run queue client in. `None`: it cannot be read.
+fn holds_queue_key(file: &Path) -> Option<bool> {
+    match read_untrusted(file, MAX_KEYS_BYTES) {
+        Ok(bytes) => Some(
+            String::from_utf8_lossy(&bytes)
+                .lines()
+                .any(|l| !l.trim_start().starts_with('#') && l.contains("runq-gate")),
+        ),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(false),
+        Err(_) => None,
     }
 }
 
@@ -355,7 +368,7 @@ pub fn submit(machine: &Machine, settings: &Settings, asked: &Asked) -> Result<(
         .home
         .as_deref()
         .ok_or_else(|| ContractError::new(ErrorCode::Internal, "the home folder is not known"))?;
-    validate(asked, settings, &Facts::read(home))?;
+    validate(asked, settings, &Facts::read(machine, home))?;
     let folder = machine.path(REQUESTS_DIR);
     if !folder.is_dir() {
         return Err(ContractError::new(
@@ -575,9 +588,41 @@ mod tests {
     }
 
     #[test]
+    fn a_key_file_that_root_manages_attaches_its_client_too() {
+        let root = tempfile::tempdir().unwrap();
+        let machine = Machine {
+            root: root.path().to_path_buf(),
+            home: None,
+            programs: None,
+            uid: Some(0),
+            session: None,
+        };
+        let home = root.path().join("home/spillway-agent");
+        std::fs::create_dir_all(&home).unwrap();
+        let keys = machine.path("etc/ssh/authorized_keys");
+        std::fs::create_dir_all(&keys).unwrap();
+        let passwd = format!("spillway-agent:x:1000:1000::{}:/bin/bash\n", home.display());
+        std::fs::write(machine.path("etc/passwd"), passwd).unwrap();
+        assert_eq!(Facts::read(&machine, &home).attached_devs, Some(false));
+        std::fs::write(
+            keys.join("spillway-agent"),
+            "restrict,command=\"/usr/local/bin/runq-gate\" ssh-ed25519 AAAA\n",
+        )
+        .unwrap();
+        assert_eq!(Facts::read(&machine, &home).attached_devs, Some(true));
+    }
+
+    #[test]
     fn facts_come_from_the_home_of_the_agent() {
         let home = tempfile::tempdir().unwrap();
-        let none = Facts::read(home.path());
+        let machine = Machine {
+            root: home.path().join("root"),
+            home: None,
+            programs: None,
+            uid: Some(0),
+            session: None,
+        };
+        let none = Facts::read(&machine, home.path());
         assert_eq!(
             (none.workspaces, none.queued_runs, none.attached_devs),
             (Some(0), Some(0), Some(false))
@@ -596,7 +641,7 @@ mod tests {
             "# runq-gate\ncommand=\"/usr/local/bin/runq-gate\" ssh-ed25519 AAAA\n",
         )
         .unwrap();
-        let some = Facts::read(home.path());
+        let some = Facts::read(&machine, home.path());
         assert_eq!(
             (some.workspaces, some.queued_runs, some.attached_devs),
             (Some(1), Some(1), Some(true))

@@ -21,9 +21,12 @@ pub fn exit_status(code: &str) -> u8 {
         "lock_format_unsupported" | "definition_schema_newer" | "definition_too_new" => {
             EXIT_INCOMPATIBLE
         }
-        "version_not_installed" | "binary_checksum_mismatch" | "io_error" | "network_error" => {
-            EXIT_MACHINE
-        }
+        "version_not_installed"
+        | "binary_checksum_mismatch"
+        | "io_error"
+        | "network_error"
+        | "release_signature_invalid"
+        | "hook_not_installed" => EXIT_MACHINE,
         _ => EXIT_PROJECT,
     }
 }
@@ -70,7 +73,6 @@ impl Problem {
         }
     }
 
-    #[cfg(test)]
     pub fn warning(code: &str, path: &str, message: impl Into<String>) -> Self {
         Self {
             severity: Severity::Warning,
@@ -291,6 +293,7 @@ mod tests {
             ("binary_checksum_mismatch", 4),
             ("io_error", 4),
             ("network_error", 4),
+            ("release_signature_invalid", 4),
         ] {
             assert_eq!(exit_status(code), status, "{code}");
         }

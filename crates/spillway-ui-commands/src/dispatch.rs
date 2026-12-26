@@ -1,0 +1,353 @@
+//! From the name of a command and its JSON arguments to its JSON result.
+
+use std::collections::BTreeMap;
+
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use spillway_ui_data::{Overrides, Thresholds};
+
+use crate::actions::NewTask;
+use crate::settings::Welcome;
+use crate::{App, CommandError, Fleet};
+
+/// The names the view invokes.
+pub const COMMANDS: [&str; 44] = [
+    "list_environments",
+    "attention",
+    "projects",
+    "orchestrators",
+    "tasks",
+    "activity",
+    "journal",
+    "configuration",
+    "save_configuration",
+    "workspace_up",
+    "workspace_down",
+    "workspace_open",
+    "worktree_remove",
+    "route_remove",
+    "route_probe",
+    "environment_remove",
+    "check_environment",
+    "task_stop",
+    "task_retry",
+    "task_approve",
+    "task_create",
+    "project_move",
+    "provider_test",
+    "mark_read",
+    "history",
+    "list_runs",
+    "list_worktrees",
+    "list_routes",
+    "containers",
+    "logs",
+    "environment_probe",
+    "environment_add",
+    "github_status",
+    "github_link_start",
+    "github_link_poll",
+    "deployments",
+    "project_create",
+    "project_deploy",
+    "project_step",
+    "project_abandon",
+    "github_unlink",
+    "github_repositories",
+    "key_check",
+    "environment_limit",
+];
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Nothing {}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Environment {
+    environment: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Workspace {
+    environment: String,
+    slug: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Up {
+    environment: String,
+    project: String,
+    branch: String,
+    base: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Cloned {
+    environment: String,
+    project: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OfWorktree {
+    environment: String,
+    path: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OfRoute {
+    environment: String,
+    address: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Probed {
+    environment: String,
+    host: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OfTask {
+    orchestrator: String,
+    task: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Period {
+    environment: String,
+    from: String,
+    to: String,
+    step: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Limit {
+    environment: String,
+    key: String,
+    value: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Save {
+    shortcuts_enabled: Option<bool>,
+    thresholds: Option<Thresholds>,
+    environment_thresholds: Option<Overrides>,
+    shortcuts: Option<BTreeMap<String, String>>,
+    welcome: Option<Welcome>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Move {
+    project: String,
+    from: String,
+    to: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Marks {
+    ids: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Probe {
+    name: String,
+    address: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Add {
+    name: String,
+    address: String,
+    fingerprint: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Link {
+    client_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Create {
+    environment: String,
+    name: String,
+    owner: Option<String>,
+    public: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Deploy {
+    environment: String,
+    repository: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Page {
+    page: u32,
+}
+
+fn arguments<T: DeserializeOwned>(value: Value) -> Result<T, CommandError> {
+    serde_json::from_value(value).map_err(|e| CommandError::new("invalid_request", e.to_string()))
+}
+
+fn result<T: Serialize>(done: Result<T, CommandError>) -> Result<Value, CommandError> {
+    serde_json::to_value(done?).map_err(|e| CommandError::new("internal", e.to_string()))
+}
+
+impl<F: Fleet> App<F> {
+    /// Run one command. `args` is an object, empty for a command without arguments.
+    pub fn dispatch(&self, command: &str, args: Value) -> Result<Value, CommandError> {
+        match command {
+            "list_environments" | "attention" | "projects" | "orchestrators" | "tasks"
+            | "activity" | "journal" | "configuration" | "provider_test" | "github_status"
+            | "github_link_poll" | "github_unlink" | "deployments" => {
+                let Nothing {} = arguments(args)?;
+                match command {
+                    "list_environments" => result(self.list_environments()),
+                    "attention" => result(self.attention()),
+                    "projects" => result(self.projects()),
+                    "orchestrators" => result(self.orchestrators()),
+                    "tasks" => result(self.tasks()),
+                    "activity" => result(self.activity()),
+                    "journal" => result(self.journal()),
+                    "provider_test" => result(self.provider_test()),
+                    "github_status" => result(self.github_status()),
+                    "github_link_poll" => result(self.github_link_poll()),
+                    "github_unlink" => result(self.github_unlink()),
+                    "deployments" => result(self.deployments()),
+                    _ => result(self.configuration()),
+                }
+            }
+            "environment_probe" => {
+                let a: Probe = arguments(args)?;
+                result(self.environment_probe(&a.name, &a.address))
+            }
+            "environment_add" => {
+                let a: Add = arguments(args)?;
+                result(self.environment_add(&a.name, &a.address, &a.fingerprint))
+            }
+            "github_link_start" => {
+                let a: Link = arguments(args)?;
+                result(self.github_link_start(a.client_id.as_deref()))
+            }
+            "project_create" => {
+                let a: Create = arguments(args)?;
+                let owner = a.owner.as_deref();
+                result(self.project_create(&a.environment, &a.name, owner, a.public))
+            }
+            "project_deploy" | "project_step" | "project_abandon" => {
+                let a: Deploy = arguments(args)?;
+                match command {
+                    "project_deploy" => result(self.project_deploy(&a.environment, &a.repository)),
+                    "project_step" => result(self.project_step(&a.environment, &a.repository)),
+                    _ => result(self.project_abandon(&a.environment, &a.repository)),
+                }
+            }
+            "github_repositories" => {
+                let a: Page = arguments(args)?;
+                result(self.github_repositories(a.page))
+            }
+            "save_configuration" => {
+                let a: Save = arguments(args)?;
+                result(self.save_configuration(
+                    a.shortcuts_enabled,
+                    a.thresholds,
+                    a.environment_thresholds,
+                    a.shortcuts,
+                    a.welcome,
+                ))
+            }
+            "task_create" => {
+                let a: NewTask = arguments(args)?;
+                result(self.task_create(a))
+            }
+            "project_move" => {
+                let a: Move = arguments(args)?;
+                result(self.project_move(&a.project, &a.from, &a.to))
+            }
+            "workspace_up" => {
+                let a: Up = arguments(args)?;
+                let base = a.base.as_deref();
+                result(self.workspace_up(&a.environment, &a.project, &a.branch, base))
+            }
+            "key_check" => {
+                let a: Cloned = arguments(args)?;
+                result(self.key_check(&a.environment, &a.project))
+            }
+            "environment_limit" => {
+                let a: Limit = arguments(args)?;
+                result(self.environment_limit(&a.environment, &a.key, a.value))
+            }
+            "worktree_remove" => {
+                let a: OfWorktree = arguments(args)?;
+                result(self.worktree_remove(&a.environment, &a.path))
+            }
+            "route_remove" => {
+                let a: OfRoute = arguments(args)?;
+                result(self.route_remove(&a.environment, &a.address))
+            }
+            "route_probe" => {
+                let a: Probed = arguments(args)?;
+                result(self.route_probe(&a.environment, &a.host))
+            }
+            "check_environment" | "environment_remove" | "list_runs" | "list_worktrees"
+            | "list_routes" => {
+                let Environment { environment } = arguments(args)?;
+                match command {
+                    "check_environment" => result(self.check_environment(&environment)),
+                    "environment_remove" => result(self.environment_remove(&environment)),
+                    "list_runs" => result(self.list_runs(&environment)),
+                    "list_worktrees" => result(self.list_worktrees(&environment)),
+                    _ => result(self.list_routes(&environment)),
+                }
+            }
+            "workspace_down" | "workspace_open" | "containers" | "logs" => {
+                let a: Workspace = arguments(args)?;
+                match command {
+                    "workspace_down" => result(self.workspace_down(&a.environment, &a.slug)),
+                    "workspace_open" => result(self.workspace_open(&a.environment, &a.slug)),
+                    "containers" => result(self.containers(&a.environment, &a.slug)),
+                    _ => result(self.logs(&a.environment, &a.slug)),
+                }
+            }
+            "task_stop" | "task_retry" | "task_approve" => {
+                let a: OfTask = arguments(args)?;
+                match command {
+                    "task_stop" => result(self.task_stop(&a.orchestrator, &a.task)),
+                    "task_retry" => result(self.task_retry(&a.orchestrator, &a.task)),
+                    _ => result(self.task_approve(&a.orchestrator, &a.task)),
+                }
+            }
+            "mark_read" => {
+                let a: Marks = arguments(args)?;
+                result(self.mark_read(&a.ids))
+            }
+            "history" => {
+                let a: Period = arguments(args)?;
+                result(self.history(&a.environment, &a.from, &a.to, a.step))
+            }
+            _ => Err(CommandError::new(
+                "unknown_command",
+                format!("'{command}' is not a command of the interface"),
+            )),
+        }
+    }
+}

@@ -6,6 +6,7 @@
 // Errors are rare and end the program: their size does not matter, readable signatures do.
 #![allow(clippy::result_large_err)]
 
+mod agents;
 mod brief_command;
 mod cache;
 mod check;
@@ -20,6 +21,7 @@ mod managed;
 mod output;
 mod paths;
 mod release;
+mod signature;
 mod tree;
 mod validator;
 
@@ -86,6 +88,11 @@ fn run(raw: &[OsString]) -> u8 {
             Err(p) if p.code == "invalid_usage" => output::print_failure(&p, args.json),
             Err(p) => Report::new(String::new(), 0, vec![p]).print(args.json, args.quiet),
         },
+        Some("agents") => in_project(&args, raw, |tree, _| {
+            let version = spillway_common::version();
+            Ok(agents::command(tree, version, args.json, args.quiet))
+        })
+        .unwrap_or_else(|p| output::print_failure(&p, args.json)),
         Some("brief") => {
             let p = args
                 .strict()
@@ -149,6 +156,7 @@ fn open_project(args: &Args) -> Result<(Box<dyn Tree>, String, Plan, Version), P
         // No release source: the commands that open a project this way never download. Those that
         // may (init, sync, upgrade) are in `commands`.
         None,
+        &|| signature::load(&signature::key_files()),
     )?;
     Ok((tree, lock_text, plan, header.version))
 }

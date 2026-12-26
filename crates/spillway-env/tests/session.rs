@@ -211,3 +211,103 @@ fn rpc_calls_are_not_checked() {
     ok(&m.rpc("workspace.up", json!({"repo": "demo", "branch": "feat"})));
     ok(&m.rpc("workspace.down", json!({ "slug": SLUG })));
 }
+
+// --- The call journal (`calls.jsonl`) --------------------------------------
+
+const JOURNAL: &str = "home/.local/state/spillway/calls.jsonl";
+const ROOT_JOURNAL: &str = "root/var/lib/spillway/calls.jsonl";
+
+impl Machine {
+    fn journal(&self, relative: &str) -> Vec<Value> {
+        fs::read_to_string(self.path(relative))
+            .unwrap_or_default()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    }
+
+    fn forget(&self) {
+        fs::remove_file(self.path(JOURNAL)).unwrap();
+    }
+}
+
+#[test]
+fn changes_and_refusals_are_journalled_and_reads_are_not() {
+    let m = Machine::new();
+    // The two `up` of the setup, by the orchestrator.
+    let lines = m.journal(JOURNAL);
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[0]["command"], "workspace.up");
+    assert_eq!(lines[0]["actor"], "orchestrator");
+    assert_eq!(lines[0]["target"], SLUG);
+    assert_eq!(lines[0]["args"], json!({"repo": "demo", "branch": "feat"}));
+    assert_eq!(lines[0]["code"], "ok");
+    assert_eq!(lines[0]["v"], 1);
+    assert!(lines[0]["duration_ms"].is_u64() && lines[0]["at"].is_string());
+    let mode = std::os::unix::fs::PermissionsExt::mode(
+        &fs::metadata(m.path(JOURNAL)).unwrap().permissions(),
+    );
+    assert_eq!(mode & 0o777, 0o600);
+
+    m.forget();
+    ok(&m.cli(&m.repo("demo"), &["workspace", "list"]));
+    assert!(!m.path(JOURNAL).exists());
+
+    refused(&m.cli(&m.repo("demo-2"), &["workspace", "down", SLUG, "--force"]));
+    let lines = m.journal(JOURNAL);
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0]["code"], "session_mismatch");
+    assert_eq!(lines[0]["target"], SLUG);
+    assert_eq!(lines[0]["actor"], "unknown");
+    assert_eq!(lines[0]["args"], json!({"slug": SLUG, "force": true}));
+}
+
+#[test]
+fn nothing_secret_reaches_the_journal() {
+    let m = Machine::new();
+    m.forget();
+    let token = "ghp_0123456789abcdefABCD";
+    let url = format!("https://jane:{token}@github.com/acme/demo");
+    m.rpc("repo.prepare", json!({"url": url}));
+    m.rpc(
+        "identity.setup",
+        json!({"emails": {"github": "jane@example.com", "gitlab": "jane@example.com"}}),
+    );
+    m.rpc("workspace.up", json!({"repo": "demo", "branch": token}));
+    let text = fs::read_to_string(m.path(JOURNAL)).unwrap();
+    assert_eq!(text.lines().count(), 3, "{text}");
+    for secret in [token, "jane", "example.com"] {
+        assert!(!text.contains(secret), "{text}");
+    }
+}
+
+#[test]
+fn a_call_as_root_is_journalled_outside_the_agent_home() {
+    let m = Machine::new();
+    m.forget();
+    let dir = m.repo("demo");
+    let output = m
+        .command(&dir, &["workspace", "down", SLUG, "--json"])
+        .env("SPILLWAY_TEST_UID", "0")
+        .output()
+        .unwrap();
+    assert_eq!(result(&output)["error"]["code"], "not_permitted");
+    assert!(!m.path(JOURNAL).exists());
+    let lines = m.journal(ROOT_JOURNAL);
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0]["code"], "not_permitted");
+    assert!(m.worktree(SLUG).is_dir());
+}
+
+#[test]
+fn a_journal_that_cannot_be_written_only_warns() {
+    let m = Machine::new();
+    m.forget();
+    m.write("home/victim", "kept");
+    symlink(m.path("home/victim"), m.path(JOURNAL)).unwrap();
+    let output = m.cli(&m.repo("demo"), &["workspace", "down", SLUG]);
+    ok(&output);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("not in the call journal"), "{stderr}");
+    assert_eq!(fs::read_to_string(m.path("home/victim")).unwrap(), "kept");
+}

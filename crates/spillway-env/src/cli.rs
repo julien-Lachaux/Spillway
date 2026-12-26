@@ -28,7 +28,8 @@ Commands:
                       remote: requests for the root service; local: applied at once
   install --version <x.y.z> [--roles <role,...>]
                       the binaries of this environment's roles, from the release, checksum
-                      verified: as root on a remote environment, without root on a local one
+                      verified, and signature when /etc/spillway/release.pub is there: as
+                      root on a remote environment, without root on a local one
   setup [--name <name>] [--operator <name>] [--port <port>] [--image <ref>]
         [--runner <name>]
                       local environment: settings, proxy and metrics, without root
@@ -58,9 +59,10 @@ Commands:
   identity status     whether the Git identity is configured
   identity setup --github-email <address> --gitlab-email <address>
                       configure Git to use it
-  project approve <project> [--workspace <slug>]
+  project approve <project> [--workspace <slug>] [--fingerprint <fingerprint>]
                       operator only (--actor operator): show the project's up and down
-                      commands and approve them on this environment
+                      commands and their fingerprint; with it, approve them on this
+                      environment
   workspace list [--project <project>]
   workspace show <slug>
   workspace up <project> <branch> [--base <ref>]
@@ -72,13 +74,29 @@ Commands:
   worktree remove <path> [--force]
   route list [--probe]
   route remove <host or URL>
+  agent start <slug> --role <role> --provider <name> --model <model>
+              --brief-file <path> --attempt <n> --timeout-seconds <n>
+                      detached agent session in the worktree (operator, orchestrator)
+  agent show <slug>   state, outcome and tokens of the session
+  agent stop <slug>   end the session and its processes (operator, orchestrator)
+  agent logs <slug> [--tail <n>]
+  project definition <project> [--base <branch>]
+                      the definition and agent overlays of the base branch
+  workspace tests-start <slug> --base <branch>
+                      run the declared tests on the runner (operator, orchestrator)
+  workspace tests-show <slug> [--tail <n>]
+  workspace changes <slug> --base <ref>
+                      head commit, clean or not, files changed since the base
+  provider check [--test]
+                      providers of agents configured here; --test runs their test
   journal export [--since YYYY-MM-DD]
                       events of the attempt journal (read-only)
+  run list [--project <project>] [--limit <n>]
+                      runs of this runner, the last to arrive first (50 by default)
+  run output <id> [--tail <n>]
+                      end of the output of a run (200 lines by default)
   version             version and supported contracts, one JSON line
   rpc                 read one JSON request on stdin, answer in JSON lines
-
-Not implemented yet (see specs/):
-  run
 
 Options:
   --json              print the result as JSON (the same as rpc)
@@ -108,6 +126,14 @@ pub enum Invocation {
     MetricsCollect,
     /// `metrics install`, on the command line only.
     MetricsInstall,
+    /// `tests supervise <slug>`, run by `workspace.tests-start`.
+    SuperviseTests {
+        slug: String,
+    },
+    /// `agent supervise <slug>`, run by `agent.start`: the command line only.
+    Supervise {
+        slug: String,
+    },
     /// `self-update`, run by the root service: the command line only.
     SelfUpdate {
         agent_user: String,
@@ -169,10 +195,26 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
             agent_user: agent_user.into(),
         });
     }
+    if let ["agent", "supervise", slug] = words[..] {
+        return Ok(Invocation::Supervise { slug: slug.into() });
+    }
+    if let ["tests", "supervise", slug] = words[..] {
+        return Ok(Invocation::SuperviseTests { slug: slug.into() });
+    }
     // These groups and command sort their own options out.
     let own_options = matches!(
         words.first(),
-        Some(&("repo" | "identity" | "project" | "workspace" | "worktree" | "route"))
+        Some(
+            &("repo"
+                | "identity"
+                | "project"
+                | "workspace"
+                | "worktree"
+                | "route"
+                | "agent"
+                | "provider"
+                | "run")
+        )
     ) || words
         .get(..2)
         .is_some_and(|w| w[0] == "environment" && w[1].starts_with("request-"))
@@ -217,6 +259,10 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
                 request.args = crate::journal::from_cli(rest).map_err(usage)?;
                 return Ok(Invocation::Run(request));
             }
+            if matches!(request.command.as_str(), "run.list" | "run.output") {
+                request.args = crate::runs::from_cli(&request.command, rest).map_err(usage)?;
+                return Ok(Invocation::Run(request));
+            }
             if crate::workspaces::handles(&request.command) {
                 request.args = crate::workspaces::args::from_cli(&request.command, rest)?;
                 return Ok(Invocation::Run(request));
@@ -230,6 +276,21 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
             }
         }
     }
+}
+
+/// Who calls a command that is not a [`Request`]: as for one, on an already parsed line.
+pub fn actor(args: &[OsString], model: Option<&str>) -> Actor {
+    let mut args = args.iter().filter_map(|a| a.to_str());
+    let mut actor = None;
+    while let Some(arg) = args.next() {
+        let value = match arg.strip_prefix("--actor") {
+            Some("") => args.next(),
+            Some(attached) => attached.strip_prefix('='),
+            None => continue,
+        };
+        actor = value.and_then(|v| v.parse().ok());
+    }
+    actor.unwrap_or_else(|| declared_actor(model))
 }
 
 /// `$SPILLWAY_MODEL`, set by the Git identity: a model id, or `human` for the operator. A wrong

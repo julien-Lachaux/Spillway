@@ -24,13 +24,15 @@
 #
 # Exit codes: the remote command's; 124 timeout on the runner; 130 cancelled;
 # 69 (EX_UNAVAILABLE) runner unreachable or snapshot not transferred (nothing ran: the caller may
-# fall back); 2 usage.
+# fall back); 64 (EX_USAGE) usage, missing setting or request refused by the runner (nothing ran).
+# The command may end with any of these too: only the runner's line
+# "runq: end of <task>: code N, done" on stderr says that N is the command's own status.
 set -euo pipefail
 
 say() { printf 'runq-remote: %s\n' "$*" >&2; }
 die() {
   say "$1"
-  exit "${2:-2}"
+  exit "${2:-64}"
 }
 
 # Settings helper: installed next to this script, or in the repo.
@@ -41,7 +43,7 @@ done
 # shellcheck source=../../bin/spillway-settings.sh
 . "$settings_lib" || {
   echo "runq-remote: spillway-settings missing, install it in $here" >&2
-  exit 2
+  exit 64
 }
 adopt_former SPILLWAY_RUNQ_HOST SPILLWAY_RUNQ_PROJECT SPILLWAY_RUNQ_SSH SPILLWAY_RUNQ_BASE \
   SPILLWAY_RUNQ_CONFIG

@@ -26,8 +26,9 @@ pub use unit::{proxy_unit, unit_path, ProxyUnit, UnitFile};
 
 pub const PODMAN_KIND: EngineKind = EngineKind::new("podman");
 
-/// Oldest major version supported.
-const MIN_MAJOR: u32 = 5;
+/// Oldest version supported, as (major, minor): `podman update --restart`, which removes a
+/// restart policy, appeared in 5.1.
+const MIN_VERSION: (u32, u32) = (5, 1);
 
 /// Containers whose stats are asked for in one call, to bound the command line.
 const STATS_BATCH: usize = 100;
@@ -67,6 +68,7 @@ struct Facts {
     capabilities: Capabilities,
     /// Path of the engine's API socket, whether it listens or not.
     socket: Option<PathBuf>,
+    storage: parse::Storage,
 }
 
 impl PodmanEngine {
@@ -195,11 +197,13 @@ impl ContainerEngine for PodmanEngine {
             true,
             format!("{} {}", caps.kind.as_str(), caps.version),
         )];
-        let supported = parse::major(&caps.version).is_some_and(|major| major >= MIN_MAJOR);
+        // A version that cannot be read is refused.
+        let supported = parse::release(&caps.version).is_some_and(|found| found >= MIN_VERSION);
+        let (major, minor) = MIN_VERSION;
         checks.push(entry(
             "engine-version",
             supported,
-            format!("version {}, {MIN_MAJOR} or later required", caps.version),
+            format!("Podman {}, {major}.{minor} or later required", caps.version),
         ));
         checks.push(entry(
             "engine-rootless",
@@ -283,6 +287,11 @@ impl ContainerEngine for PodmanEngine {
         Ok(())
     }
 
+    async fn disable_restart(&self, id: &ContainerId) -> Result<(), EngineError> {
+        self.call(args::disable_restart(id)).await?;
+        Ok(())
+    }
+
     async fn remove(&self, id: &ContainerId, opts: RemoveOpts) -> Result<Removed, EngineError> {
         self.call_remove(args::remove(id, opts)).await
     }
@@ -310,14 +319,24 @@ impl ContainerEngine for PodmanEngine {
     async fn inspect(&self, id: &ContainerId) -> Result<ContainerPosture, EngineError> {
         let facts = self.facts().await?;
         let inspected = self.inspect_one(id).await?;
-        // A named volume can itself be a bind mount: look at what each one points to.
-        let volumes = inspected.volume_names()?;
-        let mut devices = BTreeMap::new();
-        for name in volumes {
+        // A named volume can itself be a bind mount, and has an owner: look at each one.
+        let named = inspected.volume_names()?;
+        let by_path = inspected.volume_paths(&facts.storage);
+        let mut volumes = BTreeMap::new();
+        for (name, required) in named
+            .into_iter()
+            .map(|n| (n, true))
+            .chain(by_path.into_iter().map(|n| (n, false)))
+        {
+            if volumes.contains_key(name.as_str()) {
+                continue;
+            }
             let answer = self
                 .call(args::strings(["volume", "inspect", name.as_str()]))
                 .await;
             let stdout = match answer {
+                // Not a volume after all: the path is judged as part of the storage.
+                Err(EngineError::NotFound(_)) if !required => continue,
                 // Not "the container is gone", which an audit would skip.
                 Err(EngineError::NotFound(_)) => {
                     return Err(EngineError::UntrustedOutput(
@@ -326,11 +345,9 @@ impl ContainerEngine for PodmanEngine {
                 }
                 other => other?,
             };
-            if let Some(device) = parse::volume_device(&stdout)? {
-                devices.insert(name.to_string(), device);
-            }
+            volumes.insert(name.to_string(), parse::volume_details(&stdout)?);
         }
-        Ok(inspected.posture(&devices, facts.socket.as_deref()))
+        Ok(inspected.posture(&volumes, facts.socket.as_deref(), &facts.storage))
     }
 
     async fn stats(&self, ids: &[ContainerId]) -> Result<Vec<ContainerStats>, EngineError> {

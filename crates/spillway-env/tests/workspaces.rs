@@ -35,12 +35,14 @@ struct Container {
     name: &'static str,
     label: Option<&'static str>,
     memory: u64,
+    restart: &'static str,
 }
 
 const WEB: Container = Container {
     name: "web",
     label: None,
     memory: 1 << 29,
+    restart: "no",
 };
 
 impl Machine {
@@ -66,12 +68,19 @@ impl Machine {
         m
     }
 
-    /// `project approve demo`, as the operator.
+    /// `project approve demo`, as the operator: read the commands, then approve what was read.
     fn approve(&self, more: &[&str]) -> Output {
+        self.approve_project("demo", more)
+    }
+
+    fn approve_project(&self, project: &str, more: &[&str]) -> Output {
         let args = [
-            "project", "approve", "demo", "--actor", "operator", "--json",
+            "project", "approve", project, "--actor", "operator", "--json",
         ];
-        self.cli(&[&args[..], more].concat())
+        let args = [&args[..], more].concat();
+        let shown = data(&self.cli(&args));
+        let fingerprint = shown["fingerprint"].as_str().unwrap().to_string();
+        self.cli(&[&args[..], &["--fingerprint", &fingerprint]].concat())
     }
 
     fn forget_approvals(&self) {
@@ -124,6 +133,8 @@ case "$1 $2" in
      for f in "$E"/containers/*; do [ -f "$f" ] || continue; printf '%s' "$sep"; cat "$f"; sep=,; done
      echo ']' ;;
   "inspect "*) cat "$E/inspect-$last" ;;
+  "update "*) [ ! -e "$E/no-update" ] || {{ echo "Error: unknown flag" >&2; exit 125; }}
+     echo "update $last" >> "$E/log" ;;
   "stop "*) echo "stop $last" >> "$E/log" ;;
   "rm "*) echo "rm $last" >> "$E/log"; rm -f "$E/containers/$last"; echo "$last" ;;
   "stats "*) cat "$E/stats" ;;
@@ -146,8 +157,9 @@ esac"#
         let inspected = json!([{
             "Name": name, "State": {"OOMKilled": false, "ExitCode": 0},
             "EffectiveCaps": [], "Mounts": [],
+            "Config": {"Hostname": "0123456789ab"}, "NetworkSettings": {"Networks": {}},
             "HostConfig": {
-                "Privileged": false, "NetworkMode": "bridge", "PidMode": "private",
+                "Privileged": false, "RestartPolicy": {"Name": container.restart}, "NetworkMode": "bridge", "PidMode": "private",
                 "IpcMode": "private", "UTSMode": "private", "CapAdd": [],
                 "SecurityOpt": ["no-new-privileges"], "ReadonlyRootfs": true,
                 "Memory": container.memory, "MemorySwap": container.memory,
@@ -518,6 +530,7 @@ fn a_container_down_leaves_is_named_by_down_and_by_a_failed_up() {
         name: "db",
         label: Some("elsewhere"),
         memory: 1 << 29,
+        restart: "no",
     };
     let status = Command::new("/bin/sh")
         .args(["-c", &m.start("demo-feat", &stray)])
@@ -652,7 +665,13 @@ fn nothing_changes_on_a_machine_at_another_layout() {
     ] {
         failure(&m.rpc(command, args), "not_configured");
     }
-    assert!(!m.path("home/.local/state").exists());
+    // The four refusals are in the call journal, and nothing else was made.
+    let mut left: Vec<_> = fs::read_dir(m.path("home/.local/state/spillway"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    left.sort();
+    assert_eq!(left, ["calls.jsonl", "calls.jsonl.lock"]);
     data(&m.rpc("workspace.list", json!({})));
 }
 
@@ -722,6 +741,29 @@ fn a_container_without_a_limit_fails_the_workspace_and_is_stopped() {
 }
 
 #[test]
+fn a_container_with_a_restart_policy_fails_the_workspace_and_loses_it() {
+    let m = Machine::new();
+    let again = Container {
+        restart: "always",
+        ..WEB
+    };
+    m.hooks("demo", &m.start("demo-feat", &again));
+    m.commit(&m.repo("demo"));
+    let error = failure(&m.up("feat"), "posture_violation");
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains("has a restart policy"), "{message}");
+    assert!(!message.contains("could not be removed"), "{message}");
+    let id = id_of("ws-demo-feat-web");
+    assert_eq!(m.read("engine/log"), format!("update {id}\nstop {id}\n"));
+    assert!(!m.route("demo-feat").exists());
+
+    m.write("engine/no-update", "");
+    let error = failure(&m.up("feat"), "posture_violation");
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains("could not be removed"), "{message}");
+}
+
+#[test]
 fn an_infra_label_does_not_exempt_a_container_from_the_audit() {
     let m = Machine::new();
     let loose = Container { memory: 0, ..WEB };
@@ -772,6 +814,31 @@ fn an_older_environment_runs_nothing_of_the_project() {
         m.show("demo-feat")["error"]["code"],
         "project_requires_newer"
     );
+}
+
+#[test]
+fn a_workspace_that_comes_to_pin_a_newer_version_is_only_cleaned_up() {
+    let m = with_agent("exit 0");
+    m.write(
+        "home/spillway/demo/worktrees/demo-feat/.spillway/lock.toml",
+        "lock_format = 1\nversion = \"999.0.0\"\n",
+    );
+    m.commit(&m.worktree("demo-feat").display().to_string());
+
+    let based = json!({"slug": "demo-feat", "base": "main"});
+    for (command, args) in [
+        ("agent.start", start_args()),
+        ("workspace.tests-start", based.clone()),
+        ("workspace.changes", based),
+    ] {
+        let error = failure(&m.rpc(command, args), "project_requires_newer");
+        assert!(error.to_string().contains("999.0.0"), "{error}");
+    }
+    assert_eq!(m.agent("agent.show")["started_at"], Value::Null);
+
+    data(&m.rpc("agent.stop", json!({"slug": "demo-feat"})));
+    data(&m.rpc("workspace.down", json!({"slug": "demo-feat"})));
+    assert!(!m.worktree("demo-feat").exists());
 }
 
 #[test]
@@ -989,7 +1056,7 @@ fn a_command_never_approved_is_not_run_until_the_operator_approves_it() {
     );
     failure(&m.up("feat"), "command_not_approved");
 
-    let o = m.cli(&[
+    let args = [
         "project",
         "approve",
         "demo",
@@ -997,7 +1064,18 @@ fn a_command_never_approved_is_not_run_until_the_operator_approves_it() {
         "demo-feat",
         "--actor",
         "operator",
-    ]);
+    ];
+    // Shown first: nothing is approved yet.
+    let o = m.cli(&args);
+    text(
+        &o,
+        &["NOT approved", "argv[0]  \".spillway/up\"", "--fingerprint"],
+    );
+    failure(&m.up("feat"), "command_not_approved");
+    let shown = stdout(&o);
+    let after = shown.split("--fingerprint ").nth(1).unwrap();
+    let fingerprint = after.split_whitespace().next().unwrap();
+    let o = m.cli(&[&args[..], &["--fingerprint", fingerprint]].concat());
     text(
         &o,
         &[
@@ -1120,4 +1198,714 @@ fn a_workspace_that_fails_its_audit_loses_its_route() {
     );
     failure(&m.up("feat"), "posture_violation");
     assert!(!m.route("demo-feat").exists());
+}
+
+/// `up` of `demo` `feat` with a web container that mounts `source` read-only.
+fn up_mounting(m: &Machine, source: &str) -> Output {
+    let mount = json!([{"Type": "bind", "Source": source, "Destination": "/m", "RW": false}]);
+    let start = m
+        .start("demo-feat", &WEB)
+        .replace(r#""Mounts":[]"#, &format!(r#""Mounts":{mount}"#));
+    assert!(start.contains("/m"));
+    m.hooks("demo", &start);
+    m.commit(&m.repo("demo"));
+    m.up("feat")
+}
+
+#[test]
+fn a_mount_of_keys_runtime_folders_or_spillways_folders_fails_the_workspace() {
+    for protected in [
+        "home/.ssh",
+        "home",
+        "home/.config/spillway/environment.conf",
+        "home/.local/state/spillway",
+        "home/spillway",
+        "home/spillway/demo/repo",
+        "home/spillway/demo/worktrees",
+        "root/etc/spillway",
+    ] {
+        let m = Machine::new();
+        let source = m.text(protected);
+        let error = failure(&up_mounting(&m, &source), "posture_violation");
+        let message = error["message"].as_str().unwrap();
+        assert!(message.contains(&source), "{protected}: {message}");
+        let id = id_of("ws-demo-feat-web");
+        assert_eq!(m.read("engine/log"), format!("stop {id}\n"), "{protected}");
+        assert!(!m.route("demo-feat").exists());
+    }
+    let m = Machine::new();
+    failure(&up_mounting(&m, "/run/user/1000/bus"), "posture_violation");
+}
+
+#[test]
+fn a_link_in_the_worktree_is_judged_by_where_it_leads() {
+    let m = Machine::new();
+    fs::create_dir_all(m.path("home/.ssh")).unwrap();
+    let repo = m.repo("demo");
+    std::os::unix::fs::symlink(m.path("home/.ssh"), PathBuf::from(&repo).join("keys")).unwrap();
+    let source = m.text("home/spillway/demo/worktrees/demo-feat/keys");
+    let error = failure(&up_mounting(&m, &source), "posture_violation");
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains("SSH"), "{message}");
+}
+
+#[test]
+fn a_workspace_may_mount_its_own_worktree() {
+    let m = Machine::new();
+    let source = m.text("home/spillway/demo/worktrees/demo-feat");
+    data(&up_mounting(&m, &source));
+}
+
+#[test]
+fn a_grouped_project_may_read_its_groups_shared_context() {
+    for (writable, passes) in [(false, true), (true, false)] {
+        let m = Machine::new();
+        m.write("home/spillway/shop/.spillway-group", "");
+        fs::create_dir_all(m.path("home/spillway/shop/context")).unwrap();
+        m.project(
+            "shop/front",
+            Some(&DEFINITION.replace("\"demo\"", "\"front\"")),
+        );
+        data(&m.approve_project("shop/front", &[]));
+        let source = m.text("home/spillway/shop/context");
+        let mount =
+            json!([{"Type": "bind", "Source": source, "Destination": "/c", "RW": writable}]);
+        let start = m
+            .start("front-feat", &WEB)
+            .replace(r#""Mounts":[]"#, &format!(r#""Mounts":{mount}"#));
+        m.hooks("shop/front", &start);
+        m.commit(&m.repo("shop/front"));
+        let output = m.rpc(
+            "workspace.up",
+            json!({"repo": "shop/front", "branch": "feat"}),
+        );
+        if passes {
+            data(&output);
+        } else {
+            failure(&output, "posture_violation");
+        }
+    }
+}
+
+#[test]
+fn a_command_changed_after_it_was_read_is_not_approved() {
+    let m = Machine::new();
+    m.forget_approvals();
+    failure(&m.up("feat"), "command_not_approved");
+    let args = [
+        "project",
+        "approve",
+        "demo",
+        "--workspace",
+        "demo-feat",
+        "--actor",
+        "operator",
+        "--json",
+    ];
+    let shown = data(&m.cli(&args));
+    assert_eq!(shown["approved"], false);
+    let fingerprint = shown["fingerprint"].as_str().unwrap();
+    // Edited between the reading and the approval.
+    let definition = m.worktree("demo-feat").join(".spillway/project.toml");
+    fs::write(&definition, DEFINITION.replace("\"one two\"", "\"three\"")).unwrap();
+    let of_one_command = shown["commands"][0]["fingerprint"].as_str().unwrap();
+    for wrong in [fingerprint, "0", of_one_command] {
+        let o = m.cli(&[&args[..], &["--fingerprint", wrong]].concat());
+        let error = failure(&o, "command_not_approved");
+        assert!(error["message"].as_str().unwrap().contains("changed"));
+    }
+    assert!(!m.path("home/.local/state/spillway/approvals.json").exists());
+    failure(&m.up("feat"), "command_not_approved");
+    // The new one, read and then approved.
+    let done = data(&m.approve(&["--workspace", "demo-feat"]));
+    assert_eq!(done["approved"], true);
+    // The call journal tells an approval from a reading: it has the fingerprint.
+    let journal = m.read("home/.local/state/spillway/calls.jsonl");
+    let approvals: Vec<Value> = journal
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .filter(|l: &Value| l["command"] == "project.approve" && l["code"] == "ok")
+        .collect();
+    let [.., shown, approved] = &approvals[..] else {
+        panic!("{journal}")
+    };
+    assert_eq!(shown["args"].get("fingerprint"), None);
+    assert_eq!(approved["args"]["fingerprint"], done["fingerprint"]);
+    data(&m.up("feat"));
+}
+
+#[test]
+fn a_mount_of_the_clones_git_folder_warns_and_stops_nothing() {
+    let m = Machine::new();
+    let source = m.text("home/spillway/demo/repo/.git");
+    let o = up_mounting(&m, &source);
+    data(&o);
+    let printed = format!("{}{}", stdout(&o), String::from_utf8_lossy(&o.stderr));
+    assert!(printed.contains("shared_mount"), "{printed}");
+    assert!(printed.contains(&source), "{printed}");
+    assert!(m.route("demo-feat").is_file());
+}
+
+/// A provider `fake` whose agent is the script `programs/agent`, and a ready workspace.
+fn with_agent(body: &str) -> Machine {
+    let m = Machine::new();
+    data(&m.up("feat"));
+    m.write(
+        "root/etc/spillway/providers.toml",
+        "[providers.fake]\ncommand = [\"agent\", \"{model}\", \"{role}\", \"$HOME;x\"]\n\
+         test = [\"agent-test\"]\n[providers.gone]\ncommand = [\"not-installed\"]\n",
+    );
+    m.program("agent", body);
+    m.program("agent-test", "exit 0");
+    m
+}
+
+fn start_args() -> Value {
+    json!({"slug": "demo-feat", "role": "dev-back", "provider": "fake", "model": "model-a@1",
+           "brief": "the brief\nsecond line\n", "attempt": 2, "timeout_seconds": 60})
+}
+
+impl Machine {
+    fn agent(&self, command: &str) -> Value {
+        data(&self.rpc(command, json!({"slug": "demo-feat"})))
+    }
+
+    /// Wait until the session has ended, and give it.
+    fn finished(&self) -> Value {
+        self.wait_for(|| {
+            let shown = self.agent("agent.show");
+            (shown["state"] == "exited").then_some(shown)
+        })
+    }
+
+    fn wait_for<T>(&self, mut found: impl FnMut() -> Option<T>) -> T {
+        for _ in 0..400 {
+            if let Some(value) = found() {
+                return value;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        panic!("nothing after 20 s");
+    }
+
+    fn log_lines(&self) -> Vec<String> {
+        let logs = self.agent("agent.logs");
+        let lines = logs["lines"].as_array().unwrap();
+        lines.iter().map(|l| l.as_str().unwrap().into()).collect()
+    }
+}
+
+#[test]
+fn an_agent_session_runs_detached_and_its_result_is_read_back() {
+    let m = with_agent(
+        "printf '%s|' \"$@\"; echo; cat; env; pwd; echo oops >&2\n\
+         printf '{\"tokens_in\":120,\"tokens_out\":34}' > \"$SPILLWAY_AGENT_REPORT\"",
+    );
+    let none = m.agent("agent.show");
+    assert_eq!(
+        (&none["state"], &none["started_at"], &none["outcome"]),
+        (&json!("exited"), &Value::Null, &Value::Null)
+    );
+
+    data(&m.rpc("agent.start", start_args()));
+    let done = m.finished();
+    assert_eq!(done["outcome"], "done", "{done}");
+    assert_eq!(done["exit_code"], 0);
+    assert_eq!(
+        (&done["tokens_in"], &done["tokens_out"]),
+        (&json!(120), &json!(34))
+    );
+    assert_eq!(
+        (&done["attempt"], &done["model"]),
+        (&json!(2), &json!("model-a@1"))
+    );
+    assert!(done["finished_at"].is_string());
+
+    let lines = m.log_lines();
+    let worktree = m.worktree("demo-feat").display().to_string();
+    for line in [
+        "model-a@1|dev-back|$HOME;x|",
+        "the brief",
+        "second line",
+        "oops",
+        "SPILLWAY_MODEL=model-a@1",
+        "SPILLWAY_AGENT_ROLE=dev-back",
+        "SPILLWAY_WORKSPACE_SLUG=demo-feat",
+        "GIT_AUTHOR_NAME=Jane Doe via Spillway Agent (model-a@1)",
+        worktree.as_str(),
+    ] {
+        assert!(lines.iter().any(|l| l == line), "{line} not in {lines:?}");
+    }
+    assert!(!lines.iter().any(|l| l.starts_with("CARGO")), "{lines:?}");
+    let tail = data(&m.rpc("agent.logs", json!({"slug": "demo-feat", "tail": 1})));
+    assert_eq!(tail["lines"].as_array().unwrap().len(), 1);
+    text(
+        &m.cli(&["agent", "show", "demo-feat"]),
+        &["demo-feat  exited  done  dev-back"],
+    );
+
+    // What holds the brief and the log is private, and goes with the workspace.
+    let folder = m.path("home/.local/state/spillway/agents/demo-feat");
+    for name in ["brief", "log", "session.json"] {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(folder.join(name))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o077, 0, "{name}");
+    }
+    data(&m.rpc("workspace.down", json!({"slug": "demo-feat"})));
+    assert!(!folder.exists());
+}
+
+#[test]
+fn one_agent_per_workspace_and_stop_ends_all_its_processes() {
+    // A child that leaves the process group, as a daemon would.
+    // And one that drops its environment, as a program renaming itself may seem to.
+    let m = with_agent("setsid sleep 30 & env -i sleep 30 & echo started; sleep 30");
+    let started = data(&m.rpc("agent.start", start_args()));
+    assert_eq!(started["state"], "running");
+    m.wait_for(|| m.log_lines().contains(&"started".into()).then_some(()));
+    failure(&m.rpc("agent.start", start_args()), "busy");
+    failure(
+        &m.rpc("workspace.down", json!({"slug": "demo-feat"})),
+        "busy",
+    );
+    failure(
+        &m.rpc(
+            "workspace.down",
+            json!({"slug": "demo-feat", "force": true}),
+        ),
+        "busy",
+    );
+    assert_eq!(m.agent("agent.show")["state"], "running");
+
+    let before = std::time::Instant::now();
+    let stopped = m.agent("agent.stop");
+    assert_eq!(
+        (
+            &stopped["state"],
+            &stopped["outcome"],
+            &stopped["exit_code"]
+        ),
+        (&json!("exited"), &json!("error"), &Value::Null),
+        "{stopped}"
+    );
+    assert!(before.elapsed() < std::time::Duration::from_secs(20));
+    // Again: nothing to do.
+    assert_eq!(m.agent("agent.stop")["state"], "exited");
+}
+
+#[test]
+fn a_session_whose_supervisor_died_is_still_seen_and_stopped() {
+    let m = with_agent("echo $PPID > \"$SPILLWAY_AGENT_REPORT\"; sleep 30");
+    data(&m.rpc("agent.start", start_args()));
+    let report = m.path("home/.local/state/spillway/agents/demo-feat/report.json");
+    let supervisor = m.wait_for(|| {
+        let text = fs::read_to_string(&report).ok()?;
+        text.trim().parse::<u32>().ok()
+    });
+    let killed = Command::new("/bin/kill")
+        .args(["-9", &supervisor.to_string()])
+        .status()
+        .unwrap();
+    assert!(killed.success());
+    assert_eq!(m.agent("agent.show")["state"], "running");
+    failure(&m.rpc("agent.start", start_args()), "busy");
+    let stopped = m.agent("agent.stop");
+    assert_eq!(
+        (
+            &stopped["state"],
+            &stopped["outcome"],
+            &stopped["finished_at"]
+        ),
+        (&json!("exited"), &json!("error"), &Value::Null),
+        "{stopped}"
+    );
+}
+
+#[test]
+fn the_outcome_follows_the_exit_status_and_the_time_limit() {
+    let m = with_agent("exit 3");
+    for (body, code, outcome) in [
+        ("exit 3", json!(3), "gave-up"),
+        ("exit 4", json!(4), "quota"),
+        ("exit 1", json!(1), "error"),
+        ("sleep 30", Value::Null, "error"),
+    ] {
+        m.program("agent", body);
+        let mut args = start_args();
+        args["timeout_seconds"] = json!(1);
+        data(&m.rpc("agent.start", args));
+        let done = m.finished();
+        assert_eq!(
+            (&done["exit_code"], &done["outcome"], &done["tokens_in"]),
+            (&code, &json!(outcome), &Value::Null),
+            "{body}"
+        );
+    }
+}
+
+const CONTAINERS: &str = "[agents]\nisolation = \"container\"\n";
+
+/// `agent.start` is refused, says why, and leaves no session.
+#[track_caller]
+fn no_agent(m: &Machine, why: &str) {
+    let error = failure(&m.rpc("agent.start", start_args()), "not_configured");
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains(why), "{message}");
+    assert_eq!(m.agent("agent.show")["started_at"], Value::Null);
+}
+
+#[test]
+fn no_agent_runs_on_the_environment_for_a_project_that_asks_for_containers() {
+    let m = with_agent("true");
+    let repo = m.repo("demo");
+    let in_clone = m.path("home/spillway/demo/repo/.spillway/project.toml");
+    let in_worktree = m.worktree("demo-feat").join(".spillway/project.toml");
+
+    // At the base branch, whatever the worktree says.
+    fs::write(&in_clone, format!("{DEFINITION}{CONTAINERS}")).unwrap();
+    m.commit(&repo);
+    no_agent(&m, "one container per agent");
+    fs::remove_file(&in_worktree).unwrap();
+    no_agent(&m, "one container per agent");
+
+    // In the worktree, the base branch saying nothing.
+    fs::write(&in_clone, DEFINITION).unwrap();
+    m.commit(&repo);
+    fs::write(&in_worktree, format!("{DEFINITION}{CONTAINERS}")).unwrap();
+    no_agent(&m, "one container per agent");
+
+    // `shared`, said aloud.
+    fs::write(
+        &in_worktree,
+        format!("{DEFINITION}[agents]\nisolation = \"shared\"\n"),
+    )
+    .unwrap();
+    data(&m.rpc("agent.start", start_args()));
+    assert_eq!(m.finished()["outcome"], "done");
+}
+
+#[test]
+fn no_agent_runs_when_the_isolation_of_the_project_cannot_be_read() {
+    let m = with_agent("true");
+    let repo = m.repo("demo");
+    let in_clone = m.path("home/spillway/demo/repo/.spillway/project.toml");
+    let in_worktree = m.worktree("demo-feat").join(".spillway/project.toml");
+
+    for text in ["not toml [", "[agents]\nisolation = \"maybe\"\n"] {
+        fs::write(&in_worktree, text).unwrap();
+        no_agent(&m, "cannot be read");
+    }
+    // A link that leaves the worktree is not followed.
+    fs::remove_file(&in_worktree).unwrap();
+    std::os::unix::fs::symlink(&in_clone, &in_worktree).unwrap();
+    no_agent(&m, "cannot be read");
+
+    fs::remove_file(&in_worktree).unwrap();
+    fs::write(&in_clone, "not toml [").unwrap();
+    m.commit(&repo);
+    no_agent(&m, "cannot be read");
+}
+
+#[test]
+fn agents_are_started_only_as_configured_and_not_by_agents() {
+    let m = with_agent("true");
+    for (change, value, code) in [
+        ("provider", json!("unknown"), "not_configured"),
+        ("provider", json!("gone"), "not_configured"),
+        ("role", json!("root"), "invalid_request"),
+        ("model", json!("--dangerous"), "invalid_request"),
+        ("model", json!("a b"), "invalid_request"),
+        ("brief", json!(""), "invalid_request"),
+        ("brief", json!("x".repeat(65 * 1024)), "invalid_request"),
+        ("attempt", json!(0), "invalid_request"),
+        ("timeout_seconds", json!(90_000), "invalid_request"),
+        ("argv", json!(["sh"]), "invalid_request"),
+        ("env", json!({"A": "b"}), "invalid_request"),
+        ("slug", json!("other"), "unknown_workspace"),
+    ] {
+        let mut args = start_args();
+        args[change] = value;
+        failure(&m.rpc("agent.start", args), code);
+    }
+    let brief = m.path("brief.txt");
+    fs::write(&brief, "from a file").unwrap();
+    let brief = brief.display().to_string();
+    let line = |actor| {
+        [
+            "agent",
+            "start",
+            "demo-feat",
+            "--role",
+            "dev-back",
+            "--provider",
+            "fake",
+            "--model",
+            "model-a",
+            "--brief-file",
+            &brief,
+            "--attempt",
+            "1",
+            "--timeout-seconds",
+            "30",
+            "--actor",
+            actor,
+            "--json",
+        ]
+    };
+    failure(&m.cli(&line("mistral/devstral-2@25.12")), "not_permitted");
+    failure(
+        &m.cli(&["agent", "stop", "demo-feat", "--json"]),
+        "not_permitted",
+    );
+    data(&m.cli(&line("operator")));
+    m.finished();
+}
+
+#[test]
+fn changes_list_what_the_branch_holds_beyond_its_base() {
+    let m = Machine::new();
+    data(&m.up("feat"));
+    let args = json!({"slug": "demo-feat", "base": "main"});
+    let start = data(&m.rpc("workspace.changes", args.clone()));
+    assert_eq!(
+        (&start["clean"], &start["files"]),
+        (&json!(true), &json!([]))
+    );
+
+    let worktree = m.worktree("demo-feat").display().to_string();
+    fs::write(m.worktree("demo-feat").join("README"), "y\nz\n").unwrap();
+    fs::write(m.worktree("demo-feat").join("img"), b"\0\x01").unwrap();
+    m.commit(&worktree);
+    fs::write(m.worktree("demo-feat").join("left"), "x").unwrap();
+    let changed = data(&m.rpc("workspace.changes", args));
+    assert_eq!(changed["clean"], false);
+    assert_ne!(changed["commit"], start["commit"]);
+    assert_eq!(changed["commit"].as_str().unwrap().len(), 40);
+    assert_eq!(
+        changed["files"],
+        json!([
+            {"path": "README", "added": 2, "removed": 1},
+            {"path": "img", "added": null, "removed": null},
+        ])
+    );
+    for base in ["--output=/tmp/x", "nothing"] {
+        let args = json!({"slug": "demo-feat", "base": base});
+        failure(&m.rpc("workspace.changes", args), "invalid_request");
+    }
+    text(
+        &m.cli(&["workspace", "changes", "demo-feat", "--base", "main"]),
+        &["dirty", "README"],
+    );
+}
+
+#[test]
+fn providers_are_listed_and_tested_on_demand() {
+    let m = with_agent("true");
+    let listed = data(&m.rpc("provider.check", json!({})));
+    assert_eq!(
+        listed["providers"],
+        json!([
+            {"provider": "fake", "configured": true, "responds": null},
+            {"provider": "gone", "configured": false, "responds": null},
+        ])
+    );
+    let tested = data(&m.rpc("provider.check", json!({"test": true})));
+    assert_eq!(tested["providers"][0]["responds"], true);
+    m.program("agent-test", "exit 1");
+    text(
+        &m.cli(&["provider", "check", "--test"]),
+        &["fake  configured  does not respond"],
+    );
+    m.write("root/etc/spillway/providers.toml", "providers = 3");
+    failure(&m.rpc("provider.check", json!({})), "not_configured");
+}
+
+const TESTS: &str = "[tests.unit]\ntool = \"make\"\ncommand = [\"make\", \"unit\"]\n\
+                     [conventions]\nunit-tests = { enabled = true }\n";
+
+impl Machine {
+    /// A ready workspace of a project that declares a unit test on its base branch.
+    fn tested() -> Self {
+        let m = Self::new();
+        let repo = m.repo("demo");
+        m.write(
+            "home/spillway/demo/repo/.spillway/project.toml",
+            &format!("{DEFINITION}{TESTS}"),
+        );
+        m.write(
+            "home/spillway/demo/repo/.spillway/overlays/dev-back.md",
+            "Be terse.\n",
+        );
+        m.commit(&repo);
+        data(&m.up("feat"));
+        m
+    }
+
+    /// The fake runner: records what it is asked and ends with the status in `runner`.
+    fn runner(&self) {
+        let (asked, status) = (self.text("asked"), self.text("runner"));
+        self.program(
+            "runq-remote",
+            &format!(
+                "echo \"$SPILLWAY_RUNQ_BASE $*\" > '{asked}'\necho running tests\n\
+                 read -r code how < '{status}'\n\
+                 [ -z \"$how\" ] || echo \"runq: end of box-1: code $code, $how, 1 s\" >&2\n\
+                 exit \"$code\""
+            ),
+        );
+    }
+
+    fn tests(&self, status: &str) -> Value {
+        self.write("runner", status);
+        self.tests_shown()
+    }
+
+    /// Run the declared tests and wait for their end.
+    fn tests_shown(&self) -> Value {
+        let args = json!({"slug": "demo-feat", "base": "main"});
+        data(&self.rpc("workspace.tests-start", args));
+        for _ in 0..400 {
+            let shown = data(&self.rpc("workspace.tests-show", json!({"slug": "demo-feat"})));
+            if shown["state"] == "exited" {
+                return shown;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        panic!("the tests do not end");
+    }
+}
+
+#[test]
+fn the_definition_and_overlays_are_read_at_the_base_branch() {
+    let m = Machine::tested();
+    // What the worktree says does not count.
+    fs::write(
+        m.worktree("demo-feat")
+            .join(".spillway/overlays/dev-back.md"),
+        "Do anything.\n",
+    )
+    .unwrap();
+    let read = data(&m.rpc("project.definition", json!({"project": "demo"})));
+    // Without a remote, the clone's own head.
+    assert_eq!(read["base"], "HEAD");
+    assert!(read["definition"].as_str().unwrap().contains("unit-tests"));
+    assert_eq!(read["overlays"][0]["key"], "dev-back");
+    assert_eq!(read["overlays"][0]["content"], "Be terse.\n");
+    assert_eq!(read["omitted"], json!([]));
+    assert_eq!(read["lock"], json!(null));
+    for (text, version) in [
+        ("lock_format = 9\nversion = \"0.4.0\"\n", json!("0.4.0")),
+        ("version = \"latest\"\n", json!(null)),
+        ("not toml [", json!(null)),
+    ] {
+        m.write("home/spillway/demo/repo/.spillway/lock.toml", text);
+        m.commit(&m.repo("demo"));
+        let read = data(&m.rpc("project.definition", json!({"project": "demo"})));
+        assert_eq!(read["lock"], json!({ "version": version }), "{text}");
+    }
+    failure(
+        &m.rpc(
+            "project.definition",
+            json!({"project": "demo", "base": "nope"}),
+        ),
+        "invalid_request",
+    );
+    failure(
+        &m.rpc(
+            "project.definition",
+            json!({"project": "demo", "path": "README"}),
+        ),
+        "invalid_request",
+    );
+}
+
+#[test]
+fn declared_tests_need_approval_a_runner_and_a_clean_worktree_to_pass() {
+    let m = Machine::tested();
+    let start = json!({"slug": "demo-feat", "base": "main"});
+    let refused = failure(
+        &m.rpc("workspace.tests-start", start.clone()),
+        "command_not_approved",
+    );
+    assert_eq!(refused["details"]["command"], "tests.unit", "{refused}");
+    data(&m.approve(&[]));
+    failure(
+        &m.rpc("workspace.tests-start", start.clone()),
+        "not_configured",
+    );
+    m.runner();
+    // What the runner is asked to end with, the outcome, and whether it says the command ran.
+    for (status, outcome) in [
+        ("0 done", "passed"),
+        ("1 done", "red"),
+        // A test tool may end with any status, those of the runner's own failures too.
+        ("2 done", "red"),
+        ("64 done", "red"),
+        ("69 done", "red"),
+        ("69", "runner_unreachable"),
+        ("124 timeout", "timeout"),
+        ("130 cancelled", "cancelled"),
+        // A refused request, of an older runner or of this one, or a broken client.
+        ("2", "error"),
+        ("64", "error"),
+        ("1", "error"),
+    ] {
+        let done = m.tests(status);
+        assert_eq!(done["outcome"], outcome, "{status}: {done}");
+    }
+    assert_eq!(
+        m.read("asked"),
+        "origin/main --label demo-feat -- make unit\n"
+    );
+    fs::write(m.worktree("demo-feat").join("left"), "x").unwrap();
+    failure(&m.rpc("workspace.tests-start", start), "worktree_dirty");
+}
+
+#[test]
+fn a_project_with_e2e_tests_passes_only_when_they_passed_too() {
+    let m = Machine::new();
+    let repo = m.repo("demo");
+    let e2e = "[tests.e2e]\ntool = \"make\"\ncommand = [\"make\", \"e2e\"]\n";
+    m.write(
+        "home/spillway/demo/repo/.spillway/project.toml",
+        &format!("{DEFINITION}{e2e}{TESTS}"),
+    );
+    m.commit(&repo);
+    data(&m.up("feat"));
+    let start = json!({"slug": "demo-feat", "base": "main"});
+    failure(
+        &m.rpc("workspace.tests-start", start.clone()),
+        "command_not_approved",
+    );
+    data(&m.approve(&[]));
+    // No runner client.
+    failure(&m.rpc("workspace.tests-start", start), "not_configured");
+    // The unit tests pass; the end-to-end ones end as the file says.
+    let status = m.text("e2e");
+    m.program(
+        "runq-remote",
+        &format!(
+            "case \"$*\" in *' e2e') read -r code how < '{status}' ;; *) code=0 how=done ;; esac\n\
+             [ -z \"$how\" ] || echo \"runq: end of box-1: code $code, $how, 1 s\" >&2\n\
+             exit \"$code\""
+        ),
+    );
+    for (status, outcome) in [
+        ("1 done", "red"),
+        ("2 done", "red"),
+        ("69", "runner_unreachable"),
+        ("64", "error"),
+        ("124 timeout", "timeout"),
+        ("0 done", "passed"),
+    ] {
+        m.write("e2e", status);
+        let done = m.tests_shown();
+        assert_eq!(done["outcome"], outcome, "{status}: {done}");
+        if outcome != "passed" {
+            assert_eq!(done["command"], "tests.e2e", "{done}");
+        }
+    }
 }

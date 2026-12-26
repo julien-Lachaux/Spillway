@@ -40,6 +40,20 @@
           "type": "string",
           "maxLength": 1000,
           "examples": ["Marketing site of a small bakery, with an order form."]
+        },
+        "surfaces": {
+          "description": "Parts of the project, one or more: `ui` (screens a person uses), `service` (network API or background process), `library`, `cli`. Spillway enables its agents from them; when unknown, both the interface and the other agents are enabled.",
+          "anyOf": [
+            {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 4,
+              "uniqueItems": true,
+              "items": { "enum": ["ui", "service", "library", "cli"] }
+            },
+            { "$ref": "#/$defs/tbd" }
+          ],
+          "examples": [["ui", "service"], ["library"]]
         }
       }
     },
@@ -183,11 +197,11 @@
               }
             }
           },
-          "examples": [{ "back-dev": { "image": "docker.io/library/rust:1" } }]
+          "examples": [{ "dev-back": { "image": "docker.io/library/rust:1" } }]
         }
       },
       "additionalProperties": { "$ref": "#/$defs/toggle" },
-      "examples": [{ "code-review": { "enabled": true }, "front-dev": { "enabled": false } }]
+      "examples": [{ "review-code": { "enabled": true }, "dev-front": { "enabled": false } }]
     },
     "conventions": {
       "description": "Spillway conventions enabled or disabled for this project. Keys are defined by the Spillway agent catalog. Some conventions make a field mandatory (for example `unit-tests` requires `tests.unit`).",
@@ -227,6 +241,11 @@
           "description": "Path, relative to the repository root, of a `.env` template for tests. Variable names and non-secret placeholder values only; secrets are supplied by the runner, never committed.",
           "$ref": "#/$defs/relativePath",
           "examples": [".env.test.example"]
+        },
+        "image": {
+          "description": "Container image of the run that executes this project's end-to-end tests, pinned by digest: `registry/path[:tag]@sha256:digest`, registry included; a tag alone is refused. Never invent a digest: write \"to-be-decided\" when it is not known. A runner refuses an end-to-end run of a project that does not declare it.",
+          "$ref": "#/$defs/pinnedImageOrTbd",
+          "examples": ["docker.io/library/node:22@sha256:0000000000000000000000000000000000000000000000000000000000000000"]
         }
       }
     },
@@ -259,7 +278,7 @@
   },
   "allOf": [
     {
-      "description": "Convention `unit-tests` enabled: `tests.unit` is mandatory. Key names are provisional until the agent catalog is specified.",
+      "description": "Convention `unit-tests` enabled: `tests.unit` is mandatory.",
       "if": {
         "required": ["conventions"],
         "properties": {
@@ -361,6 +380,16 @@
         { "$ref": "#/$defs/tbd" }
       ]
     },
+    "pinnedImageOrTbd": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "^(localhost|[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+|[A-Za-z0-9.-]+:[0-9]{1,5})(/[a-z0-9]+([._-]+[a-z0-9]+)*)+(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?@sha256:[0-9a-f]{64}$"
+        },
+        { "$ref": "#/$defs/tbd" }
+      ]
+    },
     "toggle": {
       "type": "object",
       "required": ["enabled"],
@@ -373,7 +402,7 @@
         "overlay": {
           "description": "Optional project overlay for this agent or convention: path, relative to the repository root, of a file that adds project-specific instructions.",
           "$ref": "#/$defs/relativePath",
-          "examples": [".spillway/overlays/code-review.md"]
+          "examples": [".spillway/overlays/review-code.md"]
         }
       }
     },

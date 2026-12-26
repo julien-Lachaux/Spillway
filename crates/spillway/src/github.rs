@@ -1,28 +1,48 @@
-//! The GitHub API, from the workstation only, through the system's `curl`, and the token in the
-//! system keychain. The token goes to `curl` and to the keychain on their standard input: never
-//! in an argument, a variable of another program, a log or an error.
+//! The GitHub API, from the workstation only, through the system's `curl`, and the tokens in the
+//! system keychain. A token goes to `curl` and to the keychain of macOS and Linux on their
+//! standard input, and to Windows Credential Manager through its system calls: never in an
+//! argument, a variable of another program, a log or an error.
+//!
+//! The link is a user access token of a GitHub App: what it may do comes from the app's
+//! permissions and the repositories it is installed on. It expires after a few hours and is
+//! renewed with a refresh token that changes at each use. The app may hold `Administration:
+//! write`, to create repositories: nothing here deletes or reconfigures one, and the only write
+//! sent to the API is [`create_repository`].
 
 use std::fmt;
+use std::fs;
 use std::io::Write;
+use std::path::Path;
 use std::process::{Command, Output, Stdio};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 use spillway_routing::plain;
 
+#[cfg(windows)]
+use crate::credential;
+
 const API: &str = "https://api.github.com";
 const DEVICE_CODE: &str = "https://github.com/login/device/code";
 const ACCESS_TOKEN: &str = "https://github.com/login/oauth/access_token";
-/// Create and read repositories, and list the organisations.
-const SCOPES: &str = "repo read:org";
+/// The first field of what the keychain holds.
+const STORED_FORMAT: &str = "app1";
+/// A token this close to its end is renewed first.
+const MARGIN_SECONDS: u64 = 300;
+/// Items per page of a list of GitHub, and the most pages read.
+const PER_PAGE: usize = 100;
+const MAX_PAGES: u32 = 20;
+const LINK_AGAIN: &str = "run 'spillway github link' again";
 const KEYCHAIN_SERVICE: &str = "spillway";
 const KEYCHAIN_ACCOUNT: &str = "github";
 const MAX_TOKEN_CHARS: usize = 255;
 const MAX_ANSWER_BYTES: usize = 8 * 1024 * 1024;
 const MAX_MESSAGE_CHARS: usize = 200;
-const PASSED_TO_CURL: [&str; 8] = [
+const PASSED_TO_CURL: [&str; 9] = [
     "PATH",
+    // Windows: without it, `curl` cannot open a connection.
+    "SystemRoot",
     "HOME",
     "HTTPS_PROXY",
     "https_proxy",
@@ -54,6 +74,9 @@ impl Token {
 fn run(command: &mut Command, input: &str) -> Result<Output, String> {
     let name = command.get_program().to_string_lossy().into_owned();
     let cannot = |e: std::io::Error| format!("cannot run {name}: {e}");
+    // From the desktop application, no console window (`CREATE_NO_WINDOW`).
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(command, 0x0800_0000);
     let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -67,8 +90,80 @@ fn run(command: &mut Command, input: &str) -> Result<Output, String> {
     child.wait_with_output().map_err(cannot)
 }
 
-fn keychain(action: &str, token: Option<&Token>) -> Result<Output, String> {
-    let secret = token.map_or("", |t| t.0.as_str());
+/// What a link holds. One keychain entry, so that a renewal replaces everything at once.
+pub struct Session {
+    client_id: String,
+    pub access: Token,
+    expires_at: u64,
+    refresh: Token,
+}
+
+fn is_client_id(text: &str) -> bool {
+    !text.is_empty()
+        && text.len() <= 100
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
+
+impl Session {
+    /// From an answer of the token endpoint. An app whose tokens never expire is refused.
+    fn from_answer(client_id: &str, answer: &Answer) -> Result<Self, String> {
+        let body = &answer.body;
+        let access = body["access_token"].as_str().and_then(Token::new);
+        let refresh = body["refresh_token"].as_str().and_then(Token::new);
+        let lasts = body["expires_in"].as_u64();
+        match (access, refresh, lasts) {
+            (Some(access), Some(refresh), Some(lasts)) => Ok(Self {
+                client_id: client_id.into(),
+                access,
+                expires_at: now().saturating_add(lasts),
+                refresh,
+            }),
+            (Some(_), _, _) => Err(
+                "this app gives tokens that never expire: select 'Expire user \
+                 authorization tokens' in its settings, then link again"
+                    .into(),
+            ),
+            _ => Err("GitHub's answer is not understood".into()),
+        }
+    }
+
+    /// The text kept in the keychain: no space nor quote, for `security -i`.
+    fn text(&self) -> String {
+        format!(
+            "{STORED_FORMAT}:{}:{}:{}:{}",
+            self.client_id, self.expires_at, self.access.0, self.refresh.0
+        )
+    }
+
+    fn parse(text: &str) -> Option<Self> {
+        let fields: Vec<&str> = text.split(':').collect();
+        let [STORED_FORMAT, client_id, expires_at, access, refresh] = fields[..] else {
+            return None;
+        };
+        Some(Self {
+            client_id: is_client_id(client_id).then(|| client_id.into())?,
+            access: Token::new(access)?,
+            expires_at: expires_at.parse().ok()?,
+            refresh: Token::new(refresh)?,
+        })
+    }
+
+    fn fresh(&self) -> bool {
+        self.expires_at > now().saturating_add(MARGIN_SECONDS)
+    }
+}
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// The keychain of macOS and Linux, through its command line.
+#[cfg(not(windows))]
+fn keychain(action: &str, secret: &str) -> Result<Output, String> {
     let (service, account) = (KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT);
     if cfg!(target_os = "macos") {
         let mut command = Command::new("security");
@@ -101,38 +196,129 @@ fn keychain(action: &str, token: Option<&Token>) -> Result<Output, String> {
         .map_err(|why| format!("{why} (the system keychain needs 'secret-tool', from libsecret)"))
 }
 
-pub fn store(token: &Token) -> Result<(), String> {
-    if keychain("store", Some(token))?.status.success() {
+#[cfg(not(windows))]
+fn keychain_store(secret: &str) -> Result<(), String> {
+    if keychain("store", secret)?.status.success() {
         Ok(())
     } else {
         Err("the system keychain refused to keep the token".into())
     }
 }
 
-/// `None`: this workstation is not linked.
-pub fn stored() -> Result<Option<Token>, String> {
-    let output = keychain("lookup", None)?;
+#[cfg(not(windows))]
+fn keychain_lookup() -> Result<Option<String>, String> {
+    let output = keychain("lookup", "")?;
     Ok(output
         .status
         .success()
         .then(|| String::from_utf8(output.stdout).ok())
-        .flatten()
-        .and_then(|text| Token::new(text.trim())))
+        .flatten())
 }
 
-pub fn linked() -> Result<Token, String> {
-    stored()?.ok_or_else(|| "not linked to GitHub: run 'spillway github link'".into())
-}
-
-/// Erase the token. Nothing stored is not an error.
-pub fn forget() -> Result<(), String> {
-    let cleared = keychain("clear", None)?;
+#[cfg(not(windows))]
+fn keychain_clear() -> Result<(), String> {
+    let cleared = keychain("clear", "")?;
     // A keychain that cannot be reached says so; `security` uses 44 for "nothing stored".
     if !cleared.status.success() && !cleared.stderr.is_empty() && cleared.status.code() != Some(44)
     {
         return Err("the system keychain cannot be reached: the token is not erased".into());
     }
-    match stored()? {
+    Ok(())
+}
+
+/// The name of the entry in Windows Credential Manager.
+#[cfg(windows)]
+fn target() -> String {
+    format!("{KEYCHAIN_SERVICE}:{KEYCHAIN_ACCOUNT}")
+}
+
+#[cfg(windows)]
+fn keychain_store(secret: &str) -> Result<(), String> {
+    credential::store(&credential::CredentialManager, &target(), secret)
+}
+
+#[cfg(windows)]
+fn keychain_lookup() -> Result<Option<String>, String> {
+    credential::lookup(&credential::CredentialManager, &target())
+}
+
+#[cfg(windows)]
+fn keychain_clear() -> Result<(), String> {
+    credential::delete(&credential::CredentialManager, &target())
+}
+
+pub fn store(session: &Session) -> Result<(), String> {
+    keychain_store(&session.text())
+}
+
+/// What the keychain holds, whatever it is.
+fn kept() -> Result<Option<String>, String> {
+    Ok(keychain_lookup()?
+        .map(|text| text.trim().to_string())
+        .filter(|text| !text.is_empty()))
+}
+
+fn session() -> Result<Session, String> {
+    let text = kept()?.ok_or("not linked to GitHub: run 'spillway github link'")?;
+    Session::parse(&text)
+        .ok_or_else(|| format!("the link was made by an earlier version of Spillway: {LINK_AGAIN}"))
+}
+
+/// Held while the stored session changes: it is released when dropped.
+pub fn lock(folder: &Path) -> Result<fs::File, String> {
+    let cannot = |e: std::io::Error| format!("cannot lock the GitHub link: {e}");
+    fs::create_dir_all(folder).map_err(cannot)?;
+    let lock = fs::File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(folder.join("github.lock"))
+        .map_err(cannot)?;
+    lock.lock().map_err(cannot)?;
+    Ok(lock)
+}
+
+/// A token that works now, renewed when it has expired. `folder` holds the lock that keeps two
+/// commands from using the same refresh token, which works once.
+pub fn linked(folder: &Path) -> Result<Token, String> {
+    let current = session()?;
+    if current.fresh() {
+        return Ok(current.access);
+    }
+    let _lock = lock(folder)?;
+    // Another command may have renewed it while this one waited.
+    let current = session()?;
+    if current.fresh() {
+        return Ok(current.access);
+    }
+    // A keychain that cannot be written to would lose the next token: try it first.
+    store(&current)?;
+    let renewed = refresh(&current)?;
+    store(&renewed).map_err(|why| format!("{why}: the old one no longer works, {LINK_AGAIN}"))?;
+    Ok(renewed.access)
+}
+
+fn refresh(current: &Session) -> Result<Session, String> {
+    let body = json!({
+        "client_id": current.client_id,
+        "grant_type": "refresh_token",
+        "refresh_token": current.refresh.0,
+    });
+    let answer = call(ACCESS_TOKEN, None, Some(&body))?;
+    // A refusal comes as `error`; anything else may pass, and the stored token is left as is.
+    if answer.body["error"].is_string() {
+        return Err(format!("GitHub no longer renews the link: {LINK_AGAIN}"));
+    }
+    if answer.status != 200 {
+        return Err(answer.why());
+    }
+    Session::from_answer(&current.client_id, &answer)
+}
+
+/// Erase the tokens. Nothing stored is not an error.
+pub fn forget() -> Result<(), String> {
+    keychain_clear()?;
+    match kept()? {
         None => Ok(()),
         Some(_) => Err("the system keychain did not erase the token".into()),
     }
@@ -218,8 +404,111 @@ pub fn get(token: &Token, path: &str) -> Result<Answer, String> {
     call(&format!("{API}{path}"), Some(token), None)
 }
 
-pub fn post(token: &Token, path: &str, body: &Value) -> Result<Answer, String> {
-    call(&format!("{API}{path}"), Some(token), Some(body))
+/// Create a repository for the account, or for `org`.
+pub fn create_repository(
+    token: &Token,
+    org: Option<&str>,
+    name: &str,
+    private: bool,
+) -> Result<Answer, String> {
+    let path = org.map_or("/user/repos".into(), |o| format!("/orgs/{o}/repos"));
+    // A first commit, so that there is a default branch to work from.
+    let body = json!({"name": name, "private": private, "auto_init": true});
+    call(&format!("{API}{path}"), Some(token), Some(&body))
+}
+
+/// Open the pull request of `head` into `base`, or find the one already there. Its number and
+/// title.
+pub fn open_pull_request(
+    token: &Token,
+    repository: &str,
+    head: &str,
+    base: &str,
+    title: &str,
+    body: &str,
+) -> Result<(u64, String), String> {
+    let path = format!("/repos/{repository}/pulls");
+    let request = json!({"title": title, "head": head, "base": base, "body": body});
+    let answer = call(&format!("{API}{path}"), Some(token), Some(&request))?;
+    let found = if answer.status == 422 {
+        let owner = repository.split('/').next().unwrap_or_default();
+        let list = get(token, &format!("{path}?state=open&head={owner}:{head}"))?;
+        list.body[0].clone()
+    } else {
+        answer.body.clone()
+    };
+    match found["number"].as_u64() {
+        Some(number) => Ok((number, plain(found["title"].as_str().unwrap_or(title)))),
+        None => Err(answer.why()),
+    }
+}
+
+/// `open`, `merged` or `closed`.
+pub fn pull_request_state(
+    token: &Token,
+    repository: &str,
+    number: u64,
+) -> Result<&'static str, String> {
+    let answer = get(token, &format!("/repos/{repository}/pulls/{number}"))?;
+    match answer.body["state"].as_str() {
+        Some(_) if answer.body["merged"] == true => Ok("merged"),
+        Some("open") => Ok("open"),
+        Some("closed") => Ok("closed"),
+        _ => Err(answer.why()),
+    }
+}
+
+/// Every item of a paged list, found under `key`.
+fn every(token: &Token, path: &str, key: &str) -> Result<Vec<Value>, String> {
+    let mut all = Vec::new();
+    for page in 1..=MAX_PAGES {
+        let answer = get(token, &format!("{path}?per_page={PER_PAGE}&page={page}"))?;
+        let Some(items) = answer.body[key].as_array().filter(|_| answer.status == 200) else {
+            return Err(answer.why());
+        };
+        all.extend(items.iter().cloned());
+        if items.len() < PER_PAGE {
+            return Ok(all);
+        }
+    }
+    Err("GitHub lists more than Spillway reads".into())
+}
+
+/// An account the app is installed on.
+pub struct Installation {
+    id: u64,
+    pub account: String,
+    /// Where its repositories are chosen.
+    pub settings: Option<String>,
+    suspended: bool,
+}
+
+/// The installations of the app that the account can reach.
+pub fn installations(token: &Token) -> Result<Vec<Installation>, String> {
+    Ok(every(token, "/user/installations", "installations")?
+        .iter()
+        .filter_map(|i| {
+            Some(Installation {
+                id: i["id"].as_u64()?,
+                account: plain(i["account"]["login"].as_str()?),
+                settings: i["html_url"]
+                    .as_str()
+                    .filter(|u| u.starts_with("https://github.com/"))
+                    .map(plain),
+                suspended: !i["suspended_at"].is_null(),
+            })
+        })
+        .collect())
+}
+
+/// The repositories of the installations: those the app has access to, and no other.
+pub fn repositories(token: &Token, installations: &[Installation]) -> Result<Vec<Value>, String> {
+    let mut all = Vec::new();
+    for installation in installations.iter().filter(|i| !i.suspended) {
+        let path = format!("/user/installations/{}/repositories", installation.id);
+        all.extend(every(token, &path, "repositories")?);
+    }
+    Ok(all)
 }
 
 /// The account the token belongs to.
@@ -228,54 +517,101 @@ pub fn login(token: &Token) -> Result<String, String> {
     match answer.body["login"].as_str() {
         Some(login) if answer.status == 200 => Ok(plain(login)),
         _ if answer.status == 401 => {
-            Err("GitHub no longer accepts the link: run 'spillway github link' again".into())
+            Err(format!("GitHub no longer accepts the link: {LINK_AGAIN}"))
         }
         _ => Err(answer.why()),
     }
 }
 
-/// The device flow: the operator types a code on github.com while this waits.
-pub fn device_flow(client_id: &str, show: impl Fn(&str, &str)) -> Result<Token, String> {
-    let asked = call(
-        DEVICE_CODE,
-        None,
-        Some(&json!({"client_id": client_id, "scope": SCOPES})),
-    )?;
-    let field = |name: &str| asked.body[name].as_str();
-    let (Some(device), Some(code), Some(page)) = (
-        field("device_code"),
-        field("user_code"),
-        field("verification_uri"),
-    ) else {
-        return Err(asked.why());
-    };
-    if !page.starts_with("https://github.com/") {
-        return Err("GitHub's answer is not understood".into());
+/// Whether the keychain holds a link. Fails when there is no keychain to hold one.
+pub fn is_linked() -> Result<bool, String> {
+    Ok(kept()?.is_some())
+}
+
+/// A device flow that was started: the operator types `code` at `page`, then it is polled.
+pub struct DeviceFlow {
+    client_id: String,
+    /// Fetches the token once the code is typed: as secret as it is.
+    device: String,
+    pub code: String,
+    pub page: String,
+    /// Seconds to wait before the next poll.
+    pub interval: u64,
+    deadline: Instant,
+}
+
+impl DeviceFlow {
+    pub fn start(client_id: &str) -> Result<Self, String> {
+        // No scope: a GitHub App has its own permissions.
+        let asked = call(DEVICE_CODE, None, Some(&json!({"client_id": client_id})))?;
+        let field = |name: &str| asked.body[name].as_str();
+        let (Some(device), Some(code), Some(page)) = (
+            field("device_code"),
+            field("user_code"),
+            field("verification_uri"),
+        ) else {
+            if asked.body["error"] == "device_flow_disabled" {
+                return Err("select 'Enable Device Flow' in the settings of the app".into());
+            }
+            return Err(asked.why());
+        };
+        if !page.starts_with("https://github.com/") {
+            return Err("GitHub's answer is not understood".into());
+        }
+        let lasts = asked.body["expires_in"].as_u64().unwrap_or(900).min(1800);
+        Ok(Self {
+            client_id: client_id.into(),
+            device: device.into(),
+            code: plain(code),
+            page: plain(page),
+            interval: asked.body["interval"].as_u64().unwrap_or(5).clamp(1, 60),
+            deadline: Instant::now() + Duration::from_secs(lasts),
+        })
     }
-    show(&plain(code), &plain(page));
-    let mut interval = asked.body["interval"].as_u64().unwrap_or(5).clamp(1, 60);
-    let mut left = asked.body["expires_in"].as_u64().unwrap_or(900).min(1800);
-    let poll = json!({
-        "client_id": client_id,
-        "device_code": device,
-        "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
-    });
-    while left > 0 {
-        thread::sleep(Duration::from_secs(interval));
-        left = left.saturating_sub(interval);
+
+    pub fn expired(&self) -> bool {
+        Instant::now() >= self.deadline
+    }
+
+    /// `None` while GitHub waits for the code. An error ends the flow.
+    pub fn poll(&mut self) -> Result<Option<Session>, String> {
+        let poll = json!({
+            "client_id": self.client_id,
+            "device_code": self.device,
+            "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+        });
         let answer = call(ACCESS_TOKEN, None, Some(&poll))?;
-        if let Some(token) = answer.body["access_token"].as_str() {
-            return Token::new(token).ok_or_else(|| "GitHub's answer is not understood".into());
+        if answer.body["access_token"].is_string() {
+            return Session::from_answer(&self.client_id, &answer).map(Some);
         }
         match answer.body["error"].as_str() {
-            Some("authorization_pending") => {}
-            Some("slow_down") => interval = (interval + 5).min(60),
-            Some("access_denied") => return Err("the link was refused on GitHub".into()),
-            Some("expired_token") => break,
-            _ => return Err(answer.why()),
+            Some("authorization_pending") => Ok(None),
+            Some("slow_down") => {
+                self.interval = (self.interval + 5).min(60);
+                Ok(None)
+            }
+            Some("access_denied") => Err("the link was refused on GitHub".into()),
+            Some("expired_token") => Err(code_expired()),
+            _ => Err(answer.why()),
         }
     }
-    Err("the code expired: run 'spillway github link' again".into())
+}
+
+pub fn code_expired() -> String {
+    format!("the code expired: {LINK_AGAIN}")
+}
+
+/// The device flow at a terminal: the operator types a code on github.com while this waits.
+pub fn device_flow(client_id: &str, show: impl Fn(&str, &str)) -> Result<Session, String> {
+    let mut flow = DeviceFlow::start(client_id)?;
+    show(&flow.code, &flow.page);
+    while !flow.expired() {
+        thread::sleep(Duration::from_secs(flow.interval));
+        if let Some(session) = flow.poll()? {
+            return Ok(session);
+        }
+    }
+    Err(code_expired())
 }
 
 #[cfg(test)]
@@ -290,5 +626,22 @@ mod tests {
             assert!(Token::new(bad).is_none(), "{bad:?}");
         }
         assert_eq!(quoted("a\"\\\nb"), r#""a\"\\ b""#);
+    }
+
+    #[test]
+    fn a_session_is_read_back_and_anything_else_is_refused() {
+        let kept = "app1:Iv1.abc:42:ghu_a:ghr_b";
+        let session = Session::parse(kept).unwrap();
+        assert_eq!(session.text(), kept);
+        assert!(!session.fresh());
+        for bad in [
+            "gho_abc123",
+            "app1:Iv1.abc:soon:ghu_a:ghr_b",
+            "app1:a b:42:ghu_a:ghr_b",
+            "app1:Iv1.abc:42:ghu_a",
+            "app1:Iv1.abc:42:ghu_a:ghr_b:more",
+        ] {
+            assert!(Session::parse(bad).is_none(), "{bad}");
+        }
     }
 }

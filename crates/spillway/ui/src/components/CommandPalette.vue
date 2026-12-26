@@ -1,0 +1,98 @@
+<script setup lang="ts">
+import { DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from "reka-ui";
+import { computed, nextTick, ref, useId, watch } from "vue";
+
+import { text } from "../strings";
+
+export interface Entry {
+  label: string;
+  href: string;
+  /** The keys that do the same. */
+  keys?: string;
+}
+
+const props = defineProps<{ entries: Entry[] }>();
+const open = defineModel<boolean>("open", { required: true });
+
+const query = ref("");
+const active = ref(0);
+const list = useId();
+const option = (index: number) => `${list}-${index}`;
+/** Without case nor accents. */
+const plain = (value: string) => value.normalize("NFD").replace(/\p{Mn}/gu, "").toLowerCase();
+const found = computed(() => {
+  const wanted = plain(query.value.trim());
+  return props.entries.filter((e) => plain(e.label).includes(wanted));
+});
+/** Set when the palette navigates: the new screen then takes the focus. */
+let going = false;
+
+watch(open, (value) => {
+  if (!value) return;
+  query.value = "";
+  active.value = 0;
+  going = false;
+});
+watch(query, () => (active.value = 0));
+
+async function move(step: number): Promise<void> {
+  const count = found.value.length;
+  if (!count) return;
+  active.value = (active.value + step + count) % count;
+  await nextTick();
+  document.getElementById(option(active.value))?.scrollIntoView?.({ block: "nearest" });
+}
+
+function run(entry: Entry | undefined): void {
+  if (!entry) return;
+  going = location.hash !== entry.href;
+  location.hash = entry.href;
+  open.value = false;
+}
+
+function closed(event: Event): void {
+  if (going) event.preventDefault();
+}
+</script>
+
+<template>
+  <DialogRoot v-model:open="open">
+    <DialogPortal>
+      <DialogOverlay class="overlay" />
+      <DialogContent class="dialog palette" :aria-describedby="undefined" @close-auto-focus="closed">
+        <DialogTitle class="visually-hidden">{{ text.palette }}</DialogTitle>
+        <input
+          v-model="query"
+          type="text"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded="true"
+          autocomplete="off"
+          :aria-label="text.paletteSearch"
+          :placeholder="text.paletteSearch"
+          :aria-controls="list"
+          :aria-activedescendant="found.length ? option(active) : undefined"
+          @keydown.down.prevent="move(1)"
+          @keydown.up.prevent="move(-1)"
+          @keydown.enter.prevent="run(found[active])"
+        />
+        <!-- Scrolls with the arrows of the field, which keeps the focus. -->
+        <ul :id="list" role="listbox" tabindex="-1" :aria-label="text.paletteResults">
+          <li
+            v-for="(entry, index) in found"
+            :id="option(index)"
+            :key="`${entry.href} ${entry.label}`"
+            role="option"
+            :aria-selected="index === active"
+            @mousemove="active = index"
+            @click="run(entry)"
+          >
+            <span>{{ entry.label }}</span>
+            <kbd v-if="entry.keys" aria-hidden="true">{{ entry.keys }}</kbd>
+          </li>
+        </ul>
+        <p role="status" class="detail">{{ text.results(found.length) }}</p>
+      </DialogContent>
+    </DialogPortal>
+  </DialogRoot>
+</template>

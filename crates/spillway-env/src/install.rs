@@ -2,6 +2,9 @@
 //! GitHub releases of Spillway. Root installs them in `/usr/local/bin` on a remote environment,
 //! the operator in `~/.local/bin` on a local one.
 //!
+//! When root put the release key on the machine, the checksums must carry its signature, as for
+//! `self-update`. Without a key the checksums alone are checked, and the report says so.
+//!
 //! Everything is downloaded and checked before anything is replaced. A file that this command did
 //! not write is never replaced, and is never run.
 
@@ -13,15 +16,16 @@ use std::process::{Command, Stdio};
 
 use semver::Version;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use spillway_common::envelope::{ContractError, ErrorCode};
 use spillway_common::environment::{Kind, Role};
-use spillway_common::release::{asset_name, checksums, Curl, Http, DOWNLOADS};
+use spillway_common::release::{asset_name, checksums, Curl, Http, DOWNLOADS, KEY_FILE};
 use spillway_engine::clean_text;
 
 use crate::machine::{read_bounded, Machine};
 use crate::settings::{self, Settings, Source};
+use crate::update::release;
 use crate::workspaces::store::write_atomically;
 
 const SYSTEM_DIR: &str = "usr/local/bin";
@@ -46,6 +50,16 @@ pub struct Options {
 }
 
 impl Options {
+    /// The arguments kept in the call journal.
+    pub fn recorded(&self) -> Map<String, Value> {
+        let mut args = Map::new();
+        args.insert("version".into(), self.version.to_string().into());
+        if let Some(roles) = &self.roles {
+            args.insert("roles".into(), roles.iter().map(|r| r.as_str()).collect());
+        }
+        args
+    }
+
     /// What follows `install`. The error is a usage message.
     pub fn parse(rest: &[&str]) -> Result<Self, String> {
         let (mut version, mut roles) = (None, None);
@@ -427,6 +441,10 @@ pub struct Report {
     unchanged: Vec<&'static str>,
     /// Installed here earlier, and no role needs them now.
     unneeded: Vec<String>,
+    /// Whether the signature of the release was checked.
+    signed: bool,
+    /// Where the release key is looked for.
+    key_file: PathBuf,
 }
 
 impl Report {
@@ -437,12 +455,19 @@ impl Report {
             "installed": self.installed,
             "unchanged": self.unchanged,
             "unneeded": self.unneeded,
+            "signature": if self.signed { "verified" } else { "not_checked" },
         })
     }
 
     pub fn to_text(&self) -> String {
         let dir = self.dir.display();
         let mut text = format!("Spillway {} in {dir}\n", self.version);
+        text += &if self.signed {
+            "signature verified\n".to_string()
+        } else {
+            let key = self.key_file.display();
+            format!("signature not checked: no release key in {key} (checksums only)\n")
+        };
         for name in &self.installed {
             text += &format!("installed  {name}\n");
         }
@@ -575,6 +600,9 @@ fn install(machine: &Machine, options: &Options, http: &dyn Http) -> Result<Repo
     let names = binaries(&roles(&settings, options.roles.as_deref())?);
     let Target { dir, state, system } = &target;
     let version = &options.version;
+    // A key that cannot be used refuses the install before anything is written.
+    let key = release::configured_key(machine)
+        .map_err(|why| ContractError::new(ErrorCode::NotConfigured, why))?;
 
     // Root's folders stay readable by every account.
     for folder in [dir, state] {
@@ -596,8 +624,22 @@ fn install(machine: &Machine, options: &Options, http: &dyn Http) -> Result<Repo
                 clean_text(&e.to_string(), 300)
             ))
         })?;
-    let sums = std::str::from_utf8(&list.out)
-        .ok()
+    let text = std::str::from_utf8(&list.out).ok();
+    if let (Some(key), Some(text)) = (&key, text) {
+        let mut signature = hashed(Vec::new(), MAX_TEXT);
+        http.get(&format!("{base}/checksums.txt.minisig"), &mut signature)
+            .map_err(|e| {
+                runtime(format!(
+                    "cannot download the signature of Spillway {version}, required by the \
+                     release key: {}",
+                    clean_text(&e.to_string(), 300)
+                ))
+            })?;
+        let signature = String::from_utf8_lossy(&signature.out);
+        key.verify(text, &signature, &version.to_string())
+            .map_err(|why| runtime(format!("{why}: nothing was installed, report it")))?;
+    }
+    let sums = text
         .and_then(checksums)
         .ok_or_else(|| runtime("the checksum file of the release is not valid"))?;
 
@@ -647,6 +689,8 @@ fn install(machine: &Machine, options: &Options, http: &dyn Http) -> Result<Repo
     written?;
 
     Ok(Report {
+        signed: key.is_some(),
+        key_file: machine.path(KEY_FILE),
         version: version.clone(),
         dir: dir.clone(),
         installed: wanted.iter().map(|w| w.0).collect(),

@@ -91,5 +91,9 @@ against "only the operator writes". **Proposal (not applied):** add deploy keys 
 push is refused), and push agent branches from the operator's session. The operator decides, as it
 changes the VPS workflow (agents push their branches today). Check commands are in the doc.
 
+**Decided since.** Only the operator workstation pushes (2026-12-21), and deploy keys on `dev`
+environments become read-only **later** (2026-12-23): until that is built, they keep their write
+access, which nothing must use to push.
+
 **Acceptance commands** run on the workstation by the operator (the token is not reachable from
 this session): see `docs/agents-github-readonly.md`, "Check".

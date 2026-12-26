@@ -36,7 +36,7 @@ The program cannot tell who calls it: this is a rule, not an enforcement.
 | `start` | a new attempt | its identifier |
 | `finish <attempt-id>` | the result of the run, once | nothing |
 | `review <attempt-id>` | one review round; all are kept, the last verdict counts | nothing |
-| `approve --task <id> --level <n> --by <who> [--reason <text>]` | the operator's validation | the approval identifier |
+| `approve --task <id> --repo <owner/repo> --level <n> --by <who> [--reason <text>]` | the operator's validation | the approval identifier |
 | `show <attempt-id>` | one attempt, with its duration and reviews | the attempt |
 | `chain <task-id>` | the attempts of one task, in the order they started | the attempts |
 | `stats` | the follow-up table (below) | one row per cell |
@@ -88,12 +88,12 @@ The workstation collects the journals of the other environments itself during th
 | `--level` | 1 to 99; with a matrix file, a level it declares |
 | `--project` | optional; the project as `[projects.<id>]` names it |
 | `--model` | `provider/model@version` |
-| `--agent` | `project-lead`, `lead-architect`, `dev-back`, `dev-front`, `qa-back`, `qa-front`, `fixer`, `review-code`, `review-pr`, `review-security`, `review-release` |
+| `--agent` | `project-lead`, `lead-architect`, `dev-back`, `dev-front`, `qa-back`, `qa-front`, `fixer`, `review-code`, `review-pr`, `review-security`, `review-accessibility`, `review-release` |
 | `--language` | a lower-case identifier; `none` when the task has no language |
 | `--lane` | `agent`, `single` |
 | `--picked-by` | `matrix`, `escalation`, `fallback-up`, `operator` |
 | `--escalated-from` | an earlier attempt of the same task and repository |
-| `--approval` | an approval of the same task, at this level or above |
+| `--approval` | an approval of the same task and repository, at this level or above |
 | `--outcome` | `done`, `gave-up`, `quota`, `error` |
 | `--attempts` | number of tries in the session, up to 10000 |
 | `--tokens-in`, `--tokens-out` | a number, or `unknown` when the runner does not report it (never 0 for that) |
@@ -113,6 +113,11 @@ model, is of the highest level, unless the project (`--project`) or the agent ro
 default; that approval must be for the highest level. A matrix file that is refused by
 `spillway routing check` makes both commands exit `2`.
 
+An approval is of one task of one repository and serves every attempt of that task. Approval
+lines without `repo`, written by earlier versions, are still read and exported, but `start`
+refuses them and says which `approve` command replaces them. The format version stays `1`:
+`repo` is an added field, which earlier versions ignore.
+
 Without a file, any level from 1 to 99 is accepted and `--approval` is optional. Reading the
 journal never depends on the matrix.
 
@@ -125,6 +130,9 @@ journal never depends on the matrix.
 | `1` | internal error (the journal cannot be read or written) |
 
 Error messages never repeat the value that was refused.
+
+`spillway-env` keeps its [calls](spillway-env.md#call-journal) in another file, `calls.jsonl`,
+written through the same library. `spillway-log` does not read it.
 
 ## The journal file
 

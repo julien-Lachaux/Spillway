@@ -41,7 +41,8 @@ private = false
 default_level_5 = true
 "#;
 
-const APPROVAL: &str = r#"{"v":1,"event":"approve","id":"apr-1","at":"2026-12-22T10:00:00Z","task":"T1","level":2,"by":"operator"}
+const APPROVAL: &str = r#"{"v":1,"event":"approve","id":"apr-1","at":"2026-12-22T10:00:00Z","task":"T1","repo":"acme/demo","level":2,"by":"operator"}
+{"v":1,"event":"approve","id":"apr-old","at":"2026-12-22T10:00:00Z","task":"T1","level":2,"by":"operator"}
 "#;
 
 struct Home(TempDir);
@@ -119,7 +120,7 @@ fn exit_4_when_nothing_is_left_and_5_when_an_approval_is_missing() {
 fn the_top_level_with_an_approval_of_the_task_or_by_default() {
     let home = Home::new();
     let reason = home.picks(
-        "--level 2 --lane agent --project open --task T1 --approval apr-1",
+        "--level 2 --lane agent --project open --task T1 --repo acme/demo --approval apr-1",
         "acme/top@1",
     );
     assert!(reason.contains("approved (apr-1)"), "{reason}");
@@ -130,8 +131,8 @@ fn the_top_level_with_an_approval_of_the_task_or_by_default() {
     );
     // Another task, or an id the journal does not hold.
     for args in [
-        "--level 2 --lane agent --project open --task T2 --approval apr-1",
-        "--level 2 --lane agent --project open --task T1 --approval apr-2",
+        "--level 2 --lane agent --project open --task T2 --repo acme/demo --approval apr-1",
+        "--level 2 --lane agent --project open --task T1 --repo acme/demo --approval apr-2",
     ] {
         home.exits(args, 2);
     }
@@ -192,4 +193,17 @@ fn invalid_input_exits_2_without_repeating_values() {
     home.exits("--level 1 --lane agent --project open", 2);
     fs::remove_file(home.0.path().join(".config/spillway/routing.toml")).unwrap();
     home.exits("--level 1 --lane agent --project open", 2);
+}
+
+#[test]
+fn an_approval_serves_one_repository_only() {
+    let home = Home::new();
+    let pick = "--level 2 --lane agent --project open --task T1";
+    home.exits(&format!("{pick} --repo acme/other --approval apr-1"), 2);
+    home.exits(&format!("{pick} --approval apr-1"), 2);
+    home.exits(&format!("{pick} --repo demo --approval apr-1"), 2);
+    // Recorded before approvals named a repository.
+    let message = home.exits(&format!("{pick} --repo acme/demo --approval apr-old"), 2);
+    assert!(message.contains("names no repository"), "{message}");
+    assert!(message.contains("spillway-log approve"), "{message}");
 }

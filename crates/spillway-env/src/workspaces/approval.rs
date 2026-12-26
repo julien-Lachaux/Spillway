@@ -9,6 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use spillway_common::envelope::{ContractError, ErrorCode};
 use spillway_common::request::Actor;
@@ -27,13 +28,26 @@ const MAX_KEPT: usize = 16;
 pub enum Hook {
     Up,
     Down,
+    TestsUnit,
+    TestsE2e,
 }
 
 impl Hook {
+    /// The command of a name `project::test_commands` gave.
+    pub fn of_test(name: &str) -> Self {
+        if name == "tests.e2e" {
+            Self::TestsE2e
+        } else {
+            Self::TestsUnit
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Up => "workspace.up",
             Self::Down => "workspace.down",
+            Self::TestsUnit => "tests.unit",
+            Self::TestsE2e => "tests.e2e",
         }
     }
 }
@@ -54,11 +68,30 @@ pub struct Approval {
     /// The definition the commands were read from.
     pub source: String,
     pub commands: Vec<Command>,
+    /// Of the project and every command shown: what `--fingerprint` takes.
+    pub fingerprint: String,
+    /// `false`: the commands are only shown.
+    pub approved: bool,
+    /// The workspace they were read from, if not the clone.
+    pub workspace: Option<String>,
 }
 
 /// SHA-256 of the argv as a JSON array: no two lists give the same text.
 pub fn fingerprint(argv: &[String]) -> String {
-    let text = serde_json::Value::from(argv).to_string();
+    digest(&Value::from(argv))
+}
+
+/// What the operator reviews at once: the project, and each command with its argv.
+fn review_fingerprint(project: &str, commands: &[Command]) -> String {
+    let commands: Vec<_> = commands
+        .iter()
+        .map(|c| json!([c.command, c.argv]))
+        .collect();
+    digest(&json!([project, commands]))
+}
+
+fn digest(value: &Value) -> String {
+    let text = value.to_string();
     Sha256::digest(text.as_bytes())
         .iter()
         .map(|b| format!("{b:02x}"))
@@ -107,7 +140,7 @@ pub fn check(
         ErrorCode::CommandNotApproved,
         format!(
             "the {} command of {project} was never approved on this environment, or has \
-             changed: the operator reviews and approves it with `spillway-env project approve \
+             changed: the operator reviews it, then approves it, with `spillway-env project approve \
              {project} --workspace {slug} --actor operator`",
             hook.name()
         ),
@@ -133,11 +166,14 @@ pub fn forget_project(machine: &Machine, project: &str) -> Result<(), ContractEr
 }
 
 /// `project.approve`: the commands of the clone's checkout, or of a workspace's worktree.
+/// Without `reviewed`, they are only shown, with their fingerprint. With it, they are approved if
+/// they still have that fingerprint: what is compared, saved and shown comes from one reading.
 pub(super) fn approve(
     context: &Context<'_>,
     actor: &Actor,
     reference: &str,
     workspace: Option<&str>,
+    reviewed: Option<&str>,
 ) -> Result<Output, ContractError> {
     if *actor != Actor::Operator {
         return Err(ContractError::new(
@@ -162,8 +198,21 @@ pub(super) fn approve(
         }
     };
     let definition = project::definition(&folder)?;
+    let text = read_bounded(
+        &folder.join(spillway_project::definition::DEFINITION_PATH),
+        spillway_project::definition::MAX_BYTES as u64,
+    )
+    .ok()
+    .and_then(|bytes| String::from_utf8(bytes).ok());
+    // Tests still to be decided leave nothing to approve for them.
+    let tests = text
+        .and_then(|text| project::test_commands(&text).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(name, argv)| (Hook::of_test(&name), Some(argv)));
     let commands: Vec<Command> = [(Hook::Up, definition.up), (Hook::Down, definition.down)]
         .into_iter()
+        .chain(tests)
         .filter_map(|(hook, argv)| {
             let argv = argv?;
             Some(Command {
@@ -179,7 +228,20 @@ pub(super) fn approve(
             folder.display()
         )));
     }
-    {
+    let shown = review_fingerprint(&project.id, &commands);
+    if reviewed.is_some_and(|reviewed| reviewed != shown) {
+        return Err(ContractError::new(
+            ErrorCode::CommandNotApproved,
+            format!(
+                "nothing was approved: the commands of {} changed since they were reviewed, or \
+                 this is not their fingerprint: read them again with `project approve` without \
+                 --fingerprint",
+                project.id
+            ),
+        )
+        .detail("project", project.id));
+    }
+    if reviewed.is_some() {
         let _environment = context.store.lock_environment()?;
         let mut approved = load(context.store.dir())?;
         let entry = approved.entry(project.id.clone()).or_default();
@@ -198,6 +260,9 @@ pub(super) fn approve(
             .display()
             .to_string(),
         commands,
+        fingerprint: shown,
+        approved: reviewed.is_some(),
+        workspace: workspace.map(str::to_string),
     }))
 }
 

@@ -1,0 +1,728 @@
+//! Putting a repository on an environment, in steps that can each be run again: shared by
+//! `spillway project` and the desktop application. The token stays on the workstation; an
+//! environment only gets a deploy key, added by hand on GitHub.
+
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map};
+use spillway_common::envelope::Event;
+use spillway_common::repository::{PreparedKey, Repository, RepositoryList};
+use spillway_common::request::Actor;
+use spillway_common::workspace::Workspace;
+use spillway_routing::plain;
+
+use crate::client::{self, Environment, Problem};
+use crate::environments;
+use crate::failure::{failed, of, usage, Failure};
+use crate::github::{self, Token};
+
+/// The variable holding the client id of the GitHub App.
+pub const CLIENT_ID: &str = "SPILLWAY_GITHUB_CLIENT_ID";
+/// The public client id of Spillway's GitHub App, built into the binary: it is not a secret.
+/// Empty until the app is registered (docs/projects.md).
+pub const APP_CLIENT_ID: &str = "";
+const FIRST_BRANCH: &str = "first-workspace";
+
+/// How a deployment is followed.
+pub trait Report {
+    /// What the client is doing.
+    fn note(&mut self, message: &str);
+    /// What the environment says of a long command.
+    fn progress(&mut self, event: Event);
+    /// GitHub does not accept the deploy key yet. `true` once the operator says it was added:
+    /// it is then checked again.
+    fn key_added(&mut self, repository: &str, key: &PreparedKey) -> bool;
+}
+
+/// Where a deployment that did not fail stands.
+pub enum Outcome {
+    Done(Workspace),
+    /// The key is to be added by hand; the deployment is then run again.
+    Key(PreparedKey),
+}
+
+/// The app to link through: the option, else the variable, else the built-in id. An empty variable
+/// is an unset one; a malformed value is refused, never replaced by the next.
+pub fn client_id(option: Option<&str>, variable: Option<String>, built_in: &str) -> Option<String> {
+    option
+        .map(str::to_string)
+        .or(variable.filter(|id| !id.is_empty()))
+        .or_else(|| Some(built_in.to_string()))
+        .filter(|id| is_name(id))
+}
+
+/// A GitHub owner or repository name, safe in a URL path and as a folder.
+pub fn is_name(text: &str) -> bool {
+    !text.is_empty()
+        && text.len() <= 100
+        && !text.starts_with(['-', '.'])
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
+
+pub fn full_name(text: &str) -> Result<&str, Failure> {
+    match text.split_once('/') {
+        Some((owner, repo)) if is_name(owner) && is_name(repo) && !repo.ends_with(".git") => {
+            Ok(text)
+        }
+        _ => Err(usage("expected <owner>/<repo>")),
+    }
+}
+
+/// Whether the default branch of the repository holds `path`.
+pub fn holds(token: &Token, full: &str, path: &str) -> Result<bool, Failure> {
+    let answer = github::get(token, &format!("/repos/{full}/contents/{path}")).map_err(failed)?;
+    match answer.status {
+        200 => Ok(true),
+        404 => Ok(false),
+        _ => Err(failed(answer.why())),
+    }
+}
+
+/// The next step of a deployment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Step {
+    Adopt,
+    Key,
+    Clone,
+    Workspace,
+    Done,
+}
+
+impl Step {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Adopt => "adopt",
+            Self::Key => "key",
+            Self::Clone => "clone",
+            Self::Workspace => "workspace",
+            Self::Done => "done",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Deployment {
+    pub repository: String,
+    pub env: String,
+    pub next: Step,
+}
+
+/// The GitHub token of the link, renewed if it has expired.
+pub fn token() -> Result<Token, Failure> {
+    github::linked(&state_folder()?).map_err(failed)
+}
+
+pub fn state_folder() -> Result<PathBuf, Failure> {
+    state_folder_in(cfg!(windows), |name| std::env::var_os(name))
+}
+
+/// `spillway/client` under `%LOCALAPPDATA%` on Windows, and elsewhere under `$XDG_STATE_HOME`
+/// or `$HOME/.local/state`.
+fn state_folder_in(
+    windows: bool,
+    var: impl Fn(&str) -> Option<OsString>,
+) -> Result<PathBuf, Failure> {
+    let absolute = |name: &str| var(name).map(PathBuf::from).filter(|p| p.is_absolute());
+    let (base, needed) = if windows {
+        (absolute("LOCALAPPDATA"), "LOCALAPPDATA")
+    } else {
+        (
+            absolute("XDG_STATE_HOME").or_else(|| absolute("HOME").map(|h| h.join(".local/state"))),
+            "HOME",
+        )
+    };
+    base.map(|base| base.join("spillway/client"))
+        .ok_or_else(|| failed(format!("cannot find the state folder: set {needed}")))
+}
+
+pub fn deployments() -> Result<BTreeMap<String, Deployment>, Failure> {
+    let path = state_folder()?.join("deployments.json");
+    match std::fs::read(&path) {
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .map_err(|_| failed("the list of deployments is damaged: remove deployments.json")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+        Err(e) => Err(failed(format!("cannot read the deployments: {e}"))),
+    }
+}
+
+fn key_of(repository: &str, env: &str) -> String {
+    format!("{repository}@{env}")
+}
+
+/// Change the list of deployments, under the lock the application and the command line share.
+fn edit<T>(change: impl FnOnce(&mut BTreeMap<String, Deployment>) -> T) -> Result<T, Failure> {
+    let folder = state_folder()?;
+    let cannot = |e: std::io::Error| failed(format!("cannot lock the deployments: {e}"));
+    std::fs::create_dir_all(&folder).map_err(cannot)?;
+    let lock = std::fs::File::options()
+        .create(true)
+        // Windows only locks a file opened for reading or writing.
+        .read(true)
+        .append(true)
+        .open(folder.join("deployments.lock"))
+        .map_err(cannot)?;
+    lock.lock().map_err(cannot)?;
+    let mut all = deployments()?;
+    let done = change(&mut all);
+    let text = serde_json::to_string(&all).map_err(|e| failed(e.to_string()))?;
+    environments::write_private(&folder.join("deployments.json"), &text).map_err(failed)?;
+    Ok(done)
+}
+
+fn save(deployment: &Deployment) -> Result<(), Failure> {
+    let key = key_of(&deployment.repository, &deployment.env);
+    edit(|all| {
+        all.insert(key, deployment.clone());
+    })
+}
+
+/// The deployment of `full` on `env`: the one that stopped, else a new one from the first step.
+/// Nothing is run.
+pub fn begin(env: &str, full: &str) -> Result<Deployment, Failure> {
+    full_name(full)?;
+    edit(|all| {
+        let new = Deployment {
+            repository: full.into(),
+            env: env.into(),
+            next: Step::Adopt,
+        };
+        let held = all.entry(key_of(full, env)).or_insert_with(|| new.clone());
+        // A finished one is run again from the start.
+        if held.next == Step::Done {
+            *held = new;
+        }
+        held.clone()
+    })
+}
+
+/// Take a deployment off the list. Only the list: what its steps did on GitHub and on the
+/// environment stays. Whether there was one.
+pub fn abandon(env: &str, full: &str) -> Result<bool, Failure> {
+    full_name(full)?;
+    edit(|all| all.remove(&key_of(full, env)).is_some())
+}
+
+/// Create the repository, unless an earlier run of this deployment did. Its full name; the
+/// deployment is then [`deploy`].
+pub fn create(
+    environment: &Environment,
+    owner: Option<&str>,
+    name: &str,
+    private: bool,
+    report: &mut dyn Report,
+) -> Result<String, Failure> {
+    if !is_name(name) || name.ends_with(".git") {
+        return Err(usage("refused repository name"));
+    }
+    if owner.is_some_and(|o| !is_name(o)) {
+        return Err(usage("refused owner name"));
+    }
+    // Before creating anything: the environment must be able to take it.
+    environment
+        .version()
+        .map_err(|p| of(&environment.name, &p))?;
+    let token = token()?;
+    let login = github::login(&token).map_err(failed)?;
+    let full = format!("{}/{name}", owner.unwrap_or(&login));
+    let known = deployments()?.contains_key(&format!("{full}@{}", environment.name));
+    if !known {
+        let org = owner.filter(|o| !o.eq_ignore_ascii_case(&login));
+        let answer = github::create_repository(&token, org, name, private).map_err(failed)?;
+        let by_hand = format!("spillway project deploy {full} --env {}", environment.name);
+        match answer.status {
+            201 => report.note(&format!("created github.com/{full}")),
+            422 => {
+                return Err(failed(format!(
+                    "the name may already be taken ({}). To use that repository: {by_hand}",
+                    answer.why(),
+                )))
+            }
+            403 | 404 => {
+                return Err(failed(format!(
+                    "GitHub refuses the creation ({}).\nCreate the repository on \
+                     https://github.com/new, give the app access to it, then link it:\n  {by_hand}",
+                    answer.why()
+                )))
+            }
+            _ => return Err(failed(answer.why())),
+        }
+        save(&Deployment {
+            repository: full.clone(),
+            env: environment.name.clone(),
+            next: Step::Adopt,
+        })?;
+        check_access(&token, &full, report);
+    }
+    Ok(full)
+}
+
+/// Say so when the app has no access to a repository just created. Only advice: an error of
+/// the check stops nothing.
+fn check_access(token: &Token, full: &str, report: &mut dyn Report) {
+    let found = github::installations(token).and_then(|installations| {
+        let repositories = github::repositories(token, &installations)?;
+        Ok((installations, repositories))
+    });
+    let Ok((installations, repositories)) = found else {
+        return;
+    };
+    let listed = |r: &serde_json::Value| {
+        r["full_name"]
+            .as_str()
+            .is_some_and(|n| n.eq_ignore_ascii_case(full))
+    };
+    if repositories.iter().any(listed) {
+        return;
+    }
+    let owner = full.split('/').next().unwrap_or_default();
+    let settings = installations
+        .iter()
+        .find(|i| i.account.eq_ignore_ascii_case(owner))
+        .and_then(|i| i.settings.as_deref());
+    report.note(&format!(
+        "The app has no access to {full} yet. Give it access: {}",
+        settings.unwrap_or("install the app on this account, from its page on GitHub")
+    ));
+}
+
+/// `repo.prepare`, and the key shown when GitHub does not accept it yet.
+pub fn prepare(
+    environment: &Environment,
+    full: &str,
+    rotate: bool,
+    actor: &Actor,
+) -> Result<PreparedKey, Failure> {
+    let mut args = Map::from_iter([(
+        "url".to_string(),
+        json!(format!("git@github.com:{full}.git")),
+    )]);
+    if rotate {
+        args.insert("rotate".into(), json!(true));
+    }
+    let fail = |p: Problem| of(&environment.name, &p);
+    let data = environment
+        .read("repo.prepare", args, actor)
+        .map_err(fail)?;
+    client::typed(data).map_err(fail)
+}
+
+/// Run `git` or `spillway-project` in the temporary clone. The error holds its last words.
+fn tool(program: &str, args: &[&str], folder: Option<&Path>) -> Result<(), String> {
+    let mut command = Command::new(program);
+    if program == "git" {
+        // The repository must not run a script of its own on the workstation.
+        command.args(["-c", "core.hooksPath=/dev/null"]);
+    }
+    command.args(args);
+    if let Some(folder) = folder {
+        command.current_dir(folder);
+    }
+    let output = command
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| format!("cannot run {program}: {e}"))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let mut said = String::from_utf8_lossy(&output.stderr).into_owned();
+    said.push_str(&String::from_utf8_lossy(&output.stdout));
+    let lines: Vec<_> = said.lines().filter(|l| !l.trim().is_empty()).collect();
+    let last = lines[lines.len().saturating_sub(5)..].join(" | ");
+    Err(plain(&last.chars().take(600).collect::<String>()))
+}
+
+/// A folder for clones of private repositories: closed to other accounts.
+fn private_folder(folder: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(folder)?;
+    #[cfg(unix)]
+    std::fs::set_permissions(folder, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
+    Ok(())
+}
+
+/// `spillway-project init` in a temporary clone, committed and pushed with the operator's own
+/// Git access. The token is not given to Git.
+fn adopt(full: &str, version: &str) -> Result<(), Failure> {
+    let folder = state_folder()?.join("adopt").join(full.replace('/', "--"));
+    if folder.exists() {
+        std::fs::remove_dir_all(&folder).map_err(|e| failed(format!("cannot clean up: {e}")))?;
+    }
+    if let Some(parent) = folder.parent() {
+        private_folder(parent).map_err(|e| failed(e.to_string()))?;
+    }
+    let target = folder
+        .to_str()
+        .ok_or_else(|| failed("the state folder has an unusual name"))?;
+    let url = format!("git@github.com:{full}.git");
+    tool(
+        "git",
+        &["clone", "--quiet", "--depth", "1", "--", &url, target],
+        None,
+    )
+    .map_err(|why| failed(format!("cannot clone with your Git access: {why}")))?;
+    tool(
+        "spillway-project",
+        &["init", "--version", version, "--project-dir", target],
+        Some(&folder),
+    )
+    .map_err(|why| failed(format!("spillway-project init failed: {why}")))?;
+    let message = format!("chore: adopt Spillway {version}");
+    tool("git", &["add", "--all"], Some(&folder))
+        .and_then(|()| tool("git", &["commit", "--quiet", "-m", &message], Some(&folder)))
+        .map_err(|why| failed(format!("cannot commit: {why}")))?;
+    tool("git", &["push", "--quiet", "origin", "HEAD"], Some(&folder)).map_err(|why| {
+        let lower = why.to_ascii_lowercase();
+        if lower.contains("protected branch") || lower.contains("gh006") {
+            failed(format!(
+                "the default branch is protected. The commit is in {target}: push it to a \
+                 branch, merge its pull request, then run the command again"
+            ))
+        } else {
+            failed(format!("cannot push: {why}"))
+        }
+    })?;
+    let _ = std::fs::remove_dir_all(&folder);
+    Ok(())
+}
+
+/// The version `spillway-project init` pins.
+fn pinned(version: Option<&str>) -> Result<&str, Failure> {
+    let version = version.unwrap_or_else(|| spillway_common::version());
+    if version.is_empty() || !version.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
+        return Err(usage("--spillway-version takes x.y.z"));
+    }
+    Ok(version)
+}
+
+/// The token, once the account is known to administer the repository.
+fn administered(full: &str) -> Result<Token, Failure> {
+    let token = token()?;
+    let repo = github::get(&token, &format!("/repos/{full}")).map_err(failed)?;
+    if repo.status == 404 {
+        return Err(failed(format!(
+            "github.com/{full} does not exist, is not visible to you, or the app has no \
+             access to it: give it access, then run the command again"
+        )));
+    }
+    if repo.status != 200 {
+        return Err(failed(repo.why()));
+    }
+    if repo.body["permissions"]["admin"].as_bool() != Some(true) {
+        return Err(failed(format!(
+            "your account has no administration right on {full}: it cannot add a deploy key"
+        )));
+    }
+    Ok(token)
+}
+
+fn adopt_step(
+    token: &Token,
+    full: &str,
+    version: &str,
+    report: &mut dyn Report,
+) -> Result<(), Failure> {
+    if holds(token, full, ".spillway/lock.toml")? {
+        report.note("Spillway is already adopted");
+        return Ok(());
+    }
+    report.note(&format!("adopting Spillway {version}"));
+    adopt(full, version)
+}
+
+/// The deploy key, and whether GitHub accepts it: `read` is false while it is to be added.
+fn key_step(
+    environment: &Environment,
+    full: &str,
+    actor: &Actor,
+    report: &mut dyn Report,
+) -> Result<PreparedKey, Failure> {
+    let mut prepared = prepare(environment, full, false, actor)?;
+    if !prepared.read && report.key_added(full, &prepared) {
+        prepared = prepare(environment, full, false, actor)?;
+    }
+    Ok(prepared)
+}
+
+/// The name of the project the clone made.
+fn clone_step(
+    environment: &Environment,
+    full: &str,
+    actor: &Actor,
+    report: &mut dyn Report,
+) -> Result<String, Failure> {
+    let fail = |p: Problem| of(&environment.name, &p);
+    report.note(&format!("cloning on {}", environment.name));
+    let args = Map::from_iter([(
+        "url".to_string(),
+        json!(format!("git@github.com:{full}.git")),
+    )]);
+    let data = environment
+        .long("repo.clone", args, actor, |e| report.progress(e))
+        .map_err(fail)?;
+    let cloned: Repository = client::typed(data).map_err(fail)?;
+    if cloned.key.access.is_some_and(|a| a.write == Some(false)) {
+        return Err(failed(
+            "the deploy key cannot write: delete it on GitHub, add it again with write access, \
+             then run the same command",
+        ));
+    }
+    Ok(cloned.project)
+}
+
+/// The project of the clone of `full` on the environment, when its step was run earlier.
+fn cloned_project(environment: &Environment, full: &str, actor: &Actor) -> Result<String, Failure> {
+    let fail = |p: Problem| of(&environment.name, &p);
+    let data = environment
+        .read("repo.list", Map::new(), actor)
+        .map_err(fail)?;
+    let list: RepositoryList = client::typed(data).map_err(fail)?;
+    let wanted = format!("github/{full}");
+    list.repositories
+        .into_iter()
+        .find(|r| r.remote.eq_ignore_ascii_case(&wanted))
+        .map(|r| r.project)
+        .ok_or_else(|| {
+            failed(format!(
+                "{} has no clone of {full} any more: abandon this deployment and deploy again",
+                environment.name
+            ))
+        })
+}
+
+fn workspace_step(
+    environment: &Environment,
+    project: &str,
+    branch: Option<&str>,
+    actor: &Actor,
+    report: &mut dyn Report,
+) -> Result<Workspace, Failure> {
+    let fail = |p: Problem| of(&environment.name, &p);
+    let args = Map::from_iter([
+        ("repo".to_string(), json!(project)),
+        ("branch".to_string(), json!(branch.unwrap_or(FIRST_BRANCH))),
+    ]);
+    let data = environment
+        .long("workspace.up", args, actor, |e| report.progress(e))
+        .map_err(|problem| {
+            let mut failure = fail(problem);
+            failure.message = format!(
+                "the first workspace does not start. {}\nThe rest is done; run the same command \
+                 again once it is fixed.",
+                failure.message
+            );
+            failure
+        })?;
+    client::typed(data).map_err(fail)
+}
+
+/// Run the steps of a deployment that are left. Each is read from where it is, so that running
+/// it again never does one twice.
+pub fn deploy(
+    environment: &Environment,
+    full: &str,
+    branch: Option<&str>,
+    version: Option<&str>,
+    actor: &Actor,
+    report: &mut dyn Report,
+) -> Result<Outcome, Failure> {
+    full_name(full)?;
+    let version = pinned(version)?;
+    environment
+        .version()
+        .map_err(|p| of(&environment.name, &p))?;
+    let token = administered(full)?;
+    let mut deployment = Deployment {
+        repository: full.into(),
+        env: environment.name.clone(),
+        next: Step::Adopt,
+    };
+    // What is done is read from where it is, so a step is never trusted to a file alone.
+    save(&deployment)?;
+    adopt_step(&token, full, version, report)?;
+
+    deployment.next = Step::Key;
+    save(&deployment)?;
+    let prepared = key_step(environment, full, actor, report)?;
+    if !prepared.read {
+        return Ok(Outcome::Key(prepared));
+    }
+
+    deployment.next = Step::Clone;
+    save(&deployment)?;
+    let project = clone_step(environment, full, actor, report)?;
+
+    deployment.next = Step::Workspace;
+    save(&deployment)?;
+    let workspace = workspace_step(environment, &project, branch, actor, report)?;
+    deployment.next = Step::Done;
+    save(&deployment)?;
+    client::refresh(environment, actor);
+    Ok(Outcome::Done(workspace))
+}
+
+/// What one step left.
+pub struct Stepped {
+    /// The same step again when the key is still to be added.
+    pub next: Step,
+    /// The deploy key to add by hand.
+    pub key: Option<PreparedKey>,
+    /// Once the last step is done.
+    pub workspace: Option<Workspace>,
+}
+
+/// Run the next step of a deployment that [`begin`] or [`create`] recorded, and that one only.
+/// A step that fails leaves the deployment where it was: running this again retries it alone.
+pub fn step(
+    environment: &Environment,
+    full: &str,
+    actor: &Actor,
+    report: &mut dyn Report,
+) -> Result<Stepped, Failure> {
+    full_name(full)?;
+    let mut deployment = deployments()?
+        .remove(&key_of(full, &environment.name))
+        .filter(|d| d.next != Step::Done)
+        .ok_or_else(|| usage("no deployment of this repository is waiting for a step"))?;
+    environment
+        .version()
+        .map_err(|p| of(&environment.name, &p))?;
+    let mut stepped = Stepped {
+        next: deployment.next,
+        key: None,
+        workspace: None,
+    };
+    match deployment.next {
+        Step::Adopt => {
+            let token = administered(full)?;
+            adopt_step(&token, full, pinned(None)?, report)?;
+            stepped.next = Step::Key;
+        }
+        Step::Key => {
+            administered(full)?;
+            let prepared = key_step(environment, full, actor, report)?;
+            if prepared.read {
+                stepped.next = Step::Clone;
+            } else {
+                stepped.key = Some(prepared);
+            }
+        }
+        Step::Clone => {
+            clone_step(environment, full, actor, report)?;
+            stepped.next = Step::Workspace;
+        }
+        Step::Workspace => {
+            let project = cloned_project(environment, full, actor)?;
+            stepped.workspace = Some(workspace_step(environment, &project, None, actor, report)?);
+            stepped.next = Step::Done;
+        }
+        Step::Done => unreachable!("filtered above"),
+    }
+    deployment.next = stepped.next;
+    save(&deployment)?;
+    if stepped.next == Step::Done {
+        client::refresh(environment, actor);
+    }
+    Ok(stepped)
+}
+
+/// A repository the app has access to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Listed {
+    pub repository: String,
+    pub private: bool,
+    /// Whether its default branch has `.spillway/`; `None` when GitHub did not say.
+    pub spillway: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Repositories {
+    pub repositories: Vec<Listed>,
+    /// There is a next page.
+    pub more: bool,
+    /// False when the app is installed on no account.
+    pub installed: bool,
+}
+
+/// Repositories of one page: each takes one more call.
+const PAGE: usize = 30;
+
+/// A page of the repositories the app has access to, last pushed first. `page` starts at 1.
+pub fn repositories(page: u32) -> Result<Repositories, Failure> {
+    let token = token()?;
+    let installations = github::installations(&token).map_err(failed)?;
+    let mut all = github::repositories(&token, &installations).map_err(failed)?;
+    all.sort_by_key(|r| {
+        let text = |key: &str| r[key].as_str().unwrap_or_default().to_string();
+        (std::cmp::Reverse(text("pushed_at")), text("full_name"))
+    });
+    let start = (page.max(1) as usize - 1).saturating_mul(PAGE);
+    let repositories = all
+        .iter()
+        .skip(start)
+        .take(PAGE)
+        .filter_map(|repo| {
+            let full = repo["full_name"]
+                .as_str()
+                .filter(|f| full_name(f).is_ok())?;
+            Some(Listed {
+                repository: full.into(),
+                private: repo["private"].as_bool() != Some(false),
+                spillway: holds(&token, full, ".spillway").ok(),
+            })
+        })
+        .collect();
+    Ok(Repositories {
+        repositories,
+        more: all.len() > start.saturating_add(PAGE),
+        installed: !installations.is_empty(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_state_folder_follows_the_system() {
+        // Absolute on the system that runs the test.
+        let base = std::env::temp_dir();
+        let only = |wanted: &'static str| {
+            let base = base.clone();
+            move |name: &str| (name == wanted).then(|| base.clone().into_os_string())
+        };
+        let found = |windows, name| state_folder_in(windows, only(name)).ok();
+        let client = base.join("spillway/client");
+        assert_eq!(found(true, "LOCALAPPDATA"), Some(client.clone()));
+        assert_eq!(found(true, "HOME"), None);
+        assert_eq!(found(false, "XDG_STATE_HOME"), Some(client));
+        assert_eq!(
+            found(false, "HOME"),
+            Some(base.join(".local/state/spillway/client"))
+        );
+    }
+
+    #[test]
+    fn the_client_id_is_the_option_then_the_variable_then_the_built_in_one() {
+        let pick = |option, variable: Option<&str>, built_in| {
+            client_id(option, variable.map(String::from), built_in)
+        };
+        assert_eq!(pick(Some("a"), Some("b"), "c").as_deref(), Some("a"));
+        assert_eq!(pick(None, Some("b"), "c").as_deref(), Some("b"));
+        assert_eq!(pick(None, None, "c").as_deref(), Some("c"));
+        assert_eq!(pick(None, Some(""), "c").as_deref(), Some("c"));
+        // Nothing built in: the operator has to give it.
+        assert_eq!(pick(None, None, ""), None);
+        assert_eq!(pick(None, Some(""), ""), None);
+        // A malformed value never falls back to the built-in one.
+        assert_eq!(pick(Some("a b"), None, "c"), None);
+        assert_eq!(pick(None, Some("a b"), "c"), None);
+        // What gets written in the constant must be usable.
+        assert!(APP_CLIENT_ID.is_empty() || is_name(APP_CLIENT_ID));
+    }
+}

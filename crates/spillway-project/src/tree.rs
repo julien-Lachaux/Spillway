@@ -27,6 +27,10 @@ pub trait Tree {
     fn name(&self) -> String;
     /// Problems of the project definition, at the final level.
     fn definition(&self) -> Vec<Problem>;
+    /// Warnings about the clone that holds this tree; none for a commit.
+    fn clone_warnings(&self) -> Vec<Problem> {
+        Vec::new()
+    }
 }
 
 pub struct WorkTree {
@@ -67,6 +71,26 @@ impl Tree for WorkTree {
 
     fn definition(&self) -> Vec<Problem> {
         validator::work_tree(self)
+    }
+
+    /// Git runs no hook, and says nothing, when `core.hooksPath` names nothing: a moved clone.
+    fn clone_warnings(&self) -> Vec<Problem> {
+        let Ok(Some(value)) = git::hooks_path(&self.root) else {
+            return Vec::new();
+        };
+        match fs::metadata(self.root.join(&value)) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => vec![Problem::warning(
+                "hooks_path_missing",
+                "",
+                format!(
+                    "core.hooksPath names '{}', which does not exist: Git runs no hook in this \
+                     clone.",
+                    value.display()
+                ),
+            )
+            .fix("Run 'spillway-project sync', or correct core.hooksPath.")],
+            _ => Vec::new(),
+        }
     }
 }
 
@@ -118,6 +142,14 @@ impl CommitTree {
 
 impl Tree for CommitTree {
     fn read(&self, path: &str, max: u64) -> Result<Entry, Problem> {
+        // As in the working tree, every parent must be a real folder: a link could lead anywhere.
+        for (end, _) in path.match_indices('/') {
+            match git::tree_entry(&self.root, &self.commit, &path[..end])? {
+                None => return Ok(Entry::Missing),
+                Some((mode, _)) if mode != "040000" => return Ok(Entry::NotAFile),
+                Some(_) => {}
+            }
+        }
         let Some((mode, id)) = git::tree_entry(&self.root, &self.commit, path)? else {
             return Ok(Entry::Missing);
         };
@@ -201,7 +233,11 @@ mod tests {
         assert_eq!(work.read("d/link", 9).unwrap(), Entry::NotAFile);
         assert_eq!(commit.read("d/link", 9).unwrap(), Entry::NotAFile);
         assert_eq!(work.read("linkdir/f", 9).unwrap(), Entry::NotAFile);
-        assert_eq!(commit.read("linkdir/f", 9).unwrap(), Entry::Missing);
+        assert_eq!(commit.read("linkdir/f", 9).unwrap(), Entry::NotAFile);
+        assert_eq!(
+            commit.read("d/f/x", 9).unwrap(),
+            work.read("d/f/x", 9).unwrap()
+        );
     }
 
     #[cfg(unix)]

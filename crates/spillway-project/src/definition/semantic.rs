@@ -4,6 +4,7 @@
 use serde_json::Value;
 
 use super::files::FileStatus;
+use super::Catalog;
 use super::{secrets, Context, Problem, Report, Severity, MAX_BYTES, TO_BE_DECIDED};
 
 /// Every field holding a command, and where that command runs.
@@ -32,6 +33,7 @@ pub(super) fn check(tree: &Value, context: &Context<'_>, report: &mut Report<'_>
     isolation(tree, context, report);
     secrets::check_tree(tree, report);
     env_template(tree, context, report);
+    test_image(tree, report);
 }
 
 fn owned(path: &[&str]) -> Vec<String> {
@@ -185,18 +187,7 @@ fn toggles(tree: &Value, map: &str, context: &Context<'_>, report: &mut Report<'
         }
         let mut path = vec![map.to_string(), key.clone()];
         if let Some(catalog) = context.catalog {
-            let (known, code) = match map {
-                "agents" => (&catalog.agents, "unknown_agent"),
-                _ => (&catalog.conventions, "unknown_convention"),
-            };
-            if !known.contains(key) {
-                report.error(
-                    &path,
-                    code,
-                    "the installed catalog does not have this key",
-                    &format!("remove it, or use one of: {}", known.join(", ")),
-                );
-            }
+            catalogue_key(catalog, map, key, report);
         }
         path.push("overlay".into());
         referenced_file(&entry["overlay"], &path, context, report);
@@ -220,13 +211,51 @@ fn isolation(tree: &Value, context: &Context<'_>, report: &mut Report<'_>) {
     let (Some(catalog), Some(roles)) = (context.catalog, roles) else {
         return;
     };
-    for role in roles.keys().filter(|role| !catalog.agents.contains(role)) {
+    for role in roles.keys() {
+        catalogue_role(catalog, role, report);
+    }
+}
+
+/// An entry of `agents` or `conventions` that the catalogue does not have.
+fn catalogue_key(catalog: &Catalog, map: &str, key: &str, report: &mut Report<'_>) {
+    let (known, code) = match map {
+        "agents" => (&catalog.agents, "unknown_agent"),
+        _ => (&catalog.conventions, "unknown_convention"),
+    };
+    if !known.iter().any(|k| k == key) {
+        report.error(
+            &owned(&[map, key]),
+            code,
+            "the installed catalog does not have this key",
+            &format!("remove it, or use one of: {}", known.join(", ")),
+        );
+    }
+}
+
+/// An entry of `agents.roles` that is not an agent of the catalogue.
+fn catalogue_role(catalog: &Catalog, role: &str, report: &mut Report<'_>) {
+    if !catalog.agents.iter().any(|k| k == role) {
         report.error(
             &owned(&["agents", "roles", role]),
             "unknown_agent",
             "the installed catalog does not have this role",
             &format!("remove it, or use one of: {}", catalog.agents.join(", ")),
         );
+    }
+}
+
+/// The catalogue checks alone, for a draft: the other checks of [`check`] wait for the final level.
+pub(super) fn catalogue_keys(tree: &Value, catalog: &Catalog, report: &mut Report<'_>) {
+    for map in ["agents", "conventions"] {
+        for key in tree[map].as_object().into_iter().flatten().map(|(k, _)| k) {
+            if map != "agents" || !AGENT_SETTINGS.contains(&key.as_str()) {
+                catalogue_key(catalog, map, key, report);
+            }
+        }
+    }
+    let roles = tree["agents"]["roles"].as_object().into_iter().flatten();
+    for (role, _) in roles {
+        catalogue_role(catalog, role, report);
     }
 }
 
@@ -251,6 +280,19 @@ fn referenced_file<'v>(
         );
     }
     present.then_some(file)
+}
+
+/// End-to-end tests without the image a runner needs for them. A warning: a project that never
+/// uses a runner does not need it.
+fn test_image(tree: &Value, report: &mut Report<'_>) {
+    if tree["tests"]["e2e"].is_object() && tree["runs"].get("image").is_none() {
+        report.warning(
+            &owned(&["runs", "image"]),
+            "e2e_image_missing",
+            "end-to-end tests are declared without the image of their run: a runner refuses them",
+            "declare runs.image, pinned by digest, if a runner runs these tests",
+        );
+    }
 }
 
 fn env_template(tree: &Value, context: &Context<'_>, report: &mut Report<'_>) {
