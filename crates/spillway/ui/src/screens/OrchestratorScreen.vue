@@ -18,9 +18,11 @@ const props = defineProps<{
   /** `null`: they could not be read. */
   orchestrators: Orchestrator[] | null;
   tasks: Collected<TrackedTask>;
-  /** `projects` or `processes`: the tab to open on. */
+  /** `projects` or `processes`: the tab shown. */
   tab: string | null;
 }>();
+/** Another tab is chosen: the address follows, so that links and the menu change it too. */
+defineEmits<{ turn: [tab: string] }>();
 
 /** Running orchestrators of environments that answer: a move needs both ends. */
 const able = computed(() =>
@@ -40,14 +42,16 @@ const projects = computed(() =>
 );
 const where = (environment: string) =>
   environment === "local" ? text.workstation : text.serviceOn(environment);
-const opened = props.tab === "projects" || props.tab === "processes" ? props.tab : "tasks";
+const opened = computed(() =>
+  props.tab === "projects" || props.tab === "processes" ? props.tab : "tasks",
+);
 </script>
 
 <template>
   <PageHeader>
     <template #actions><a class="btn primary" :href="href('tasks', 'new')">{{ text.newTask }}</a></template>
   </PageHeader>
-  <TabsRoot :default-value="opened" activation-mode="automatic">
+  <TabsRoot :model-value="opened" activation-mode="automatic" @update:model-value="$emit('turn', String($event))">
     <TabsList class="tabs" :aria-label="text.orchestratorTabs">
       <TabsTrigger value="tasks">{{ text.tabTasks }} ({{ tasks.items.length }})</TabsTrigger>
       <TabsTrigger value="projects">{{ text.tabProjects }} ({{ projects.length }})</TabsTrigger>
