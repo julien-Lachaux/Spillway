@@ -110,10 +110,11 @@ pub trait ContainerEngine: Send + Sync {
     async fn list_networks(&self, sel: &Selector) -> Result<Vec<NetworkInfo>, EngineError>;
     async fn remove_network(&self, name: &NetworkName) -> Result<Removed, EngineError>;
 
-    // Volumes
+    // Groups of containers that share limits
     async fn create_group(&self, spec: &GroupSpec) -> Result<(), EngineError>;
     async fn remove_group(&self, name: &GroupName) -> Result<Removed, EngineError>;
 
+    // Volumes
     async fn ensure_volume(&self, spec: &VolumeSpec) -> Result<VolumeName, EngineError>;
     async fn list_volumes(&self, sel: &Selector) -> Result<Vec<VolumeInfo>, EngineError>;
     async fn remove_volume(&self, name: &VolumeName) -> Result<Removed, EngineError>;
