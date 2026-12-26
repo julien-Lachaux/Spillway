@@ -9,6 +9,7 @@ import type {
   DeploymentReady,
   DeploymentStep,
   EnvironmentSnapshot,
+  GithubApp,
   GithubCode,
   GithubRepositories,
   History,
@@ -94,7 +95,11 @@ export interface DataClient {
   addEnvironment(name: string, address: string, fingerprint: string): Promise<OfferedEnvironment>;
   /** The linked account, or `null`. The token is never given to the view. */
   githubStatus(): Promise<string | null>;
-  startGithubLink(clientId?: string): Promise<GithubCode>;
+  githubApp(): Promise<GithubApp>;
+  saveGithubApp(clientId: string): Promise<GithubApp>;
+  /** GitHub's form for a new app, in the browser. */
+  openNewGithubApp(): Promise<void>;
+  startGithubLink(): Promise<GithubCode>;
   /** `null` while GitHub waits for the code. */
   pollGithubLink(): Promise<string | null>;
   /** Erases the tokens on this workstation; deploy keys and repositories stay. */
@@ -142,9 +147,14 @@ export interface FakeData {
   logs: Record<string, LogEntry[]>;
   /** The account linked to GitHub. */
   github: string | null;
+  githubApp: GithubApp;
 }
 
-const defaults = { ...fake, ...derived } as unknown as FakeData;
+const defaults = {
+  ...fake,
+  ...derived,
+  githubApp: { client_id: "Iv1.example", from_variable: false },
+} as unknown as FakeData;
 
 /** A made-up curve that ends on the last sample, with one gap. */
 function curve(end: EnvironmentSnapshot, from: string, to: string, step: number): History {
@@ -175,6 +185,7 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
   const { environments, runs, worktrees, routes, containers, logs } = all;
   const read = new Set<string>();
   let account = all.github ?? null;
+  const app = all.githubApp;
   /** Polls left before the code is taken as typed; `null`: no link started. */
   let polls: number | null = null;
   const deployments: Deployment[] = [];
@@ -503,8 +514,17 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
         return found;
       }),
     githubStatus: () => answer(() => account),
+    githubApp: () => answer(() => ({ ...app })),
+    saveGithubApp: (clientId) =>
+      answer(() => {
+        if (!/^[\w.-]{1,100}$/.test(clientId)) throw new Error("this is not a client id (invalid_request)");
+        app.client_id = clientId;
+        return { ...app };
+      }),
+    openNewGithubApp: () => answer(() => undefined),
     startGithubLink: () =>
       answer(() => {
+        if (app.client_id === null) throw new Error("no GitHub App is set (no_github_app)");
         polls = 1;
         return { code: "ABCD-1234", page: "https://github.com/login/device", interval: 1 };
       }),

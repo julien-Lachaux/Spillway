@@ -10,8 +10,9 @@
 #
 # Run as spillway-agent, NOT root, with a TTY (it prompts for the OVH keys once), through
 # `spillway-env setup`, or alone before the tooling is installed:
-#   scp traefik-setup.sh ../bin/spillway-settings.sh vps-dev-1: && \
-#     ssh -t vps-dev-1 SPILLWAY_DEV_DOMAIN=dev.<domain> bash traefik-setup.sh
+#   scp traefik-setup.sh ../bin/spillway-settings.sh dev-server-1: && \
+#     ssh -t dev-server-1 SPILLWAY_DEV_DOMAIN=dev.<domain> \
+#       SPILLWAY_DNS_RESOLVERS="'<server>:53 <server>:53'" bash traefik-setup.sh
 set -euo pipefail
 
 # Settings helper: next to this script when it was copied alone, else in the repo or installed.
@@ -28,9 +29,9 @@ SPILLWAY_OVH_ENDPOINT="${SPILLWAY_OVH_ENDPOINT:-ovh-eu}"
 SPILLWAY_TRAEFIK_IMAGE="${SPILLWAY_TRAEFIK_IMAGE:-docker.io/library/traefik:v3}"
 SPILLWAY_ACME_EMAIL="${SPILLWAY_ACME_EMAIL:-}"          # optional
 SPILLWAY_ACME_STAGING="${SPILLWAY_ACME_STAGING:-no}"    # yes = Let's Encrypt staging (untrusted certs)
-# DNS servers used to find the zone and check the TXT record. The zone's own
-# authoritative servers: public resolvers answered REFUSED from this VPS.
-SPILLWAY_DNS_RESOLVERS="${SPILLWAY_DNS_RESOLVERS:-ns103.ovh.net:53 dns103.ovh.net:53}"
+# DNS servers used to find the zone and check the TXT record: the zone's own authoritative
+# servers (`dig +short NS <domain>`), since public resolvers may answer REFUSED from a server.
+SPILLWAY_DNS_RESOLVERS="${SPILLWAY_DNS_RESOLVERS:?set SPILLWAY_DNS_RESOLVERS to the DNS servers of the zone (dig +short NS <domain>), e.g. "ns1.example.com:53 ns2.example.com:53"}"
 
 CONF_DIR="$HOME/.config/spillway/traefik"
 ROUTES_DIR="$CONF_DIR/routes"
@@ -44,6 +45,9 @@ die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 [[ $EUID -ne 0 ]] || die "run as the agent user, not root"
 [[ "$SPILLWAY_ACME_STAGING" =~ ^(yes|no)$ ]] || die "SPILLWAY_ACME_STAGING must be yes or no"
 [[ "$SPILLWAY_DEV_DOMAIN" =~ ^[a-z0-9.-]+$ ]] || die "invalid SPILLWAY_DEV_DOMAIN: $SPILLWAY_DEV_DOMAIN"
+for resolver in $SPILLWAY_DNS_RESOLVERS; do
+  [[ "$resolver" =~ ^[A-Za-z0-9.-]+:[0-9]+$ ]] || die "invalid SPILLWAY_DNS_RESOLVERS, <host>:<port> expected: $resolver"
+done
 [[ "$(podman info --format '{{.Host.Security.Rootless}}')" == "true" ]] || die "podman is not rootless"
 systemctl --user show-environment &>/dev/null || die "no systemd user session (is linger enabled?)"
 

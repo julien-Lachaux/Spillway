@@ -8,7 +8,17 @@ bats_require_minimum_version 1.5.0
 setup() {
   STUB="$BATS_TEST_TMPDIR/stub"; mkdir -p "$STUB"
   export HOME="$BATS_TEST_TMPDIR/home"; mkdir -p "$HOME"
-  export PATH="$STUB:$PATH"
+  export PATH="$STUB:$PATH" SPILLWAY_HOST=dev-server-1
+}
+
+@test "the client checks stop at once without SPILLWAY_HOST, and name it" {
+  printf '#!/bin/sh\ntouch "$HOME/called"\n' > "$STUB/ssh"; chmod +x "$STUB/ssh"
+  local s
+  for s in access http podman; do
+    SPILLWAY_DEV_DOMAIN=dev.example.com run env -u SPILLWAY_HOST bash "$BATS_TEST_DIRNAME/../verify/verify-$s.sh"
+    [ "$status" -ne 0 ]; [[ "$output" == *"set SPILLWAY_HOST"* ]]
+  done
+  [ ! -e "$HOME/called" ]
 }
 
 access_setup() { # stub ssh: only runs the checks on /etc/spillway, on a temporary copy

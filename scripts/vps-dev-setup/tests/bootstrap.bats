@@ -6,6 +6,7 @@ bats_require_minimum_version 1.5.0
 
 setup() {
   export SPILLWAY_PUBKEY_FILE=/dev/null SPILLWAY_ENV_NAME=dev-server-1 SPILLWAY_DEV_DOMAIN=dev.example.com SPILLWAY_OPERATOR="Jane Doe"
+  export SPILLWAY_TS_HOSTNAME=dev-server-1
   unset SPILLWAY_MAX_WORKSPACES
   B="$BATS_TEST_DIRNAME/../vps/bootstrap.sh"
   CONF="$BATS_TEST_TMPDIR/environment.conf"
@@ -14,9 +15,9 @@ setup() {
 
 load_helpers() { source "$B"; PATH=$ORIG_PATH; }
 
-@test "refuses to run without SPILLWAY_ENV_NAME, SPILLWAY_DEV_DOMAIN or SPILLWAY_OPERATOR" {
+@test "refuses to run without a setting that has no default, and names it" {
   local v
-  for v in SPILLWAY_ENV_NAME SPILLWAY_DEV_DOMAIN SPILLWAY_OPERATOR; do
+  for v in SPILLWAY_ENV_NAME SPILLWAY_DEV_DOMAIN SPILLWAY_OPERATOR SPILLWAY_TS_HOSTNAME; do
     run env -u "$v" bash -c 'source "$1"' _ "$B"
     [ "$status" -ne 0 ]
     [[ "$output" == *"set $v"* ]]

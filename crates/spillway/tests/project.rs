@@ -141,9 +141,14 @@ impl Home {
     }
 
     fn run(&self, args: &[&str]) -> Output {
+        self.run_with(args, &[])
+    }
+
+    fn run_with(&self, args: &[&str], variables: &[(&str, &str)]) -> Output {
         let o = Command::new(BIN)
             .args(args)
             .env_clear()
+            .envs(variables.iter().copied())
             .env("HOME", self.0.path())
             .env(
                 "PATH",
@@ -243,6 +248,48 @@ fn the_device_flow_links_checks_and_unlinks() {
     let o = home.run(&["github", "unlink"]);
     assert!(ok(&o).contains("Authorized GitHub Apps > Revoke"));
     assert!(!home.path("keychain").exists());
+}
+
+#[test]
+fn the_link_goes_through_the_app_the_operator_saved() {
+    let home = Home::new();
+    let link = ["github", "link"];
+    // None is built in: nothing is asked of GitHub, and the operator learns what to do.
+    let o = home.run(&link);
+    assert_eq!(o.status.code(), Some(2));
+    let said = text(&o.stderr);
+    assert!(
+        said.contains("https://github.com/settings/apps/new?"),
+        "{said}"
+    );
+    assert!(said.contains("spillway github app --client-id"), "{said}");
+    assert_eq!(home.read("curl.config"), "");
+    assert!(ok(&home.run(&["github", "app"])).contains("Enable Device Flow"));
+
+    let o = home.run(&["github", "app", "--client-id", "a b"]);
+    assert_eq!(o.status.code(), Some(2));
+    ok(&home.run(&["github", "app", "--client-id", "Iv1.saved"]));
+    assert!(home
+        .read(".config/spillway/github.toml")
+        .contains("client_id = \"Iv1.saved\""));
+    assert_eq!(ok(&home.run(&["github", "app"])), "GitHub App: Iv1.saved\n");
+
+    let other = [("SPILLWAY_GITHUB_CLIENT_ID", "Iv1.variable")];
+    let shown = home.run_with(&["github", "app", "--json"], &other);
+    let shown: Value = serde_json::from_str(ok(&shown)).unwrap();
+    assert_eq!(shown["client_id"], "Iv1.variable");
+    assert_eq!(shown["from_variable"], true);
+
+    // GitHub answers 404: only the app it is asked for matters here.
+    let asked = |args: &[&str], variables: &[(&str, &str)]| {
+        home.write("curl.config", "");
+        assert_eq!(home.run_with(args, variables).status.code(), Some(1));
+        home.read("curl.config")
+    };
+    assert!(asked(&link, &[]).contains("Iv1.saved"));
+    assert!(asked(&link, &other).contains("Iv1.variable"));
+    let given = ["github", "link", "--client-id", "Iv1.option"];
+    assert!(asked(&given, &other).contains("Iv1.option"));
 }
 
 #[test]

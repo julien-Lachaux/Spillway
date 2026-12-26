@@ -31,6 +31,11 @@ fn desktop() -> [String; 2] {
 }
 
 const GH: &str = r#"set -eu
+if [ "$1 $2" = "repo view" ]; then echo jane/spillway; exit; fi
+# The real one needs a clone or GH_REPO.
+if [ -z "${GH_REPO:-}" ] && ! git rev-parse --git-dir >/dev/null 2>&1; then
+  echo "not a git repository" >&2; exit 1
+fi
 [ "$1" = release ] || exit 9
 verb=$2 tag=$3
 release="$FAKE_RELEASES/$tag"
@@ -46,16 +51,27 @@ create)
   for a in "$@"; do if [ -f "$a" ]; then cp "$a" "$release/"; fi; done ;;
 download) cp "$release"/* "$2/" ;;
 upload) cp "$1" "$release/" ;;
+edit)
+  [ "$*" = --draft=false ] || exit 9
+  echo false >"$release.draft" ;;
 *) exit 9 ;;
 esac
 "#;
 
-/// Signs nothing: it records its arguments and writes a placeholder.
+/// Signs nothing: it records its arguments and writes a placeholder, to the file of `-x` or, as
+/// minisign 2 does with an SLH-DSA key, to a name that no release has.
 const MINISIGN: &str = r#"set -eu
 echo "$*" >>"$FAKE_RELEASES/minisign.log"
-case $1 in
--S) echo fake >checksums.txt.minisig ;;
--V) exit "${FAKE_VERIFY:-0}" ;;
+mode=$1 signature=checksums.txt.minisig2
+while [ $# -gt 0 ]; do
+  if [ "$1" = -x ]; then signature=$2; fi
+  shift
+done
+case $mode in
+-S) echo fake >"$signature" ;;
+-V) [ -f "$signature" ] || exit 1
+  echo "spillway v1.2.3"
+  exit "${FAKE_VERIFY:-0}" ;;
 esac
 "#;
 
@@ -122,8 +138,11 @@ impl Forge {
         let script = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../scripts/release")
             .join(name);
-        let mut child = self
-            .command("bash", cwd)
+        let mut command = self.command("bash", cwd);
+        if name == "draft.sh" {
+            command.env("GH_REPO", "jane/spillway"); // as the workflow does
+        }
+        let mut child = command
             .arg(script)
             .args(args)
             .stdin(Stdio::piped())
@@ -160,6 +179,15 @@ impl Forge {
         let (key, public) = (self.path("secret.key"), self.path("public.pub"));
         let args = [TAG, key.to_str().unwrap(), public.to_str().unwrap()];
         self.script("sign.sh", "clone", &args, input)
+    }
+
+    fn publish(&self) -> Output {
+        let public = self.path("public.pub");
+        self.script("publish.sh", "clone", &[TAG, public.to_str().unwrap()], "")
+    }
+
+    fn published(&self) -> bool {
+        fs::read_to_string(self.path("releases/v1.2.3.draft")).unwrap() == "false\n"
     }
 
     fn signed(&self) -> bool {
@@ -261,7 +289,7 @@ fn the_operator_signs_the_draft_after_confirming() {
     ok(&done);
     assert!(f.signed());
     let printed = String::from_utf8_lossy(&done.stdout);
-    assert!(printed.contains("gh release edit v1.2.3 --draft=false"));
+    assert!(printed.contains("publish.sh v1.2.3 "));
     let calls = fs::read_to_string(f.path("releases/minisign.log")).unwrap();
     assert!(calls.contains("-S -H -s "), "{calls}");
     assert!(calls.contains("-t spillway v1.2.3"), "{calls}");
@@ -321,7 +349,38 @@ fn a_signature_that_the_public_key_refuses_is_not_uploaded() {
     assert!(!f.signed());
 }
 
-/// The signature of the real `minisign` is one that `self-update` accepts.
+/// Nothing can be added to a published release: `publish.sh` refuses one that could not be installed.
+#[test]
+fn only_a_draft_with_a_valid_signature_is_published() {
+    let f = Forge::new();
+    let fake =
+        |body: &str| write_executable(&f.path("bin/minisign"), &format!("#!/bin/sh\n{body}"));
+    fake(MINISIGN);
+    f.draft();
+    refused(&f.publish(), "not signed");
+    ok(&f.sign("v1.2.3\n"));
+
+    fake(&MINISIGN.replace("${FAKE_VERIFY:-0}", "1"));
+    refused(&f.publish(), "does not match");
+    fake(&MINISIGN.replace("spillway v1.2.3", "spillway v1.2.2"));
+    refused(&f.publish(), "not v1.2.3");
+    fake(MINISIGN);
+
+    let binary = f.path("releases/v1.2.3/spillway-env");
+    fs::write(&binary, "replaced").unwrap();
+    refused(&f.publish(), "");
+    fs::remove_file(&binary).unwrap();
+    refused(&f.publish(), "exactly the files of a release");
+    fs::copy(f.path("dist/spillway-env"), &binary).unwrap();
+    assert!(!f.published());
+
+    ok(&f.publish());
+    assert!(f.published());
+    refused(&f.publish(), "not a draft");
+}
+
+/// The signature of the real `minisign` is one that `self-update` accepts. The key is of the
+/// default algorithm of the installed version: SLH-DSA since minisign 2, Ed25519 before.
 #[test]
 fn a_real_signature_is_prehashed_and_names_the_version() {
     if !["/usr/bin/minisign", "/bin/minisign"]
@@ -343,6 +402,9 @@ fn a_real_signature_is_prehashed_and_names_the_version() {
         .unwrap();
     ok(&made);
     ok(&f.sign("v1.2.3\n"));
+
+    ok(&f.publish());
+    assert!(f.published());
 
     let read = |name: &str| fs::read_to_string(f.path(name)).unwrap();
     let key = minisign_verify::PublicKey::decode(&read("public.pub")).unwrap();

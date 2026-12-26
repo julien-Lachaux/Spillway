@@ -1,6 +1,6 @@
 # scripts/vps-dev-setup: agent instructions
 
-Bash tooling that sets up a Spillway remote dev environment (`vps-dev-1`) and runs one
+Bash tooling that sets up a Spillway remote dev environment and runs one
 *workspace* per branch on it (see [docs/glossary.md](../../docs/glossary.md)). Read
 [README.md](README.md) first for what each script does and where it runs.
 
@@ -59,8 +59,9 @@ Bash tooling that sets up a Spillway remote dev environment (`vps-dev-1`) and ru
   decision, 2026-12-22), tests included; standard variables (`GIT_*`, `XDG_*`, `GH_TOKEN`...) and a
   project's own variables keep their names. The former names go through `adopt_former` and
   `conf_get` (`bin/spillway-settings.sh`), never through a fallback written in a script.
-- Personal values (domain, operator name, IPs) only as overridable defaults
-  (`VAR="${VAR:-default}"`) at the top of a script, never in docs or tests beyond examples.
+- No personal value (domain, operator name, machine name, IPs, DNS servers of a zone) in the repo,
+  defaults included: such a setting is required (`VAR="${VAR:?set VAR to ..., e.g. ...}"`), and docs
+  and tests use generic examples.
 - No secrets in the repo: no private keys, no OVH keys, no Tailscale auth keys, no `.pub`
   of the agent key unless the operator asks.
 - English for code, comments, commit messages and docs. Conventional Commits, scope `vps`
