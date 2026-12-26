@@ -107,10 +107,17 @@ commands! {
     github_page(page: String, repository: Option<String>);
     github_trust();
     workstation_key();
-    project_create(environment: String, name: String, owner: Option<String>, public: bool);
+    project_create(environment: String, name: String, owner: Option<String>, public: bool, brief: Option<bool>);
     project_deploy(environment: String, repository: String);
     project_step(environment: String, repository: String);
     project_abandon(environment: String, repository: String);
+    briefs();
+    brief_start(repository: String, environment: String, public: bool);
+    brief_open(repository: String);
+    brief_save(repository: String, content: Value);
+    brief_drop(repository: String);
+    brief_propose(repository: String);
+    project_definition(repository: String);
     github_unlink();
     github_repositories(page: u32);
     key_check(environment: String, project: String);

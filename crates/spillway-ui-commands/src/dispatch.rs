@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use spillway::brief::Content;
 use spillway::checks::{Check, Wanted};
 use spillway_ui_data::{Notifications, Overrides, Thresholds};
 
@@ -15,7 +16,7 @@ use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 66] = [
+pub const COMMANDS: [&str; 73] = [
     "list_environments",
     "attention",
     "notices",
@@ -69,6 +70,13 @@ pub const COMMANDS: [&str; 66] = [
     "project_deploy",
     "project_step",
     "project_abandon",
+    "briefs",
+    "brief_start",
+    "brief_open",
+    "brief_save",
+    "brief_drop",
+    "brief_propose",
+    "project_definition",
     "github_unlink",
     "github_repositories",
     "key_check",
@@ -269,6 +277,29 @@ struct Create {
     name: String,
     owner: Option<String>,
     public: bool,
+    /// With the definition its brief gives.
+    brief: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StartBrief {
+    repository: String,
+    environment: String,
+    public: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OneRepository {
+    repository: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SaveBrief {
+    repository: String,
+    content: Content,
 }
 
 #[derive(Deserialize)]
@@ -363,7 +394,8 @@ impl<F: Fleet> App<F> {
             | "deployments"
             | "rules"
             | "approvals"
-            | "groups" => {
+            | "groups"
+            | "briefs" => {
                 let Nothing {} = arguments(args)?;
                 match command {
                     "list_environments" => result(self.list_environments()),
@@ -389,6 +421,7 @@ impl<F: Fleet> App<F> {
                     "rules" => result(self.rules()),
                     "approvals" => result(self.approvals()),
                     "groups" => result(self.groups()),
+                    "briefs" => result(self.briefs()),
                     _ => result(self.configuration()),
                 }
             }
@@ -432,7 +465,25 @@ impl<F: Fleet> App<F> {
             "project_create" => {
                 let a: Create = arguments(args)?;
                 let owner = a.owner.as_deref();
-                result(self.project_create(&a.environment, &a.name, owner, a.public))
+                let brief = a.brief.unwrap_or_default();
+                result(self.project_create(&a.environment, &a.name, owner, a.public, brief))
+            }
+            "brief_start" => {
+                let a: StartBrief = arguments(args)?;
+                result(self.brief_start(&a.repository, &a.environment, a.public))
+            }
+            "brief_save" => {
+                let a: SaveBrief = arguments(args)?;
+                result(self.brief_save(&a.repository, a.content))
+            }
+            "brief_open" | "brief_drop" | "brief_propose" | "project_definition" => {
+                let a: OneRepository = arguments(args)?;
+                match command {
+                    "brief_open" => result(self.brief_open(&a.repository)),
+                    "brief_drop" => result(self.brief_drop(&a.repository)),
+                    "brief_propose" => result(self.brief_propose(&a.repository)),
+                    _ => result(self.project_definition(&a.repository)),
+                }
             }
             "project_deploy" | "project_step" | "project_abandon" => {
                 let a: Deploy = arguments(args)?;
