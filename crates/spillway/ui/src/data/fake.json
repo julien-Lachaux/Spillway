@@ -700,12 +700,58 @@
   "journal": [
     {
       "environment": "local",
+      "at": "2026-12-23T07:52:08Z",
+      "pass": {
+        "rule": "security",
+        "project": "demo-site",
+        "state": "ended",
+        "result": "done",
+        "reason": "done",
+        "duration_seconds": 68,
+        "task": "t-6",
+        "orchestrator": "local"
+      }
+    },
+    {
+      "environment": "local",
       "entry": {
         "event": "review",
         "id": "a-0",
         "at": "2026-12-23T07:45:00Z",
         "verdict": "accepted",
         "reviewer": "example-provider/example-reviewer@1"
+      },
+      "at": "2026-12-23T07:45:00Z"
+    },
+    {
+      "environment": "dev-server-2",
+      "at": "2026-12-23T07:40:00Z",
+      "event": {
+        "type": "environment-status",
+        "status": "stale"
+      }
+    },
+    {
+      "environment": "dev-server-1",
+      "at": "2026-12-23T07:36:00Z",
+      "event": {
+        "type": "workspace-state",
+        "slug": "demo-site-feat-export",
+        "project": "demo-site",
+        "branch": "feat/export",
+        "state": "failed",
+        "code": "hook_failed"
+      }
+    },
+    {
+      "environment": "dev-server-1",
+      "at": "2026-12-23T07:35:00Z",
+      "event": {
+        "type": "workspace-created",
+        "slug": "demo-site-feat-export",
+        "project": "demo-site",
+        "branch": "feat/export",
+        "by": "operator"
       }
     },
     {
@@ -720,7 +766,8 @@
         "escalated": false,
         "tokens_in": 1200,
         "tokens_out": "unknown"
-      }
+      },
+      "at": "2026-12-23T07:20:00Z"
     },
     {
       "environment": "local",
@@ -738,7 +785,8 @@
         "language": "typescript",
         "lane": "single",
         "picked_by": "matrix"
-      }
+      },
+      "at": "2026-12-23T07:10:00Z"
     },
     {
       "environment": "dev-server-1",
@@ -749,6 +797,14 @@
         "task": "billing-rules",
         "level": 5,
         "by": "operator"
+      },
+      "at": "2026-12-23T06:30:00Z"
+    },
+    {
+      "environment": "local",
+      "at": "2026-12-23T06:00:00Z",
+      "event": {
+        "type": "orchestrator-started"
       }
     }
   ],
@@ -1583,5 +1639,41 @@
         }
       ]
     }
-  }
+  },
+  "notices": [
+    {
+      "id": "dev-server-1/run/run-1/2026-12-23T07:46:00Z",
+      "at": "2026-12-23T07:46:00Z",
+      "severity": "danger",
+      "environment": "dev-server-1",
+      "read": false,
+      "type": "run-failed",
+      "run": "run-1",
+      "project": "demo-site",
+      "label": "e2e",
+      "state": "failed"
+    },
+    {
+      "id": "local/task-done/t-5/2026-12-23T07:05:00Z",
+      "at": "2026-12-23T07:05:00Z",
+      "severity": "ok",
+      "environment": "local",
+      "read": false,
+      "type": "pull-request-merged",
+      "task": "t-5",
+      "project": "demo-lib",
+      "title": "Update the readme",
+      "number": 8
+    },
+    {
+      "id": "dev-server-1/updated/0.1.0/2026-12-22T10:02:00Z",
+      "at": "2026-12-22T10:02:00Z",
+      "severity": "info",
+      "environment": "dev-server-1",
+      "read": false,
+      "type": "environment-updated",
+      "from": "0.0.9",
+      "to": "0.1.0"
+    }
+  ]
 }

@@ -36,10 +36,13 @@ Everything below this line is an implementation choice, open to change.
 ### Tables
 
 - `last_state(environment, kind, observed_at, body)`: one row per environment and kind (`info`,
-  `stats`, `workspaces`, `repositories`, `checks`, `runs`, `worktrees`), replaced at each save. `body` is the JSON of
+  `stats`, `workspaces`, `repositories`, `checks`, `runs`, `worktrees`, and `seen`,
+  `seen-orchestrator`: the last reading events are compared with), replaced at each save. `body` is the JSON of
   the contract type, 1 MiB at most. A body that no longer decodes (the types changed) counts as
   absent.
 - `open_issue(key, since)`: when each condition that is still true was first seen (see below).
+- `event(id, at, recorded_at, environment, fact)`: what the workstation observed (see "Who records
+  what"). `fact` is JSON: a type, identifiers and stable codes. Kept 90 days, 5000 lines at most.
 - `read_notification(id, read_at)`: the identifiers the caller marked as read. The caller defines
   them (opaque text, 200 bytes at most); they must be stable from one computation to the next.
 
@@ -76,8 +79,8 @@ The core takes the snapshots of the environments, the alert thresholds and the t
 the issues, most severe first. Current measures and states are only judged on a reachable
 environment: a silent one raises nothing but its status.
 
-An issue is `{id, severity, environment, read, type, ...}`, `severity` being `danger` or `warning`; the
-view writes the text from `type` and the values.
+An issue is `{id, severity, environment, since, read, type, ...}`, `severity` being `danger` or
+`warning` and `since` the time of the first observation; the view writes the text from `type` and the values.
 
 `id` is the notification identifier: `<environment>/<kind>/<object>/<occurrence>`.
 
@@ -91,6 +94,51 @@ view writes the text from `type` and the values.
 No contract field says since when a condition holds, so the core keeps the time of the first
 observation in the database (`open_issue`). A condition that ends is forgotten, so that it comes
 back as a new, unread notification. While an environment is silent, what it had raised is kept.
+
+### Who records what
+
+An event is recorded where a dated record already exists; the workstation only records what nobody
+else keeps. No component gains a journal of its own.
+
+| Events | Recorded by | Read with |
+| --- | --- | --- |
+| attempts: start, finish, review, approval | `spillway-log` on each environment | `journal.export` |
+| passes of the rules | the orchestrator | `rule.runs` |
+| tasks closed as done, their pull request | the orchestrator | `event.list`, `task.show` |
+| runs | the queue of each runner | `run.list` |
+| workspaces, environments, projects of an environment, keys found revoked, versions, orchestrators and their projects | **the workstation** (table `event`) | the database |
+
+How the workstation records:
+
+- It compares two successive readings of an environment that answers, or of an orchestrator. The
+  first reading is only a starting point: it gives `environment-added`, and `update-available` when
+  it applies, never one event per workspace that was already there.
+- An event takes the date the source gives, never later than now; else the time of the observation.
+  What changed while the application was closed is dated when it opens, and what was done and undone
+  between two readings is not seen. This is the price of having no journal on the environments.
+- `update-available` compares the version of the environment with the client's own. Nothing is asked
+  of GitHub, so a published release newer than the client is not announced.
+- Removing an environment records `environment-removed`; its earlier events stay until they expire.
+- **Never recorded**: a message, an output, a text of a model, the `note` of a pass, the error text
+  of a workspace (its code is kept). Names of branches and projects are untrusted: control and
+  bidirectional characters are removed, 200 bytes are kept, and the view writes them as text.
+
+### Notices
+
+What has ended, beside the issues, which are still true. A notice is
+`{id, at, severity, environment, read, type, ...}`:
+
+| `type` | When | `severity` |
+| --- | --- | --- |
+| `run-failed` | a run ended `failed`, `timeout` or `disconnected`; not a cancelled one | `danger` |
+| `task-done` | the orchestrator closed a task as done | `ok` |
+| `pull-request-merged` | the same, when the pull request of the task is `merged`: one notice, not two | `ok` |
+| `environment-updated` | the version of an environment changed | `info` |
+| `update-available` | an environment is older than the client | `info` |
+
+Only what ended after the first reading of the environment is given, for 30 days, 200 at most: a new
+environment does not bring its past as unread. The view lists the issues (by `since`) and the
+notices (by `at`) together, newest first; the overview only has the issues.
 
 ### Projects
 
@@ -125,6 +173,7 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | --- | --- | --- | --- |
 | `list_environments` | | snapshots | `spillway env ls`, last state |
 | `attention` | | issues | core |
+| `notices` | | `{items, missing}`: what has ended, newest first | `run.list`, orchestrator `event.list` and `task.show`, database |
 | `projects` | | project groups | core |
 | `history` | `environment`, `from`, `to`, `step` | curve | `environment.history`, memory cache |
 | `list_runs`, `list_worktrees` | `environment` | reading | `run.list`, `worktree.list`, last state |
@@ -133,7 +182,7 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `orchestrators` | | processes and per-project place | orchestrator `status` |
 | `list_tasks` | | tasks | orchestrator `task.list`, `task.show` |
 | `activity` | | events, newest first | orchestrator `event.list` |
-| `journal` | | attempt events | `journal.export` of each environment |
+| `journal` | | `{items, missing}`: 2000 lines at most, newest first; each is `{environment, at}` with an `entry`, an `event` or a `pass` | `journal.export`, database, orchestrator `rule.runs` |
 | `configuration` | | thresholds, shortcuts, providers, `welcome`, `version` (the client's) | client settings, `provider.list` |
 | `provider_test` | | as `configuration` | `provider.list` with `test: true` |
 | `rules` | | `{items, missing}`: the rules of each project with their switches, and the orchestrators that did not give theirs | orchestrator `rule.list` |
@@ -163,7 +212,7 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `rule_enable` | `orchestrator`, `project`, `rule`, `environment`, `enabled` | `rule.enable` |
 | `project_move` | `project`, `from`, `to` | as `spillway task move`: `project.export`, `project.import`, `project.assign`, `project.release` |
 | `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `environment_thresholds?`, `shortcuts?`, `welcome?` | client settings; what is not given is kept |
-| `mark_read` | `ids` | the database |
+| `mark_read` | `ids`, `read?` (true when absent; false takes the marks off) | the database |
 
 An action that removes or stops something is confirmed in the view first; a deletion also needs a
 long press. The actor is `operator`.
@@ -224,9 +273,11 @@ long press. The actor is `operator`.
 
 - **Overview**: links to a new workspace and a new task, and one card per project an orchestrator
   manages, with its place and its tasks by state.
-- **Journal**: filters by environment, project, agent, type and severity. The severity of an attempt
+- **Journal**: filters by environment, project, agent, type and severity. A line is an
+  attempt, a pass of a rule or an event the workstation observed ("Who records what"). The severity
+  of an attempt
   comes from its outcome (`done`, `quota`, else failed), that of a review from its verdict; the
-  other lines are information. Only `start` names the task, project and agent: the later lines of
+  other attempt lines are information; the view gives the other events theirs. Only `start` names the task, project and agent: the later lines of
   the same id in the same environment take them from it. The link to the task is shown when exactly
   one orchestrator has that task id.
 - **Revoked deploy key**: when `key_check` finds a key refused, the client keeps its fingerprint
@@ -255,6 +306,9 @@ long press. The actor is `operator`.
 - **Sidebar**: the current section has the neon rail; it lights up on arrival unless reduced motion
   is asked. At 1000 px and under, only the icons are shown; their names stay accessible.
 - **Bell**: the number of unread notifications, and the five latest unread ones.
+- **Notifications**: unread or all, each with its time, its severity in words, a link and a button that
+  marks it read or unread. The button keeps the focus; when its row leaves the unread list, the next
+  one takes it. An environment that did not answer is named.
 - **Messages**: what an action did is said for 4.5 seconds. A failure stays where the action is; if
   its screen was left, it is alerted for 9 seconds. A message can be closed, and stays while the
   pointer or the focus is on it.
@@ -285,8 +339,7 @@ long press. The actor is `operator`.
   `task-new` and `help`; none is used twice. `[welcome]` has `closed` (boolean) and `skipped`
   (among `environment`, `github`, `project`); it is written only once it differs from the default,
   so that a client without it still reads the file.
-- A provider that was not tested has `responds: null`. `run.list`
-  is not implemented by `spillway-env`: `list_runs` fails with `unknown_command`.
+- A provider that was not tested has `responds: null`.
 - The orchestrator is called as `spillway-orchestrator version|rpc`, locally or over SSH with the
   same options and pinned host key as `spillway-env`.
 

@@ -48,6 +48,7 @@ macro_rules! commands {
 commands! {
     list_environments();
     attention();
+    notices();
     projects();
     orchestrators();
     tasks();
@@ -69,7 +70,7 @@ commands! {
     task_create(orchestrator: String, project: String, title: String, task_type: String, instructions: String, level: u32, agent: String, language: Option<String>, environment: Option<String>, card: Option<Value>);
     project_move(project: String, from: String, to: String);
     provider_test();
-    mark_read(ids: Vec<String>);
+    mark_read(ids: Vec<String>, read: Option<bool>);
     history(environment: String, from: String, to: String, step: u64);
     list_runs(environment: String);
     list_worktrees(environment: String);

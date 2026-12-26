@@ -101,11 +101,29 @@ fn the_fake_tasks_and_journal_follow_the_orchestrator_and_journal_types() {
     }
     let journal = fake["journal"].as_array().unwrap();
     assert!(!journal.is_empty());
-    for line in journal {
+    for line in journal.iter().filter(|l| l.get("entry").is_some()) {
+        assert_eq!(line["at"], line["entry"]["at"]);
         round_trip::<spillway_log::event::Event>(&line["entry"]);
         let entry: spillway_log::event::Event =
             serde_json::from_value(line["entry"].clone()).unwrap();
         entry.validate().unwrap();
+    }
+}
+
+#[test]
+fn the_fake_events_and_notices_follow_the_data_core() {
+    let fake: Value = serde_json::from_str(FAKE).unwrap();
+    let journal = fake["journal"].as_array().unwrap();
+    let mut events = 0;
+    for line in journal.iter().filter(|l| l.get("event").is_some()) {
+        round_trip::<spillway_ui_data::Fact>(&line["event"]);
+        events += 1;
+    }
+    assert!(events > 0);
+    let notices = fake["notices"].as_array().unwrap();
+    assert!(!notices.is_empty());
+    for notice in notices {
+        round_trip::<spillway_ui_data::Notice>(notice);
     }
 }
 

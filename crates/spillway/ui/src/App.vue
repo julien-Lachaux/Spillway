@@ -16,6 +16,7 @@ import type {
   Configuration,
   EnvironmentSnapshot,
   Issue,
+  Notice,
   Orchestrator,
   ProjectGroup,
   ProjectRules,
@@ -60,6 +61,7 @@ import RulesScreen from "./screens/RulesScreen.vue";
 import RunnersScreen from "./screens/RunnersScreen.vue";
 import WorkspaceScreen from "./screens/WorkspaceScreen.vue";
 import WorkspacesScreen from "./screens/WorkspacesScreen.vue";
+import { newsOf } from "./news";
 import { text, wizardText } from "./strings";
 import { useToasts } from "./toasts";
 
@@ -74,6 +76,9 @@ const placeTitles = {
 
 const environments = shallowRef<EnvironmentSnapshot[] | null>(null);
 const issues = shallowRef<Issue[]>([]);
+/** `null`: they could not be read. */
+const notices = shallowRef<Collected<Notice> | null>(null);
+const news = computed(() => newsOf(issues.value, notices.value?.items ?? []));
 const projects = shallowRef<ProjectGroup[]>([]);
 const tasks = shallowRef<Collected<TrackedTask>>({ items: [], missing: [] });
 const configuration = shallowRef<Configuration | null>(null);
@@ -176,7 +181,7 @@ const newTask = computed(() => route.value.screen === "tasks" && route.value.ite
 const newWorkspace = computed(
   () => route.value.screen === "workspaces" && route.value.item === "new",
 );
-const unread = computed(() => issues.value.filter((i) => !i.read).length);
+const unread = computed(() => news.value.filter((i) => !i.read).length);
 const keys = computed(() => keysOf(configuration.value?.shortcuts ?? {}));
 /** The section of the sidebar the screen belongs to. */
 const current = computed(() =>
@@ -239,7 +244,7 @@ let starting = true;
 async function load(): Promise<void> {
   failed.value = false;
   try {
-    const [all, waiting, grouped, tracked, settings, processes, reactions] = await Promise.all([
+    const [all, waiting, grouped, tracked, settings, processes, reactions, ended] = await Promise.all([
       props.client.listEnvironments(),
       props.client.attention(),
       props.client.projects(),
@@ -247,8 +252,10 @@ async function load(): Promise<void> {
       props.client.configuration(),
       props.client.orchestrators().catch(() => null),
       props.client.rules().catch(() => null),
+      props.client.notices().catch(() => null),
     ]);
     rules.value = reactions;
+    notices.value = ended;
     orchestrators.value = processes;
     tasks.value = tracked;
     configuration.value = settings;
@@ -378,7 +385,7 @@ watch(route, async () => {
       </button>
     </nav>
     <div class="column">
-    <TopBar :client="client" :issues="issues" :back="depth > 0" :parent="parent" />
+    <TopBar :client="client" :news="news" :back="depth > 0" :parent="parent" />
     <main id="content" ref="content" tabindex="-1">
       <div class="page-head">
         <div class="page-title">
@@ -433,7 +440,8 @@ watch(route, async () => {
       <NotificationsScreen
         v-else-if="route.screen === 'notifications'"
         :client="client"
-        :issues="issues"
+        :news="news"
+        :missing="notices?.missing ?? []"
       />
       <RunnersScreen v-else-if="route.screen === 'runners'" :client="client" :environments="environments" />
       <template v-else-if="route.screen === 'workspaces'">
@@ -480,7 +488,13 @@ watch(route, async () => {
         :tab="route.item"
       />
       <ActivityScreen v-else-if="route.screen === 'activity'" :client="client" />
-      <JournalScreen v-else-if="route.screen === 'journal'" :client="client" :tasks="tasks.items" />
+      <JournalScreen
+        v-else-if="route.screen === 'journal'"
+        :client="client"
+        :environments="environments"
+        :rules="rules?.items ?? []"
+        :tasks="tasks.items"
+      />
       <RulesScreen
         v-else-if="route.screen === 'rules'"
         :client="client"

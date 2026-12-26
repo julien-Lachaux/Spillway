@@ -10,9 +10,12 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
-use crate::{migrations, name, Error, Onsets};
+use crate::{migrations, name, Error, Event, Fact, Onsets};
 
 const MAX_BODY_BYTES: usize = 1024 * 1024;
+/// Recorded events are forgotten past this age, and past this number.
+const EVENT_DAYS: i64 = 90;
+const MAX_EVENTS: i64 = 5000;
 
 /// What is remembered of an environment. The bodies are the types of the contract.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,6 +29,9 @@ pub enum Kind {
     Worktrees,
     /// The clones whose deploy key GitHub refused when it was last checked.
     RevokedKeys,
+    /// What the next reading is compared with ([`crate::observe`]).
+    Seen,
+    SeenOrchestrator,
 }
 
 impl Kind {
@@ -39,6 +45,8 @@ impl Kind {
             Self::Runs => "runs",
             Self::Worktrees => "worktrees",
             Self::RevokedKeys => "revoked-keys",
+            Self::Seen => "seen",
+            Self::SeenOrchestrator => "seen-orchestrator",
         }
     }
 }
@@ -123,6 +131,82 @@ impl Store {
         }))
     }
 
+    /// Record what happened and what the next reading is compared with: both, or neither.
+    pub fn record<T: Serialize>(
+        &mut self,
+        environment: &str,
+        kind: Kind,
+        seen: &T,
+        events: &[Event],
+        now: i64,
+    ) -> Result<(), Error> {
+        // Rolled back when dropped before the commit.
+        let transaction = self.connection.unchecked_transaction()?;
+        self.save_state(environment, kind, now, seen)?;
+        self.insert(events, now)?;
+        transaction.commit()?;
+        Ok(())
+    }
+
+    /// Record events on their own.
+    pub fn add_events(&mut self, events: &[Event], now: i64) -> Result<(), Error> {
+        let transaction = self.connection.unchecked_transaction()?;
+        self.insert(events, now)?;
+        transaction.commit()?;
+        Ok(())
+    }
+
+    fn insert(&self, events: &[Event], now: i64) -> Result<(), Error> {
+        if events.is_empty() {
+            return Ok(());
+        }
+        for event in events {
+            let fact = serde_json::to_string(&event.fact)
+                .map_err(|e| Error::Invalid(format!("cannot encode the event: {e}")))?;
+            self.connection.execute(
+                "INSERT INTO event (at, recorded_at, environment, fact) VALUES (?1, ?2, ?3, ?4)",
+                params![event.at, now, name::environment(&event.environment)?, fact],
+            )?;
+        }
+        self.connection.execute(
+            "DELETE FROM event WHERE recorded_at < ?1
+             OR id <= (SELECT max(id) FROM event) - ?2",
+            params![now.saturating_sub(EVENT_DAYS * 86_400), MAX_EVENTS],
+        )?;
+        Ok(())
+    }
+
+    /// The recorded events, the last recorded first. One of a newer version is left out.
+    pub fn events(&self) -> Result<Vec<Event>, Error> {
+        let mut statement = self
+            .connection
+            .prepare("SELECT at, environment, fact FROM event ORDER BY id DESC")?;
+        let rows = statement.query_map([], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get::<_, String>(2)?))
+        })?;
+        let mut events = Vec::new();
+        for row in rows {
+            let (at, environment, fact) = row?;
+            if let Ok(fact) = serde_json::from_str::<Fact>(&fact) {
+                events.push(Event {
+                    at,
+                    environment,
+                    fact,
+                });
+            }
+        }
+        Ok(events)
+    }
+
+    /// Whether anything is remembered of an environment.
+    pub fn has_state(&self, environment: &str) -> Result<bool, Error> {
+        Ok(self.connection.query_row(
+            "SELECT EXISTS (SELECT 1 FROM last_state WHERE environment = ?1)",
+            [name::environment(environment)?],
+            |row| row.get(0),
+        )?)
+    }
+
     /// When each condition that still holds was first seen (see [`crate::attention`]).
     pub fn onsets(&self) -> Result<Onsets, Error> {
         let mut statement = self
@@ -153,6 +237,19 @@ impl Store {
             transaction.execute(
                 "INSERT OR IGNORE INTO read_notification (id, read_at) VALUES (?1, ?2)",
                 params![name::notification(id)?, now],
+            )?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    /// Take the marks off.
+    pub fn mark_unread(&mut self, ids: &[&str]) -> Result<(), Error> {
+        let transaction = self.connection.transaction()?;
+        for id in ids {
+            transaction.execute(
+                "DELETE FROM read_notification WHERE id = ?1",
+                [name::notification(id)?],
             )?;
         }
         transaction.commit()?;

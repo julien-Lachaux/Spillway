@@ -3,6 +3,7 @@
 const COMMANDS: &[&str] = &[
     "list_environments",
     "attention",
+    "notices",
     "projects",
     "orchestrators",
     "tasks",

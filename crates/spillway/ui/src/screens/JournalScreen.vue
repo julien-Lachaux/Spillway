@@ -3,17 +3,39 @@ import { computed, ref, useId } from "vue";
 
 import SelectBox from "../components/SelectBox.vue";
 import type { DataClient } from "../data/client";
-import type { JournalEntry, TrackedTask } from "../data/types";
+import type { EnvironmentSnapshot, ProjectRules, TrackedTask } from "../data/types";
 import { dateTime, shortTime } from "../format";
 import { useLoad } from "../load";
-import { journalLines, type Level } from "../model";
+import { journalLines, levelGlyph, rulesOf, type Level } from "../model";
+import { categoryName, tellFact, tellPass, type Category, type Told } from "../news";
 import { href } from "../route";
 import { journalText, text } from "../strings";
 
-const props = defineProps<{ client: DataClient; tasks: TrackedTask[] }>();
+const props = defineProps<{
+  client: DataClient;
+  environments: EnvironmentSnapshot[];
+  rules: ProjectRules[];
+  tasks: TrackedTask[];
+}>();
 
 const all = useLoad(() => props.client.journal());
-const lines = computed(() => journalLines(all.value?.items ?? []));
+const lines = computed(() => {
+  const items = all.value?.items ?? [];
+  const attempts = new Map(journalLines(items).map((line) => [line.entry, line]));
+  return items.map((line) => ({
+    at: line.at,
+    environment: line.environment,
+    ...("entry" in line
+      ? tellAttempt(attempts.get(line.entry)!)
+      : "event" in line
+        ? tellFact(line.event, line.environment, (slug) => holds(line.environment, slug))
+        : tellPass(line.pass, titleOf(line.pass))),
+  }));
+});
+const holds = (environment: string, slug: string) =>
+  props.environments.some((e) => e.name === environment && e.workspaces?.some((w) => w.slug === slug));
+const titleOf = ({ project, rule }: { project: string; rule: string }) =>
+  rulesOf(props.rules, project)?.rules.find((r) => r.name === rule)?.title ?? null;
 const filters = ref({ environment: "", project: "", agent: "", event: "", level: "" });
 const id = useId();
 const first = ref<{ focus(): void }[]>([]);
@@ -23,8 +45,8 @@ const distinct = (values: (string | null)[]) =>
 const choices = computed(() => [
   { key: "environment" as const, label: text.filterEnvironment, all: text.allEnvironments, options: distinct(lines.value.map((l) => l.environment)).map((v) => [v, v]) },
   { key: "project" as const, label: text.filterProject, all: text.allProjects, options: distinct(lines.value.map((l) => l.project)).map((v) => [v, v]) },
-  { key: "agent" as const, label: text.agent, all: text.allAgents, options: distinct(lines.value.map((l) => l.agent)).map((v) => [v, v]) },
-  { key: "event" as const, label: text.eventType, all: text.allTypes, options: distinct(lines.value.map((l) => l.entry.event)).map((v) => [v, text.journalEvent[v as JournalEntry["event"]]]) },
+  { key: "agent" as const, label: text.agent, all: text.allAgents, options: distinct(lines.value.map((l) => l.by)).map((v) => [v, v]) },
+  { key: "event" as const, label: text.eventType, all: text.allTypes, options: distinct(lines.value.map((l) => l.category)).map((v) => [v, categoryName[v as Category]]) },
   { key: "level" as const, label: text.severityFilter, all: text.allSeverities, options: (Object.keys(text.journalLevels) as Level[]).map((v) => [v, text.journalLevels[v]]) },
 ]);
 const shown = computed(() =>
@@ -32,8 +54,8 @@ const shown = computed(() =>
     (l) =>
       (filters.value.environment === "" || l.environment === filters.value.environment) &&
       (filters.value.project === "" || l.project === filters.value.project) &&
-      (filters.value.agent === "" || l.agent === filters.value.agent) &&
-      (filters.value.event === "" || l.entry.event === filters.value.event) &&
+      (filters.value.agent === "" || l.by === filters.value.agent) &&
+      (filters.value.event === "" || l.category === filters.value.event) &&
       (filters.value.level === "" || l.level === filters.value.level),
   ),
 );
@@ -48,8 +70,9 @@ function clear(): void {
   first.value[0]?.focus();
 }
 
-/** A line of the journal as a sentence, naming the task by its title where it is known. */
-function sentence({ entry, task }: (typeof lines.value)[number]): string {
+type Attempt = ReturnType<typeof journalLines>[number];
+/** An attempt as a sentence, naming the task by its title where it is known. */
+function sentence({ entry, task }: Attempt): string {
   const name = taskOf(task)?.task.title ?? task ?? entry.id;
   switch (entry.event) {
     case "start":
@@ -62,9 +85,21 @@ function sentence({ entry, task }: (typeof lines.value)[number]): string {
       return journalText.approve(name, entry.level, entry.by);
   }
 }
+function tellAttempt(line: Attempt): Told {
+  const task = taskOf(line.task);
+  return {
+    category: line.entry.event,
+    level: line.level,
+    text: sentence(line),
+    project: line.project,
+    by: line.agent,
+    link: task
+      ? { label: text.openTask(task.task.title), href: href("tasks", `${task.orchestrator}/${line.task}`) }
+      : { label: journalText.openEnvironment(line.environment), href: href("environments", line.environment) },
+  };
+}
 const origin = (line: (typeof lines.value)[number]) =>
-  [text.journalEvent[line.entry.event], line.environment, line.project, line.agent].filter(Boolean).join(" · ");
-const glyphs: Record<Level, string> = { ok: "●", info: "·", warning: "▲", danger: "✕" };
+  [categoryName[line.category], line.environment, line.project, line.by].filter(Boolean).join(" · ");
 </script>
 
 <template>
@@ -93,16 +128,15 @@ const glyphs: Record<Level, string> = { ok: "●", info: "·", warning: "▲", d
       </template>
       <ol v-else class="feed" :aria-label="text.sections.journal">
         <li v-for="(line, index) in shown" :key="index">
-          <time :datetime="line.entry.at" :title="dateTime(line.entry.at)">{{ shortTime(line.entry.at) }}</time>
-          <span class="glyph" :data-level="line.level" aria-hidden="true">{{ glyphs[line.level] }}</span>
+          <time :datetime="line.at" :title="dateTime(line.at)">{{ shortTime(line.at) }}</time>
+          <span class="glyph" :data-level="line.level" aria-hidden="true">{{ levelGlyph[line.level] }}</span>
           <div>
             <p>
-              <span class="visually-hidden">{{ text.journalLevels[line.level] }} : </span>{{ sentence(line) }}
+              <span class="visually-hidden">{{ text.journalLevels[line.level] }} : </span>{{ line.text }}
             </p>
             <p class="detail">{{ origin(line) }}</p>
           </div>
-          <a v-if="taskOf(line.task)" class="btn ghost" :href="href('tasks', `${taskOf(line.task)!.orchestrator}/${line.task}`)" :aria-label="text.openTask(taskOf(line.task)!.task.title)">{{ text.open }}</a>
-          <a v-else class="btn ghost" :href="href('environments', line.environment)" :aria-label="journalText.openEnvironment(line.environment)">{{ text.open }}</a>
+          <a v-if="line.link" class="btn ghost" :href="line.link.href" :aria-label="line.link.label">{{ text.open }}</a>
         </li>
       </ol>
     </template>

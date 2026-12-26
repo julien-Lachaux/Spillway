@@ -28,7 +28,9 @@ checks its list of commands, its permissions, its content security policy and it
   Escape goes back.
 - A screen about an environment that does not answer, or speaks another contract, says so above
   its content, with what to do.
-- The bell lists the latest unread notifications. The status bar sums up each environment and the
+- The bell lists the latest unread notifications: what still needs you, and what has ended (failed
+  runs, finished tasks, merged pull requests, updates). "Notifications" lists them all, and marks each
+  one read or unread. The status bar sums up each environment and the
   tasks, and ends with the client's version.
 - Keys: `Ctrl K` or `/` for the palette, `g` then a letter for a section, `n` for a new workspace,
   `t` for a new task, `?` for the list of keys, where all but `Ctrl K` can be changed. The arrows
@@ -36,7 +38,10 @@ checks its list of commands, its permissions, its content security policy and it
 - "Orchestrateur" has the tabs "Tâches", "Projets" (move a project) and "Processus". A task's page
   links its card, its pull request and the workspace where the work can be tried.
 - "Aperçu" leads to a new workspace or task and shows each project's orchestrator. "Journal"
-  filters by environment, project, agent, type and severity. A deploy key found revoked by a check
+  filters by environment, project, agent, type and severity. It shows the
+  attempts of the agents, the passes of the rules, and what changed in workspaces, environments and
+  projects. Those last changes are noticed by this application when it reads the environments: one made
+  while it was closed is dated when it opens. A deploy key found revoked by a check
   appears in "À traiter".
 - "Règles" shows, for one project, what starts each rule, what it launches and where, with a switch
   per environment and the history of its passes. Rules are written in the project

@@ -79,7 +79,11 @@ test("filters the lists", async ({ page }) => {
 
   await show(page, "Journal");
   await choose(page, page.getByLabel("Environnement", { exact: true }), "dev-server-1");
-  await expect(page.getByRole("list", { name: "Journal" }).getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByRole("list", { name: "Journal" }).getByRole("listitem")).toHaveCount(3);
+  await choose(page, page.getByLabel("Type d'événement", { exact: true }), "Atelier");
+  await expect(page.getByRole("list", { name: "Journal" }).getByRole("listitem")).toHaveCount(2);
+  await choose(page, page.getByLabel("Gravité", { exact: true }), "Erreur");
+  await expect(page.getByRole("list", { name: "Journal" }).getByText("Atelier feat/export : en échec")).toBeVisible();
 });
 
 test.describe("g then a letter", () => {
