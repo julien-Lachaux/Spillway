@@ -31,16 +31,21 @@ sa version.
   « Annuler » ou Échap revient en arrière.
 - Un écran sur un environnement qui ne répond pas, ou qui parle un autre contrat, le dit au-dessus de son
   contenu, avec ce qu'il faut faire.
-- La cloche liste les dernières notifications non lues. La barre d'état résume chaque environnement et les
-  tâches, et finit par la version du client.
+- La cloche liste les dernières notifications non lues : ce qui vous attend encore, et ce qui est terminé
+  (runs en échec, tâches finies, pull requests fusionnées, mises à jour). « Notifications » les liste toutes,
+  et marque chacune comme lue ou non lue. La barre d'état résume chaque environnement et les tâches, et finit
+  par la version du client.
 - Touches : `Ctrl K` ou `/` pour la palette, `g` puis une lettre pour une section, `n` pour un nouvel atelier,
   `t` pour une nouvelle tâche, `?` pour la liste des touches, où toutes sauf `Ctrl K` peuvent être changées.
   Les flèches se déplacent dans le « ⋯ » d'une ligne.
 - « Orchestrateur » a les onglets « Tâches », « Projets » (déplacer un projet) et « Processus ». La page d'une
   tâche donne sa carte, sa pull request et l'atelier où essayer le travail.
 - « Aperçu » mène à un nouvel atelier ou une nouvelle tâche et montre l'orchestrateur de chaque projet.
-  « Journal » filtre par environnement, projet, agent, type et gravité. Une clé de déploiement trouvée
-  révoquée par une vérification apparaît dans « À traiter ».
+  « Journal » filtre par environnement, projet, agent, type et gravité. Il montre les tentatives des agents,
+  les passages des règles, et ce qui a changé dans les ateliers, les environnements et les projets. Ces
+  derniers changements sont constatés par cette application quand elle lit les environnements : un changement
+  fait pendant qu'elle était fermée porte la date de son ouverture. Une clé de déploiement trouvée révoquée
+  par une vérification apparaît dans « À traiter ».
 - « Règles » montre, pour un projet, ce qui déclenche chaque règle, ce qu'elle lance et où, avec un
   interrupteur par environnement et l'historique de ses passages. Les règles sont écrites dans le projet
   ([`.spillway/rules.toml`](spillway-project.md#règles)) ; seuls les interrupteurs changent ici. Le nom d'un
@@ -238,4 +243,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: e696cb148de1e8b8c3a06ae740bf27e1f05a181e -->
+<!-- translates: bf1df04549c1f4535d4457b4d72ca3619bd628ac -->
