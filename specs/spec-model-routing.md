@@ -148,7 +148,8 @@ does not belong in the code: the binaries name no model and no provider.
 
 - The brief writer cannot choose level 5 alone. When it judges a task critical, it writes the
   reason in the brief and the task stays `awaiting-approval`.
-- The operator approves or lowers the level. The approval is recorded in the journal
+- The operator approves or lowers the level (in the desktop interface: `task.approve` or
+  `task.lower-level`). The approval is recorded in the journal
   (`log approve`), with who approved and when; `routing pick` requires its identifier.
 - **An approval is bound to the repository and the task** (operator decision, 2026-12-23), and
   stays valid for new attempts of that task without asking again. One recorded without a
