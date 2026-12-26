@@ -73,6 +73,8 @@ const COMMANDS: &[&str] = &[
     "groups",
     "group_save",
     "group_sync",
+    "desktop",
+    "notification_test",
 ];
 
 fn main() {

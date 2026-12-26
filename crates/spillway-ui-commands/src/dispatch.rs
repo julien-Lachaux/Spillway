@@ -6,7 +6,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use spillway::checks::{Check, Wanted};
-use spillway_ui_data::{Overrides, Thresholds};
+use spillway_ui_data::{Notifications, Overrides, Thresholds};
 
 use crate::actions::NewTask;
 use crate::approvals::Chosen;
@@ -90,6 +90,9 @@ pub const COMMANDS: [&str; 72] = [
     "group_save",
     "group_sync",
 ];
+
+/// The commands the shell answers itself: they are about the desktop it runs on.
+pub const SHELL_COMMANDS: [&str; 2] = ["desktop", "notification_test"];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -197,13 +200,14 @@ struct Limit {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Save {
-    shortcuts_enabled: Option<bool>,
-    thresholds: Option<Thresholds>,
-    environment_thresholds: Option<Overrides>,
-    shortcuts: Option<BTreeMap<String, String>>,
-    welcome: Option<Welcome>,
-    ssh_agent: Option<bool>,
+pub(crate) struct Save {
+    pub shortcuts_enabled: Option<bool>,
+    pub thresholds: Option<Thresholds>,
+    pub environment_thresholds: Option<Overrides>,
+    pub shortcuts: Option<BTreeMap<String, String>>,
+    pub welcome: Option<Welcome>,
+    pub notifications: Option<Notifications>,
+    pub ssh_agent: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -498,14 +502,7 @@ impl<F: Fleet> App<F> {
             }
             "save_configuration" => {
                 let a: Save = arguments(args)?;
-                result(self.save_configuration(
-                    a.shortcuts_enabled,
-                    a.thresholds,
-                    a.environment_thresholds,
-                    a.shortcuts,
-                    a.welcome,
-                    a.ssh_agent,
-                ))
+                result(self.save_configuration(a))
             }
             "task_create" => {
                 let a: NewTask = arguments(args)?;

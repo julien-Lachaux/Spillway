@@ -62,10 +62,31 @@ checks its list of commands, its permissions, its content security policy and it
 
 ## How fresh the data is
 
-The window reads everything again every minute while it is visible, and as soon as it is again after
-more than that. What is shown stays until the answer, and the time of the last reading is at the top,
+The window reads everything again every minute while it is visible, and at once when you come back to it
+after more than 30 seconds. What is shown stays until the answer, and the time of the last reading is at the top,
 with an "Actualiser" button to read at once. The settings are not read again: a change made to their
 files outside the application shows after the next action, or at the next start.
+
+## Alerts, icon and background
+
+"Configuration > Notifications et zone de notification" chooses what the system is told, and tests
+it. The application reads the environments every 2 minutes for that, window closed or not.
+
+- An alert says what happened and names the environment or the project, never a title, a branch or a
+  message: it can be shown on a locked screen. The detail is in the window.
+- The icon of the notification area shows how many tasks are at work and what waits for you. Its menu
+  opens the window, pauses the alerts until the application ends, and quits.
+- Closing the window leaves the application in the background while the icon is shown. Without the
+  icon, closing quits. **GNOME shows no icon without an extension** (such as AppIndicator); on Linux
+  the icon also needs `libayatana-appindicator3`.
+- Launching the application again brings back the window of the one that runs.
+- On Windows, the application writes its display name in the registry of the current account, without
+  which the system drops its alerts. There is no uninstaller: after deleting the application, remove
+  the key in PowerShell:
+
+  ```powershell
+  Remove-Item "HKCU:\Software\Classes\AppUserModelId\dev.spillway.desktop"
+  ```
 
 ## Setting up from the window
 
@@ -246,7 +267,9 @@ linked or run that way, tests included.
 
 ## Dependencies
 
-`tauri` and `tauri-build` are pinned to an exact version. CI runs `cargo deny` on both lockfiles
+`tauri`, `tauri-build` and `tauri-plugin-single-instance` are pinned to an exact version. On Linux the
+alerts go through the `dbus` crate `tauri` already uses; `tauri-winrt-notification` and `winreg` are
+for Windows only. CI runs `cargo deny` on both lockfiles
 with `.github/deny.toml`.
 
 The shell's `Cargo.lock` also locks the dependencies of the workspace crates it uses, so a change

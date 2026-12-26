@@ -8,7 +8,8 @@ import FailureNote from "../components/FailureNote.vue";
 import { explain, type Explained } from "../failure";
 import type { DataClient } from "../data/client";
 import type { News } from "../news";
-import { text } from "../strings";
+import { href } from "../route";
+import { alertsText, text } from "../strings";
 
 const props = defineProps<{ client: DataClient; news: News[]; missing: string[] }>();
 
@@ -29,6 +30,7 @@ async function markAll(): Promise<void> {
 <template>
   <PageHeader :subtitle="text.notificationsAbout">
     <template #actions>
+      <a class="btn" :href="href('configuration', 'notifications')" :aria-label="alertsText.settingsAbout">{{ alertsText.settings }}</a>
       <button v-if="unread.length" type="button" @click="markAll">{{ text.markAllRead }}</button>
     </template>
   </PageHeader>

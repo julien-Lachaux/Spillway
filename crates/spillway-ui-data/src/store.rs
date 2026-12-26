@@ -34,6 +34,8 @@ pub enum Kind {
     /// What the next reading is compared with ([`crate::observe`]).
     Seen,
     SeenOrchestrator,
+    /// The notifications the watcher already saw ([`crate::alerts`]).
+    Told,
     /// What the operator approved from this workstation, to say what changed since.
     Approved,
 }
@@ -52,6 +54,7 @@ impl Kind {
             Self::RevokedKeys => "revoked-keys",
             Self::Seen => "seen",
             Self::SeenOrchestrator => "seen-orchestrator",
+            Self::Told => "told",
             Self::Approved => "approved",
         }
     }
