@@ -18,7 +18,8 @@ import { dateTime } from "../format";
 import { useLoad } from "../load";
 import { executionEnvironment } from "../model";
 import { href } from "../route";
-import { text, workspaceState, workspaceText } from "../strings";
+import { useRemoval, useWaiting } from "../approvals";
+import { approvalText, text, workspaceState, workspaceText } from "../strings";
 import { webLink } from "../url";
 
 const props = defineProps<{
@@ -30,6 +31,10 @@ const props = defineProps<{
   part: string | null;
 }>();
 
+const removal = useRemoval();
+const waitingFor = useWaiting();
+/** Its commands that will not be launched. */
+const waiting = computed(() => waitingFor(props.environment.name, props.workspace.slug));
 const linked = computed(() =>
   props.tasks.items.find(
     (t) =>
@@ -74,13 +79,17 @@ const lines = computed(() =>
         :label="workspaceText.remove"
         :name="text.removeWorkspace"
         :done="text.removed(workspace.slug)"
-        :confirm="{ title: text.removeTitle(workspace.slug), detail: text.removeDetail }"
+        :confirm="removal(environment.name, workspace.slug)"
         hold
         :action="() => client.workspaceDown(environment.name, workspace.slug)"
       />
     </template>
   </PageHeader>
   <p v-if="environment.status === 'error' || environment.status === 'unconfirmed'" class="reason">{{ environmentReason(environment) }}</p>
+  <div v-if="waiting.length" class="banner split" data-severity="warning">
+    <p><strong>{{ approvalText.waitingTitle(waiting.join(", ")) }}</strong> {{ approvalText.waitingDetail }}</p>
+    <a class="btn" :href="href('approvals')">{{ approvalText.review }}</a>
+  </div>
   <div v-if="workspace.state === 'failed'" class="banner">
     <p><strong>{{ text.failedTitle }}</strong></p>
     <template v-if="workspace.error">

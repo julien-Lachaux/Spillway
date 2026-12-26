@@ -9,12 +9,13 @@ use spillway::checks::{Check, Wanted};
 use spillway_ui_data::{Overrides, Thresholds};
 
 use crate::actions::NewTask;
+use crate::approvals::Chosen;
 use crate::settings::Welcome;
 use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 60] = [
+pub const COMMANDS: [&str; 62] = [
     "list_environments",
     "attention",
     "projects",
@@ -75,6 +76,8 @@ pub const COMMANDS: [&str; 60] = [
     "rule_runs",
     "rule_enable",
     "project_agents",
+    "approvals",
+    "approve",
 ];
 
 #[derive(Deserialize)]
@@ -154,6 +157,14 @@ struct Enable {
     rule: String,
     environment: String,
     enabled: bool,
+    passphrase: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Approve {
+    commands: Vec<Chosen>,
+    passphrase: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -181,6 +192,7 @@ struct Save {
     environment_thresholds: Option<Overrides>,
     shortcuts: Option<BTreeMap<String, String>>,
     welcome: Option<Welcome>,
+    ssh_agent: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -321,7 +333,8 @@ impl<F: Fleet> App<F> {
             | "workstation_key"
             | "project_tool_install"
             | "deployments"
-            | "rules" => {
+            | "rules"
+            | "approvals" => {
                 let Nothing {} = arguments(args)?;
                 match command {
                     "list_environments" => result(self.list_environments()),
@@ -344,6 +357,7 @@ impl<F: Fleet> App<F> {
                     "project_tool_install" => result(self.project_tool_install()),
                     "deployments" => result(self.deployments()),
                     "rules" => result(self.rules()),
+                    "approvals" => result(self.approvals()),
                     _ => result(self.configuration()),
                 }
             }
@@ -409,6 +423,7 @@ impl<F: Fleet> App<F> {
                     a.environment_thresholds,
                     a.shortcuts,
                     a.welcome,
+                    a.ssh_agent,
                 ))
             }
             "task_create" => {
@@ -452,7 +467,12 @@ impl<F: Fleet> App<F> {
                     &a.rule,
                     &a.environment,
                     a.enabled,
+                    a.passphrase,
                 ))
+            }
+            "approve" => {
+                let a: Approve = arguments(args)?;
+                result(self.approve(&a.commands, a.passphrase))
             }
             "project_agents" => {
                 let a: Cloned = arguments(args)?;

@@ -12,6 +12,7 @@ use spillway_routing::plain;
 use spillway_ui_data::{Kind, Snapshot, Status, Store};
 
 use crate::app::{lock, now, App};
+use crate::approvals;
 use crate::{CommandError, Fleet, Member};
 
 const UNCONFIRMED: &str = "no host key confirmed: add it with 'spillway env add'";
@@ -32,6 +33,7 @@ fn empty(member: &Member, status: Status, reason: Option<String>) -> Snapshot {
         repositories: None,
         revoked_keys: Vec::new(),
         workspaces: None,
+        approvals: None,
     }
 }
 
@@ -79,6 +81,7 @@ fn read(fleet: &impl Fleet, member: &Member) -> Snapshot {
             snapshot.stats = asked.extra("environment.stats", None);
             snapshot.checks = asked.extra("environment.check", Some("checks"));
             snapshot.repositories = asked.extra("repo.list", Some("repositories"));
+            snapshot.approvals = asked.put(false, || approvals::pending(fleet, name));
             if let Some(problem) = asked.failed {
                 blame(&mut snapshot, problem);
             }
@@ -103,16 +106,11 @@ struct Asked<'a, F: Fleet> {
 }
 
 impl<F: Fleet> Asked<'_, F> {
-    fn put<T: DeserializeOwned>(
-        &mut self,
-        command: &str,
-        key: Option<&str>,
-        needed: bool,
-    ) -> Option<T> {
+    fn put<T>(&mut self, needed: bool, ask: impl FnOnce() -> Result<T, Problem>) -> Option<T> {
         if self.failed.as_ref().is_some_and(is_silent) {
             return None;
         }
-        match ask(self.fleet, self.name, command, Map::new(), key) {
+        match ask() {
             Ok(answer) => Some(answer),
             Err(problem) => {
                 if needed || is_silent(&problem) {
@@ -125,11 +123,13 @@ impl<F: Fleet> Asked<'_, F> {
 
     /// Without this answer, the state of the environment is not known.
     fn state<T: DeserializeOwned>(&mut self, command: &str, key: Option<&str>) -> Option<T> {
-        self.put(command, key, true)
+        let (fleet, name) = (self.fleet, self.name);
+        self.put(true, || ask(fleet, name, command, Map::new(), key))
     }
 
     fn extra<T: DeserializeOwned>(&mut self, command: &str, key: Option<&str>) -> Option<T> {
-        self.put(command, key, false)
+        let (fleet, name) = (self.fleet, self.name);
+        self.put(false, || ask(fleet, name, command, Map::new(), key))
     }
 }
 
