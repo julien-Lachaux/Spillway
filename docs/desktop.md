@@ -51,6 +51,13 @@ checks its list of commands, its permissions, its content security policy and it
 - The first launch is a three-step wizard over the whole window (environment, GitHub, project). It
   opens while nothing is set up, until "Terminer". Each step can be skipped and resumed.
 
+## How fresh the data is
+
+The window reads everything again every minute while it is visible, and as soon as it is again after
+more than that. What is shown stays until the answer, and the time of the last reading is at the top,
+with an "Actualiser" button to read at once. The settings are not read again: a change made to their
+files outside the application shows after the next action, or at the next start.
+
 ## Setting up from the window
 
 The application adds an environment, links and unlinks GitHub, and creates or deploys a project, as
