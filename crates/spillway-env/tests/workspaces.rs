@@ -133,6 +133,7 @@ case "$1 $2" in
      for f in "$E"/containers/*; do [ -f "$f" ] || continue; printf '%s' "$sep"; cat "$f"; sep=,; done
      echo ']' ;;
   "inspect "*) cat "$E/inspect-$last" ;;
+  "container inspect") ;;
   "update "*) [ ! -e "$E/no-update" ] || {{ echo "Error: unknown flag" >&2; exit 125; }}
      echo "update $last" >> "$E/log" ;;
   "stop "*) echo "stop $last" >> "$E/log" ;;
@@ -2546,6 +2547,11 @@ impl Machine {
     /// it is asked for.
     fn with_application(definition: &str) -> Self {
         let m = Self::isolated("sleep 30");
+        let log = m.text("engine/log");
+        m.program(
+            "systemd-run",
+            &format!("while [ \"$1\" != -- ]; do shift; done; shift\necho \"scope $3\" >> '{log}'; exec \"$@\""),
+        );
         let tree = m.worktree("demo-feat");
         fs::write(tree.join(".spillway/project.toml"), definition).unwrap();
         for name in [
@@ -2575,6 +2581,8 @@ case "$1 $2" in
      case "$name" in ws-*) ;; *) exec '{base}' "$@" ;; esac
      printf '%s\n' "$@" > "$E/created-$name"; id=$(cat "$E/id-$name")
      cp "$E/ready-$id" "$E/containers/$id"; echo "create $name" >> "$E/log"; echo "$id" ;;
+  "container inspect") for f in "$E"/id-*; do
+       [ "$(cat "$f")" != "$last" ] || grep -A 1 -x -e --pod "$E/created-${{f#*/id-}}" | tail -n 1; done ;;
   "pod create") echo "pod-create $*" >> "$E/log"; echo "$last" ;;
   "pod rm") echo "pod-rm $last" >> "$E/log"; echo "$last" ;;
   "volume exists") exit 1 ;;
@@ -2616,6 +2624,12 @@ fn an_isolated_workspace_runs_the_containers_it_declares() {
         ],
         "{log}"
     );
+
+    // What watches the containers under the ceiling is out of it.
+    let scopes: Vec<&str> = log.lines().filter(|l| l.starts_with("scope ")).collect();
+    let watched =
+        ["ws-demo-feat_app_db", "ws-demo-feat_app"].map(|n| format!("scope {}", id_of(n)));
+    assert_eq!(scopes, watched);
 
     let app = m.read("engine/created-ws-demo-feat_app");
     for part in [

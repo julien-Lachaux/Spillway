@@ -96,6 +96,7 @@ impl Machine {
         m.write("root/etc/spillway/layout-version", "5\n");
         m.engine_guard();
         m.script("programs/git", "exec /usr/bin/git \"$@\"");
+        m.script("programs/systemd-run", "exec /usr/bin/systemd-run \"$@\"");
         m.script("programs/claude-trust", "exit 0");
         // The proxy is not contacted.
         m.script("programs/curl", "printf 200");
@@ -308,6 +309,10 @@ exec {PODMAN} "$@""#
         self.listed(&["volume", "ls", "--format", "{{.Name}}"])
     }
 
+    fn pods(&self) -> Vec<String> {
+        self.listed(&["pod", "ls", "--format", "{{.Name}}"])
+    }
+
     fn networks(&self) -> Vec<String> {
         self.listed(&["network", "ls", "--format", "{{.Name}}"])
     }
@@ -345,7 +350,16 @@ impl Drop for Machine {
         for name in self.networks() {
             podman_output(&["network", "rm", &name]);
         }
-        let left = [self.containers(), self.volumes(), self.networks()].concat();
+        for name in self.pods() {
+            podman_output(&["pod", "rm", "--force", "--time", "0", &name]);
+        }
+        let left = [
+            self.containers(),
+            self.volumes(),
+            self.networks(),
+            self.pods(),
+        ]
+        .concat();
         if !left.is_empty() {
             eprintln!("left behind, to remove by hand: {}", left.join(" "));
         }
@@ -1066,6 +1080,22 @@ fn an_isolated_workspace_stays_under_its_ceiling_on_real_podman() {
     let format = "{{.CPUQuota}} {{.MemoryLimit}} {{.NumContainers}}";
     let shown = podman(&["pod", "inspect", "--format", format, &pod]);
     assert_eq!(shown, "50000 100663296 2");
+    // What watches the containers is neither under the ceiling nor with the caller, whose service
+    // or session may end.
+    let enforced = std::env::var("SPILLWAY_E2E_NO_LIMITS").as_deref() != Ok("1");
+    let own = fs::read_to_string("/proc/self/cgroup").unwrap();
+    let ceiling = podman(&["pod", "inspect", "--format", "{{.CgroupPath}}", &pod]);
+    println!("caller: {}ceiling: {ceiling}", own);
+    for name in m.containers() {
+        let format = "{{.State.ConmonPid}}";
+        let pid = podman(&["container", "inspect", "--format", format, &name]);
+        let group = fs::read_to_string(format!("/proc/{pid}/cgroup")).unwrap();
+        print!("{name}: {group}");
+        if enforced {
+            assert!(!ceiling.is_empty() && !group.contains(&ceiling), "{name}");
+            assert!(group.contains(".scope") && group != own, "{name}");
+        }
+    }
     let ended = |name: String| {
         let started = Instant::now();
         loop {
@@ -1082,8 +1112,11 @@ fn an_isolated_workspace_stays_under_its_ceiling_on_real_podman() {
         ended(format!("ws-{slug}_app")),
     ];
     println!("filled 60 MiB each under 96 MiB: {codes:?}");
-    if std::env::var("SPILLWAY_E2E_NO_LIMITS").as_deref() != Ok("1") {
+    if enforced {
         assert!(codes.iter().any(|c| c == "137"), "{codes:?}");
+    }
+    for suffix in ["_app", "_app_a", "-web"] {
+        assert_eq!(m.state(&format!("ws-{slug}{suffix}")), "running");
     }
     data(&m.rpc("workspace.down", json!({"slug": slug, "force": true})));
     assert!(!podman_output(&["pod", "exists", &pod]).status.success());

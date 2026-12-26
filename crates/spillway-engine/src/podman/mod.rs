@@ -38,6 +38,8 @@ const STATS_BATCH: usize = 100;
 pub struct PodmanConfig {
     /// Absolute path of the CLI: it is never looked up in `PATH`.
     pub program: PathBuf,
+    /// Absolute path of `systemd-run`, for the containers of a group.
+    pub scope_program: PathBuf,
     /// The network shared with the proxy, looked at by `check`.
     pub edge_network: NetworkName,
     /// Time limit of a call, on top of the time the operation itself was given.
@@ -50,6 +52,7 @@ impl PodmanConfig {
     pub fn new(edge_network: NetworkName) -> Self {
         Self {
             program: PathBuf::from("/usr/bin/podman"),
+            scope_program: PathBuf::from("/usr/bin/systemd-run"),
             edge_network,
             call_timeout: Duration::from_secs(60),
             pull_timeout: Duration::from_secs(600),
@@ -72,15 +75,26 @@ struct Facts {
     storage: parse::Storage,
 }
 
+fn answer(output: exec::Output) -> Result<Vec<u8>, EngineError> {
+    if output.success {
+        Ok(output.stdout)
+    } else {
+        Err(parse::error(&output.stderr))
+    }
+}
+
 impl PodmanEngine {
     /// Does not contact the engine; use [`ContainerEngine::check`] for that.
     pub fn new(config: PodmanConfig) -> Result<Self, EngineError> {
-        if !config.program.is_absolute() {
+        if !config.program.is_absolute() || !config.scope_program.is_absolute() {
             return Err(EngineError::InvalidSpec(
                 "the path of the engine CLI must be absolute".into(),
             ));
         }
-        let exec = Box::new(ProcessExec::new(config.program.clone()));
+        let exec = Box::new(ProcessExec::new(
+            config.program.clone(),
+            config.scope_program.clone(),
+        ));
         Ok(Self::with_exec(config, exec))
     }
 
@@ -101,12 +115,7 @@ impl PodmanEngine {
         args: Vec<String>,
         limit: Option<Duration>,
     ) -> Result<Vec<u8>, EngineError> {
-        let output = self.exec.run(&args, limit).await?;
-        if output.success {
-            Ok(output.stdout)
-        } else {
-            Err(parse::error(&output.stderr))
-        }
+        answer(self.exec.run(&args, limit).await?)
     }
 
     async fn read_facts(&self) -> Result<Facts, EngineError> {
@@ -294,7 +303,19 @@ impl ContainerEngine for PodmanEngine {
     }
 
     async fn start(&self, id: &ContainerId) -> Result<(), EngineError> {
-        self.require(&[CapabilityName::Rootless]).await?;
+        let facts = self.require(&[CapabilityName::Rootless]).await?;
+        // Without systemd, there is no scope to make: `conmon` stays with the caller.
+        let manager = facts.capabilities.details.get("cgroup_manager");
+        if manager.is_some_and(|m| m == "systemd") {
+            let pod = self.call(args::pod_of(id)).await?;
+            if !pod.trim_ascii().is_empty() {
+                let program = self.config.program.to_string_lossy();
+                let args = args::start_in_scope(&program, id);
+                let limit = self.config.call_timeout;
+                answer(self.exec.run_scope(&args, limit).await?)?;
+                return Ok(());
+            }
+        }
         self.call(args::strings(["start", id.as_str()])).await?;
         Ok(())
     }

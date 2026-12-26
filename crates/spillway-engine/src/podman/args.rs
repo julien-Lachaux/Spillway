@@ -75,6 +75,10 @@ pub(super) fn create(
     push(&mut args, "--stop-timeout", seconds(spec.stop_timeout));
     if let Some(group) = &spec.group {
         push(&mut args, "--pod", group.as_str());
+        // Podman puts the process that watches a container (`conmon`) beside it, in the pod's
+        // control group: at the ceiling the kernel kills it first, and the logs and the state of
+        // the container are lost. This leaves it where `start` runs: see `start_in_scope`.
+        args.push("--cgroups=no-conmon".into());
     }
     for cap in &spec.security.cap_add {
         push(&mut args, "--cap-add", cap.as_str());
@@ -132,6 +136,21 @@ pub(super) fn create(
     args.push(spec.image.to_string());
     args.extend(spec.argv.iter().cloned());
     Ok(args)
+}
+
+/// The name of the pod of a container, if it is in one.
+pub(super) fn pod_of(id: &ContainerId) -> Vec<String> {
+    strings(["container", "inspect", "--format={{.Pod}}", id.as_str()])
+}
+
+/// `podman start` for a container made with `--cgroups=no-conmon`, in a scope of its own of the
+/// user's systemd: its `conmon` stays there. In the control group of the caller, it would end
+/// with the service or the session that called.
+pub(super) fn start_in_scope(program: &str, id: &ContainerId) -> Vec<String> {
+    let mut args = strings(["--user", "--scope", "--quiet", "--collect"]);
+    args.push(format!("--description=Spillway: watches container {id}"));
+    args.extend(strings(["--", program, "start", id.as_str()]));
+    args
 }
 
 pub(super) fn stop(id: &ContainerId, grace: Duration) -> Vec<String> {
@@ -284,6 +303,7 @@ mod tests {
         s.group = Some(name);
         let args = create(&s, |_| unreachable!()).unwrap();
         assert!(has(&args, "--pod", "ws-demo_limits"));
+        assert!(args.contains(&"--cgroups=no-conmon".to_string()));
         // Its own limits stay.
         assert!(has(&args, "--memory", "67108864"));
     }
