@@ -112,7 +112,7 @@ They are built in `crates/spillway-ui-commands`, without Tauri: `App::dispatch(n
 one command over the client's own list and transport (`spillway` library). The view's
 `tauriClient` (`src/data/tauri.ts`) invokes them over an injectable `invoke`; outside the
 application it keeps the fake client. The Tauri shell (`crates/spillway/src-tauri`,
-`docs/desktop.md`) opens one `App`, declares each name of `COMMANDS` with
+`docs/en/desktop.md`) opens one `App`, declares each name of `COMMANDS` with
 `rename_all = "snake_case"`, forwards to `dispatch` off the main thread, and returns the
 `{code, message}` of a failure as the error.
 
@@ -162,6 +162,8 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `task_create` | `orchestrator`, `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | `task.create`; answers with the task's id |
 | `rule_enable` | `orchestrator`, `project`, `rule`, `environment`, `enabled` | `rule.enable` |
 | `project_move` | `project`, `from`, `to` | as `spillway task move`: `project.export`, `project.import`, `project.assign`, `project.release` |
+| `project_stop` | `orchestrator`, `project`, `stop_tasks` | `project.stop`; `stop_tasks` is what the operator agreed to |
+| `project_start` | `orchestrator`, `project` | `project.start` |
 | `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `environment_thresholds?`, `shortcuts?`, `welcome?` | client settings; what is not given is kept |
 | `mark_read` | `ids` | the database |
 

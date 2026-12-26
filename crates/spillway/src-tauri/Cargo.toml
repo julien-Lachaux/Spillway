@@ -1,5 +1,5 @@
 # The desktop application. Its own workspace and lockfile: it needs the system webview, which
-# `cargo test --workspace` at the root must not require. See docs/desktop.md.
+# `cargo test --workspace` at the root must not require. See docs/en/desktop.md.
 [workspace]
 
 [package]

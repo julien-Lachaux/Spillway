@@ -556,3 +556,110 @@ fn unlinking_waits_for_a_renewal_in_progress() {
     });
     assert!(!home.path("keychain").exists());
 }
+
+const DEFINITION: &str = "schema_version = 1\nlanguages = [\"C\"]\n\n[project]\nname = \"demo\"\n";
+
+/// A home whose repository holds this definition, on GitHub and in what `git` clones.
+fn with_definition(text: &str, on_github: &str) -> Home {
+    let home = Home::linked();
+    home.api(
+        "GET api.github.com/repos/acme/demo/contents/.spillway/project.toml",
+        200,
+        json!({"type": "file", "encoding": "base64", "content": on_github}),
+    );
+    home.api(
+        "GET api.github.com/repos/acme/demo",
+        200,
+        json!({"default_branch": "trunk"}),
+    );
+    home.api("GET api.github.com/repos/acme/demo/pulls", 200, json!([]));
+    home.write("definition", text);
+    home.program(
+        "git",
+        "printf '%s\\n' \"$*\" >> \"$HOME/git.args\"\n\
+         case \"$*\" in\n\
+         *\" clone \"*) for last; do :; done; mkdir -p \"$last/.spillway\"\n\
+         cp \"$HOME/definition\" \"$last/.spillway/project.toml\" ;;\n\
+         *\" commit \"*) cp .spillway/project.toml \"$HOME/committed\" ;;\n\
+         *\" push \"*) if [ -f \"$HOME/refused\" ]; then echo 'no access' >&2; exit 1; fi ;;\n\
+         esac",
+    );
+    home
+}
+
+fn base64(text: &str) -> String {
+    let mut encoder = Command::new("base64")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    std::io::Write::write_all(&mut encoder.stdin.take().unwrap(), text.as_bytes()).unwrap();
+    String::from_utf8(encoder.wait_with_output().unwrap().stdout).unwrap()
+}
+
+#[test]
+fn the_mode_of_the_agents_changes_by_a_pull_request() {
+    let home = with_definition(DEFINITION, &base64(DEFINITION));
+    let show = ["project", "mode", "acme/demo"];
+    assert_eq!(ok(&home.run(&show)), "shared\n");
+    let same = home.run(&["project", "mode", "acme/demo", "shared"]);
+    assert_eq!(same.status.code(), Some(0));
+    home.api(
+        "POST api.github.com/repos/acme/demo/pulls",
+        201,
+        json!({"number": 7, "title": "chore: run the agents in containers"}),
+    );
+    let image = format!("example.com/agent:1@sha256:{}", "ab".repeat(32));
+    let container = ["project", "mode", "acme/demo", "container", "--json"];
+    fails(&home.run(&container), "image");
+    let with = |image| [&container[..], &["--image", image]].concat();
+    fails(&home.run(&with("example.com/agent:1")), "/agents/image");
+
+    let o = home.run(&with(&image));
+    let value: Value = serde_json::from_str(ok(&o)).unwrap();
+    let url = "https://github.com/acme/demo/pull/7";
+    assert_eq!(value["pull_request"]["url"], url);
+    let committed = home.read("committed");
+    assert!(committed.starts_with(DEFINITION), "{committed}");
+    assert!(committed.contains("isolation = \"container\""));
+    assert!(committed.contains(&image));
+    let git = home.read("git.args");
+    assert!(git.contains("switch --quiet --create spillway/agents-container-"));
+    assert!(git.contains("push --quiet origin HEAD"));
+    assert!(!git.contains("force"));
+    let sent = home.read("curl.config");
+    assert!(sent.contains(r#"\"base\":\"trunk\""#), "{sent}");
+    let clones = home.path(".local/state/spillway/client/mode");
+    assert_eq!(fs::read_dir(clones).unwrap().count(), 0);
+
+    // While it waits, it is shown, and another one is not opened.
+    home.api(
+        "GET api.github.com/repos/acme/demo/pulls",
+        200,
+        json!([{"number": 7, "title": "t", "head": {"ref": "spillway/agents-container-1",
+            "repo": {"full_name": "acme/demo"}}}]),
+    );
+    assert!(ok(&home.run(&show)).contains(url));
+    fails(&home.run(&with(&image)), url);
+}
+
+#[test]
+fn a_mode_that_cannot_be_asked_for_leaves_no_clone() {
+    let isolated = format!("{DEFINITION}[agents]\nisolation = \"container\"\n");
+    let home = with_definition(&isolated, &base64(&isolated));
+    let o = home.run(&["project", "mode", "acme/demo", "sandbox"]);
+    assert_eq!(o.status.code(), Some(2));
+    home.write("refused", "");
+    let shared = ["project", "mode", "acme/demo", "shared"];
+    fails(&home.run(&shared), "cannot push: no access");
+    let clones = home.path(".local/state/spillway/client/mode");
+    assert_eq!(fs::read_dir(clones).unwrap().count(), 0);
+    assert!(!home.read("curl.config").contains("data-binary"));
+
+    home.api(
+        "GET api.github.com/repos/acme/demo/contents/.spillway/project.toml",
+        404,
+        json!({"message": "Not Found"}),
+    );
+    fails(&home.run(&shared), "has no .spillway/project.toml");
+}

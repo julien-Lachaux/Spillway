@@ -19,6 +19,7 @@ use spillway_engine::{
     Timestamp,
 };
 
+use super::agent;
 use super::approval::{self, Hook};
 use super::exec::{self, Spec};
 use super::git::Git;
@@ -26,6 +27,7 @@ use super::project::{self, Definition, Project};
 use super::store::{canonical, create_private_dir, Record};
 use super::{engine_error, internal, read, route, run_settings, runtime, Context, Output};
 use crate::machine::{Machine, SEARCH_PATH};
+use crate::repo;
 use crate::settings;
 
 /// Time between a container being asked to stop and being killed.
@@ -250,6 +252,13 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
         record.limits = None;
         return Ok(());
     };
+    if agent::isolation(context, record).await?.is_some() {
+        return Err(ContractError::new(
+            ErrorCode::NotConfigured,
+            "the project isolates its agents (agents.isolation = \"container\"): what they write \
+             does not run on the environment, so its workspace.up command is not run",
+        ));
+    }
 
     let remote = context.settings.kind == Kind::Remote;
     let domain = match context.settings.get(settings::DEV_DOMAIN) {
@@ -605,7 +614,9 @@ pub async fn run_command(
         .map(|c| c.as_str().trim_start_matches("CAP_"))
         .collect();
     let capabilities = capabilities.join(" ");
-    let env = [
+    let shared = repo::group::shared_context(&context.root, &record.project);
+    let shared = shared.as_deref().and_then(Path::to_str);
+    let mut env = vec![
         ("SPILLWAY_WORKSPACE_SLUG", record.slug.as_str()),
         ("SPILLWAY_WORKSPACE_NAME", workspace_name.as_str()),
         ("SPILLWAY_WORKSPACE_HOST", host),
@@ -624,6 +635,8 @@ pub async fn run_command(
         ("SPILLWAY_CONTAINER_PIDS", pids.as_str()),
         ("SPILLWAY_CONTAINER_CAPABILITIES", capabilities.as_str()),
     ];
+    // To mount read-only: the audit refuses anything else.
+    env.extend(shared.map(|folder| ("SPILLWAY_GROUP_CONTEXT", folder)));
     let args: Vec<&OsStr> = rest.iter().map(OsStr::new).collect();
     let spec = Spec {
         program: &program,

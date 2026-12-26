@@ -19,6 +19,7 @@ use crate::env::{
 };
 use crate::github;
 use crate::github_app;
+use crate::mode;
 
 /// Repositories per page of `github repos`: each takes one more call.
 const PAGE: usize = 30;
@@ -57,6 +58,10 @@ Commands:
   key <owner/repo> --env <env> [--rotate]
                         state of the deploy key: active, revoked or absent; --rotate
                         makes a new one
+  mode <owner/repo> [shared|container] [--image <ref>]
+                        how its agents are isolated; with a mode, open the pull request
+                        that changes it (container: --image, pinned by digest, unless
+                        the project declares one)
   ls                    deployments and the step each one stopped at
 
 Options of create and deploy:
@@ -222,6 +227,16 @@ fn run_project(line: &Line) -> Result<String, Failure> {
             )?;
             create(line, name)
         }
+        ["mode", full] => {
+            line.allow(&[], &[])?;
+            operator_only(&actor())?;
+            show_mode(line, full)
+        }
+        ["mode", full, isolation] => {
+            line.allow(&["--image"], &[])?;
+            operator_only(&actor())?;
+            change_mode(line, full, isolation)
+        }
         ["deploy", full] => {
             line.allow(&["--env", "--branch", "--spillway-version"], &[])?;
             operator_only(&actor())?;
@@ -341,6 +356,32 @@ fn run_deploy(line: &Line, environment: &Environment, full: &str) -> Result<Stri
             environment.name,
             plain(workspace.url.as_deref().unwrap_or(&workspace.slug))
         )
+    }))
+}
+
+fn show_mode(line: &Line, full: &str) -> Result<String, Failure> {
+    let mode = mode::read(full)?;
+    Ok(printed(line, &json!(mode), || {
+        let mut said = format!("{}\n", mode.isolation);
+        if let Some(image) = &mode.image {
+            said += &format!("image: {image}\n");
+        }
+        if let Some(waiting) = &mode.pending {
+            said += &format!("a change waits for a review: {}\n", waiting.url);
+        }
+        said
+    }))
+}
+
+fn change_mode(line: &Line, full: &str, isolation: &str) -> Result<String, Failure> {
+    let request = mode::change(full, isolation, line.value("--image"))?;
+    let value = json!({"repository": full, "isolation": isolation, "pull_request": request});
+    Ok(printed(line, &value, || match &request {
+        None => format!("already {isolation}: nothing to change\n"),
+        Some(request) => format!(
+            "merge the pull request to change the mode: {}\n",
+            request.url
+        ),
     }))
 }
 
