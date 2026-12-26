@@ -1,6 +1,6 @@
 import { screen as page, within } from "@testing-library/dom";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fakeClient } from "../src/data/client";
 import fake from "../src/data/fake.json";
@@ -100,15 +100,17 @@ describe("a new task", () => {
   });
 });
 
-describe("moving a project", () => {
+describe("the place of a project's orchestrator", () => {
   it("asks first, then shows it on the other orchestrator", async () => {
     const user = userEvent.setup();
     const client = fakeClient();
     mount(client, "#/orchestrator/projects");
     await user.click(await page.findByRole("button", { name: "Service sur dev-server-1 : déplacer demo-site" }));
     const dialog = await page.findByRole("alertdialog");
-    await user.click(within(dialog).getByRole("button", { name: "Déplacer demo-site" }));
-    expect(await page.findByText("demo-site déplacé vers dev-server-1.")).toBeTruthy();
+    expect(within(dialog).getByText("1 tâche en cours")).toBeTruthy();
+    await user.click(within(dialog).getByRole("checkbox"));
+    await user.click(within(dialog).getByRole("button", { name: "Basculer" }));
+    expect(await page.findByText("Orchestrateur de demo-site : service sur dev-server-1.")).toBeTruthy();
     const [, other] = await client.orchestrators();
     expect(other!.projects).toEqual(["demo-site"]);
     const moved = (await client.tasks()).items.filter((t) => t.orchestrator === "dev-server-1");
@@ -121,7 +123,86 @@ describe("moving a project", () => {
     const orchestrators = fake.orchestrators.filter((o) => o.environment !== "dev-server-1");
     mount(fakeClient({ orchestrators } as never), "#/orchestrator/projects");
     await page.findByRole("link", { name: "demo-site" });
-    expect(page.queryByRole("button", { name: /^Déplacer/ })).toBeNull();
+    expect(page.queryByRole("button", { name: /: déplacer/ })).toBeNull();
+  });
+
+  const stopSite = { name: "Arrêté : arrêter l'orchestrateur de demo-site" };
+
+  it("stops one project once its tasks at work are agreed on, then starts it again", async () => {
+    const user = userEvent.setup();
+    const client = fakeClient();
+    const stop = vi.spyOn(client, "stopProject");
+    mount(client, "#/orchestrator/projects");
+    await user.click(await page.findByRole("button", stopSite));
+    let dialog = await page.findByRole("alertdialog");
+    const confirm = within(dialog).getByRole("button", { name: "Arrêter l'orchestrateur" });
+    expect(confirm.getAttribute("aria-disabled")).toBe("true");
+    await user.click(confirm);
+    expect(stop).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("checkbox"));
+    await user.click(within(dialog).getByRole("button", { name: "Arrêter l'orchestrateur" }));
+    expect(await page.findByText("Orchestrateur de demo-site : arrêté.")).toBeTruthy();
+    expect(stop).toHaveBeenCalledWith("local", "demo-site", true);
+    const [local] = await client.orchestrators();
+    expect([local!.projects.length, local!.stopped]).toEqual([3, ["demo-site"]]);
+    expect(page.getByText(/ne sont pas distribuées/)).toBeTruthy();
+    await vi.waitFor(() => expect(document.activeElement?.textContent).toBe("Arrêté"));
+
+    await user.click(page.getByRole("button", { name: "Poste de travail : relancer demo-site" }));
+    dialog = await page.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Basculer" }));
+    expect(await page.findByText("Orchestrateur de demo-site : poste de travail.")).toBeTruthy();
+    expect((await client.orchestrators())[0]!.stopped).toEqual([]);
+  });
+
+  it("asks for no agreement when nothing is at work", async () => {
+    const user = userEvent.setup();
+    const client = fakeClient({ tasks: [] } as never);
+    const stop = vi.spyOn(client, "stopProject");
+    mount(client, "#/orchestrator/projects");
+    await user.click(await page.findByRole("button", stopSite));
+    const dialog = await page.findByRole("alertdialog");
+    expect(within(dialog).queryByRole("checkbox")).toBeNull();
+    await user.click(within(dialog).getByRole("button", { name: "Arrêter l'orchestrateur" }));
+    await vi.waitFor(() => expect(stop).toHaveBeenCalledWith("local", "demo-site", false));
+  });
+
+  it("says why when the orchestrator refuses", async () => {
+    const user = userEvent.setup();
+    const client = fakeClient({ tasks: [] } as never);
+    client.stopProject = async () => {
+      throw new Error("tasks_running");
+    };
+    mount(client, "#/orchestrator/projects");
+    await user.click(await page.findByRole("button", stopSite));
+    await user.click(within(await page.findByRole("alertdialog")).getByRole("button", { name: "Arrêter l'orchestrateur" }));
+    expect((await page.findByRole("alert")).textContent).toContain("tasks_running");
+  });
+
+  it("changes nothing on an orchestrator that does not run", async () => {
+    const orchestrators = fake.orchestrators.map((o) => ({ ...o, state: "stopped" }));
+    mount(fakeClient({ orchestrators } as never), "#/orchestrator/projects");
+    const button = await page.findByRole("button", stopSite);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(page.getAllByText(/ne répond pas ou ne tourne pas/).length).toBe(3);
+  });
+
+  it("shows a project stopped alone as such on the other screens", async () => {
+    const orchestrators = fake.orchestrators.map((o) =>
+      o.environment === "local" ? { ...o, stopped: ["demo-site"] } : o,
+    );
+    const client = () => fakeClient({ orchestrators } as never);
+    mount(client(), "#/orchestrator/processes");
+    const row = (await page.findByRole("link", { name: "Poste de travail" })).closest("tr")!;
+    expect(within(row).queryByText("demo-site")).toBeNull();
+    expect(within(row).getByText("demo-api")).toBeTruthy();
+    unmountAll();
+    mount(client(), "#/rules/demo-site");
+    expect(await page.findByText(/L'orchestrateur de demo-site est arrêté\./)).toBeTruthy();
+    unmountAll();
+    mount(client(), "#/projects/demo-site");
+    const manage = await page.findByRole("link", { name: "Gérer l'orchestrateur du projet" });
+    expect(manage.closest("dd")!.textContent).toContain("Arrêté");
   });
 });
 

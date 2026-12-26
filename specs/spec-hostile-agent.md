@@ -52,8 +52,8 @@ A container around the agent closes the direct ones only. These remain unless tr
    2026-12-23, read-only ones included, but what ran has already read them. Any other writable
    mount outside the workspace is one too since 2026-12-26. A container that bears neither the
    workspace's name nor its label is not audited, except for the names it takes on the shared network.
-3. **The actor is declared.** `--actor operator` is not verified: an agent can approve its own
-   commands, or write the approval file.
+3. **The actor is declared.** `--actor operator` is not verified. On a remote environment it no
+   longer approves a project's commands: only the operator account does.
 4. **Runs.** A run executes the branch's code under the runner's work account, not yet in a
    container. It can stay there and alter later runs, other projects' included. If the workstation
    is the runner, the pre-push run executes agent-written code where the forge token lives.
@@ -99,8 +99,7 @@ agent, as `container` does today.
 
 ### Order
 
-1. **Step 1 before any unattended run of the orchestrator.** Not finished: approvals still belong
-   to the agent account.
+1. **Step 1 before any unattended run of the orchestrator.** Not finished: see what is left below.
 2. Then the sandbox and container modes (steps 2 and 3). **One of the two is required** for an
    untrusted repository, or for a level 5 task on a shared machine.
 
@@ -115,8 +114,9 @@ agent, as `container` does today.
 - **Built: nothing of a project runs under the operator account.** `workspace.up` and `down`,
   `agent.start` and `workspace.tests-start` refuse it (`SPILLWAY_OPERATOR_USER`, default
   `spillway-operator`).
-- **Waiting for the operator account: approvals belong to it**, not to root and not to the agent
-  account. Rules for the implementation:
+- **Built for remote environments: approvals belong to the operator account**, not to root and not
+  to the agent account (`docs/en/spillway-env.md`). The desktop application
+  approves too (`specs/spec-ui-data.md`). Rules:
   - they live outside both home folders, in a folder the operator account owns and the agent
     account can only read; its parents belong to root;
   - `spillway-env` accepts them only if the folder and the file belong to that account (or root)
@@ -137,7 +137,8 @@ agent, as `container` does today.
     on, and the documentation recommends `ssh-add -c` (confirm each use) or `-t` (expiry). The
     warning is text read by a screen reader, not a colour or an icon alone;
   - on the workstation, agents run under another account than the operator's (decided on
-    2026-12-23): the same rules apply, and the `ssh-agent` option relies on it.
+    2026-12-23): the same rules apply, and the `ssh-agent` option relies on it. Not built: on a
+    local environment, which has one account, an approval is still declared.
 - Deploy keys without write access on dev environments (decided on 2026-12-23, for later);
   publication from the workstation (decided: only the workstation pushes, 2026-12-21).
 - No runner role for agent-written code on the workstation; no orchestrator key or matrix on an
@@ -146,8 +147,10 @@ agent, as `container` does today.
 
 ### Step 2: the agent in a container (container mode)
 
-Being built since 2026-12-26: `spec-container-engine.md`, section 7.2, says what exists. A project that
-asks for this mode gets no agent until it is complete.
+Built on 2026-12-26, without the broker: `spec-container-engine.md`, section 7.2, and `spillway-env`
+(`docs`, "Agents in containers"). An isolated agent has no door to `spillway-env` at all, which is
+stricter; it cannot restart its workspace nor submit its runs. A project that declares `workspace.up`
+gets no workspace in this mode until step 3 is built.
 
 - Created through the engine trait, which cannot express a privileged container, the
   environment's network or an engine socket. Read-only root, all capabilities dropped,
@@ -159,7 +162,11 @@ asks for this mode gets no agent until it is complete.
   it needs is **its own clone** (or read-only objects): a shared `.git` folder would let it write
   hooks and configuration that run on the environment.
 - **Commits are made outside the container**, and the clone's `.git` folder is never mounted. Git on
-  the environment never runs in the worktree with the folder's configuration or hooks.
+  the environment never runs in the worktree with the folder's configuration or hooks. It is told where
+  the Git data is, does not enter a repository that the agent left in the worktree (it is left out of the
+  commit), and refuses a project with submodules: Git would run in their folders. Known limit: the
+  filters of the environment's own Git configuration (LFS) run on files chosen by a hostile
+  `.gitattributes`.
 - With SELinux enforcing, a container cannot read a mounted folder that is not relabelled: the
   engine adapter has to handle it, without turning confinement off, and it must be tried there.
 - Network: an egress proxy with a list of allowed **domain names**, kept by the operator, one per
@@ -169,7 +176,7 @@ asks for this mode gets no agent until it is complete.
 - Only that provider's key, and no other secret. A short-lived token per session is an idea for
   later.
 
-**The broker.** `spillway-env` outside the container listens on **one Unix socket per
+**The broker** (not built). `spillway-env` outside the container listens on **one Unix socket per
 container**, mounted in it. The socket is the identity: the caller's project, workspace and role
 come from which socket it used, never from the request. It accepts a short list for that
 workspace only (read it, restart it, read its logs, submit its runs) and refuses the rest
@@ -193,16 +200,10 @@ on 2026-12-19), run on the environment outside any container (2026-12-21).
 
 ### The sandbox mode
 
-Described, not to be built now. The agent runs as a plain process confined by the operating system
-(file system, network, processes), for projects that want protection without an image. To be
-settled in its own spec, before any code:
-
-- the sandboxing tool, behind an abstraction as the container engine is; the agents' own sandboxes
-  differ by provider, and one that the agent can switch off protects nothing;
-- the same promises as the container mode: only the worktree is writable, no key but the provider's,
-  the operator's list of domain names, no engine socket, commits made outside;
-- what `workspace.up` becomes: a free command run outside the sandbox reopens way 1 to any approval
-  mistake.
+Specified in [`spec-sandbox-mode.md`](spec-sandbox-mode.md) (operator's decisions of 2026-12-26). The
+agent runs as a plain process confined by the operating system (file system, network, processes), for
+projects that want protection without an image. The promises are those of the container mode, and
+`workspace.up` is refused as it is there.
 
 ### Step 4: check it
 
@@ -224,12 +225,16 @@ environment, each attempt ending in a refusal and a journal entry.
 - Reach the private network, another workspace's application, a destination not allowed.
 - Leave a process or a file behind after `workspace.down`.
 
+For container mode it is in `crates/spillway-env/tests/e2e_podman.rs` (the tests of an isolated
+agent): files, engine, network, neighbour, traps left in the worktree, process that goes on. What
+goes through the broker is not in it: an isolated agent has no access to the broker.
+
 Unit tests cover the broker's permission table (every command times every role, refused by
 default). The suite runs against each engine adapter.
 
 ## Security notes
 
-- Until approvals belong to the operator account, treat one as a reminder, not a control.
+- On a local environment, treat an approval as a reminder, not a control.
 - Until step 3, an environment running agents on untrusted repositories should hold no key worth
   stealing and no other project.
 - The application a workspace serves is itself agent-written: the operator opens it as an

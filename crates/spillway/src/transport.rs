@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use spillway_routing::plain;
 
 use crate::environments::key_alias;
+use crate::programs;
 
 /// Time to open the connection before the environment is declared unreachable.
 const CONNECT_SECONDS: u32 = 10;
@@ -110,29 +111,48 @@ pub enum Verb {
     Rpc,
 }
 
-fn command(target: &Target, program: Program, verb: Verb) -> Result<Command, String> {
-    let verb = match verb {
-        Verb::Version => "version",
-        Verb::Rpc => "rpc",
-    };
-    let (address, pin) = match target {
-        Target::Local => {
-            let mut command = Command::new(program.name());
-            command.arg(verb);
-            return Ok(command);
+impl Verb {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Version => "version",
+            Self::Rpc => "rpc",
         }
-        Target::Remote { address, pin } => (address, pin),
-    };
-    let mut options: Vec<String> = [
-        "BatchMode=yes",
+    }
+}
+
+fn command(target: &Target, program: Program, verb: Verb) -> Result<Command, String> {
+    match target {
+        Target::Local => {
+            let path = programs::find(program.name())
+                .map_err(|trouble| trouble.of(program.name()).message)?;
+            let mut command = Command::new(path);
+            command.arg(verb.name());
+            Ok(command)
+        }
+        Target::Remote { address, pin } => {
+            ssh(address, pin, &["BatchMode=yes".into()], program, verb)
+        }
+    }
+}
+
+/// The connection of every remote call. `more`: `-o` options that come first, so that they win.
+pub(crate) fn ssh(
+    address: &str,
+    pin: &Pin,
+    more: &[String],
+    program: Program,
+    verb: Verb,
+) -> Result<Command, String> {
+    let mut options = more.to_vec();
+    let own = [
         "PreferredAuthentications=publickey",
         "ServerAliveInterval=15",
         "ServerAliveCountMax=4",
     ]
     .into_iter()
     .chain(OWN_CONNECTION)
-    .map(String::from)
-    .collect();
+    .map(String::from);
+    options.extend(own);
     options.push(format!("ConnectTimeout={CONNECT_SECONDS}"));
     options.extend(pin.options()?);
     let mut command = Command::new("ssh");
@@ -143,7 +163,10 @@ fn command(target: &Target, program: Program, verb: Verb) -> Result<Command, Str
     for option in options {
         command.arg("-o").arg(option);
     }
-    command.arg("--").arg(address).args([program.name(), verb]);
+    command
+        .arg("--")
+        .arg(address)
+        .args([program.name(), verb.name()]);
     Ok(command)
 }
 
@@ -170,6 +193,8 @@ pub struct Ended {
     pub last: Option<String>,
     /// The last line of the standard error, cleaned.
     pub said: String,
+    /// All of the standard error, bounded but not cleaned: to recognise a cause, never to show.
+    pub errors: String,
 }
 
 fn limit_of(given: Duration) -> Duration {
@@ -187,21 +212,33 @@ pub fn call(
     verb: Verb,
     input: Option<&str>,
     limit: Duration,
+    on_line: impl FnMut(&str),
+) -> Result<Ended, String> {
+    let started = match target {
+        Target::Local => program.name(),
+        Target::Remote { .. } => "ssh",
+    };
+    let command = command(target, program, verb)?;
+    run(command, started, input, limit, |_| {}, on_line)
+}
+
+/// Run one command, called `name` in the messages. `started` gets its process id at once.
+pub(crate) fn run(
+    mut command: Command,
+    name: &str,
+    input: Option<&str>,
+    limit: Duration,
+    started: impl FnOnce(u32),
     mut on_line: impl FnMut(&str),
 ) -> Result<Ended, String> {
     let limit = limit_of(limit);
-    let mut child = command(target, program, verb)?
+    let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| {
-            let started = match target {
-                Target::Local => program.name(),
-                Target::Remote { .. } => "ssh",
-            };
-            format!("cannot start {started}: {e}")
-        })?;
+        .map_err(|e| format!("cannot start {name}: {e}"))?;
+    started(child.id());
     let deadline = Instant::now() + limit;
     let (Some(mut stdin), Some(stdout), Some(stderr)) =
         (child.stdin.take(), child.stdout.take(), child.stderr.take())
@@ -234,16 +271,19 @@ pub fn call(
     let (errors, said) = mpsc::channel();
     thread::spawn(move || {
         let mut last = String::new();
+        let mut all = String::new();
         for line in BufReader::new(stderr.take(64 * 1024)).split(b'\n') {
             let Ok(line) = line else { break };
             let line = String::from_utf8_lossy(&line);
             // ssh ends its own messages with CR LF.
             let line = line.trim_end();
+            all.push_str(line);
+            all.push('\n');
             if !line.is_empty() {
                 last = line.chars().take(MAX_ERROR_CHARS).collect();
             }
         }
-        let _ = errors.send(last);
+        let _ = errors.send((last, all));
     });
     let mut last = None;
     let mut total = 0;
@@ -282,13 +322,14 @@ pub fn call(
             }
         }
     };
-    let said = said
+    let (said, errors) = said
         .recv_timeout(Duration::from_secs(1))
         .unwrap_or_default();
     Ok(Ended {
         status: status.code(),
         last,
         said: plain(&said),
+        errors,
     })
 }
 

@@ -149,6 +149,9 @@ fn convention_rule(definition: &Value, key: &str) -> (bool, &'static str) {
         _ if declared(&tests["e2e"]) && declared(&definition["workspace"]["up"]) => {
             (true, "tests.e2e and workspace.up are declared")
         }
+        _ if declared(&tests["e2e"]) && definition["workspace"]["containers"].is_object() => {
+            (true, "tests.e2e and workspace.containers are declared")
+        }
         _ => (false, "tests.e2e or workspace.up is not declared"),
     }
 }

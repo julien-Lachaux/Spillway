@@ -45,13 +45,13 @@ async function sync(): Promise<void> {
   <div v-if="key" class="context-key">
     <p>{{ groupText.addKey }}</p>
     <dl>
-      <dt>{{ text.keyPage }}</dt>
+      <dt>{{ groupText.keyPage }}</dt>
       <dd><code>{{ key.page }}</code> <CopyButton :value="key.page" :label="text.copyValue(key.page)" /></dd>
-      <dt>{{ text.keyTitle }}</dt>
+      <dt>{{ groupText.keyTitle }}</dt>
       <dd>{{ key.title }}</dd>
-      <dt>{{ text.publicKey }}</dt>
-      <dd><code>{{ key.public_key }}</code> <CopyButton :value="key.public_key" :label="text.copyValue(text.publicKey)" /></dd>
-      <dt>{{ text.keyFingerprint }}</dt>
+      <dt>{{ groupText.publicKey }}</dt>
+      <dd><code>{{ key.public_key }}</code> <CopyButton :value="key.public_key" :label="text.copyValue(groupText.publicKey)" /></dd>
+      <dt>{{ groupText.keyFingerprint }}</dt>
       <dd class="mono">{{ key.fingerprint }}</dd>
     </dl>
   </div>

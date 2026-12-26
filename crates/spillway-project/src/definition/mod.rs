@@ -6,7 +6,9 @@
 //! rejected value in a message.
 
 mod agents;
+mod containers;
 mod files;
+mod isolation;
 mod migrate;
 mod render;
 mod rules;
@@ -24,7 +26,9 @@ use serde::Serialize;
 use serde_json::Value;
 
 pub use agents::{agent_settings, AgentSettings};
+pub use containers::{workspace_containers, WorkspaceContainer, WorktreeAccess};
 pub use files::{DiskFiles, FileStatus, ProjectFiles};
+pub use isolation::{set_isolation, ISOLATIONS};
 pub use migrate::{add_open_question, upgrade_tree, Upgraded, CURRENT_SCHEMA_VERSION};
 pub(crate) use render::hidden;
 pub use render::{render_for_model, render_human, render_json};

@@ -44,6 +44,8 @@ checks its list of commands, its permissions, its content security policy and it
   per environment and the history of its passes. Rules are written in the project
   ([`.spillway/rules.toml`](spillway-project.md#rules)); only the switches change here. The name of
   an agent leads to its row on the page of the project, which lists its agents and why each is on.
+- "Commandes à approuver" is reached from "À traiter", the page of a workspace, or the palette: see
+  [below](#approving-commands).
 - "Configuration" has one page per rubric. "Limites" sets the workspaces and runs an environment
   takes at once; "Seuils d'alerte" can give an environment thresholds of its own.
 - A workspace has the tabs "Informations" and "Journaux". The page of an environment or a project
@@ -53,26 +55,85 @@ checks its list of commands, its permissions, its content security policy and it
 - The first launch is a three-step wizard over the whole window (environment, GitHub, project). It
   opens while nothing is set up, until "Terminer". Each step can be skipped and resumed.
 
+## How fresh the data is
+
+The window reads everything again every minute while it is visible, and as soon as it is again after
+more than that. What is shown stays until the answer, and the time of the last reading is at the top,
+with an "Actualiser" button to read at once. The settings are not read again: a change made to their
+files outside the application shows after the next action, or at the next start.
+
 ## Setting up from the window
 
 The application adds an environment, links and unlinks GitHub, and creates or deploys a project, as
 the command line does ([spec](../../specs/spec-ui-data.md#setting-up-environment-github-link-project)).
 
+- **Ajouter un environnement** takes the address and the roles of the machine, tests the connection,
+  shows where the address really leads and the fingerprint of the host key, and adds the machine once
+  you confirm it. The roles replace those the machine has.
 - **Votre GitHub App**, in the first launch, the linking page and **Configuration > GitHub**, opens
   GitHub's form already filled in and saves the client id of [your app](projects.md#your-github-app-once).
   Linking is offered once there is one.
 - **Configuration > GitHub** shows the linked account and unlinks it. Unlinking erases the tokens of
   this computer only; the page says how to revoke the access on GitHub.
-- **Ajouter un projet**, with an existing repository, lists those the GitHub App has access to and
-  whether each has `.spillway/`. The page of a project on GitHub leads there too.
-- A deployment shows the state of each step. A failed step can be retried alone. A deployment that
+- **Créer un projet** and **Lier un dépôt existant** ask what and where, then check everything the
+  deployment needs before anything is created: the programs of this computer, the release to pin,
+  your Git access to GitHub, the permissions of your app, and room on the environment. What is
+  missing comes with what repairs it. The list of repositories holds those the GitHub App has access
+  to, and whether each has `.spillway/`. The page of a project on GitHub leads there too.
+- A deployment shows the state of each step. The deploy key is the only one done by hand: the
+  application copies it, opens the page of GitHub and sees when it is added. A failed step can be retried alone. A deployment that
   stopped is listed to be resumed or abandoned; abandoning removes it from the list only, and undoes
   nothing on GitHub or on the environment. Stay on the page while it runs: leaving lets the current
   step finish and starts no other.
 
 It runs
 `ssh` and `ssh-keygen` for an environment, `curl` and the system keychain for GitHub, and `git` and
-`spillway-project` to adopt Spillway: they must be on the `PATH` of the application.
+`spillway-project` to adopt Spillway. The system's programs must be on the `PATH` of the application.
+Spillway's own are looked for beside the application, then in its own folder
+(`~/.local/share/spillway/bin`, `%LOCALAPPDATA%\spillway\bin` on Windows), in `~/.local/bin`, and on
+the `PATH`. One that another account could have written is not run, and `spillway-project` must be at
+the version of the application: when it is missing, the application offers to install it in its own
+folder, from the release of its version, checked against the checksums.
+
+What fails is kept in `errors.log`, beside the database of the interface: the command, its code and
+its message, never its arguments.
+
+## Approving commands
+
+A command of a project is launched only once [approved](spillway-env.md#approval-of-project-commands),
+with the content of the files it covers. "Commandes à approuver" lists what waits on every
+environment that answers: the command, its files, and what changed since you last approved it from
+this computer, or the whole content. Read it, then approve one command or all of them. If anything
+changed in the meantime, nothing is approved.
+
+On a remote environment, this uses the key of your
+[operator account](../../scripts/vps-dev-setup/README.md#operator-account):
+
+- the key is `~/.ssh/spillway_operator`, the account `spillway-operator`, at the address the
+  environment already has. Another key or account goes in `ui.toml`, next to `environments.toml`:
+
+  ```toml
+  [approvals]
+  user = "my-operator"
+  key = "/home/me/.ssh/my_operator_key"
+  ```
+
+- its passphrase is asked once per batch, then forgotten. It is never written, logged, or given to
+  another program than `ssh`;
+- turning on a [rule](orchestrator.md) of a remote orchestrator asks for it too. Turning one off
+  never does.
+
+**Give this key a passphrase, and never put it on an environment.** On Windows, the passphrase
+cannot be asked by the application yet: use `ssh-agent`.
+
+**Configuration > Approbations** can use `ssh-agent` instead, off by default. While the key is
+loaded, every program of your account can use it, an agent that runs there included. Load it with
+`ssh-add -c` (each use is confirmed) or `ssh-add -t 15m` (forgotten after 15 minutes), and run the
+agents of this computer under another account.
+
+On the workstation, which has one account, no key is asked: there an approval is a reminder to read,
+not a protection against an agent of the same account. The screen says so whenever a command of the
+workstation waits.
 
 ## From a release
 

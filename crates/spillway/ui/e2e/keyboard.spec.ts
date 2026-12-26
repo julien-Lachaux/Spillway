@@ -42,7 +42,7 @@ for (const [name, hash] of screens.filter(([name]) => dialogs.includes(name))) {
   test(`${name}: Tab stays in the dialog and reaches every control, with a visible focus`, async ({ page }) => {
     await open(page, hash);
     const dialog = page.getByRole("dialog");
-    const controls = dialog.locator("button, input:not(:disabled), textarea");
+    const controls = dialog.locator("a[href], button, input:not(:disabled), textarea");
     // The radio buttons of one choice are one stop: the arrows move inside it.
     const count = await controls.evaluateAll(
       (all) => new Set(all.map((c, i) => ((c as HTMLInputElement).type === "radio" ? (c as HTMLInputElement).name : i))).size,

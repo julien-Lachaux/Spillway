@@ -84,8 +84,8 @@ view writes the text from `type` and the values.
 | Part | Value |
 | --- | --- |
 | `environment` | its name, or its address when it has none |
-| `kind` | `status`, `limit`, `cpu`, `memory`, `workspace-failed`, `workspace-containers`, `check`, `warning`, `update`, `task-failed`, `task-approval`, `task-review` |
-| `object` | the workspace, check, warning code, version or task concerned; `-` when the kind has one only |
+| `kind` | `status`, `limit`, `cpu`, `memory`, `workspace-failed`, `workspace-containers`, `check`, `warning`, `update`, `task-failed`, `task-approval`, `task-review`, `key`, `commands` |
+| `object` | the workspace, check, warning code, version, task or project concerned; for `commands`, a digest of the fingerprints that wait, so that another command is another notification; `-` when the kind has one only |
 | `occurrence` | when the workstation first saw the condition (UTC, RFC 3339) |
 
 No contract field says since when a condition holds, so the core keeps the time of the first
@@ -143,12 +143,13 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `orchestrators` | | processes and per-project place | orchestrator `status` |
 | `list_tasks` | | tasks | orchestrator `task.list`, `task.show` |
 | `activity` | | events, newest first | orchestrator `event.list` |
-| `journal` | | attempt events | `journal.export` of each environment |
+| `journal` | | `{items, missing, unreadable: [{environment, lines}]}`: attempt events, and how many lines the environment or this client could not read | `journal.export` of each environment |
 | `configuration` | | thresholds, shortcuts, providers, `welcome`, `version` (the client's) | client settings, `provider.list` |
 | `provider_test` | | as `configuration` | `provider.list` with `test: true` |
 | `rules` | | `{items, missing}`: the rules of each project with their switches, and the orchestrators that did not give theirs | orchestrator `rule.list` |
 | `rule_runs` | `orchestrator`, `project`, `rule` | passes, newest first | orchestrator `rule.runs` |
 | `project_agents` | `environment`, `project` | `{base, defined, agents}`: each agent of the catalogue, active or not and why | `project.definition`, `spillway-project` catalogue |
+| `approvals` | | `{items, skipped, missing}`: the commands that wait, with their files and what changed; what cannot be reviewed; the environments that did not say | `project.review` with `pending` and `contents` |
 | `key_check` | `environment`, `project` | `{state}`: `active`, `revoked` or `unknown` | `repo.check`, on request |
 
 ### Actions
@@ -170,11 +171,14 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `task_stop`, `task_retry` | `orchestrator`, `task` | `task.stop`, `task.retry` |
 | `task_approve` | `orchestrator`, `task` | `task.approve`, the level of the task, by `operator` |
 | `task_create` | `orchestrator`, `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | `task.create`; answers with the task's id |
-| `rule_enable` | `orchestrator`, `project`, `rule`, `environment`, `enabled` | `rule.enable` |
+| `rule_enable` | `orchestrator`, `project`, `rule`, `environment`, `enabled`, `passphrase?` | `rule.enable`; under the operator account to turn a rule on at a remote orchestrator |
+| `approve` | `commands` (`environment`, `project`, `command`, `fingerprint` of each), `passphrase?` | `project.approve`, once per environment; answers `{approved, failed}` |
 | `project_move` | `project`, `from`, `to` | as `spillway task move`: `project.export`, `project.import`, `project.assign`, `project.release` |
 | `group_save` | `name`, `description`, `context` (`owner/repo`, `<forge>/<owner>/<repo>` or null), `create` | `group.set` on every `dev` environment; answers `{environment, error, removed_key}` for each, and fails when none did it. `name_taken` for a new group whose name a group or project has |
 | `group_sync` | `environment`, `group`, `context` (as shown) | `repo.prepare`, then `group.sync` once the forge accepts the key; answers the key to add (`page`, `title`, `public_key`, `fingerprint`), or null when done. `values_differ` unless every environment that says something says this context |
-| `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `environment_thresholds?`, `shortcuts?`, `welcome?` | client settings; what is not given is kept |
+| `project_stop` | `orchestrator`, `project`, `stop_tasks` | `project.stop`; `stop_tasks` is what the operator agreed to |
+| `project_start` | `orchestrator`, `project` | `project.start` |
+| `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `environment_thresholds?`, `shortcuts?`, `welcome?`, `ssh_agent?` | client settings; what is not given is kept |
 | `mark_read` | `ids` | the database |
 
 An action that removes or stops something is confirmed in the view first; a deletion also needs a
@@ -191,6 +195,37 @@ long press. The actor is `operator`.
   (`#/projects/<project>/agent-<key>`), turned off or not. The row takes the focus.
 - A rule whose agent is turned off is flagged. A switch can always be turned off; it cannot be
   turned on where the environment does not answer or lacks the role.
+
+### Commands to approve
+
+What an environment gives is a copy made by the account of its agents: nothing it says about
+itself is used.
+
+- `list_environments` gives, for each environment that answers, `approvals`: the commands that
+  wait (`project`, `command`, `workspaces`, `fingerprint`), `null` when it does not say. The
+  overview, the page of a workspace and the question before its removal use it.
+- `approvals` checks each copy as `spillway-env` does, computes the hashes and fingerprints again
+  from the contents, and writes out control and text-direction characters. A file without its
+  content is in an item only when the environment says why (`omitted`: `binary` or `large`), with
+  its SHA-256; a command with any other file without content is in `skipped`.
+- `approve` takes only what `approvals` gave last. It first asks every environment of the batch
+  what waits now: if one fingerprint is not there any more, `review_changed`, and nothing is
+  approved. Then one `project.approve` is sent per environment, with the hashes and without the
+  contents. One may refuse after another accepted: `failed` says which and why.
+- On a remote environment the call is made as the operator account, `spillway-operator` at the
+  same address with the same pinned host key, with the key `~/.ssh/spillway_operator`. `user` and
+  `key` of `[approvals]` in `ui.toml` give others. On the workstation, `project.approve` is called
+  directly, with the declared actor.
+- **The passphrase** is an argument of `approve` and `rule_enable`, kept for that call. `ssh` starts
+  the application again as its `SSH_ASKPASS`, which asks for it on a socket in a folder of this
+  account; the core answers only a child of the `ssh` it started. It is never on disk, in a log, in
+  an argument or in the environment of a process. Linux only: elsewhere, `ssh_agent` is needed.
+- **`ssh_agent`** (`[approvals]`, off by default): the key comes from the agent, no passphrase is
+  asked. The view warns before it is turned on.
+- What was approved is kept, contents included, in `last_state` (`approved`), to show the changes
+  next time. It decides nothing. Without it, or above 1 MiB, the whole content is shown.
+- Files are shown as plain text. Added and removed lines are said in words, not by colour alone.
+- Turning a rule off never needs the key.
 
 ### Workspace, leftover and environment actions
 
@@ -248,7 +283,7 @@ long press. The actor is `operator`.
 
 ### Configuration
 
-- **Rubrics**: GitHub, providers, versions, limits, alert thresholds and keys, one shown at a time
+- **Rubrics**: GitHub, providers, approvals, versions, limits, alert thresholds and keys, one shown at a time
   (`#/configuration/<rubric>`).
 - **Limits**: `environment_limit` asks `environment.request-limit`. The workstation applies it at
   once and refuses less than its workspaces; a remote environment leaves it pending for its root
@@ -292,7 +327,7 @@ long press. The actor is `operator`.
 - An orchestrator that does not answer keeps the first-seen times of its tasks' notifications.
 - At most 500 tasks are read per orchestrator; beyond, it is named in `missing`.
 - Settings of the interface: `ui.toml` next to `environments.toml` (`shortcuts_enabled`,
-  `[thresholds]`, `[shortcuts]`, `[welcome]`). A threshold is from 1 to 100. A key is one character:
+  `[thresholds]`, `[shortcuts]`, `[welcome]`, `[approvals]`). A threshold is from 1 to 100. A key is one character:
   a letter after `g`, or a letter other than `g`, `/` or `?` for `palette`, `workspace-new`,
   `task-new` and `help`; none is used twice. `[welcome]` has `closed` (boolean) and `skipped`
   (among `environment`, `github`, `project`); it is written only once it differs from the default,
@@ -311,8 +346,9 @@ lists with its own code, over the same calls.
 
 | Command | Arguments | Result |
 | --- | --- | --- |
-| `environment_probe` | `name`, `address` | `{name, address, fingerprint, version, blocked}`; nothing is kept |
+| `environment_probe` | `name`, `address` | `{name, address, target: {user, server, port}, fingerprint, version, blocked}`; nothing is kept. `target` is what `ssh -G` says of the address |
 | `environment_add` | `name`, `address`, `fingerprint` | the same, once added |
+| `environment_roles` | `environment`, `roles` | nothing; asks the machine for these roles, in place of its own: `dev`, `runner`, `orchestrator`, one at least |
 | `github_status` | | `{login}`; `null` when not linked |
 | `github_app` | | `{client_id, from_variable}`; `client_id` is `null` when none is set; `from_variable`: it comes from `SPILLWAY_GITHUB_CLIENT_ID`, which wins over the saved one |
 | `github_app_save` | `client_id` | the same, once saved in `github.toml`, next to `environments.toml` |
@@ -321,8 +357,14 @@ lists with its own code, over the same calls.
 | `github_link_poll` | | `{login}`; `null` while GitHub waits for the code |
 | `github_unlink` | | nothing; erases the tokens and drops a link waiting for its code |
 | `github_repositories` | `page` (from 1) | `{repositories: [{repository, private, spillway}], more, installed}` |
+| `github_owners` | | `[{account, organization}]`: the linked account, then the organisations the app is installed on |
+| `github_page` | `page`, `repository?` | nothing; opens in the browser `deploy-key` (with `repository`), `ssh-key`, `installations` or `permissions`; the address is made here, never given by the view |
+| `github_trust` | | nothing; adds the host keys GitHub publishes (`/meta`, over HTTPS) to `~/.ssh/known_hosts` |
+| `workstation_key` | | `{public_key}`: the first of `id_ed25519.pub`, `id_ecdsa.pub` and `id_rsa.pub` in `~/.ssh`, or `null` |
+| `project_check` | `check`, `environment`, and `repository` or `name`, `owner?` | `{passed}`; changes nothing (below) |
+| `project_tool_install` | | nothing; installs `spillway-project` of this version for the account |
 | `deployments` | | `[{repository, environment, next}]`, `next` being `adopt`, `key`, `clone`, `workspace` or `done` |
-| `project_create` | `environment`, `name`, `owner?`, `public` | `{repository, environment, next, notes}`; creates the repository, runs no step |
+| `project_create` | `environment`, `name`, `owner?`, `public` | `{repository, environment, next, notes}`; creates the repository once every check passes, runs no step |
 | `project_deploy` | `environment`, `repository` (`owner/repo`) | the same, for an existing repository or a deployment that stopped; runs no step |
 | `project_step` | `environment`, `repository` | `{repository, environment, next, key, url, notes}`; runs the next step only |
 | `project_abandon` | `environment`, `repository` | nothing; takes the deployment off the list |
@@ -330,11 +372,33 @@ lists with its own code, over the same calls.
 A repository page holds 30, last pushed first, those the app has access to. `spillway` says whether
 its default branch has `.spillway/`; it is `null` when GitHub did not say, never taken for no.
 
+### Checks before a project
+
+`project_check` looks at one thing; the view asks for them in this order and stops at the first that
+fails. `project_create` runs them all again before it creates the repository. `passed` is `good`,
+`unsure` (good as far as can be known before trying) or `not_needed` (the repository has
+`.spillway/lock.toml` already). An error has the `subject` it is about, when there is one.
+
+| `check` | Holds when | Codes |
+| --- | --- | --- |
+| `tools` | `git` and `ssh` run; `spillway-project` is found at this version | `program_missing`, `program_version`, `program_unsafe` |
+| `release` | the release of this version is published, and signed when this workstation has the release key (else `unsure`) | `release_missing`, `release_unreachable`, `release_signature` |
+| `git` | `git ls-remote` reaches GitHub with the operator's key; a repository not found is an accepted key | `git_key_refused`, `git_host_unknown`, `git_host_changed`, `git_failed` |
+| `permission`, new | the app is installed on the owner and may create a repository (`unsure` when GitHub does not list the permission), and the name is free | `app_not_installed`, `app_cannot_create`, `repository_exists` |
+| `permission`, existing | the app sees the repository and the account administers it | `repository_hidden`, `repository_not_administered` |
+| `environment` | it answers, shares a contract and has room for a workspace | `unreachable`, `incompatible_contract`, `environment_full` |
+
+### Address of a new environment
+
+`server` or `user@server`, each part made of letters, digits, `.`, `_` and `-`, and not starting with
+`-`: `ssh` completes the rest from its configuration. The address is one argument of `ssh`, after `--`,
+never given to a shell. The view checks the format before it sends anything.
+
 ### Host key of a new environment
 
 1. `environment_probe` connects, records the key the machine presents in a file of its own,
    reads its fingerprint and removes the file. Nothing is added.
-2. The view shows the fingerprint and how to read it on the machine. The add button works only once
+2. The view shows the target, the fingerprint and how to read it on the machine. The add button works only once
    the operator ticks that it is the key of that machine.
 3. `environment_add` takes the confirmed fingerprint, connects again and pins the key that
    connection recorded, only if its fingerprint is the confirmed one. A key that changed in between
@@ -353,10 +417,19 @@ The first connection to an unconfirmed machine does authenticate and ask for `ve
 
 | Command | Refused when | Code |
 | --- | --- | --- |
+| `approve` | a command is not what `approvals` gave, or does not wait any more | `review_changed` |
+| `approve`, `rule_enable` | a passphrase is needed and was not given | `passphrase_required` |
+| | it does not open the key | `passphrase_refused` |
+| | no key, not accepted by the environment, or no way to ask for its passphrase | `operator_key` |
 | `environment_probe`, `environment_add` | malformed name or address, or the name `local` | `invalid_request` |
 | | the name is already used | `name_taken` |
-| | no connection, no answer within the limits, or key refused by the machine | `unreachable` |
+| | no `ssh` on the workstation, or it cannot read its configuration | `ssh_missing`, `ssh_config` |
+| | no machine has this name | `server_unknown` |
+| | no connection, or no answer within the limits | `unreachable` |
+| | the machine answered and refused the key | `ssh_key_refused` |
+| | it answered without `spillway-env` (status 127), with the Bash one, or with something else | `spillway_env_missing`, `legacy_spillway_env`, `unexpected_answer` |
 | `environment_add` | the machine presents another key than the confirmed one | `fingerprint_changed` |
+| `environment_roles` | no role, or one a remote environment cannot have | `invalid_request` |
 | `github_app_save` | malformed client id | `invalid_request` |
 | `github_link_start` | no GitHub App is set | `no_github_app` |
 | | no system keychain (before any code is shown) | `failed` |
@@ -366,7 +439,10 @@ The first connection to an unconfirmed machine does authenticate and ask for `ve
 | | the environment does not answer or shares no contract (not for `project_abandon`) | `unreachable`, `incompatible_contract` |
 | | the same repository is already being deployed by this application | `already_running` |
 | `project_create` | not linked, no right to create, name taken | `failed` |
-| `project_step` | not linked, no access or no administration right, protected branch, any failed step | `failed`, or the environment's code |
+| | a check fails | the code of the check |
+| `project_step` | no access, no administration right, protected branch | `repository_hidden`, `repository_not_administered`, `branch_protected` |
+| | not linked, any other failed step | `failed`, the code of a check, or the environment's code |
+| `project_tool_install` | no such release, a download that is not the published file, no program for this system | the codes of `release`, `release_no_program` |
 | `github_unlink` | the keychain cannot be reached or does not erase | `failed` |
 | `github_repositories` | not linked, or GitHub does not answer | `failed` |
 
@@ -388,21 +464,22 @@ runs the recorded next step and advances only if it succeeds:
 | --- | --- |
 | `adopt` | checks the administration right, then `spillway-project init`, unless already adopted |
 | `key` | checks the right again, then `repo.prepare`; stays the next step until GitHub accepts the key |
-| `clone` | `repo.clone`; refuses a key that cannot write |
+| `clone` | `repo.clone`; with a key that cannot write, stays the next step and gives the `key` to add again |
 | `workspace` | finds the clone with `repo.list`, then `workspace.up` |
 
 The view shows one state per step (to do, running, done, failed, key to add) and calls
 `project_step` until the deployment is done, a step fails or the key is to be added. A failed step is
-retried alone, without running the earlier ones again; the view then waits to be told to go on. A
+retried alone, without running the earlier ones again, and the next ones follow. Once the operator
+opened the page of GitHub, the view runs the step again every few seconds for a few minutes. A
 deployment that stopped is resumed where it stopped; one that is finished is deployed again from
 `adopt`. Leaving the screen lets the running step finish and starts no other.
 
 Abandoning removes the deployment from the list and nothing else: the repository, the adoption, the
-deploy key, the clone and the environment are left as they are. `adopt` runs `git` and
-`spillway-project` from the workstation's `PATH`. The first workspace is on the branch
+deploy key, the clone and the environment are left as they are. `adopt` runs `git` from the
+workstation's `PATH`, and the `spillway-project` that `tools` found. The first workspace is on the branch
 `first-workspace`.
 
-The deployment screen is also reached from the page of a project with a clone on GitHub, the
+The form of a new project is also reached from the page of a project with a clone on GitHub, the
 repository filled in. Unlinking is in the GitHub section of the configuration, confirmed first; the
 view then says how to revoke the access on GitHub.
 

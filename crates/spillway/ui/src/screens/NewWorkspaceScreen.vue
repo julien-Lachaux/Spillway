@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, useId } from "vue";
 
+import DialogAction from "../components/DialogAction.vue";
 import SelectBox from "../components/SelectBox.vue";
 import { usePerform } from "../actions";
 import type { DataClient } from "../data/client";
@@ -82,7 +83,7 @@ async function create(): Promise<void> {
 
 <template>
   <p v-if="!target" class="detail">{{ text.noWorkspaceTarget }}</p>
-  <form v-else class="form" @submit.prevent="create">
+  <form v-else :id="`${id}-form`" class="form" @submit.prevent="create">
     <p class="detail">{{ formText.workspaceLead }}</p>
     <label :for="`${id}-project`">{{ text.project }}</label>
     <SelectBox
@@ -109,7 +110,9 @@ async function create(): Promise<void> {
     <input :id="`${id}-base`" v-model="form.base" type="text" maxlength="200" :aria-describedby="`${id}-base-hint`" />
     <p :id="`${id}-base-hint`" class="detail">{{ text.baseHint }}</p>
 
-    <p><button type="submit" class="primary" :aria-disabled="busy">{{ text.create }}</button></p>
+    <DialogAction>
+      <button type="submit" class="primary" :form="`${id}-form`" :aria-disabled="busy">{{ text.create }}</button>
+    </DialogAction>
     <p role="status" class="detail">{{ busy ? text.creating : "" }}</p>
     <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
   </form>
