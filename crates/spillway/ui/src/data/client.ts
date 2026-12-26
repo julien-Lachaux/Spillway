@@ -169,7 +169,15 @@ export interface DataClient {
   setUpIdentity(environment: string, github: string, gitlab: string): Promise<IdentityStatus>;
   stopTask(orchestrator: string, task: string): Promise<void>;
   retryTask(orchestrator: string, task: string): Promise<void>;
-  approveTask(orchestrator: string, task: string): Promise<void>;
+  /**
+   * `task.approve`. On a remote orchestrator it needs the operator key and `repository`
+   * (`owner/name`), the one shown to the operator.
+   */
+  approveTask(
+    orchestrator: string,
+    task: string,
+    approval?: { repository: string; passphrase?: string },
+  ): Promise<void>;
   /** `task.lower-level`: the other answer to a task that waits for the highest level. */
   lowerTaskLevel(orchestrator: string, task: string, level: number): Promise<void>;
   /** `task.create`. Answers with the identifier of the task. */
@@ -876,8 +884,18 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
       }),
     retryTask: (orchestrator, task) =>
       changeTask(orchestrator, task, ["failed"], { state: "waiting", error: null }),
-    approveTask: (orchestrator, task) =>
-      changeTask(orchestrator, task, ["waiting"], { waiting_reason: null }),
+    approveTask: (orchestrator, task, approval) =>
+      act(orchestrator, () => {
+        const found = all.tasks.find((t) => t.orchestrator === orchestrator && t.task.id === task);
+        if (orchestrator === "local") {
+          if (found?.task.state !== "waiting") throw new Error("invalid_state");
+          found.task.waiting_reason = null;
+          return;
+        }
+        // Recorded for the orchestrator, which looks at it within a minute: the task still waits.
+        if (!approval?.repository) throw new CommandFailure("invalid_request");
+        unlock(approval.passphrase);
+      }),
     lowerTaskLevel: (orchestrator, task, level) =>
       changeTask(orchestrator, task, ["waiting"], { level, waiting_reason: null }),
     createTask: ({ orchestrator: on, ...given }) =>

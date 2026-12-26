@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import PageHeader from "../components/PageHeader.vue";
-import { computed } from "vue";
+import { computed, ref } from "vue";
 
 import ActionButton from "../components/ActionButton.vue";
+import { useSshAgent } from "../approvals";
 import CopyButton from "../components/CopyButton.vue";
+import LevelApproval from "../components/LevelApproval.vue";
 import LevelModels from "../components/LevelModels.vue";
 import OpenButton from "../components/OpenButton.vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, TrackedTask } from "../data/types";
 import { dateTime } from "../format";
 import { topByDefault, topOf, useMatrix } from "../matrix";
-import { cardUrl, executionEnvironment, taskWorkspace } from "../model";
+import { cardUrl, executionEnvironment, repositoryOf, taskWorkspace } from "../model";
 import { href } from "../route";
 import {
   levelName,
@@ -52,6 +54,12 @@ const top = computed(() => matrix.value ? topOf(matrix.value) : 5);
 const byDefault = computed(() =>
   matrix.value ? topByDefault(matrix.value, task.value.project, task.value.agent) : null,
 );
+const remote = computed(() => props.tracked.orchestrator !== "local");
+const repository = computed(() =>
+  repositoryOf(task.value.project, props.environments.flatMap((e) => e.repositories ?? [])),
+);
+const sshAgent = useSshAgent();
+const asking = ref(false);
 const card = computed(() => (task.value.card ? cardUrl(task.value.card.id) : null));
 const files = computed(() => task.value.result?.files ?? []);
 const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total + f[key], 0);
@@ -91,18 +99,25 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
     <p>{{ text.waitsFor(waitingReason[task.waiting_reason]) }}</p>
     <p v-if="task.level < top">{{ levelText.movedUp(task.level, top) }}</p>
     <p>{{ levelText.approveAllows(top) }}</p>
+    <p v-if="remote && repository">{{ levelText.remote(repository) }}</p>
     <LevelModels :matrix="matrix" :level="top" :project="task.project" />
     <p v-if="byDefault">{{ levelText.noLower }}</p>
     <p v-else-if="task.level >= top">{{ levelText.lowerDoes(top - 1, top) }}</p>
     <p v-if="matrix === null && task.level < top">{{ levelText.approveNeedsMatrix }}</p>
     <div v-if="reachable" class="level-actions">
-      <ActionButton
-        v-if="matrix || task.level >= top"
-        :label="text.approveLevel5"
-        tone="primary"
-        :done="text.approved"
-        :action="() => client.approveTask(tracked.orchestrator, task.id)"
-      />
+      <template v-if="matrix || task.level >= top">
+        <button v-if="remote && repository && !sshAgent" type="button" class="primary" @click="asking = true">
+          {{ text.approveLevel5 }}
+        </button>
+        <ActionButton
+          v-else
+          :label="text.approveLevel5"
+          tone="primary"
+          :blocked="remote && !repository ? levelText.noRepository : undefined"
+          :done="remote ? levelText.recorded : text.approved"
+          :action="() => client.approveTask(tracked.orchestrator, task.id, remote ? { repository: repository! } : undefined)"
+        />
+      </template>
       <ActionButton
         v-if="task.level >= top && !byDefault"
         :label="levelText.lower(top - 1)"
@@ -120,6 +135,16 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
     <p><strong>{{ text.reviewWaitingTitle }}</strong></p>
     <p>{{ text.reviewWaiting(task.review.reviewer) }}</p>
   </div>
+
+  <LevelApproval
+    v-if="asking && repository"
+    :client="client"
+    :orchestrator="tracked.orchestrator"
+    :task="task"
+    :level="top"
+    :repository="repository"
+    @close="asking = false"
+  />
 
   <div class="columns">
     <div>

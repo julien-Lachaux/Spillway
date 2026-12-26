@@ -1,5 +1,6 @@
 //! Calls to a remote environment under its operator account: what only the operator decides
-//! (`project.approve`, `rule.enable`). They use a key of their own, protected by a passphrase.
+//! (`project.approve`, `rule.enable`, `task.approve`). They use a key of their own, protected by a
+//! passphrase.
 //!
 //! The passphrase is asked by the application, once for a batch, and given to `ssh` alone: `ssh`
 //! starts this same program as its `SSH_ASKPASS`, which asks for it (`askpass`). It is never on

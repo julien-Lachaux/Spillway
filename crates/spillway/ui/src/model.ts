@@ -88,6 +88,19 @@ export function taskWorkspace(tracked: TrackedTask, environments: EnvironmentSna
   return { slug, environment: name, reachable: environment?.status === "ok", workspace };
 }
 
+/**
+ * The repository (`owner/name`) of a task's project, as an approval names it. `null` when no
+ * environment gave it, or when they do not agree: the operator could not tell what they approve.
+ */
+export function repositoryOf(project: string, repositories: Repository[]): string | null {
+  const found = new Set(
+    repositories
+      .filter((r) => r.project.split("/").pop() === project)
+      .map((r) => r.remote.slice(r.remote.indexOf("/") + 1)),
+  );
+  return found.size === 1 ? [...found][0]! : null;
+}
+
 /** The address of a Trello card, only for an id that can be nothing else than one. */
 export function cardUrl(id: string): string | null {
   return /^[A-Za-z0-9]+$/.test(id) ? `https://trello.com/c/${id}` : null;

@@ -251,7 +251,7 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `identity_setup` | `environment`, `github`, `gitlab` | `identity.setup`; both addresses, which no answer repeats |
 | `check_environment` | `environment` | `environment.check` |
 | `task_stop`, `task_retry` | `orchestrator`, `task` | `task.stop`, `task.retry` |
-| `task_approve` | `orchestrator`, `task` | `task.approve` by `operator`: the highest level of the workstation's matrix when the task waits for an approval, else the level of the task |
+| `task_approve` | `orchestrator`, `task`, `repository?`, `passphrase?` | `task.approve` by `operator`: the highest level of the workstation's matrix when the task waits for an approval, else the level of the task. At a remote orchestrator, under the operator account, for `repository` (`owner/name`): the one the view showed, required there |
 | `task_lower_level` | `orchestrator`, `task`, `level` | `task.lower-level` |
 | `task_create` | `orchestrator`, `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | `task.create`; answers with the task's id |
 | `rule_enable` | `orchestrator`, `project`, `rule`, `environment`, `enabled`, `passphrase?` | `rule.enable`; under the operator account to turn a rule on at a remote orchestrator |

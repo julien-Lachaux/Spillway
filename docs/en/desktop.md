@@ -41,7 +41,8 @@ checks its list of commands, its permissions, its content security policy and it
   links its card, its pull request and the workspace where the work can be tried.
 - A new task recalls the models of its level, read from this workstation's `routing.toml`; the
   matrix picks one, there is no manual choice. A level 5 task can be validated as it is created. A
-  task that waits for the highest level can be approved, or moved to the level below.
+  task that waits for the highest level can be approved, or moved to the level below. On a remote
+  orchestrator, approving asks for the [operator key](#approving-commands).
 - "Aperçu" leads to a new workspace or task and shows each project's orchestrator. "Journal"
   filters by environment, project, agent, type and severity. It shows the
   attempts of the agents, the passes of the rules, and what changed in workspaces, environments and
@@ -194,7 +195,10 @@ On a remote environment, this uses the key of your
 - its passphrase is asked once per batch, then forgotten. It is never written, logged, or given to
   another program than `ssh`;
 - turning on a [rule](orchestrator.md) of a remote orchestrator asks for it too. Turning one off
-  never does.
+  never does;
+- so does approving the [highest level](orchestrator.md#approving-the-highest-level) of a task of a
+  remote orchestrator. The window names the repository: the approval is for this task in it, and the
+  orchestrator takes it into account within a minute.
 
 **Give this key a passphrase, and never put it on an environment.** On Windows, the
 application can ask for the passphrase only with the OpenSSH of the system, 8.4 or later (`ssh -V`
