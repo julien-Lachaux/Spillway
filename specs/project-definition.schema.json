@@ -354,7 +354,7 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 200,
-      "pattern": "^[A-Za-z0-9_][A-Za-z0-9._/-]*$"
+      "pattern": "^[^-\\s~^:?*\\[\\\\\\u0000-\\u001f\\u007f][^\\s~^:?*\\[\\\\\\u0000-\\u001f\\u007f]*$"
     },
     "refPatterns": {
       "description": "Names of branches or tags, without `refs/heads/` or `refs/tags/`. `*` stands for any text without a `/`. `~DEFAULT_BRANCH` is the default branch and `~ALL` is every one, as on GitHub.",

@@ -173,7 +173,8 @@ One `[[github.rules]]` table per ruleset:
   definition is a difference too.
 - A ruleset that requires nothing is refused, so that an entry never looks like a protection.
 - Codes: `github_rule_target`, `github_rule_empty`, `github_rule_duplicate`, `github_rule_pattern`
-  (`refs/` in a name), `github_rule_field_unused`. They apply to drafts too.
+  (`refs/` in a name), `github_rule_field_unused`,
+  `github_rule_conflict` (a linear history with merge commits only). They apply to drafts too.
 - **Read on the default branch only, from GitHub**, never in a workspace: an agent cannot change
   what is expected from its own branch, only through a pull request that a person reviews.
 - **Who may bypass a ruleset is not declared.** GitHub shows that list only to those who can edit the
