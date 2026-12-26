@@ -40,6 +40,8 @@ Spillway does neither: the only writes it sends are a repository creation and th
 pull request. Whoever reads the keychain of this account gets that right, though. Without the
 permission, everything works except `project create`.
 
+Deploy keys are added by hand: adding one through the API would need `Administration: write`.
+
 ## Linking
 
 `link` needs no option with Spillway's own app. For another one, give its client id with
