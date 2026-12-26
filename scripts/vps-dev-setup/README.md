@@ -606,8 +606,11 @@ env_template = ".env.test.example"  # copied to .env before each run
 ```
 
 No secret in it, and no address of a development database: a run executes the code of any branch.
-Two projects of the same name in two groups need a `project_name`, or they would share one folder on
-the runner. It is also needed when the name has an upper-case letter or a dot.
+A runner knows a project by this name alone. The same project on two environments shares its place
+there, as intended. Two **different** projects with the same name need a `project_name`, or the second
+one declared would replace the settings of the first and use its folder. Within one environment,
+`workspace up` and `project run-settings` refuse such a name; between two environments nothing checks
+it. A `project_name` is also needed when the name has an upper-case letter or a dot.
 
 **Declare it, or apply changed settings.** From the operator's workstation. The settings are those of
 the default branch, so a change counts once it is merged:

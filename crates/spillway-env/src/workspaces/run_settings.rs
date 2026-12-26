@@ -46,7 +46,7 @@ pub async fn show(
     let git = Git::new(context.machine)?;
     let base = declared::base_branch(&git, &project.repo, base).await?;
     let (commit, declared) = declared_runs(&git, &project, &base).await?;
-    let runner_project = runner_name(&project, &declared)?;
+    let runner_project = runner_name(context, &project, &declared)?;
     let mut env_template = None;
     if let Some(path) = declared.env_template {
         let content = git
@@ -80,7 +80,7 @@ pub async fn name_on_runner(context: &Context<'_>, git: &Git<'_>, project: &Proj
     if context.settings.get(settings::RUNNER).is_none() {
         return;
     }
-    if let Err(error) = set_name(git, project).await {
+    if let Err(error) = set_name(context, git, project).await {
         context.events.warning(
             "runner_project_unnamed",
             &format!(
@@ -91,14 +91,18 @@ pub async fn name_on_runner(context: &Context<'_>, git: &Git<'_>, project: &Proj
     }
 }
 
-async fn set_name(git: &Git<'_>, project: &Project) -> Result<(), ContractError> {
+async fn set_name(
+    context: &Context<'_>,
+    git: &Git<'_>,
+    project: &Project,
+) -> Result<(), ContractError> {
     let current = git.config(&project.repo, PROJECT_KEY).await?;
     let base = declared::base_branch(git, &project.repo, None).await?;
     let (_, declared) = declared_runs(git, project, &base).await?;
     if current.is_some() && declared.project_name.is_none() {
         return Ok(());
     }
-    let name = runner_name(project, &declared)?;
+    let name = runner_name(context, project, &declared)?;
     if current.as_deref() != Some(&name) {
         git.set_config(&project.repo, PROJECT_KEY, &name).await?;
     }
@@ -118,8 +122,28 @@ async fn declared_runs(
     Ok((commit, runs))
 }
 
-/// The declared name, else the project's own, when the run queue accepts it.
-fn runner_name(project: &Project, declared: &Runs) -> Result<String, ContractError> {
+/// The declared name, else the project's own, when the run queue accepts it. Not its own when
+/// another project here has it: they would share a repository, a folder and settings there.
+fn runner_name(
+    context: &Context<'_>,
+    project: &Project,
+    declared: &Runs,
+) -> Result<String, ContractError> {
+    if declared.project_name.is_none() {
+        let other = project::all(&context.root)
+            .into_iter()
+            .find(|p| p.name == project.name && p.id != project.id);
+        if let Some(other) = other {
+            return Err(ContractError::new(
+                ErrorCode::NotConfigured,
+                format!(
+                    "{} has the same name and would share its place on the runner: declare \
+                     runs.project_name",
+                    other.id
+                ),
+            ));
+        }
+    }
     let name = declared.project_name.as_deref().unwrap_or(&project.name);
     if runs::valid_project(name) {
         return Ok(name.to_string());

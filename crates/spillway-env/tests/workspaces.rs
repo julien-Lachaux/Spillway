@@ -2352,6 +2352,23 @@ fn the_first_workspace_names_the_project_for_the_runner() {
     assert_eq!(name().as_deref(), Some("project = demo"));
     assert!(m.read("received").contains("SPILLWAY_RUNNER=runner-1\n"));
 
+    // Another project of the same name does not take its place.
+    m.project("shop/demo", None);
+    m.write("home/spillway/shop/.spillway-group", "");
+    let output = m.cli(&["workspace", "up", "shop/demo", "feat", "--json"]);
+    data(&output);
+    assert!(lines(&output).iter().any(|e| {
+        e["code"] == "runner_project_unnamed" && e["message"].as_str().unwrap().contains("demo has")
+    }));
+    assert!(!m
+        .read("home/spillway/shop/demo/repo/.git/config")
+        .contains("runq"));
+    failure(
+        &m.rpc("project.run-settings", json!({"project": "shop/demo"})),
+        "not_configured",
+    );
+    assert_eq!(name().as_deref(), Some("project = demo"));
+
     // A name given by hand stays, unless the definition declares one.
     let repo = m.repo("demo");
     m.git(&repo, &["config", "runq.project", "by-hand"]);

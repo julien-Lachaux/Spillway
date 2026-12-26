@@ -177,8 +177,8 @@ worktree only and has no URL.
 On an environment with a runner (`SPILLWAY_RUNNER`), `up` also gives `runq-remote` the name of the
 project there: `git config runq.project` in the clone, which every worktree shares. It is
 `runs.project_name` of the definition at the default branch, else the name of the project. A name
-already set by hand is only replaced by a declared one. A name the run queue does not accept is a
-warning (`runner_project_unnamed`), and the workspace starts.
+already set by hand is only replaced by a declared one. A name the run queue does not accept, or that
+another project of the environment has too, is a warning (`runner_project_unnamed`), and the workspace starts.
 
 A project whose hooks choose between a local run and the runner reads `SPILLWAY_RUNNER` in its `up`
 command and writes what its own tools need, for example a line in its `.env`. Spillway writes no
