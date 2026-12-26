@@ -202,11 +202,15 @@ cmd_init() {
   if [ "${1:-}" = "--seed" ]; then seed="${2:-}"; fi
   ensure_dirs
   local repo="$SPILLWAY_RUNQ_HOME/repos/$name.git" proj="$SPILLWAY_RUNQ_HOME/projects/$name"
+  # Two environments may declare the same project at the same time.
+  exec 7>>"$Q/.init.lock"
+  flock 7
   if [ ! -d "$repo" ]; then
     git init -q --bare "$repo"
   fi
   # The repo only accepts task snapshots: no branch, no tag.
-  cat >"$repo/hooks/pre-receive" <<'HOOK'
+  # Moved in place: a push that arrives now finds a whole hook.
+  cat >"$repo/hooks/pre-receive.new" <<'HOOK'
 #!/bin/sh
 while read -r _old _new ref; do
   case "$ref" in
@@ -218,7 +222,8 @@ while read -r _old _new ref; do
   esac
 done
 HOOK
-  chmod +x "$repo/hooks/pre-receive"
+  chmod +x "$repo/hooks/pre-receive.new"
+  mv -f "$repo/hooks/pre-receive.new" "$repo/hooks/pre-receive"
   git -C "$repo" config gc.auto 200
   git -C "$repo" config core.hooksPath "$repo/hooks"
   if [ -n "$seed" ]; then
@@ -231,6 +236,7 @@ HOOK
 # Example: TEST_MAX_WORKERS=2
 CONF
   fi
+  exec 7>&-
   say "project $name ready: $repo"
 }
 

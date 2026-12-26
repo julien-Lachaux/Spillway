@@ -1,20 +1,30 @@
 //! `project.run-settings`: how a runner prepares the runs of a project, from the `runs` section of
 //! its definition at the base branch, in the form `runq declare` reads (`specs/spec-runq.md`). The
 //! name of the project on the runner is also given to `runq-remote`, in the clone's configuration.
+//! `workspace up` does both: it names the project and sends its settings to the runner.
 
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
+use std::io::Write;
+use std::path::Path;
+use std::process::Stdio;
+use std::time::Duration;
 
 use serde::Serialize;
 use spillway_common::envelope::{ContractError, ErrorCode};
+use spillway_engine::clean_text;
 
+use super::exec::{self, Spec};
 use super::git::Git;
 use super::project::{self, Project, Runs};
-use super::{declared, Context, Output};
+use super::{declared, tests_run, Context, Output};
 use crate::{runs, settings};
 
 const MAX_TEMPLATE_BYTES: u64 = 64 * 1024;
 /// Where `runq-remote` reads the name of the project.
 const PROJECT_KEY: &str = "runq.project";
+/// A runner that does not answer delays a workspace by this much, no more.
+const DECLARE_LIMIT: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Serialize)]
 pub struct RunSettings {
@@ -47,20 +57,7 @@ pub async fn show(
     let base = declared::base_branch(&git, &project.repo, base).await?;
     let (commit, declared) = declared_runs(&git, &project, &base).await?;
     let runner_project = runner_name(context, &project, &declared)?;
-    let mut env_template = None;
-    if let Some(path) = declared.env_template {
-        let content = git
-            .file_at(&project.repo, &commit, &path, MAX_TEMPLATE_BYTES)
-            .await?
-            .flatten()
-            .and_then(|bytes| String::from_utf8(bytes).ok())
-            .ok_or_else(|| {
-                ContractError::invalid(format!(
-                    "runs.env_template: {path} is not a text file of at most 64 KiB at {base}"
-                ))
-            })?;
-        env_template = Some(Template { path, content });
-    }
+    let env_template = template(&git, &project, &commit, &declared).await?;
     Ok(Output::RunSettings(Box::new(RunSettings {
         input: input(&declared.prepare, &declared.env, env_template.as_ref()),
         project: project.id,
@@ -73,40 +70,138 @@ pub async fn show(
     })))
 }
 
-/// Give `runq-remote` the name of the project on the runner of this environment. A name already
-/// there is only replaced by the one the definition declares. A failure does not stop the
-/// workspace: its runs alone need it.
-pub async fn name_on_runner(context: &Context<'_>, git: &Git<'_>, project: &Project) {
-    if context.settings.get(settings::RUNNER).is_none() {
-        return;
-    }
-    if let Err(error) = set_name(context, git, project).await {
-        context.events.warning(
-            "runner_project_unnamed",
-            &format!(
-                "the project has no name on the runner, its runs are refused: {}",
-                error.message
-            ),
-        );
+async fn template(
+    git: &Git<'_>,
+    project: &Project,
+    commit: &str,
+    declared: &Runs,
+) -> Result<Option<Template>, ContractError> {
+    let Some(path) = declared.env_template.clone() else {
+        return Ok(None);
+    };
+    let content = git
+        .file_at(&project.repo, commit, &path, MAX_TEMPLATE_BYTES)
+        .await?
+        .flatten()
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+        .ok_or_else(|| {
+            ContractError::invalid(format!(
+                "runs.env_template: {path} is not a text file of at most 64 KiB at the base branch"
+            ))
+        })?;
+    Ok(Some(Template { path, content }))
+}
+
+/// What the runner is to know about a project.
+pub struct Declaration {
+    /// Name of the project on the runner.
+    name: String,
+    input: String,
+}
+
+/// Give `runq-remote` the name of the project on the runner of this environment, and read the
+/// settings to send there. A name already there is only replaced by the one the definition
+/// declares. A failure does not stop the workspace: its runs alone need it.
+pub async fn name_on_runner(
+    context: &Context<'_>,
+    git: &Git<'_>,
+    project: &Project,
+) -> Option<Declaration> {
+    context.settings.get(settings::RUNNER)?;
+    let named = async {
+        let base = declared::base_branch(git, &project.repo, None).await?;
+        let (commit, declared) = declared_runs(git, project, &base).await?;
+        let name = set_name(context, git, project, &declared).await?;
+        Ok::<_, ContractError>((commit, declared, name))
+    };
+    let (commit, declared, name) = match named.await {
+        Ok(named) => named,
+        Err(error) => {
+            context.events.warning(
+                "runner_project_unnamed",
+                &format!(
+                    "the project has no name on the runner, its runs are refused: {}",
+                    error.message
+                ),
+            );
+            return None;
+        }
+    };
+    match template(git, project, &commit, &declared).await {
+        Ok(template) => Some(Declaration {
+            name,
+            input: input(&declared.prepare, &declared.env, template.as_ref()),
+        }),
+        Err(error) => {
+            undeclared(context, &error.message);
+            None
+        }
     }
 }
 
+fn undeclared(context: &Context<'_>, why: &str) {
+    context.events.warning(
+        "runner_project_undeclared",
+        &format!(
+            "the settings of the project's runs did not reach the runner, which keeps those it \
+             has, if any: {why}"
+        ),
+    );
+}
+
+/// Send the settings to the runner through `runq-remote`, which creates the project there if it is
+/// new. They are sent at each `up`: the runner may have been installed again, and they may have
+/// changed. As for the name, a failure is a warning.
+pub async fn declare(context: &Context<'_>, repo: &Path, declaration: &Declaration) {
+    if let Err(why) = send(context, repo, declaration).await {
+        undeclared(context, &why);
+    }
+}
+
+async fn send(context: &Context<'_>, repo: &Path, declaration: &Declaration) -> Result<(), String> {
+    let program = tests_run::program(context.machine)
+        .ok_or("runq-remote is not installed on this environment")?;
+    let (reader, mut writer) = std::io::pipe().map_err(|e| e.to_string())?;
+    let input = declaration.input.clone();
+    // Ends with the program at the latest: nothing reads the pipe any more.
+    std::thread::spawn(move || writer.write_all(input.as_bytes()));
+    let spec = Spec {
+        program: &program,
+        args: &["declare", &declaration.name].map(OsStr::new),
+        cwd: repo,
+        env: &[],
+        limit: DECLARE_LIMIT,
+    };
+    let mut last = String::new();
+    let code = exec::stream_from(context.machine, &spec, Stdio::from(reader), &mut |line| {
+        if !line.trim().is_empty() {
+            last = clean_text(line, 300);
+        }
+    })
+    .await?;
+    match code {
+        Some(0) => Ok(()),
+        _ if last.is_empty() => Err("runq-remote failed".into()),
+        _ => Err(last),
+    }
+}
+
+/// The name given to `runq-remote`.
 async fn set_name(
     context: &Context<'_>,
     git: &Git<'_>,
     project: &Project,
-) -> Result<(), ContractError> {
+    declared: &Runs,
+) -> Result<String, ContractError> {
     let current = git.config(&project.repo, PROJECT_KEY).await?;
-    let base = declared::base_branch(git, &project.repo, None).await?;
-    let (_, declared) = declared_runs(git, project, &base).await?;
-    if current.is_some() && declared.project_name.is_none() {
-        return Ok(());
+    if let (Some(current), None) = (&current, &declared.project_name) {
+        return Ok(current.clone());
     }
-    let name = runner_name(context, project, &declared)?;
+    let name = runner_name(context, project, declared)?;
     if current.as_deref() != Some(&name) {
         git.set_config(&project.repo, PROJECT_KEY, &name).await?;
     }
-    Ok(())
+    Ok(name)
 }
 
 async fn declared_runs(

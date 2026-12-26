@@ -4,7 +4,7 @@
 # network. Each test gets its own runner state (SPILLWAY_RUNQ_HOME) and its own source repo.
 #
 # Port of the prototype's tests/test-runq.sh: 29 original checks (P01-P29) plus the 6 checks of
-# the client base (B1-B6), and later additions (S1-S5, C1-C3, D1-D4). Each @test name starts with its id; the mapping
+# the client base (B1-B6), and later additions (S1-S5, C1-C3, D1-D7). Each @test name starts with its id; the mapping
 # is in specs/spec-runq.md.
 
 bats_require_minimum_version 1.5.0
@@ -656,10 +656,56 @@ runner.trace" ]
   [ "$(ls "$SPILLWAY_RUNQ_HOME/projects/toy" | tr '\n' ' ')" = "declared project.conf " ]
 }
 
-@test "D4 a project is created by its declaration; the gate accepts none" {
-  runq declare fresh <<<GO
-  [ -d "$SPILLWAY_RUNQ_HOME/repos/fresh.git" ]
-  run gate "runq declare toy" <<<GO
+@test "D4 a client declares a new project, then runs in it" {
+  export SPILLWAY_RUNQ_PROJECT=fresh
+  run remote -- true
+  [ "$status" -eq 69 ]
+  printf 'E %s\nGO\n' "$(b64 A=1)" | remote declare fresh
+  # shellcheck disable=SC2016
+  run --separate-stderr remote -- sh -c 'echo "$A"'
+  [ "$status" -eq 0 ]
+  [ "$output" = 1 ]
+  # Again, with other settings; the hook that only accepts snapshots is still there.
+  printf 'E %s\nGO\n' "$(b64 A=2)" | remote declare fresh
+  # shellcheck disable=SC2016
+  run --separate-stderr remote -- sh -c 'echo "$A"'
+  [ "$output" = 2 ]
+  run git push -q "$SPILLWAY_RUNQ_HOME/repos/fresh.git" HEAD:refs/heads/main
+  [ "$status" -ne 0 ]
+}
+
+@test "D5 gate: any other form of declaration is refused, and creates nothing" {
+  local request
+  for request in "runq declare" "runq declare ../x" "runq declare Fresh" "runq declare fresh x" \
+    "runq declare fresh; id" $'runq declare fresh\nid' "runq init fresh" "runq declare  fresh"; do
+    run gate "$request" <<<GO
+    [ "$status" -eq 64 ] || { echo "accepted: $request"; return 1; }
+  done
+  run gate "runq declare fresh" </dev/null
   [ "$status" -eq 64 ]
-  [ ! -e "$SPILLWAY_RUNQ_HOME/projects/toy/declared" ]
+  run gate "runq declare fresh" < <(printf 'E '; head -c 1100000 /dev/zero | tr '\0' A; printf '\nGO\n')
+  [ "$status" -eq 64 ]
+  [ "$(ls "$SPILLWAY_RUNQ_HOME/repos")" = toy.git ]
+  [ "$(ls "$SPILLWAY_RUNQ_HOME/projects")" = toy ]
+}
+
+@test "D6 a declaration from a client leaves what is written by hand on the runner" {
+  local p="$SPILLWAY_RUNQ_HOME/projects/toy"
+  echo 'A=runner' >"$p/project.conf"
+  printf 'E %s\nGO\n' "$(b64 A=client)" | remote declare toy
+  grep -qx 'A=runner' "$p/project.conf"
+  # shellcheck disable=SC2016
+  run --separate-stderr remote -- sh -c 'echo "$A"'
+  [ "$output" = runner ]
+}
+
+@test "D7 declare: runner unreachable is code 69, a wrong name 64" {
+  printf '#!/bin/sh\nexit 255\n' >"$T/no-ssh"
+  chmod +x "$T/no-ssh"
+  SPILLWAY_RUNQ_SSH="$T/no-ssh" run remote declare toy <<<GO
+  [ "$status" -eq 69 ]
+  for name in "" Toy "a b"; do
+    run remote declare $name <<<GO
+    [ "$status" -eq 64 ]
+  done
 }

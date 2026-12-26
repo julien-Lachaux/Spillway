@@ -75,7 +75,7 @@ The three scripts go in `runq/server/` and `runq/client/`, not in `bin/` and `cl
 ## Contract (must not change: another project depends on it)
 
 - CLI: `runq-remote [--project P] [--label L] -- <command…>`,
-  `runq-remote status | cancel <task> | log <task>`.
+  `runq-remote status | cancel <task> | log <task> | declare <project>`.
 - Exit codes of `runq-remote`: the remote command's when it ran; `69` (`EX_UNAVAILABLE`) runner
   unreachable or snapshot not transferred, **nothing ran** (the caller may fall back); `124`
   timeout; `130` cancelled or client disconnected; `64` (`EX_USAGE`) usage, missing setting or
@@ -90,7 +90,7 @@ The three scripts go in `runq/server/` and `runq/client/`, not in `bin/` and `cl
   settings without `SPILLWAY_`, on the client, on the runner and in `project.conf`, still work with
   a warning on stderr when the new name is not set. A run receives its task and project as
   `SPILLWAY_RUNQ_JOB` and `SPILLWAY_RUNQ_PROJECT`, and still as `RUNQ_JOB` and `RUNQ_PROJECT`.
-- Wire protocol: the five requests accepted by `runq-gate` (below) and the stdin header.
+- Wire protocol: the six requests accepted by `runq-gate` (below) and the stdin header.
 
 Messages and comments were translated to English when the scripts entered the repo; the
 `history.tsv` outcome column now reads `done`, `cancelled`, `disconnected`, `timeout`. Nothing
@@ -147,6 +147,15 @@ and the file is moved in place: a run reads the former settings or the new ones.
 no shell evaluates them. The three files above are written by hand on the runner and stay stronger.
 `spillway-env project run-settings` prints this input.
 
+**Who declares a project** (operator decision, 2026-12-26). The clients, with the key of the runs:
+`runq-remote declare <project>` hands its input to `runq declare <project>` through `runq-gate`, which
+gives it 60 s. Exit 0, 69 (runner unreachable) or 64 (refused; nothing changed). `workspace up` does it each
+time on an environment with a runner, because the runner may have been installed again and the settings
+may have changed; a failure is the warning `runner_project_undeclared` and the workspace starts. The other
+way, a separate administration access, would have asked for a command as root for each project and each
+change. The last declaration wins: two different projects with the same name on two environments replace
+each other's settings, and need a `project_name`.
+
 `work/<project>` is the single working directory, created by the first run and reused. It is an
 **independent git repo that reads the bare repo's objects through `alternates` without sharing its
 configuration**. With a `git worktree` of the bare repo, husky's `core.hooksPath` (set on every
@@ -187,11 +196,12 @@ command are not in the group and stay up between runs, on purpose.
   `restrict` cuts terminal, port forwarding, agent and X11. `<client>` is recorded in the ticket and
   the history; a gate called without it records the address.
 - `runq-gate` accepts only: `git-receive-pack '<project>.git'` (write only, to the project's bare
-  repo), `runq run <project> <task> <commit>`, `runq status`, `runq cancel <task>`,
-  `runq log <task>`. Project, task and commit are checked by regular expression and never
+  repo), `runq run <project> <task> <commit>`, `runq declare <project>`, `runq status`,
+  `runq cancel <task>`, `runq log <task>`. Project, task and commit are checked by regular expression and never
   re-evaluated by a shell.
 - **What the gate protects:** the key gives no shell, no repo read, no tunnel. Stolen, it lets one
-  queue runs and clog the queue.
+  queue runs, clog the queue, create projects and replace their declared settings (not the files written
+  by hand on the runner). A run could already do the last two, as the account that owns them.
 - **What it does not protect:** a run executes an arbitrary command on arbitrary code under the
   runner's work account. That is the runner's role. The protection is the **isolation of the
   environment** (account without sudo, private network policy that forbids the runner to reach
@@ -274,7 +284,7 @@ added on 2026-12-18 with the base. None is dropped. S1-S3 were added on
 | (new) reading the queue starts no program per ticket | 1 | S4 |
 | (new) former names: environment, config file, `project.conf`; settings helper missing | 4 | N1-N4 |
 | (new) a command's status told apart from a refusal (2026-12-23) | 2 | E1, E2 |
-| (new) settings of the project's definition (2026-12-26) | 4 | D1-D4 |
+| (new) settings of the project's definition, by hand and from a client (2026-12-26) | 7 | D1-D7 |
 | (new) installed by `bootstrap.sh`: client's name, state folder from the settings, file modes (2026-12-26) | 3 | C1-C3 |
 
 Adaptations: tests no longer share state, so P17-P19 and P26 push their commit first (the
@@ -284,14 +294,10 @@ column instead of a line count over the whole suite.
 
 ## Done when
 
-- `bats scripts/<area>/tests/runq.bats`: 53 tests pass.
+- `bats scripts/<area>/tests/runq.bats`: 56 tests pass.
 - `shellcheck -S warning` clean on `runq/server/runq`, `runq/server/runq-gate`,
   `runq/client/runq-remote`, `tests/runq-fake-ssh`, `tests/runq.bats`.
 
 ## Out of scope (later tasks)
 
-- Declaring a project from its first workspace: `spillway-env project run-settings` and `runq declare`
-  exist, and `workspace up` sets `git config runq.project`. Who carries the settings to the runner is
-  open: a bounded request accepted by `runq-gate`, or a separate administration access (operator
-  decision). Until then the operator does, as root.
 - `SPILLWAY_MAX_RUNS`, `cancel` ownership.

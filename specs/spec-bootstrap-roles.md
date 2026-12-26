@@ -174,7 +174,8 @@ operator moves the key into a source file, or passes `SPILLWAY_DROP_UNKNOWN_KEYS
 - Root creates the folders above under `/var/lib/spillway`, a path no other account can write, and
   never follows a path inside a folder of the runner account.
 - **No secret** is put on a runner: no forge token, no deploy key, no production `.env`.
-- `runq init <project>` stays manual (or `spillway-env`, later).
+- A project is declared by the first `workspace up` of a client ([spec-runq.md](spec-runq.md)); nothing
+  to do on the runner.
 - A new location needs a layout migration (area rule): `0006-runner-account.sh`. It adopts a runner installed by hand: runner account created, client lines
   moved from the agents' key file into `runner-clients/`, bare repositories and project settings
   copied, old programs and folders left in place and listed. It refuses to start while a run is

@@ -2620,6 +2620,104 @@ fn the_first_workspace_names_the_project_for_the_runner() {
         .any(|e| e["event"] == "warning" && e["code"] == "runner_project_unnamed"));
 }
 
+/// The messages of the warnings about the settings of the runs.
+fn undeclared(output: &Output) -> Vec<String> {
+    lines(output)
+        .iter()
+        .filter(|e| e["code"] == "runner_project_undeclared")
+        .map(|e| e["message"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[test]
+fn a_workspace_declares_its_project_on_the_runner_and_its_first_run_works() {
+    let m = Machine::new();
+    let conf = m.read("root/etc/spillway/environment.conf");
+    m.write(
+        "root/etc/spillway/environment.conf",
+        &format!("{conf}SPILLWAY_RUNNER=runner-1\n"),
+    );
+    // The real programs of the run queue; only the connection is not one.
+    let queue = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/vps-dev-setup");
+    let queue = queue.canonicalize().unwrap().display().to_string();
+    let remote = format!(
+        "export SPILLWAY_RUNQ_HOST=runner SPILLWAY_RUNQ_SSH='{queue}/tests/runq-fake-ssh'\n\
+         export RUNQ_BIN='{queue}/runq/server' SPILLWAY_RUNQ_HOME='{}'\n\
+         export SPILLWAY_LIMITS_FILE=/dev/null SPILLWAY_RUNQ_BASE=\n\
+         exec '{queue}/runq/client/runq-remote' \"$@\"",
+        m.text("runq")
+    );
+    m.program("runq-remote", &remote);
+    let define = |runs: &str| {
+        m.write(
+            "home/spillway/demo/repo/.spillway/project.toml",
+            &format!("{DEFINITION}{runs}"),
+        );
+        m.commit(&m.repo("demo"));
+    };
+    define(RUNS);
+    m.write("home/spillway/demo/repo/.env.test", "KEY=placeholder\n");
+    m.commit(&m.repo("demo"));
+    let run = || {
+        let output = Command::new(m.path("programs/runq-remote"))
+            .args(["--", "sh", "-c", "cat .env prepared; echo \"$MODE\""])
+            .env("HOME", m.path("home"))
+            .current_dir(m.worktree("demo-feat"))
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        stdout(&output)
+    };
+    let up = m.up("feat");
+    data(&up);
+    assert_eq!(undeclared(&up), [""; 0]);
+    assert_eq!(run(), "KEY=placeholder\ntwo  words\na b; $HOME\n");
+
+    // Settings that changed on the base branch are sent again.
+    define(&RUNS.replace("a b; $HOME", "changed"));
+    data(&m.up("feat"));
+    assert!(run().ends_with("changed\n"));
+}
+
+#[test]
+fn a_runner_that_does_not_take_the_settings_does_not_stop_the_workspace() {
+    let m = Machine::new();
+    assert_eq!(undeclared(&m.up("feat")), [""; 0], "no runner here");
+    let conf = m.read("root/etc/spillway/environment.conf");
+    m.write(
+        "root/etc/spillway/environment.conf",
+        &format!("{conf}SPILLWAY_RUNNER=runner-1\n"),
+    );
+    let refused = |why: &str| {
+        let up = m.up("feat");
+        data(&up);
+        let warnings = undeclared(&up);
+        assert!(
+            matches!(&warnings[..], [one] if one.contains(why)),
+            "{why}: {warnings:?}"
+        );
+    };
+    refused("runq-remote is not installed");
+    let asked = m.text("asked");
+    m.program(
+        "runq-remote",
+        &format!("echo \"$*\" >'{asked}'; echo 'runq: request refused' >&2; exit 64"),
+    );
+    refused("runq: request refused");
+    assert_eq!(m.read("asked"), "declare demo\n");
+    m.program("runq-remote", "exit 69");
+    refused("runq-remote failed");
+    m.program("runq-remote", "cat >/dev/null");
+    assert_eq!(undeclared(&m.up("feat")), [""; 0]);
+
+    m.write(
+        "home/spillway/demo/repo/.spillway/project.toml",
+        &format!("{DEFINITION}\n[runs]\nenv_template = \"missing\"\n"),
+    );
+    m.commit(&m.repo("demo"));
+    refused("missing is not a text file");
+}
+
 const NODE: &str = "docker.io/library/node:22@sha256:\
                     0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 

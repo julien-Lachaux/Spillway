@@ -158,11 +158,25 @@ spillway-env route remove <host or URL>
 
 `up` crée le worktree, lance la commande `workspace.up` de `.spillway/project.toml` (une liste argv, lancée depuis le
 worktree sans shell), contrôle les conteneurs, écrit la route et attend l'URL. L'appeler de nouveau relance la commande. La
-commande reçoit `SPILLWAY_WORKSPACE_SLUG|NAME|HOST|URL`, `SPILLWAY_ENV_NAME`, `SPILLWAY_EDGE_NETWORK` et
-`SPILLWAY_CONTAINER_CPUS|MEMORY|PIDS|CAPABILITIES`, plus un environnement minimal (`HOME`, le `PATH` du système, la session
-utilisateur) : rien d'autre de l'appelant. Son délai est le `timeout_seconds` du projet, sinon
+commande reçoit `SPILLWAY_WORKSPACE_SLUG|NAME|HOST|URL`, `SPILLWAY_ENV_NAME`, `SPILLWAY_EDGE_NETWORK`,
+`SPILLWAY_RUNNER` (vide sans runner) et `SPILLWAY_CONTAINER_CPUS|MEMORY|PIDS|CAPABILITIES`, plus un environnement minimal (`HOME`,
+le `PATH` du système, la session utilisateur) : rien d'autre de l'appelant. Son délai est le `timeout_seconds` du projet, sinon
 `SPILLWAY_HOOK_TIMEOUT_SECONDS` (300), et jamais plus de `SPILLWAY_HOOK_TIMEOUT_MAX_SECONDS` (1800). Sans `workspace.up`, le
 workspace n'est qu'un worktree et n'a pas d'URL.
+
+Sur un environnement qui a un runner (`SPILLWAY_RUNNER`), `up` prépare aussi les runs du projet. Un échec à cette étape est un
+avertissement, et le workspace démarre :
+
+- Il donne à `runq-remote` le nom qu'a le projet sur le runner : `git config runq.project` dans le clone, que partagent tous les
+  worktrees. C'est le `runs.project_name` de la définition de la branche par défaut, sinon le nom du projet. Un nom déjà mis à la
+  main n'est remplacé que par un nom déclaré. Un nom que la file des runs n'accepte pas, ou qu'un autre projet de l'environnement
+  porte aussi, donne l'avertissement `runner_project_unnamed`.
+- Il crée le projet sur le runner et envoie les réglages de ses runs, ceux que montre `project run-settings`
+  ([déclarer un projet](../../scripts/vps-dev-setup/README.md#run-queue-declare-a-project)). S'ils n'y arrivent pas en 20 s,
+  l'avertissement est `runner_project_undeclared` et le runner garde ceux qu'il a.
+
+Un projet dont les hooks choisissent entre un run local et le runner lit `SPILLWAY_RUNNER` dans sa commande `up` et écrit ce dont
+ses propres outils ont besoin, par exemple une ligne dans son `.env`. Spillway n'écrit aucun fichier du projet.
 
 Un worktree dont le `.spillway/lock.toml` épingle un Spillway plus récent que ce `spillway-env` est refusé
 (`project_requires_newer`) par `up`, `agent start`, `workspace.tests-start` et `workspace.changes` : mettez à jour
@@ -364,6 +378,7 @@ worktree, pour la tentative suivante. Les dépôts qu'il a créés sont laissés
 
 ```bash
 spillway-env project definition <project> [--base <branch>]
+spillway-env project run-settings <project> [--base <branch>]
 spillway-env workspace tests-start <slug> --base <branch>
 spillway-env workspace tests-show <slug> [--tail <n>]
 ```
@@ -374,6 +389,10 @@ dans les objets de Git : l'appelant ne nomme aucun chemin, aucun lien n'est suiv
 de plus de 32 Kio est listée dans `omitted`. `lock` vaut `null` quand la branche n'a pas de `.spillway/lock.toml`, sinon
 `{"version": …}`, la version de Spillway qu'il épingle (`null` quand le fichier n'en donne pas). `rules` est le texte de
 `.spillway/rules.toml`, `null` quand il n'y en a pas. `--fetch` met d'abord le clone à jour.
+
+`project run-settings` donne la façon dont un runner prépare les runs du projet, d'après la section `runs` de cette même
+définition : `runner_project` (son nom sur le runner), `prepare`, `env` et `env_template` (`path` et `content`, 64 Kio au plus).
+Sans `--json`, il affiche `input`, ce que `runq-remote declare` envoie au runner.
 
 `workspace tests-start` (opérateur, orchestrateur ; l'acteur est déclaré, pas vérifié) lance `tests.unit.command` puis
 `tests.e2e.command` de la définition **de la branche de base**, par `runq-remote` depuis le worktree, en arrière-plan. Chaque
@@ -758,4 +777,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`.
-<!-- translates: 85c7f84dcfec648dd143c877d7f9bcef22d51c26 -->
+<!-- translates: 2f8ad74c723e70700ff6eb5bb304630bd799d9cd -->

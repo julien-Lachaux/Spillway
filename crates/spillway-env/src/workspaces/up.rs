@@ -65,10 +65,14 @@ pub async fn run(context: &Context<'_>, input: &Input<'_>) -> Result<Output, Con
 
     let (mut record, new, _lock) = reserve(context, &project, input)?;
     let made = ensure_worktree(context, &git, &project, input, &record, new).await;
-    if made.is_ok() {
-        run_settings::name_on_runner(context, &git, &project).await;
-    }
+    let declaration = match made {
+        Ok(()) => run_settings::name_on_runner(context, &git, &project).await,
+        Err(_) => None,
+    };
     drop(repositories);
+    if let Some(declaration) = declaration {
+        run_settings::declare(context, &project.repo, &declaration).await;
+    }
     let result = match made {
         Ok(()) => match start(context, &mut record).await {
             Err(error) => Err(name_kept(context, &record.slug, error).await),
