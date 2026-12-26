@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Map, Value};
 use spillway_common::envelope::{ContractError, ErrorCode};
 use spillway_common::environment::{Kind, Role};
+use spillway_common::operator::OPERATOR_DIR;
 use spillway_engine::{ImageRef, Labels, NetworkName, NetworkSpec, ObjectKind, PullPolicy};
 
 use super::proxy;
@@ -17,8 +18,8 @@ use crate::engine::{self, ProxyUnit};
 use crate::machine::{read_bounded, Machine};
 use crate::repo::layout;
 use crate::settings::{self, Settings, Source};
-use crate::workspaces::route;
 use crate::workspaces::store::{create_private_dir, write_atomically};
+use crate::workspaces::{approval, route};
 use crate::{linux, requests, update, workspaces};
 
 const DEFAULT_NAME: &str = "local";
@@ -211,21 +212,59 @@ async fn remote(
     let agent_user = agent_user.unwrap_or(DEFAULT_AGENT_USER);
     let service = install_service(machine, agent_user).await?;
     let settings = Settings::load(machine);
+    let approvals = operator_folder(machine, &settings, agent_user)?;
     let roles = settings.get(settings::ROLES).unwrap_or_default();
     let runner = settings.get(settings::RUNNER);
     let file = file.display().to_string();
     Ok(Answer::Other {
         json: json!({
             "settings": file, "roles": roles, "runner": runner, "service": service,
+            "approvals": approvals,
         }),
         text: [
             row("SETTINGS", &file),
             row("ROLES", roles),
             row("RUNNER", runner.unwrap_or("(none)")),
             row("SERVICE", service.unwrap_or("(not installed)")),
+            row(
+                "APPROVALS",
+                approvals.as_deref().unwrap_or("(no operator account)"),
+            ),
         ]
         .concat(),
     })
+}
+
+/// The folder of the operator account, that the agents' account only reads: what the operator
+/// approves is there. Without that account, nothing can be approved.
+fn operator_folder(
+    machine: &Machine,
+    settings: &Settings,
+    agent_user: &str,
+) -> Result<Option<String>, ContractError> {
+    let name = approval::operator_user(settings);
+    let Some(account) = machine.account(name) else {
+        crate::log(&format!(
+            "warning: there is no operator account ({name}): no project command can be approved. \
+             Create it, then run setup again"
+        ));
+        return Ok(None);
+    };
+    if machine.account(agent_user).map(|a| a.uid) == Some(account.uid) {
+        return Err(refused(format!(
+            "{name} is both the operator account and the agents': an agent could approve"
+        )));
+    }
+    let folder = machine.path(OPERATOR_DIR);
+    let failed =
+        |e: std::io::Error| runtime(format!("cannot create the folder of the operator: {e}"));
+    update::create_dir(&machine.path(update::SERVICE_DIR), 0o755).map_err(failed)?;
+    update::create_dir(&folder, 0o755).map_err(failed)?;
+    #[cfg(unix)]
+    std::os::unix::fs::chown(&folder, Some(account.uid), Some(account.gid)).map_err(failed)?;
+    #[cfg(not(unix))]
+    let _ = account;
+    Ok(Some(folder.display().to_string()))
 }
 
 /// The folders and units of `spillway-env-update`. It runs the binary that root installed: without

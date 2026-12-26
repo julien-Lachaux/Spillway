@@ -30,7 +30,8 @@ spillway-env environment info [--json] [--actor <actor>]
 
 The output is plain text; `--json` prints the result line described below. `<actor>` is
 `operator`, `orchestrator` or `provider/model@version`; without the option it is
-`$SPILLWAY_MODEL`, else `unknown`. It is declared, not verified.
+`$SPILLWAY_MODEL`, else `unknown`. It is declared, not verified: on a remote environment,
+[`project approve`](#approval-of-project-commands) looks at the account instead.
 
 ## Local environment
 
@@ -394,16 +395,58 @@ nothing more. `rule show` gives the `state`, `outcome`, `exit_code` and end of t
 
 ## Approval of project commands
 
-```bash
-spillway-env project approve <project> [--workspace <slug>] --actor operator
-spillway-env project approve <project> [--workspace <slug>] --fingerprint <fingerprint> --actor operator
-```
-
 Approval takes two steps. The first command shows the commands and one fingerprint of what it
 shows (the project, every argv and the files covered), and approves nothing. Read them **and the
 files**, then run the second with that fingerprint: everything is read once, compared, and what
 was compared is saved. If a command or a file changed since you read them, nothing is approved
 (`command_not_approved`): read them again.
+
+**On a remote environment, approvals belong to the operator account**
+([`SPILLWAY_OPERATOR_USER`](../../scripts/vps-dev-setup/README.md#operator-account)). The two home
+folders are closed to each other, so the agents' account hands over a copy, and the operator
+approves that copy from the workstation (`dev` and `dev-operator` are the two accounts of the same
+machine):
+
+```bash
+ssh dev spillway-env project review demo-site --contents --json > review.json
+ssh dev-operator spillway-env project approve --from - < review.json    # read what it shows
+ssh dev-operator spillway-env project approve --from - --fingerprint <shown> < review.json
+```
+
+- `project review [<project>] [--workspace <slug>] [--pending] [--contents]` changes nothing. It
+  gives the commands of a project, or of every project and workspace, with their covered files;
+  `--pending` keeps those that are not approved, `--contents` adds the text of the files.
+- **Read the output of the operator's command, not the file or what `review` prints**: anything
+  the agents' account gives may be forged. `approve --from` computes each fingerprint itself from
+  the copy it displays. It shows the content of the files, control characters made visible; a file
+  that is not text, or is too large, is given by its SHA-256 only, and says so. A copy that leaves
+  out the content of another file is refused.
+- What is approved is what was displayed. If the copy lied, what the environment later runs has
+  another fingerprint and is not approved.
+- One copy may hold the commands of several projects: one fingerprint approves the batch, or
+  nothing of it.
+- Removing or moving a repository sets its earlier approvals aside. That record belongs to the
+  agents' account, which can undo it: what comes back then is only what the operator did approve.
+- `--actor operator` grants nothing there: any other account gets `not_permitted`.
+
+Approvals are in `/var/lib/spillway/operator/approvals.json`, which every account reads and only the
+operator writes. `setup`, run as root, creates that folder, and refuses an operator account that is
+also the agents'. An approval counts only if the folder, its parent and the file belong to that
+account or to root, and neither their group nor others can write them; a link is not followed.
+Anything else is "not approved". The check `approvals` of `environment check` says what is wrong.
+**Approvals given before this version are not taken over: approve the commands again.**
+
+**On a local environment**, everything runs under one account:
+
+```bash
+spillway-env project approve <project> [--workspace <slug>] --actor operator
+spillway-env project approve <project> [--workspace <slug>] --fingerprint <fingerprint> --actor operator
+```
+
+There the actor is declared, not verified, and the approvals are in
+`~/.local/state/spillway/approvals.json`. This stops an unreviewed change from running; it is a
+reminder, not a control against an agent of the same account. Do not leave the orchestrator
+running unattended there.
 
 A `workspace.up` or `workspace.down` command runs on an environment only if its exact argv, with
 the content of the files it covers, was approved there. The command of a rule (`rules.<name>`)
@@ -422,9 +465,10 @@ runs:
 the workspace's worktree. It prints every argument of both commands, whole, in ASCII (other
 characters as `\u{...}`), the covered files with their SHA-256, and once approved stores one
 fingerprint for each command. The last 16 approvals of each command are kept, so that branches may
-declare different commands. Removing or moving a repository forgets them. RPC arguments: `project`,
-`workspace`, `fingerprint`; the result holds `commands` (with `files`), `fingerprint` and
-`approved`.
+declare different commands. Removing or moving a repository forgets them. RPC arguments of
+`project.approve`: `project`, `workspace`, `fingerprint`, or `commands` (those of a
+`project.review` answer) and `fingerprint`; the result holds `commands` (with `files`),
+`fingerprint` and `approved`.
 
 **What an approval covers.** Changing one of these files asks for a new approval:
 
@@ -451,14 +495,6 @@ process of the same account that changes one at that very moment is not seen.
 
 An approval given before 2026-12-26 stays valid only for a command that covers no file. The others
 have to be approved again.
-
-Only the operator may run it (`not_permitted` otherwise): `--actor operator`, or the identity
-of `identity export --human`. The actor is declared, not verified, and the approvals are in
-`~/.local/state/spillway/approvals.json`, which the agent account can write: this stops an
-unreviewed change from running, not an agent that sets out to forge an approval. They are to move
-to the operator account, which agents cannot use
-([spec](../../specs/spec-hostile-agent.md#step-1-take-the-trust-out-of-the-agent-account)). Until
-then, do not leave the orchestrator running unattended.
 
 ## CPU and memory history
 
@@ -710,7 +746,7 @@ do not replace them.
 | `SPILLWAY_ENV_NAME` | none, required | name of the environment |
 | `SPILLWAY_DEV_DOMAIN` | required if remote; local is `localhost` | workspace URLs |
 | `SPILLWAY_OPERATOR` | none | Git identity |
-| `SPILLWAY_OPERATOR_USER` | `spillway-operator` | Unix account of the operator: no agent or project command runs under it |
+| `SPILLWAY_OPERATOR_USER` | `spillway-operator` | Unix account of the operator: no agent or project command runs under it, and [approvals](#approval-of-project-commands) are its |
 | `SPILLWAY_MAX_WORKSPACES`, `..._CEILING` | 4, 4 | workspace limit |
 | `SPILLWAY_MAX_RUNS`, `..._CEILING` | 1, 4 | parallel runs (`runner` role) |
 | `SPILLWAY_AUTO_UPDATE` | `patch` | `off`, `patch` or `minor` |
@@ -729,7 +765,8 @@ with a warning on stderr; the new name wins.
 `setup` writes `SPILLWAY_ROLES` when it is missing (`sensei,dev` on a local environment, `dev`
 on a remote one) and `SPILLWAY_RUNNER` with `--runner <name>`; it never replaces either. On a
 remote environment it is run by root, on a file root has already made, and also installs the
-[update service](#requests-and-the-update-service):
+[update service](#requests-and-the-update-service) and the folder of the operator's
+[approvals](#approval-of-project-commands):
 
 ```bash
 spillway-env setup --runner runner-1     # as root; --runner and --agent-user are optional

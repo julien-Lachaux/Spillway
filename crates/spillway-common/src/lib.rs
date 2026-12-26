@@ -1,10 +1,12 @@
 //! Shared code of the Spillway binaries: the types of the contract between
 //! `spillway`, `spillway-orchestrator` and `spillway-env`, and the version.
 
+pub mod approval;
 pub mod contract;
 pub mod envelope;
 pub mod environment;
 pub mod identity;
+pub mod operator;
 pub mod release;
 pub mod repository;
 pub mod request;

@@ -168,6 +168,8 @@ pub enum CheckId {
     Runner,
     Isolation,
     Metrics,
+    /// Remote environments: whether what the operator approved can be told.
+    Approvals,
 }
 
 impl CheckId {
@@ -180,6 +182,7 @@ impl CheckId {
             Self::Runner => "runner",
             Self::Isolation => "isolation",
             Self::Metrics => "metrics",
+            Self::Approvals => "approvals",
         }
     }
 }

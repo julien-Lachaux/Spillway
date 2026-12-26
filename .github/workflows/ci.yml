@@ -49,6 +49,13 @@ jobs:
         run: cargo build --locked --workspace --all-targets
       - name: Test (unit + CLI end-to-end)
         run: cargo test --locked --workspace
+      # It becomes each account in turn, in a temporary folder: only root can.
+      - name: Test the approvals with two real accounts
+        run: |
+          set -euo pipefail
+          test=$(cargo test --locked -p spillway-env --test two_accounts --no-run --message-format json |
+            jq -r 'select(.executable != null and .target.name == "two_accounts") | .executable')
+          sudo "$test" --ignored
       # Its adapter, fake engine and conformance suite are behind features. The end-to-end
       # tests stay ignored: they need a real engine.
       - name: Test spillway-engine (all features)
@@ -406,6 +413,15 @@ jobs:
           toolchain: "1.100.1" # exact: a release is not built by whatever is stable that day
       - name: Build (release)
         run: cargo build --locked --release --workspace
+      # Only debug builds let their caller say where `/` is and which account runs them.
+      - name: The test variables are not in the released programs
+        run: |
+          for name in spillway-env spillway-orchestrator; do
+            if grep -aqE 'SPILLWAY_TEST_(ROOT|UID|PROGRAMS)' "target/release/$name"; then
+              echo "$name reads a test variable" >&2
+              exit 1
+            fi
+          done
       # After the build: the files of `release-native`, listed with the binaries.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

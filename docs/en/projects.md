@@ -104,7 +104,9 @@ stopped shows as incomplete in `project ls`. If the project declares commands, t
 approve them first, on that environment:
 `spillway-env project approve <project> --actor operator` shows them with their fingerprint, and
 the same command with `--fingerprint <fingerprint>` approves them, with the content of the scripts
-they run ([what an approval covers](spillway-env.md#approval-of-project-commands)).
+they run ([what an approval covers](spillway-env.md#approval-of-project-commands)). On a remote
+environment, the operator account approves a copy that the agents' account hands over
+(`project review`, then `project approve --from`): the same section gives the commands.
 
 On another environment, the same `deploy` command skips the adoption.
 

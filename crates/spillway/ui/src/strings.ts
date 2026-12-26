@@ -33,6 +33,7 @@ export const checkName: Record<Check["id"], string> = {
   runner: "Runner",
   isolation: "Isolation des agents",
   metrics: "Relevés",
+  approvals: "Approbations",
 };
 
 export const keyState: Record<KeyState, string> = {

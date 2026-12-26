@@ -419,6 +419,46 @@ fn the_daily_look_follows_the_mode_of_the_settings() {
 }
 
 #[test]
+fn setup_as_root_gives_the_operator_account_its_folder() {
+    let m = Machine::new();
+    let setup = || last_line(&m.run_as("0", &["setup", "--json"], None));
+    // Without that account, the environment is set up and nothing can be approved.
+    let answer = setup();
+    assert_eq!(answer["ok"], true, "{answer}");
+    assert_eq!(answer["data"]["approvals"], Value::Null);
+
+    let folder = m.path("root/var/lib/spillway/operator");
+    let agents = m.read("root/etc/passwd");
+    let owner = fs::metadata(m.path("home")).unwrap();
+    // Only root gives a folder away: elsewhere, the account is the one of the tests.
+    let uid = match owner.uid() {
+        0 => 54322,
+        uid => uid,
+    };
+    let account = format!(
+        "spillway-operator:x:{uid}:{}::/home/o:/bin/sh\n",
+        owner.gid()
+    );
+    let others = agents.replace(&format!(":x:{}:", owner.uid()), ":x:54321:");
+    m.write("root/etc/passwd", &format!("{others}{account}"));
+    if owner.uid() == 0 {
+        assert_eq!(setup()["data"]["approvals"], folder.display().to_string());
+        let made = fs::metadata(&folder).unwrap();
+        assert_eq!((made.uid(), made.mode() & 0o777), (uid, 0o755));
+    }
+
+    // The same account for both: an agent could approve.
+    m.write(
+        "root/etc/passwd",
+        &format!(
+            "spillway-agent:x:{uid}:{}::/:/bin/sh\n{account}",
+            owner.gid()
+        ),
+    );
+    assert_eq!(setup()["error"]["code"], "not_permitted");
+}
+
+#[test]
 fn setup_as_root_installs_the_service() {
     let m = Machine::new();
     fs::remove_dir_all(m.path("root/var")).unwrap();
