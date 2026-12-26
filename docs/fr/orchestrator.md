@@ -42,6 +42,8 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | `task.publication` (opérateur) | `task`, `number`, `title` | Oui |
 | `task.pull-request` (opérateur) | `task`, `state` (`open`, `merged`, `closed`), `done?` (avec `closed` : la tâche est faite) | Oui |
 | `task.link` (opérateur) | `task`, `card` (`id`, `title`, `list`) | Oui |
+| `project.stop` (opérateur) | `project`, `stop_tasks?` | Oui |
+| `project.start` (opérateur) | `project` | Oui |
 | `project.export`, `project.release` (opérateur) | `project` | Oui |
 | `project.import` (opérateur) | `project`, `tasks[]`, `rules?` (accepté des anciens clients, n'active rien) | Oui |
 | `rule.list` | `project?` | Non |
@@ -62,6 +64,8 @@ Depuis le poste, pour l'opérateur :
 ```bash
 spillway orchestrator assign <project> <env>... [--orchestrator <env>] \
     [--max-attempts <n>] [--session-timeout <seconds>]
+spillway orchestrator stop <project> [--stop-tasks] [--orchestrator <env>]
+spillway orchestrator start <project> [--orchestrator <env>]
 spillway orchestrator status [--orchestrator <env>] [--json]
 spillway task link <task-id> --card <id> --title <title> --list <list> [--orchestrator <env>]
 spillway task done <task-id> [--orchestrator <env>]
@@ -73,6 +77,11 @@ spillway task done <task-id> [--orchestrator <env>]
   si l'un gère déjà le projet, ou ne peut pas être vérifié, rien n'est attribué. Un environnement injoignable n'est
   laissé de côté que si ses rôles, tels que lus en dernier, n'incluent pas `orchestrator`. Pour changer
   d'orchestrateur, utilisez `spillway task move`.
+- `stop` arrête le travail sur un projet ; les autres continuent. Ses tâches en attente ne sont plus distribuées et ses
+  règles ne démarrent rien. Si des tâches sont en cours (une session, ses tests ou un relecteur), la commande est
+  refusée, sauf avec `--stop-tasks` : elles sont arrêtées et se remettent en attente, et la tentative interrompue
+  compte. Le projet reste attribué, et `start` le reprend. Un push fait entre-temps est vu à ce moment-là, comme après
+  un arrêt de `serve`.
 - `status` liste, pour chaque environnement connu, les projets que gère son orchestrateur, leurs environnements et
   depuis quand. Il ne change rien. Un environnement qui ne peut pas être interrogé est listé `unreachable` (ou
   `incompatible`, `error`) et la commande réussit, sauf si c'est celui nommé avec `--orchestrator`. Celui qui ne répond
@@ -230,4 +239,4 @@ fichier JSON par tâche. Les consignes peuvent contenir du code privé : le doss
 ou `failed` est retirée 90 jours après sa dernière entrée de journal ; une tâche `done` dont le workspace reste à
 supprimer est gardée. Au démarrage, `serve` reprend d'après les fichiers : une tâche en cours dont la session a disparu
 est une tentative en échec (`interrupted`).
-<!-- translates: 268f34a37841426d4d04a9dd80485f3f0f7b7dd8 -->
+<!-- translates: 224e21bc6065f68fb145a99b04ed378e1bce44cd -->

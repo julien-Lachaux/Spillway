@@ -1191,6 +1191,7 @@ dependencies = [
  "spillway-routing",
  "tempfile",
  "toml",
+ "toml_edit",
  "toml_parser",
 ]
 
@@ -1350,6 +1351,7 @@ dependencies = [
  "indexmap",
  "toml_datetime",
  "toml_parser",
+ "toml_writer",
  "winnow",
 ]
 
