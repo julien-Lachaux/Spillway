@@ -440,7 +440,7 @@ impl<F: Fleet> App<F> {
         ]);
         let remote = self
             .is_remote(environment)
-            .map_err(|e| Refused::Problem(Problem::Unreachable(e.message)))?;
+            .map_err(|e| Refused::Problem(Problem::Unreachable(e.message.into())))?;
         let program = Program::Env;
         let answer = match key {
             Some((key, unlock)) if remote => {
