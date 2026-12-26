@@ -798,5 +798,29 @@ export interface RepositorySettings {
   rules: Ruleset[];
 }
 
+/** Why a job cannot be required. */
+export type JobReason = "variable" | "not-on-pull-requests" | "some-pull-requests" | "twice" | "elsewhere" | "name";
+
+export interface PullRequest {
+  number: number;
+  title: string;
+  url: string;
+}
+
+/** The two reviews of a project, and the jobs of its CI, on the default branch. */
+export interface RequiredReviews {
+  current: { code: string; security: string };
+  /** The names required when the project gives none. */
+  defaults: { code: string; security: string };
+  /** `reason: null`: it can be required. */
+  jobs: { name: string; files: string[]; reason: JobReason | null }[];
+  /** Files whose jobs are not in the list. */
+  unread: string[];
+  /** A change that waits for its review. */
+  pending: PullRequest | null;
+  /** What it asks for; `null`: nothing waits, or it cannot be read. */
+  asked: { code: string; security: string } | null;
+}
+
 /** A page of a repository on GitHub: the core knows its address. */
 export type RepositoryPage = "settings" | "rules" | "access" | { rule: number };

@@ -1,6 +1,7 @@
 import derived from "./derived.json";
 import fake from "./fake.json";
 import settings from "./github.json";
+import reviews from "./reviews.json";
 import { CommandFailure } from "../failure";
 import { isAtWork } from "../model";
 import type {
@@ -47,6 +48,8 @@ import type {
   Reading,
   RepositoryPage,
   RepositorySettings,
+  PullRequest,
+  RequiredReviews,
   Route,
   RulePass,
   Run,
@@ -122,6 +125,10 @@ export interface DataClient {
   writeRuleFiles(repository: string, rules: string[]): Promise<string[]>;
   /** In the browser. */
   openRepositoryPage(repository: string, page: RepositoryPage): Promise<void>;
+  /** The jobs of the CI, read on GitHub now, and the two the project requires. */
+  requiredReviews(repository: string): Promise<RequiredReviews>;
+  /** Opens a pull request that requires these two jobs. */
+  changeReviews(repository: string, code: string, security: string): Promise<PullRequest>;
   /** `repo.move` everywhere the project is cloned, or nowhere; `null`: no group. */
   regroupProject(project: string, group: string | null): Promise<void>;
   /** `route.remove`. */
@@ -257,6 +264,8 @@ export interface FakeData {
   access: GithubAccess[];
   /** By `owner/repo`; a page of GitHub that is opened corrects what it is about. */
   settings: Record<string, RepositorySettings>;
+  /** By `owner/repo`; without one, the CI has no job. */
+  reviews: Record<string, Omit<RequiredReviews, "defaults" | "asked">>;
   /** The checks before a deployment that fail: the code of each, and its subject. */
   refused: Partial<Record<Preflight, [code: string, subject?: string]>>;
 }
@@ -276,6 +285,7 @@ const defaults = {
   githubApp: { client_id: "Iv1.example", from_variable: false },
   access: [installed],
   settings,
+  reviews,
   refused: {},
 } as unknown as FakeData;
 
@@ -402,6 +412,16 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
     const found = all.settings[repository];
     if (!found) throw new CommandFailure("no_access");
     return found;
+  }
+
+  /** What the pull requests opened here ask for. */
+  const askedReviews: Record<string, RequiredReviews["asked"]> = {};
+
+  function reviewsOf(repository: string) {
+    onGithub(repository);
+    const defaults = { code: "spillway/review-code", security: "spillway/review-security" };
+    const found = (all.reviews[repository] ??= { current: defaults, jobs: [], unread: [], pending: null });
+    return { found, defaults };
   }
 
   /** As if the operator had corrected what the page is about. */
@@ -600,6 +620,21 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
         return names.map((n) => `spillway-${repository.split("/")[1]}-${n.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json`);
       }),
     openRepositoryPage: (repository, page) => answer(() => correct(onGithub(repository), page)),
+    requiredReviews: (repository) =>
+      answer(() => {
+        const { found, defaults } = reviewsOf(repository);
+        return structuredClone({ ...found, defaults, asked: askedReviews[repository] ?? null });
+      }),
+    changeReviews: (repository, code, security) =>
+      answer(() => {
+        const { found } = reviewsOf(repository);
+        if (found.pending) throw new CommandFailure("change_waiting", "", `#${found.pending.number}`);
+        const eligible = (name: string) => found.jobs.some((job) => job.name === name && job.reason === null);
+        if (!eligible(code) || !eligible(security)) throw new CommandFailure("review_job_refused");
+        found.pending = { number: 43, title: "chore: choose the two required reviews", url: `https://github.com/${repository}/pull/43` };
+        askedReviews[repository] = { code, security };
+        return found.pending;
+      }),
     regroupProject: (id, group) =>
       answer(() => {
         const found = all.projects.find((p) => p.id === id);

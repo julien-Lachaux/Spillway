@@ -29,7 +29,9 @@ use serde_json::Value;
 pub use agents::{agent_settings, AgentSettings};
 pub use containers::{workspace_containers, WorkspaceContainer, WorktreeAccess};
 pub use files::{DiskFiles, FileStatus, ProjectFiles};
-pub use github::{github_settings, GithubRule, GithubSettings, PullRequestRule, ReviewChecks};
+pub use github::{
+    github_settings, set_reviews, GithubRule, GithubSettings, PullRequestRule, ReviewChecks,
+};
 pub use isolation::{set_isolation, ISOLATIONS};
 pub use migrate::{add_open_question, upgrade_tree, Upgraded, CURRENT_SCHEMA_VERSION};
 pub(crate) use render::hidden;
