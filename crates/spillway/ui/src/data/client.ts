@@ -749,6 +749,7 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         added: 86,
         removed: 12,
         public: true,
+        release_key: true,
       })),
     publishTask: async (orchestrator, id, title) => {
       const task = taskOf(orchestrator, id);

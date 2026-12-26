@@ -89,6 +89,7 @@ const counted = ({ commits, files, added, removed }: PublicationRecap) =>
             <p v-if="recap.public !== false">
               <strong>{{ recap.public ? words.public : words.visibilityUnknown }}</strong>
             </p>
+            <p v-if="!recap.release_key">{{ words.unsigned }}</p>
           </template>
           <p class="dialog-actions">
             <DialogClose type="button">{{ text.cancel }}</DialogClose>

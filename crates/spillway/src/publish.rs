@@ -51,6 +51,8 @@ pub struct Choice<'a> {
     pub clone: Option<&'a Path>,
     /// The reviewed commit the operator was shown: nothing else is sent.
     pub commit: Option<&'a str>,
+    /// Hears what does not stop the publication.
+    pub told: Option<&'a dyn Fn(&str)>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -135,7 +137,11 @@ fn place(task: &Value, actor: &Actor) -> Result<(Environment, Repository), Failu
 
 /// What a program said, cleaned and bounded, one line each.
 fn said(output: &std::process::Output) -> String {
-    let text = [&output.stderr, &output.stdout].map(|b| String::from_utf8_lossy(b).into_owned());
+    lines(&[&output.stderr, &output.stdout])
+}
+
+fn lines(streams: &[&[u8]]) -> String {
+    let text: Vec<_> = streams.iter().map(|b| String::from_utf8_lossy(b)).collect();
     let lines: Vec<String> = text
         .iter()
         .flat_map(|t| t.lines())
@@ -225,7 +231,7 @@ impl Work {
     /// What the managed `pre-push` hook has a runner do: `spillway-project` reads the commit, and
     /// runs nothing of it. A project without a lock has nothing to check. The version the project
     /// pins may not be on this workstation yet: it is fetched first, as the check never downloads.
-    fn check(&self, commit: &str) -> Result<(), Failure> {
+    fn check(&self, commit: &str, told: Option<&dyn Fn(&str)>) -> Result<(), Failure> {
         let lock = format!("{commit}:.spillway/lock.toml");
         if self.git(None, &["cat-file", "-e", &lock]).is_err() {
             return Ok(());
@@ -242,7 +248,13 @@ impl Work {
                 .output()
                 .map_err(|e| failed(format!("cannot run spillway-project: {e}")))?;
             match output.status.code() {
-                Some(0) => {}
+                // On stderr: a version whose signature could not be checked.
+                Some(0) => {
+                    let warning = lines(&[&output.stderr]);
+                    if let Some(told) = told.filter(|_| !warning.is_empty()) {
+                        told(&warning);
+                    }
+                }
                 Some(PROJECT_AT_FAULT) => {
                     return Err(coded("publication_check_failed", said(&output)))
                 }
@@ -400,7 +412,7 @@ pub fn publish(
 
     report(Step::Push);
     if !work.own_clone {
-        work.check(commit)?;
+        work.check(commit, choice.told)?;
     }
     // Before anything is sent: without it, no pull request could be opened.
     let token = linked()?;

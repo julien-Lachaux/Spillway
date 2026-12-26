@@ -2016,6 +2016,8 @@ fn what_is_about_to_be_published_is_shown_first() {
     let mut recap = setup.run("task_publication_recap", of.clone());
     // Asked of GitHub, which this test does not reach.
     recap.as_object_mut().unwrap().remove("public");
+    // Depends on the machine: `publication.rs` checks it.
+    recap.as_object_mut().unwrap().remove("release_key");
     let expected = json!({"repository": "acme/demo", "base": "develop",
         "branch": "task/20261223-abc", "commit": accepted, "commits": 3, "files": 2,
         "added": 4, "removed": 1});

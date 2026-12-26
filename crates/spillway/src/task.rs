@@ -75,6 +75,7 @@ fn run(line: &Line, card: &Options) -> Result<String, Failure> {
                 title: card.value("--title"),
                 clone: line.value("--clone").map(Path::new),
                 commit: None,
+                told: Some(&|warning| eprintln!("{warning}")),
             };
             publish(&orchestrator(line)?, id, &choice)
         }

@@ -254,6 +254,24 @@ fn sync_hands_over_to_the_pinned_version() {
     assert_eq!(stdout(&o), "pinned sync\n", "{}", stderr(&o));
 }
 
+#[test]
+fn a_pinned_version_downloaded_without_a_release_key_is_said_once() {
+    let fake = "#!/bin/sh\necho \"pinned $*\"\n";
+    for command in ["sync", "fetch"] {
+        let p = adopted();
+        publish(&p, "99.0.0", fake);
+        let text = lock("99.0.0", &[(&target(), &sha256(fake.as_bytes()))]);
+        p.write(".spillway/lock.toml", &text);
+        let o = p.run(&[command]);
+        assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+        let warned = "the signature of the release is not checked";
+        assert_eq!(stderr(&o).matches(warned).count(), 1, "{}", stderr(&o));
+        // Nothing is downloaded any more.
+        let o = p.run(&[command]);
+        assert!(!stderr(&o).contains(warned), "{}", stderr(&o));
+    }
+}
+
 /// A project adopted by an older version: an older hook, and a file this version drops.
 fn old_project() -> Project {
     let p = empty();

@@ -274,7 +274,9 @@ spillway task done <task-id> [--orchestrator <env>]
 Le contrôle tourne à la version de Spillway qu'épingle le projet. Si ce poste ne l'a pas, `publish` l'installe
 d'abord, depuis les releases de Spillway seulement, d'après la somme de contrôle du verrou et la
 [signature de la release](spillway-project.md#signature). Quand il n'y arrive pas, rien n'est envoyé et le travail n'a pas besoin
-d'une autre relecture : réglez la cause, puis publiez de nouveau.
+d'une autre relecture : réglez la cause, puis publiez de nouveau. Sans clé de publication sur ce poste, la
+signature n'est pas vérifiée : le récapitulatif de l'application et la commande le disent, et la publication
+continue.
 
 La branche n'est jamais extraite, donc rien de son code ne tourne sur le poste. Le hook `pre-push` du projet ne
 tourne pas non plus : sa CI contrôle la pull request. Pour lancer ce hook, donnez votre propre clone avec
@@ -318,4 +320,4 @@ fichier JSON par tâche. Les consignes peuvent contenir du code privé : le doss
 ou `failed` est retirée 90 jours après sa dernière entrée de journal ; une tâche `done` dont le workspace reste à
 supprimer est gardée. Au démarrage, `serve` reprend d'après les fichiers : une tâche en cours dont la session a disparu
 est une tentative en échec (`interrupted`).
-<!-- translates: 5c4bd7a4604fff47fd2878d4ace7b2323b186c3d -->
+<!-- translates: 205823cb653e98b0b7a6a92ab2538c75e3bdef1b -->

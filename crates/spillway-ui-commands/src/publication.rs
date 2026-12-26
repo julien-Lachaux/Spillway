@@ -13,7 +13,7 @@ use spillway::client::Environment;
 use spillway::environments;
 use spillway::failure::Failure;
 use spillway::publish::{self, Choice, Published, Step};
-use spillway::{deploy, github};
+use spillway::{deploy, github, release};
 use spillway_common::repository::RepositoryList;
 use spillway_common::request::Actor;
 use spillway_routing::plain;
@@ -54,6 +54,9 @@ pub(crate) struct Recap {
     removed: Option<u64>,
     /// Whether anyone can read the repository; `null` when GitHub cannot be asked.
     public: Option<bool>,
+    /// Without the release key, nothing but the branch vouches for the version it pins, which runs
+    /// the check before sending.
+    release_key: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -121,6 +124,8 @@ impl<F: Fleet> App<F> {
         let sum = |name: &str| files.map(|f| f.iter().filter_map(|f| f[name].as_u64()).sum());
         Ok(Recap {
             public: public(on_github),
+            // One that cannot be used stops the check, which says why.
+            release_key: release::has_key().unwrap_or(true),
             repository: on_github.into(),
             base: plain(base),
             commits: changes.as_ref().and_then(|c| c["commits"].as_u64()),
@@ -170,6 +175,8 @@ impl<F: Fleet> App<F> {
             title: Some(title),
             clone: None,
             commit: Some(commit),
+            // The summary said it before.
+            told: None,
         };
         let done = publish::publish(&on, id, &choice, &Actor::Operator, &mut |step| {
             if let Some(progress) = lock(&self.publications).get_mut(&key) {

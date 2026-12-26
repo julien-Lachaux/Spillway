@@ -166,6 +166,20 @@ describe("publishing a reviewed task", () => {
     expect(sent).not.toHaveBeenCalled();
   });
 
+  it("says that no signature can be checked here, and still publishes", async () => {
+    const user = userEvent.setup();
+    const client = fakeClient();
+    const recap = await client.publicationRecap("local", "t-6");
+    client.publicationRecap = async () => ({ ...recap, release_key: false });
+    const screen = mount(client, here);
+    await user.click(await page.findByRole("button", { name: "Publier…" }));
+    const dialog = await page.findByRole("dialog");
+    expect(await within(dialog).findByText(/n'a pas la clé de publication/)).toBeTruthy();
+    expect(await axeViolations()).toEqual([]);
+    await user.click(within(dialog).getByRole("button", { name: "Publier" }));
+    expect(await screen.findByRole("heading", { name: /^Pull request #42/ }, { timeout: 3000 })).toBeTruthy();
+  });
+
   it("does not offer to send what cannot be shown", async () => {
     const user = userEvent.setup();
     const client = fakeClient();

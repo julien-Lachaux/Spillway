@@ -280,7 +280,9 @@ spillway task done <task-id> [--orchestrator <env>]
 The check runs at the version of Spillway the project pins. If this workstation does not have it,
 `publish` installs it first, from the releases of Spillway only, against the checksum of the lock and
 the [release signature](spillway-project.md#signature). When it cannot, nothing is sent and
-the work does not need another review: solve the cause, then publish again.
+the work does not need another review: solve the cause, then publish again. Without a release key on
+this workstation, the signature is not checked: the summary of the application and the command say
+so, and the publication goes on.
 
 The branch is never checked out, so none of its code runs on the workstation. The project's own
 `pre-push` hook does not run either: its CI checks the pull request. To run that hook, give your own

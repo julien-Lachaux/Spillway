@@ -444,6 +444,8 @@ export interface PublicationRecap {
   added: number | null;
   removed: number | null;
   public: boolean | null;
+  /** This workstation can check the signature of the version of Spillway the project pins. */
+  release_key: boolean;
 }
 
 export interface TrackedTask {

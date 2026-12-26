@@ -211,10 +211,15 @@ const TEMPORARY: &str = ".local/state/spillway/client/publish/task--20261223-abc
 fn without_a_clone_the_commit_is_checked_then_pushed_from_a_temporary_repository() {
     let home = Home::new();
     let commit = adopted(&home);
-    checker(&home, "exit 0");
+    checker(
+        &home,
+        "[ \"$1\" = check ] || echo 'the signature is not checked' >&2",
+    );
     home.task(&commit, Value::Null);
     let o = home.run(&["task", "publish", "t-1", "--title", "Search, by name"]);
-    assert_eq!(said(&o), "pull request 7 of acme/demo\n");
+    // What the installation of the pinned version warns about does not stop the publication.
+    assert!(String::from_utf8_lossy(&o.stderr).contains("the signature is not checked"));
+    assert_eq!(o.stdout, b"pull request 7 of acme/demo\n");
     let pushed = home.git("forge", &["rev-parse", "refs/heads/task/20261223-abc"]);
     assert_eq!(pushed, commit);
     let checked = fs::read_to_string(home.path("checked")).unwrap();

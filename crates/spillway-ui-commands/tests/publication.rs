@@ -13,6 +13,9 @@ use home::{refused, Home};
 use serde_json::{json, Value};
 
 const BRANCH: &str = "task/20261223-abc";
+/// The public key of the documentation of minisign.
+const KEY: &str = "untrusted comment: minisign public key\n\
+     RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3\n";
 const PROGRAM: &str = "case \"$1\" in version)\n\
      printf '{\"name\":\"%s\",\"version\":\"1.0.0\",\"contract_min\":1,\"contract_max\":1}\\n' \"${0##*/}\"; exit ;; esac\n\
      request=$(cat)\n\
@@ -105,6 +108,16 @@ fn a_task_is_published_step_by_step_and_its_pull_request_followed() {
         "commit": commit});
     let progress = || app.dispatch("task_publication", of.clone()).unwrap();
     assert_eq!(progress(), Value::Null);
+
+    // The summary says that no signature can be checked here, until the operator has the key.
+    task(&home, &commit, Value::Null);
+    let trusted =
+        || app.dispatch("task_publication_recap", of.clone()).unwrap()["release_key"].clone();
+    if !std::path::Path::new("/etc/spillway/release.pub").exists() {
+        assert_eq!(trusted(), json!(false));
+    }
+    home.write("config/spillway/release.pub", KEY);
+    assert_eq!(trusted(), json!(true));
 
     // Another commit was reviewed since the summary was shown.
     let other = "0".repeat(40);

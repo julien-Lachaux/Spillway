@@ -2051,6 +2051,8 @@ export const publishText = {
   from: "Envoyé depuis ce poste, avec votre compte GitHub. Spillway ne fusionne jamais.",
   public: "Ce dépôt est public : tout le monde verra ce code.",
   visibilityUnknown: "GitHub n'a pas dit si ce dépôt est public : vérifiez-le avant d'envoyer.",
+  unsigned:
+    "Ce poste n'a pas la clé de publication de Spillway : si le projet épingle une autre version, elle fera le contrôle avant envoi sans que sa signature soit vérifiée.",
   running: "Publication en cours",
   stopped: "La publication s'est arrêtée",
   step: (step: PublicationStep, place: string) =>
