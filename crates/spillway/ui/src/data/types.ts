@@ -389,6 +389,8 @@ export interface NewTask {
 export interface OfferedEnvironment {
   name: string;
   address: string;
+  /** Where the address leads, once the `ssh` configuration has completed it. */
+  target: { user: string; server: string; port: string };
   fingerprint: string;
   version: string;
   /** Why every action would be refused. */

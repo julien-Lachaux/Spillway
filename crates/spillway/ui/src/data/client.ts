@@ -31,6 +31,7 @@ import type {
   ProjectAgents,
   ProjectGroup,
   ProjectRules,
+  Role,
   Reading,
   Route,
   RulePass,
@@ -111,6 +112,8 @@ export interface DataClient {
   probeEnvironment(name: string, address: string): Promise<OfferedEnvironment>;
   /** Pins the key with this fingerprint, the one the operator confirmed, and no other. */
   addEnvironment(name: string, address: string, fingerprint: string): Promise<OfferedEnvironment>;
+  /** The roles a remote environment must take, in place of its own. */
+  requestRoles(environment: string, roles: Role[]): Promise<void>;
   /** The linked account, or `null`. The token is never given to the view. */
   githubStatus(): Promise<string | null>;
   githubApp(): Promise<GithubApp>;
@@ -228,17 +231,31 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
   let polls: number | null = null;
   const deployments: Deployment[] = [];
 
-  /** As the core: a new name, and an address without spaces or options. */
+  /** As the core: a new name, and an address that is no option of `ssh`. */
   function offered(name: string, address: string): OfferedEnvironment {
     const part = "[A-Za-z0-9_.][A-Za-z0-9_.-]*";
-    if (name === "local" || !/^[a-z0-9][a-z0-9-]*$/.test(name)) throw new Error("invalid_request");
-    if (!new RegExp(`^${part}@${part}$`).test(address)) throw new Error("invalid_request");
-    if (environments.some((e) => e.name === name)) throw new Error("name_taken");
-    if (address.includes("unreachable")) throw new Error("unreachable");
-    const old = address.includes("outdated");
+    const refuse = (code: string, detail = "") => {
+      throw new CommandFailure(code, detail);
+    };
+    if (name === "local" || !/^[a-z0-9][a-z0-9-]*$/.test(name)) refuse("invalid_request");
+    if (!new RegExp(`^(${part}@)?${part}$`).test(address)) refuse("invalid_request");
+    if (environments.some((e) => e.name === name)) refuse("name_taken");
+    const [user, server] = address.includes("@") ? address.split("@") : ["agent", address];
+    // The name of the server chooses how the test ends.
+    const ends: Record<string, [code: string, detail: string]> = {
+      unreachable: ["unreachable", "ssh: connect to host unreachable port 22: Connection timed out"],
+      unknown: ["server_unknown", "ssh: Could not resolve hostname unknown"],
+      refused: ["ssh_key_refused", "Permission denied (publickey)."],
+      empty: ["spillway_env_missing", "ended with status 127 and no result: spillway-env: command not found"],
+      legacy: ["legacy_spillway_env", "[spillway-env] ERROR: unknown command: version (up, down, ls, stats)"],
+    };
+    const end = ends[server!];
+    if (end) refuse(...end);
+    const old = server === "outdated";
     return {
       name,
       address,
+      target: { user: user!, server: `${server}.example.com`, port: "22" },
       fingerprint: `SHA256:made-up-fingerprint-of-${name}`,
       version: old ? "9.0.0" : "0.1.0",
       blocked: old ? "incompatible: update the spillway client" : null,
@@ -556,7 +573,7 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
     addEnvironment: (name, address, fingerprint) =>
       answer(() => {
         const found = offered(name, address);
-        if (found.fingerprint !== fingerprint) throw new Error("fingerprint_changed");
+        if (found.fingerprint !== fingerprint) throw new CommandFailure("fingerprint_changed");
         environments.push({
           name,
           address,
@@ -572,6 +589,7 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
         });
         return found;
       }),
+    requestRoles: (environment) => answer(() => void reachable(environment)),
     githubStatus: () => answer(() => account),
     githubApp: () => answer(() => ({ ...app })),
     saveGithubApp: (clientId) =>

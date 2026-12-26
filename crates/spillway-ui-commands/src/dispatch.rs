@@ -14,7 +14,7 @@ use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 57] = [
+pub const COMMANDS: [&str; 58] = [
     "list_environments",
     "attention",
     "projects",
@@ -47,6 +47,7 @@ pub const COMMANDS: [&str; 57] = [
     "logs",
     "environment_probe",
     "environment_add",
+    "environment_roles",
     "github_status",
     "github_app",
     "github_app_save",
@@ -211,6 +212,13 @@ struct Add {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Roles {
+    environment: String,
+    roles: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct SaveApp {
     client_id: String,
 }
@@ -329,6 +337,10 @@ impl<F: Fleet> App<F> {
             "environment_add" => {
                 let a: Add = arguments(args)?;
                 result(self.environment_add(&a.name, &a.address, &a.fingerprint))
+            }
+            "environment_roles" => {
+                let a: Roles = arguments(args)?;
+                result(self.environment_roles(&a.environment, &a.roles))
             }
             "github_app_save" => {
                 let a: SaveApp = arguments(args)?;

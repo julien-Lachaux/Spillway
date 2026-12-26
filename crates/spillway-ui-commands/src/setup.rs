@@ -8,16 +8,18 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Map};
 use spillway::checks::{self, Check, Passed, Wanted};
 use spillway::client::{self, Environment};
 use spillway::deploy::{self, Owner, Report, Repositories};
 use spillway::enroll;
-use spillway::failure::{failed, Failure};
+use spillway::environments;
+use spillway::failure::{failed, usage, Failure};
 use spillway::github::{self, DeviceFlow};
 use spillway::github_app;
 use spillway::transport::Program;
 use spillway::{programs, release};
-use spillway_common::envelope::{Event, VersionInfo};
+use spillway_common::envelope::Event;
 use spillway_common::repository::PreparedKey;
 use spillway_common::request::Actor;
 use spillway_routing::plain;
@@ -45,20 +47,33 @@ pub(crate) struct Ongoing {
 pub(crate) struct Offered {
     name: String,
     address: String,
+    /// Where the address leads, as `ssh` understands it.
+    target: Target,
     fingerprint: String,
     version: String,
     /// Why every action would be refused.
     blocked: Option<String>,
 }
 
+#[derive(Serialize)]
+struct Target {
+    user: String,
+    server: String,
+    port: String,
+}
+
 impl Offered {
-    fn new(name: &str, address: &str, fingerprint: String, version: VersionInfo) -> Self {
+    fn new(name: &str, address: &str, found: enroll::Offered) -> Self {
+        let enroll::Resolved { user, server, port } = found.resolved;
         Self {
             name: name.into(),
             address: address.into(),
-            fingerprint,
-            blocked: client::compatible(&version).err().map(|p| plain(&p.text())),
-            version: plain(&version.version),
+            target: Target { user, server, port },
+            fingerprint: found.fingerprint,
+            blocked: client::compatible(&found.version)
+                .err()
+                .map(|p| plain(&p.text())),
+            version: plain(&found.version.version),
         }
     }
 }
@@ -234,12 +249,7 @@ impl<F: Fleet> App<F> {
         address: &str,
     ) -> Result<Offered, CommandError> {
         let found = enroll::probe(&self.config, name, address)?;
-        Ok(Offered::new(
-            name,
-            address,
-            found.fingerprint,
-            found.version,
-        ))
+        Ok(Offered::new(name, address, found))
     }
 
     /// Pins the key whose fingerprint the operator confirmed, and no other.
@@ -249,7 +259,8 @@ impl<F: Fleet> App<F> {
         address: &str,
         fingerprint: &str,
     ) -> Result<Offered, CommandError> {
-        let (named, version) = enroll::add(&self.config, name, address, |found| {
+        let (_, added) = enroll::add(&self.config, name, address, |offered| {
+            let found = &offered.fingerprint;
             if found == fingerprint {
                 return Ok(());
             }
@@ -262,7 +273,23 @@ impl<F: Fleet> App<F> {
             })
         })?;
         self.changed();
-        Ok(Offered::new(name, address, named.fingerprint, version))
+        Ok(Offered::new(name, address, added))
+    }
+
+    /// The roles a remote environment must take: they replace those it has.
+    pub(crate) fn environment_roles(
+        &self,
+        environment: &str,
+        roles: &[String],
+    ) -> Result<(), CommandError> {
+        let roles: Vec<&str> = roles.iter().map(String::as_str).collect();
+        environments::check_roles(&roles).map_err(usage)?;
+        self.env_request(
+            environment,
+            "environment.request-roles",
+            Map::from_iter([("roles".to_string(), json!(roles))]),
+        )?;
+        Ok(())
     }
 
     pub(crate) fn github_status(&self) -> Result<Linked, CommandError> {

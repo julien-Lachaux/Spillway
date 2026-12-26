@@ -62,6 +62,7 @@ import RunnersScreen from "./screens/RunnersScreen.vue";
 import WorkspaceScreen from "./screens/WorkspaceScreen.vue";
 import WorkspacesScreen from "./screens/WorkspacesScreen.vue";
 import { deployText, projectFormText, text, wizardText } from "./strings";
+import { explain } from "./failure";
 import { useToasts } from "./toasts";
 
 const props = defineProps<{ client: DataClient }>();
@@ -308,7 +309,7 @@ provide(performKey, async (action, done) => {
   } catch (error) {
     // The screen that asked shows why; once left, nothing else would.
     if (location.hash !== from) {
-      show("error", text.actionFailed(error instanceof Error ? error.message : String(error)));
+      show("error", explain(error).text);
     }
     throw error;
   } finally {

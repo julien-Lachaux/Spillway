@@ -299,8 +299,9 @@ lists with its own code, over the same calls.
 
 | Command | Arguments | Result |
 | --- | --- | --- |
-| `environment_probe` | `name`, `address` | `{name, address, fingerprint, version, blocked}`; nothing is kept |
+| `environment_probe` | `name`, `address` | `{name, address, target: {user, server, port}, fingerprint, version, blocked}`; nothing is kept. `target` is what `ssh -G` says of the address |
 | `environment_add` | `name`, `address`, `fingerprint` | the same, once added |
+| `environment_roles` | `environment`, `roles` | nothing; asks the machine for these roles, in place of its own: `dev`, `runner`, `orchestrator`, one at least |
 | `github_status` | | `{login}`; `null` when not linked |
 | `github_app` | | `{client_id, from_variable}`; `client_id` is `null` when none is set; `from_variable`: it comes from `SPILLWAY_GITHUB_CLIENT_ID`, which wins over the saved one |
 | `github_app_save` | `client_id` | the same, once saved in `github.toml`, next to `environments.toml` |
@@ -340,11 +341,17 @@ fails. `project_create` runs them all again before it creates the repository. `p
 | `permission`, existing | the app sees the repository and the account administers it | `repository_hidden`, `repository_not_administered` |
 | `environment` | it answers, shares a contract and has room for a workspace | `unreachable`, `incompatible_contract`, `environment_full` |
 
+### Address of a new environment
+
+`server` or `user@server`, each part made of letters, digits, `.`, `_` and `-`, and not starting with
+`-`: `ssh` completes the rest from its configuration. The address is one argument of `ssh`, after `--`,
+never given to a shell. The view checks the format before it sends anything.
+
 ### Host key of a new environment
 
 1. `environment_probe` connects, records the key the machine presents in a file of its own,
    reads its fingerprint and removes the file. Nothing is added.
-2. The view shows the fingerprint and how to read it on the machine. The add button works only once
+2. The view shows the target, the fingerprint and how to read it on the machine. The add button works only once
    the operator ticks that it is the key of that machine.
 3. `environment_add` takes the confirmed fingerprint, connects again and pins the key that
    connection recorded, only if its fingerprint is the confirmed one. A key that changed in between
@@ -365,8 +372,13 @@ The first connection to an unconfirmed machine does authenticate and ask for `ve
 | --- | --- | --- |
 | `environment_probe`, `environment_add` | malformed name or address, or the name `local` | `invalid_request` |
 | | the name is already used | `name_taken` |
-| | no connection, no answer within the limits, or key refused by the machine | `unreachable` |
+| | no `ssh` on the workstation, or it cannot read its configuration | `ssh_missing`, `ssh_config` |
+| | no machine has this name | `server_unknown` |
+| | no connection, or no answer within the limits | `unreachable` |
+| | the machine answered and refused the key | `ssh_key_refused` |
+| | it answered without `spillway-env` (status 127), with the Bash one, or with something else | `spillway_env_missing`, `legacy_spillway_env`, `unexpected_answer` |
 | `environment_add` | the machine presents another key than the confirmed one | `fingerprint_changed` |
+| `environment_roles` | no role, or one a remote environment cannot have | `invalid_request` |
 | `github_app_save` | malformed client id | `invalid_request` |
 | `github_link_start` | no GitHub App is set | `no_github_app` |
 | | no system keychain (before any code is shown) | `failed` |

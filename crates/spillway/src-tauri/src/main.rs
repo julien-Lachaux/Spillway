@@ -78,6 +78,7 @@ commands! {
     logs(environment: String, slug: String);
     environment_probe(name: String, address: String);
     environment_add(name: String, address: String, fingerprint: String);
+    environment_roles(environment: String, roles: Vec<String>);
     github_status();
     github_app();
     github_app_save(client_id: String);

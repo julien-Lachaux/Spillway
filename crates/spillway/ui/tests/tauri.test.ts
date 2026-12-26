@@ -49,6 +49,7 @@ test("setting up invokes its commands, and reads the account alone", async () =>
 
   await client.probeEnvironment("dev-1", "a@b");
   await client.addEnvironment("dev-1", "a@b", "SHA256:x");
+  await client.requestRoles("dev-1", ["dev"]);
   expect(await client.githubStatus()).toBe("octo");
   await client.githubApp();
   await client.saveGithubApp("Iv1.abc");
@@ -73,6 +74,7 @@ test("setting up invokes its commands, and reads the account alone", async () =>
   expect(invoke.mock.calls).toEqual([
     ["environment_probe", { name: "dev-1", address: "a@b" }],
     ["environment_add", { name: "dev-1", address: "a@b", fingerprint: "SHA256:x" }],
+    ["environment_roles", { environment: "dev-1", roles: ["dev"] }],
     ["github_status", {}],
     ["github_app", {}],
     ["github_app_save", { client_id: "Iv1.abc" }],

@@ -56,6 +56,9 @@ checks its list of commands, its permissions, its content security policy and it
 The application adds an environment, links and unlinks GitHub, and creates or deploys a project, as
 the command line does ([spec](../specs/spec-ui-data.md#setting-up-environment-github-link-project)).
 
+- **Ajouter un environnement** takes the address and the roles of the machine, tests the connection,
+  shows where the address really leads and the fingerprint of the host key, and adds the machine once
+  you confirm it. The roles replace those the machine has.
 - **Votre GitHub App**, in the first launch, the linking page and **Configuration > GitHub**, opens
   GitHub's form already filled in and saves the client id of [your app](projects.md#your-github-app-once).
   Linking is offered once there is one.

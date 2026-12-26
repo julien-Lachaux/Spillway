@@ -33,6 +33,7 @@ const COMMANDS: &[&str] = &[
     "logs",
     "environment_probe",
     "environment_add",
+    "environment_roles",
     "github_status",
     "github_app",
     "github_app_save",
