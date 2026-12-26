@@ -8,6 +8,11 @@ mod agent;
 pub(crate) mod approval;
 pub mod args;
 mod changes;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "called once agents start in containers")
+)]
+mod commit;
 mod coverage;
 mod declared;
 mod down;

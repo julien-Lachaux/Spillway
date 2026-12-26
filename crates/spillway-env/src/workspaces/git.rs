@@ -12,9 +12,9 @@ use super::changes::{parse_numstat, FileChange};
 use super::exec::{self, Captured, Spec};
 use crate::machine::Machine;
 
-const LOCAL_LIMIT: Duration = Duration::from_secs(120);
+pub(super) const LOCAL_LIMIT: Duration = Duration::from_secs(120);
 const FETCH_LIMIT: Duration = Duration::from_secs(120);
-const MAX_OUTPUT: u64 = 8 << 20;
+const MAX_OUTPUT: u64 = 32 << 20;
 const MAX_REF_BYTES: usize = 200;
 const SAFE_OPTIONS: [&str; 8] = [
     "-c",
@@ -32,7 +32,7 @@ const SAFE_ENV: [(&str, &str); 3] = [
     ("GIT_OPTIONAL_LOCKS", "0"),
 ];
 
-fn failure(message: impl AsRef<str>) -> ContractError {
+pub(super) fn failure(message: impl AsRef<str>) -> ContractError {
     ContractError::new(ErrorCode::RuntimeError, clean_text(message.as_ref(), 500))
 }
 
@@ -61,13 +61,25 @@ impl<'a> Git<'a> {
         args: &[&OsStr],
         limit: Duration,
     ) -> Result<Captured, ContractError> {
+        self.run_with(dir, args, &[], limit).await
+    }
+
+    /// [`Self::run`] with more variables.
+    pub(super) async fn run_with(
+        &self,
+        dir: &Path,
+        args: &[&OsStr],
+        env: &[(&str, &str)],
+        limit: Duration,
+    ) -> Result<Captured, ContractError> {
+        let env = [&SAFE_ENV[..], env].concat();
         let mut all: Vec<&OsStr> = SAFE_OPTIONS.iter().map(OsStr::new).collect();
         all.extend_from_slice(args);
         let spec = Spec {
             program: &self.program,
             args: &all,
             cwd: dir,
-            env: &SAFE_ENV,
+            env: &env,
             limit,
         };
         exec::capture(self.machine, &spec, MAX_OUTPUT)
@@ -408,13 +420,13 @@ fn parse_worktrees(bytes: &[u8]) -> Vec<WorktreeEntry> {
 }
 
 #[cfg(unix)]
-fn path_of(bytes: &[u8]) -> PathBuf {
+pub(super) fn path_of(bytes: &[u8]) -> PathBuf {
     use std::os::unix::ffi::OsStrExt;
     PathBuf::from(OsStr::from_bytes(bytes))
 }
 
 #[cfg(not(unix))]
-fn path_of(bytes: &[u8]) -> PathBuf {
+pub(super) fn path_of(bytes: &[u8]) -> PathBuf {
     PathBuf::from(String::from_utf8_lossy(bytes).into_owned())
 }
 
