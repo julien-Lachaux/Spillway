@@ -1,0 +1,492 @@
+//! `rpc` and `serve`, run as built binaries with a throwaway home holding a matrix.
+#![cfg(unix)]
+
+#[path = "../../spillway-common/tests/support/executable.rs"]
+mod executable;
+
+use std::fs;
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+
+use serde_json::{json, Value};
+use tempfile::TempDir;
+
+const BIN: &str = env!("CARGO_BIN_EXE_spillway-orchestrator");
+
+const MATRIX: &str = r#"
+format = 1
+[[levels]]
+number = 1
+meaning = "low"
+[[levels]]
+number = 2
+meaning = "high"
+[[models]]
+id = "acme/free@1"
+provider = "acme"
+access = "free"
+level = 1
+private_code = true
+[[models]]
+id = "acme/top@1"
+provider = "acme"
+access = "subscription"
+level = 2
+validation = true
+private_code = true
+"#;
+
+struct Home(TempDir);
+
+struct Serve(Child);
+
+impl Drop for Serve {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+impl Home {
+    fn new() -> Self {
+        let home = Home(tempfile::tempdir().unwrap());
+        let matrix = home.0.path().join(".config/spillway");
+        fs::create_dir_all(&matrix).unwrap();
+        fs::write(matrix.join("routing.toml"), MATRIX).unwrap();
+        home
+    }
+
+    fn state(&self) -> PathBuf {
+        self.0.path().join(".local/state/spillway/orchestrator")
+    }
+
+    fn command(&self, arg: &str) -> Command {
+        let mut c = Command::new(BIN);
+        c.arg(arg)
+            .env_clear()
+            .env("HOME", self.0.path())
+            // An installed `spillway-env` must never be reached.
+            .env("PATH", self.0.path().join("bin"))
+            .env("SPILLWAY_TEST_TICK_MS", "50");
+        c
+    }
+
+    fn serve(&self) -> Serve {
+        let mut child = self
+            .command("serve")
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut first = String::new();
+        BufReader::new(child.stderr.take().unwrap())
+            .read_line(&mut first)
+            .unwrap();
+        assert!(first.starts_with("serving "), "{first}");
+        Serve(child)
+    }
+
+    fn send(&self, input: &[u8]) -> (Value, i32) {
+        let mut child = self
+            .command("rpc")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(input).unwrap();
+        let o = child.wait_with_output().unwrap();
+        let out = String::from_utf8(o.stdout).unwrap();
+        assert_eq!(out.lines().count(), 1, "one line: {out}");
+        (
+            serde_json::from_str(&out).unwrap(),
+            o.status.code().unwrap(),
+        )
+    }
+
+    fn call(&self, command: &str, actor: &str, args: Value) -> (Value, i32) {
+        let request = json!({"contract": 1, "command": command, "actor": actor, "args": args});
+        self.send(request.to_string().as_bytes())
+    }
+
+    fn ok(&self, command: &str, args: Value) -> Value {
+        let (reply, status) = self.call(command, "operator", args);
+        assert_eq!((status, &reply["ok"]), (0, &json!(true)), "{reply}");
+        reply["data"].clone()
+    }
+
+    fn fails(&self, command: &str, args: Value, code: &str) {
+        let (reply, status) = self.call(command, "operator", args);
+        assert_eq!(reply["error"]["code"], code, "{command}: {reply}");
+        let expected = match code {
+            "invalid_request" | "unknown_command" => 2,
+            _ => 1,
+        };
+        assert_eq!(status, expected, "{code}");
+    }
+
+    fn assign(&self) {
+        self.ok(
+            "project.assign",
+            json!({"project": "demo", "environments": ["vps-a", "local"]}),
+        );
+    }
+}
+
+fn task() -> Value {
+    json!({"project": "demo", "title": "Fix the login", "type": "code",
+           "instructions": "Do it.\nThen test.", "level": 2, "agent": "dev-back"})
+}
+
+fn with(key: &str, value: Value) -> Value {
+    let mut task = task();
+    task[key] = value;
+    task
+}
+
+fn mode(path: &Path) -> u32 {
+    fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+#[test]
+fn version_is_one_frozen_line_on_both_ways_in() {
+    let home = Home::new();
+    let o = home.command("version").output().unwrap();
+    let expected = format!(
+        r#"{{"name":"spillway-orchestrator","version":"{}","contract_min":1,"contract_max":1}}"#,
+        env!("CARGO_PKG_VERSION")
+    );
+    assert_eq!(String::from_utf8(o.stdout).unwrap(), expected + "\n");
+    assert_eq!(home.ok("version", json!({}))["contract_max"], 1);
+}
+
+#[test]
+fn reading_needs_no_service_and_creates_nothing() {
+    let home = Home::new();
+    let status = home.ok("status", json!({}));
+    assert_eq!(status["state"], "stopped");
+    assert_eq!(status["tasks"]["waiting"], 0);
+    assert_eq!(home.ok("task.list", json!({})), json!({"tasks": []}));
+    home.fails("task.show", json!({"task": "nope"}), "unknown_task");
+    home.fails("task.create", task(), "runtime_error");
+    assert!(!home.state().exists());
+}
+
+#[test]
+fn a_created_task_is_kept_and_read_back() {
+    let home = Home::new();
+    let serve = home.serve();
+    home.fails("task.create", task(), "project_not_assigned");
+    home.assign();
+    home.fails(
+        "project.assign",
+        json!({"project": "demo", "environments": ["vps-a"]}),
+        "project_already_assigned",
+    );
+    let card = json!({"id": "c1", "title": "Login", "list": "Doing"});
+    let (reply, status) = home.call("task.create", "acme/free@1", with("card", card.clone()));
+    assert_eq!(status, 0, "{reply}");
+    let created = reply["data"]["task"].clone();
+    let id = created["id"].as_str().unwrap();
+    assert_eq!(created["state"], "waiting");
+    assert_eq!(created["environment"], "automatic");
+    assert_eq!(created["lane"], "agent");
+    assert_eq!(created["card"], card);
+    // The service may have looked at it meanwhile: what a look changes is not compared.
+    let lasting = |mut task: Value| {
+        for key in ["waiting_reason", "not_before", "revision"] {
+            task.as_object_mut().unwrap().remove(key);
+        }
+        task
+    };
+    let shown = home.ok("task.show", json!({"task": id}))["task"].clone();
+    assert_eq!(lasting(shown), lasting(created.clone()));
+    let log = home.ok("task.log", json!({"task": id}));
+    assert_eq!(log["entries"][0]["message"], "created by acme/free@1");
+    let list = |args: Value| {
+        home.ok("task.list", args)["tasks"]
+            .as_array()
+            .unwrap()
+            .len()
+    };
+    assert_eq!(list(json!({"project": "demo", "state": "waiting"})), 1);
+    assert_eq!(list(json!({"state": "done"})), 0);
+    // Whole tasks in one call.
+    let whole = home.ok("task.list", json!({"full": true}))["tasks"][0].clone();
+    assert!(whole["instructions"].is_string(), "{whole}");
+    assert_eq!(list(json!({"project": "other"})), 0);
+
+    let status = home.ok("status", json!({}));
+    assert_eq!(status["state"], "running");
+    assert!(status["since"].is_string());
+    assert_eq!(status["tasks"]["waiting"], 1);
+    assert_eq!(status["projects"][0]["project"], "demo");
+
+    let state = home.state();
+    assert_eq!(mode(&state), 0o700);
+    assert_eq!(mode(&state.join("tasks")), 0o700);
+    for file in ["projects.json", "serve.lock", "serve.sock"] {
+        assert_eq!(mode(&state.join(file)), 0o600, "{file}");
+    }
+    assert_eq!(mode(&state.join(format!("tasks/{id}.json"))), 0o600);
+
+    // A second service on the same state is refused.
+    let o = home.command("serve").output().unwrap();
+    assert_eq!(o.status.code(), Some(1));
+    // After a restart the tasks are there, and the old socket is replaced.
+    drop(serve);
+    assert_eq!(home.ok("status", json!({}))["state"], "stopped");
+    let _serve = home.serve();
+    assert_eq!(list(json!({})), 1);
+    home.ok("task.create", task());
+    assert_eq!(list(json!({})), 2);
+}
+
+#[test]
+fn each_refusal_has_its_code_and_writes_nothing() {
+    let home = Home::new();
+    let _serve = home.serve();
+    home.assign();
+    for (key, value) in [
+        ("title", json!("")),
+        ("title", json!("two\nlines")),
+        ("title", json!("a\u{202e}b")),
+        ("title", json!("x".repeat(201))),
+        ("type", json!("shell")),
+        ("agent", json!("root")),
+        ("instructions", json!("  ")),
+        ("instructions", json!("x".repeat(48 * 1024 + 1))),
+        ("instructions", json!(7)),
+        ("level", json!("2")),
+        ("language", json!("Rust; rm -rf /")),
+        ("environment", json!("elsewhere")),
+        ("card", json!({"id": "c"})),
+        ("unexpected", json!(1)),
+    ] {
+        home.fails("task.create", with(key, value), "invalid_request");
+    }
+    for level in [0, 3, 4_294_967_297_u64] {
+        home.fails("task.create", with("level", json!(level)), "unknown_level");
+    }
+    for environments in [json!([]), json!(["a", "a"]), json!(["$(id)"]), json!("a")] {
+        home.fails(
+            "project.assign",
+            json!({"project": "other", "environments": environments}),
+            "invalid_request",
+        );
+    }
+    let (reply, status) = home.call(
+        "project.assign",
+        "acme/free@1",
+        json!({"project": "other", "environments": ["local"]}),
+    );
+    assert_eq!(
+        (status, &reply["error"]["code"]),
+        (1, &json!("not_permitted"))
+    );
+    home.fails("task.nope", json!({}), "unknown_command");
+    home.fails("task.stop", json!({}), "invalid_request");
+    home.fails("task.retry", json!({"task": "nope"}), "unknown_task");
+    home.fails("task.show", json!({"task": "../projects"}), "unknown_task");
+    home.fails("task.list", json!({"state": "lost"}), "invalid_request");
+    let (reply, status) = home.send(br#"{"contract":2,"command":"status"}"#);
+    assert_eq!(status, 3, "{reply}");
+    let (_, status) = home.send(&vec![b' '; 70_000]);
+    assert_eq!(status, 2);
+    assert_eq!(home.ok("task.list", json!({})), json!({"tasks": []}));
+
+    fs::remove_file(home.0.path().join(".config/spillway/routing.toml")).unwrap();
+    home.fails("task.create", task(), "not_configured");
+}
+
+/// A fake `spillway-env` for the local environment: one place, one session that ends when
+/// `ended` appears in the home folder.
+fn fake_env(home: &Home) {
+    let bin = home.0.path().join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let info = json!({
+        "name": "local", "kind": "local", "roles": ["dev"], "runner": null, "os": null,
+        "engine": "podman", "version": "0.1.0", "domain": "localhost", "url_scheme": "http",
+        "limits": {"max_workspaces": 2, "ceiling": null, "max_runs": null,
+                   "runs_ceiling": null, "editable": true},
+        "usage": {"workspaces": 0}, "auto_update": "off", "update": null,
+        "operator_set": true, "warnings": []
+    });
+    let repos = json!({"repositories": [{
+        "project": "demo", "forge": "github.com", "dir": "/r", "remote": "github/acme/demo",
+        "default_branch": "main", "key": {"fingerprint": "SHA256:x"}, "has_up_command": false,
+        "min_version": null, "last_fetch": null}]});
+    let providers = json!({"providers": [{"provider": "acme", "configured": true}]});
+    let changes = json!({"files": [{"path": "README", "added": 1, "removed": 0}]});
+    let data = |value: &Value| {
+        format!(
+            "printf '%s\\n' '{}'",
+            json!({"ok": true, "contract": 1, "data": value})
+        )
+    };
+    let session = |state: &str, outcome: Value| {
+        data(
+            &json!({"state": state, "attempt": 1, "outcome": outcome, "exit_code": 0,
+                     "tokens_in": 5, "tokens_out": 6}),
+        )
+    };
+    let script = format!(
+        "#!/bin/sh\nPATH=/usr/bin:/bin\nread -r request || :\n\
+         printf '%s\\n' \"$request\" >> \"$HOME/calls\"\n\
+         case $request in\n\
+         *'\"environment.info\"'*) {info} ;;\n\
+         *'\"repo.list\"'*) {repos} ;;\n\
+         *'\"provider.check\"'*) {providers} ;;\n\
+         *'\"workspace.up\"'*) {up} ;;\n\
+         *'\"agent.start\"'*) {running} ;;\n\
+         *'\"agent.show\"'*) if [ -e \"$HOME/ended\" ]; then {done}; else {running}; fi ;;\n\
+         *'\"workspace.changes\"'*) {changes} ;;\n\
+         *'\"project.definition\"'*) if [ -e \"$HOME/definition\" ]; then cat \"$HOME/definition\"; \
+         else {definition}; fi ;;\n\
+         *'\"project.refs\"'*) cat \"$HOME/refs\" ;;\n\
+         *'\"workspace.tests-'*) {tested} ;;\n\
+         *) exit 1 ;;\nesac\n",
+        info = data(&info),
+        repos = data(&repos),
+        providers = data(&providers),
+        up = data(&json!({"slug": "demo-task"})),
+        running = session("running", Value::Null),
+        done = session("exited", json!("done")),
+        changes = data(&changes),
+        definition = data(&json!({"definition": null, "lock": null})),
+        tested = data(&json!({"state": "exited", "outcome": "none", "lines": []})),
+    );
+    let path = bin.join("spillway-env");
+    executable::write_executable(&path, &script);
+}
+
+impl Home {
+    /// The task, once it is in `state`.
+    fn reaches(&self, id: &str, state: &str) -> Value {
+        for _ in 0..200 {
+            let task = self.ok("task.show", json!({ "task": id }))["task"].clone();
+            if task["state"] == state {
+                return task;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        panic!(
+            "not {state}: {}",
+            self.ok("task.show", json!({ "task": id }))
+        );
+    }
+}
+
+#[test]
+fn a_task_is_run_to_review_through_the_local_environment() {
+    let home = Home::new();
+    fake_env(&home);
+    let _serve = home.serve();
+    home.ok(
+        "project.assign",
+        json!({"project": "demo", "environments": ["local"], "session_timeout_seconds": 600}),
+    );
+    let instructions = "$(touch /tmp/x) \u{1b}[2J \"quoted\"\nsecond line";
+    let task = with("instructions", json!(instructions));
+    let mut task = task;
+    task["level"] = json!(1);
+    let id = home.ok("task.create", task)["task"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    home.reaches(&id, "running");
+    fs::write(home.0.path().join("ended"), "").unwrap();
+    let done = home.reaches(&id, "review");
+    assert_eq!(done["waiting_reason"], "reviewer");
+    assert_eq!(done["result"]["files"][0]["path"], "README");
+    assert_eq!(done["attempts"][0]["outcome"], "done");
+
+    let calls = fs::read_to_string(home.0.path().join("calls")).unwrap();
+    let start = calls
+        .lines()
+        .find(|l| l.contains("\"agent.start\""))
+        .unwrap();
+    let start: Value = serde_json::from_str(start).unwrap();
+    assert_eq!(start["actor"], "orchestrator");
+    assert_eq!(start["args"]["timeout_seconds"], 600);
+    assert!(start["args"]["brief"]
+        .as_str()
+        .unwrap()
+        .contains(instructions));
+
+    let journal = home.0.path().join(".local/state/spillway/attempts.jsonl");
+    assert_eq!(mode(&journal), 0o600);
+    let lines = fs::read_to_string(&journal).unwrap();
+    assert_eq!(lines.lines().count(), 2, "{lines}");
+    assert!(!lines.contains("second line"));
+
+    home.ok("task.stop", json!({ "task": id }));
+    home.fails("task.stop", json!({ "task": id }), "invalid_state");
+    let approve = json!({"task": id, "level": 2, "by": "Jane Doe"});
+    home.fails("task.approve", approve.clone(), "invalid_state");
+    let (reply, _) = home.call("task.approve", "acme/free@1", approve);
+    assert_eq!(reply["error"]["code"], "not_permitted");
+}
+
+#[test]
+fn a_rule_is_read_enabled_by_the_operator_and_shown() {
+    let home = Home::new();
+    fake_env(&home);
+    let commit = "a".repeat(40);
+    let rules = "schema_version = 1\n[rules.scan]\ntitle = \"Scan\"\non = \"push\"\n\
+                 agent = \"review-security\"\nlevel = 1\ninstructions = \"Look.\"\n";
+    for (name, data) in [
+        (
+            "refs",
+            json!({"project": "demo", "branches": [{"name": "main", "commit": commit}],
+                   "pull_requests": [], "truncated": false}),
+        ),
+        (
+            "definition",
+            json!({"definition": null, "lock": null, "commit": commit, "rules": rules,
+                   "omitted": []}),
+        ),
+    ] {
+        let answer = json!({"ok": true, "contract": 1, "data": data});
+        fs::write(home.0.path().join(name), format!("{answer}\n")).unwrap();
+    }
+    let _serve = home.serve();
+    home.fails(
+        "rule.runs",
+        json!({"project": "demo", "rule": "scan"}),
+        "project_not_assigned",
+    );
+    home.ok(
+        "project.assign",
+        json!({"project": "demo", "environments": ["local"]}),
+    );
+    let rule =
+        || home.ok("rule.list", json!({"project": "demo"}))["projects"][0]["rules"][0].clone();
+    for _ in 0..200 {
+        if rule().is_object() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let shown = rule();
+    assert_eq!(shown["action"]["agent"], "review-security");
+    assert_eq!(shown["environments"][0]["enabled"], false);
+
+    let enable = |enabled: bool| json!({"project": "demo", "rule": "scan", "environment": "local", "enabled": enabled});
+    for actor in ["orchestrator", "acme/free@1"] {
+        let (reply, status) = home.call("rule.enable", actor, enable(true));
+        assert_eq!(
+            (&reply["error"]["code"], status),
+            (&json!("not_permitted"), 1)
+        );
+    }
+    home.fails("rule.enable", json!({"project": "demo"}), "invalid_request");
+    home.ok("rule.enable", enable(true));
+    assert_eq!(rule()["environments"][0]["enabled"], true);
+    let runs = home.ok("rule.runs", json!({"project": "demo", "rule": "scan"}));
+    assert_eq!(runs["runs"], json!([]));
+    let state = home.state().join("rules/demo.json");
+    assert_eq!(mode(&state), 0o600);
+    home.ok("rule.enable", enable(false));
+    assert_eq!(rule()["environments"][0]["enabled"], false);
+}

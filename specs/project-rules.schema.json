@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:spillway:schema:project-rules:1",
+  "title": "Spillway project rules",
+  "description": "Automatic reactions of one project: when an event happens, start an agent or a run. This file only defines them. Whether a rule is enabled, and on which environment, is the operator's choice and is never written here.",
+  "type": "object",
+  "required": ["schema_version", "rules"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "description": "Version of this schema the file follows.",
+      "type": "integer",
+      "const": 1
+    },
+    "rules": {
+      "description": "One table per rule. The name of the table is the name of the rule: the operator's choices follow it, so renaming a rule turns it off.",
+      "type": "object",
+      "maxProperties": 50,
+      "propertyNames": { "pattern": "^[a-z0-9]([a-z0-9-]{0,48}[a-z0-9])?$" },
+      "additionalProperties": { "$ref": "#/$defs/rule" }
+    }
+  },
+  "$defs": {
+    "rule": {
+      "description": "One event, and the one thing it starts: `agent` or `run`.",
+      "type": "object",
+      "required": ["title", "on"],
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "description": "What people read, on one line.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f]+$",
+          "examples": ["Security analysis on each push"]
+        },
+        "on": {
+          "description": "The event: `push` (new commits on a branch), `pull-request` (one is opened) or `schedule` (a time of day).",
+          "enum": ["push", "pull-request", "schedule"],
+          "examples": ["push"]
+        },
+        "branches": {
+          "description": "For `push`: the branches watched, by name; a final `*` matches the rest of a name. Without it, the base branch of the project.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^([A-Za-z0-9_][A-Za-z0-9._/-]*\\*?|\\*)$"
+          },
+          "examples": [["main", "release/*"]]
+        },
+        "at": {
+          "description": "For `schedule`: the time of day, `HH:MM` on 24 hours.",
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "examples": ["03:00"]
+        },
+        "days": {
+          "description": "For `schedule`: the days of the week. Without it, every day.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 7,
+          "uniqueItems": true,
+          "items": { "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] },
+          "examples": [["mon", "thu"]]
+        },
+        "timezone": {
+          "description": "For `schedule`: the IANA time zone of `at`. Without it, UTC.",
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)*$",
+          "examples": ["Europe/Paris"]
+        },
+        "agent": {
+          "description": "The agent of the catalogue to start. It has to be active in the project.",
+          "type": "string",
+          "maxLength": 50,
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "examples": ["review-security"]
+        },
+        "level": {
+          "description": "For `agent`: the level of the task, which decides the model.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20,
+          "examples": [3]
+        },
+        "instructions": {
+          "description": "For `agent`: what it is asked to do. Never a secret.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000,
+          "examples": ["Look for secrets, injections and missing access checks."]
+        },
+        "run": {
+          "description": "The command to run on the runner, as an argv list: the program, then one item per argument. No shell runs it.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "prefixItems": [
+            { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[^\\u0000\\s]+$" }
+          ],
+          "items": { "type": "string", "maxLength": 4096, "pattern": "^[^\\u0000]*$" },
+          "examples": [["cargo", "audit"]]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,416 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:spillway:schema:project-definition:1",
+  "title": "Spillway project definition",
+  "description": "Facts about one project hosted by Spillway: its technology (languages, workspace commands, test tools, required container capabilities) and the Spillway agents and conventions it enables. Describe facts only: when a fact is unknown, write the exact value \"to-be-decided\" where allowed and add an entry to open_questions instead of guessing. Never put a secret (password, token, private key) anywhere in this file. Optional fields are omitted, never set to null.",
+  "type": "object",
+  "required": ["schema_version", "project", "languages"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "description": "Version of this schema the definition follows. Written by Spillway, not chosen by hand: each Spillway release reads one schema version and `spillway-project upgrade` migrates older definitions.",
+      "type": "integer",
+      "const": 1
+    },
+    "project": {
+      "description": "Identity of the project. Its id is `[<group>/]<name>`.",
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Project name: the repository name, i.e. the last segment of the forge path (`git@github.com:acme/demo-site.git` gives `demo-site`).",
+          "$ref": "#/$defs/name",
+          "examples": ["demo-site", "billing-api"]
+        },
+        "group": {
+          "description": "Optional group: one level above projects that gathers the repositories of one product (front end, back end, libraries) around a shared context. Omit when the project is not in a group.",
+          "$ref": "#/$defs/name",
+          "examples": ["shop"]
+        },
+        "remote": {
+          "description": "Where the repository lives, as `<forge>/<owner>/<repo>`. Omit for a project with no remote yet.",
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^[a-z0-9][a-z0-9.-]*/[A-Za-z0-9_.-]+/[A-Za-z0-9_][A-Za-z0-9_.-]*$",
+          "examples": ["github/acme/demo-site", "gitlab/acme/billing-api"]
+        },
+        "description": {
+          "description": "One or two sentences on what the project is, for people and agents.",
+          "type": "string",
+          "maxLength": 1000,
+          "examples": ["Marketing site of a small bakery, with an order form."]
+        },
+        "surfaces": {
+          "description": "Parts of the project, one or more: `ui` (screens a person uses), `service` (network API or background process), `library`, `cli`. Spillway enables its agents from them; when unknown, both the interface and the other agents are enabled.",
+          "anyOf": [
+            {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 4,
+              "uniqueItems": true,
+              "items": { "enum": ["ui", "service", "library", "cli"] }
+            },
+            { "$ref": "#/$defs/tbd" }
+          ],
+          "examples": [["ui", "service"], ["library"]]
+        }
+      }
+    },
+    "languages": {
+      "description": "Programming languages used in the repository, most important first. Free names, any language is accepted; use the common name of each language.",
+      "anyOf": [
+        {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
+          }
+        },
+        { "$ref": "#/$defs/tbd" }
+      ],
+      "examples": [["TypeScript"], ["Rust", "Python"], ["C"]]
+    },
+    "workspace": {
+      "description": "Commands that start and stop one workspace (one branch of the project running with its own URL). Run by spillway-env without a shell, from the worktree, with the SPILLWAY_WORKSPACE_* variables and a time limit. Omit `up` for a project whose workspaces are a worktree only (no running application, no URL).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "up": {
+          "description": "Command that builds and starts the workspace's containers and serves the web entry point as `ws-<slug>-web` on port 80. Argv list: the program, then each argument as its own item; no shell syntax (no pipes, `&&`, globs or variable expansion).",
+          "$ref": "#/$defs/argvOrTbd",
+          "examples": [["podman", "compose", "up", "--detach", "--build"], [".spillway/workspace-up.py"]]
+        },
+        "down": {
+          "description": "Command that stops and removes everything `up` created. Argv list, same rules as `up`.",
+          "$ref": "#/$defs/argvOrTbd",
+          "examples": [["podman", "compose", "down", "--volumes"], [".spillway/workspace-down.py"]]
+        },
+        "timeout_seconds": {
+          "description": "Time limit for `up` or `down`, in seconds. Capped by the environment's own maximum (1800 unless the environment sets another). Omit to use the environment's default (300 unless the environment sets another).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1800,
+          "examples": [300]
+        },
+        "reads": {
+          "description": "Files and folders of the repository that `up` and `down` read or run by themselves: compose file, makefile, container build file, scripts called by another script. Files named in the command are covered without being listed. The operator's approval of the commands covers their content: changing one asks for a new approval. Do not list what changes on every branch, such as the application's source.",
+          "type": "array",
+          "maxItems": 100,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/relativePath" },
+          "examples": [["compose.yaml", ".spillway/scripts"]]
+        },
+        "limits": {
+          "description": "Limits of each container of this project's workspaces, when the environment's own values do not suit it. Declare only the ones that must differ: each one replaces the environment's value (1 CPU, 512m, 256 PIDs unless the environment sets others). They are per container, not a total for the workspace.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cpus": {
+              "description": "CPUs one container may use, 0.01 to 1024; fractions are allowed.",
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 1024,
+              "examples": [2, 0.5]
+            },
+            "memory": {
+              "description": "Memory one container may use: a whole number followed by `m` (MiB, 8 to 999999) or `g` (GiB, 1 to 999).",
+              "type": "string",
+              "maxLength": 7,
+              "pattern": "^([89]m|[1-9][0-9]{1,5}m|[1-9][0-9]{0,2}g)$",
+              "examples": ["1g", "768m"]
+            },
+            "pids": {
+              "description": "Processes and threads one container may have, 1 to 4194304.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4194304,
+              "examples": [512]
+            }
+          }
+        }
+      }
+    },
+    "tests": {
+      "description": "Test tools of the project. Declare a kind only if the project has (or will have) such tests.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "unit": {
+          "description": "Unit tests.",
+          "$ref": "#/$defs/testTool"
+        },
+        "e2e": {
+          "description": "End-to-end tests, run against a started workspace.",
+          "$ref": "#/$defs/testTool"
+        }
+      }
+    },
+    "container": {
+      "description": "Container requirements. Declared commands always run in containers. The engine is chosen per environment, never by the project.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "requires": {
+          "description": "Engine capabilities the project needs, matched against the environment engine's capabilities before a workspace is created or work overflows there. Each one is an engine-neutral name among the accepted values. Absent or empty: any engine.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": ["rootless", "cpu-limit", "memory-limit", "pids-limit", "network-aliases", "read-only-rootfs", "stats", "log-timestamps"]
+          },
+          "default": [],
+          "examples": [["network-aliases", "memory-limit"]]
+        }
+      }
+    },
+    "agents": {
+      "description": "How this project's agents run, and which Spillway agents are enabled or disabled. `isolation`, `image` and `roles` are settings; every other key is an agent of the Spillway agent catalog, and an agent not listed follows the catalog's activation rules.",
+      "type": "object",
+      "maxProperties": 100,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]{0,63}$"
+      },
+      "properties": {
+        "isolation": {
+          "description": "`shared` (default): agents run under the environment's shared agent account. `container`: one container per agent, with only its workspace's worktree mounted.",
+          "enum": ["shared", "container"],
+          "default": "shared",
+          "examples": ["container"]
+        },
+        "image": {
+          "description": "Container image of this project's agents when `isolation` is `container`, unless a role declares its own, pinned by digest: `registry/path[:tag]@sha256:digest`, registry included; a tag alone is refused. Never invent a digest: write \"to-be-decided\" when it is not known. The agent is started as a program of this image, without its entry point; it needs `/bin/sh`. The image comes from the project; Spillway only adds the agent and its settings.",
+          "$ref": "#/$defs/pinnedImageOrTbd",
+          "examples": ["docker.io/library/node:22@sha256:0000000000000000000000000000000000000000000000000000000000000000"]
+        },
+        "roles": {
+          "description": "Images of the agent roles that need another one than `image`.",
+          "type": "object",
+          "maxProperties": 100,
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9-]{0,63}$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "required": ["image"],
+            "additionalProperties": false,
+            "properties": {
+              "image": {
+                "description": "Container image of this role's agents, pinned by digest like `image`.",
+                "$ref": "#/$defs/pinnedImageOrTbd",
+                "examples": ["docker.io/library/rust:1@sha256:0000000000000000000000000000000000000000000000000000000000000000"]
+              }
+            }
+          },
+          "examples": [{ "dev-back": { "image": "docker.io/library/rust:1@sha256:0000000000000000000000000000000000000000000000000000000000000000" } }]
+        }
+      },
+      "additionalProperties": { "$ref": "#/$defs/toggle" },
+      "examples": [{ "review-code": { "enabled": true }, "dev-front": { "enabled": false } }]
+    },
+    "conventions": {
+      "description": "Spillway conventions enabled or disabled for this project. Keys are defined by the Spillway agent catalog. Some conventions make a field mandatory (for example `unit-tests` requires `tests.unit`).",
+      "$ref": "#/$defs/toggleMap",
+      "examples": [{ "unit-tests": { "enabled": true } }]
+    },
+    "runs": {
+      "description": "How runners prepare and execute this project's runs (pre-push run, unit and e2e tests) offloaded from a dev environment. Never put secrets here.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "project_name": {
+          "description": "Name of the project on the runner side, when it differs from `project.name`.",
+          "$ref": "#/$defs/name",
+          "examples": ["demo-site"]
+        },
+        "prepare": {
+          "description": "Command run once in the run's container before the runs (install dependencies, build). Argv list, no shell syntax.",
+          "$ref": "#/$defs/argvOrTbd",
+          "examples": [["npm", "ci"], ["cargo", "fetch", "--locked"]]
+        },
+        "env": {
+          "description": "Non-secret environment variables set for every run. Names in upper case; the SPILLWAY_ prefix is reserved.",
+          "type": "object",
+          "maxProperties": 50,
+          "propertyNames": {
+            "pattern": "^[A-Z_][A-Z0-9_]{0,63}$",
+            "not": { "pattern": "^SPILLWAY_" }
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 1024
+          },
+          "examples": [{ "NODE_ENV": "test", "TZ": "UTC" }]
+        },
+        "env_template": {
+          "description": "Path, relative to the repository root, of a `.env` template for tests. Variable names and non-secret placeholder values only; secrets are supplied by the runner, never committed.",
+          "$ref": "#/$defs/relativePath",
+          "examples": [".env.test.example"]
+        },
+        "image": {
+          "description": "Container image of the run that executes this project's end-to-end tests, pinned by digest: `registry/path[:tag]@sha256:digest`, registry included; a tag alone is refused. Never invent a digest: write \"to-be-decided\" when it is not known. A runner refuses an end-to-end run of a project that does not declare it.",
+          "$ref": "#/$defs/pinnedImageOrTbd",
+          "examples": ["docker.io/library/node:22@sha256:0000000000000000000000000000000000000000000000000000000000000000"]
+        }
+      }
+    },
+    "open_questions": {
+      "description": "Facts that are still unknown. One entry per question; point to the field it blocks when there is one. Must be empty before the definition is final.",
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "required": ["question"],
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "description": "JSON pointer to the field this question blocks.",
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^(/[^/]*)*$",
+            "examples": ["/tests/e2e/tool"]
+          },
+          "question": {
+            "description": "The question, for the human to answer.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "examples": ["Which end-to-end test tool should the project use?"]
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "description": "Convention `unit-tests` enabled: `tests.unit` is mandatory.",
+      "if": {
+        "required": ["conventions"],
+        "properties": {
+          "conventions": {
+            "required": ["unit-tests"],
+            "properties": { "unit-tests": { "properties": { "enabled": { "const": true } } } }
+          }
+        }
+      },
+      "then": {
+        "required": ["tests"],
+        "properties": { "tests": { "required": ["unit"] } }
+      }
+    },
+    {
+      "description": "Convention `e2e-tests` enabled: `tests.e2e` is mandatory, and so is `workspace.up` (end-to-end tests run against a started workspace).",
+      "if": {
+        "required": ["conventions"],
+        "properties": {
+          "conventions": {
+            "required": ["e2e-tests"],
+            "properties": { "e2e-tests": { "properties": { "enabled": { "const": true } } } }
+          }
+        }
+      },
+      "then": {
+        "required": ["tests", "workspace"],
+        "properties": {
+          "tests": { "required": ["e2e"] },
+          "workspace": { "required": ["up"] }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "tbd": {
+      "description": "Explicit \"to be decided\" marker. Accepted while drafting; refused by final validation. Add a matching entry to open_questions.",
+      "const": "to-be-decided"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*$"
+    },
+    "relativePath": {
+      "description": "Path relative to the repository root, with `/` separators; no absolute path, no `..` segment.",
+      "type": "string",
+      "maxLength": 300,
+      "pattern": "^\\.?[A-Za-z0-9_][A-Za-z0-9._-]*(/\\.?[A-Za-z0-9_][A-Za-z0-9._-]*)*$"
+    },
+    "argv": {
+      "description": "A command as an argv list: the program (a name looked up in PATH, or a path relative to the repository root), then one item per argument. Run without a shell.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "prefixItems": [
+        { "type": "string", "minLength": 1, "maxLength": 300, "pattern": "^[^\\u0000\\s]+$" }
+      ],
+      "items": {
+        "type": "string",
+        "maxLength": 4096,
+        "pattern": "^[^\\u0000]*$"
+      }
+    },
+    "argvOrTbd": {
+      "anyOf": [
+        { "$ref": "#/$defs/argv" },
+        { "$ref": "#/$defs/tbd" }
+      ]
+    },
+    "testTool": {
+      "type": "object",
+      "required": ["tool", "command"],
+      "additionalProperties": false,
+      "properties": {
+        "tool": {
+          "description": "Name of the test tool or framework. Free name, any tool is accepted.",
+          "anyOf": [
+            { "type": "string", "minLength": 1, "maxLength": 100 },
+            { "$ref": "#/$defs/tbd" }
+          ],
+          "examples": ["cargo test", "pytest", "vitest", "Playwright", "CTest"]
+        },
+        "command": {
+          "description": "Command that runs these tests in a container. Argv list, no shell syntax.",
+          "$ref": "#/$defs/argvOrTbd",
+          "examples": [["cargo", "test", "--workspace"], ["pytest", "-q"], ["npx", "playwright", "test"]]
+        }
+      }
+    },
+    "pinnedImageOrTbd": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "^(localhost|[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+|[A-Za-z0-9.-]+:[0-9]{1,5})(/[a-z0-9]+([._-]+[a-z0-9]+)*)+(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?@sha256:[0-9a-f]{64}$"
+        },
+        { "$ref": "#/$defs/tbd" }
+      ]
+    },
+    "toggle": {
+      "type": "object",
+      "required": ["enabled"],
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "description": "true to enable, false to disable.",
+          "type": "boolean"
+        },
+        "overlay": {
+          "description": "Optional project overlay for this agent or convention: path, relative to the repository root, of a file that adds project-specific instructions.",
+          "$ref": "#/$defs/relativePath",
+          "examples": [".spillway/overlays/review-code.md"]
+        }
+      }
+    },
+    "toggleMap": {
+      "type": "object",
+      "maxProperties": 100,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]{0,63}$"
+      },
+      "additionalProperties": { "$ref": "#/$defs/toggle" }
+    }
+  }
+}

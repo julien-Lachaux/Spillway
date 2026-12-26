@@ -1,25 +1,37 @@
 #!/usr/bin/env bash
-# Phase 4 of the Spillway VPS setup: Traefik as the HTTPS entry point for dev
-# environments, https://<slug>.dev.<domain>, reachable from the Tailnet only.
+# Phase 4 of the Spillway VPS setup: Traefik as the HTTPS entry point for the
+# workspaces, https://<slug>.dev.<domain>, reachable from the Tailnet only.
 #
 #   - rootless container under the agent user, managed by Quadlet (systemd --user);
-#   - wildcard Let's Encrypt certificate via OVH DNS-01 (one cert for all envs);
+#   - wildcard Let's Encrypt certificate via OVH DNS-01 (one cert for all workspaces);
 #   - routes are YAML files in ~/.config/spillway/traefik/routes/ (file provider):
 #     no Podman socket is exposed to Traefik;
 #   - listens on 8443; nftables (bootstrap.sh) redirects Tailnet 443 to it.
 #
-# Run as spillway-agent, NOT root, with a TTY (it prompts for the OVH keys once):
-#   scp traefik-setup.sh vps-dev-1: && ssh -t vps-dev-1 bash traefik-setup.sh
+# Run as spillway-agent, NOT root, with a TTY (it prompts for the OVH keys once), through
+# `spillway-env setup`, or alone before the tooling is installed:
+#   scp traefik-setup.sh ../bin/spillway-settings.sh dev-server-1: && \
+#     ssh -t dev-server-1 SPILLWAY_DEV_DOMAIN=dev.<domain> \
+#       SPILLWAY_DNS_RESOLVERS="'<server>:53 <server>:53'" bash traefik-setup.sh
 set -euo pipefail
 
-DEV_DOMAIN="${DEV_DOMAIN:?set DEV_DOMAIN to the dev domain, e.g. dev.example.com}"
-OVH_ENDPOINT="${OVH_ENDPOINT:-ovh-eu}"
-TRAEFIK_IMAGE="${TRAEFIK_IMAGE:-docker.io/library/traefik:v3}"
-ACME_EMAIL="${ACME_EMAIL:-}"          # optional
-ACME_STAGING="${ACME_STAGING:-no}"    # yes = Let's Encrypt staging (untrusted certs)
-# DNS servers used to find the zone and check the TXT record. The zone's own
-# authoritative servers: public resolvers answered REFUSED from this VPS.
-DNS_RESOLVERS="${DNS_RESOLVERS:-ns103.ovh.net:53 dns103.ovh.net:53}"
+# Settings helper: next to this script when it was copied alone, else in the repo or installed.
+for SETTINGS_LIB in "$(dirname "${BASH_SOURCE[0]}")"/{.,../bin}/spillway-settings.sh /usr/local/bin/spillway-settings; do
+  [[ ! -r "$SETTINGS_LIB" ]] || break
+done
+# shellcheck source=../bin/spillway-settings.sh
+. "$SETTINGS_LIB" || { echo "ERROR: copy bin/spillway-settings.sh next to this script" >&2; exit 1; }
+adopt_former SPILLWAY_DEV_DOMAIN SPILLWAY_OVH_ENDPOINT SPILLWAY_TRAEFIK_IMAGE SPILLWAY_ACME_EMAIL \
+  SPILLWAY_ACME_STAGING SPILLWAY_DNS_RESOLVERS
+
+SPILLWAY_DEV_DOMAIN="${SPILLWAY_DEV_DOMAIN:?set SPILLWAY_DEV_DOMAIN to the dev domain, e.g. dev.example.com}"
+SPILLWAY_OVH_ENDPOINT="${SPILLWAY_OVH_ENDPOINT:-ovh-eu}"
+SPILLWAY_TRAEFIK_IMAGE="${SPILLWAY_TRAEFIK_IMAGE:-docker.io/library/traefik:v3}"
+SPILLWAY_ACME_EMAIL="${SPILLWAY_ACME_EMAIL:-}"          # optional
+SPILLWAY_ACME_STAGING="${SPILLWAY_ACME_STAGING:-no}"    # yes = Let's Encrypt staging (untrusted certs)
+# DNS servers used to find the zone and check the TXT record: the zone's own authoritative
+# servers (`dig +short NS <domain>`), since public resolvers may answer REFUSED from a server.
+SPILLWAY_DNS_RESOLVERS="${SPILLWAY_DNS_RESOLVERS:?set SPILLWAY_DNS_RESOLVERS to the DNS servers of the zone (dig +short NS <domain>), e.g. "ns1.example.com:53 ns2.example.com:53"}"
 
 CONF_DIR="$HOME/.config/spillway/traefik"
 ROUTES_DIR="$CONF_DIR/routes"
@@ -31,8 +43,11 @@ die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 # --- Preconditions ---------------------------------------------------------
 [[ $EUID -ne 0 ]] || die "run as the agent user, not root"
-[[ "$ACME_STAGING" =~ ^(yes|no)$ ]] || die "ACME_STAGING must be yes or no"
-[[ "$DEV_DOMAIN" =~ ^[a-z0-9.-]+$ ]] || die "invalid DEV_DOMAIN: $DEV_DOMAIN"
+[[ "$SPILLWAY_ACME_STAGING" =~ ^(yes|no)$ ]] || die "SPILLWAY_ACME_STAGING must be yes or no"
+[[ "$SPILLWAY_DEV_DOMAIN" =~ ^[a-z0-9.-]+$ ]] || die "invalid SPILLWAY_DEV_DOMAIN: $SPILLWAY_DEV_DOMAIN"
+for resolver in $SPILLWAY_DNS_RESOLVERS; do
+  [[ "$resolver" =~ ^[A-Za-z0-9.-]+:[0-9]+$ ]] || die "invalid SPILLWAY_DNS_RESOLVERS, <host>:<port> expected: $resolver"
+done
 [[ "$(podman info --format '{{.Host.Security.Rootless}}')" == "true" ]] || die "podman is not rootless"
 systemctl --user show-environment &>/dev/null || die "no systemd user session (is linger enabled?)"
 
@@ -54,10 +69,10 @@ done
 
 # --- Image, pinned by digest -----------------------------------------------
 log "Traefik image"
-podman pull -q "$TRAEFIK_IMAGE" >/dev/null
-digest="$(podman image inspect --format '{{.Digest}}' "$TRAEFIK_IMAGE")"
+podman pull -q "$SPILLWAY_TRAEFIK_IMAGE" >/dev/null
+digest="$(podman image inspect --format '{{.Digest}}' "$SPILLWAY_TRAEFIK_IMAGE")"
 [[ "$digest" == sha256:* ]] || die "could not resolve image digest"
-pinned_image="${TRAEFIK_IMAGE%:*}@$digest"
+pinned_image="${SPILLWAY_TRAEFIK_IMAGE%:*}@$digest"
 echo "Pinned: $pinned_image"
 
 # --- Static configuration --------------------------------------------------
@@ -82,7 +97,7 @@ entryPoints:
       tls:
         certResolver: ovh
         domains:
-          - main: "*.${DEV_DOMAIN}"
+          - main: "*.${SPILLWAY_DEV_DOMAIN}"
 providers:
   file:
     directory: /etc/traefik/routes
@@ -92,14 +107,14 @@ certificatesResolvers:
     acme:
       storage: /data/acme.json
 EOF
-  [[ -n "$ACME_EMAIL" ]] && echo "      email: \"$ACME_EMAIL\""
-  [[ "$ACME_STAGING" == "yes" ]] && echo "      caServer: https://acme-staging-v02.api.letsencrypt.org/directory"
+  [[ -n "$SPILLWAY_ACME_EMAIL" ]] && echo "      email: \"$SPILLWAY_ACME_EMAIL\""
+  [[ "$SPILLWAY_ACME_STAGING" == "yes" ]] && echo "      caServer: https://acme-staging-v02.api.letsencrypt.org/directory"
   cat <<'EOF'
       dnsChallenge:
         provider: ovh
         resolvers:
 EOF
-  for resolver in $DNS_RESOLVERS; do
+  for resolver in $SPILLWAY_DNS_RESOLVERS; do
     echo "          - \"$resolver\""
   done
 } > "$CONF_DIR/traefik.yml"
@@ -120,7 +135,7 @@ EOF
 # --- Quadlet units ---------------------------------------------------------
 log "Quadlet units ($QUADLET_DIR)"
 cat > "$QUADLET_DIR/edge.network" <<'EOF'
-# Managed by traefik-setup.sh. Shared by Traefik and the web container of each env.
+# Managed by traefik-setup.sh. Shared by Traefik and the web container of each workspace.
 [Network]
 NetworkName=edge
 EOF
@@ -129,7 +144,7 @@ EOF
   cat <<EOF
 # Managed by traefik-setup.sh - re-run it to update the image.
 [Unit]
-Description=Traefik, HTTPS entry point for Spillway dev environments
+Description=Traefik, HTTPS entry point for the Spillway workspaces
 
 [Container]
 ContainerName=traefik
@@ -140,7 +155,7 @@ PublishPort=8443:8443
 Volume=$CONF_DIR/traefik.yml:/etc/traefik/traefik.yml:ro
 Volume=$ROUTES_DIR:/etc/traefik/routes:ro
 Volume=traefik-acme:/data
-Environment=OVH_ENDPOINT=$OVH_ENDPOINT
+Environment=OVH_ENDPOINT=$SPILLWAY_OVH_ENDPOINT
 EOF
   for name in "${OVH_SECRETS[@]}"; do
     upper="${name^^}"

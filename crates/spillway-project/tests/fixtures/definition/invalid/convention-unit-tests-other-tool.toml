@@ -1,0 +1,13 @@
+#! level draft
+#! schema_violation 9 /tests missing required field "unit", because conventions/unit-tests is enabled
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+
+[tests]
+e2e = { tool = "pytest", command = ["pytest"] }
+
+[conventions]
+unit-tests = { enabled = true }

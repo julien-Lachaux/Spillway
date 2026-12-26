@@ -1,0 +1,24 @@
+[package]
+name = "spillway-ui-commands"
+version.workspace = true
+edition.workspace = true
+description = "The commands of the desktop interface: the view's data and actions, over the client's transport and the data core. Free of Tauri, which only wraps them."
+
+# `rusqlite` 0.44, through `spillway-ui-data`.
+rust-version = "1.89"
+
+[dependencies]
+jiff = { version = "1", default-features = false, features = ["std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+spillway = { path = "../spillway" }
+spillway-common = { path = "../spillway-common" }
+spillway-log = { path = "../spillway-log" }
+spillway-orchestrator = { path = "../spillway-orchestrator" }
+spillway-project = { path = "../spillway-project" }
+spillway-routing = { path = "../spillway-routing" }
+spillway-ui-data = { path = "../spillway-ui-data" }
+toml = "1"
+
+[dev-dependencies]
+tempfile = "3"

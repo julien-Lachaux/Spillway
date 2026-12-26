@@ -1,0 +1,247 @@
+<script setup lang="ts">
+// The form of a new environment, inside its dialog: the machine and its roles, then what it
+// presents, to be confirmed. Nothing is added before that.
+import { nextTick, reactive, ref, useId, useTemplateRef, watch } from "vue";
+
+import { usePerform } from "../actions";
+import type { DataClient } from "../data/client";
+import type { OfferedEnvironment, Role } from "../data/types";
+import { CommandFailure, explain, type Explained } from "../failure";
+import { href } from "../route";
+import { formText as say, role, roleHelp, text } from "../strings";
+
+const props = defineProps<{ client: DataClient }>();
+
+type Field = "name" | "address" | "roles";
+const ROLES = ["dev", "runner", "orchestrator"] as const satisfies Role[];
+/** The field to look at again after a refusal of the core. */
+const fieldOf: Record<string, Field> = {
+  name_taken: "name",
+  invalid_request: "address",
+  server_unknown: "address",
+  ssh_key_refused: "address",
+};
+
+const step = ref<"form" | "confirm" | "roles">("form");
+const form = reactive({ name: "", address: "", roles: ["dev"] as Role[] });
+const offered = ref<OfferedEnvironment | null>(null);
+/** The operator says the fingerprint is the machine's: never ticked for them. */
+const confirmed = ref(false);
+const busy = ref(false);
+const status = ref("");
+const failure = ref<(Explained & { field: Field | null }) | null>(null);
+const heading = useTemplateRef("heading");
+const id = useId();
+const perform = usePerform();
+
+watch(form, () => {
+  status.value = "";
+  failure.value = null;
+});
+
+const refusal = (field: Field) => (failure.value?.field === field ? failure.value : null);
+const describedBy = (field: Field) => (refusal(field) ? `${id}-${field}-refused ${id}-${field}-hint` : `${id}-${field}-hint`);
+
+async function refuse(field: Field | null, why: Explained): Promise<void> {
+  status.value = "";
+  failure.value = { ...why, field };
+  if (!field) return;
+  await nextTick();
+  document.getElementById(`${id}-${field}`)?.focus();
+}
+
+async function go(to: typeof step.value): Promise<void> {
+  step.value = to;
+  await nextTick();
+  (heading.value ?? document.getElementById(`${id}-name`))?.focus();
+}
+
+/** As the core: checked here first, so that a mistake is told at once and at its field. */
+function mistake(): [Field, string] | null {
+  if (form.name === "local") return ["name", say.localName];
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(form.name)) return ["name", say.badName];
+  if (!/^([\w.][\w.-]*@)?[\w.][\w.-]*$/.test(form.address)) return ["address", say.badAddress];
+  if (form.roles.length === 0) return ["roles", say.noRole];
+  return null;
+}
+
+async function attempt(during: string, call: () => Promise<void>): Promise<void> {
+  if (busy.value) return;
+  busy.value = true;
+  failure.value = null;
+  status.value = during;
+  try {
+    await call();
+  } catch (error) {
+    const field = step.value === "form" && error instanceof CommandFailure ? fieldOf[error.code] : undefined;
+    await refuse(field ?? null, explain(error));
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function test(): Promise<void> {
+  if (busy.value) return;
+  const wrong = mistake();
+  if (wrong) return refuse(wrong[0], { text: wrong[1], detail: null });
+  const asked = { name: form.name, address: form.address };
+  await attempt(text.connecting, async () => {
+    const found = await props.client.probeEnvironment(asked.name, asked.address);
+    // The fields changed meanwhile: this answer is about another machine.
+    if (asked.name !== form.name || asked.address !== form.address) return;
+    offered.value = found;
+    confirmed.value = false;
+    status.value = text.connected(found.version);
+    await go("confirm");
+  });
+}
+
+function back(): void {
+  if (busy.value) return;
+  offered.value = null;
+  confirmed.value = false;
+  status.value = "";
+  failure.value = null;
+  void go("form");
+}
+
+async function requestRoles(name: string): Promise<void> {
+  await perform(() => props.client.requestRoles(name, [...form.roles]), say.rolesRequested(name));
+  location.hash = href("environments", name);
+}
+
+async function add(): Promise<void> {
+  const shown = offered.value;
+  if (!shown || busy.value) return;
+  if (!confirmed.value) {
+    status.value = text.confirmFirst;
+    return;
+  }
+  await attempt(text.adding, async () => {
+    try {
+      await perform(
+        async () => void (await props.client.addEnvironment(shown.name, shown.address, shown.fingerprint)),
+        text.environmentAdded(shown.name),
+      );
+    } catch (error) {
+      // What was confirmed no longer holds: it is to be tested and confirmed again.
+      offered.value = null;
+      confirmed.value = false;
+      await go("form");
+      throw error;
+    }
+    if (shown.blocked) {
+      location.hash = href("environments", shown.name);
+      return;
+    }
+    try {
+      await requestRoles(shown.name);
+    } catch (error) {
+      // It is added all the same: only the roles are left to do.
+      await go("roles");
+      throw error;
+    }
+  });
+}
+</script>
+
+<template>
+  <form v-if="step === 'form'" class="form" novalidate @submit.prevent="test">
+    <p class="detail">{{ say.environmentLead }}</p>
+    <!-- This computer is always there: only a server can be added. -->
+    <fieldset class="choices">
+      <legend class="visually-hidden">{{ say.kind }}</legend>
+      <label class="choice">
+        <input type="radio" :name="`${id}-kind`" disabled />
+        <span><strong>{{ say.localChoice }}</strong><span class="detail">{{ say.localExists }}</span></span>
+      </label>
+      <label class="choice">
+        <input type="radio" :name="`${id}-kind`" checked />
+        <span><strong>{{ say.sshChoice }}</strong><span class="detail">{{ say.sshAbout }}</span></span>
+      </label>
+    </fieldset>
+
+    <template v-for="field in (['name', 'address'] as const)" :key="field">
+      <label :for="`${id}-${field}`">{{ say[field] }}</label>
+      <input
+        :id="`${id}-${field}`"
+        v-model.trim="form[field]"
+        type="text"
+        required
+        :maxlength="field === 'name' ? 63 : 255"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        :aria-invalid="refusal(field) !== null"
+        :aria-describedby="describedBy(field)"
+      />
+      <div v-if="refusal(field)" :id="`${id}-${field}-refused`" role="alert" class="reason">{{ failure!.text }}</div>
+      <p v-if="refusal(field)?.detail" class="detail"><code>{{ failure!.detail }}</code></p>
+      <p :id="`${id}-${field}-hint`" class="detail">{{ field === "name" ? say.nameHint : say.addressHint }}</p>
+    </template>
+
+    <fieldset :id="`${id}-roles`" class="choices" tabindex="-1" :aria-describedby="describedBy('roles')">
+      <legend>{{ say.roles }}</legend>
+      <label v-for="name in ROLES" :key="name" class="check">
+        <input :id="`${id}-role-${name}`" v-model="form.roles" type="checkbox" :value="name" />
+        <span><strong>{{ role[name] }}</strong> <span class="detail">{{ roleHelp[name] }}</span></span>
+      </label>
+      <label class="check">
+        <input type="checkbox" disabled />
+        <span><strong>{{ role.sensei }}</strong> <span class="detail">{{ say.senseiOnlyLocal }}</span></span>
+      </label>
+      <p v-if="refusal('roles')" :id="`${id}-roles-refused`" role="alert" class="reason">{{ failure!.text }}</p>
+      <p :id="`${id}-roles-hint`" class="detail">{{ say.rolesHint }}</p>
+    </fieldset>
+
+    <div v-if="failure && !failure.field" class="banner">
+      <div role="alert"><p><strong>{{ failure.text }}</strong></p></div>
+      <p v-if="failure.detail" class="detail"><code>{{ failure.detail }}</code></p>
+    </div>
+    <p class="actions"><button type="submit" class="primary" :aria-disabled="busy">{{ text.testConnection }}</button></p>
+  </form>
+
+  <form v-else-if="step === 'confirm' && offered" class="form" @submit.prevent="add">
+    <h2 ref="heading" tabindex="-1">{{ say.confirmTitle }}</h2>
+    <dl>
+      <dt>{{ say.name }}</dt>
+      <dd class="mono">{{ offered.name }}</dd>
+      <dt>{{ say.address }}</dt>
+      <dd class="mono">{{ offered.address }}</dd>
+      <dt>{{ say.target }}</dt>
+      <dd class="mono">{{ say.targetValue(offered.target.user, offered.target.server, offered.target.port) }}</dd>
+      <dt>{{ say.roles }}</dt>
+      <dd>{{ form.roles.map((name) => role[name]).join(", ") }}</dd>
+      <dt>{{ text.fingerprint }}</dt>
+      <dd class="mono">{{ offered.fingerprint }}</dd>
+    </dl>
+    <p class="detail">{{ text.howToCheck }}</p>
+    <div v-if="offered.blocked" class="banner" data-severity="warning">
+      <p>{{ text.blockedAfter(offered.blocked) }}</p>
+      <p>{{ say.rolesBlocked }}</p>
+    </div>
+    <label class="check">
+      <input v-model="confirmed" type="checkbox" />
+      {{ text.confirmFingerprint }}
+    </label>
+    <p class="actions">
+      <button type="button" :aria-disabled="busy" @click="back">{{ say.back }}</button>
+      <button type="submit" class="primary" :aria-disabled="busy || !confirmed">{{ offered.blocked ? text.addAnyway : text.add }}</button>
+    </p>
+  </form>
+
+  <template v-else-if="step === 'roles'">
+    <h2 ref="heading" tabindex="-1">{{ say.rolesFailedTitle(form.name) }}</h2>
+    <div v-if="failure" class="banner">
+      <div role="alert"><p>{{ failure.text }}</p></div>
+      <p v-if="failure.detail" class="detail"><code>{{ failure.detail }}</code></p>
+    </div>
+    <p class="actions">
+      <a class="btn" :href="href('environments', form.name)">{{ say.openEnvironment }}</a>
+      <button type="button" class="primary" :aria-disabled="busy" @click="attempt(text.connecting, () => requestRoles(form.name))">
+        {{ say.retryRoles }}
+      </button>
+    </p>
+  </template>
+  <p role="status">{{ status }}</p>
+</template>

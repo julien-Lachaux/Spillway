@@ -8,13 +8,13 @@ migration `0002-project-folders.sh` and bumps `LAYOUT_VERSION` to 2 in every gua
 
 ## Why
 
-On `vps-dev-1` the agent's working files are spread over three top-level folders with three
+On an environment the agent's working files are spread over three top-level folders with three
 different layouts:
 
 | What | Today | Set by |
 | --- | --- | --- |
 | Clones | `~/repos/<forge>/<owner>/<repo>` | `repo-add` |
-| Worktrees | `~/worktrees/<repo>/<slug>` | `spillway-env up` |
+| Worktrees | `~/worktrees/<repo>/<slug>` | `spillway-env workspace up` |
 | Briefs, test reports, logs, mockups | `~/briefs/` (flat, every project mixed) | nobody: improvised by an orchestrator session |
 
 Operator's decisions (2026-12-10): one working folder per project, with no forge or owner
@@ -24,7 +24,7 @@ level, optionally inside a group, under a configurable root:
 <root>/                   # default ~/spillway, configurable
   <project>/
     repo/                 # the clone (repo-add)
-    worktrees/<slug>/     # one per environment (spillway-env)
+    worktrees/<slug>/     # one per workspace (spillway-env)
     briefs/               # orchestrator documents: briefs, test reports, logs, mockups
   <group>/                # optional, one level only
     .spillway-group       # marker: this folder is a group, not a project
@@ -35,12 +35,12 @@ level, optionally inside a group, under a configurable root:
 ## Rules
 
 - **Root.** New key `SPILLWAY_ROOT` in `/etc/spillway/environment.conf` (root-owned, already
-  holds `MAX_ENVS`), parsed like `MAX_ENVS`, never sourced. Precedence: `SPILLWAY_ROOT` in the
-  environment (tests, `verify-envs.sh`), then the file, then `$HOME/spillway`. It must be an
+  holds `SPILLWAY_MAX_WORKSPACES`), parsed like `SPILLWAY_MAX_WORKSPACES`, never sourced. Precedence: `SPILLWAY_ROOT` in the
+  environment (tests, `verify-workspaces.sh`), then the file, then `$HOME/spillway`. It must be an
   absolute path without `..`; anything else is an error. It replaces `REPOS_DIR` (repo-add)
-  and `WORKTREES_DIR` (spillway-env). Generalise the `max_envs` parser into a
-  `conf_get <file> <key>` pure helper, copied in each `bin/` script that needs it (they are
-  installed standalone and cannot source each other).
+  and `WORKTREES_DIR` (spillway-env). Generalise the `max_workspaces` parser into a
+  `conf_get <file> <key>` pure helper. (Since 2026-12-22 it lives once, in
+  `bin/spillway-settings.sh`, installed next to the tools, which source it.)
 - **Project name.** The last segment of the forge path, unchanged (`git@github.com:o/my_site.git`
   gives `my_site`). `parse_url` already restricts the characters.
 - **Groups.** A group is a folder directly under the root holding a `.spillway-group` marker
@@ -80,7 +80,7 @@ spillway-group move <project-ref> --root  # move it back to the root
 
 `move` relocates the whole project folder, so it needs the same relinking as migration 0002
 below: `git worktree repair`, rewrite of `REPO=`/`WORKTREE=` in the state files, re-run of the
-project hook for each live environment, rename of the Claude Code history folders and
+project hook for each live workspace, rename of the Claude Code history folders and
 `~/.claude.json` keys. The two implementations stay separate: a migration is frozen and never
 calls a `bin/` script (task 1 contract); both are tested. Guarded by `LAYOUT_VERSION=2`. Same
 preconditions as the migration (no process with its working directory in the project,
@@ -89,15 +89,15 @@ idempotent. Group removal is out of scope (an empty group can be removed by hand
 
 ### `bin/spillway-env.sh`
 
-- `up` accepts a project reference or a path: `spillway-env up <project-ref|repo-dir> <branch>`.
+- `up` accepts a project reference or a path: `spillway-env workspace up <project-ref|repo-dir> <branch>`.
 - The resolved toplevel must be `<root>/<project>/repo` or `<root>/<group>/<project>/repo`
   (group with its marker); anything else is refused ("not a Spillway project, clone it with
   repo-add").
 - Worktree: `<project-dir>/worktrees/<slug>`. Remove `WORKTREES_DIR`.
 - State files keep `REPO=` and `WORKTREE=` (now the new paths). Slugs and URLs do not change
-  (still global, `https://<slug>.<DEV_DOMAIN>`), including after a `spillway-group move`.
+  (still global, `https://<slug>.<SPILLWAY_DEV_DOMAIN>`), including after a `spillway-group move`.
 
-### `verify/verify-envs.sh`
+### `verify/verify-workspaces.sh`
 
 - Run with `SPILLWAY_ROOT` set to a `mktemp -d` and the demo repo created at
   `$SPILLWAY_ROOT/spillway-demo/repo`, so the check never writes into the real root.
@@ -115,15 +115,15 @@ idempotent. Group removal is out of scope (an empty group can be removed by hand
   refused; the worktree lands in `<project-dir>/worktrees/<slug>`; `up` on a repo outside the
   layout is refused; `down` removes the worktree and leaves `repo/` and `briefs/` untouched.
 - New `spillway-group.bats`: `create` (idempotent, refuses a project name, refuses nesting);
-  `move` lifecycle on a throwaway `HOME` with a live environment (state rewritten, hook re-run,
-  `git worktree list` points to the new paths) and a worktree without environment; `move --root`
+  `move` lifecycle on a throwaway `HOME` with a live workspace (state rewritten, hook re-run,
+  `git worktree list` points to the new paths) and a worktree without a workspace; `move --root`
   back; refusal when a process has its working directory inside the project.
 
 ### Docs
 
 - `README.md` (repo-add, spillway-env, new spillway-group section, Limits section for the new
-  `SPILLWAY_ROOT` key) and `skills/spillway-env/SKILL.md`: new paths, project references,
-  `spillway-env up <project> <branch>`.
+  `SPILLWAY_ROOT` key) and `skills/spillway-workspace/SKILL.md`: new paths, project references,
+  `spillway-env workspace up <project> <branch>`.
 - `SKILL.md`, new rule under "Rules": documents written for or by agents about a project
   (briefs, test reports, logs, mockups) go in `<project-dir>/briefs/`, never in the home root
   or in a worktree. Reference worktrees in a brief by their full path.
@@ -137,8 +137,11 @@ idempotent. Group removal is out of scope (an empty group can be removed by hand
 
 `# run-as: agent`. Follows the task 1 contract (`plan`, `check`, `apply`, idempotent, frozen,
 self-contained). It moves every project to the root (no group); the operator can group them
-afterwards with `spillway-group move`. It reads `SPILLWAY_ROOT` from
-`/etc/spillway/environment.conf` like the `bin/` scripts (copy of `conf_get`).
+afterwards with `spillway-group move`. It reads `SPILLWAY_ROOT` and `EDGE_NETWORK` (default
+`edge`) from `/etc/spillway/environment.conf` like the `bin/` scripts (copy of `conf_get`):
+it runs under `env -i`. Header `# requires: git python3 find sed`. `plan` warns that each
+live environment whose worktree moves is restarted by running the project's own
+`up` hook (code from the project's repository) as the agent user.
 
 **`check`** (refuses otherwise, with the reason):
 - No process of the agent has its working directory under `~/repos` or `~/worktrees`
@@ -156,7 +159,7 @@ afterwards with `spillway-group move`. It reads `SPILLWAY_ROOT` from
    one from `~/worktrees/<project>/<slug>` to `<root>/<project>/worktrees/<slug>`, then
    `git -C <root>/<project>/repo worktree repair <new paths...>` and `git worktree prune`.
 3. For the worktrees that have a state file in `~/.local/state/spillway/envs/` (and only those),
-   rewrite `REPO=` and `WORKTREE=`, then run the project hook `.spillway/env.sh up` from the new
+   rewrite `REPO=` and `WORKTREE=`, then run the project hook (`up`) from the new
    worktree with the same environment variables `spillway-env` passes (rebuilt from the state
    file), so the containers restart from the new path. Do not call `spillway-env`: frozen.
 4. Claude Code history is keyed by path: rename each `~/.claude/projects/<old>` folder to the
@@ -169,7 +172,7 @@ afterwards with `spillway-group move`. It reads `SPILLWAY_ROOT` from
 5. Create `<root>/<project>/worktrees/` and `briefs/`.
 
 Then remove `~/repos/<forge>/...` and `~/worktrees/` once empty (including the leftover empty
-`~/worktrees/spillway-demo` from an earlier `verify-envs` run).
+`~/worktrees/spillway-demo` from an earlier `verify-workspaces` run).
 
 `~/briefs/` is not moved (the migration cannot know which project it belongs to). `plan` and
 `apply` print a line about it if it exists. On today's VPS everything in it belongs to the
@@ -185,7 +188,7 @@ absolute worktree paths that agents follow: run the migration between lots, or r
 
 **Test** (`tests/migration-0002.bats`, throwaway `HOME`): a fixture with two projects, a worktree
 with a state file, a worktree **without** one (a real case on the VPS: a project with
-several worktrees and no environment), a fake `~/.claude/projects` and `~/.claude.json`, and a stub hook. Cases: `plan`
+several worktrees and no workspace), a fake `~/.claude/projects` and `~/.claude.json`, and a stub hook. Cases: `plan`
 lists every move and changes nothing; `apply` result; second `apply` is a no-op; `check` refuses
 on a dirty worktree, an open working directory and a duplicate project name.
 
@@ -207,8 +210,8 @@ project's Claude hooks (`.claude/hooks/state`, `audit.log`), which is history an
 - `shellcheck -S warning scripts/vps-dev-setup/*/*.sh` and `bats scripts/vps-dev-setup/tests/`
   pass.
 - On the VPS, after `spillway-update` and `spillway-migrate apply`: `spillway-migrate status`
-  says version 2, up to date; `repo-add --list` and `spillway-env ls` show every repo and
-  environment, each environment URL answers, `verify-envs.sh` passes, `~/repos`, `~/worktrees`
+  says version 2, up to date; `repo-add --list` and `spillway-env workspace ls` show every repo and
+  workspace, each workspace URL answers, `verify-workspaces.sh` passes, `~/repos`, `~/worktrees`
   and `~/briefs` are gone, and `claude --resume` from a project's `repo/` lists its old sessions.
 
 ## Out of scope

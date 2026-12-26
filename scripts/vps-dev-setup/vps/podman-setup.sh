@@ -3,19 +3,88 @@
 # user, subordinate UID/GID ranges and swap.
 #
 # Requires bootstrap.sh to have run (agent user, linger, cgroup delegation).
-# Run as root (ssh vps-dev-1, then /bin/su -). Idempotent.
+# Run as root (ssh dev-server-1-operator, then /bin/su -). Idempotent.
 set -euo pipefail
 # Never trust the caller's PATH: a plain `su` keeps the agent user's PATH,
 # which would let agent-controlled directories shadow system binaries.
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
-AGENT_USER="${AGENT_USER:-spillway-agent}"
-SWAP_SIZE_GB="${SWAP_SIZE_GB:-4}"
-SWAP_FILE="${SWAP_FILE:-/swapfile}"
+# Settings helper: next to this script when it was copied alone, else in the repo or installed.
+for SETTINGS_LIB in "$(dirname "${BASH_SOURCE[0]}")"/{.,../bin}/spillway-settings.sh /usr/local/bin/spillway-settings; do
+  [[ ! -r "$SETTINGS_LIB" ]] || break
+done
+# shellcheck source=../bin/spillway-settings.sh
+. "$SETTINGS_LIB" || { echo "ERROR: copy bin/spillway-settings.sh next to this script" >&2; exit 1; }
+adopt_former SPILLWAY_AGENT_USER SPILLWAY_SWAP_SIZE_GB SPILLWAY_SWAP_FILE
+
+AGENT_USER="${SPILLWAY_AGENT_USER:-spillway-agent}"
+SPILLWAY_SWAP_SIZE_GB="${SPILLWAY_SWAP_SIZE_GB:-4}"
+SPILLWAY_SWAP_FILE="${SPILLWAY_SWAP_FILE:-/swapfile}"
 SUBID_COUNT=65536
 
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+
+# --- What runs as the agent (tested in tests/podman-setup.bats) ------------
+
+# printable: stdin to stdout without the control characters a terminal would act on (C0 but
+# tab and newline, DEL, C1). Unbuffered, so a prompt shows. It outlives a Ctrl-C to print the end.
+# With --watch, the first line is a process id: once that process is over, what is already there is
+# printed and the reading stops, even if something it left behind still holds the pipe.
+printable() {
+  perl -e '$SIG{INT} = $SIG{TERM} = $SIG{HUP} = "IGNORE"; $| = 1; my ($held, $watch, $end) = ("", "", 0);
+    if (@ARGV) { while (sysread(STDIN, my $c, 1)) { last if $c eq "\n"; $watch .= $c } }
+    while (1) {
+      if ($watch && !$end) {
+        my $stat = "";
+        if (open(my $f, "<", "/proc/$watch/stat")) { $stat = <$f> // "" }
+        $end = time + 2 if $stat !~ /\) [^ZX]/;
+      }
+      my $ready = "";
+      vec($ready, 0, 1) = 1;
+      if (select($ready, undef, undef, $watch ? 0.2 : undef) <= 0) { last if $end; next }
+      last unless sysread(STDIN, my $in, 4096);
+      local $_ = $held . $in;
+      tr/\x00-\x08\x0b-\x1f\x7f//d;
+      1 while s/\xc2[\x80-\x9f]//g;
+      $held = s/\xc2\z// ? "\xc2" : "";
+      print;
+      last if $end && time >= $end;
+    }' -- "$@"
+}
+
+# detached <command>...: run it in a session of its own, so that nothing it starts can open
+# this terminal, with its output filtered. It keeps the caller's stdin; signals are passed on.
+# It returns when the command does: what the command left running is not waited for, nor stopped.
+detached() {
+  {
+    {
+      printf '%s\n' "$BASHPID"
+      setsid "$@" <&3 3<&- 2>&1 &
+      local pid=$! status=0
+      trap 'kill -TERM -- "-$pid" 2>/dev/null' INT TERM HUP
+      wait "$pid" || status=$?
+      # A signal ends wait early: wait again for the real end.
+      while kill -0 "$pid" 2>/dev/null; do status=0; wait "$pid" || status=$?; done
+      exit "$status"
+    } 3<&0
+  } | printable --watch
+}
+
+# as_agent <command>...: run it as AGENT_USER (with AGENT_HOME, AGENT_UID) through its systemd
+# user session, with a clean environment, no input and no terminal.
+as_agent() {
+  # Subshell: run from the agent's home, root's cwd is not readable by it.
+  ( cd "$AGENT_HOME" && detached runuser -u "$AGENT_USER" -- env -i \
+      XDG_RUNTIME_DIR="/run/user/$AGENT_UID" \
+      DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$AGENT_UID/bus" \
+      HOME="$AGENT_HOME" \
+      PATH=/usr/local/bin:/usr/bin:/bin \
+      "$@" </dev/null )
+}
+
+# Sourced by the tests: stop here, only the helpers are wanted.
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then return 0; fi
 
 # --- Preconditions ---------------------------------------------------------
 [[ $EUID -eq 0 ]] || die "run as root"
@@ -52,37 +121,37 @@ fi
 grep "^$AGENT_USER:" /etc/subuid /etc/subgid
 
 # --- Swap ------------------------------------------------------------------
-log "Swap (${SWAP_SIZE_GB}G at $SWAP_FILE)"
+log "Swap (${SPILLWAY_SWAP_SIZE_GB}G at $SPILLWAY_SWAP_FILE)"
 swap_total_kb() { awk 'NR > 1 { total += $3 } END { print total + 0 }' /proc/swaps; }
-wanted_kb=$((SWAP_SIZE_GB * 1024 * 1024 - 1024))   # small tolerance for the swap header
+wanted_kb=$((SPILLWAY_SWAP_SIZE_GB * 1024 * 1024 - 1024))   # small tolerance for the swap header
 
 if (( $(swap_total_kb) >= wanted_kb )); then
   echo "Enough swap already active, leaving it as is."
   # Make sure our swap file, if it is the active one, survives a reboot.
-  if swapon --show=NAME --noheadings | grep -qx "$SWAP_FILE"; then
-    grep -q "^$SWAP_FILE " /etc/fstab || echo "$SWAP_FILE none swap sw 0 0" >> /etc/fstab
+  if swapon --show=NAME --noheadings | grep -qx "$SPILLWAY_SWAP_FILE"; then
+    grep -q "^$SPILLWAY_SWAP_FILE " /etc/fstab || echo "$SPILLWAY_SWAP_FILE none swap sw 0 0" >> /etc/fstab
   fi
 else
-  if swapon --show=NAME --noheadings | grep -qx "$SWAP_FILE"; then
-    swapoff "$SWAP_FILE"   # active but too small: recreate it
-    rm -f "$SWAP_FILE"
-  elif [[ -e "$SWAP_FILE" ]]; then
+  if swapon --show=NAME --noheadings | grep -qx "$SPILLWAY_SWAP_FILE"; then
+    swapoff "$SPILLWAY_SWAP_FILE"   # active but too small: recreate it
+    rm -f "$SPILLWAY_SWAP_FILE"
+  elif [[ -e "$SPILLWAY_SWAP_FILE" ]]; then
     # Leftover file (provider image or interrupted run): reuse it only if it is
     # a valid swap area of the right size, otherwise recreate it.
-    size_kb=$(( $(stat -c %s "$SWAP_FILE") / 1024 ))
-    if [[ "$(blkid -p -s TYPE -o value "$SWAP_FILE" 2>/dev/null)" != "swap" ]] || (( size_kb < wanted_kb )); then
-      rm -f "$SWAP_FILE"
+    size_kb=$(( $(stat -c %s "$SPILLWAY_SWAP_FILE") / 1024 ))
+    if [[ "$(blkid -p -s TYPE -o value "$SPILLWAY_SWAP_FILE" 2>/dev/null)" != "swap" ]] || (( size_kb < wanted_kb )); then
+      rm -f "$SPILLWAY_SWAP_FILE"
     fi
   fi
-  if [[ ! -e "$SWAP_FILE" ]]; then
-    fallocate -l "${SWAP_SIZE_GB}G" "$SWAP_FILE" \
-      || dd if=/dev/zero of="$SWAP_FILE" bs=1M count=$((SWAP_SIZE_GB * 1024)) status=none
-    chmod 600 "$SWAP_FILE"
-    mkswap "$SWAP_FILE" >/dev/null
+  if [[ ! -e "$SPILLWAY_SWAP_FILE" ]]; then
+    fallocate -l "${SPILLWAY_SWAP_SIZE_GB}G" "$SPILLWAY_SWAP_FILE" \
+      || dd if=/dev/zero of="$SPILLWAY_SWAP_FILE" bs=1M count=$((SPILLWAY_SWAP_SIZE_GB * 1024)) status=none
+    chmod 600 "$SPILLWAY_SWAP_FILE"
+    mkswap "$SPILLWAY_SWAP_FILE" >/dev/null
   fi
-  chmod 600 "$SWAP_FILE"
-  swapon "$SWAP_FILE"
-  grep -q "^$SWAP_FILE " /etc/fstab || echo "$SWAP_FILE none swap sw 0 0" >> /etc/fstab
+  chmod 600 "$SPILLWAY_SWAP_FILE"
+  swapon "$SPILLWAY_SWAP_FILE"
+  grep -q "^$SPILLWAY_SWAP_FILE " /etc/fstab || echo "$SPILLWAY_SWAP_FILE none swap sw 0 0" >> /etc/fstab
 fi
 # Swap is a safety net against OOM during builds, not extra working memory.
 echo 'vm.swappiness = 10' > /etc/sysctl.d/60-spillway-swap.conf
@@ -93,14 +162,6 @@ swapon --show
 # Run as the agent with its own systemd user session (linger keeps it alive).
 log "Agent Podman state"
 AGENT_HOME="$(getent passwd "$AGENT_USER" | cut -d: -f6)"
-as_agent() {
-  # Subshell: run from the agent's home, root's cwd is not readable by it.
-  ( cd "$AGENT_HOME" && runuser -u "$AGENT_USER" -- env \
-      XDG_RUNTIME_DIR="/run/user/$AGENT_UID" \
-      DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$AGENT_UID/bus" \
-      HOME="$AGENT_HOME" \
-      "$@" )
-}
 # The user manager must have a D-Bus session bus for Podman's systemd cgroup
 # manager. If it started before dbus-user-session was installed (it did: linger
 # was enabled by bootstrap.sh), restart it. This stops the agent's user services.

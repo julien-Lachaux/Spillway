@@ -1,6 +1,7 @@
 # scripts/vps-dev-setup: agent instructions
 
-Bash tooling that sets up and runs the Spillway remote dev VPS (`vps-dev-1`). Read
+Bash tooling that sets up a Spillway remote dev environment and runs one
+*workspace* per branch on it (see [docs/glossary.md](../../docs/glossary.md)). Read
 [README.md](README.md) first for what each script does and where it runs.
 
 ## Scope
@@ -11,20 +12,28 @@ Bash tooling that sets up and runs the Spillway remote dev VPS (`vps-dev-1`). Re
   rest of the socle without the operator's decision.
 - Bash is the interim infra tooling (decision), independent of the socle's language, which is
   still open (TypeScript or Rust). The plan is to migrate `spillway-env` into the socle
-  (`spillway env up/down/ls`) once that is decided. Until then these scripts and the
-  `.spillway/env.sh` contract are the reference.
+  once that is decided. Until then these scripts and the `.spillway/workspace.sh` contract are
+  the reference.
 - These scripts run as **root** on a live machine. A wrong change can lock everyone out
   (sshd, nftables, pam). Never "fix" a script on the side of another task: report the bug,
   fix it in its own change, with a test or a verify step that covers it.
 
 ## Layout
 
-- `vps/`: run as root on the VPS. `agent/`: run as `spillway-agent` on the VPS.
+- `vps/`: run as root on the VPS. `agent/`: run as `spillway-agent` on the VPS,
+  through `spillway-env setup` (installed in `/usr/local/lib/spillway/setup/`).
 - `bin/`: installed as `/usr/local/bin/<name>` (no `.sh`). Each sources cleanly: `main` runs
   only when executed (`[[ "${BASH_SOURCE[0]}" == "$0" ]]`), so tests can source the helpers.
+  `spillway-settings.sh` is the one shared library: every tool sources it to read its settings,
+  except `spillway-migrate`, `spillway-update` and the migrations, which stay self-contained.
 - `client/`: run on the operator's workstation (e.g. `spillway-agent-run`, the agent launcher
   with the read-only GitHub token). Same conventions as `bin/` (sourceable, `main` guard).
-- `verify/`: end-to-end checks, from the client except `verify-envs.sh` (on the VPS).
+- `migrations/`: installed as `/usr/local/lib/spillway/migrations/` (no `.sh` change), applied
+  by `spillway-migrate` (root only). One `NNNN-<name>.sh` per layout change, frozen once
+  released.
+- `runq/`: the run queue (`server/` on a runner, `client/` on its clients), installed per account
+  under final names without `.sh`; whole programs, not sourceable. See `specs/spec-runq.md`.
+- `verify/`: end-to-end checks, from the client except `verify-workspaces.sh` (on the VPS).
 - `tests/`: bats. `skills/`: agent skills copied to `~/.claude/skills/` on the VPS.
 
 ## Conventions
@@ -38,8 +47,21 @@ Bash tooling that sets up and runs the Spillway remote dev VPS (`vps-dev-1`). Re
   let agent-writable directories shadow system binaries.
 - Every pure function and every lifecycle (`up`/`down`, setup end-to-end on a throwaway
   `HOME`) has a bats test. Keep pure helpers in a "Pure helpers" section.
-- Personal values (domain, operator name, IPs) only as overridable defaults
-  (`VAR="${VAR:-default}"`) at the top of a script, never in docs or tests beyond examples.
+- Any change to where things live on the machine ships with a migration in `migrations/`
+  and a bump of `LAYOUT_VERSION` in the guarded `bin/` scripts, in the same change (a
+  bats test enforces the consistency). A migration, once released, is never edited: fix
+  forward with a new one.
+- No symlinks in the layout, except for a precise need explained in a comment next to the
+  `ln`.
+- Settings of a machine (`SPILLWAY_ENV_NAME`, `SPILLWAY_DEV_DOMAIN`, `SPILLWAY_OPERATOR`, limits) are read from
+  the root-owned `/etc/spillway/environment.conf`, parsed and never sourced.
+- Every setting read from a file or from the environment is named `SPILLWAY_<NAME>` (operator's
+  decision, 2026-12-22), tests included; standard variables (`GIT_*`, `XDG_*`, `GH_TOKEN`...) and a
+  project's own variables keep their names. The former names go through `adopt_former` and
+  `conf_get` (`bin/spillway-settings.sh`), never through a fallback written in a script.
+- No personal value (domain, operator name, machine name, IPs, DNS servers of a zone) in the repo,
+  defaults included: such a setting is required (`VAR="${VAR:?set VAR to ..., e.g. ...}"`), and docs
+  and tests use generic examples.
 - No secrets in the repo: no private keys, no OVH keys, no Tailscale auth keys, no `.pub`
   of the agent key unless the operator asks.
 - English for code, comments, commit messages and docs. Conventional Commits, scope `vps`
@@ -54,6 +76,8 @@ shellcheck -S warning scripts/vps-dev-setup/*/*.sh
 bats scripts/vps-dev-setup/tests/
 ```
 
+Also, from this folder: `shellcheck -S warning runq/*/* tests/runq-fake-ssh`.
+
 The bats suite needs `git` and `python3` with PyYAML. It never touches Podman, the network or
 the real `HOME`. Machine-level checks are the `verify/` scripts and need the real VPS.
 
@@ -66,25 +90,25 @@ eval "$(spillway-git-identity <provider/model@version>)"
 ```
 
 Git refuses the commit otherwise. Never use `--human`: it is reserved for the operator.
-Work on a branch inside its `spillway-env` worktree, never in `~/repos` directly (see
-`skills/spillway-env/SKILL.md`).
+Work on a branch inside its workspace's worktree, never in a project's `repo/`
+directly (see `skills/spillway-workspace/SKILL.md`).
 
-## Who implements what (model rotation policy)
+## Who implements what
 
-Claude **reviews**. Implementation tasks on this tooling go to the rotation models, per
-`claude/politique-rotation-modeles.md`. The `spillway-log` tasks in
-`claude/spec-spillway-log.md` are reserved for the rotation trial: do not implement them as
-Claude.
+Spillway is developed with Anthropic models since 2026-12-19: they implement and review. The
+former rotation policy (`claude/politique-rotation-modeles.md`) no longer applies, and the
+`spillway-log` tasks are no longer reserved for the rotation trial: implement them like any
+other task (see `specs/spec-model-routing.md`).
 
-Recorded bootstrap exceptions, where Claude did the work itself:
+Recorded exceptions from the rotation period, where Claude did the work itself:
 1. Planning the `spillway-log` tasks.
 2. Writing `README.md` (task T5, tier C), during the first commits of the repo. T5 is
-   therefore consumed; T1-T4 remain reserved for the rotation models.
+   therefore consumed.
 
 ## Reference docs (claude.ai Project "Spillway", ask the operator if you cannot read them)
 
 - `contexte.md`: decisions taken and open questions. Do not contradict them.
 - `claude/plan-setup-vps-dev.md`: phases, what each script does, lessons learned, security
   summary. Keep the README consistent with it.
-- `claude/politique-rotation-modeles.md`: model rotation policy.
-- `claude/spec-spillway-log.md`: next tool (`spillway-log`) and its tasks.
+- `claude/politique-rotation-modeles.md`: former model rotation policy (history).
+- `claude/spec-spillway-log.md`: `spillway-log` journal and its tasks.

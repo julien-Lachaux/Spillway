@@ -1,0 +1,127 @@
+import { afterEach, expect, test, vi } from "vitest";
+
+import { tauriClient } from "../src/data/tauri";
+import { explain } from "../src/failure";
+import { mount, unmountAll } from "./mount";
+
+afterEach(unmountAll);
+
+test("each method invokes its command with the names of the contract", async () => {
+  const invoke = vi.fn(async () => undefined);
+  const client = tauriClient(invoke);
+
+  await client.listEnvironments();
+  await client.workspaceDown("dev-1", "a-slug");
+  await client.approveTask("dev-1", "t1");
+  await client.markRead(["x"]);
+  await client.history("dev-1", "from", "to", 60);
+  await client.saveConfiguration({ shortcuts_enabled: false });
+
+  expect(invoke.mock.calls).toEqual([
+    ["list_environments", {}],
+    ["workspace_down", { environment: "dev-1", slug: "a-slug" }],
+    ["task_approve", { orchestrator: "dev-1", task: "t1" }],
+    ["mark_read", { ids: ["x"] }],
+    ["history", { environment: "dev-1", from: "from", to: "to", step: 60 }],
+    ["save_configuration", { shortcuts_enabled: false }],
+  ]);
+});
+
+test("the rules invoke their commands", async () => {
+  const invoke = vi.fn(async () => undefined);
+  const client = tauriClient(invoke);
+  await client.rules();
+  await client.ruleRuns("dev-1", "demo", "nightly");
+  await client.enableRule("dev-1", "demo", "nightly", "box", true);
+  await client.projectAgents("dev-1", "demo");
+  const rule = { orchestrator: "dev-1", project: "demo", rule: "nightly" };
+  expect(invoke.mock.calls).toEqual([
+    ["rules", {}],
+    ["rule_runs", rule],
+    ["rule_enable", { ...rule, environment: "box", enabled: true }],
+    ["project_agents", { environment: "dev-1", project: "demo" }],
+  ]);
+});
+
+test("setting up invokes its commands, and reads the account alone", async () => {
+  const invoke = vi.fn(async () => ({ login: "octo" }));
+  const client = tauriClient(invoke);
+
+  await client.probeEnvironment("dev-1", "a@b");
+  await client.addEnvironment("dev-1", "a@b", "SHA256:x");
+  await client.requestRoles("dev-1", ["dev"]);
+  expect(await client.githubStatus()).toBe("octo");
+  await client.githubApp();
+  await client.saveGithubApp("Iv1.abc");
+  await client.openNewGithubApp();
+  await client.startGithubLink();
+  expect(await client.pollGithubLink()).toBe("octo");
+  await client.createProject({ environment: "local", name: "demo", public: false });
+  await client.deployProject("local", "acme/demo");
+  await client.stepDeployment("local", "acme/demo");
+  await client.abandonDeployment("local", "acme/demo");
+  await client.githubRepositories(2);
+  await client.githubOwners();
+  await client.openGithubPage("deploy-key", "acme/demo");
+  await client.openGithubPage("ssh-key");
+  await client.trustGithub();
+  await client.workstationKey();
+  await client.checkProject("git", "local", { name: "demo", owner: "acme" });
+  await client.checkProject("tools", "local", { repository: "acme/demo" });
+  await client.installProjectTool();
+  await client.unlinkGithub();
+
+  expect(invoke.mock.calls).toEqual([
+    ["environment_probe", { name: "dev-1", address: "a@b" }],
+    ["environment_add", { name: "dev-1", address: "a@b", fingerprint: "SHA256:x" }],
+    ["environment_roles", { environment: "dev-1", roles: ["dev"] }],
+    ["github_status", {}],
+    ["github_app", {}],
+    ["github_app_save", { client_id: "Iv1.abc" }],
+    ["github_app_open", {}],
+    ["github_link_start", {}],
+    ["github_link_poll", {}],
+    ["project_create", { environment: "local", name: "demo", public: false }],
+    ["project_deploy", { environment: "local", repository: "acme/demo" }],
+    ["project_step", { environment: "local", repository: "acme/demo" }],
+    ["project_abandon", { environment: "local", repository: "acme/demo" }],
+    ["github_repositories", { page: 2 }],
+    ["github_owners", {}],
+    ["github_page", { page: "deploy-key", repository: "acme/demo" }],
+    ["github_page", { page: "ssh-key" }],
+    ["github_trust", {}],
+    ["workstation_key", {}],
+    ["project_check", { check: "git", environment: "local", name: "demo", owner: "acme" }],
+    ["project_check", { check: "tools", environment: "local", repository: "acme/demo" }],
+    ["project_tool_install", {}],
+    ["github_unlink", {}],
+  ]);
+});
+
+test("a refusal of the core is an error with its message and code", async () => {
+  const refused = tauriClient(async () => {
+    throw { code: "worktree_dirty", message: "uncommitted changes" };
+  });
+  await expect(refused.workspaceDown("dev-1", "a")).rejects.toThrow(
+    "uncommitted changes (worktree_dirty)",
+  );
+  const missing = tauriClient(async () => {
+    throw { code: "program_missing", message: "x is not there", subject: "x" };
+  });
+  const error = await missing.installProjectTool().catch((e: unknown) => e);
+  expect(explain(error)).toEqual({ text: "Il manque x sur ce poste.", detail: "x is not there" });
+  expect(explain(new Error("boom"))).toEqual({ text: "L'action a échoué : boom", detail: null });
+  const broken = tauriClient(async () => {
+    throw "no such command";
+  });
+  await expect(broken.attention()).rejects.toThrow("no such command");
+});
+
+test("the view says it cannot load when the core fails", async () => {
+  const view = mount(
+    tauriClient(async () => {
+      throw { code: "local_data", message: "damaged" };
+    }),
+  );
+  expect(await view.findByRole("alert")).toBeTruthy();
+});

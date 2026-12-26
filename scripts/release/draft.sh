@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Create the draft release of a tag from the built files. The operator signs and publishes it
+# (sign.sh): nothing here holds a signing key.
+# usage: draft.sh <tag> <directory> <notes-file>
+set -euo pipefail
+
+die() { echo "draft: $*" >&2; exit 1; }
+
+[ $# -eq 3 ] || die "usage: draft.sh <tag> <directory> <notes-file>"
+tag=$1
+[ -s "$3" ] || die "no release notes at $3"
+notes=$(realpath "$3")
+# shellcheck source=scripts/release/assets.sh
+. "$(dirname "${BASH_SOURCE[0]}")/assets.sh"
+cd "$2"
+
+sha256sum --check --strict checksums.txt
+# A published release is never rewritten, and a second draft of a tag would be ambiguous.
+if gh release view "$tag" >/dev/null 2>&1; then
+  die "a release of $tag already exists; delete it first if it is an unpublished draft"
+fi
+flags=(--draft --verify-tag)
+[[ $tag != *-* ]] || flags+=(--prerelease)
+gh release create "$tag" "${flags[@]}" --title "$tag" \
+  --notes-file "$notes" \
+  "${assets[@]}" checksums.txt

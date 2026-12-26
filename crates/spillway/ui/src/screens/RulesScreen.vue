@@ -1,0 +1,110 @@
+<script setup lang="ts">
+import { computed, useId } from "vue";
+
+import RuleCard from "../components/RuleCard.vue";
+import SelectBox from "../components/SelectBox.vue";
+import type { DataClient } from "../data/client";
+import type { Collected, Orchestrator, ProjectRules, TrackedTask } from "../data/types";
+import { dateTime } from "../format";
+import { isEnabled, rulesOf, shortName, type Project } from "../model";
+import { href, replace } from "../route";
+import { rulesText } from "../strings";
+
+const props = defineProps<{
+  client: DataClient;
+  projects: Project[];
+  /** `null`: they could not be read. */
+  rules: Collected<ProjectRules> | null;
+  orchestrators: Orchestrator[] | null;
+  tasks: TrackedTask[];
+  /** The project asked for, else the first. */
+  item: string | null;
+}>();
+
+const id = useId();
+/** With the projects an orchestrator manages and no known environment has cloned. */
+const names = computed(() => {
+  const known = props.projects.map((p) => p.id);
+  const others = (props.rules?.items ?? [])
+    .map((r) => r.project)
+    .filter((name) => !known.some((k) => shortName(k) === name));
+  return [...known, ...others];
+});
+const project = computed({
+  get: () => names.value.find((n) => n === props.item) ?? names.value[0] ?? "",
+  set: (name) => replace(href("rules", name)),
+});
+const found = computed(() => rulesOf(props.rules?.items ?? [], project.value));
+const orchestrator = computed(() => props.orchestrators?.find((o) => o.environment === found.value?.orchestrator));
+const stopped = computed(() => found.value !== null && orchestrator.value?.state !== "running");
+const onWorkstation = computed(() => found.value?.orchestrator === "local");
+const active = computed(() => found.value?.rules.some(isEnabled) ?? false);
+</script>
+
+<template>
+  <template v-if="names.length === 0">
+    <p>{{ rulesText.noProject }}</p>
+    <p><a class="btn" :href="href('projects')">{{ rulesText.toProjects }}</a></p>
+  </template>
+  <template v-else>
+    <div class="filters">
+      <p>
+        <label :for="id">{{ rulesText.project }}</label>
+        <SelectBox :id="id" v-model="project" :options="names.map((n) => ({ value: n, label: n }))" />
+      </p>
+    </div>
+    <div class="banner" data-severity="info">
+      <p><strong>{{ rulesText.readOnlyTitle }}</strong> {{ rulesText.readOnlyDetail }}</p>
+    </div>
+    <template v-if="found === null">
+      <div v-if="rules === null || rules.missing.length" class="banner" data-severity="warning">
+        <p><strong>{{ rulesText.unknownTitle }}</strong> {{ rulesText.unknownDetail(rules?.missing.join(", ") || "—") }}</p>
+      </div>
+      <div v-else class="banner split" data-severity="info">
+        <p><strong>{{ rulesText.unmanagedTitle }}</strong> {{ rulesText.unmanagedDetail }}</p>
+        <a class="btn" :href="href('orchestrator', 'projects')">{{ rulesText.changeOrchestrator }}</a>
+      </div>
+    </template>
+    <template v-else>
+      <div v-if="active && stopped" class="banner split">
+        <p><strong>{{ rulesText.stoppedTitle }}</strong> {{ rulesText.stoppedDetail(project) }}</p>
+        <a class="btn" :href="href('orchestrator', 'projects')">{{ rulesText.startOrchestrator }}</a>
+      </div>
+      <div v-else-if="active && onWorkstation" class="banner split" data-severity="warning">
+        <p><strong>{{ rulesText.workstationTitle }}</strong> {{ rulesText.workstationDetail(project) }}</p>
+        <a class="btn" :href="href('orchestrator', 'projects')">{{ rulesText.changeOrchestrator }}</a>
+      </div>
+      <div v-if="found.error" class="banner" data-severity="warning">
+        <p>
+          <strong>{{ rulesText.errorTitle }}</strong>
+          {{ rulesText.errorDetail(found.checked_at && dateTime(found.checked_at)) }}
+        </p>
+        <p class="detail">{{ found.error }}</p>
+      </div>
+      <div v-if="found.problems.length" class="banner">
+        <p><strong>{{ rulesText.problemsTitle }}</strong></p>
+        <ul>
+          <li v-for="problem in found.problems" :key="problem">{{ problem }}</li>
+        </ul>
+      </div>
+      <template v-if="found.rules.length === 0 && !found.problems.length && !found.error">
+        <p v-if="found.checked_at === null" class="detail">{{ rulesText.notRead }}</p>
+        <template v-else>
+          <p><strong>{{ rulesText.none(project) }}</strong></p>
+          <p class="detail">{{ rulesText.noneDetail }}</p>
+        </template>
+      </template>
+      <RuleCard
+        v-for="rule in found.rules"
+        :key="`${project}/${rule.name}`"
+        :client="client"
+        :project="project"
+        :orchestrator="found.orchestrator"
+        :rule="rule"
+        :tasks="tasks"
+        :blocked="stopped ? rulesText.orchestratorDown : null"
+        :on-workstation="onWorkstation"
+      />
+    </template>
+  </template>
+</template>

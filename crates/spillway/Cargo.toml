@@ -1,0 +1,44 @@
+[package]
+name = "spillway"
+version.workspace = true
+edition.workspace = true
+description = "The management interface of Spillway, installed on the operator's workstation (the sensei environment). Drives the other binaries, the environments and the projects."
+
+# `std::fs::File::lock`, through `spillway-log`.
+rust-version = "1.89"
+
+[dependencies]
+jiff = { version = "1", default-features = false, features = ["std"] }
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The checksum of a program that is installed.
+sha2 = "0.11"
+spillway-common = { path = "../spillway-common" }
+# The journals, the follow-up table and the rules of the review.
+spillway-log = { path = "../spillway-log" }
+spillway-routing = { path = "../spillway-routing" }
+# The list of environments.
+toml = "1"
+
+# Who can write a program that is about to be run.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["process"] }
+
+# Windows Credential Manager. Microsoft's bindings: declarations only, already locked.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security_Credentials",
+] }
+
+[[bin]]
+name = "spillway"
+path = "src/main.rs"
+
+[dev-dependencies]
+# The fake data of the view must be what the core computes.
+spillway-ui-data = { path = "../spillway-ui-data" }
+spillway-orchestrator = { path = "../spillway-orchestrator" }
+spillway-project = { path = "../spillway-project" }
+tempfile = "3"

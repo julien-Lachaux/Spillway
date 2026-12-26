@@ -1,0 +1,173 @@
+<script setup lang="ts">
+import {
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogOverlay,
+  AlertDialogPortal,
+  AlertDialogRoot,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "reka-ui";
+import { computed, onUnmounted, ref, useId } from "vue";
+
+import { usePerform } from "../actions";
+import { text } from "../strings";
+
+/** How long a deletion's button is held before it asks. */
+const HOLD_MS = 600;
+
+const props = defineProps<{
+  label: string;
+  done: string;
+  action: () => Promise<void>;
+  /** Asked before an action that removes or stops something. */
+  confirm?: {
+    title: string;
+    detail: string;
+    /** What goes with it, under a heading. */
+    list?: { heading: string; items: string[] };
+    /** A name to type before the question can be answered yes. */
+    typed?: { label: string; name: string };
+    /** What the confirming button says, when the button's own words would not. */
+    action?: string;
+  };
+  /** For a deletion: a long press comes before the question. */
+  hold?: boolean;
+  /** The accessible name, when several buttons share a label. It contains the label. */
+  name?: string;
+  /** Why the action is not offered: the button stays reachable and says so. */
+  blocked?: string;
+  /** How it is framed. A deletion is dangerous without saying so. */
+  tone?: "primary" | "danger";
+}>();
+
+const look = computed(() => props.tone ?? (props.hold ? "danger" : undefined));
+
+const reasonId = useId();
+
+const perform = usePerform();
+const busy = ref(false);
+const failure = ref<string | null>(null);
+const open = ref(false);
+const holding = ref(false);
+const status = ref("");
+const typed = ref("");
+const typedId = useId();
+const refused = computed(() => props.confirm?.typed !== undefined && typed.value !== props.confirm.typed.name);
+let timer: ReturnType<typeof setTimeout> | undefined;
+function press(): void {
+  if (!props.hold || busy.value || holding.value) return;
+  holding.value = true;
+  status.value = text.holding;
+  timer = setTimeout(() => {
+    holding.value = false;
+    status.value = text.held;
+    open.value = true;
+  }, HOLD_MS);
+}
+
+function release(): void {
+  if (!holding.value) return;
+  clearTimeout(timer);
+  holding.value = false;
+  status.value = text.holdCancelled;
+}
+
+function key(event: KeyboardEvent): void {
+  if (!props.hold || (event.key !== "Enter" && event.key !== " ")) return;
+  event.preventDefault();
+  if (!event.repeat) press();
+}
+
+function click(event: MouseEvent): void {
+  if (!props.hold || busy.value) return;
+  // Keys never reach here (their default is prevented): a click without a pointer comes from a
+  // screen reader or a switch, which cannot hold. The question still guards the action.
+  if (event.detail === 0) open.value = true;
+  else if (!open.value) status.value = text.holdHint;
+}
+
+/** The trigger's own click opens nothing on a deletion: only the end of the press does. */
+function toggle(wanted: boolean): void {
+  open.value = wanted && !props.hold;
+  if (!wanted) typed.value = "";
+  if (!wanted) status.value = "";
+}
+
+/** The key that was held is still down when the question appears. */
+function repeated(event: KeyboardEvent): void {
+  if (event.repeat) event.preventDefault();
+}
+
+onUnmounted(() => clearTimeout(timer));
+
+async function run(): Promise<void> {
+  if (busy.value) return;
+  busy.value = true;
+  failure.value = null;
+  status.value = text.pending(props.label);
+  try {
+    await perform(props.action, props.done);
+  } catch (error) {
+    failure.value = error instanceof Error ? error.message : String(error);
+  } finally {
+    status.value = "";
+    busy.value = false;
+  }
+}
+</script>
+
+<template>
+  <span class="action">
+    <template v-if="blocked">
+      <button type="button" :class="look" aria-disabled="true" :aria-label="name" :aria-describedby="reasonId">{{ label }}</button>
+      <span :id="reasonId" class="detail">{{ blocked }}</span>
+    </template>
+    <AlertDialogRoot v-else-if="confirm" :open="open" @update:open="toggle">
+      <AlertDialogTrigger
+        type="button"
+        :aria-label="name"
+        :aria-disabled="busy"
+        :class="[look, { hold, holding }]"
+        @pointerdown.left="press"
+        @pointerup="release"
+        @pointerleave="release"
+        @pointercancel="release"
+        @keydown="key"
+        @keyup.enter.space.prevent="release"
+        @blur="release"
+        @click="click"
+        @contextmenu="hold && $event.preventDefault()"
+        >{{ label }}</AlertDialogTrigger
+      >
+      <AlertDialogPortal>
+        <AlertDialogOverlay class="overlay" />
+        <AlertDialogContent class="dialog" @keydown.capture="repeated">
+          <AlertDialogTitle>{{ confirm.title }}</AlertDialogTitle>
+          <AlertDialogDescription>{{ confirm.detail }}</AlertDialogDescription>
+          <template v-if="confirm.list">
+            <p><strong>{{ confirm.list.heading }}</strong></p>
+            <ul class="gone">
+              <li v-for="item in confirm.list.items" :key="item">{{ item }}</li>
+            </ul>
+          </template>
+          <form v-if="confirm.typed" class="form" @submit.prevent>
+            <label :for="typedId">{{ confirm.typed.label }}</label>
+            <input :id="typedId" v-model="typed" autocomplete="off" spellcheck="false" />
+          </form>
+          <p class="dialog-actions">
+            <AlertDialogCancel type="button">{{ text.cancel }}</AlertDialogCancel>
+            <!-- The action closes the question by itself: while the name is missing, a button that does not. -->
+            <button v-if="refused" type="button" :class="look ?? 'primary'" aria-disabled="true">{{ confirm.action ?? label }}</button>
+            <AlertDialogAction v-else type="button" :class="look ?? 'primary'" @click="run">{{ confirm.action ?? label }}</AlertDialogAction>
+          </p>
+        </AlertDialogContent>
+      </AlertDialogPortal>
+    </AlertDialogRoot>
+    <button v-else type="button" :class="look" :aria-label="name" :aria-disabled="busy" @click="run">{{ label }}</button>
+    <span role="status" class="detail">{{ status }}</span>
+    <span v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</span>
+  </span>
+</template>

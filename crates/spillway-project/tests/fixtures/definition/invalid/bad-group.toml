@@ -1,0 +1,8 @@
+#! level draft
+#! schema_violation 8 /project/group rule: pattern
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+group = ".shop"

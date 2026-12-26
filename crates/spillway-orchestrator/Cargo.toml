@@ -1,0 +1,31 @@
+[package]
+name = "spillway-orchestrator"
+version.workspace = true
+edition.workspace = true
+description = "The Spillway orchestrator: launched on the workstation or as a service on a remote environment, it distributes the work between agents."
+
+# Reading the journal: `std::fs::File::lock`.
+rust-version = "1.89"
+
+[dependencies]
+# The time zones of the scheduled rules are those of the machine.
+jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+spillway-common = { path = "../spillway-common" }
+spillway-log = { path = "../spillway-log" }
+# The catalogue of agents.
+spillway-project = { path = "../spillway-project" }
+toml = "1"
+spillway = { path = "../spillway" }
+spillway-routing = { path = "../spillway-routing" }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["process"] }
+
+[[bin]]
+name = "spillway-orchestrator"
+path = "src/main.rs"
+
+[dev-dependencies]
+tempfile = "3"

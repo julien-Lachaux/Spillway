@@ -44,7 +44,9 @@ What the launcher does:
 - Child environment: `GH_TOKEN` set; `SSH_AUTH_SOCK`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN`,
   `GITHUB_ENTERPRISE_TOKEN` removed.
 - Git: every credential helper from the user's config is reset for the child, and HTTPS to
-  github.com answers with `GH_TOKEN`. Other hosts get no credential.
+  github.com answers with `GH_TOKEN`. Other hosts get no credential. Git and ssh never open a
+  credential window (`GIT_ASKPASS` empty, `SSH_ASKPASS` removed, `SSH_ASKPASS_REQUIRE=never`,
+  `GIT_TERMINAL_PROMPT=0`): the command fails instead.
 - Exit code 64 on a usage error; otherwise the agent's own exit code.
 
 ## Rotating the token (at expiry)
@@ -91,7 +93,7 @@ mv ~/.config/agents-github/readonly.token{.off,}
 On the VPS (`spillway-agent`), no GitHub token should exist:
 
 ```bash
-ssh vps-dev-1 'env | grep -cE "^(GH|GITHUB)_TOKEN="; command -v gh; ls ~/.config/gh 2>&1; git config --global --get-regexp "^credential" ; repo-add --list'
+ssh dev-server-1 'env | grep -cE "^(GH|GITHUB)_TOKEN="; command -v gh; ls ~/.config/gh 2>&1; git config --global --get-regexp "^credential" ; repo-add --list'
 ```
 
 ## Limits (read before trusting this)
@@ -105,6 +107,9 @@ Unix user:
   (from your own shell) that it says `(keyring)`, never a file.
 - SSH keys in `~/.ssh` without a passphrase work without the agent: give every key a passphrase,
   so that removing `SSH_AUTH_SOCK` really removes SSH push.
+- Such a key cannot sign the commits of an agent without a terminal (`gpg.format = ssh`): nothing
+  can ask for its passphrase, so `git commit` fails. Turn `commit.gpgsign` off in the repositories
+  of the agents and sign yourself, rather than use a key without a passphrase.
 - `/proc/<pid>/environ` of the operator's other processes is readable by the agents.
 
 Real isolation needs a separate Unix user or a container per agent with only its worktree and

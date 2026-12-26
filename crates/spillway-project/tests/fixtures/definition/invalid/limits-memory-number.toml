@@ -1,0 +1,10 @@
+#! level draft
+#! schema_violation 10 /workspace/limits/memory must be a string
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+
+[workspace.limits]
+memory = 1024

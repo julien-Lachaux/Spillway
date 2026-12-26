@@ -1,0 +1,214 @@
+<script setup lang="ts">
+// The form of a new project, inside its dialog: what, where, then the checks. GitHub is asked to
+// create the repository only at the very end.
+import { computed, nextTick, onMounted, reactive, ref, useId, useTemplateRef, watch } from "vue";
+
+import GithubRepositoryPicker from "../components/GithubRepositoryPicker.vue";
+import ProjectChecks from "../components/ProjectChecks.vue";
+import SelectBox from "../components/SelectBox.vue";
+import type { DataClient } from "../data/client";
+import type { EnvironmentSnapshot, Owner, Wanted } from "../data/types";
+import { explain } from "../failure";
+import { hasRole } from "../model";
+import { href } from "../route";
+import { projectFormText as say, text } from "../strings";
+
+const props = defineProps<{
+  client: DataClient;
+  environments: EnvironmentSnapshot[];
+  /** `owner/repo` to deploy, chosen on the page of its project; `existing`: not chosen yet. */
+  repository: string | null;
+}>();
+
+type Step = "what" | "where" | "checks";
+
+const creates = props.repository === null;
+const given = props.repository?.includes("/") ? props.repository : "";
+const step = ref<Step>(given ? "where" : "what");
+/** `undefined`: not known yet. */
+const login = ref<string | null | undefined>(undefined);
+const owners = ref<Owner[]>([]);
+const form = reactive({
+  name: "",
+  owner: "",
+  repository: given,
+  visibility: "private" as "private" | "public",
+  environment: "",
+});
+/** Why the current step cannot be left, tied to its field. */
+const refused = ref("");
+const failure = ref("");
+const busy = ref(false);
+const ready = ref(false);
+const running = ref(false);
+const heading = useTemplateRef("heading");
+const nameField = useTemplateRef("nameField");
+const checks = useTemplateRef("checks");
+const id = useId();
+
+const places = computed(() =>
+  props.environments
+    .filter((e): e is EnvironmentSnapshot & { name: string } => e.name !== null && hasRole(e, "dev"))
+    .map((e) => {
+      const used = e.workspaces?.length ?? null;
+      const limit = e.info?.limits.max_workspaces ?? null;
+      const known = used !== null && limit !== null;
+      const blocked =
+        e.status !== "ok" ? say.silent : known && used >= limit ? say.full(used, limit) : null;
+      return { name: e.name, blocked, about: blocked ?? (known ? say.slots(used, limit) : "") };
+    }),
+);
+watch(
+  places,
+  (all) => {
+    const free = all.filter((p) => !p.blocked);
+    if (!free.some((p) => p.name === form.environment)) form.environment = free[0]?.name ?? "";
+  },
+  { immediate: true },
+);
+watch(form, () => (refused.value = ""));
+
+const wanted = computed<Wanted>(() =>
+  creates ? { name: form.name, ...(form.owner ? { owner: form.owner } : {}) } : { repository: form.repository.trim() },
+);
+
+async function go(to: Step): Promise<void> {
+  step.value = to;
+  refused.value = "";
+  failure.value = "";
+  ready.value = false;
+  await nextTick();
+  heading.value?.focus();
+}
+
+function next(): void {
+  if (step.value === "what") {
+    if (creates && !/^[a-z0-9][a-z0-9-]*$/.test(form.name)) {
+      refused.value = say.badName;
+      nameField.value?.focus();
+    } else if (!creates && !/^[\w.-]+\/[\w.-]+$/.test(form.repository.trim())) refused.value = say.noRepository;
+    else void go("where");
+  } else if (step.value === "where") {
+    if (!form.environment) refused.value = say.noEnvironment;
+    else void go("checks");
+  }
+}
+
+async function start(): Promise<void> {
+  if (busy.value || !ready.value) return;
+  busy.value = true;
+  failure.value = "";
+  try {
+    const begun = creates
+      ? await props.client.createProject({
+          environment: form.environment,
+          name: form.name,
+          ...(form.owner ? { owner: form.owner } : {}),
+          public: form.visibility === "public",
+        })
+      : await props.client.deployProject(form.environment, form.repository.trim());
+    location.hash = href("deployment", `${begun.environment}/${begun.repository}`);
+  } catch (error) {
+    failure.value = explain(error).text;
+  } finally {
+    busy.value = false;
+  }
+}
+
+onMounted(async () => {
+  try {
+    login.value = await props.client.githubStatus();
+    if (creates && login.value !== null) {
+      owners.value = await props.client.githubOwners();
+      form.owner = owners.value[0]?.account ?? "";
+    }
+  } catch (error) {
+    failure.value = explain(error).text;
+    login.value ??= null;
+  }
+});
+</script>
+
+<template>
+  <p v-if="login === undefined" role="status">{{ text.githubChecking }}</p>
+  <template v-else-if="login === null">
+    <div class="banner" data-severity="warning">
+      <p><strong>{{ say.accountTitle }}</strong> {{ say.accountDetail }}</p>
+    </div>
+    <p><a class="btn primary" :href="href('link-github')">{{ text.linkGithub }}</a></p>
+  </template>
+
+  <form v-else class="form" @submit.prevent="step === 'checks' ? start() : next()">
+    <p v-if="step !== 'checks'" class="detail">{{ creates ? say.createLead : say.linkLead }}</p>
+    <h2 :id="`${id}-step`" ref="heading" tabindex="-1">{{ creates || step !== "what" ? say.step[step] : say.chooseRepository }}</h2>
+
+    <template v-if="step === 'what' && creates">
+      <label :for="`${id}-name`">{{ say.name }}</label>
+      <input
+        :id="`${id}-name`"
+        ref="nameField"
+        v-model.trim="form.name"
+        type="text"
+        maxlength="100"
+        autocomplete="off"
+        spellcheck="false"
+        :aria-invalid="refused !== ''"
+        :aria-describedby="refused ? `${id}-refused ${id}-hint` : `${id}-hint`"
+      />
+      <p v-if="refused" :id="`${id}-refused`" role="alert" class="reason">{{ refused }}</p>
+      <p :id="`${id}-hint`" class="detail">{{ say.nameHint }}</p>
+
+      <label :for="`${id}-owner`">{{ say.owner }}</label>
+      <SelectBox
+        :id="`${id}-owner`"
+        v-model="form.owner"
+        :options="owners.map((o) => ({ value: o.account, label: say.ownerOption(o.account, o.organization) }))"
+      />
+
+      <fieldset class="choices">
+        <legend>{{ text.visibility }}</legend>
+        <label v-for="kind in (['private', 'public'] as const)" :key="kind" class="choice">
+          <input v-model="form.visibility" type="radio" :name="`${id}-visibility`" :value="kind" />
+          <span><strong>{{ say.visibility[kind].name }}</strong> <span class="detail">{{ say.visibility[kind].about }}</span></span>
+        </label>
+      </fieldset>
+      <div v-if="form.visibility === 'public'" class="banner" data-severity="warning">
+        <p>{{ say.publicWarning }}</p>
+      </div>
+    </template>
+
+    <template v-else-if="step === 'what'">
+      <GithubRepositoryPicker v-model="form.repository" :client="client" />
+      <p v-if="refused" role="alert" class="reason">{{ refused }}</p>
+    </template>
+
+    <template v-else-if="step === 'where'">
+      <p v-if="!creates" class="detail"><code>{{ form.repository }}</code></p>
+      <fieldset class="choices" :aria-labelledby="`${id}-step`">
+        <label v-for="place in places" :key="place.name" class="choice">
+          <input v-model="form.environment" type="radio" :name="`${id}-environment`" :value="place.name" :disabled="place.blocked !== null" />
+          <span><strong>{{ place.name }}</strong> <span class="detail">{{ place.about }}</span></span>
+        </label>
+      </fieldset>
+      <p v-if="places.length === 0" class="detail">{{ text.noTarget }}</p>
+      <p v-if="refused" role="alert" class="reason">{{ refused }}</p>
+    </template>
+
+    <template v-else>
+      <p class="detail">{{ creates ? say.nothingYet : say.nothingYetExisting }}</p>
+      <ProjectChecks ref="checks" v-model:ready="ready" v-model:running="running" :client="client" :environment="form.environment" :wanted="wanted" />
+    </template>
+
+    <p v-if="busy" role="status">{{ creates ? say.creating : say.starting }}</p>
+    <p class="actions">
+      <button v-if="step === 'where'" type="button" @click="go('what')">{{ say.back }}</button>
+      <button v-if="step === 'checks'" type="button" :aria-disabled="busy" @click="busy || go('where')">{{ say.back }}</button>
+      <button v-if="step !== 'checks'" type="submit" class="primary">{{ say.next }}</button>
+      <template v-else>
+        <button v-if="!ready" type="button" class="primary" :aria-disabled="running" @click="checks?.run()">{{ say.again }}</button>
+        <button v-else type="submit" class="primary" :aria-disabled="busy">{{ creates ? say.create : say.deploy }}</button>
+      </template>
+    </p>
+  </form>
+  <p v-if="failure" role="alert" class="reason">{{ failure }}</p>
+</template>

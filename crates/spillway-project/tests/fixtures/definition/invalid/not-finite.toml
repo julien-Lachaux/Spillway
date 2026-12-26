@@ -1,0 +1,10 @@
+#! level draft
+#! definition_parse_error 10 /workspace/timeout_seconds not finite
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+
+[workspace]
+timeout_seconds = inf

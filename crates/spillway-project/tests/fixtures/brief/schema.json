@@ -1,0 +1,59 @@
+{
+  "description": "Facts about one garden.",
+  "type": "object",
+  "required": ["version", "plot", "colours"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "description": "Schema version.", "const": 2 },
+    "plot": {
+      "description": "The plot.",
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": { "description": "Its name.", "$ref": "#/$defs/name", "examples": ["north", "south"] },
+        "size": { "type": "integer", "minimum": 1, "maximum": 9 }
+      }
+    },
+    "colours": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["red", "blue"] },
+      "examples": [["red"]]
+    },
+    "beds": {
+      "type": "object",
+      "maxProperties": 5,
+      "propertyNames": { "pattern": "^[a-z]+$", "not": { "pattern": "^x" } },
+      "additionalProperties": {
+        "type": "object",
+        "required": ["wet"],
+        "properties": {
+          "wet": { "type": "boolean" },
+          "tool": { "anyOf": [{ "$ref": "#/$defs/tool" }, { "const": "none" }] }
+        }
+      }
+    },
+    "notes": {
+      "type": "array",
+      "maxItems": 3,
+      "default": [],
+      "items": {
+        "type": "object",
+        "required": ["text"],
+        "properties": { "text": { "type": "string", "minLength": 1 } }
+      }
+    }
+  },
+  "allOf": [{ "description": "A wet bed needs a tool.", "if": {}, "then": {} }],
+  "$defs": {
+    "name": { "type": "string", "maxLength": 10 },
+    "tool": {
+      "description": "A tool, then its options.",
+      "type": "array",
+      "maxItems": 4,
+      "prefixItems": [{ "type": "string", "pattern": "^[a-z]+$" }],
+      "items": { "type": "string" }
+    }
+  }
+}

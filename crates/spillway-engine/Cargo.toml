@@ -1,0 +1,45 @@
+[package]
+name = "spillway-engine"
+version.workspace = true
+edition.workspace = true
+description = "The container engine abstraction: one trait, its types, the rules built on it (posture audit, workspace cleanup) and its adapters"
+
+[features]
+default = []
+# The Podman adapter (drives the CLI, JSON output).
+podman = ["dep:serde_json", "dep:tokio"]
+# FakeEngine and the conformance suite, for tests only.
+testing = []
+
+[dependencies]
+# Object-safe async trait (`Box<dyn ContainerEngine>`).
+async-trait = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", optional = true }
+# Child processes with a time limit, without blocking the caller's runtime.
+tokio = { version = "1", optional = true, features = ["io-util", "macros", "process", "sync", "time"] }
+
+[dev-dependencies]
+tempfile = "3"
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[[test]]
+name = "conformance_fake"
+required-features = ["testing"]
+
+[[test]]
+name = "workspace_rules"
+required-features = ["testing"]
+
+[[test]]
+name = "e2e_podman"
+required-features = ["testing", "podman"]
+
+[[test]]
+name = "agent"
+required-features = ["testing"]
+
+[[test]]
+name = "instance"
+required-features = ["testing"]

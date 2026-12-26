@@ -1,0 +1,442 @@
+# Data core of the desktop interface
+
+The data layer of the future desktop application, as a pure Rust library
+(`crates/spillway-ui-data`). No Tauri, no Node, no SSH: the application's Rust core calls it.
+
+## Decisions it follows
+
+Operator's decisions of 2026-12-22 ("interface data and history") and section 15 of the
+`spillway-env` contract:
+
+- No central API. The Rust core queries the environments with `spillway-env` over SSH; the Vue
+  view touches neither SSH nor the database.
+- Each environment keeps its own CPU and memory records and gives them on demand between two
+  instants. The workstation fetches them only to draw a chart or a report, and caches them **in
+  memory**.
+- SQLite on the workstation **only** for what must survive a restart: the last known state and the
+  read notifications. A copy of the runs and of the journal for search is only "possible": not
+  built here.
+- `environment.history`: `from`, `to`, `step?` (60 s at least), at most 2000 points per answer; a
+  gap stays a gap.
+- Notifications are computed by the client (2026-12-19): no contract change. The computation is
+  in the Rust core, not in the view.
+
+Everything below this line is an implementation choice, open to change.
+
+## Database
+
+- SQLite through `rusqlite`, with SQLite compiled in (`bundled`): no system library needed.
+- File: `$XDG_STATE_HOME/spillway/client/ui.sqlite` (default `~/.local/state/...`), next to the
+  other files the client keeps. Mode 600, folder 700 when created here. A symbolic link, a
+  non-file or a file open to other accounts is refused.
+- Migrations: numbered SQL steps, `PRAGMA user_version`, applied in one transaction at opening.
+  A database of a newer version, or of another application, is refused and left untouched. A
+  damaged database is reported, never deleted by the library.
+
+### Tables
+
+- `last_state(environment, kind, observed_at, body)`: one row per environment and kind (`info`,
+  `stats`, `workspaces`, `repositories`, `checks`, `runs`, `worktrees`), replaced at each save. `body` is the JSON of
+  the contract type, 1 MiB at most. A body that no longer decodes (the types changed) counts as
+  absent.
+- `open_issue(key, since)`: when each condition that is still true was first seen (see below).
+- `read_notification(id, read_at)`: the identifiers the caller marked as read. The caller defines
+  them (opaque text, 200 bytes at most); they must be stable from one computation to the next.
+
+### Purge
+
+Run by the caller, never on its own:
+
+- the state of environments that are no longer in the client's list (`local` is always kept);
+- the read marks older than 90 days whose notification the caller no longer computes. A mark whose
+  notification still exists is kept at any age, so it does not come back as unread.
+
+## Curves (memory only)
+
+A cache per environment and step:
+
+- Steps are whole minutes. The environment counts its steps from `from`, so the cache asks for
+  ranges aligned on multiples of the step: answers then merge without shifting.
+- The cache says which ranges are missing, each short enough for 2000 points.
+- The last 2 minutes are never considered complete (the collector writes a minute once it is over),
+  so they are asked again.
+- An answer is checked before it is kept: same step as asked, at most 2000 points, finite values,
+  readable times. Points outside the range or off the grid are dropped.
+- A gap stays a gap. Past 200 000 points in memory, the least recently used series go first (the one in use
+  stays).
+- Nothing is written to disk.
+
+## What the core computes
+
+The view derives nothing that must stay the same from one run to the next.
+
+### What needs attention
+
+The core takes the snapshots of the environments, the alert thresholds and the time, and returns
+the issues, most severe first. Current measures and states are only judged on a reachable
+environment: a silent one raises nothing but its status.
+
+An issue is `{id, severity, environment, read, type, ...}`, `severity` being `danger` or `warning`; the
+view writes the text from `type` and the values.
+
+`id` is the notification identifier: `<environment>/<kind>/<object>/<occurrence>`.
+
+| Part | Value |
+| --- | --- |
+| `environment` | its name, or its address when it has none |
+| `kind` | `status`, `limit`, `cpu`, `memory`, `workspace-failed`, `workspace-containers`, `check`, `warning`, `update`, `task-failed`, `task-approval`, `task-review` |
+| `object` | the workspace, check, warning code, version or task concerned; `-` when the kind has one only |
+| `occurrence` | when the workstation first saw the condition (UTC, RFC 3339) |
+
+No contract field says since when a condition holds, so the core keeps the time of the first
+observation in the database (`open_issue`). A condition that ends is forgotten, so that it comes
+back as a new, unread notification. While an environment is silent, what it had raised is kept.
+
+### Projects
+
+The projects of every environment, grouped by `[<group>/]<project>`, from repositories and
+workspaces; each clone and workspace names its environment.
+
+### Last known runs and worktrees
+
+The database also keeps `runs` and `worktrees`. A silent environment answers with what was read
+last and when (`observed_at`); it is shown as old, with no action on it. "Unknown" is only said
+when nothing was ever read (decision of 2026-12-22 about the last known state).
+
+## Tauri commands
+
+One command per method of the view's `DataClient` (`crates/spillway/ui/src/data/client.ts`),
+with the JSON names of the contract.
+
+They are built in `crates/spillway-ui-commands`, without Tauri: `App::dispatch(name, args)` runs
+one command over the client's own list and transport (`spillway` library). The view's
+`tauriClient` (`src/data/tauri.ts`) invokes them over an injectable `invoke`; outside the
+application it keeps the fake client. The Tauri shell (`crates/spillway/src-tauri`,
+`docs/desktop.md`) opens one `App`, declares each name of `COMMANDS` with
+`rename_all = "snake_case"`, forwards to `dispatch` off the main thread, and returns the
+`{code, message}` of a failure as the error.
+
+A reading that can be old is `{items, observed_at}`: `observed_at` is null for a current answer,
+and the time of the reading for a remembered one. A command that has nothing to give fails.
+
+### Reads
+
+| Command | Arguments | Result | Source |
+| --- | --- | --- | --- |
+| `list_environments` | | snapshots | `spillway env ls`, last state |
+| `attention` | | issues | core |
+| `projects` | | project groups | core |
+| `history` | `environment`, `from`, `to`, `step` | curve | `environment.history`, memory cache |
+| `list_runs`, `list_worktrees` | `environment` | reading | `run.list`, `worktree.list`, last state |
+| `list_routes` | `environment` | routes | `route.list` |
+| `containers`, `logs` | `environment`, `slug` | usage, lines | `workspace.stats`, `workspace.logs` |
+| `orchestrators` | | processes and per-project place | orchestrator `status` |
+| `list_tasks` | | tasks | orchestrator `task.list`, `task.show` |
+| `activity` | | events, newest first | orchestrator `event.list` |
+| `journal` | | `{items, missing, unreadable: [{environment, lines}]}`: attempt events, and how many lines the environment or this client could not read | `journal.export` of each environment |
+| `configuration` | | thresholds, shortcuts, providers, `welcome`, `version` (the client's) | client settings, `provider.list` |
+| `provider_test` | | as `configuration` | `provider.list` with `test: true` |
+| `rules` | | `{items, missing}`: the rules of each project with their switches, and the orchestrators that did not give theirs | orchestrator `rule.list` |
+| `rule_runs` | `orchestrator`, `project`, `rule` | passes, newest first | orchestrator `rule.runs` |
+| `project_agents` | `environment`, `project` | `{base, defined, agents}`: each agent of the catalogue, active or not and why | `project.definition`, `spillway-project` catalogue |
+| `key_check` | `environment`, `project` | `{state}`: `active`, `revoked` or `unknown` | `repo.check`, on request |
+
+### Actions
+
+Each runs one command and answers once it is done, or fails with its code and message. The core
+refuses an action on an environment that is not reachable and compatible, whatever the view shows.
+
+| Command | Arguments | Runs |
+| --- | --- | --- |
+| `workspace_up` | `environment`, `project`, `branch`, `base?` | `workspace.up`; answers with the slug |
+| `workspace_down` | `environment`, `slug` | `workspace.down`, never with `force` |
+| `workspace_open` | `environment`, `slug` | `workspace.show`, then opens its URL in the browser |
+| `worktree_remove` | `environment`, `path` | `worktree.remove`, never with `force` |
+| `route_remove` | `environment`, `address` | `route.remove` |
+| `route_probe` | `environment`, `host` | `route.list` with `probe`; answers with that route |
+| `environment_remove` | `environment` | as `spillway env rm` |
+| `environment_limit` | `environment`, `key` (`max_workspaces` or `max_runs`), `value` | `environment.request-limit`; answers `{pending}` |
+| `check_environment` | `environment` | `environment.check` |
+| `task_stop`, `task_retry` | `orchestrator`, `task` | `task.stop`, `task.retry` |
+| `task_approve` | `orchestrator`, `task` | `task.approve`, the level of the task, by `operator` |
+| `task_create` | `orchestrator`, `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | `task.create`; answers with the task's id |
+| `rule_enable` | `orchestrator`, `project`, `rule`, `environment`, `enabled` | `rule.enable` |
+| `project_move` | `project`, `from`, `to` | as `spillway task move`: `project.export`, `project.import`, `project.assign`, `project.release` |
+| `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `environment_thresholds?`, `shortcuts?`, `welcome?` | client settings; what is not given is kept |
+| `mark_read` | `ids` | the database |
+
+An action that removes or stops something is confirmed in the view first; a deletion also needs a
+long press. The actor is `operator`.
+
+### Rules and agents
+
+- A rule is defined in the project's `.spillway/rules.toml` ([spec](spec-rules.md)) and is read only
+  here: the interface only turns it on or off, per environment.
+- An agent is turned on or off in the project's definition, through its repository: the page of a
+  project shows the result and its reason, and changes nothing. Without a definition, `defined` is
+  false and every agent is active.
+- The name of an agent is always a link to its row on the page of its project
+  (`#/projects/<project>/agent-<key>`), turned off or not. The row takes the focus.
+- A rule whose agent is turned off is flagged. A switch can always be turned off; it cannot be
+  turned on where the environment does not answer or lacks the role.
+
+### Workspace, leftover and environment actions
+
+- **No forced removal.** The interface never sends `force`: a worktree with uncommitted changes is
+  refused (`worktree_dirty`), and forcing stays on the command line.
+- **Restart and relaunch** are `workspace.up` on the same project and branch, offered for a stopped
+  or a failed workspace: the contract has no restart command.
+- **Open**: the view gives no URL. The core reads it from the environment and opens it only if it
+  is a plain `http` or `https` address (printable ASCII, no user part, 2048 bytes at most), as one
+  argument of `xdg-open` (Linux), `open` (macOS) or `rundll32` (Windows), without a shell. Refused
+  with `no_url` or `invalid_url`. The view offers it for a running workspace.
+- **Probe**: the contract probes all routes at once; only the one asked for is returned.
+- **Remove an environment**: the entry of the client's list, its pinned key and the last known
+  state go; the machine is not contacted and nothing is erased on it. It works on an environment
+  that does not answer. `local` and an address without a confirmed key cannot be removed.
+- Nothing is offered on an environment that does not answer, except removing it.
+
+### What the screens read
+
+- **SSH fingerprint**: a snapshot carries the confirmed fingerprint of the client's list
+  (`fingerprint`, absent for `local` and for an address without one). It is shown as text.
+- **Deploy key**: its state is asked when the operator presses "Vérifier la clé", for one
+  environment and one repository, and is not stored. Rotation stays on the command line.
+- **Workspace screen**: two tabs, "Informations" and "Journaux"; it opens on the logs when the
+  start failed or when it is reached by "Journaux". The linked task is the one of the orchestrators
+  that answered with that workspace and environment; when one did not answer, that is said instead
+  of "none". The contract gives no start steps, so none are shown.
+
+### Tasks and orchestrator
+
+- **Orchestrator screen**: tabs "Tâches", "Projets" and "Processus". Moving a project is in
+  "Projets". Stopping the orchestrator of one project has no command and is not offered.
+- **Where a task runs** is its `environment` (`local` is the orchestrator's own); `automatic` is
+  shown as such until the orchestrator writes the chosen one.
+- **Review workspace**: `review.workspace`, else the task's `workspace`, looked up in that
+  environment's snapshot for its URL.
+- **Card address**: built as `https://trello.com/c/<id>` only when the id is letters and digits.
+  The window opens no other window, so the address can be copied; the pull request has no address
+  in the contract and is shown as text.
+- **Retry**: refused in the view while the task's workspace is known and not running.
+
+### Overview, journal and deploy keys
+
+- **Overview**: links to a new workspace and a new task, and one card per project an orchestrator
+  manages, with its place and its tasks by state.
+- **Journal**: filters by environment, project, agent, type and severity. The severity of an attempt
+  comes from its outcome (`done`, `quota`, else failed), that of a review from its verdict; the
+  other lines are information. Only `start` names the task, project and agent: the later lines of
+  the same id in the same environment take them from it. The link to the task is shown when exactly
+  one orchestrator has that task id.
+- **Revoked deploy key**: when `key_check` finds a key refused, the client keeps its fingerprint
+  (`revoked-keys` in `last_state`) and raises `key-revoked` while the clone keeps that key. A later
+  check that accepts it ends it. The client does not check keys on its own, so the alert is only as
+  fresh as the last check.
+
+### Configuration
+
+- **Rubrics**: GitHub, providers, versions, limits, alert thresholds and keys, one shown at a time
+  (`#/configuration/<rubric>`).
+- **Limits**: `environment_limit` asks `environment.request-limit`. The workstation applies it at
+  once and refuses less than its workspaces; a remote environment leaves it pending for its root
+  service and refuses what is above its ceiling. Workspaces on the workstation go from 1 to 16, as
+  on the command line.
+- **Thresholds of an environment**: `environment_thresholds` in `ui.toml`, per name, `cpu` and
+  `memory` each optional; what is absent follows the global one. It replaces the whole table, is
+  written only when not empty, and goes with the environment when it is removed. A client of an
+  earlier version refuses a `ui.toml` that has it.
+
+### The application shell
+
+- **Back and breadcrumb**: "Retour" goes one screen back inside the window, and is shown only when
+  one is behind. A detail screen, and a screen outside the sections, names the section it belongs to.
+- **Status bar**: the environments, the tasks and the client's version.
+- **Sidebar**: the current section has the neon rail; it lights up on arrival unless reduced motion
+  is asked. At 1000 px and under, only the icons are shown; their names stay accessible.
+- **Bell**: the number of unread notifications, and the five latest unread ones.
+- **Messages**: what an action did is said for 4.5 seconds. A failure stays where the action is; if
+  its screen was left, it is alerted for 9 seconds. A message can be closed, and stays while the
+  pointer or the focus is on it.
+- **Keys**: `n` new workspace, `t` new task, `?` Configuration > Raccourcis clavier, `/` and
+  `Ctrl K` the palette. The configuration changes all but `Ctrl K`. A default already given to
+  another action by the operator leaves its own action without a key.
+- **First launch**: the screen opens in place of the overview when the client starts with no
+  project, no environment besides `local`, and `welcome.closed` false. Each step not done can be
+  skipped and resumed; finishing sets `closed`. A first project is offered once an environment can
+  take it (reachable, role `dev`) and a GitHub account is linked, else the reason is given. The
+  overview leads back to it while there is no project or no environment besides `local`.
+
+### How the core answers
+
+- The gate of an action: the name is in the client's list, and `version` answers now with a shared
+  contract (for a task, the orchestrator's `version` too). What was collected earlier never opens
+  it. Reads of one environment pass the same gate, unless the curve is already in memory.
+- `list_environments`, `attention`, `projects`, `tasks` and the other commands that need every
+  environment share one collection for 5 seconds; an action drops it.
+- A command that reads every environment also runs `environment.check`: it only reports.
+- An environment that does not answer shows the last known state. One that answers shows nothing
+  old: what it did not say is unknown.
+- An orchestrator that does not answer keeps the first-seen times of its tasks' notifications.
+- At most 500 tasks are read per orchestrator; beyond, it is named in `missing`.
+- Settings of the interface: `ui.toml` next to `environments.toml` (`shortcuts_enabled`,
+  `[thresholds]`, `[shortcuts]`, `[welcome]`). A threshold is from 1 to 100. A key is one character:
+  a letter after `g`, or a letter other than `g`, `/` or `?` for `palette`, `workspace-new`,
+  `task-new` and `help`; none is used twice. `[welcome]` has `closed` (boolean) and `skipped`
+  (among `environment`, `github`, `project`); it is written only once it differs from the default,
+  so that a client without it still reads the file.
+- A provider that was not tested has `responds: null`. `run.list`
+  is not implemented by `spillway-env`: `list_runs` fails with `unknown_command`.
+- The orchestrator is called as `spillway-orchestrator version|rpc`, locally or over SSH with the
+  same options and pinned host key as `spillway-env`.
+
+## Setting up: environment, GitHub link, project
+
+The same actions as `spillway env add`, `spillway github link|unlink|repos` and `spillway project
+create|deploy`. Their logic is in the `spillway` library. Linking, adding and deploying call the
+same functions as the command line, so they refuse the same things; `spillway github repos` still
+lists with its own code, over the same calls.
+
+| Command | Arguments | Result |
+| --- | --- | --- |
+| `environment_probe` | `name`, `address` | `{name, address, target: {user, server, port}, fingerprint, version, blocked}`; nothing is kept. `target` is what `ssh -G` says of the address |
+| `environment_add` | `name`, `address`, `fingerprint` | the same, once added |
+| `environment_roles` | `environment`, `roles` | nothing; asks the machine for these roles, in place of its own: `dev`, `runner`, `orchestrator`, one at least |
+| `github_status` | | `{login}`; `null` when not linked |
+| `github_app` | | `{client_id, from_variable}`; `client_id` is `null` when none is set; `from_variable`: it comes from `SPILLWAY_GITHUB_CLIENT_ID`, which wins over the saved one |
+| `github_app_save` | `client_id` | the same, once saved in `github.toml`, next to `environments.toml` |
+| `github_app_open` | | nothing; opens GitHub's form for a new app, already filled in, in the browser |
+| `github_link_start` | | `{code, page, interval}` |
+| `github_link_poll` | | `{login}`; `null` while GitHub waits for the code |
+| `github_unlink` | | nothing; erases the tokens and drops a link waiting for its code |
+| `github_repositories` | `page` (from 1) | `{repositories: [{repository, private, spillway}], more, installed}` |
+| `github_owners` | | `[{account, organization}]`: the linked account, then the organisations the app is installed on |
+| `github_page` | `page`, `repository?` | nothing; opens in the browser `deploy-key` (with `repository`), `ssh-key`, `installations` or `permissions`; the address is made here, never given by the view |
+| `github_trust` | | nothing; adds the host keys GitHub publishes (`/meta`, over HTTPS) to `~/.ssh/known_hosts` |
+| `workstation_key` | | `{public_key}`: the first of `id_ed25519.pub`, `id_ecdsa.pub` and `id_rsa.pub` in `~/.ssh`, or `null` |
+| `project_check` | `check`, `environment`, and `repository` or `name`, `owner?` | `{passed}`; changes nothing (below) |
+| `project_tool_install` | | nothing; installs `spillway-project` of this version for the account |
+| `deployments` | | `[{repository, environment, next}]`, `next` being `adopt`, `key`, `clone`, `workspace` or `done` |
+| `project_create` | `environment`, `name`, `owner?`, `public` | `{repository, environment, next, notes}`; creates the repository once every check passes, runs no step |
+| `project_deploy` | `environment`, `repository` (`owner/repo`) | the same, for an existing repository or a deployment that stopped; runs no step |
+| `project_step` | `environment`, `repository` | `{repository, environment, next, key, url, notes}`; runs the next step only |
+| `project_abandon` | `environment`, `repository` | nothing; takes the deployment off the list |
+
+A repository page holds 30, last pushed first, those the app has access to. `spillway` says whether
+its default branch has `.spillway/`; it is `null` when GitHub did not say, never taken for no.
+
+### Checks before a project
+
+`project_check` looks at one thing; the view asks for them in this order and stops at the first that
+fails. `project_create` runs them all again before it creates the repository. `passed` is `good`,
+`unsure` (good as far as can be known before trying) or `not_needed` (the repository has
+`.spillway/lock.toml` already). An error has the `subject` it is about, when there is one.
+
+| `check` | Holds when | Codes |
+| --- | --- | --- |
+| `tools` | `git` and `ssh` run; `spillway-project` is found at this version | `program_missing`, `program_version`, `program_unsafe` |
+| `release` | the release of this version is published, and signed when this workstation has the release key (else `unsure`) | `release_missing`, `release_unreachable`, `release_signature` |
+| `git` | `git ls-remote` reaches GitHub with the operator's key; a repository not found is an accepted key | `git_key_refused`, `git_host_unknown`, `git_host_changed`, `git_failed` |
+| `permission`, new | the app is installed on the owner and may create a repository (`unsure` when GitHub does not list the permission), and the name is free | `app_not_installed`, `app_cannot_create`, `repository_exists` |
+| `permission`, existing | the app sees the repository and the account administers it | `repository_hidden`, `repository_not_administered` |
+| `environment` | it answers, shares a contract and has room for a workspace | `unreachable`, `incompatible_contract`, `environment_full` |
+
+### Address of a new environment
+
+`server` or `user@server`, each part made of letters, digits, `.`, `_` and `-`, and not starting with
+`-`: `ssh` completes the rest from its configuration. The address is one argument of `ssh`, after `--`,
+never given to a shell. The view checks the format before it sends anything.
+
+### Host key of a new environment
+
+1. `environment_probe` connects, records the key the machine presents in a file of its own,
+   reads its fingerprint and removes the file. Nothing is added.
+2. The view shows the target, the fingerprint and how to read it on the machine. The add button works only once
+   the operator ticks that it is the key of that machine.
+3. `environment_add` takes the confirmed fingerprint, connects again and pins the key that
+   connection recorded, only if its fingerprint is the confirmed one. A key that changed in between
+   is refused (`fingerprint_changed`) and nothing is added. There is no way to add without a
+   fingerprint.
+4. Every later connection requires the pinned key (`StrictHostKeyChecking=yes`): a changed key is
+   refused.
+
+SSH authentication is by key only (`BatchMode=yes`, `PreferredAuthentications=publickey`). The view
+has no password or passphrase field.
+
+The first connection to an unconfirmed machine does authenticate and ask for `version`, as
+`spillway env add` does: nothing else is sent, and nothing of the workstation is forwarded.
+
+### Refusals
+
+| Command | Refused when | Code |
+| --- | --- | --- |
+| `environment_probe`, `environment_add` | malformed name or address, or the name `local` | `invalid_request` |
+| | the name is already used | `name_taken` |
+| | no `ssh` on the workstation, or it cannot read its configuration | `ssh_missing`, `ssh_config` |
+| | no machine has this name | `server_unknown` |
+| | no connection, or no answer within the limits | `unreachable` |
+| | the machine answered and refused the key | `ssh_key_refused` |
+| | it answered without `spillway-env` (status 127), with the Bash one, or with something else | `spillway_env_missing`, `legacy_spillway_env`, `unexpected_answer` |
+| `environment_add` | the machine presents another key than the confirmed one | `fingerprint_changed` |
+| `environment_roles` | no role, or one a remote environment cannot have | `invalid_request` |
+| `github_app_save` | malformed client id | `invalid_request` |
+| `github_link_start` | no GitHub App is set | `no_github_app` |
+| | no system keychain (before any code is shown) | `failed` |
+| `github_link_poll` | no link was started | `no_link_pending` |
+| | refused on GitHub, expired, or GitHub or the keychain fails: the link is to be started again | `failed` |
+| `project_create`, `project_deploy`, `project_step`, `project_abandon` | malformed owner, name or repository; unknown environment (not for `project_abandon`); no such deployment, or none with a step left | `invalid_request` |
+| | the environment does not answer or shares no contract (not for `project_abandon`) | `unreachable`, `incompatible_contract` |
+| | the same repository is already being deployed by this application | `already_running` |
+| `project_create` | not linked, no right to create, name taken | `failed` |
+| | a check fails | the code of the check |
+| `project_step` | no access, no administration right, protected branch | `repository_hidden`, `repository_not_administered`, `branch_protected` |
+| | not linked, any other failed step | `failed`, the code of a check, or the environment's code |
+| `project_tool_install` | no such release, a download that is not the published file, no program for this system | the codes of `release`, `release_no_program` |
+| `github_unlink` | the keychain cannot be reached or does not erase | `failed` |
+| `github_repositories` | not linked, or GitHub does not answer | `failed` |
+
+An incompatible environment can be added: `blocked` says why, and every action on it stays refused.
+
+### The GitHub token
+
+It stays in the client's existing store, the system keychain. No command returns it, the device code
+(which would fetch it) stays in the core, and neither is in a log or an error. The view gets the
+login, the user code and the page. The keychain is `secret-tool` on Linux, the login keychain on macOS
+and Credential Manager on Windows. Without one, the link is refused.
+
+### Deployment
+
+The steps are those of `spillway project deploy`, on the same list of deployments. `project_step`
+runs the recorded next step and advances only if it succeeds:
+
+| Step | Does |
+| --- | --- |
+| `adopt` | checks the administration right, then `spillway-project init`, unless already adopted |
+| `key` | checks the right again, then `repo.prepare`; stays the next step until GitHub accepts the key |
+| `clone` | `repo.clone`; with a key that cannot write, stays the next step and gives the `key` to add again |
+| `workspace` | finds the clone with `repo.list`, then `workspace.up` |
+
+The view shows one state per step (to do, running, done, failed, key to add) and calls
+`project_step` until the deployment is done, a step fails or the key is to be added. A failed step is
+retried alone, without running the earlier ones again, and the next ones follow. Once the operator
+opened the page of GitHub, the view runs the step again every few seconds for a few minutes. A
+deployment that stopped is resumed where it stopped; one that is finished is deployed again from
+`adopt`. Leaving the screen lets the running step finish and starts no other.
+
+Abandoning removes the deployment from the list and nothing else: the repository, the adoption, the
+deploy key, the clone and the environment are left as they are. `adopt` runs `git` from the
+workstation's `PATH`, and the `spillway-project` that `tools` found. The first workspace is on the branch
+`first-workspace`.
+
+The form of a new project is also reached from the page of a project with a clone on GitHub, the
+repository filled in. Unlinking is in the GitHub section of the configuration, confirmed first; the
+view then says how to revoke the access on GitHub.
+
+Everything an environment or GitHub says (fingerprint, key, messages, notes) is shown as text only.
+
+## Not here
+
+The data core has no SSH transport and makes no query: the command layer does, with the client's
+transport. The view and the Tauri shell are elsewhere. Purging the database is not wired yet. Adding an environment, GitHub and projects are described
+above; approving the commands of a project (`project.approve`), the rotation of a deploy key
+(`spillway project key --rotate`) and forced removals stay on the command line.

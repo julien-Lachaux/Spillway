@@ -1,0 +1,14 @@
+# Spillway: one repository, one Cargo workspace, one version for every binary.
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+# The desktop shell needs the system webview: it is its own workspace (docs/desktop.md).
+exclude = ["crates/spillway/src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+# One version for the whole workspace: every crate inherits it, so `--version`
+# prints the same version for spillway, spillway-env, spillway-orchestrator,
+# spillway-project and spillway-log.
