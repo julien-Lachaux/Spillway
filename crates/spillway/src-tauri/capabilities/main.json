@@ -37,6 +37,7 @@
     "allow-logs",
     "allow-environment-probe",
     "allow-environment-add",
+    "allow-environment-roles",
     "allow-github-status",
     "allow-github-app",
     "allow-github-app-save",

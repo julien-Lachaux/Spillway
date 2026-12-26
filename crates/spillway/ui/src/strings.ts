@@ -1001,9 +1001,26 @@ export const formText = {
   sshAbout: "Ateliers en HTTPS sur un domaine.",
   name: "Nom de l'environnement",
   nameHint: "Lettres minuscules, chiffres et tirets.",
+  badName: "Saisissez un nom fait de lettres minuscules, de chiffres et de tirets, qui ne commence pas par un tiret.",
+  localName: "« local » désigne déjà ce poste. Choisissez un autre nom.",
   address: "Adresse SSH",
   addressHint:
-    "Utilisateur et serveur, sous la forme utilisateur@serveur. L'authentification se fait par clé, jamais par mot de passe ; un port ou une clé se règlent dans ~/.ssh/config.",
+    "Un alias de ~/.ssh/config, un serveur, ou utilisateur@serveur. L'authentification se fait par clé, jamais par mot de passe ; un port ou une clé se règlent dans ~/.ssh/config.",
+  badAddress:
+    "Saisissez un alias, un serveur ou utilisateur@serveur : lettres, chiffres, points, tirets et « _ », sans espace, sans port et sans tiret au début.",
+  roles: "Rôles",
+  rolesHint: "Ils remplacent ceux que la machine porte déjà.",
+  senseiOnlyLocal: "Réservé au poste local : un seul environnement principal.",
+  noRole: "Choisissez au moins un rôle.",
+  confirmTitle: "Est-ce la bonne machine ?",
+  target: "Cible réelle",
+  targetValue: (user: string, server: string, port: string) => `${user}@${server}, port ${port}`,
+  back: "Retour",
+  rolesBlocked: "Les rôles ne seront pas demandés : la machine refuse toute action tant que sa version est incompatible.",
+  rolesRequested: (name: string) => `Rôles demandés à ${name}.`,
+  rolesFailedTitle: (name: string) => `${name} est ajouté, mais ses rôles n'ont pas pu être demandés`,
+  retryRoles: "Redemander les rôles",
+  openEnvironment: "Ouvrir l'environnement",
 };
 
 /** The agents of the catalogue (`specs/spec-agent-catalogue.md`): name and mission. */
@@ -1236,7 +1253,20 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   key_read_only: () =>
     "La clé est ajoutée, mais en lecture seule. Supprimez-la sur GitHub, puis ajoutez-la avec « Allow write access ».",
   environment_full: () => "Cet environnement n'a plus d'emplacement libre : le premier atelier ne pourrait pas démarrer.",
-  unreachable: () => "L'environnement ne répond pas.",
+  unreachable: () => "La machine ne répond pas. Vérifiez qu'elle est allumée et que ce poste est sur le même réseau privé, puis réessayez.",
+  ssh_missing: () => "Le programme ssh manque sur ce poste. Installez le client OpenSSH, puis réessayez.",
+  ssh_config: () => "ssh ne sait pas où mène cette adresse. Vérifiez le fichier ~/.ssh/config de ce poste.",
+  ssh_key_refused: () =>
+    "La machine répond, mais refuse la clé SSH de ce poste. Vérifiez l'utilisateur, et que votre clé publique est autorisée pour ce compte.",
+  server_unknown: () => "Aucune machine ne porte ce nom. Vérifiez l'adresse, ou l'alias dans ~/.ssh/config.",
+  spillway_env_missing: () =>
+    "La machine répond, mais spillway-env n'y est pas installé pour ce compte. Installez Spillway sur la machine, puis réessayez.",
+  legacy_spillway_env: () =>
+    "La machine répond avec l'ancien outil spillway-env, que cette application ne sait pas piloter. Migrez-la vers la version actuelle, puis réessayez.",
+  unexpected_answer: () => "La machine répond, mais pas comme spillway-env. Vérifiez ce qui y est installé.",
+  name_taken: () => "Ce nom est déjà utilisé.",
+  fingerprint_changed: () =>
+    "La machine présente maintenant une autre clé que celle confirmée : rien n'est ajouté. Vérifiez la nouvelle empreinte avant de la confirmer.",
   incompatible_contract: () => "L'environnement et cette application n'ont pas de version commune : mettez à jour le plus ancien des deux.",
 };
 

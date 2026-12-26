@@ -5,9 +5,10 @@ import { axeViolations, expect, open, test, title } from "./fixtures";
 test("an environment is added with the keyboard, after the fingerprint is confirmed", async ({ page }) => {
   await open(page, "#/add-environment");
   await page.getByLabel(/^Nom/).fill("dev-9");
-  await page.getByLabel(/^Adresse/).fill("agent@dev-9");
+  await page.getByLabel(/^Adresse/).fill("dev-9");
   await page.getByLabel(/^Adresse/).press("Enter");
   await expect(page.getByText("SHA256:made-up-fingerprint-of-dev-9")).toBeVisible();
+  await expect(page.getByText("agent@dev-9.example.com, port 22")).toBeVisible();
   const add = page.getByRole("button", { name: "Ajouter", exact: true });
   await expect(add).toHaveAttribute("aria-disabled", "true");
   expect(await axeViolations(page)).toEqual([]);
@@ -15,6 +16,27 @@ test("an environment is added with the keyboard, after the fingerprint is confir
   await add.press("Enter");
   await expect(title(page)).toHaveText("dev-9");
 });
+
+for (const [address, why, tied] of [
+  ["agent@refused", /refuse la clé SSH/, true],
+  ["unknown", /Aucune machine ne porte ce nom/, true],
+  ["agent@unreachable", /ne répond pas/, false],
+  ["agent@empty", /n'y est pas installé/, false],
+  ["agent@legacy", /ancien outil/, false],
+  ["-oProxyCommand=id", /sans tiret au début/, true],
+] as const) {
+  test(`an environment at ${address} is refused with its own message`, async ({ page }) => {
+    await open(page, "#/add-environment");
+    await page.getByLabel(/^Nom/).fill("dev-9");
+    const field = page.getByLabel(/^Adresse/);
+    await field.fill(address);
+    await page.getByRole("button", { name: "Tester la connexion" }).press("Enter");
+    await expect(page.getByRole("alert")).toHaveText(why);
+    await expect(field).toHaveAttribute("aria-invalid", String(tied));
+    if (tied) await expect(field).toBeFocused();
+    expect(await axeViolations(page)).toEqual([]);
+  });
+}
 
 test("the GitHub App is changed with the keyboard, from the configuration", async ({ page }) => {
   await open(page, "#/configuration");

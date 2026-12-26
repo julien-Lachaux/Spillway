@@ -68,6 +68,7 @@ export function tauriClient(invoke: Invoke): DataClient {
     probeEnvironment: (name, address) => call("environment_probe", { name, address }),
     addEnvironment: (name, address, fingerprint) =>
       call("environment_add", { name, address, fingerprint }),
+    requestRoles: (environment, roles) => call("environment_roles", { environment, roles }),
     githubStatus: () => login(call("github_status")),
     githubApp: () => call("github_app"),
     saveGithubApp: (clientId) => call("github_app_save", { client_id: clientId }),

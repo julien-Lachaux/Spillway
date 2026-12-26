@@ -38,6 +38,7 @@ impl Home {
         home.program(
             "ssh",
             "printf '%s\\n' \"$*\" >> \"$HOME/ssh.args\"\n\
+             if [ \"$1\" = -G ]; then printf 'user agent\\nhostname 192.0.2.7\\nport 22\\n'; exit; fi\n\
              file= learn=\n\
              while [ \"$1\" = -a ] || [ \"$1\" = -x ] || [ \"$1\" = -T ]; do shift; done\n\
              while [ \"$1\" = -o ]; do\n\
@@ -252,7 +253,8 @@ fn names_addresses_and_unreachable_machines_are_refused() {
     for (name, address, status) in [
         ("Dev", REMOTE, 2),
         ("local", REMOTE, 2),
-        ("dev", "no-user", 2),
+        ("dev", "-oProxyCommand=id", 2),
+        ("dev", "nowhere", 4),
         ("dev", "agent@nowhere", 4),
     ] {
         let o = home.run(&["env", "add", name, address, "--fingerprint", PRINT]);
@@ -423,7 +425,11 @@ fn a_local_spillway_env_that_is_remote_judges_the_limit_itself() {
 fn the_message_of_ssh_has_no_carriage_return() {
     let home = Home::new();
     // ssh ends its own messages with CR LF.
-    home.program("ssh", "printf 'ssh: no route to host\\r\\n' >&2\nexit 255");
+    home.program(
+        "ssh",
+        "if [ \"$1\" = -G ]; then printf 'user a\\nhostname h\\nport 22\\n'; exit; fi\n\
+         printf 'ssh: no route to host\\r\\n' >&2\nexit 255",
+    );
     let o = home.run(&["env", "add", "dev-server-1", REMOTE, "--fingerprint", PRINT]);
     fails(&o, 4, "no route to host");
     let said = text(&o.stderr);
