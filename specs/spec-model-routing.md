@@ -244,7 +244,7 @@ Implementation note (2026-12-22, task M6):
 - What they return is untrusted: bounded in size and time, every event validated again.
 - `spillway routing schedule install|remove|status` installs a systemd user timer.
 
-See [docs/weekly-review.md](../docs/weekly-review.md).
+See [docs/en/weekly-review.md](../docs/en/weekly-review.md).
 
 Known limits: two models never get the same task, so only large gaps are meaningful; a level
 that sees few tasks stays on its benchmark placement, which is the right behaviour.
@@ -356,7 +356,7 @@ lane, an empty level, a parameter out of range.
 | M5 | Weekly review: proposal rules, report formats, `routing proposals`, tests | code + tests | 3 |
 | M6 | Journal collection over SSH, weekly timer on the workstation | code + tests | 2 |
 | M7 | Brief writer's instruction: validation before level 5 (managed agent definition) | docs | 2 |
-| M8 | User documentation (`docs/model-routing.md`) | docs | 2 |
+| M8 | User documentation (`docs/en/model-routing.md`) | docs | 2 |
 
 M1 and M2 are independent; M3 needs both; M4 needs M2; M5 needs M1 and M4; M6 needs M5.
 These tasks are in Spillway's repository, so they are done with level 5 models by default.

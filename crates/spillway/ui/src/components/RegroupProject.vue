@@ -15,10 +15,11 @@ import { computed, ref, useId, watch } from "vue";
 import { usePerform } from "../actions";
 import type { DataClient } from "../data/client";
 import type { Orchestrator } from "../data/types";
-import { explain } from "../failure";
+import { explain, type Explained } from "../failure";
 import { shortName, type Project } from "../model";
 import { href, replace } from "../route";
 import { regroupText as words, text } from "../strings";
+import FailureNote from "./FailureNote.vue";
 import SelectBox from "./SelectBox.vue";
 
 const props = defineProps<{ client: DataClient; project: Project; groups: string[]; orchestrators: Orchestrator[] }>();
@@ -29,7 +30,7 @@ const open = ref(false);
 /** Empty: no group. */
 const chosen = ref("");
 const busy = ref(false);
-const failure = ref<string | null>(null);
+const failure = ref<Explained | null>(null);
 watch(open, () => {
   chosen.value = props.project.group ?? "";
   failure.value = null;
@@ -64,7 +65,7 @@ async function apply(): Promise<void> {
       replace(href("projects", group === null ? name : `${group}/${name}`));
     }, words.done);
   } catch (error) {
-    failure.value = explain(error).text;
+    failure.value = explain(error);
   } finally {
     busy.value = false;
   }
@@ -83,7 +84,7 @@ async function apply(): Promise<void> {
           <label :for="id">{{ text.group }}</label>
           <SelectBox :id="id" v-model="chosen" :options="options" />
           <p v-if="refused" :id="`${id}-why`" class="reason">{{ refused }}</p>
-          <p v-if="failure" role="alert" class="reason">{{ failure }}</p>
+          <p v-if="failure"><FailureNote :failure="failure" /></p>
           <p class="dialog-actions">
             <DialogClose type="button">{{ text.cancel }}</DialogClose>
             <button type="submit" class="primary" :aria-disabled="!ready" :aria-describedby="refused ? `${id}-why` : undefined">{{ words.apply }}</button>

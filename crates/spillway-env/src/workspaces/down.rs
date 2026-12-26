@@ -11,7 +11,7 @@ use super::approval::Hook;
 use super::git::Git;
 use super::project::{self, Definition};
 use super::store::{canonical, Record};
-use super::{agent, engine_error, runtime, tests_run, up, Context, Output};
+use super::{agent, application, engine_error, runtime, tests_run, up, Context, Output};
 
 #[derive(Debug, Serialize)]
 pub struct RemovedObject {
@@ -41,7 +41,7 @@ pub async fn run(context: &Context<'_>, slug: &str, force: bool) -> Result<Outpu
     let _lock = context.store.lock_workspace(slug)?;
     let mut record = context.store.load(slug)?;
     // Forced or not: nothing is removed under a working agent.
-    if agent::is_busy(context, slug)? {
+    if agent::is_busy(context, slug).await? {
         return Err(ContractError::new(
             ErrorCode::Busy,
             "an agent is at work in this workspace: `agent stop` it first",
@@ -75,7 +75,11 @@ pub async fn run(context: &Context<'_>, slug: &str, force: bool) -> Result<Outpu
     record.state = WorkspaceState::Removing;
     record.error = None;
     context.store.save(&record)?;
-    match remove(context, &git, &mut record, definition, force).await {
+    let removed = match remove(context, &git, &mut record, definition, force).await {
+        Ok(removed) => application::forget(context, slug).await.map(|()| removed),
+        Err(error) => Err(error),
+    };
+    match removed {
         Ok(removed) => {
             if let Some(project) = &project {
                 git.prune_worktrees(&project.repo).await?;
@@ -186,6 +190,25 @@ async fn run_down(
     record: &mut Record,
     definition: Result<Definition, ContractError>,
 ) {
+    // Not known is not "standard": the files may be an isolated agent's.
+    let why = match agent::isolation(context, record).await {
+        Ok(None) => None,
+        // Nor did its `up` run.
+        Ok(Some(_)) => Some("the project isolates its agents".to_string()),
+        Err(error) => Some(error.message),
+    };
+    if let Some(why) = why {
+        if !matches!(&definition, Ok(d) if d.down.is_none()) {
+            context.events.warning(
+                "isolated_project",
+                &format!(
+                    "the workspace.down command was not run on the environment: {why}. Removing \
+                     the leftovers without it: what it cleans up elsewhere may remain"
+                ),
+            );
+        }
+        return;
+    }
     let result = match definition {
         Ok(definition) => match definition.down.clone() {
             Some(argv) => {

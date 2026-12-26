@@ -105,6 +105,7 @@ describe("the GitHub rules of a project", () => {
     await within(section).findByText("2 non vérifiées");
     expect(section.textContent).toContain("GitHub injoignable, dernière lecture à");
     expect(section.textContent).not.toContain("2 conformes");
+    expect(within(section).getByText(/timed out/).lang).toBe("en");
   });
 
   it("offers a template to a project that expects none", async () => {

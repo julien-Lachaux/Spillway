@@ -5,11 +5,12 @@ import { computed, ref } from "vue";
 
 import type { DataClient } from "../data/client";
 import type { Ruleset } from "../data/types";
-import { explain } from "../failure";
+import { explain, type Explained } from "../failure";
 import { shortTime } from "../format";
 import type { RepositoryReading } from "../repository";
 import { difference, needsFix, severityOf, shownPoints, summary, type ShownState } from "../rulesets";
 import { rulesetState, rulesetText as words } from "../strings";
+import FailureNote from "./FailureNote.vue";
 import RulesetIcon from "./RulesetIcon.vue";
 
 const props = defineProps<{ client: DataClient; repository: string; rule: Ruleset; reader: RepositoryReading }>();
@@ -30,7 +31,7 @@ const states = computed(() => ({
 }));
 
 const said = ref("");
-const failed = ref<string | null>(null);
+const failed = ref<Explained | null>(null);
 const opening = ref(false);
 
 async function again(): Promise<void> {
@@ -54,7 +55,7 @@ async function open(): Promise<void> {
       await props.client.openRepositoryPage(props.repository, "rules");
     } else await props.client.openRepositoryPage(props.repository, { rule: props.rule.id });
   } catch (error) {
-    failed.value = explain(error).text;
+    failed.value = explain(error);
   } finally {
     opening.value = false;
   }
@@ -112,7 +113,7 @@ async function open(): Promise<void> {
           <h3>{{ words.fix }}</h3>
           <p>{{ how }} {{ words.neverChanges }}</p>
         </template>
-        <p v-if="failed" role="alert" class="reason">{{ failed }}</p>
+        <p v-if="failed"><FailureNote :failure="failed" /></p>
         <p role="status" class="detail">{{ said }}</p>
         <p class="dialog-actions">
           <span v-if="settings && !offline" class="detail">{{ words.readAt(shortTime(settings.observed_at)) }}</span>

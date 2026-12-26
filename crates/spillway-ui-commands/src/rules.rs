@@ -35,8 +35,7 @@ impl Mode {
     fn read(isolation: &Value) -> Self {
         match (isolation, isolation.as_str()) {
             (Value::Null, _) => Self::Standard,
-            // `shared`: the former name of the standard mode.
-            (_, Some("standard" | "shared")) => Self::Standard,
+            (_, Some("standard")) => Self::Standard,
             (_, Some("sandbox")) => Self::Sandbox,
             (_, Some("container")) => Self::Container,
             _ => Self::Unknown,
@@ -106,11 +105,23 @@ impl<F: Fleet> App<F> {
         rule: &str,
         environment: &str,
         enabled: bool,
+        passphrase: Option<String>,
     ) -> Result<(), CommandError> {
         self.usable_orchestrator(orchestrator)?;
         let args = json!({
             "project": project, "rule": rule, "environment": environment, "enabled": enabled,
         });
+        // Turning a rule off is always possible, without the key.
+        if enabled && self.is_remote(orchestrator)? {
+            let Value::Object(args) = args else {
+                return Err(CommandError::answer());
+            };
+            let (key, unlock) = self.operator_key(passphrase)?;
+            let program = Program::Orchestrator;
+            self.fleet
+                .operator_call(orchestrator, &key, &unlock, program, "rule.enable", args)?;
+            return Ok(());
+        }
         self.task_command(orchestrator, "rule.enable", args)?;
         Ok(())
     }
@@ -161,7 +172,8 @@ mod tests {
         for (isolation, mode) in [
             (Value::Null, Mode::Standard),
             (json!("standard"), Mode::Standard),
-            (json!("shared"), Mode::Standard),
+            // Its former name is refused by the definition.
+            (json!("shared"), Mode::Unknown),
             (json!("sandbox"), Mode::Sandbox),
             (json!("container"), Mode::Container),
             (json!("vm"), Mode::Unknown),

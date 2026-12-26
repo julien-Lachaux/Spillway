@@ -8,6 +8,7 @@ import type { GithubPage, Passed, Preflight, Wanted } from "../data/types";
 import { CommandFailure, explain, type Explained } from "../failure";
 import { href } from "../route";
 import { checksText } from "../strings";
+import TechnicalDetail from "./TechnicalDetail.vue";
 
 const props = defineProps<{ client: DataClient; environment: string; wanted: Wanted }>();
 /** Whether everything holds. */
@@ -129,7 +130,7 @@ onMounted(run);
 </script>
 
 <template>
-  <ul class="checks">
+  <ul class="preflight">
     <li v-for="(check, index) in CHECKS" :key="check" :data-state="stateOf(index)">
       <span class="mark" aria-hidden="true">
         <span v-if="stateOf(index) === 'running'" class="spinner"></span>
@@ -141,7 +142,7 @@ onMounted(run);
         <p v-if="stateOf(index) === 'good'" class="detail">{{ checksText.passed(check, passed[index]!, wanted) }}</p>
         <div v-else-if="stateOf(index) === 'failed'">
           <div role="alert" class="reason">{{ failure!.text }}</div>
-          <p v-if="failure!.detail" class="detail"><code>{{ failure!.detail }}</code></p>
+          <p v-if="failure!.detail"><TechnicalDetail :words="failure!.detail" /></p>
           <p v-if="repair">
             <a v-if="repair.to" class="btn" :href="repair.to">{{ repair.label }}</a>
             <button v-else type="button" :aria-disabled="repairing" @click="fix(repair.act!)">

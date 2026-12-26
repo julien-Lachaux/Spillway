@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref, shallowRef, watch, type Ref } fr
 
 import type { DataClient } from "./data/client";
 import type { KeyState, RepositorySettings } from "./data/types";
-import { CommandFailure, explain } from "./failure";
+import { CommandFailure, explain, type Explained } from "./failure";
 import type { Project } from "./model";
 import { needsFix } from "./rulesets";
 
@@ -63,7 +63,7 @@ export interface RepositoryReading {
   keys: Ref<CloneKey[]>;
   reading: Ref<boolean>;
   /** Why GitHub could not be read this time: `settings` is then what it said before. */
-  failure: Ref<{ code: string | null; text: string } | null>;
+  failure: Ref<(Explained & { code: string | null }) | null>;
   steps: Ref<{ id: RepositoryStep; state: StepState }[]>;
   /** GitHub alone, now. */
   read: () => Promise<void>;
@@ -110,7 +110,7 @@ export function useRepository(
       changed();
     } catch (error) {
       if (mine !== turn) return;
-      failure.value = { code: error instanceof CommandFailure ? error.code : null, text: explain(error).text };
+      failure.value = { ...explain(error), code: error instanceof CommandFailure ? error.code : null };
     }
   }
 

@@ -24,6 +24,8 @@ const COMMANDS: &[&str] = &[
     "task_create",
     "project_move",
     "project_regroup",
+    "project_stop",
+    "project_start",
     "provider_test",
     "mark_read",
     "history",
@@ -34,6 +36,7 @@ const COMMANDS: &[&str] = &[
     "logs",
     "environment_probe",
     "environment_add",
+    "environment_roles",
     "github_status",
     "github_app",
     "github_app_check",
@@ -64,6 +67,8 @@ const COMMANDS: &[&str] = &[
     "github_known",
     "github_rule_files",
     "github_repository_open",
+    "approvals",
+    "approve",
 ];
 
 fn main() {

@@ -5,7 +5,7 @@ import { computed, nextTick, onUnmounted, ref, useTemplateRef, watch } from "vue
 import { usePerform } from "../actions";
 import type { DataClient } from "../data/client";
 import type { RepositoryPage } from "../data/types";
-import { explain } from "../failure";
+import { explain, type Explained } from "../failure";
 import type { RepositoryReading, RepositoryStep, StepState } from "../repository";
 import { needsFix, severityOf, summary, worstFirst } from "../rulesets";
 import { deployText, repositoryText as words, rulesetState, rulesetText } from "../strings";
@@ -34,6 +34,8 @@ const stateOf = (id: RepositoryStep): StepState | undefined => steps.value.find(
 
 const state = ref<GuidedState>("idle");
 const status = ref("");
+/** The words of the core about a failure. */
+const detail = ref<string | null>(null);
 /** The clone whose key is to be added, and that key. */
 const clone = ref<string | null>(null);
 const shown = ref<{ title: string; public_key: string } | null>(null);
@@ -49,6 +51,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 function show(next: GuidedState, said = ""): void {
   state.value = next;
   status.value = said;
+  detail.value = null;
 }
 
 const okText = (id: RepositoryStep): string =>
@@ -87,8 +90,9 @@ function leave(): void {
   clearTimeout(timer);
 }
 
-function failed(error: unknown): void {
-  show("failed", explain(error).text);
+function failed(why: Explained): void {
+  show("failed", why.text);
+  detail.value = why.detail;
 }
 
 /** The key to add: of a clone GitHub refuses, else of one that could not be tested. */
@@ -103,7 +107,7 @@ async function showKey(): Promise<void> {
     const key = await props.client.showKey(found.environment, found.project);
     if (mine === turn) shown.value = key;
   } catch (error) {
-    if (mine === turn) failed(error);
+    if (mine === turn) failed(explain(error));
   }
 }
 
@@ -135,7 +139,7 @@ function wait(id: RepositoryStep, nth = 1): void {
     if (id === "key") await props.reader.checkKey(clone.value!);
     else await props.reader.read();
     if (mine !== turn || settle(id)) return;
-    if (id !== "key" && failure.value && failure.value.code !== "no_access") return show("failed", failure.value.text);
+    if (id !== "key" && failure.value && failure.value.code !== "no_access") return failed(failure.value);
     if (id === "key" && keys.value.find((k) => k.environment === clone.value)?.state === "unknown") {
       return show("failed", unknownText(id));
     }
@@ -168,7 +172,7 @@ async function act(): Promise<void> {
       await props.client.openRepositoryPage(props.repository, page);
     }
   } catch (error) {
-    if (mine === turn) failed(error);
+    if (mine === turn) failed(explain(error));
     return;
   }
   if (mine !== turn || again) return;
@@ -259,6 +263,7 @@ const action = computed(() => {
         :manual="words.steps.rules.without"
         :state="state"
         :status="status"
+        :detail="detail"
         :previous="at > 0"
         @act="act"
         @next="next"

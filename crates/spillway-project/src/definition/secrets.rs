@@ -47,7 +47,9 @@ fn is_image(path: &[String]) -> bool {
     let path: Vec<&str> = path.iter().map(String::as_str).collect();
     matches!(
         path.as_slice(),
-        ["runs" | "agents", "image"] | ["agents", "roles", _, "image"]
+        ["runs" | "agents", "image"]
+            | ["agents", "roles", _, "image"]
+            | ["workspace", "containers", _, "image"]
     )
 }
 

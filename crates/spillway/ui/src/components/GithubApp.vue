@@ -6,6 +6,7 @@ import { computed, nextTick, ref, useId, useTemplateRef } from "vue";
 import type { DataClient } from "../data/client";
 import { setupSteps, type GithubSetupState } from "../github-setup";
 import { githubSetupText as words } from "../strings";
+import FailureNote from "./FailureNote.vue";
 import GithubSetup from "./GithubSetup.vue";
 
 const props = defineProps<{ client: DataClient; heading: "h2" | "h3"; setup: GithubSetupState }>();
@@ -44,7 +45,7 @@ async function close(finished: boolean): Promise<void> {
     </template>
     <template v-else>
       <p class="detail">{{ done.length ? words.resume(done.length) : words.why }}</p>
-      <p v-if="failure" role="alert" class="reason">{{ failure }}</p>
+      <p v-if="failure"><FailureNote :failure="failure" /></p>
       <p><button ref="opener" type="button" class="primary" @click="open = 'on'">{{ done.length ? words.takeUp : words.name }}</button></p>
     </template>
     <GithubSetup

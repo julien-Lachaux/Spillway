@@ -9,13 +9,14 @@ use spillway::checks::{Check, Wanted};
 use spillway_ui_data::{Overrides, Thresholds};
 
 use crate::actions::NewTask;
+use crate::approvals::Chosen;
 use crate::github_repository::RepositoryPage;
 use crate::settings::Welcome;
 use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 63] = [
+pub const COMMANDS: [&str; 68] = [
     "list_environments",
     "attention",
     "projects",
@@ -39,6 +40,8 @@ pub const COMMANDS: [&str; 63] = [
     "task_create",
     "project_move",
     "project_regroup",
+    "project_stop",
+    "project_start",
     "provider_test",
     "mark_read",
     "history",
@@ -49,6 +52,7 @@ pub const COMMANDS: [&str; 63] = [
     "logs",
     "environment_probe",
     "environment_add",
+    "environment_roles",
     "github_status",
     "github_app",
     "github_app_check",
@@ -79,6 +83,8 @@ pub const COMMANDS: [&str; 63] = [
     "github_known",
     "github_rule_files",
     "github_repository_open",
+    "approvals",
+    "approve",
 ];
 
 #[derive(Deserialize)]
@@ -158,6 +164,14 @@ struct Enable {
     rule: String,
     environment: String,
     enabled: bool,
+    passphrase: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Approve {
+    commands: Vec<Chosen>,
+    passphrase: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -185,6 +199,7 @@ struct Save {
     environment_thresholds: Option<Overrides>,
     shortcuts: Option<BTreeMap<String, String>>,
     welcome: Option<Welcome>,
+    ssh_agent: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -193,6 +208,21 @@ struct Move {
     project: String,
     from: String,
     to: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Stop {
+    orchestrator: String,
+    project: String,
+    stop_tasks: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Managed {
+    orchestrator: String,
+    project: String,
 }
 
 #[derive(Deserialize)]
@@ -214,6 +244,13 @@ struct Add {
     name: String,
     address: String,
     fingerprint: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Roles {
+    environment: String,
+    roles: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -333,7 +370,8 @@ impl<F: Fleet> App<F> {
             | "workstation_key"
             | "project_tool_install"
             | "deployments"
-            | "rules" => {
+            | "rules"
+            | "approvals" => {
                 let Nothing {} = arguments(args)?;
                 match command {
                     "list_environments" => result(self.list_environments()),
@@ -357,6 +395,7 @@ impl<F: Fleet> App<F> {
                     "project_tool_install" => result(self.project_tool_install()),
                     "deployments" => result(self.deployments()),
                     "rules" => result(self.rules()),
+                    "approvals" => result(self.approvals()),
                     _ => result(self.configuration()),
                 }
             }
@@ -367,6 +406,10 @@ impl<F: Fleet> App<F> {
             "environment_add" => {
                 let a: Add = arguments(args)?;
                 result(self.environment_add(&a.name, &a.address, &a.fingerprint))
+            }
+            "environment_roles" => {
+                let a: Roles = arguments(args)?;
+                result(self.environment_roles(&a.environment, &a.roles))
             }
             "github_app_check" => {
                 let a: CheckApp = arguments(args)?;
@@ -434,6 +477,7 @@ impl<F: Fleet> App<F> {
                     a.environment_thresholds,
                     a.shortcuts,
                     a.welcome,
+                    a.ssh_agent,
                 ))
             }
             "task_create" => {
@@ -461,6 +505,14 @@ impl<F: Fleet> App<F> {
                 let a: Limit = arguments(args)?;
                 result(self.environment_limit(&a.environment, &a.key, a.value))
             }
+            "project_stop" => {
+                let a: Stop = arguments(args)?;
+                result(self.project_stop(&a.orchestrator, &a.project, a.stop_tasks))
+            }
+            "project_start" => {
+                let a: Managed = arguments(args)?;
+                result(self.project_start(&a.orchestrator, &a.project))
+            }
             "rule_runs" => {
                 let a: OfRule = arguments(args)?;
                 result(self.rule_runs(&a.orchestrator, &a.project, &a.rule))
@@ -473,7 +525,12 @@ impl<F: Fleet> App<F> {
                     &a.rule,
                     &a.environment,
                     a.enabled,
+                    a.passphrase,
                 ))
+            }
+            "approve" => {
+                let a: Approve = arguments(args)?;
+                result(self.approve(&a.commands, a.passphrase))
             }
             "project_agents" => {
                 let a: Cloned = arguments(args)?;

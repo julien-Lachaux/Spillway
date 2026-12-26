@@ -28,6 +28,8 @@
     "allow-task-create",
     "allow-project-move",
     "allow-project-regroup",
+    "allow-project-stop",
+    "allow-project-start",
     "allow-provider-test",
     "allow-mark-read",
     "allow-history",
@@ -38,6 +40,7 @@
     "allow-logs",
     "allow-environment-probe",
     "allow-environment-add",
+    "allow-environment-roles",
     "allow-github-status",
     "allow-github-app",
     "allow-github-app-check",
@@ -67,6 +70,8 @@
     "allow-github-settings",
     "allow-github-known",
     "allow-github-rule-files",
-    "allow-github-repository-open"
+    "allow-github-repository-open",
+    "allow-approvals",
+    "allow-approve"
   ]
 }

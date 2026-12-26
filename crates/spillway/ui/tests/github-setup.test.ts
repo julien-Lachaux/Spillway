@@ -111,6 +111,8 @@ describe("the guided setup of GitHub", () => {
     check.mockRejectedValueOnce(new CommandFailure("device_flow_disabled", "off"));
     await user.click(await button("Réessayer"));
     await said(/Cochez « Enable Device Flow »/);
+    // The words of the core are apart, and marked as English.
+    expect(page.getByText("off").lang).toBe("en");
     expect(await axeViolations()).toEqual([]);
   });
 
@@ -148,6 +150,35 @@ describe("the guided setup of GitHub", () => {
     expect(page.getByText("En attente de GitHub…")).toBeTruthy();
     asked.mockResolvedValue([{ ...good, creates: null }]);
     await said(/GitHub ne dit pas si elle peut créer un dépôt/);
+  });
+
+  it("stops waiting for the installation after 15 minutes, and looks again on demand", async () => {
+    const client = fakeClient({ github: "octo-example", access: [] });
+    const asked = vi.spyOn(client, "githubAccess").mockResolvedValue([]);
+    const opened = vi.spyOn(client, "openGithubPage");
+    const user = await start(client);
+    await step(/Choisissez les dépôts/);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      await user.click(await button(/Ouvrir vos apps/));
+      await said("En attente de GitHub…");
+      vi.setSystemTime(Date.now() + 15 * 60_000);
+      await said(/Spillway a arrêté de vérifier/);
+      expect(await axeViolations()).toEqual([]);
+      const before = asked.mock.calls.length;
+      await new Promise((done) => setTimeout(done, 1200));
+      expect(asked).toHaveBeenCalledTimes(before);
+
+      asked.mockResolvedValue([good]);
+      await user.click(await button("Vérifier à nouveau"));
+      await said("En attente de GitHub…");
+      // The button is gone: the focus is on the one that stays.
+      expect(document.activeElement).toBe(await button("Rouvrir la page"));
+      await said(/App installée sur/);
+      expect(opened).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("stops asking once it is left, and goes back a step", async () => {

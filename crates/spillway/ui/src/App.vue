@@ -61,7 +61,12 @@ import RulesScreen from "./screens/RulesScreen.vue";
 import RunnersScreen from "./screens/RunnersScreen.vue";
 import WorkspaceScreen from "./screens/WorkspaceScreen.vue";
 import WorkspacesScreen from "./screens/WorkspacesScreen.vue";
-import { deployText, projectFormText, text, wizardText } from "./strings";
+import { sshAgentKey, waitingKey, waitingOf } from "./approvals";
+import ApprovalsScreen from "./screens/ApprovalsScreen.vue";
+import { approvalText, deployText, projectFormText, text, wizardText } from "./strings";
+import { explain } from "./failure";
+import { reread } from "./load";
+import { useRefresh } from "./refresh";
 import { useToasts } from "./toasts";
 
 const props = defineProps<{ client: DataClient }>();
@@ -71,6 +76,7 @@ const placeTitles = {
   "add-environment": text.addEnvironment,
   "link-github": text.linkGithub,
   "new-project": text.newProject,
+  approvals: approvalText.screen,
   deployment: text.sections.projects,
 };
 
@@ -173,6 +179,7 @@ const placeParents: Record<Exclude<Place, Screen>, Screen> = {
   "add-environment": "environments",
   "link-github": "configuration",
   "new-project": "projects",
+  approvals: "projects",
   deployment: "projects",
 };
 /** The place of the shortcuts, inside the configuration. */
@@ -202,7 +209,7 @@ const current = computed(() =>
     ? "orchestrator"
     : route.value.screen === "add-environment"
       ? "environments"
-      : route.value.screen === "new-project" || route.value.screen === "deployment"
+      : ["new-project", "deployment", "approvals"].includes(route.value.screen)
         ? "projects"
         : route.value.screen,
 );
@@ -253,34 +260,83 @@ const troubled = computed(() => {
 const content = useTemplateRef("content");
 const heading = useTemplateRef("heading");
 
+/** When what is shown was read. */
+const readAt = shallowRef<string | null>(null);
+const refreshing = ref(false);
+/** The last reading in the background failed: what is shown is the one before. */
+const missed = ref(false);
+/** Said to a screen reader about the reading. */
+const refreshSaid = ref("");
+/** The last reading started: an older one that ends after it is dropped. */
+let readings = 0;
+/** Actions running: each reads the data again when it ends. */
+let acting = 0;
+
 /** Until the first screen is shown: only then may the first launch open. */
 let starting = true;
 
+/** What changes without the operator. The settings do not. */
+function live() {
+  return Promise.all([
+    props.client.listEnvironments(),
+    props.client.attention(),
+    props.client.projects(),
+    props.client.tasks(),
+    props.client.orchestrators().catch(() => null),
+    props.client.rules().catch(() => null),
+  ]);
+}
+function put([all, waiting, grouped, tracked, processes, reactions]: Awaited<ReturnType<typeof live>>): void {
+  rules.value = reactions;
+  orchestrators.value = processes;
+  tasks.value = tracked;
+  issues.value = waiting;
+  projects.value = grouped;
+  environments.value = all;
+  readAt.value = new Date().toISOString();
+  missed.value = false;
+}
+
 async function load(): Promise<void> {
+  const mine = ++readings;
   failed.value = false;
   try {
-    const [all, waiting, grouped, tracked, settings, processes, reactions] = await Promise.all([
-      props.client.listEnvironments(),
-      props.client.attention(),
-      props.client.projects(),
-      props.client.tasks(),
-      props.client.configuration(),
-      props.client.orchestrators().catch(() => null),
-      props.client.rules().catch(() => null),
-    ]);
-    rules.value = reactions;
-    orchestrators.value = processes;
-    tasks.value = tracked;
+    const [found, settings] = await Promise.all([live(), props.client.configuration()]);
+    if (mine !== readings) return;
     configuration.value = settings;
-    issues.value = waiting;
-    projects.value = grouped;
-    environments.value = all;
+    await reread(() => put(found));
+    const [all, , grouped] = found;
     // A workstation where nothing is set up yet, opened on its first screen.
     const fresh = !settings.welcome.closed && all.length <= 1 && grouped.length === 0;
     if (starting && fresh && ["", "#/overview"].includes(location.hash)) replace(href("welcome"));
     starting = false;
   } catch {
-    failed.value = true;
+    if (mine === readings) failed.value = true;
+  }
+}
+
+/** Read again behind what is shown, which stays until the answer. `asked`: by the operator. */
+async function refresh(asked = false): Promise<void> {
+  if (refreshing.value || acting > 0) return;
+  // Nothing is shown yet: the first reading is to be done, not a newer one.
+  if (environments.value === null || failed.value) return load();
+  const mine = ++readings;
+  refreshing.value = true;
+  if (asked) refreshSaid.value = text.refreshing;
+  try {
+    const found = await live();
+    if (mine !== readings) return;
+    const focused = document.activeElement;
+    await reread(() => put(found), asked);
+    refreshSaid.value = asked ? text.refreshed : "";
+    // What had the focus may be gone with what is no longer there.
+    if (focused && !focused.isConnected) heading.value?.focus();
+  } catch {
+    if (mine !== readings) return;
+    missed.value = true;
+    refreshSaid.value = text.refreshMissed;
+  } finally {
+    refreshing.value = false;
   }
 }
 
@@ -308,21 +364,32 @@ provide(
   ownThresholdsKey,
   computed(() => configuration.value?.environment_thresholds ?? {}),
 );
+provide(
+  sshAgentKey,
+  computed(() => configuration.value?.ssh_agent ?? false),
+);
+provide(
+  waitingKey,
+  computed(() => waitingOf(environments.value ?? [])),
+);
 provide(performKey, async (action, done) => {
   const from = location.hash;
+  acting++;
   // A failed action may have changed something: read again in both cases.
   try {
     await action();
   } catch (error) {
     // The screen that asked shows why; once left, nothing else would.
     if (location.hash !== from) {
-      show("error", text.actionFailed(error instanceof Error ? error.message : String(error)));
+      show("error", explain(error).text);
     }
     throw error;
   } finally {
+    acting--;
     await load();
   }
-  if (done) show("ok", done);
+  const said = typeof done === "string" ? done : done();
+  if (said) show("ok", said);
   await nextTick();
   // What had the focus may be gone with what the action removed.
   if (!document.activeElement || document.activeElement === document.body) heading.value?.focus();
@@ -332,6 +399,14 @@ function dismiss(id: number, byHand: boolean): void {
   close(id);
   // The button that closed it is gone.
   if (byHand) heading.value?.focus();
+}
+
+/** Set while a tab changes the address: the focus stays on the tab. */
+let turning = false;
+function turn(tab: string): void {
+  const before = route.value;
+  replace(tab === "tasks" ? href("orchestrator") : href("orchestrator", tab));
+  turning = route.value !== before;
 }
 
 /** A new screen is announced by moving the focus to its title, or to the part asked for. */
@@ -354,6 +429,7 @@ function help(): void {
 }
 
 onMounted(load);
+useRefresh(refresh);
 useShortcuts({
   enabled: () => configuration.value?.shortcuts_enabled === true,
   keys: () => keys.value,
@@ -362,6 +438,10 @@ useShortcuts({
 });
 watch(title, (value) => (document.title = `${value} · Spillway`), { immediate: true });
 watch(route, async () => {
+  if (turning) {
+    turning = false;
+    return;
+  }
   await nextTick();
   // A new screen starts at its top.
   if (content.value) content.value.scrollTop = 0;
@@ -404,7 +484,17 @@ watch(route, async () => {
       </button>
     </nav>
     <div class="column">
-    <TopBar :client="client" :issues="issues" :back="depth > 0" :parent="parent" />
+    <TopBar
+      :client="client"
+      :issues="issues"
+      :back="depth > 0"
+      :parent="parent"
+      :read-at="readAt"
+      :refreshing="refreshing"
+      :missed="missed"
+      :said="refreshSaid"
+      @refresh="refresh(true)"
+    />
     <main id="content" ref="content" tabindex="-1">
       <div class="page-head">
         <div class="page-title">
@@ -444,6 +534,7 @@ watch(route, async () => {
       <template v-else-if="route.screen === 'add-environment'">
         <EnvironmentsScreen :environments="environments" />
       </template>
+      <ApprovalsScreen v-else-if="route.screen === 'approvals'" :client="client" />
       <LinkGithubScreen v-else-if="route.screen === 'link-github'" :client="client" />
       <ProjectsScreen
         v-else-if="route.screen === 'new-project'"
@@ -519,6 +610,7 @@ watch(route, async () => {
         :orchestrators="orchestrators"
         :tasks="tasks"
         :tab="route.item"
+        @turn="turn"
       />
       <ActivityScreen v-else-if="route.screen === 'activity'" :client="client" />
       <JournalScreen v-else-if="route.screen === 'journal'" :client="client" :tasks="tasks.items" />

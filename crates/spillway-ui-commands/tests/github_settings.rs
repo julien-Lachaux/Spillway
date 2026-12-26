@@ -43,14 +43,16 @@ fn the_settings_of_a_repository_are_compared_and_never_changed() {
     let home = Home::new();
     github::fakes(&home);
     home.program("xdg-open", "printf '%s\\n' \"$1\" >> \"$HOME/opened\"");
-    // The local environment has one clone of the repository.
+    // The local environment has one clone of the repository, and refuses the rest.
     home.program(
         "spillway-env",
         "if [ \"$1\" = version ]; then\n\
          echo '{\"name\":\"spillway-env\",\"version\":\"1.0.0\",\"contract_min\":1,\"contract_max\":1}'\n\
          exit; fi\n\
          command=$(sed 's/.*\"command\":\"\\([^\"]*\\)\".*/\\1/')\n\
-         cat \"$HOME/env/$command\" || exit 255",
+         cat \"$HOME/env/$command\" 2>/dev/null && exit\n\
+         echo '{\"ok\":false,\"contract\":1,\"error\":{\"code\":\"internal\",\"message\":\"none\"}}'\n\
+         exit 1",
     );
     let clone = json!({"project": "shop/demo", "forge": "github.com", "dir": "/d",
         "remote": "github/octo/demo", "default_branch": "main",

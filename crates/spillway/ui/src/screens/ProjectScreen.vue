@@ -15,7 +15,7 @@ import { agentHref, atLeast, commandText, rulesOf, type Project } from "../model
 import { useLoad } from "../load";
 import { repositoriesOf, useRepository } from "../repository";
 import { href } from "../route";
-import { agentModeText, agentName, projectText, rulesText, ruleTrigger, text } from "../strings";
+import { agentModeText, agentName, orchestratorText, projectText, rulesText, ruleTrigger, text } from "../strings";
 
 const props = defineProps<{
   client: DataClient;
@@ -67,6 +67,7 @@ const place = computed(() => {
   if (props.orchestrators === null) return text.unknown;
   const found = props.orchestrators.find((o) => o.projects.includes(props.project.id));
   if (!found) return projectText.noOrchestrator;
+  if (found.stopped.includes(props.project.id)) return orchestratorText.stopped;
   return found.environment === "local" ? text.workstation : text.serviceOn(found.environment);
 });
 /** `null`: not known. */
@@ -120,6 +121,7 @@ const rows = computed(() =>
       <dt>{{ text.pinned }}</dt>
       <dd>
         <span class="mono">{{ minimums.join(", ") || text.noPin }}</span>
+        {{ " " }}
         <span v-if="satisfied !== null" class="badge" :data-severity="satisfied ? 'ok' : 'warning'">
           {{ satisfied ? projectText.satisfied(version!) : projectText.unsatisfied(version!) }}
         </span>

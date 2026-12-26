@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref, useId } from "vue";
 
+import FailureNote from "./FailureNote.vue";
+import { explain, type Explained } from "../failure";
 import type { DataClient } from "../data/client";
 import type { GithubRepositories } from "../data/types";
 import { text } from "../strings";
@@ -12,7 +14,7 @@ const chosen = defineModel<string>({ required: true });
 const page = ref(1);
 const list = ref<GithubRepositories | null>(null);
 const busy = ref(false);
-const failure = ref<string | null>(null);
+const failure = ref<Explained | null>(null);
 const id = useId();
 
 async function read(wanted: number): Promise<void> {
@@ -23,7 +25,7 @@ async function read(wanted: number): Promise<void> {
     list.value = await props.client.githubRepositories(wanted);
     page.value = wanted;
   } catch (error) {
-    failure.value = error instanceof Error ? error.message : String(error);
+    failure.value = explain(error);
   } finally {
     busy.value = false;
   }
@@ -39,7 +41,7 @@ onMounted(() => read(1));
   <div class="picker">
     <p role="status" class="detail">{{ busy ? text.repositoriesLoading : "" }}</p>
     <template v-if="failure">
-      <p role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
+      <p><FailureNote :failure="failure" /></p>
       <p><button type="button" @click="read(page)">{{ text.retry }}</button></p>
     </template>
     <template v-if="list">

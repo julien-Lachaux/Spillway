@@ -41,8 +41,10 @@ export const checkName: Record<Check["id"], string> = {
   proxy: "Proxy",
   identity: "Identité Git",
   runner: "Runner",
+  queue: "File de runs",
   isolation: "Isolation des agents",
   metrics: "Relevés",
+  approvals: "Approbations",
 };
 
 export const keyState: Record<KeyState, string> = {
@@ -146,6 +148,12 @@ export const text = {
   loading: "Chargement…",
   loadFailed: "Impossible de lire les environnements.",
   retry: "Réessayer",
+  refresh: "Actualiser",
+  refreshing: "Lecture en cours…",
+  refreshed: "Données relues.",
+  refreshMissed: "La relecture a échoué : les données affichées sont les précédentes.",
+  readAt: "Dernière lecture :",
+  readMissed: "Relecture impossible. Dernière lecture :",
   none: "Aucun environnement.",
   local: "ce poste",
   noWorkspace: "Aucun atelier.",
@@ -231,8 +239,6 @@ export const text = {
   nothingToDo: "Rien à traiter.",
   critical: (count: number) => (count === 0 ? "aucune critique" : `${count} critique${count > 1 ? "s" : ""}`),
   severity: { danger: "Critique", warning: "Attention" },
-  see: "Voir",
-  seeAbout: (title: string) => `Voir : ${title}`,
   workspacesTile: "Ateliers · agents en parallèle",
   devEnvironments: (count: number) => `${count} environnement${count > 1 ? "s" : ""} dev`,
   runs: "Runs",
@@ -305,6 +311,9 @@ export const text = {
   held: "Appui validé : confirmez la suppression.",
   holdCancelled: "Suppression annulée : relâché trop tôt.",
   holdHint: "Maintenez le bouton appuyé pour supprimer.",
+  failedUnknown: "L'action a échoué, pour une raison que cette application ne connaît pas.",
+  technicalDetail: "Détail technique :",
+  workspaceError: "L'atelier signale une erreur.",
   actionFailed: (code: string) => `L'action a échoué : ${code}`,
   removeWorkspace: "Supprimer l'atelier",
   removeTitle: (slug: string) => `Supprimer ${slug} ?`,
@@ -365,8 +374,6 @@ export const text = {
   retried: "Tâche remise en attente.",
   approveTask: "Valider",
   approved: "Tâche validée.",
-  markRead: "Marquer comme lu",
-  markReadAbout: (title: string) => `Marquer comme lu : ${title}`,
   isRead: "Lu",
   isReadAbout: (title: string) => `Lu : ${title}`,
   markedRead: "Notification marquée comme lue.",
@@ -374,7 +381,9 @@ export const text = {
   orchestratorState: { running: "En marche", stopped: "Arrêté", unknown: "État inconnu" },
   noOrchestrator: "Aucun orchestrateur.",
   taskColumns: ["Tâche", "Projet", "État", "Modèle", "Environnement d'exécution", "Atelier", "Liens"],
-  branchLevel: (branch: string | null, level: number) => `${branch ?? "branche à créer"} · niveau ${level}`,
+  /** Only a task still waiting has its branch to create: after that, an unknown one is left out. */
+  branchLevel: (branch: string | null, level: number, waiting: boolean) =>
+    [branch ?? (waiting ? "branche à créer" : null), `niveau ${level}`].filter(Boolean).join(" · "),
   noWorkspaceYet: "Aucun",
   noCard: "Sans carte",
   trelloCard: "Carte Trello",
@@ -394,8 +403,6 @@ export const text = {
   activeOrchestrator: "Actif",
   orchestratorRuns: (where: string, since: string | null, running: number) =>
     `${where}${since ? ` depuis ${since}` : ""}. ${running} tâche${running > 1 ? "s" : ""} en cours.`,
-  noOtherOrchestrator: "Aucun autre orchestrateur en marche : le projet ne peut pas être déplacé.",
-  stopNotYet: "Arrêter l'orchestrateur d'un seul projet ne se fait pas encore depuis l'application.",
   processNote: "Le processus du poste ne tourne que tant que le poste est allumé. Le service d'un environnement distant continue sans le poste.",
   retryTaskName: "Relancer la tâche",
   retryBlocked: "Son atelier n'est pas en marche : relancez d'abord l'atelier.",
@@ -486,7 +493,6 @@ export const text = {
     count === 0 ? "Notifications, aucune non lue" : `Notifications, ${count} non lue${count > 1 ? "s" : ""}`,
   bellTitle: "Notifications",
   bellUnread: (count: number) => (count === 0 ? "Tout est lu" : `${count} non lue${count > 1 ? "s" : ""}`),
-  markAllShort: "Tout marquer lu",
   allOfThem: "Voir toutes les notifications",
   closeToast: "Fermer",
   clientVersion: (version: string) => `spillway ${version}`,
@@ -621,13 +627,9 @@ export const text = {
   executionEnvironment: "Environnement d'exécution",
   createTask: "Créer la tâche",
   taskCreated: "Tâche créée.",
-  move: (project: string) => `Déplacer ${project}`,
-  moveTitle: (project: string, to: string) => `Déplacer ${project} vers ${to} ?`,
-  moveDetail: "Les sessions des agents sont arrêtées et leurs tâches remises en attente. Une tâche de niveau 5 devra être validée de nouveau.",
-  moved: (project: string, to: string) => `${project} déplacé vers ${to}.`,
   saveThresholds: "Enregistrer les seuils",
   rubricsLabel: "Rubriques de configuration",
-  rubrics: { github: "GitHub", providers: "Fournisseurs de modèles", versions: "Versions", limits: "Limites", alerts: "Seuils d'alerte", shortcuts: "Raccourcis clavier" },
+  rubrics: { github: "GitHub", providers: "Fournisseurs de modèles", approvals: "Approbations", versions: "Versions", limits: "Limites", alerts: "Seuils d'alerte", shortcuts: "Raccourcis clavier" },
   workspaceLimits: "Ateliers simultanés = agents en parallèle",
   workspaceLimitsNote: "Chaque environnement a un nombre maximal d'ateliers en même temps. Un seul agent travaille dans un atelier : cette limite est aussi celle des agents en parallèle. Un atelier en échec compte tant qu'il n'est pas supprimé.",
   noLimit: "Aucun environnement.",
@@ -672,6 +674,9 @@ export const text = {
   no: "Non",
   versionsTitle: "Versions",
   issue: {
+    commands: (count: number) => `${count} commande${count > 1 ? "s" : ""} à approuver`,
+    commandsDetail: (list: string, environment: string) =>
+      `${list}, sur ${environment} : à relire avant leur prochain lancement.`,
     taskFailed: (title: string) => `Tâche en échec : ${title}`,
     taskApproval: (title: string) => `Validation attendue : ${title}`,
     taskReview: (title: string) => `Revue en attente : ${title}`,
@@ -714,6 +719,7 @@ export const overviewText = {
     workspace: "Voir l'atelier",
     task: "Voir la tâche",
     project: "Voir le projet",
+    approvals: "Relire et approuver",
   },
   seeAbout: (label: string, title: string) => `${label} : ${title}`,
 };
@@ -721,6 +727,10 @@ export const overviewText = {
 /** The journal. */
 const attemptCount = (count: number) => `${count} tentative${count > 1 ? "s" : ""}`;
 export const journalText = {
+  unreadableTitle: "Des lignes du journal sont illisibles.",
+  unreadable: (environment: string, lines: number) => `${environment} : ${lines} ligne${lines > 1 ? "s" : ""}`,
+  unreadableWhy: "Elles ne sont pas affichées : elles viennent d'une version plus récente de Spillway, ou le fichier est abîmé.",
+  nothingRead: "Aucun événement n'a pu être lu.",
   openEnvironment: (name: string) => `Ouvrir l'environnement ${name}`,
   start: (task: string, model: string, level: number) =>
     `Tâche « ${task} » démarrée avec ${model}, niveau ${level}`,
@@ -798,6 +808,9 @@ export const githubSetupText = {
         missing: "Ouvrir les permissions de l'app",
       },
       waiting: "En attente de GitHub…",
+      stopped: (minutes: number) =>
+        `Rien n'a changé sur GitHub en ${minutes} minutes : Spillway a arrêté de vérifier. Terminez l'étape sur GitHub, puis vérifiez à nouveau.`,
+      check: "Vérifier à nouveau",
       ok: (repositories: number, creates: boolean) =>
         `App installée sur ${plural(repositories, "dépôt", "dépôts")}, ${
           creates
@@ -988,6 +1001,23 @@ export const orchestratorText = {
   place: "Où tourne l'orchestrateur de ce projet",
   placeName: (project: string) => `Où tourne l'orchestrateur de ${project}`,
   moveTo: (place: string, project: string) => `${place} : déplacer ${project}`,
+  startOn: (place: string, project: string) => `${place} : relancer ${project}`,
+  stopped: "Arrêté",
+  stopName: (project: string) => `Arrêté : arrêter l'orchestrateur de ${project}`,
+  notDistributed: "Aucun orchestrateur actif : les tâches de ce projet ne sont pas distribuées.",
+  silent: "Son orchestrateur ne répond pas ou ne tourne pas : rien ne peut être changé.",
+  switchTitle: (project: string, place: string) => `Orchestrateur de ${project} : passer à « ${place} »`,
+  switched: (project: string, place: string) => `Orchestrateur de ${project} : ${place.charAt(0).toLowerCase()}${place.slice(1)}.`,
+  switch: "Basculer",
+  stop: "Arrêter l'orchestrateur",
+  moveDetail: "Celui qui est actif aujourd'hui s'arrête : les deux ne tournent jamais en même temps pour un même projet. Une tâche de niveau 5 devra être validée de nouveau.",
+  startDetail: "Les tâches en attente sont de nouveau distribuées et les règles activées se déclenchent de nouveau.",
+  stopDetail: "Les tâches en attente ne seront plus distribuées et les règles activées de ce projet ne pourront plus se déclencher. Les autres projets continuent.",
+  onWorkstation: "Il ne travaille que tant que le poste est allumé.",
+  asService: "Il continue à travailler poste éteint, avec les clés de déploiement de l'environnement, jamais avec votre accès GitHub.",
+  atWork: (count: number) => `${count} tâche${count > 1 ? "s" : ""} en cours`,
+  agreeMove: "Arrêter ces tâches avant la bascule. Elles repassent « en attente » et reprendront sous le nouvel orchestrateur.",
+  agreeStop: "Arrêter ces tâches. Elles repassent « en attente » et reprendront quand l'orchestrateur sera relancé.",
   one: "Un seul orchestrateur peut être actif par projet : en passer un en marche arrête l'autre. Le choix de l'environnement d'exécution de chaque tâche est indépendant.",
 };
 
@@ -1075,9 +1105,26 @@ export const formText = {
   sshAbout: "Ateliers en HTTPS sur un domaine.",
   name: "Nom de l'environnement",
   nameHint: "Lettres minuscules, chiffres et tirets.",
+  badName: "Saisissez un nom fait de lettres minuscules, de chiffres et de tirets, qui ne commence pas par un tiret.",
+  localName: "« local » désigne déjà ce poste. Choisissez un autre nom.",
   address: "Adresse SSH",
   addressHint:
-    "Utilisateur et serveur, sous la forme utilisateur@serveur. L'authentification se fait par clé, jamais par mot de passe ; un port ou une clé se règlent dans ~/.ssh/config.",
+    "Un alias de ~/.ssh/config, un serveur, ou utilisateur@serveur. L'authentification se fait par clé, jamais par mot de passe ; un port ou une clé se règlent dans ~/.ssh/config.",
+  badAddress:
+    "Saisissez un alias, un serveur ou utilisateur@serveur : lettres, chiffres, points, tirets et « _ », sans espace, sans port et sans tiret au début.",
+  roles: "Rôles",
+  rolesHint: "Ils remplacent ceux que la machine porte déjà.",
+  senseiOnlyLocal: "Réservé au poste local : un seul environnement principal.",
+  noRole: "Choisissez au moins un rôle.",
+  confirmTitle: "Est-ce la bonne machine ?",
+  target: "Cible réelle",
+  targetValue: (user: string, server: string, port: string) => `${user}@${server}, port ${port}`,
+  back: "Retour",
+  rolesBlocked: "Les rôles ne seront pas demandés : la machine refuse toute action tant que sa version est incompatible.",
+  rolesRequested: (name: string) => `Rôles demandés à ${name}.`,
+  rolesFailedTitle: (name: string) => `${name} est ajouté, mais ses rôles n'ont pas pu être demandés`,
+  retryRoles: "Redemander les rôles",
+  openEnvironment: "Ouvrir l'environnement",
 };
 
 /** The agents of the catalogue (`specs/spec-agent-catalogue.md`): name and mission. */
@@ -1191,6 +1238,89 @@ export const passReason: Record<string, string> = {
   cancelled: "Annulée",
   unreachable: "Environnement injoignable",
   error: "Erreur",
+};
+
+/** The commands the operator approves, and their key. */
+export const approvalText = {
+  screen: "Commandes à approuver",
+  about:
+    "Votre accord couvre la commande et le contenu des fichiers qu'elle lit. Si l'un d'eux change, elle ne se lance plus avant une nouvelle relecture.",
+  reading: "Lecture des commandes et de leurs fichiers…",
+  unread: "Les commandes à approuver n'ont pas pu être lues.",
+  missingTitle: "Liste incomplète",
+  missing: (names: string) => `Sans réponse, ou trop ancien pour les approbations : ${names}.`,
+  skippedTitle: "Commandes impossibles à relire",
+  none: "Rien à approuver",
+  noneDetail: "Toutes les commandes de vos ateliers ont votre accord.",
+  localTitle: "Sur ce poste, un accord n'arrête pas un agent",
+  localDetail:
+    "Vous et les agents locaux partagez un compte : l'un d'eux pourrait approuver à votre place. N'y laissez pas l'orchestrateur tourner sans surveillance. Sur un environnement distant, seul le compte opérateur approuve.",
+  noneAnswered: "Les environnements qui ont répondu n'attendent aucun accord.",
+  all: (count: number) => (count > 1 ? `Approuver les ${count} commandes…` : "Approuver la commande…"),
+  alone: "Approuver seule",
+  aloneName: (command: string, project: string, environment: string) =>
+    `Approuver seule ${command} de ${project} sur ${environment}`,
+  workspaces: (count: number) => (count > 1 ? "Ateliers" : "Atelier"),
+  clone: "Aucun : déclarée par le dépôt cloné",
+  on: (environment: string) => `sur ${environment}`,
+  command: "Commande",
+  before: "Avant :",
+  files: "Fichiers couverts",
+  noFile: "Aucun fichier du dépôt",
+  state: {
+    unknown: "Jamais approuvé depuis ce poste",
+    added: "Nouveau",
+    changed: "Modifié",
+    same: "inchangé",
+    removed: "N'est plus couvert",
+  },
+  absent: "(absent)",
+  changes: (path: string) => `Ce qui a changé dans ${path}`,
+  content: (path: string) => `Contenu de ${path}`,
+  omittedTitle: "Contenu non affiché",
+  omitted: {
+    binary: "Ce fichier n'est pas du texte. Relisez-le dans l'atelier et comparez son empreinte avant d'approuver.",
+    large: "Ce fichier est trop long pour être affiché ici. Relisez-le dans l'atelier et comparez son empreinte avant d'approuver.",
+  },
+  line: { added: "Ajouté : ", removed: "Retiré : " },
+  skippedLines: (count: number) => `… ${count} ligne${count > 1 ? "s" : ""} inchangée${count > 1 ? "s" : ""} …`,
+  onlyCommand: "Seule la commande a changé.",
+  nothingToRead: "Aucun contenu à relire : seule la commande est à approuver.",
+  title: (count: number) => (count > 1 ? `Approuver ${count} commandes ?` : "Approuver cette commande ?"),
+  lead: "Vous approuvez exactement ce qui est affiché. Si un fichier change entre-temps, rien n'est approuvé.",
+  approve: "Approuver",
+  where: (project: string, environment: string) => `${project} sur ${environment}`,
+  passphrase: "Phrase secrète de la clé opérateur",
+  passphraseMissing: "Saisissez la phrase secrète de la clé opérateur.",
+  help: (count: number) =>
+    `Demandée une fois pour ${count > 1 ? `ces ${count} commandes` : "cette commande"}, puis oubliée.`,
+  helpRule: "Demandée pour cette activation, puis oubliée. Désactiver une règle ne la demande jamais.",
+  agentTitle: "Clé prise dans ssh-agent.",
+  agentDetail:
+    "Aucune phrase secrète à saisir. Si la clé a été chargée avec ssh-add -c, votre système vous demande de confirmer.",
+  sending: "Envoi en cours…",
+  done: (count: number) => (count > 1 ? `${count} commandes approuvées.` : "Commande approuvée."),
+  failedTitle: "Certaines commandes n'ont pas été approuvées",
+  waitingTitle: (commands: string) => `Commande à approuver : ${commands}`,
+  waitingDetail: "Elle ne sera pas lancée tant que vous ne l'avez pas relue.",
+  review: "Relire et approuver",
+  reviewFirst: "Relire et approuver d'abord",
+  downTitle: "Le script de nettoyage ne sera pas lancé",
+  downDetail:
+    "workspace.down n'a pas votre accord dans sa version actuelle. Spillway supprime lui-même les conteneurs, les volumes et l'URL. Ce que le script aurait nettoyé ailleurs peut rester.",
+  ruleTitle: (rule: string, environment: string) => `Activer « ${rule} » sur ${environment} ?`,
+  ruleLead: "Sur un environnement distant, seul le compte opérateur active une règle : elle lancera du travail sans vous.",
+  ruleEnable: "Activer",
+  settingsAbout: "Approuver une commande ou activer une règle utilise votre clé opérateur, distincte du compte des agents.",
+  agent: "Utiliser ssh-agent",
+  agentOn: "La clé chargée avec ssh-add sert directement.",
+  agentOff: "Désactivé : la phrase secrète est demandée une fois par lot d'approbations.",
+  agentSwitch: "Utiliser ssh-agent pour les approbations",
+  agentAsk: "Utiliser ssh-agent pour les approbations ?",
+  agentEnable: "Activer",
+  agentWarningTitle: "Tout programme de votre compte peut utiliser la clé",
+  agentWarning:
+    "Tant que la clé est chargée, un agent lancé sous votre compte pourrait approuver à votre place. Pour réduire ce risque, chargez-la avec ssh-add -c (confirmation à chaque usage) ou ssh-add -t 15m (déchargée après 15 minutes), et faites tourner les agents locaux sous un autre compte.",
 };
 
 export const rulesText = {
@@ -1499,6 +1629,53 @@ export const agentModeText = {
 
 /** By code of the core. A code that is not here is shown as it is. */
 export const failureText: Record<string, (subject: string | null) => string> = {
+  invalid_request: () => "La demande est mal formée : vérifiez ce qui est saisi.",
+  session_mismatch: () => "Cette action appartient à une autre session.",
+  posture_violation: () => "L'atelier ne respecte pas les règles de sécurité de l'environnement : il n'est pas démarré.",
+  unknown_command: () => "L'environnement ne connaît pas cette action : mettez-y Spillway à jour.",
+  not_configured: () => "L'environnement n'est pas entièrement configuré pour cette action.",
+  not_permitted: () => "L'environnement ne permet pas cette action.",
+  busy: () => "Une autre opération est en cours. Réessayez quand elle sera finie.",
+  limit_reached: () => "La limite de l'environnement est atteinte. Libérez une place, puis réessayez.",
+  limit_above_ceiling: () => "Cette limite dépasse le plafond fixé par l'administrateur de la machine.",
+  unknown_workspace: () => "Cet atelier n'existe plus.",
+  unknown_repo: () => "Ce projet n'est pas cloné sur cet environnement.",
+  unknown_worktree: () => "Ce worktree n'existe plus.",
+  unknown_run: () => "Ce run n'existe plus.",
+  unknown_environment: () => "Cet environnement n'est plus dans la liste.",
+  invalid_branch: () => "Ce nom de branche n'est pas accepté.",
+  hook_failed: () => "Une commande du projet a échoué. Les journaux de l'atelier disent pourquoi.",
+  command_not_approved: () => "Les commandes du projet ne sont pas encore approuvées sur cet environnement.",
+  route_in_use: () => "Cette adresse sert encore à un atelier.",
+  update_refused: () => "La mise à jour a été refusée.",
+  workspace_not_ready: () => "L'atelier n'est pas devenu prêt à temps. Ses journaux disent où il en est.",
+  interrupted: () => "L'opération a été interrompue avant la fin.",
+  worktree_dirty: () => "Le worktree contient des changements non enregistrés : validez-les ou écartez-les d'abord.",
+  worktree_in_use: () => "Ce worktree sert encore à un atelier.",
+  repo_in_use: () => "Ce projet sert encore à un atelier.",
+  unsupported_url: () => "Cette adresse de dépôt n'est pas acceptée.",
+  deploy_key_rejected: () => "GitHub refuse la clé de déploiement de ce projet.",
+  clone_failed: () => "Le dépôt n'a pas pu être cloné.",
+  project_requires_newer: () => "Le projet demande une version plus récente de Spillway que celle de l'environnement.",
+  runtime_error: () => "Un programme de l'environnement a échoué.",
+  internal: () => "Spillway a rencontré une erreur interne.",
+  unknown_task: () => "Cette tâche n'existe plus.",
+  invalid_state: () => "L'état actuel ne permet pas cette action.",
+  agent_inactive: () => "Cet agent n'est pas actif dans le projet.",
+  unknown_level: () => "Ce niveau n'existe pas.",
+  approval_required: () => "Cette tâche attend votre validation.",
+  no_model: () => "Aucun modèle n'est disponible pour ce niveau.",
+  too_many_attempts: () => "Le nombre d'essais permis est atteint.",
+  tasks_running: () => "Des tâches de ce projet sont en cours : arrêtez-les d'abord, ou attendez qu'elles finissent.",
+  project_not_assigned: () => "Ce projet n'est attribué à aucun orchestrateur.",
+  project_already_assigned: () => "Un autre orchestrateur a déjà ce projet.",
+  journal_unavailable: () => "Le journal ne peut pas être écrit : rien n'est lancé.",
+  local_data: () => "Les données de l'application sur ce poste ne peuvent pas être lues ou écrites.",
+  passphrase_refused: () => "Cette phrase secrète n'ouvre pas la clé opérateur. Rien n'a été fait.",
+  passphrase_required: () => "La phrase secrète de la clé opérateur est nécessaire.",
+  review_changed: () =>
+    "Une commande ou un fichier a changé depuis l'affichage. Rien n'a été approuvé : fermez cette fenêtre et relisez.",
+  operator_key: () => "La clé opérateur n'a pas pu être utilisée.",
   program_missing: (program) => `Il manque ${program ?? "un programme"} sur ce poste.`,
   program_version: (program) => `${program ?? "Un programme"} n'est pas à la même version que cette application sur ce poste.`,
   program_unsafe: (program) =>
@@ -1534,13 +1711,59 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   environment_full: () => "Cet environnement n'a plus d'emplacement libre : le premier atelier ne pourrait pas démarrer.",
   github_not_linked: () => "Aucun compte GitHub n'est lié.",
   no_access: () => "GitHub ne montre pas ce dépôt à votre app. Ajoutez-le à son installation.",
-  repo_in_use: () => "Le projet a encore des ateliers. Supprimez-les d'abord.",
   project_managed: (environment) =>
     `L'orchestrateur ${environment === "local" ? "de ce poste" : `de ${environment}`} gère ce projet : retirez-le-lui d'abord.`,
   half_moved: (environment) =>
     `Le déplacement s'est arrêté en chemin, et ${environment ?? "un environnement"} n'a pas pu revenir en arrière : le projet y a déjà son nouveau groupe.`,
-  unreachable: () => "L'environnement ne répond pas.",
+  unreachable: () => "La machine ne répond pas. Vérifiez qu'elle est allumée et que ce poste est sur le même réseau privé, puis réessayez.",
+  ssh_missing: () => "Le programme ssh manque sur ce poste. Installez le client OpenSSH, puis réessayez.",
+  ssh_config: () => "ssh ne sait pas où mène cette adresse. Vérifiez le fichier ~/.ssh/config de ce poste.",
+  ssh_key_refused: () =>
+    "La machine répond, mais refuse la clé SSH de ce poste. Vérifiez l'utilisateur, et que votre clé publique est autorisée pour ce compte.",
+  host_key_changed: () =>
+    "La machine présente une autre clé que celle confirmée à son ajout. Par prudence, Spillway ne s'y connecte pas. Si ce changement est voulu, retirez l'environnement, puis ajoutez-le à nouveau.",
+  server_unknown: () => "Aucune machine ne porte ce nom. Vérifiez l'adresse, ou l'alias dans ~/.ssh/config.",
+  spillway_env_missing: () =>
+    "La machine répond, mais spillway-env n'y est pas installé pour ce compte. Installez Spillway sur la machine, puis réessayez.",
+  legacy_spillway_env: () =>
+    "La machine répond avec l'ancien outil spillway-env, que cette application ne sait pas piloter. Migrez-la vers la version actuelle, puis réessayez.",
+  unexpected_answer: () => "La machine répond, mais pas comme spillway-env. Vérifiez ce qui y est installé.",
+  name_taken: () => "Ce nom est déjà utilisé.",
+  fingerprint_changed: () =>
+    "La machine présente maintenant une autre clé que celle confirmée : rien n'est ajouté. Vérifiez la nouvelle empreinte avant de la confirmer.",
   incompatible_contract: () => "L'environnement et cette application n'ont pas de version commune : mettez à jour le plus ancien des deux.",
+};
+
+/** Why an environment cannot be used, by its state. */
+export const statusReason: Record<Exclude<EnvironmentStatus, "ok">, string> = {
+  stale: "Pas de réponse, ou connexion refusée.",
+  incompatible: "Sa version et celle de cette application ne se comprennent pas : mettez à jour la plus ancienne.",
+  error: "La machine répond, mais refuse de donner son état.",
+  unconfirmed: "Sa clé d'hôte n'est pas confirmée. Ajoutez la machine avec « Ajouter un environnement » pour l'utiliser.",
+};
+
+/** Why an environment cannot be used, where the words of a refused action would not do. */
+export const environmentText: Record<string, string> = {
+  unreachable: statusReason.stale,
+  not_configured: "La machine répond, mais Spillway n'y est pas encore configuré.",
+};
+
+/** What a failed check means. */
+export const checkFailure: Record<Check["id"], string> = {
+  settings: "Les réglages de la machine sont incomplets ou invalides.",
+  engine: "Le moteur de conteneurs ne répond pas comme prévu : les ateliers ne peuvent pas démarrer.",
+  proxy: "Le proxy ne fonctionne pas : les adresses des ateliers ne s'ouvrent pas.",
+  identity: "L'identité Git de l'opérateur est absente ou incomplète.",
+  runner: "Le runner de cet environnement n'est pas utilisable.",
+  queue: "Sa file de runs ne peut pas être lue : elle n'est pas préparée sur cette machine.",
+  isolation: "Les agents ne sont pas isolés comme prévu.",
+  metrics: "Le relevé des mesures ne tourne pas.",
+  approvals: "Les approbations de l'opérateur ne peuvent pas être lues : aucune commande de projet ne peut s'exécuter.",
+};
+
+/** The warnings of an environment, by code. */
+export const warningText: Record<string, string> = {
+  isolation_mixed: "Tous les agents de cet environnement n'ont pas le même mode d'isolation.",
 };
 
 export const projectFormText = {

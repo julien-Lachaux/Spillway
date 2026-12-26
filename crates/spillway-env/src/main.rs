@@ -4,14 +4,16 @@
 //! worktree + running app + URL) and reports its role and limits.
 //!
 //! This Rust binary replaces the Bash `spillway-env` (scripts/vps-dev-setup/) under
-//! the same name. How to call it: `docs/spillway-env.md`.
+//! the same name. How to call it: `docs/en/spillway-env.md`.
 
 mod calls;
 mod cli;
 mod command;
 mod command_line;
+mod egress;
 mod engine;
 mod environment;
+mod forward;
 mod identity;
 mod install;
 mod journal;
@@ -24,6 +26,7 @@ mod projects;
 mod repo;
 mod requests;
 mod runs;
+mod sandbox;
 mod settings;
 mod update;
 mod workspaces;
@@ -105,6 +108,13 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
             return Ok(Output::Text(
                 Answer::Version(VersionInfo::current()).to_text(),
             ));
+        }
+        // In a gateway container: there is no machine to look at.
+        Invocation::Egress { list } => {
+            return egress::run(&list).map(|()| Output::Text(String::new()));
+        }
+        Invocation::Forward { target } => {
+            return forward::run(&target).map(|()| Output::Text(String::new()));
         }
         Invocation::Rpc
         | Invocation::Setup(_)

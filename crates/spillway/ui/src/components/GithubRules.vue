@@ -14,6 +14,7 @@ import DeclareRules from "./DeclareRules.vue";
 import RulesetDetail from "./RulesetDetail.vue";
 import RulesetIcon from "./RulesetIcon.vue";
 import RulesetRow from "./RulesetRow.vue";
+import TechnicalDetail from "./TechnicalDetail.vue";
 
 const props = defineProps<{ client: DataClient; repository: string; reader: RepositoryReading }>();
 
@@ -83,6 +84,7 @@ async function close(): Promise<void> {
     <p role="status" class="detail">{{ said || (reading && !settings ? words.reading : "") }}</p>
     <p v-if="failure && !reading" class="reason">
       {{ failure.text }}
+      <TechnicalDetail v-if="failure.detail" :words="failure.detail" />
       <a v-if="failure.code === 'github_not_linked'" class="inline" :href="href('link-github')">{{ words.link }}</a>
     </p>
     <template v-if="settings">

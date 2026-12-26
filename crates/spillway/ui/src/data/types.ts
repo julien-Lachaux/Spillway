@@ -87,7 +87,7 @@ export interface History {
 }
 
 export interface Check {
-  id: "settings" | "engine" | "proxy" | "identity" | "runner" | "isolation" | "metrics";
+  id: "settings" | "engine" | "proxy" | "identity" | "runner" | "queue" | "isolation" | "metrics" | "approvals";
   ok: boolean;
   message: string;
 }
@@ -190,6 +190,8 @@ export interface EnvironmentSnapshot {
   status: EnvironmentStatus;
   /** Why the status is not `ok`. */
   reason: string | null;
+  /** The code of that reason. */
+  code?: string | null;
   version: string | null;
   /** UTC, RFC 3339. */
   last_contact: string | null;
@@ -200,6 +202,57 @@ export interface EnvironmentSnapshot {
   repositories: Repository[] | null;
   /** `null`: never read. */
   workspaces: Workspace[] | null;
+  /** The commands that wait for the operator's approval; absent or `null`: not known. */
+  approvals?: Unapproved[] | null;
+}
+
+/** A command that is not launched until the operator approves it. */
+export interface Unapproved {
+  project: string;
+  command: string;
+  /** The workspaces that declare it so; none when it comes from the clone alone. */
+  workspaces: string[];
+  fingerprint: string;
+}
+
+export type DiffLine =
+  | { kind: "same" | "added" | "removed"; text: string }
+  /** Unchanged lines that are not shown. */
+  | { kind: "skipped"; count: number };
+
+/** One command to approve, with the content of the files it covers. The texts come from an agent. */
+export interface ToApprove extends Unapproved {
+  environment: string;
+  argv: string[];
+  /** The arguments approved last from this workstation, when they are others. */
+  argv_before: string[] | null;
+  files: {
+    path: string;
+    /** Against what was approved last from this workstation. */
+    state: "unknown" | "added" | "changed" | "same" | "removed";
+    /** `false`: the project names it, and it is not there. */
+    exists: boolean;
+    omitted: "binary" | "large" | null;
+    /** Of a file that cannot be shown: to compare with the one read elsewhere. */
+    sha256: string | null;
+    /** Whether `lines` are the changes, or the whole content. */
+    compared: boolean;
+    lines: DiffLine[];
+  }[];
+}
+
+export interface Approvals extends Collected<ToApprove> {
+  /** What cannot be reviewed, and why. */
+  skipped: { environment: string; project: string; workspace: string | null; message: string }[];
+}
+
+/** One command as it was shown: its fingerprint says which. */
+export type ChosenCommand = Pick<ToApprove, "environment" | "project" | "command" | "fingerprint">;
+
+export interface ApprovalResult {
+  approved: ChosenCommand[];
+  /** An environment may refuse after another accepted. */
+  failed: { environment: string; code: string; message: string }[];
 }
 
 /** What the core says needs attention (`spillway-ui-data`). The view only words it. */
@@ -212,18 +265,19 @@ export type Issue = {
   named: boolean;
   read: boolean;
 } & (
-  | { type: "status"; status: Exclude<EnvironmentStatus, "ok">; reason: string | null }
+  | { type: "status"; status: Exclude<EnvironmentStatus, "ok">; reason: string | null; code: string | null }
   | { type: "limit"; used: number; limit: number }
   | { type: "cpu" | "memory"; value: number; threshold: number }
-  | { type: "workspace-failed"; slug: string; message: string | null }
+  | { type: "workspace-failed"; slug: string; code: string | null; message: string | null }
   | { type: "workspace-containers"; slug: string }
   | { type: "check"; check: Check["id"]; message: string }
-  | { type: "warning"; message: string }
+  | { type: "warning"; code: string; message: string }
   | { type: "update"; version: string; message: string | null }
   | { type: "task-failed"; task: string; title: string; error: string | null }
   | { type: "task-approval" | "task-review"; task: string; title: string }
   | { type: "key-revoked"; project: string }
   | { type: "github-rules"; project: string; rules: { name: string; state: "off" | "missing" | "gap" }[] }
+  | { type: "commands"; commands: { project: string; command: string }[] }
 );
 
 /** What `repo.check` says of a deploy key; `unknown`: GitHub cannot be reached from there. */
@@ -309,6 +363,8 @@ export interface Orchestrator {
   since: string | null;
   version: string | null;
   projects: string[];
+  /** Those of `projects` that were stopped, alone. */
+  stopped: string[];
 }
 
 export interface Activity {
@@ -332,12 +388,19 @@ export interface JournalLine {
   entry: JournalEntry;
 }
 
+export interface Journal extends Collected<JournalLine> {
+  /** Lines that could not be read, by environment that has some. */
+  unreadable: { environment: string; lines: number }[];
+}
+
 export interface Configuration {
   thresholds: { cpu: number; memory: number };
   /** By environment name: what it has of its own instead of the global threshold. */
   environment_thresholds: Record<string, { cpu?: number; memory?: number }>;
   /** The `g` then letter shortcuts, which can be turned off (WCAG 2.1.4). */
   shortcuts_enabled: boolean;
+  /** The operator key comes from `ssh-agent`: no passphrase is asked. */
+  ssh_agent: boolean;
   /** Keys the operator chose, by action: `go:<screen>`, or one of `keys.ts`. */
   shortcuts: Record<string, string>;
   /** `responds` is `null` for a provider that was not tested. */
@@ -363,7 +426,7 @@ export interface Welcome {
 
 export type Settings = Pick<
   Configuration,
-  "shortcuts_enabled" | "thresholds" | "environment_thresholds" | "shortcuts" | "welcome"
+  "shortcuts_enabled" | "thresholds" | "environment_thresholds" | "shortcuts" | "welcome" | "ssh_agent"
 >;
 
 /** What `task.create` takes, and the orchestrator that gets it. */
@@ -385,6 +448,8 @@ export interface NewTask {
 export interface OfferedEnvironment {
   name: string;
   address: string;
+  /** Where the address leads, once the `ssh` configuration has completed it. */
+  target: { user: string; server: string; port: string };
   fingerprint: string;
   version: string;
   /** Why every action would be refused. */

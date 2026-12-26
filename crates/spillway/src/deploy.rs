@@ -310,7 +310,11 @@ pub fn prepare(
 }
 
 /// Run `git` or `spillway-project` in the temporary clone. The error holds its last words.
-fn tool(program: impl AsRef<Path>, args: &[&str], folder: Option<&Path>) -> Result<(), String> {
+pub(crate) fn tool(
+    program: impl AsRef<Path>,
+    args: &[&str],
+    folder: Option<&Path>,
+) -> Result<(), String> {
     let program = program.as_ref();
     let mut command = Command::new(program);
     programs::quiet(&mut command);
@@ -337,7 +341,7 @@ fn tool(program: impl AsRef<Path>, args: &[&str], folder: Option<&Path>) -> Resu
 }
 
 /// A folder for clones of private repositories: closed to other accounts.
-fn private_folder(folder: &std::path::Path) -> std::io::Result<()> {
+pub(crate) fn private_folder(folder: &std::path::Path) -> std::io::Result<()> {
     std::fs::create_dir_all(folder)?;
     #[cfg(unix)]
     std::fs::set_permissions(folder, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;

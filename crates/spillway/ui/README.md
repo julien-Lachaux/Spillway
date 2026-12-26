@@ -11,13 +11,13 @@ to a section; `/` opens the palette, `n` a new workspace, `t` a new task and `?`
 The configuration screen changes these keys or turns them off. Actions (create, open,
 restart or remove a workspace, remove a leftover worktree or URL and test a URL, add, check or
 remove an environment, unlink GitHub, create, deploy or abandon a project, create, approve, retry or stop a task, move a
-project to another orchestrator, turn a rule on or off, test the providers, mark notifications as read) run against the
+project to another orchestrator, stop or start the orchestrator of one project, turn a rule on or off, test the providers, mark notifications as read) run against the
 fake client only in a browser, and none but removing it is offered on an environment that does not
 answer. A deletion needs a long press, then a confirmation; a workspace's other actions are under
 "⋯" on its row. The first launch is a three-step wizard over the whole window, without the sidebar,
 top bar and status bar; its steps can be skipped and resumed.
 
-The Tauri 2 shell is `../src-tauri` ([docs/desktop.md](../../../docs/desktop.md)): there is no Rust
+The Tauri 2 shell is `../src-tauri` ([docs/en/desktop.md](../../../docs/en/desktop.md)): there is no Rust
 or Tauri code in this folder, and the workspace's Rust build does not use Node. The view never
 reaches SSH or the database; it reads a `DataClient` (`src/data/client.ts`).
 Inside the application it is `src/data/tauri.ts`, which invokes the commands of the Rust core
