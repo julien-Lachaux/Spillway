@@ -95,7 +95,8 @@ twice; the clone is fetched and the project's `up` command runs again. A deploym
 stopped shows as incomplete in `project ls`. If the project declares commands, the environment asks you to
 approve them first, on that environment:
 `spillway-env project approve <project> --actor operator` shows them with their fingerprint, and
-the same command with `--fingerprint <fingerprint>` approves them.
+the same command with `--fingerprint <fingerprint>` approves them, with the content of the scripts
+they run ([what an approval covers](spillway-env.md#approval-of-project-commands)).
 
 On another environment, the same `deploy` command skips the adoption.
 

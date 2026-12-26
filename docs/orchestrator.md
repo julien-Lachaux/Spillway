@@ -89,6 +89,10 @@ environment by its last part.
 
 ## What `serve` does
 
+**Not unattended yet** (operator decision, 2026-12-26): until approvals belong to the operator
+account ([spec](../specs/spec-hostile-agent.md#order)), an agent can forge one. Stay there while
+`serve` runs tasks.
+
 Every 5 seconds, oldest task first:
 
 - **A waiting task** takes the first environment of its project that answers, has the role `dev`,
