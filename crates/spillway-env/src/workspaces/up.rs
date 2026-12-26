@@ -19,6 +19,7 @@ use spillway_engine::{
     Timestamp,
 };
 
+use super::agent;
 use super::approval::{self, Hook};
 use super::exec::{self, Spec};
 use super::git::Git;
@@ -247,6 +248,13 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
         record.limits = None;
         return Ok(());
     };
+    if agent::isolation(context, record).await?.is_some() {
+        return Err(ContractError::new(
+            ErrorCode::NotConfigured,
+            "the project isolates its agents (agents.isolation = \"container\"): what they write \
+             does not run on the environment, so its workspace.up command is not run",
+        ));
+    }
 
     let remote = context.settings.kind == Kind::Remote;
     let domain = match context.settings.get(settings::DEV_DOMAIN) {

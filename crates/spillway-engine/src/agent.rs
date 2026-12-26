@@ -206,7 +206,22 @@ pub async fn find(
     engine: &dyn ContainerEngine,
     workspace: &WorkspaceNames,
 ) -> Result<Option<ContainerInfo>, EngineError> {
-    let name = name(workspace);
+    named(engine, workspace, name(workspace)).await
+}
+
+/// The container of its gateway, in any state.
+pub async fn find_gateway(
+    engine: &dyn ContainerEngine,
+    workspace: &WorkspaceNames,
+) -> Result<Option<ContainerInfo>, EngineError> {
+    named(engine, workspace, gateway_name(workspace)).await
+}
+
+async fn named(
+    engine: &dyn ContainerEngine,
+    workspace: &WorkspaceNames,
+    name: String,
+) -> Result<Option<ContainerInfo>, EngineError> {
     let found = engine.list_containers(&selector(workspace)?).await?;
     Ok(found
         .into_iter()
