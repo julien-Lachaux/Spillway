@@ -2528,3 +2528,207 @@ fn a_down_command_does_not_run_when_the_isolation_cannot_be_read() {
     data(&down);
     assert_eq!(m.containers(), 0);
 }
+
+/// Two containers, one of them on `port`.
+fn application(more: &str) -> String {
+    format!(
+        "{}[workspace]\nlimits = {{ cpus = 64, memory = \"256m\" }}\n\
+         [workspace.containers.site]\nimage = \"{NODE}\"\ncommand = [\"npm\", \"run dev\"]\n\
+         worktree = \"read-write\"\nenv = {{ A = \"b c\" }}\n{more}\n\
+         [workspace.containers.db]\nimage = \"{NODE}\"\n\
+         volumes = {{ data = \"/data\" }}\ncapabilities = [\"CHOWN\"]\n",
+        isolated()
+    )
+}
+
+impl Machine {
+    /// An isolated project whose worktree declares `definition`, and an engine that creates what
+    /// it is asked for.
+    fn with_application(definition: &str) -> Self {
+        let m = Self::isolated("sleep 30");
+        let tree = m.worktree("demo-feat");
+        fs::write(tree.join(".spillway/project.toml"), definition).unwrap();
+        for name in [
+            "ws-demo-feat-web",
+            "ws-demo-feat_app",
+            "ws-demo-feat_app_db",
+        ] {
+            let id = id_of(name);
+            let made = m
+                .start("demo-feat", &WEB)
+                .replace(&id_of("ws-demo-feat-web"), &id)
+                .replace("ws-demo-feat-web", name)
+                .replace("engine/containers/", "engine/ready-");
+            let done = Command::new("/bin/sh").args(["-c", &made]).status();
+            assert!(done.unwrap().success());
+            m.write(&format!("engine/id-{name}"), &id);
+        }
+        let (base, engine) = (m.path("programs/engine-agent"), m.text("engine"));
+        fs::rename(m.path("programs/engine"), &base).unwrap();
+        m.program(
+            "engine",
+            &format!(
+                r#"E='{engine}'
+for last; do :; done
+case "$1 $2" in
+  "create "*) for arg; do [ "$before" = --name ] && name=$arg; before=$arg; done
+     case "$name" in ws-*) ;; *) exec '{base}' "$@" ;; esac
+     printf '%s\n' "$@" > "$E/created-$name"; id=$(cat "$E/id-$name")
+     cp "$E/ready-$id" "$E/containers/$id"; echo "create $name" >> "$E/log"; echo "$id" ;;
+  "volume exists") exit 1 ;;
+  "volume create") echo "volume-create $last" >> "$E/log"; echo "$last" ;;
+  "wait "*) [ "$last" = "$(cat "$E/id-ws-demo-feat-web")" ] && exec sleep 30; exec '{base}' "$@" ;;
+  "logs "*) [ "$last" = "$(cat "$E/id-ws-demo-feat-web")" ] && echo '2026-01-02T03:04:05Z gateway: ready' || exec '{base}' "$@" ;;
+  "rm "*) [ -f "$E/containers/$last" ] || exec '{base}' "$@"
+     echo "rm $last" >> "$E/log"; rm -f "$E/containers/$last"; echo "$last" ;;
+  "inspect "*) [ -f "$E/inspect-$last" ] && cat "$E/inspect-$last" || exec '{base}' "$@" ;;
+  *) exec '{base}' "$@" ;;
+esac"#,
+                base = base.display(),
+            ),
+        );
+        m
+    }
+}
+
+#[test]
+fn an_isolated_workspace_runs_the_containers_it_declares() {
+    let m = Machine::with_application(&application("port = 3000"));
+    let shown = data(&m.up("feat"));
+    assert_eq!(shown["state"], "running", "{shown}");
+    assert_eq!(shown["url"], "https://demo-feat.dev.example.com");
+    // Nothing of the project ran on the environment.
+    assert_eq!(m.read("received"), "");
+    let log = m.read("engine/log");
+    let made: Vec<&str> = log
+        .lines()
+        .filter(|l| l.starts_with("create ") || l.starts_with("volume-create "))
+        .collect();
+    assert_eq!(
+        made,
+        [
+            "volume-create ws-demo-feat_data_data",
+            "create ws-demo-feat_app_db",
+            "create ws-demo-feat_app",
+            "create ws-demo-feat-web"
+        ],
+        "{log}"
+    );
+
+    let app = m.read("engine/created-ws-demo-feat_app");
+    for part in [
+        "--read-only=true",
+        "--cap-drop=all",
+        // More than the environment allows is not granted, less is.
+        "--cpus\n1.000\n",
+        "--memory\n268435456\n",
+        "A=b c\n",
+        "SPILLWAY_WORKSPACE_URL=https://demo-feat.dev.example.com\n",
+        "--network\nws-demo-feat_inside:alias=site\n",
+        &format!("{NODE}\nnpm\nrun dev\n"),
+    ] {
+        assert!(app.contains(part), "{part:?} not in {app}");
+    }
+    let db = m.read("engine/created-ws-demo-feat_app_db");
+    assert!(db.contains("--cap-add\nCAP_CHOWN\n"), "{db}");
+    assert!(!db.contains("type=bind"), "{db}");
+    let front = m.read("engine/created-ws-demo-feat-web");
+    assert!(front.contains("forward\nws-demo-feat_app:3000"), "{front}");
+    assert!(front.contains("--network\nedge:alias=ws-demo-feat-web\n"));
+    let route = fs::read_to_string(m.route("demo-feat")).unwrap();
+    assert!(route.contains("http://ws-demo-feat-web:8080"), "{route}");
+
+    let program = m.path("home/.local/state/spillway/fronts/demo-feat/spillway-env");
+    assert!(program.exists());
+    data(&m.up("feat"));
+    assert_eq!(m.containers(), 3);
+    let down = json!({"slug": "demo-feat", "force": true});
+    data(&m.rpc("workspace.down", down));
+    assert_eq!(m.containers(), 0);
+    assert!(!program.parent().unwrap().exists());
+}
+
+#[test]
+fn a_project_that_is_no_longer_isolated_gets_the_names_of_its_containers_back() {
+    let m = Machine::with_application(&application("port = 3000"));
+    data(&m.up("feat"));
+    assert_eq!(m.containers(), 3);
+
+    // The base branch and the worktree both say so: the project's command is approved again.
+    m.write("home/spillway/demo/repo/.spillway/project.toml", DEFINITION);
+    m.commit(&m.repo("demo"));
+    data(&m.approve(&[]));
+    let tree = m.worktree("demo-feat");
+    fs::write(tree.join(".spillway/project.toml"), DEFINITION).unwrap();
+    m.write("engine/log", "");
+    let done = m.up("feat");
+    let log = m.read("engine/log");
+    for name in [
+        "ws-demo-feat-web",
+        "ws-demo-feat_app",
+        "ws-demo-feat_app_db",
+    ] {
+        assert!(log.contains(&format!("rm {}\n", id_of(name))), "{log}");
+    }
+    assert!(!log.contains("volume rm"), "{log}");
+    assert_ne!(m.read("received"), "");
+    data(&done);
+    assert!(!m
+        .path("home/.local/state/spillway/fronts/demo-feat")
+        .exists());
+}
+
+#[test]
+fn an_application_that_cannot_be_created_fails_the_workspace() {
+    let m = Machine::with_application(&application(""));
+    let error = failure(&m.up("feat"), "hook_failed");
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains("must declare a port"), "{message}");
+    assert_eq!(m.show("demo-feat")["state"], "failed");
+    assert!(!m.route("demo-feat").exists());
+
+    let m = Machine::with_application(&application("port = 3000"));
+    m.write("engine/no-image", "");
+    let error = failure(&m.up("feat"), "not_configured");
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains("is not on this environment"), "{message}");
+    assert_eq!(m.containers(), 0);
+}
+
+#[test]
+fn the_application_is_not_replaced_under_a_working_agent() {
+    let m = Machine::with_application(&application("port = 3000"));
+    data(&m.up("feat"));
+    m.program(
+        "in-container",
+        &format!(
+            "while [ ! -e '{}/stopped' ]; do sleep 0.05; done; exit 143",
+            m.text("engine")
+        ),
+    );
+    data(&m.rpc("agent.start", start_args()));
+    failure(&m.up("feat"), "busy");
+    assert_eq!(m.show("demo-feat")["state"], "running");
+    assert_eq!(m.agent("agent.show")["state"], "running");
+    m.agent("agent.stop");
+}
+
+#[test]
+fn a_project_that_is_not_isolated_keeps_its_command() {
+    let m = Machine::new();
+    let containers = application("port = 3000").replace("\"container\"", "\"shared\"");
+    let containers = containers
+        .split_once("[workspace.containers.site]")
+        .unwrap()
+        .1;
+    let definition = format!("{DEFINITION}[workspace.containers.site]{containers}");
+    m.write(
+        "home/spillway/demo/repo/.spillway/project.toml",
+        &definition,
+    );
+    m.commit(&m.repo("demo"));
+    data(&m.approve(&[]));
+    data(&m.up("feat"));
+    assert_ne!(m.read("received"), "");
+    assert!(!m.read("engine/log").contains("create"));
+}

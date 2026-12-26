@@ -811,3 +811,138 @@ fn an_isolated_agent_works_in_its_container_only_on_real_podman() {
     data(&m.rpc("workspace.down", json!({"slug": slug, "force": true})));
     m.nothing_refused();
 }
+
+/// What the application of an isolated project tries, then answers to every request.
+const SERVE: &str = r#"
+try() { name=$1; shift; if "$@" 2>/dev/null >&2; then echo "$name=yes"; else echo "$name=no"; fi; }
+{
+echo "url=$SPILLWAY_WORKSPACE_URL"
+try reaches-db sh -c 'i=0; until nc -w 1 db 5432 </dev/null; do i=$((i+1)); [ $i -lt 40 ] || exit 1; sleep 0.25; done'
+try writes-root touch /escape
+try writes-git-file sh -c 'echo x >> /workspace/.git'
+try mounts mount -t tmpfs none /mnt
+try sees-clone ls "$(sed 's/^gitdir: //' /workspace/.git)"
+try sees-socket ls /run/user /run/podman /var/run/docker.sock
+try has-route sh -c 'ip route | grep -q default'
+try resolves nslookup example.com
+try reaches-outside nc -w 2 1.1.1.1 443
+try reaches-edge nc -w 2 "$NEIGHBOUR" 80
+echo end
+} > /tmp/body
+echo made > /workspace/made
+while true; do
+  { printf 'HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: %s\r\n\r\n' "$(wc -c < /tmp/body)"
+    cat /tmp/body; } | nc -l -p 3000 >/dev/null
+done
+"#;
+
+#[test]
+#[ignore = "needs rootless Podman: set SPILLWAY_E2E_ENGINE=podman"]
+fn an_isolated_workspace_serves_from_containers_without_a_way_out_on_real_podman() {
+    let m = Machine::new("f");
+    m.project("exit 1");
+    let repo = m.repo();
+    let digest = podman(&[
+        "image",
+        "inspect",
+        "--format",
+        "{{index .RepoDigests 0}}",
+        &image(),
+    ]);
+    let neighbour = format!("ws-{}-neighbour", m.project);
+    let definition = format!(
+        "schema_version = 1\nlanguages = [\"C\"]\n[project]\nname = \"{}\"\n\
+         [agents]\nisolation = \"container\"\nimage = \"{digest}\"\n\
+         [workspace.containers.site]\nimage = \"{digest}\"\nport = 3000\n\
+         command = [\"sh\", \"/workspace/serve\"]\nworktree = \"read-write\"\n\
+         tmpfs = [\"/tmp\"]\nenv = {{ NEIGHBOUR = \"{neighbour}\" }}\n\
+         [workspace.containers.db]\nimage = \"{digest}\"\nvolumes = {{ data = \"/data\" }}\n\
+         command = [\"sh\", \"-c\", \"echo up >> /data/ups; cat /data/ups; \
+         while true; do nc -l -p 5432 </dev/null; done\"]\n",
+        m.project
+    );
+    fs::write(format!("{repo}/.spillway/project.toml"), definition).unwrap();
+    fs::write(format!("{repo}/serve"), SERVE).unwrap();
+    m.git(&repo, &["add", "--all"]);
+    m.git(&repo, &["commit", "--quiet", "-m", "isolated"]);
+    m.git(&repo, &["push", "--quiet"]);
+    let slug = m.slug("feat");
+    let shown = data(&m.up("feat"));
+    assert_eq!(shown["state"], "running", "{shown}");
+
+    // From the shared network, as the proxy does.
+    let edge = m.edge();
+    let digest = digest.as_str();
+    let neighbour_loop = "while true; do nc -l -p 80 </dev/null; done";
+    let detached = [
+        "run",
+        "--detach",
+        "--name",
+        &neighbour,
+        "--network",
+        &edge,
+        digest,
+        "sh",
+        "-c",
+        neighbour_loop,
+    ];
+    podman(&detached);
+    let ask = |name: &str, port: u16| {
+        let url = format!("http://{name}:{port}/");
+        let ask = ["exec", &neighbour, "wget", "-q", "-T", "5", "-O", "-", &url];
+        podman_output(&ask)
+    };
+    // Again, now that there is a neighbour to look for.
+    data(&m.up("feat"));
+    let front = format!("ws-{slug}-web");
+    let started = Instant::now();
+    let answer = loop {
+        let out = ask(&front, 8080);
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        if text.contains("end\n") {
+            break text;
+        }
+        assert!(started.elapsed() < Duration::from_secs(60), "{out:?}");
+        std::thread::sleep(Duration::from_millis(500));
+    };
+    println!("{answer}");
+    for expected in [
+        &format!("url=https://{slug}.dev.example.com"),
+        "reaches-db=yes",
+        "writes-root=no",
+        "writes-git-file=no",
+        "mounts=no",
+        "sees-clone=no",
+        "sees-socket=no",
+        "has-route=no",
+        "resolves=no",
+        "reaches-outside=no",
+        "reaches-edge=no",
+    ] {
+        assert!(answer.lines().any(|l| l == expected), "{expected}");
+    }
+    // The containers of the project are not on the shared network.
+    assert!(!ask(&format!("ws-{slug}_app"), 3000).status.success());
+
+    // The worktree is written to, and the volume outlives the containers.
+    let worktree = m.text(&format!("home/spillway/{}/worktrees/{slug}", m.project));
+    assert_eq!(
+        fs::read_to_string(format!("{worktree}/made")).unwrap(),
+        "made\n"
+    );
+    assert_eq!(
+        podman(&["logs", &format!("ws-{slug}_app_db")])
+            .lines()
+            .count(),
+        2
+    );
+    podman(&["rm", "--force", "--time", "0", &neighbour]);
+    data(&m.rpc("workspace.down", json!({"slug": slug, "force": true})));
+    for kind in ["container", "volume", "network"] {
+        let mut args = vec![kind, "ls", "--quiet", "--filter"];
+        let filter = format!("label=io.spillway.workspace={slug}");
+        args.push(&filter);
+        assert_eq!(podman(&args), "", "{kind}");
+    }
+    m.nothing_refused();
+}

@@ -380,11 +380,52 @@ stay in the worktree, for the next attempt. Repositories it created are left out
 **Limits**:
 
 - `workspace.up` and `workspace.down` of the project do not run: they are free commands, on files an
-  agent wrote. `workspace up` answers `not_configured` when the definition declares one.
+  agent wrote. The project [declares its containers](#application-of-an-isolated-project) instead.
+  `workspace up` answers `not_configured` when it only declares a command.
 - A project with submodules is refused.
 - `agent logs` gives the last 5000 lines once the session has ended.
 - A listed domain is a way out for whatever the agent can read. Keep the list short.
 - Filters of the environment's own Git configuration, such as LFS, run on files the agent wrote.
+
+### Application of an isolated project
+
+`workspace up` creates the containers that the worktree declares:
+
+```toml
+[workspace.containers.app]
+image = "docker.io/library/node:22@sha256:<digest>"
+command = ["npm", "run", "dev"]
+worktree = "read-write"      # the branch's files, in /workspace
+port = 3000                  # this container serves the URL; exactly one does
+tmpfs = ["/tmp"]
+
+[workspace.containers.db]
+image = "docker.io/library/postgres:17@sha256:<digest>"
+env = { POSTGRES_HOST_AUTH_METHOD = "trust" }
+volumes = { data = "/var/lib/postgresql/data" }
+tmpfs = ["/run/postgresql", "/tmp"]
+capabilities = ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]
+```
+
+- **Images** are pulled by the operator, under the agent account, with the gateway's. `workspace up`
+  names the one that is missing.
+- **Network.** The containers reach each other by name (`db:5432`) and nothing else: neither the
+  Internet, nor another workspace, nor the environment. The application must listen on every interface
+  (`0.0.0.0`). Install the dependencies in the worktree with the agent, whose gateway lets the listed
+  domain names through.
+- **Files.** The root file system is read-only. Give a volume or a `tmpfs` to each folder that is
+  written to. Volumes are kept by the next `workspace up` and removed by `workspace down`.
+- **Limits.** Each container has the environment's (`SPILLWAY_WORKSPACE_CONTAINER_*`).
+  `[workspace.limits]` can lower them, not raise them. They are not shared out: a workspace that
+  declares 8 containers, the most there can be, can use 8 times as much. Count with it when you set them.
+- **Start.** The one that serves starts last, without waiting for the others to be ready: it has to
+  try again until they are. A container that stops is not started again.
+- `workspace up` answers `busy` while an agent works in the workspace.
+- **Back to `shared`.** The next `workspace up` removes these containers, then runs the project's command.
+  The volumes stay until `workspace down`.
+
+These containers get `SPILLWAY_WORKSPACE_SLUG`, `SPILLWAY_WORKSPACE_HOST` and `SPILLWAY_WORKSPACE_URL`.
+No approval is asked for: nothing of the project runs on the environment.
 
 ## Definition and tests at the base branch
 
@@ -693,7 +734,8 @@ publishing: see [releases](releases.md). The same file makes
 [`install`](install.md#the-signature-of-the-release) check that signature.
 
 - The signature is checked, then the checksum of each binary. Only binaries already in
-  `/usr/local/bin` are updated, never to an older version. Releases exist for Linux x86_64.
+  `/usr/local/bin` are updated, never to an older version. Releases exist for Linux x86_64
+  and ARM64.
 - It switches only when no agent runs and no workspace command is in progress. An agent is a
   process of the agent account named `claude`, `codex`, `gemini`, `vibe`, `aider` or
   `opencode`, or with `SPILLWAY_MODEL` set to a model.

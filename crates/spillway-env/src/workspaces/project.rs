@@ -2,6 +2,7 @@
 //! one declares: its commands, its limits and the Spillway version it pins. Everything read in
 //! a worktree is untrusted.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -10,7 +11,7 @@ use semver::Version;
 use spillway_common::envelope::{ContractError, ErrorCode};
 use spillway_common::workspace::{ApplicableLimits, LimitOrigin};
 use spillway_engine::{DeclaredLimits, ResourceLimits};
-use spillway_project::definition::{self, Level, Severity};
+use spillway_project::definition::{self, Level, Severity, WorkspaceContainer};
 
 use super::store::canonical;
 use crate::machine::read_bounded;
@@ -99,6 +100,8 @@ pub struct Definition {
     pub reads: Vec<String>,
     pub timeout_seconds: Option<u64>,
     pub limits: DeclaredLimits,
+    /// For an isolated project, instead of `up` and `down`.
+    pub containers: BTreeMap<String, WorkspaceContainer>,
 }
 
 impl Definition {
@@ -167,7 +170,10 @@ fn parse_definition(text: &str) -> Result<Definition, ContractError> {
         .and_then(toml::Value::as_table)
         .unwrap_or(&empty);
     let number = |v: &toml::Value| v.as_float().or_else(|| v.as_integer().map(|n| n as f64));
+    let containers = definition::workspace_containers(text)
+        .map_err(|_| broken("workspace.containers cannot be read".into()))?;
     Ok(Definition {
+        containers,
         up: argv("up")?,
         down: argv("down")?,
         reads: argv("reads")?.unwrap_or_default(),

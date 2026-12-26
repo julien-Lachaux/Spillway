@@ -5,6 +5,7 @@
 //! only the engine adapter knows which engine it is.
 
 mod agent;
+mod application;
 pub(crate) mod approval;
 pub mod args;
 mod changes;

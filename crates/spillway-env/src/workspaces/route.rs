@@ -38,8 +38,10 @@ impl Routes {
         self.dir.join(format!("ws-{slug}.yml"))
     }
 
-    pub fn write(&self, slug: &str, host: &str, tls: bool) -> io::Result<()> {
-        write_atomically(&self.file(slug), yaml(slug, host, tls).as_bytes(), 0o644)
+    /// `port`: where `ws-<slug>-web` listens.
+    pub fn write(&self, slug: &str, host: &str, tls: bool, port: u16) -> io::Result<()> {
+        let text = yaml(slug, host, tls, port);
+        write_atomically(&self.file(slug), text.as_bytes(), 0o644)
     }
 
     pub fn remove(&self, slug: &str) -> io::Result<()> {
@@ -76,13 +78,13 @@ impl Routes {
     }
 }
 
-fn yaml(slug: &str, host: &str, tls: bool) -> String {
+fn yaml(slug: &str, host: &str, tls: bool, port: u16) -> String {
     let entry = if tls { "websecure" } else { "web" };
     format!(
         "# Managed by spillway-env - removed by 'spillway-env workspace down {slug}'.\n\
          http:\n  routers:\n    ws-{slug}:\n      rule: \"Host(`{host}`)\"\n      \
          entryPoints: [{entry}]\n      service: ws-{slug}\n  services:\n    ws-{slug}:\n      \
-         loadBalancer:\n        servers:\n          - url: \"http://ws-{slug}-web:80\"\n"
+         loadBalancer:\n        servers:\n          - url: \"http://ws-{slug}-web:{port}\"\n"
     )
 }
 
@@ -162,7 +164,7 @@ mod tests {
         let routes = Routes::new(dir.path().join("routes"));
         assert!(routes.list().unwrap().is_empty());
         routes
-            .write("demo-x", "demo-x.dev.example.com", true)
+            .write("demo-x", "demo-x.dev.example.com", true, 80)
             .unwrap();
         fs::write(dir.path().join("routes/hand.yml"), "rule: Host(`a b`)").unwrap();
         fs::write(dir.path().join("routes/other.txt"), "").unwrap();

@@ -16,8 +16,8 @@ use spillway_common::environment::Kind;
 use spillway_engine::agent::{self, Agent, Input};
 use spillway_engine::gateway::Gateway;
 use spillway_engine::{
-    ContainerEngine, ContainerId, ContainerState, ExitOutcome, ImageRef, LogQuery, ResourceLimits,
-    WorkspaceNames,
+    ContainerEngine, ContainerId, ContainerState, EngineError, ExitOutcome, ImageRef, LogQuery,
+    PullPolicy, ResourceLimits, WorkspaceNames,
 };
 use spillway_project::definition::agent_settings;
 
@@ -26,7 +26,7 @@ use super::store::{create_private_dir, write_atomically};
 use super::{engine_error, project, Context};
 use crate::egress::Domains;
 use crate::machine::{read_bounded, Machine};
-use crate::settings;
+use crate::settings::{self, Settings};
 
 const REMOTE_LIST: &str = "etc/spillway/egress.toml";
 const LOCAL_LIST: &str = ".config/spillway/egress.toml";
@@ -137,23 +137,8 @@ pub async fn ready(
         get(settings::AGENT_MEMORY, MEMORY),
         get(settings::AGENT_PIDS, PIDS),
     ])?;
-    let gateway_image =
-        ImageRef::new(get(settings::GATEWAY_IMAGE, GATEWAY_IMAGE)).map_err(engine_error)?;
-    for image in [&image, &gateway_image] {
-        let found = engine
-            .ensure_image(image, spillway_engine::PullPolicy::Never)
-            .await;
-        match found {
-            Err(spillway_engine::EngineError::NotFound(_)) => {
-                return Err(not_configured(format!(
-                    "the image {} is not on this environment: the operator pulls it with the \
-                     container engine, under this account",
-                    image.as_str()
-                )))
-            }
-            found => found.map_err(engine_error)?,
-        };
-    }
+    let gateway_image = gateway_image(&context.settings)?;
+    present(engine, [&image, &gateway_image]).await?;
     Ok(Ready {
         image,
         gateway_image,
@@ -163,6 +148,51 @@ pub async fn ready(
         list: list(machine, context.settings.kind)?,
         resources,
     })
+}
+
+/// The image that gives `spillway-env` its system libraries.
+pub fn gateway_image(settings: &Settings) -> Result<ImageRef, ContractError> {
+    let image = settings
+        .get(settings::GATEWAY_IMAGE)
+        .unwrap_or(GATEWAY_IMAGE);
+    ImageRef::new(image).map_err(engine_error)
+}
+
+/// Every image is on the environment. None is ever pulled: which ones run here is the operator's
+/// choice.
+pub async fn present<'a>(
+    engine: &dyn ContainerEngine,
+    images: impl IntoIterator<Item = &'a ImageRef>,
+) -> Result<(), ContractError> {
+    for image in images {
+        match engine.ensure_image(image, PullPolicy::Never).await {
+            Err(EngineError::NotFound(_)) => {
+                return Err(not_configured(format!(
+                    "the image {} is not on this environment: the operator pulls it with the \
+                     container engine, under this account",
+                    image.as_str()
+                )))
+            }
+            found => found.map_err(engine_error)?,
+        };
+    }
+    Ok(())
+}
+
+/// Copy this very program in `folder`, even when an update has just replaced its file.
+pub fn copy_this_program(folder: &Path) -> io::Result<PathBuf> {
+    let running = match cfg!(target_os = "linux") {
+        true => PathBuf::from("/proc/self/exe"),
+        false => std::env::current_exe()?,
+    };
+    let path = folder.join("spillway-env");
+    // Beside it, then in its place: a container may still run the earlier one.
+    let new = folder.join("spillway-env.new");
+    fs::copy(running, &new)?;
+    #[cfg(unix)]
+    fs::set_permissions(&new, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+    fs::rename(&new, &path)?;
+    Ok(path)
 }
 
 /// The operator's list of domain names, valid. Without the file, nothing is reachable. It is
@@ -329,19 +359,6 @@ impl<'a> Given<'a> {
         write_atomically(&path, content, mode)?;
         Ok(path)
     }
-
-    /// This very program, even when an update has just replaced its file.
-    fn this_program(&self) -> io::Result<PathBuf> {
-        let running = match cfg!(target_os = "linux") {
-            true => PathBuf::from("/proc/self/exe"),
-            false => std::env::current_exe()?,
-        };
-        let path = self.folder.join("spillway-env");
-        fs::copy(running, &path)?;
-        #[cfg(unix)]
-        fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
-        Ok(path)
-    }
 }
 
 impl Drop for Given<'_> {
@@ -366,7 +383,7 @@ pub async fn run(
     let list = given
         .file("egress.toml", ready.list.as_bytes(), 0o644)
         .map_err(unwritten)?;
-    let gateway = given.this_program().map_err(unwritten)?;
+    let gateway = copy_this_program(&given.folder).map_err(unwritten)?;
     let brief = fs::read(work.brief).map_err(|e| format!("cannot read the brief: {e}"))?;
     let brief = given.file("brief", &brief, 0o600).map_err(unwritten)?;
     let key = match &ready.key {
