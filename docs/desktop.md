@@ -69,6 +69,13 @@ it. The application reads the environments every 2 minutes for that, window clos
   icon, closing quits. **GNOME shows no icon without an extension** (such as AppIndicator); on Linux
   the icon also needs `libayatana-appindicator3`.
 - Launching the application again brings back the window of the one that runs.
+- On Windows, the application writes its display name in the registry of the current account, without
+  which the system drops its alerts. There is no uninstaller: after deleting the application, remove
+  the key in PowerShell:
+
+  ```powershell
+  Remove-Item "HKCU:\Software\Classes\AppUserModelId\dev.spillway.desktop"
+  ```
 
 ## Setting up from the window
 
