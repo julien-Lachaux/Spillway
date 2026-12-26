@@ -2,8 +2,9 @@
 
 [Français](../../fr/guide/troubleshooting.md)
 
-The most common messages, and what to do. The code in brackets at the end of a message is the
-stable name of the refusal: search for it here.
+The most common failures, and what to do. In the application, **Que faire ?** after an error opens the right
+part of this page. To search it yourself, look for the words after **Détail technique**, or for the code
+that a command shows in brackets at the end of its message.
 
 ## GitHub
 

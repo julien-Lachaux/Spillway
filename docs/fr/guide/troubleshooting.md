@@ -2,8 +2,9 @@
 
 [English](../../en/guide/troubleshooting.md)
 
-Les messages les plus courants, et quoi faire. Le code entre parenthèses à la fin d'un message est le
-nom stable du refus : cherchez-le ici.
+Les échecs les plus courants, et quoi faire. Dans l'application, **Que faire ?** après une erreur ouvre la
+bonne partie de cette page. Pour chercher vous-même, prenez les mots qui suivent **Détail technique**, ou le
+code qu'une commande affiche entre parenthèses à la fin de son message.
 
 ## GitHub
 
@@ -61,4 +62,4 @@ Une machine réinstallée a une nouvelle clé d'hôte : retirez l'environnement,
 - Sur l'environnement, `spillway-env environment check` dit ce qui ne va pas et
   `spillway-env workspace logs <slug>` donne les journaux.
 - **Journal** liste ce que les agents ont fait.
-<!-- translates: 59d740b594796969cd9f546cd7bff01120e0a33d -->
+<!-- translates: af1995850f948af72e364e1560eb58cd1a9f0352 -->

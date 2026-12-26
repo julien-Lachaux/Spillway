@@ -12,6 +12,7 @@
 
 - [Environnements](guide/environments.md)
 - [Ateliers](guide/workspaces.md)
+- [Groupes](guide/groups.md)
 - [Tâches](guide/tasks.md)
 - [Règles](guide/rules.md)
 - [Dépannage](guide/troubleshooting.md)
@@ -34,3 +35,4 @@
 # Travailler sur Spillway
 
 - [Releases](releases.md)
+<!-- translates: 4e9907e7c00efa46db16026f32c597558b40cc28 -->

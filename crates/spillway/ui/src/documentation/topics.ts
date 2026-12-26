@@ -24,7 +24,7 @@ export function topicOf({ screen, item }: Pick<Route, "screen" | "item">): strin
     case "runners":
       return "guide/environments#roles";
     case "groups":
-      return "glossary";
+      return "guide/groups";
     case "projects":
       return item === null ? "guide/start#create-or-link-a-project" : "guide/repository";
     case "new-project":
