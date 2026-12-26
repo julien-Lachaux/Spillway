@@ -477,7 +477,10 @@ fn posture_of(spec: &ContainerSpec) -> ContainerPosture {
                     paths: vec![source.into()],
                     writable: !read_only,
                 }),
-                Mount::Volume { name, .. } => Some(ObservedMount::Volume {
+                Mount::Volume {
+                    name, read_only, ..
+                } => Some(ObservedMount::Volume {
+                    writable: !read_only,
                     unknown_options: Vec::new(),
                     name: name.to_string(),
                     labels: BTreeMap::new(),

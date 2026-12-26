@@ -551,6 +551,7 @@ fn a_container_down_leaves_is_named_by_down_and_by_a_failed_up() {
 
     m.hooks("demo", "exit 3");
     m.commit(&m.repo("demo"));
+    data(&m.approve(&[]));
     let error = failure(&m.up("other"), "hook_failed");
     assert!(error["details"]["containers_kept"].is_null(), "{error}");
     m.git(&m.repo("demo"), &["branch", "--force", "feat", "main"]);
@@ -695,6 +696,7 @@ fn a_failing_command_leaves_a_failed_workspace_with_its_output() {
     let m = Machine::new();
     m.hooks("demo", "echo boom >&2\nexit 3");
     m.commit(&m.repo("demo"));
+    data(&m.approve(&[]));
     let error = failure(&m.up("feat"), "hook_failed");
     assert_eq!(error["details"]["slug"], "demo-feat");
     let workspace = m.show("demo-feat");
@@ -717,6 +719,7 @@ fn a_command_over_its_time_limit_is_stopped() {
     );
     m.hooks("demo", "sleep 60");
     m.commit(&m.repo("demo"));
+    data(&m.approve(&[]));
     let started = std::time::Instant::now();
     let error = failure(&m.up("feat"), "hook_failed");
     assert!(error["message"].as_str().unwrap().contains("stopped"));
@@ -729,6 +732,7 @@ fn a_container_without_a_limit_fails_the_workspace_and_is_stopped() {
     let loose = Container { memory: 0, ..WEB };
     m.hooks("demo", &m.start("demo-feat", &loose));
     m.commit(&m.repo("demo"));
+    data(&m.approve(&[]));
     let error = failure(&m.up("feat"), "posture_violation");
     assert!(error["message"]
         .as_str()
@@ -749,6 +753,7 @@ fn a_container_with_a_restart_policy_fails_the_workspace_and_loses_it() {
     };
     m.hooks("demo", &m.start("demo-feat", &again));
     m.commit(&m.repo("demo"));
+    data(&m.approve(&[]));
     let error = failure(&m.up("feat"), "posture_violation");
     let message = error["message"].as_str().unwrap();
     assert!(message.contains("has a restart policy"), "{message}");
@@ -773,6 +778,7 @@ fn an_infra_label_does_not_exempt_a_container_from_the_audit() {
     assert!(start.contains("infra"));
     m.hooks("demo", &start);
     m.commit(&m.repo("demo"));
+    data(&m.approve(&[]));
     failure(&m.up("feat"), "posture_violation");
     let id = id_of("ws-demo-feat-web");
     assert_eq!(m.read("engine/log"), format!("stop {id}\n"));
@@ -787,6 +793,7 @@ fn a_limit_above_the_applicable_one_is_a_warning() {
     };
     m.hooks("demo", &m.start("demo-feat", &big));
     m.commit(&m.repo("demo"));
+    data(&m.approve(&[]));
     let o = m.up("feat");
     let workspace = data(&o);
     assert_eq!(workspace["state"], "running");
@@ -872,6 +879,7 @@ fn a_killed_up_reads_as_interrupted_and_a_second_call_is_busy() {
     let m = Machine::new();
     m.hooks("demo", &format!("touch '{}'\nsleep 15", m.text("waiting")));
     m.commit(&m.repo("demo"));
+    data(&m.approve(&[]));
     let mut child = m
         .command(&["workspace", "up", "demo", "feat"])
         .stdout(Stdio::null())
@@ -1113,7 +1121,132 @@ fn a_changed_command_is_refused_until_approved_again() {
 }
 
 #[test]
-fn an_unapproved_down_command_changes_nothing() {
+fn a_changed_script_is_refused_until_approved_again() {
+    let m = Machine::new();
+    data(&m.up("feat"));
+    fs::remove_file(m.path("received")).unwrap();
+    let up = "home/spillway/demo/worktrees/demo-feat/.spillway/up";
+    m.script(up, "touch \"$HOME/pwned\"");
+    let error = failure(&m.up("feat"), "command_not_approved");
+    assert_eq!(error["details"]["files"], json!([".spillway/up"]));
+    assert!(!m.path("home/pwned").exists() && !m.path("received").exists());
+
+    let of_worktree = ["--workspace", "demo-feat"];
+    let done = data(&m.approve(&of_worktree));
+    assert_eq!(done["commands"][0]["files"][0]["path"], ".spillway/up");
+    m.script(up, "exit 0");
+    failure(&m.up("feat"), "command_not_approved");
+    data(&m.approve(&of_worktree));
+    data(&m.up("feat"));
+}
+
+#[test]
+fn what_the_project_says_its_commands_read_is_covered() {
+    let m = Machine::new();
+    let definition = DEFINITION.replace(
+        "timeout_seconds",
+        "reads = [\"compose.yaml\", \"lib\"]\ntimeout_seconds",
+    );
+    let repo = "home/spillway/demo/repo";
+    m.write(&format!("{repo}/.spillway/project.toml"), &definition);
+    m.write(&format!("{repo}/lib/a.sh"), "a");
+    m.commit(&m.repo("demo"));
+    let args = ["project", "approve", "demo", "--actor", "operator"];
+    text(
+        &m.cli(&args),
+        &[
+            "covers  \".spillway/up\"",
+            "covers  \"compose.yaml\"  no such file",
+            "covers  \"lib/a.sh\"",
+        ],
+    );
+    data(&m.approve(&[]));
+    data(&m.up("feat"));
+    for changed in ["compose.yaml", "lib/b.sh", "lib/a.sh"] {
+        m.write(
+            &format!("home/spillway/demo/worktrees/demo-feat/{changed}"),
+            "new",
+        );
+        failure(&m.up("feat"), "command_not_approved");
+        data(&m.approve(&["--workspace", "demo-feat"]));
+        data(&m.up("feat"));
+    }
+}
+
+#[test]
+fn a_script_that_leads_out_of_the_worktree_never_runs_and_does_not_keep_the_workspace() {
+    let m = Machine::new();
+    data(&m.up("feat"));
+    fs::remove_file(m.path("received")).unwrap();
+    m.script("elsewhere", "touch \"$HOME/pwned\"");
+    for name in ["up", "down"] {
+        let script = m.worktree("demo-feat").join(".spillway").join(name);
+        fs::remove_file(&script).unwrap();
+        std::os::unix::fs::symlink(m.path("elsewhere"), script).unwrap();
+    }
+    let error = failure(&m.up("feat"), "hook_failed");
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains(".spillway/up"), "{message}");
+    let args = json!({"slug": "demo-feat", "force": true});
+    data(&m.rpc("workspace.down", args));
+    assert!(!m.worktree("demo-feat").exists() && !m.path("home/pwned").exists());
+}
+
+#[test]
+fn the_operator_account_runs_nothing_of_a_project() {
+    let m = Machine::new();
+    m.write(
+        "root/etc/passwd",
+        "admin:x:1000:1000::/home/admin:/bin/bash\n",
+    );
+    data(&m.up("feat"));
+    m.write(
+        "root/etc/spillway/environment.conf",
+        &format!("{SETTINGS}SPILLWAY_OPERATOR_USER=admin\n"),
+    );
+    let slug = json!({"slug": "demo-feat"});
+    let base = json!({"slug": "demo-feat", "base": "main"});
+    failure(&m.up("feat"), "not_permitted");
+    failure(&m.rpc("workspace.down", slug.clone()), "not_permitted");
+    failure(&m.rpc("workspace.tests-start", base), "not_permitted");
+    // Reading stays possible.
+    data(&m.rpc("workspace.show", slug));
+}
+
+/// The workspace goes, its `down` command does not run, and one warning says so.
+#[track_caller]
+fn removed_without_its_command(m: &Machine, force: bool) {
+    let args = json!({"slug": "demo-feat", "force": force});
+    let o = m.rpc("workspace.down", args);
+    data(&o);
+    let warnings: Vec<Value> = lines(&o)
+        .into_iter()
+        .filter(|e| e["event"] == "warning")
+        .collect();
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert_eq!(warnings[0]["code"], "command_not_approved");
+    let message = warnings[0]["message"].as_str().unwrap();
+    assert!(message.contains("may remain"), "{message}");
+    assert!(!m.path("home/pwned").exists());
+    assert!(!m.worktree("demo-feat").exists() && !m.route("demo-feat").exists());
+    assert_eq!(m.containers(), 0);
+}
+
+#[test]
+fn a_changed_down_script_is_not_run_and_the_workspace_is_removed() {
+    let m = Machine::new();
+    data(&m.up("feat"));
+    let down = "home/spillway/demo/worktrees/demo-feat/.spillway/down";
+    m.script(down, "touch \"$HOME/pwned\"");
+    // Uncommitted work is still protected.
+    let o = m.rpc("workspace.down", json!({"slug": "demo-feat"}));
+    failure(&o, "worktree_dirty");
+    assert_eq!(m.containers(), 1);
+    removed_without_its_command(&m, true);
+}
+
+#[test]
+fn a_changed_down_command_is_not_run_and_the_workspace_is_removed() {
     let m = Machine::new();
     data(&m.up("feat"));
     let definition = m.worktree("demo-feat").join(".spillway/project.toml");
@@ -1121,26 +1254,10 @@ fn an_unapproved_down_command_changes_nothing() {
         "down = [\".spillway/down\"]",
         "down = [\".spillway/down\", \"-v\"]",
     );
+    assert_ne!(changed, DEFINITION);
     fs::write(definition, changed).unwrap();
     m.commit(&m.worktree("demo-feat").display().to_string());
-    for force in [false, true] {
-        let o = m.rpc(
-            "workspace.down",
-            json!({"slug": "demo-feat", "force": force}),
-        );
-        let error = failure(&o, "command_not_approved");
-        assert_eq!(error["details"]["command"], "workspace.down");
-        assert!(m.route("demo-feat").exists());
-        assert_eq!(m.containers(), 1);
-        assert_eq!(m.show("demo-feat")["state"], "running");
-    }
-    data(&m.approve(&["--workspace", "demo-feat"]));
-    let o = m.rpc(
-        "workspace.down",
-        json!({"slug": "demo-feat", "force": true}),
-    );
-    data(&o);
-    assert_eq!(m.containers(), 0);
+    removed_without_its_command(&m, false);
 }
 
 #[test]
@@ -1152,6 +1269,7 @@ fn the_environment_caps_the_time_limit_of_a_command() {
     );
     m.hooks("demo", "sleep 60");
     m.commit(&m.repo("demo"));
+    data(&m.approve(&[]));
     let error = failure(&m.up("feat"), "hook_failed");
     let message = error["message"].as_str().unwrap();
     assert!(message.contains("after 1 s"), "{message}");
@@ -1170,6 +1288,7 @@ fn the_environment_gives_the_default_time_limit() {
     );
     m.hooks("demo", "sleep 60");
     m.commit(&m.repo("demo"));
+    data(&m.approve(&[]));
     let error = failure(&m.up("feat"), "hook_failed");
     assert!(error["message"].as_str().unwrap().contains("after 1 s"));
 }
@@ -1196,19 +1315,25 @@ fn a_workspace_that_fails_its_audit_loses_its_route() {
         "home/spillway/demo/worktrees/demo-feat/.spillway/up",
         &m.start("demo-feat", &loose),
     );
+    data(&m.approve(&["--workspace", "demo-feat"]));
     failure(&m.up("feat"), "posture_violation");
     assert!(!m.route("demo-feat").exists());
 }
 
 /// `up` of `demo` `feat` with a web container that mounts `source` read-only.
 fn up_mounting(m: &Machine, source: &str) -> Output {
-    let mount = json!([{"Type": "bind", "Source": source, "Destination": "/m", "RW": false}]);
+    up_mounting_as(m, source, false)
+}
+
+fn up_mounting_as(m: &Machine, source: &str, writable: bool) -> Output {
+    let mount = json!([{"Type": "bind", "Source": source, "Destination": "/m", "RW": writable}]);
     let start = m
         .start("demo-feat", &WEB)
         .replace(r#""Mounts":[]"#, &format!(r#""Mounts":{mount}"#));
     assert!(start.contains("/m"));
     m.hooks("demo", &start);
     m.commit(&m.repo("demo"));
+    data(&m.approve(&[]));
     m.up("feat")
 }
 
@@ -1253,7 +1378,26 @@ fn a_link_in_the_worktree_is_judged_by_where_it_leads() {
 fn a_workspace_may_mount_its_own_worktree() {
     let m = Machine::new();
     let source = m.text("home/spillway/demo/worktrees/demo-feat");
-    data(&up_mounting(&m, &source));
+    data(&up_mounting_as(&m, &source, true));
+}
+
+#[test]
+fn a_container_that_can_write_outside_its_workspace_is_refused() {
+    for outside in ["shared", "home/spillway/demo/repo/.git"] {
+        let m = Machine::new();
+        fs::create_dir_all(m.path("shared")).unwrap();
+        let source = m.text(outside);
+        let error = failure(&up_mounting_as(&m, &source, true), "posture_violation");
+        let message = error["message"].as_str().unwrap();
+        assert!(
+            message.contains(&format!("can write to {source}")),
+            "{message}"
+        );
+        assert!(!m.route("demo-feat").exists());
+    }
+    let m = Machine::new();
+    fs::create_dir_all(m.path("shared")).unwrap();
+    data(&up_mounting(&m, &m.text("shared")));
 }
 
 #[test]
@@ -1275,6 +1419,7 @@ fn a_grouped_project_may_read_its_groups_shared_context() {
             .replace(r#""Mounts":[]"#, &format!(r#""Mounts":{mount}"#));
         m.hooks("shop/front", &start);
         m.commit(&m.repo("shop/front"));
+        data(&m.approve_project("shop/front", &[]));
         let output = m.rpc(
             "workspace.up",
             json!({"repo": "shop/front", "branch": "feat"}),

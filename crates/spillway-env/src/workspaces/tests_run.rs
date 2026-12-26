@@ -1,9 +1,9 @@
 //! `workspace.tests-start` and `tests-show`: the test commands the project declares, as they are
 //! at the base branch, run on a runner through `runq-remote` from the worktree.
 //!
-//! Their argv need the operator's approval, as `up` and `down`. Like an agent session, a run is
-//! handed to a supervisor process and outlives the call. `passed` is only ever said of a clean
-//! worktree whose every declared command ended with status 0.
+//! They need the operator's approval, as `up` and `down`: their argv and the files it names. Like
+//! an agent session, a run is handed to a supervisor process and outlives the call. `passed` is
+//! only ever said of a clean worktree whose every declared command ended with status 0.
 
 use std::collections::VecDeque;
 use std::ffi::OsStr;
@@ -210,7 +210,8 @@ pub async fn start(
     }
     for (name, argv) in &commands {
         let hook = Hook::of_test(name);
-        approval::check(context.store.dir(), &record.project, slug, hook, argv)?;
+        let (state, worktree) = (context.store.dir(), &record.worktree);
+        approval::check(state, &record.project, slug, hook, argv, worktree, &[])?;
     }
     if !commands.is_empty() && program(context.machine).is_none() {
         return Err(ContractError::new(
@@ -350,6 +351,8 @@ pub async fn supervise(context: &Context<'_>, slug: &str) -> Result<(), Contract
             slug,
             Hook::of_test(name),
             argv,
+            &record.worktree,
+            &[],
         );
         let done = match (approved, program(context.machine)) {
             (Err(e), _) => Err(e.message),

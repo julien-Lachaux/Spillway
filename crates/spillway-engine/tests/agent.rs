@@ -6,6 +6,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use spillway_engine::agent::{self, Agent, AgentPlan};
+use spillway_engine::posture::MountRules;
 use spillway_engine::testing::{FakeEngine, Op};
 use spillway_engine::workspace::{self, Scope};
 use spillway_engine::{
@@ -109,15 +110,11 @@ async fn it_starts_passes_the_audit_and_goes_with_the_workspace() {
 
     let names = WorkspaceNames::new("demo").unwrap();
     let scope = Scope::new(names, &[], edge).unwrap();
-    let report = workspace::audit(
-        &engine,
-        &scope,
-        &limits(),
-        Duration::from_secs(1),
-        &Default::default(),
-    )
-    .await
-    .unwrap();
+    let mut mounts = MountRules::default();
+    mounts.allow(dir.path());
+    let report = workspace::audit(&engine, &scope, &limits(), Duration::from_secs(1), &mounts)
+        .await
+        .unwrap();
     assert!(!report.violated(), "{report:?}");
 
     let report = workspace::cleanup(&engine, &scope).await.unwrap();

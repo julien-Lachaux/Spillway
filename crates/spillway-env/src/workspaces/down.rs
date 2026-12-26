@@ -7,7 +7,7 @@ use spillway_common::envelope::{ContractError, ErrorCode};
 use spillway_common::workspace::WorkspaceState;
 use spillway_engine::workspace::{self, ObjectType};
 
-use super::approval::{self, Hook};
+use super::approval::Hook;
 use super::git::Git;
 use super::project::{self, Definition};
 use super::store::{canonical, Record};
@@ -69,14 +69,8 @@ pub async fn run(context: &Context<'_>, slug: &str, force: bool) -> Result<Outpu
     if present && !force && git.dirty_files(&worktree).await? > 0 {
         return Err(dirty(slug));
     }
-    // Read once: what is checked here is what runs.
+    // Read once: what is checked for approval is what runs.
     let definition = present.then(|| project::definition(&record.worktree));
-    if let Some(Ok(Definition {
-        down: Some(argv), ..
-    })) = &definition
-    {
-        approval::check(context.store.dir(), &record.project, slug, Hook::Down, argv)?;
-    }
 
     record.state = WorkspaceState::Removing;
     record.error = None;
@@ -117,7 +111,7 @@ async fn remove(
 
     let present = definition.is_some();
     if let Some(definition) = definition {
-        run_down(context, record, definition).await?;
+        run_down(context, record, definition).await;
     } else {
         context.events.warning(
             "no_worktree",
@@ -185,13 +179,13 @@ fn kind(object: ObjectType) -> &'static str {
     }
 }
 
-/// A failing `down` command does not keep a workspace: the leftovers are removed anyway. One
-/// that is not approved does.
+/// A `down` command that fails, or that is not approved and so never runs, does not keep a
+/// workspace: the leftovers are removed anyway.
 async fn run_down(
     context: &Context<'_>,
     record: &mut Record,
     definition: Result<Definition, ContractError>,
-) -> Result<(), ContractError> {
+) {
     let result = match definition {
         Ok(definition) => match definition.down.clone() {
             Some(argv) => {
@@ -205,15 +199,18 @@ async fn run_down(
         Err(error) => Err(error),
     };
     if let Err(error) = result {
-        if error.code == ErrorCode::CommandNotApproved {
-            return Err(error);
-        }
-        context.events.warning(
-            error.code.as_str(),
-            &format!("{}: removing the leftovers anyway", error.message),
-        );
+        let message = if error.code == ErrorCode::CommandNotApproved {
+            format!(
+                "the workspace.down command of {} was not run: it was never approved, or it or a \
+                 file its approval covers has changed. Removing the leftovers without it: what it \
+                 cleans up elsewhere may remain",
+                record.project
+            )
+        } else {
+            format!("{}: removing the leftovers anyway", error.message)
+        };
+        context.events.warning(error.code.as_str(), &message);
     }
-    Ok(())
 }
 
 async fn remove_worktree(

@@ -54,6 +54,10 @@ pub enum Violation {
         /// The container of that workspace which shows it, when the volume itself does not say.
         holder: Option<String>,
     },
+    /// Can write to a path that is not of the workspace.
+    WritableOutside(String),
+    /// Can write to a volume that no name or label gives to the workspace.
+    WritableVolume(String),
     EngineStorageMounted,
     RestartPolicy,
     /// The engine could not describe the container, so nothing proves it is safe.
@@ -79,6 +83,8 @@ impl Violation {
             Self::ForeignName { .. } | Self::TakesName(_) => 10,
             Self::ProtectedMount { .. }
             | Self::ForeignVolume { .. }
+            | Self::WritableOutside(_)
+            | Self::WritableVolume(_)
             | Self::EngineStorageMounted => 11,
             Self::RestartPolicy => 12,
         }
@@ -130,19 +136,30 @@ impl fmt::Display for Violation {
                     None => Ok(()),
                 }
             }
+            Self::WritableOutside(path) => write!(
+                f,
+                "can write to {path}, outside the workspace: mount it read-only, or use the \
+                 worktree or a volume of the workspace"
+            ),
+            Self::WritableVolume(volume) => write!(
+                f,
+                "can write to the volume {volume}, which is not the workspace's: mount it \
+                 read-only, or name it after the workspace"
+            ),
             Self::EngineStorageMounted => f.write_str("mounts the storage of the container engine"),
             Self::RestartPolicy => f.write_str("has a restart policy"),
         }
     }
 }
 
-/// A mount that reaches beyond the workspace and is allowed (operator decision, 2026-12-23):
-/// reported as a warning, it never fails the workspace.
+/// A read-only mount that reaches beyond the workspace and is allowed: reported as a warning, it
+/// never fails the workspace. A writable one is a [`Violation`] (operator decision, 2026-12-26).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SharedMount {
     /// A path that [`MountRules::warn_only`] names.
     Path { path: String, what: String },
-    /// A volume that no name or label gives to a workspace, mounted by another one too.
+    /// A volume that no name or label gives to a workspace, mounted read-only here and also
+    /// mounted by another workspace.
     Volume {
         volume: String,
         workspace: String,
@@ -166,7 +183,7 @@ impl fmt::Display for SharedMount {
             } => write!(
                 f,
                 "mounts the volume {volume}, also mounted by workspace {workspace} ({holder}): \
-                 each can read and change what the other puts there"
+                 what is read there may come from it"
             ),
             Self::Options { volume, options } => write!(
                 f,
@@ -177,9 +194,10 @@ impl fmt::Display for SharedMount {
     }
 }
 
-/// What of the environment no container of a workspace may mount, read-only or not. A mount is
-/// refused when its source is a protected path, inside one, or above one, unless it is inside a
-/// folder that Spillway itself gives to the workspace.
+/// What of the environment the containers of a workspace may mount. A writable mount is refused
+/// unless it is inside a folder that Spillway itself gives to the workspace ([`Self::allow`]). A
+/// read-only one is refused when its source is a protected path, inside one, or above one, unless
+/// it is inside a folder given to the workspace.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MountRules {
     forbidden: Vec<(PathBuf, String)>,
@@ -215,8 +233,8 @@ impl MountRules {
         self.allowed_read_only.push(path.into());
     }
 
-    /// The folder and everything in it may be mounted, although it is inside a protected one,
-    /// with a warning that says `what` it is.
+    /// The folder and everything in it may be mounted read-only, although it is inside a protected
+    /// one, with a warning that says `what` it is.
     pub fn warn_only(&mut self, path: impl Into<PathBuf>, what: &str) {
         self.warned.push((path.into(), what.to_string()));
     }
@@ -233,11 +251,8 @@ impl MountRules {
     }
 
     /// Why `path` cannot be mounted. A relative one is not a path of the environment.
-    fn refused(&self, path: &Path, writable: bool) -> Option<&str> {
+    fn refused(&self, path: &Path, writable: bool) -> Option<Violation> {
         if !path.is_absolute() {
-            return None;
-        }
-        if self.warned(path).is_some() {
             return None;
         }
         let climbs = climbs(path);
@@ -245,10 +260,20 @@ impl MountRules {
         if !climbs && (inside(&self.allowed) || (!writable && inside(&self.allowed_read_only))) {
             return None;
         }
-        self.forbidden
-            .iter()
-            .find(|(f, _)| climbs || path.starts_with(f) || f.starts_with(path))
-            .map(|(_, what)| what.as_str())
+        let shown = clean_text(&path.to_string_lossy(), 500);
+        if self.warned(path).is_none() {
+            let protected = self
+                .forbidden
+                .iter()
+                .find(|(f, _)| climbs || path.starts_with(f) || f.starts_with(path));
+            if let Some((_, what)) = protected {
+                return Some(Violation::ProtectedMount {
+                    path: shown,
+                    what: what.clone(),
+                });
+            }
+        }
+        writable.then_some(Violation::WritableOutside(shown))
     }
 }
 
@@ -263,6 +288,7 @@ pub fn shared_paths(posture: &ContainerPosture, rules: &MountRules) -> Vec<Share
         .mounts
         .iter()
         .filter_map(|mount| match mount {
+            ObservedMount::Path { writable: true, .. } => None,
             ObservedMount::Path { paths, .. } => paths.iter().find_map(|path| {
                 let what = rules.warned(path)?;
                 Some(SharedMount::Path {
@@ -288,13 +314,17 @@ pub fn mount_violations(posture: &ContainerPosture, rules: &MountRules) -> Vec<V
         .mounts
         .iter()
         .filter_map(|mount| match mount {
-            ObservedMount::Path { paths, writable } => paths.iter().find_map(|path| {
-                let what = rules.refused(path, *writable)?;
-                Some(Violation::ProtectedMount {
-                    path: clean_text(&path.to_string_lossy(), 500),
-                    what: what.to_string(),
-                })
-            }),
+            // What a link leads to says more than the link: a protected path is named first.
+            ObservedMount::Path { paths, writable } => {
+                let mut refused: Vec<_> = paths
+                    .iter()
+                    .filter_map(|path| rules.refused(path, *writable))
+                    .collect();
+                let protected = refused
+                    .iter()
+                    .position(|v| matches!(v, Violation::ProtectedMount { .. }));
+                (!refused.is_empty()).then(|| refused.swap_remove(protected.unwrap_or(0)))
+            }
             ObservedMount::Volume { .. } => None,
         })
         .collect();

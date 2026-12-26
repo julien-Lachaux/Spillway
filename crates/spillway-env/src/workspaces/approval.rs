@@ -1,5 +1,6 @@
 //! The operator's approval of a project's commands (`spec-spillway-env`, section 17): `up` and
-//! `down` run only when their exact argv was approved on this environment.
+//! `down` run only when their exact argv, and the content of the files it covers
+//! ([`coverage`]), were approved on this environment.
 //!
 //! The approvals are in the state folder of the agent account, the only place this program can
 //! write: they stop an unreviewed change, not an agent that sets out to forge one.
@@ -10,10 +11,10 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 use spillway_common::envelope::{ContractError, ErrorCode};
 use spillway_common::request::Actor;
 
+use super::coverage::{self, CoveredFile};
 use super::project;
 use super::store::{write_atomically, Store};
 use super::{Context, Output, STATE_DIR};
@@ -59,6 +60,8 @@ type Approved = BTreeMap<String, BTreeMap<String, Vec<String>>>;
 pub struct Command {
     pub command: &'static str,
     pub argv: Vec<String>,
+    /// The files whose content the approval covers too.
+    pub files: Vec<CoveredFile>,
     pub fingerprint: String,
 }
 
@@ -76,26 +79,28 @@ pub struct Approval {
     pub workspace: Option<String>,
 }
 
-/// SHA-256 of the argv as a JSON array: no two lists give the same text.
-pub fn fingerprint(argv: &[String]) -> String {
-    digest(&Value::from(argv))
+/// SHA-256 of the argv as a JSON array, or of an object that also holds the covered files: no
+/// two commands give the same text. Without files it is what it was before they were covered, so
+/// that these approvals stay valid.
+pub fn fingerprint(argv: &[String], files: &[CoveredFile]) -> String {
+    if files.is_empty() {
+        digest(&Value::from(argv))
+    } else {
+        digest(&json!({"argv": argv, "files": files}))
+    }
 }
 
-/// What the operator reviews at once: the project, and each command with its argv.
+/// What the operator reviews at once: the project, and each command with its argv and files.
 fn review_fingerprint(project: &str, commands: &[Command]) -> String {
     let commands: Vec<_> = commands
         .iter()
-        .map(|c| json!([c.command, c.argv]))
+        .map(|c| json!([c.command, c.fingerprint]))
         .collect();
     digest(&json!([project, commands]))
 }
 
 fn digest(value: &Value) -> String {
-    let text = value.to_string();
-    Sha256::digest(text.as_bytes())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    coverage::hex(value.to_string().as_bytes())
 }
 
 fn internal(message: String) -> ContractError {
@@ -122,15 +127,19 @@ fn save(state: &Path, approved: &Approved) -> Result<(), ContractError> {
         .map_err(|e| internal(format!("cannot write the approvals: {e}")))
 }
 
-/// Refuse an argv that was not approved for this command of the project.
+/// Refuse an argv that was not approved for this command of the project, with the files of
+/// `worktree` it covers as they are now. `reads`: see [`coverage::files`].
 pub fn check(
     state: &Path,
     project: &str,
     slug: &str,
     hook: Hook,
     argv: &[String],
+    worktree: &Path,
+    reads: &[String],
 ) -> Result<(), ContractError> {
-    let wanted = fingerprint(argv);
+    let files = coverage::files(worktree, argv, reads)?;
+    let wanted = fingerprint(argv, &files);
     let approved = load(state)?;
     let known = approved.get(project).and_then(|p| p.get(hook.name()));
     if known.is_some_and(|list| list.contains(&wanted)) {
@@ -139,8 +148,8 @@ pub fn check(
     Err(ContractError::new(
         ErrorCode::CommandNotApproved,
         format!(
-            "the {} command of {project} was never approved on this environment, or has \
-             changed: the operator reviews it, then approves it, with `spillway-env project approve \
+            "the {} command of {project} was never approved on this environment, or it or a file \
+             its approval covers has changed: the operator reviews it, then approves it, with `spillway-env project approve \
              {project} --workspace {slug} --actor operator`",
             hook.name()
         ),
@@ -148,6 +157,10 @@ pub fn check(
     .detail("project", project)
     .detail("command", hook.name())
     .detail("argv", argv.to_vec())
+    .detail(
+        "files",
+        files.into_iter().map(|f| f.path).collect::<Vec<_>>(),
+    )
     .detail("fingerprint", wanted))
 }
 
@@ -209,19 +222,25 @@ pub(super) fn approve(
         .and_then(|text| project::test_commands(&text).ok())
         .unwrap_or_default()
         .into_iter()
-        .map(|(name, argv)| (Hook::of_test(&name), Some(argv)));
-    let commands: Vec<Command> = [(Hook::Up, definition.up), (Hook::Down, definition.down)]
-        .into_iter()
-        .chain(tests)
-        .filter_map(|(hook, argv)| {
-            let argv = argv?;
-            Some(Command {
-                command: hook.name(),
-                fingerprint: fingerprint(&argv),
-                argv,
-            })
+        .map(|(name, argv)| (Hook::of_test(&name), Some(argv), &[][..]));
+    let reads = &definition.reads[..];
+    let commands = [
+        (Hook::Up, definition.up, reads),
+        (Hook::Down, definition.down, reads),
+    ]
+    .into_iter()
+    .chain(tests)
+    .filter_map(|(hook, argv, reads)| Some((hook, argv?, reads)))
+    .map(|(hook, argv, reads)| {
+        let files = coverage::files(&folder, &argv, reads)?;
+        Ok(Command {
+            command: hook.name(),
+            fingerprint: fingerprint(&argv, &files),
+            argv,
+            files,
         })
-        .collect();
+    })
+    .collect::<Result<Vec<_>, ContractError>>()?;
     if commands.is_empty() {
         return Err(ContractError::invalid(format!(
             "{} declares no command to approve",
@@ -233,8 +252,8 @@ pub(super) fn approve(
         return Err(ContractError::new(
             ErrorCode::CommandNotApproved,
             format!(
-                "nothing was approved: the commands of {} changed since they were reviewed, or \
-                 this is not their fingerprint: read them again with `project approve` without \
+                "nothing was approved: the commands of {}, or files they cover, changed since they \
+                 were reviewed, or this is not their fingerprint: read them again with `project approve` without \
                  --fingerprint",
                 project.id
             ),
@@ -276,11 +295,33 @@ mod tests {
 
     #[test]
     fn a_fingerprint_is_of_the_exact_list() {
+        let fingerprint = |argv: &[String]| super::fingerprint(argv, &[]);
         let base = fingerprint(&argv(&["a", "b c"]));
         assert_eq!(base.len(), 64);
         for other in [&["a b", "c"][..], &["a", "b", "c"], &["b c", "a"], &["a"]] {
             assert_ne!(fingerprint(&argv(other)), base, "{other:?}");
         }
+    }
+
+    #[test]
+    fn a_fingerprint_covers_the_content_of_the_files() {
+        let up = argv(&["sh", "up.sh"]);
+        let of = |path: &str, sha256: Option<&str>| {
+            let file = CoveredFile {
+                path: path.into(),
+                sha256: sha256.map(str::to_string),
+            };
+            fingerprint(&up, &[file])
+        };
+        let all = [
+            fingerprint(&up, &[]),
+            of("up.sh", Some("a")),
+            of("up.sh", Some("b")),
+            of("up.sh", None),
+            of("other.sh", Some("a")),
+        ];
+        let distinct: std::collections::BTreeSet<_> = all.iter().collect();
+        assert_eq!(distinct.len(), all.len());
     }
 
     #[test]
@@ -307,20 +348,20 @@ mod tests {
         let state = dir.path();
         let up = argv(&["make", "up"]);
         let refused = |project: &str, hook, argv: &[String]| {
-            let error = check(state, project, "demo-x", hook, argv).unwrap_err();
+            let error = check(state, project, "demo-x", hook, argv, state, &[]).unwrap_err();
             assert_eq!(error.code, ErrorCode::CommandNotApproved);
             assert!(error.message.contains("project approve"), "{error}");
         };
         refused("demo", Hook::Up, &up);
-        let list = BTreeMap::from([("workspace.up".to_string(), vec![fingerprint(&up)])]);
+        let list = BTreeMap::from([("workspace.up".to_string(), vec![fingerprint(&up, &[])])]);
         save(state, &Approved::from([("demo".to_string(), list)])).unwrap();
-        check(state, "demo", "demo-x", Hook::Up, &up).unwrap();
+        check(state, "demo", "demo-x", Hook::Up, &up, state, &[]).unwrap();
         refused("demo", Hook::Down, &up);
         refused("other", Hook::Up, &up);
         refused("demo", Hook::Up, &argv(&["make", "up", "-j"]));
 
         std::fs::write(file(state), "not json").unwrap();
-        let error = check(state, "demo", "demo-x", Hook::Up, &up).unwrap_err();
+        let error = check(state, "demo", "demo-x", Hook::Up, &up, state, &[]).unwrap_err();
         assert_eq!(error.code, ErrorCode::Internal);
     }
 }
