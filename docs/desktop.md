@@ -77,10 +77,10 @@ listed above. Nothing updates it: download the next release's file.
 
 The file has no Windows (Authenticode) signature, so Windows may warn before running it. Check it
 against `checksums.txt`, whose [minisign signature](releases.md) covers it. In PowerShell, with
-[minisign](https://jedisct1.github.io/minisign/) and the three files in one folder:
+[minisign](https://jedisct1.github.io/minisign/) 2 or later and the three files in one folder:
 
 ```powershell
-minisign -V -p spillway-release.pub -m checksums.txt
+minisign -V -p spillway-release.pub -m checksums.txt -x checksums.txt.minisig
 Get-FileHash .\spillway-desktop-x86_64-pc-windows-msvc.exe -Algorithm SHA256
 ```
 

@@ -91,7 +91,7 @@ mv ~/.config/agents-github/readonly.token{.off,}
 On the VPS (`spillway-agent`), no GitHub token should exist:
 
 ```bash
-ssh vps-dev-1 'env | grep -cE "^(GH|GITHUB)_TOKEN="; command -v gh; ls ~/.config/gh 2>&1; git config --global --get-regexp "^credential" ; repo-add --list'
+ssh dev-server-1 'env | grep -cE "^(GH|GITHUB)_TOKEN="; command -v gh; ls ~/.config/gh 2>&1; git config --global --get-regexp "^credential" ; repo-add --list'
 ```
 
 ## Limits (read before trusting this)

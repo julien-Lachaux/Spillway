@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Verify SSH access and hardening on the Spillway VPS. Run from a client machine.
 #
+#   export SPILLWAY_HOST=dev-server-1           # the environment, as in ~/.ssh/config
 #   ./verify-access.sh                          # Tailnet checks
 #   SPILLWAY_PUBLIC_IP=203.0.113.10 ./verify-access.sh   # + public exposure checks
 #   SPILLWAY_RUNQ_PROJECT=<project> ./verify-access.sh   # + push check of the run queue; the project
@@ -16,7 +17,7 @@ done
 adopt_former SPILLWAY_HOST SPILLWAY_PUBLIC_IP SPILLWAY_AGENT_USER SPILLWAY_KEY \
   SPILLWAY_RUNQ_PROJECT
 
-HOST="${SPILLWAY_HOST:-vps-dev-1}"
+HOST="${SPILLWAY_HOST:?set SPILLWAY_HOST to the SSH host of the environment, e.g. dev-server-1}"
 SPILLWAY_PUBLIC_IP="${SPILLWAY_PUBLIC_IP:-}"
 AGENT_USER="${SPILLWAY_AGENT_USER:-spillway-agent}"
 KEY="${SPILLWAY_KEY:-$HOME/.ssh/spillway_vps}"
