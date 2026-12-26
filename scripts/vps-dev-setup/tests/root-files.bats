@@ -15,7 +15,7 @@ take_files() {
   block=$(sed -n '/<!-- root-files -->/,/^```$/p' "$BATS_TEST_DIRNAME/../README.md" | sed '1,/^```bash$/d; /^```$/d')
   [[ -n "$block" ]] || return 99
   block=${block//\/root\//$BATS_TEST_TMPDIR/root/}
-  block=${block//\/home\/spillway-agent\//$BATS_TEST_TMPDIR/home/}
+  block=${block//\/home\/spillway-operator\//$BATS_TEST_TMPDIR/home/}
   block=${block//<hash>/$1}
   cd "$BATS_TEST_TMPDIR" && bash -c "$block"$'\n''pwd'
 }

@@ -23,7 +23,8 @@ declares none yet.
 ## First install
 
 No binary is there yet: download `spillway-env` alone, check it, and let it do the rest. On a
-remote environment, do this as root (`su -`), so that the folder below is root's.
+remote environment, do this as root (from the operator account, `su -`; see the [operator
+account](../scripts/vps-dev-setup/README.md#operator-account)), so that the folder below is root's.
 
 ```bash
 VERSION=x.y.z                      # an exact version, never "latest"

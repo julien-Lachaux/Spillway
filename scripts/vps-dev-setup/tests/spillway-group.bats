@@ -12,7 +12,7 @@ setup() {
   export SPILLWAY_LIMITS_FILE="$BATS_TEST_TMPDIR/limits"
   export SPILLWAY_STATE_DIR="$HOME/state"
   export SPILLWAY_LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" SPILLWAY_MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
-  printf '4\n' > "$SPILLWAY_LAYOUT_VERSION_FILE"
+  printf '5\n' > "$SPILLWAY_LAYOUT_VERSION_FILE"
   SG="$BATS_TEST_DIRNAME/../bin/spillway-group.sh"
   # shellcheck source=../bin/spillway-group.sh
   source "$SG"

@@ -30,7 +30,7 @@ SPILLWAY_LIMITS_FILE="${SPILLWAY_LIMITS_FILE:-/etc/spillway/environment.conf}"
 SPILLWAY_STATE_DIR="${SPILLWAY_STATE_DIR:-$HOME/.local/state/spillway/workspaces}"
 
 # --- Layout guard (see spillway-migrate) -------------------------------------
-LAYOUT_VERSION=4
+LAYOUT_VERSION=5
 SPILLWAY_LAYOUT_VERSION_FILE="${SPILLWAY_LAYOUT_VERSION_FILE:-/etc/spillway/layout-version}"
 SPILLWAY_MIGRATE_LOCK_FILE="${SPILLWAY_MIGRATE_LOCK_FILE:-/run/spillway/spillway-migrate.lock}"
 LAYOUT_EXIT_CODE=3

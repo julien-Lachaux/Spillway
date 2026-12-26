@@ -6,6 +6,8 @@
 #   SPILLWAY_PUBLIC_IP=203.0.113.10 ./verify-access.sh   # + public exposure checks
 #   SPILLWAY_RUNQ_PROJECT=<project> ./verify-access.sh   # + push check of the run queue; the project
 #                                               # must be initialised on the runner
+#   SPILLWAY_OPERATOR_KEY=~/.ssh/spillway_operator ./verify-access.sh   # + login to the operator
+#                                               # account (asks for the passphrase of the key)
 set -uo pipefail
 
 # Settings helper: next to this script when it was copied alone, else in the repo or installed.
@@ -21,6 +23,9 @@ HOST="${SPILLWAY_HOST:?set SPILLWAY_HOST to the SSH host of the environment, e.g
 SPILLWAY_PUBLIC_IP="${SPILLWAY_PUBLIC_IP:-}"
 AGENT_USER="${SPILLWAY_AGENT_USER:-spillway-agent}"
 KEY="${SPILLWAY_KEY:-$HOME/.ssh/spillway_vps}"
+OPERATOR_USER="${SPILLWAY_OPERATOR_USER:-spillway-operator}"
+SPILLWAY_OPERATOR_KEY="${SPILLWAY_OPERATOR_KEY:-}"
+SU_GROUP="${SPILLWAY_SU_GROUP:-su-users}"
 SPILLWAY_RUNQ_PROJECT="${SPILLWAY_RUNQ_PROJECT:-}"
 
 fails=0 skips=0
@@ -56,6 +61,7 @@ check "no sudo"                               not remote 'sudo -n true'
 check "not in sudo/adm groups"                not remote 'id -nG | grep -qwE "sudo|adm"'
 check "su requires the root password"         not remote 'su -c true root </dev/null'
 check "su restricted by pam_wheel"            remote 'grep -qE "^auth\s+required\s+pam_wheel\.so" /etc/pam.d/su'
+check "not in the su group"                   not remote "id -nG \"\$USER\" | grep -qw $SU_GROUP"
 check "authorized keys not writable"          remote "test ! -w /etc/ssh/authorized_keys/$AGENT_USER"
 check "/etc/spillway readable, not writable"  remote 'test -x /etc/spillway && test ! -w /etc/spillway'
 check "environment.conf readable, not writable" remote 'test -r /etc/spillway/environment.conf && test ! -w /etc/spillway/environment.conf'
@@ -63,6 +69,52 @@ check "environment.conf readable, not writable" remote 'test -r /etc/spillway/en
 check "environment.conf sets SPILLWAY_MAX_WORKSPACES" remote 'grep -qE "^(SPILLWAY_)?MAX_WORKSPACES=[0-9]+\$" /etc/spillway/environment.conf'
 check "environment.conf sets SPILLWAY_ENV_NAME"     remote 'grep -qE "^(SPILLWAY_)?ENV_NAME=" /etc/spillway/environment.conf'
 check "ptrace restricted (yama scope >= 1)"   remote 'test "$(cat /proc/sys/kernel/yama/ptrace_scope)" -ge 1'
+
+echo "== Operator account, seen from $AGENT_USER"
+check "agent key refused for the operator"    not ssh_to "$HOST" "$OPERATOR_USER" true
+# Runs on the environment (sent with declare -f). Every check needs the account to exist.
+operator_probe() { # check operator
+  local op=$2 home g d keys=/etc/ssh/authorized_keys/$2
+  home=$(getent passwd "$op" | cut -d: -f6)
+  [[ -n "$home" ]] || return 1
+  case "$1" in
+    groups)
+      for g in $(id -nG "$USER"); do [[ " $(id -nG "$op") " != *" $g "* ]] || return 1; done ;;
+    home) [[ -d "$home" && ! -r "$home" && ! -w "$home" && ! -x "$home" ]] ;;
+    keys) [[ -e "$keys" && ! -r "$keys" && ! -w "$keys" ]] ;;
+    path)
+      for d in /etc /etc/profile.d /usr/local/sbin /usr/local/bin /usr/sbin /usr/bin \
+          /usr/local/games /usr/games; do
+        [[ ! -w "$d" ]] || return 1
+      done ;;
+    # pid 1 stands for any process of another account.
+    process) [[ ! -r /proc/1/environ && ! -r /proc/1/mem ]] ;;
+    socket) [[ ! -w /run/podman/podman.sock ]] ;;
+    *) return 2 ;;
+  esac
+}
+operator_remote() { remote "$(declare -f operator_probe); operator_probe $(printf '%q ' "$1" "$OPERATOR_USER")"; }
+check "no group shared with the operator"     operator_remote groups
+check "operator home closed"                  operator_remote home
+check "operator keys neither read nor written" operator_remote keys
+check "operator PATH and profile folders not writable" operator_remote path
+check "no reading another account's process"  operator_remote process
+check "engine socket of the machine closed"   operator_remote socket
+
+if [[ -n "$SPILLWAY_OPERATOR_KEY" ]]; then
+  echo "== Operator account"
+  # No BatchMode: the key has a passphrase, typed here rather than kept in an ssh-agent.
+  operator() {
+    ssh -F /dev/null -o IdentitiesOnly=yes -o IdentityAgent=none -o ConnectTimeout=5 \
+      -o PreferredAuthentications=publickey -i "$SPILLWAY_OPERATOR_KEY" "$OPERATOR_USER@$HOST" "$@"
+  }
+  check "operator logs in, in the su group, without sudo, home closed" operator \
+    "id -nG | grep -qw $SU_GROUP && ! id -nG | grep -qwE 'sudo|adm' && ! sudo -n true 2>/dev/null && test \"\$(stat -c %a \"\$HOME\")\" = 700"
+else
+  skip "operator login: set SPILLWAY_OPERATOR_KEY to its private key"
+fi
+
+echo "== Forwarding"
 local_forward_works() { # VS Code Remote-SSH / OpenCode need a tunnel to the VPS itself
   ssh "${ssh_opts[@]}" -i "$KEY" -W 127.0.0.1:22 "$AGENT_USER@$HOST" </dev/null 2>/dev/null | head -c 4 | grep -q '^SSH-'
 }

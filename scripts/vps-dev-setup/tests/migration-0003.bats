@@ -247,7 +247,7 @@ alias x=y' ]
   export SPILLWAY_TEST_MODE=1 SPILLWAY_ALLOW_NON_ROOT=1 SPILLWAY_FORCE_PATH="$PATH" SPILLWAY_AGENT_PATH="$PATH"
   export SPILLWAY_MIGRATIONS_DIR="$T/migrations" SPILLWAY_MIGRATE_LOG="$T/log/migrations.log" SPILLWAY_LOCK_DIR="$T/run"
   export SPILLWAY_AGENT_USER="$AGENT_USER" SPILLWAY_AGENT_HOME="$AGENT_HOME"
-  mkdir "$SPILLWAY_MIGRATIONS_DIR"; cp "$BATS_TEST_DIRNAME"/../migrations/*.sh "$SPILLWAY_MIGRATIONS_DIR/"
+  mkdir "$SPILLWAY_MIGRATIONS_DIR"; cp "$BATS_TEST_DIRNAME"/../migrations/000[1-4]-*.sh "$SPILLWAY_MIGRATIONS_DIR/"
   echo 2 > "$SPILLWAY_ETC/layout-version"
   run python3 - "$BATS_TEST_DIRNAME/../bin/spillway-migrate.sh" <<'PY'
 import os, pty, sys

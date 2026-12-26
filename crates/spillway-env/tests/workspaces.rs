@@ -55,7 +55,7 @@ impl Machine {
             fs::create_dir_all(m.path(folder)).unwrap();
         }
         m.write("root/etc/spillway/environment.conf", SETTINGS);
-        m.write("root/etc/spillway/layout-version", "4\n");
+        m.write("root/etc/spillway/layout-version", "5\n");
         m.fake_engine();
         m.program("git", "exec /usr/bin/git \"$@\"");
         m.program("claude-trust", "exit 0");

@@ -3,7 +3,7 @@
 # user, subordinate UID/GID ranges and swap.
 #
 # Requires bootstrap.sh to have run (agent user, linger, cgroup delegation).
-# Run as root (ssh dev-server-1, then /bin/su -). Idempotent.
+# Run as root (ssh dev-server-1-operator, then /bin/su -). Idempotent.
 set -euo pipefail
 # Never trust the caller's PATH: a plain `su` keeps the agent user's PATH,
 # which would let agent-controlled directories shadow system binaries.
