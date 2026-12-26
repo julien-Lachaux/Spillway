@@ -80,6 +80,10 @@ Dans les réglages du dépôt, ajoutez un ruleset d'étiquettes pour `v*` qui r�
 mise à jour et la suppression. C'est ce qui empêche quelqu'un d'autre de publier : les vérifications du workflow
 se trouvent dans le commit étiqueté lui-même.
 
+La règle s'applique aussi à vous : ajoutez le rôle de l'opérateur (« Repository admin ») à la **Bypass list** du
+ruleset, toujours autorisé. Sinon, pousser l'étiquette répond « Cannot create ref due to creations being
+restricted ». Corrigez alors la liste, puis poussez de nouveau l'étiquette ; ne désactivez pas le ruleset.
+
 ### 4. Releases immuables
 
 Dans les réglages du dépôt, sous **Releases**, activez l'immuabilité des releases. Elle s'applique à une release
@@ -166,4 +170,4 @@ Il y a une seule clé, et aucune rotation automatique.
 
 Une clé **perdue** ne change rien aux releases déjà publiées. Une clé **exposée** : faites d'abord l'étape 2,
 partout, puis vérifiez les releases publiées et leurs fichiers, et retirez ceux que vous n'avez pas signés.
-<!-- translates: 0a6b24a55472b0df4905dc8b9e887808015ce01c -->
+<!-- translates: 56c020b7ecea18daaa7e77a6ef52ebdd0ed34176 -->
