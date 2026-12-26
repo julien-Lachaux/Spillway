@@ -162,6 +162,10 @@ pub enum Invocation {
     Egress {
         list: String,
     },
+    /// `forward <name>:<port>`, run by the front of an isolated workspace: the command line only.
+    Forward {
+        target: String,
+    },
     Run(Request),
 }
 
@@ -221,6 +225,11 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
     }
     if let ["egress", list] = words[..] {
         return Ok(Invocation::Egress { list: list.into() });
+    }
+    if let ["forward", target] = words[..] {
+        return Ok(Invocation::Forward {
+            target: target.into(),
+        });
     }
     if let ["agent", "supervise", slug] = words[..] {
         return Ok(Invocation::Supervise { slug: slug.into() });
