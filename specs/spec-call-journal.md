@@ -1,7 +1,7 @@
 # The call journal of `spillway-env`
 
 Operator decision of 2026-12-23. How it is used and what each line holds:
-[docs/spillway-env.md](../docs/spillway-env.md#call-journal).
+[docs/en/spillway-env.md](../docs/en/spillway-env.md#call-journal).
 
 ## Decided
 

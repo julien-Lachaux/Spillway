@@ -1,7 +1,7 @@
 # scripts/vps-dev-setup: agent instructions
 
 Bash tooling that sets up a Spillway remote dev environment and runs one
-*workspace* per branch on it (see [docs/glossary.md](../../docs/glossary.md)). Read
+*workspace* per branch on it (see [docs/en/glossary.md](../../docs/en/glossary.md)). Read
 [README.md](README.md) first for what each script does and where it runs.
 
 ## Scope

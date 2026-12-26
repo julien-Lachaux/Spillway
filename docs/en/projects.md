@@ -1,5 +1,7 @@
 # Creating and deploying a project
 
+[Français](../fr/projects.md)
+
 `spillway github` and `spillway project` run on the workstation. The GitHub tokens stay there,
 in the system keychain (`secret-tool` on Linux, the login keychain on macOS, Credential Manager
 on Windows; other systems are not supported). An environment only receives a deploy key of one repository, which you add
@@ -115,7 +117,7 @@ spillway project mode acme/demo shared
 ```
 
 The mode is `agents.isolation` in `.spillway/project.toml`
-([what each mode does](../specs/spec-hostile-agent.md)). The command never changes the default
+([what each mode does](../../specs/spec-hostile-agent.md)). The command never changes the default
 branch: it opens a pull request, and the mode changes once that is merged. The branch is made in
 a temporary clone and pushed with your own Git access. `--image` is the default image of the
 agents, always pinned by digest; it can be left out when the definition has one, and stays there
