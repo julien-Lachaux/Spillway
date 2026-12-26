@@ -88,8 +88,9 @@ release when it is published, not to drafts.
 
 ## Each release
 
-1. Set `version` in the root `Cargo.toml` (and `Cargo.lock`), and bring that commit to
-   `main`. The build refuses a tag that the binaries do not answer.
+1. Set `version` in the root `Cargo.toml` (and `Cargo.lock`), write the release notes in
+   `docs/release-notes/vX.Y.Z.md`, known limits included, and bring that commit to `main`. The build
+   refuses a tag that the binaries do not answer, or that has no notes.
 2. Tag the commit of `main` and push the tag:
 
    ```bash

@@ -349,7 +349,7 @@ jobs:
         with:
           fetch-depth: 0 # the history of main, to check the tag
           persist-credentials: false
-      - name: The tagged commit is on main
+      - name: The tagged commit is on main, with its release notes
         run: scripts/release/check-tag.sh "$GITHUB_REF_NAME"
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable (2026-12-10)
         with:
@@ -394,4 +394,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: scripts/release/draft.sh "$GITHUB_REF_NAME" dist
+        run: scripts/release/draft.sh "$GITHUB_REF_NAME" dist "docs/release-notes/$GITHUB_REF_NAME.md"
