@@ -67,7 +67,8 @@ no network. Not tried: SELinux, and an environment with the AppArmor restriction
 
 **Launch options that are never left out**: new user, process, network, IPC, UTS and cgroup namespaces;
 no further user namespace (`--disable-userns`, so bubblewrap 0.8 or later); every capability dropped; a new
-terminal session; a cleared environment; the end of the parent ends the sandbox; a filter of system
+terminal session; a cleared environment; the end of the parent ends the sandbox (asked again by the first program inside: the kernel forgets it when
+AppArmor changes the profile, as on Ubuntu 26.04); a filter of system
 calls that refuses what no build needs and other sessions could suffer from: kernel keyrings (the
 session's is inherited, whatever the namespaces), `bpf`, `perf_event_open`, `userfaultfd`, `io_uring`,
 and the 32-bit calls the filter cannot read. A namespace that cannot be created is an error, never a sandbox

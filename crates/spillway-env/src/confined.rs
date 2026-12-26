@@ -17,7 +17,7 @@ use spillway_common::envelope::{ContractError, ErrorCode};
 use spillway_engine::gateway;
 use tokio::net::UnixStream;
 
-use crate::connections;
+use crate::{connections, lifeline};
 
 const CONNECT_LIMIT: Duration = Duration::from_secs(10);
 
@@ -29,6 +29,7 @@ pub fn run(socket: &str, argv: &[String]) -> Result<u8, ContractError> {
     let failed = |what: &str, e: io::Error| {
         ContractError::new(ErrorCode::RuntimeError, format!("{what}: {e}"))
     };
+    lifeline::end_with_parent().map_err(|e| failed("cannot end with the session", e))?;
     // Before the agent, which may need it at once.
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, gateway::PORT))
         .and_then(|listener| listener.set_nonblocking(true).map(|()| listener))
