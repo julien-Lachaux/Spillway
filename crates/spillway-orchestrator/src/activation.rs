@@ -107,6 +107,11 @@ impl Switches {
     }
 }
 
+/// Said with every rule enabled here: this account cannot tell whether it will ever start.
+const UNCHECKED: &str = "recorded, not checked: this account cannot see the rules or the runners. \
+                         If rule.list, under the agents' account, does not show the rule enabled on \
+                         this environment, it never starts";
+
 /// `rule.enable` under the operator account. The state of the orchestrator is closed to it: the
 /// names are not checked against the rules, and an unknown one enables nothing.
 pub fn set(store: &OperatorStore, request: &Request, now: Timestamp) -> Result<Value, Failure> {
@@ -146,10 +151,14 @@ pub fn set(store: &OperatorStore, request: &Request, now: Timestamp) -> Result<V
             serde_json::to_vec(&given).map_err(|e| e.to_string())
         })
         .map_err(Failure::runtime)?;
-    Ok(json!({
+    let mut answer = json!({
         "project": project, "name": rule, "environment": environment, "enabled": enabled,
         "rule": null,
-    }))
+    });
+    if enabled {
+        answer["note"] = json!(UNCHECKED);
+    }
+    Ok(answer)
 }
 
 #[cfg(all(test, unix))]
@@ -209,7 +218,8 @@ mod tests {
     fn what_the_operator_enabled_is_read_back_until_it_is_turned_off() {
         let f = Folder::new();
         assert_eq!(f.enabled(&Times::new()), Ok(Times::new()));
-        f.set("scan", true, "2026-12-26T10:00:00Z").unwrap();
+        let answer = f.set("scan", true, "2026-12-26T10:00:00Z").unwrap();
+        assert!(answer["note"].as_str().unwrap().contains("rule.list"));
         let on = times("scan", "2026-12-26T10:00:00Z");
         assert_eq!(f.enabled(&Times::new()), Ok(on.clone()));
         // Turned off from the agents' account: only a later choice of the operator counts.
@@ -218,7 +228,8 @@ mod tests {
         assert_eq!(f.enabled(&times("other", "2026-12-26T11:00:00Z")), Ok(on));
         f.set("scan", true, "2026-12-26T10:00:02Z").unwrap();
         assert_eq!(f.enabled(&off).unwrap().len(), 1);
-        f.set("scan", false, "2026-12-26T10:00:03Z").unwrap();
+        let answer = f.set("scan", false, "2026-12-26T10:00:03Z").unwrap();
+        assert!(answer.get("note").is_none());
         assert_eq!(f.enabled(&Times::new()), Ok(Times::new()));
     }
 

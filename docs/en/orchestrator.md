@@ -168,8 +168,9 @@ nothing.
 - Turning a rule off always works, from both accounts, and drops the passes that wait. From the
   agents' account it holds until the operator account enables the rule again, but that record is the
   agents' account's: to be sure, turn it off under the operator account too.
-- The operator account cannot read the state of the orchestrator, so the names are not checked: look
-  at `rule.list`, under the agents' account, afterwards. `serve` sees the change within a minute.
+- The operator account cannot read the state of the orchestrator, so neither the names nor the
+  presence of a runner are checked, and the answer says so (`note`): look at `rule.list`, under the
+  agents' account, afterwards. `serve` sees the change within a minute.
 - `serve` refuses to run under the operator account.
 - Rules enabled before this version are off: enable them again.
 
