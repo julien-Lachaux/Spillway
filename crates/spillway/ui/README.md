@@ -17,7 +17,7 @@ answer. A deletion needs a long press, then a confirmation; a workspace's other 
 "⋯" on its row. The first launch is a three-step wizard over the whole window, without the sidebar,
 top bar and status bar; its steps can be skipped and resumed.
 
-The Tauri 2 shell is `../src-tauri` ([docs/desktop.md](../../../docs/desktop.md)): there is no Rust
+The Tauri 2 shell is `../src-tauri` ([docs/en/desktop.md](../../../docs/en/desktop.md)): there is no Rust
 or Tauri code in this folder, and the workspace's Rust build does not use Node. The view never
 reaches SSH or the database; it reads a `DataClient` (`src/data/client.ts`).
 Inside the application it is `src/data/tauri.ts`, which invokes the commands of the Rust core
@@ -29,6 +29,11 @@ spillway --test ui_fake_data` writes it again). `src/model.ts` words the issues;
 alert thresholds of the configuration (85 % by default). `src/keys.ts` holds the default keys, and
 `src/data/task-values.json` the task types and agents, which a Rust test keeps equal to the
 journal's. Navigation uses the URL fragment (`src/route.ts`).
+
+Grids follow the room of the content area (`main`, the CSS container `content`), never the width of
+the window: a grid short of room takes fewer columns (`repeat(auto-fit, minmax(min(100%, …), 1fr))`
+and `@container content` queries), and no text leaves its block. Window media queries are for the
+shell only (sidebar, height of the page).
 
 Colours and sizes are those of the validated prototype; colours are tokens of `src/theme.css`. The
 text is 13 px IBM Plex Sans and Mono (SIL Open Font License 1.1), bundled from the `@fontsource`
@@ -93,7 +98,8 @@ screen (with every axe rule, contrast included), navigation, the `g` shortcuts, 
 environment, the confirm dialog, the command palette, the new task, the move of a project, the
 rebinding of a key, adding an environment, linking GitHub, creating a project and the
 keyboard, the actions on workspaces, leftovers and environments, and the hover and focus state of
-each kind of clickable element on every screen (`hover.spec.ts`). A test also fails on a page error or a request
+each kind of clickable element on every screen (`hover.spec.ts`), and the grids at several content widths, a 200 %
+zoom included, with no text out of its block (`layout.spec.ts`). A test also fails on a page error or a request
 to anywhere but the view. They run without network, after `npm ci` and the build above:
 
 ```bash

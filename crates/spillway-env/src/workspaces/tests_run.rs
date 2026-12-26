@@ -233,9 +233,9 @@ pub async fn start(
     }
     for (name, argv) in &commands {
         let hook = Hook::of_test(name);
-        let (state, worktree) = (context.store.dir(), &record.worktree);
+        let worktree = &record.worktree;
         approval::check(
-            state,
+            context,
             &record.project,
             Some(slug),
             &hook,
@@ -419,7 +419,7 @@ pub(super) async fn execute(
         let mut ran = None;
         // Last thing before the execution, on the very arguments that are run.
         let approved = approval::check(
-            context.store.dir(),
+            context,
             place.project,
             place.slug,
             &(place.hook)(name),

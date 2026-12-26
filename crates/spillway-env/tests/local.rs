@@ -191,6 +191,7 @@ fn setup_writes_the_settings_and_a_loopback_proxy_unit_and_can_run_again() {
     let done = data(&m.cli(&["setup", "--operator", "Jane Doe", "--json"]));
     assert_eq!(done["name"], "local");
     assert_eq!(done["proxy"], "http://localhost:8880");
+    assert_eq!(done["roles"], "sensei,dev");
     assert_eq!(
         m.settings(),
         "SPILLWAY_ENV_NAME=local\nSPILLWAY_OPERATOR=Jane Doe\nSPILLWAY_ROLES=sensei,dev\n"

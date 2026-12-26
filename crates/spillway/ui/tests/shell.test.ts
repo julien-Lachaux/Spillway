@@ -55,7 +55,7 @@ describe("back and breadcrumb", () => {
   it.each([
     ["#/welcome", "Aperçu"],
     ["#/link-github", "Configuration"],
-    ["#/new-project", "Projets"],
+    ["#/deployment/local%2Facme%2Fdemo", "Projets"],
   ])("places %s under %s", async (hash, section) => {
     mount(fakeClient(), hash);
     const crumbs = await page.findByRole("navigation", { name: "Fil d'Ariane" });
@@ -103,7 +103,7 @@ describe("the bell", () => {
     const count = Number(/\d+/.exec(bell.getAttribute("aria-label")!)![0]);
     await user.click(bell);
     const popover = await page.findByRole("dialog", { name: /^Notifications,/ });
-    const marks = within(popover).getAllByRole("button", { name: /^Marquer comme lu :/ });
+    const marks = within(popover).getAllByRole("button", { name: /^Marquer lue :/ });
     expect(marks.length).toBe(Math.min(count, 5));
     expect(await axeViolations()).toEqual([]);
 

@@ -1,0 +1,249 @@
+<script setup lang="ts">
+// A deployment, followed step by step. It goes on by itself, except where something is to be done
+// on GitHub; left, it is resumed from here.
+import { computed, onMounted, onUnmounted, ref } from "vue";
+
+import { usePerform } from "../actions";
+import ActionButton from "../components/ActionButton.vue";
+import CopyButton from "../components/CopyButton.vue";
+import DeployKeyGuide from "../components/DeployKeyGuide.vue";
+import type { GuidedState } from "../components/GuidedStep.vue";
+import type { DataClient } from "../data/client";
+import type { Deployment, DeploymentStep } from "../data/types";
+import { CommandFailure, explain, type Explained } from "../failure";
+import { href } from "../route";
+import { deployText, text } from "../strings";
+
+const props = defineProps<{ client: DataClient; environment: string; repository: string }>();
+
+/** The repository is there before a deployment starts. */
+const STEPS = ["repository", "adopt", "key", "clone", "workspace"] as const;
+type Step = (typeof STEPS)[number];
+/** Between two looks at the key once GitHub is open, and how many before saying it is not there. */
+const POLL_MS = 5000;
+const POLLS = 36;
+
+const known = ref<Deployment | null | undefined>(undefined);
+const next = ref<Deployment["next"]>("adopt");
+const running = ref(false);
+const failure = ref<(Explained & { code: string }) | null>(null);
+const notes = ref<string[]>([]);
+const url = ref<string | null>(null);
+/** The key to add, kept while its guide is open even once GitHub accepts it. */
+const key = ref<DeploymentStep["key"]>(null);
+const guide = ref(false);
+const guided = ref<GuidedState>("idle");
+const guidedStatus = ref("");
+const perform = usePerform();
+let timer: ReturnType<typeof setTimeout> | undefined;
+/** A step is not started once the screen is left. */
+let left = false;
+onUnmounted(() => {
+  left = true;
+  clearTimeout(timer);
+});
+
+const waitsForKey = computed(() => key.value !== null && guided.value !== "checked");
+const done = computed(() => next.value === "done");
+const count = computed(() => (done.value ? STEPS.length : STEPS.indexOf(next.value as Step)));
+
+function stateOf(step: Step): keyof typeof deployText.state {
+  const at = STEPS.indexOf(step);
+  if (at !== count.value) return at < count.value ? "done" : "pending";
+  if (waitsForKey.value) return "key";
+  if (running.value) return "running";
+  return failure.value ? "failed" : "pending";
+}
+
+const rail = computed(() =>
+  STEPS.map((step, index) => ({
+    id: step,
+    label: deployText.step[step].name,
+    // The write access of a key is only seen once it is used, by the clone: the guide stays on it.
+    state:
+      step === "key"
+        ? guided.value === "checked"
+          ? ("checked" as const)
+          : ("current" as const)
+        : index < STEPS.indexOf("key")
+          ? ("checked" as const)
+          : ("todo" as const),
+  })),
+);
+
+/** Runs the next step, and keeps what it left. */
+async function one(): Promise<DeploymentStep> {
+  const step = await props.client.stepDeployment(props.environment, props.repository);
+  next.value = step.next;
+  notes.value.push(...step.notes);
+  url.value = step.url;
+  return step;
+}
+
+/** Until one stops, or needs a hand. */
+async function run(): Promise<void> {
+  if (running.value || done.value) return;
+  running.value = true;
+  failure.value = null;
+  key.value = null;
+  guided.value = "idle";
+  guidedStatus.value = "";
+  try {
+    // The data of the other screens is read again once it stops.
+    await perform(async () => {
+      while (next.value !== "done" && !left) {
+        const step = await one();
+        if (!step.key) continue;
+        key.value = step.key;
+        // Accepted, and the clone refused it: it cannot write.
+        if (step.next === "clone") refuse(deployText.keyReadOnly);
+        guide.value = true;
+        return;
+      }
+    }, "");
+  } catch (error) {
+    failure.value = { ...explain(error), code: error instanceof CommandFailure ? error.code : "" };
+  } finally {
+    running.value = false;
+  }
+}
+
+function refuse(why: string): void {
+  guided.value = "failed";
+  guidedStatus.value = why;
+}
+
+async function openGithub(): Promise<void> {
+  const shown = key.value;
+  if (!shown) return;
+  clearTimeout(timer);
+  guided.value = "waiting";
+  guidedStatus.value = deployText.keyWaiting(props.environment);
+  try {
+    await navigator.clipboard.writeText(shown.public_key);
+  } catch {
+    guidedStatus.value = deployText.keyNotCopied;
+  }
+  try {
+    await props.client.openGithubPage("deploy-key", props.repository);
+  } catch (error) {
+    refuse(explain(error).text);
+    return;
+  }
+  look(POLLS);
+}
+
+/** Looks again until GitHub accepts the key, whether the guide is open or not. */
+function look(leftToTry: number): void {
+  clearTimeout(timer);
+  timer = setTimeout(async () => {
+    try {
+      const step = await one();
+      if (left || guided.value !== "waiting") return;
+      if (step.key) {
+        if (leftToTry > 1) look(leftToTry - 1);
+        else refuse(step.next === "clone" ? deployText.keyReadOnly : deployText.keyNotFound(props.repository));
+        return;
+      }
+      guided.value = "checked";
+      guidedStatus.value = deployText.keyActive(props.environment);
+      if (!guide.value) void run();
+    } catch (error) {
+      if (!left) refuse(explain(error).text);
+    }
+  }, POLL_MS);
+}
+
+function quit(): void {
+  guide.value = false;
+  if (guided.value === "checked") void run();
+}
+
+async function abandon(): Promise<void> {
+  clearTimeout(timer);
+  await props.client.abandonDeployment(props.environment, props.repository);
+  location.hash = href("projects");
+}
+
+onMounted(async () => {
+  try {
+    const all = await props.client.deployments();
+    known.value = all.find((d) => d.environment === props.environment && d.repository === props.repository) ?? null;
+  } catch (error) {
+    failure.value = { ...explain(error), code: "" };
+    return;
+  }
+  if (!known.value || left) return;
+  next.value = known.value.next;
+  await run();
+});
+</script>
+
+<template>
+  <p v-if="known === undefined && !failure" role="status">{{ text.loading }}</p>
+  <p v-else-if="known === null">{{ deployText.unknown }} <a class="inline" :href="href('projects')">{{ text.sections.projects }}</a></p>
+
+  <div v-if="waitsForKey" class="banner split" data-severity="warning">
+    <p><strong>{{ deployText.handTitle }}</strong> {{ deployText.handDetail(environment, repository) }}</p>
+    <button type="button" class="primary" @click="guide = true">{{ deployText.addKey }}</button>
+  </div>
+  <div v-if="failure" class="banner" role="alert">
+    <p><strong v-if="known">{{ deployText.failedAt(deployText.step[STEPS[count]!].name) }}</strong> {{ failure.text }}</p>
+    <p v-if="failure.detail" class="detail"><code>{{ failure.detail }}</code></p>
+  </div>
+  <div v-if="done" class="banner split" data-severity="info">
+    <p><strong>{{ deployText.doneTitle }}</strong> {{ deployText.doneDetail(repository, environment) }}</p>
+    <a class="btn primary" :href="href('projects')">{{ deployText.seeProjects }}</a>
+  </div>
+
+  <section v-if="known" class="card deployment">
+    <p class="split">
+      <span>{{ deployText.count(count, STEPS.length) }}</span>
+      <span role="status" class="detail">{{ done ? deployText.over : failure ? deployText.stopped : waitsForKey ? deployText.waiting : deployText.running(deployText.step[STEPS[count] ?? "workspace"].name) }}</span>
+    </p>
+    <progress :max="STEPS.length" :value="count" :aria-label="deployText.progress"></progress>
+    <ol class="stepper" :aria-label="text.steps">
+      <li v-for="(step, index) in STEPS" :key="step" :data-state="stateOf(step)" :aria-current="index === count ? 'step' : undefined">
+        <span class="number" aria-hidden="true">
+          <span v-if="stateOf(step) === 'running'" class="spinner"></span>
+          <template v-else>{{ stateOf(step) === "done" ? "✓" : stateOf(step) === "failed" ? "✕" : index + 1 }}</template>
+        </span>
+        <span>
+          <strong>{{ deployText.step[step].name }}</strong>
+          <span class="detail">{{ deployText.step[step].about }}</span>
+        </span>
+        <span class="state" :class="{ reason: stateOf(step) === 'failed' }">{{ deployText.state[stateOf(step)] }}</span>
+      </li>
+    </ol>
+    <p v-if="url"><code>{{ url }}</code> <CopyButton :value="url" /></p>
+    <details v-if="notes.length">
+      <summary>{{ deployText.notes }}</summary>
+      <ul><li v-for="(note, index) in notes" :key="index">{{ note }}</li></ul>
+    </details>
+  </section>
+
+  <div v-if="known && !done && !running" class="actions">
+    <button v-if="failure" type="button" class="primary" @click="run">{{ deployText.retry(count + 1) }}</button>
+    <ActionButton
+      :label="deployText.abandon"
+      tone="danger"
+      :done="text.abandoned"
+      :confirm="{ title: text.abandonTitle(repository, environment), detail: text.abandonDetail, action: text.abandon }"
+      :action="abandon"
+    />
+    <span class="detail">{{ deployText.kept }}</span>
+  </div>
+
+  <DeployKeyGuide
+    v-if="guide && key"
+    :repository="repository"
+    :environment="environment"
+    :shown="key"
+    :steps="rail"
+    :state="guided"
+    :status="guidedStatus"
+    @quit="quit"
+    @open="openGithub"
+    @next="quit"
+  />
+</template>
