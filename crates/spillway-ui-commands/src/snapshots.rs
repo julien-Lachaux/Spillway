@@ -11,7 +11,7 @@ use spillway::transport::Program;
 use spillway_common::envelope::ErrorCode;
 use spillway_common::group::Group;
 use spillway_routing::plain;
-use spillway_ui_data::{Kind, Snapshot, Status, Store};
+use spillway_ui_data::{observe, Kind, Seen, Snapshot, Status, Store};
 
 use crate::app::{lock, now, App};
 use crate::approvals;
@@ -180,6 +180,29 @@ fn recall<T: DeserializeOwned>(
     Ok(())
 }
 
+/// Record what changed since the last reading.
+fn record(
+    store: &mut Store,
+    snapshot: &Snapshot,
+    known: bool,
+    at: i64,
+) -> Result<(), CommandError> {
+    let (Some(name), Some(now)) = (snapshot.name.as_deref(), time(at)) else {
+        return Ok(());
+    };
+    let before = store.state::<Seen>(name, Kind::Seen)?.map(|s| s.value);
+    let client = env!("CARGO_PKG_VERSION");
+    let (seen, events) = observe(before.as_ref(), known, snapshot, client, &now);
+    if before.as_ref() == Some(&seen) && events.is_empty() {
+        return Ok(());
+    }
+    match store.record(name, Kind::Seen, &seen, &events, at) {
+        // Too much to be compared next time: nothing is recorded, the reading stays good.
+        Ok(()) | Err(spillway_ui_data::Error::Invalid(_)) => Ok(()),
+        Err(other) => Err(other.into()),
+    }
+}
+
 fn settle(store: &Store, snapshot: &mut Snapshot, at: i64) -> Result<(), CommandError> {
     let Some(name) = snapshot.name.clone() else {
         return Ok(());
@@ -282,9 +305,15 @@ pub(crate) fn collect<F: Fleet>(app: &App<F>) -> Result<Vec<Snapshot>, CommandEr
             .collect()
     });
     let at = now();
-    let store = lock(&app.store);
+    let mut store = lock(&app.store);
     for snapshot in &mut all {
+        // Before what this reading leaves: an earlier version kept no event.
+        let known = match snapshot.name.as_deref() {
+            Some(name) => store.has_state(name)?,
+            None => false,
+        };
         settle(&store, snapshot, at)?;
+        record(&mut store, snapshot, known, at)?;
     }
     Ok(all)
 }

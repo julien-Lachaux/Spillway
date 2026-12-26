@@ -31,6 +31,7 @@ import type {
   NewRepository,
   NewTask,
   NewWorkspace,
+  Notice,
   OfferedEnvironment,
   Orchestrator,
   Owner,
@@ -63,6 +64,8 @@ export interface DataClient {
   listEnvironments(): Promise<EnvironmentSnapshot[]>;
   /** What needs attention, computed by the core, the most severe first. */
   attention(): Promise<Issue[]>;
+  /** What has ended since the environments were first read, the newest first. */
+  notices(): Promise<Collected<Notice>>;
   /** The projects of every environment, grouped by the core. */
   projects(): Promise<ProjectGroup[]>;
   /** The groups of every environment, merged by the core. */
@@ -73,7 +76,7 @@ export interface DataClient {
   tasks(): Promise<Collected<TrackedTask>>;
   /** `event.list`, newest first. */
   activity(): Promise<Collected<Activity>>;
-  /** `journal.export` of every environment that answers, newest first. */
+  /** The attempts, what the workstation observed and the passes of the rules, newest first. */
   journal(): Promise<Journal>;
   configuration(): Promise<Configuration>;
   /** `rule.list` of every orchestrator that answers. */
@@ -144,7 +147,8 @@ export interface DataClient {
    * does not accept it.
    */
   syncGroup(environment: string, group: string, context: string): Promise<ContextKey | null>;
-  markRead(ids: string[]): Promise<void>;
+  /** `read: false` takes the marks off. */
+  markRead(ids: string[], read?: boolean): Promise<void>;
   // Setting up (`specs/spec-ui-data.md`).
   /** The test of the connection to a new environment: nothing is kept. */
   probeEnvironment(name: string, address: string): Promise<OfferedEnvironment>;
@@ -204,6 +208,7 @@ export interface FakeData {
   environments: EnvironmentSnapshot[];
   /** What the core computes from `environments`: a Rust test keeps them in step. */
   attention: Issue[];
+  notices: Notice[];
   projects: ProjectGroup[];
   groups: KnownGroup[];
   orchestrators: Orchestrator[];
@@ -722,7 +727,7 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
         });
         return null;
       }),
-    markRead: (ids) => answer(() => void ids.forEach((id) => read.add(id))),
+    markRead: (ids, mark = true) => answer(() => ids.forEach((id) => void (mark ? read.add(id) : read.delete(id)))),
     probeEnvironment: (name, address) => answer(() => offered(name, address)),
     addEnvironment: (name, address, fingerprint) =>
       answer(() => {
@@ -822,7 +827,11 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
     tasks: () => answer(() => collected(all.tasks, (t) => t.orchestrator)),
     // The events were read before an environment fell silent: all are kept.
     activity: () => answer(() => ({ items: all.activity, missing: [] })),
-    journal: () => answer(() => ({ ...collected(all.journal, (l) => l.environment), unreadable: [] })),
+    // What the workstation recorded does not depend on who answers now.
+    journal: () =>
+      answer(() => ({ ...collected(all.journal, (l) => ("event" in l ? "" : l.environment)), unreadable: [] })),
+    notices: () =>
+      answer(() => ({ items: all.notices.map((n) => ({ ...n, read: read.has(n.id) })), missing: [] })),
     configuration: () => answer(() => configuration),
     saveConfiguration: (change) => answer(() => (configuration = { ...configuration, ...change })),
     listEnvironments: () => answer(() => environments),

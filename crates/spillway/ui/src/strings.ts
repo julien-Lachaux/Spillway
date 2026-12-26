@@ -367,9 +367,8 @@ export const text = {
   retried: "Tâche remise en attente.",
   approveTask: "Valider",
   approved: "Tâche validée.",
-  isRead: "Lu",
-  isReadAbout: (title: string) => `Lu : ${title}`,
   markedRead: "Notification marquée comme lue.",
+  markedUnread: "Notification marquée comme non lue.",
   missing: (names: string) => `Sans réponse, rien n'est affiché pour : ${names}.`,
   orchestratorState: { running: "En marche", stopped: "Arrêté", unknown: "État inconnu" },
   noOrchestrator: "Aucun orchestrateur.",
@@ -466,7 +465,6 @@ export const text = {
   openOrchestrator: "Ouvrir l'orchestrateur",
   noProjectTask: "Aucune tâche",
   noJournal: "Le journal est vide.",
-  journalEvent: { start: "Début", finish: "Fin", review: "Revue", approve: "Validation" },
   shortcutsTitle: "Raccourcis clavier",
   shortcutsTable: "Tableau des raccourcis",
   providersTable: "Tableau des fournisseurs",
@@ -593,7 +591,7 @@ export const text = {
   noNotification: "Aucune notification.",
   noUnread: "Aucune notification non lue.",
   groupsAbout: "Un groupe réunit les projets (dépôts) d'un même produit autour d'un contexte partagé. Facultatif : un projet peut n'appartenir à aucun groupe.",
-  notificationsAbout: "Ce qui demande votre attention : seuils dépassés, tâches et ateliers en échec, environnements. Le détail des événements reste dans le Journal.",
+  notificationsAbout: "Ce qui demande votre attention ou s'est terminé : seuils dépassés, runs et tâches en échec, ateliers, PR fusionnées, mises à jour. Le détail complet reste dans le Journal.",
   runnersAbout: "Le travail de calcul que les environnements dev envoient ailleurs : vérifications, tests… Chaque exécution est un run ; un runner en traite jusqu'à sa limite en parallèle, dans l'ordre d'arrivée.",
   projectOn: (project: string, environment: string) => `${project} sur ${environment}`,
   groupColumns: ["Groupe", "Projets", "Ateliers", "Contexte partagé"],
@@ -1028,7 +1026,10 @@ export const notificationText = {
   openAbout: (title: string) => `Ouvrir : ${title}`,
   markRead: "Marquer lue",
   markReadAbout: (title: string) => `Marquer lue : ${title}`,
+  markUnread: "Marquer non lue",
+  markUnreadAbout: (title: string) => `Marquer non lue : ${title}`,
   unread: "Non lue. ",
+  stillOpen: "toujours à traiter",
 };
 
 export const deployText = {
