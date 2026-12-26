@@ -2,9 +2,11 @@
 import { computed, ref, useId } from "vue";
 
 import { usePerform } from "../actions";
+import FailureNote from "./FailureNote.vue";
+import { explain, type Explained } from "../failure";
 import type { DataClient } from "../data/client";
 import type { Rule, RulePlace } from "../data/types";
-import { rulesText, text } from "../strings";
+import { rulesText } from "../strings";
 
 const props = defineProps<{
   client: DataClient;
@@ -18,7 +20,7 @@ const props = defineProps<{
 const id = useId();
 const perform = usePerform();
 const busy = ref(false);
-const failure = ref<string | null>(null);
+const failure = ref<Explained | null>(null);
 
 const note = computed(
   () => props.blocked ?? (props.place.reason && (rulesText.placeReason[props.place.reason] ?? props.place.reason)),
@@ -38,7 +40,7 @@ async function toggle(): Promise<void> {
       (enabled ? rulesText.enabled : rulesText.disabled)(rule.title, place.name),
     );
   } catch (error) {
-    failure.value = error instanceof Error ? error.message : String(error);
+    failure.value = explain(error);
   } finally {
     busy.value = false;
   }
@@ -62,6 +64,6 @@ async function toggle(): Promise<void> {
     <span v-if="!busy" class="detail" aria-hidden="true">{{ place.enabled ? rulesText.on : rulesText.off }}</span>
     <span role="status" class="detail">{{ busy ? rulesText.applying : "" }}</span>
     <span v-if="note" :id="id" class="detail">{{ note }}</span>
-    <span v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</span>
+    <FailureNote v-if="failure" :failure="failure" />
   </div>
 </template>

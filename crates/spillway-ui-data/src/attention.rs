@@ -97,6 +97,8 @@ pub enum What {
     },
     WorkspaceFailed {
         slug: String,
+        /// Of the contract: the view has words for each.
+        code: Option<String>,
         message: Option<String>,
     },
     WorkspaceContainers {
@@ -107,6 +109,7 @@ pub enum What {
         message: String,
     },
     Warning {
+        code: String,
         message: String,
     },
     Update {
@@ -234,6 +237,7 @@ fn of(environment: &Snapshot, thresholds: Thresholds) -> Vec<Found> {
         if workspace.state == WorkspaceState::Failed {
             let what = What::WorkspaceFailed {
                 slug: slug.clone(),
+                code: workspace.error.as_ref().map(|e| e.code.as_str().into()),
                 message: workspace.error.as_ref().map(|e| e.message.clone()),
             };
             all.push(found("workspace-failed", &slug, Danger, what));
@@ -259,6 +263,7 @@ fn of(environment: &Snapshot, thresholds: Thresholds) -> Vec<Found> {
     }
     for warning in info.iter().flat_map(|i| &i.warnings) {
         let what = What::Warning {
+            code: warning.code.clone(),
             message: warning.message.clone(),
         };
         all.push(found("warning", &warning.code, Warning, what));

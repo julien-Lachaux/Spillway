@@ -54,7 +54,11 @@ create)
   mkdir "$release"
   echo "$*" >"$release.args"
   echo true >"$release.draft"
-  for a in "$@"; do if [ -f "$a" ]; then cp "$a" "$release/"; fi; done ;;
+  previous=
+  for a in "$@"; do
+    if [ -f "$a" ] && [ "$previous" != --notes-file ]; then cp "$a" "$release/"; fi
+    previous=$a
+  done ;;
 download) cp "$release"/* "$2/" ;;
 upload) cp "$1" "$release/" ;;
 edit)
@@ -96,6 +100,10 @@ impl Forge {
         }
         write_executable(&f.path("bin/gh"), &format!("#!/bin/sh\n{GH}"));
         f.git("origin", &["init", "--quiet", "--initial-branch=main"]);
+        fs::write(f.path("notes.md"), "What is new").unwrap();
+        fs::create_dir_all(f.path("origin/docs/release-notes")).unwrap();
+        fs::write(f.notes(TAG), "What is new").unwrap();
+        f.git("origin", &["add", "docs"]);
         f.commit("first");
         f.git("origin", &["tag", TAG]);
         f.git(".", &["clone", "--quiet", "origin", "clone"]);
@@ -106,6 +114,10 @@ impl Forge {
 
     fn path(&self, name: &str) -> PathBuf {
         self.dir.path().join(name)
+    }
+
+    fn notes(&self, tag: &str) -> PathBuf {
+        self.path(&format!("origin/docs/release-notes/{tag}.md"))
     }
 
     fn command(&self, program: &str, cwd: &str) -> Command {
@@ -178,7 +190,7 @@ impl Forge {
     fn draft(&self) {
         self.build("1.2.3");
         ok(&self.script("checksums.sh", ".", &[TAG, "dist"], ""));
-        ok(&self.script("draft.sh", ".", &[TAG, "dist"], ""));
+        ok(&self.script("draft.sh", ".", &[TAG, "dist", "notes.md"], ""));
     }
 
     fn sign(&self, input: &str) -> Output {
@@ -220,6 +232,8 @@ fn a_tag_must_be_a_version_on_main() {
     // Still on main once main has moved on.
     f.commit("second");
     ok(&check(TAG));
+    f.git("origin", &["tag", "v1.2.4"]);
+    refused(&check("v1.2.4"), "no docs/release-notes/v1.2.4.md");
 
     f.git("origin", &["switch", "--quiet", "-c", "side"]);
     f.commit("aside");
@@ -305,16 +319,21 @@ fn a_draft_is_created_once() {
     let args = fs::read_to_string(f.path("releases/v1.2.3.args")).unwrap();
     assert!(args.contains("--draft --verify-tag"), "{args}");
     assert!(!args.contains("--prerelease"), "{args}");
+    assert!(args.contains("/notes.md"), "{args}");
     for name in native() {
         assert!(
             f.path(&format!("releases/v1.2.3/{name}")).exists(),
             "{name}"
         );
     }
-    let again = f.script("draft.sh", ".", &[TAG, "dist"], "");
+    let again = f.script("draft.sh", ".", &[TAG, "dist", "notes.md"], "");
     refused(&again, "already exists");
 
-    ok(&f.script("draft.sh", ".", &["v1.3.0-rc.1", "dist"], ""));
+    let silent = f.script("draft.sh", ".", &["v1.3.0-rc.1", "dist", "none.md"], "");
+    refused(&silent, "no release notes");
+    let silent = f.script("draft.sh", ".", &["v1.3.0-rc.1", "dist", "none.md"], "");
+    refused(&silent, "no release notes");
+    ok(&f.script("draft.sh", ".", &["v1.3.0-rc.1", "dist", "notes.md"], ""));
     let args = fs::read_to_string(f.path("releases/v1.3.0-rc.1.args")).unwrap();
     assert!(args.contains("--prerelease"), "{args}");
 }

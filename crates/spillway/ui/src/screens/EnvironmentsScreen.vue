@@ -3,6 +3,7 @@ import PageHeader from "../components/PageHeader.vue";
 import RolePills from "../components/RolePills.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import type { EnvironmentSnapshot } from "../data/types";
+import { environmentReason } from "../failure";
 import { shortTime } from "../format";
 import { environmentName, hasRole } from "../model";
 import { href } from "../route";
@@ -54,7 +55,7 @@ const compatibility = (environment: EnvironmentSnapshot) =>
               <span class="stale-tag">{{ overviewText.staleAt(shortTime(environment.last_contact)) }}</span>
             </span>
             <!-- An unreachable or incompatible environment says why in a banner above. -->
-            <span v-if="environment.reason && (environment.status === 'error' || environment.status === 'unconfirmed')" class="detail">{{ environment.reason }}</span>
+            <span v-if="(environment.status === 'error' || environment.status === 'unconfirmed')" class="detail">{{ environmentReason(environment.status) }}</span>
           </td>
           <td class="mono">{{ environment.version ?? "—" }}</td>
           <td>

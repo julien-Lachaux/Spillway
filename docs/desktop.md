@@ -56,21 +56,36 @@ checks its list of commands, its permissions, its content security policy and it
 The application adds an environment, links and unlinks GitHub, and creates or deploys a project, as
 the command line does ([spec](../specs/spec-ui-data.md#setting-up-environment-github-link-project)).
 
+- **Ajouter un environnement** takes the address and the roles of the machine, tests the connection,
+  shows where the address really leads and the fingerprint of the host key, and adds the machine once
+  you confirm it. The roles replace those the machine has.
 - **Votre GitHub App**, in the first launch, the linking page and **Configuration > GitHub**, opens
   GitHub's form already filled in and saves the client id of [your app](projects.md#your-github-app-once).
   Linking is offered once there is one.
 - **Configuration > GitHub** shows the linked account and unlinks it. Unlinking erases the tokens of
   this computer only; the page says how to revoke the access on GitHub.
-- **Ajouter un projet**, with an existing repository, lists those the GitHub App has access to and
-  whether each has `.spillway/`. The page of a project on GitHub leads there too.
-- A deployment shows the state of each step. A failed step can be retried alone. A deployment that
+- **Créer un projet** and **Lier un dépôt existant** ask what and where, then check everything the
+  deployment needs before anything is created: the programs of this computer, the release to pin,
+  your Git access to GitHub, the permissions of your app, and room on the environment. What is
+  missing comes with what repairs it. The list of repositories holds those the GitHub App has access
+  to, and whether each has `.spillway/`. The page of a project on GitHub leads there too.
+- A deployment shows the state of each step. The deploy key is the only one done by hand: the
+  application copies it, opens the page of GitHub and sees when it is added. A failed step can be retried alone. A deployment that
   stopped is listed to be resumed or abandoned; abandoning removes it from the list only, and undoes
   nothing on GitHub or on the environment. Stay on the page while it runs: leaving lets the current
   step finish and starts no other.
 
 It runs
 `ssh` and `ssh-keygen` for an environment, `curl` and the system keychain for GitHub, and `git` and
-`spillway-project` to adopt Spillway: they must be on the `PATH` of the application.
+`spillway-project` to adopt Spillway. The system's programs must be on the `PATH` of the application.
+Spillway's own are looked for beside the application, then in its own folder
+(`~/.local/share/spillway/bin`, `%LOCALAPPDATA%\spillway\bin` on Windows), in `~/.local/bin`, and on
+the `PATH`. One that another account could have written is not run, and `spillway-project` must be at
+the version of the application: when it is missing, the application offers to install it in its own
+folder, from the release of its version, checked against the checksums.
+
+What fails is kept in `errors.log`, beside the database of the interface: the command, its code and
+its message, never its arguments.
 
 ## From a release
 

@@ -14,18 +14,21 @@ import StatusBadge from "../components/StatusBadge.vue";
 import WorkspaceTable from "../components/WorkspaceTable.vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, Reading, Route, TrackedTask, Worktree } from "../data/types";
+import { environmentReason } from "../failure";
 import { dateTime } from "../format";
 import { useLoad } from "../load";
 import { feeders, hasRole } from "../model";
 import { href } from "../route";
 import {
   autoUpdate,
+  checkFailure,
   checkName,
   detailText,
   environmentStatus,
   roleHelp,
   text,
   updateState,
+  warningText,
 } from "../strings";
 
 const props = defineProps<{
@@ -187,7 +190,10 @@ const tabs = computed(() => [
     </template>
   </PageHeader>
   <!-- An unreachable or incompatible environment says why in the banner above. -->
-  <p v-if="environment.reason && environment.status !== 'stale' && environment.status !== 'incompatible'" class="reason">{{ environment.reason }}</p>
+  <p v-if="environment.reason && environment.status !== 'stale' && environment.status !== 'incompatible'" >
+    <span class="reason">{{ environmentReason(environment.status) }}</span>&#32;
+    <span class="detail">{{ text.technicalDetail }} <code>{{ environment.reason }}</code></span>
+  </p>
   <p v-if="environment.status !== 'ok' && environment.last_contact" class="detail">
     {{ text.lastKnown }}
     <time :datetime="environment.last_contact">{{ dateTime(environment.last_contact) }}</time>
@@ -288,7 +294,7 @@ const tabs = computed(() => [
           <dd>{{ info.update.version }} : {{ updateState[info.update.state] }}</dd>
         </template>
       </dl>
-      <p v-for="warning in info?.warnings ?? []" :key="warning.code" class="reason">{{ warning.message }}</p>
+      <p v-for="warning in info?.warnings ?? []" :key="warning.code" class="reason">{{ warningText[warning.code] ?? warning.message }}</p>
     </section>
 
     <section class="card" aria-labelledby="card-checks">
@@ -297,7 +303,8 @@ const tabs = computed(() => [
         <li v-for="check in environment.checks" :key="check.id">
           <span class="badge" :data-severity="check.ok ? 'ok' : 'warning'">{{ check.ok ? text.checkOk : text.checkFailed }}</span>
           <strong>{{ checkName[check.id] }}</strong>
-          <span class="detail">{{ check.message }}</span>
+          <span v-if="!check.ok">{{ checkFailure[check.id] }}</span>
+          <span class="detail"><code>{{ check.message }}</code></span>
         </li>
       </ul>
       <p v-else class="detail">{{ text.noChecks }}</p>

@@ -19,6 +19,7 @@
       "read": false,
       "type": "workspace-failed",
       "slug": "demo-site-feat-export",
+      "code": "hook_failed",
       "message": "workspace.up ended with status 1"
     },
     {

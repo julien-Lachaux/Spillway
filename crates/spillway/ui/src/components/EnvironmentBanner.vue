@@ -23,6 +23,6 @@ defineProps<{ environment: EnvironmentSnapshot }>();
       <strong>{{ text.incompatibleTitle(environmentName(environment)) }}</strong>
       {{ text.incompatibleWhatNext }}
     </p>
-    <p v-if="environment.reason" class="detail mono">{{ environment.reason }}</p>
+    <p v-if="environment.reason" class="detail">{{ text.technicalDetail }} <code>{{ environment.reason }}</code></p>
   </div>
 </template>

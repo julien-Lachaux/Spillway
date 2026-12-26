@@ -13,7 +13,7 @@ use spillway_common::workspace::Workspace;
 use spillway_routing::plain;
 
 use crate::environments::{self, Named};
-use crate::transport::{self, Pin, Program, Target, Verb};
+use crate::transport::{self, Ended, Pin, Program, Target, Verb};
 
 pub const VERSION_LIMIT: Duration = Duration::from_secs(30);
 pub const READ_LIMIT: Duration = Duration::from_secs(60);
@@ -222,13 +222,17 @@ pub fn version_of(target: &Target) -> Result<VersionInfo, Problem> {
 fn program_version(target: &Target, program: Program) -> Result<VersionInfo, Problem> {
     let ended = transport::call(target, program, Verb::Version, None, VERSION_LIMIT, |_| {})
         .map_err(Problem::Unreachable)?;
+    version_in(&ended, program).ok_or_else(|| Problem::Unreachable(ended.no_result()))
+}
+
+/// The version `program` gave, unless what answered is not that program.
+pub(crate) fn version_in(ended: &Ended, program: Program) -> Option<VersionInfo> {
     ended
         .last
         .as_deref()
         .filter(|_| ended.status == Some(0))
         .and_then(|line| serde_json::from_str::<VersionInfo>(line).ok())
         .filter(|v| v.name == program.name())
-        .ok_or_else(|| Problem::Unreachable(ended.no_result()))
 }
 
 /// By contract range only: a different version alone blocks nothing.

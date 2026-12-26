@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref } from "vue";
 
+import FailureNote from "./FailureNote.vue";
+import { explain, type Explained } from "../failure";
 import type { DataClient } from "../data/client";
 import type { Route } from "../data/types";
 import { text } from "../strings";
@@ -9,7 +11,7 @@ const props = defineProps<{ client: DataClient; environment: string; host: strin
 
 const busy = ref(false);
 const found = ref<Route | null>(null);
-const failure = ref<string | null>(null);
+const failure = ref<Explained | null>(null);
 
 async function probe(): Promise<void> {
   if (busy.value) return;
@@ -19,7 +21,7 @@ async function probe(): Promise<void> {
   try {
     found.value = await props.client.probeRoute(props.environment, props.host);
   } catch (error) {
-    failure.value = error instanceof Error ? error.message : String(error);
+    failure.value = explain(error);
   } finally {
     busy.value = false;
   }
@@ -33,6 +35,6 @@ async function probe(): Promise<void> {
       <template v-if="busy">{{ text.probing }}</template>
       <template v-else-if="found">{{ found.responds ? text.responds(found.status) : text.silentUrl(found.status) }}</template>
     </span>
-    <span v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</span>
+    <FailureNote v-if="failure" :failure="failure" />
   </span>
 </template>
