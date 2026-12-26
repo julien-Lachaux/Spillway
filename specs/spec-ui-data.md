@@ -303,8 +303,9 @@ lists with its own code, over the same calls.
 | `environment_add` | `name`, `address`, `fingerprint` | the same, once added |
 | `github_status` | | `{login}`; `null` when not linked |
 | `github_app` | | `{client_id, from_variable}`; `client_id` is `null` when none is set; `from_variable`: it comes from `SPILLWAY_GITHUB_CLIENT_ID`, which wins over the saved one |
-| `github_app_save` | `client_id` | the same, once saved in `github.toml`, next to `environments.toml` |
-| `github_app_open` | | nothing; opens GitHub's form for a new app, already filled in, in the browser |
+| `github_app_check` | `client_id` | the same, once GitHub knows the app and its device flow is on; saved in `github.toml`, next to `environments.toml` |
+| `github_open` | `page`: `new-app`, `device`, `apps` or `permissions` | nothing; opens that page of GitHub in the browser. `new-app` is the form for a new app, already filled in; `permissions` is the list of apps when the app is installed nowhere, since its name is then unknown |
+| `github_access` | | `[{account, repositories, all, suspended, missing, creates}]`: where the app is installed. `missing` holds permissions in the words of GitHub's API; `creates` is `false` when GitHub does not say that the app may create repositories |
 | `github_link_start` | | `{code, page, interval}` |
 | `github_link_poll` | | `{login}`; `null` while GitHub waits for the code |
 | `github_unlink` | | nothing; erases the tokens and drops a link waiting for its code |
@@ -345,11 +346,16 @@ The first connection to an unconfirmed machine does authenticate and ask for `ve
 | | the name is already used | `name_taken` |
 | | no connection, no answer within the limits, or key refused by the machine | `unreachable` |
 | `environment_add` | the machine presents another key than the confirmed one | `fingerprint_changed` |
-| `github_app_save` | malformed client id | `invalid_request` |
+| `github_app_check` | malformed client id | `invalid_request` |
+| | GitHub does not know it | `unknown_client_id` |
+| | the device flow of the app is off | `device_flow_disabled` |
 | `github_link_start` | no GitHub App is set | `no_github_app` |
 | | no system keychain (before any code is shown) | `failed` |
 | `github_link_poll` | no link was started | `no_link_pending` |
-| | refused on GitHub, expired, or GitHub or the keychain fails: the link is to be started again | `failed` |
+| | refused on GitHub: the link is to be started again, as for the next two | `link_refused` |
+| | the code expired | `code_expired` |
+| | GitHub or the keychain fails | `failed` |
+| `github_access`, `github_open` (`permissions`) | not linked, or GitHub does not answer | `failed` |
 | `project_create`, `project_deploy`, `project_step`, `project_abandon` | malformed owner, name or repository; unknown environment (not for `project_abandon`); no such deployment, or none with a step left | `invalid_request` |
 | | the environment does not answer or shares no contract (not for `project_abandon`) | `unreachable`, `incompatible_contract` |
 | | the same repository is already being deployed by this application | `already_running` |

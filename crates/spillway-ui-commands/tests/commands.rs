@@ -1012,12 +1012,26 @@ fn the_agents_of_a_project_come_from_its_definition() {
 }
 
 #[test]
-fn the_form_for_a_new_github_app_is_opened_without_an_address_from_the_view() {
+fn a_page_of_github_is_opened_by_name_never_by_an_address_from_the_view() {
     let s = setup();
-    s.run("github_app_open", json!({}));
+    for page in ["new-app", "device", "apps"] {
+        s.run("github_open", json!({"page": page}));
+    }
     let opened = s.fleet.world().opened.clone();
-    assert_eq!(opened.len(), 1);
     assert!(opened[0].starts_with("https://github.com/settings/apps/new?"));
-    let with_address = json!({"url": "https://example.com"});
-    assert_eq!(s.code("github_app_open", with_address), "invalid_request");
+    assert!(opened[0].contains("&name=spillway-"), "{}", opened[0]);
+    assert_eq!(
+        opened[1..],
+        [
+            "https://github.com/login/device",
+            "https://github.com/settings/apps"
+        ]
+    );
+    for bad in [
+        json!({"url": "https://example.com"}),
+        json!({"page": "https://example.com"}),
+        json!({}),
+    ] {
+        assert_eq!(s.code("github_open", bad), "invalid_request");
+    }
 }

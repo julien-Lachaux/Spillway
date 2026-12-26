@@ -4,9 +4,9 @@
 
 use std::collections::BTreeSet;
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use spillway::client::{self, Environment};
 use spillway::deploy::{self, Report, Repositories};
 use spillway::enroll;
@@ -63,6 +63,30 @@ impl Offered {
 #[derive(Serialize)]
 pub(crate) struct Linked {
     login: Option<String>,
+}
+
+/// An account the app is installed on.
+#[derive(Serialize)]
+pub(crate) struct Access {
+    account: String,
+    repositories: usize,
+    /// Every repository of the account, the next ones included.
+    all: bool,
+    suspended: bool,
+    /// Permissions, in the words of GitHub's API.
+    missing: Vec<&'static str>,
+    /// `false`: GitHub does not say that the app may create repositories.
+    creates: bool,
+}
+
+/// The pages of GitHub the view may ask for.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum GithubPage {
+    NewApp,
+    Device,
+    Apps,
+    Permissions,
 }
 
 #[derive(Serialize)]
@@ -222,16 +246,57 @@ impl<F: Fleet> App<F> {
         })
     }
 
-    pub(crate) fn github_app_save(&self, client_id: &str) -> Result<GithubApp, CommandError> {
+    /// Saves a client id once GitHub knows it and accepts to link through it. The code GitHub
+    /// gives for that is dropped.
+    pub(crate) fn github_app_check(&self, client_id: &str) -> Result<GithubApp, CommandError> {
+        github_app::check(client_id)?;
+        DeviceFlow::start(client_id).map_err(Failure::from)?;
         github_app::save(&self.config, client_id)?;
         self.github_app()
     }
 
-    /// GitHub's form for a new app, in the browser. The view gives no address.
-    pub(crate) fn github_app_open(&self) -> Result<(), CommandError> {
+    /// One of the pages of GitHub the setup goes through, in the browser. The view gives no
+    /// address.
+    pub(crate) fn github_open(&self, page: GithubPage) -> Result<(), CommandError> {
+        let address = match page {
+            GithubPage::NewApp => {
+                let since = SystemTime::now().duration_since(UNIX_EPOCH);
+                github_app::new_app(since.map_or(0, |d| d.subsec_nanos()))
+            }
+            GithubPage::Device => github_app::DEVICE.into(),
+            GithubPage::Apps => github_app::APPS.into(),
+            GithubPage::Permissions => {
+                let found = github::installations(&deploy::token()?).map_err(failed)?;
+                let slug = found.into_iter().find_map(|i| i.slug);
+                slug.map_or(github_app::APPS.into(), |slug| {
+                    format!("{}/{slug}/permissions", github_app::APPS)
+                })
+            }
+        };
         self.fleet
-            .open_url(github_app::NEW_APP)
+            .open_url(&address)
             .map_err(|why| CommandError::new("failed", why))
+    }
+
+    /// Where the app is installed, and what it lacks there.
+    pub(crate) fn github_access(&self) -> Result<Vec<Access>, CommandError> {
+        let token = deploy::token()?;
+        github::installations(&token)
+            .map_err(failed)?
+            .into_iter()
+            .map(|found| {
+                let one = std::slice::from_ref(&found);
+                let seen = github::repositories(&token, one).map_err(failed)?;
+                Ok(Access {
+                    repositories: seen.len(),
+                    account: found.account,
+                    all: found.all_repositories,
+                    suspended: found.suspended,
+                    missing: found.missing,
+                    creates: found.creates,
+                })
+            })
+            .collect()
     }
 
     pub(crate) fn github_link_start(&self) -> Result<Started, CommandError> {
@@ -239,7 +304,7 @@ impl<F: Fleet> App<F> {
             .ok_or_else(|| CommandError::new("no_github_app", "no GitHub App is set"))?;
         // Before showing a code: the token must have somewhere to go.
         github::is_linked().map_err(failed)?;
-        let flow = DeviceFlow::start(&app.client_id).map_err(failed)?;
+        let flow = DeviceFlow::start(&app.client_id).map_err(Failure::from)?;
         let started = Started {
             code: flow.code.clone(),
             page: flow.page.clone(),
@@ -257,14 +322,14 @@ impl<F: Fleet> App<F> {
             .take()
             .ok_or_else(|| CommandError::new("no_link_pending", "no link was started"))?;
         if flow.expired() {
-            return Err(failed(github::code_expired()).into());
+            return Err(Failure::from(github::code_expired()).into());
         }
         if Instant::now() < next {
             *held = Some((flow, next));
             return Ok(Linked { login: None });
         }
         // From here, an error ends the flow.
-        let Some(session) = flow.poll().map_err(failed)? else {
+        let Some(session) = flow.poll().map_err(Failure::from)? else {
             let next = Instant::now() + Duration::from_secs(flow.interval);
             *held = Some((flow, next));
             return Ok(Linked { login: None });

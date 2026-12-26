@@ -80,8 +80,9 @@ commands! {
     environment_add(name: String, address: String, fingerprint: String);
     github_status();
     github_app();
-    github_app_save(client_id: String);
-    github_app_open();
+    github_app_check(client_id: String);
+    github_open(page: String);
+    github_access();
     github_link_start();
     github_link_poll();
     deployments();

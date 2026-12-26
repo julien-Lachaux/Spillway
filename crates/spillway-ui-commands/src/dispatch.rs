@@ -9,10 +9,11 @@ use spillway_ui_data::{Overrides, Thresholds};
 
 use crate::actions::NewTask;
 use crate::settings::Welcome;
+use crate::setup::GithubPage;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 51] = [
+pub const COMMANDS: [&str; 52] = [
     "list_environments",
     "attention",
     "projects",
@@ -47,8 +48,9 @@ pub const COMMANDS: [&str; 51] = [
     "environment_add",
     "github_status",
     "github_app",
-    "github_app_save",
-    "github_app_open",
+    "github_app_check",
+    "github_open",
+    "github_access",
     "github_link_start",
     "github_link_poll",
     "deployments",
@@ -203,8 +205,14 @@ struct Add {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct SaveApp {
+struct CheckApp {
     client_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OpenPage {
+    page: GithubPage,
 }
 
 #[derive(Deserialize)]
@@ -243,7 +251,7 @@ impl<F: Fleet> App<F> {
         match command {
             "list_environments" | "attention" | "projects" | "orchestrators" | "tasks"
             | "activity" | "journal" | "configuration" | "provider_test" | "github_status"
-            | "github_app" | "github_app_open" | "github_link_start" | "github_link_poll"
+            | "github_app" | "github_access" | "github_link_start" | "github_link_poll"
             | "github_unlink" | "deployments" | "rules" => {
                 let Nothing {} = arguments(args)?;
                 match command {
@@ -257,7 +265,7 @@ impl<F: Fleet> App<F> {
                     "provider_test" => result(self.provider_test()),
                     "github_status" => result(self.github_status()),
                     "github_app" => result(self.github_app()),
-                    "github_app_open" => result(self.github_app_open()),
+                    "github_access" => result(self.github_access()),
                     "github_link_start" => result(self.github_link_start()),
                     "github_link_poll" => result(self.github_link_poll()),
                     "github_unlink" => result(self.github_unlink()),
@@ -274,9 +282,13 @@ impl<F: Fleet> App<F> {
                 let a: Add = arguments(args)?;
                 result(self.environment_add(&a.name, &a.address, &a.fingerprint))
             }
-            "github_app_save" => {
-                let a: SaveApp = arguments(args)?;
-                result(self.github_app_save(&a.client_id))
+            "github_app_check" => {
+                let a: CheckApp = arguments(args)?;
+                result(self.github_app_check(&a.client_id))
+            }
+            "github_open" => {
+                let a: OpenPage = arguments(args)?;
+                result(self.github_open(a.page))
             }
             "project_create" => {
                 let a: Create = arguments(args)?;

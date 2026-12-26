@@ -2,12 +2,15 @@
 //! GitHub: `curl`, the keychain, `git`, `spillway-project` and `spillway-env` are fakes.
 #![cfg(target_os = "linux")]
 
+#[path = "support/github.rs"]
+mod github;
 #[path = "support/home.rs"]
 mod home;
 
 use std::thread;
 use std::time::Duration;
 
+use github::api;
 use home::{refused, Home};
 use serde_json::{json, Value};
 
@@ -16,28 +19,7 @@ const REFRESH: &str = "ghr_SECRETREFRESH123";
 const DEVICE: &str = "SECRETDEVICE123";
 
 fn fakes(home: &Home) {
-    home.program(
-        "curl",
-        "config=$(cat)\n\
-         url=$(printf '%s\\n' \"$config\" | sed -n 's/^url = \"https:\\/\\/\\(.*\\)\"$/\\1/p')\n\
-         method=GET\n\
-         case \"$config\" in *data-binary*) method=POST ;; esac\n\
-         name=$(printf '%s %s' \"$method\" \"${url%%\\?*}\" | tr ' /' '__')\n\
-         printf '%s\\n' \"$name\" >> \"$HOME/calls\"\n\
-         printf '%s\\n' \"$config\" >> \"$HOME/asked\"\n\
-         if [ -f \"$HOME/github/$name\" ]; then\n\
-         cat \"$HOME/github/$name\"; printf '\\n'\n\
-         cat \"$HOME/github/$name.status\" 2>/dev/null || printf 200\n\
-         else printf '{\"message\":\"Not Found\"}\\n404'; fi",
-    );
-    home.program(
-        "secret-tool",
-        "case \"$1\" in\n\
-         store) cat > \"$HOME/keychain\" ;;\n\
-         lookup) cat \"$HOME/keychain\" 2>/dev/null ;;\n\
-         clear) rm -f \"$HOME/keychain\" ;;\n\
-         esac",
-    );
+    github::fakes(home);
     home.program(
         "git",
         "case \"$*\" in *\" clone \"*) for last; do :; done; mkdir -p \"$last\" ;; esac",
@@ -53,12 +35,6 @@ fn fakes(home: &Home) {
          command=$(printf '%s' \"$request\" | sed 's/.*\"command\":\"\\([^\"]*\\)\".*/\\1/')\n\
          cat \"$HOME/env/$command\" || exit 255",
     );
-}
-
-fn api(home: &Home, call: &str, status: u16, body: Value) {
-    let name = call.replace([' ', '/'], "_");
-    home.write(&format!("github/{name}"), &body.to_string());
-    home.write(&format!("github/{name}.status"), &status.to_string());
 }
 
 fn env(home: &Home, command: &str, data: Value) {
@@ -101,17 +77,6 @@ fn github_is_linked_and_a_project_created_without_the_token_leaving_the_keychain
         refused(&app, "github_link_start", json!({})).0,
         "no_github_app"
     );
-    assert_eq!(
-        refused(&app, "github_app_save", json!({"client_id": "a b"})).0,
-        "invalid_request"
-    );
-    let saved = json!({"client_id": "Iv1.abc", "from_variable": false});
-    assert_eq!(
-        run("github_app_save", json!({"client_id": "Iv1.abc"})).unwrap(),
-        saved
-    );
-    assert_eq!(run("github_app", json!({})).unwrap(), saved);
-
     api(
         &home,
         "POST github.com/login/device/code",
@@ -119,6 +84,12 @@ fn github_is_linked_and_a_project_created_without_the_token_leaving_the_keychain
         json!({"device_code": DEVICE, "user_code": "ABCD-1234", "interval": 1,
                "verification_uri": "https://github.com/login/device", "expires_in": 900}),
     );
+    let saved = json!({"client_id": "Iv1.abc", "from_variable": false});
+    assert_eq!(
+        run("github_app_check", json!({"client_id": "Iv1.abc"})).unwrap(),
+        saved
+    );
+    assert_eq!(run("github_app", json!({})).unwrap(), saved);
     let started = run("github_link_start", json!({})).unwrap();
     assert!(home.read("asked").contains("Iv1.abc"));
     assert_eq!(
