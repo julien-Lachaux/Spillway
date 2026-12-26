@@ -88,3 +88,35 @@ test("a project leaves its group with the keyboard", async ({ page }) => {
   await expect(title(page)).toHaveText("demo-cli");
   await expect(title(page)).toBeFocused();
 });
+
+test("the two reviews are chosen among the jobs with the keyboard", async ({ page }) => {
+  await project(page, "demo-site");
+  const section = page.getByRole("region", { name: "Revues exigées" });
+  await section.getByRole("button", { name: "Choisir les jobs des deux revues" }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Choisir les deux revues" });
+  const code = dialog.getByRole("combobox", { name: "Revue de la pull request" });
+  const security = dialog.getByRole("combobox", { name: "Revue de sécurité" });
+  await code.press("Enter");
+  await expect(page.getByRole("option", { name: /nom variable/ })).toHaveAttribute("aria-disabled", "true");
+  expect(await axeViolations(page)).toEqual([]);
+  for (const width of WIDTHS) {
+    await page.setViewportSize({ width, height: 800 });
+    // A resize closes the list.
+    expect(await dialog.evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await code.press("C");
+  await security.press("S");
+  await expect(security).toContainText("Security review");
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole("button", { name: "Ouvrir une pull request" }).press("Enter");
+  await expect(page.getByText("Pull request #43 ouverte.")).toBeVisible();
+  await expect(section.getByRole("heading", { name: "Revues exigées" })).toBeFocused();
+  await expect(section.getByRole("link", { name: "Ouvrir la PR" })).toHaveAttribute("href", /\/pull\/43$/);
+  expect(await axeViolations(page)).toEqual([]);
+  for (const width of WIDTHS) {
+    await page.setViewportSize({ width, height: 800 });
+    const wide = await section.locator("*").evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline").length);
+    expect(wide).toBe(0);
+  }
+});

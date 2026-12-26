@@ -54,6 +54,9 @@ export async function open(page: Page, hash: string): Promise<void> {
 export async function axeViolations(page: Page): Promise<string[]> {
   await page.addScriptTag({ path: axeScript });
   return page.evaluate(async () => {
+    // Half faded in, a text has not its contrast yet. One that is cancelled is over too.
+    const finite = document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime));
+    await Promise.allSettled(finite.map((a) => a.finished));
     const axe = (window as unknown as { axe: typeof import("axe-core") }).axe;
     const result = await axe.run(document);
     return result.violations.map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(" ")).join(", ")})`);

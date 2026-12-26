@@ -85,6 +85,8 @@
     "allow-github-known",
     "allow-github-rule-files",
     "allow-github-repository-open",
+    "allow-github-reviews",
+    "allow-github-reviews-change",
     "allow-approvals",
     "allow-approve",
     "allow-task-lower-level",
