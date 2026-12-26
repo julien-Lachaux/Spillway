@@ -109,9 +109,25 @@ describe("the actions", () => {
     const name = "Environnement dev-server-2 injoignable";
     await user.click(await screen.findByRole("button", { name: /^Toutes/ }));
     await user.click(await screen.findByRole("button", { name: `Marquer lue : ${name}` }));
-    const read = await screen.findByRole("button", { name: `Lu : ${name}` });
-    expect(read.getAttribute("aria-disabled")).toBe("true");
+    const read = await screen.findByRole("button", { name: `Marquer non lue : ${name}` });
     expect(document.activeElement).toBe(read);
+    await user.click(read);
+    const again = await screen.findByRole("button", { name: `Marquer lue : ${name}` });
+    expect(document.activeElement).toBe(again);
+  });
+
+  it("gives the focus to the next notification when one leaves the unread list, then to the title", async () => {
+    const user = userEvent.setup();
+    const screen = mount(fakeClient(), "#/notifications");
+    const rows = () => screen.queryAllByRole("button", { name: /^Marquer lue : / });
+    await expect.poll(() => rows().length).toBeGreaterThan(1);
+    for (let left = rows().length - 1; left > 0; left -= 1) {
+      await user.click(rows()[0]!);
+      await expect.poll(() => rows().length).toBe(left);
+      await expect.poll(() => document.activeElement).toBe(rows()[0]);
+    }
+    await user.click(rows()[0]!);
+    await expect.poll(() => document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
   });
 
   it("runs the checks of a reachable environment", async () => {

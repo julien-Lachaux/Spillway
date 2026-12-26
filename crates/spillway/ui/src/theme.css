@@ -444,6 +444,13 @@ tbody tr:hover :is(td, th) {
   background: color-mix(in oklab, var(--color-row-hover) 2.5%, transparent);
 }
 
+/* A second line under the name of a row. */
+tbody th .wrap {
+  display: block;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -1536,6 +1543,7 @@ code {
 }
 
 input[type="text"],
+input[type="password"],
 input[type="number"],
 textarea {
   box-sizing: border-box;
@@ -2394,6 +2402,15 @@ tr.is-stale > td a {
   margin-top: 0;
 }
 
+.issues time {
+  flex: none;
+  width: 84px;
+  color: var(--color-faint);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .issues.page li {
   align-items: center;
   gap: 8px;
@@ -2478,6 +2495,10 @@ tr.is-stale > td a {
   border: 1px solid var(--color-divider);
   border-radius: 6px;
   color: var(--color-text);
+}
+
+.form label.choice .detail {
+  display: block;
 }
 
 .form label.choice:has(:checked) {
@@ -2752,6 +2773,31 @@ tr.is-stale > td a {
   font-size: 15px;
 }
 
+.guided-end h1 {
+  font-size: 22px;
+}
+
+.guided-end ul {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 20px;
+  list-style: none;
+}
+
+.guided-end li {
+  display: flex;
+  gap: 10px;
+}
+
+.guided-end li > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.guided-end .ok {
+  color: var(--color-ok);
+}
+
 .guided-copy {
   display: flex;
   align-items: center;
@@ -2848,6 +2894,97 @@ tr.is-stale > td a {
   align-items: center;
   gap: 10px;
   margin: 22px 0 0;
+}
+
+/* A project described with a brief. */
+.brief .form,
+.brief-point {
+  max-width: none;
+}
+
+.brief textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+.brief .form .actions {
+  justify-content: flex-start;
+  margin: 10px 0 0;
+}
+
+.brief details {
+  margin-top: 16px;
+}
+
+.brief .scroll td,
+.brief .scroll th {
+  white-space: normal;
+}
+
+.brief .scroll th .detail {
+  display: block;
+  font-weight: 400;
+}
+
+.brief-text {
+  max-height: 20rem;
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-chrome);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.brief-problems {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 12px;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+}
+
+.brief-problems .detail {
+  display: block;
+}
+
+.brief-point {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+}
+
+.brief-point legend {
+  padding: 0 6px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.brief-point p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.brief-point .check {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.brief-commands dl {
+  display: grid;
+  grid-template-columns: minmax(0, 190px) minmax(0, 1fr);
+  gap: 6px 16px;
+}
+
+.brief-commands dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .guided-picture {
@@ -3020,6 +3157,200 @@ main > .actions {
   margin-top: 12px;
 }
 
+/* The rulesets of a repository. */
+.ruleset-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  vertical-align: -3px;
+  fill: none;
+  stroke: var(--color-muted);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ruleset-icon[data-severity="ok"] {
+  stroke: var(--color-ok);
+}
+
+.ruleset-icon[data-severity="warning"] {
+  stroke: var(--color-warning);
+}
+
+.ruleset-icon[data-severity="danger"] {
+  stroke: var(--color-danger);
+  fill: var(--color-danger);
+}
+
+.ruleset-icon[data-severity="danger"] .inside {
+  stroke: var(--color-surface);
+}
+
+.ruleset-state {
+  font-weight: 600;
+  color: var(--color-muted);
+}
+
+.ruleset-state[data-severity="ok"] {
+  color: var(--color-ok);
+}
+
+.ruleset-state[data-severity="warning"] {
+  color: var(--color-warning);
+}
+
+.ruleset-state[data-severity="danger"] {
+  color: var(--color-danger);
+}
+
+.section-head .detail + button {
+  margin-left: auto;
+}
+
+.rulesets {
+  gap: 0;
+  padding: 0;
+}
+
+.ruleset-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  padding: 12px 14px;
+}
+
+.rulesets ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rulesets details {
+  border-top: 1px solid var(--color-divider);
+}
+
+.rulesets summary {
+  padding: 10px 14px;
+}
+
+.ruleset {
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: center;
+  padding: 9px 14px;
+  border-top: 1px solid var(--color-divider);
+}
+
+@container content (max-width: 700px) {
+  .ruleset {
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+  }
+
+  .ruleset > .detail,
+  .ruleset > .ruleset-state {
+    grid-column: 2;
+  }
+
+  .ruleset > button {
+    grid-row: 1;
+    grid-column: 3;
+  }
+}
+
+.ruleset-tip {
+  position: absolute;
+  top: calc(100% - 4px);
+  left: 42px;
+  z-index: 10;
+  box-sizing: border-box;
+  max-width: min(420px, calc(100% - 56px));
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-raised);
+}
+
+.rulesets .ruleset-tip ul {
+  display: grid;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.undeclared,
+.repository-card {
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.undeclared > div {
+  flex: 1 1 260px;
+}
+
+.review-gap {
+  color: var(--color-warning);
+}
+
+.repository-card ul {
+  display: flex;
+  flex: 1 1 260px;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ruleset-detail {
+  width: min(780px, calc(100vw - 2rem));
+}
+
+.ruleset-detail .dialog-actions {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.ruleset-detail .dialog-actions .detail {
+  margin-right: auto;
+}
+
+.ruleset-todo {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.ruleset-todo li {
+  display: flex;
+  gap: 10px;
+}
+
+.ruleset-todo li > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ruleset-detail h3 {
+  margin: 14px 0 4px;
+}
+
+.ruleset-detail .sentence {
+  display: inline-block;
+}
+
+.ruleset-detail .sentence::first-letter {
+  text-transform: uppercase;
+}
+
+.summary dl {
+  align-items: baseline;
+
 /* What the core says, for a report: a long word breaks instead of widening the page. */
 .failure > .detail,
 .detail code {
@@ -3068,4 +3399,82 @@ main > .actions {
   .todo li > div {
     flex-basis: calc(100% - 15px);
   }
+}
+
+/* The key of the workstation: the steps, then where to click, side by side when there is room. */
+.key-guide {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  gap: 14px 18px;
+  align-items: start;
+}
+
+.with-button {
+  display: flex;
+  gap: 8px;
+}
+
+.with-button input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The models of a level (new task, task that waits for the highest one). */
+.level-box > p,
+.level-models {
+  margin: 0 0 6px;
+}
+
+.level-models {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 6px 16px;
+  padding: 0;
+  list-style-position: inside;
+}
+
+.level-models li {
+  overflow-wrap: anywhere;
+}
+
+.level-models li > .detail {
+  display: block;
+}
+
+.level-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Environment settings: the help of a choice goes under its name, the parts of a line are apart,
+   and a gauge beside its figures is the bar alone. */
+.form label.choice .detail {
+  display: block;
+}
+
+.feeders li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.measure[data-bare] {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.measure[data-bare] .gauge {
+  width: 100%;
+}
+
+/* The workspace page: texts that follow each other keep a space between them. */
+.workspace-worktree,
+.log-filter,
+.workspace-open {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
 }

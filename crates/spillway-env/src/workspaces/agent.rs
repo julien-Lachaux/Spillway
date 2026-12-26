@@ -30,7 +30,9 @@ use super::contained::{self, Isolation};
 use super::exec::{self, Spec};
 use super::git::Git;
 use super::store::{create_private_dir, write_atomically, Record};
-use super::{commit, declared, internal, project, provider, runtime, up, Context, Output};
+use super::{
+    commit, declared, internal, project, provider, runtime, sandboxed, up, Context, Output,
+};
 use crate::machine::{read_bounded, read_untrusted};
 use crate::projects::{self, Mode};
 use crate::settings;
@@ -75,6 +77,9 @@ struct Session {
     /// In a container of its own.
     #[serde(default)]
     container: bool,
+    /// In a sandbox: its processes are found like those of a standard one.
+    #[serde(default)]
+    sandbox: bool,
     /// The supervisor's process, leader of the Unix session of the agent.
     supervisor: Option<i32>,
 }
@@ -317,7 +322,7 @@ fn not_for_agents(request: &Request) -> Result<(), ContractError> {
 
 /// How the project isolates its agents: `None` for the shared account. Its definition is read at
 /// the default base branch, which an edit in a worktree does not change, and in the worktree, for
-/// a branch that asks for containers itself: either is enough, and the base branch's is followed.
+/// a branch that asks for isolation itself: either is enough, and the base branch's is followed.
 /// One that cannot be read is an error, never a fallback to the environment.
 pub async fn isolation(
     context: &Context<'_>,
@@ -353,16 +358,8 @@ pub async fn isolation(
     for text in [at_base, in_worktree].into_iter().flatten() {
         match projects::mode(&text).ok_or_else(unreadable)? {
             Mode::Standard => {}
-            // Known to `environment.check`; its agents are not started yet.
-            Mode::Sandbox => {
-                return Err(ContractError::new(
-                    ErrorCode::NotConfigured,
-                    "this version of Spillway does not start agents in a sandbox",
-                )
-                .detail("slug", record.slug.as_str()))
-            }
-            Mode::Container => {
-                asked.get_or_insert(Isolation::new(text));
+            mode => {
+                asked.get_or_insert(Isolation::new(mode, text));
             }
         }
     }
@@ -498,15 +495,13 @@ pub async fn start(
         Some(isolation) => {
             let git = Git::new(context.machine)?;
             commit::check(&git, &project.repo, &record.worktree).await?;
-            let engine = context.engine_for_changes()?;
-            contained::ready(
-                context,
-                engine.as_ref(),
-                isolation,
-                asked.provider,
-                asked.role,
-            )
-            .await?;
+            if isolation.mode == Mode::Sandbox {
+                sandboxed::ready(context, asked.provider).await?;
+            } else {
+                let engine = context.engine_for_changes()?;
+                let engine = engine.as_ref();
+                contained::ready(context, engine, isolation, asked.provider, asked.role).await?;
+            }
         }
     }
 
@@ -549,7 +544,10 @@ pub async fn start(
         outcome: None,
         tokens_in: None,
         tokens_out: None,
-        container: isolation.is_some(),
+        container: isolation
+            .as_ref()
+            .is_some_and(|i| i.mode == Mode::Container),
+        sandbox: isolation.as_ref().is_some_and(|i| i.mode == Mode::Sandbox),
         supervisor: None,
     };
     files.save(&session)?;
@@ -610,6 +608,10 @@ pub async fn stop(
                 return Err(runtime("the session did not stop"));
             }
             std::thread::sleep(POLL);
+        }
+        if session.sandbox {
+            // Its supervisor did it, unless it was gone.
+            contained::forget(&files.dir).map_err(|e| io_error("cannot clear the session", e))?;
         }
     }
     output(&files, slug)
@@ -743,8 +745,12 @@ pub async fn supervise(context: &Context<'_>, slug: &str) -> Result<(), Contract
         file: None,
         bytes: 0,
     };
-    let done = if session.container {
-        run_contained(context, &files, &session, &record, &mut log).await
+    let done = if session.container || session.sandbox {
+        let done = run_isolated(context, &files, &session, &record, &mut log).await;
+        if session.sandbox {
+            end_processes(&session.marker, leader);
+        }
+        done
     } else {
         let done = run(context, &files, &session, &record, &mut log).await;
         end_processes(&session.marker, leader);
@@ -788,9 +794,9 @@ fn identity(context: &Context<'_>, session: &Session) -> Option<String> {
         .map(|operator| format!("{operator} via Spillway Agent ({})", session.model))
 }
 
-/// The session in its container, then the commit of its work when it says it is done. What an
+/// The session in its container or its sandbox, then the commit of its work when it says it is done. What an
 /// agent that did not finish leaves stays in the worktree, for the next attempt.
-async fn run_contained(
+async fn run_isolated(
     context: &Context<'_>,
     files: &Files,
     session: &Session,
@@ -799,18 +805,13 @@ async fn run_contained(
 ) -> Result<(Option<i32>, Vec<u8>), String> {
     let said = |e: ContractError| e.message;
     let isolation = isolation(context, record).await.map_err(said)?;
-    let isolation = isolation.ok_or("the project no longer isolates its agents: start again")?;
-    let engine = context.engine_for_changes().map_err(said)?;
-    let engine = engine.as_ref();
-    let ready = contained::ready(
-        context,
-        engine,
-        &isolation,
-        &session.provider,
-        &session.role,
-    )
-    .await
-    .map_err(said)?;
+    let mode = match session.sandbox {
+        true => Mode::Sandbox,
+        false => Mode::Container,
+    };
+    let isolation = isolation
+        .filter(|isolation| isolation.mode == mode)
+        .ok_or("the project no longer isolates its agents this way: start again")?;
     let env = [
         (MARKER, session.marker.clone()),
         ("SPILLWAY_MODEL", session.model.clone()),
@@ -829,7 +830,22 @@ async fn run_contained(
         env: env.map(|(name, value)| (name.into(), value)).into(),
         limit: Duration::from_secs(session.timeout_seconds),
     };
-    let end = contained::run(context, engine, ready, work, &mut |line| log.line(line)).await?;
+    let mut each = |line: &str| log.line(line);
+    let end = if session.sandbox {
+        let ready = sandboxed::ready(context, &session.provider)
+            .await
+            .map_err(said)?;
+        let marker = (MARKER, session.marker.as_str());
+        sandboxed::run(context, ready, work, marker, &mut each).await?
+    } else {
+        let engine = context.engine_for_changes().map_err(said)?;
+        let engine = engine.as_ref();
+        let (provider, role) = (&session.provider, &session.role);
+        let ready = contained::ready(context, engine, &isolation, provider, role)
+            .await
+            .map_err(said)?;
+        contained::run(context, engine, ready, work, &mut each).await?
+    };
     if end.code == Some(0) {
         let repo = project::resolve(&context.root, &record.project)
             .map_err(said)?

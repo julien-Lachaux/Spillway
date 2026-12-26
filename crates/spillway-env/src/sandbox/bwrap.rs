@@ -21,6 +21,9 @@ const SCOPES: &str = "systemd-run";
 const OLDEST: (u32, u32) = (0, 8);
 /// The first `systemd-run` that may replace `$` in the arguments, and can be told not to.
 const EXPANDS: u32 = 254;
+/// The first whose scopes end as a whole when one of their programs exceeds the memory, and can be
+/// told not to.
+const ENDS_ALL: u32 = 253;
 const LIMIT: Duration = Duration::from_secs(20);
 const MEMORY_FOLDER_BYTES: u64 = 256 << 20;
 const PERIOD_MICROSECONDS: f64 = 100_000.0;
@@ -131,8 +134,7 @@ impl Sandbox for Bubblewrap<'_> {
             return Ok(());
         }
         let said = clean_text(said.trim(), 300);
-        // The words of bubblewrap when user namespaces are restricted.
-        let hint = match said.contains("uid map") || said.contains("namespace") {
+        let hint = match may_be_restricted(&said) {
             true => {
                 "; user namespaces may be restricted here (on Ubuntu, the operator allows bwrap \
                  in AppArmor: see the documentation of the sandbox)"
@@ -176,6 +178,10 @@ fn scope(version: u32, limits: ResourceLimits) -> Vec<String> {
         .to_vec();
     if version >= EXPANDS {
         args.push("--expand-environment=no".into());
+    }
+    if version >= ENDS_ALL {
+        // A build that is too big fails; the agent goes on.
+        args.push("--property=OOMPolicy=continue".into());
     }
     args.push(format!("--property=MemoryMax={}", limits.memory_bytes()));
     args.push("--property=MemorySwapMax=0".into());
@@ -246,6 +252,8 @@ fn arguments(confined: &Confined<'_>) -> Vec<OsString> {
         add!("--unshare-net");
     }
     add!("--cap-drop", "ALL", "--new-session", "--die-with-parent");
+    // The kernel ends all the others before the first process is seen as ended.
+    add!("--as-pid-1");
     // The filter is the standard input, which the program does not get.
     add!("--seccomp", "0", "--hostname", "sandbox");
     add!("--clearenv");
@@ -303,6 +311,13 @@ fn in_memory(_content: &[u8]) -> io::Result<File> {
     Err(io::Error::other("the sandbox only exists on Linux"))
 }
 
+/// Whether bubblewrap failed as it does when user namespaces are restricted: it gets none, or one
+/// without any right, and then stops at the first step that needs one.
+fn may_be_restricted(said: &str) -> bool {
+    let words = ["uid map", "namespace", "not permitted", "Permission denied"];
+    words.iter().any(|word| said.contains(word))
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
@@ -310,6 +325,20 @@ mod tests {
 
     fn limits() -> ResourceLimits {
         ResourceLimits::new(1.5, 1 << 30, 100).unwrap()
+    }
+
+    #[test]
+    fn a_restriction_of_user_namespaces_is_recognized() {
+        for said in [
+            "bwrap: setting up uid map: Permission denied",
+            "bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted",
+            "bwrap: No permissions to create a new namespace",
+        ] {
+            assert!(may_be_restricted(said), "{said}");
+        }
+        for said in ["bwrap: execvp /bin/sh: No such file or directory", ""] {
+            assert!(!may_be_restricted(said), "{said}");
+        }
     }
 
     #[test]
@@ -337,7 +366,9 @@ mod tests {
             assert!(args.iter().any(|a| a == expected), "{expected}: {args:?}");
         }
         assert_eq!(args.last().unwrap(), "--");
-        assert!(!args.iter().any(|a| a.starts_with("--expand")));
+        let recent = |a: &String| a.starts_with("--expand") || a.contains("OOMPolicy");
+        assert!(!args.iter().any(recent), "{args:?}");
+        assert!(scope(253, limits()).contains(&"--property=OOMPolicy=continue".to_string()));
         assert!(scope(254, limits()).contains(&"--expand-environment=no".to_string()));
     }
 

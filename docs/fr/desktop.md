@@ -31,16 +31,24 @@ sa version.
   « Annuler » ou Échap revient en arrière.
 - Un écran sur un environnement qui ne répond pas, ou qui parle un autre contrat, le dit au-dessus de son
   contenu, avec ce qu'il faut faire.
-- La cloche liste les dernières notifications non lues. La barre d'état résume chaque environnement et les
-  tâches, et finit par la version du client.
+- La cloche liste les dernières notifications non lues : ce qui vous attend encore, et ce qui est terminé
+  (runs en échec, tâches finies, pull requests fusionnées, mises à jour). « Notifications » les liste toutes,
+  et marque chacune comme lue ou non lue. La barre d'état résume chaque environnement et les tâches, et finit
+  par la version du client.
 - Touches : `Ctrl K` ou `/` pour la palette, `g` puis une lettre pour une section, `n` pour un nouvel atelier,
   `t` pour une nouvelle tâche, `?` pour la liste des touches, où toutes sauf `Ctrl K` peuvent être changées.
   Les flèches se déplacent dans le « ⋯ » d'une ligne.
 - « Orchestrateur » a les onglets « Tâches », « Projets » (déplacer un projet) et « Processus ». La page d'une
   tâche donne sa carte, sa pull request et l'atelier où essayer le travail.
+- Une nouvelle tâche rappelle les modèles de son niveau, lus dans le `routing.toml` de ce poste ; la
+  matrice en choisit un, il n'y a pas de choix manuel. Une tâche de niveau 5 peut être validée dès sa
+  création. Une tâche qui attend le niveau le plus haut peut être validée, ou passée au niveau du dessous.
 - « Aperçu » mène à un nouvel atelier ou une nouvelle tâche et montre l'orchestrateur de chaque projet.
-  « Journal » filtre par environnement, projet, agent, type et gravité. Une clé de déploiement trouvée
-  révoquée par une vérification apparaît dans « À traiter ».
+  « Journal » filtre par environnement, projet, agent, type et gravité. Il montre les tentatives des agents,
+  les passages des règles, et ce qui a changé dans les ateliers, les environnements et les projets. Ces
+  derniers changements sont constatés par cette application quand elle lit les environnements : un changement
+  fait pendant qu'elle était fermée porte la date de son ouverture. Une clé de déploiement trouvée révoquée
+  par une vérification apparaît dans « À traiter ».
 - « Règles » montre, pour un projet, ce qui déclenche chaque règle, ce qu'elle lance et où, avec un
   interrupteur par environnement et l'historique de ses passages. Les règles sont écrites dans le projet
   ([`.spillway/rules.toml`](spillway-project.md#règles)) ; seuls les interrupteurs changent ici. Le nom d'un
@@ -58,10 +66,31 @@ sa version.
 
 ## Fraîcheur des données
 
-La fenêtre relit tout chaque minute tant qu'elle est visible, et dès qu'elle le redevient après plus d'une
-minute. Ce qui est affiché reste jusqu'à la réponse. L'heure de la dernière lecture est en haut, avec un bouton
+La fenêtre relit tout chaque minute tant qu'elle est visible, et aussitôt quand vous y revenez après
+plus de 30 secondes. Ce qui est affiché reste jusqu'à la réponse. L'heure de la dernière lecture est en haut, avec un bouton
 « Actualiser » pour relire tout de suite. Les réglages ne sont pas relus : un changement fait dans leurs fichiers
 hors de l'application apparaît après l'action suivante, ou au prochain démarrage.
+
+## Alertes, icône et arrière-plan
+
+« Configuration > Notifications et zone de notification » choisit ce dont le système est averti, et permet de
+l'essayer. L'application lit pour cela les environnements toutes les 2 minutes, fenêtre fermée ou non.
+
+- Une alerte dit ce qui s'est passé et nomme l'environnement ou le projet, jamais un titre, une branche ou un
+  message : elle peut s'afficher sur un écran verrouillé. Le détail est dans la fenêtre.
+- L'icône de la zone de notification montre combien de tâches sont en cours et ce qui vous attend. Son menu
+  ouvre la fenêtre, met les alertes en pause jusqu'à la fin de l'application, et quitte.
+- Fermer la fenêtre laisse l'application en arrière-plan tant que l'icône est affichée. Sans l'icône, fermer
+  quitte. **GNOME n'affiche pas d'icône sans une extension** (comme AppIndicator) ; sous Linux, l'icône demande
+  aussi `libayatana-appindicator3`.
+- Relancer l'application ramène la fenêtre de celle qui tourne.
+- Sous Windows, l'application écrit son nom d'affichage dans le registre du compte courant, sans quoi le
+  système ignore ses alertes. Il n'y a pas de désinstalleur : après avoir supprimé l'application, retirez la clé
+  dans PowerShell :
+
+  ```powershell
+  Remove-Item "HKCU:\Software\Classes\AppUserModelId\dev.spillway.desktop"
+  ```
 
 ## Mettre en place depuis la fenêtre
 
@@ -70,10 +99,15 @@ ligne de commande ([spec](../../specs/spec-ui-data.md#setting-up-environment-git
 
 - **Ajouter un environnement** prend l'adresse et les rôles de la machine, essaie la connexion, montre où mène
   vraiment l'adresse et l'empreinte de la clé d'hôte, puis ajoute la machine une fois que vous avez confirmé.
-  Les rôles remplacent ceux de la machine.
-- **Votre GitHub App**, au premier lancement, sur la page de liaison et dans **Configuration > GitHub**, ouvre
-  le formulaire de GitHub déjà rempli et enregistre le client id de
-  [votre app](projects.md#votre-github-app-une-fois). La liaison est proposée une fois qu'il y en a une.
+  Les rôles remplacent ceux de la machine : si cela en retirait, ou s'ils ne peuvent pas être lus, la fenêtre
+  le dit et attend que vous choisissiez entre les remplacer et les garder.
+- La page d'un environnement change ses rôles (**Modifier les rôles**), son runner (**Modifier le runner**) et
+  son identité Git (**Configurer**). Les adresses e-mail sont envoyées à l'environnement et ne sont plus jamais
+  affichées.
+- **Votre GitHub App**, au premier lancement, sur la page de liaison et dans **Configuration > GitHub**, se met
+  en place en [quatre étapes guidées](guide/github.md) : créer
+  [votre app](projects.md#votre-github-app-une-fois), donner son client id, lier votre compte, installer l'app.
+  Chaque étape est vérifiée, et la configuration peut être quittée puis reprise.
 - **Configuration > GitHub** montre le compte lié et permet de le délier. Cela n'efface que les jetons de ce
   poste ; la page dit comment révoquer l'accès sur GitHub.
 - **Créer un projet** et **Lier un dépôt existant** demandent quoi et où, puis vérifient tout ce dont le
@@ -81,11 +115,47 @@ ligne de commande ([spec](../../specs/spec-ui-data.md#setting-up-environment-git
   accès Git à GitHub, les permissions de votre app et la place sur l'environnement. Ce qui manque est accompagné
   de ce qui le répare. La liste des dépôts contient ceux auxquels la GitHub App a accès, et dit si chacun a
   `.spillway/`. La page d'un projet sur GitHub y mène aussi.
+- **La clé SSH de ce poste**, que Git montre à GitHub, est créée par ces vérifications quand il n'y en a pas
+  (`~/.ssh/id_ed25519`), puis la fenêtre vous guide pour l'ajouter à votre compte GitHub. Un fichier existant
+  n'est jamais remplacé. S'il ne reste que la clé privée, sa partie publique est réécrite à côté.
+  - La phrase secrète est à votre choix. **Sans elle, tout programme lancé sous votre compte, agents compris, peut
+    pousser sur vos dépôts avec la clé.**
+  - Avec elle, la phrase est demandée une fois à chaque ouverture de l'application, au premier accès à GitHub.
+    Elle reste dans la mémoire de l'application. La clé peut aussi être dans `ssh-agent` : rien n'est alors
+    demandé. Les connexions aux environnements n'utilisent pas cette phrase : pour elles, chargez la clé dans
+    `ssh-agent`.
+  - Dans l'application, `ssh` s'adresse à l'application, et non plus à une autre fenêtre de votre système. Sous
+    Windows, il faut l'OpenSSH du système, 8.4 ou plus récent ; sous macOS, chargez la clé dans `ssh-agent`.
+- Un nouveau projet est ensuite [décrit](guide/start.md#décrire-le-projet) : votre idée, la réponse d'un modèle
+  que vous interrogez vous-même, les points qui vous reviennent, les agents qui en découlent. Le dépôt est
+  créé à la fin. Ce que vous saisissez reste jusque-là sur ce poste, dans `briefs.json` du dossier d'état du
+  client ; un texte qui semble contenir un secret n'est pas gardé. La définition d'un projet existant s'écrit
+  ou se complète de la même façon, par une pull request.
 - Un déploiement montre l'état de chaque étape. La clé de déploiement est la seule faite à la main :
   l'application la copie, ouvre la page de GitHub et voit quand elle est ajoutée. Une étape en échec se relance seule. Un déploiement interrompu
   est listé pour être repris ou abandonné ; l'abandonner le retire seulement de la liste, et ne défait rien sur
   GitHub ni sur l'environnement. Restez sur la page pendant qu'il tourne : la quitter laisse finir l'étape en
   cours et n'en commence pas d'autre.
+- La page d'un projet lit son dépôt sur GitHub à l'ouverture, et à la demande. **Règles GitHub** compare chaque
+  ruleset à celle que le projet attend
+  ([`[[github.rules]]`](../../specs/spec-project-definition.md#expected-github-settings-github)) : en rouge
+  quand elle manque ou est désactivée, en orange quand elle diffère. Parmi les contrôles, Spillway n'exige que
+  les deux revues (pull request et sécurité), que la CI du projet lance et publie sous les noms donnés par le
+  projet (`[github.reviews]`) ; les autres sont montrés sans être comparés. Spillway ne voit jamais qui peut
+  contourner une ruleset. **Terminer les réglages** parcourt ce qui reste, une étape à la fois : l'accès de
+  l'app, la clé de déploiement, les rulesets et la branche par défaut. Spillway écrit les fichiers à importer et
+  ouvre la bonne page ; il ne change jamais ces réglages lui-même.
+- **Revues exigées**, sur la page d'un projet, nomme les deux jobs de la CI qui relisent ses pull requests et sa
+  sécurité, et dit quand la CI n'a pas un tel job. **Choisir** liste les jobs lus dans `.github/workflows`, sur la
+  branche par défaut ; ceux qui ne peuvent pas être exigés sont listés avec la raison (un nom connu seulement
+  quand le job tourne, un workflow qui n'est pas lancé sur toutes les pull requests, un nom utilisé deux fois). Le
+  choix ouvre une pull request sur `.spillway/project.toml`, avec l'accès Git de ce poste, et s'applique une fois
+  fusionnée. La ruleset sur GitHub exige encore les anciens noms à ce moment : mettez-la à jour aussi. Spillway ne
+  juge ni les filtres `branches` ni le `if` d'un job, et ne liste pas une CI autre que GitHub Actions : écrivez
+  alors ses deux contrôles dans `[github.reviews]` à la main.
+- **Changer**, à côté du groupe d'un projet, déplace son clone sur tous les environnements, ou sur aucun. C'est
+  refusé tant que le projet a des ateliers ou qu'un orchestrateur le gère, et les commandes déjà approuvées sont
+  à approuver de nouveau.
 
 Elle lance `ssh` et `ssh-keygen` pour un environnement, `curl` et le trousseau du système pour GitHub, `git` et
 `spillway-project` pour adopter Spillway. Les programmes du système doivent être dans le `PATH` de l'application.
@@ -124,7 +194,9 @@ Sur un environnement distant, cela utilise la clé de votre
   demande jamais.
 
 **Donnez une phrase secrète à cette clé, et ne la mettez jamais sur un environnement.** Sous Windows,
-l'application ne sait pas encore demander la phrase secrète : utilisez `ssh-agent`.
+l'application ne peut demander la phrase secrète qu'avec l'OpenSSH du système, 8.4 ou plus récent (`ssh -V`
+répond `OpenSSH_for_Windows`) : s'il est plus ancien, ou si le `ssh` de Git passe avant dans le `PATH`,
+mettez-le à jour ou changez l'ordre, ou utilisez `ssh-agent`. Sous macOS, utilisez `ssh-agent`.
 
 **Configuration > Approbations** permet d'utiliser `ssh-agent` à la place, désactivé par défaut. Tant que la clé
 est chargée, tout programme de votre compte peut l'utiliser, y compris un agent qui y tourne. Chargez-la avec
@@ -226,7 +298,9 @@ demandent les scripts de compilation (ils la nomment en échouant), donné dans 
 
 ## Dépendances
 
-`tauri` et `tauri-build` sont épinglés à une version exacte. La CI lance `cargo deny` sur les deux fichiers de
+`tauri`, `tauri-build` et `tauri-plugin-single-instance` sont épinglés à une version exacte. Sous Linux, les
+alertes passent par la crate `dbus` que `tauri` utilise déjà ; `tauri-winrt-notification` et `winreg` ne servent
+que sous Windows. La CI lance `cargo deny` sur les deux fichiers de
 verrou avec `.github/deny.toml`.
 
 Le `Cargo.lock` de la coque verrouille aussi les dépendances des crates du workspace qu'elle utilise : un
@@ -237,4 +311,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 4ecc5094c7b28e01fa6b303d7df36f309455982c -->
+<!-- translates: 1d1d55cea4bc43d30888535ce761b195a43d84c3 -->

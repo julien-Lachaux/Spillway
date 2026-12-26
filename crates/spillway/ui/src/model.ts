@@ -4,9 +4,11 @@ import type { InjectionKey, Ref } from "vue";
 
 import type {
   EnvironmentSnapshot,
+  GroupValue,
   Issue,
   JournalEntry,
   JournalLine,
+  KnownGroup,
   Orchestrator,
   ProjectGroup,
   ProjectRules,
@@ -20,7 +22,7 @@ import type {
 } from "./data/types";
 import { environmentReason, workspaceReason } from "./failure";
 import { href } from "./route";
-import { checkFailure, overviewText, text, warningText } from "./strings";
+import { checkFailure, overviewText, rulesetState, text, warningText } from "./strings";
 
 /** Default resource alert thresholds (2026-12-19): client configuration. */
 export const thresholds = { cpu: 85, memory: 85 };
@@ -33,6 +35,14 @@ export const ownThresholdsKey: InjectionKey<Ref<OwnThresholds>> = Symbol("own th
 
 export function environmentName(environment: EnvironmentSnapshot): string {
   return environment.name ?? environment.address ?? "?";
+}
+
+/**
+ * A run labelled as from this workspace: `tests-start` labels with the slug, `runq-remote`
+ * with `<worktree folder>@<branch>` unless a label is given.
+ */
+export function launchedFrom(run: { task: string }, slug: string): boolean {
+  return run.task === slug || run.task.startsWith(`${slug}@`);
 }
 
 /** An environment whose roles are not known is taken to run workspaces. */
@@ -111,7 +121,9 @@ export function orchestratorProjects(orchestrators: Orchestrator[], tasks: Track
 
 export type Level = "ok" | "info" | "warning" | "danger";
 
-/** How a line of the journal reads: how it ended, else information. */
+export const levelGlyph: Record<Level, string> = { ok: "●", info: "·", warning: "▲", danger: "×" };
+
+/** How an attempt of the journal reads: how it ended, else information. */
 export function journalLevel(entry: JournalEntry): Level {
   if (entry.event === "finish") {
     return entry.outcome === "done" ? "ok" : entry.outcome === "quota" ? "warning" : "danger";
@@ -122,8 +134,11 @@ export function journalLevel(entry: JournalEntry): Level {
   return "info";
 }
 
-/** The journal with what only the start of an attempt says: its task, project and agent. */
-export function journalLines(lines: JournalLine[]) {
+type AttemptLine = Extract<JournalLine, { entry: JournalEntry }>;
+
+/** The attempts with what only the start of each says: its task, project and agent. */
+export function journalLines(all: JournalLine[]) {
+  const lines = all.filter((line): line is AttemptLine => "entry" in line);
   const starts = new Map(
     lines.flatMap((l) =>
       l.entry.event === "start" ? [[`${l.environment}/${l.entry.id}`, l.entry] as const] : [],
@@ -196,6 +211,12 @@ export function describe(issue: Issue) {
         detail: text.issue.keyRevokedDetail(name),
         href: href("projects", issue.project),
       };
+    case "github-rules":
+      return {
+        title: text.issue.githubRules(issue.rules.length, issue.project),
+        detail: `${issue.rules.map((r) => `${r.name} (${rulesetState[r.state].toLowerCase()})`).join(", ")}.`,
+        href: href("projects", issue.project),
+      };
   }
 }
 
@@ -224,6 +245,7 @@ export function issueTarget(issue: Issue): { label: string; href: string } | nul
     case "commands":
       return to("approvals", "approvals");
     case "key-revoked":
+    case "github-rules":
       return to("project", "projects", issue.project);
     case "cpu":
     case "memory":
@@ -294,3 +316,19 @@ export const agentHref = (project: string, agent: string): string => href("proje
 /** An argv as it is read: an argument that is not plain is quoted. Nothing runs this text. */
 export const commandText = (argv: string[]): string =>
   argv.map((a) => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(a) ? a : JSON.stringify(a))).join(" ");
+
+/** A repository as GitHub names it; another forge keeps its name in front. */
+export const repositoryName = (remote: string) => remote.replace(/^github\//, "");
+
+/** `owner/repo`, or `<forge>/<owner>/…/<repo>`: the environment has the last word. */
+export function isRepository(value: string): boolean {
+  const parts = value.split("/");
+  const plain = parts.every((p) => /^[\w.-]+$/.test(p) && !p.includes("..") && p !== ".");
+  return plain && (parts.length === 2 || (parts.length > 2 && ["github", "gitlab"].includes(parts[0]!)));
+}
+
+/** The name of a new group; one that exists may have any name its environment took. */
+export const isGroupName = (name: string, exists: boolean) => exists || /^[a-z0-9][a-z0-9-]{0,99}$/.test(name);
+
+/** What a group is, when no environment contradicts it. */
+export const agreed = (group: KnownGroup): GroupValue | null => (group.values.length === 1 ? group.values[0]! : null);

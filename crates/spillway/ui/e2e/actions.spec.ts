@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { axeViolations, expect, open, test, title } from "./fixtures";
+import { axeViolations, expect, holdWithPointer, open, test, title } from "./fixtures";
 
 const remove = "Supprimer l'atelier";
 const clean = "#/workspaces/local%2Fdemo-lib-docs-readme";
@@ -66,7 +66,7 @@ test.describe("the confirm dialog", () => {
 
   test("shows why a removal is refused", async ({ page }) => {
     await open(page, dirty);
-    await button(page, remove).click({ delay: 900 });
+    await holdWithPointer(page, button(page, remove));
     await dialog(page).getByRole("button", { name: "Supprimer", exact: true }).click();
     await expect(page.getByRole("alert")).toHaveText("L'action a échoué : worktree_dirty");
     await expect(title(page)).toHaveText("fix/login");
@@ -102,8 +102,10 @@ test("runs the actions that need no confirmation", async ({ page }) => {
   const name = "Environnement dev-server-2 injoignable";
   await page.getByRole("button", { name: /^Toutes/ }).click();
   await button(page, `Marquer lue : ${name}`).click();
-  await expect(button(page, `Lu : ${name}`)).toBeFocused();
-  await expect(button(page, `Lu : ${name}`)).toHaveAttribute("aria-disabled", "true");
+  await expect(button(page, `Marquer non lue : ${name}`)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(button(page, `Marquer lue : ${name}`)).toBeFocused();
+  await expect(page.getByRole("listitem").filter({ hasText: "PR #8 fusionnée" })).toBeVisible();
 });
 
 test.describe("a silent environment", () => {

@@ -52,12 +52,12 @@ contract number does not move):
 
 | Command | Class | Behaviour |
 | --- | --- | --- |
-| `agent.start` | M | `slug`, `role`, `provider`, `model`, `brief` (text, 64 KiB at most), `attempt`, `timeout_seconds`. Starts a detached session in the workspace's worktree. `busy` if one is alive there. `not_configured` when the project's definition (at the default base branch or in the worktree) cannot be read, or asks for `agents.isolation = "container"` on an environment that lacks what containers need: never a fallback to the environment. |
+| `agent.start` | M | `slug`, `role`, `provider`, `model`, `brief` (text, 64 KiB at most), `attempt`, `timeout_seconds`. Starts a detached session in the workspace's worktree. `busy` if one is alive there. `not_configured` when the project's definition (at the default base branch or in the worktree) cannot be read, or asks for `agents.isolation = "sandbox"` or `"container"` on an environment that lacks what that mode needs: never a fallback to the environment. |
 | `agent.show` | R | `state` (`running`, `exited`), `exit_code`, `started_at`, `finished_at`, `tokens_in`, `tokens_out` (null when unknown), `outcome` (`done`, `gave-up`, `quota`, `error`). |
 | `agent.stop` | M | `slug`. Stops the session's process group. |
 | `agent.logs` | R | `slug`, `tail?`: raw lines, untrusted. |
 | `workspace.changes` | R | `slug`, `base`: commit, clean or not, files with added and removed lines. |
-| `provider.check` | R | per provider: `configured`, `responds` (tested only with `test: true`). |
+| `provider.check` | R | per provider: `configured`, `responds` (tested only with `test: true`, and only that of `provider` when given), `quota` and `note` as `providers.toml` writes them. |
 
 The command that runs a provider's agent is read from the dev environment's own configuration
 (an argv per provider, never a shell). `agent.start` takes **no argv and no environment
@@ -110,7 +110,8 @@ any non-final state `-> failed`; `failed -> waiting` only by `task.retry`.
 ### Levels and models
 
 - The level (1 to 5) comes from the brief and is never changed by the orchestrator: it is passed
-  as is to `pick`, with `--failures`.
+  as is to `pick`, with `--failures`. Only the operator changes it, and only downwards, on a
+  task that waits for an approval (`task.lower-level`).
 - `pick` is the library call behind `spillway-orchestrator routing pick`, with the matrix of this
   machine (the operator's copy).
 - Approval needed (exit 5): the task waits with `approval`. `task.approve` (operator) runs
@@ -202,7 +203,8 @@ is not copied by the orchestrator: the managed agent definition tells the agent 
 | Command | Class | Arguments and result |
 | --- | --- | --- |
 | `version`, `status` | R | version and contract; state, since when, projects, counts per task state |
-| `project.assign` | O | `project`, `environments[]`: starts managing it |
+| `configuration.import` | O | `matrix`, `environments[]?`, `shared_agents?`: see [A remote orchestrator](#a-remote-orchestrator); answers `environments`, `public_key` |
+| `project.assign` | O | `project`, `environments[]`: starts managing it. `not_configured` if one of them is not known here. |
 | `project.stop` | O | `project`, `stop_tasks?`: its waiting tasks are no longer given out, its rules no longer start. Refused with `tasks_running` (their ids in `details.tasks`) while tasks are at work, unless `stop_tasks`: they are stopped and wait again. |
 | `project.start` | O | `project`: works on it again |
 | `project.export`, `project.import`, `project.release` | O | used to move a project |
@@ -211,6 +213,7 @@ is not copied by the orchestrator: the managed agent definition tells the agent 
 | `task.stop` | M | stops the session; `failed` (`stopped`). The workspace stays. |
 | `task.retry` | M | `failed -> waiting`, attempts kept |
 | `task.approve` | O | `task`, `level`, `by`, `reason?`; and `repo` under the operator account of a remote environment |
+| `task.lower-level` | O | `task`, `level`: under the task's and under the highest one; refused (`invalid_state`) when the task does not wait for an approval, or when a default or its failures would send it back up |
 | `task.link`, `task.publication`, `task.pull-request` | O | data from the client |
 | `rule.list`, `rule.enable`, `rule.runs` | R, O, R | [spec-rules.md](spec-rules.md) |
 | `provider.list` | R | per provider and dev environment: configured, responds; `test: true` tests now |
@@ -241,6 +244,18 @@ back to `waiting`; (2) `project.export`; (3) `project.import` and `project.assig
 one. A project is managed by an orchestrator only between `assign` and `release`; the client
 refuses to assign it twice, and an orchestrator that cannot reach the other refuses the move.
 Journal events stay where they were written.
+
+A project that works on `local` does not move: `local` is another machine for the new orchestrator.
+
+### A remote orchestrator
+
+The client sends its configuration (`spillway orchestrator configure`, `configuration.import`):
+the matrix without the projects this orchestrator does not manage, and the environments the operator
+names, with their confirmed host keys. Never the GitHub access, a private key or the rest of the
+list. A machine that also has the role `dev` is refused (`not_permitted`), unless the operator
+accepts it (`shared_agents`): its agents could read the key. What the operator wrote on that machine is
+not replaced: `invalid_state`. The orchestrator makes its own SSH key and gives only the public
+part. Every connection then presents that key alone.
 
 ## Rules (reactions)
 
@@ -285,12 +300,15 @@ is processed; a session that is gone gives a failed attempt `interrupted` (outco
   interpreted as commands, never passed to a shell, control characters stripped on display.
 - The orchestrator never runs a project's command itself and holds no forge token.
 - It needs an SSH key to reach the dev environments. That key must be restricted on each of them
-  to `spillway-env rpc` and `spillway-env version` (forced command, root-owned keys file).
+  (root-owned keys file) with the forced command `spillway-env gate orchestrator <project>...`:
+  `version`, and `rpc` as the actor `orchestrator`, for the commands of the scheduler and the
+  projects named only. The list is one constant
+  (`ORCHESTRATOR_COMMANDS`), checked by the tests of both programs.
 - **On an environment that is both `orchestrator` and `dev` with shared agents, an agent can read
   that key, the state, the matrix and the journal; on a local one, which has one account, it can
-  also approve its own level 5.** The
-  orchestrator warns on such an environment and does not refuse it (the workstation needs both
-  roles), and runs no unattended level 5 there until agents are isolated.
+  also approve its own level 5.** The orchestrator warns on such an environment. It does not refuse
+  the workstation, which needs both roles; a remote one gets its key only if the operator accepts it
+  (`shared_agents`). It runs no unattended level 5 there until agents are isolated.
 
 ## Errors
 

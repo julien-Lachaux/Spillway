@@ -30,7 +30,7 @@ avoir [`spillway-env`](../install.md).
 | **Runner** | exécute les runs envoyés par les autres |
 | **Orchestrateur** | peut porter l'orchestrateur d'un projet |
 
-Un environnement peut en avoir plusieurs.
+Un environnement peut en avoir plusieurs. **Modifier les rôles**, sur la page d'un environnement, les remplace.
 
 ## Limites et alertes
 
@@ -51,4 +51,4 @@ propose aucune action tant que la machine ne répond pas. Voir le
 **Retirer l'environnement** la fait oublier par ce poste. Rien n'est effacé sur la machine.
 
 Les commandes sont dans [environnements et ateliers](../environments.md).
-<!-- translates: 7e770da5513e1d80eef3b5b441a85a84941ea3bf -->
+<!-- translates: 03b049da1c07181f4c6683fb6af75e16b9ea0e32 -->

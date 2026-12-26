@@ -593,7 +593,8 @@ fn unlinking_waits_for_a_renewal_in_progress() {
 #[test]
 fn nothing_is_created_unless_every_check_passes() {
     type Break = fn(&Home);
-    let cases: [(Break, &str); 12] = [
+    const REFUSED: &str = "git@github.com: Permission denied (publickey).\n";
+    let cases: [(Break, &str); 13] = [
         (
             |h| fs::remove_file(h.path("bin/spillway-project")).unwrap(),
             "spillway-project is not on this workstation",
@@ -614,11 +615,13 @@ fn nothing_is_created_unless_every_check_passes() {
             "is not published",
         ),
         (
+            |h| h.write("git.refused", REFUSED),
+            "this account has no SSH key",
+        ),
+        (
             |h| {
-                h.write(
-                    "git.refused",
-                    "git@github.com: Permission denied (publickey).\n",
-                )
+                h.write("git.refused", REFUSED);
+                h.write(".ssh/id_ed25519.pub", "ssh-ed25519 AAAA test\n");
             },
             "Permission denied (publickey)",
         ),
@@ -782,7 +785,7 @@ fn the_mode_of_the_agents_changes_by_a_pull_request() {
 fn a_mode_that_cannot_be_asked_for_leaves_no_clone() {
     let isolated = format!("{DEFINITION}[agents]\nisolation = \"container\"\n");
     let home = with_definition(&isolated, &base64(&isolated));
-    let o = home.run(&["project", "mode", "acme/demo", "sandbox"]);
+    let o = home.run(&["project", "mode", "acme/demo", "shared"]);
     assert_eq!(o.status.code(), Some(2));
     home.write("refused", "");
     let shared = ["project", "mode", "acme/demo", "standard"];

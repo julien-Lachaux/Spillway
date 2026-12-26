@@ -9,7 +9,7 @@ import type { DataClient } from "../data/client";
 import type { OfferedEnvironment, Role } from "../data/types";
 import { CommandFailure, explain, type Explained } from "../failure";
 import { href } from "../route";
-import { formText as say, role, roleHelp, text } from "../strings";
+import { envSettingsText, formText as say, role, roleHelp, text } from "../strings";
 import TechnicalDetail from "../components/TechnicalDetail.vue";
 
 const props = defineProps<{ client: DataClient }>();
@@ -24,7 +24,7 @@ const fieldOf: Record<string, Field> = {
   ssh_key_refused: "address",
 };
 
-const step = ref<"form" | "confirm" | "roles">("form");
+const step = ref<"form" | "confirm" | "replace" | "roles">("form");
 const form = reactive({ name: "", address: "", roles: ["dev"] as Role[] });
 const offered = ref<OfferedEnvironment | null>(null);
 /** The operator says the fingerprint is the machine's: never ticked for them. */
@@ -35,6 +35,12 @@ const failure = ref<(Explained & { field: Field | null }) | null>(null);
 const heading = useTemplateRef("heading");
 const id = useId();
 const perform = usePerform();
+/**
+ * A request replaces every role of the server: one that would remove some, or whose roles in place
+ * are not known, waits for the operator. `null`: they are not known.
+ */
+const removed = ref<Role[] | null>(null);
+const keep = useTemplateRef("keep");
 
 watch(form, () => {
   status.value = "";
@@ -56,6 +62,10 @@ async function go(to: typeof step.value): Promise<void> {
   step.value = to;
   await nextTick();
   (heading.value ?? document.getElementById(`${id}-name`))?.focus();
+}
+
+function leave(name: string): void {
+  if (!busy.value) location.hash = href("environments", name);
 }
 
 /** As the core: checked here first, so that a mistake is told at once and at its field. */
@@ -107,9 +117,46 @@ function back(): void {
   void go("form");
 }
 
+async function rolesInPlace(name: string): Promise<Role[] | null> {
+  try {
+    const found = (await props.client.listEnvironments()).find((e) => e.name === name);
+    return found?.status === "ok" ? (found.info?.roles ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function requestRoles(name: string): Promise<void> {
-  await perform(() => props.client.requestRoles(name, [...form.roles]), say.rolesRequested(name));
+  await perform(
+    async () => void (await props.client.requestRoles(name, [...form.roles])),
+    say.rolesRequested(name),
+  );
   location.hash = href("environments", name);
+}
+
+/** Once the environment is added: nothing it has is removed without the operator's word. */
+async function askRoles(name: string): Promise<void> {
+  const current = await rolesInPlace(name);
+  // `sensei` is what an environment is: no request removes it.
+  const lost = current?.filter((r) => r !== "sensei" && !form.roles.includes(r)) ?? null;
+  if (lost?.length === 0) return requestRoles(name);
+  removed.value = lost;
+  status.value = "";
+  step.value = "replace";
+  await nextTick();
+  // The choice that changes nothing has the focus.
+  keep.value?.focus();
+}
+
+async function replace(): Promise<void> {
+  await attempt(text.connecting, async () => {
+    try {
+      await requestRoles(form.name);
+    } catch (error) {
+      await go("roles");
+      throw error;
+    }
+  });
 }
 
 async function add(): Promise<void> {
@@ -137,7 +184,7 @@ async function add(): Promise<void> {
       return;
     }
     try {
-      await requestRoles(shown.name);
+      await askRoles(shown.name);
     } catch (error) {
       // It is added all the same: only the roles are left to do.
       await go("roles");
@@ -234,6 +281,19 @@ async function add(): Promise<void> {
     </DialogAction>
   </form>
 
+  <div v-else-if="step === 'replace'" class="form">
+    <div role="alert">
+      <p class="reason">{{ removed
+        ? envSettingsText.rolesRemoved(form.name, removed.map((r) => role[r]))
+        : envSettingsText.rolesInPlaceUnknown(form.name) }}</p>
+    </div>
+    <p class="detail">{{ envSettingsText.rolesAsked(form.roles.map((r) => role[r])) }}</p>
+    <DialogAction>
+      <button ref="keep" type="button" :aria-disabled="busy" @click="leave(form.name)">{{ envSettingsText.keepRoles }}</button>
+      <button type="button" class="primary" :aria-disabled="busy" @click="replace">{{ envSettingsText.replaceRoles }}</button>
+    </DialogAction>
+  </div>
+
   <template v-else-if="step === 'roles'">
     <h2 ref="heading" tabindex="-1">{{ say.rolesFailedTitle(form.name) }}</h2>
     <div v-if="failure" class="banner">
@@ -242,7 +302,7 @@ async function add(): Promise<void> {
     </div>
     <p class="actions">
       <a class="btn" :href="href('environments', form.name)">{{ say.openEnvironment }}</a>
-      <button type="button" class="primary" :aria-disabled="busy" @click="attempt(text.connecting, () => requestRoles(form.name))">
+      <button type="button" class="primary" :aria-disabled="busy" @click="attempt(text.connecting, () => askRoles(form.name))">
         {{ say.retryRoles }}
       </button>
     </p>

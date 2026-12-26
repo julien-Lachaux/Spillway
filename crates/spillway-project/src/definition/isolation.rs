@@ -3,10 +3,14 @@
 
 use toml_edit::{DocumentMut, Item, Table, Value};
 
-use super::{agent_settings, validate_toml, Level, Problem, Severity, DEFINITION_PATH};
+use super::{agent_settings, validate_toml, Isolation, Level, Problem, Severity, DEFINITION_PATH};
 
 /// The modes this version of Spillway can provide, as the definition names them.
-pub const ISOLATIONS: [&str; 2] = ["standard", "container"];
+pub const ISOLATIONS: [&str; 3] = [
+    Isolation::Standard.name(),
+    Isolation::Sandbox.name(),
+    Isolation::Container.name(),
+];
 
 fn problem(code: &str, message: &str, hint: &str) -> Vec<Problem> {
     vec![Problem {
@@ -21,7 +25,7 @@ fn problem(code: &str, message: &str, hint: &str) -> Vec<Problem> {
 }
 
 /// Replace a value, and keep the comment beside it.
-fn set(item: &mut Item, text: &str) {
+pub(super) fn set(item: &mut Item, text: &str) {
     let mut new = Value::from(text);
     if let Some(old) = item.as_value() {
         *new.decor_mut() = old.decor().clone();
@@ -40,8 +44,8 @@ pub fn set_isolation(
     // First, so that the problems found are the file's own.
     let settings = agent_settings(text)?;
     // The default does not have to be written.
-    if !settings.container
-        && isolation == ISOLATIONS[0]
+    if settings.isolation == Isolation::Standard
+        && isolation == Isolation::Standard.name()
         && (image.is_none() || image == settings.image())
     {
         return Ok(text.into());
@@ -65,7 +69,7 @@ pub fn set_isolation(
     let changed = document.to_string();
     let settings = agent_settings(&changed)?;
     let undeclared = |p: &Problem| p.code == "agent_image_missing";
-    if settings.container
+    if settings.isolation == Isolation::Container
         && validate_toml(DEFINITION_PATH, &changed, Level::Final)
             .iter()
             .any(undeclared)
@@ -95,7 +99,7 @@ mod tests {
         let on = set_isolation(HEAD, "container", Some(&image())).unwrap();
         assert!(on.starts_with(HEAD), "{on}");
         assert!(on.contains("[agents]\nisolation = \"container\"\n"), "{on}");
-        assert!(agent_settings(&on).unwrap().container);
+        assert_eq!(agent_settings(&on).unwrap().isolation, Isolation::Container);
         let off = set_isolation(&on, "standard", None).unwrap();
         assert_eq!(off, on.replace("\"container\"", "\"standard\""));
         // Back again, with the image that was kept, and once more without a change.
@@ -108,6 +112,14 @@ mod tests {
     }
 
     #[test]
+    fn a_sandbox_needs_no_image() {
+        let on = set_isolation(HEAD, "sandbox", None).unwrap();
+        assert_eq!(agent_settings(&on).unwrap().isolation, Isolation::Sandbox);
+        let off = set_isolation(&on, "standard", None).unwrap();
+        assert!(off.contains("isolation = \"standard\""), "{off}");
+    }
+
+    #[test]
     fn every_way_to_write_the_agents_is_edited() {
         for agents in [
             "agents = { code-review = { enabled = true } }\n",
@@ -115,7 +127,8 @@ mod tests {
         ] {
             let text = format!("{agents}{HEAD}");
             let on = set_isolation(&text, "container", Some(&image())).unwrap();
-            assert!(agent_settings(&on).unwrap().container, "{on}");
+            let isolation = agent_settings(&on).unwrap().isolation;
+            assert_eq!(isolation, Isolation::Container, "{on}");
             assert!(on.contains("code-review"), "{on}");
         }
         let role = format!("{HEAD}[agents.roles.dev-back]\nimage = \"{}\"\n", image());
@@ -132,7 +145,7 @@ mod tests {
             "agent_image_missing"
         );
         for (text, mode, image) in [
-            (HEAD, "sandbox", None),
+            (HEAD, "shared", None),
             (HEAD, "container", Some("--privileged")),
             ("not toml [", "standard", None),
             ("schema_version = 1\n", "standard", None),

@@ -6,6 +6,7 @@ use spillway::client::{Environment, Problem};
 use spillway::environments::{self, Entry, LOCAL};
 use spillway::operator::{self, Key, Refused, Unlock};
 use spillway::transport::Program;
+use spillway::versions;
 use spillway_common::envelope::VersionInfo;
 use spillway_common::request::Actor;
 
@@ -36,6 +37,8 @@ pub trait Fleet: Send + Sync {
         args: Map<String, Value>,
     ) -> Result<Value, Problem>;
 
+    /// The newest stable release published, asked without any account. `None`: none is.
+    fn latest_release(&self) -> Result<Option<String>, String>;
     /// One command under the operator account of a remote environment: what only the operator
     /// decides.
     fn operator_call(
@@ -110,15 +113,27 @@ impl Fleet for SshFleet {
         let actor = Actor::Operator;
         match program {
             Program::Orchestrator => environment.orchestrator(command, args, &actor),
-            // These run a project's hook, or ask every route: they may take long.
+            // These run a project's hook, clone a repository, ask every route or download a binary:
+            // they may take long.
             Program::Env
-                if matches!(command, "workspace.up" | "workspace.down")
-                    || (command == "route.list" && args.contains_key("probe")) =>
+                if matches!(
+                    command,
+                    // A local update downloads the binaries: it must not be cut short.
+                    "workspace.up"
+                        | "workspace.down"
+                        | "group.sync"
+                        | "environment.request-update"
+                        | "environment.request-roles"
+                ) || (command == "route.list" && args.contains_key("probe")) =>
             {
                 environment.long(command, args, &actor, |_| {})
             }
             Program::Env => environment.read(command, args, &actor),
         }
+    }
+
+    fn latest_release(&self) -> Result<Option<String>, String> {
+        Ok(versions::latest()?.map(|v| v.to_string()))
     }
 
     fn operator_call(

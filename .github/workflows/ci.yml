@@ -16,10 +16,11 @@ on:
 permissions:
   contents: read
 
-# A new push to a pull request cancels the run of the previous one, whose result no longer matters.
-# A push to a branch or a tag has a group of its own (its run id): it is never cancelled.
+# A new push to a pull request or to develop cancels the run of the previous one, whose result no
+# longer matters: develop holds it too. A push to main or a tag has a group of its own (its run id):
+# it is never cancelled.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  group: ci-${{ github.event.pull_request.number || (github.ref == 'refs/heads/develop' && 'develop') || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -49,6 +50,22 @@ jobs:
         run: cargo build --locked --workspace --all-targets
       - name: Test (unit + CLI end-to-end)
         run: cargo test --locked --workspace
+      # The escape suite, on the real tools. The limits need the service manager of the account. This
+      # Ubuntu restricts user namespaces and ships a profile for bubblewrap: the operator adds none.
+      - name: Sandbox of agents (bubblewrap)
+        env:
+          SPILLWAY_E2E_SANDBOX: "1"
+          SPILLWAY_E2E_ONLINE: "1"
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y -q bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          sudo loginctl enable-linger "$USER"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          for _ in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/bus" ] && break; sleep 0.2; done
+          try() { cargo test --locked -p spillway-env --test "$1" real_sandbox -- --ignored --nocapture --test-threads=1; }
+          try cli
+          try workspaces
       # It becomes each account in turn, in a temporary folder: only root can.
       - name: Test what the operator decides with two real accounts
         run: |
@@ -79,7 +96,8 @@ jobs:
 
   # The client's Windows side, on x64 and ARM64: Windows Credential Manager, with real round
   # trips under test-only names on these throwaway runners. Library and binary only: the
-  # end-to-end tests use shell scripts as fakes.
+  # other end-to-end tests use shell scripts as fakes. Those of the SSH keys run here with
+  # the OpenSSH of Windows, whose server is an optional part of the system.
   windows-client:
     name: ${{ matrix.name }}
     strategy:
@@ -112,6 +130,51 @@ jobs:
         run: cargo clippy --locked -p spillway -p spillway-project --lib --bins -- -D warnings
       - name: Test (unit tests)
         run: cargo test --locked -p spillway -p spillway-project --lib --bins
+      - name: The OpenSSH server of Windows
+        shell: pwsh
+        run: |
+          $sshd = "$env:SystemRoot\System32\OpenSSH\sshd.exe"
+          if (-not (Test-Path $sshd)) {
+            Get-WindowsCapability -Online -Name 'OpenSSH.Server*' | Add-WindowsCapability -Online
+          }
+          Get-Command ssh, $sshd | Format-List Source, Version
+      - name: Test (the keys and their passphrase, end to end)
+        shell: pwsh
+        run: cargo test --locked -p spillway --test operator --test own_key
+
+  # The same suite on the Ubuntu that restricts user namespaces without a profile for bubblewrap:
+  # refused at first, then allowed by the profile of docs/en/spillway-env.md.
+  sandbox-ubuntu-24:
+    name: sandbox of agents (ubuntu 24.04)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false # nothing after the checkout needs them
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable (2026-12-10)
+        with:
+          toolchain: stable
+      - name: Refused, then allowed by the operator's profile
+        env:
+          SPILLWAY_E2E_SANDBOX: "1"
+          SPILLWAY_E2E_ONLINE: "1"
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y -q bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          sudo loginctl enable-linger "$USER"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          for _ in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/bus" ] && break; sleep 0.2; done
+          try() { cargo test --locked -p spillway-env --test "$1" real_sandbox -- --ignored --nocapture --test-threads=1; }
+          if try cli > restricted.log 2>&1; then echo "expected AppArmor to refuse it" >&2; exit 1; fi
+          grep AppArmor restricted.log || { cat restricted.log; exit 1; }
+          printf '%s\n' 'abi <abi/4.0>,' 'include <tunables/global>' \
+            'profile bwrap /usr/bin/bwrap flags=(unconfined) {' '  userns,' '}' |
+            sudo tee /etc/apparmor.d/bwrap > /dev/null
+          sudo apparmor_parser -r /etc/apparmor.d/bwrap
+          try cli
+          try workspaces
 
   # Known advisories and the origin of the Rust dependencies (.github/deny.toml). A new advisory
   # can fail a change that did not touch the dependency. Read-only, as the whole workflow.
@@ -396,7 +459,7 @@ jobs:
   # Builds third-party crates: no write permission here.
   release-build:
     name: release build
-    needs: [build-test-lint, windows-client, dependency-audit, bash-tooling, ui, release-native]
+    needs: [build-test-lint, sandbox-ubuntu-24, windows-client, dependency-audit, bash-tooling, ui, release-native]
     if: startsWith(github.ref, 'refs/tags/v')
     # Not `latest`: a binary needs at least the glibc it was built with, and Debian 13 (2.41) is
     # older than Ubuntu 26.04 (2.43). scripts/release/check-binaries.sh refuses what is too recent.

@@ -16,6 +16,7 @@ export const screens: [string, string, string, string][] = [
   ["workspace", "#/workspaces/local%2Fdemo-site-fix-login/logs", "fix/login", "listening on :80"],
   ["workspace-information", "#/workspaces/local%2Fdemo-site-fix-login", "fix/login", "Tâche liée"],
   ["workspace-stale", "#/workspaces/dev-server-2%2Fdemo-api-feat-tokens/logs", "feat/tokens", "Journaux inconnus"],
+  ["workspace-starting", "#/workspaces/dev-server-1%2Fdemo-site-feat-search", "feat/search", "Démarrage en cours"],
   ["workspace-unknown", "#/workspaces/local%2Fnothing", "Ateliers", "Cet atelier n'est pas connu."],
   ["new-workspace", "#/workspaces/new", "Nouvel atelier", "La branche par défaut du dépôt"],
   ["runners", "#/runners", "Runners", "Environnements dev rattachés"],
@@ -30,6 +31,11 @@ export const screens: [string, string, string, string][] = [
   ["task-unknown", "#/tasks/local%2Fnothing", "Tâches", "Cette tâche n'est pas connue."],
   ["groups", "#/groups", "Groupes", "tools/demo-cli"],
   ["group", "#/groups/tools", "tools", "Projets du groupe"],
+  ["group-differs", "#/groups/site", "site", "acme/other-context"],
+  ["group-unknown", "#/groups/nothing", "Groupes", "Ce groupe n'est pas connu."],
+  ["new-group", "#/new-group", "Nouveau groupe", "Dépôt de contexte partagé"],
+  ["edit-group", "#/groups/tools/edit", "Modifier le groupe tools", "Enregistrer"],
+  ["edit-group-differs", "#/groups/site/edit", "Modifier le groupe site", "Version à garder"],
   ["new-task", "#/tasks/new", "Nouvelle tâche", "Consignes"],
   ["welcome", "#/welcome", "Bienvenue dans Spillway", "Ajoutez un environnement"],
   ["add-environment", "#/add-environment", "Ajouter un environnement", "Serveur distant (SSH)"],
@@ -44,12 +50,14 @@ export const screens: [string, string, string, string][] = [
   ["project-agent", "#/projects/demo-api/agent-review-release", "demo-api", "Relecteur de version"],
   ["configuration", "#/configuration", "Configuration", "Fournisseurs de modèles"],
   ["configuration-providers", "#/configuration/providers", "Configuration", "Fournisseurs de modèles"],
+  ["configuration-orchestrator", "#/configuration/orchestrator", "Configuration", "Valeurs par défaut de l'orchestrateur"],
   ["configuration-approvals", "#/configuration/approvals", "Configuration", "Utiliser ssh-agent"],
   ["configuration-versions", "#/configuration/versions", "Configuration", "spillway (ce poste)"],
   ["configuration-limits", "#/configuration/limits", "Configuration", "Ateliers simultanés"],
   ["configuration-alerts", "#/configuration/alerts", "Configuration", "Seuils globaux"],
+  ["configuration-notifications", "#/configuration/notifications", "Configuration", "Aperçu de l'icône"],
   ["configuration-shortcuts", "#/configuration/shortcuts", "Configuration", "Activer les raccourcis"],
 ];
 
 /** The screens which are a dialog over their list: it holds the focus and the pointer. */
-export const dialogs = ["new-workspace", "new-task", "add-environment", "new-project"];
+export const dialogs = ["new-workspace", "new-task", "add-environment", "new-project", "new-group", "edit-group", "edit-group-differs"];

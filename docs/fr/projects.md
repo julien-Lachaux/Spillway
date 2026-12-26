@@ -14,8 +14,8 @@ fournit aucune, et aucune n'est partagée : le propriétaire d'une app peut agir
 installée, la vôtre doit donc vous appartenir. Elle n'a besoin ni de clé privée, ni de client secret, ni
 de webhook.
 
-1. Lancez `spillway github app` et ouvrez l'adresse affichée, ou utilisez **Ouvrir le formulaire GitHub**
-   dans l'application : le formulaire est rempli, permissions comprises. À la main : votre photo >
+1. Lancez `spillway github app` et ouvrez l'adresse affichée, ou utilisez **Configurer GitHub** dans
+   l'application : le formulaire est rempli, permissions comprises. À la main : votre photo >
    **Settings** > **Developer settings** > **GitHub Apps** > **New GitHub App**.
 2. **GitHub App name** : un nom libre, de 34 caractères au plus.
 3. Cochez **Enable Device Flow** (l'adresse ne peut pas le faire).
@@ -27,9 +27,9 @@ de webhook.
    | Permission | Accès | Sert à |
    |---|---|---|
    | Metadata | Lecture (imposée par GitHub) | lister et lire les dépôts |
-   | Contents | Lecture | savoir si un dépôt a `.spillway/` |
+   | Contents | Lecture | savoir si un dépôt a `.spillway/`, et lire sa définition |
    | Repository creation | Lecture et écriture | créer un dépôt (`project create`) |
-   | Pull requests | Lecture et écriture | ouvrir la pull request d'une tâche relue, lire son état |
+   | Pull requests | Lecture et écriture | ouvrir la pull request d'une tâche relue ou d'un changement de la définition, lire son état |
 
 7. **Where can this GitHub App be installed?** : **Only on this account**. Pour créer ou déployer dans une
    organisation, créez l'app là-bas, dans les réglages de l'organisation.
@@ -118,8 +118,9 @@ Sur un autre environnement, la même commande `deploy` saute l'adoption.
 ## Mode des agents
 
 ```bash
-spillway project mode acme/demo                              # standard or container
+spillway project mode acme/demo                              # standard, sandbox or container
 spillway project mode acme/demo container --image registry.example.com/agent:1@sha256:<digest>
+spillway project mode acme/demo sandbox
 spillway project mode acme/demo standard
 ```
 
@@ -130,7 +131,10 @@ dans un clone temporaire et poussée avec votre propre accès Git. `--image` est
 agents, toujours épinglée par empreinte ; elle peut être omise quand la définition en a une, et y reste
 quand on revient à `standard`. Une seule pull request de ce type peut être ouverte à la fois.
 
-En mode `container`, l'environnement ne lance pas les commandes `workspace.up` et `down` du projet. La
+En mode `sandbox`, les agents utilisent les programmes de l'environnement, confinés
+([ce que l'opérateur prépare](spillway-env.md#agents-dans-un-sandbox)) ; aucune image n'est nécessaire.
+
+Dans les modes `sandbox` et `container`, l'environnement ne lance pas les commandes `workspace.up` et `down` du projet. La
 commande demande une version de `spillway-env` qui fournit ce mode sur chaque environnement du projet.
 
 ## Clés de déploiement
@@ -141,4 +145,4 @@ spillway project key acme/demo --env dev-server-1 --rotate   # new key, to add b
 ```
 
 Après une rotation, supprimez l'ancienne clé sur GitHub (son empreinte est affichée).
-<!-- translates: 47645ab95ea24a65b561f3eb015b5e334e95ee05 -->
+<!-- translates: e245abeb179d4f12ad8747acd3b33897f03532c8 -->

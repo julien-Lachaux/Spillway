@@ -967,7 +967,7 @@ fn failed(attempt: &Attempt) -> bool {
 }
 
 /// Red tests, refused reviews and gave-up sessions so far; quota and errors are not failures.
-fn failures(task: &Task) -> u32 {
+pub(crate) fn failures(task: &Task) -> u32 {
     let red = |a: &&Attempt| failed(a);
     u32::try_from(task.attempts.iter().filter(red).count()).unwrap_or(u32::MAX)
 }

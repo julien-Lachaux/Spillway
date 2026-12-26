@@ -216,11 +216,13 @@ EOF
 }
 
 @test "the layout version is written atomically (new file moved in place, 644, no temp left)" {
-  local before; before=$(stat -c %i "$SPILLWAY_ETC/layout-version")
+  # The link keeps the first file: its inode number, once free, could be given to the next one.
+  local before="$BATS_TEST_TMPDIR/layout-version.before"
+  ln "$SPILLWAY_ETC/layout-version" "$before"
   run run_tty $'y\n' bash "$SM" apply
   [ "$status" -eq 0 ]
   [ "$(cat "$SPILLWAY_ETC/layout-version")" = "3" ]
-  [ "$(stat -c %i "$SPILLWAY_ETC/layout-version")" != "$before" ]
+  [ ! "$SPILLWAY_ETC/layout-version" -ef "$before" ]
   [ "$(stat -c %a "$SPILLWAY_ETC/layout-version")" = 644 ]
   run ls -A "$SPILLWAY_ETC"
   [[ "$output" != *".tmp"* ]]

@@ -19,8 +19,10 @@ Spécification : [spec-model-routing.md](../../specs/spec-model-routing.md).
 
 Aussi : [projets privés](#projets-privés), [limites de sécurité](#limites-de-sécurité).
 
-Pas encore faits : l'enveloppe de session qui enregistre les tentatives d'elle-même et la copie de `routing.toml` vers
-les environnements. Aucune commande n'appelle un modèle.
+`spillway orchestrator configure` copie `routing.toml` vers un
+[orchestrateur distant](orchestrator.md#un-orchestrateur-distant).
+
+Pas encore faite : l'enveloppe de session qui enregistre les tentatives d'elle-même. Aucune commande n'appelle un modèle.
 
 Les exemples utilisent les noms fictifs de la
 [matrice d'exemple](../../crates/spillway-routing/examples/routing.toml) et peuvent être lancés dans l'ordre depuis la
@@ -381,4 +383,4 @@ Le routage évite des erreurs. Il n'arrête pas un processus hostile.
 - **Seul `pick` applique `private_code`.** Un modèle lancé sans lui, ou enregistré par `start`, n'est pas filtré.
 - **Clés et contenu.** Aucune clé de fournisseur dans `routing.toml`. Le journal et les rapports ne contiennent que des
   métadonnées, noms de dépôts et de projets compris : ne mettez ni prompt, ni code, ni adresse privée dans une valeur.
-<!-- translates: 5a615864b7b2d81c761808f197d97c94a5ddd24b -->
+<!-- translates: b0bb1b77399486edc372b6be2ced1cd1bb1031db -->

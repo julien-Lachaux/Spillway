@@ -587,10 +587,20 @@ After adding, changing or deleting a file, as root in the verified folder:
 bash vps/bootstrap.sh keys
 ```
 
+**If it ends with an error, nothing was revoked or added**: the keys installed before still give
+access, and the last line says so. It uses the roles recorded in `environment.conf`, whatever
+`SPILLWAY_ROLES` holds in your shell. After a revocation, check that the script ended without error.
+
 It rewrites the key file of the runs' account and nothing else. The restrictions of each line are
 written by the script; a file that already holds options is refused. So is a key found twice, or one
 that also opens a shell. If the installed file holds a key that no source has, the script stops and
 prints it: move it to a source file, or pass `SPILLWAY_DROP_UNKNOWN_KEYS=yes` to remove it.
+
+### Keys of a remote orchestrator
+
+On an environment with the role `dev`, `/etc/spillway/orchestrator-clients/<name>.pub` authorizes a
+[remote orchestrator](../../docs/en/orchestrator.md#a-remote-orchestrator), for the projects of its first
+line only. The rules of the files, and `bootstrap.sh keys`, are those of the run queue clients.
 
 ### Run queue: declare a project
 
@@ -607,32 +617,49 @@ env_template = ".env.test.example"  # copied to .env before each run
 
 No secret in it, and no address of a development database: a run executes the code of any branch.
 A runner knows a project by this name alone. The same project on two environments shares its place
-there, as intended. Two **different** projects with the same name need a `project_name`, or the second
-one declared would replace the settings of the first and use its folder. Within one environment,
-`workspace up` and `project run-settings` refuse such a name; between two environments nothing checks
-it. A `project_name` is also needed when the name has an upper-case letter or a dot.
+there, as intended. Two **different** projects with the same name need a `project_name`. Within one
+environment, `workspace up` and `project run-settings` refuse such a name. Between two environments the
+runner does: it keeps the repository of the first declaration (`github.com/jane/shop`, the same over SSH
+and HTTPS, without a user or a token) and refuses the settings of any other, with a message that names
+`runs.project_name`. The workspace starts with the warning, but its runs would still use the folder and
+the settings of the other project: give it a `project_name` before running anything. A `project_name` is
+also needed when the name has an upper-case letter or a dot.
 
-**Declare it, or apply changed settings.** From the operator's workstation. The settings are those of
-the default branch, so a change counts once it is merged:
+This stops a mistake, not a malicious client: the key of the runs may declare any project and says itself
+which repository it comes from.
 
-```bash
-ssh dev-server-1 spillway-env project run-settings <project> --json   # read them
-ssh dev-server-1 spillway-env project run-settings <project> > settings
-scp settings runner-1-operator:
-```
-
-then as root on the runner (the program changes to the account of the runs by itself):
+**The repository moved** (renamed, or another forge). Its declarations are refused until the runner
+forgets the former one. Change the `origin` of its clones first, then, as root on the runner:
 
 ```bash
-/usr/local/lib/spillway/runq/runq declare <name on the runner> < /home/spillway-operator/settings
+/usr/local/lib/spillway/runq/runq forget <name on the runner>
 ```
 
-The new settings replace those declared before. They apply from the next run that starts. The key of
-the runs cannot do this: `runq-gate` refuses it. `runq init <project>` still creates a project without
-settings.
+The next `workspace up` gives the new one. The key of the runs cannot do this. The settings, the working
+folder and the files written by hand stay.
 
-On the dev environment there is nothing to set: `spillway-env workspace up` gives the project its name
-for `runq-remote`.
+**Declare it, or apply changed settings.** Nothing to do by hand: on an environment with a runner,
+`spillway-env workspace up` creates the project on the runner and sends its settings, each time. They
+are those of the default branch as the clone of that environment knows it, so a change counts once it is
+merged and fetched, at the next `up`. They replace those declared before and apply from the next run
+that starts.
+
+A runner that does not answer, or refuses, is a warning (`runner_project_undeclared`): the workspace
+starts, and the runner keeps the settings it has. To see them, or to send them again without a
+workspace, as the agents' account on the dev environment:
+
+```bash
+spillway-env project run-settings <project> --json                        # read them
+spillway-env project run-settings <project> | runq-remote declare <name on the runner>
+```
+
+Update the runner before its clients: a `runq-gate` from before this request refuses it, and a
+`runq-remote` from before does not know it (run `runq-client-setup.sh` again after `spillway-update`).
+
+**What the key of the runs may do here.** Create a project and replace its declared settings: 1 MiB at
+most, received within a minute, checked before anything is written, never read by a shell. It cannot
+remove a project, nor change the files below. A run already executes any command under the account
+that owns these settings, so this adds almost nothing to what the key allows.
 
 **Settings of this runner only.** Files written by hand in `/var/lib/spillway/runq/projects/<project>/`
 are stronger than the declared ones, and a new declaration leaves them alone: `project.conf` (variables),
@@ -678,8 +705,8 @@ its side, and one file added on the runner.
 3. On the runner, put the printed public key in `/etc/spillway/runner-clients/<name>.pub` and run
    `bootstrap.sh keys` (see [Install a runner](#run-queue-install-a-runner)). Never add it to an
    `authorized_keys` file yourself: without its restrictions it would open a shell.
-4. From the client, check the link. `SPILLWAY_RUNQ_PROJECT` is a project already initialised on the runner
-   (`runq declare`); without it the push check is skipped, and without a runner all seven are:
+4. From the client, check the link. `SPILLWAY_RUNQ_PROJECT` is a project already declared on the runner
+   (by a first `workspace up`); without it the push check is skipped, and without a runner all seven are:
 
    ```bash
    SPILLWAY_RUNQ_PROJECT=<project> verify/verify-access.sh

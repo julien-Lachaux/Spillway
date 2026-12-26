@@ -34,6 +34,7 @@ export function tauriClient(invoke: Invoke): DataClient {
   return {
     listEnvironments: () => call("list_environments"),
     attention: () => call("attention"),
+    notices: () => call("notices"),
     projects: () => call("projects"),
     orchestrators: () => call("orchestrators"),
     tasks: () => call("tasks"),
@@ -41,7 +42,10 @@ export function tauriClient(invoke: Invoke): DataClient {
     journal: () => call("journal"),
     configuration: () => call("configuration"),
     saveConfiguration: (change) => call("save_configuration", { ...change }),
-    testProviders: () => call("provider_test"),
+    testProviders: (provider) => call("provider_test", { provider: provider ?? null }),
+    modelMatrix: () => call("model_matrix"),
+    desktop: () => call("desktop"),
+    testNotification: () => call("notification_test"),
     createTask: ({ type, ...task }) => call("task_create", { ...task, task_type: type }),
     moveProject: (project, from, to) => call("project_move", { project, from, to }),
     stopProject: (orchestrator, project, stopTasks) =>
@@ -50,10 +54,31 @@ export function tauriClient(invoke: Invoke): DataClient {
     startWorkspace: (workspace) => call("workspace_up", { ...workspace }),
     openWorkspace: (environment, slug) => call("workspace_open", { environment, slug }),
     removeWorktree: (environment, path) => call("worktree_remove", { environment, path }),
+    latestRelease: async () => ((await call("latest_release")) as { latest: string | null }).latest,
+    requestUpdate: async (environment, version) =>
+      ((await call("environment_update", { environment, version })) as { pending: boolean }).pending,
     requestLimit: async (environment, key, value) =>
       ((await call("environment_limit", { environment, key, value })) as { pending: boolean }).pending,
+    requestRoles: async (environment, roles) =>
+      ((await call("environment_roles", { environment, roles })) as { pending: boolean }).pending,
+    requestRunner: async (environment, runner) =>
+      ((await call("environment_runner", { environment, runner })) as { pending: boolean }).pending,
+    identityStatus: (environment) => call("identity_status", { environment }),
+    setUpIdentity: (environment, github, gitlab) =>
+      call("identity_setup", { environment, github, gitlab }),
     checkKey: async (environment, project) =>
       ((await call("key_check", { environment, project })) as { state: KeyState }).state,
+    showKey: (environment, project) => call("key_show", { environment, project }),
+    repositorySettings: (repository) => call("github_settings", { repository }),
+    knownSettings: () => call("github_known"),
+    writeRuleFiles: (repository, rules) => call("github_rule_files", { repository, rules }),
+    openRepositoryPage: (repository, page) => {
+      const wanted = typeof page === "string" ? { page } : { page: "rule", rule: page.rule };
+      return call("github_repository_open", { repository, ...wanted });
+    },
+    requiredReviews: (repository) => call("github_reviews", { repository }),
+    changeReviews: (repository, code, security) => call("github_reviews_change", { repository, code, security }),
+    regroupProject: (project, group) => call("project_regroup", { project, group }),
     removeRoute: (environment, address) => call("route_remove", { environment, address }),
     probeRoute: (environment, host) => call("route_probe", { environment, host }),
     removeEnvironment: (environment) => call("environment_remove", { environment }),
@@ -69,15 +94,19 @@ export function tauriClient(invoke: Invoke): DataClient {
     approvals: () => call("approvals"),
     approve: (commands, passphrase) => call("approve", { commands, passphrase }),
     projectAgents: (environment, project) => call("project_agents", { environment, project }),
-    markRead: (ids) => call("mark_read", { ids }),
+    lowerTaskLevel: (orchestrator, task, level) =>
+      call("task_lower_level", { orchestrator, task, level }),
+    groups: () => call("groups"),
+    saveGroup: (values) => call("group_save", { ...values }),
+    syncGroup: (environment, group, context) => call("group_sync", { environment, group, context }),
+    markRead: (ids, read = true) => call("mark_read", { ids, read }),
     probeEnvironment: (name, address) => call("environment_probe", { name, address }),
     addEnvironment: (name, address, fingerprint) =>
       call("environment_add", { name, address, fingerprint }),
-    requestRoles: (environment, roles) => call("environment_roles", { environment, roles }),
     githubStatus: () => login(call("github_status")),
     githubApp: () => call("github_app"),
-    saveGithubApp: (clientId) => call("github_app_save", { client_id: clientId }),
-    openNewGithubApp: () => call("github_app_open"),
+    checkGithubApp: (clientId) => call("github_app_check", { client_id: clientId }),
+    githubAccess: () => call("github_access"),
     startGithubLink: () => call("github_link_start"),
     pollGithubLink: () => login(call("github_link_poll")),
     unlinkGithub: () => call("github_unlink"),
@@ -88,6 +117,11 @@ export function tauriClient(invoke: Invoke): DataClient {
     trustGithub: () => call("github_trust"),
     workstationKey: async () =>
       ((await call("workstation_key")) as { public_key: string | null }).public_key,
+    createWorkstationKey: async (passphrase) =>
+      ((await call("workstation_key_create", { passphrase })) as { public_key: string }).public_key,
+    openWorkstationKey: (passphrase) => call("workstation_key_open", { passphrase }),
+    recoverWorkstationKey: async (passphrase) =>
+      ((await call("workstation_key_recover", { passphrase })) as { public_key: string }).public_key,
     checkProject: async (check, environment, wanted) =>
       ((await call("project_check", { check, environment, ...wanted })) as { passed: Passed }).passed,
     installProjectTool: () => call("project_tool_install"),
@@ -99,6 +133,14 @@ export function tauriClient(invoke: Invoke): DataClient {
       call("project_step", { environment, repository }),
     abandonDeployment: (environment, repository) =>
       call("project_abandon", { environment, repository }),
+    briefs: () => call("briefs"),
+    startBrief: (repository, environment, isPublic) =>
+      call("brief_start", { repository, environment, public: isPublic }),
+    openBrief: (repository) => call("brief_open", { repository }),
+    saveBrief: (repository, content) => call("brief_save", { repository, content }),
+    dropBrief: async (repository) => void (await call("brief_drop", { repository })),
+    proposeBrief: (repository) => call("brief_propose", { repository }),
+    projectDefinition: (repository) => call("project_definition", { repository }),
     history: (environment, from, to, step) => call("history", { environment, from, to, step }),
     listRuns: (environment) => call("list_runs", { environment }),
     listWorktrees: (environment) => call("list_worktrees", { environment }),

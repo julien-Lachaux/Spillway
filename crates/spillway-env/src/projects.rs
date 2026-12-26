@@ -4,20 +4,14 @@
 
 use std::path::{Path, PathBuf};
 
+/// How a project has its agents run: `agents.isolation` of its definition.
+pub use spillway_project::definition::Isolation as Mode;
+
 use crate::machine::{read_bounded, Machine};
 
 const MAX_DEFINITION_BYTES: u64 = 64 * 1024;
 /// Entries looked at in one folder.
 const MAX_ENTRIES: usize = 1000;
-
-/// How a project has its agents run: `agents.isolation` of its definition.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Mode {
-    /// Under the account of the agents, like any program of it.
-    Standard,
-    Sandbox,
-    Container,
-}
 
 /// How many projects have each mode.
 #[derive(Debug, Default, PartialEq, Eq)]

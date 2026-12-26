@@ -2,12 +2,15 @@
 //! GitHub: `curl`, the keychain, `git`, `spillway-project` and `spillway-env` are fakes.
 #![cfg(target_os = "linux")]
 
+#[path = "support/github.rs"]
+mod github;
 #[path = "support/home.rs"]
 mod home;
 
 use std::thread;
 use std::time::Duration;
 
+use github::api;
 use home::{refused, Home};
 use serde_json::{json, Value};
 
@@ -21,32 +24,7 @@ const PROJECT: &str = concat!(
 const DEVICE: &str = "SECRETDEVICE123";
 
 fn fakes(home: &Home) {
-    home.program(
-        "curl",
-        "case \"$*\" in *' --url '*) for url; do :; done\n\
-         cat \"$HOME/release/${url##*/}\" 2>/dev/null && exit\n\
-         echo 'curl: (22) The requested URL returned error: 404' >&2; exit 22 ;; esac\n\
-         config=$(cat)\n\
-         url=$(printf '%s\\n' \"$config\" | sed -n 's/^url = \"https:\\/\\/\\(.*\\)\"$/\\1/p')\n\
-         method=GET\n\
-         case \"$config\" in *data-binary*) method=POST ;; esac\n\
-         name=$(printf '%s %s' \"$method\" \"${url%%\\?*}\" | tr ' /' '__')\n\
-         printf '%s\\n' \"$name\" >> \"$HOME/calls\"\n\
-         printf '%s\\n' \"$config\" >> \"$HOME/asked\"\n\
-         case \"$name\" in POST*_repos) cp \"$HOME\"/created/* \"$HOME/github/\" 2>/dev/null ;; esac\n\
-         if [ -f \"$HOME/github/$name\" ]; then\n\
-         cat \"$HOME/github/$name\"; printf '\\n'\n\
-         cat \"$HOME/github/$name.status\" 2>/dev/null || printf 200\n\
-         else printf '{\"message\":\"Not Found\"}\\n404'; fi",
-    );
-    home.program(
-        "secret-tool",
-        "case \"$1\" in\n\
-         store) cat > \"$HOME/keychain\" ;;\n\
-         lookup) cat \"$HOME/keychain\" 2>/dev/null ;;\n\
-         clear) rm -f \"$HOME/keychain\" ;;\n\
-         esac",
-    );
+    github::fakes(home);
     home.program(
         "git",
         "case \"$*\" in\n\
@@ -82,12 +60,6 @@ fn fakes(home: &Home) {
          command=$(printf '%s' \"$request\" | sed 's/.*\"command\":\"\\([^\"]*\\)\".*/\\1/')\n\
          cat \"$HOME/env/$command\" || exit 255",
     );
-}
-
-fn api(home: &Home, call: &str, status: u16, body: Value) {
-    let name = call.replace([' ', '/'], "_");
-    home.write(&format!("github/{name}"), &body.to_string());
-    home.write(&format!("github/{name}.status"), &status.to_string());
 }
 
 fn env(home: &Home, command: &str, data: Value) {
@@ -130,17 +102,6 @@ fn github_is_linked_and_a_project_created_without_the_token_leaving_the_keychain
         refused(&app, "github_link_start", json!({})).0,
         "no_github_app"
     );
-    assert_eq!(
-        refused(&app, "github_app_save", json!({"client_id": "a b"})).0,
-        "invalid_request"
-    );
-    let saved = json!({"client_id": "Iv1.abc", "from_variable": false});
-    assert_eq!(
-        run("github_app_save", json!({"client_id": "Iv1.abc"})).unwrap(),
-        saved
-    );
-    assert_eq!(run("github_app", json!({})).unwrap(), saved);
-
     api(
         &home,
         "POST github.com/login/device/code",
@@ -148,6 +109,12 @@ fn github_is_linked_and_a_project_created_without_the_token_leaving_the_keychain
         json!({"device_code": DEVICE, "user_code": "ABCD-1234", "interval": 1,
                "verification_uri": "https://github.com/login/device", "expires_in": 900}),
     );
+    let saved = json!({"client_id": "Iv1.abc", "from_variable": false});
+    assert_eq!(
+        run("github_app_check", json!({"client_id": "Iv1.abc"})).unwrap(),
+        saved
+    );
+    assert_eq!(run("github_app", json!({})).unwrap(), saved);
     let started = run("github_link_start", json!({})).unwrap();
     assert!(home.read("asked").contains("Iv1.abc"));
     assert_eq!(
@@ -261,7 +228,12 @@ fn github_is_linked_and_a_project_created_without_the_token_leaving_the_keychain
         "git.refused",
         "git@github.com: Permission denied (publickey).\n",
     );
-    assert_eq!(check("git").unwrap_err().code, "git_key_refused");
+    assert_eq!(check("git").unwrap_err().code, "git_key_missing");
+    home.write(".ssh/id_ed25519", "private");
+    let error = check("git").unwrap_err();
+    assert_eq!(error.code, "git_key_no_public");
+    assert!(error.subject.unwrap().ends_with("/.ssh/id_ed25519"));
+    std::fs::remove_file(home.path(".ssh/id_ed25519")).unwrap();
     std::fs::remove_file(home.path("git.refused")).unwrap();
     assert_eq!(refused(&app, "github_trust", json!({})).0, "failed");
     api(
@@ -298,6 +270,33 @@ fn github_is_linked_and_a_project_created_without_the_token_leaving_the_keychain
         run("workstation_key", json!({})).unwrap()["public_key"],
         "ssh-ed25519 AAAA me"
     );
+    // The key itself is tried with the real OpenSSH, by the tests of the library.
+    for (command, passphrase, code) in [
+        ("workstation_key_create", json!(null), "key_exists"),
+        (
+            "workstation_key_create",
+            json!("SECRETshort"),
+            "invalid_request",
+        ),
+        ("workstation_key_create", json!(""), "invalid_request"),
+        (
+            "workstation_key_create",
+            json!("SECRETlong\nSECRETlong"),
+            "invalid_request",
+        ),
+        ("workstation_key_open", json!(null), "passphrase_required"),
+        (
+            "workstation_key_open",
+            json!("SECRETlongenough"),
+            "invalid_request",
+        ),
+        ("workstation_key_recover", json!(null), "invalid_request"),
+    ] {
+        let error = run(command, json!({"passphrase": passphrase})).unwrap_err();
+        assert_eq!(error.code, code, "{command} {passphrase}");
+        assert!(!format!("{error:?}").contains("SECRET"));
+    }
+    assert_eq!(home.read(".ssh/id_ed25519.pub"), "ssh-ed25519 AAAA me\n");
 
     api(
         &home,
@@ -492,7 +491,7 @@ fn github_is_linked_and_a_project_created_without_the_token_leaving_the_keychain
         + &home.read("state/spillway/client/deployments.json");
     // What failed is kept, without its arguments.
     let log = home.read("state/errors.log");
-    assert!(log.contains(" project_check git_key_refused: "), "{log}");
+    assert!(log.contains(" project_check git_key_missing: "), "{log}");
     assert!(!log.contains("\"environment\""), "{log}");
     for secret in [TOKEN, REFRESH, DEVICE] {
         assert!(!shown.contains(secret), "{secret}");
