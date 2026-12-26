@@ -33,8 +33,11 @@ updated_at = "2027-01-04T09:30:00Z"
   symbolic link, and each value is checked again by the rules of `group.set`. A value that breaks
   them counts as absent, with a warning on stderr.
 
-Each environment has its own copy. The interface writes to every `dev` environment that answers and
-shows those that differ (see "In the interface").
+`updated_at` says when `group.set` last wrote the file. It is information only: nothing chooses a
+value by its date, which whoever writes the file can forge.
+
+Each environment has its own copy. The interface writes to every `dev` environment that answers; when
+they differ the operator chooses (see "In the interface").
 
 ## Commands
 
@@ -44,7 +47,7 @@ Class: R read, O operator only (declared, as for `repo.*`).
 |---|---|---|---|
 | `group.list` | R | | `groups[]`, sorted by name. No network call. |
 | `group.set` | O | `name`, `description`, `context` (URL or null) | Creates the group or replaces both values. All three are required, so that nothing is erased by leaving it out. No network call. Idempotent. |
-| `group.sync` | O | `name` | Clones the context, or brings it to the default branch of its remote. |
+| `group.sync` | O | `name`, `context` (URL) | Clones the context, or brings it to the default branch of its remote. `context` is the repository the operator expects: refused (`invalid_request`) when the marker names another one. |
 
 A group object: `name`, `description` (string, maybe empty), `context` (null, or the object below),
 `projects[]` (`<group>/<project>`), `updated_at` (null for an empty marker).
@@ -61,7 +64,7 @@ On the command line:
 spillway-env group list
 spillway-env group set shop --description "Site and API" --context https://github.com/acme/shop-context
 spillway-env group set shop --description "" --no-context
-spillway-env group sync shop
+spillway-env group sync shop --context https://github.com/acme/shop-context
 ```
 
 ### Rules of `group.set`
@@ -92,9 +95,10 @@ The same key as for a project, one per repository and environment, added by hand
 
 ### What `group.sync` does to an existing clone
 
-`fetch`, then a fast-forward to the default branch of the remote. It never discards anything: local
-changes or a history that does not fast-forward are refused with `worktree_dirty`. Workspaces that
-mount the folder see the new files at once. Nothing synchronises on its own.
+`fetch`, then a reset to the default branch of the remote, even when its history was rewritten. It
+never discards work: changes, commits or stashes that did not come from the remote are refused first,
+with `worktree_dirty`. A folder at that place that is not this clone is refused with `clone_failed`.
+Workspaces that mount the folder see the new files at once. Nothing synchronises on its own.
 
 A `repo/` folder inside the context is not a project: `context` is skipped when projects are listed.
 
@@ -117,10 +121,13 @@ refused like any Spillway folder.
 
 ## In the interface
 
-- `groups` merges the groups of every environment with those only known by their projects. The values
-  shown are those with the latest `updated_at`.
-- An environment whose values differ from those shown, or that has none, is named as behind. Saving
-  the form again writes the same values everywhere.
+- `groups` merges the groups of every environment with those only known by their projects. An empty
+  marker says nothing, so it contradicts nothing.
+- When every environment that says something says the same, those are the values of the group. An
+  environment that has none is named as behind; saving the form again writes them everywhere.
+- When they differ, no value is taken as the current one: the page shows each with the environments
+  that hold it, the form cannot be saved until the operator has chosen one, and no context is
+  synchronised meanwhile.
 - `group_save` writes to every `dev` environment that answers, and says for each whether it is done
   and why not. An older `spillway-env` answers `unknown_command`: it is named as to be updated.
 - A new group whose name is already taken is refused before anything is written.
@@ -130,6 +137,11 @@ refused like any Spillway folder.
 
 - A context is code from a repository, read by agents: whoever can write to it can influence every
   project of the group. It is treated as untrusted, and changes to it go through review there.
+- An agent that runs without a container shares the account that owns the marker file, so it can
+  change it. Two checks answer that: a value that differs from the other environments is never
+  adopted without the operator's choice, and `group.sync` only clones the repository it is given.
+  Where a single environment holds the group there is nothing to compare: the repository is shown
+  before it is cloned, and a new one also needs a deploy key that only the operator can add.
 - The read-only mount protects it from the containers. Agents that run without a container share the
   account that owns the folder: `group.sync` refuses a changed clone rather than hide it.
 - The key of the context should be read-only on the forge.
@@ -139,10 +151,12 @@ refused like any Spillway folder.
 ## Tests
 
 - Unit: names, descriptions, marker file (empty, malformed, oversized, link), merge of several
-  environments.
+  environments, one of them with a forged value and a date in the future.
 - End to end, on the binary: creation, change, group without a context, key refused, clone, update,
-  refusals, variable given to `workspace.up`, writable mount refused.
-- End to end, on the view: creation, change, group without a context, one environment behind.
+  refusals, a marker changed to another repository, variable given to `workspace.up`, writable mount
+  refused.
+- End to end, on the view: creation, change, group without a context, one environment behind, environments
+  that differ.
 
 ## Out of scope
 
