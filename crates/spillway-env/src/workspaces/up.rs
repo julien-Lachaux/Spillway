@@ -11,7 +11,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use spillway_common::contract::{suffixed_workspace_slug, workspace_slug};
 use spillway_common::envelope::{ContractError, ErrorCode};
 use spillway_common::environment::Kind;
-use spillway_common::workspace::{ApplicableLimits, LimitWarning, WorkspaceState};
+use spillway_common::workspace::{ApplicableLimits, LimitWarning, StartStep, WorkspaceState};
 use spillway_engine::application::FRONT_PORT;
 use spillway_engine::posture::{self, Excess, MountRules};
 use spillway_engine::workspace::{self, AuditReport};
@@ -71,10 +71,14 @@ pub async fn run(context: &Context<'_>, input: &Input<'_>) -> Result<Output, Con
     let (mut record, before, _lock) = reserve(context, &project, input)?;
     let new = before.is_none();
     let made = ensure_worktree(context, &git, &project, input, &record, new).await;
-    if made.is_ok() {
-        run_settings::name_on_runner(context, &git, &project).await;
-    }
+    let declaration = match made {
+        Ok(()) => run_settings::name_on_runner(context, &git, &project).await,
+        Err(_) => None,
+    };
     drop(repositories);
+    if let Some(declaration) = declaration {
+        run_settings::declare(context, &project.repo, &declaration).await;
+    }
     let result = match made {
         Ok(()) => match start(context, &mut record).await {
             Err(error) => Err(name_kept(context, &record.slug, error).await),
@@ -90,6 +94,7 @@ pub async fn run(context: &Context<'_>, input: &Input<'_>) -> Result<Output, Con
     match result {
         Ok(()) => {
             record.state = WorkspaceState::Running;
+            record.step = None;
             record.error = None;
             record.hook_output.clear();
             context.store.save(&record)?;
@@ -213,6 +218,7 @@ fn reserve(
         let before = context.store.load(&found.slug)?;
         let mut record = before.clone();
         record.state = WorkspaceState::Starting;
+        record.step = Some(StartStep::Worktree);
         record.error = None;
         context.store.save(&record)?;
         return Ok((record, Some(before), lock));
@@ -245,6 +251,7 @@ fn reserve(
     let mut record = Record::new(&slug, &project.id, input.branch, worktree);
     record.created_at = now()?;
     record.created_by = input.actor.clone();
+    record.step = Some(StartStep::Worktree);
     context.store.save(&record)?;
     Ok((record, None, lock))
 }
@@ -265,20 +272,27 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
     project::check_version(&record.worktree, spillway_common::version())?;
     let definition = project::definition(&record.worktree)?;
     let application = !definition.containers.is_empty();
-    let isolated = (application || definition.up.is_some())
-        && agent::isolation(context, record).await?.is_some();
-    let how =
-        match &definition.up {
-            _ if isolated && application => How::Containers,
-            Some(_) if isolated => return Err(ContractError::new(
+    let isolation = match application || definition.up.is_some() {
+        true => agent::isolation(context, record).await?.map(|i| i.mode),
+        false => None,
+    };
+    let isolated = isolation.is_some();
+    let how = match (&definition.up, isolation) {
+        (_, Some(_)) if application => How::Containers,
+        (Some(_), Some(mode)) => {
+            return Err(ContractError::new(
                 ErrorCode::NotConfigured,
-                "the project isolates its agents (agents.isolation = \"container\"): what they \
-                 write does not run on the environment, so its workspace.up command is not run; \
-                 declare the application in workspace.containers",
-            )),
-            Some(argv) => How::Command(argv.clone()),
-            None => How::Nothing,
-        };
+                format!(
+                    "the project isolates its agents (agents.isolation = \"{}\"): what they \
+                     write does not run on the environment, so its workspace.up command is not \
+                     run; declare the application in workspace.containers",
+                    mode.name()
+                ),
+            ))
+        }
+        (Some(argv), None) => How::Command(argv.clone()),
+        (None, _) => How::Nothing,
+    };
     // Replacing the containers of the workspace would take the agent's away.
     let earlier = how != How::Containers && application::was_started(context, &record.slug);
     if (how == How::Containers || earlier) && agent::is_busy(context, &record.slug).await? {
@@ -327,6 +341,7 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
     // Read before the command: it must not change what its containers are checked against.
     let (limits, applicable) = environment_limits(context, &definition, isolated)?;
     record.limits = Some(limits);
+    record.step = Some(StartStep::Containers);
     context.store.save(record)?;
 
     let engine = context.engine_for_changes()?;
@@ -412,6 +427,8 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
     }
     hook?;
 
+    record.step = Some(StartStep::Route);
+    context.store.save(record)?;
     context.events.step("route", &format!("routing {host}"));
     context
         .routes

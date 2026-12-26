@@ -104,6 +104,7 @@ to the result:
 |---|---|---|---|
 | `SPILLWAY_PUBKEY_FILE` (as today) | the agents' account | keys that open a shell | `from="<tailnet>"`, `no-agent-forwarding`, `no-X11-forwarding`, `no-user-rc` |
 | `/etc/spillway/runner-clients/<name>.pub` | the runner account | one run queue client each | `restrict`, `command="<gate> <name>"`, `from="<tailnet or narrower>"` |
+| `/etc/spillway/orchestrator-clients/<name>.pub` | the agents' account (role `dev`) | one remote orchestrator each | `restrict`, `command="spillway-env gate orchestrator <project>..."`, `from="<tailnet or narrower>"` |
 
 `<name>` is the client environment's name (`[a-z0-9-]`, 63 at most).
 
@@ -117,7 +118,8 @@ Rules:
   applies the options of the first matching line.
 - `command=` is built by the script from a fixed path and the client's name, which comes from the
   file name and is checked against the pattern above. Nothing from the content of a source file
-  enters it.
+  enters it, with one exception: the projects of a remote orchestrator, from its line
+  `# projects:`, each checked against `[<group>/]<project>` (letters, digits, `.`, `_`, `-`).
 - Everything is validated before the file is written; it is written aside, checked with
   `ssh-keygen -l`, then moved. An invalid source leaves the current file untouched.
 
@@ -137,7 +139,9 @@ A gate called without a name (a runner installed by hand) keeps the address.
 ### Adding and removing a client
 
 Copy or delete the file in `runner-clients/`, then run the key step alone
-(`bootstrap.sh keys`, root): it rewrites the key file and does nothing else. Removal cuts new
+(`bootstrap.sh keys`, root): it rewrites the key file and does nothing else. In the file of the
+agents' account it only replaces the lines of the orchestrators: the source of the keys that open a
+shell is not kept on the machine. Removal cuts new
 connections; a run already started is stopped with `runq cancel <task>`.
 
 ### Lines added by hand
@@ -174,7 +178,8 @@ operator moves the key into a source file, or passes `SPILLWAY_DROP_UNKNOWN_KEYS
 - Root creates the folders above under `/var/lib/spillway`, a path no other account can write, and
   never follows a path inside a folder of the runner account.
 - **No secret** is put on a runner: no forge token, no deploy key, no production `.env`.
-- `runq init <project>` stays manual (or `spillway-env`, later).
+- A project is declared by the first `workspace up` of a client ([spec-runq.md](spec-runq.md)); nothing
+  to do on the runner.
 - A new location needs a layout migration (area rule): `0006-runner-account.sh`. It adopts a runner installed by hand: runner account created, client lines
   moved from the agents' key file into `runner-clients/`, bare repositories and project settings
   copied, old programs and folders left in place and listed. It refuses to start while a run is

@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { axeViolations, expect, open, test } from "./fixtures";
+import { axeViolations, expect, linkGithub, test } from "./fixtures";
 
 /** Set to write a screenshot of every step there. */
 const shots = process.env.E2E_SHOTS;
@@ -14,11 +14,6 @@ const ANSWER = JSON.stringify({
   open_questions: [{ question: "Les notes doivent-elles rester lisibles hors connexion ?" }],
 });
 
-async function link(page: Page): Promise<void> {
-  await open(page, "#/link-github");
-  await page.getByRole("button", { name: "Lier un compte" }).press("Enter");
-  await expect(page.getByText("Compte lié : octo-example")).toBeVisible();
-}
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const step = (page: Page, name: string) => page.getByRole("heading", { level: 1, name: new RegExp(name) });
 
@@ -35,7 +30,7 @@ async function holds(page: Page, name: string): Promise<void> {
 }
 
 test("a project is described with the keyboard, left, resumed, then created", async ({ page }) => {
-  await link(page);
+  await linkGithub(page);
   await page.getByRole("link", { name: "Ajouter un projet" }).press("Enter");
   await page.getByLabel("Nom du projet").fill("demo-new");
   await page.getByLabel("Nom du projet").press("Enter");
@@ -94,7 +89,7 @@ test("a project is described with the keyboard, left, resumed, then created", as
 });
 
 test("the definition of a project is completed by a pull request", async ({ page }) => {
-  await link(page);
+  await linkGithub(page);
   await page.getByRole("link", { name: "Projets", exact: true }).first().press("Enter");
   await page.getByRole("link", { name: "demo-api", exact: true }).first().press("Enter");
   await expect(page.getByText("2 points restent à décider")).toBeVisible();

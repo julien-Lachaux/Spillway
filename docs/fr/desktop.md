@@ -97,9 +97,10 @@ ligne de commande ([spec](../../specs/spec-ui-data.md#setting-up-environment-git
 - **Ajouter un environnement** prend l'adresse et les rôles de la machine, essaie la connexion, montre où mène
   vraiment l'adresse et l'empreinte de la clé d'hôte, puis ajoute la machine une fois que vous avez confirmé.
   Les rôles remplacent ceux de la machine.
-- **Votre GitHub App**, au premier lancement, sur la page de liaison et dans **Configuration > GitHub**, ouvre
-  le formulaire de GitHub déjà rempli et enregistre le client id de
-  [votre app](projects.md#votre-github-app-une-fois). La liaison est proposée une fois qu'il y en a une.
+- **Votre GitHub App**, au premier lancement, sur la page de liaison et dans **Configuration > GitHub**, se met
+  en place en [quatre étapes guidées](guide/github.md) : créer
+  [votre app](projects.md#votre-github-app-une-fois), donner son client id, lier votre compte, installer l'app.
+  Chaque étape est vérifiée, et la configuration peut être quittée puis reprise.
 - **Configuration > GitHub** montre le compte lié et permet de le délier. Cela n'efface que les jetons de ce
   poste ; la page dit comment révoquer l'accès sur GitHub.
 - **Créer un projet** et **Lier un dépôt existant** demandent quoi et où, puis vérifient tout ce dont le
@@ -117,6 +118,18 @@ ligne de commande ([spec](../../specs/spec-ui-data.md#setting-up-environment-git
   est listé pour être repris ou abandonné ; l'abandonner le retire seulement de la liste, et ne défait rien sur
   GitHub ni sur l'environnement. Restez sur la page pendant qu'il tourne : la quitter laisse finir l'étape en
   cours et n'en commence pas d'autre.
+- La page d'un projet lit son dépôt sur GitHub à l'ouverture, et à la demande. **Règles GitHub** compare chaque
+  ruleset à celle que le projet attend
+  ([`[[github.rules]]`](../../specs/spec-project-definition.md#expected-github-settings-github)) : en rouge
+  quand elle manque ou est désactivée, en orange quand elle diffère. Parmi les contrôles, Spillway n'exige que
+  les deux revues (pull request et sécurité), que la CI du projet lance et publie sous les noms donnés par le
+  projet (`[github.reviews]`) ; les autres sont montrés sans être comparés. Spillway ne voit jamais qui peut
+  contourner une ruleset. **Terminer les réglages** parcourt ce qui reste, une étape à la fois : l'accès de
+  l'app, la clé de déploiement, les rulesets et la branche par défaut. Spillway écrit les fichiers à importer et
+  ouvre la bonne page ; il ne change jamais ces réglages lui-même.
+- **Changer**, à côté du groupe d'un projet, déplace son clone sur tous les environnements, ou sur aucun. C'est
+  refusé tant que le projet a des ateliers ou qu'un orchestrateur le gère, et les commandes déjà approuvées sont
+  à approuver de nouveau.
 
 Elle lance `ssh` et `ssh-keygen` pour un environnement, `curl` et le trousseau du système pour GitHub, `git` et
 `spillway-project` pour adopter Spillway. Les programmes du système doivent être dans le `PATH` de l'application.
@@ -270,4 +283,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: f61c4a981e9bfb1ca2eba573f6eab546d9cc25b1 -->
+<!-- translates: 13b34b8a660f4bbd8354f1ee353c21fb22a9b53a -->

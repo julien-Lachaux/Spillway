@@ -1,6 +1,4 @@
-import type { Page } from "@playwright/test";
-
-import { axeViolations, expect, open, test, title } from "./fixtures";
+import { axeViolations, expect, linkGithub, open, test, title } from "./fixtures";
 
 test("an environment is added with the keyboard, after the fingerprint is confirmed", async ({ page }) => {
   await open(page, "#/add-environment");
@@ -38,28 +36,32 @@ for (const [address, why, tied] of [
   });
 }
 
-test("the GitHub App is changed with the keyboard, from the configuration", async ({ page }) => {
+test("GitHub is set up with the keyboard, from the configuration", async ({ page }) => {
   await open(page, "#/configuration");
-  await page.getByRole("button", { name: "Changer d'app" }).press("Enter");
-  const field = page.getByLabel("Client ID");
-  await expect(field).toBeFocused();
+  await page.getByRole("button", { name: "Reprendre la configuration" }).press("Enter");
+  const step = (name: string) => page.getByRole("heading", { level: 1, name });
+  await expect(step("Étape 3 sur 4 : Liez votre compte")).toBeFocused();
+  await expect(page.locator("code", { hasText: "ABCD-1234" })).toBeVisible();
   expect(await axeViolations(page)).toEqual([]);
-  await field.fill("Iv1.mine");
-  await field.press("Enter");
-  await expect(page.getByText("Iv1.mine")).toBeVisible();
+  // Left, then taken up again at the same step, with the focus back where it came from.
+  await page.getByRole("button", { name: "Quitter et reprendre plus tard" }).press("Enter");
+  const takeUp = page.getByRole("button", { name: "Reprendre la configuration" });
+  await expect(takeUp).toBeFocused();
+  await takeUp.press("Enter");
+  await page.getByRole("button", { name: "Copier le code et ouvrir GitHub" }).press("Enter");
+  await expect(page.getByText("Compte octo-example lié.", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Continuer" }).press("Enter");
+  await expect(step("Étape 4 sur 4 : Choisissez les dépôts de Spillway")).toBeFocused();
+  await page.getByRole("button", { name: "Continuer" }).press("Enter");
+  await expect(step("GitHub est prêt")).toBeFocused();
+  expect(await axeViolations(page)).toEqual([]);
+  await page.getByRole("button", { name: "Terminer" }).press("Enter");
   await expect(page.getByRole("button", { name: "Changer d'app" })).toBeFocused();
 });
 
-async function link(page: Page): Promise<void> {
-  await open(page, "#/link-github");
-  await page.getByRole("button", { name: "Lier un compte" }).press("Enter");
-  await expect(page.getByText("Compte lié : octo-example")).toBeVisible();
-  // The fake client lives as long as the page: go on without loading it again.
-  await page.getByRole("link", { name: "Ajouter un projet" }).press("Enter");
-}
-
 test("GitHub is linked, then a project is created, with the keyboard", async ({ page }) => {
-  await link(page);
+  await linkGithub(page);
+  await page.getByRole("link", { name: "Ajouter un projet" }).press("Enter");
   await page.getByLabel("Nom du projet").fill("demo-new");
   expect(await axeViolations(page)).toEqual([]);
   await page.getByLabel("Nom du projet").press("Enter");
@@ -84,7 +86,8 @@ test("GitHub is linked, then a project is created, with the keyboard", async ({ 
 });
 
 test("a deployment is left, resumed, and a failed step retried alone; then GitHub is unlinked", async ({ page }) => {
-  await link(page);
+  await linkGithub(page);
+  await page.getByRole("link", { name: "Ajouter un projet" }).press("Enter");
   await page.getByLabel("Nom du projet").fill("demo-flaky");
   await page.getByLabel("Nom du projet").press("Enter");
   await page.getByRole("button", { name: "Continuer" }).press("Enter");

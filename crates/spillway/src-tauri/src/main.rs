@@ -81,6 +81,7 @@ commands! {
     task_approve(orchestrator: String, task: String);
     task_create(orchestrator: String, project: String, title: String, task_type: String, instructions: String, level: u32, agent: String, language: Option<String>, environment: Option<String>, card: Option<Value>);
     project_move(project: String, from: String, to: String);
+    project_regroup(project: String, group: Option<String>);
     project_stop(orchestrator: String, project: String, stop_tasks: bool);
     project_start(orchestrator: String, project: String);
     provider_test();
@@ -96,8 +97,8 @@ commands! {
     environment_roles(environment: String, roles: Vec<String>);
     github_status();
     github_app();
-    github_app_save(client_id: String);
-    github_app_open();
+    github_app_check(client_id: String);
+    github_access();
     github_link_start();
     github_link_poll();
     deployments();
@@ -121,11 +122,16 @@ commands! {
     github_unlink();
     github_repositories(page: u32);
     key_check(environment: String, project: String);
+    key_show(environment: String, project: String);
     environment_limit(environment: String, key: String, value: u32);
     rules();
     rule_runs(orchestrator: String, project: String, rule: String);
     rule_enable(orchestrator: String, project: String, rule: String, environment: String, enabled: bool, passphrase: Option<String>);
     project_agents(environment: String, project: String);
+    github_settings(repository: String);
+    github_known();
+    github_rule_files(repository: String, rules: Vec<String>);
+    github_repository_open(repository: String, page: String, rule: Option<u64>);
     approvals();
     approve(commands: Vec<Value>, passphrase: Option<String>);
     groups();

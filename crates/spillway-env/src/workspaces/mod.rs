@@ -23,6 +23,8 @@ mod read;
 pub(crate) mod route;
 mod rule_run;
 mod run_settings;
+mod sandboxed;
+mod scope;
 mod session;
 pub(crate) mod store;
 mod tests_run;
@@ -40,6 +42,7 @@ use spillway_engine::workspace::Scope;
 use spillway_engine::{ContainerEngine, EngineError, NetworkName, WorkspaceNames};
 
 pub use events::Events;
+pub use scope::Covered;
 
 use crate::engine;
 use crate::machine::Machine;

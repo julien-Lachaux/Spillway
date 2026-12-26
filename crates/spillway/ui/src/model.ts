@@ -22,7 +22,7 @@ import type {
 } from "./data/types";
 import { environmentReason, workspaceReason } from "./failure";
 import { href } from "./route";
-import { checkFailure, overviewText, text, warningText } from "./strings";
+import { checkFailure, overviewText, rulesetState, text, warningText } from "./strings";
 
 /** Default resource alert thresholds (2026-12-19): client configuration. */
 export const thresholds = { cpu: 85, memory: 85 };
@@ -35,6 +35,14 @@ export const ownThresholdsKey: InjectionKey<Ref<OwnThresholds>> = Symbol("own th
 
 export function environmentName(environment: EnvironmentSnapshot): string {
   return environment.name ?? environment.address ?? "?";
+}
+
+/**
+ * A run labelled as from this workspace: `tests-start` labels with the slug, `runq-remote`
+ * with `<worktree folder>@<branch>` unless a label is given.
+ */
+export function launchedFrom(run: { task: string }, slug: string): boolean {
+  return run.task === slug || run.task.startsWith(`${slug}@`);
 }
 
 /** An environment whose roles are not known is taken to run workspaces. */
@@ -203,6 +211,12 @@ export function describe(issue: Issue) {
         detail: text.issue.keyRevokedDetail(name),
         href: href("projects", issue.project),
       };
+    case "github-rules":
+      return {
+        title: text.issue.githubRules(issue.rules.length, issue.project),
+        detail: `${issue.rules.map((r) => `${r.name} (${rulesetState[r.state].toLowerCase()})`).join(", ")}.`,
+        href: href("projects", issue.project),
+      };
   }
 }
 
@@ -231,6 +245,7 @@ export function issueTarget(issue: Issue): { label: string; href: string } | nul
     case "commands":
       return to("approvals", "approvals");
     case "key-revoked":
+    case "github-rules":
       return to("project", "projects", issue.project);
     case "cpu":
     case "memory":

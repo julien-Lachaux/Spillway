@@ -58,7 +58,7 @@ Commands:
   key <owner/repo> --env <env> [--rotate]
                         state of the deploy key: active, revoked or absent; --rotate
                         makes a new one
-  mode <owner/repo> [standard|container] [--image <ref>]
+  mode <owner/repo> [standard|sandbox|container] [--image <ref>]
                         how its agents are isolated; with a mode, open the pull request
                         that changes it (container: --image, pinned by digest, unless
                         the project declares one)
@@ -150,8 +150,7 @@ fn link(line: &Line) -> Result<String, Failure> {
     let client_id = github_app::to_link(line.value("--client-id"))?;
     let session = github::device_flow(&client_id, |code, page| {
         eprintln!("Open {page} and type the code {code}");
-    })
-    .map_err(failed)?;
+    })?;
     let login = github::login(&session.access).map_err(failed)?;
     let _lock = github::lock(&deploy::state_folder()?).map_err(failed)?;
     github::store(&session).map_err(failed)?;

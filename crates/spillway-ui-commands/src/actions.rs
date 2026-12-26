@@ -4,16 +4,19 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use spillway::client::{self, Environment};
+use spillway::deploy;
 use spillway::environments::{self, Entry, LOCAL};
 use spillway::moving::{self, Stopped};
 use spillway::transport::Program;
 use spillway_common::environment::{Check, EnvironmentInfo, Kind as EnvironmentKind};
-use spillway_common::repository::Repository;
+use spillway_common::repository::{PreparedKey, Repository};
 use spillway_common::workspace::{Route, Workspace};
-use spillway_ui_data::{Event, Fact, Kind};
+use spillway_routing::plain;
+use spillway_ui_data::{projects, Event, Fact, Kind};
 
 use crate::app::{lock, now, App};
 use crate::dispatch::Save;
+use crate::github_repository::on_github;
 use crate::reads::Configuration;
 use crate::snapshots::{ask, revoked_keys, time};
 use crate::{open, settings, CommandError, Fleet};
@@ -60,6 +63,12 @@ pub(crate) enum KeyState {
 #[derive(Debug, Serialize)]
 pub(crate) struct KeyCheck {
     state: KeyState,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct PublicKey {
+    title: String,
+    public_key: String,
 }
 
 /// Workspaces at once on the workstation, as `spillway env set-limit` bounds them.
@@ -189,6 +198,104 @@ impl<F: Fleet> App<F> {
         };
         self.remember_key(environment, project, &state, repository.key.fingerprint)?;
         Ok(KeyCheck { state })
+    }
+
+    /// `repo.prepare`, for a clone that is there: the public half of its deploy key, to add on
+    /// GitHub again. Nothing is generated while the environment still has the key.
+    pub(crate) fn key_show(
+        &self,
+        environment: &str,
+        project: &str,
+    ) -> Result<PublicKey, CommandError> {
+        self.usable(environment)?;
+        let listed = projects(&self.environments()?);
+        let repository = listed
+            .iter()
+            .filter(|p| p.id == project)
+            .flat_map(|p| &p.clones)
+            .find(|clone| clone.environment == environment)
+            .and_then(|clone| on_github(&clone.repository.remote))
+            .ok_or_else(|| {
+                CommandError::new("invalid_request", "no clone from GitHub has this name")
+            })?;
+        let url = format!("git@github.com:{}.git", deploy::full_name(repository)?);
+        let args = Map::from_iter([("url".to_string(), Value::from(url))]);
+        let key: PreparedKey = ask(&self.fleet, environment, "repo.prepare", args, None)?;
+        Ok(PublicKey {
+            title: plain(&key.key_title),
+            public_key: plain(&key.public_key),
+        })
+    }
+
+    /// `repo.move` on every environment that has the project, all of them answering: its identifier
+    /// is the same everywhere. `group`: `None` for no group.
+    pub(crate) fn project_regroup(
+        &self,
+        project: &str,
+        group: Option<&str>,
+    ) -> Result<(), CommandError> {
+        let refuse = |code: &str, message: &str, subject: Option<&str>| CommandError {
+            subject: subject.map(String::from),
+            ..CommandError::new(code, message)
+        };
+        // What was collected before may be old.
+        self.changed();
+        let found = projects(&self.environments()?)
+            .into_iter()
+            .find(|p| p.id == project && !p.clones.is_empty())
+            .ok_or_else(|| refuse("invalid_request", "no environment has this project", None))?;
+        if found.group.as_deref() == group {
+            return Ok(());
+        }
+        for clone in &found.clones {
+            self.usable(&clone.environment)?;
+        }
+        if !found.workspaces.is_empty() {
+            return Err(refuse("repo_in_use", "the project has workspaces", None));
+        }
+        // It knows the project by its identifier, which is about to change.
+        let managing = self
+            .orchestrators()?
+            .into_iter()
+            .find(|o| o.projects.iter().any(|p| p == project));
+        if let Some(managing) = managing {
+            return Err(refuse(
+                "project_managed",
+                "an orchestrator manages the project",
+                Some(&managing.environment),
+            ));
+        }
+        let name = project.rsplit('/').next().unwrap_or(project);
+        let moved = group.map_or(name.to_string(), |group| format!("{group}/{name}"));
+        let ask_move = |environment: &str, project: &str, group: Option<&str>| {
+            let args = Map::from_iter([
+                ("project".to_string(), Value::from(project)),
+                ("group".to_string(), Value::from(group)),
+            ]);
+            self.fleet
+                .call(environment, Program::Env, "repo.move", args)
+        };
+        let mut done: Vec<&str> = Vec::new();
+        for clone in &found.clones {
+            if let Err(why) = ask_move(&clone.environment, project, group) {
+                // The same project under two names would be two projects: each one is asked to move
+                // back, whatever the others answered.
+                done.retain(|on| ask_move(on, &moved, found.group.as_deref()).is_err());
+                self.changed();
+                if done.is_empty() {
+                    return Err(why.into());
+                }
+                let stuck = done.join(", ");
+                return Err(refuse(
+                    "half_moved",
+                    &format!("moved on {stuck}, not on {}", clone.environment),
+                    Some(&stuck),
+                ));
+            }
+            done.push(&clone.environment);
+        }
+        self.changed();
+        Ok(())
     }
 
     /// As `spillway env rm`: the client stops managing it, nothing is erased on the machine,
@@ -434,6 +541,11 @@ impl<F: Fleet> App<F> {
             Stopped::AlreadyManaged => CommandError::new(
                 "project_already_assigned",
                 "the new orchestrator already manages this project",
+            ),
+            Stopped::Local => CommandError::new(
+                "invalid_state",
+                "the tasks of this project run on 'local', which is another machine for the new \
+                 orchestrator",
             ),
             Stopped::Before(error) => error,
             Stopped::Undone { error, back } => {
