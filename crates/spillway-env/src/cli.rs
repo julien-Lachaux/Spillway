@@ -52,6 +52,11 @@ Commands:
                       delete the clone, its worktrees, key and SSH alias
   repo move <project> <group>|--root
                       move a project into a group, or back to the root
+  group list          groups of projects and their shared context
+  group set <name> --description <text> --context <url>|--no-context
+                      create a group, or replace what it says
+  group sync <name> --context <url>
+                      clone or update its shared context, when it is that repository
   identity show <model>|--human
                       Git identity of a model or of the operator
   identity export <model>|--human
@@ -81,6 +86,7 @@ Commands:
   agent stop <slug>   end the session and its processes (operator, orchestrator)
   agent logs <slug> [--tail <n>]
   project definition <project> [--base <branch>] [--fetch]
+  project run-settings <project> [--base <branch>]
                       the definition, agent overlays and rules of the base branch
   project refs <project>
                       branches and pull requests of the forge, read with the deploy key
@@ -234,6 +240,7 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
         words.first(),
         Some(
             &("repo"
+                | "group"
                 | "identity"
                 | "project"
                 | "workspace"
@@ -274,7 +281,7 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
                 actor: actor.unwrap_or_else(|| declared_actor(model)),
                 args: Map::new(),
             };
-            let flags = matches!(group, "repo" | "identity")
+            let flags = matches!(group, "repo" | "group" | "identity")
                 || request.command.starts_with("environment.request-");
             if flags && crate::command::is_known(&request.command) {
                 request.args = crate::command_line::args(&request.command, rest).map_err(usage)?;

@@ -73,7 +73,7 @@ group/other-readable or non-fine-grained (`github_pat_`) token file. Child gets 
 `SSH_AUTH_SOCK`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN`, `GITHUB_ENTERPRISE_TOKEN`; every Git
 credential helper is reset for the command and github.com answers with the token, so HTTPS Git
 never reaches a stored operator credential (covered by a test). 19 bats tests in
-`tests/agent-run.bats`; shellcheck clean. Doc: `docs/agents-github-readonly.md`.
+`tests/agent-run.bats`; shellcheck clean. Doc: `docs/en/agents-github-readonly.md`.
 
 **Inventory.**
 
@@ -96,4 +96,4 @@ environments become read-only **later** (2026-12-23): until that is built, they 
 access, which nothing must use to push.
 
 **Acceptance commands** run on the workstation by the operator (the token is not reachable from
-this session): see `docs/agents-github-readonly.md`, "Check".
+this session): see `docs/en/agents-github-readonly.md`, "Check".

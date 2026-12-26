@@ -488,6 +488,34 @@ fn a_task_that_cannot_be_read_does_not_hide_the_others() {
 }
 
 #[test]
+fn lines_of_the_journal_that_cannot_be_read_are_counted() {
+    let Setup {
+        fleet,
+        app,
+        folder: _folder,
+    } = setup();
+    let approval = |id: &str| {
+        json!({"v": 1, "event": "approve", "id": id, "at": "2026-12-20T10:00:00Z",
+               "task": "t-1", "level": 5, "by": "operator"})
+    };
+    // One line the environment could not read, two this client does not know.
+    let events = json!([approval("a"), {"event": "from-later"}, "not a line"]);
+    fleet.answer(
+        "local",
+        "journal.export",
+        json!({"events": events, "skipped": 1}),
+    );
+    fleet.answer("dev-1", "journal.export", json!({"events": []}));
+    let journal = app.dispatch("journal", json!({})).unwrap();
+    assert_eq!(journal["items"].as_array().unwrap().len(), 1, "{journal}");
+    assert_eq!(journal["missing"], json!([]));
+    assert_eq!(
+        journal["unreadable"],
+        json!([{"environment": "local", "lines": 3}])
+    );
+}
+
+#[test]
 fn history_asks_only_what_is_missing_and_checks_it() {
     let setup = setup();
     let answer = json!({
@@ -620,6 +648,39 @@ fn a_move_the_new_orchestrator_refuses_gives_the_project_back() {
         refused.message
     );
     assert!(setup.fleet.sent("project.release").is_empty());
+}
+
+#[test]
+fn a_project_is_stopped_and_started_on_its_orchestrator() {
+    let setup = setup();
+    setup.fleet.answer("dev-1", "project.stop", json!({}));
+    setup.fleet.answer("dev-1", "project.start", json!({}));
+    let one = json!({"orchestrator": "dev-1", "project": "demo"});
+    let mut stop = one.clone();
+    stop["stop_tasks"] = json!(true);
+    setup.run("project_stop", stop);
+    setup.run("project_start", one.clone());
+    let sent = |command: &str| setup.fleet.sent(command)[0].1.clone();
+    assert_eq!(
+        sent("project.stop"),
+        json!({"project": "demo", "stop_tasks": true})
+    );
+    assert_eq!(sent("project.start"), json!({"project": "demo"}));
+    // Whether tasks may be stopped is always said.
+    assert_eq!(setup.code("project_stop", one), "invalid_request");
+
+    let mut status = status_of(&["demo", "other"]);
+    status["projects"][0]["stopped_at"] = json!("2026-12-22T00:00:00Z");
+    setup.fleet.answer("dev-1", "status", status);
+    let all = setup.run("orchestrators", json!({}));
+    let read = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["environment"] == "dev-1")
+        .unwrap();
+    assert_eq!(read["projects"], json!(["demo", "other"]));
+    assert_eq!(read["stopped"], json!(["demo"]));
 }
 
 #[test]
@@ -1020,4 +1081,31 @@ fn the_form_for_a_new_github_app_is_opened_without_an_address_from_the_view() {
     assert!(opened[0].starts_with("https://github.com/settings/apps/new?"));
     let with_address = json!({"url": "https://example.com"});
     assert_eq!(s.code("github_app_open", with_address), "invalid_request");
+}
+
+#[test]
+fn a_page_of_github_is_opened_by_its_name_only() {
+    let s = setup();
+    s.run(
+        "github_page",
+        json!({"page": "deploy-key", "repository": "acme/demo"}),
+    );
+    s.run("github_page", json!({"page": "ssh-key"}));
+    s.run("github_page", json!({"page": "installations"}));
+    let opened = [
+        "https://github.com/acme/demo/settings/keys/new",
+        "https://github.com/settings/ssh/new",
+        "https://github.com/settings/installations",
+    ];
+    assert_eq!(s.fleet.world().opened, opened);
+    for args in [
+        json!({"page": "deploy-key"}),
+        json!({"page": "deploy-key", "repository": "../x"}),
+        json!({"page": "deploy-key", "repository": "acme/demo?x"}),
+        json!({"page": "ssh-key", "repository": "acme/demo"}),
+        json!({"page": "https://example.com"}),
+    ] {
+        assert_eq!(s.code("github_page", args), "invalid_request");
+    }
+    assert_eq!(s.fleet.world().opened.len(), opened.len());
 }

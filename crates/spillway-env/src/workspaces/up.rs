@@ -26,8 +26,11 @@ use super::exec::{self, Spec};
 use super::git::Git;
 use super::project::{self, Definition, Project};
 use super::store::{canonical, create_private_dir, Record};
-use super::{application, engine_error, internal, read, route, runtime, Context, Output};
+use super::{
+    application, engine_error, internal, read, route, run_settings, runtime, Context, Output,
+};
 use crate::machine::{Machine, SEARCH_PATH};
+use crate::repo;
 use crate::settings;
 
 /// Where a project's own web container listens.
@@ -68,6 +71,9 @@ pub async fn run(context: &Context<'_>, input: &Input<'_>) -> Result<Output, Con
     let (mut record, before, _lock) = reserve(context, &project, input)?;
     let new = before.is_none();
     let made = ensure_worktree(context, &git, &project, input, &record, new).await;
+    if made.is_ok() {
+        run_settings::name_on_runner(context, &git, &project).await;
+    }
     drop(repositories);
     let result = match made {
         Ok(()) => match start(context, &mut record).await {
@@ -683,7 +689,9 @@ pub async fn run_command(
         .map(|c| c.as_str().trim_start_matches("CAP_"))
         .collect();
     let capabilities = capabilities.join(" ");
-    let env = [
+    let shared = repo::group::shared_context(&context.root, &record.project);
+    let shared = shared.as_deref().and_then(Path::to_str);
+    let mut env = vec![
         ("SPILLWAY_WORKSPACE_SLUG", record.slug.as_str()),
         ("SPILLWAY_WORKSPACE_NAME", workspace_name.as_str()),
         ("SPILLWAY_WORKSPACE_HOST", host),
@@ -692,12 +700,18 @@ pub async fn run_command(
             "SPILLWAY_ENV_NAME",
             context.settings.get(settings::ENV_NAME).unwrap_or_default(),
         ),
+        (
+            settings::RUNNER,
+            context.settings.get(settings::RUNNER).unwrap_or_default(),
+        ),
         ("SPILLWAY_EDGE_NETWORK", context.edge()),
         ("SPILLWAY_CONTAINER_CPUS", cpus.as_str()),
         ("SPILLWAY_CONTAINER_MEMORY", limits.memory.as_str()),
         ("SPILLWAY_CONTAINER_PIDS", pids.as_str()),
         ("SPILLWAY_CONTAINER_CAPABILITIES", capabilities.as_str()),
     ];
+    // To mount read-only: the audit refuses anything else.
+    env.extend(shared.map(|folder| ("SPILLWAY_GROUP_CONTEXT", folder)));
     let args: Vec<&OsStr> = rest.iter().map(OsStr::new).collect();
     let spec = Spec {
         program: &program,
