@@ -27,7 +27,7 @@ describe("the projects screen", () => {
     const clones = screen.getByRole("region", { name: "Clones du projet" });
     expect(within(clones).getAllByRole("rowheader")).toHaveLength(2);
     expect(clones.textContent).toContain("Périmé");
-    expect(screen.getByText("demo-api-feat-tokens")).toBeTruthy();
+    expect(screen.getByText("feat/tokens")).toBeTruthy();
   });
 
   it("says when the project is not known", async () => {

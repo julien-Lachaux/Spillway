@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "../components/PageHeader.vue";
 import { computed } from "vue";
 
 import type { EnvironmentSnapshot } from "../data/types";
@@ -10,14 +11,17 @@ const props = defineProps<{ environments: EnvironmentSnapshot[]; projects: Proje
 
 const unread = computed(() => unreadRepositories(props.environments));
 const distinct = (values: (string | null)[]) => [...new Set(values.filter((v) => v !== null))].join(", ");
-const remote = (project: Project) => distinct(project.clones.map((c) => c.repository.remote));
+const remote = (project: Project) =>
+  distinct(project.clones.map((c) => c.repository.remote?.replace(/^github\//, "") ?? null));
 const pinned = (project: Project) => distinct(project.clones.map((c) => c.repository.min_version));
 const withoutCommand = (project: Project) =>
   project.clones.length > 0 && project.clones.every((c) => !c.repository.has_up_command);
 </script>
 
 <template>
-  <p><a class="btn primary" :href="href('new-project')">{{ text.newProject }}</a></p>
+  <PageHeader>
+    <template #actions><a class="btn primary" :href="href('new-project')">{{ text.newProject }}</a></template>
+  </PageHeader>
   <p v-if="unread.length" class="reason">{{ text.repositoriesNotRead(unread.join(", ")) }}</p>
   <p v-if="projects.length === 0" class="detail">{{ text.noProject }}</p>
   <div v-else class="scroll" role="region" tabindex="0" :aria-label="text.sections.projects">

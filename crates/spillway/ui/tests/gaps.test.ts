@@ -172,9 +172,9 @@ describe("the configuration", () => {
 
   it("keeps a usable key for each action", () => {
     const keys = keysOf({});
-    expect(refusal(keys, "go:tasks", "1")).toEqual({ invalid: true });
+    expect(refusal(keys, "go:journal", "1")).toEqual({ invalid: true });
     expect(refusal(keys, "palette", "g")).toEqual({ invalid: true });
-    expect(refusal(keys, "go:tasks", "a")).toEqual({ taken: "go:overview" });
+    expect(refusal(keys, "go:journal", "a")).toEqual({ taken: "go:overview" });
     // A letter after `g` and a key alone do not clash.
     expect(refusal(keys, "task-new", "a")).toBeNull();
     expect(new Set(Object.values(defaultKeys)).size).toBeGreaterThan(10);
@@ -227,8 +227,8 @@ describe("the status bar", () => {
   it("sums up each environment and the tasks", async () => {
     mount(fakeClient(), "#/overview");
     const bar = await page.findByRole("contentinfo", { name: "État des environnements" });
-    expect(bar.textContent).toContain("local : 2/4 ateliers");
-    expect(bar.textContent).toContain("dev-server-2 : injoignable");
-    expect(bar.textContent).toContain("Tâches : 1 en cours, 1 en attente");
+    expect(bar.textContent).toContain("local 2/4 ateliers");
+    expect(bar.textContent).toContain("dev-server-2  injoignable");
+    expect(bar.textContent).toContain("Orchestrateur : 1 en cours, 1 en attente");
   });
 });

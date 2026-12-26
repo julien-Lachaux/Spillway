@@ -1,5 +1,5 @@
 import { axeViolations, expect, open, test, title } from "./fixtures";
-import { screens } from "./screens";
+import { dialogs, screens } from "./screens";
 
 /** Set to write a screenshot of every screen there. */
 const shots = process.env.E2E_SHOTS;
@@ -9,7 +9,8 @@ for (const [name, hash, heading, content] of screens) {
     await open(page, hash);
     await expect(title(page)).toHaveText(heading);
     await expect(page).toHaveTitle(`${heading} · Spillway`);
-    await expect(page.getByRole("main").getByText(content).first()).toBeVisible();
+    const shown = page.getByRole(dialogs.includes(name) ? "dialog" : "main");
+    await expect(shown.getByText(content).first()).toBeVisible();
     if (shots) await page.screenshot({ path: `${shots}/${info.project.name}/${name}.png`, fullPage: true });
     expect(await axeViolations(page)).toEqual([]);
   });
@@ -22,6 +23,12 @@ test("a narrow window does not scroll sideways", async ({ page }, info) => {
     // Wide tables scroll inside their own region, never the page.
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow, name).toBeLessThanOrEqual(0);
+    // Nor the screen, which scrolls on its own.
+    const within = await page.evaluate(() => {
+      const main = document.querySelector("main")!;
+      return main.scrollWidth - main.clientWidth;
+    });
+    expect(within, name).toBeLessThanOrEqual(0);
     if (shots) await page.screenshot({ path: `${shots}/${info.project.name}/narrow-${name}.png`, fullPage: true });
   }
 });

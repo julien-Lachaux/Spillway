@@ -10,9 +10,7 @@ const sections: [string, string, string][] = [
   ["s", "workspaces", "Ateliers"],
   ["u", "runners", "Runners"],
   ["o", "orchestrator", "Orchestrateur"],
-  ["t", "tasks", "Tâches"],
-  ["n", "activity", "Activité"],
-  ["i", "notifications", "Notifications"],
+  ["n", "notifications", "Notifications"],
   ["j", "journal", "Journal"],
   ["c", "configuration", "Configuration"],
 ];
@@ -41,7 +39,7 @@ test("goes from a list to a detail and back, and follows the history", async ({ 
   const main = page.getByRole("main");
   await main.getByRole("link", { name: "dev-server-1" }).click();
   await expect(title(page)).toHaveText("dev-server-1");
-  await main.getByRole("link", { name: "Tous les environnements" }).click();
+  await page.getByRole("navigation", { name: "Fil d'Ariane" }).getByRole("link", { name: "Environnements" }).click();
   await expect(title(page)).toHaveText("Environnements");
   await page.goBack();
   await expect(title(page)).toHaveText("dev-server-1");
@@ -50,7 +48,7 @@ test("goes from a list to a detail and back, and follows the history", async ({ 
 
   await menu(page).getByRole("link", { name: "Projets" }).click();
   await main.getByRole("link", { name: "demo-site" }).click();
-  await main.getByRole("link", { name: "demo-site-fix-login", exact: true }).click();
+  await main.getByRole("link", { name: "fix/login", exact: true }).click();
   await expect(title(page)).toHaveText("demo-site-fix-login");
 
   await menu(page).getByRole("link", { name: "Aperçu" }).click();

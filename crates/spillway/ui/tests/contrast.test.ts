@@ -33,7 +33,7 @@ describe("WCAG AA contrast", () => {
     expect(rules).not.toMatch(/#[0-9a-f]{3,8}\b|rgb|hsl/);
   });
 
-  const texts = ["text", "muted", "accent", "ok", "warning", "danger", "info"];
+  const texts = ["text", "muted", "faint", "accent", "ok", "warning", "danger", "info"];
   for (const background of ["chrome", "bg", "surface", "raised"]) {
     for (const text of texts) {
       it(`${text} on ${background}: 4.5 at least, as text`, () => {

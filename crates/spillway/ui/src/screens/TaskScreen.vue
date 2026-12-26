@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "../components/PageHeader.vue";
 import { computed } from "vue";
 
 import ActionButton from "../components/ActionButton.vue";
@@ -47,29 +48,28 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
 </script>
 
 <template>
-  <p><a :href="href('tasks')">{{ text.allTasks }}</a></p>
-  <p class="status-line">
-    <span class="badge" :data-task="task.state">{{ taskState[task.state] }}</span>
-    <span class="detail">{{ task.project }} · <span class="mono">{{ task.branch ?? "—" }}</span></span>
-  </p>
-  <p v-if="reachable" class="actions">
-    <ActionButton
-      v-if="task.state === 'failed'"
-      :label="text.retryTaskName"
-      tone="primary"
-      :done="text.retried"
-      :blocked="blocked"
-      :action="() => client.retryTask(tracked.orchestrator, task.id)"
-    />
-    <ActionButton
-      v-if="['waiting', 'running', 'review'].includes(task.state)"
-      :label="text.stopTask"
-      tone="danger"
-      :done="text.stopped"
-      :confirm="{ title: text.stopTitle(task.title), detail: text.stopDetail }"
-      :action="() => client.stopTask(tracked.orchestrator, task.id)"
-    />
-  </p>
+  <PageHeader>
+    <template #state><span class="badge" :data-task="task.state">{{ taskState[task.state] }}</span></template>
+    <template #subtitle>{{ task.project }} · <span class="mono">{{ task.branch ?? "—" }}</span></template>
+    <template v-if="reachable" #actions>
+      <ActionButton
+        v-if="task.state === 'failed'"
+        :label="text.retryTaskName"
+        tone="primary"
+        :done="text.retried"
+        :blocked="blocked"
+        :action="() => client.retryTask(tracked.orchestrator, task.id)"
+      />
+      <ActionButton
+        v-if="['waiting', 'running', 'review'].includes(task.state)"
+        :label="text.stopTask"
+        tone="danger"
+        :done="text.stopped"
+        :confirm="{ title: text.stopTitle(task.title), detail: text.stopDetail }"
+        :action="() => client.stopTask(tracked.orchestrator, task.id)"
+      />
+    </template>
+  </PageHeader>
 
   <div v-if="task.state === 'failed'" class="reason">
     <p><strong>{{ text.taskFailedTitle }}</strong></p>

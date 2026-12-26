@@ -74,7 +74,6 @@ async function create(): Promise<void> {
 </script>
 
 <template>
-  <p><a :href="href('tasks')">{{ text.allTasks }}</a></p>
   <p v-if="targets.length === 0" class="detail">{{ text.noTaskTarget }}</p>
   <form v-else class="form" @submit.prevent="create">
     <label :for="`${id}-target`">{{ text.project }}</label>

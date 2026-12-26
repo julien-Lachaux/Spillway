@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "../components/PageHeader.vue";
 import { computed, ref } from "vue";
 
 import { usePerform } from "../actions";
@@ -24,10 +25,14 @@ async function markAll(): Promise<void> {
 </script>
 
 <template>
+  <PageHeader :subtitle="text.notificationsAbout">
+    <template #actions>
+      <button v-if="unread.length" type="button" @click="markAll">{{ text.markAllRead }}</button>
+    </template>
+  </PageHeader>
   <div class="filters" role="group" :aria-label="text.notificationFilter">
     <button type="button" :aria-pressed="!all" @click="all = false">{{ text.unread(unread.length) }}</button>
     <button type="button" :aria-pressed="all" @click="all = true">{{ text.allNotifications(issues.length) }}</button>
-    <button v-if="unread.length" type="button" @click="markAll">{{ text.markAllRead }}</button>
   </div>
   <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
   <p v-if="(all ? issues : unread).length === 0" class="detail">

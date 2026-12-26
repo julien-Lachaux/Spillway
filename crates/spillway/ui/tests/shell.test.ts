@@ -44,7 +44,8 @@ describe("back and breadcrumb", () => {
     await heading("dev-server-1");
     const crumbs = within(page.getByRole("navigation", { name: "Fil d'Ariane" }));
     expect(crumbs.getByRole("link", { name: "Environnements" })).toBeTruthy();
-    expect(crumbs.getByText("dev-server-1").getAttribute("aria-current")).toBe("page");
+    // The title below names the screen: the crumbs stop at its parent.
+    expect(crumbs.queryByText("dev-server-1")).toBeNull();
 
     await user.click(back()!);
     await heading("Environnements");
@@ -53,7 +54,6 @@ describe("back and breadcrumb", () => {
 
   it.each([
     ["#/welcome", "Aperçu"],
-    ["#/add-environment", "Environnements"],
     ["#/link-github", "Configuration"],
     ["#/new-project", "Projets"],
   ])("places %s under %s", async (hash, section) => {
@@ -68,6 +68,31 @@ it("shows the client version in the status bar and in the configuration", async 
   const bar = await page.findByRole("contentinfo", { name: "État des environnements" });
   await expect.poll(() => bar.textContent).toContain("spillway 0.1.0");
   expect(main().getByText("spillway (ce poste)")).toBeTruthy();
+});
+
+describe("a creation form", () => {
+  it.each([
+    ["#/workspaces/new", "#/workspaces", "Ateliers"],
+    ["#/tasks/new", "#/tasks", "Tâches"],
+    ["#/add-environment", "#/environments", "Environnements"],
+  ])("opened at %s closes onto its list", async (hash, list, name) => {
+    const user = userEvent.setup();
+    mount(fakeClient(), hash);
+    await user.click(await page.findByRole("button", { name: "Annuler" }));
+    await expect.poll(() => page.queryByRole("dialog")).toBeNull();
+    expect(location.hash).toBe(list);
+    expect(await heading(name)).toBeTruthy();
+  });
+
+  it("closed with Escape goes back where it was opened from", async () => {
+    const user = userEvent.setup();
+    mount(fakeClient(), "#/overview");
+    await user.click(await page.findByRole("link", { name: "Nouvel atelier" }));
+    await page.findByRole("dialog", { name: "Nouvel atelier" });
+    await user.keyboard("{Escape}");
+    await expect.poll(() => location.hash).toBe("#/overview");
+    await expect.poll(() => page.queryByRole("dialog")).toBeNull();
+  });
 });
 
 describe("the bell", () => {
@@ -132,8 +157,8 @@ describe("keys", () => {
 
   it("leaves to the operator a key given away before its action existed", () => {
     expect(keysOf({ "task-new": "n" })).toMatchObject({ "task-new": "n", "workspace-new": "" });
-    expect(keysOf({ "go:tasks": "n" })["workspace-new"]).toBe(defaultKeys["workspace-new"]);
-    expect(keysOf({ "go:overview": "t", "go:tasks": "z" })["go:overview"]).toBe("t");
+    expect(keysOf({ "go:journal": "n" })["workspace-new"]).toBe(defaultKeys["workspace-new"]);
+    expect(keysOf({ "go:overview": "t", "go:journal": "z" })["go:overview"]).toBe("t");
   });
 
   it("moves between the entries of a row menu with the arrows", async () => {
@@ -171,7 +196,7 @@ describe("messages", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     mount(fakeClient(), "#/environments/local");
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    const check = await page.findByRole("button", { name: "Vérifier" });
+    const check = await page.findByRole("button", { name: "Vérifier la connexion" });
     await user.click(check);
     const said = await page.findByText("Vérifications refaites.");
     expect(said.closest("[role=status]")).toBeTruthy();
@@ -182,7 +207,7 @@ describe("messages", () => {
     await vi.advanceTimersByTimeAsync(4600);
     expect(page.queryByText("Vérifications refaites.")).toBeNull();
 
-    await user.click(button("Vérifier"));
+    await user.click(button("Vérifier la connexion"));
     await page.findByText("Vérifications refaites.");
     await user.click(button("Fermer"));
     expect(page.queryByText("Vérifications refaites.")).toBeNull();

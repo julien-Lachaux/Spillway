@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "../components/PageHeader.vue";
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
 import { computed, nextTick } from "vue";
 
@@ -7,6 +8,7 @@ import LoadGauge from "../components/LoadGauge.vue";
 import RepositoryTable from "../components/RepositoryTable.vue";
 import ResourceMeasures from "../components/ResourceMeasures.vue";
 import RunTable from "../components/RunTable.vue";
+import RolePills from "../components/RolePills.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import WorkspaceTable from "../components/WorkspaceTable.vue";
 import type { DataClient } from "../data/client";
@@ -15,7 +17,7 @@ import { dateTime } from "../format";
 import { useLoad } from "../load";
 import { feeders, hasRole } from "../model";
 import { href } from "../route";
-import { autoUpdate, checkName, role, text, updateState } from "../strings";
+import { autoUpdate, checkName, text, updateState } from "../strings";
 
 const props = defineProps<{
   client: DataClient;
@@ -46,6 +48,18 @@ const running = computed(() =>
     ? runs.value.items.filter((r) => r.state === "running").length
     : null,
 );
+const worktrees = useLoad(async () =>
+  dev.value ? props.client.listWorktrees(props.environment.name) : { items: [], observed_at: null },
+);
+const rows = computed(() =>
+  (props.environment.workspaces ?? []).map((workspace) => ({
+    environment: props.environment.name,
+    stale: props.environment.status !== "ok",
+    workspace,
+    worktree: worktrees.value?.items.find((t) => t.workspace === workspace.slug),
+    readAt: worktrees.value?.observed_at,
+  })),
+);
 const tabs = computed(() => [
   ...(dev.value ? (["workspaces", "repositories"] as const) : []),
   ...(runner.value ? (["queue"] as const) : []),
@@ -53,29 +67,38 @@ const tabs = computed(() => [
 </script>
 
 <template>
-  <p><a :href="href('environments')">{{ text.backToList }}</a></p>
-  <p class="status-line">
-    <StatusBadge :status="environment.status" />
-    <span class="detail">{{ environment.name === "local" ? text.local : environment.address }}</span>
-  </p>
-  <p>
-    <ActionButton
-      :label="text.removeEnvironment"
-      :done="text.environmentRemoved(environment.name)"
-      :confirm="{ title: text.removeEnvironmentTitle(environment.name), detail: text.removeEnvironmentDetail }"
-      hold
-      :blocked="environment.name === 'local' ? text.cannotRemoveLocal : undefined"
-      :action="remove"
-    />
-  </p>
-  <p v-if="environment.reason" class="reason">{{ environment.reason }}</p>
+  <PageHeader>
+    <template #state><StatusBadge :status="environment.status" /></template>
+    <template #subtitle>
+      {{ environment.name === "local" ? text.local : environment.address }}
+      <template v-if="info?.os"> · {{ info.os }}</template>
+    </template>
+    <template #actions>
+      <ActionButton
+        v-if="environment.status === 'ok'"
+        :label="text.runChecks"
+        :done="text.checked"
+        :action="() => client.checkEnvironment(environment.name)"
+      />
+      <ActionButton
+        :label="text.removeEnvironment"
+        :done="text.environmentRemoved(environment.name)"
+        :confirm="{ title: text.removeEnvironmentTitle(environment.name), detail: text.removeEnvironmentDetail }"
+        hold
+        :blocked="environment.name === 'local' ? text.cannotRemoveLocal : undefined"
+        :action="remove"
+      />
+    </template>
+  </PageHeader>
+  <!-- An unreachable or incompatible environment says why in the banner above. -->
+  <p v-if="environment.reason && environment.status !== 'stale' && environment.status !== 'incompatible'" class="reason">{{ environment.reason }}</p>
   <p v-if="environment.status !== 'ok' && environment.last_contact" class="detail">
     {{ text.lastKnown }}
     <time :datetime="environment.last_contact">{{ dateTime(environment.last_contact) }}</time>
   </p>
 
-  <div class="cards">
-    <section class="card" aria-labelledby="card-resources">
+  <div class="cards detail-cards">
+    <section class="card wide" aria-labelledby="card-resources">
       <h2 id="card-resources">{{ text.cards.resources }}</h2>
       <ResourceMeasures :client="client" :environment="environment" />
     </section>
@@ -102,9 +125,7 @@ const tabs = computed(() => [
 
     <section class="card" aria-labelledby="card-roles">
       <h2 id="card-roles">{{ text.cards.roles }}</h2>
-      <ul v-if="info?.roles" class="chips">
-        <li v-for="name in info.roles" :key="name" class="chip">{{ role[name] }}</li>
-      </ul>
+      <RolePills v-if="info?.roles" :roles="info.roles" />
       <p v-else class="detail">{{ text.noRole }}</p>
     </section>
 
@@ -154,13 +175,6 @@ const tabs = computed(() => [
         </li>
       </ul>
       <p v-else class="detail">{{ text.noChecks }}</p>
-      <p v-if="environment.status === 'ok'">
-        <ActionButton
-          :label="text.runChecks"
-          :done="text.checked"
-          :action="() => client.checkEnvironment(environment.name)"
-        />
-      </p>
     </section>
 
     <section class="card" aria-labelledby="card-connection">
@@ -201,7 +215,7 @@ const tabs = computed(() => [
         v-else
         :client="client"
         :caption="text.caption(environment.name)"
-        :rows="environment.workspaces.map((workspace) => ({ environment: environment.name, stale: environment.status !== 'ok', workspace }))"
+        :rows="rows"
       />
     </TabsContent>
     <TabsContent v-if="dev" value="repositories">

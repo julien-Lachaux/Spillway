@@ -1,52 +1,67 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, useTemplateRef } from "vue";
+import { computed } from "vue";
 
+import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, TrackedTask } from "../data/types";
+import { useLoad } from "../load";
 import { environmentName, hasRole } from "../model";
 import { environmentStatus, text } from "../strings";
 
 const props = defineProps<{
+  client: DataClient;
   environments: EnvironmentSnapshot[];
   tasks: TrackedTask[];
   /** The client's. */
   version: string | null;
 }>();
 
+/** Runs in progress on each runner whose answer is current. */
+const runs = useLoad(async () => {
+  const runners = props.environments.filter(
+    (e) => e.name !== null && e.status === "ok" && hasRole(e, "runner"),
+  );
+  const answers = await Promise.all(
+    runners.map(async (e) => {
+      const reading = await props.client.listRuns(e.name!).catch(() => null);
+      return reading && reading.observed_at === null
+        ? ([[e.name!, reading.items.filter((r) => r.state === "running").length]] as const)
+        : [];
+    }),
+  );
+  return new Map<string, number>(answers.flat());
+});
+
 /** The load of an environment that answers; else its state. */
-function said(environment: EnvironmentSnapshot): string {
-  const { status, info, workspaces } = environment;
-  if (status !== "ok") return environmentStatus[status].toLowerCase();
-  if (!info || !workspaces || !hasRole(environment, "dev")) {
-    return environmentStatus.ok.toLowerCase();
-  }
-  return text.load(workspaces.length, info.limits.max_workspaces);
+function said(environment: EnvironmentSnapshot): { load: string | null; runs: string | null; state: string | null } {
+  const { status, info, workspaces, version } = environment;
+  const state = (words: string) => ({ load: null, runs: null, state: words });
+  if (status === "incompatible" && version) return state(text.statusVersion(version));
+  if (status !== "ok") return state(environmentStatus[status].toLowerCase());
+  const load =
+    info && workspaces && hasRole(environment, "dev")
+      ? `${workspaces.length}/${info.limits.max_workspaces}`
+      : null;
+  const running = runs.value?.get(environment.name ?? "");
+  const busy = running === undefined ? null : text.statusRuns(running, info?.limits.max_runs ?? "?");
+  return load || busy
+    ? { load, runs: busy, state: null }
+    : state(environmentStatus.ok.toLowerCase());
 }
+const lines = computed(() =>
+  props.environments.map((e) => ({ name: environmentName(e), status: e.status, ...said(e) })),
+);
 const count = (state: string) => props.tasks.filter((t) => t.task.state === state).length;
 const running = computed(() => count("running"));
 const waiting = computed(() => count("waiting"));
-
-const bar = useTemplateRef("bar");
-/** WebKit holds a control behind the bar as visible, and does not scroll to it. */
-function reveal(event: FocusEvent): void {
-  const element = event.target;
-  if (!(element instanceof HTMLElement) || !element.closest("main")) return;
-  requestAnimationFrame(() => {
-    if (!bar.value) return;
-    const box = element.getBoundingClientRect();
-    const hidden = box.bottom - bar.value.getBoundingClientRect().top;
-    // Never so far that the top of a tall control leaves the window.
-    if (hidden > 0) window.scrollBy(0, Math.min(hidden + 8, box.top));
-  });
-}
-onMounted(() => document.addEventListener("focusin", reveal));
-onUnmounted(() => document.removeEventListener("focusin", reveal));
 </script>
 
 <template>
-  <footer ref="bar" class="statusbar" :aria-label="text.statusBar">
-    <span v-for="environment in environments" :key="environmentName(environment)">
-      <span class="dot" :data-status="environment.status" aria-hidden="true"></span>
-      {{ environmentName(environment) }} : {{ said(environment) }}
+  <footer class="statusbar" :aria-label="text.statusBar">
+    <span v-for="line in lines" :key="line.name">
+      <span class="dot" :data-status="line.status" aria-hidden="true"></span>
+      {{ line.name }}
+      <template v-if="line.load">{{ line.load }} <span class="visually-hidden">{{ text.workspacesUnit }}</span></template>
+      {{ line.runs ?? line.state }}
     </span>
     <span>{{ text.statusTasks(running, waiting) }}</span>
     <span v-if="version" class="client-version">{{ text.clientVersion(version) }}</span>

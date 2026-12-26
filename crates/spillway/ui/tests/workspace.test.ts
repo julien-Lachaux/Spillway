@@ -13,7 +13,7 @@ describe("the workspace screen", () => {
   it("opens from the list with the keyboard", async () => {
     const user = userEvent.setup();
     const screen = mount(fakeClient(), "#/workspaces");
-    (await screen.findByRole("link", { name: "demo-site-fix-login" })).focus();
+    (await screen.findByRole("link", { name: "fix/login" })).focus();
     await user.keyboard("{Enter}");
     expect(await screen.findByRole("heading", { level: 1, name: "demo-site-fix-login" })).toBeTruthy();
   });

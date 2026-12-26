@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "../components/PageHeader.vue";
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
 
 import ActionButton from "../components/ActionButton.vue";
@@ -50,26 +51,28 @@ const lines = computed(() =>
 </script>
 
 <template>
-  <p><a :href="href('workspaces')">{{ text.allWorkspaces }}</a></p>
-  <p v-if="environment.status !== 'ok'" class="reason">{{ environment.reason }}</p>
+  <PageHeader>
+    <template #state><span class="badge" :data-state="workspace.state">{{ workspaceState[workspace.state] }}</span></template>
+    <template #subtitle>{{ text.projectOn(workspace.project, environment.name) }}</template>
+    <template v-if="environment.status === 'ok'" #actions>
+      <OpenButton :client="client" :environment="environment.name" :workspace="workspace" />
+      <RestartButton :client="client" :environment="environment.name" :workspace="workspace" />
+      <ActionButton
+        :label="text.removeWorkspace"
+        :done="text.removed(workspace.slug)"
+        :confirm="{ title: text.removeTitle(workspace.slug), detail: text.removeDetail }"
+        hold
+        :action="() => client.workspaceDown(environment.name, workspace.slug)"
+      />
+    </template>
+  </PageHeader>
+  <p v-if="environment.status === 'error' || environment.status === 'unconfirmed'" class="reason">{{ environment.reason }}</p>
   <div v-if="workspace.state === 'failed'" class="reason">
     <p><strong>{{ text.failedTitle }}</strong></p>
     <p v-if="workspace.error">{{ workspace.error.message }}</p>
     <p>{{ text.failedWhatNext }}</p>
   </div>
   <p v-else-if="workspace.error" class="reason">{{ workspace.error.message }}</p>
-  <p v-if="environment.status === 'ok'" class="actions">
-    <OpenButton :client="client" :environment="environment.name" :workspace="workspace" />
-    <RestartButton :client="client" :environment="environment.name" :workspace="workspace" />
-    <ActionButton
-      :label="text.removeWorkspace"
-      :done="text.removed(workspace.slug)"
-      :confirm="{ title: text.removeTitle(workspace.slug), detail: text.removeDetail }"
-      hold
-      :action="() => client.workspaceDown(environment.name, workspace.slug)"
-    />
-  </p>
-
   <TabsRoot :default-value="tab" activation-mode="automatic">
   <TabsList class="tabs" :aria-label="text.tabsLabel(workspace.slug)">
     <TabsTrigger value="information">{{ text.information }}</TabsTrigger>

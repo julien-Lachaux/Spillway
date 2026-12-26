@@ -3,7 +3,9 @@ import { computed, nextTick, onMounted, provide, ref, shallowRef, useTemplateRef
 
 import { performKey } from "./actions";
 import CommandPalette, { type Entry } from "./components/CommandPalette.vue";
+import EnvironmentBanner from "./components/EnvironmentBanner.vue";
 import SectionIcon from "./components/SectionIcon.vue";
+import FormDialog from "./components/FormDialog.vue";
 import StatusBar from "./components/StatusBar.vue";
 import ToastItem from "./components/ToastItem.vue";
 import TopBar from "./components/TopBar.vue";
@@ -24,6 +26,7 @@ import {
   places,
   replace,
   screens,
+  sections,
   useHistory,
   useRoute,
   type Place,
@@ -44,7 +47,7 @@ import NewTaskScreen from "./screens/NewTaskScreen.vue";
 import NewWorkspaceScreen from "./screens/NewWorkspaceScreen.vue";
 import NotificationsScreen from "./screens/NotificationsScreen.vue";
 import WelcomeScreen from "./screens/WelcomeScreen.vue";
-import { keysOf } from "./keys";
+import { keysOf, type Action } from "./keys";
 import EnvironmentScreen from "./screens/EnvironmentScreen.vue";
 import EnvironmentsScreen from "./screens/EnvironmentsScreen.vue";
 import { environmentName, linked, ownThresholdsKey, thresholds, thresholdsKey } from "./model";
@@ -121,6 +124,24 @@ const title = computed(
         : (placeTitles[route.value.screen as keyof typeof placeTitles] ??
           text.sections[route.value.screen as Screen])),
 );
+/** The creation form shown, over the list it adds to. */
+const creating = computed(() => {
+  if (newWorkspace.value) return { list: "workspaces" as const, title: text.newWorkspace };
+  if (newTask.value) return { list: "tasks" as const, title: text.newTask };
+  if (route.value.screen === "add-environment") {
+    return { list: "environments" as const, title: text.addEnvironment };
+  }
+  return null;
+});
+/** The title of the page: under a form, the one of its list. */
+const pageTitle = computed(() =>
+  creating.value ? text.sections[creating.value.list] : title.value,
+);
+/** Leaves a form for where it was opened from. */
+function leave(): void {
+  if (depth.value > 0) history.back();
+  else if (creating.value) replace(href(creating.value.list));
+}
 /** Where the screens outside the sections belong. */
 const placeParents: Record<Exclude<Place, Screen>, Screen> = {
   welcome: "overview",
@@ -131,12 +152,15 @@ const placeParents: Record<Exclude<Place, Screen>, Screen> = {
 /** The place of the shortcuts, inside the configuration. */
 const SHORTCUTS = "shortcuts";
 const parent = computed(() => {
+  if (creating.value) return null;
   const { screen, item } = route.value;
   const section = (places as readonly string[]).includes(screen)
     ? placeParents[screen as keyof typeof placeParents]
     : item === null || screen === "configuration" || screen === "orchestrator"
       ? null
-      : (screen as Screen);
+      : screen === "tasks"
+        ? "orchestrator"
+        : (screen as Screen);
   return section && { label: text.sections[section], href: href(section) };
 });
 const newTask = computed(() => route.value.screen === "tasks" && route.value.item === "new");
@@ -146,11 +170,29 @@ const newWorkspace = computed(
 );
 const unread = computed(() => issues.value.filter((i) => !i.read).length);
 const keys = computed(() => keysOf(configuration.value?.shortcuts ?? {}));
+/** The section of the sidebar the screen belongs to. */
+const current = computed(() =>
+  route.value.screen === "tasks"
+    ? "orchestrator"
+    : route.value.screen === "add-environment"
+      ? "environments"
+      : route.value.screen,
+);
+/** The keys of a section, shown beside it while the shortcuts are on. */
+const hint = (action: Action) => {
+  const key = keys.value[action];
+  if (!configuration.value?.shortcuts_enabled || !key) return undefined;
+  return action.startsWith("go:") ? `g ${key}` : key;
+};
 /** What the palette reaches. */
 const entries = computed<Entry[]>(() => [
-  ...screens.map((s) => ({ label: text.goEntry(text.sections[s]), href: href(s) })),
-  { label: text.newTask, href: href("tasks", "new") },
-  { label: text.newWorkspace, href: href("workspaces", "new") },
+  ...screens.map((s) => ({
+    label: text.goEntry(text.sections[s]),
+    href: href(s),
+    keys: (sections as string[]).includes(s) ? hint(`go:${s}` as Action) : undefined,
+  })),
+  { label: text.newTask, href: href("tasks", "new"), keys: hint("task-new") },
+  { label: text.newWorkspace, href: href("workspaces", "new"), keys: hint("workspace-new") },
   ...places.map((p) => ({ label: placeTitles[p], href: href(p) })),
   { label: text.shortcutsTitle, href: href("configuration", SHORTCUTS) },
   ...(environments.value ?? []).flatMap((e) =>
@@ -168,6 +210,18 @@ const entries = computed<Entry[]>(() => [
     href: href("tasks", `${t.orchestrator}/${t.task.id}`),
   })),
 ]);
+/** The environments the screen is about that do not answer, or speak another contract. */
+const troubled = computed(() => {
+  const all = environments.value ?? [];
+  const { screen, item } = route.value;
+  const name =
+    environment.value?.name ??
+    workspace.value?.environment.name ??
+    task.value?.orchestrator ??
+    null;
+  const shown = screen === "environments" && item === null ? all : all.filter((e) => e.name === name);
+  return shown.filter((e) => e.status === "stale" || e.status === "incompatible");
+});
 const content = useTemplateRef("content");
 const heading = useTemplateRef("heading");
 
@@ -246,6 +300,8 @@ function dismiss(id: number, byHand: boolean): void {
 
 /** A new screen is announced by moving the focus to its title, or to the part asked for. */
 function arrive(): void {
+  // A form's dialog takes the focus itself.
+  if (creating.value) return;
   const rubric =
     route.value.screen === "configuration" && route.value.item !== null
       ? document.getElementById(`configuration-${route.value.item}`)
@@ -268,6 +324,8 @@ useShortcuts({
 watch(title, (value) => (document.title = `${value} · Spillway`), { immediate: true });
 watch(route, async () => {
   await nextTick();
+  // A new screen starts at its top.
+  if (content.value) content.value.scrollTop = 0;
   arrive();
 });
 </script>
@@ -277,15 +335,16 @@ watch(route, async () => {
   <div class="shell">
     <nav class="sidebar" :aria-label="text.sectionsLabel">
       <ul>
-        <li v-for="screen in screens" :key="screen">
+        <li v-for="screen in sections" :key="screen" :class="{ separated: screen === 'notifications' }">
           <!-- The title names the icon once the sidebar is too narrow for its words. -->
-          <a :href="href(screen)" :title="text.sections[screen]" :aria-current="route.screen === screen ? 'page' : undefined">
-            <SectionIcon :screen="screen" />
-            <span class="label">{{ text.sections[screen] }}</span>
-            <span v-if="screen === 'notifications' && unread" class="count">
-              <span aria-hidden="true">{{ unread }}</span>
-              <span class="visually-hidden">{{ text.unreadBadge(unread) }}</span>
+          <a :href="href(screen)" :title="text.sections[screen]" :aria-current="current === screen ? 'page' : undefined">
+            <span class="nav-icon" :class="{ lit: screen === 'notifications' && unread }">
+              <SectionIcon :screen="screen" />
+              <span v-if="screen === 'notifications' && unread" class="bell-count" aria-hidden="true">{{ unread }}</span>
             </span>
+            <span class="label">{{ text.sections[screen] }}</span>
+            <span v-if="screen === 'notifications' && unread" class="visually-hidden">{{ text.unreadBadge(unread) }}</span>
+            <kbd v-if="hint(`go:${screen}`)" aria-hidden="true">{{ hint(`go:${screen}`) }}</kbd>
           </a>
         </li>
       </ul>
@@ -295,9 +354,19 @@ watch(route, async () => {
       </button>
     </nav>
     <div class="column">
-    <TopBar :client="client" :issues="issues" :back="depth > 0" :parent="parent" :title="title" />
+    <TopBar :client="client" :issues="issues" :back="depth > 0" :parent="parent" />
     <main id="content" ref="content" tabindex="-1">
-      <h1 ref="heading" tabindex="-1">{{ title }}</h1>
+      <div class="page-head">
+        <div class="page-title">
+          <div class="title-line">
+            <h1 ref="heading" tabindex="-1">{{ pageTitle }}</h1>
+            <span id="page-state"></span>
+          </div>
+          <div id="page-subtitle"></div>
+        </div>
+        <div id="page-actions"></div>
+      </div>
+      <EnvironmentBanner v-for="one in troubled" :key="environmentName(one)" :environment="one" />
       <div class="toasts">
         <div role="status" aria-atomic="false">
           <ToastItem v-for="toast in toasts.filter((t) => t.kind !== 'error')" :key="toast.id" :toast="toast" @close="(byHand) => dismiss(toast.id, byHand)" />
@@ -330,7 +399,9 @@ watch(route, async () => {
         :welcome="configuration.welcome"
         :save="save"
       />
-      <AddEnvironmentScreen v-else-if="route.screen === 'add-environment'" :client="client" />
+      <template v-else-if="route.screen === 'add-environment'">
+        <EnvironmentsScreen :environments="environments" />
+      </template>
       <LinkGithubScreen v-else-if="route.screen === 'link-github'" :client="client" />
       <NewProjectScreen
         v-else-if="route.screen === 'new-project'"
@@ -347,12 +418,7 @@ watch(route, async () => {
       />
       <RunnersScreen v-else-if="route.screen === 'runners'" :client="client" :environments="environments" />
       <template v-else-if="route.screen === 'workspaces'">
-        <WorkspacesScreen v-if="route.item === null" :client="client" :environments="environments" />
-        <NewWorkspaceScreen
-          v-else-if="newWorkspace"
-          :client="client"
-          :environments="environments"
-        />
+        <WorkspacesScreen v-if="route.item === null || newWorkspace" :client="client" :environments="environments" />
         <WorkspaceScreen
           v-else-if="workspace"
           :key="`${route.item}/${route.part}`"
@@ -363,7 +429,6 @@ watch(route, async () => {
         />
         <template v-else>
           <p>{{ text.unknownWorkspace }}</p>
-          <p><a :href="href('workspaces')">{{ text.allWorkspaces }}</a></p>
         </template>
       </template>
       <template v-else-if="route.screen === 'projects'">
@@ -375,7 +440,6 @@ watch(route, async () => {
         <ProjectScreen v-else-if="project" :key="project.id" :client="client" :project="project" />
         <template v-else>
           <p>{{ text.unknownProject }}</p>
-          <p><a :href="href('projects')">{{ text.allProjectsBack }}</a></p>
         </template>
       </template>
       <OrchestratorScreen
@@ -398,13 +462,7 @@ watch(route, async () => {
         :item="route.item"
       />
       <template v-else-if="route.screen === 'tasks'">
-        <TasksScreen v-if="route.item === null" :tasks="tasks" :environments="environments" />
-        <NewTaskScreen
-          v-else-if="newTask"
-          :client="client"
-          :orchestrators="orchestrators ?? []"
-          :projects="linkedProjects"
-        />
+        <TasksScreen v-if="route.item === null || newTask" :tasks="tasks" :environments="environments" />
         <TaskScreen
           v-else-if="task"
           :key="route.item"
@@ -414,7 +472,6 @@ watch(route, async () => {
         />
         <template v-else>
           <p>{{ text.unknownTask }}</p>
-          <p><a :href="href('tasks')">{{ text.allTasks }}</a></p>
         </template>
       </template>
       <EnvironmentsScreen v-else-if="route.item === null" :environments="environments" />
@@ -427,13 +484,23 @@ watch(route, async () => {
       />
       <template v-else>
         <p>{{ text.unknownEnvironment }}</p>
-        <p><a :href="href('environments')">{{ text.backToList }}</a></p>
       </template>
+      <FormDialog v-if="creating && environments" :key="creating.list" :title="creating.title" @close="leave">
+        <NewWorkspaceScreen v-if="creating.list === 'workspaces'" :client="client" :environments="environments" />
+        <NewTaskScreen
+          v-else-if="creating.list === 'tasks'"
+          :client="client"
+          :orchestrators="orchestrators ?? []"
+          :projects="linkedProjects"
+        />
+        <AddEnvironmentScreen v-else :client="client" />
+      </FormDialog>
     </main>
     </div>
   </div>
   <StatusBar
     v-if="environments"
+    :client="client"
     :environments="environments"
     :tasks="tasks.items"
     :version="configuration?.version ?? null"

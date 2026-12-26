@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "../components/PageHeader.vue";
 import { computed } from "vue";
 
 import KeyCheck from "../components/KeyCheck.vue";
@@ -29,21 +30,24 @@ const rows = computed(() =>
 </script>
 
 <template>
-  <p><a :href="href('projects')">{{ text.allProjectsBack }}</a></p>
+  <PageHeader>
+    <template #subtitle>
+      {{ text.repository }} <span class="mono">{{ distinct(repositories.map((r) => r.remote)) || text.unknown }}</span>
+    </template>
+    <template #actions>
+      <a class="btn" :href="href('workspaces', 'new')">{{ text.newWorkspace }}</a>
+      <a v-for="repository in onGithub" :key="repository" class="btn primary" :href="href('new-project', repository)">{{ text.deployTo(repository) }}</a>
+    </template>
+  </PageHeader>
   <div class="card">
     <dl>
       <dt>{{ text.group }}</dt>
       <dd>{{ project.group ?? text.noGroup }}</dd>
-      <dt>{{ text.repository }}</dt>
-      <dd class="mono">{{ distinct(repositories.map((r) => r.remote)) || text.unknown }}</dd>
       <dt>{{ text.defaultBranch }}</dt>
       <dd class="mono">{{ distinct(repositories.map((r) => r.default_branch)) || text.unknown }}</dd>
       <dt>{{ text.pinned }}</dt>
       <dd class="mono">{{ distinct(repositories.map((r) => r.min_version)) || text.noPin }}</dd>
     </dl>
-    <p v-for="repository in onGithub" :key="repository">
-      <a class="btn primary" :href="href('new-project', repository)">{{ text.deployTo(repository) }}</a>
-    </p>
     <p v-if="repositories.length && repositories.every((r) => !r.has_up_command)" class="detail">{{ text.noUpCommand }}</p>
   </div>
 

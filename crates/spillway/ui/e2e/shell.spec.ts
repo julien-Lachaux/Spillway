@@ -5,7 +5,7 @@ test("goes back, by the button and by the browser, and says where the screen sit
   const back = page.getByRole("button", { name: "Retour à l'écran précédent" });
   await expect(back).toHaveCount(0);
   await page.getByRole("main").getByRole("link", { name: "dev-server-1" }).click();
-  await expect(page.getByRole("navigation", { name: "Fil d'Ariane" })).toContainText("dev-server-1");
+  await expect(page.getByRole("navigation", { name: "Fil d'Ariane" })).toContainText("Environnements");
   await back.press("Enter");
   await expect(title(page)).toHaveText("Environnements");
   await expect(back).toHaveCount(0);
@@ -61,7 +61,9 @@ test("n opens a new workspace, ? the shortcuts, and the palette both", async ({ 
   await open(page, "#/overview");
   await page.keyboard.press("n");
   await expect(title(page)).toHaveText("Nouvel atelier");
-  await title(page).focus();
+  // A form is a dialog, where the shortcuts are not heard.
+  await page.keyboard.press("Escape");
+  await expect(title(page)).toHaveText("Aperçu");
   await page.keyboard.press("?");
   await expect(page.getByRole("heading", { level: 2, name: "Raccourcis clavier" })).toBeFocused();
 
@@ -73,7 +75,7 @@ test("n opens a new workspace, ? the shortcuts, and the palette both", async ({ 
 
 test("a message stays over the next screen, then leaves", async ({ page }) => {
   await open(page, "#/environments/local");
-  await page.getByRole("button", { name: "Vérifier" }).press("Enter");
+  await page.getByRole("button", { name: "Vérifier la connexion" }).press("Enter");
   const said = page.getByRole("status").getByText("Vérifications refaites.");
   await expect(said).toBeVisible();
   // Held by the pointer: the scan may take longer than the message stays.

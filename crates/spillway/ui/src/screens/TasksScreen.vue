@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "../components/PageHeader.vue";
 import { computed, ref, useId } from "vue";
 
 import SelectBox from "../components/SelectBox.vue";
@@ -11,6 +12,8 @@ import { taskState, text, waitingReason } from "../strings";
 const props = defineProps<{
   tasks: Collected<TrackedTask>;
   environments: EnvironmentSnapshot[];
+  /** Inside the orchestrator, whose header has the action. */
+  embedded?: boolean;
 }>();
 
 const state = ref<TaskState | "">("");
@@ -43,7 +46,9 @@ function clear(): void {
 </script>
 
 <template>
-  <p><a class="btn primary" :href="href('tasks', 'new')">{{ text.newTask }}</a></p>
+  <PageHeader v-if="!embedded">
+    <template #actions><a class="btn primary" :href="href('tasks', 'new')">{{ text.newTask }}</a></template>
+  </PageHeader>
   <p v-if="tasks.missing.length" class="reason">{{ text.missing(tasks.missing.join(", ")) }}</p>
   <p v-if="tasks.items.length === 0" class="detail">{{ text.noTaskYet }}</p>
   <template v-else>

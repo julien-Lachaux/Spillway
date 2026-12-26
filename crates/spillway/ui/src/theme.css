@@ -20,6 +20,10 @@
   --color-border: #6b7a90;
   /* Decorative separators only: they carry no information. */
   --color-divider: #242c38;
+  /* The resting line of a tag or a banner: decorative too. */
+  --color-line: #323d4d;
+  /* Column heads and hints: quieter than muted, still AA on every surface. */
+  --color-faint: #8591a2;
   /* Dark tint of a primary button, at rest and under the pointer. */
   --color-primary: #1d1219;
   --color-primary-hover: #25141f;
@@ -35,7 +39,13 @@
     drop-shadow(0 0 4px color-mix(in oklab, var(--color-accent) 85%, transparent))
     drop-shadow(0 0 9px color-mix(in oklab, var(--color-accent) 45%, transparent));
   color-scheme: dark;
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Bundled with the application (main.ts): nothing is loaded from elsewhere. */
+  --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-family: var(--font-ui);
+  /* 1rem is the base size of the text. */
+  font-size: 13px;
+  line-height: 1.45;
 }
 
 body {
@@ -45,21 +55,33 @@ body {
 }
 
 main {
-  padding: 1.5rem;
+  padding: 18px 22px 32px;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 600;
+  text-wrap: balance;
 }
 
 h1 {
-  font-size: 1.5rem;
+  font-size: 18px;
+  letter-spacing: 0.1px;
 }
 
-h2 {
-  margin: 0;
-  font-size: 1.1rem;
-}
-
+h2,
 h3 {
-  margin: 0;
   font-size: 1rem;
+}
+
+main section > h2 {
+  font-size: 14px;
+}
+
+p {
+  margin: 0.6em 0;
 }
 
 /* A link has no frame: a pink line grows under it, from the left. */
@@ -107,8 +129,11 @@ h1:focus-visible,
 }
 
 button {
+  box-sizing: border-box;
+  min-height: 28px;
+  padding: 0 12px;
   border: 1px solid var(--color-border);
-  border-radius: 0.4rem;
+  border-radius: 6px;
   background: var(--color-raised);
   color: var(--color-text);
   font: inherit;
@@ -117,10 +142,13 @@ button {
 
 /* A link that is a button. */
 :where(a).btn {
-  display: inline-block;
-  padding: 0.1rem 0.5rem;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 12px;
   border: 1px solid var(--color-border);
-  border-radius: 0.4rem;
+  border-radius: 6px;
   background: var(--color-raised);
   color: var(--color-text);
 }
@@ -145,6 +173,10 @@ button.ghost,
   border-color: transparent;
   background: transparent;
   color: var(--color-muted);
+}
+
+button.ghost {
+  padding: 0 8px;
 }
 
 :is(button.ghost, .row-menu summary.ghost, .tabs button):is(:hover, :focus-visible) {
@@ -238,7 +270,7 @@ summary:not(.ghost) {
 .badge {
   display: inline-block;
   color: var(--color-muted);
-  font-size: 0.85rem;
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -324,10 +356,7 @@ summary:not(.ghost) {
 
 .detail {
   color: var(--color-muted);
-}
-
-.detail {
-  font-size: 0.9rem;
+  font-size: 12px;
 }
 
 td .detail,
@@ -341,25 +370,39 @@ tbody th .detail {
   color: var(--color-danger);
 }
 
-/* Positioned: hidden texts inside a wide table would otherwise widen the page. */
+/* The frame of a table. Positioned: hidden texts inside a wide table would otherwise widen the
+   page. */
 .scroll {
   position: relative;
   overflow-x: auto;
+  margin-top: 8px;
+  border: 1px solid var(--color-divider);
+  border-radius: 8px;
+  background: var(--color-surface);
 }
 
 table {
   width: 100%;
-  margin-top: 0.75rem;
   border-collapse: collapse;
   text-align: left;
 }
 
 th,
 td {
-  padding: 0.4rem 0.75rem 0.4rem 0;
-  border-top: 1px solid var(--color-border);
-  vertical-align: top;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--color-divider);
+  vertical-align: middle;
   text-align: left;
+}
+
+thead th {
+  color: var(--color-faint);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+tbody tr:last-child > :is(th, td) {
+  border-bottom: 0;
 }
 
 tbody th {
@@ -379,26 +422,38 @@ tbody tr:hover :is(td, th) {
   white-space: nowrap;
 }
 
+/* The window: the sidebar, the screen which scrolls on its own, the status bar below. */
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
 .shell {
   display: flex;
-  /* The status bar stays at the bottom of the window. */
-  min-height: calc(100vh - 2rem);
+  flex: 1;
+  min-height: 0;
 }
 
 .icon {
-  width: 1rem;
-  height: 1rem;
+  width: 16px;
+  height: 16px;
   flex: none;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.8;
+  stroke-width: 1.7;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
 .sidebar {
+  box-sizing: border-box;
+  display: flex;
   flex: none;
-  padding: 1rem 0.75rem;
+  flex-direction: column;
+  width: 228px;
+  padding: 14px 12px 14px 0;
+  overflow-y: auto;
   border-right: 1px solid var(--color-divider);
   background: var(--color-surface);
 }
@@ -418,11 +473,12 @@ tbody tr:hover :is(td, th) {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.45rem 0.75rem;
+  gap: 10px;
+  min-height: 38px;
+  padding: 0 11px 0 17px;
   border: 0;
   border-left: 3px solid transparent;
-  border-radius: 0 0.4rem 0.4rem 0;
+  border-radius: 0 6px 6px 0;
   background: none;
   color: var(--color-muted);
 }
@@ -489,6 +545,54 @@ tbody tr:hover :is(td, th) {
     0 0 18px 4px color-mix(in oklab, var(--color-accent) 45%, transparent);
 }
 
+.sidebar .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.sidebar kbd {
+  margin-left: auto;
+}
+
+/* Sets apart what reports from what is managed. */
+.sidebar .separated {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-divider);
+}
+
+.sidebar .search {
+  margin-top: auto;
+}
+
+/* The indent stands for an icon, shown once the sidebar is narrow. */
+.sidebar .search .icon {
+  visibility: hidden;
+}
+
+kbd {
+  padding: 0 5px;
+  border: 1px solid var(--color-line);
+  border-radius: 4px;
+  background: var(--color-bg);
+  color: var(--color-faint);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.nav-icon {
+  position: relative;
+  display: inline-flex;
+}
+
+.nav-icon .bell-count {
+  top: -7px;
+  right: -8px;
+}
+
+.sidebar .nav-icon.lit .icon,
 .sidebar a[aria-current="page"] .icon {
   color: var(--color-neon);
   filter: var(--neon-picture);
@@ -535,43 +639,63 @@ tbody tr:hover :is(td, th) {
 }
 
 .column {
+  display: flex;
   flex: 1;
+  flex-direction: column;
   min-width: 0;
+}
+
+.column > main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
 }
 
 .topbar {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 1rem;
-  padding: 0.5rem 1.5rem 0;
+  gap: 10px;
+  box-sizing: border-box;
+  height: 40px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--color-divider);
 }
 
 .topbar > button {
+  min-height: 24px;
   white-space: nowrap;
+}
+
+.crumbs {
+  min-width: 0;
 }
 
 .crumbs ol {
   display: flex;
-  flex-wrap: wrap;
   margin: 0;
   padding: 0;
+  overflow: hidden;
   list-style: none;
   color: var(--color-muted);
-  font-size: 0.9rem;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
-.crumbs li + li::before {
+.crumbs li::after {
   content: "›" / "";
-  margin: 0 0.5rem;
+  margin-left: 6px;
 }
 
 .bell {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
   margin-left: auto;
-  padding: 0.35rem 0.5rem;
+  padding: 0;
   border: 0;
   background: none;
   color: var(--color-muted);
@@ -582,8 +706,8 @@ tbody tr:hover :is(td, th) {
 }
 
 .bell .icon {
-  width: 1.25rem;
-  height: 1.25rem;
+  width: 20px;
+  height: 20px;
 }
 
 .bell.lit .icon {
@@ -592,15 +716,126 @@ tbody tr:hover :is(td, th) {
 }
 
 .bell-count {
+  position: absolute;
+  top: 0;
+  right: 1px;
   color: var(--color-accent);
   text-shadow: 0 0 6px color-mix(in oklab, var(--color-accent) 70%, transparent);
-  font-size: 0.8rem;
+  font-size: 11px;
   font-weight: 700;
+  line-height: 1;
+}
+
+.popover-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.popover-head button {
+  margin-left: auto;
+}
+
+.popover-foot {
+  margin-bottom: 0;
+  text-align: right;
+}
+
+.issues.compact li {
+  gap: 8px;
+  padding: 8px 0;
+}
+
+.unread-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-top: 6px;
+  border-radius: 50%;
+}
+
+.unread-dot[data-unread="true"] {
+  background: var(--color-accent);
+  box-shadow: 0 0 6px color-mix(in oklab, var(--color-accent) 80%, transparent);
+}
+
+@media (forced-colors: active) {
+  .unread-dot[data-unread="true"] {
+    background: CanvasText;
+  }
+}
+
+/* The header of a screen: title and subtitle at the left, actions at the right. */
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.page-title {
+  flex: 1 1 260px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+#page-subtitle p {
+  max-width: 78ch;
+  margin: 3px 0 0;
+  color: var(--color-muted);
+}
+
+#page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* What an action says while it is held or under way takes no room: the button must not move from
+   under the pointer. */
+#page-actions .action {
+  position: relative;
+}
+
+#page-actions .action > [role="status"] {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  white-space: nowrap;
+}
+
+.banner {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in oklab, var(--color-danger) 45%, transparent);
+  border-left: 3px solid var(--color-danger);
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--color-danger) 7%, var(--color-surface));
+}
+
+.banner[data-severity="warning"] {
+  border-color: color-mix(in oklab, var(--color-warning) 40%, transparent);
+  border-left-color: var(--color-warning);
+  background: color-mix(in oklab, var(--color-warning) 6%, var(--color-surface));
+}
+
+.banner p {
+  margin: 0;
 }
 
 .popover {
   box-sizing: border-box;
-  width: min(30rem, calc(100vw - 1rem));
+  width: min(440px, calc(100vw - 16px));
   max-height: min(30rem, var(--reka-popover-content-available-height));
   overflow-y: auto;
   padding: 0.75rem 1rem;
@@ -612,8 +847,8 @@ tbody tr:hover :is(td, th) {
 .toasts {
   position: fixed;
   right: 0.75rem;
-  /* Above a status bar of two lines. */
-  bottom: 4.5rem;
+  /* Above the status bar. */
+  bottom: 36px;
   z-index: 40;
   display: flex;
   flex-direction: column;
@@ -658,29 +893,29 @@ tbody tr:hover :is(td, th) {
 }
 
 main section {
-  margin-top: 1.5rem;
+  margin-top: 22px;
 }
 
 main section > h2 {
-  margin-bottom: 0.75rem;
+  margin-bottom: 8px;
 }
 
 .tiles,
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
-  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
 }
 
 .tile,
 .card {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: 6px;
   min-width: 0;
-  padding: 0.9rem 1rem;
+  padding: 14px;
   border: 1px solid var(--color-divider);
-  border-radius: 0.5rem;
+  border-radius: 8px;
   background: var(--color-surface);
   overflow-wrap: anywhere;
 }
@@ -709,7 +944,7 @@ main section > h2 {
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: 0.5rem;
+  border-radius: 8px;
 }
 
 .tile:has(a:hover),
@@ -729,15 +964,16 @@ main section > h2 {
 }
 
 .tile-value {
-  font-size: 1.6rem;
+  font-size: 26px;
   font-weight: 600;
+  line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
 
 .mono,
 code {
-  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  font-size: 0.9em;
+  font-family: var(--font-mono);
+  font-size: 12px;
 }
 
 .chips {
@@ -747,10 +983,40 @@ code {
 }
 
 .chip {
-  padding: 0 0.6rem;
-  border-radius: 1rem;
-  background: var(--color-raised);
-  font-size: 0.85rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--color-track);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.chip svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: var(--color-muted);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.chip[data-role="sensei"] {
+  background: var(--color-accent-bg);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 45%, transparent);
+}
+
+.chip[data-role="sensei"] svg {
+  stroke: var(--color-accent);
+}
+
+@media (forced-colors: active) {
+  .chip {
+    border: 1px solid CanvasText;
+  }
 }
 
 .measure {
@@ -831,6 +1097,20 @@ code {
     flex-direction: column;
   }
 
+  .sidebar {
+    width: auto;
+  }
+
+  .sidebar .search {
+    margin-top: 0;
+  }
+
+  .sidebar .separated {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+
   .sidebar ul {
     display: flex;
     flex-wrap: wrap;
@@ -855,12 +1135,12 @@ code {
 .card dl {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  gap: 0.3rem 0.75rem;
+  gap: 7px 12px;
   margin: 0;
 }
 
 .card dt {
-  color: var(--color-muted);
+  color: var(--color-faint);
 }
 
 .card dd {
@@ -1095,11 +1375,13 @@ code {
   left: 50%;
   transform: translate(-50%, -50%);
   width: min(32rem, calc(100vw - 2rem));
+  box-sizing: border-box;
   max-height: calc(100vh - 2rem);
   overflow-y: auto;
-  padding: 1rem;
-  background: var(--color-raised);
-  border: 1px solid var(--color-border);
+  padding: 14px 18px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
 }
 
 /* A deletion's button fills while it is held. */
@@ -1132,44 +1414,38 @@ code {
   }
 }
 
+.form-dialog {
+  width: min(580px, calc(100vw - 32px));
+}
+
+.form-dialog h1 {
+  margin-bottom: 10px;
+}
+
+.form-dialog .form {
+  max-width: none;
+}
+
 .dialog-actions {
   display: flex;
   justify-content: flex-end;
   gap: 0.5rem;
 }
 
-.count {
-  margin-left: auto;
-  padding: 0 0.45rem;
-  border: 1px solid currentColor;
-  border-radius: 1rem;
-  font-size: 0.8rem;
-}
-
-.search {
-  justify-content: flex-start;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  margin-top: 1rem;
-  padding: 0.45rem 0.75rem;
-}
-
 .statusbar {
-  position: sticky;
-  bottom: 0;
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem 1.25rem;
+  gap: 0 18px;
   box-sizing: border-box;
-  min-height: 2rem;
-  padding: 0.35rem 0.75rem;
+  min-height: 26px;
+  padding: 2px 12px;
   border-top: 1px solid var(--color-divider);
   background: var(--color-chrome);
   color: var(--color-muted);
-  font-size: 0.85rem;
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .dot {
@@ -1189,17 +1465,14 @@ code {
   background: var(--color-danger);
 }
 
-/* A control that takes the focus is not left under the status bar; StatusBar.vue does the rest. */
-html {
-  scroll-padding-bottom: 5rem;
-}
-
 input[type="text"],
 input[type="number"],
 textarea {
-  padding: 0.3rem 0.5rem;
+  box-sizing: border-box;
+  min-height: 28px;
+  padding: 5px 8px;
   border: 1px solid var(--color-border);
-  border-radius: 0.4rem;
+  border-radius: 6px;
   background: var(--color-chrome);
   color: var(--color-text);
   font: inherit;
@@ -1246,28 +1519,43 @@ input.key {
 }
 
 .palette {
-  top: 15vh;
+  top: 70px;
+  width: min(560px, calc(100vw - 32px));
+  padding: 0;
   transform: translateX(-50%);
 }
 
 .palette input {
   box-sizing: border-box;
   width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--color-divider);
+  border-radius: 10px 10px 0 0;
+  background: transparent;
+  font-size: 14px;
 }
 
 .palette ul {
-  max-height: 50vh;
-  margin: 0.5rem 0;
+  max-height: min(340px, 50vh);
+  margin: 0;
   /* Room for the halo, which the scroll would cut. */
-  padding: 0.4rem;
+  padding: 8px;
   overflow-y: auto;
   list-style: none;
 }
 
 .palette li {
-  padding: 0.35rem 0.5rem;
-  border-radius: 0.3rem;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 6px;
   cursor: pointer;
+}
+
+.palette li kbd {
+  margin-left: auto;
 }
 
 .palette li[aria-selected="true"] {
@@ -1278,14 +1566,24 @@ input.key {
   box-shadow: var(--neon);
 }
 
+.palette p {
+  margin: 0;
+  padding: 0 16px 8px;
+}
+
 .prefix {
   margin-right: 0.4rem;
 }
 
-/* On a narrow or short window the bar would take too much room: it ends the page instead. */
+/* On a very narrow or short window the screen is too small to scroll on its own: the page does. */
 @media (max-width: 40rem), (max-height: 30rem) {
-  .statusbar {
-    position: static;
+  #app {
+    height: auto;
+    min-height: 100vh;
+  }
+
+  .column > main {
+    overflow: visible;
   }
 }
 
@@ -1300,16 +1598,16 @@ input.key {
   gap: 0.5rem;
 }
 
-/* Inside the row, not over it: the table scrolls, and would cut a floating menu. */
 .row-menu summary {
-  display: inline-block;
-  min-width: 1.5rem;
-  margin-top: 0.25rem;
-  padding: 0 0.4rem;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
   border: 1px solid var(--color-border);
-  border-radius: 0.4rem;
+  border-radius: 6px;
   background: var(--color-raised);
-  text-align: center;
   list-style: none;
   cursor: pointer;
 }
@@ -1323,20 +1621,33 @@ input.key {
   outline-offset: 2px;
 }
 
+/* Floats over the page: RowMenu.vue places it. */
 .row-menu-items {
+  position: fixed;
+  z-index: 20;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 0.25rem;
-  padding-top: 0.25rem;
+  align-items: stretch;
+  min-width: 170px;
+  padding: 4px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-raised);
+}
+
+.row-menu-items .action {
+  display: flex;
+  flex-direction: column;
 }
 
 .row-menu-items :is(button, a) {
-  padding: 0.25rem 0.6rem;
+  padding: 4px 10px;
   border: 0;
-  border-radius: 0.3rem;
+  border-radius: 5px;
   background: none;
+  text-align: left;
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .row-menu-items button:not(.danger) {
@@ -1347,26 +1658,81 @@ input.key {
   background-color: var(--color-track);
 }
 
-/* A long URL would push the actions out of the window: it wraps instead. */
-td.url {
-  min-width: 9rem;
-  overflow-wrap: anywhere;
+td.row-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* A sentence in place of the buttons wraps. */
+td.row-actions .detail {
+  display: inline-block;
+  max-width: 14em;
+  white-space: normal;
+}
+
+td time {
+  white-space: nowrap;
+}
+
+.row-buttons {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.url-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+/* Wide enough for "2 fichiers non commités" on two lines at most. */
+td.worktree {
+  min-width: 9.5em;
+}
+
+.url-line .short {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.url-line .copy {
+  margin-left: 0;
+}
+
+/* The cards of a detail screen: a grid, whose sections need no space of their own. */
+.cards > section {
+  margin-top: 0;
+}
+
+@media (min-width: 1100px) {
+  .detail-cards > .wide {
+    grid-column: span 2;
+  }
+}
+
+.badge + strong {
+  margin-left: 6px;
 }
 
 /* A narrow window keeps the icons; their words stay for who reads the page. */
 @media (max-width: 1000px) {
   .sidebar {
-    padding: 1rem 0.35rem;
+    width: 52px;
+    padding: 10px 6px 10px 0;
   }
 
   .sidebar a,
-  .search {
+  .sidebar .search {
     justify-content: center;
-    padding-inline: 0.6rem;
+    padding: 0;
   }
 
   .sidebar .label,
-  .search kbd {
+  .sidebar kbd {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1375,17 +1741,23 @@ td.url {
     white-space: nowrap;
   }
 
-  .sidebar .icon {
-    width: 1.25rem;
-    height: 1.25rem;
+  .sidebar .search .icon {
+    visibility: visible;
   }
 
-  .sidebar .count {
-    position: absolute;
-    top: 0;
-    right: 0;
-    padding: 0 0.3rem;
-    font-size: 0.7rem;
+  main {
+    padding: 14px 14px 28px;
+  }
+}
+
+@media (max-width: 1000px) and (max-width: 40rem) {
+  .sidebar {
+    width: auto;
+  }
+
+  .sidebar a,
+  .sidebar .search {
+    padding: 0 10px;
   }
 }
 

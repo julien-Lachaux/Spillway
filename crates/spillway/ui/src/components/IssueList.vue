@@ -7,7 +7,12 @@ import type { Issue } from "../data/types";
 import { describe } from "../model";
 import { text } from "../strings";
 
-const props = defineProps<{ client: DataClient; issues: Issue[] }>();
+const props = defineProps<{
+  client: DataClient;
+  issues: Issue[];
+  /** In the panel of the bell: a dot for what is unread, and short rows. */
+  compact?: boolean;
+}>();
 
 const shown = computed(() => props.issues.map((i) => ({ ...i, ...describe(i) })));
 const perform = usePerform();
@@ -24,8 +29,9 @@ async function markRead(id: string): Promise<void> {
 
 <template>
   <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
-  <ul class="issues">
+  <ul class="issues" :class="{ compact }">
     <li v-for="issue in shown" :key="issue.id" :data-severity="issue.severity">
+      <span v-if="compact" class="unread-dot" :data-unread="!issue.read" aria-hidden="true"></span>
       <span class="badge" :data-severity="issue.severity">{{ text.severity[issue.severity] }}</span>
       <div>
         <strong>{{ issue.title }}</strong>

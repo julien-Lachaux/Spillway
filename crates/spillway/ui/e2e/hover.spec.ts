@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { axeViolations, expect, open, test } from "./fixtures";
-import { screens } from "./screens";
+import { dialogs, screens } from "./screens";
 
 /** The accent and the text colour of src/theme.css. */
 const PINK = "rgb(244, 114, 182)";
@@ -188,7 +188,9 @@ test("every clickable of every screen answers the pointer as its kind does", asy
   const wrong: string[] = [];
   for (const [name, hash] of screens) {
     await open(page, hash);
-    const clickables = page.locator(
+    // Under a dialog, nothing else answers.
+    const root = dialogs.includes(name) ? page.getByRole("dialog") : page.locator("body");
+    const clickables = root.locator(
       "a[href]:not(.skip), button:not([aria-disabled=true], :disabled), summary, [role=tab]",
     );
     for (const control of await clickables.all()) {

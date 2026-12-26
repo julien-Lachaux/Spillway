@@ -3,7 +3,8 @@
 View of the future desktop application of `spillway`: Vue 3 + TypeScript (no
 JavaScript sources), Vite, Vitest, Reka UI for the accessible primitives. The interface is in
 French, with **fake data** in a browser. Screens: overview, environments, groups, projects,
-workspaces, runners, orchestrator, tasks, activity, notifications, journal and configuration, plus
+workspaces, runners, orchestrator, notifications, journal and configuration, plus tasks and activity
+(outside the sidebar),
 the form of a new task and the first launch (`#/welcome`). A command palette (Ctrl K), a status
 bar and a top bar (back, breadcrumb, notification bell) are on every screen. `g` then a letter goes
 to a section; `/` opens the palette, `n` a new workspace, `t` a new task and `?` the list of keys.
@@ -29,8 +30,9 @@ alert thresholds of the configuration (85 % by default). `src/keys.ts` holds the
 `src/data/task-values.json` the task types and agents, which a Rust test keeps equal to the
 journal's. Navigation uses the URL fragment (`src/route.ts`).
 
-Colours are those of the validated prototype, as tokens of `src/theme.css`. Its fonts are remote
-ones: the system font stack is used instead.
+Colours and sizes are those of the validated prototype; colours are tokens of `src/theme.css`. The
+text is 13 px IBM Plex Sans and Mono (SIL Open Font License 1.1), bundled from the `@fontsource`
+packages: nothing is loaded from elsewhere.
 
 Hover and focus effects are the prototype's, set by element in `src/theme.css`: a framed control has
 a halo, a link an underline, a text button (class `ghost`) turns pink, a navigation entry shows its

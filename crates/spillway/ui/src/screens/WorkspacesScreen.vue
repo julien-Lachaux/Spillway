@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHeader from "../components/PageHeader.vue";
 import { computed, nextTick, ref, shallowRef, useId, watch } from "vue";
 
 import SelectBox from "../components/SelectBox.vue";
@@ -110,7 +111,9 @@ const leftovers = computed(() => {
 </script>
 
 <template>
-  <p><a class="btn primary" :href="href('workspaces', 'new')">{{ text.newWorkspace }}</a></p>
+  <PageHeader>
+    <template #actions><a class="btn primary" :href="href('workspaces', 'new')">{{ text.newWorkspace }}</a></template>
+  </PageHeader>
   <div class="filters">
     <p>
       <label :for="environmentId">{{ text.filterEnvironment }}</label>

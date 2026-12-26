@@ -40,7 +40,7 @@ describe("adding an environment", () => {
     expect(button("Ajouter").getAttribute("aria-disabled")).toBe("true");
     await user.click(button("Ajouter"));
     expect(add).not.toHaveBeenCalled();
-    expect(main().getByText(/Cochez d'abord/)).toBeTruthy();
+    expect(page.getByText(/Cochez d'abord/)).toBeTruthy();
 
     // With the keyboard only.
     confirm.focus();
@@ -83,7 +83,7 @@ describe("adding an environment", () => {
     mount(fakeClient(), "#/add-environment");
     await tested(user, "dev-9", "agent@outdated");
     expect(await page.findByRole("button", { name: "Ajouter quand même" })).toBeTruthy();
-    expect(main().getByText(/toutes les actions resteront bloquées/)).toBeTruthy();
+    expect(page.getByText(/toutes les actions resteront bloquées/)).toBeTruthy();
   });
 
   it("shows what the machine says as text only", async () => {

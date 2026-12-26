@@ -8,7 +8,7 @@ export const screens: [string, string, string, string][] = [
   ["environment-incompatible", "#/environments/dev-server-3", "dev-server-3", "update the spillway client"],
   ["environment-never-reached", "#/environments/dev-server-4", "dev-server-4", "Jamais vérifié."],
   ["environment-unknown", "#/environments/nowhere", "Environnements", "Cet environnement n'est pas connu."],
-  ["projects", "#/projects", "Projets", "github/acme/demo-api"],
+  ["projects", "#/projects", "Projets", "acme/demo-api"],
   ["project", "#/projects/demo-api", "demo-api", "Environnements et clés de déploiement"],
   ["project-unknown", "#/projects/nothing", "Projets", "Ce projet n'est pas connu."],
   ["workspaces", "#/workspaces", "Ateliers", "Restes sans application"],
@@ -43,3 +43,6 @@ export const screens: [string, string, string, string][] = [
   ["configuration-alerts", "#/configuration/alerts", "Configuration", "Seuils globaux"],
   ["configuration-shortcuts", "#/configuration/shortcuts", "Configuration", "Activer les raccourcis"],
 ];
+
+/** The screens which are a dialog over their list: it holds the focus and the pointer. */
+export const dialogs = ["new-workspace", "new-task", "add-environment"];
