@@ -1,0 +1,13 @@
+#! level draft
+#! schema_violation 11 /github/rules/0/enforcement unknown field "enforcement"
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+
+[[github.rules]]
+name = "Main"
+enforcement = "disabled"
+branches = ["main"]
+block_deletion = true

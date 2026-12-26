@@ -1,0 +1,13 @@
+#! level draft
+#! github_rule_target 9 /github/rules/0 either branches or tags
+schema_version = 1
+languages = ["C"]
+
+[project]
+name = "demo-lib"
+
+[[github.rules]]
+name = "Both"
+branches = ["main"]
+tags = ["v*"]
+block_deletion = true

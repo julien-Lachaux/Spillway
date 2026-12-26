@@ -257,6 +257,24 @@
         }
       }
     },
+    "github": {
+      "description": "What the project expects of its repository on GitHub: default branch and rulesets. Spillway only reads GitHub and shows the differences; a person changes the settings on GitHub. Omit when the project expects nothing.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "default_branch": {
+          "description": "Expected default branch of the repository: the one pull requests go to. Omit to accept whatever GitHub has.",
+          "$ref": "#/$defs/branchName",
+          "examples": ["main", "develop"]
+        },
+        "rules": {
+          "description": "Rulesets expected on GitHub, one entry per ruleset, all of them active. The project chooses its branches and its checks. Each entry names `branches` or `tags`, not both, and requires at least one thing.",
+          "type": "array",
+          "maxItems": 50,
+          "items": { "$ref": "#/$defs/githubRule" }
+        }
+      }
+    },
     "open_questions": {
       "description": "Facts that are still unknown. One entry per question; point to the field it blocks when there is one. Must be empty before the definition is final.",
       "type": "array",
@@ -331,6 +349,159 @@
       "minLength": 1,
       "maxLength": 100,
       "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*$"
+    },
+    "branchName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^[^-\\s~^:?*\\[\\\\\\u0000-\\u001f\\u007f][^\\s~^:?*\\[\\\\\\u0000-\\u001f\\u007f]*$"
+    },
+    "refPatterns": {
+      "description": "Names of branches or tags, without `refs/heads/` or `refs/tags/`. `*` stands for any text without a `/`. `~DEFAULT_BRANCH` is the default branch and `~ALL` is every one, as on GitHub.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "pattern": "^(~DEFAULT_BRANCH|~ALL|[^\\s~^:\\\\\\u0000-\\u001f\\u007f]+)$"
+      }
+    },
+    "githubRule": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Name of the ruleset on GitHub. Spillway finds the ruleset by this exact name; two entries cannot share it.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[^\\u0000-\\u001f\\u007f]*$",
+          "examples": ["Pull request before merge"]
+        },
+        "branches": {
+          "description": "Branches the ruleset covers.",
+          "$ref": "#/$defs/refPatterns",
+          "examples": [["main"], ["main", "release/*"]]
+        },
+        "tags": {
+          "description": "Tags the ruleset covers, instead of branches.",
+          "$ref": "#/$defs/refPatterns",
+          "examples": [["v*"]]
+        },
+        "except": {
+          "description": "Branches, or tags, left out of the ones above.",
+          "$ref": "#/$defs/refPatterns",
+          "examples": [["release/old-*"]]
+        },
+        "pull_request": {
+          "description": "Changes reach the branches through a pull request only. Omit to allow direct pushes.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "approvals": {
+              "description": "Approving reviews needed before the merge, 0 to 10. Omitted: 0.",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10,
+              "default": 0,
+              "examples": [1]
+            },
+            "dismiss_stale_approvals": {
+              "description": "A new commit cancels the approvals already given.",
+              "type": "boolean",
+              "default": false,
+              "examples": [true]
+            },
+            "code_owners": {
+              "description": "The owners of the changed files must approve.",
+              "type": "boolean",
+              "default": false,
+              "examples": [true]
+            },
+            "last_push_approval": {
+              "description": "Someone other than the author of the last push must approve it.",
+              "type": "boolean",
+              "default": false,
+              "examples": [true]
+            },
+            "resolved_threads": {
+              "description": "Every review conversation must be resolved.",
+              "type": "boolean",
+              "default": false,
+              "examples": [true]
+            },
+            "merge_methods": {
+              "description": "Accepted ways to merge. Omitted: all three.",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 3,
+              "uniqueItems": true,
+              "items": { "enum": ["merge", "squash", "rebase"] },
+              "examples": [["squash"]]
+            }
+          }
+        },
+        "checks": {
+          "description": "Status checks that must pass before the merge, by the exact name GitHub shows. The project's own CI provides them. Never invent a name.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "^[^\\u0000-\\u001f\\u007f]*$"
+          },
+          "examples": [["build", "unit tests"]]
+        },
+        "checks_up_to_date": {
+          "description": "The branch must be up to date with its base when the checks pass. Goes with `checks`.",
+          "type": "boolean",
+          "default": false,
+          "examples": [true]
+        },
+        "block_creation": {
+          "description": "Nobody creates a matching branch or tag.",
+          "type": "boolean",
+          "default": false,
+          "examples": [true]
+        },
+        "block_update": {
+          "description": "Nobody changes a matching branch or tag, not even with a normal push.",
+          "type": "boolean",
+          "default": false,
+          "examples": [true]
+        },
+        "block_deletion": {
+          "description": "Nobody deletes a matching branch or tag.",
+          "type": "boolean",
+          "default": false,
+          "examples": [true]
+        },
+        "block_force_push": {
+          "description": "Nobody rewrites the history of a matching branch or tag.",
+          "type": "boolean",
+          "default": false,
+          "examples": [true]
+        },
+        "linear_history": {
+          "description": "No merge commit reaches the branches.",
+          "type": "boolean",
+          "default": false,
+          "examples": [true]
+        },
+        "signed_commits": {
+          "description": "Commits must have a verified signature.",
+          "type": "boolean",
+          "default": false,
+          "examples": [true]
+        }
+      }
     },
     "relativePath": {
       "description": "Path relative to the repository root, with `/` separators; no absolute path, no `..` segment.",
