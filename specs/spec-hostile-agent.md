@@ -193,7 +193,7 @@ on 2026-12-19), run on the environment outside any container (2026-12-21).
 
 ### The sandbox mode
 
-Described, not to be built now. The agent runs as a plain process confined by the operating system
+Specified in [`spec-sandbox-mode.md`](spec-sandbox-mode.md) (proposal). The agent runs as a plain process confined by the operating system
 (file system, network, processes), for projects that want protection without an image. To be
 settled in its own spec, before any code:
 
