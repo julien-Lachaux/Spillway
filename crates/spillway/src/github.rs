@@ -480,9 +480,6 @@ const NEEDED: [(&str, &str); 3] = [
     ("contents", "read"),
     ("pull_requests", "write"),
 ];
-/// Only the creation of a repository needs it. GitHub does not document that an installation
-/// lists it, so its absence is not a proof.
-const CREATION: &str = "repository_creation";
 
 /// An account the app is installed on.
 pub struct Installation {
@@ -491,14 +488,16 @@ pub struct Installation {
     /// Where its repositories are chosen.
     pub settings: Option<String>,
     pub suspended: bool,
-    /// The name of the app in its addresses.
-    pub slug: Option<String>,
+    /// The name of the app in the addresses of GitHub.
+    pub app: Option<String>,
+    /// The account is an organisation.
+    pub organization: bool,
     /// The app sees every repository of the account.
     pub all_repositories: bool,
     /// The permissions the app lacks there.
     pub missing: Vec<&'static str>,
-    /// GitHub says that the app may create repositories.
-    pub creates: bool,
+    /// Whether the app may create repositories there; `None` when GitHub does not say.
+    pub creates: Option<bool>,
 }
 
 impl Installation {
@@ -515,27 +514,28 @@ impl Installation {
                 .filter(|u| u.starts_with("https://github.com/"))
                 .map(plain),
             suspended: !found["suspended_at"].is_null(),
-            slug: found["app_slug"]
-                .as_str()
-                .filter(|slug| is_slug(slug))
-                .map(str::to_string),
+            app: found["app_slug"].as_str().map(plain),
+            organization: found["account"]["type"] == "Organization",
             all_repositories: found["repository_selection"] == "all",
             missing: NEEDED
                 .iter()
                 .filter(|(name, level)| !allows(name, level))
                 .map(|(name, _)| *name)
                 .collect(),
-            creates: allows(CREATION, "write"),
+            creates: creates(&found["permissions"]),
         })
     }
 }
 
-fn is_slug(text: &str) -> bool {
-    !text.is_empty()
-        && text.len() <= 100
-        && text
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+/// GitHub does not document the name under which this permission is listed: only what is there is
+/// taken for an answer.
+fn creates(permissions: &Value) -> Option<bool> {
+    let level = |name: &str| permissions[name].as_str();
+    match (level("repository_creation"), level("administration")) {
+        (Some("write"), _) | (_, Some("write")) => Some(true),
+        (Some(_), _) => Some(false),
+        _ => None,
+    }
 }
 
 /// The installations of the app that the account can reach.
@@ -718,14 +718,23 @@ mod tests {
         };
         let full = read(json!({"metadata": "read", "contents": "write",
             "pull_requests": "write", "repository_creation": "write"}));
-        assert!(full.missing.is_empty() && full.creates && !full.all_repositories);
-        assert_eq!(full.slug.as_deref(), Some("my-app"));
+        assert!(full.missing.is_empty() && full.creates == Some(true) && !full.all_repositories);
+        assert_eq!(full.app.as_deref(), Some("my-app"));
         let less = read(json!({"metadata": "read", "pull_requests": "read"}));
         assert_eq!(less.missing, ["contents", "pull_requests"]);
-        assert!(!less.creates);
-        // It becomes a part of an address.
-        for bad in ["", "a/b", "a?b", "../x", "a b"] {
-            assert!(!is_slug(bad), "{bad:?}");
+        assert!(less.creates.is_none());
+    }
+
+    #[test]
+    fn a_permission_that_is_not_listed_is_not_taken_for_a_refusal() {
+        for (permissions, expected) in [
+            (json!({"repository_creation": "write"}), Some(true)),
+            (json!({"administration": "write"}), Some(true)),
+            (json!({"repository_creation": "read"}), Some(false)),
+            (json!({"contents": "read", "administration": "read"}), None),
+            (Value::Null, None),
+        ] {
+            assert_eq!(creates(&permissions), expected, "{permissions}");
         }
     }
 

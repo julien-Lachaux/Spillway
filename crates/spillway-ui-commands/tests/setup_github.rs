@@ -20,7 +20,7 @@ const INSTALLATIONS: &str = "GET api.github.com/user/installations";
 /// An installation as GitHub describes it, `permissions` being what the app has there.
 fn installation(permissions: Value) -> Value {
     json!({"installations": [{"id": 7, "app_slug": "spillway-octo", "suspended_at": null,
-        "account": {"login": "octo"}, "repository_selection": "selected",
+        "account": {"login": "octo", "type": "User"}, "repository_selection": "selected",
         "html_url": "https://github.com/settings/installations/7",
         "permissions": permissions}]})
 }
@@ -93,7 +93,7 @@ fn each_step_is_checked_and_a_refusal_says_which_one() {
     // Not installed, then installed without a permission, then complete.
     api(&home, INSTALLATIONS, 200, json!({"installations": []}));
     assert_eq!(run("github_access", json!({})), json!([]));
-    run("github_open", json!({"page": "permissions"}));
+    run("github_page", json!({"page": "permissions"}));
     api(
         &home,
         "GET api.github.com/user/installations/7/repositories",
@@ -104,8 +104,9 @@ fn each_step_is_checked_and_a_refusal_says_which_one() {
     api(&home, INSTALLATIONS, 200, installation(less));
     let access = run("github_access", json!({}));
     assert_eq!(access[0]["missing"], json!(["pull_requests"]));
+    assert_eq!(access[0]["creates"], json!(null));
     assert_eq!(access[0]["repositories"], 2);
-    run("github_open", json!({"page": "permissions"}));
+    run("github_page", json!({"page": "permissions"}));
     let full = json!({"metadata": "read", "contents": "read", "pull_requests": "write",
         "repository_creation": "write"});
     api(&home, INSTALLATIONS, 200, installation(full));

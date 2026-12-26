@@ -419,6 +419,24 @@ export interface NewRepository {
   public: boolean;
 }
 
+/** What a deployment needs, in the order it is looked at. */
+export type Preflight = "tools" | "release" | "git" | "permission" | "environment";
+
+/** `unsure`: good as far as can be known before trying; `not_needed`: the repository has Spillway. */
+export type Passed = "good" | "unsure" | "not_needed";
+
+/** The repository to create, or an existing one. */
+export type Wanted = { repository: string } | { name: string; owner?: string };
+
+/** An account a repository can be created for. */
+export interface Owner {
+  account: string;
+  organization: boolean;
+}
+
+/** A page of GitHub: the core knows its address. */
+export type GithubPage = "deploy-key" | "ssh-key" | "installations" | "permissions";
+
 /** A deployment recorded and ready for its next step: nothing of it was run by the call. */
 export interface DeploymentReady extends Deployment {
   notes: string[];
@@ -502,6 +520,7 @@ export interface Rule {
   agent_active: boolean | null;
   environments: RulePlace[];
   last_pass: RulePass | null;
+  pass_count: number;
 }
 
 /** `rule.list` for one project of an orchestrator. */

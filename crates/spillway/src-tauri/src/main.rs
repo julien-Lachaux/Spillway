@@ -81,11 +81,16 @@ commands! {
     github_status();
     github_app();
     github_app_check(client_id: String);
-    github_open(page: String);
     github_access();
     github_link_start();
     github_link_poll();
     deployments();
+    project_check(check: String, environment: String, repository: Option<String>, owner: Option<String>, name: Option<String>);
+    project_tool_install();
+    github_owners();
+    github_page(page: String, repository: Option<String>);
+    github_trust();
+    workstation_key();
     project_create(environment: String, name: String, owner: Option<String>, public: bool);
     project_deploy(environment: String, repository: String);
     project_step(environment: String, repository: String);

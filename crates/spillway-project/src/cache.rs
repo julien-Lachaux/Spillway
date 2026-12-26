@@ -93,12 +93,17 @@ pub fn target() -> String {
 pub struct Cache {
     dir: PathBuf,
     /// A read-only cache and the user id that must own it.
+    #[cfg(unix)]
     system: Option<(PathBuf, u32)>,
 }
 
 impl Cache {
     pub fn new(dir: PathBuf) -> Self {
-        Self { dir, system: None }
+        Self {
+            dir,
+            #[cfg(unix)]
+            system: None,
+        }
     }
 
     #[cfg(unix)]
