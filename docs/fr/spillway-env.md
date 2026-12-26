@@ -164,6 +164,13 @@ utilisateur) : rien d'autre de l'appelant. Son délai est le `timeout_seconds` d
 `SPILLWAY_HOOK_TIMEOUT_SECONDS` (300), et jamais plus de `SPILLWAY_HOOK_TIMEOUT_MAX_SECONDS` (1800). Sans `workspace.up`, le
 workspace n'est qu'un worktree et n'a pas d'URL.
 
+L'objet workspace de `up`, `show` et `list` dit dans son champ `step` où en est un démarrage :
+`worktree`, `containers` (la commande du projet et l'audit de ses conteneurs) ou `route` (la
+route et l'attente de l'URL). Il est renseigné tant que l'état est `starting`, garde l'étape où un
+démarrage s'est arrêté une fois qu'il est `failed`, et vaut `null` sinon. Un projet sans `workspace.up`
+n'a que l'étape `worktree`. Un `spillway-env` plus ancien n'envoie pas ce champ, et un client ignore
+une étape qu'il ne connaît pas.
+
 Un worktree dont le `.spillway/lock.toml` épingle un Spillway plus récent que ce `spillway-env` est refusé
 (`project_requires_newer`) par `up`, `agent start`, `workspace.tests-start` et `workspace.changes` : mettez à jour
 `spillway-env`. `down` et les autres commandes qui lisent ou nettoient continuent de fonctionner.
@@ -758,4 +765,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`.
-<!-- translates: 85c7f84dcfec648dd143c877d7f9bcef22d51c26 -->
+<!-- translates: db1c91d5d6136476c62e81487ccf534e351672ce -->
