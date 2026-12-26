@@ -1,0 +1,10 @@
+/* The colours of the dark theme of mdBook are too close to its background (WCAG 1.4.3), and a
+   link is told apart from the text by its colour alone (1.4.1). */
+.navy,
+.coal {
+  --links: #7cc4ea;
+  --sidebar-active: #7cc4ea;
+}
+.content main a:not(.header) {
+  text-decoration: underline;
+}

@@ -4,7 +4,7 @@
 //! worktree + running app + URL) and reports its role and limits.
 //!
 //! This Rust binary replaces the Bash `spillway-env` (scripts/vps-dev-setup/) under
-//! the same name. How to call it: `docs/spillway-env.md`.
+//! the same name. How to call it: `docs/en/spillway-env.md`.
 
 mod calls;
 mod cli;
