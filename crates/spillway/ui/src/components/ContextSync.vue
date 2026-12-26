@@ -6,8 +6,10 @@ import { ref } from "vue";
 import { usePerform } from "../actions";
 import type { DataClient } from "../data/client";
 import type { ContextKey } from "../data/types";
+import { explain, type Explained } from "../failure";
 import { groupText, text } from "../strings";
 import CopyButton from "./CopyButton.vue";
+import FailureNote from "./FailureNote.vue";
 
 const props = defineProps<{ client: DataClient; environment: string; group: string; context: string; cloned: boolean }>();
 
@@ -17,7 +19,7 @@ const key = ref<ContextKey | null>(null);
 const refused = ref(false);
 /** Done here, since this component is shown. */
 const done = ref(false);
-const failure = ref<string | null>(null);
+const failure = ref<Explained | null>(null);
 const perform = usePerform();
 
 async function sync(): Promise<void> {
@@ -34,7 +36,7 @@ async function sync(): Promise<void> {
     refused.value = shown && key.value !== null;
     done.value = key.value === null;
   } catch (error) {
-    failure.value = error instanceof Error ? error.message : String(error);
+    failure.value = explain(error);
   } finally {
     busy.value = false;
   }
@@ -64,6 +66,6 @@ async function sync(): Promise<void> {
     >{{ key ? groupText.keyAdded : cloned ? groupText.update : groupText.clone }}</button>
     <span role="status" class="detail">{{ busy ? groupText.syncing : done ? groupText.synced(environment) : "" }}</span>
     <span v-if="refused" role="alert" class="reason">{{ groupText.keyRefused }}</span>
-    <span v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</span>
+    <FailureNote v-if="failure" :failure="failure" />
   </span>
 </template>

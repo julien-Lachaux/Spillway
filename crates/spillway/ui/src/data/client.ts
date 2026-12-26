@@ -662,7 +662,7 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
     saveGroup: ({ name, description, context, create }) =>
       answer(() => {
         let group = all.groups.find((g) => g.name === name);
-        if (create && (group || all.projects.some((p) => p.id === name))) throw new Error("name_taken");
+        if (create && (group || all.projects.some((p) => p.id === name))) throw new CommandFailure("name_taken");
         const remote = context && (context.split("/").length === 2 ? `github/${context}` : context);
         if (!group) all.groups.push((group = { name, values: [], places: [] }));
         const { values, places } = group;
@@ -699,7 +699,7 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
       answer((): ContextKey | null => {
         reachable(environment);
         const group = all.groups.find((g) => g.name === name);
-        if (group?.values.length !== 1 || group.values[0]!.context !== remote) throw new Error("values_differ");
+        if (group?.values.length !== 1 || group.values[0]!.context !== remote) throw new CommandFailure("values_differ");
         const context = group.places.find((p) => p.environment === environment)?.context;
         if (!context) throw new Error("invalid_request");
         const repository = context.remote.replace(/^github\//, "");

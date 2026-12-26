@@ -12,7 +12,7 @@ use crate::client::{self, Problem};
 use crate::environments::{self, Entry, Named};
 use crate::failure::{coded, failed, usage, Failure};
 use crate::programs;
-use crate::transport::{self, Ended, Pin, Program, Target, Verb};
+use crate::transport::{self, Pin, Program, Target, Verb};
 
 /// Where an address leads once the `ssh` configuration has completed it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,39 +88,10 @@ fn resolve(address: &str) -> Result<Resolved, Failure> {
         })
 }
 
-/// Why no version came back: a machine that answered is not an unreachable one.
-fn cause(ended: &Ended) -> (&'static str, &'static str) {
-    let said = |text: &str| ended.errors.contains(text);
-    match ended.status {
-        // The status of ssh itself.
-        Some(255) if said("Permission denied (") || said("Too many authentication failures") => (
-            "ssh_key_refused",
-            "the machine answered and refused the SSH key",
-        ),
-        Some(255) if said("Could not resolve hostname") => {
-            ("server_unknown", "no machine has this name")
-        }
-        Some(255) | None => ("unreachable", "unreachable"),
-        // The status of a shell that does not find the program.
-        Some(127) => (
-            "spillway_env_missing",
-            "the machine answered, without a spillway-env for this account",
-        ),
-        _ if said("unknown command: version") => (
-            "legacy_spillway_env",
-            "the machine answered with the spillway-env from before the binaries",
-        ),
-        _ => (
-            "unexpected_answer",
-            "the machine answered something else than its version",
-        ),
-    }
-}
-
 fn version_of(name: &str, target: &Target) -> Result<VersionInfo, Failure> {
     // One status for all of them on the command line: no environment to talk to.
     let refusal = |code: &str, why: String| Failure {
-        status: Problem::Unreachable(String::new()).exit_status(),
+        status: Problem::Unreachable("".into()).exit_status(),
         ..coded(code, format!("{name}: {why}"))
     };
     let ended = transport::call(
@@ -131,9 +102,9 @@ fn version_of(name: &str, target: &Target) -> Result<VersionInfo, Failure> {
         client::VERSION_LIMIT,
         |_| {},
     )
-    .map_err(|why| refusal("unreachable", format!("unreachable: {why}")))?;
+    .map_err(|why| refusal(client::UNREACHABLE, format!("unreachable: {why}")))?;
     client::version_in(&ended, Program::Env).ok_or_else(|| {
-        let (code, why) = cause(&ended);
+        let (code, why) = client::cause(&ended, Program::Env);
         refusal(code, format!("{why}: {}", ended.no_result()))
     })
 }
@@ -232,58 +203,6 @@ pub fn add(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_machine_that_answered_is_told_from_an_unreachable_one() {
-        for (status, errors, code) in [
-            (
-                Some(255),
-                "agent@dev-1: Permission denied (publickey).",
-                "ssh_key_refused",
-            ),
-            (
-                Some(255),
-                "Received disconnect from 192.0.2.1 port 22:2: Too many authentication failures\n\
-                 Disconnected from 192.0.2.1 port 22",
-                "ssh_key_refused",
-            ),
-            (
-                Some(255),
-                "ssh: Could not resolve hostname dev-1: Name or service not known",
-                "server_unknown",
-            ),
-            (
-                Some(255),
-                "ssh: connect to host dev-1 port 22: Connection refused",
-                "unreachable",
-            ),
-            (None, "", "unreachable"),
-            (
-                Some(127),
-                "bash: line 1: spillway-env: command not found",
-                "spillway_env_missing",
-            ),
-            (
-                Some(1),
-                "[spillway-env] ERROR: unknown command: version (up, down, ls, stats)",
-                "legacy_spillway_env",
-            ),
-            (Some(0), "", "unexpected_answer"),
-            (
-                Some(1),
-                "Permission denied (os error 13)",
-                "unexpected_answer",
-            ),
-        ] {
-            let ended = Ended {
-                status,
-                last: None,
-                said: String::new(),
-                errors: errors.into(),
-            };
-            assert_eq!(cause(&ended).0, code, "{status:?} {errors}");
-        }
-    }
 
     #[test]
     fn the_target_is_read_from_what_ssh_would_use() {

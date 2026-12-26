@@ -3,11 +3,13 @@
 import { computed, reactive, ref, useId } from "vue";
 
 import { usePerform } from "../actions";
+import TechnicalDetail from "../components/TechnicalDetail.vue";
 import type { DataClient } from "../data/client";
 import type { GroupSaved, GroupValue, KnownGroup } from "../data/types";
+import { CommandFailure, explain, type Explained } from "../failure";
 import { agreed, isGroupName, isRepository, repositoryName, type Project } from "../model";
 import { href } from "../route";
-import { groupText, text } from "../strings";
+import { groupText } from "../strings";
 
 const props = defineProps<{
   client: DataClient;
@@ -46,14 +48,18 @@ const refusals = computed(() => saved.value.filter((s) => s.error));
 const removedKeys = computed(() => saved.value.flatMap((s) => (s.removed_key ? [{ ...s, key: s.removed_key }] : [])));
 const id = useId();
 const busy = ref(false);
-const failure = ref<string | null>(null);
+const failure = ref<Explained | null>(null);
 const perform = usePerform();
+
+function reason({ code, message }: NonNullable<GroupSaved["error"]>): string {
+  return groupText.reasons[code] ?? explain(new CommandFailure(code, message)).text;
+}
 
 async function submit(): Promise<void> {
   const name = made.value ?? form.name;
   if (busy.value || !isGroupName(name, made.value !== null) || taken.value || wrongContext.value) return;
   if (undecided.value) {
-    failure.value = groupText.chooseFirst;
+    failure.value = { text: groupText.chooseFirst, detail: null };
     return;
   }
   busy.value = true;
@@ -77,7 +83,7 @@ async function submit(): Promise<void> {
     // A key to delete is said nowhere else.
     if (removedKeys.value.length === 0) location.hash = href("groups", name);
   } catch (error) {
-    failure.value = error instanceof Error ? error.message : String(error);
+    failure.value = explain(error);
   } finally {
     busy.value = false;
   }
@@ -144,9 +150,9 @@ async function submit(): Promise<void> {
     <p><button type="submit" class="primary" :aria-disabled="busy || taken || wrongContext || undecided">{{ made === null ? groupText.submitNew : groupText.submit }}</button></p>
     <p role="status" class="detail">{{ busy ? groupText.saving : "" }}</p>
     <div v-if="failure" role="alert" class="reason">
-      <p>{{ text.actionFailed(failure) }}</p>
+      <p>{{ failure.text }} <TechnicalDetail v-if="failure.detail" :words="failure.detail" /></p>
       <ul v-if="refusals.length">
-        <li v-for="one in refusals" :key="one.environment">{{ one.environment }} : {{ groupText.reason(one.error!.code, one.error!.message) }}</li>
+        <li v-for="one in refusals" :key="one.environment">{{ one.environment }} : {{ reason(one.error!) }}</li>
       </ul>
     </div>
     <div v-if="removedKeys.length" role="status">

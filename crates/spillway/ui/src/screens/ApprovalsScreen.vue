@@ -65,7 +65,7 @@ function close(): void {
     <p><strong>{{ approvalText.failedTitle }}</strong></p>
     <ul>
       <li v-for="one in failed" :key="one.environment">
-        {{ one.environment }} : {{ explain(new CommandFailure(one.code, one.message)).text }} <code>{{ one.message }}</code>
+        {{ one.environment }} : {{ explain(new CommandFailure(one.code, one.message)).text }} <code lang="en">{{ one.message }}</code>
       </li>
     </ul>
   </div>

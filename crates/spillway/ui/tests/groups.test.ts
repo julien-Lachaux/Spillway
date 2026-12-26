@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fakeClient } from "../src/data/client";
 import type { KnownGroup } from "../src/data/types";
+import { CommandFailure } from "../src/failure";
 import { agreed, isGroupName, isRepository, repositoryName } from "../src/model";
 import { axeViolations } from "./axe";
 import { mount, unmountAll } from "./mount";
@@ -57,6 +58,15 @@ describe("the page of a group", () => {
     await expect.poll(() => page.queryByRole("dialog")).toBeNull();
     await screen.findByRole("region", { name: /sur chaque environnement$/ });
     expect(place(screen, "dev-server-1").textContent).toContain("À jour");
+  });
+
+  it("says in French that the environments no longer agree", async () => {
+    const user = userEvent.setup();
+    const client = fakeClient();
+    client.syncGroup = () => Promise.reject(new CommandFailure("values_differ"));
+    const screen = mount(client, "#/groups/tools");
+    await user.click(await screen.findByRole("button", { name: "Cloner le contexte sur dev-server-1" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("ne sont plus d'accord");
   });
 
   it("shows the key to add, then clones the context", async () => {
@@ -133,6 +143,18 @@ describe("the form of a group", () => {
     expect(await page.findByDisplayValue("acme/tools-context")).toBeTruthy();
     expect(page.queryByLabelText("Nom")).toBeNull();
     expect(document.title).toBe("Modifier le groupe tools · Spillway");
+  });
+
+  it("says in French why nothing was saved, with the words of the core apart", async () => {
+    const user = userEvent.setup();
+    const client = fakeClient();
+    client.saveGroup = () => Promise.reject(new CommandFailure("no_environment", "no environment holds projects"));
+    mount(client, "#/groups/tools/edit");
+    const form = within(await page.findByRole("dialog"));
+    await user.click(form.getByRole("button", { name: "Enregistrer" }));
+    const alert = await form.findByRole("alert");
+    expect(alert.textContent).toContain("Aucun environnement n'a le rôle dev");
+    expect(within(alert).getByText("no environment holds projects")).toBeTruthy();
   });
 
   it("says which environment refused, and why", async () => {
