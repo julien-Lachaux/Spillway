@@ -15,7 +15,7 @@ use spillway_log::view;
 use spillway_routing::plain;
 
 use crate::client::{self, Environment, Problem, State};
-use crate::enroll;
+use crate::enroll::{self, Offered};
 use crate::environments::{self, Entry, LOCAL};
 pub use crate::failure::{failed, of, usage, Failure};
 use crate::routing::emit;
@@ -34,7 +34,7 @@ Commands:
   info <name>                  roles and limits of one environment
   versions                     Spillway on every environment, and whether a newer
                                release is published; changes nothing
-  add <name> <user@server> [--fingerprint SHA256:...]
+  add <name> <[user@]server> [--fingerprint SHA256:...]
                                confirm the host key of a machine and add it
   rm <name>                    stop managing it; nothing is erased on the machine
   set-limit <name> --max-workspaces <n>|--max-runs <n>
@@ -480,8 +480,15 @@ fn list_versions(line: &Line) -> Result<String, Failure> {
 }
 
 /// The operator accepts the key: by giving its fingerprint, or at the terminal.
-fn confirm(line: &Line, address: &str, found: &str) -> Result<(), Failure> {
-    let shown = format!("host key fingerprint of {address}: {}", plain(found));
+fn confirm(line: &Line, address: &str, offered: &Offered) -> Result<(), Failure> {
+    let (target, found) = (&offered.resolved, offered.fingerprint.as_str());
+    let shown = format!(
+        "{address} is {}@{}, port {}\nhost key fingerprint of {address}: {}",
+        target.user,
+        target.server,
+        target.port,
+        plain(found)
+    );
     if let Some(expected) = line.value("--fingerprint") {
         return if expected == found {
             Ok(())
@@ -510,9 +517,10 @@ fn confirm(line: &Line, address: &str, found: &str) -> Result<(), Failure> {
 fn add(line: &Line, name: &str, address: &str) -> Result<String, Failure> {
     operator_only(&actor())?;
     let folder = environments::folder().map_err(failed)?;
-    let (named, version) = enroll::add(&folder, name, address, |found| {
-        confirm(line, address, found)
+    let (named, offered) = enroll::add(&folder, name, address, |offered| {
+        confirm(line, address, offered)
     })?;
+    let version = offered.version;
     let blocked = client::compatible(&version).err().map(|p| p.text());
     if let Some(why) = &blocked {
         eprintln!("spillway: {name}: added, every action is blocked: {why}");
@@ -597,14 +605,7 @@ fn is_local(environment: &Environment) -> Result<bool, Failure> {
 
 fn set_roles(line: &Line, environment: &Environment, roles: &str) -> Result<String, Failure> {
     let roles: Vec<&str> = roles.split(',').collect();
-    if roles
-        .iter()
-        .any(|r| !matches!(*r, "dev" | "runner" | "orchestrator"))
-    {
-        return Err(usage(
-            "roles are dev, runner and orchestrator, separated by ','",
-        ));
-    }
+    environments::check_roles(&roles).map_err(usage)?;
     let args = Map::from_iter([("roles".to_string(), json!(roles))]);
     request(line, environment, "environment.request-roles", args)
 }

@@ -480,7 +480,24 @@ pub struct Installation {
     pub account: String,
     /// Where its repositories are chosen.
     pub settings: Option<String>,
-    suspended: bool,
+    pub suspended: bool,
+    /// The name of the app in the addresses of GitHub.
+    pub app: Option<String>,
+    /// The account is an organisation.
+    pub organization: bool,
+    /// Whether the app may create repositories there; `None` when GitHub does not say.
+    pub creates: Option<bool>,
+}
+
+/// GitHub does not document the name under which this permission is listed: only what is there is
+/// taken for an answer.
+fn creates(permissions: &Value) -> Option<bool> {
+    let level = |name: &str| permissions[name].as_str();
+    match (level("repository_creation"), level("administration")) {
+        (Some("write"), _) | (_, Some("write")) => Some(true),
+        (Some(_), _) => Some(false),
+        _ => None,
+    }
 }
 
 /// The installations of the app that the account can reach.
@@ -496,6 +513,9 @@ pub fn installations(token: &Token) -> Result<Vec<Installation>, String> {
                     .filter(|u| u.starts_with("https://github.com/"))
                     .map(plain),
                 suspended: !i["suspended_at"].is_null(),
+                app: i["app_slug"].as_str().map(plain),
+                organization: i["account"]["type"] == "Organization",
+                creates: creates(&i["permissions"]),
             })
         })
         .collect())
@@ -626,6 +646,19 @@ mod tests {
             assert!(Token::new(bad).is_none(), "{bad:?}");
         }
         assert_eq!(quoted("a\"\\\nb"), r#""a\"\\ b""#);
+    }
+
+    #[test]
+    fn a_permission_that_is_not_listed_is_not_taken_for_a_refusal() {
+        for (permissions, expected) in [
+            (json!({"repository_creation": "write"}), Some(true)),
+            (json!({"administration": "write"}), Some(true)),
+            (json!({"repository_creation": "read"}), Some(false)),
+            (json!({"contents": "read", "administration": "read"}), None),
+            (Value::Null, None),
+        ] {
+            assert_eq!(creates(&permissions), expected, "{permissions}");
+        }
     }
 
     #[test]

@@ -83,6 +83,10 @@ spillway project deploy acme/demo --env dev-server-1
 spillway project ls
 ```
 
+`create` vérifie d'abord, sans rien changer : `git`, `ssh` et `spillway-project` à la version du client, une
+release publiée à épingler, votre accès Git à GitHub, l'app installée chez le propriétaire avec un nom libre, et
+un environnement qui répond et a la place d'un workspace de plus. Le dépôt n'est créé que si tout est réuni.
+
 `create` a besoin de la permission `Repository creation` de l'app. Quand GitHub refuse la création, créez
 le dépôt sur GitHub, donnez-y accès à l'app, puis faites `deploy`. Quand l'app n'a pas accès à un dépôt
 tout juste créé, `create` dit où le lui donner ; relancez la commande ensuite.
@@ -92,7 +96,8 @@ sans). Il passe par ces étapes :
 
 1. **adopt**, sauf si la branche par défaut a `.spillway/lock.toml` : un clone temporaire avec votre propre
    accès Git (SSH vers github.com), `spillway-project init` à la version de ce client
-   (`--spillway-version` pour une autre), un commit et un push. Les hooks sont désactivés pour ces appels.
+   (`--spillway-version` pour une autre), un commit et un push. `spillway-project` doit être dans le
+   `PATH` à la version du client, dans un dossier où les autres comptes ne peuvent pas écrire. Les hooks sont désactivés pour ces appels.
 2. **key** : l'environnement fabrique la clé de déploiement ; vous l'ajoutez, avec le droit d'écriture, sur
    la page affichée. Appuyez sur Entrée, ou relancez la commande plus tard.
 3. **clone** sur l'environnement.
@@ -136,4 +141,4 @@ spillway project key acme/demo --env dev-server-1 --rotate   # new key, to add b
 ```
 
 Après une rotation, supprimez l'ancienne clé sur GitHub (son empreinte est affichée).
-<!-- translates: 6faa294754546545a23dd2d8301e842084451b07 -->
+<!-- translates: 11b6ea13bfab861981e66aa1a13fd444e7cf716d -->
