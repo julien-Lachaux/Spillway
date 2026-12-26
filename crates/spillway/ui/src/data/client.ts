@@ -1,5 +1,6 @@
 import derived from "./derived.json";
 import fake from "./fake.json";
+import { CommandFailure } from "../failure";
 import type {
   Activity,
   Collected,
@@ -11,6 +12,7 @@ import type {
   EnvironmentSnapshot,
   GithubApp,
   GithubCode,
+  GithubPage,
   GithubRepositories,
   History,
   Issue,
@@ -23,6 +25,9 @@ import type {
   NewWorkspace,
   OfferedEnvironment,
   Orchestrator,
+  Owner,
+  Passed,
+  Preflight,
   ProjectAgents,
   ProjectGroup,
   ProjectRules,
@@ -34,6 +39,7 @@ import type {
   Task,
   TaskState,
   TrackedTask,
+  Wanted,
   Worktree,
 } from "./types";
 
@@ -118,6 +124,18 @@ export interface DataClient {
   unlinkGithub(): Promise<void>;
   /** `page` starts at 1. */
   githubRepositories(page: number): Promise<GithubRepositories>;
+  /** The linked account first, then the organisations the app is installed on. */
+  githubOwners(): Promise<Owner[]>;
+  /** In the browser; `repository` goes with `deploy-key`. */
+  openGithubPage(page: GithubPage, repository?: string): Promise<void>;
+  /** Makes this workstation know the host keys GitHub publishes. */
+  trustGithub(): Promise<void>;
+  /** The public SSH key of this account, or `null`. */
+  workstationKey(): Promise<string | null>;
+  /** Looks at one thing a deployment needs, without changing anything. Rejects when it is missing. */
+  checkProject(check: Preflight, environment: string, wanted: Wanted): Promise<Passed>;
+  /** Installs `spillway-project` for this account, from the release of this version. */
+  installProjectTool(): Promise<void>;
   deployments(): Promise<Deployment[]>;
   /** A new repository, then its deployment, ready for its first step. */
   createProject(repository: NewRepository): Promise<DeploymentReady>;
@@ -165,12 +183,15 @@ export interface FakeData {
   /** The account linked to GitHub. */
   github: string | null;
   githubApp: GithubApp;
+  /** The checks before a deployment that fail: the code of each, and its subject. */
+  refused: Partial<Record<Preflight, [code: string, subject?: string]>>;
 }
 
 const defaults = {
   ...fake,
   ...derived,
   githubApp: { client_id: "Iv1.example", from_variable: false },
+  refused: {},
 } as unknown as FakeData;
 
 /** A made-up curve that ends on the last sample, with one gap. */
@@ -587,6 +608,32 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
           { repository: "acme/demo-legacy", private: true, spillway: null },
         ];
         return { repositories: page === 1 ? repositories : [], more: false, installed: true };
+      }),
+    githubOwners: () =>
+      answer(() => {
+        if (!account) throw new Error("not linked to GitHub");
+        return [
+          { account, organization: false },
+          { account: "acme", organization: true },
+        ];
+      }),
+    openGithubPage: () => answer(() => undefined),
+    trustGithub: () =>
+      answer(() => {
+        delete all.refused.git;
+      }),
+    workstationKey: () => answer(() => "ssh-ed25519 AAAAmade-up-workstation"),
+    checkProject: (check, environment, wanted) =>
+      answer(() => {
+        reachable(environment);
+        const why = all.refused[check];
+        if (why) throw new CommandFailure(why[0], "", why[1] ?? null);
+        const adopted = "repository" in wanted && wanted.repository === "acme/demo-api";
+        return adopted && ["tools", "release", "git"].includes(check) ? "not_needed" : "good";
+      }),
+    installProjectTool: () =>
+      answer(() => {
+        delete all.refused.tools;
       }),
     deployments: () => answer(() => deployments),
     createProject: ({ environment, name, owner }) =>

@@ -309,14 +309,36 @@ lists with its own code, over the same calls.
 | `github_link_poll` | | `{login}`; `null` while GitHub waits for the code |
 | `github_unlink` | | nothing; erases the tokens and drops a link waiting for its code |
 | `github_repositories` | `page` (from 1) | `{repositories: [{repository, private, spillway}], more, installed}` |
+| `github_owners` | | `[{account, organization}]`: the linked account, then the organisations the app is installed on |
+| `github_page` | `page`, `repository?` | nothing; opens in the browser `deploy-key` (with `repository`), `ssh-key`, `installations` or `permissions`; the address is made here, never given by the view |
+| `github_trust` | | nothing; adds the host keys GitHub publishes (`/meta`, over HTTPS) to `~/.ssh/known_hosts` |
+| `workstation_key` | | `{public_key}`: the first of `id_ed25519.pub`, `id_ecdsa.pub` and `id_rsa.pub` in `~/.ssh`, or `null` |
+| `project_check` | `check`, `environment`, and `repository` or `name`, `owner?` | `{passed}`; changes nothing (below) |
+| `project_tool_install` | | nothing; installs `spillway-project` of this version for the account |
 | `deployments` | | `[{repository, environment, next}]`, `next` being `adopt`, `key`, `clone`, `workspace` or `done` |
-| `project_create` | `environment`, `name`, `owner?`, `public` | `{repository, environment, next, notes}`; creates the repository, runs no step |
+| `project_create` | `environment`, `name`, `owner?`, `public` | `{repository, environment, next, notes}`; creates the repository once every check passes, runs no step |
 | `project_deploy` | `environment`, `repository` (`owner/repo`) | the same, for an existing repository or a deployment that stopped; runs no step |
 | `project_step` | `environment`, `repository` | `{repository, environment, next, key, url, notes}`; runs the next step only |
 | `project_abandon` | `environment`, `repository` | nothing; takes the deployment off the list |
 
 A repository page holds 30, last pushed first, those the app has access to. `spillway` says whether
 its default branch has `.spillway/`; it is `null` when GitHub did not say, never taken for no.
+
+### Checks before a project
+
+`project_check` looks at one thing; the view asks for them in this order and stops at the first that
+fails. `project_create` runs them all again before it creates the repository. `passed` is `good`,
+`unsure` (good as far as can be known before trying) or `not_needed` (the repository has
+`.spillway/lock.toml` already). An error has the `subject` it is about, when there is one.
+
+| `check` | Holds when | Codes |
+| --- | --- | --- |
+| `tools` | `git` and `ssh` run; `spillway-project` is found at this version | `program_missing`, `program_version`, `program_unsafe` |
+| `release` | the release of this version is published, and signed when this workstation has the release key (else `unsure`) | `release_missing`, `release_unreachable`, `release_signature` |
+| `git` | `git ls-remote` reaches GitHub with the operator's key; a repository not found is an accepted key | `git_key_refused`, `git_host_unknown`, `git_host_changed`, `git_failed` |
+| `permission`, new | the app is installed on the owner and may create a repository (`unsure` when GitHub does not list the permission), and the name is free | `app_not_installed`, `app_cannot_create`, `repository_exists` |
+| `permission`, existing | the app sees the repository and the account administers it | `repository_hidden`, `repository_not_administered` |
+| `environment` | it answers, shares a contract and has room for a workspace | `unreachable`, `incompatible_contract`, `environment_full` |
 
 ### Host key of a new environment
 
@@ -354,7 +376,10 @@ The first connection to an unconfirmed machine does authenticate and ask for `ve
 | | the environment does not answer or shares no contract (not for `project_abandon`) | `unreachable`, `incompatible_contract` |
 | | the same repository is already being deployed by this application | `already_running` |
 | `project_create` | not linked, no right to create, name taken | `failed` |
-| `project_step` | not linked, no access or no administration right, protected branch, any failed step | `failed`, or the environment's code |
+| | a check fails | the code of the check |
+| `project_step` | no access, no administration right, protected branch | `repository_hidden`, `repository_not_administered`, `branch_protected` |
+| | not linked, any other failed step | `failed`, the code of a check, or the environment's code |
+| `project_tool_install` | no such release, a download that is not the published file, no program for this system | the codes of `release`, `release_no_program` |
 | `github_unlink` | the keychain cannot be reached or does not erase | `failed` |
 | `github_repositories` | not linked, or GitHub does not answer | `failed` |
 
@@ -376,21 +401,22 @@ runs the recorded next step and advances only if it succeeds:
 | --- | --- |
 | `adopt` | checks the administration right, then `spillway-project init`, unless already adopted |
 | `key` | checks the right again, then `repo.prepare`; stays the next step until GitHub accepts the key |
-| `clone` | `repo.clone`; refuses a key that cannot write |
+| `clone` | `repo.clone`; with a key that cannot write, stays the next step and gives the `key` to add again |
 | `workspace` | finds the clone with `repo.list`, then `workspace.up` |
 
 The view shows one state per step (to do, running, done, failed, key to add) and calls
 `project_step` until the deployment is done, a step fails or the key is to be added. A failed step is
-retried alone, without running the earlier ones again; the view then waits to be told to go on. A
+retried alone, without running the earlier ones again, and the next ones follow. Once the operator
+opened the page of GitHub, the view runs the step again every few seconds for a few minutes. A
 deployment that stopped is resumed where it stopped; one that is finished is deployed again from
 `adopt`. Leaving the screen lets the running step finish and starts no other.
 
 Abandoning removes the deployment from the list and nothing else: the repository, the adoption, the
-deploy key, the clone and the environment are left as they are. `adopt` runs `git` and
-`spillway-project` from the workstation's `PATH`. The first workspace is on the branch
+deploy key, the clone and the environment are left as they are. `adopt` runs `git` from the
+workstation's `PATH`, and the `spillway-project` that `tools` found. The first workspace is on the branch
 `first-workspace`.
 
-The deployment screen is also reached from the page of a project with a clone on GitHub, the
+The form of a new project is also reached from the page of a project with a clone on GitHub, the
 repository filled in. Unlinking is in the GitHub section of the configuration, confirmed first; the
 view then says how to revoke the access on GitHub.
 

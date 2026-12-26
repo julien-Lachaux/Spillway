@@ -261,7 +261,7 @@ fn runs_none(environment: &Environment, problem: &Problem) -> bool {
         // No orchestrator is installed on this workstation.
         Problem::Unreachable(why)
             if environment.remote.is_none()
-                && why.starts_with("cannot start spillway-orchestrator") =>
+                && spillway::programs::is_missing(why, "spillway-orchestrator") =>
         {
             true
         }
