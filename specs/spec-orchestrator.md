@@ -208,7 +208,7 @@ is not copied by the orchestrator: the managed agent definition tells the agent 
 | `task.retry` | M | `failed -> waiting`, attempts kept |
 | `task.approve` | O | `task`, `level`, `by`, `reason?` |
 | `task.link`, `task.publication`, `task.pull-request` | O | data from the client |
-| `rule.list`, `rule.enable`, `rule.runs` | R, O, R | below |
+| `rule.list`, `rule.enable`, `rule.runs` | R, O, R | [spec-rules.md](spec-rules.md) |
 | `provider.list` | R | per provider and dev environment: configured, responds; `test: true` tests now |
 | `event.list` | R | `after?`: events in order, 1000 at most per answer |
 
@@ -232,8 +232,10 @@ Journal events stay where they were written.
 
 ## Rules (reactions)
 
-A rule is defined in the project and enabled per project and environment, outside the repository.
-A rule that starts an agent runs on a `dev` environment; another may run on a `runner`.
+Specified in [spec-rules.md](spec-rules.md): the file `.spillway/rules.toml`, how events are
+seen, what a rule starts. A rule is defined in the project and enabled per project and
+environment, outside the repository. A rule that starts an agent runs on a `dev` environment;
+another may run on a `runner`.
 
 | Data | Fields |
 | --- | --- |
@@ -241,9 +243,7 @@ A rule that starts an agent runs on a `dev` environment; another may run on a `r
 | pass | when, environment, result (`done`, `failed`, `skipped`), duration, note |
 
 `rule.list`, `rule.enable` and `rule.runs` expose them. A rule that starts an agent creates an
-ordinary task: same checks, levels, journal and one agent per workspace. **The file format and the
-triggers are not defined here**: they get a separate spec (`.spillway/rules.toml`) after that
-discussion, and tasks are built first.
+ordinary task: same checks, levels, journal and one agent per workspace.
 
 ## State
 
@@ -301,8 +301,8 @@ Codes, besides those of the envelope: `unknown_task`, `invalid_state`, `agent_in
 1. State, task model, `rpc` reads and `task.create` (with `project.assign`, which it needs, and
 the part of `serve` that writes). 2. `spillway-env agent.*`. 3. Scheduler and
 one attempt, with the journal. 4. Tests through the runner, review, escalation. 5. Publication and
-removal after merge. 6. Moving a project, providers, events. 7. Rules, once their format is
-decided.
+removal after merge. 6. Moving a project, providers, events. 7. Rules
+([spec-rules.md](spec-rules.md)).
 
 ## Out of scope
 
@@ -317,7 +317,8 @@ overflow of runs (runq), containerised agents.
    become read-only **later**, not now.
 3. A project pinning another version than the orchestrator's waits; the operator upgrades both
    together.
-4. Rules get a separate spec after their discussion; tasks are built first.
+4. Rules get a separate spec after their discussion; tasks are built first. (Settled on
+   2026-12-26: [spec-rules.md](spec-rules.md).)
 5. An environment holding both `orchestrator` and `dev` gets a warning, not a refusal. No
    unattended level 5 there until agents are isolated.
 6. Review happens in the same workspace, after the author's session has ended.

@@ -187,8 +187,8 @@ reads the commit, not the working tree.
 
 ## Out of scope
 
-The wording of each definition (a task of its own), the reaction rules and how they relate to
-agents (still to be discussed), the orchestrator (its own spec), containerised agents.
+The wording of each definition (a task of its own), the reaction rules, which say when an
+agent starts and never activate one ([spec-rules.md](spec-rules.md)), the orchestrator (its own spec), containerised agents.
 
 ## Operator's decisions of 2026-12-23
 
