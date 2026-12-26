@@ -1530,10 +1530,10 @@ td .badge.work {
   overflow-wrap: anywhere;
 }
 
-/* Over the pinned cells of a table and the guided steps, under the help. */
+/* Over the help (30), which may be open already, and the guided steps; under the messages (40). */
 .overlay,
 .dialog {
-  z-index: 25;
+  z-index: 35;
 }
 
 .overlay {
@@ -2899,7 +2899,8 @@ progress::-webkit-progress-value {
 .guided {
   position: fixed;
   inset: 0;
-  z-index: 20;
+  /* Over the help, under a dialog. */
+  z-index: 32;
   display: flex;
   justify-content: center;
   overflow: auto;

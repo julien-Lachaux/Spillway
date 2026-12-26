@@ -32,7 +32,7 @@ onMounted(read);
   <p v-if="failure" role="alert" class="reason">{{ failure }}</p>
   <div v-for="one in paused" :key="one.repository" class="banner split" data-severity="info">
     <p>
-      <strong>{{ say.paused(one.repository) }}</strong><br />
+      <strong>{{ say.paused(one.repository) }}</strong>
       {{ say.pausedDetail(one.step) }}
     </p>
     <div class="actions">
