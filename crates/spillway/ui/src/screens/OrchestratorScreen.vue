@@ -3,13 +3,13 @@ import PageHeader from "../components/PageHeader.vue";
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
 import { computed } from "vue";
 
-import MoveProject from "../components/MoveProject.vue";
+import ProjectPlace from "../components/ProjectPlace.vue";
 import type { DataClient } from "../data/client";
 import type { Collected, EnvironmentSnapshot, Orchestrator, TrackedTask } from "../data/types";
 import { dateTime } from "../format";
 import { orchestratorProjects } from "../model";
 import { href } from "../route";
-import { text } from "../strings";
+import { orchestratorText, text } from "../strings";
 import TasksScreen from "./TasksScreen.vue";
 
 const props = defineProps<{
@@ -18,9 +18,11 @@ const props = defineProps<{
   /** `null`: they could not be read. */
   orchestrators: Orchestrator[] | null;
   tasks: Collected<TrackedTask>;
-  /** `projects` or `processes`: the tab to open on. */
+  /** `projects` or `processes`: the tab shown. */
   tab: string | null;
 }>();
+/** Another tab is chosen: the address follows, so that links and the menu change it too. */
+defineEmits<{ turn: [tab: string] }>();
 
 /** Running orchestrators of environments that answer: a move needs both ends. */
 const able = computed(() =>
@@ -38,16 +40,20 @@ const targets = (from: string) =>
 const projects = computed(() =>
   orchestratorProjects(props.orchestrators ?? [], props.tasks.items),
 );
+/** What a process works on: not the projects stopped alone. */
+const worked = (one: Orchestrator) => one.projects.filter((name) => !one.stopped.includes(name));
 const where = (environment: string) =>
   environment === "local" ? text.workstation : text.serviceOn(environment);
-const opened = props.tab === "projects" || props.tab === "processes" ? props.tab : "tasks";
+const opened = computed(() =>
+  props.tab === "projects" || props.tab === "processes" ? props.tab : "tasks",
+);
 </script>
 
 <template>
   <PageHeader>
     <template #actions><a class="btn primary" :href="href('tasks', 'new')">{{ text.newTask }}</a></template>
   </PageHeader>
-  <TabsRoot :default-value="opened" activation-mode="automatic">
+  <TabsRoot :model-value="opened" activation-mode="automatic" @update:model-value="$emit('turn', String($event))">
     <TabsList class="tabs" :aria-label="text.orchestratorTabs">
       <TabsTrigger value="tasks">{{ text.tabTasks }} ({{ tasks.items.length }})</TabsTrigger>
       <TabsTrigger value="projects">{{ text.tabProjects }} ({{ projects.length }})</TabsTrigger>
@@ -65,22 +71,23 @@ const opened = props.tab === "projects" || props.tab === "processes" ? props.tab
         <section v-for="project in projects" :key="`${project.orchestrator.environment}/${project.name}`" class="card project">
           <div class="card-head">
             <h2><a :href="href('projects', project.name)">{{ project.name }}</a></h2>
-            <span class="badge" :data-state="project.orchestrator.state === 'running' ? 'running' : 'stopped'">
-              {{ project.orchestrator.state === "running" ? text.activeOrchestrator : text.orchestratorState[project.orchestrator.state] }}
+            <span class="badge" :data-state="project.state === 'running' ? 'running' : 'stopped'">
+              {{ project.state === "running" ? text.activeOrchestrator : text.orchestratorState[project.state] }}
             </span>
           </div>
-          <p class="detail">
+          <p v-if="project.state === 'stopped'" class="detail">{{ orchestratorText.notDistributed }}</p>
+          <p v-else class="detail">
             {{ text.orchestratorRuns(where(project.orchestrator.environment), project.orchestrator.since ? dateTime(project.orchestrator.since) : null, project.count("running")) }}
           </p>
-          <MoveProject
-            v-if="targets(project.orchestrator.environment).length"
+          <ProjectPlace
             :client="client"
             :project="project.name"
             :from="project.orchestrator.environment"
+            :stopped="project.stopped"
             :targets="targets(project.orchestrator.environment)"
+            :at-work="project.atWork"
+            :blocked="able.includes(project.orchestrator.environment) ? undefined : orchestratorText.silent"
           />
-          <p v-else class="detail">{{ text.noOtherOrchestrator }}</p>
-          <p class="detail">{{ text.stopNotYet }}</p>
         </section>
       </template>
     </TabsContent>
@@ -107,8 +114,8 @@ const opened = props.tab === "projects" || props.tab === "processes" ? props.tab
                 </td>
                 <td>{{ one.since ? dateTime(one.since) : "—" }}</td>
                 <td>
-                  <ul v-if="one.projects.length" class="chips">
-                    <li v-for="name in one.projects" :key="name" class="chip"><a :href="href('projects', name)">{{ name }}</a></li>
+                  <ul v-if="worked(one).length" class="chips">
+                    <li v-for="name in worked(one)" :key="name" class="chip"><a :href="href('projects', name)">{{ name }}</a></li>
                   </ul>
                   <span v-else class="detail">{{ text.noResult }}</span>
                 </td>

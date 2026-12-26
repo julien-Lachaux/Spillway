@@ -108,7 +108,7 @@ agent, as `container` does today.
 
 - **Built: the approval covers the scripts.** A command's fingerprint includes the content of the
   worktree files its argv names, and of those the project lists in `workspace.reads`. A modified
-  script asks for a new approval (`docs/spillway-env.md`). A `workspace.down` that is not approved
+  script asks for a new approval (`docs/en/spillway-env.md`). A `workspace.down` that is not approved
   is not run, and the workspace is removed without it, with a warning.
 - **Built: a container writes only inside its workspace.** Any other writable mount fails the
   workspace instead of warning (`spec-container-engine.md`, section 7.1).
@@ -146,8 +146,10 @@ agent, as `container` does today.
 
 ### Step 2: the agent in a container (container mode)
 
-Being built since 2026-12-26: `spec-container-engine.md`, section 7.2, says what exists. A project that
-asks for this mode gets no agent until it is complete.
+Built on 2026-12-26, without the broker: `spec-container-engine.md`, section 7.2, and `spillway-env`
+(`docs`, "Agents in containers"). An isolated agent has no door to `spillway-env` at all, which is
+stricter; it cannot restart its workspace nor submit its runs. A project that declares `workspace.up`
+gets no workspace in this mode until step 3 is built.
 
 - Created through the engine trait, which cannot express a privileged container, the
   environment's network or an engine socket. Read-only root, all capabilities dropped,
@@ -159,7 +161,11 @@ asks for this mode gets no agent until it is complete.
   it needs is **its own clone** (or read-only objects): a shared `.git` folder would let it write
   hooks and configuration that run on the environment.
 - **Commits are made outside the container**, and the clone's `.git` folder is never mounted. Git on
-  the environment never runs in the worktree with the folder's configuration or hooks.
+  the environment never runs in the worktree with the folder's configuration or hooks. It is told where
+  the Git data is, does not enter a repository that the agent left in the worktree (it is left out of the
+  commit), and refuses a project with submodules: Git would run in their folders. Known limit: the
+  filters of the environment's own Git configuration (LFS) run on files chosen by a hostile
+  `.gitattributes`.
 - With SELinux enforcing, a container cannot read a mounted folder that is not relabelled: the
   engine adapter has to handle it, without turning confinement off, and it must be tried there.
 - Network: an egress proxy with a list of allowed **domain names**, kept by the operator, one per
@@ -169,7 +175,7 @@ asks for this mode gets no agent until it is complete.
 - Only that provider's key, and no other secret. A short-lived token per session is an idea for
   later.
 
-**The broker.** `spillway-env` outside the container listens on **one Unix socket per
+**The broker** (not built). `spillway-env` outside the container listens on **one Unix socket per
 container**, mounted in it. The socket is the identity: the caller's project, workspace and role
 come from which socket it used, never from the request. It accepts a short list for that
 workspace only (read it, restart it, read its logs, submit its runs) and refuses the rest
@@ -223,6 +229,10 @@ environment, each attempt ending in a refusal and a journal entry.
   malformed or path-bearing requests, follow or plant symbolic links in the worktree.
 - Reach the private network, another workspace's application, a destination not allowed.
 - Leave a process or a file behind after `workspace.down`.
+
+For container mode it is in `crates/spillway-env/tests/e2e_podman.rs` (the tests of an isolated
+agent): files, engine, network, neighbour, traps left in the worktree, process that goes on. What
+goes through the broker is not in it: an isolated agent has no access to the broker.
 
 Unit tests cover the broker's permission table (every command times every role, refused by
 default). The suite runs against each engine adapter.
