@@ -617,3 +617,97 @@ fn a_project_moves_and_comes_back_when_the_new_orchestrator_refuses() {
         .lines()
         .any(|l| !l.starts_with("box ") && l.contains("project.assign")));
 }
+
+#[test]
+fn a_remote_orchestrator_gets_the_matrix_and_the_chosen_environments_only() {
+    let home = Home::new();
+    box_environment(&home);
+    let matrix = include_str!("../../spillway-routing/examples/routing.toml");
+    home.write(".config/spillway/routing.toml", matrix);
+    let host_key = "spillway-box ssh-ed25519 AAAA\n";
+    home.write(".config/spillway/known_hosts.d/box", host_key);
+    let answer = |key: &str| {
+        let data = json!({"environments": ["box"], "public_key": key});
+        let line = json!({"ok": true, "contract": 1, "data": data});
+        home.write("remote/configuration.import", &format!("{line}\n"));
+    };
+    answer("ssh-ed25519 AAAAkey");
+    let manages = |projects: Value| {
+        let line = json!({"ok": true, "contract": 1, "data": {"projects": projects}});
+        home.write("remote/status", &format!("{line}\n"));
+    };
+    let managed = |name: &str| {
+        json!([{"project": name, "environments": ["box"],
+                "assigned_at": "2026-12-26T10:00:00Z"}])
+    };
+    manages(managed("demo"));
+    let o = home.run(&[
+        "orchestrator",
+        "configure",
+        "box",
+        "box",
+        "--projects",
+        "example-public-project",
+    ]);
+    let text = said(&o);
+    assert_eq!(o.status.code(), Some(0), "{text}");
+    assert!(
+        text.contains("/orchestrator-clients/box.pub, then run 'bootstrap.sh keys'")
+            && text.ends_with("\n# projects: demo example-public-project\nssh-ed25519 AAAAkey\n"),
+        "{text}"
+    );
+    let asked = home.requests();
+    let sent = asked
+        .lines()
+        .find(|l| l.contains("configuration.import"))
+        .and_then(|l| l.strip_prefix("box "))
+        .unwrap();
+    let request: Value = serde_json::from_str(sent).unwrap();
+    assert_eq!(request["actor"], "operator");
+    let sent = request["args"]["matrix"].as_str().unwrap();
+    assert!(sent.contains("[projects.example-public-project]"), "{sent}");
+    assert!(!sent.contains("example-project"), "{sent}");
+    assert_eq!(
+        request["args"],
+        json!({"matrix": sent, "environments": [{"name": "box", "address": "dev@box",
+               "fingerprint": "SHA256:x", "host_key": host_key}]})
+    );
+    // Nothing of the operator's GitHub access.
+    assert!(!asked.contains("SECRET"), "{asked}");
+
+    // What comes back is to be pasted as root.
+    answer("ssh-ed25519 AAAA\nssh-ed25519 BBBB");
+    let o = home.run(&["orchestrator", "configure", "box"]);
+    assert_eq!(o.status.code(), Some(1), "{}", said(&o));
+
+    // Nor may a project name add anything to that line.
+    answer("ssh-ed25519 AAAAkey");
+    for projects in [managed("a\" ssh-ed25519 BBBB"), json!([])] {
+        manages(projects);
+        let o = home.run(&["orchestrator", "configure", "box"]);
+        assert_eq!(o.status.code(), Some(2), "{}", said(&o));
+    }
+    manages(managed("demo"));
+
+    fs::remove_file(home.path("requests")).unwrap();
+    for args in [&["local"][..], &["box", "local"], &["box", "bxo"]] {
+        let o = home.run(&[&["orchestrator", "configure"], args].concat());
+        assert!(!o.status.success(), "{args:?}");
+    }
+    home.write(".config/spillway/routing.toml", "format = 1");
+    let o = home.run(&["orchestrator", "configure", "box"]);
+    assert!(said(&o).contains("the matrix is refused"), "{}", said(&o));
+    assert!(!home.path("requests").exists());
+}
+
+#[test]
+fn a_project_working_on_local_does_not_move() {
+    let home = Home::new();
+    box_environment(&home);
+    let projects = json!([{"project": "demo", "environments": ["box", "local"]}]);
+    home.answer("status", json!({ "projects": projects }));
+    let o = home.run(&["task", "move", "demo", "--from", "local", "--to", "box"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(said(&o).contains("nothing was moved"), "{}", said(&o));
+    assert!(!home.requests().contains("project.export"));
+}

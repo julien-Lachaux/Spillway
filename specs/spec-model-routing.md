@@ -239,8 +239,9 @@ Implementation note (2026-12-22, task M6):
   the contract number does not move. `--since` keeps or leaves out an attempt as a whole, by
   the day it started.
 - The environments are SSH destinations given by `--env` and listed in `environments.toml`
-  (workstation only, mode 600, never copied: `routing.toml` is pushed to environments and
-  readable by agents).
+  (mode 600; the list of the workstation is never copied as it is: `routing.toml` is pushed to
+  environments and readable by agents. A remote orchestrator gets the entries the operator chose
+  for it, see [spec-orchestrator.md](spec-orchestrator.md#a-remote-orchestrator)).
 - What they return is untrusted: bounded in size and time, every event validated again.
 - `spillway routing schedule install|remove|status` installs a systemd user timer.
 

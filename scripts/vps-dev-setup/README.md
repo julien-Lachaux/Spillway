@@ -587,10 +587,20 @@ After adding, changing or deleting a file, as root in the verified folder:
 bash vps/bootstrap.sh keys
 ```
 
+**If it ends with an error, nothing was revoked or added**: the keys installed before still give
+access, and the last line says so. It uses the roles recorded in `environment.conf`, whatever
+`SPILLWAY_ROLES` holds in your shell. After a revocation, check that the script ended without error.
+
 It rewrites the key file of the runs' account and nothing else. The restrictions of each line are
 written by the script; a file that already holds options is refused. So is a key found twice, or one
 that also opens a shell. If the installed file holds a key that no source has, the script stops and
 prints it: move it to a source file, or pass `SPILLWAY_DROP_UNKNOWN_KEYS=yes` to remove it.
+
+### Keys of a remote orchestrator
+
+On an environment with the role `dev`, `/etc/spillway/orchestrator-clients/<name>.pub` authorizes a
+[remote orchestrator](../../docs/en/orchestrator.md#a-remote-orchestrator), for the projects of its first
+line only. The rules of the files, and `bootstrap.sh keys`, are those of the run queue clients.
 
 ### Run queue: declare a project
 

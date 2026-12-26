@@ -129,7 +129,8 @@ proxy cannot reach a plain process without more work.
 
 ## Platforms
 
-Linux only, WSL 2 included. On another system, `sandbox` is refused: a mode with the same name and weaker
+Linux only. WSL 2 is not tried yet: a Windows program started from the sandbox would run outside it, so the
+documentation asks to turn `[interop]` off there until a trial shows that it is refused. On another system, `sandbox` is refused: a mode with the same name and weaker
 promises would mislead. macOS would need another adapter, on a tool its vendor marks as deprecated.
 
 ## Tests expected

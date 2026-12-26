@@ -9,6 +9,8 @@ use spillway::transport::{self, Pin, Program, Target, Verb};
 use spillway_common::envelope::{ContractError, Reply};
 use spillway_common::request::{Actor, Request};
 
+use crate::configuration;
+
 const LIMIT: Duration = Duration::from_secs(60);
 /// `workspace.up` runs the project's command and waits for its URL.
 const UP_LIMIT: Duration = Duration::from_secs(45 * 60);
@@ -22,6 +24,11 @@ pub enum CallError {
 }
 
 pub trait Environments: Sync {
+    /// Whether the orchestrator has what it needs to call this environment.
+    fn knows(&self, _environment: &str) -> bool {
+        true
+    }
+
     fn call(&self, environment: &str, command: &str, args: Value) -> Result<Value, CallError>;
 }
 
@@ -47,10 +54,16 @@ fn target(name: &str) -> Result<Target, String> {
             learn: false,
         },
         address: named.address,
+        // Only on a remote orchestrator: elsewhere, the keys of the account.
+        key: Some(configuration::key_file(&folder)).filter(|key| key.exists()),
     })
 }
 
 impl Environments for Remote {
+    fn knows(&self, environment: &str) -> bool {
+        target(environment).is_ok()
+    }
+
     fn call(&self, environment: &str, command: &str, args: Value) -> Result<Value, CallError> {
         let limit = if command == "workspace.up" {
             UP_LIMIT

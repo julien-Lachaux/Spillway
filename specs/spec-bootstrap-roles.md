@@ -104,6 +104,7 @@ to the result:
 |---|---|---|---|
 | `SPILLWAY_PUBKEY_FILE` (as today) | the agents' account | keys that open a shell | `from="<tailnet>"`, `no-agent-forwarding`, `no-X11-forwarding`, `no-user-rc` |
 | `/etc/spillway/runner-clients/<name>.pub` | the runner account | one run queue client each | `restrict`, `command="<gate> <name>"`, `from="<tailnet or narrower>"` |
+| `/etc/spillway/orchestrator-clients/<name>.pub` | the agents' account (role `dev`) | one remote orchestrator each | `restrict`, `command="spillway-env gate orchestrator <project>..."`, `from="<tailnet or narrower>"` |
 
 `<name>` is the client environment's name (`[a-z0-9-]`, 63 at most).
 
@@ -117,7 +118,8 @@ Rules:
   applies the options of the first matching line.
 - `command=` is built by the script from a fixed path and the client's name, which comes from the
   file name and is checked against the pattern above. Nothing from the content of a source file
-  enters it.
+  enters it, with one exception: the projects of a remote orchestrator, from its line
+  `# projects:`, each checked against `[<group>/]<project>` (letters, digits, `.`, `_`, `-`).
 - Everything is validated before the file is written; it is written aside, checked with
   `ssh-keygen -l`, then moved. An invalid source leaves the current file untouched.
 
@@ -137,7 +139,9 @@ A gate called without a name (a runner installed by hand) keeps the address.
 ### Adding and removing a client
 
 Copy or delete the file in `runner-clients/`, then run the key step alone
-(`bootstrap.sh keys`, root): it rewrites the key file and does nothing else. Removal cuts new
+(`bootstrap.sh keys`, root): it rewrites the key file and does nothing else. In the file of the
+agents' account it only replaces the lines of the orchestrators: the source of the keys that open a
+shell is not kept on the machine. Removal cuts new
 connections; a run already started is stopped with `runq cancel <task>`.
 
 ### Lines added by hand

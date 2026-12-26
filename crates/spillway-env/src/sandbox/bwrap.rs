@@ -21,6 +21,9 @@ const SCOPES: &str = "systemd-run";
 const OLDEST: (u32, u32) = (0, 8);
 /// The first `systemd-run` that may replace `$` in the arguments, and can be told not to.
 const EXPANDS: u32 = 254;
+/// The first whose scopes end as a whole when one of their programs exceeds the memory, and can be
+/// told not to.
+const ENDS_ALL: u32 = 253;
 const LIMIT: Duration = Duration::from_secs(20);
 const MEMORY_FOLDER_BYTES: u64 = 256 << 20;
 const PERIOD_MICROSECONDS: f64 = 100_000.0;
@@ -177,6 +180,10 @@ fn scope(version: u32, limits: ResourceLimits) -> Vec<String> {
     if version >= EXPANDS {
         args.push("--expand-environment=no".into());
     }
+    if version >= ENDS_ALL {
+        // A build that is too big fails; the agent goes on.
+        args.push("--property=OOMPolicy=continue".into());
+    }
     args.push(format!("--property=MemoryMax={}", limits.memory_bytes()));
     args.push("--property=MemorySwapMax=0".into());
     args.push(format!("--property=TasksMax={}", limits.pids()));
@@ -246,6 +253,8 @@ fn arguments(confined: &Confined<'_>) -> Vec<OsString> {
         add!("--unshare-net");
     }
     add!("--cap-drop", "ALL", "--new-session", "--die-with-parent");
+    // The kernel ends all the others before the first process is seen as ended.
+    add!("--as-pid-1");
     // The filter is the standard input, which the program does not get.
     add!("--seccomp", "0", "--hostname", "sandbox");
     add!("--clearenv");
@@ -337,7 +346,9 @@ mod tests {
             assert!(args.iter().any(|a| a == expected), "{expected}: {args:?}");
         }
         assert_eq!(args.last().unwrap(), "--");
-        assert!(!args.iter().any(|a| a.starts_with("--expand")));
+        let recent = |a: &String| a.starts_with("--expand") || a.contains("OOMPolicy");
+        assert!(!args.iter().any(recent), "{args:?}");
+        assert!(scope(253, limits()).contains(&"--property=OOMPolicy=continue".to_string()));
         assert!(scope(254, limits()).contains(&"--expand-environment=no".to_string()));
     }
 

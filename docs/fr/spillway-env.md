@@ -292,11 +292,12 @@ au plus). Il ne prend ni argv ni variable d'environnement. `agent.start` et `age
 `operator` ou `orchestrator`.
 
 **Isolation.** Les agents tournent directement sur l'environnement, sous le compte partagé des agents
-(`agents.isolation = "standard"`, le défaut), ou chacun dans [son propre conteneur](#agents-en-conteneur) (`"container"`). La
+(`agents.isolation = "standard"`, le défaut), ou chacun dans un [sandbox](#agents-dans-un-sandbox) (`"sandbox"`) ou dans [son
+propre conteneur](#agents-en-conteneur) (`"container"`). La
 définition est lue sur la branche de base par défaut (telle que récupérée en dernier) et dans le worktree du workspace : il
-suffit que l'une des deux demande des conteneurs. Quand l'une d'elles ne peut pas être lue, `agent start` répond
+suffit que l'une des deux demande une isolation, et le mode de la branche de base l'emporte. Quand l'une d'elles ne peut pas être lue, `agent start` répond
 `not_configured` ; il ne se rabat jamais sur l'environnement. La vérification `isolation` d'`environment check` échoue quand des
-projets mélangent les deux modes : un agent du compte partagé peut atteindre tous les worktrees.
+projets `standard` côtoient des projets isolés : un agent du compte partagé peut atteindre tous les worktrees.
 
 **Les fournisseurs** sont configurés par l'opérateur dans `providers.toml`, à côté du fichier de réglages
 (`/etc/spillway/providers.toml`, à root, sur un environnement distant ; `~/.config/spillway/` sur un environnement local) :
@@ -381,6 +382,55 @@ worktree, pour la tentative suivante. Les dépôts qu'il a créés sont laissés
 - `agent logs` donne les 5000 dernières lignes une fois la session finie.
 - Un domaine listé est une sortie pour tout ce que l'agent peut lire. Gardez une liste courte.
 - Les filtres de la configuration Git de l'environnement, comme LFS, tournent sur des fichiers que l'agent a écrits.
+
+### Agents dans un sandbox
+
+Pour un projet dont la définition a `agents.isolation = "sandbox"`. L'agent utilise les programmes installés sur
+l'environnement, sans image, et voit les mêmes fichiers et la même sortie que [dans un conteneur](#agents-en-conteneur) :
+`/workspace`, `/agent`, les noms de domaine listés seulement, son travail commité pour lui. Le `/usr` de l'environnement est en
+lecture seule ; les dossiers personnels, `/run` et les réglages n'existent pas pour lui. Linux seulement. Sous
+WSL 2, ce mode n'a pas encore été essayé : on ne sait pas si un agent peut lancer un programme Windows, qui tournerait hors du
+sandbox. D'ici là, désactivez cette possibilité : `enabled=false` sous `[interop]` dans `/etc/wsl.conf`.
+
+L'opérateur prépare l'environnement une fois. D'ici là, `agent start` répond `not_configured` en disant ce qui manque, et
+`environment check` le dit aussi dès qu'un projet demande ce mode :
+
+1. **bubblewrap** 0.8 ou plus récent (paquet `bubblewrap`), et une session du gestionnaire de services pour le compte des agents
+   (`loginctl enable-linger`), qui applique les limites (`SPILLWAY_AGENT_CONTAINER_*`).
+2. **Sur Ubuntu 23.10 et suivants**, AppArmor l'interdit par défaut. Autorisez ce seul programme, en root, dans
+   `/etc/apparmor.d/bwrap`, puis lancez `apparmor_parser -r /etc/apparmor.d/bwrap` :
+
+   ```
+   abi <abi/4.0>,
+   include <tunables/global>
+   profile bwrap /usr/bin/bwrap flags=(unconfined) {
+     userns,
+   }
+   ```
+
+   Ne levez pas la restriction pour tout le système.
+3. **Fournisseur et noms de domaine** : `[providers.<name>.container]` et `egress.toml`, comme
+   [pour les conteneurs](#agents-en-conteneur). Aucune image n'est nécessaire.
+4. **Outils installés hors de `/usr`** : listez leurs dossiers dans `sandbox.toml`, à côté du fichier de réglages (à root sur un
+   environnement distant). Chaque sandbox de l'environnement les voit, en lecture seule, au même chemin. Un projet ne peut pas en
+   ajouter.
+
+   ```toml
+   folders = ["/opt/node-22", "/home/agent-account/.rustup"]
+   path = ["/opt/node-22/bin"]                                  # before the system's, in PATH
+   env = { RUSTUP_HOME = "/home/agent-account/.rustup" }
+   ```
+
+   Un dossier qui contient plus que des programmes est refusé : un dossier personnel, `/etc`, `/opt`, `~/.config`, `~/.cargo`
+   (son `bin` est accepté). Un dossier absent aussi.
+
+**Limites**, en plus de [celles des conteneurs](#agents-en-conteneur) :
+
+- L'agent peut lire tout `/usr` : n'y mettez aucun secret. Deux projets partagent les versions de ses outils.
+- Il parle directement au noyau de l'environnement : gardez-le à jour.
+- `/tmp` et le dossier personnel sont en mémoire, 256 Mio chacun, et comptent dans la limite de l'agent.
+- Seuls les programmes 64 bits de l'environnement fonctionnent.
+- Les applications du projet sont des conteneurs, et demandent le moteur de conteneurs.
 
 ### Application d'un projet isolé
 
@@ -750,6 +800,17 @@ vérifier cette signature par [`install`](install.md#la-signature-de-la-release)
 - Une fois par jour, `SPILLWAY_AUTO_UPDATE` décide de ce qu'il prend de lui-même : `patch` (défaut) la plus récente de la même version
   mineure, `minor` de la même majeure, `off` rien. Une release qui a échoué n'est pas réessayée d'elle-même.
 
+## Clé d'un orchestrateur distant
+
+`spillway-env gate orchestrator <project>...` est la commande forcée de la clé SSH d'un
+[orchestrateur distant](orchestrator.md#un-orchestrateur-distant). Elle lit la ligne de commande demandée par le client
+(`SSH_ORIGINAL_COMMAND`) et ne la lance jamais : seuls `spillway-env version` et `spillway-env rpc`, exactement,
+reçoivent une réponse. Une requête `rpc` doit avoir l'acteur `orchestrator` et l'une des commandes qu'utilise le
+planificateur : workspaces, sessions, tests et règles, jamais une approbation, un dépôt, un rôle ou une limite. Elle
+doit aussi porter sur l'un des projets nommés : `<project>`, si un seul projet a ce nom ici, ou `<group>/<project>`.
+`repo.list` et `workspace.list` omettent les autres. Sans projet, la ligne n'ouvre rien. Tout le reste est
+`not_permitted`. Les autres clés du compte ne sont pas concernées.
+
 ## Forme RPC
 
 `spillway-env rpc` lit une requête JSON sur stdin (64 Kio au plus, 512 Kio pour `agent.start`), jusqu'à sa fin. En SSH, la ligne de
@@ -809,7 +870,7 @@ l'appelant ne les remplacent pas.
 | `SPILLWAY_ROOT` | `~/spillway` | dossier des projets |
 | `SPILLWAY_EDGE_NETWORK` | `edge` | réseau partagé avec le proxy |
 | `SPILLWAY_PROXY_PORT` | 8880 | en local seulement : port du proxy, dans les URL |
-| `SPILLWAY_AGENT_CONTAINER_CPUS`, `..._MEMORY`, `..._PIDS` | 2, `4g`, 512 | limites du conteneur d'un agent isolé |
+| `SPILLWAY_AGENT_CONTAINER_CPUS`, `..._MEMORY`, `..._PIDS` | 2, `4g`, 512 | limites du conteneur ou du sandbox d'un agent isolé |
 | `SPILLWAY_WORKSPACE_CPUS`, `SPILLWAY_WORKSPACE_MEMORY` | 2, `2g` | plafond de tous les conteneurs d'un atelier isolé, ensemble |
 | `SPILLWAY_GATEWAY_IMAGE` | une image `distroless/cc` | image de la passerelle des agents isolés, épinglée par empreinte ; le message d'`agent start` nomme celle par défaut |
 | `SPILLWAY_METRICS_RETENTION_DAYS` | 30 | jours d'historique du CPU et de la mémoire, 1 à 365 |
@@ -828,4 +889,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`.
-<!-- translates: e8dade143722836e613c85f68cafa80b462df7f9 -->
+<!-- translates: e3301a582296f50ceca2e4d1e0659768a2556552 -->
