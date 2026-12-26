@@ -40,6 +40,9 @@ sa version.
   Les flèches se déplacent dans le « ⋯ » d'une ligne.
 - « Orchestrateur » a les onglets « Tâches », « Projets » (déplacer un projet) et « Processus ». La page d'une
   tâche donne sa carte, sa pull request et l'atelier où essayer le travail.
+- Une nouvelle tâche rappelle les modèles de son niveau, lus dans le `routing.toml` de ce poste ; la
+  matrice en choisit un, il n'y a pas de choix manuel. Une tâche de niveau 5 peut être validée dès sa
+  création. Une tâche qui attend le niveau le plus haut peut être validée, ou passée au niveau du dessous.
 - « Aperçu » mène à un nouvel atelier ou une nouvelle tâche et montre l'orchestrateur de chaque projet.
   « Journal » filtre par environnement, projet, agent, type et gravité. Il montre les tentatives des agents,
   les passages des règles, et ce qui a changé dans les ateliers, les environnements et les projets. Ces
@@ -96,7 +99,11 @@ ligne de commande ([spec](../../specs/spec-ui-data.md#setting-up-environment-git
 
 - **Ajouter un environnement** prend l'adresse et les rôles de la machine, essaie la connexion, montre où mène
   vraiment l'adresse et l'empreinte de la clé d'hôte, puis ajoute la machine une fois que vous avez confirmé.
-  Les rôles remplacent ceux de la machine.
+  Les rôles remplacent ceux de la machine : si cela en retirait, ou s'ils ne peuvent pas être lus, la fenêtre
+  le dit et attend que vous choisissiez entre les remplacer et les garder.
+- La page d'un environnement change ses rôles (**Modifier les rôles**), son runner (**Modifier le runner**) et
+  son identité Git (**Configurer**). Les adresses e-mail sont envoyées à l'environnement et ne sont plus jamais
+  affichées.
 - **Votre GitHub App**, au premier lancement, sur la page de liaison et dans **Configuration > GitHub**, se met
   en place en [quatre étapes guidées](guide/github.md) : créer
   [votre app](projects.md#votre-github-app-une-fois), donner son client id, lier votre compte, installer l'app.
@@ -283,4 +290,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 13b34b8a660f4bbd8354f1ee353c21fb22a9b53a -->
+<!-- translates: fe3dbd4ebfe126a03e8bf1240f4426da450582df -->

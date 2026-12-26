@@ -247,6 +247,13 @@ impl Matrix {
         !self.public.contains(project)
     }
 
+    /// Projects declared `private = false`, by name.
+    pub fn public_projects(&self) -> Vec<&str> {
+        let mut names: Vec<&str> = self.public.iter().map(String::as_str).collect();
+        names.sort_unstable();
+        names
+    }
+
     /// Projects at level 5 by default, by name.
     pub fn level_5_projects(&self) -> Vec<&str> {
         enabled(&self.projects)

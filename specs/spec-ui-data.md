@@ -218,8 +218,11 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `list_tasks` | | tasks | orchestrator `task.list`, `task.show` |
 | `activity` | | events, newest first | orchestrator `event.list` |
 | `journal` | | `{items, missing, unreadable: [{environment, lines}]}`: 2000 lines at most, newest first; each is `{environment, at}` with an `entry`, an `event` or a `pass`. `unreadable`: how many attempt lines the environment or this client could not read | `journal.export`, database, orchestrator `rule.runs` |
-| `configuration` | | thresholds, shortcuts, providers, `welcome`, `notifications`, `version` (the client's) | client settings, `provider.list` |
-| `provider_test` | | as `configuration` | `provider.list` with `test: true` |
+| `configuration` | | thresholds, shortcuts, providers, `unanswered` (environments that gave none), `welcome`, `defaults`, `notifications`, `version` (the client's) | client settings, `provider.list` |
+| `provider_test` | `provider?` | as `configuration` | `provider.list` with `test: true` |
+| `model_matrix` | | `{levels, models, public_projects, level_5_projects, level_5_agents, problem}`, the models in the order of the pick, each with its `private_code` | the workstation's `routing.toml` |
+| `latest_release` | | `{latest}`, `null` when none is published | the public list of releases |
+| `environment_update` | `environment`, `version` | `{pending}`; refused unless `version` is stable and newer | `environment.request-update` |
 | `rules` | | `{items, missing}`: the rules of each project with their switches, and the orchestrators that did not give theirs | orchestrator `rule.list` |
 | `rule_runs` | `orchestrator`, `project`, `rule` | passes, newest first | orchestrator `rule.runs` |
 | `project_agents` | `environment`, `project` | `{base, defined, mode, agents}`: each agent of the catalogue, active or not and why; `mode`: `standard`, `sandbox`, `container`, or `unknown` for a value of `agents.isolation` this version does not know | `project.definition`, `spillway-project` catalogue |
@@ -242,9 +245,14 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `route_probe` | `environment`, `host` | `route.list` with `probe`; answers with that route |
 | `environment_remove` | `environment` | as `spillway env rm` |
 | `environment_limit` | `environment`, `key` (`max_workspaces` or `max_runs`), `value` | `environment.request-limit`; answers `{pending}` |
+| `environment_roles` | `environment`, `roles` | `environment.request-roles`; answers `{pending}` |
+| `environment_runner` | `environment`, `runner` (a name, or `null`) | `environment.request-runner`; answers `{pending}` |
+| `identity_status` | `environment` | `identity.status`: what is set, never an address |
+| `identity_setup` | `environment`, `github`, `gitlab` | `identity.setup`; both addresses, which no answer repeats |
 | `check_environment` | `environment` | `environment.check` |
 | `task_stop`, `task_retry` | `orchestrator`, `task` | `task.stop`, `task.retry` |
-| `task_approve` | `orchestrator`, `task` | `task.approve`, the level of the task, by `operator` |
+| `task_approve` | `orchestrator`, `task` | `task.approve` by `operator`: the highest level of the workstation's matrix when the task waits for an approval, else the level of the task |
+| `task_lower_level` | `orchestrator`, `task`, `level` | `task.lower-level` |
 | `task_create` | `orchestrator`, `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | `task.create`; answers with the task's id |
 | `rule_enable` | `orchestrator`, `project`, `rule`, `environment`, `enabled`, `passphrase?` | `rule.enable`; under the operator account to turn a rule on at a remote orchestrator |
 | `approve` | `commands` (`environment`, `project`, `command`, `fingerprint` of each), `passphrase?` | `project.approve`, once per environment; answers `{approved, failed}` |
@@ -254,7 +262,7 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `group_sync` | `environment`, `group`, `context` (as shown) | `repo.prepare`, then `group.sync` once the forge accepts the key; answers the key to add (`page`, `title`, `public_key`, `fingerprint`), or null when done. `values_differ` unless every environment that says something says this context |
 | `project_stop` | `orchestrator`, `project`, `stop_tasks` | `project.stop`; `stop_tasks` is what the operator agreed to |
 | `project_start` | `orchestrator`, `project` | `project.start` |
-| `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `environment_thresholds?`, `shortcuts?`, `welcome?`, `notifications?`, `ssh_agent?` | client settings; what is not given is kept |
+| `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `environment_thresholds?`, `shortcuts?`, `welcome?`, `defaults?`, `notifications?`, `ssh_agent?` | client settings; what is not given is kept |
 | `mark_read` | `ids`, `read?` (true when absent; false takes the marks off) | the database |
 
 The shell answers two commands itself (`SHELL_COMMANDS`): `desktop` gives `{tray, paused}` (whether
@@ -407,6 +415,11 @@ itself is used.
   once and refuses less than its workspaces; a remote environment leaves it pending for its root
   service and refuses what is above its ceiling. Workspaces on the workstation go from 1 to 16, as
   on the command line.
+- **Roles, runner, identity**: `environment_roles` and `environment_runner` follow the same two
+  ways: applied at once on the workstation, a request for the root service elsewhere. Every refusal
+  is the environment's. The application cannot read what the root service later does with a pending
+  request: the next reading of the environment shows it. `identity_setup` sends the addresses to
+  the environment only: they are not kept, and are cut out of an error that repeats them.
 - **Thresholds of an environment**: `environment_thresholds` in `ui.toml`, per name, `cpu` and
   `memory` each optional; what is absent follows the global one. It replaces the whole table, is
   written only when not empty, and goes with the environment when it is removed. A client of an
@@ -487,7 +500,6 @@ lists with its own code, over the same calls.
 | --- | --- | --- |
 | `environment_probe` | `name`, `address` | `{name, address, target: {user, server, port}, fingerprint, version, blocked}`; nothing is kept. `target` is what `ssh -G` says of the address |
 | `environment_add` | `name`, `address`, `fingerprint` | the same, once added |
-| `environment_roles` | `environment`, `roles` | nothing; asks the machine for these roles, in place of its own: `dev`, `runner`, `orchestrator`, one at least |
 | `github_status` | | `{login}`; `null` when not linked |
 | `github_app` | | `{client_id, from_variable}`; `client_id` is `null` when none is set; `from_variable`: it comes from `SPILLWAY_GITHUB_CLIENT_ID`, which wins over the saved one |
 | `github_app_check` | `client_id` | the same, once GitHub knows the app and its device flow is on; saved in `github.toml`, next to `environments.toml` |

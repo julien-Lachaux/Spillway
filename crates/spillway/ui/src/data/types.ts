@@ -4,6 +4,13 @@
 
 export type Role = "dev" | "runner" | "orchestrator" | "sensei";
 
+/** `identity.status`: whether each part of the Git identity is set. */
+export interface IdentityStatus {
+  operator_set: boolean;
+  use_config_only: boolean;
+  emails: { github: boolean; gitlab: boolean };
+}
+
 export interface EnvironmentInfo {
   name: string;
   kind: "local" | "remote";
@@ -521,8 +528,15 @@ export interface Configuration {
     environment: string;
     configured: boolean;
     responds: boolean | null;
+    /** The operator's words about it, from the environment's `providers.toml`. */
+    quota?: string | null;
+    note?: string | null;
   }[];
+  /** Environments that gave no providers to their orchestrator. */
+  unanswered?: string[];
   welcome: Welcome;
+  /** An environment name, or empty: the workstation, and the first environment with room. */
+  defaults?: { orchestrator: string; execution: string };
   notifications: Notifications;
   /** The client's own version. */
   version: string;
@@ -562,7 +576,7 @@ export interface Welcome {
 
 export type Settings = Pick<
   Configuration,
-  "shortcuts_enabled" | "thresholds" | "environment_thresholds" | "shortcuts" | "welcome" | "notifications" | "ssh_agent"
+  "shortcuts_enabled" | "thresholds" | "environment_thresholds" | "shortcuts" | "welcome" | "defaults" | "notifications" | "ssh_agent"
 >;
 
 /** What `task.create` takes, and the orchestrator that gets it. */
@@ -829,6 +843,26 @@ export interface ProjectAgents {
   /** How agent sessions are isolated. `unknown`: not a mode this version knows. */
   mode: "standard" | "sandbox" | "container" | "unknown";
   agents: { key: string; kind: "agent"; active: boolean; reason: string }[];
+}
+
+/** `model_matrix`: the workstation's `routing.toml`, the models in the order of the pick. */
+export interface ModelMatrix {
+  levels: { number: number; meaning: string }[];
+  models: {
+    level: number;
+    lane: "agent" | "single";
+    id: string;
+    provider: string;
+    access: "free" | "subscription";
+    validation: boolean;
+    private_code: boolean;
+  }[];
+  /** Every other project is private. */
+  public_projects: string[];
+  level_5_projects: string[];
+  level_5_agents: string[];
+  /** Why the file cannot be used; with no level and no problem, there is none. */
+  problem: string | null;
 }
 
 /**

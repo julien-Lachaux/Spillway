@@ -4,14 +4,17 @@ import { computed } from "vue";
 
 import ActionButton from "../components/ActionButton.vue";
 import CopyButton from "../components/CopyButton.vue";
+import LevelModels from "../components/LevelModels.vue";
 import OpenButton from "../components/OpenButton.vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, TrackedTask } from "../data/types";
 import { dateTime } from "../format";
+import { topByDefault, topOf, useMatrix } from "../matrix";
 import { cardUrl, executionEnvironment, taskWorkspace } from "../model";
 import { href } from "../route";
 import {
   levelName,
+  levelText,
   reviewState,
   taskState,
   taskText,
@@ -43,6 +46,12 @@ const blocked = computed(() => {
     ? text.retryBlocked
     : undefined;
 });
+const matrix = useMatrix(props.client);
+/** An approval is only ever asked for the highest level, whatever the level of the task. */
+const top = computed(() => matrix.value ? topOf(matrix.value) : 5);
+const byDefault = computed(() =>
+  matrix.value ? topByDefault(matrix.value, task.value.project, task.value.agent) : null,
+);
 const card = computed(() => (task.value.card ? cardUrl(task.value.card.id) : null));
 const files = computed(() => task.value.result?.files ?? []);
 const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total + f[key], 0);
@@ -77,18 +86,31 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
     <p v-if="task.error">{{ task.error }}</p>
   </div>
   <p v-else-if="task.error" class="reason">{{ task.error }}</p>
-  <div v-if="task.waiting_reason === 'approval'" class="banner split" data-severity="warning">
-    <div>
-      <p v-if="task.level === 5"><strong>{{ text.level5Title }}</strong></p>
-      <p>{{ text.waitsFor(waitingReason[task.waiting_reason]) }}</p>
+  <div v-if="task.waiting_reason === 'approval'" class="banner level-box" data-severity="warning">
+    <p><strong>{{ text.level5Title }}</strong></p>
+    <p>{{ text.waitsFor(waitingReason[task.waiting_reason]) }}</p>
+    <p v-if="task.level < top">{{ levelText.movedUp(task.level, top) }}</p>
+    <p>{{ levelText.approveAllows(top) }}</p>
+    <LevelModels :matrix="matrix" :level="top" :project="task.project" />
+    <p v-if="byDefault">{{ levelText.noLower }}</p>
+    <p v-else-if="task.level >= top">{{ levelText.lowerDoes(top - 1, top) }}</p>
+    <p v-if="matrix === null && task.level < top">{{ levelText.approveNeedsMatrix }}</p>
+    <div v-if="reachable" class="level-actions">
+      <ActionButton
+        v-if="matrix || task.level >= top"
+        :label="text.approveLevel5"
+        tone="primary"
+        :done="text.approved"
+        :action="() => client.approveTask(tracked.orchestrator, task.id)"
+      />
+      <ActionButton
+        v-if="task.level >= top && !byDefault"
+        :label="levelText.lower(top - 1)"
+        :done="levelText.lowered(top - 1)"
+        :confirm="{ title: levelText.lowerTitle(task.title, top - 1), detail: levelText.lowerDetail }"
+        :action="() => client.lowerTaskLevel(tracked.orchestrator, task.id, top - 1)"
+      />
     </div>
-    <ActionButton
-      v-if="reachable"
-      :label="task.level === 5 ? text.approveLevel5 : text.approveTask"
-      tone="primary"
-      :done="text.approved"
-      :action="() => client.approveTask(tracked.orchestrator, task.id)"
-    />
   </div>
   <div v-else-if="task.waiting_reason" class="banner" data-severity="warning">
     <p><strong>{{ taskText.waitingTitle }}</strong></p>

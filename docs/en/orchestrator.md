@@ -39,6 +39,7 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | `configuration.import` (operator) | `matrix` (the text of `routing.toml`), `environments[]?` (`name`, `address`, `fingerprint`, `host_key`), `shared_agents?` | Yes |
 | `project.assign` (operator) | `project`, `environments[]`, `max_attempts?` (1 to 100, default 6), `session_timeout_seconds?` (60 to 86400, default 7200) | Yes |
 | `task.approve` (operator) | `task`, `level`, `by`, `reason?` | Yes |
+| `task.lower-level` (operator) | `task`, `level` | Yes |
 | `task.stop`, `task.retry` | `task` | Yes |
 | `task.publication` (operator) | `task`, `number`, `title` | Yes |
 | `task.pull-request` (operator) | `task`, `state` (`open`, `merged`, `closed`), `done?` (with `closed`: the task is done) | Yes |
@@ -50,7 +51,7 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | `rule.list` | `project?` | No |
 | `rule.runs` | `project?`, `rule?` | No |
 | `rule.enable` (operator) | `project`, `rule`, `environment`, `enabled` | Yes |
-| `provider.list` | `test?` | No |
+| `provider.list` | `test?`, `provider?` | No |
 | `event.list` | `after?` | No |
 | `task.create` | `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | Yes |
 
@@ -184,7 +185,7 @@ Every 5 seconds, oldest task first:
 
 | Waits for | Meaning |
 | --- | --- |
-| `approval` | the top level: `task.approve` |
+| `approval` | the top level: `task.approve`, or `task.lower-level` |
 | `no_environment`, `limit`, `no_model` | looked at again after 30 seconds |
 | `operator` | something was refused (see the task's log), tried again after 5 minutes |
 | `environment_unreachable` | still running there; never restarted elsewhere |

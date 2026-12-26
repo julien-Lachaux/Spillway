@@ -30,7 +30,7 @@ The connection uses an SSH key; no password is ever asked. The machine needs
 | **Runner** | executes the runs sent by the others |
 | **Orchestrateur** | can hold the orchestrator of a project |
 
-An environment can have several.
+An environment can have several. **Modifier les rôles**, on the page of an environment, replaces them.
 
 ## Limits and alerts
 

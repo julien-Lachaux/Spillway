@@ -12,12 +12,12 @@ use spillway_ui_data::{Notifications, Overrides, Thresholds};
 use crate::actions::NewTask;
 use crate::approvals::Chosen;
 use crate::github_repository::RepositoryPage;
-use crate::settings::Welcome;
+use crate::settings::{Defaults, Welcome};
 use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 79] = [
+pub const COMMANDS: [&str; 86] = [
     "list_environments",
     "attention",
     "notices",
@@ -84,16 +84,23 @@ pub const COMMANDS: [&str; 79] = [
     "key_check",
     "key_show",
     "environment_limit",
+    "environment_runner",
+    "identity_status",
+    "identity_setup",
     "rules",
     "rule_runs",
     "rule_enable",
     "project_agents",
+    "latest_release",
+    "environment_update",
+    "model_matrix",
     "github_settings",
     "github_known",
     "github_rule_files",
     "github_repository_open",
     "approvals",
     "approve",
+    "task_lower_level",
     "groups",
     "group_save",
     "group_sync",
@@ -158,6 +165,14 @@ struct Probed {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Lowered {
+    orchestrator: String,
+    task: String,
+    level: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct OfTask {
     orchestrator: String,
     task: String,
@@ -208,6 +223,34 @@ struct Limit {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Runner {
+    environment: String,
+    runner: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Addresses {
+    environment: String,
+    github: String,
+    gitlab: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Tested {
+    provider: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Update {
+    environment: String,
+    version: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Save {
     pub shortcuts_enabled: Option<bool>,
     pub thresholds: Option<Thresholds>,
@@ -215,6 +258,7 @@ pub(crate) struct Save {
     pub shortcuts: Option<BTreeMap<String, String>>,
     pub welcome: Option<Welcome>,
     pub notifications: Option<Notifications>,
+    pub defaults: Option<Defaults>,
     pub ssh_agent: Option<bool>,
 }
 
@@ -415,8 +459,8 @@ impl<F: Fleet> App<F> {
             | "tasks"
             | "activity"
             | "journal"
+            | "model_matrix"
             | "configuration"
-            | "provider_test"
             | "github_status"
             | "github_app"
             | "github_access"
@@ -431,6 +475,7 @@ impl<F: Fleet> App<F> {
             | "deployments"
             | "rules"
             | "approvals"
+            | "latest_release"
             | "groups"
             | "briefs" => {
                 let Nothing {} = arguments(args)?;
@@ -443,7 +488,7 @@ impl<F: Fleet> App<F> {
                     "tasks" => result(self.tasks()),
                     "activity" => result(self.activity()),
                     "journal" => result(self.journal()),
-                    "provider_test" => result(self.provider_test()),
+                    "model_matrix" => result(self.model_matrix()),
                     "github_status" => result(self.github_status()),
                     "github_app" => result(self.github_app()),
                     "github_access" => result(self.github_access()),
@@ -457,6 +502,7 @@ impl<F: Fleet> App<F> {
                     "project_tool_install" => result(self.project_tool_install()),
                     "deployments" => result(self.deployments()),
                     "rules" => result(self.rules()),
+                    "latest_release" => result(self.latest_release()),
                     "approvals" => result(self.approvals()),
                     "groups" => result(self.groups()),
                     "briefs" => result(self.briefs()),
@@ -551,10 +597,7 @@ impl<F: Fleet> App<F> {
                 let a: Listing = arguments(args)?;
                 result(self.github_repositories(a.page))
             }
-            "save_configuration" => {
-                let a: Save = arguments(args)?;
-                result(self.save_configuration(a))
-            }
+            "save_configuration" => result(self.save_configuration(arguments(args)?)),
             "task_create" => {
                 let a: NewTask = arguments(args)?;
                 result(self.task_create(a))
@@ -579,6 +622,25 @@ impl<F: Fleet> App<F> {
             "environment_limit" => {
                 let a: Limit = arguments(args)?;
                 result(self.environment_limit(&a.environment, &a.key, a.value))
+            }
+            "provider_test" => {
+                let a: Tested = arguments(args)?;
+                result(self.provider_test(a.provider.as_deref()))
+            }
+            "environment_update" => {
+                let a: Update = arguments(args)?;
+                result(self.environment_update(&a.environment, &a.version))
+            }
+            "environment_runner" => {
+                let a: Runner = arguments(args)?;
+                result(self.environment_runner(&a.environment, a.runner.as_deref()))
+            }
+            "identity_setup" => {
+                // What does not parse may hold an address: it is not repeated.
+                let a: Addresses = arguments(args).map_err(|_| {
+                    CommandError::new("invalid_request", "give the two e-mail addresses")
+                })?;
+                result(self.identity_setup(&a.environment, &a.github, &a.gitlab))
             }
             "project_stop" => {
                 let a: Stop = arguments(args)?;
@@ -632,12 +694,13 @@ impl<F: Fleet> App<F> {
                 let a: Probed = arguments(args)?;
                 result(self.route_probe(&a.environment, &a.host))
             }
-            "check_environment" | "environment_remove" | "list_runs" | "list_worktrees"
-            | "list_routes" => {
+            "check_environment" | "environment_remove" | "identity_status" | "list_runs"
+            | "list_worktrees" | "list_routes" => {
                 let Environment { environment } = arguments(args)?;
                 match command {
                     "check_environment" => result(self.check_environment(&environment)),
                     "environment_remove" => result(self.environment_remove(&environment)),
+                    "identity_status" => result(self.identity_status(&environment)),
                     "list_runs" => result(self.list_runs(&environment)),
                     "list_worktrees" => result(self.list_worktrees(&environment)),
                     _ => result(self.list_routes(&environment)),
@@ -659,6 +722,10 @@ impl<F: Fleet> App<F> {
                     "task_retry" => result(self.task_retry(&a.orchestrator, &a.task)),
                     _ => result(self.task_approve(&a.orchestrator, &a.task)),
                 }
+            }
+            "task_lower_level" => {
+                let a: Lowered = arguments(args)?;
+                result(self.task_lower_level(&a.orchestrator, &a.task, a.level))
             }
             "mark_read" => {
                 let a: Marks = arguments(args)?;
