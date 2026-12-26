@@ -338,7 +338,7 @@ fn fake_env(home: &Home) {
          *'\"repo.list\"'*) {repos} ;;\n\
          *'\"provider.check\"'*) {providers} ;;\n\
          *'\"workspace.up\"'*) {up} ;;\n\
-         *'\"agent.start\"'*) {running} ;;\n\
+         *'\"agent.start\"'*|*'\"agent.stop\"'*) {running} ;;\n\
          *'\"agent.show\"'*) if [ -e \"$HOME/ended\" ]; then {done}; else {running}; fi ;;\n\
          *'\"workspace.changes\"'*) {changes} ;;\n\
          *'\"project.definition\"'*) if [ -e \"$HOME/definition\" ]; then cat \"$HOME/definition\"; \
@@ -489,4 +489,75 @@ fn a_rule_is_read_enabled_by_the_operator_and_shown() {
     assert_eq!(mode(&state), 0o600);
     home.ok("rule.enable", enable(false));
     assert_eq!(rule()["environments"][0]["enabled"], false);
+}
+
+#[test]
+fn one_project_is_stopped_and_started_while_another_works() {
+    let home = Home::new();
+    fake_env(&home);
+    let _serve = home.serve();
+    let demo = json!({"project": "demo"});
+    home.fails("project.stop", demo.clone(), "project_not_assigned");
+    for project in ["demo", "other"] {
+        home.ok(
+            "project.assign",
+            json!({"project": project, "environments": ["local"]}),
+        );
+    }
+    for (command, actor) in [
+        ("project.stop", "orchestrator"),
+        ("project.start", "acme/free@1"),
+    ] {
+        let (reply, status) = home.call(command, actor, demo.clone());
+        assert_eq!(
+            (&reply["error"]["code"], status),
+            (&json!("not_permitted"), 1)
+        );
+    }
+    home.fails(
+        "project.stop",
+        json!({"project": "demo", "stop_tasks": "yes"}),
+        "invalid_request",
+    );
+    let create = |project: &str| {
+        let mut task = with("project", json!(project));
+        task["level"] = json!(1);
+        let made = home.ok("task.create", task);
+        made["task"]["id"].as_str().unwrap().to_string()
+    };
+    let id = create("demo");
+    home.reaches(&id, "running");
+    home.fails("project.stop", demo.clone(), "tasks_running");
+    let stopped = home.ok(
+        "project.stop",
+        json!({"project": "demo", "stop_tasks": true}),
+    );
+    assert_eq!(stopped["tasks"], json!([id]));
+    home.reaches(&id, "waiting");
+
+    // Created while stopped: it waits, and the other project is still looked at.
+    let (kept, other) = (create("demo"), create("other"));
+    for _ in 0..200 {
+        let task = home.ok("task.show", json!({ "task": other }));
+        if task["task"]["waiting_reason"] == "no_environment" {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let shown = |id: &str| home.ok("task.show", json!({ "task": id }))["task"].clone();
+    assert_eq!(shown(&other)["waiting_reason"], "no_environment");
+    assert_eq!(shown(&kept)["state"], "waiting");
+    assert_eq!(shown(&kept)["waiting_reason"], Value::Null);
+    let status = home.ok("status", json!({}));
+    assert!(status["projects"][0]["stopped_at"].is_string(), "{status}");
+    assert_eq!(status["projects"][1]["stopped_at"], Value::Null);
+
+    home.ok("project.start", demo);
+    for _ in 0..200 {
+        if shown(&id)["attempts"][1].is_object() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    panic!("not started again: {}", shown(&id));
 }

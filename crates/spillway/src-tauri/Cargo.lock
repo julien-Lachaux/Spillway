@@ -2913,6 +2913,7 @@ dependencies = [
  "sha2",
  "spillway-common",
  "spillway-log",
+ "spillway-project",
  "spillway-routing",
  "toml",
  "windows-sys 0.61.2",
@@ -2978,6 +2979,7 @@ dependencies = [
  "sha2",
  "spillway-common",
  "toml",
+ "toml_edit",
  "toml_parser",
 ]
 
@@ -3573,6 +3575,7 @@ dependencies = [
  "indexmap",
  "toml_datetime",
  "toml_parser",
+ "toml_writer",
  "winnow",
 ]
 

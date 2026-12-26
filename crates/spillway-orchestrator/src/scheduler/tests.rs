@@ -12,6 +12,7 @@ use crate::api;
 use crate::task::sample;
 
 mod rules;
+mod stopping;
 
 const MATRIX: &str = r#"
 format = 1
@@ -79,6 +80,8 @@ struct Machine {
 struct Fake {
     machines: Mutex<BTreeMap<String, Machine>>,
     calls: Mutex<Vec<(String, String, Value)>>,
+    /// Stops the project `demo` of this store during the next call of this command.
+    stop_during: Mutex<Option<(PathBuf, &'static str)>>,
 }
 
 impl Fake {
@@ -113,6 +116,13 @@ impl Environments for Fake {
             .lock()
             .unwrap()
             .push((environment.into(), command.into(), args.clone()));
+        let mut stop = self.stop_during.lock().unwrap();
+        if let Some((root, _)) = stop.take_if(|(_, during)| *during == command) {
+            let store = Store { root };
+            let mut projects = store.projects().unwrap();
+            projects.get_mut("demo").unwrap().stopped_at = Some("2026-12-23T10:00:00Z".into());
+            store.save_projects(&projects).unwrap();
+        }
         let mut machines = self.machines.lock().unwrap();
         let machine = machines
             .get_mut(environment)
@@ -269,6 +279,7 @@ impl World {
             max_attempts,
             session_timeout_seconds: timeout,
             exported: false,
+            stopped_at: None,
         };
         self.store
             .save_projects(&[("demo".to_string(), project)].into())

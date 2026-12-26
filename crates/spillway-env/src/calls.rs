@@ -26,7 +26,7 @@ const MAX_VALUE_LEN: usize = 200;
 
 /// The calls that change something or are the operator's only, with the arguments recorded for
 /// each. `repo.prepare` and `repo.clone` record the project of their `url`, never the URL.
-const RECORDED: [(&str, &[&str]); 22] = [
+const RECORDED: [(&str, &[&str]); 24] = [
     ("environment.request-limit", &["max_workspaces", "max_runs"]),
     ("environment.request-update", &["version"]),
     ("environment.request-roles", &["roles"]),
@@ -47,6 +47,9 @@ const RECORDED: [(&str, &[&str]); 22] = [
     ("repo.clone", &[]),
     ("repo.remove", &["project", "force"]),
     ("repo.move", &["project", "group"]),
+    // Never the description, nor the URL of the context.
+    ("group.set", &["name"]),
+    ("group.sync", &["name"]),
     ("identity.setup", &[]),
     ("project.approve", &["project", "workspace", "fingerprint"]),
     ("setup", &["name", "port", "runner"]),
@@ -78,6 +81,10 @@ pub fn begin<'a>(machine: &'a Machine, request: &Request) -> Option<Pending<'a>>
         .or_else(|| {
             let url = request.args.get("url")?.as_str()?;
             repo::project_of(url)
+        })
+        .or_else(|| {
+            let group = request.command.starts_with("group.");
+            group.then(|| args.get("name")?.as_str().map(str::to_string))?
         });
     Some(Pending {
         machine,
@@ -219,7 +226,7 @@ mod tests {
 
     #[test]
     fn every_command_is_recorded_or_a_read() {
-        const READS: [&str; 27] = [
+        const READS: [&str; 28] = [
             "version",
             "environment.info",
             "environment.check",
@@ -227,6 +234,7 @@ mod tests {
             "environment.history",
             "repo.list",
             "repo.check",
+            "group.list",
             "identity.show",
             "identity.export",
             "identity.status",
