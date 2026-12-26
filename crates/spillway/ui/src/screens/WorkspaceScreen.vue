@@ -8,6 +8,7 @@ import OpenButton from "../components/OpenButton.vue";
 import RestartButton from "../components/RestartButton.vue";
 import RouteProbe from "../components/RouteProbe.vue";
 import SelectBox from "../components/SelectBox.vue";
+import TechnicalDetail from "../components/TechnicalDetail.vue";
 import WorkStatus from "../components/WorkStatus.vue";
 import type { DataClient } from "../data/client";
 import type { Collected, EnvironmentSnapshot, TrackedTask, Workspace } from "../data/types";
@@ -84,13 +85,13 @@ const lines = computed(() =>
     <p><strong>{{ text.failedTitle }}</strong></p>
     <template v-if="workspace.error">
       <p>{{ workspaceReason(workspace.error.code) }}</p>
-      <p class="detail">{{ text.technicalDetail }} <code>{{ workspace.error.message }}</code></p>
+      <p><TechnicalDetail :words="workspace.error.message" /></p>
     </template>
     <p class="detail">{{ text.failedWhatNext }}</p>
   </div>
   <template v-else-if="workspace.error">
     <p class="reason">{{ workspaceReason(workspace.error.code) }}</p>
-    <p class="detail">{{ text.technicalDetail }} <code>{{ workspace.error.message }}</code></p>
+    <p><TechnicalDetail :words="workspace.error.message" /></p>
   </template>
   <TabsRoot :default-value="tab" activation-mode="automatic">
   <TabsList class="tabs" :aria-label="text.tabsLabel(workspace.slug)">

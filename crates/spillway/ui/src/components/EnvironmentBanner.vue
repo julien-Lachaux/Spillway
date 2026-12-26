@@ -5,6 +5,7 @@ import type { EnvironmentSnapshot } from "../data/types";
 import { dateTime } from "../format";
 import { environmentName } from "../model";
 import { text } from "../strings";
+import TechnicalDetail from "./TechnicalDetail.vue";
 
 defineProps<{ environment: EnvironmentSnapshot }>();
 </script>
@@ -23,6 +24,6 @@ defineProps<{ environment: EnvironmentSnapshot }>();
       <strong>{{ text.incompatibleTitle(environmentName(environment)) }}</strong>
       {{ text.incompatibleWhatNext }}
     </p>
-    <p v-if="environment.reason" class="detail">{{ text.technicalDetail }} <code>{{ environment.reason }}</code></p>
+    <p v-if="environment.reason"><TechnicalDetail :words="environment.reason" /></p>
   </div>
 </template>

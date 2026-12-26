@@ -47,6 +47,17 @@ describe("why something failed", () => {
     },
   );
 
+  it.each(["#/environments/dev-server-2", "#/environments/dev-server-3", "#/environments/dev-server-4"])(
+    "marks the words of the core as English on %s",
+    async (hash) => {
+      const screen = mount(fakeClient(), hash);
+      await screen.findAllByText(/Détail technique/);
+      const details = [...document.querySelectorAll("main .detail")].filter((e) => e.textContent!.startsWith("Détail technique"));
+      expect(details.length).toBeGreaterThan(0);
+      for (const detail of details) expect(detail.querySelector("code")!.lang).toBe("en");
+    },
+  );
+
   it("announces the French sentence and leaves the detail beside it", async () => {
     const user = userEvent.setup();
     const client = fakeClient();

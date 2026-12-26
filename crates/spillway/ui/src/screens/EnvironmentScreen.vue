@@ -11,6 +11,7 @@ import ResourceMeasures from "../components/ResourceMeasures.vue";
 import RunTable from "../components/RunTable.vue";
 import RolePills from "../components/RolePills.vue";
 import StatusBadge from "../components/StatusBadge.vue";
+import TechnicalDetail from "../components/TechnicalDetail.vue";
 import WorkspaceTable from "../components/WorkspaceTable.vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, Reading, Route, TrackedTask, Worktree } from "../data/types";
@@ -192,7 +193,7 @@ const tabs = computed(() => [
   <!-- An unreachable or incompatible environment says why in the banner above. -->
   <p v-if="environment.reason && environment.status !== 'stale' && environment.status !== 'incompatible'" >
     <span class="reason">{{ environmentReason(environment.status) }}</span>&#32;
-    <span class="detail">{{ text.technicalDetail }} <code>{{ environment.reason }}</code></span>
+    <TechnicalDetail :words="environment.reason" />
   </p>
   <p v-if="environment.status !== 'ok' && environment.last_contact" class="detail">
     {{ text.lastKnown }}
@@ -304,7 +305,7 @@ const tabs = computed(() => [
           <span class="badge" :data-severity="check.ok ? 'ok' : 'warning'">{{ check.ok ? text.checkOk : text.checkFailed }}</span>
           <strong>{{ checkName[check.id] }}</strong>
           <span v-if="!check.ok">{{ checkFailure[check.id] }}</span>
-          <span class="detail"><code>{{ check.message }}</code></span>
+          <span class="detail"><code lang="en">{{ check.message }}</code></span>
         </li>
       </ul>
       <p v-else class="detail">{{ text.noChecks }}</p>

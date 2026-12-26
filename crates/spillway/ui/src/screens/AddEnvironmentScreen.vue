@@ -9,6 +9,7 @@ import type { OfferedEnvironment, Role } from "../data/types";
 import { CommandFailure, explain, type Explained } from "../failure";
 import { href } from "../route";
 import { formText as say, role, roleHelp, text } from "../strings";
+import TechnicalDetail from "../components/TechnicalDetail.vue";
 
 const props = defineProps<{ client: DataClient }>();
 
@@ -176,7 +177,7 @@ async function add(): Promise<void> {
         :aria-describedby="describedBy(field)"
       />
       <div v-if="refusal(field)" :id="`${id}-${field}-refused`" role="alert" class="reason">{{ failure!.text }}</div>
-      <p v-if="refusal(field)?.detail" class="detail"><code>{{ failure!.detail }}</code></p>
+      <p v-if="failure?.field === field && failure.detail"><TechnicalDetail :words="failure.detail" /></p>
       <p :id="`${id}-${field}-hint`" class="detail">{{ field === "name" ? say.nameHint : say.addressHint }}</p>
     </template>
 
@@ -196,7 +197,7 @@ async function add(): Promise<void> {
 
     <div v-if="failure && !failure.field" class="banner">
       <div role="alert"><p><strong>{{ failure.text }}</strong></p></div>
-      <p v-if="failure.detail" class="detail"><code>{{ failure.detail }}</code></p>
+      <p v-if="failure.detail"><TechnicalDetail :words="failure.detail" /></p>
     </div>
     <p class="actions"><button type="submit" class="primary" :aria-disabled="busy">{{ text.testConnection }}</button></p>
   </form>
@@ -234,7 +235,7 @@ async function add(): Promise<void> {
     <h2 ref="heading" tabindex="-1">{{ say.rolesFailedTitle(form.name) }}</h2>
     <div v-if="failure" class="banner">
       <div role="alert"><p>{{ failure.text }}</p></div>
-      <p v-if="failure.detail" class="detail"><code>{{ failure.detail }}</code></p>
+      <p v-if="failure.detail"><TechnicalDetail :words="failure.detail" /></p>
     </div>
     <p class="actions">
       <a class="btn" :href="href('environments', form.name)">{{ say.openEnvironment }}</a>
