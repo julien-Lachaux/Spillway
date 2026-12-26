@@ -213,10 +213,15 @@ fn the_settings_of_a_repository_are_compared_and_never_changed() {
         let args = json!({"repository": "octo/demo", "page": page, "rule": rule});
         run("github_repository_open", args);
     }
+    let pull = json!({"repository": "octo/demo", "page": "pull", "pull": 9});
+    run("github_repository_open", pull);
     for bad in [
         json!({"repository": "octo/demo/../x", "page": "rules"}),
         json!({"repository": "octo/demo", "page": "rule"}),
         json!({"repository": "octo/demo", "page": "https://example.com"}),
+        json!({"repository": "octo/demo", "page": "pull"}),
+        json!({"repository": "octo/demo", "page": "pull", "pull": "9/../x"}),
+        json!({"repository": "octo/demo", "page": "settings", "pull": 9}),
     ] {
         assert_eq!(
             refused(&app, "github_repository_open", bad).0,
@@ -224,7 +229,7 @@ fn the_settings_of_a_repository_are_compared_and_never_changed() {
         );
     }
     for _ in 0..50 {
-        if home.read("opened").lines().count() == 4 {
+        if home.read("opened").lines().count() == 5 {
             break;
         }
         thread::sleep(Duration::from_millis(100));
@@ -235,6 +240,7 @@ fn the_settings_of_a_repository_are_compared_and_never_changed() {
     assert_eq!(
         opened,
         [
+            "https://github.com/octo/demo/pull/9",
             "https://github.com/octo/demo/settings",
             "https://github.com/octo/demo/settings/rules",
             "https://github.com/octo/demo/settings/rules/12",

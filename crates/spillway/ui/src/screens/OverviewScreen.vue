@@ -40,7 +40,7 @@ const props = defineProps<{
 const projects = computed(() =>
   orchestratorProjects(props.orchestrators ?? [], props.tasks.items),
 );
-const states = ["running", "waiting", "review", "failed"] as const;
+const states = ["running", "waiting", "review", "publish", "failed"] as const;
 /** What a project has, leaving out what it has none of. */
 const tally = (project: (typeof projects.value)[number]) =>
   states

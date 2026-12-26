@@ -10,7 +10,7 @@ bar and a top bar (back, breadcrumb, notification bell) are on every screen. `g`
 to a section; `/` opens the palette, `n` a new workspace, `t` a new task and `?` the list of keys.
 The configuration screen changes these keys or turns them off. Actions (create, open,
 restart or remove a workspace, remove a leftover worktree or URL and test a URL, add, check or
-remove an environment, unlink GitHub, create, deploy or abandon a project, create, approve, retry or stop a task, move a
+remove an environment, change the mode of the agents of a project, unlink GitHub, create, deploy or abandon a project, create, approve, retry or stop a task, move a
 project to another orchestrator, stop or start the orchestrator of one project, turn a rule on or off, test the providers, mark notifications as read) run against the
 fake client only in a browser, and none but removing it is offered on an environment that does not
 answer. A deletion needs a long press, then a confirmation; a workspace's other actions are under

@@ -41,6 +41,7 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | `task.approve` (operator) | `task`, `level`, `by`, `reason?`; and `repo` [on a remote environment](#approving-the-highest-level) | Yes |
 | `task.lower-level` (operator) | `task`, `level` | Yes |
 | `task.stop`, `task.retry` | `task` | Yes |
+| `task.review` (operator) | `task` | Yes |
 | `task.publication` (operator) | `task`, `number`, `title` | Yes |
 | `task.pull-request` (operator) | `task`, `state` (`open`, `merged`, `closed`), `done?` (with `closed`: the task is done) | Yes |
 | `task.link` (operator) | `task`, `card` (`id`, `title`, `list`) | Yes |
@@ -283,25 +284,52 @@ agents run without someone watching.
 
 ## Publication
 
-Only the workstation pushes. For a task that waits in `publication`:
+Only the workstation pushes. For a task that waits in `publication`, use its page in the application,
+or:
 
 ```bash
-spillway task publish <task-id> --clone <your clone> [--orchestrator <env>]
+spillway task publish <task-id> [--title <title>] [--clone <your clone>] [--orchestrator <env>]
+spillway task review <task-id> [--orchestrator <env>]
 spillway task sync <task-id> [--orchestrator <env>]
+spillway task done <task-id> [--orchestrator <env>]
 ```
 
-`publish` fetches the branch from the environment of the task into your clone, checks that it is
-still the commit the reviewers accepted, pushes that commit (your clone's `pre-push` hook runs; the
-branch is never checked out, so no hook of the branch runs), opens the pull request and reports it
-with `task.publication`. `sync` asks GitHub what became of the pull request and reports it with
-`task.pull-request`. Once `merged`, the task is `done` and `serve` removes its workspace with
-`workspace.down` without `force`: a worktree with changes stays, and the task's log says so. A pull
-request closed without merge leaves the task in review: stop it, leave it, or close it as done with
-`spillway task done`. `done` asks GitHub first: it refuses a pull request that is still open, and
-reports a merged one as `merged`. A task with no pull request cannot be closed as done. As for a
-merge, `serve` then removes the workspace, without `force`.
+`publish` has four steps and stops at the first one that fails:
 
-Neither `publish` nor `sync` runs by itself yet.
+1. It fetches the branch from the environment of the task, into a temporary repository that it
+   removes at the end.
+2. It checks that the branch is still at the commit the reviewers accepted.
+3. It runs `spillway-project check` on that commit, if the project is managed by Spillway, then
+   pushes that commit only, with your own Git access.
+4. It opens the pull request, with the title of the task or the one of `--title`, and reports it with
+   `task.publication`.
+
+The check runs at the version of Spillway the project pins. If this workstation does not have it,
+`publish` installs it first, from the releases of Spillway only, against the checksum of the lock and
+the [release signature](spillway-project.md#signature). When it cannot, nothing is sent and
+the work does not need another review: solve the cause, then publish again. Without a release key on
+this workstation, the signature is not checked: the summary of the application and the command say
+so, and the publication goes on.
+
+The branch is never checked out, so none of its code runs on the workstation. The project's own
+`pre-push` hook does not run either: its CI checks the pull request. To run that hook, give your own
+clone with `--clone`: the branch then goes through it.
+
+If the branch changed since the review, or if the check refuses it, nothing is sent. `task review`
+runs the tests and both reviews again on what the branch holds now, in the same attempt. It is
+refused once the task has a pull request.
+
+`sync` asks GitHub what became of the pull request and reports it with `task.pull-request`. The
+application does it when you open the page of the task. Nothing does it in the background yet.
+
+- **Merged**: the task is `done` and `serve` removes its workspace with `workspace.down` without
+  `force`. A worktree with changes stays, and the task's log says so.
+- **Closed without merge**: the task stays in review. Stop it, leave it, reopen the pull request on
+  GitHub, or close the task as done with `task done`.
+
+`done` asks GitHub first: it refuses a pull request that is still open, and reports a merged one as
+`merged`. A task with no pull request cannot be closed as done. As for a merge, `serve` then removes
+the workspace, without `force`.
 
 ## Moving a project, providers, events
 

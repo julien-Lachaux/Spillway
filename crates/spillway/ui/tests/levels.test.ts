@@ -97,8 +97,8 @@ describe("a new task", () => {
     await user.click(box());
     expect(await axeViolations()).toEqual([]);
     await user.click(submit());
-    await vi.waitFor(() => expect(approve).toHaveBeenCalledWith("local", "t-6", undefined));
-    await vi.waitFor(() => expect(location.hash).toBe("#/tasks/local%2Ft-6"));
+    await vi.waitFor(() => expect(approve).toHaveBeenCalledWith("local", "t-7", undefined));
+    await vi.waitFor(() => expect(location.hash).toBe("#/tasks/local%2Ft-7"));
   });
 
   it("forgets the tick when the level changes", async () => {
@@ -118,7 +118,7 @@ describe("a new task", () => {
     expect(await screen.findByText(/créée, mais la validation a été refusée/)).toBeTruthy();
     expect(screen.getByText(/journal_unavailable/)).toBeTruthy();
     const link = screen.getByRole("link", { name: "Voir la tâche" });
-    expect(link.getAttribute("href")).toBe("#/tasks/local%2Ft-6");
+    expect(link.getAttribute("href")).toBe("#/tasks/local%2Ft-7");
     expect(document.activeElement).toBe(link);
     expect(screen.queryByRole("button", { name: "Créer la tâche" })).toBeNull();
     await user.type(screen.getByRole("textbox", { name: "Titre" }), "{Enter}");
@@ -246,15 +246,15 @@ describe("the highest level on a remote orchestrator", () => {
     await user.type(field, "wrong{Enter}");
     await screen.findByText(/n'ouvre pas la clé opérateur/);
     await user.type(field, "made up{Enter}");
-    await vi.waitFor(() => expect(location.hash).toBe("#/tasks/dev-server-1%2Ft-6"));
+    await vi.waitFor(() => expect(location.hash).toBe("#/tasks/dev-server-1%2Ft-7"));
     expect(create).toHaveBeenCalledOnce();
-    expect(approve.mock.lastCall).toEqual(["dev-server-1", "t-6", { repository: "acme/demo-api", passphrase: "made up" }]);
+    expect(approve.mock.lastCall).toEqual(["dev-server-1", "t-7", { repository: "acme/demo-api", passphrase: "made up" }]);
   });
 
   it("leads to the task that waits when the key is not given", async () => {
     const { user, approve, create } = await created();
     await user.keyboard("{Escape}");
-    await vi.waitFor(() => expect(location.hash).toBe("#/tasks/dev-server-1%2Ft-6"));
+    await vi.waitFor(() => expect(location.hash).toBe("#/tasks/dev-server-1%2Ft-7"));
     expect(await screen.findByRole("button", { name: "Valider le niveau 5" })).toBeTruthy();
     expect(create).toHaveBeenCalledOnce();
     expect(approve).not.toHaveBeenCalled();

@@ -8,6 +8,9 @@ import { isAtWork } from "../model";
 import { fakeBriefs, type FakeDefinition } from "./fake-brief";
 import type {
   Activity,
+  AgentMode,
+  Isolation,
+  ModeChange,
   ApprovalResult,
   Approvals,
   BriefContent,
@@ -52,6 +55,8 @@ import type {
   ProjectAgents,
   ProjectGroup,
   ProjectRules,
+  Publication,
+  PublicationRecap,
   Reading,
   Role,
   RepositoryPage,
@@ -104,6 +109,9 @@ export interface DataClient {
   ruleRuns(orchestrator: string, project: string, rule: string): Promise<RulePass[]>;
   /** The agents of the catalogue for the definition on a clone's base branch. */
   projectAgents(environment: string, project: string): Promise<ProjectAgents>;
+  agentMode(repository: string): Promise<AgentMode>;
+  /** Opens a pull request; `null`: the default branch already says so. */
+  changeAgentMode(repository: string, isolation: Isolation, image: string | null): Promise<ModeChange | null>;
   /** What is not given is kept. */
   saveConfiguration(change: Partial<Settings>): Promise<Configuration>;
   /** `provider.list` with `test: true`: the providers' own test commands run, or one's only. */
@@ -169,6 +177,18 @@ export interface DataClient {
   setUpIdentity(environment: string, github: string, gitlab: string): Promise<IdentityStatus>;
   stopTask(orchestrator: string, task: string): Promise<void>;
   retryTask(orchestrator: string, task: string): Promise<void>;
+  /** What publishing a reviewed task would send. */
+  publicationRecap(orchestrator: string, task: string): Promise<PublicationRecap>;
+  /** From this workstation to GitHub. Answers at the end, with the number of the pull request. */
+  publishTask(orchestrator: string, task: string, title: string, commit: string): Promise<number>;
+  /** The publication at work, or what stopped the last one; `null`: neither. */
+  publication(orchestrator: string, task: string): Promise<Publication | null>;
+  /** What became of the pull request, asked of GitHub now. */
+  syncTask(orchestrator: string, task: string): Promise<{ number: number; state: "open" | "merged" | "closed" }>;
+  /** The pull request was closed without merge, and the work is done all the same. */
+  finishTask(orchestrator: string, task: string): Promise<void>;
+  /** Tests, then both reviews, on what the branch holds now. */
+  reviewTaskAgain(orchestrator: string, task: string): Promise<void>;
   /**
    * `task.approve`. On a remote orchestrator it needs the operator key and `repository`
    * (`owner/name`), the one shown to the operator.
@@ -321,6 +341,8 @@ export interface FakeData {
   access: GithubAccess[];
   /** By `owner/repo`; a page of GitHub that is opened corrects what it is about. */
   settings: Record<string, RepositorySettings>;
+  /** By `owner/repo`: what differs from what the project's clones and agents say. */
+  modes: Record<string, Partial<AgentMode>>;
   /** By `owner/repo`; without one, the CI has no job. */
   reviews: Record<string, Omit<RequiredReviews, "defaults" | "asked">>;
   /** The checks before a deployment that fail: the code of each, and its subject. */
@@ -341,6 +363,7 @@ const installed: GithubAccess = {
 const defaults = {
   ...fake,
   ...derived,
+  modes: {},
   githubApp: { client_id: "Iv1.example", from_variable: false },
   latestRelease: "0.2.0",
   matrix: {
@@ -409,6 +432,38 @@ function curve(end: EnvironmentSnapshot, from: string, to: string, step: number)
 }
 
 const MADE_UP_KEY = "ssh-ed25519 AAAAmade-up-workstation";
+
+const FAKE_STEP_MS = 60;
+/** What the title of a pull request makes go wrong here: the screens of each stop can be looked at. */
+export const publicationStops: Record<string, Publication> = {
+  moved: { step: "verify", failure: { code: "publication_moved", subject: null, output: ["the branch moved"] } },
+  check: {
+    step: "push",
+    failure: {
+      code: "publication_check_failed",
+      subject: null,
+      output: ["error: .claude/agents/spillway-fixer.md: managed_file_modified", "check failed: 1 problem."],
+    },
+  },
+  version: {
+    step: "push",
+    failure: {
+      code: "publication_check_unavailable",
+      subject: null,
+      output: ["error: cannot download Spillway 0.2.0 [network_error]"],
+    },
+  },
+  outdated: { step: "fetch", failure: { code: "publication_outdated", subject: null, output: ["another commit"] } },
+  locked: {
+    step: "push",
+    failure: { code: "git_key_locked", subject: "/home/me/.ssh/id_ed25519", output: ["its passphrase is needed"] },
+  },
+  offline: { step: "push", failure: { code: "github_unreachable", subject: null, output: ["cannot reach GitHub"] } },
+  forbidden: {
+    step: "pull_request",
+    failure: { code: "github_forbidden", subject: null, output: ["GitHub answered 403: Resource not accessible"] },
+  },
+};
 
 /**
  * Fake data. A Rust test checks that it still matches the contract types. The start of a branch
@@ -519,6 +574,29 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
     return found;
   }
 
+  /** The changes of mode asked for, by repository. */
+  const requested = new Map<string, ModeChange>();
+  function modeOf(repository: string): AgentMode {
+    if (!account) throw new CommandFailure("github_not_linked");
+    const project = all.projects.find((p) => p.clones.some((c) => c.repository.remote === `github/${repository}`));
+    if (!project) throw new CommandFailure("definition_missing");
+    const said = all.agents[project.id]?.mode;
+    // A mode this version does not know makes the definition refused.
+    if (said === "unknown") throw new CommandFailure("definition_refused");
+    const isolation = said ?? "standard";
+    const image = isolation === "container" ? `registry.example.com/agent:1@sha256:${"ab".repeat(32)}` : null;
+    return {
+      repository,
+      isolation,
+      image,
+      needs_image: image === null,
+      has_up_command: project.clones.some((c) => c.repository.has_up_command),
+      pending: requested.get(repository) ?? null,
+      modes: ["standard", "sandbox", "container"],
+      ...all.modes[repository],
+    };
+  }
+
   /** What the pull requests opened here ask for. */
   const askedReviews: Record<string, RequiredReviews["asked"]> = {};
 
@@ -530,7 +608,7 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
   }
 
   /** As if the operator had corrected what the page is about. */
-  function correct(found: RepositorySettings, page: RepositoryPage): void {
+  function correct(found: RepositorySettings, page: Exclude<RepositoryPage, { pull: number }>): void {
     if (page === "access") found.access = true;
     else if (page === "settings") found.default_branch.actual = found.default_branch.expected ?? found.default_branch.actual;
     else {
@@ -612,6 +690,11 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         (t) => t.orchestrator === issue.environment && t.task.id === issue.task && t.task.state === state,
       );
     }
+    if (issue.type === "task-publish" || issue.type === "task-decide") {
+      const task = all.tasks.find((t) => t.orchestrator === issue.environment && t.task.id === issue.task)?.task;
+      const wanted = issue.type === "task-publish" ? undefined : "closed";
+      return task?.waiting_reason === "publication" && task.pull_request?.state === wanted;
+    }
     if (issue.type === "commands") return !!environment?.approvals?.length;
     if (issue.type === "cpu" || issue.type === "memory") {
       return issue.value >= thresholdOf(issue.environment, issue.type);
@@ -629,6 +712,13 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
 
   async function act(name: string, change: (environment: EnvironmentSnapshot) => void): Promise<void> {
     change(reachable(name));
+  }
+
+  const publications = new Map<string, Publication>();
+  function taskOf(orchestrator: string, id: string): Task {
+    const found = all.tasks.find((t) => t.orchestrator === orchestrator && t.task.id === id);
+    if (!found) throw new CommandFailure("unknown_task");
+    return found.task;
   }
 
   function changeTask(orchestrator: string, id: string, from: TaskState[], change: Partial<Task>) {
@@ -815,7 +905,27 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         if (!names.length || !names.every((n) => rules.some((r) => r.name === n))) throw new CommandFailure("invalid_request");
         return names.map((n) => `spillway-${repository.split("/")[1]}-${n.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json`);
       }),
-    openRepositoryPage: (repository, page) => answer(() => correct(onGithub(repository), page)),
+    // A pull request is only looked at: merging it is not the fake's to play.
+    openRepositoryPage: (repository, page) =>
+      answer(() => {
+        if (typeof page === "object" && "pull" in page) return;
+        correct(onGithub(repository), page);
+      }),
+    agentMode: (repository) => answer(() => modeOf(repository)),
+    changeAgentMode: (repository, isolation, image) =>
+      answer(() => {
+        const current = modeOf(repository);
+        if (isolation === current.isolation && image === null) return null;
+        if (current.pending) throw new CommandFailure("change_pending", "", `#${current.pending.number}`);
+        if (isolation === "container" && current.needs_image && image === null) throw new CommandFailure("definition_refused");
+        const change = {
+          number: 40 + requested.size,
+          title: `chore: run the agents (${isolation})`,
+          url: `https://github.com/${repository}/pull/${40 + requested.size}`,
+        };
+        requested.set(repository, change);
+        return change;
+      }),
     requiredReviews: (repository) =>
       answer(() => {
         const { found, defaults } = reviewsOf(repository);
@@ -884,6 +994,48 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
       }),
     retryTask: (orchestrator, task) =>
       changeTask(orchestrator, task, ["failed"], { state: "waiting", error: null }),
+    publicationRecap: (orchestrator, task) =>
+      answer(() => ({
+        repository: "acme/demo-site",
+        base: "main",
+        branch: taskOf(orchestrator, task).branch ?? "",
+        commit: "4f2c9ab0".repeat(5),
+        commits: 3,
+        files: 2,
+        added: 86,
+        removed: 12,
+        public: true,
+        release_key: true,
+      })),
+    publishTask: async (orchestrator, id, title) => {
+      const task = taskOf(orchestrator, id);
+      const key = `${orchestrator}/${id}`;
+      const stop = publicationStops[title];
+      for (const step of ["fetch", "verify", "push", "pull_request"] as const) {
+        publications.set(key, { step, failure: null });
+        await new Promise((next) => setTimeout(next, FAKE_STEP_MS));
+        if (stop?.step === step) {
+          publications.set(key, stop);
+          throw new CommandFailure(stop.failure!.code, stop.failure!.output.join(" "));
+        }
+      }
+      publications.delete(key);
+      task.pull_request = { number: 42, title, state: "open" };
+      return 42;
+    },
+    publication: (orchestrator, task) => answer(() => publications.get(`${orchestrator}/${task}`) ?? null),
+    syncTask: (orchestrator, id) =>
+      answer(() => {
+        const { number, state } = taskOf(orchestrator, id).pull_request ?? {};
+        if (number === undefined) throw new CommandFailure("invalid_state");
+        return { number, state: state as "open" };
+      }),
+    finishTask: (orchestrator, task) =>
+      changeTask(orchestrator, task, ["review"], { state: "done", waiting_reason: null }),
+    reviewTaskAgain: async (orchestrator, task) => {
+      await changeTask(orchestrator, task, ["review"], { waiting_reason: "reviewer", review: null });
+      publications.delete(`${orchestrator}/${task}`);
+    },
     approveTask: (orchestrator, task, approval) =>
       act(orchestrator, () => {
         const found = all.tasks.find((t) => t.orchestrator === orchestrator && t.task.id === task);

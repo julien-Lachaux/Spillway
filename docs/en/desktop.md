@@ -39,6 +39,9 @@ checks its list of commands, its permissions, its content security policy and it
   move inside a row's "⋯".
 - "Orchestrateur" has the tabs "Tâches", "Projets" (move a project) and "Processus". A task's page
   links its card, its pull request and the workspace where the work can be tried.
+- A reviewed task has a "Publier…" button. A window sums up what will be sent (repository, branch,
+  commits, reviewed commit) and says when the repository is public. The page then follows the
+  [publication](orchestrator.md#publication) step by step, and says what to do when it stops.
 - A new task recalls the models of its level, read from this workstation's `routing.toml`; the
   matrix picks one, there is no manual choice. A level 5 task can be validated as it is created. A
   task that waits for the highest level can be approved, or moved to the level below. On a remote
@@ -159,6 +162,9 @@ the command line does ([spec](../../specs/spec-ui-data.md#setting-up-environment
 - **Changer**, beside the group of a project, moves its clone on every environment, or on none. It is
   refused while the project has workspaces or an orchestrator manages it, and the commands that were
   approved are to be approved again.
+- **Changer**, beside the mode of the agents, asks for another mode by a pull request: the default
+  branch is never written, and no other choice is offered while one waits for its review
+  ([agent mode](projects.md#agent-mode)).
 
 It runs
 `ssh` and `ssh-keygen` for an environment, `curl` and the system keychain for GitHub, and `git` and

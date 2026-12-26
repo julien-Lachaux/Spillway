@@ -21,6 +21,8 @@ pub struct Mode {
     pub isolation: &'static str,
     /// The default image of the agents, kept when the mode is `standard`.
     pub image: Option<String>,
+    /// `container` cannot be asked for without giving an image.
+    pub needs_image: bool,
     /// The project declares commands for its workspaces, which do not run in container mode.
     pub has_up_command: bool,
     pub pending: Option<Pending>,
@@ -89,6 +91,7 @@ fn mode(full: &str, text: &str, pending: Option<Pending>) -> Result<Mode, Failur
         repository: full.into(),
         isolation: settings.isolation.name(),
         image: settings.image().map(str::to_string),
+        needs_image: set_isolation(text, "container", None).is_err(),
         has_up_command: tree.get("workspace").is_some_and(|w| w.get("up").is_some()),
         pending,
     })
@@ -104,6 +107,7 @@ mod tests {
     fn the_mode_comes_from_the_definition() {
         let found = mode("acme/demo", TEXT, None).unwrap();
         assert_eq!((found.isolation, found.has_up_command), ("standard", false));
+        assert_eq!((found.needs_image, found.pending), (true, None));
         let image = format!("example.com/a@sha256:{}", "0".repeat(64));
         let text = format!(
             "{TEXT}[workspace]\nup = [\"true\"]\n\
@@ -111,7 +115,8 @@ mod tests {
         );
         let found = mode("acme/demo", &text, None).unwrap();
         assert_eq!((found.isolation, found.has_up_command), ("container", true));
-        assert_eq!(found.image, Some(image));
-        assert!(mode("acme/demo", "languages = 3", None).is_err());
+        assert_eq!((found.image, found.needs_image), (Some(image), false));
+        let refused = mode("acme/demo", "languages = 3", None).unwrap_err();
+        assert_eq!(refused.code, "definition_refused");
     }
 }

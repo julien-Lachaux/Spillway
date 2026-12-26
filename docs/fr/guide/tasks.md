@@ -37,10 +37,26 @@ Après deux échecs (tests rouges, relecture refusée), la tâche monte d'un niv
 | aucun modèle | attendre les quotas, ou compléter la matrice |
 | une décision de l'opérateur | lire le journal de la tâche : quelque chose a été refusé |
 | environnement injoignable | rétablir la machine ; la tâche n'est pas lancée ailleurs |
-| la publication | lancer `spillway task publish` |
+| la publication | choisir **Publier…**, vérifier le récapitulatif, puis **Publier** |
+
+## Publier
+
+**Publier** envoie le commit relu sur GitHub depuis ce poste et ouvre une pull request. Spillway ne la fusionne
+jamais : relisez-la et fusionnez-la sur GitHub.
+
+| La page dit | Quoi faire |
+| --- | --- |
+| La branche a changé depuis la relecture | **Demander une nouvelle relecture** |
+| Le contrôle avant envoi du dépôt a échoué | corriger dans l'atelier, puis demander une nouvelle relecture |
+| Le contrôle avant envoi n'a pas pu tourner | lire le détail : ce poste n'a pas pu installer la version de Spillway que le projet utilise. Puis **Réessayer** |
+| Un autre commit a été relu | **Relire le récapitulatif**, puis publier |
+| La clé SSH de ce poste est protégée | **Saisir la phrase secrète** : elle reste en mémoire jusqu'à la fermeture de l'application |
+| GitHub est injoignable | **Réessayer** plus tard |
+| Votre app n'a pas la permission | [corriger l'app](github.md), puis **Réessayer** |
+| Pull request fermée sans fusion | la rouvrir sur GitHub, ou **Marquer comme terminée** |
 
 ## Arrêter ou relancer
 
 **Arrêter la tâche** met fin à la session de l'agent et garde l'atelier. **Relancer la tâche** fait une
 nouvelle tentative.
-<!-- translates: 10dfdd67eebe849977ce5aa39106412e85dc5632 -->
+<!-- translates: 543c509715582863cc71f4b3789626638e0bd4f7 -->
