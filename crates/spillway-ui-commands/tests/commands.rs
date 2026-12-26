@@ -1021,3 +1021,30 @@ fn the_form_for_a_new_github_app_is_opened_without_an_address_from_the_view() {
     let with_address = json!({"url": "https://example.com"});
     assert_eq!(s.code("github_app_open", with_address), "invalid_request");
 }
+
+#[test]
+fn a_page_of_github_is_opened_by_its_name_only() {
+    let s = setup();
+    s.run(
+        "github_page",
+        json!({"page": "deploy-key", "repository": "acme/demo"}),
+    );
+    s.run("github_page", json!({"page": "ssh-key"}));
+    s.run("github_page", json!({"page": "installations"}));
+    let opened = [
+        "https://github.com/acme/demo/settings/keys/new",
+        "https://github.com/settings/ssh/new",
+        "https://github.com/settings/installations",
+    ];
+    assert_eq!(s.fleet.world().opened, opened);
+    for args in [
+        json!({"page": "deploy-key"}),
+        json!({"page": "deploy-key", "repository": "../x"}),
+        json!({"page": "deploy-key", "repository": "acme/demo?x"}),
+        json!({"page": "ssh-key", "repository": "acme/demo"}),
+        json!({"page": "https://example.com"}),
+    ] {
+        assert_eq!(s.code("github_page", args), "invalid_request");
+    }
+    assert_eq!(s.fleet.world().opened.len(), opened.len());
+}

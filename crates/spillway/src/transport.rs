@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use spillway_routing::plain;
 
 use crate::environments::key_alias;
+use crate::programs;
 
 /// Time to open the connection before the environment is declared unreachable.
 const CONNECT_SECONDS: u32 = 10;
@@ -117,7 +118,9 @@ fn command(target: &Target, program: Program, verb: Verb) -> Result<Command, Str
     };
     let (address, pin) = match target {
         Target::Local => {
-            let mut command = Command::new(program.name());
+            let path = programs::find(program.name())
+                .map_err(|trouble| trouble.of(program.name()).message)?;
+            let mut command = Command::new(path);
             command.arg(verb);
             return Ok(command);
         }

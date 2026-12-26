@@ -268,7 +268,15 @@ fn create(line: &Line, name: &str) -> Result<String, Failure> {
     let environment = chosen(line)?;
     let owner = line.value("--owner");
     let private = !line.flag("--public");
-    let full = deploy::create(&environment, owner, name, private, &mut Terminal)?;
+    let full = deploy::create(
+        &environment,
+        owner,
+        name,
+        private,
+        line.value("--spillway-version"),
+        &actor(),
+        &mut Terminal,
+    )?;
     run_deploy(line, &environment, &full)
 }
 

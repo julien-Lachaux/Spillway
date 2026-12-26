@@ -3,17 +3,20 @@
 //! or a device code.
 
 use std::collections::BTreeSet;
+use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use spillway::checks::{self, Check, Passed, Wanted};
 use spillway::client::{self, Environment};
-use spillway::deploy::{self, Report, Repositories};
+use spillway::deploy::{self, Owner, Report, Repositories};
 use spillway::enroll;
 use spillway::failure::{failed, Failure};
 use spillway::github::{self, DeviceFlow};
 use spillway::github_app;
 use spillway::transport::Program;
+use spillway::{programs, release};
 use spillway_common::envelope::{Event, VersionInfo};
 use spillway_common::repository::PreparedKey;
 use spillway_common::request::Actor;
@@ -87,6 +90,56 @@ struct Key {
     old_fingerprint: Option<String>,
 }
 
+#[derive(Serialize)]
+pub(crate) struct Checked {
+    passed: Passed,
+}
+
+#[derive(Serialize)]
+pub(crate) struct WorkstationKey {
+    /// `null`: this account has none at a usual place.
+    public_key: Option<String>,
+}
+
+/// The pages of GitHub the operator acts on. The view names one, and never gives an address.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Page {
+    /// Add a deploy key to `repository`.
+    DeployKey,
+    /// Add the key of this workstation to the account.
+    SshKey,
+    /// The installations of the apps, where repositories are chosen.
+    Installations,
+    /// The permissions of the operator's app.
+    Permissions,
+}
+
+fn app_name() -> Option<String> {
+    let installations = github::installations(&deploy::token().ok()?).ok()?;
+    let app = installations.into_iter().find_map(|i| i.app)?;
+    deploy::is_name(&app).then_some(app)
+}
+
+impl Page {
+    fn address(self, repository: Option<&str>) -> Result<String, CommandError> {
+        let path = match (self, repository) {
+            (Self::DeployKey, Some(repository)) => {
+                format!("{}/settings/keys/new", deploy::full_name(repository)?)
+            }
+            (Self::SshKey, None) => "settings/ssh/new".into(),
+            (Self::Installations, None) => "settings/installations".into(),
+            // The list of the apps, when GitHub does not name it.
+            (Self::Permissions, None) => match app_name() {
+                Some(app) => format!("settings/apps/{app}/permissions"),
+                None => "settings/apps".into(),
+            },
+            _ => return Err(invalid("a repository goes with the page 'deploy-key' only")),
+        };
+        Ok(format!("https://github.com/{path}"))
+    }
+}
+
 /// A deployment that is ready for its next step.
 #[derive(Serialize)]
 pub(crate) struct Ready {
@@ -136,8 +189,15 @@ impl Report for Notes {
 
 impl From<Failure> for CommandError {
     fn from(failure: Failure) -> Self {
-        Self::new(&failure.code, failure.message)
+        Self {
+            subject: failure.subject.map(|s| plain(&s)),
+            ..Self::new(&failure.code, failure.message)
+        }
     }
+}
+
+fn home() -> Option<PathBuf> {
+    std::env::home_dir().filter(|h| h.is_absolute())
 }
 
 fn invalid(message: impl AsRef<str>) -> CommandError {
@@ -292,6 +352,54 @@ impl<F: Fleet> App<F> {
             .ok_or_else(|| invalid(format!("no environment is named '{name}'")))
     }
 
+    /// One thing a deployment needs, looked at without changing anything.
+    pub(crate) fn project_check(
+        &self,
+        check: Check,
+        environment: &str,
+        wanted: Wanted,
+    ) -> Result<Checked, CommandError> {
+        let environment = self.listed(environment)?;
+        let version = spillway_common::version();
+        let passed = checks::run(check, &environment, wanted, version, &Actor::Operator)?;
+        Ok(Checked { passed })
+    }
+
+    /// Installs `spillway-project` for this account, from the release of this version.
+    pub(crate) fn project_tool_install(&self) -> Result<(), CommandError> {
+        release::install(programs::PROJECT)?;
+        Ok(())
+    }
+
+    /// The accounts a repository can be created for.
+    pub(crate) fn github_owners(&self) -> Result<Vec<Owner>, CommandError> {
+        Ok(deploy::owners()?)
+    }
+
+    pub(crate) fn github_page(
+        &self,
+        page: Page,
+        repository: Option<&str>,
+    ) -> Result<(), CommandError> {
+        self.fleet
+            .open_url(&page.address(repository)?)
+            .map_err(|why| CommandError::new("failed", why))
+    }
+
+    /// Makes this account know the host keys GitHub publishes, so that `git` can reach it.
+    pub(crate) fn github_trust(&self) -> Result<(), CommandError> {
+        let home = home().ok_or_else(|| failed("cannot find the home folder"))?;
+        checks::trust_github(&deploy::token()?, &home)?;
+        Ok(())
+    }
+
+    /// The public half of the SSH key of this account, to add to GitHub.
+    pub(crate) fn workstation_key(&self) -> Result<WorkstationKey, CommandError> {
+        Ok(WorkstationKey {
+            public_key: home().and_then(|home| checks::public_key(&home)),
+        })
+    }
+
     pub(crate) fn project_create(
         &self,
         environment: &str,
@@ -303,7 +411,15 @@ impl<F: Fleet> App<F> {
         let _running = Deploying::start(&self.ongoing.deploying, name)?;
         let mut notes = Notes::default();
         let owner = owner.filter(|o| !o.is_empty());
-        let full = deploy::create(&environment, owner, name, !public, &mut notes)?;
+        let full = deploy::create(
+            &environment,
+            owner,
+            name,
+            !public,
+            None,
+            &Actor::Operator,
+            &mut notes,
+        )?;
         let deployment = deploy::begin(&environment.name, &full)?;
         Ok(Ready::new(deployment, notes))
     }
