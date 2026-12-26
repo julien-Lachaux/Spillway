@@ -4,7 +4,7 @@
 # network. Each test gets its own runner state (SPILLWAY_RUNQ_HOME) and its own source repo.
 #
 # Port of the prototype's tests/test-runq.sh: 29 original checks (P01-P29) plus the 6 checks of
-# the client base (B1-B6), and later additions (S1-S5, C1-C3). Each @test name starts with its id; the mapping
+# the client base (B1-B6), and later additions (S1-S5, C1-C3, D1-D4). Each @test name starts with its id; the mapping
 # is in specs/spec-runq.md.
 
 bats_require_minimum_version 1.5.0
@@ -596,4 +596,70 @@ c2	192.0.2.1" ]
   run --separate-stderr remote -- sh -c 'umask'
   [ "$output" = 0022 ]
   [ "$(stat -c %a "$SPILLWAY_RUNQ_HOME/queue/tickets" "$SPILLWAY_RUNQ_HOME"/logs/*.log "$SPILLWAY_RUNQ_HOME/history.tsv" | tr '\n' ' ')" = '750 640 640 ' ]
+}
+
+# --- settings of the project's definition ---------------------------------------------------------
+
+# declare_toy <kind and value>...: E NAME=value, P argument, T content
+declare_toy() {
+  local item
+  {
+    for item in "$@"; do printf '%s %s\n' "${item%% *}" "$(b64 "${item#* }")"; done
+    echo GO
+  } | runq declare toy
+}
+
+@test "D1 declared variables, preparation command and .env, without a shell" {
+  # shellcheck disable=SC2016
+  declare_toy 'E NODE_ENV=test' 'E ODD=a "b" $(id) = c' 'P sh' 'P -c' \
+    'P echo "$1" >prepare.trace' 'P x' 'P two  words; $HOME' $'T KEY=value\nOTHER=1'
+  # shellcheck disable=SC2016
+  run --separate-stderr remote -- sh -c 'cat .env; echo; cat prepare.trace; echo "$NODE_ENV|$ODD"'
+  [ "$status" -eq 0 ]
+  [ "$output" = 'KEY=value
+OTHER=1
+two  words; $HOME
+test|a "b" $(id) = c' ]
+}
+
+@test "D2 what is written by hand on the runner is stronger; a new declaration replaces the former" {
+  local p="$SPILLWAY_RUNQ_HOME/projects/toy"
+  declare_toy 'E A=declared' 'E B=declared' 'P touch' 'P declared.trace' 'T FROM=definition'
+  echo 'A=runner' >"$p/project.conf"
+  echo 'FROM=runner' >"$p/dotenv"
+  printf '#!/bin/sh\ntouch runner.trace\n' >"$p/prepare"; chmod +x "$p/prepare"
+  # shellcheck disable=SC2016
+  run --separate-stderr remote -- sh -c 'echo "$A $B"; cat .env; ls *.trace'
+  [ "$output" = "runner declared
+FROM=runner
+runner.trace" ]
+  declare_toy 'E A=again'
+  grep -qx 'A=runner' "$p/project.conf"
+  # shellcheck disable=SC2016
+  run --separate-stderr remote -- sh -c 'echo "$A ${B-unset}"'
+  [ "$output" = "runner unset" ]
+}
+
+@test "D3 invalid or cut off settings are refused and change nothing" {
+  declare_toy 'E A=1'
+  local file="$SPILLWAY_RUNQ_HOME/projects/toy/declared" before input
+  before="$(cat "$file")"
+  for input in "" "E $(b64 A=2)" $'X QQ==\nGO' $'E A=2\nGO' $'E QQ\nGO' "E $(b64 a=1)"$'\nGO' \
+    "E $(b64 IFS=x)"$'\nGO' "E $(b64 BASH_ENV=x)"$'\nGO' "E $(b64 SPILLWAY_X=1)"$'\nGO' $'T QQ==\nT QQ==\nGO'; do
+    run runq declare toy <<<"$input"
+    [ "$status" -eq 64 ] || { echo "accepted: $input"; return 1; }
+  done
+  run runq declare ../toy <<<GO; [ "$status" -eq 64 ]
+  run runq declare toy < <(printf 'E '; head -c 1100000 /dev/zero | tr '\0' A; printf '\nGO\n')
+  [ "$status" -eq 64 ]
+  [ "$(cat "$file")" = "$before" ]
+  [ "$(ls "$SPILLWAY_RUNQ_HOME/projects/toy" | tr '\n' ' ')" = "declared project.conf " ]
+}
+
+@test "D4 a project is created by its declaration; the gate accepts none" {
+  runq declare fresh <<<GO
+  [ -d "$SPILLWAY_RUNQ_HOME/repos/fresh.git" ]
+  run gate "runq declare toy" <<<GO
+  [ "$status" -eq 64 ]
+  [ ! -e "$SPILLWAY_RUNQ_HOME/projects/toy/declared" ]
 }

@@ -15,7 +15,7 @@ type Shape = (
     &'static [&'static str],
 );
 
-const SHAPES: [Shape; 23] = [
+const SHAPES: [Shape; 24] = [
     (
         "project.approve",
         &["project"],
@@ -51,6 +51,7 @@ const SHAPES: [Shape; 23] = [
     ("workspace.changes", &["slug"], &["base"], &[]),
     ("provider.check", &[], &[], &["test"]),
     ("project.definition", &["project"], &["base"], &["fetch"]),
+    ("project.run-settings", &["project"], &["base"], &[]),
     ("workspace.tests-start", &["slug"], &["base"], &[]),
     ("workspace.tests-show", &["slug"], &["tail"], &[]),
     ("project.refs", &["project"], &[], &[]),
