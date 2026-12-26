@@ -21,7 +21,7 @@ describe("keyboard", () => {
     }
   });
 
-  it.each(["#/overview", "#/environments", "#/environments/local", "#/projects", "#/projects/demo-api", "#/workspaces", "#/workspaces/local%2Fdemo-site-fix-login", "#/runners", "#/orchestrator", "#/tasks", "#/tasks/local%2Ft-1", "#/activity", "#/journal", "#/rules", "#/configuration", "#/groups", "#/notifications", "#/welcome", "#/link-github", "#/new-project"])(
+  it.each(["#/overview", "#/environments", "#/environments/local", "#/projects", "#/projects/demo-api", "#/workspaces", "#/workspaces/local%2Fdemo-site-fix-login", "#/runners", "#/orchestrator", "#/tasks", "#/tasks/local%2Ft-1", "#/activity", "#/journal", "#/rules", "#/configuration", "#/groups", "#/notifications", "#/welcome", "#/link-github"])(
     "reaches every control of %s, in the order of the page",
     async (hash) => {
       const user = userEvent.setup();
@@ -44,7 +44,7 @@ describe("keyboard", () => {
 });
 
 describe("a creation form", () => {
-  it.each(["#/tasks/new", "#/workspaces/new", "#/add-environment"])(
+  it.each(["#/tasks/new", "#/workspaces/new", "#/add-environment", "#/new-project"])(
     "keeps the focus inside the dialog of %s, on each of its controls",
     async (hash) => {
       const user = userEvent.setup();

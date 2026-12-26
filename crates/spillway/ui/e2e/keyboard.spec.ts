@@ -42,7 +42,7 @@ for (const [name, hash] of screens.filter(([name]) => dialogs.includes(name))) {
   test(`${name}: Tab stays in the dialog and reaches every control, with a visible focus`, async ({ page }) => {
     await open(page, hash);
     const dialog = page.getByRole("dialog");
-    const controls = dialog.locator("button, input:not(:disabled), textarea");
+    const controls = dialog.locator("a[href], button, input:not(:disabled), textarea");
     const count = await controls.count();
     const reached = new Set<string>();
     for (let stop = 0; stop <= count; stop++) {
