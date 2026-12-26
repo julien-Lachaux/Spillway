@@ -2299,6 +2299,15 @@ tr.is-stale > td a {
   margin-top: 0;
 }
 
+.issues time {
+  flex: none;
+  width: 84px;
+  color: var(--color-faint);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .issues.page li {
   align-items: center;
   gap: 8px;

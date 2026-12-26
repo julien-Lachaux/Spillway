@@ -105,7 +105,8 @@ export type RunState =
 export interface Run {
   id: string;
   project: string;
-  commit: string;
+  /** `null`: the queue did not record it. */
+  commit: string | null;
   task: string;
   state: RunState;
   exit_code: number | null;
@@ -210,6 +211,8 @@ export type Issue = {
   environment: string;
   /** The environment has a name: it has a screen. */
   named: boolean;
+  /** When the workstation first saw it. */
+  since: string;
   read: boolean;
 } & (
   | { type: "status"; status: Exclude<EnvironmentStatus, "ok">; reason: string | null }
@@ -326,10 +329,46 @@ export type JournalEntry = { id: string; at: string } & (
   | { event: "approve"; task: string; level: number; by: string }
 );
 
-export interface JournalLine {
+/** What this workstation saw change on an environment (`spillway-ui-data`). */
+export type Fact =
+  | { type: "environment-added" | "environment-removed" | "orchestrator-started" | "orchestrator-stopped" }
+  | { type: "environment-status"; status: EnvironmentStatus }
+  | { type: "environment-updated"; from: string; to: string }
+  | { type: "update-available"; version: string }
+  | { type: "workspace-created"; slug: string; project: string; branch: string; by: string }
+  | { type: "workspace-state"; slug: string; project: string; branch: string; state: Workspace["state"]; code: string | null }
+  | { type: "workspace-removed"; slug: string; project: string; branch: string }
+  | { type: "project-added" | "project-removed" | "key-revoked" | "project-assigned" | "project-released"; project: string };
+
+/** A pass of a rule, without what its agent or its run said. */
+export type JournalPass = Pick<RulePass, "state" | "result" | "reason" | "duration_seconds" | "task"> & {
+  rule: string;
+  project: string;
+  orchestrator: string;
+};
+
+/** A line of the journal, from the one that recorded it. */
+export type JournalLine = { environment: string; at: string } & (
+  | { entry: JournalEntry }
+  | { event: Fact }
+  | { pass: JournalPass }
+);
+
+/** The notification of something that has ended. */
+export type Notice = {
+  id: string;
+  at: string;
+  severity: "danger" | "info" | "ok";
+  /** Of a task, the one of its orchestrator. */
   environment: string;
-  entry: JournalEntry;
-}
+  read: boolean;
+} & (
+  | { type: "run-failed"; run: string; project: string; label: string; state: "failed" | "timeout" | "disconnected" }
+  | { type: "task-done"; task: string; project: string; title: string | null }
+  | { type: "pull-request-merged"; task: string; project: string; title: string | null; number: number }
+  | { type: "environment-updated"; from: string; to: string }
+  | { type: "update-available"; version: string }
+);
 
 export interface Configuration {
   thresholds: { cpu: number; memory: number };

@@ -520,7 +520,12 @@ fn the_list_and_the_runs_say_what_the_screen_shows() {
     assert_eq!(rules[3]["environments"].as_array().unwrap().len(), 2);
     let runs = read("rule.runs", json!({"project": "demo", "rule": "audit"})).unwrap();
     assert_eq!(runs["runs"].as_array().unwrap().len(), 1);
+    let all = read("rule.runs", json!({})).unwrap();
+    assert_eq!(all["runs"][0]["project"], "demo");
+    assert_eq!(all["runs"][0]["rule"], "audit");
+    assert_eq!(all["runs"][0]["id"], runs["runs"][0]["id"]);
     for (args, code) in [
+        (json!({"rule": "audit"}), "invalid_request"),
         (json!({"project": "demo", "rule": "x"}), "invalid_request"),
         (
             json!({"project": "x", "rule": "audit"}),

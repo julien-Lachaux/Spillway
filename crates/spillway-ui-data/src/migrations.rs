@@ -27,6 +27,15 @@ const STEPS: &[&str] = &[
         since TEXT NOT NULL
     ) STRICT;
 ",
+    "
+    CREATE TABLE event (
+        id          INTEGER PRIMARY KEY,
+        at          TEXT NOT NULL,
+        recorded_at INTEGER NOT NULL,
+        environment TEXT NOT NULL,
+        fact        TEXT NOT NULL
+    ) STRICT;
+",
 ];
 
 pub fn apply(connection: &mut Connection) -> Result<(), Error> {
@@ -90,9 +99,14 @@ mod tests {
         apply_steps(&mut db, STEPS).unwrap();
         db.execute("INSERT INTO read_notification VALUES ('a', 1)", [])
             .unwrap();
-        let next = [STEPS[0], "ALTER TABLE read_notification ADD extra TEXT"];
+        let next = [
+            STEPS[0],
+            STEPS[1],
+            STEPS[2],
+            "ALTER TABLE read_notification ADD extra TEXT",
+        ];
         apply_steps(&mut db, &next).unwrap();
-        assert_eq!(version(&db), 2);
+        assert_eq!(version(&db), 4);
         assert_eq!(
             number(&db, "SELECT count(*) FROM read_notification").unwrap(),
             1

@@ -29,6 +29,7 @@ export function tauriClient(invoke: Invoke): DataClient {
   return {
     listEnvironments: () => call("list_environments"),
     attention: () => call("attention"),
+    notices: () => call("notices"),
     projects: () => call("projects"),
     orchestrators: () => call("orchestrators"),
     tasks: () => call("tasks"),
@@ -59,7 +60,7 @@ export function tauriClient(invoke: Invoke): DataClient {
     enableRule: (orchestrator, project, rule, environment, enabled) =>
       call("rule_enable", { orchestrator, project, rule, environment, enabled }),
     projectAgents: (environment, project) => call("project_agents", { environment, project }),
-    markRead: (ids) => call("mark_read", { ids }),
+    markRead: (ids, read = true) => call("mark_read", { ids, read }),
     probeEnvironment: (name, address) => call("environment_probe", { name, address }),
     addEnvironment: (name, address, fingerprint) =>
       call("environment_add", { name, address, fingerprint }),

@@ -96,7 +96,9 @@ export function orchestratorProjects(orchestrators: Orchestrator[], tasks: Track
 
 export type Level = "ok" | "info" | "warning" | "danger";
 
-/** How a line of the journal reads: how it ended, else information. */
+export const levelGlyph: Record<Level, string> = { ok: "●", info: "·", warning: "▲", danger: "✕" };
+
+/** How an attempt of the journal reads: how it ended, else information. */
 export function journalLevel(entry: JournalEntry): Level {
   if (entry.event === "finish") {
     return entry.outcome === "done" ? "ok" : entry.outcome === "quota" ? "warning" : "danger";
@@ -107,8 +109,11 @@ export function journalLevel(entry: JournalEntry): Level {
   return "info";
 }
 
-/** The journal with what only the start of an attempt says: its task, project and agent. */
-export function journalLines(lines: JournalLine[]) {
+type AttemptLine = Extract<JournalLine, { entry: JournalEntry }>;
+
+/** The attempts with what only the start of each says: its task, project and agent. */
+export function journalLines(all: JournalLine[]) {
+  const lines = all.filter((line): line is AttemptLine => "entry" in line);
   const starts = new Map(
     lines.flatMap((l) =>
       l.entry.event === "start" ? [[`${l.environment}/${l.entry.id}`, l.entry] as const] : [],

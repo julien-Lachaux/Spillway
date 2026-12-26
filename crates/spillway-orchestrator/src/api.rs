@@ -205,8 +205,14 @@ pub fn read(
         }
         "rule.runs" => {
             request.allow_args(&["project", "rule"])?;
-            let project = required(args, "project")?;
-            if !store.projects()?.contains_key(project) {
+            let projects = store.projects()?;
+            let Some(project) = optional(args, "project")? else {
+                if optional(args, "rule")?.is_some() {
+                    return Err(Failure::invalid("`rule` goes with `project`"));
+                }
+                return rules::all_runs(store, projects.keys());
+            };
+            if !projects.contains_key(project) {
                 return Err(moving::not_assigned());
             }
             rules::runs(store, project, required(args, "rule")?)

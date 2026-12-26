@@ -57,12 +57,27 @@ describe("the orchestrator, tasks, activity and journal screens", () => {
     const user = userEvent.setup();
     const screen = mount(fakeClient(), "#/journal");
     const feed = await screen.findByRole("list", { name: "Journal" });
-    expect(within(feed).getAllByRole("listitem")).toHaveLength(4);
+    expect(within(feed).getAllByRole("listitem")).toHaveLength(9);
     await choose(user, screen.getByRole("combobox", { name: "Environnement" }), "dev-server-1");
     const rows = within(screen.getByRole("list", { name: "Journal" })).getAllByRole("listitem");
-    expect(rows).toHaveLength(1);
-    expect(rows[0]!.textContent).toContain("Niveau 5 de « billing-rules » validé par operator");
-    expect(rows[0]!.textContent).toContain("Validation · dev-server-1");
+    expect(rows).toHaveLength(3);
+    expect(rows[2]!.textContent).toContain("Niveau 5 de « billing-rules » validé par operator");
+    expect(rows[2]!.textContent).toContain("Validation · dev-server-1");
+  });
+
+  it("offers the events of workspaces, environments, rules and projects in the journal", async () => {
+    const user = userEvent.setup();
+    const screen = mount(fakeClient(), "#/journal");
+    const feed = await screen.findByRole("list", { name: "Journal" });
+    for (const [type, line] of [
+      ["Atelier", "Atelier feat/export créé"],
+      ["Environnement", "Connexion perdue avec dev-server-2"],
+      ["Règle", "Règle « Analyse de sécurité à chaque push » : succès (1 min 08 s)"],
+      ["Projet", "Orchestrateur démarré sur local"],
+    ] as const) {
+      await choose(user, screen.getByRole("combobox", { name: "Type d'événement" }), type);
+      expect(feed.textContent).toContain(line);
+    }
   });
 
   it.each(["#/orchestrator", "#/tasks", "#/tasks/local%2Ft-3", "#/activity", "#/journal", "#/configuration"])(

@@ -117,7 +117,7 @@ a branch whose pass still waits replaces its commit.
 | Command | Class | Arguments and result |
 | --- | --- | --- |
 | `rule.list` | R | `project?`: per project, `checked_at`, `error`, `problems` and the rules: trigger, action, `role` (`dev`, `runner`), `next_at`, `agent_active`, `environments[]` (`name`, `enabled`, `since`, `reason`), `last_pass`, `pass_count` (what `rule.runs` gives) |
-| `rule.runs` | R | `project`, `rule`: its passes, the last first, 50 finished ones kept |
+| `rule.runs` | R | `project?`, `rule?`: the passes, the last first. Of one rule: its 50 finished ones kept and those that wait. Without `rule`, those of the project or of every project, 500 at most, each with its `project` and `rule`. `rule` alone is refused |
 | `rule.enable` | O | `project`, `rule`, `environment`, `enabled`. Disabling always works and drops the passes that wait; what has started goes on. |
 
 The `reason` of an environment is `unreachable`, `not_cloned` or `incompatible` (its
