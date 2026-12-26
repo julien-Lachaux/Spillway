@@ -190,6 +190,8 @@ export interface EnvironmentSnapshot {
   status: EnvironmentStatus;
   /** Why the status is not `ok`. */
   reason: string | null;
+  /** The code of that reason. */
+  code?: string | null;
   version: string | null;
   /** UTC, RFC 3339. */
   last_contact: string | null;
@@ -263,13 +265,13 @@ export type Issue = {
   named: boolean;
   read: boolean;
 } & (
-  | { type: "status"; status: Exclude<EnvironmentStatus, "ok">; reason: string | null }
+  | { type: "status"; status: Exclude<EnvironmentStatus, "ok">; reason: string | null; code: string | null }
   | { type: "limit"; used: number; limit: number }
   | { type: "cpu" | "memory"; value: number; threshold: number }
-  | { type: "workspace-failed"; slug: string; message: string | null }
+  | { type: "workspace-failed"; slug: string; code: string | null; message: string | null }
   | { type: "workspace-containers"; slug: string }
   | { type: "check"; check: Check["id"]; message: string }
-  | { type: "warning"; message: string }
+  | { type: "warning"; code: string; message: string }
   | { type: "update"; version: string; message: string | null }
   | { type: "task-failed"; task: string; title: string; error: string | null }
   | { type: "task-approval" | "task-review"; task: string; title: string }
