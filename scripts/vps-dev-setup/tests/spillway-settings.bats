@@ -80,7 +80,7 @@ adopted() { adopt_former SPILLWAY_DEV_DOMAIN; printf '%s\n' "${SPILLWAY_DEV_DOMA
 
 @test "spillway-env info: former names in the file still work, one warning per key" {
   export HOME="$BATS_TEST_TMPDIR" SPILLWAY_ALLOW_ROOT=1 SPILLWAY_LIMITS_FILE="$F" SPILLWAY_LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv"
-  export SPILLWAY_MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"; echo 5 > "$BATS_TEST_TMPDIR/lv"
+  export SPILLWAY_MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"; echo 6 > "$BATS_TEST_TMPDIR/lv"
   printf 'ENV_NAME=dev-server-1\nDEV_DOMAIN=dev.example.com\nMAX_WORKSPACES=7\n' > "$F"
   run --separate-stderr bash "$BATS_TEST_DIRNAME/../bin/spillway-env.sh" info --json
   [ "$status" -eq 0 ]

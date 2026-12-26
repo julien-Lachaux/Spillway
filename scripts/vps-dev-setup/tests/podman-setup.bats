@@ -29,3 +29,14 @@ setup() {
   run as_agent /bin/sh -c 'exit 7'
   [ "$status" -eq 7 ]
 }
+
+@test "podman_accounts: the agent user for dev, the runner account for runner" {
+  local conf="$BATS_TEST_TMPDIR/conf" roles expected
+  [ "$(podman_accounts "$conf")" = agent ]   # no file yet
+  while read -r roles expected; do
+    printf 'SPILLWAY_ROLES=%s\nSPILLWAY_RUNNER_USER=runs\n' "$roles" > "$conf"
+    [ "$(podman_accounts "$conf" | tr '\n' ' ')" = "${expected:+$expected }" ]
+  done <<< $'dev agent\nrunner runs\ndev,runner agent runs\norchestrator'
+  echo SPILLWAY_ROLES=runner > "$conf"
+  run podman_accounts "$conf"; [ "$status" -ne 0 ]; [[ "$output" == *bootstrap.sh* ]]
+}

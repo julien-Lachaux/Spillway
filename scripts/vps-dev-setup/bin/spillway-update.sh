@@ -13,6 +13,8 @@
 #   bin/*.sh     -> /usr/local/bin/<name>            (755, root)
 #   migrations/  -> /usr/local/lib/spillway/migrations/  (replaced as a whole)
 #   agent/*.sh   -> /usr/local/lib/spillway/setup/   (755, root; run by spillway-env setup)
+#   runq/server/*, bin/spillway-settings.sh -> /usr/local/lib/spillway/runq/  (755, root; run on a
+#                   runner, set up by vps/bootstrap.sh)
 #   runq/client/runq-remote -> /usr/local/lib/spillway/runq/client/  (755, root; copied to the
 #                   agent's ~/.local/bin by setup/runq-client-setup.sh)
 #   verify/verify-workspaces.sh -> /usr/local/lib/spillway/verify/  (spillway-env setup --check)
@@ -110,9 +112,9 @@ main() {
     die "archive contains unsafe paths (absolute or ..), refusing"
   fi
 
-  # An older spillway-update recorded the hash without installing setup/ or runq/: install again.
+  # An older spillway-update recorded the hash without installing setup/ or all of runq/: install again.
   if [[ -f "$TOOLS_VERSION_FILE" ]] && grep -qx "SHA256=$actual" "$TOOLS_VERSION_FILE" \
-     && [[ -d "$LIB_INSTALL_DIR/setup" && -d "$LIB_INSTALL_DIR/runq" ]]; then
+     && [[ -d "$LIB_INSTALL_DIR/setup" && -f "$LIB_INSTALL_DIR/runq/runq-gate" ]]; then
     log "tooling already at this version, nothing to install"
   else
     local src f name dir
@@ -130,12 +132,21 @@ main() {
     install -d -m 755 "$LIB_INSTALL_DIR/migrations"
     for f in "$src"/migrations/*.sh; do install -m 755 "$f" "$LIB_INSTALL_DIR/migrations/"; done
     # Agent-side setup scripts and the on-machine check, replaced as a whole.
-    for dir in setup verify runq runq/client; do
+    install -d -m 755 "$LIB_INSTALL_DIR/runq"
+    for dir in setup verify runq/client; do
       rm -rf "${LIB_INSTALL_DIR:?}/$dir"
       install -d -m 755 "$LIB_INSTALL_DIR/$dir"
     done
     for f in "$src"/agent/*.sh; do
       [[ ! -f "$f" ]] || install -m 755 "$f" "$LIB_INSTALL_DIR/setup/"
+    done
+    # Each one moved into place: a runner may be answering its clients. The settings helper first,
+    # the programs stop without it.
+    for f in "$src/bin/spillway-settings.sh" "$src/runq/server/runq" "$src/runq/server/runq-gate"; do
+      [[ -f "$f" ]] || continue
+      name=$(basename "$f" .sh)
+      install -m 755 "$f" "$LIB_INSTALL_DIR/runq/.$name.new"
+      mv -f "$LIB_INSTALL_DIR/runq/.$name.new" "$LIB_INSTALL_DIR/runq/$name"
     done
     f="$src/runq/client/runq-remote"
     [[ ! -f "$f" ]] || install -m 755 "$f" "$LIB_INSTALL_DIR/runq/client/"

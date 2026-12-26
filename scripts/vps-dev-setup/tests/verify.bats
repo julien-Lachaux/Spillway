@@ -55,7 +55,7 @@ STUBEOF
   export SPILLWAY_LIMITS_FILE="$BATS_TEST_TMPDIR/limits" SPILLWAY_LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv"
   export SPILLWAY_MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock" PODMAN_LOG="$BATS_TEST_TMPDIR/podman.log"
   unset SPILLWAY_DEV_DOMAIN SPILLWAY_ROOT
-  echo SPILLWAY_DEV_DOMAIN=dev.example.com > "$SPILLWAY_LIMITS_FILE"; echo 5 > "$SPILLWAY_LAYOUT_VERSION_FILE"
+  echo SPILLWAY_DEV_DOMAIN=dev.example.com > "$SPILLWAY_LIMITS_FILE"; echo 6 > "$SPILLWAY_LAYOUT_VERSION_FILE"
   printf '#!/bin/sh\necho "$*" >> "$PODMAN_LOG"\ncase "$1 $2" in *" exists") exit 1 ;; esac\n' > "$STUB/podman"
   printf '#!/bin/sh\ncase "$*" in *http_code*) printf 200 ;; *) echo "Hostname: x" ;; esac\n' > "$STUB/curl"
   chmod +x "$STUB"/*

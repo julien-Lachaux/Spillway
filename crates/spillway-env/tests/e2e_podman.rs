@@ -85,7 +85,7 @@ impl Machine {
                 m.edge()
             ),
         );
-        m.write("root/etc/spillway/layout-version", "5\n");
+        m.write("root/etc/spillway/layout-version", "6\n");
         m.engine_guard();
         m.script("programs/git", "exec /usr/bin/git \"$@\"");
         m.script("programs/claude-trust", "exit 0");

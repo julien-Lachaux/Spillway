@@ -96,7 +96,7 @@ setup() {
   run require_layout 1; [ "$status" -eq 0 ]
   run require_layout 2
   [ "$status" -eq 3 ]; [[ "$output" == *"spillway-migrate apply"* ]]
-  printf '5\n' > "$SPILLWAY_LAYOUT_VERSION_FILE"
+  printf '6\n' > "$SPILLWAY_LAYOUT_VERSION_FILE"
   run require_layout 2
   [ "$status" -eq 3 ]; [[ "$output" == *"spillway-update"* ]]
   rm -f "$SPILLWAY_LAYOUT_VERSION_FILE"
@@ -154,7 +154,7 @@ repo_add_env() {
   export HOME="$BATS_TEST_TMPDIR/home"; mkdir -p "$HOME"
   export SPILLWAY_ROOT="$BATS_TEST_TMPDIR/root"; mkdir -p "$SPILLWAY_ROOT"
   export SPILLWAY_LAYOUT_VERSION_FILE="$BATS_TEST_TMPDIR/lv" SPILLWAY_MIGRATE_LOCK_FILE="$BATS_TEST_TMPDIR/lock"
-  printf '5\n' > "$SPILLWAY_LAYOUT_VERSION_FILE"
+  printf '6\n' > "$SPILLWAY_LAYOUT_VERSION_FILE"
   mkdir -p "$BATS_TEST_TMPDIR/bin"
   printf '#!/bin/sh\nexit 255\n' > "$BATS_TEST_TMPDIR/bin/ssh"
   chmod +x "$BATS_TEST_TMPDIR/bin/ssh"
