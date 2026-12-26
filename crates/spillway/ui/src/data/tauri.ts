@@ -37,6 +37,8 @@ export function tauriClient(invoke: Invoke): DataClient {
     journal: () => call("journal"),
     configuration: () => call("configuration"),
     saveConfiguration: (change) => call("save_configuration", { ...change }),
+    desktop: () => call("desktop"),
+    testNotification: () => call("notification_test"),
     testProviders: () => call("provider_test"),
     createTask: ({ type, ...task }) => call("task_create", { ...task, task_type: type }),
     moveProject: (project, from, to) => call("project_move", { project, from, to }),

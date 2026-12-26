@@ -1,11 +1,12 @@
 //! The commands over a made-up fleet: what reaches an environment, and what the view gets back.
 
 use std::collections::{HashMap, HashSet};
+use std::fs;
 use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Map, Value};
 use spillway_common::envelope::{ContractError, ErrorCode, VersionInfo};
-use spillway_ui_commands::{App, Fleet, Member, Problem, Program, COMMANDS};
+use spillway_ui_commands::{App, Fleet, Member, Problem, Program, COMMANDS, SHELL_COMMANDS};
 
 const FAKE: &str = include_str!("../../spillway/ui/src/data/fake.json");
 
@@ -539,6 +540,7 @@ fn the_view_invokes_exactly_these_commands() {
         .collect();
     invoked.sort_unstable();
     let mut known = COMMANDS.to_vec();
+    known.extend(SHELL_COMMANDS);
     known.sort_unstable();
     assert_eq!(invoked, known);
 }
@@ -1171,4 +1173,42 @@ fn every_page_of_the_events_is_read() {
         .map(|(_, a)| &a["after"])
         .collect();
     assert_eq!(after, [&json!(0), &json!(1000)]);
+}
+
+#[test]
+fn the_watcher_tells_what_is_new_once_and_counts_for_the_icon() {
+    let mut setup = setup();
+    let first = setup.app.watch(false).unwrap();
+    assert_eq!(first.alerts, [], "what is already there is on the screen");
+    let waiting = first.waiting;
+
+    setup.fleet.silence("dev-1");
+    setup.restart();
+    let watched = setup.app.watch(false).unwrap();
+    let titles: Vec<_> = watched.alerts.iter().map(|a| a.title.as_str()).collect();
+    assert_eq!(titles, ["Environnement injoignable"]);
+    assert_eq!(watched.alerts[0].body, "dev-1");
+    assert!(watched.waiting > waiting);
+    // Not again, after a restart either.
+    setup.restart();
+    assert_eq!(setup.app.watch(false).unwrap().alerts, []);
+}
+
+#[test]
+fn the_choices_about_the_alerts_are_kept_and_written_only_once_changed() {
+    let setup = setup();
+    let file = setup.folder.path().join("ui.toml");
+    let on = setup.run("configuration", json!({}))["notifications"].clone();
+    assert_eq!(on["task_done"], json!(true));
+    assert_eq!(on["update"], json!(false));
+    setup.run("save_configuration", json!({"shortcuts_enabled": true}));
+    assert!(!fs::read_to_string(&file).unwrap().contains("notifications"));
+
+    let mut chosen = on;
+    chosen["tray"] = json!(false);
+    let saved = setup.run("save_configuration", json!({"notifications": chosen}));
+    assert_eq!(saved["notifications"], chosen);
+    assert!(!setup.app.notifications().unwrap().tray);
+    let bad = json!({"notifications": {"nonsense": true}});
+    assert_eq!(setup.code("save_configuration", bad), "invalid_request");
 }

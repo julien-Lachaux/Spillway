@@ -386,8 +386,32 @@ export interface Configuration {
     responds: boolean | null;
   }[];
   welcome: Welcome;
+  notifications: Notifications;
   /** The client's own version. */
   version: string;
+}
+
+/** What the system is told about (`spillway-ui-data`), the icon and the background. */
+export interface Notifications {
+  task_done: boolean;
+  task_failed: boolean;
+  review: boolean;
+  approval: boolean;
+  run_failed: boolean;
+  threshold: boolean;
+  unreachable: boolean;
+  pull_request_merged: boolean;
+  update: boolean;
+  tray: boolean;
+  /** Closing the window leaves the application running; needs `tray`. */
+  background: boolean;
+}
+
+/** `tray`: this desktop shows icons in a notification area. */
+export interface Desktop {
+  tray: boolean;
+  /** Paused from the menu of the icon, until the application ends. */
+  paused: boolean;
 }
 
 export type WelcomeStep = "environment" | "github" | "project";
@@ -401,7 +425,7 @@ export interface Welcome {
 
 export type Settings = Pick<
   Configuration,
-  "shortcuts_enabled" | "thresholds" | "environment_thresholds" | "shortcuts" | "welcome"
+  "shortcuts_enabled" | "thresholds" | "environment_thresholds" | "shortcuts" | "welcome" | "notifications"
 >;
 
 /** What `task.create` takes, and the orchestrator that gets it. */

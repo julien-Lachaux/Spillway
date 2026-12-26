@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use spillway_ui_data::{Overrides, Thresholds};
+use spillway_ui_data::{Notifications, Overrides, Thresholds};
 
 use crate::actions::NewTask;
 use crate::settings::Welcome;
@@ -66,6 +66,9 @@ pub const COMMANDS: [&str; 52] = [
     "rule_enable",
     "project_agents",
 ];
+
+/// The commands the shell answers itself: they are about the desktop it runs on.
+pub const SHELL_COMMANDS: [&str; 2] = ["desktop", "notification_test"];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -171,6 +174,7 @@ struct Save {
     environment_thresholds: Option<Overrides>,
     shortcuts: Option<BTreeMap<String, String>>,
     welcome: Option<Welcome>,
+    notifications: Option<Notifications>,
 }
 
 #[derive(Deserialize)]
@@ -307,6 +311,7 @@ impl<F: Fleet> App<F> {
                     a.environment_thresholds,
                     a.shortcuts,
                     a.welcome,
+                    a.notifications,
                 ))
             }
             "task_create" => {

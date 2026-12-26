@@ -45,6 +45,7 @@ export const screens: [string, string, string, string][] = [
   ["configuration-versions", "#/configuration/versions", "Configuration", "spillway (ce poste)"],
   ["configuration-limits", "#/configuration/limits", "Configuration", "Ateliers simultanés"],
   ["configuration-alerts", "#/configuration/alerts", "Configuration", "Seuils globaux"],
+  ["configuration-notifications", "#/configuration/notifications", "Configuration", "Aperçu de l'icône"],
   ["configuration-shortcuts", "#/configuration/shortcuts", "Configuration", "Activer les raccourcis"],
 ];
 

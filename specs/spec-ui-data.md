@@ -37,7 +37,8 @@ Everything below this line is an implementation choice, open to change.
 
 - `last_state(environment, kind, observed_at, body)`: one row per environment and kind (`info`,
   `stats`, `workspaces`, `repositories`, `checks`, `runs`, `worktrees`, and `seen`,
-  `seen-orchestrator`: the last reading events are compared with), replaced at each save. `body` is the JSON of
+  `seen-orchestrator`: the last reading events are compared with; `told`: the notifications the
+  watcher already saw), replaced at each save. `body` is the JSON of
   the contract type, 1 MiB at most. A body that no longer decodes (the types changed) counts as
   absent.
 - `open_issue(key, since)`: when each condition that is still true was first seen (see below).
@@ -140,6 +141,30 @@ Only what ended after the first reading of the environment is given, for 30 days
 environment does not bring its past as unread. The view lists the issues (by `since`) and the
 notices (by `at`) together, newest first; the overview only has the issues.
 
+### Alerts of the system
+
+`App::watch` reads the environments, computes the issues and the notices, and gives what is new to
+the shell, which tells the system. The window does not take part: it can be closed.
+
+| Setting (`[notifications]`) | Default | Alert |
+| --- | --- | --- |
+| `task_done` | on | `task-done`, and `pull-request-merged` when its own setting is off |
+| `task_failed`, `review`, `approval` | on | `task-failed`, `task-review`, `task-approval` |
+| `run_failed` | on | `run-failed` |
+| `threshold` | on | `cpu`, `memory` |
+| `unreachable` | on | `status` of an environment that no longer answers |
+| `pull_request_merged` | off | `pull-request-merged` |
+| `update` | off | `update`, `update-available` |
+
+- **An alert can be read on a locked screen.** It has a fixed title and the name of an environment
+  or a project, only when that name is plain (letters, digits, `.`, `_`, `-`, `/`, 80 bytes at
+  most): some desktops read markup in an alert. Never a title, a branch, a label, an address, a
+  message or a text of a model.
+- An alert is given once, across restarts. What was there at the very first watch, what was read in
+  the window, what came during a pause or while its setting was off is never told later.
+- A measure or a connection that comes and goes is told once in 30 minutes. More than three alerts
+  at once are told as a number.
+
 ### Projects
 
 The projects of every environment, grouped by `[<group>/]<project>`, from repositories and
@@ -183,7 +208,7 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `list_tasks` | | tasks | orchestrator `task.list`, `task.show` |
 | `activity` | | events, newest first | orchestrator `event.list` |
 | `journal` | | `{items, missing}`: 2000 lines at most, newest first; each is `{environment, at}` with an `entry`, an `event` or a `pass` | `journal.export`, database, orchestrator `rule.runs` |
-| `configuration` | | thresholds, shortcuts, providers, `welcome`, `version` (the client's) | client settings, `provider.list` |
+| `configuration` | | thresholds, shortcuts, providers, `welcome`, `notifications`, `version` (the client's) | client settings, `provider.list` |
 | `provider_test` | | as `configuration` | `provider.list` with `test: true` |
 | `rules` | | `{items, missing}`: the rules of each project with their switches, and the orchestrators that did not give theirs | orchestrator `rule.list` |
 | `rule_runs` | `orchestrator`, `project`, `rule` | passes, newest first | orchestrator `rule.runs` |
@@ -211,8 +236,11 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `task_create` | `orchestrator`, `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | `task.create`; answers with the task's id |
 | `rule_enable` | `orchestrator`, `project`, `rule`, `environment`, `enabled` | `rule.enable` |
 | `project_move` | `project`, `from`, `to` | as `spillway task move`: `project.export`, `project.import`, `project.assign`, `project.release` |
-| `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `environment_thresholds?`, `shortcuts?`, `welcome?` | client settings; what is not given is kept |
+| `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `environment_thresholds?`, `shortcuts?`, `welcome?`, `notifications?` | client settings; what is not given is kept |
 | `mark_read` | `ids`, `read?` (true when absent; false takes the marks off) | the database |
+
+The shell answers two commands itself (`SHELL_COMMANDS`): `desktop` gives `{tray, paused}` (whether
+the desktop shows icons, whether alerts are paused), and `notification_test` shows a fixed alert.
 
 An action that removes or stops something is confirmed in the view first; a deletion also needs a
 long press. The actor is `operator`.
@@ -287,7 +315,7 @@ long press. The actor is `operator`.
 
 ### Configuration
 
-- **Rubrics**: GitHub, providers, versions, limits, alert thresholds and keys, one shown at a time
+- **Rubrics**: GitHub, providers, versions, limits, alert thresholds, notifications and keys, one shown at a time
   (`#/configuration/<rubric>`).
 - **Limits**: `environment_limit` asks `environment.request-limit`. The workstation applies it at
   once and refuses less than its workspaces; a remote environment leaves it pending for its root
@@ -297,6 +325,22 @@ long press. The actor is `operator`.
   `memory` each optional; what is absent follows the global one. It replaces the whole table, is
   written only when not empty, and goes with the environment when it is removed. A client of an
   earlier version refuses a `ui.toml` that has it.
+
+### Alerts, icon and background
+
+- **Watch**: 10 seconds after the start, then every 2 minutes, and when a setting changes. It
+  connects to every environment, so it stops when every alert and the icon are off.
+- **Icon**: its menu has the version, the state ("N tâches en cours · M à traiter"), "Ouvrir
+  Spillway", the pause and "Quitter". The pause lasts until the application ends.
+- **Closing the window** hides it when the background and the icon are on, the icon is there **and
+  the desktop shows icons at that moment**; in any other case it quits, so that the application is
+  never out of reach. On Linux, that is asked to `org.kde.StatusNotifierWatcher` (500 ms at most):
+  GNOME has none without an extension. The two switches are then disabled, with the reason. If the
+  area goes while the window is hidden, the window comes back at the next watch.
+- **One instance**: launching the application again shows the window of the one that runs.
+- **Coming back** to the window reads the environments again after 30 seconds.
+- On Windows, the application declares its name for the current account
+  (`HKCU\Software\Classes\AppUserModelId`): the system drops the alerts of an unknown application.
 
 ### The application shell
 
@@ -334,11 +378,11 @@ long press. The actor is `operator`.
 - An orchestrator that does not answer keeps the first-seen times of its tasks' notifications.
 - At most 500 tasks are read per orchestrator; beyond, it is named in `missing`.
 - Settings of the interface: `ui.toml` next to `environments.toml` (`shortcuts_enabled`,
-  `[thresholds]`, `[shortcuts]`, `[welcome]`). A threshold is from 1 to 100. A key is one character:
+  `[thresholds]`, `[shortcuts]`, `[welcome]`, `[notifications]`). A threshold is from 1 to 100. A key is one character:
   a letter after `g`, or a letter other than `g`, `/` or `?` for `palette`, `workspace-new`,
   `task-new` and `help`; none is used twice. `[welcome]` has `closed` (boolean) and `skipped`
-  (among `environment`, `github`, `project`); it is written only once it differs from the default,
-  so that a client without it still reads the file.
+  (among `environment`, `github`, `project`); it is written only once it differs from the default, as
+  `[notifications]` is, so that a client without it still reads the file.
 - A provider that was not tested has `responds: null`.
 - The orchestrator is called as `spillway-orchestrator version|rpc`, locally or over SSH with the
   same options and pinned host key as `spillway-env`.

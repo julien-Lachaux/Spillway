@@ -32,6 +32,8 @@ pub enum Kind {
     /// What the next reading is compared with ([`crate::observe`]).
     Seen,
     SeenOrchestrator,
+    /// The notifications the watcher already saw ([`crate::alerts`]).
+    Told,
 }
 
 impl Kind {
@@ -47,6 +49,7 @@ impl Kind {
             Self::RevokedKeys => "revoked-keys",
             Self::Seen => "seen",
             Self::SeenOrchestrator => "seen-orchestrator",
+            Self::Told => "told",
         }
     }
 }

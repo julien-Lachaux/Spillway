@@ -12,7 +12,7 @@ use spillway::transport::Program;
 use spillway_common::environment::{Check, EnvironmentInfo, Kind as EnvironmentKind};
 use spillway_common::repository::Repository;
 use spillway_common::workspace::{Route, Workspace};
-use spillway_ui_data::{Event, Fact, Kind, Overrides, Thresholds};
+use spillway_ui_data::{Event, Fact, Kind, Notifications, Overrides, Thresholds};
 
 use crate::app::{lock, now, App};
 use crate::reads::Configuration;
@@ -434,6 +434,7 @@ impl<F: Fleet> App<F> {
         environment_thresholds: Option<Overrides>,
         shortcuts: Option<BTreeMap<String, String>>,
         welcome: Option<Welcome>,
+        notifications: Option<Notifications>,
     ) -> Result<Configuration, CommandError> {
         let mut kept = settings::load(&self.config)?;
         if let Some(enabled) = shortcuts_enabled {
@@ -450,6 +451,9 @@ impl<F: Fleet> App<F> {
         }
         if let Some(welcome) = welcome {
             kept.welcome = welcome;
+        }
+        if let Some(notifications) = notifications {
+            kept.notifications = notifications;
         }
         settings::check(&kept).map_err(|why| CommandError::new("invalid_request", why))?;
         settings::save(&self.config, &kept)?;

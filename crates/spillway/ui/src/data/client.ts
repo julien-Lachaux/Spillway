@@ -4,6 +4,7 @@ import type {
   Activity,
   Collected,
   Configuration,
+  Desktop,
   ContainerUsage,
   Deployment,
   DeploymentReady,
@@ -68,6 +69,10 @@ export interface DataClient {
   projectAgents(environment: string, project: string): Promise<ProjectAgents>;
   /** What is not given is kept. */
   saveConfiguration(change: Partial<Settings>): Promise<Configuration>;
+  /** What the desktop the application runs on allows. */
+  desktop(): Promise<Desktop>;
+  /** Shows an alert of the system, whatever the settings. */
+  testNotification(): Promise<void>;
   /** `provider.list` with `test: true`: the providers' own test commands run. */
   testProviders(): Promise<Configuration>;
   // Actions. Each answers once done and fails with the code of the refusal. None is possible on
@@ -613,6 +618,8 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
     notices: () =>
       answer(() => ({ items: all.notices.map((n) => ({ ...n, read: read.has(n.id) })), missing: [] })),
     configuration: () => answer(() => configuration),
+    desktop: () => answer(() => ({ tray: true, paused: false })),
+    testNotification: () => answer(() => undefined),
     saveConfiguration: (change) => answer(() => (configuration = { ...configuration, ...change })),
     listEnvironments: () => answer(() => environments),
     attention: () =>

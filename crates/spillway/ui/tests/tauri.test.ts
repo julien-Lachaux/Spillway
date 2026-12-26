@@ -15,6 +15,8 @@ test("each method invokes its command with the names of the contract", async () 
   await client.markRead(["x"]);
   await client.markRead(["x"], false);
   await client.notices();
+  await client.desktop();
+  await client.testNotification();
   await client.history("dev-1", "from", "to", 60);
   await client.saveConfiguration({ shortcuts_enabled: false });
 
@@ -25,6 +27,8 @@ test("each method invokes its command with the names of the contract", async () 
     ["mark_read", { ids: ["x"], read: true }],
     ["mark_read", { ids: ["x"], read: false }],
     ["notices", {}],
+    ["desktop", {}],
+    ["notification_test", {}],
     ["history", { environment: "dev-1", from: "from", to: "to", step: 60 }],
     ["save_configuration", { shortcuts_enabled: false }],
   ]);

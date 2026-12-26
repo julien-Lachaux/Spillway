@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, provide, ref, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, provide, ref, shallowRef, useTemplateRef, watch } from "vue";
 
 import { performKey } from "./actions";
 import CommandPalette, { type Entry } from "./components/CommandPalette.vue";
@@ -241,8 +241,13 @@ const heading = useTemplateRef("heading");
 /** Until the first screen is shown: only then may the first launch open. */
 let starting = true;
 
-async function load(): Promise<void> {
-  failed.value = false;
+/** When the screens were last read. */
+let read = 0;
+
+/** `quiet`: on its own, not asked for. What is shown stays when it fails. */
+async function load(quiet = false): Promise<void> {
+  read = Date.now();
+  if (!quiet) failed.value = false;
   try {
     const [all, waiting, grouped, tracked, settings, processes, reactions, ended] = await Promise.all([
       props.client.listEnvironments(),
@@ -267,8 +272,15 @@ async function load(): Promise<void> {
     if (starting && fresh && ["", "#/overview"].includes(location.hash)) replace(href("welcome"));
     starting = false;
   } catch {
-    failed.value = true;
+    if (!quiet) failed.value = true;
   }
+}
+
+/** Shorter than the watch of the shell, so that the window opened from an alert has it. */
+const STALE = 30_000;
+/** Back in the window, from the background or another one: what happened meanwhile is shown. */
+function comeBack(): void {
+  if (environments.value !== null && Date.now() - read > STALE) void load(true);
 }
 
 async function save(change: Partial<Settings>): Promise<void> {
@@ -334,7 +346,11 @@ function help(): void {
   else location.hash = wanted;
 }
 
-onMounted(load);
+onMounted(() => {
+  void load();
+  window.addEventListener("focus", comeBack);
+});
+onUnmounted(() => window.removeEventListener("focus", comeBack));
 useShortcuts({
   enabled: () => configuration.value?.shortcuts_enabled === true,
   keys: () => keys.value,
@@ -406,7 +422,7 @@ watch(route, async () => {
       </div>
       <div v-if="failed" role="alert">
         <p>{{ text.loadFailed }}</p>
-        <button type="button" @click="load">{{ text.retry }}</button>
+        <button type="button" @click="load()">{{ text.retry }}</button>
       </div>
       <p v-else-if="environments === null" role="status">{{ text.loading }}</p>
       <p v-else-if="environments.length === 0">{{ text.none }}</p>
@@ -510,6 +526,8 @@ watch(route, async () => {
         :configuration="configuration"
         :environments="environments"
         :orchestrators="orchestrators"
+        :running="tasks.items.filter((t) => t.task.state === 'running').length"
+        :waiting="issues.length"
         :save="save"
         :test="testProviders"
         :item="route.item"

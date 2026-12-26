@@ -5,6 +5,7 @@ import FontLicences from "../components/FontLicences.vue";
 import GithubSettings from "../components/GithubSettings.vue";
 import KeyEditor from "../components/KeyEditor.vue";
 import LimitSettings from "../components/LimitSettings.vue";
+import NotificationSettings from "../components/NotificationSettings.vue";
 import ThresholdSettings from "../components/ThresholdSettings.vue";
 import type { DataClient } from "../data/client";
 import type {
@@ -24,6 +25,9 @@ const props = defineProps<{
   environments: EnvironmentSnapshot[];
   /** `null`: they could not be read. */
   orchestrators?: Orchestrator[] | null;
+  /** Tasks at work, and what needs attention. */
+  running: number;
+  waiting: number;
   save: (change: Partial<Settings>) => Promise<void>;
   test: () => Promise<void>;
   /** The rubric shown. */
@@ -43,7 +47,7 @@ async function toggle(event: Event): Promise<void> {
   }
 }
 
-const items = ["github", "providers", "versions", "limits", "alerts", "shortcuts"] as const;
+const items = ["github", "providers", "versions", "limits", "alerts", "notifications", "shortcuts"] as const;
 const shown = computed(() => items.find((i) => i === props.item) ?? "github");
 
 const testing = ref(false);
@@ -189,6 +193,17 @@ const programs = computed(() => {
       <section v-if="shown === 'alerts'" aria-labelledby="configuration-alerts">
         <h2 id="configuration-alerts" tabindex="-1">{{ text.thresholdsTitle }}</h2>
         <ThresholdSettings :configuration="configuration" :environments="environments" :save="save" />
+      </section>
+
+      <section v-if="shown === 'notifications'" aria-labelledby="configuration-notifications">
+        <h2 id="configuration-notifications" tabindex="-1">{{ text.rubrics.notifications }}</h2>
+        <NotificationSettings
+          :client="client"
+          :configuration="configuration"
+          :running="running"
+          :waiting="waiting"
+          :save="save"
+        />
       </section>
 
       <section v-if="shown === 'shortcuts'" aria-labelledby="configuration-shortcuts">
