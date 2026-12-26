@@ -222,9 +222,10 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `provider_test` | | as `configuration` | `provider.list` with `test: true` |
 | `rules` | | `{items, missing}`: the rules of each project with their switches, and the orchestrators that did not give theirs | orchestrator `rule.list` |
 | `rule_runs` | `orchestrator`, `project`, `rule` | passes, newest first | orchestrator `rule.runs` |
-| `project_agents` | `environment`, `project` | `{base, defined, agents}`: each agent of the catalogue, active or not and why | `project.definition`, `spillway-project` catalogue |
+| `project_agents` | `environment`, `project` | `{base, defined, mode, agents}`: each agent of the catalogue, active or not and why; `mode`: `standard`, `sandbox`, `container`, or `unknown` for a value of `agents.isolation` this version does not know | `project.definition`, `spillway-project` catalogue |
 | `approvals` | | `{items, skipped, missing}`: the commands that wait, with their files and what changed; what cannot be reviewed; the environments that did not say | `project.review` with `pending` and `contents` |
 | `key_check` | `environment`, `project` | `{state}`: `active`, `revoked` or `unknown` | `repo.check`, on request |
+| `key_show` | `environment`, `project` | `{title, public_key}`: the public half of the deploy key of a clone, to add on GitHub again | `repo.prepare`, without `rotate` |
 
 ### Actions
 
@@ -248,6 +249,7 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `rule_enable` | `orchestrator`, `project`, `rule`, `environment`, `enabled`, `passphrase?` | `rule.enable`; under the operator account to turn a rule on at a remote orchestrator |
 | `approve` | `commands` (`environment`, `project`, `command`, `fingerprint` of each), `passphrase?` | `project.approve`, once per environment; answers `{approved, failed}` |
 | `project_move` | `project`, `from`, `to` | as `spillway task move`: `project.export`, `project.import`, `project.assign`, `project.release` |
+| `project_regroup` | `project`, `group` (`null`: none) | `repo.move` on every environment that has a clone, moved back when one refuses |
 | `group_save` | `name`, `description`, `context` (`owner/repo`, `<forge>/<owner>/<repo>` or null), `create` | `group.set` on every `dev` environment; answers `{environment, error, removed_key}` for each, and fails when none did it. `name_taken` for a new group whose name a group or project has |
 | `group_sync` | `environment`, `group`, `context` (as shown) | `repo.prepare`, then `group.sync` once the forge accepts the key; answers the key to add (`page`, `title`, `public_key`, `fingerprint`), or null when done. `values_differ` unless every environment that says something says this context |
 | `project_stop` | `orchestrator`, `project`, `stop_tasks` | `project.stop`; `stop_tasks` is what the operator agreed to |
@@ -360,6 +362,43 @@ itself is used.
   check that accepts it ends it. The client does not check keys on its own, so the alert is only as
   fresh as the last check.
 
+- **Change of group**: the identifier of a project holds its group, so it changes everywhere or
+  nowhere. `project_regroup` is refused unless every environment with a clone answers, while the
+  project has workspaces (`repo_in_use`), and while an orchestrator manages it (`project_managed`):
+  the orchestrator knows it by its old identifier. When one fails, every
+  environment already moved is asked to move back; `half_moved` names all those that could not, with
+  commas between them. Commands that were approved are to be approved again.
+
+### GitHub settings of a repository
+
+| Command | Arguments | Result |
+| --- | --- | --- |
+| `github_settings` | `repository` | read on GitHub now, and kept: `{observed_at, access, private, default_branch: {expected, actual}, definition, rulesets, declared, rules}` |
+| `github_known` | | the last reading of each repository, by `owner/repo`; GitHub is not asked |
+| `github_rule_files` | `repository`, `rules` (names) | names of the files written in the folder of downloads, one per ruleset, to import on GitHub; no file is replaced |
+| `github_repository_open` | `repository`, `page`: `settings`, `rules`, `access`, or `rule` with its number in `rule` | nothing; opens that page of GitHub in the browser |
+
+- `definition` is `read`, `missing` or `invalid`; `rulesets` is `read`, `not-in-plan` (a private
+  repository on a plan without rulesets) or `refused`. Unless both are `read`, `rules` proves
+  nothing and the view never shows it as compliant. `access`: the app is installed on it.
+- What is expected comes from the definition on the **default branch on GitHub**, never from a
+  workspace: an agent cannot change what it is checked against.
+- A rule is `{name, state, target, covers, id, inherited, points}`. `state` is `ok`, `gap` (active
+  but different), `off` (not enforced), `missing` or `extra` (not expected). A point is
+  `{field, expected, actual, same}`, in the words of the definition; what the definition has no word
+  for is under `others`, and is a difference. Neither order nor repetition is one.
+- Of the status checks, `reviews` holds the two Spillway requires and is compared; `checks` holds
+  those of the project: `expected` is `null` and `same` is `true`, since they are not judged.
+- Who may bypass a ruleset is not visible to the app: the view says so instead of concluding.
+- `off`, `missing` and `gap` raise `github-rules` in `attention`, for the project, from the last
+  reading: `danger` when one protects nothing, else `warning`. The occurrence lasts until all are
+  corrected.
+- The page of a project reads GitHub when it opens and on request. The overview and the list use the
+  last reading.
+- Nothing here writes to GitHub: corrections are made there, by the operator.
+- Refusals: `github_not_linked`, `no_access` (GitHub hides the repository from the app),
+  `invalid_request`, and `failed` when GitHub does not answer. A failure keeps the last reading.
+
 ### Configuration
 
 - **Rubrics**: GitHub, providers, approvals, versions, limits, alert thresholds, notifications and keys, one shown at a time
@@ -451,8 +490,9 @@ lists with its own code, over the same calls.
 | `environment_roles` | `environment`, `roles` | nothing; asks the machine for these roles, in place of its own: `dev`, `runner`, `orchestrator`, one at least |
 | `github_status` | | `{login}`; `null` when not linked |
 | `github_app` | | `{client_id, from_variable}`; `client_id` is `null` when none is set; `from_variable`: it comes from `SPILLWAY_GITHUB_CLIENT_ID`, which wins over the saved one |
-| `github_app_save` | `client_id` | the same, once saved in `github.toml`, next to `environments.toml` |
-| `github_app_open` | | nothing; opens GitHub's form for a new app, already filled in, in the browser |
+| `github_app_check` | `client_id` | the same, once GitHub knows the app and its device flow is on; saved in `github.toml`, next to `environments.toml` |
+| `github_page` | `page`: `new-app`, `device`, `apps`, `installations`, `permissions`, `ssh-key`, or `deploy-key` with a `repository` | nothing; opens that page of GitHub in the browser. `new-app` is the form for a new app, already filled in; `permissions` is the list of apps when the app is installed nowhere, since its name is then unknown |
+| `github_access` | | `[{account, repositories, all, suspended, missing, creates}]`: where the app is installed. `missing` holds permissions in the words of GitHub's API; `creates` is `null` when GitHub does not say whether the app may create repositories |
 | `github_link_start` | | `{code, page, interval}` |
 | `github_link_poll` | | `{login}`; `null` while GitHub waits for the code |
 | `github_unlink` | | nothing; erases the tokens and drops a link waiting for its code |
@@ -531,11 +571,16 @@ The first connection to an unconfirmed machine does authenticate and ask for `ve
 | `environment_add` | the machine presents another key than the confirmed one | `fingerprint_changed` |
 | any command to an environment | as above when it gives no answer, and: the machine presents another key than the pinned one | `server_unknown`, `unreachable`, `ssh_key_refused`, `spillway_env_missing`, `legacy_spillway_env`, `unexpected_answer`, `host_key_changed` |
 | `environment_roles` | no role, or one a remote environment cannot have | `invalid_request` |
-| `github_app_save` | malformed client id | `invalid_request` |
+| `github_app_check` | malformed client id | `invalid_request` |
+| | GitHub does not know it | `unknown_client_id` |
+| | the device flow of the app is off | `device_flow_disabled` |
 | `github_link_start` | no GitHub App is set | `no_github_app` |
 | | no system keychain (before any code is shown) | `failed` |
 | `github_link_poll` | no link was started | `no_link_pending` |
-| | refused on GitHub, expired, or GitHub or the keychain fails: the link is to be started again | `failed` |
+| | refused on GitHub: the link is to be started again, as for the next two | `link_refused` |
+| | the code expired | `code_expired` |
+| | GitHub or the keychain fails | `failed` |
+| `github_access` | not linked, or GitHub does not answer | `failed` |
 | `project_create`, `project_deploy`, `project_step`, `project_abandon` | malformed owner, name or repository; unknown environment (not for `project_abandon`); no such deployment, or none with a step left | `invalid_request` |
 | | the environment does not answer or shares no contract (not for `project_abandon`) | `unreachable`, `incompatible_contract` |
 | | the same repository is already being deployed by this application | `already_running` |
@@ -548,6 +593,16 @@ The first connection to an unconfirmed machine does authenticate and ask for `ve
 | `github_repositories` | not linked, or GitHub does not answer | `failed` |
 
 An incompatible environment can be added: `blocked` says why, and every action on it stays refused.
+
+### The account setup
+
+Four steps, one at a time over the window: create the app, give its client id, link the account,
+install the app. Nothing is kept of the progress: each step is known by asking (`github_app`,
+`github_status`, `github_access`), so the setup is taken up again at the first step that does not
+hold. Creating the app is the one step the operator confirms, since GitHub gives no way to see it
+before the client id. While the app is being installed, `github_access` is asked after 1, 2, 3, 4,
+then every 5 seconds, only while that step is shown and for 15 minutes at most. After that the
+operator asks again with a button.
 
 ### The GitHub token
 

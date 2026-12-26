@@ -14,8 +14,8 @@ fournit aucune, et aucune n'est partagée : le propriétaire d'une app peut agir
 installée, la vôtre doit donc vous appartenir. Elle n'a besoin ni de clé privée, ni de client secret, ni
 de webhook.
 
-1. Lancez `spillway github app` et ouvrez l'adresse affichée, ou utilisez **Ouvrir le formulaire GitHub**
-   dans l'application : le formulaire est rempli, permissions comprises. À la main : votre photo >
+1. Lancez `spillway github app` et ouvrez l'adresse affichée, ou utilisez **Configurer GitHub** dans
+   l'application : le formulaire est rempli, permissions comprises. À la main : votre photo >
    **Settings** > **Developer settings** > **GitHub Apps** > **New GitHub App**.
 2. **GitHub App name** : un nom libre, de 34 caractères au plus.
 3. Cochez **Enable Device Flow** (l'adresse ne peut pas le faire).
@@ -145,4 +145,4 @@ spillway project key acme/demo --env dev-server-1 --rotate   # new key, to add b
 ```
 
 Après une rotation, supprimez l'ancienne clé sur GitHub (son empreinte est affichée).
-<!-- translates: ca78f7facbc19909c4e668c420e129684ba889ed -->
+<!-- translates: d56424ce4e2fb498d61aba063746ffdb1d8ff26a -->
