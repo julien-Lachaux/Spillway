@@ -50,12 +50,19 @@ upload) cp "$1" "$release/" ;;
 esac
 "#;
 
-/// Signs nothing: it records its arguments and writes a placeholder.
+/// Signs nothing: it records its arguments and writes a placeholder, to the file of `-x` or, as
+/// minisign 2 does with an SLH-DSA key, to a name that no release has.
 const MINISIGN: &str = r#"set -eu
 echo "$*" >>"$FAKE_RELEASES/minisign.log"
-case $1 in
--S) echo fake >checksums.txt.minisig ;;
--V) exit "${FAKE_VERIFY:-0}" ;;
+mode=$1 signature=checksums.txt.minisig2
+while [ $# -gt 0 ]; do
+  if [ "$1" = -x ]; then signature=$2; fi
+  shift
+done
+case $mode in
+-S) echo fake >"$signature" ;;
+-V) [ -f "$signature" ] || exit 1
+  exit "${FAKE_VERIFY:-0}" ;;
 esac
 "#;
 
@@ -321,7 +328,8 @@ fn a_signature_that_the_public_key_refuses_is_not_uploaded() {
     assert!(!f.signed());
 }
 
-/// The signature of the real `minisign` is one that `self-update` accepts.
+/// The signature of the real `minisign` is one that `self-update` accepts. The key is of the
+/// default algorithm of the installed version: SLH-DSA since minisign 2, Ed25519 before.
 #[test]
 fn a_real_signature_is_prehashed_and_names_the_version() {
     if !["/usr/bin/minisign", "/bin/minisign"]

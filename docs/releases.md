@@ -26,7 +26,8 @@ leaves that data behind.
 
 ### 1. The key
 
-On the workstation, with `minisign`, `git` and `gh` (logged in) installed:
+On the workstation, with `minisign` 2 or later (`minisign -v`), `git` and `gh` (logged in)
+installed:
 
 ```bash
 mkdir -p ~/.minisign && chmod 700 ~/.minisign
@@ -35,6 +36,12 @@ minisign -G -p ~/.minisign/spillway-release.pub -s ~/.minisign/spillway-release.
 
 Give it a passphrase (do not use `-W`, which leaves the key unprotected). Keep a copy of the
 secret key and of the passphrase somewhere safe, apart from each other.
+
+minisign 2 makes an SLH-DSA key (post-quantum), whose public half starts with `U0`, and says that
+minisign 0.12 and earlier cannot verify its signatures. That is expected: Spillway's binaries
+verify them on their own, without the `minisign` command. Only a check by hand needs minisign 2,
+which Debian 13 does not have (it ships 0.12): do it on the workstation. An Ed25519 key (`RW`,
+`minisign -G -E`) works too, and every version of minisign verifies it.
 
 ### 2. The public key on each environment
 

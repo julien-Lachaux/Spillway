@@ -48,9 +48,11 @@ read -r -p "Type $tag to sign them: " answer || answer=
 [ "$answer" = "$tag" ] || die "not signed"
 
 # `self-update` wants the version as a word of the trusted comment, and a prehashed signature.
-minisign -S -H -s "$key" -m checksums.txt -t "spillway $tag"
-minisign -V -p "$public" -m checksums.txt || die "the signature does not match $3: wrong key"
-gh release upload "$tag" checksums.txt.minisig --clobber
+# `-x`: with an SLH-DSA key, minisign 2 would name the signature checksums.txt.minisig2.
+signature=checksums.txt.minisig
+minisign -S -H -s "$key" -m checksums.txt -x "$signature" -t "spillway $tag"
+minisign -V -p "$public" -m checksums.txt -x "$signature" || die "the signature does not match $3: wrong key"
+gh release upload "$tag" "$signature" --clobber
 
 echo
 echo "Signed. Publish with:  gh release edit $tag --draft=false"
