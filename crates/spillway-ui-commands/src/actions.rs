@@ -355,7 +355,10 @@ impl<F: Fleet> App<F> {
         self.changed();
         done.map_err(|problem| {
             let mut error = CommandError::from(problem);
-            for address in [github, gitlab].into_iter().filter(|a| !a.is_empty()) {
+            let mut addresses = [github, gitlab];
+            // The longer first: one address may be the end of the other.
+            addresses.sort_by_key(|a| std::cmp::Reverse(a.len()));
+            for address in addresses.into_iter().filter(|a| !a.is_empty()) {
                 error.message = error.message.replace(address, "…");
             }
             error

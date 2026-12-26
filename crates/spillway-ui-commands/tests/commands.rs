@@ -18,6 +18,8 @@ struct World {
     /// Orchestrators that do not answer while their environment does.
     no_orchestrator: HashSet<String>,
     refused: HashMap<String, ErrorCode>,
+    /// What a refusal of this command says.
+    says: HashMap<String, String>,
     /// Every command sent: `environment command args`.
     sent: Vec<(String, String, Value)>,
     opened: Vec<String>,
@@ -101,7 +103,10 @@ impl Fleet for Fake {
         if let Some(code) = world.refused.get(command) {
             return Err(Problem::Refused(ContractError::new(
                 *code,
-                "refused\u{1b}[2J",
+                world
+                    .says
+                    .get(command)
+                    .map_or("refused\u{1b}[2J", String::as_str),
             )));
         }
         world
@@ -961,6 +966,24 @@ fn the_identity_is_read_and_set_without_an_address_coming_back() {
     // Arguments that do not parse are not repeated either.
     let wrong = json!({"environment": "dev-1", "github": ["a@example.com"], "gitlab": ""});
     assert_eq!(s.code("identity_setup", wrong), "invalid_request");
+}
+
+#[test]
+fn a_refusal_of_the_identity_is_given_without_the_addresses() {
+    let s = setup();
+    let command = "identity.setup";
+    // The first address is the end of the second.
+    let said = "cannot write b.a@example.com nor a@example.com (a@example.com)";
+    s.fleet
+        .world()
+        .refused
+        .insert(command.into(), ErrorCode::InvalidRequest);
+    s.fleet.world().says.insert(command.into(), said.into());
+    let args = json!({"environment": "dev-1", "github": "a@example.com",
+                      "gitlab": "b.a@example.com"});
+    let error = s.app.dispatch("identity_setup", args).unwrap_err();
+    assert_eq!(error.code, "invalid_request");
+    assert_eq!(error.message, "cannot write … nor … (…)");
 }
 
 #[test]
