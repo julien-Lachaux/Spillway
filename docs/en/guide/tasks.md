@@ -1,0 +1,45 @@
+# Tasks
+
+[Français](../../fr/guide/tasks.md)
+
+A task hands work to an agent, on its own branch and workspace.
+
+## What a task needs
+
+- an orchestrator that runs and manages the project
+  ([commands](../orchestrator.md#client-commands));
+- an environment of the project with the `dev` role, a free place and a configured
+  [provider](../spillway-env.md#agents);
+- the [model matrix](../model-routing.md), which says which models each level may use.
+
+**Stay there while tasks run.** Until approvals belong to an account that agents cannot use, an agent
+could forge one.
+
+## Create a task
+
+Choose **Nouvelle tâche** (key `t`). Describe the expected result, the constraints and the tests to
+write. The level, from 1 to 5, sets the possible models. The highest one waits for your approval,
+unless the matrix exempts the project or the agent.
+
+## Follow it
+
+1. The agent works in its workspace.
+2. The project's tests run, if it declares any.
+3. Two other agents review the code, then the security.
+4. The accepted work waits to be [published](../orchestrator.md#publication) from this computer.
+
+After two failures (red tests, refused review), the task moves up a level. It never moves down.
+
+| The task waits for | What to do |
+| --- | --- |
+| validation de l'opérateur | approve the highest level with **Valider le niveau 5** |
+| aucun environnement, limite atteinte | free a place, or raise the limit |
+| aucun modèle | wait for the quotas, or complete the matrix |
+| une décision de l'opérateur | read the log of the task: something was refused |
+| environnement injoignable | bring the machine back; the task is not started elsewhere |
+| la publication | run `spillway task publish` |
+
+## Stop or retry
+
+**Arrêter la tâche** ends the agent's session and keeps the workspace. **Relancer la tâche** makes a
+new attempt.

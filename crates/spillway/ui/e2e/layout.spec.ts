@@ -1,0 +1,98 @@
+import type { Page } from "@playwright/test";
+
+import { axeViolations, expect, open, test } from "./fixtures";
+import { dialogs, screens } from "./screens";
+
+/** Set to write a screenshot of every screen there. */
+const shots = process.env.E2E_SHOTS;
+
+/** The first is wide, the second leaves the content little room, the third is 1280×800 at 200 %. */
+const windows = [
+  ["wide", 1440, 900],
+  ["split", 900, 800],
+  ["zoomed", 640, 400],
+] as const;
+
+/** The screens with a grid, or whose blocks a narrow content squeezes. */
+const shown = screens.filter(([name]) =>
+  /^(overview|environment-|project$|group$|workspace|task-|orchestrator|rules|configuration)/.test(name) &&
+  !dialogs.includes(name),
+);
+
+/** The texts of the content area that stick out of their block, and the blocks that scroll sideways. */
+function overflows(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const main = document.querySelector("main")!;
+    const out: string[] = [];
+    // These scroll or cut on their own, on purpose.
+    const apart = ".scroll, .log, .visually-hidden, .select-field, .select-popup, .row-menu-items, .toasts";
+    const blocks = ".card, .tile, .banner, .todo li, main";
+    const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const element = node.parentElement!;
+      if (!node.textContent!.trim() || element.closest(apart)) continue;
+      const block = element.closest(blocks)!.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const box of range.getClientRects()) {
+        if (box.width && (box.right > block.right + 1 || box.left < block.left - 1)) {
+          out.push(node.textContent!.trim());
+        }
+      }
+    }
+    for (const block of [document.documentElement, main, ...main.querySelectorAll<HTMLElement>(".card, .tile, .banner")]) {
+      if (block.scrollWidth > block.clientWidth) out.push(`${block.tagName}.${block.className} scrolls sideways`);
+    }
+    return out;
+  });
+}
+
+for (const [size, width, height] of windows) {
+  test(`no text leaves its block, ${size} window`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height });
+    for (const [name, hash] of shown) {
+      await open(page, hash);
+      expect(await overflows(page), name).toEqual([]);
+      expect(await axeViolations(page), name).toEqual([]);
+      if (shots) await page.screenshot({ path: `${shots}/${info.project.name}/${size}-${name}.png`, fullPage: true });
+    }
+  });
+}
+
+const columns = (page: Page, grid: string) =>
+  page.locator(grid).first().evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(" ").filter((track) => track !== "0px").length);
+
+test("grids follow the width of the content, not of the window", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // As a panel beside the content would: the window keeps its width.
+  const narrow = () => page.locator(".column").evaluate((element) => (element.style.maxWidth = "520px"));
+
+  await open(page, "#/overview");
+  expect(await columns(page, ".kpis")).toBe(4);
+  await narrow();
+  expect(await columns(page, ".kpis")).toBe(2);
+  expect(await columns(page, ".cards")).toBe(1);
+  expect(await overflows(page)).toEqual([]);
+
+  await open(page, "#/environments/dev-server-1");
+  await narrow();
+  expect(await columns(page, ".detail-cards")).toBe(1);
+  expect(await overflows(page)).toEqual([]);
+
+  await open(page, "#/tasks/local%2Ft-3");
+  await narrow();
+  expect(await columns(page, ".columns")).toBe(1);
+  expect(await overflows(page)).toEqual([]);
+});
+
+// A size container must not become the frame of what floats inside it.
+test("the menu of a row stays beside its button", async ({ page }) => {
+  await open(page, "#/workspaces");
+  const menu = page.locator(".row-menu").first();
+  await menu.locator("summary").click();
+  const button = (await menu.locator("summary").boundingBox())!;
+  const items = (await menu.locator(".row-menu-items").boundingBox())!;
+  expect(Math.abs(items.x + items.width - (button.x + button.width))).toBeLessThanOrEqual(1);
+  const gap = items.y > button.y ? items.y - button.y - button.height : button.y - items.y - items.height;
+  expect(Math.abs(gap - 4)).toBeLessThanOrEqual(1);
+});

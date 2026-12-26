@@ -53,6 +53,11 @@ Commands:
                       delete the clone, its worktrees, key and SSH alias
   repo move <project> <group>|--root
                       move a project into a group, or back to the root
+  group list          groups of projects and their shared context
+  group set <name> --description <text> --context <url>|--no-context
+                      create a group, or replace what it says
+  group sync <name> --context <url>
+                      clone or update its shared context, when it is that repository
   identity show <model>|--human
                       Git identity of a model or of the operator
   identity export <model>|--human
@@ -60,10 +65,15 @@ Commands:
   identity status     whether the Git identity is configured
   identity setup --github-email <address> --gitlab-email <address>
                       configure Git to use it
+  project review [<project>] [--workspace <slug>] [--pending] [--contents]
+                      the project's up, down, test and rule commands and the files they
+                      cover: what the operator account approves on a remote environment
   project approve <project> [--workspace <slug>] [--fingerprint <fingerprint>]
-                      operator only (--actor operator): show the project's up, down, test
-                      and rule commands and their fingerprint; with it, approve them on this
-                      environment
+                      local environment, operator only (--actor operator): show these
+                      commands and their fingerprint; with it, approve them
+  project approve --from <file|-> [--fingerprint <fingerprint>]
+                      remote environment, under the operator account: the same for a copy
+                      made by `project review --contents --json`
   workspace list [--project <project>]
   workspace show <slug>
   workspace up <project> <branch> [--base <ref>]
@@ -82,6 +92,7 @@ Commands:
   agent stop <slug>   end the session and its processes (operator, orchestrator)
   agent logs <slug> [--tail <n>]
   project definition <project> [--base <branch>] [--fetch]
+  project run-settings <project> [--base <branch>]
                       the definition, agent overlays and rules of the base branch
   project refs <project>
                       branches and pull requests of the forge, read with the deploy key
@@ -156,6 +167,10 @@ pub enum Invocation {
     SelfUpdate {
         agent_user: String,
     },
+    /// `egress <list>`, run by a gateway container: the command line only.
+    Egress {
+        list: String,
+    },
     Run(Request),
 }
 
@@ -213,6 +228,9 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
             agent_user: agent_user.into(),
         });
     }
+    if let ["egress", list] = words[..] {
+        return Ok(Invocation::Egress { list: list.into() });
+    }
     if let ["agent", "supervise", slug] = words[..] {
         return Ok(Invocation::Supervise { slug: slug.into() });
     }
@@ -227,6 +245,7 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
         words.first(),
         Some(
             &("repo"
+                | "group"
                 | "identity"
                 | "project"
                 | "workspace"
@@ -273,7 +292,7 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
                 actor: actor.unwrap_or_else(|| declared_actor(model)),
                 args: Map::new(),
             };
-            let flags = matches!(group, "repo" | "identity")
+            let flags = matches!(group, "repo" | "group" | "identity")
                 || request.command.starts_with("environment.request-");
             if flags && crate::command::is_known(&request.command) {
                 request.args = crate::command_line::args(&request.command, rest).map_err(usage)?;
