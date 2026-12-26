@@ -444,6 +444,13 @@ tbody tr:hover :is(td, th) {
   background: color-mix(in oklab, var(--color-row-hover) 2.5%, transparent);
 }
 
+/* A second line under the name of a row. */
+tbody th .wrap {
+  display: block;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -2478,6 +2485,10 @@ tr.is-stale > td a {
   border: 1px solid var(--color-divider);
   border-radius: 6px;
   color: var(--color-text);
+}
+
+.form label.choice .detail {
+  display: block;
 }
 
 .form label.choice:has(:checked) {

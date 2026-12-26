@@ -30,6 +30,11 @@ export const screens: [string, string, string, string][] = [
   ["task-unknown", "#/tasks/local%2Fnothing", "Tâches", "Cette tâche n'est pas connue."],
   ["groups", "#/groups", "Groupes", "tools/demo-cli"],
   ["group", "#/groups/tools", "tools", "Projets du groupe"],
+  ["group-differs", "#/groups/site", "site", "acme/other-context"],
+  ["group-unknown", "#/groups/nothing", "Groupes", "Ce groupe n'est pas connu."],
+  ["new-group", "#/new-group", "Nouveau groupe", "Dépôt de contexte partagé"],
+  ["edit-group", "#/groups/tools/edit", "Modifier le groupe tools", "Enregistrer"],
+  ["edit-group-differs", "#/groups/site/edit", "Modifier le groupe site", "Version à garder"],
   ["new-task", "#/tasks/new", "Nouvelle tâche", "Consignes"],
   ["welcome", "#/welcome", "Bienvenue dans Spillway", "Ajoutez un environnement"],
   ["add-environment", "#/add-environment", "Ajouter un environnement", "Serveur distant (SSH)"],
@@ -52,4 +57,4 @@ export const screens: [string, string, string, string][] = [
 ];
 
 /** The screens which are a dialog over their list: it holds the focus and the pointer. */
-export const dialogs = ["new-workspace", "new-task", "add-environment", "new-project"];
+export const dialogs = ["new-workspace", "new-task", "add-environment", "new-project", "new-group", "edit-group", "edit-group-differs"];
