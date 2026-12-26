@@ -1,5 +1,6 @@
 //! `environment.info`, `environment.check` and `environment.stats`.
 
+use std::path::Path;
 use std::time::Duration;
 
 use spillway_common::envelope::{ContractError, ErrorCode};
@@ -10,6 +11,7 @@ use spillway_common::environment::{
 use spillway_engine::{clean_text, ContainerEngine, EngineCheck, EngineError};
 
 use crate::machine::Machine;
+use crate::sandbox::{sandbox, Sandbox, Tools};
 use crate::settings::{self, Settings, Source};
 use crate::workspaces::{approval, route};
 use crate::{identity, linux, process, projects, requests, runs};
@@ -168,10 +170,10 @@ pub async fn check(
         },
         linux::service_active(machine, linux::COLLECTOR_UNIT),
     );
-    let isolation = isolation_root(machine, settings).map(|root| {
-        let modes = projects::isolation_modes(&root);
-        entry(CheckId::Isolation, modes.ok(), modes.message())
-    });
+    let isolation = match isolation_root(machine, settings) {
+        Some(root) => Some(check_isolation(machine, settings, &root).await),
+        None => None,
+    };
     let approvals = approval::state(machine, settings)
         .filter(|_| settings.may_have_role(Role::Dev))
         .map(|state| match state {
@@ -222,6 +224,21 @@ fn entry(id: CheckId, ok: bool, message: impl AsRef<str>) -> Check {
         ok,
         message: clean_text(message.as_ref(), MAX_MESSAGE_CHARS),
     }
+}
+
+/// The modes of the projects, and that the sandbox works here when one of them asks for it.
+async fn check_isolation(machine: &Machine, settings: &Settings, root: &Path) -> Check {
+    let modes = projects::isolation_modes(root);
+    let mut faults = Vec::new();
+    if modes.sandbox > 0 {
+        if let Err(why) = sandbox(machine).check().await {
+            faults.push(format!("the sandbox does not work: {why}"));
+        }
+        faults.extend(Tools::load(machine, settings.kind, root).err());
+    }
+    let ok = faults.is_empty() && !modes.mixed();
+    faults.push(modes.message());
+    entry(CheckId::Isolation, ok, faults.join("; "))
 }
 
 fn check_settings(settings: &Settings) -> Check {

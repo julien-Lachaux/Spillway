@@ -103,6 +103,13 @@ describe("the start of a workspace", () => {
     expect(states(list)).toEqual(["En cours…"]);
   });
 
+  it("has the three steps once past the worktree, without a command to start it", async () => {
+    const all = withWorkspace({ state: "starting", step: "containers", url: null }, { has_up_command: false });
+    const screen = mount(fakeClient({ environments: all }), hash);
+    const list = await screen.findByRole("list", { name: "Démarrage en cours" });
+    expect(states(list)).toEqual(["Terminé", "En cours…", "En attente"]);
+  });
+
   it("does not guess the step an older environment does not say", async () => {
     const all = withWorkspace({ state: "starting", step: null });
     const screen = mount(fakeClient({ environments: all }), hash);

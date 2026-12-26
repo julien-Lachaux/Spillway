@@ -6,7 +6,7 @@ use toml_edit::{DocumentMut, Item, Table, Value};
 use super::{agent_settings, validate_toml, Level, Problem, Severity, DEFINITION_PATH};
 
 /// The modes this version of Spillway can provide, as the definition names them.
-pub const ISOLATIONS: [&str; 2] = ["shared", "container"];
+pub const ISOLATIONS: [&str; 2] = ["standard", "container"];
 
 fn problem(code: &str, message: &str, hint: &str) -> Vec<Problem> {
     vec![Problem {
@@ -96,13 +96,13 @@ mod tests {
         assert!(on.starts_with(HEAD), "{on}");
         assert!(on.contains("[agents]\nisolation = \"container\"\n"), "{on}");
         assert!(agent_settings(&on).unwrap().container);
-        let off = set_isolation(&on, "shared", None).unwrap();
-        assert_eq!(off, on.replace("\"container\"", "\"shared\""));
+        let off = set_isolation(&on, "standard", None).unwrap();
+        assert_eq!(off, on.replace("\"container\"", "\"standard\""));
         // Back again, with the image that was kept, and once more without a change.
         assert_eq!(set_isolation(&off, "container", None).unwrap(), on);
         assert_eq!(set_isolation(&on, "container", None).unwrap(), on);
-        assert_eq!(set_isolation(HEAD, "shared", None).unwrap(), HEAD);
-        let commented = off.replace("\"shared\"", "\"shared\" # why");
+        assert_eq!(set_isolation(HEAD, "standard", None).unwrap(), HEAD);
+        let commented = off.replace("\"standard\"", "\"standard\" # why");
         let on = set_isolation(&commented, "container", None).unwrap();
         assert!(on.contains("isolation = \"container\" # why\n"), "{on}");
     }
@@ -134,8 +134,8 @@ mod tests {
         for (text, mode, image) in [
             (HEAD, "sandbox", None),
             (HEAD, "container", Some("--privileged")),
-            ("not toml [", "shared", None),
-            ("schema_version = 1\n", "shared", None),
+            ("not toml [", "standard", None),
+            ("schema_version = 1\n", "standard", None),
         ] {
             assert!(set_isolation(text, mode, image).is_err(), "{text} {mode}");
         }

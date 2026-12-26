@@ -177,10 +177,10 @@ caller's. Its time limit is the project's `timeout_seconds`, else
 worktree only and has no URL.
 
 The workspace object of `up`, `show` and `list` says where a start is in its `step` field:
-`worktree`, `containers` (the project's command and the audit of its containers) or `route` (the
-route and the wait for the URL). It is set while the state is `starting`, keeps the step a start
-stopped at once it is `failed`, and is `null` otherwise. A project without `workspace.up` has the
-`worktree` step only. An older `spillway-env` does not send the field, and a client ignores a
+`worktree`, `containers` (the project's command or declared containers, then their audit) or `route`
+(the route and the wait for the URL). It is set while the state is `starting`, keeps the step a start
+stopped at once it is `failed`, and is `null` otherwise. A project with neither `workspace.up` nor
+`workspace.containers` has the `worktree` step only. An older `spillway-env` does not send the field, and a client ignores a
 step it does not know.
 
 A worktree whose `.spillway/lock.toml` pins a newer Spillway than this `spillway-env` is refused
@@ -301,7 +301,7 @@ Over RPC, `agent.start` takes `slug`, `role`, `provider`, `model`, `brief` (64 K
 `agent.start` and `agent.stop` are refused to an actor other than `operator` or `orchestrator`.
 
 **Isolation.** Agents run directly on the environment, under the shared agent account
-(`agents.isolation = "shared"`, the default), or each in a [container of its
+(`agents.isolation = "standard"`, the default), or each in a [container of its
 own](#agents-in-containers) (`"container"`). The definition is read at the default base branch (as last
 fetched) and in the workspace's worktree: either one is enough to ask for containers. When one of them
 cannot be read, `agent start` answers `not_configured`; it never falls back to the environment. The
@@ -390,11 +390,54 @@ stay in the worktree, for the next attempt. Repositories it created are left out
 **Limits**:
 
 - `workspace.up` and `workspace.down` of the project do not run: they are free commands, on files an
-  agent wrote. `workspace up` answers `not_configured` when the definition declares one.
+  agent wrote. The project [declares its containers](#application-of-an-isolated-project) instead.
+  `workspace up` answers `not_configured` when it only declares a command.
 - A project with submodules is refused.
 - `agent logs` gives the last 5000 lines once the session has ended.
 - A listed domain is a way out for whatever the agent can read. Keep the list short.
 - Filters of the environment's own Git configuration, such as LFS, run on files the agent wrote.
+
+### Application of an isolated project
+
+`workspace up` creates the containers that the worktree declares:
+
+```toml
+[workspace.containers.app]
+image = "docker.io/library/node:22@sha256:<digest>"
+command = ["npm", "run", "dev"]
+worktree = "read-write"      # the branch's files, in /workspace
+port = 3000                  # this container serves the URL; exactly one does
+tmpfs = ["/tmp"]
+
+[workspace.containers.db]
+image = "docker.io/library/postgres:17@sha256:<digest>"
+env = { POSTGRES_HOST_AUTH_METHOD = "trust" }
+volumes = { data = "/var/lib/postgresql/data" }
+tmpfs = ["/run/postgresql", "/tmp"]
+capabilities = ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]
+```
+
+- **Images** are pulled by the operator, under the agent account, with the gateway's. `workspace up`
+  names the one that is missing.
+- **Network.** The containers reach each other by name (`db:5432`) and nothing else: neither the
+  Internet, nor another workspace, nor the environment. The application must listen on every interface
+  (`0.0.0.0`). Install the dependencies in the worktree with the agent, whose gateway lets the listed
+  domain names through.
+- **Files.** The root file system is read-only. Give a volume or a `tmpfs` to each folder that is
+  written to. Volumes are kept by the next `workspace up` and removed by `workspace down`.
+- **Limits.** Each container has the environment's (`SPILLWAY_WORKSPACE_CONTAINER_*`).
+  `[workspace.limits]` can lower them, not raise them. All of them together also stay under the
+  workspace's ceiling (`SPILLWAY_WORKSPACE_CPUS`, `SPILLWAY_WORKSPACE_MEMORY`), however many there are:
+  above it, the kernel stops one of their processes, and the engine does not always say that memory was
+  the reason. The number of processes is limited per container only.
+- **Start.** The one that serves starts last, without waiting for the others to be ready: it has to
+  try again until they are. A container that stops is not started again.
+- `workspace up` answers `busy` while an agent works in the workspace.
+- **Back to `standard`.** The next `workspace up` removes these containers, then runs the project's command.
+  The volumes stay until `workspace down`.
+
+These containers get `SPILLWAY_WORKSPACE_SLUG`, `SPILLWAY_WORKSPACE_HOST` and `SPILLWAY_WORKSPACE_URL`.
+No approval is asked for: nothing of the project runs on the environment.
 
 ## Definition and tests at the base branch
 
@@ -814,6 +857,7 @@ do not replace them.
 | `SPILLWAY_EDGE_NETWORK` | `edge` | network shared with the proxy |
 | `SPILLWAY_PROXY_PORT` | 8880 | local only: port of the proxy, in the URLs |
 | `SPILLWAY_AGENT_CONTAINER_CPUS`, `..._MEMORY`, `..._PIDS` | 2, `4g`, 512 | limits of the container of an isolated agent |
+| `SPILLWAY_WORKSPACE_CPUS`, `SPILLWAY_WORKSPACE_MEMORY` | 2, `2g` | ceiling of all the containers of an isolated workspace together |
 | `SPILLWAY_GATEWAY_IMAGE` | a `distroless/cc` image | image of the gateway of isolated agents, pinned by digest; the message of `agent start` names the default one |
 | `SPILLWAY_METRICS_RETENTION_DAYS` | 30 | days of CPU and memory history, 1 to 365 |
 

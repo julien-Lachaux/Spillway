@@ -559,6 +559,78 @@ fn an_environment_of_isolated_projects_passes_the_isolation_check() {
     assert_eq!(info["warnings"], serde_json::json!([]), "{info}");
 }
 
+/// A service manager that applies the limits it is asked, or says so, then runs the program.
+const SCOPES: &str = "case \"$*\" in --version) echo 'systemd 257 (257.9-1)'; exit ;; \
+     *memory.max*) printf '67108864\\n0\\n%s\\n50000 100000\\n' \"${PIDS:-50}\"; exit ;; esac\n\
+     while [ \"$1\" != -- ]; do shift; done; shift; exec \"$@\"";
+
+#[test]
+fn a_sandbox_that_does_not_work_fails_the_isolation_check() {
+    let m = Machine::new();
+    m.write(
+        "home/spillway/one/repo/.spillway/project.toml",
+        "[agents]\nisolation = \"sandbox\"\n",
+    );
+    let isolation = || {
+        let report = data(&m.call("environment.check"));
+        let found = check(&report, "isolation").unwrap();
+        let message = found["message"].as_str().unwrap().to_string();
+        (found["ok"] == true, message)
+    };
+    let refused = |why: &str| {
+        let (ok, message) = isolation();
+        assert!(!ok && message.contains(why), "{why}: {message}");
+    };
+    refused("bwrap is not installed");
+    m.program("bwrap", "echo bubblewrap 0.6.1");
+    refused("bwrap is older than 0.8");
+    let bwrap = "[ \"$1\" != --version ] || { echo bubblewrap 0.9.0; exit; }";
+    m.program("bwrap", bwrap);
+    refused("systemd-run is not installed");
+    m.program("systemd-run", &SCOPES.replace(":-50", ":-max"));
+    refused("does not apply these limits: processes");
+    m.program("systemd-run", SCOPES);
+    let restricted = "echo 'bwrap: setting up uid map: Permission denied' >&2; exit 1";
+    m.program("bwrap", &format!("{bwrap}\n{restricted}"));
+    refused("AppArmor");
+
+    // The trial is a whole sandbox, with its filter as its standard input.
+    let filtered = "[ $(head -c 200 | wc -c) -gt 64 ] || exit 1\n\
+                    case \"$*\" in *--unshare-net*--seccomp*'-- /bin/sh -c :') ;; *) exit 1 ;; esac";
+    m.program("bwrap", &format!("{bwrap}\n{filtered}"));
+    let (ok, message) = isolation();
+    assert!(ok, "{message}");
+    assert!(message.contains("(1 sandbox)"), "{message}");
+
+    m.write("root/etc/spillway/sandbox.toml", "folders = [\"/etc\"]\n");
+    refused("holds more than programs");
+}
+
+#[test]
+#[ignore = "needs bubblewrap: set SPILLWAY_E2E_SANDBOX=1"]
+fn a_real_sandbox_starts() {
+    let m = Machine::new();
+    m.write(
+        "home/spillway/one/repo/.spillway/project.toml",
+        "[agents]\nisolation = \"sandbox\"\n",
+    );
+    m.program("bwrap", "exec /usr/bin/bwrap \"$@\"");
+    match std::env::var("SPILLWAY_E2E_NO_LIMITS").is_ok() {
+        true => m.program("systemd-run", SCOPES),
+        false => m.program("systemd-run", "exec /usr/bin/systemd-run \"$@\""),
+    }
+    let mut command = m.command(&["rpc"]);
+    for name in ["XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"] {
+        if let Some(value) = std::env::var_os(name) {
+            command.env(name, value);
+        }
+    }
+    let request = br#"{"contract":1,"command":"environment.check"}"#;
+    let report = data(&feed(command, request));
+    let isolation = check(&report, "isolation").unwrap();
+    assert_eq!(isolation["ok"], true, "{isolation}");
+}
+
 // --- environment.stats ------------------------------------------------------
 
 #[test]

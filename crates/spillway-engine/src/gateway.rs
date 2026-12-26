@@ -73,6 +73,32 @@ pub(crate) fn pinned(what: &str, image: &ImageRef) -> Result<(), EngineError> {
     }
 }
 
+/// `spillway-env` itself in a container, with `args`: a user that owns nothing, no network yet.
+pub(crate) fn program_container(
+    name: ContainerName,
+    image: ImageRef,
+    program: &Path,
+    args: &[&str],
+    labels: Labels,
+) -> Result<ContainerSpec, EngineError> {
+    pinned("gateway", &image)?;
+    let limits = ResourceLimits::new(CPUS, MEMORY_BYTES, PIDS)?;
+    let mut spec = ContainerSpec::new(name, image, labels, limits);
+    spec.argv = [PROGRAM]
+        .iter()
+        .chain(args)
+        .map(ToString::to_string)
+        .collect();
+    spec.skip_entrypoint = true;
+    spec.security.user = Some(USER.into());
+    spec.mounts.push(Mount::Bind {
+        source: utf8("gateway program", program)?.into(),
+        target: PROGRAM.into(),
+        read_only: true,
+    });
+    Ok(spec)
+}
+
 /// The gateway between `inside`, a network without a route, and `outside`.
 pub fn container(
     gateway: Gateway<'_>,
@@ -81,22 +107,18 @@ pub fn container(
     inside: &NetworkName,
     outside: &NetworkName,
 ) -> Result<ContainerSpec, EngineError> {
-    pinned("gateway", &gateway.image)?;
-    let limits = ResourceLimits::new(CPUS, MEMORY_BYTES, PIDS)?;
-    let mut spec = ContainerSpec::new(name, gateway.image, labels, limits);
-    spec.argv = [PROGRAM, "egress", RULES].map(str::to_string).to_vec();
-    spec.skip_entrypoint = true;
-    spec.security.user = Some(USER.into());
-    for (what, source, target) in [
-        ("gateway program", gateway.program, PROGRAM),
-        ("allowed domains", gateway.rules, RULES),
-    ] {
-        spec.mounts.push(Mount::Bind {
-            source: utf8(what, source)?.into(),
-            target: target.into(),
-            read_only: true,
-        });
-    }
+    let mut spec = program_container(
+        name,
+        gateway.image,
+        gateway.program,
+        &["egress", RULES],
+        labels,
+    )?;
+    spec.mounts.push(Mount::Bind {
+        source: utf8("allowed domains", gateway.rules)?.into(),
+        target: RULES.into(),
+        read_only: true,
+    });
     spec.networks = vec![
         NetworkAttachment {
             network: inside.clone(),

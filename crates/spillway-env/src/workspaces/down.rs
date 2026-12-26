@@ -11,7 +11,7 @@ use super::approval::Hook;
 use super::git::Git;
 use super::project::{self, Definition};
 use super::store::{canonical, Record};
-use super::{agent, engine_error, runtime, tests_run, up, Context, Output};
+use super::{agent, application, engine_error, runtime, tests_run, up, Context, Output};
 
 #[derive(Debug, Serialize)]
 pub struct RemovedObject {
@@ -76,7 +76,11 @@ pub async fn run(context: &Context<'_>, slug: &str, force: bool) -> Result<Outpu
     record.step = None;
     record.error = None;
     context.store.save(&record)?;
-    match remove(context, &git, &mut record, definition, force).await {
+    let removed = match remove(context, &git, &mut record, definition, force).await {
+        Ok(removed) => application::forget(context, slug).await.map(|()| removed),
+        Err(error) => Err(error),
+    };
+    match removed {
         Ok(removed) => {
             if let Some(project) = &project {
                 git.prune_worktrees(&project.repo).await?;
@@ -187,7 +191,7 @@ async fn run_down(
     record: &mut Record,
     definition: Result<Definition, ContractError>,
 ) {
-    // Not known is not "shared": the files may be an isolated agent's.
+    // Not known is not "standard": the files may be an isolated agent's.
     let why = match agent::isolation(context, record).await {
         Ok(None) => None,
         // Nor did its `up` run.

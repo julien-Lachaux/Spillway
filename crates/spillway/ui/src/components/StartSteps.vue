@@ -7,12 +7,18 @@ import { startText } from "../strings";
 
 const props = defineProps<{
   workspace: Workspace;
-  /** `false`: the project declares no `workspace.up`, so there is nothing after the worktree. */
+  /**
+   * `false`: the project declares no `workspace.up`. A step past the worktree still shows the three:
+   * an isolated project starts the containers it declares instead.
+   */
   hasUp: boolean;
 }>();
 
 const id = useId();
-const steps = computed<StartStep[]>(() => (props.hasUp ? ["worktree", "containers", "route"] : ["worktree"]));
+const steps = computed<StartStep[]>(() => {
+  const past = props.workspace.step === "containers" || props.workspace.step === "route";
+  return props.hasUp || past ? ["worktree", "containers", "route"] : ["worktree"];
+});
 /** `-1`: not said, or a step this view does not know. */
 const at = computed(() => (props.workspace.step ? steps.value.indexOf(props.workspace.step) : -1));
 const starting = computed(() => props.workspace.state === "starting");

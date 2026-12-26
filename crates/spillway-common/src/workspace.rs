@@ -28,14 +28,14 @@ impl WorkspaceState {
     }
 }
 
-/// Where a start (`workspace.up`) is. A project without a `workspace.up` command has the first
-/// step only.
+/// Where a start (`workspace.up`) is. A project with neither a `workspace.up` command nor declared
+/// containers has the first step only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum StartStep {
     /// The worktree is being made.
     Worktree,
-    /// The project's command runs and its containers are audited.
+    /// The project's command or declared containers start, then are audited.
     Containers,
     /// The route is written and the URL waited for.
     Route,
