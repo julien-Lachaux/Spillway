@@ -230,7 +230,7 @@ describe("the status bar", () => {
     mount(fakeClient(), "#/overview");
     const bar = await page.findByRole("contentinfo", { name: "État des environnements" });
     expect(bar.textContent).toContain("local 2/4 ateliers");
-    expect(bar.textContent).toContain("dev-server-2  injoignable");
+    expect(bar.textContent).toContain("dev-server-2 injoignable");
     expect(bar.textContent).toContain("Orchestrateur : 1 en cours, 1 en attente");
   });
 });

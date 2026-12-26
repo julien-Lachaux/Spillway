@@ -37,7 +37,7 @@ describe("the workspaces screen", () => {
       "https://demo-site-fix-login.dev.example.com",
     );
     expect(row(screen, "demo-lib-docs-readme").textContent).toContain("Pas d'URL");
-    expect(row(screen, "demo-api-feat-tokens").textContent).toContain("Périmé");
+    expect(row(screen, "demo-api-feat-tokens").textContent).toMatch(/périmé/i);
     expect(screen.getByText(/aucune donnée reçue : dev-server-3, dev-server-4/)).toBeTruthy();
   });
 

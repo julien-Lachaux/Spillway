@@ -66,6 +66,23 @@ test("rebinds a key, which then works", async ({ page }) => {
   await expect(title(page)).toHaveText("Environnements");
 });
 
+for (const width of [1280, 800]) {
+  test(`the status bar holds on one line at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await open(page, "#/overview");
+    const bar = page.getByRole("contentinfo", { name: "État des environnements" });
+    await expect(bar).toContainText("dev-server-2 injoignable");
+    expect((await bar.boundingBox())!.height).toBe(26);
+    for (const kept of [bar.getByText(/^Orchestrateur/), bar.locator(".client-version")]) {
+      const box = (await kept.boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+    }
+    // At the usual width, every environment is there whole.
+    const cut = await bar.locator(".envs").evaluate((element) => element.scrollWidth - element.clientWidth);
+    if (width === 1280) expect(cut).toBeLessThanOrEqual(1);
+  });
+}
+
 test("the status bar never hides the focused control", async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 500 });
   await open(page, "#/configuration");

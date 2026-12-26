@@ -1435,12 +1435,12 @@ code {
 .statusbar {
   display: flex;
   flex: none;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0 18px;
+  gap: 14px;
   box-sizing: border-box;
-  min-height: 26px;
-  padding: 2px 12px;
+  height: 26px;
+  padding: 0 12px;
+  overflow: hidden;
   border-top: 1px solid var(--color-divider);
   background: var(--color-chrome);
   color: var(--color-muted);
@@ -2120,4 +2120,46 @@ td kbd + .detail {
 
 .wizard h1 {
   width: fit-content;
+}
+
+/* Status bar: one line. */
+.statusbar > * {
+  flex: none;
+}
+
+.statusbar > .envs {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 14px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.env {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.env .dot {
+  margin: 0;
+}
+
+.env-name {
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.statusbar > .client-version {
+  margin-left: auto;
+}
+
+/* Last known data: quieter, not faded, so that the text keeps its contrast. */
+tr.is-stale > th,
+tr.is-stale > td,
+tr.is-stale > th a,
+tr.is-stale > td a {
+  color: var(--color-muted);
 }

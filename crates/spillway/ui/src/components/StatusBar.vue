@@ -57,12 +57,13 @@ const waiting = computed(() => count("waiting"));
 
 <template>
   <footer class="statusbar" :aria-label="text.statusBar">
-    <span v-for="line in lines" :key="line.name">
-      <span class="dot" :data-status="line.status" aria-hidden="true"></span>
-      {{ line.name }}
-      <template v-if="line.load">{{ line.load }} <span class="visually-hidden">{{ text.workspacesUnit }}</span></template>
-      {{ line.runs ?? line.state }}
-    </span>
+    <!-- One line: a narrow window cuts the last environments, never the tally nor the version. -->
+    <div class="envs">
+      <span v-for="line in lines" :key="line.name" class="env" :title="line.name">
+        <span class="dot" :data-status="line.status" aria-hidden="true"></span>
+        <span class="env-name">{{ line.name }}</span> <template v-if="line.load">{{ line.load }} <span class="visually-hidden">{{ text.workspacesUnit }} </span></template>{{ line.runs ?? line.state }}
+      </span>
+    </div>
     <span>{{ text.statusTasks(running, waiting) }}</span>
     <span v-if="version" class="client-version">{{ text.clientVersion(version) }}</span>
   </footer>

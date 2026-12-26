@@ -79,6 +79,7 @@ const rows = computed<WorkspaceRow[]>(() =>
         .map((workspace) => ({
           environment: e.name,
           stale: e.status !== "ok",
+          seenAt: e.last_contact,
           workspace,
           worktree: listed.value?.get(e.name)?.worktrees?.items.find((t) => t.workspace === workspace.slug),
           readAt: listed.value?.get(e.name)?.worktrees?.observed_at,
