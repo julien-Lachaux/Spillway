@@ -46,6 +46,8 @@ level, optionally inside a group, under a configurable root:
 - **Groups.** A group is a folder directly under the root holding a `.spillway-group` marker
   and projects. One level only: no group inside a group. A group name must not be a project
   name at the root, and the other way round.
+  Since 2026-12-26 the marker may hold a description and a shared context
+  ([spec-groups.md](spec-groups.md)); an empty one stays valid.
 - **Project reference.** Commands take `<project>` or `<group>/<project>`. A bare name resolves
   if exactly one project has it (at the root or in any group); if several do, refuse and list
   the `<group>/<project>` candidates.

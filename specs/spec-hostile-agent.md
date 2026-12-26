@@ -108,7 +108,7 @@ agent, as `container` does today.
 
 - **Built: the approval covers the scripts.** A command's fingerprint includes the content of the
   worktree files its argv names, and of those the project lists in `workspace.reads`. A modified
-  script asks for a new approval (`docs/spillway-env.md`). A `workspace.down` that is not approved
+  script asks for a new approval (`docs/en/spillway-env.md`). A `workspace.down` that is not approved
   is not run, and the workspace is removed without it, with a warning.
 - **Built: a container writes only inside its workspace.** Any other writable mount fails the
   workspace instead of warning (`spec-container-engine.md`, section 7.1).

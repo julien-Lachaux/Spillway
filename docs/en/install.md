@@ -1,5 +1,7 @@
 # Installing and updating the binaries
 
+[Français](../fr/install.md)
+
 `spillway-env install` puts the binaries an environment needs at one version, taken from the
 GitHub releases of Spillway. Linux only.
 
@@ -24,16 +26,17 @@ declares none yet.
 
 No binary is there yet: download `spillway-env` alone, check it, and let it do the rest. On a
 remote environment, do this as root (from the operator account, `su -`; see the [operator
-account](../scripts/vps-dev-setup/README.md#operator-account)), so that the folder below is root's.
+account](../../scripts/vps-dev-setup/README.md#operator-account)), so that the folder below is root's.
 
 ```bash
 VERSION=x.y.z                      # an exact version, never "latest"
 base=https://github.com/julien-Lachaux/Spillway/releases/download/v$VERSION
 cd "$(mktemp -d)"
-curl --fail --location -O "$base/spillway-env" -O "$base/checksums.txt"
-grep ' spillway-env$' checksums.txt | sha256sum --check --strict &&
-  chmod +x spillway-env &&
-  ./spillway-env install --version "$VERSION" --roles dev
+file=spillway-env                  # on ARM64: spillway-env-aarch64-unknown-linux-gnu
+curl --fail --location -O "$base/$file" -O "$base/checksums.txt"
+grep " $file\$" checksums.txt | sha256sum --check --strict &&
+  chmod +x "$file" &&
+  "./$file" install --version "$VERSION" --roles dev
 ```
 
 ## Update

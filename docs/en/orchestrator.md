@@ -1,7 +1,9 @@
 # spillway-orchestrator
 
+[Français](../fr/orchestrator.md)
+
 Distributes the work between the agents of the projects. Specification:
-[spec-orchestrator.md](../specs/spec-orchestrator.md). Choosing a model is described in
+[spec-orchestrator.md](../../specs/spec-orchestrator.md). Choosing a model is described in
 [model-routing.md](model-routing.md).
 
 **Built so far:** tasks are created, worked on by an agent session, reviewed, and then wait for
@@ -93,7 +95,7 @@ environment by its last part.
 ## What `serve` does
 
 **Not unattended yet** (operator decision, 2026-12-26): until approvals belong to the operator
-account ([spec](../specs/spec-hostile-agent.md#order)), an agent can forge one. Stay there while
+account ([spec](../../specs/spec-hostile-agent.md#order)), an agent can forge one. Stay there while
 `serve` runs tasks.
 
 Every 5 seconds, oldest task first:
@@ -147,6 +149,10 @@ environment. One `workspace.up` at a time: a long one delays the other tasks.
 
 ## Rules
 
+**Not on a machine with unattended agents yet**: a separate operator account is not enough to
+protect which rules are enabled. Until enabling a rule goes through that account, enable none where
+agents run without someone watching.
+
 A project can define reactions in [`.spillway/rules.toml`](spillway-project.md#rules): on a push,
 an opened pull request or a time of day, start an agent or a run. `serve` reads them from the base
 branch of the project. A rule starts nothing until the operator enables it, per environment:
@@ -160,7 +166,8 @@ echo '{"contract":1,"command":"rule.enable","actor":"operator","args":{"project"
   run on a runner that such an environment uses. The command of a run must first be approved on
   the environment that uses the runner (`spillway-env project approve`).
 - `serve` asks the forge every minute, through the deploy key of an environment: there is no
-  webhook and no token. What was there before a rule is enabled starts nothing.
+  webhook and no token. What was there before a rule is enabled starts nothing; the first look after
+  that only takes note.
 - On a workstation, rules only start while it is on. A scheduled time missed by more than 10
   minutes is listed as `skipped`, not caught up.
 - A pull request from a fork is skipped.
