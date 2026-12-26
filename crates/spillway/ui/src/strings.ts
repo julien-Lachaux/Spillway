@@ -866,6 +866,7 @@ export const configurationText = {
   unknownAccess: "Non renseigné",
   test: "Tester",
   testName: (provider: string, environment: string) => `Tester ${provider} sur ${environment}`,
+  testNotRun: "ce fournisseur n'a pas pu être testé seul : mettez à jour l'orchestrateur et les environnements.",
   matrixTitle: "Matrice des modèles",
   matrixNote:
     "Un niveau de difficulté = un niveau de modèles. Dans un niveau, les accès gratuits passent d'abord, puis l'abonnement. Un modèle indisponible cède la place au suivant ; un niveau épuisé fait monter la tâche, jamais descendre. Le plus haut niveau demande une validation.",

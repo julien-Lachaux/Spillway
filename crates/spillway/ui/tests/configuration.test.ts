@@ -109,3 +109,15 @@ describe("the model providers", () => {
     expect(await axeViolations()).toEqual([]);
   });
 });
+
+describe("a provider that cannot be tested alone", () => {
+  it("keeps every row and says so", async () => {
+    const user = userEvent.setup();
+    const client = fakeClient();
+    client.testProviders = async () => ({ ...(await client.configuration()), providers: [] });
+    const screen = mount(client, "#/configuration/providers");
+    await user.click(await screen.findByRole("button", { name: "Tester example-provider sur local" }));
+    expect(await screen.findByText("n'a pas pu être testé seul", { exact: false })).toBeTruthy();
+    expect(screen.getByRole("rowheader", { name: "other-provider" })).toBeTruthy();
+  });
+});
