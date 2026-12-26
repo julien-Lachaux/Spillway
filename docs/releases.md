@@ -11,7 +11,7 @@ its passphrase never go to GitHub: not in the repository, not in a secret, not i
 | Who | Does |
 | --- | --- |
 | CI, `release desktop` (read-only) | builds the application natively on x64 and ARM64, with a pinned toolchain and the view embedded |
-| CI, `release build` (read-only) | checks the tag, builds with a pinned toolchain, writes the `checksums.txt` of all the files |
+| CI, `release build` (read-only) | checks the tag, builds with a pinned toolchain on Ubuntu 24.04, checks that the binaries answer the version and run with the glibc of Debian 13, writes the `checksums.txt` of all the files |
 | CI, `release draft` (can write releases) | creates a **draft** release with those files |
 | Operator | checks and signs the draft, then publishes it |
 
@@ -23,10 +23,10 @@ the draft. Only the title, the notes and the pre-release and latest marks can st
 
 ## Once
 
-Before the first publication, settle the application identifier of the desktop application:
-`identifier` in `crates/spillway/src-tauri/tauri.conf.json` is still `dev.spillway.desktop`.
-Windows keeps the data of the web view under it, so changing it after people run the application
-leaves that data behind.
+The identifier of the desktop application is `dev.spillway.desktop` (`identifier` in
+`crates/spillway/src-tauri/tauri.conf.json`), settled on 2026-12-26. Do not change it once a release
+is out: Windows keeps the data of the web view under it. The view stores nothing there today, so a
+change would only leave a folder behind, but it would lose whatever is stored there later.
 
 ### 1. The key
 
