@@ -265,20 +265,27 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
     project::check_version(&record.worktree, spillway_common::version())?;
     let definition = project::definition(&record.worktree)?;
     let application = !definition.containers.is_empty();
-    let isolated = (application || definition.up.is_some())
-        && agent::isolation(context, record).await?.is_some();
-    let how =
-        match &definition.up {
-            _ if isolated && application => How::Containers,
-            Some(_) if isolated => return Err(ContractError::new(
+    let isolation = match application || definition.up.is_some() {
+        true => agent::isolation(context, record).await?.map(|i| i.mode),
+        false => None,
+    };
+    let isolated = isolation.is_some();
+    let how = match (&definition.up, isolation) {
+        (_, Some(_)) if application => How::Containers,
+        (Some(_), Some(mode)) => {
+            return Err(ContractError::new(
                 ErrorCode::NotConfigured,
-                "the project isolates its agents (agents.isolation = \"container\"): what they \
-                 write does not run on the environment, so its workspace.up command is not run; \
-                 declare the application in workspace.containers",
-            )),
-            Some(argv) => How::Command(argv.clone()),
-            None => How::Nothing,
-        };
+                format!(
+                    "the project isolates its agents (agents.isolation = \"{}\"): what they \
+                     write does not run on the environment, so its workspace.up command is not \
+                     run; declare the application in workspace.containers",
+                    mode.name()
+                ),
+            ))
+        }
+        (Some(argv), None) => How::Command(argv.clone()),
+        (None, _) => How::Nothing,
+    };
     // Replacing the containers of the workspace would take the agent's away.
     let earlier = how != How::Containers && application::was_started(context, &record.slug);
     if (how == How::Containers || earlier) && agent::is_busy(context, &record.slug).await? {

@@ -44,9 +44,15 @@ pub struct Gateway<'a> {
     pub rules: &'a Path,
 }
 
-/// The variables that send the HTTPS and HTTP clients of an isolated container to the gateway.
-pub fn variables() -> [(&'static str, String); 6] {
-    let url = format!("http://{ALIAS}:{PORT}");
+/// The limits of a gateway.
+pub fn limits() -> Result<ResourceLimits, EngineError> {
+    ResourceLimits::new(CPUS, MEMORY_BYTES, PIDS)
+}
+
+/// The variables that send the HTTPS and HTTP clients of an isolated agent to the gateway, which it
+/// sees as `host`.
+pub fn variables(host: &str) -> [(&'static str, String); 6] {
+    let url = format!("http://{host}:{PORT}");
     let direct = "localhost,127.0.0.1,::1".to_string();
     [
         ("HTTPS_PROXY", url.clone()),
@@ -82,8 +88,7 @@ pub(crate) fn program_container(
     labels: Labels,
 ) -> Result<ContainerSpec, EngineError> {
     pinned("gateway", &image)?;
-    let limits = ResourceLimits::new(CPUS, MEMORY_BYTES, PIDS)?;
-    let mut spec = ContainerSpec::new(name, image, labels, limits);
+    let mut spec = ContainerSpec::new(name, image, labels, limits()?);
     spec.argv = [PROGRAM]
         .iter()
         .chain(args)

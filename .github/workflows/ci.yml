@@ -49,6 +49,27 @@ jobs:
         run: cargo build --locked --workspace --all-targets
       - name: Test (unit + CLI end-to-end)
         run: cargo test --locked --workspace
+      # The escape suite, on the real tools: Ubuntu restricts user namespaces until the operator
+      # allows bubblewrap, and the limits need the service manager of the account.
+      - name: Sandbox of agents (bubblewrap)
+        env:
+          SPILLWAY_E2E_SANDBOX: "1"
+          SPILLWAY_E2E_ONLINE: "1"
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y -q bubblewrap
+          sudo loginctl enable-linger "$USER"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          for _ in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/bus" ] && break; sleep 0.2; done
+          try() { cargo test --locked -p spillway-env --test "$1" real_sandbox -- --ignored --nocapture --test-threads=1; }
+          if try cli > restricted.log 2>&1; then echo "expected AppArmor to refuse it" >&2; exit 1; fi
+          grep AppArmor restricted.log
+          printf '%s\n' 'abi <abi/4.0>,' 'include <tunables/global>' \
+            'profile bwrap /usr/bin/bwrap flags=(unconfined) {' '  userns,' '}' |
+            sudo tee /etc/apparmor.d/bwrap > /dev/null
+          sudo apparmor_parser -r /etc/apparmor.d/bwrap
+          try cli
+          try workspaces
       # Its adapter, fake engine and conformance suite are behind features. The end-to-end
       # tests stay ignored: they need a real engine.
       - name: Test spillway-engine (all features)

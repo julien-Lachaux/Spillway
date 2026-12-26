@@ -246,6 +246,8 @@ fn arguments(confined: &Confined<'_>) -> Vec<OsString> {
         add!("--unshare-net");
     }
     add!("--cap-drop", "ALL", "--new-session", "--die-with-parent");
+    // The kernel ends all the others before the first process is seen as ended.
+    add!("--as-pid-1");
     // The filter is the standard input, which the program does not get.
     add!("--seccomp", "0", "--hostname", "sandbox");
     add!("--clearenv");

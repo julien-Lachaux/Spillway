@@ -23,6 +23,7 @@ mod read;
 pub(crate) mod route;
 mod rule_run;
 mod run_settings;
+mod sandboxed;
 mod session;
 pub(crate) mod store;
 mod tests_run;

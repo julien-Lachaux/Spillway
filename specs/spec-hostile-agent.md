@@ -86,15 +86,15 @@ The mode is chosen **per project**:
 | Mode | How the agent runs | `workspace.up` | Protects against a hostile agent |
 | --- | --- | --- | --- |
 | `standard` (default) | a plain agent session, under the agent account | free command, approved with its scripts | no |
-| `sandbox` | a session confined by an operating-system sandbox, without a container image | to be specified | to be shown by the escape suite |
+| `sandbox` | a session confined by an operating-system sandbox, without a container image ([`spec-sandbox-mode.md`](spec-sandbox-mode.md)) | containers declared by the project | after the escape suite |
 | `container` | one container per agent, and a broker as its only door | containers declared by the project | after steps 2 and 3 |
 
 **Only once its escape suite passes may Spillway claim that a mode keeps an agent in its
 workspace.** Until then, the documentation keeps saying it does not.
 
-The definition has `agents.isolation = "standard" | "container"` today. `standard` was named `shared`
+The definition has `agents.isolation = "standard" | "sandbox" | "container"`. `standard` was named `shared`
 until 2026-12-26 (operator's decision). It is renamed in schema version 1, which no release has published:
-a definition that says `shared` is refused until it is edited. `sandbox` comes with that mode. A project
+a definition that says `shared` is refused until it is edited. A project
 that asks for a mode Spillway cannot provide gets no agent.
 
 ### Order

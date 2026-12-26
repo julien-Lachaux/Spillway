@@ -134,7 +134,7 @@
           }
         },
         "containers": {
-          "description": "The containers of one workspace, for a project whose agents are isolated (`agents.isolation` is `container`): Spillway creates them itself and runs neither `up` nor `down`. One entry per container; the others reach it by this name. Exactly one declares `port`: it serves the workspace's URL. They have no access to the internet. Omit unless agents are isolated and the project has a running application.",
+          "description": "The containers of one workspace, for a project whose agents are isolated (`agents.isolation` is `sandbox` or `container`): Spillway creates them itself and runs neither `up` nor `down`. One entry per container; the others reach it by this name. Exactly one declares `port`: it serves the workspace's URL. They have no access to the internet. Omit unless agents are isolated and the project has a running application.",
           "type": "object",
           "maxProperties": 8,
           "propertyNames": {
@@ -186,10 +186,10 @@
       },
       "properties": {
         "isolation": {
-          "description": "`standard` (default): agents run under the environment's shared agent account. `container`: one container per agent, with only its workspace's worktree mounted.",
-          "enum": ["standard", "container"],
+          "description": "`standard` (default): agents run under the environment's shared agent account. `sandbox`: each agent runs the environment's own programs, confined to its workspace's worktree. `container`: one container per agent, with only its workspace's worktree mounted.",
+          "enum": ["standard", "sandbox", "container"],
           "default": "standard",
-          "examples": ["container"]
+          "examples": ["sandbox", "container"]
         },
         "image": {
           "description": "Container image of this project's agents when `isolation` is `container`, unless a role declares its own, pinned by digest: `registry/path[:tag]@sha256:digest`, registry included; a tag alone is refused. Never invent a digest: write \"to-be-decided\" when it is not known. The agent is started as a program of this image, without its entry point; it needs `/bin/sh`. The image comes from the project; Spillway only adds the agent and its settings.",

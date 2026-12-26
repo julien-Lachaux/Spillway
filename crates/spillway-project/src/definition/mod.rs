@@ -25,7 +25,7 @@ use std::path::Path;
 use serde::Serialize;
 use serde_json::Value;
 
-pub use agents::{agent_settings, AgentSettings};
+pub use agents::{agent_settings, AgentSettings, Isolation};
 pub use containers::{workspace_containers, WorkspaceContainer, WorktreeAccess};
 pub use files::{DiskFiles, FileStatus, ProjectFiles};
 pub use isolation::{set_isolation, ISOLATIONS};

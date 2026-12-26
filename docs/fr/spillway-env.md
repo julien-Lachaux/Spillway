@@ -271,11 +271,12 @@ au plus). Il ne prend ni argv ni variable d'environnement. `agent.start` et `age
 `operator` ou `orchestrator`.
 
 **Isolation.** Les agents tournent directement sur l'environnement, sous le compte partagé des agents
-(`agents.isolation = "standard"`, le défaut), ou chacun dans [son propre conteneur](#agents-en-conteneur) (`"container"`). La
+(`agents.isolation = "standard"`, le défaut), ou chacun dans un [sandbox](#agents-dans-un-sandbox) (`"sandbox"`) ou dans [son
+propre conteneur](#agents-en-conteneur) (`"container"`). La
 définition est lue sur la branche de base par défaut (telle que récupérée en dernier) et dans le worktree du workspace : il
-suffit que l'une des deux demande des conteneurs. Quand l'une d'elles ne peut pas être lue, `agent start` répond
+suffit que l'une des deux demande une isolation, et le mode de la branche de base l'emporte. Quand l'une d'elles ne peut pas être lue, `agent start` répond
 `not_configured` ; il ne se rabat jamais sur l'environnement. La vérification `isolation` d'`environment check` échoue quand des
-projets mélangent les deux modes : un agent du compte partagé peut atteindre tous les worktrees.
+projets `standard` côtoient des projets isolés : un agent du compte partagé peut atteindre tous les worktrees.
 
 **Les fournisseurs** sont configurés par l'opérateur dans `providers.toml`, à côté du fichier de réglages
 (`/etc/spillway/providers.toml`, à root, sur un environnement distant ; `~/.config/spillway/` sur un environnement local) :
@@ -360,6 +361,53 @@ worktree, pour la tentative suivante. Les dépôts qu'il a créés sont laissés
 - `agent logs` donne les 5000 dernières lignes une fois la session finie.
 - Un domaine listé est une sortie pour tout ce que l'agent peut lire. Gardez une liste courte.
 - Les filtres de la configuration Git de l'environnement, comme LFS, tournent sur des fichiers que l'agent a écrits.
+
+### Agents dans un sandbox
+
+Pour un projet dont la définition a `agents.isolation = "sandbox"`. L'agent utilise les programmes installés sur
+l'environnement, sans image, et voit les mêmes fichiers et la même sortie que [dans un conteneur](#agents-en-conteneur) :
+`/workspace`, `/agent`, les noms de domaine listés seulement, son travail commité pour lui. Le `/usr` de l'environnement est en
+lecture seule ; les dossiers personnels, `/run` et les réglages n'existent pas pour lui. Linux seulement (WSL 2 compris).
+
+L'opérateur prépare l'environnement une fois. D'ici là, `agent start` répond `not_configured` en disant ce qui manque, et
+`environment check` le dit aussi dès qu'un projet demande ce mode :
+
+1. **bubblewrap** 0.8 ou plus récent (paquet `bubblewrap`), et une session du gestionnaire de services pour le compte des agents
+   (`loginctl enable-linger`), qui applique les limites (`SPILLWAY_AGENT_*`).
+2. **Sur Ubuntu 23.10 et suivants**, AppArmor l'interdit par défaut. Autorisez ce seul programme, en root, dans
+   `/etc/apparmor.d/bwrap`, puis lancez `apparmor_parser -r /etc/apparmor.d/bwrap` :
+
+   ```
+   abi <abi/4.0>,
+   include <tunables/global>
+   profile bwrap /usr/bin/bwrap flags=(unconfined) {
+     userns,
+   }
+   ```
+
+   Ne levez pas la restriction pour tout le système.
+3. **Fournisseur et noms de domaine** : `[providers.<name>.container]` et `egress.toml`, comme
+   [pour les conteneurs](#agents-en-conteneur). Aucune image n'est nécessaire.
+4. **Outils installés hors de `/usr`** : listez leurs dossiers dans `sandbox.toml`, à côté du fichier de réglages (à root sur un
+   environnement distant). Chaque sandbox de l'environnement les voit, en lecture seule, au même chemin. Un projet ne peut pas en
+   ajouter.
+
+   ```toml
+   folders = ["/opt/node-22", "/home/agent-account/.rustup"]
+   path = ["/opt/node-22/bin"]                                  # before the system's, in PATH
+   env = { RUSTUP_HOME = "/home/agent-account/.rustup" }
+   ```
+
+   Un dossier qui contient plus que des programmes est refusé : un dossier personnel, `/etc`, `/opt`, `~/.config`, `~/.cargo`
+   (son `bin` est accepté). Un dossier absent aussi.
+
+**Limites**, en plus de [celles des conteneurs](#agents-en-conteneur) :
+
+- L'agent peut lire tout `/usr` : n'y mettez aucun secret. Deux projets partagent les versions de ses outils.
+- Il parle directement au noyau de l'environnement : gardez-le à jour.
+- `/tmp` et le dossier personnel sont en mémoire, 256 Mio chacun, et comptent dans la limite de l'agent.
+- Seuls les programmes 64 bits de l'environnement fonctionnent.
+- Les applications du projet sont des conteneurs, et demandent le moteur de conteneurs.
 
 ### Application d'un projet isolé
 
@@ -768,4 +816,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`.
-<!-- translates: 524d2758f71a14a3fc8d57c9b77775029c062311 -->
+<!-- translates: da55ebeae2b5d1feac21df70ed0fc9ec6d6421f6 -->
