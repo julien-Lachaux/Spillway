@@ -415,7 +415,7 @@ fn hook(root: &Path, done: &mut Done) {
         Ok(Some(why)) if relied_on.is_none() => {
             done.warnings.push(format!(
                 "{why}: Git was left as it is. Add a pre-push step that runs 'spillway-project \
-                 check --rev <commit>' (see docs/spillway-project.md)."
+                 check --rev <commit>' (see docs/en/spillway-project.md)."
             ));
             return;
         }

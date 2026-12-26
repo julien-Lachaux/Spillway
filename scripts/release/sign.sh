@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # On the operator's workstation: check the draft release of a tag, sign its checksums.txt with
 # minisign and upload the signature. It does not publish: it prints the command that does.
-# Run from a clone of Spillway, with `gh` logged in. See docs/releases.md.
+# Run from a clone of Spillway, with `gh` logged in. See docs/en/releases.md.
 # usage: sign.sh <tag> <secret-key> <public-key>
 set -euo pipefail
 

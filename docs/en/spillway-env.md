@@ -1,12 +1,14 @@
 # `spillway-env` (Rust): command line and RPC
 
+[Français](../fr/spillway-env.md)
+
 One binary per environment, run under the agent account, never as root (except `setup`,
 `install` and `self-update` on a remote environment). It never asks a question. Results go to stdout, messages to stderr.
 
 Implemented today: `version`, `environment info|check|stats|history`,
 [`metrics collect|install`](#cpu-and-memory-history),
 [`journal export`](#attempt-journal), [`run list|output`](#runs-of-a-runner), the
-[`repo`](#repositories-and-deploy-keys), [`group`](#groups-and-shared-context) and [`identity`](#git-identity) commands,
+[`repo`](#repositories-and-deploy-keys) and [`identity`](#git-identity) commands,
 `workspace list|show|up|down|stats|logs`, `worktree list|remove`, `route list|remove` and
 [`project approve`](#approval-of-project-commands), and
 `environment request-limit|request-update|request-roles|request-runner`
@@ -15,7 +17,7 @@ Implemented today: `version`, `environment info|check|stats|history`,
 On a [local environment](#local-environment): `setup`, and the requests are applied at once.
 On a remote one, root runs [`setup`](#settings).
 The other commands of the contract answer `unknown_command`. The Bash tool of
-[scripts/vps-dev-setup/](../scripts/vps-dev-setup/README.md) stays the reference until this
+[scripts/vps-dev-setup/](../../scripts/vps-dev-setup/README.md) stays the reference until this
 binary is delivered. Calls that change something are recorded in the
 [call journal](#call-journal).
 
@@ -119,7 +121,7 @@ spillway-env repo remove shop/demo-site      # the answer names the key to delet
 ```
 
 `prepare --rotate` replaces a revoked key. A project is `<project>` or `<group>/<project>`
-([layout](../specs/spec-spillway-layout.md)); a bare name must be unique. A project with
+([layout](../../specs/spec-spillway-layout.md)); a bare name must be unique. A project with
 workspaces is neither moved nor removed. `remove` also refuses uncommitted changes, commits
 missing from the remote and stashes, unless `--force`; documents in `briefs/` stay.
 
@@ -128,34 +130,6 @@ of `repo-add`. Commands that change something are refused while a migration runs
 machine is not at layout version 4.
 
 RPC arguments: `url`, `rotate`, `project`, `force`, `group` (`null` for the root).
-
-## Groups and shared context
-
-A group holds the projects of one product, with a description and, optionally, a shared context: a
-repository cloned in `<group>/context/` that its workspaces may mount read-only
-([spec](../specs/spec-groups.md)).
-
-```bash
-spillway-env group set shop --description "Site and API" --context https://github.com/acme/shop-context
-spillway-env repo prepare https://github.com/acme/shop-context   # then add the key, without write access
-spillway-env group sync shop --context https://github.com/acme/shop-context   # clones it; again later, to update it
-spillway-env group list
-spillway-env group set shop --description "Site and API" --no-context
-```
-
-`set` creates the group or replaces both values. Changing or removing the context deletes its clone
-and its key, when nothing else uses that key; the answer names the key to delete on the forge. It is
-refused while the group has workspaces (`repo_in_use`), or when the clone holds work missing from
-the remote (`worktree_dirty`). `sync` refuses such a clone too, and never runs on its own.
-
-The description and the context are kept in `<group>/.spillway-group`, which agents can write. So
-`sync` takes the repository you expect, and refuses when the file names another one
-(`invalid_request`); `updated_at` is information, not proof.
-
-Whoever can write to the context repository influences every project of the group: review its
-changes, and keep its deploy key read-only.
-
-RPC arguments: `name`, `description`, `context` (a URL, or `null`).
 
 ## Git identity
 
@@ -194,9 +168,8 @@ arguments have the same names (`repo`, `branch`, `base`, `slug`, `force`, `proje
 `.spillway/project.toml` (an argv list, run from the worktree without a shell), audits the
 containers, writes the route and waits for the URL. Calling it again runs the command again.
 The command receives `SPILLWAY_WORKSPACE_SLUG|NAME|HOST|URL`, `SPILLWAY_ENV_NAME`,
-`SPILLWAY_EDGE_NETWORK` and `SPILLWAY_CONTAINER_CPUS|MEMORY|PIDS|CAPABILITIES`, in a group whose
-[shared context](#groups-and-shared-context) is cloned `SPILLWAY_GROUP_CONTEXT` (its folder, to mount
-read-only: `--volume "$SPILLWAY_GROUP_CONTEXT:/context:ro"`), plus a minimal environment (`HOME`, `PATH` of the system, the user session): nothing else of the
+`SPILLWAY_EDGE_NETWORK` and `SPILLWAY_CONTAINER_CPUS|MEMORY|PIDS|CAPABILITIES`, plus a
+minimal environment (`HOME`, `PATH` of the system, the user session): nothing else of the
 caller's. Its time limit is the project's `timeout_seconds`, else
 `SPILLWAY_HOOK_TIMEOUT_SECONDS` (300), and never more than
 `SPILLWAY_HOOK_TIMEOUT_MAX_SECONDS` (1800). Without a `workspace.up`, the workspace is a
@@ -217,12 +190,12 @@ project command: under it, `up`, `down`, `agent start` and `workspace tests-star
 ### What a workspace's containers may not take
 
 **Only the Rust binary does this.** The Bash `spillway-env` of
-[scripts/vps-dev-setup/](../scripts/vps-dev-setup/README.md), still used on existing
+[scripts/vps-dev-setup/](../../scripts/vps-dev-setup/README.md), still used on existing
 environments, applies none of these rules: nothing is refused or warned about there, and they
 have not been ported to it.
 
 After the command, `up` checks every container of the workspace against section 9 of
-[the container engine spec](../specs/spec-container-engine.md). Two rules are about its
+[the container engine spec](../../specs/spec-container-engine.md). Two rules are about its
 neighbours. A violation fails the workspace (`posture_violation`), stops its containers and
 removes its route; the message names the container and the reason.
 
@@ -484,7 +457,7 @@ of `identity export --human`. The actor is declared, not verified, and the appro
 `~/.local/state/spillway/approvals.json`, which the agent account can write: this stops an
 unreviewed change from running, not an agent that sets out to forge an approval. They are to move
 to the operator account, which agents cannot use
-([spec](../specs/spec-hostile-agent.md#step-1-take-the-trust-out-of-the-agent-account)). Until
+([spec](../../specs/spec-hostile-agent.md#step-1-take-the-trust-out-of-the-agent-account)). Until
 then, do not leave the orchestrator running unattended.
 
 ## CPU and memory history
@@ -527,7 +500,7 @@ spillway-env run list [--project <project>] [--limit <n>] [--json]
 spillway-env run output <id> [--tail <n>] [--json]
 ```
 
-Both only read the state of the [run queue](../specs/spec-runq.md) in `~/runq`, on an
+Both only read the state of the [run queue](../../specs/spec-runq.md) in `~/runq`, on an
 environment with the `runner` role (any other answers `invalid_request`).
 
 `run.list` (arguments `project` and `limit`, 50 by default and 500 at most) gives `runs`, the
@@ -610,7 +583,6 @@ its arguments is an approval; without one, the commands were only shown. It is n
 | `repo.prepare` | `rotate` (the project of the URL is the `target`; the URL is never kept) |
 | `repo.clone`, `identity.setup` | none |
 | `repo.remove` / `repo.move` | `project`, `force` / `project`, `group` |
-| `group.set`, `group.sync` | `name` |
 | `project.approve` | `project`, `workspace` |
 | `environment.request-*` | `max_workspaces`, `max_runs`, `version`, `roles`, `runner` |
 | `setup` / `install` | `name`, `port`, `runner` / `version`, `roles` |

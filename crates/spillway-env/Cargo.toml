@@ -22,7 +22,7 @@ spillway-log = { path = "../spillway-log" }
 # The validator of the project definition.
 spillway-project = { path = "../spillway-project" }
 # The engine is asynchronous; checks run side by side, each with a time limit.
-tokio = { version = "1", features = ["io-util", "macros", "process", "rt", "time"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt", "sync", "time"] }
 toml = "1"
 
 [target.'cfg(unix)'.dependencies]
