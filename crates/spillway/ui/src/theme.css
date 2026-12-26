@@ -2134,8 +2134,17 @@ td kbd + .detail {
   display: flex;
   flex: 0 1 auto;
   gap: 14px;
+  align-self: stretch;
   min-width: 0;
-  overflow: hidden;
+  overflow: auto hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+
+/* Inside its own frame: the bar cuts what would go past it. */
+.statusbar > .envs:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
 }
 
 .env {
@@ -2153,6 +2162,10 @@ td kbd + .detail {
   max-width: 16ch;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.envs:focus-visible .env-name {
+  max-width: none;
 }
 
 .statusbar > .client-version {
