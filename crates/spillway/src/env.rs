@@ -89,8 +89,8 @@ impl Line {
                 "--json" => line.json = true,
                 "--force" | "--public" | "--rotate" => line.flags.push(arg),
                 "--env" | "--base" | "--fingerprint" | "--max-workspaces" | "--max-runs"
-                | "--client-id" | "--page" | "--owner" | "--branch" | "--spillway-version"
-                | "--clone" | "--orchestrator" | "--from" | "--to" => {
+                | "--client-id" | "--page" | "--image" | "--owner" | "--branch"
+                | "--spillway-version" | "--clone" | "--orchestrator" | "--from" | "--to" => {
                     let value = args
                         .next()
                         .ok_or_else(|| usage(format!("{arg} needs a value")))?;

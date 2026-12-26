@@ -299,7 +299,7 @@ pub fn prepare(
 }
 
 /// Run `git` or `spillway-project` in the temporary clone. The error holds its last words.
-fn tool(program: &str, args: &[&str], folder: Option<&Path>) -> Result<(), String> {
+pub(crate) fn tool(program: &str, args: &[&str], folder: Option<&Path>) -> Result<(), String> {
     let mut command = Command::new(program);
     if program == "git" {
         // The repository must not run a script of its own on the workstation.
@@ -324,7 +324,7 @@ fn tool(program: &str, args: &[&str], folder: Option<&Path>) -> Result<(), Strin
 }
 
 /// A folder for clones of private repositories: closed to other accounts.
-fn private_folder(folder: &std::path::Path) -> std::io::Result<()> {
+pub(crate) fn private_folder(folder: &std::path::Path) -> std::io::Result<()> {
     std::fs::create_dir_all(folder)?;
     #[cfg(unix)]
     std::fs::set_permissions(folder, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;

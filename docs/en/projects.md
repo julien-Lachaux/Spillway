@@ -108,6 +108,25 @@ they run ([what an approval covers](spillway-env.md#approval-of-project-commands
 
 On another environment, the same `deploy` command skips the adoption.
 
+## Agent mode
+
+```bash
+spillway project mode acme/demo                              # shared or container
+spillway project mode acme/demo container --image registry.example.com/agent:1@sha256:<digest>
+spillway project mode acme/demo shared
+```
+
+The mode is `agents.isolation` in `.spillway/project.toml`
+([what each mode does](../../specs/spec-hostile-agent.md)). The command never changes the default
+branch: it opens a pull request, and the mode changes once that is merged. The branch is made in
+a temporary clone and pushed with your own Git access. `--image` is the default image of the
+agents, always pinned by digest; it can be left out when the definition has one, and stays there
+when going back to `shared`. Only one such pull request can be open at a time.
+
+In `container` mode, the environment does not run the project's `workspace.up` and `down`
+commands. The command needs a version of `spillway-env` that provides this mode on every
+environment of the project.
+
 ## Deploy keys
 
 ```bash

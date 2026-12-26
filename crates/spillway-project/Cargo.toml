@@ -12,6 +12,8 @@ serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.11"
 spillway-common = { path = "../spillway-common" }
 toml = "1"
+# Editing the definition without losing its comments.
+toml_edit = "0.25"
 toml_parser = "1"
 
 [lib]
