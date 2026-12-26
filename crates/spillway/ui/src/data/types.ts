@@ -105,7 +105,8 @@ export type RunState =
 export interface Run {
   id: string;
   project: string;
-  commit: string;
+  /** `null`: the queue did not record it. */
+  commit: string | null;
   task: string;
   state: RunState;
   exit_code: number | null;
@@ -200,6 +201,8 @@ export interface EnvironmentSnapshot {
   stats: EnvironmentStats | null;
   checks: Check[] | null;
   repositories: Repository[] | null;
+  /** `null`: never read, or its `spillway-env` does not know them. */
+  groups?: Group[] | null;
   /** `null`: never read. */
   workspaces: Workspace[] | null;
   /** The commands that wait for the operator's approval; absent or `null`: not known. */
@@ -263,6 +266,8 @@ export type Issue = {
   environment: string;
   /** The environment has a name: it has a screen. */
   named: boolean;
+  /** When the workstation first saw it. */
+  since: string;
   read: boolean;
 } & (
   | { type: "status"; status: Exclude<EnvironmentStatus, "ok">; reason: string | null; code: string | null }
@@ -276,6 +281,7 @@ export type Issue = {
   | { type: "task-failed"; task: string; title: string; error: string | null }
   | { type: "task-approval" | "task-review"; task: string; title: string }
   | { type: "key-revoked"; project: string }
+  | { type: "github-rules"; project: string; rules: { name: string; state: "off" | "missing" | "gap" }[] }
   | { type: "commands"; commands: { project: string; command: string }[] }
 );
 
@@ -294,6 +300,72 @@ export interface ProjectGroup {
   group: string | null;
   clones: { environment: string; repository: Repository }[];
   workspaces: { environment: string; workspace: Workspace }[];
+}
+
+/** The shared context of a group on one environment (`group.list`). */
+export interface SharedContext {
+  /** `<forge>/<owner>/<repo>`. */
+  remote: string;
+  dir: string;
+  cloned: boolean;
+  commit: string | null;
+  last_fetch: string | null;
+  key: { fingerprint: string | null };
+}
+
+/** A group as one environment says it (`group.list`). */
+export interface Group {
+  name: string;
+  description: string;
+  context: SharedContext | null;
+  projects: string[];
+  updated_at: string | null;
+}
+
+/** What at least one environment says of a group. */
+export interface GroupValue {
+  description: string;
+  /** `<forge>/<owner>/<repo>`. */
+  context: string | null;
+  environments: string[];
+}
+
+/** `outdated`: its `spillway-env` does not know the groups. `unknown`: it never said. */
+export type PlaceState = "same" | "different" | "missing" | "outdated" | "unknown";
+
+/** A group of every environment, as the core gathers them. */
+export interface KnownGroup {
+  name: string;
+  /** One: the values of the group. Several: the operator chooses. None: nothing was said. */
+  values: GroupValue[];
+  /** The `dev` environments, by name. */
+  places: { environment: string; state: PlaceState; context: SharedContext | null }[];
+}
+
+/** What creating or changing a group asks for. */
+export interface GroupValues {
+  name: string;
+  description: string;
+  /** `owner/repo` on GitHub, or `<forge>/<owner>/<repo>`. */
+  context: string | null;
+  /** Refused when the group exists. */
+  create: boolean;
+}
+
+/** What one environment did with it. */
+export interface GroupSaved {
+  environment: string;
+  error: { code: string; message: string } | null;
+  /** Fingerprint of a key to delete on the forge. */
+  removed_key: string | null;
+}
+
+/** A deploy key to add on the forge, read-only, before the context can be cloned. */
+export interface ContextKey {
+  page: string;
+  title: string;
+  public_key: string;
+  fingerprint: string;
 }
 
 export type TaskState = "waiting" | "running" | "review" | "done" | "failed";
@@ -382,10 +454,46 @@ export type JournalEntry = { id: string; at: string } & (
   | { event: "approve"; task: string; level: number; by: string }
 );
 
-export interface JournalLine {
+/** What this workstation saw change on an environment (`spillway-ui-data`). */
+export type Fact =
+  | { type: "environment-added" | "environment-removed" | "orchestrator-started" | "orchestrator-stopped" }
+  | { type: "environment-status"; status: EnvironmentStatus }
+  | { type: "environment-updated"; from: string; to: string }
+  | { type: "update-available"; version: string }
+  | { type: "workspace-created"; slug: string; project: string; branch: string; by: string }
+  | { type: "workspace-state"; slug: string; project: string; branch: string; state: Workspace["state"]; code: string | null }
+  | { type: "workspace-removed"; slug: string; project: string; branch: string }
+  | { type: "project-added" | "project-removed" | "key-revoked" | "project-assigned" | "project-released"; project: string };
+
+/** A pass of a rule, without what its agent or its run said. */
+export type JournalPass = Pick<RulePass, "state" | "result" | "reason" | "duration_seconds" | "task"> & {
+  rule: string;
+  project: string;
+  orchestrator: string;
+};
+
+/** A line of the journal, from the one that recorded it. */
+export type JournalLine = { environment: string; at: string } & (
+  | { entry: JournalEntry }
+  | { event: Fact }
+  | { pass: JournalPass }
+);
+
+/** The notification of something that has ended. */
+export type Notice = {
+  id: string;
+  at: string;
+  severity: "danger" | "info" | "ok";
+  /** Of a task, the one of its orchestrator. */
   environment: string;
-  entry: JournalEntry;
-}
+  read: boolean;
+} & (
+  | { type: "run-failed"; run: string; project: string; label: string; state: "failed" | "timeout" | "disconnected" }
+  | { type: "task-done"; task: string; project: string; title: string | null }
+  | { type: "pull-request-merged"; task: string; project: string; title: string | null; number: number }
+  | { type: "environment-updated"; from: string; to: string }
+  | { type: "update-available"; version: string }
+);
 
 export interface Journal extends Collected<JournalLine> {
   /** Lines that could not be read, by environment that has some. */
@@ -410,8 +518,32 @@ export interface Configuration {
     responds: boolean | null;
   }[];
   welcome: Welcome;
+  notifications: Notifications;
   /** The client's own version. */
   version: string;
+}
+
+/** What the system is told about (`spillway-ui-data`), the icon and the background. */
+export interface Notifications {
+  task_done: boolean;
+  task_failed: boolean;
+  review: boolean;
+  approval: boolean;
+  run_failed: boolean;
+  threshold: boolean;
+  unreachable: boolean;
+  pull_request_merged: boolean;
+  update: boolean;
+  tray: boolean;
+  /** Closing the window leaves the application running; needs `tray`. */
+  background: boolean;
+}
+
+/** `tray`: this desktop shows icons in a notification area. */
+export interface Desktop {
+  tray: boolean;
+  /** Paused from the menu of the icon, until the application ends. */
+  paused: boolean;
 }
 
 export type WelcomeStep = "environment" | "github" | "project";
@@ -425,7 +557,7 @@ export interface Welcome {
 
 export type Settings = Pick<
   Configuration,
-  "shortcuts_enabled" | "thresholds" | "environment_thresholds" | "shortcuts" | "welcome" | "ssh_agent"
+  "shortcuts_enabled" | "thresholds" | "environment_thresholds" | "shortcuts" | "welcome" | "notifications" | "ssh_agent"
 >;
 
 /** What `task.create` takes, and the orchestrator that gets it. */
@@ -460,6 +592,19 @@ export interface GithubApp {
   client_id: string | null;
   /** The client id comes from an environment variable, which wins over the saved one. */
   from_variable: boolean;
+}
+
+/** An account the app is installed on. */
+export interface GithubAccess {
+  account: string;
+  repositories: number;
+  /** Every repository of the account, the next ones included. */
+  all: boolean;
+  suspended: boolean;
+  /** Permissions the app lacks there, in the words of GitHub's API. */
+  missing: string[];
+  /** Whether it may create repositories; `null`: GitHub does not say. */
+  creates: boolean | null;
 }
 
 /** The code to type on github.com. The device code stays in the core. */
@@ -500,7 +645,7 @@ export interface Owner {
 }
 
 /** A page of GitHub: the core knows its address. */
-export type GithubPage = "deploy-key" | "ssh-key" | "installations" | "permissions";
+export type GithubPage = "deploy-key" | "ssh-key" | "installations" | "permissions" | "new-app" | "device" | "apps";
 
 /** A deployment recorded and ready for its next step: nothing of it was run by the call. */
 export interface DeploymentReady extends Deployment {
@@ -604,5 +749,54 @@ export interface ProjectAgents {
   base: string | null;
   /** `false`: the project has no definition, nothing is turned off. */
   defined: boolean;
+  /** How agent sessions are isolated. `unknown`: not a mode this version knows. */
+  mode: "standard" | "sandbox" | "container" | "unknown";
   agents: { key: string; kind: "agent"; active: boolean; reason: string }[];
 }
+
+/**
+ * `ok`: active, as expected; `gap`: active, but different; `off`: there, not enforced; `extra`: on
+ * GitHub, not in the definition.
+ */
+export type RulesetState = "ok" | "gap" | "off" | "missing" | "extra";
+
+/** One thing that is compared; `null`: the ruleset is not on that side. */
+export interface RulesetPoint {
+  /** In the words of the definition; `others`: what it has no word for. */
+  field: string;
+  expected: RulesetValue;
+  actual: RulesetValue;
+  same: boolean;
+}
+export type RulesetValue = string | number | boolean | string[] | null;
+
+/** A ruleset of GitHub against what the project expects. */
+export interface Ruleset {
+  name: string;
+  state: RulesetState;
+  target: string;
+  covers: string[];
+  /** Its number on GitHub; `null`: it is not there. */
+  id: number | null;
+  /** Set by the organisation. */
+  inherited: boolean;
+  points: RulesetPoint[];
+}
+
+/** What GitHub said of a repository, and when. What is expected comes from its default branch. */
+export interface RepositorySettings {
+  observed_at: string;
+  /** The app is installed on it. */
+  access: boolean;
+  private: boolean;
+  default_branch: { expected: string | null; actual: string };
+  definition: "read" | "missing" | "invalid";
+  /** Unless `read`, `rules` is empty and proves nothing. */
+  rulesets: "read" | "not-in-plan" | "refused";
+  /** The project expects at least one ruleset. */
+  declared: boolean;
+  rules: Ruleset[];
+}
+
+/** A page of a repository on GitHub: the core knows its address. */
+export type RepositoryPage = "settings" | "rules" | "access" | { rule: number };

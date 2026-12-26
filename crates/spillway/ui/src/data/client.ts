@@ -1,5 +1,6 @@
 import derived from "./derived.json";
 import fake from "./fake.json";
+import settings from "./github.json";
 import { CommandFailure } from "../failure";
 import { isAtWork } from "../model";
 import type {
@@ -9,24 +10,31 @@ import type {
   ChosenCommand,
   Collected,
   Configuration,
+  Desktop,
   ContainerUsage,
+  ContextKey,
   Deployment,
   DeploymentReady,
   DeploymentStep,
   EnvironmentSnapshot,
+  GithubAccess,
   GithubApp,
   GithubCode,
   GithubPage,
   GithubRepositories,
+  GroupSaved,
+  GroupValues,
   History,
   Issue,
   Journal,
   JournalLine,
   KeyState,
+  KnownGroup,
   LogEntry,
   NewRepository,
   NewTask,
   NewWorkspace,
+  Notice,
   OfferedEnvironment,
   Orchestrator,
   Owner,
@@ -37,6 +45,8 @@ import type {
   ProjectRules,
   Role,
   Reading,
+  RepositoryPage,
+  RepositorySettings,
   Route,
   RulePass,
   Run,
@@ -59,15 +69,19 @@ export interface DataClient {
   listEnvironments(): Promise<EnvironmentSnapshot[]>;
   /** What needs attention, computed by the core, the most severe first. */
   attention(): Promise<Issue[]>;
+  /** What has ended since the environments were first read, the newest first. */
+  notices(): Promise<Collected<Notice>>;
   /** The projects of every environment, grouped by the core. */
   projects(): Promise<ProjectGroup[]>;
+  /** The groups of every environment, merged by the core. */
+  groups(): Promise<KnownGroup[]>;
   /** The orchestrator processes, one per environment that hosts one. */
   orchestrators(): Promise<Orchestrator[]>;
   /** `task.list` and `task.show` of every orchestrator that answers. */
   tasks(): Promise<Collected<TrackedTask>>;
   /** `event.list`, newest first. */
   activity(): Promise<Collected<Activity>>;
-  /** `journal.export` of every environment that answers, newest first. */
+  /** The attempts, what the workstation observed and the passes of the rules, newest first. */
   journal(): Promise<Journal>;
   configuration(): Promise<Configuration>;
   /** `rule.list` of every orchestrator that answers. */
@@ -80,6 +94,10 @@ export interface DataClient {
   projectAgents(environment: string, project: string): Promise<ProjectAgents>;
   /** What is not given is kept. */
   saveConfiguration(change: Partial<Settings>): Promise<Configuration>;
+  /** What the desktop the application runs on allows. */
+  desktop(): Promise<Desktop>;
+  /** Shows an alert of the system, whatever the settings. */
+  testNotification(): Promise<void>;
   /** `provider.list` with `test: true`: the providers' own test commands run. */
   testProviders(): Promise<Configuration>;
   // Actions. Each answers once done and fails with the code of the refusal. None is possible on
@@ -94,6 +112,18 @@ export interface DataClient {
   /** `environment.request-limit`; `true` when the environment has not applied it yet. */
   requestLimit(environment: string, key: "max_workspaces" | "max_runs", value: number): Promise<boolean>;
   checkKey(environment: string, project: string): Promise<KeyState>;
+  /** `repo.prepare` of a clone: what to add on GitHub when its key was taken off. */
+  showKey(environment: string, project: string): Promise<{ title: string; public_key: string }>;
+  /** Read on GitHub now, and kept by the core. Nothing is ever written there. */
+  repositorySettings(repository: string): Promise<RepositorySettings>;
+  /** The last reading of each repository, by `owner/repo`; GitHub is not asked. */
+  knownSettings(): Promise<Record<string, RepositorySettings>>;
+  /** Writes the files GitHub imports, one per ruleset, among the downloads. Their names. */
+  writeRuleFiles(repository: string, rules: string[]): Promise<string[]>;
+  /** In the browser. */
+  openRepositoryPage(repository: string, page: RepositoryPage): Promise<void>;
+  /** `repo.move` everywhere the project is cloned, or nowhere; `null`: no group. */
+  regroupProject(project: string, group: string | null): Promise<void>;
   /** `route.remove`. */
   removeRoute(environment: string, address: string): Promise<void>;
   /** `route.list` with `probe`, for the route of this host. */
@@ -131,7 +161,15 @@ export interface DataClient {
   /** `project.stop`: refused while tasks are at work, unless `stopTasks`. */
   stopProject(orchestrator: string, project: string, stopTasks: boolean): Promise<void>;
   startProject(orchestrator: string, project: string): Promise<void>;
-  markRead(ids: string[]): Promise<void>;
+  /** `group.set` on every `dev` environment that answers; the others are named. */
+  saveGroup(values: GroupValues): Promise<GroupSaved[]>;
+  /**
+   * `repo.prepare` then `group.sync`, of the context shown. The key to add first, when the forge
+   * does not accept it.
+   */
+  syncGroup(environment: string, group: string, context: string): Promise<ContextKey | null>;
+  /** `read: false` takes the marks off. */
+  markRead(ids: string[], read?: boolean): Promise<void>;
   // Setting up (`specs/spec-ui-data.md`).
   /** The test of the connection to a new environment: nothing is kept. */
   probeEnvironment(name: string, address: string): Promise<OfferedEnvironment>;
@@ -142,9 +180,10 @@ export interface DataClient {
   /** The linked account, or `null`. The token is never given to the view. */
   githubStatus(): Promise<string | null>;
   githubApp(): Promise<GithubApp>;
-  saveGithubApp(clientId: string): Promise<GithubApp>;
-  /** GitHub's form for a new app, in the browser. */
-  openNewGithubApp(): Promise<void>;
+  /** Saves the client id once GitHub knows the app and lets it link. */
+  checkGithubApp(clientId: string): Promise<GithubApp>;
+  /** Where the app is installed. */
+  githubAccess(): Promise<GithubAccess[]>;
   startGithubLink(): Promise<GithubCode>;
   /** `null` while GitHub waits for the code. */
   pollGithubLink(): Promise<string | null>;
@@ -191,7 +230,9 @@ export interface FakeData {
   environments: EnvironmentSnapshot[];
   /** What the core computes from `environments`: a Rust test keeps them in step. */
   attention: Issue[];
+  notices: Notice[];
   projects: ProjectGroup[];
+  groups: KnownGroup[];
   orchestrators: Orchestrator[];
   tasks: TrackedTask[];
   activity: Activity[];
@@ -212,14 +253,29 @@ export interface FakeData {
   /** The account linked to GitHub. */
   github: string | null;
   githubApp: GithubApp;
+  /** Where the app is installed; a page of GitHub that is opened installs it when nowhere. */
+  access: GithubAccess[];
+  /** By `owner/repo`; a page of GitHub that is opened corrects what it is about. */
+  settings: Record<string, RepositorySettings>;
   /** The checks before a deployment that fail: the code of each, and its subject. */
   refused: Partial<Record<Preflight, [code: string, subject?: string]>>;
 }
+
+const installed: GithubAccess = {
+  account: "octo-example",
+  repositories: 4,
+  all: false,
+  suspended: false,
+  missing: [],
+  creates: true,
+};
 
 const defaults = {
   ...fake,
   ...derived,
   githubApp: { client_id: "Iv1.example", from_variable: false },
+  access: [installed],
+  settings,
   refused: {},
 } as unknown as FakeData;
 
@@ -256,6 +312,8 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
   /** Polls left before the code is taken as typed; `null`: no link started. */
   let polls: number | null = null;
   const deployments: Deployment[] = [];
+  /** `<environment>/<repository>` of the contexts whose key was shown once. */
+  const contextKeys = new Set<string>();
 
   /** As the core: a new name, and an address that is no option of `ssh`. */
   function offered(name: string, address: string): OfferedEnvironment {
@@ -332,6 +390,47 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
       found.next = "done";
     }
     return { ...done, next: found.next };
+  }
+
+  /** Remotes whose deploy key was added again. */
+  const added = new Set<string>();
+  /** What was read on GitHub, by repository. */
+  const known: Record<string, RepositorySettings> = {};
+
+  function onGithub(repository: string): RepositorySettings {
+    if (!account) throw new CommandFailure("github_not_linked");
+    const found = all.settings[repository];
+    if (!found) throw new CommandFailure("no_access");
+    return found;
+  }
+
+  /** As if the operator had corrected what the page is about. */
+  function correct(found: RepositorySettings, page: RepositoryPage): void {
+    if (page === "access") found.access = true;
+    else if (page === "settings") found.default_branch.actual = found.default_branch.expected ?? found.default_branch.actual;
+    else {
+      for (const rule of found.rules) {
+        if (rule.state === "extra" || (page !== "rules" && page.rule !== rule.id)) continue;
+        rule.id ??= 900;
+        rule.state = "ok";
+        for (const point of rule.points) Object.assign(point, { actual: point.expected, same: true });
+      }
+    }
+  }
+
+  /** What the core says of the last readings. */
+  function rulesToFix(): Issue[] {
+    return all.projects.flatMap((project): Issue[] => {
+      const remote = project.clones[0]?.repository.remote.replace(/^github\//, "") ?? "";
+      const rules = (known[remote]?.rules ?? []).flatMap(({ name, state }) =>
+        state === "ok" || state === "extra" ? [] : [{ name, state }],
+      );
+      if (rules.length === 0) return [];
+      const severity = rules.some((r) => r.state !== "gap") ? "danger" : "warning";
+      const since = "2026-12-26T08:05:00Z";
+      const id = `github/github-rules/${project.id}/${since}`;
+      return [{ id, severity, environment: "github", named: false, since, read: false, type: "github-rules", project: project.id, rules }];
+    });
   }
 
   function reachable(name: string): EnvironmentSnapshot {
@@ -481,7 +580,37 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
       answer((): KeyState => {
         const found = reachable(name).repositories?.find((r) => r.project === project);
         if (!found) throw new Error("unknown_repo");
-        return found.remote.includes("revoked") ? "revoked" : "active";
+        return found.remote.includes("revoked") && !added.has(found.remote) ? "revoked" : "active";
+      }),
+    showKey: (name, project) =>
+      answer(() => {
+        if (!reachable(name).repositories?.some((r) => r.project === project)) throw new Error("invalid_request");
+        return { title: `spillway ${name}`, public_key: "ssh-ed25519 AAAAmade-up" };
+      }),
+    repositorySettings: (repository) =>
+      answer(() => {
+        const read = { ...onGithub(repository), observed_at: new Date().toISOString() };
+        return (known[repository] = structuredClone(read));
+      }),
+    knownSettings: () => answer(() => known),
+    writeRuleFiles: (repository, names) =>
+      answer(() => {
+        const { rules } = onGithub(repository);
+        if (!names.length || !names.every((n) => rules.some((r) => r.name === n))) throw new CommandFailure("invalid_request");
+        return names.map((n) => `spillway-${repository.split("/")[1]}-${n.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json`);
+      }),
+    openRepositoryPage: (repository, page) => answer(() => correct(onGithub(repository), page)),
+    regroupProject: (id, group) =>
+      answer(() => {
+        const found = all.projects.find((p) => p.id === id);
+        if (!found) throw new CommandFailure("invalid_request");
+        if (found.workspaces.length) throw new CommandFailure("repo_in_use");
+        const managing = all.orchestrators.find((o) => o.projects.includes(id));
+        if (managing) throw new CommandFailure("project_managed", "", managing.environment);
+        const moved = [group, id.slice(id.lastIndexOf("/") + 1)].filter((part) => part !== null).join("/");
+        Object.assign(found, { id: moved, group });
+        for (const { repository } of found.clones) repository.project = moved;
+        for (const one of environments.flatMap((e) => e.repositories ?? [])) if (one.project === id) one.project = moved;
       }),
     removeRoute: (name, address) =>
       act(name, () => {
@@ -641,7 +770,72 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
         }
         return configuration;
       }),
-    markRead: (ids) => answer(() => void ids.forEach((id) => read.add(id))),
+    groups: () => answer(() => all.groups),
+    // An environment named `*refusing*` refuses every group.
+    saveGroup: ({ name, description, context, create }) =>
+      answer(() => {
+        let group = all.groups.find((g) => g.name === name);
+        if (create && (group || all.projects.some((p) => p.id === name))) throw new CommandFailure("name_taken");
+        const remote = context && (context.split("/").length === 2 ? `github/${context}` : context);
+        if (!group) all.groups.push((group = { name, values: [], places: [] }));
+        const { values, places } = group;
+        let value = values.find((v) => v.description === description && v.context === remote);
+        if (!value) values.push((value = { description, context: remote, environments: [] }));
+        const saved: GroupSaved[] = [];
+        for (const { name: environment, status, info } of environments) {
+          if (environment === null || (info?.roles && !info.roles.includes("dev"))) continue;
+          let place = places.find((p) => p.environment === environment);
+          if (!place) places.push((place = { environment, state: "missing", context: null }));
+          const code = status !== "ok" ? "unreachable" : environment.includes("refusing") ? "repo_in_use" : null;
+          const error = code && { code, message: `${code} on ${environment}` };
+          let removed = null;
+          if (!code) {
+            for (const v of values) v.environments = v.environments.filter((e) => e !== environment);
+            value.environments.push(environment);
+            if ((place.context?.remote ?? null) !== remote) {
+              removed = place.context?.key.fingerprint ?? null;
+              const dir = `/home/agent/spillway/${name}/context`;
+              const key = { fingerprint: null };
+              place.context = remote ? { remote, dir, cloned: false, commit: null, last_fetch: null, key } : null;
+            }
+          }
+          saved.push({ environment, error, removed_key: removed });
+        }
+        group.values = values.filter((v) => v.environments.length > 0);
+        const said = new Set(group.values.flatMap((v) => v.environments));
+        for (const place of places) {
+          if (said.has(place.environment)) place.state = group.values.length === 1 ? "same" : "different";
+        }
+        return saved;
+      }),
+    syncGroup: (environment, name, remote) =>
+      answer((): ContextKey | null => {
+        reachable(environment);
+        const group = all.groups.find((g) => g.name === name);
+        if (group?.values.length !== 1 || group.values[0]!.context !== remote) throw new CommandFailure("values_differ");
+        const context = group.places.find((p) => p.environment === environment)?.context;
+        if (!context) throw new Error("invalid_request");
+        const repository = context.remote.replace(/^github\//, "");
+        const fingerprint = "SHA256:made-up-context-key";
+        const known = `${environment}/${repository}`;
+        if (!context.cloned && !contextKeys.has(known)) {
+          contextKeys.add(known);
+          return {
+            page: `https://github.com/${repository}/settings/keys/new`,
+            title: `spillway-agent@${environment}`,
+            public_key: "ssh-ed25519 AAAAmade-up-context",
+            fingerprint,
+          };
+        }
+        Object.assign(context, {
+          cloned: true,
+          commit: "0123456789abcdef0123456789abcdef01234567",
+          last_fetch: new Date().toISOString(),
+          key: { fingerprint },
+        });
+        return null;
+      }),
+    markRead: (ids, mark = true) => answer(() => ids.forEach((id) => void (mark ? read.add(id) : read.delete(id)))),
     probeEnvironment: (name, address) => answer(() => offered(name, address)),
     addEnvironment: (name, address, fingerprint) =>
       answer(() => {
@@ -665,13 +859,18 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
     requestRoles: (environment) => answer(() => void reachable(environment)),
     githubStatus: () => answer(() => account),
     githubApp: () => answer(() => ({ ...app })),
-    saveGithubApp: (clientId) =>
+    checkGithubApp: (clientId) =>
       answer(() => {
-        if (!/^[\w.-]{1,100}$/.test(clientId)) throw new Error("this is not a client id (invalid_request)");
+        if (!/^[\w.-]{1,100}$/.test(clientId)) throw new CommandFailure("invalid_request");
+        if (/^\d+$/.test(clientId)) throw new CommandFailure("unknown_client_id");
         app.client_id = clientId;
         return { ...app };
       }),
-    openNewGithubApp: () => answer(() => undefined),
+    githubAccess: () =>
+      answer(() => {
+        if (!account) throw new Error("not linked to GitHub");
+        return all.access;
+      }),
     startGithubLink: () =>
       answer(() => {
         if (app.client_id === null) throw new Error("no GitHub App is set (no_github_app)");
@@ -708,7 +907,11 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
           { account: "acme", organization: true },
         ];
       }),
-    openGithubPage: () => answer(() => undefined),
+    openGithubPage: (page, repository) =>
+      answer(() => {
+        if (page === "deploy-key") added.add(`github/${repository}`);
+        if (page === "apps" && !all.access.length) all.access.push(installed);
+      }),
     trustGithub: () =>
       answer(() => {
         delete all.refused.git;
@@ -741,13 +944,20 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
     tasks: () => answer(() => collected(all.tasks, (t) => t.orchestrator)),
     // The events were read before an environment fell silent: all are kept.
     activity: () => answer(() => ({ items: all.activity, missing: [] })),
-    journal: () => answer(() => ({ ...collected(all.journal, (l) => l.environment), unreadable: [] })),
+    // What the workstation recorded does not depend on who answers now.
+    journal: () =>
+      answer(() => ({ ...collected(all.journal, (l) => ("event" in l ? "" : l.environment)), unreadable: [] })),
+    notices: () =>
+      answer(() => ({ items: all.notices.map((n) => ({ ...n, read: read.has(n.id) })), missing: [] })),
     configuration: () => answer(() => configuration),
+    desktop: () => answer(() => ({ tray: true, paused: false })),
+    testNotification: () => answer(() => undefined),
     saveConfiguration: (change) => answer(() => (configuration = { ...configuration, ...change })),
     listEnvironments: () => answer(() => environments),
     attention: () =>
       answer(() =>
-        all.attention.filter(holds).map((i) => ({
+        // The most severe first, as the core.
+        [...rulesToFix(), ...all.attention.filter(holds)].sort((a, b) => +(b.severity === "danger") - +(a.severity === "danger")).map((i) => ({
           ...i,
           ...(i.type === "cpu" || i.type === "memory"
             ? { threshold: thresholdOf(i.environment, i.type) }

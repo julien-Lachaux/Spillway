@@ -17,6 +17,7 @@ import { onMounted, useTemplateRef } from "vue";
 
 import { guidedText } from "../strings";
 import CopyButton from "./CopyButton.vue";
+import TechnicalDetail from "./TechnicalDetail.vue";
 
 const props = defineProps<{
   title: string;
@@ -34,8 +35,12 @@ const props = defineProps<{
   state: GuidedState;
   /** What the state is: what is waited for, what was checked, or what went wrong. */
   status?: string;
+  /** The words of the core about a failure, not translated. */
+  detail?: string | null;
   /** There is a step before this one. */
   previous?: boolean;
+  /** After a failure of an external step: looks again without opening the page. */
+  check?: string;
 }>();
 const emit = defineEmits<{
   /** The main button: open the page, check, or try again. */
@@ -43,6 +48,7 @@ const emit = defineEmits<{
   /** The step is checked, or confirmed by hand. */
   next: [];
   previous: [];
+  check: [];
 }>();
 defineSlots<{
   /** What the step asks for, as a field. */
@@ -54,6 +60,7 @@ defineSlots<{
 }>();
 
 const heading = useTemplateRef("heading");
+const button = useTemplateRef("button");
 onMounted(() => heading.value?.focus());
 
 const parts = (line: string) => line.split("**").map((words, index) => ({ words, strong: index % 2 === 1 }));
@@ -61,6 +68,12 @@ const parts = (line: string) => line.split("**").map((words, index) => ({ words,
 function main(): void {
   if (props.state === "checked" || props.state === "opened") emit("next");
   else if (props.state !== "waiting" || props.external) emit("act");
+}
+
+/** Its button goes away with the failure: the focus moves to the one that stays. */
+function lookAgain(): void {
+  button.value?.focus();
+  emit("check");
 }
 </script>
 
@@ -85,6 +98,7 @@ function main(): void {
       <p class="actions">
         <!-- One button for every state: it keeps the focus when the state changes. -->
         <button
+          ref="button"
           type="button"
           class="large"
           :class="{ primary: state !== 'waiting' }"
@@ -98,6 +112,7 @@ function main(): void {
           <template v-else>{{ action }}<span v-if="external" aria-hidden="true"> ↗</span></template>
         </button>
         <button v-if="state === 'opened' && external" type="button" class="large ghost" @click="emit('act')">{{ guidedText.again }}</button>
+        <button v-if="state === 'failed' && check" type="button" class="large ghost" @click="lookAgain">{{ check }}</button>
       </p>
       <div role="status">
         <div v-if="status" class="guided-status" :data-state="state">
@@ -107,6 +122,7 @@ function main(): void {
           <div>
             {{ status }}
             <div v-if="state === 'waiting' && external" class="detail">{{ guidedText.comeBack }}</div>
+            <div v-if="detail"><TechnicalDetail :words="detail" /></div>
             <div v-if="state === 'failed' && $slots.remedy"><slot name="remedy" /></div>
           </div>
         </div>

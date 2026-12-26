@@ -14,6 +14,10 @@ test("each method invokes its command with the names of the contract", async () 
   await client.workspaceDown("dev-1", "a-slug");
   await client.approveTask("dev-1", "t1");
   await client.markRead(["x"]);
+  await client.markRead(["x"], false);
+  await client.notices();
+  await client.desktop();
+  await client.testNotification();
   await client.history("dev-1", "from", "to", 60);
   await client.saveConfiguration({ shortcuts_enabled: false });
 
@@ -21,7 +25,11 @@ test("each method invokes its command with the names of the contract", async () 
     ["list_environments", {}],
     ["workspace_down", { environment: "dev-1", slug: "a-slug" }],
     ["task_approve", { orchestrator: "dev-1", task: "t1" }],
-    ["mark_read", { ids: ["x"] }],
+    ["mark_read", { ids: ["x"], read: true }],
+    ["mark_read", { ids: ["x"], read: false }],
+    ["notices", {}],
+    ["desktop", {}],
+    ["notification_test", {}],
     ["history", { environment: "dev-1", from: "from", to: "to", step: 60 }],
     ["save_configuration", { shortcuts_enabled: false }],
   ]);
@@ -52,8 +60,8 @@ test("setting up invokes its commands, and reads the account alone", async () =>
   await client.requestRoles("dev-1", ["dev"]);
   expect(await client.githubStatus()).toBe("octo");
   await client.githubApp();
-  await client.saveGithubApp("Iv1.abc");
-  await client.openNewGithubApp();
+  await client.checkGithubApp("Iv1.abc");
+  await client.githubAccess();
   await client.startGithubLink();
   expect(await client.pollGithubLink()).toBe("octo");
   await client.createProject({ environment: "local", name: "demo", public: false });
@@ -77,8 +85,8 @@ test("setting up invokes its commands, and reads the account alone", async () =>
     ["environment_roles", { environment: "dev-1", roles: ["dev"] }],
     ["github_status", {}],
     ["github_app", {}],
-    ["github_app_save", { client_id: "Iv1.abc" }],
-    ["github_app_open", {}],
+    ["github_app_check", { client_id: "Iv1.abc" }],
+    ["github_access", {}],
     ["github_link_start", {}],
     ["github_link_poll", {}],
     ["project_create", { environment: "local", name: "demo", public: false }],

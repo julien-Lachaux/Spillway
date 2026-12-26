@@ -146,6 +146,19 @@ pub enum What {
     Commands {
         commands: Vec<Waiting>,
     },
+    /// Rulesets of its repository that do not protect as the project expects.
+    GithubRules {
+        project: String,
+        rules: Vec<RuleToFix>,
+    },
+}
+
+/// A ruleset to correct on GitHub.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuleToFix {
+    pub name: String,
+    /// `off`, `missing` or `gap`.
+    pub state: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -157,6 +170,8 @@ pub struct Issue {
     pub environment: String,
     /// The environment has a name: it has a screen.
     pub named: bool,
+    /// When the workstation first saw it: the occurrence of the identifier.
+    pub since: String,
     /// The operator marked this occurrence as read.
     pub read: bool,
     #[serde(flatten)]
@@ -166,7 +181,7 @@ pub struct Issue {
 /// When each condition that still holds was first seen, by `<environment>/<kind>/<object>`.
 pub type Onsets = BTreeMap<String, String>;
 
-fn part(text: &str) -> String {
+pub(crate) fn part(text: &str) -> String {
     let mut kept = String::new();
     for c in text.chars().filter(|c| !c.is_control() && *c != '/') {
         if kept.len() + c.len_utf8() > MAX_PART_BYTES {
@@ -411,6 +426,7 @@ pub fn attention_with(
                 severity: one.severity,
                 environment: environment.label().into(),
                 named: environment.name.is_some(),
+                since: since.clone(),
                 read: false,
                 what: one.what,
             });
@@ -420,6 +436,44 @@ pub fn attention_with(
     *onsets = next;
     // The sort keeps the order of the environments otherwise.
     issues.sort_by_key(|i| i.severity != Severity::Danger);
+    issues
+}
+
+/// Stands for the environment of what is wrong on GitHub: no environment can have this name.
+const GITHUB: &str = "GitHub";
+
+/// The issues of the repositories themselves, by project, from what was last read on GitHub. A
+/// ruleset that protects nothing is dangerous, one that differs is a warning. `before` and `onsets`
+/// are the occurrences known before and after, as in [`attention`].
+pub fn attention_github(
+    projects: &[(String, Vec<RuleToFix>)],
+    before: &Onsets,
+    onsets: &mut Onsets,
+    now: &str,
+) -> Vec<Issue> {
+    let mut issues = Vec::new();
+    for (project, rules) in projects.iter().filter(|(_, rules)| !rules.is_empty()) {
+        // The slash of a group is lost in an identifier: another separator keeps projects apart.
+        let key = format!("{GITHUB}/rules/{}", part(&project.replace('/', ":")));
+        let since = before.get(&key).map_or(now, String::as_str).to_string();
+        issues.push(Issue {
+            id: format!("{key}/{since}"),
+            severity: if rules.iter().all(|r| r.state == "gap") {
+                Severity::Warning
+            } else {
+                Severity::Danger
+            },
+            environment: GITHUB.into(),
+            named: false,
+            since: since.clone(),
+            read: false,
+            what: What::GithubRules {
+                project: project.clone(),
+                rules: rules.clone(),
+            },
+        });
+        onsets.insert(key, since);
+    }
     issues
 }
 

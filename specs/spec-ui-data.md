@@ -36,10 +36,14 @@ Everything below this line is an implementation choice, open to change.
 ### Tables
 
 - `last_state(environment, kind, observed_at, body)`: one row per environment and kind (`info`,
-  `stats`, `workspaces`, `repositories`, `checks`, `runs`, `worktrees`), replaced at each save. `body` is the JSON of
+  `stats`, `workspaces`, `repositories`, `groups`, `checks`, `runs`, `worktrees`, and `seen`,
+  `seen-orchestrator`: the last reading events are compared with; `told`: the notifications the
+  watcher already saw), replaced at each save. `body` is the JSON of
   the contract type, 1 MiB at most. A body that no longer decodes (the types changed) counts as
   absent.
 - `open_issue(key, since)`: when each condition that is still true was first seen (see below).
+- `event(id, at, recorded_at, environment, fact)`: what the workstation observed (see "Who records
+  what"). `fact` is JSON: a type, identifiers and stable codes. Kept 90 days, 5000 lines at most.
 - `read_notification(id, read_at)`: the identifiers the caller marked as read. The caller defines
   them (opaque text, 200 bytes at most); they must be stable from one computation to the next.
 
@@ -76,8 +80,8 @@ The core takes the snapshots of the environments, the alert thresholds and the t
 the issues, most severe first. Current measures and states are only judged on a reachable
 environment: a silent one raises nothing but its status.
 
-An issue is `{id, severity, environment, read, type, ...}`, `severity` being `danger` or `warning`; the
-view writes the text from `type` and the values.
+An issue is `{id, severity, environment, since, read, type, ...}`, `severity` being `danger` or
+`warning` and `since` the time of the first observation; the view writes the text from `type` and the values.
 
 `id` is the notification identifier: `<environment>/<kind>/<object>/<occurrence>`.
 
@@ -92,10 +96,88 @@ No contract field says since when a condition holds, so the core keeps the time 
 observation in the database (`open_issue`). A condition that ends is forgotten, so that it comes
 back as a new, unread notification. While an environment is silent, what it had raised is kept.
 
+### Who records what
+
+An event is recorded where a dated record already exists; the workstation only records what nobody
+else keeps. No component gains a journal of its own.
+
+| Events | Recorded by | Read with |
+| --- | --- | --- |
+| attempts: start, finish, review, approval | `spillway-log` on each environment | `journal.export` |
+| passes of the rules | the orchestrator | `rule.runs` |
+| tasks closed as done, their pull request | the orchestrator | `event.list`, `task.show` |
+| runs | the queue of each runner | `run.list` |
+| workspaces, environments, projects of an environment, keys found revoked, versions, orchestrators and their projects | **the workstation** (table `event`) | the database |
+
+How the workstation records:
+
+- It compares two successive readings of an environment that answers, or of an orchestrator. The
+  first reading is only a starting point: it gives `environment-added`, and `update-available` when
+  it applies, never one event per workspace that was already there.
+- An event takes the date the source gives, never later than now; else the time of the observation.
+  What changed while the application was closed is dated when it opens, and what was done and undone
+  between two readings is not seen. This is the price of having no journal on the environments.
+- `update-available` compares the version of the environment with the client's own. Nothing is asked
+  of GitHub, so a published release newer than the client is not announced.
+- Removing an environment records `environment-removed`; its earlier events stay until they expire.
+- **Never recorded**: a message, an output, a text of a model, the `note` of a pass, the error text
+  of a workspace (its code is kept). Names of branches and projects are untrusted: control and
+  bidirectional characters are removed, 200 bytes are kept, and the view writes them as text.
+
+### Notices
+
+What has ended, beside the issues, which are still true. A notice is
+`{id, at, severity, environment, read, type, ...}`:
+
+| `type` | When | `severity` |
+| --- | --- | --- |
+| `run-failed` | a run ended `failed`, `timeout` or `disconnected`; not a cancelled one | `danger` |
+| `task-done` | the orchestrator closed a task as done | `ok` |
+| `pull-request-merged` | the same, when the pull request of the task is `merged`: one notice, not two | `ok` |
+| `environment-updated` | the version of an environment changed | `info` |
+| `update-available` | an environment is older than the client | `info` |
+
+Only what ended after the first reading of the environment is given, for 30 days, 200 at most: a new
+environment does not bring its past as unread. The view lists the issues (by `since`) and the
+notices (by `at`) together, newest first; the overview only has the issues.
+
+### Alerts of the system
+
+`App::watch` reads the environments, computes the issues and the notices, and gives what is new to
+the shell, which tells the system. The window does not take part: it can be closed.
+
+| Setting (`[notifications]`) | Default | Alert |
+| --- | --- | --- |
+| `task_done` | on | `task-done`, and `pull-request-merged` when its own setting is off |
+| `task_failed`, `review`, `approval` | on | `task-failed`, `task-review`, `task-approval` |
+| `run_failed` | on | `run-failed` |
+| `threshold` | on | `cpu`, `memory` |
+| `unreachable` | on | `status` of an environment that no longer answers |
+| `pull_request_merged` | off | `pull-request-merged` |
+| `update` | off | `update`, `update-available` |
+
+- **An alert can be read on a locked screen.** It has a fixed title and the name of an environment
+  or a project, only when that name is plain (letters, digits, `.`, `_`, `-`, `/`, 80 bytes at
+  most): some desktops read markup in an alert. Never a title, a branch, a label, an address, a
+  message or a text of a model.
+- An alert is given once, across restarts. What was there at the very first watch, what was read in
+  the window, what came during a pause or while its setting was off is never told later.
+- A measure or a connection that comes and goes is told once in 30 minutes. More than three alerts
+  at once are told as a number.
+
 ### Projects
 
 The projects of every environment, grouped by `[<group>/]<project>`, from repositories and
 workspaces; each clone and workspace names its environment.
+
+### Groups
+
+The groups of every environment ([spec](spec-groups.md)), from `group.list` and the projects:
+`{name, values, places}`. `values` has one entry per distinct `{description, context}` with its
+`environments`; a marker that says nothing has none. One entry is the value of the group; with
+several, none is current, whatever `updated_at` says. `places` gives, for each `dev` environment, its
+`state` (`same`, `different`, `missing`, `outdated` when its `spillway-env` does not know the groups,
+`unknown` when they could not be read) and its shared context.
 
 ### Last known runs and worktrees
 
@@ -125,7 +207,9 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | --- | --- | --- | --- |
 | `list_environments` | | snapshots | `spillway env ls`, last state |
 | `attention` | | issues | core |
+| `notices` | | `{items, missing}`: what has ended, newest first | `run.list`, orchestrator `event.list` and `task.show`, database |
 | `projects` | | project groups | core |
+| `groups` | | groups, their values and places | core |
 | `history` | `environment`, `from`, `to`, `step` | curve | `environment.history`, memory cache |
 | `list_runs`, `list_worktrees` | `environment` | reading | `run.list`, `worktree.list`, last state |
 | `list_routes` | `environment` | routes | `route.list` |
@@ -133,14 +217,15 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `orchestrators` | | processes and per-project place | orchestrator `status` |
 | `list_tasks` | | tasks | orchestrator `task.list`, `task.show` |
 | `activity` | | events, newest first | orchestrator `event.list` |
-| `journal` | | `{items, missing, unreadable: [{environment, lines}]}`: attempt events, and how many lines the environment or this client could not read | `journal.export` of each environment |
-| `configuration` | | thresholds, shortcuts, providers, `welcome`, `version` (the client's) | client settings, `provider.list` |
+| `journal` | | `{items, missing, unreadable: [{environment, lines}]}`: 2000 lines at most, newest first; each is `{environment, at}` with an `entry`, an `event` or a `pass`. `unreadable`: how many attempt lines the environment or this client could not read | `journal.export`, database, orchestrator `rule.runs` |
+| `configuration` | | thresholds, shortcuts, providers, `welcome`, `notifications`, `version` (the client's) | client settings, `provider.list` |
 | `provider_test` | | as `configuration` | `provider.list` with `test: true` |
 | `rules` | | `{items, missing}`: the rules of each project with their switches, and the orchestrators that did not give theirs | orchestrator `rule.list` |
 | `rule_runs` | `orchestrator`, `project`, `rule` | passes, newest first | orchestrator `rule.runs` |
-| `project_agents` | `environment`, `project` | `{base, defined, agents}`: each agent of the catalogue, active or not and why | `project.definition`, `spillway-project` catalogue |
+| `project_agents` | `environment`, `project` | `{base, defined, mode, agents}`: each agent of the catalogue, active or not and why; `mode`: `standard`, `sandbox`, `container`, or `unknown` for a value of `agents.isolation` this version does not know | `project.definition`, `spillway-project` catalogue |
 | `approvals` | | `{items, skipped, missing}`: the commands that wait, with their files and what changed; what cannot be reviewed; the environments that did not say | `project.review` with `pending` and `contents` |
 | `key_check` | `environment`, `project` | `{state}`: `active`, `revoked` or `unknown` | `repo.check`, on request |
+| `key_show` | `environment`, `project` | `{title, public_key}`: the public half of the deploy key of a clone, to add on GitHub again | `repo.prepare`, without `rotate` |
 
 ### Actions
 
@@ -164,10 +249,16 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `rule_enable` | `orchestrator`, `project`, `rule`, `environment`, `enabled`, `passphrase?` | `rule.enable`; under the operator account to turn a rule on at a remote orchestrator |
 | `approve` | `commands` (`environment`, `project`, `command`, `fingerprint` of each), `passphrase?` | `project.approve`, once per environment; answers `{approved, failed}` |
 | `project_move` | `project`, `from`, `to` | as `spillway task move`: `project.export`, `project.import`, `project.assign`, `project.release` |
+| `project_regroup` | `project`, `group` (`null`: none) | `repo.move` on every environment that has a clone, moved back when one refuses |
+| `group_save` | `name`, `description`, `context` (`owner/repo`, `<forge>/<owner>/<repo>` or null), `create` | `group.set` on every `dev` environment; answers `{environment, error, removed_key}` for each, and fails when none did it. `name_taken` for a new group whose name a group or project has |
+| `group_sync` | `environment`, `group`, `context` (as shown) | `repo.prepare`, then `group.sync` once the forge accepts the key; answers the key to add (`page`, `title`, `public_key`, `fingerprint`), or null when done. `values_differ` unless every environment that says something says this context |
 | `project_stop` | `orchestrator`, `project`, `stop_tasks` | `project.stop`; `stop_tasks` is what the operator agreed to |
 | `project_start` | `orchestrator`, `project` | `project.start` |
-| `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `environment_thresholds?`, `shortcuts?`, `welcome?`, `ssh_agent?` | client settings; what is not given is kept |
-| `mark_read` | `ids` | the database |
+| `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `environment_thresholds?`, `shortcuts?`, `welcome?`, `notifications?`, `ssh_agent?` | client settings; what is not given is kept |
+| `mark_read` | `ids`, `read?` (true when absent; false takes the marks off) | the database |
+
+The shell answers two commands itself (`SHELL_COMMANDS`): `desktop` gives `{tray, paused}` (whether
+the desktop shows icons, whether alerts are paused), and `notification_test` shows a fixed alert.
 
 An action that removes or stops something is confirmed in the view first; a deletion also needs a
 long press. The actor is `operator`.
@@ -259,9 +350,11 @@ itself is used.
 
 - **Overview**: links to a new workspace and a new task, and one card per project an orchestrator
   manages, with its place and its tasks by state.
-- **Journal**: filters by environment, project, agent, type and severity. The severity of an attempt
+- **Journal**: filters by environment, project, agent, type and severity. A line is an
+  attempt, a pass of a rule or an event the workstation observed ("Who records what"). The severity
+  of an attempt
   comes from its outcome (`done`, `quota`, else failed), that of a review from its verdict; the
-  other lines are information. Only `start` names the task, project and agent: the later lines of
+  other attempt lines are information; the view gives the other events theirs. Only `start` names the task, project and agent: the later lines of
   the same id in the same environment take them from it. The link to the task is shown when exactly
   one orchestrator has that task id.
 - **Revoked deploy key**: when `key_check` finds a key refused, the client keeps its fingerprint
@@ -269,9 +362,46 @@ itself is used.
   check that accepts it ends it. The client does not check keys on its own, so the alert is only as
   fresh as the last check.
 
+- **Change of group**: the identifier of a project holds its group, so it changes everywhere or
+  nowhere. `project_regroup` is refused unless every environment with a clone answers, while the
+  project has workspaces (`repo_in_use`), and while an orchestrator manages it (`project_managed`):
+  the orchestrator knows it by its old identifier. When one fails, every
+  environment already moved is asked to move back; `half_moved` names all those that could not, with
+  commas between them. Commands that were approved are to be approved again.
+
+### GitHub settings of a repository
+
+| Command | Arguments | Result |
+| --- | --- | --- |
+| `github_settings` | `repository` | read on GitHub now, and kept: `{observed_at, access, private, default_branch: {expected, actual}, definition, rulesets, declared, rules}` |
+| `github_known` | | the last reading of each repository, by `owner/repo`; GitHub is not asked |
+| `github_rule_files` | `repository`, `rules` (names) | names of the files written in the folder of downloads, one per ruleset, to import on GitHub; no file is replaced |
+| `github_repository_open` | `repository`, `page`: `settings`, `rules`, `access`, or `rule` with its number in `rule` | nothing; opens that page of GitHub in the browser |
+
+- `definition` is `read`, `missing` or `invalid`; `rulesets` is `read`, `not-in-plan` (a private
+  repository on a plan without rulesets) or `refused`. Unless both are `read`, `rules` proves
+  nothing and the view never shows it as compliant. `access`: the app is installed on it.
+- What is expected comes from the definition on the **default branch on GitHub**, never from a
+  workspace: an agent cannot change what it is checked against.
+- A rule is `{name, state, target, covers, id, inherited, points}`. `state` is `ok`, `gap` (active
+  but different), `off` (not enforced), `missing` or `extra` (not expected). A point is
+  `{field, expected, actual, same}`, in the words of the definition; what the definition has no word
+  for is under `others`, and is a difference. Neither order nor repetition is one.
+- Of the status checks, `reviews` holds the two Spillway requires and is compared; `checks` holds
+  those of the project: `expected` is `null` and `same` is `true`, since they are not judged.
+- Who may bypass a ruleset is not visible to the app: the view says so instead of concluding.
+- `off`, `missing` and `gap` raise `github-rules` in `attention`, for the project, from the last
+  reading: `danger` when one protects nothing, else `warning`. The occurrence lasts until all are
+  corrected.
+- The page of a project reads GitHub when it opens and on request. The overview and the list use the
+  last reading.
+- Nothing here writes to GitHub: corrections are made there, by the operator.
+- Refusals: `github_not_linked`, `no_access` (GitHub hides the repository from the app),
+  `invalid_request`, and `failed` when GitHub does not answer. A failure keeps the last reading.
+
 ### Configuration
 
-- **Rubrics**: GitHub, providers, approvals, versions, limits, alert thresholds and keys, one shown at a time
+- **Rubrics**: GitHub, providers, approvals, versions, limits, alert thresholds, notifications and keys, one shown at a time
   (`#/configuration/<rubric>`).
 - **Limits**: `environment_limit` asks `environment.request-limit`. The workstation applies it at
   once and refuses less than its workspaces; a remote environment leaves it pending for its root
@@ -282,6 +412,25 @@ itself is used.
   written only when not empty, and goes with the environment when it is removed. A client of an
   earlier version refuses a `ui.toml` that has it.
 
+### Alerts, icon and background
+
+- **Watch**: 10 seconds after the start, then every 2 minutes, and when a setting changes. It
+  connects to every environment, so it stops when every alert and the icon are off.
+- **Icon**: its menu has the version, the state ("N tâches en cours · M à traiter"), "Ouvrir
+  Spillway", the pause and "Quitter". The pause lasts until the application ends.
+- **Closing the window** hides it when the background and the icon are on, the icon is there **and
+  the desktop shows icons at that moment**; in any other case it quits, so that the application is
+  never out of reach. On Linux, that is asked to `org.kde.StatusNotifierWatcher` (500 ms at most):
+  GNOME has none without an extension. The two switches are then disabled, with the reason. If the
+  area goes while the window is hidden, the window comes back at the next watch.
+- **On Linux**, every alert goes through one D-Bus connection, kept for the life of the application:
+  GNOME takes away the alerts of a connection that closes. The icon is built once, then hidden and
+  shown: the library refuses a second one of the same name.
+- **One instance**: launching the application again shows the window of the one that runs.
+- **Coming back** to the window reads again at once when the last reading is over 30 seconds old.
+- On Windows, the application declares its name for the current account
+  (`HKCU\Software\Classes\AppUserModelId`): the system drops the alerts of an unknown application.
+
 ### The application shell
 
 - **Back and breadcrumb**: "Retour" goes one screen back inside the window, and is shown only when
@@ -290,6 +439,9 @@ itself is used.
 - **Sidebar**: the current section has the neon rail; it lights up on arrival unless reduced motion
   is asked. At 1000 px and under, only the icons are shown; their names stay accessible.
 - **Bell**: the number of unread notifications, and the five latest unread ones.
+- **Notifications**: unread or all, each with its time, its severity in words, a link and a button that
+  marks it read or unread. The button keeps the focus; when its row leaves the unread list, the next
+  one takes it. An environment that did not answer is named.
 - **Messages**: what an action did is said for 4.5 seconds. A failure stays where the action is; if
   its screen was left, it is alerted for 9 seconds. A message can be closed, and stays while the
   pointer or the focus is on it.
@@ -315,13 +467,12 @@ itself is used.
 - An orchestrator that does not answer keeps the first-seen times of its tasks' notifications.
 - At most 500 tasks are read per orchestrator; beyond, it is named in `missing`.
 - Settings of the interface: `ui.toml` next to `environments.toml` (`shortcuts_enabled`,
-  `[thresholds]`, `[shortcuts]`, `[welcome]`, `[approvals]`). A threshold is from 1 to 100. A key is one character:
+  `[thresholds]`, `[shortcuts]`, `[welcome]`, `[notifications]`, `[approvals]`). A threshold is from 1 to 100. A key is one character:
   a letter after `g`, or a letter other than `g`, `/` or `?` for `palette`, `workspace-new`,
   `task-new` and `help`; none is used twice. `[welcome]` has `closed` (boolean) and `skipped`
-  (among `environment`, `github`, `project`); it is written only once it differs from the default,
-  so that a client without it still reads the file.
-- A provider that was not tested has `responds: null`. `run.list`
-  is not implemented by `spillway-env`: `list_runs` fails with `unknown_command`.
+  (among `environment`, `github`, `project`); it is written only once it differs from the default, as
+  `[notifications]` is, so that a client without it still reads the file.
+- A provider that was not tested has `responds: null`.
 - The orchestrator is called as `spillway-orchestrator version|rpc`, locally or over SSH with the
   same options and pinned host key as `spillway-env`.
 
@@ -339,8 +490,9 @@ lists with its own code, over the same calls.
 | `environment_roles` | `environment`, `roles` | nothing; asks the machine for these roles, in place of its own: `dev`, `runner`, `orchestrator`, one at least |
 | `github_status` | | `{login}`; `null` when not linked |
 | `github_app` | | `{client_id, from_variable}`; `client_id` is `null` when none is set; `from_variable`: it comes from `SPILLWAY_GITHUB_CLIENT_ID`, which wins over the saved one |
-| `github_app_save` | `client_id` | the same, once saved in `github.toml`, next to `environments.toml` |
-| `github_app_open` | | nothing; opens GitHub's form for a new app, already filled in, in the browser |
+| `github_app_check` | `client_id` | the same, once GitHub knows the app and its device flow is on; saved in `github.toml`, next to `environments.toml` |
+| `github_page` | `page`: `new-app`, `device`, `apps`, `installations`, `permissions`, `ssh-key`, or `deploy-key` with a `repository` | nothing; opens that page of GitHub in the browser. `new-app` is the form for a new app, already filled in; `permissions` is the list of apps when the app is installed nowhere, since its name is then unknown |
+| `github_access` | | `[{account, repositories, all, suspended, missing, creates}]`: where the app is installed. `missing` holds permissions in the words of GitHub's API; `creates` is `null` when GitHub does not say whether the app may create repositories |
 | `github_link_start` | | `{code, page, interval}` |
 | `github_link_poll` | | `{login}`; `null` while GitHub waits for the code |
 | `github_unlink` | | nothing; erases the tokens and drops a link waiting for its code |
@@ -419,11 +571,16 @@ The first connection to an unconfirmed machine does authenticate and ask for `ve
 | `environment_add` | the machine presents another key than the confirmed one | `fingerprint_changed` |
 | any command to an environment | as above when it gives no answer, and: the machine presents another key than the pinned one | `server_unknown`, `unreachable`, `ssh_key_refused`, `spillway_env_missing`, `legacy_spillway_env`, `unexpected_answer`, `host_key_changed` |
 | `environment_roles` | no role, or one a remote environment cannot have | `invalid_request` |
-| `github_app_save` | malformed client id | `invalid_request` |
+| `github_app_check` | malformed client id | `invalid_request` |
+| | GitHub does not know it | `unknown_client_id` |
+| | the device flow of the app is off | `device_flow_disabled` |
 | `github_link_start` | no GitHub App is set | `no_github_app` |
 | | no system keychain (before any code is shown) | `failed` |
 | `github_link_poll` | no link was started | `no_link_pending` |
-| | refused on GitHub, expired, or GitHub or the keychain fails: the link is to be started again | `failed` |
+| | refused on GitHub: the link is to be started again, as for the next two | `link_refused` |
+| | the code expired | `code_expired` |
+| | GitHub or the keychain fails | `failed` |
+| `github_access` | not linked, or GitHub does not answer | `failed` |
 | `project_create`, `project_deploy`, `project_step`, `project_abandon` | malformed owner, name or repository; unknown environment (not for `project_abandon`); no such deployment, or none with a step left | `invalid_request` |
 | | the environment does not answer or shares no contract (not for `project_abandon`) | `unreachable`, `incompatible_contract` |
 | | the same repository is already being deployed by this application | `already_running` |
@@ -436,6 +593,16 @@ The first connection to an unconfirmed machine does authenticate and ask for `ve
 | `github_repositories` | not linked, or GitHub does not answer | `failed` |
 
 An incompatible environment can be added: `blocked` says why, and every action on it stays refused.
+
+### The account setup
+
+Four steps, one at a time over the window: create the app, give its client id, link the account,
+install the app. Nothing is kept of the progress: each step is known by asking (`github_app`,
+`github_status`, `github_access`), so the setup is taken up again at the first step that does not
+hold. Creating the app is the one step the operator confirms, since GitHub gives no way to see it
+before the client id. While the app is being installed, `github_access` is asked after 1, 2, 3, 4,
+then every 5 seconds, only while that step is shown and for 15 minutes at most. After that the
+operator asks again with a button.
 
 ### The GitHub token
 
