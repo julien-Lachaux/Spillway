@@ -64,7 +64,7 @@ function sentence({ entry, task }: (typeof lines.value)[number]): string {
 }
 const origin = (line: (typeof lines.value)[number]) =>
   [text.journalEvent[line.entry.event], line.environment, line.project, line.agent].filter(Boolean).join(" · ");
-const glyphs: Record<Level, string> = { ok: "●", info: "·", warning: "▲", danger: "✕" };
+const glyphs: Record<Level, string> = { ok: "●", info: "·", warning: "▲", danger: "×" };
 </script>
 
 <template>

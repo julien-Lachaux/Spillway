@@ -255,7 +255,26 @@ summary:not(.ghost) {
   padding: 0 0.25rem;
   border: 1px solid transparent;
   border-radius: 0.3rem;
+  list-style: none;
   cursor: pointer;
+}
+
+/* Its own marker: the one of the engine is a glyph the bundled fonts do not have. */
+summary:not(.ghost)::-webkit-details-marker {
+  display: none;
+}
+
+summary:not(.ghost)::before {
+  content: "›";
+  content: "›" / "";
+  display: inline-block;
+  width: 0.6em;
+  margin-right: 0.4em;
+  text-align: center;
+}
+
+details[open] > summary:not(.ghost)::before {
+  rotate: 90deg;
 }
 
 .skip {
@@ -318,9 +337,17 @@ summary:not(.ghost) {
   content: "●" / "";
 }
 
+/* A half-filled disc, drawn with borders: the bundled fonts have no glyph for it, and borders
+   stay under forced colours. */
 .badge:is([data-state="starting"], [data-run="running"], [data-task="running"])::before {
-  content: "◐";
-  content: "◐" / "";
+  content: "";
+  display: inline-block;
+  box-sizing: border-box;
+  width: 0.75em;
+  height: 0.75em;
+  border: solid currentColor;
+  border-width: 1px 1px 1px 0.375em;
+  border-radius: 50%;
 }
 
 .badge:is([data-run="waiting"], [data-task="waiting"])::before {
@@ -353,8 +380,8 @@ summary:not(.ghost) {
     [data-run="disconnected"],
     [data-task="failed"]
   )::before {
-  content: "✕";
-  content: "✕" / "";
+  content: "×";
+  content: "×" / "";
 }
 
 .detail {
@@ -1622,6 +1649,11 @@ input.key {
 
 .row-menu summary::-webkit-details-marker {
   display: none;
+}
+
+/* Three dots: short strokes with round ends, wider to be seen. */
+.row-menu summary .icon {
+  stroke-width: 2.6;
 }
 
 .row-menu summary:focus-visible {
