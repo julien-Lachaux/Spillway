@@ -627,7 +627,8 @@ publishing: see [releases](releases.md). The same file makes
 [`install`](install.md#the-signature-of-the-release) check that signature.
 
 - The signature is checked, then the checksum of each binary. Only binaries already in
-  `/usr/local/bin` are updated, never to an older version. Releases exist for Linux x86_64.
+  `/usr/local/bin` are updated, never to an older version. Releases exist for Linux x86_64
+  and ARM64.
 - It switches only when no agent runs and no workspace command is in progress. An agent is a
   process of the agent account named `claude`, `codex`, `gemini`, `vibe`, `aider` or
   `opencode`, or with `SPILLWAY_MODEL` set to a model.

@@ -2,8 +2,8 @@
 
 The Tauri 2 shell (`crates/spillway/src-tauri`, package `spillway-desktop`) is one window that shows
 the view (`crates/spillway/ui`) and runs the commands of `spillway-ui-commands`
-([spec](../specs/spec-ui-data.md)). [Releases](releases.md) ship it for Windows x64 and ARM64; it
-can also be built from the sources.
+([spec](../specs/spec-ui-data.md)). [Releases](releases.md) ship it for Linux and Windows, on
+x86_64 and ARM64; it can also be built from the sources.
 
 It is its own Cargo workspace with its own `Cargo.lock`: it needs the system webview, which the
 root workspace must not require. Nothing run at the root builds it. A test of `spillway-ui-commands`
@@ -70,14 +70,31 @@ It runs
 
 ## From a release
 
-Each release has `spillway-desktop-x86_64-pc-windows-msvc.exe` (x64) and
-`spillway-desktop-aarch64-pc-windows-msvc.exe` (ARM64). It is one executable with no installer; it
-needs the WebView2 runtime (part of Windows 11 and of up-to-date Windows 10) and the programs
-listed above. Nothing updates it: download the next release's file.
+| System | File |
+| --- | --- |
+| Linux x86_64 | `spillway-desktop` |
+| Linux ARM64 | `spillway-desktop-aarch64-unknown-linux-gnu` |
+| Windows x86_64 | `spillway-desktop-x86_64-pc-windows-msvc.exe` |
+| Windows ARM64 | `spillway-desktop-aarch64-pc-windows-msvc.exe` |
 
-The file has no Windows (Authenticode) signature, so Windows may warn before running it. Check it
-against `checksums.txt`, whose [minisign signature](releases.md) covers it. In PowerShell, with
-[minisign](https://jedisct1.github.io/minisign/) 2 or later and the three files in one folder:
+It is one executable with no installer. Nothing updates it: download the next release's file. It
+needs the programs listed above and the system's webview:
+
+- Windows: the WebView2 runtime, part of Windows 11 and of up-to-date Windows 10.
+- Linux: WebKitGTK 4.1, in the package `webkit2gtk4.1` on Fedora and `libwebkit2gtk-4.1-0` on
+  Debian or Ubuntu.
+
+Check the file against `checksums.txt`, whose [minisign signature](releases.md) covers it, with
+[minisign](https://jedisct1.github.io/minisign/) 2 or later and the three files in one folder. On
+Linux, with the name of your file:
+
+```bash
+minisign -V -p spillway-release.pub -m checksums.txt -x checksums.txt.minisig
+grep ' spillway-desktop$' checksums.txt | sha256sum --check --strict && chmod +x spillway-desktop
+```
+
+On Windows, in PowerShell. The file has no Windows (Authenticode) signature, so Windows may warn
+before running it:
 
 ```powershell
 minisign -V -p spillway-release.pub -m checksums.txt -x checksums.txt.minisig
