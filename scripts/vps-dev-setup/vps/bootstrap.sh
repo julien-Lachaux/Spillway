@@ -547,6 +547,15 @@ settle_roles "$CONF" || die "nothing changed"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
+# key_place <file> -> where the operator finds its keys: some files are temporary
+key_place() {
+  case "$1" in
+    "$WORK/orchestrators") echo "in $ORCHESTRATORS_DIR" ;;
+    "$WORK/agent") echo "one that opens a shell ($KEYS_DIR/$AGENT_USER)" ;;
+    *) echo "one that opens a shell ($1)" ;;
+  esac
+}
+
 # prepare_runner_keys <file of shell keys>...: the keys of the clients in $WORK/runner, or stop
 prepare_runner_keys() {
   local file
@@ -554,7 +563,7 @@ prepare_runner_keys() {
   [[ ! -s "$WORK/runner" ]] || ssh-keygen -l -f "$WORK/runner" >/dev/null || die "invalid client key, keys unchanged"
   for file in "$@"; do
     [[ ! -e "$file" ]] || separate_keys "$file" "$WORK/runner" \
-      || die "a run queue client has a key that also opens a shell ($file), keys unchanged"
+      || die "a key of $CLIENTS_DIR is also $(key_place "$file"), keys unchanged"
   done
   refuse_unknown_keys "$KEYS_DIR/$RUNNER_USER" "$WORK/runner" || die "keys unchanged"
 }
@@ -571,7 +580,7 @@ prepare_orchestrator_keys() {
   [[ ! -s "$WORK/orchestrators" ]] || ssh-keygen -l -f "$WORK/orchestrators" >/dev/null || die "invalid orchestrator key, keys unchanged"
   for file in "$@"; do
     [[ ! -e "$file" ]] || separate_keys "$file" "$WORK/orchestrators" \
-      || die "an orchestrator has a key that also opens a shell ($file), keys unchanged"
+      || die "a key of $ORCHESTRATORS_DIR is also $(key_place "$file"), keys unchanged"
   done
 }
 
