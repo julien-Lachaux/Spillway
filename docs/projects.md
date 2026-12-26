@@ -26,7 +26,7 @@ secret and no webhook.
    |---|---|---|
    | Metadata | Read-only (set by GitHub) | listing and reading repositories |
    | Contents | Read-only | whether a repository has `.spillway/` |
-   | Administration | Read and write | creating a repository (`project create`) |
+   | Repository creation | Read and write | creating a repository (`project create`) |
    | Pull requests | Read and write | opening the pull request of a reviewed task, reading its state |
 
 8. **Where can this GitHub App be installed?**: **Only on this account**, or **Any account** if
@@ -35,12 +35,15 @@ secret and no webhook.
 10. **Install App** (left menu): install it on your account and each organisation, on all
     repositories or the chosen ones. Repositories it has no access to are not listed.
 
-`Administration` also allows, on GitHub's side, to change or delete those repositories.
-Spillway does neither: the only writes it sends are a repository creation and the opening of a
-pull request. Whoever reads the keychain of this account gets that right, though. Without the
-permission, everything works except `project create`.
+Leave `Administration` on **No access**: it would also allow deleting those repositories, for
+Spillway and for whoever reads the keychain of this account. The only writes Spillway sends are a
+repository creation and the opening of a pull request. Without `Repository creation`, everything
+works except `project create`.
 
 Deploy keys are added by hand: adding one through the API would need `Administration: write`.
+
+After changing the permissions of the app, accept them on each installation: **Settings** >
+**Applications** > **Installed GitHub Apps** > **Configure**.
 
 ## Linking
 
@@ -74,7 +77,7 @@ spillway project deploy acme/demo --env dev-server-1
 spillway project ls
 ```
 
-`create` needs the app's `Administration` permission. When GitHub refuses the creation, create
+`create` needs the app's `Repository creation` permission. When GitHub refuses the creation, create
 the repository on GitHub, give the app access to it, then `deploy` it. When the app has no
 access to a repository just created, `create` says where to give it; run it again after.
 

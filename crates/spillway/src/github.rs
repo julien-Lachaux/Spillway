@@ -5,8 +5,8 @@
 //!
 //! The link is a user access token of a GitHub App: what it may do comes from the app's
 //! permissions and the repositories it is installed on. It expires after a few hours and is
-//! renewed with a refresh token that changes at each use. The app may hold `Administration:
-//! write`, to create repositories: nothing here deletes or reconfigures one, and the only
+//! renewed with a refresh token that changes at each use. The app holds
+//! `Repository creation: write`, not `Administration`, which could delete repositories. The only
 //! writes sent to the API are [`create_repository`] and [`open_pull_request`].
 
 use std::fmt;
