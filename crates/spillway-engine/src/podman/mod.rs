@@ -312,7 +312,11 @@ impl ContainerEngine for PodmanEngine {
                 let program = self.config.program.to_string_lossy();
                 let args = args::start_in_scope(&program, id);
                 let limit = self.config.call_timeout;
-                answer(self.exec.run_scope(&args, limit).await?)?;
+                let output = self.exec.run_scope(&args, limit).await?;
+                if let Some(error) = parse::no_scope(&output.stderr).filter(|_| !output.success) {
+                    return Err(error);
+                }
+                answer(output)?;
                 return Ok(());
             }
         }

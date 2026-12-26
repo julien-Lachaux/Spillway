@@ -477,4 +477,16 @@ async fn what_watches_a_container_of_a_group_starts_in_a_scope_of_its_own() {
     ]);
     let error = subject.start(&id).await.unwrap_err();
     assert!(matches!(error, EngineError::NotFound(_)), "{error:?}");
+
+    let bus =
+        "Failed to connect to user scope bus via local transport: No such file or directory\n";
+    let (subject, _) = engine(vec![
+        ("container inspect", ok("5e1f\n")),
+        ("systemd-run", Err(bus.into())),
+    ]);
+    let error = subject.start(&id).await.unwrap_err();
+    assert!(matches!(error, EngineError::Unavailable(_)), "{error:?}");
+    let message = error.to_string();
+    assert!(message.contains("enable-linger"), "{message}");
+    println!("{message}");
 }

@@ -43,6 +43,20 @@ fn clean_labels(labels: LabelMap) -> LabelMap {
         .collect()
 }
 
+/// `systemd-run` failed before it ran the CLI, whose own errors start with `Error:`.
+pub(super) fn no_scope(stderr: &str) -> Option<EngineError> {
+    let line = stderr
+        .lines()
+        .map(str::trim_start)
+        .find(|l| l.starts_with("Failed to ") || l.starts_with("Error:"))?;
+    let why = line.strip_prefix("Failed to ")?;
+    Some(EngineError::Unavailable(format!(
+        "the systemd session of this account does not answer (failed to {}): log in as this \
+         account, or keep its session with `loginctl enable-linger`",
+        clean_text(why.trim(), MAX_TEXT)
+    )))
+}
+
 /// Turn the CLI's error output into an [`EngineError`]. Only the last `Error:` line counts:
 /// warnings may come before it.
 pub(super) fn error(stderr: &str) -> EngineError {
