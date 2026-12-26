@@ -669,6 +669,28 @@ kbd {
   white-space: nowrap;
 }
 
+.refresh {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.refresh button {
+  min-height: 24px;
+}
+
+.refresh + .bell {
+  margin-left: 0;
+}
+
+@media (max-width: 40rem) {
+  .refresh > .detail {
+    display: none;
+  }
+}
+
 .crumbs {
   min-width: 0;
 }

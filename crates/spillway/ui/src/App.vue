@@ -63,6 +63,8 @@ import WorkspaceScreen from "./screens/WorkspaceScreen.vue";
 import WorkspacesScreen from "./screens/WorkspacesScreen.vue";
 import { deployText, projectFormText, text, wizardText } from "./strings";
 import { explain } from "./failure";
+import { reread } from "./load";
+import { useRefresh } from "./refresh";
 import { useToasts } from "./toasts";
 
 const props = defineProps<{ client: DataClient }>();
@@ -252,34 +254,83 @@ const troubled = computed(() => {
 const content = useTemplateRef("content");
 const heading = useTemplateRef("heading");
 
+/** When what is shown was read. */
+const readAt = shallowRef<string | null>(null);
+const refreshing = ref(false);
+/** The last reading in the background failed: what is shown is the one before. */
+const missed = ref(false);
+/** Said to a screen reader about the reading. */
+const refreshSaid = ref("");
+/** The last reading started: an older one that ends after it is dropped. */
+let readings = 0;
+/** Actions running: each reads the data again when it ends. */
+let acting = 0;
+
 /** Until the first screen is shown: only then may the first launch open. */
 let starting = true;
 
+/** What changes without the operator. The settings do not. */
+function live() {
+  return Promise.all([
+    props.client.listEnvironments(),
+    props.client.attention(),
+    props.client.projects(),
+    props.client.tasks(),
+    props.client.orchestrators().catch(() => null),
+    props.client.rules().catch(() => null),
+  ]);
+}
+function put([all, waiting, grouped, tracked, processes, reactions]: Awaited<ReturnType<typeof live>>): void {
+  rules.value = reactions;
+  orchestrators.value = processes;
+  tasks.value = tracked;
+  issues.value = waiting;
+  projects.value = grouped;
+  environments.value = all;
+  readAt.value = new Date().toISOString();
+  missed.value = false;
+}
+
 async function load(): Promise<void> {
+  const mine = ++readings;
   failed.value = false;
   try {
-    const [all, waiting, grouped, tracked, settings, processes, reactions] = await Promise.all([
-      props.client.listEnvironments(),
-      props.client.attention(),
-      props.client.projects(),
-      props.client.tasks(),
-      props.client.configuration(),
-      props.client.orchestrators().catch(() => null),
-      props.client.rules().catch(() => null),
-    ]);
-    rules.value = reactions;
-    orchestrators.value = processes;
-    tasks.value = tracked;
+    const [found, settings] = await Promise.all([live(), props.client.configuration()]);
+    if (mine !== readings) return;
     configuration.value = settings;
-    issues.value = waiting;
-    projects.value = grouped;
-    environments.value = all;
+    await reread(() => put(found));
+    const [all, , grouped] = found;
     // A workstation where nothing is set up yet, opened on its first screen.
     const fresh = !settings.welcome.closed && all.length <= 1 && grouped.length === 0;
     if (starting && fresh && ["", "#/overview"].includes(location.hash)) replace(href("welcome"));
     starting = false;
   } catch {
-    failed.value = true;
+    if (mine === readings) failed.value = true;
+  }
+}
+
+/** Read again behind what is shown, which stays until the answer. `asked`: by the operator. */
+async function refresh(asked = false): Promise<void> {
+  if (refreshing.value || acting > 0) return;
+  // Nothing is shown yet: the first reading is to be done, not a newer one.
+  if (environments.value === null || failed.value) return load();
+  const mine = ++readings;
+  refreshing.value = true;
+  if (asked) refreshSaid.value = text.refreshing;
+  try {
+    const found = await live();
+    if (mine !== readings) return;
+    const focused = document.activeElement;
+    await reread(() => put(found));
+    refreshSaid.value = asked ? text.refreshed : "";
+    // What had the focus may be gone with what is no longer there.
+    if (focused && !focused.isConnected) heading.value?.focus();
+  } catch {
+    if (mine !== readings) return;
+    missed.value = true;
+    refreshSaid.value = text.refreshMissed;
+  } finally {
+    refreshing.value = false;
   }
 }
 
@@ -303,6 +354,7 @@ provide(
 );
 provide(performKey, async (action, done) => {
   const from = location.hash;
+  acting++;
   // A failed action may have changed something: read again in both cases.
   try {
     await action();
@@ -313,6 +365,7 @@ provide(performKey, async (action, done) => {
     }
     throw error;
   } finally {
+    acting--;
     await load();
   }
   if (done) show("ok", done);
@@ -347,6 +400,7 @@ function help(): void {
 }
 
 onMounted(load);
+useRefresh(refresh);
 useShortcuts({
   enabled: () => configuration.value?.shortcuts_enabled === true,
   keys: () => keys.value,
@@ -397,7 +451,17 @@ watch(route, async () => {
       </button>
     </nav>
     <div class="column">
-    <TopBar :client="client" :issues="issues" :back="depth > 0" :parent="parent" />
+    <TopBar
+      :client="client"
+      :issues="issues"
+      :back="depth > 0"
+      :parent="parent"
+      :read-at="readAt"
+      :refreshing="refreshing"
+      :missed="missed"
+      :said="refreshSaid"
+      @refresh="refresh(true)"
+    />
     <main id="content" ref="content" tabindex="-1">
       <div class="page-head">
         <div class="page-title">

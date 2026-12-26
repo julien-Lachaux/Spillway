@@ -28,8 +28,9 @@ const rulesOf = (agent: string) =>
   props.rules.filter((r) => r.action.kind === "agent" && r.action.agent === agent);
 
 // The app moves the focus to what is there when the screen opens: the table comes later.
-watch(read, async (value) => {
-  if (!value || !props.part) return;
+watch(read, async (value, before) => {
+  // Not when it is read again: the operator is elsewhere by then.
+  if (!value || before || !props.part) return;
   await nextTick();
   document.getElementById(props.part)?.focus();
 });
