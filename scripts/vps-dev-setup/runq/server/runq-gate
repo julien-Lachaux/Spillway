@@ -2,6 +2,9 @@
 # runq-gate: forced command of the SSH key of the dev environments (command="…" in
 # authorized_keys). Only five requests pass; everything else is refused. Values are validated
 # by regular expression and never re-evaluated by a shell. See specs/spec-runq.md.
+#
+#   command="…/runq-gate <client>"   <client>: name of the environment that holds the key, recorded
+#                                    with its runs; without it, the address it connects from
 set -euo pipefail
 # Settings helper: installed next to this script, or in the repo.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -14,10 +17,18 @@ done
   exit 64
 }
 adopt_former SPILLWAY_RUNQ_HOME
+SPILLWAY_RUNQ_HOME="${SPILLWAY_RUNQ_HOME:-$(conf_get "${SPILLWAY_LIMITS_FILE:-/etc/spillway/environment.conf}" SPILLWAY_RUNQ_HOME || true)}"
 export SPILLWAY_RUNQ_HOME="${SPILLWAY_RUNQ_HOME:-$HOME/runq}"
 c="${SSH_ORIGINAL_COMMAND:-}"
 client="${SSH_CLIENT:-unknown}"
 client="${client%% *}"
+if [ "$#" -gt 0 ]; then
+  client="$1"
+  [[ "$client" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || {
+    echo "runq-gate: invalid client name in the authorized keys" >&2
+    exit 64
+  }
+fi
 
 if [[ "$c" =~ ^git-receive-pack\ \'/?([a-z0-9][a-z0-9_-]{0,63})\.git\'$ ]]; then
   repo="$SPILLWAY_RUNQ_HOME/repos/${BASH_REMATCH[1]}.git"

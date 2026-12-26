@@ -32,7 +32,7 @@ the CLI of the environment; its `workspace` subcommands manage the workspaces.
 | `bin/` | installed in `/usr/local/bin` on the VPS | `repo-add.sh`, `spillway-env.sh`, `spillway-group.sh`, `spillway-git-identity.sh`, `spillway-migrate.sh`, `spillway-update.sh`, `claude-trust.sh`, and `spillway-settings.sh`, the library they read their settings with |
 | `client/` | on the operator's workstation | `spillway-agent-run.sh`: starts an agent with the read-only GitHub token only (see [docs/en/agents-github-readonly.md](../../docs/en/agents-github-readonly.md)) |
 | `migrations/` | installed in `/usr/local/lib/spillway/migrations/` on the VPS | `NNNN-<name>.sh` layout migrations, applied by `spillway-migrate` (root) |
-| `runq/` | `server/`: on a runner, as its work account; `client/`: on dev environments and the operator workstation | run queue for heavy runs (`runq`, `runq-gate`, `runq-remote`), see [specs/spec-runq.md](../../specs/spec-runq.md) |
+| `runq/` | `server/`: on a runner, as the runs' account, installed in `/usr/local/lib/spillway/runq/`; `client/`: on dev environments and the operator workstation | run queue for heavy runs (`runq`, `runq-gate`, `runq-remote`), see [specs/spec-runq.md](../../specs/spec-runq.md) |
 | `verify/` | from a client on the Tailnet, except `verify-workspaces.sh` (on the VPS, installed in `/usr/local/lib/spillway/verify/`) | `verify-access.sh`, `verify-podman.sh`, `verify-http.sh`, `verify-workspaces.sh` |
 | `tests/` | anywhere with `bats` | unit and lifecycle tests |
 | `skills/spillway-workspace/` | `~/.claude/skills/` on the VPS | agent skill for `spillway-env workspace` |
@@ -42,8 +42,9 @@ the CLI of the environment; its `workspace` subcommands manage the workspaces.
 
 - A fresh **Debian 13 (trixie)** VPS with root access and a provider console (VNC or
   similar) as fallback access. Test the console before closing public SSH.
-- A **Tailscale** account. Declare `tag:spillway-env` (or your `SPILLWAY_TS_TAG`) in `tagOwners` in
-  the tailnet policy. Tagged nodes have key expiry disabled.
+- A **Tailscale** account. Declare `tag:spillway-env` and the tag of each role you use in `tagOwners`
+  in the tailnet policy (see [Roles and network tags](#roles-and-network-tags)): `tailscale up`
+  refuses a tag that is not declared. Tagged nodes have key expiry disabled.
 - A domain whose DNS zone is hosted by **OVH**, and an OVH API key restricted to `POST` and
   `DELETE` on `/domain/zone/<your-domain>/*` only (application key, application secret,
   consumer key). The key is prompted for by `traefik-setup.sh` and never stored in this
@@ -144,8 +145,11 @@ It upgrades the system and enables unattended upgrades, rotates the root passwor
 creates `spillway-agent` and `spillway-operator` (see [Operator account](#operator-account)), installs root-owned authorized keys limited to Tailscale
 addresses, joins the tailnet, installs the nftables firewall, hardens sshd, and enables
 cgroup delegation and lingering for the agent. It also creates
-`/etc/spillway/environment.conf` when it is missing; an existing file is never rewritten.
-Optional variables: `SPILLWAY_TS_AUTHKEY`, `SPILLWAY_TS_TAG`, `SPILLWAY_AGENT_USER`, `SPILLWAY_OPERATOR_USER`
+`/etc/spillway/environment.conf` when it is missing. In an existing file it only adds or updates the
+settings of the [roles](#roles-and-network-tags); every other line is kept.
+Optional variables: `SPILLWAY_ROLES` (default `dev`), `SPILLWAY_HTTPS_REDIRECT`, `SPILLWAY_TS_AUTHKEY`,
+`SPILLWAY_TS_TAG`, `SPILLWAY_TS_TAG_DEV`, `SPILLWAY_TS_TAG_RUNNER`, `SPILLWAY_TS_TAG_ORCHESTRATOR`,
+`SPILLWAY_AGENT_USER`, `SPILLWAY_RUNNER_USER` (default `spillway-runner`), `SPILLWAY_OPERATOR_USER`
 (default `spillway-operator`), `SPILLWAY_SU_GROUP`,
 `SPILLWAY_MAX_WORKSPACES` (default 4, used only when the file is created).
 
@@ -165,6 +169,48 @@ SPILLWAY_ALLOW_PUBLIC_SSH=no SPILLWAY_PUBKEY_FILE=/root/spillway_vps.pub \
   SPILLWAY_OPERATOR_PUBKEY_FILE=/root/spillway_operator.pub bash bootstrap.sh
 ```
 
+### Roles and network tags
+
+`SPILLWAY_ROLES` says what the environment is for: `dev`, `runner`, `orchestrator`, or several,
+separated by commas. It is read on the first run and recorded in `environment.conf`. After that the
+file wins: a variable that names other roles stops the script before any change. To add a role
+later, edit the file as root (or use `spillway-env environment request-roles`), then run
+`bootstrap.sh` again. The script never removes one.
+
+| | `dev` | `runner` | `orchestrator` |
+|---|---|---|---|
+| Account of the runs, run queue, keys of its clients | no | yes | no |
+| Web ports on the tailnet (`SPILLWAY_HTTPS_REDIRECT`) | open | closed | closed |
+| `podman-setup.sh` | required | for runs that start containers | not needed |
+
+With several roles, one that asks for something is enough. `SPILLWAY_HTTPS_REDIRECT=yes` or `no`
+replaces the default of the web ports, and is recorded too.
+
+Each environment joins the tailnet with the base tag and one tag per role, so that your policy can
+tell them apart. `SPILLWAY_TS_TAG`, `SPILLWAY_TS_TAG_DEV`, `SPILLWAY_TS_TAG_RUNNER` and
+`SPILLWAY_TS_TAG_ORCHESTRATOR` replace the names `tag:spillway-env`, `tag:spillway-dev`,
+`tag:spillway-runner` and `tag:spillway-orchestrator`, to reuse tags you already have. Spillway does
+not manage the policy. It must let `dev` reach `runner` on TCP 22, and **never let `runner` reach a
+`dev` or production environment**: a run executes any code a client sends. For example:
+
+```json
+"tagOwners": {
+  "tag:spillway-env": ["autogroup:admin"],
+  "tag:spillway-dev": ["autogroup:admin"],
+  "tag:spillway-runner": ["autogroup:admin"]
+},
+"grants": [
+  { "src": ["autogroup:admin"], "dst": ["tag:spillway-env"], "ip": ["tcp:22", "tcp:443"] },
+  { "src": ["tag:spillway-dev"], "dst": ["tag:spillway-runner"], "ip": ["tcp:22"] }
+]
+```
+
+A policy only adds permissions: also check that no wider rule, such as the default one that allows
+everything, or one whose source is `tag:spillway-env`, applies to a runner.
+
+On a machine that is already on the tailnet the script does not change the tags. It prints the list
+to set in the admin console.
+
 ### Phase 3: rootless Podman, swap (root, on the VPS)
 
 ```bash
@@ -173,6 +219,9 @@ ssh dev-server-1-operator
 # in the verified folder, see "The files root runs"
 bash vps/podman-setup.sh    # SPILLWAY_SWAP_SIZE_GB=4 by default
 ```
+
+It prepares the agents' account for the `dev` role, and the account of the runs for the `runner`
+role. Run it after `bootstrap.sh`, again if a role was added.
 
 From the client: `verify/verify-podman.sh` (rootless, CPU / PID / memory limits enforced,
 swap active).
@@ -269,7 +318,8 @@ spillway-update /home/spillway-operator/spillway-tools.tar --sha256 <hash>
 `spillway-update` checks the hash before reading any archive content, extracts into a
 fresh root-owned temporary directory, installs `bin/*.sh` into `/usr/local/bin`,
 replaces `/usr/local/lib/spillway/migrations/`, `setup/` (the `agent/` scripts), `verify/`
-(`verify-workspaces.sh`) and `runq/client/` (`runq-remote`) as a whole, copies `skills/*` into the
+(`verify-workspaces.sh`) and `runq/client/` (`runq-remote`) as a whole, updates the programs of the
+run queue in `/usr/local/lib/spillway/runq/`, copies `skills/*` into the
 agent's `~/.claude/skills/`, records the hash and date in `/etc/spillway/tools-version`,
 and ends with `spillway-migrate status`. Running the same archive twice changes nothing.
 A `layout-version` that is missing, empty or not a number is (re)initialised; both files
@@ -339,6 +389,19 @@ bash migrations/0004-spillway-prefix.sh agent-apply
 **Migration 0005** (operator account) moves root access from `spillway-agent` to a new account. Read
 [Operator account](#operator-account) before applying it: it asks for the new account's public key,
 then waits for you to confirm from a second session.
+
+**Migration 0006** (account of the runs) only concerns a runner whose run queue was installed by
+hand under `spillway-agent`; elsewhere it does nothing. It creates the account of the runs, copies
+the repositories and the settings of the projects to `/var/lib/spillway/runq`, and moves the key of
+each client to `/etc/spillway/runner-clients/`, asking for the name of each. It refuses to start
+while a run is queued, and the clients keep their former way in until its last step. The old
+`~/runq` stays in place. Afterwards:
+
+1. on each client, run the [link script](#run-queue-link-an-environment-to-a-runner) again with
+   `SPILLWAY_RUNQ_RUNNER_USER=spillway-runner`: until then its runs fail with code 69;
+2. on the runner, run `bootstrap.sh` (firewall and tools of the runs), then `podman-setup.sh` if runs
+   start containers;
+3. once every client works, delete `~/runq` in the home of `spillway-agent`.
 
 `spillway-migrate` and `spillway-update` ignore every environment override (paths, `PATH`,
 agent user) unless `SPILLWAY_TEST_MODE=1` is set, which only the bats suite does; under
@@ -489,11 +552,55 @@ GitLab, so commits are linked to your accounts without exposing your personal ad
 Forge noreply addresses also work. On GitHub, mind the "Block command line pushes that expose
 my email" setting.
 
+### Run queue: install a runner
+
+On a new machine, follow [phases 1 and 2](#phases-1-and-2-system-ssh-access-tailscale-root-on-the-vps)
+with `SPILLWAY_ROLES=runner` exported, from the whole `scripts/vps-dev-setup` folder: the script
+needs `runq/server/`. It then:
+
+- creates the account of the runs, `spillway-runner` (`SPILLWAY_RUNNER_USER`): no password, no group in
+  common with the others, no key that opens a shell;
+- installs `runq` and `runq-gate` in `/usr/local/lib/spillway/runq/`, owned by root;
+- creates the state in `/var/lib/spillway/runq/`. The agents' account can read the queue, the history
+  and the logs (`spillway-env run list`), and change nothing;
+- writes `env.sh` there, the `PATH` of the runs: the system folders, and `/opt/*/bin` when it holds
+  `node` or `pnpm` and only root can change it. Run `bootstrap.sh` again after installing such a
+  tool. To write your own `env.sh`, remove its first line: the script then leaves it alone;
+- writes the keys of the clients.
+
+Runs that start containers also need `podman-setup.sh`. Then declare each project, as root (the
+command changes to the account of the runs by itself):
+
+```bash
+/usr/local/lib/spillway/runq/runq init <project>
+```
+
+**Clients.** Each environment that sends runs has one file, `/etc/spillway/runner-clients/<name>.pub`,
+owned by root, with its bare `ssh-ed25519` public key. `<name>` is the name of that environment, and is
+shown as the source of its runs. An optional first line narrows the addresses it may come from; they
+must be inside the tailnet:
+
+```
+# from: 100.64.0.10
+ssh-ed25519 AAAA... runq spillway-agent@dev-server-1
+```
+
+After adding, changing or deleting a file, as root in the verified folder:
+
+```bash
+bash vps/bootstrap.sh keys
+```
+
+It rewrites the key file of the runs' account and nothing else. The restrictions of each line are
+written by the script; a file that already holds options is refused. So is a key found twice, or one
+that also opens a shell. If the installed file holds a key that no source has, the script stops and
+prints it: move it to a source file, or pass `SPILLWAY_DROP_UNKNOWN_KEYS=yes` to remove it.
+
 ### Run queue: link an environment to a runner
 
 Heavy runs (hooks, tests, typecheck) go to a runner through `runq-remote`
 ([specs/spec-runq.md](../../specs/spec-runq.md)). Linking a dev environment takes one command on
-its side, and one line added on the runner.
+its side, and one file added on the runner.
 
 **Link.**
 
@@ -503,7 +610,7 @@ its side, and one line added on the runner.
    (phase 5), or run the script alone:
 
    ```bash
-   SPILLWAY_RUNQ_RUNNER_HOST=<runner address> SPILLWAY_RUNQ_RUNNER_USER=<runner work account> \
+   SPILLWAY_RUNQ_RUNNER_HOST=<runner address> SPILLWAY_RUNQ_RUNNER_USER=spillway-runner \
    SPILLWAY_RUNQ_RUNNER_HOSTKEY="ssh-ed25519 AAAA..." bash /usr/local/lib/spillway/setup/runq-client-setup.sh
    ```
 
@@ -514,9 +621,9 @@ its side, and one line added on the runner.
    `~/.config/runq/config`. A second run changes nothing.
    If it reports `runq-remote` missing, the tooling was installed by an older `spillway-update`:
    run `spillway-update` once more with the same archive.
-3. On the runner, add the printed public key to the authorized keys of the work account, with the
-   restrictions of the spec (`restrict,command="…/runq-gate",from="…"`). Never add it bare: it
-   would open a shell.
+3. On the runner, put the printed public key in `/etc/spillway/runner-clients/<name>.pub` and run
+   `bootstrap.sh keys` (see [Install a runner](#run-queue-install-a-runner)). Never add it to an
+   `authorized_keys` file yourself: without its restrictions it would open a shell.
 4. From the client, check the link. `SPILLWAY_RUNQ_PROJECT` is a project already initialised on the runner
    (`runq init`); without it the push check is skipped, and without a runner all seven are:
 
@@ -524,10 +631,9 @@ its side, and one line added on the runner.
    SPILLWAY_RUNQ_PROJECT=<project> verify/verify-access.sh
    ```
 
-**Programs installed by hand.** On the runner, `runq/server/runq`, `runq/server/runq-gate` and
-`bin/spillway-settings.sh` (as `spillway-settings`) go together in `~/runq/bin/`, mode 755. On the
-operator's workstation, `runq/client/runq-remote` and `bin/spillway-settings.sh` (as
-`spillway-settings`) go together in `~/.local/bin/`. Install the library first when updating. Without
+**Programs installed by hand.** On the operator's workstation, `runq/client/runq-remote` and `bin/spillway-settings.sh` (as
+`spillway-settings`) go together in `~/.local/bin/`. On a runner installed by hand and not migrated yet
+(migration 0006), `runq`, `runq-gate` and `spillway-settings` are in `~/runq/bin/`. Install the library first when updating. Without
 it these programs stop with code 2.
 
 **Rotate the key.** The script never replaces a key, so move the old one aside first. Runs of this
@@ -535,22 +641,24 @@ environment fail with code 69 between steps 1 and 2.
 
 1. On the dev environment: `mv ~/.ssh/runq_ed25519 ~/.ssh/runq_ed25519.old`, delete
    `~/.ssh/runq_ed25519.pub`, then run the setup script again: it prints the new key.
-2. On the runner: replace the old public key with the new one, keeping the restrictions.
+2. On the runner: replace the key in `/etc/spillway/runner-clients/<name>.pub`, then
+   `bootstrap.sh keys`.
 3. Run `verify-access.sh`, then delete `~/.ssh/runq_ed25519.old`.
 
 If the **runner's** host key changes (reinstalled runner), the script refuses to replace the pin.
 Read the new key on the runner, run `ssh-keygen -R <runner address>` on the dev environment, then
 run the script again with the new value.
 
-**Revoke an environment.** On the runner, remove its line from the authorized keys: this alone cuts
-the access, for new connections. A run already started goes on: stop it with `runq cancel <task>`
-on the runner. Then, if the environment stays in use, delete `~/.ssh/runq_ed25519*`,
+**Revoke an environment.** On the runner, delete `/etc/spillway/runner-clients/<name>.pub` and run
+`bootstrap.sh keys`: this alone cuts the access, for new connections. A run already started goes on:
+stop it with `/usr/local/lib/spillway/runq/runq cancel <task>`, as root on the runner. Then, if the environment stays in use, delete `~/.ssh/runq_ed25519*`,
 `~/.ssh/config.d/runq.conf` and `~/.config/runq/config` on it.
 
 **Who can use the key.** The private key has no passphrase and is readable by any process of the
 work account. This is intended: agents run the hooks, without a terminal. What limits a leak is the
 restriction on the runner: the key can queue, list, read and cancel runs, nothing else. A run does
-execute arbitrary code on the runner, which is why a runner holds no secret.
+execute arbitrary code on the runner, under the account of the runs, which is why a runner holds no
+secret: no forge token, no deploy key, no production `.env`.
 
 ### Claude Code config of the agent account
 
@@ -635,13 +743,19 @@ account is kept. To remove it too: restore `/etc/spillway/10-spillway.conf.befor
 ## Security model
 
 - **No inbound public port.** nftables (own table `inet spillway`, never `flush ruleset`, so
-  Tailscale's rules survive) accepts SSH and HTTPS on `tailscale0` only, plus Tailscale's UDP
+  Tailscale's rules survive) accepts SSH, and HTTPS unless `SPILLWAY_HTTPS_REDIRECT=no`, on
+  `tailscale0` only, plus Tailscale's UDP
   port, ICMP and DHCPv6. Tailnet 443 is redirected to Traefik on 8443, so the unprivileged
   port range is not lowered.
 - **Two SSH users**: `spillway-agent` for agents and the Spillway client, `spillway-operator` for
   the human operator. Key-only, keys accepted from Tailscale addresses only, authorized keys owned
   by root (the operator's readable by the operator only), no sudo, no privileged group, no group in
   common, homes in mode 700. The operator account has no forwarding.
+- **A third one on a runner**: `spillway-runner` executes the runs, so that they cannot change the
+  files of the agents, nor an agent those of the runs. Its keys only reach `runq-gate`; sshd refuses it
+  a terminal and any forwarding. The gate, `env.sh` and the key files belong to root: a run cannot
+  change what filters the next connection. Runs share this account: a run can reach the working
+  directory and the settings of another project of the same runner.
 - **Root** only from `spillway-operator`, with `/bin/su -` and a unique root password: `su` is
   restricted to the `su-users` group (pam_wheel), and polkit (`run0`, `systemctl`) asks for an
   account without password, so the root password is useless to other accounts. Root SSH login is
@@ -669,6 +783,10 @@ account is kept. To remove it too: restore `/etc/spillway/10-spillway.conf.befor
   `KEY=value` per line, no quotes, no secret):
   - `SPILLWAY_ENV_NAME`, `SPILLWAY_DEV_DOMAIN`, `SPILLWAY_OPERATOR`: see [Site values](#site-values);
   - `SPILLWAY_OPERATOR_USER`, the [operator account](#operator-account) (default `spillway-operator`);
+  - `SPILLWAY_ROLES`, `SPILLWAY_HTTPS_REDIRECT` and the `SPILLWAY_TS_TAG_<ROLE>` that were given: see
+    [Roles and network tags](#roles-and-network-tags);
+  - `SPILLWAY_RUNNER_USER` and `SPILLWAY_RUNQ_HOME`, on a runner: the account of the runs and the folder
+    of the queue. Written by `bootstrap.sh`, which refuses to change them afterwards;
   - `SPILLWAY_MAX_WORKSPACES`, the number of simultaneous workspaces (default 4);
   - `SPILLWAY_WORKSPACE_CONTAINER_CPUS` (default 1), `SPILLWAY_WORKSPACE_CONTAINER_MEMORY` (`512m`; `k`, `m` or
     `g`) and `SPILLWAY_WORKSPACE_CONTAINER_PIDS` (256): the limits handed to the project hooks for each
@@ -686,7 +804,7 @@ account is kept. To remove it too: restore `/etc/spillway/10-spillway.conf.befor
 
   `/etc/spillway` is `755 root:root` and `environment.conf` `644 root:root`; the root password
   marker in the same folder stays `600`. `bootstrap.sh` sets these modes on every run but
-  creates the file only when it is missing: a re-run keeps its content. When the file exists
+  creates the file only when it is missing: a re-run keeps its content, apart from the settings of the roles. When the file exists
   but cannot be read, `spillway-env` warns on stderr and uses the default limit.
   `verify-access.sh` checks all this.
 - Traefik is capped at 256 MiB RAM, 1 CPU, 256 PIDs.

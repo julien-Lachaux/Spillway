@@ -40,7 +40,7 @@ impl Machine {
             fs::create_dir_all(m.path(folder)).unwrap();
         }
         m.write(SETTINGS_FILE, SETTINGS);
-        m.write("root/etc/spillway/layout-version", "5\n");
+        m.write("root/etc/spillway/layout-version", "6\n");
         let owner = fs::metadata(m.path("home")).unwrap();
         m.write(
             "root/etc/passwd",

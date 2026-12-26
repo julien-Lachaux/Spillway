@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use spillway_common::contract::is_dns_label;
 use spillway_common::environment::{AutoUpdate, Kind, Role};
@@ -31,6 +31,11 @@ pub const MAX_RUNS_CEILING: &str = "SPILLWAY_MAX_RUNS_CEILING";
 pub const AUTO_UPDATE: &str = "SPILLWAY_AUTO_UPDATE";
 pub const ROLES: &str = "SPILLWAY_ROLES";
 pub const RUNNER: &str = "SPILLWAY_RUNNER";
+/// The Unix account of the runs, apart from the agents'. Set with the `runner` role by
+/// `bootstrap.sh`, as the next one.
+pub const RUNNER_USER: &str = "SPILLWAY_RUNNER_USER";
+/// The state of the run queue; `~/runq` when it was installed by hand.
+pub const RUNQ_HOME: &str = "SPILLWAY_RUNQ_HOME";
 pub const ROOT: &str = "SPILLWAY_ROOT";
 pub const EDGE_NETWORK: &str = "SPILLWAY_EDGE_NETWORK";
 /// Local environments only: the loopback port of the proxy. A rootless proxy cannot take 80.
@@ -77,6 +82,8 @@ const KEYS: &[Key] = &[
     }),
     key(ROLES, None, |v| parse_roles(v).is_some()),
     key(RUNNER, None, is_dns_label),
+    key(RUNNER_USER, None, is_account),
+    key(RUNQ_HOME, None, is_root_path),
     key(METRICS_RETENTION_DAYS, None, |v| {
         v.parse().is_ok_and(|days: u32| (1..=365).contains(&days))
     }),
@@ -308,6 +315,19 @@ impl Settings {
         }
     }
 
+    /// The state of the run queue of this runner, for the account whose home folder is given.
+    pub fn queue(&self, machine: &Machine, home: &Path) -> PathBuf {
+        match self.get(RUNQ_HOME) {
+            Some(queue) => machine.path(queue.trim_start_matches('/')),
+            None => home.join("runq"),
+        }
+    }
+
+    /// Whether the role is declared: unlike [`Self::may_have_role`], no role is not enough.
+    pub fn declares(&self, role: Role) -> bool {
+        self.roles().is_some_and(|roles| roles.contains(&role))
+    }
+
     /// What to print on stderr before a command that uses the settings.
     pub fn log_lines(&self) -> Vec<String> {
         let mut lines = Vec::new();
@@ -352,7 +372,7 @@ fn is_account(value: &str) -> bool {
 }
 
 /// Also true when the file cannot be looked at: its folder may be closed to this account.
-fn may_exist(file: &std::path::Path) -> bool {
+fn may_exist(file: &Path) -> bool {
     match std::fs::metadata(file) {
         Ok(_) => true,
         Err(e) => !matches!(

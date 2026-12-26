@@ -143,7 +143,8 @@ connections; a run already started is stopped with `runq cancel <task>`.
 ### Lines added by hand
 
 A runner in service has lines that no source file holds. Before writing, the script compares:
-a line of the current file whose key is in no source stops it, and it prints the line. The
+a line of the current file whose key is in no source stops it, and it prints the line. A line in
+the exact form this script writes for a client is not one of them: its client was removed. The
 operator moves the key into a source file, or passes `SPILLWAY_DROP_UNKNOWN_KEYS=yes`.
 
 ## What the `runner` role installs
@@ -174,8 +175,7 @@ operator moves the key into a source file, or passes `SPILLWAY_DROP_UNKNOWN_KEYS
   never follows a path inside a folder of the runner account.
 - **No secret** is put on a runner: no forge token, no deploy key, no production `.env`.
 - `runq init <project>` stays manual (or `spillway-env`, later).
-- A new location needs a layout migration (area rule). It takes the number after the operator
-  account migration, and adopts a runner installed by hand: runner account created, client lines
+- A new location needs a layout migration (area rule): `0006-runner-account.sh`. It adopts a runner installed by hand: runner account created, client lines
   moved from the agents' key file into `runner-clients/`, bare repositories and project settings
   copied, old programs and folders left in place and listed. It refuses to start while a run is
   queued. Each client then changes the user of its SSH alias once
