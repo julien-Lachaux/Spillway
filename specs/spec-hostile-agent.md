@@ -128,8 +128,15 @@ agent, as `container` does today.
     argv and of the covered files; the operator's command treats it as untrusted (size limits, no
     link, control characters shown), displays it, and computes the fingerprint itself from what it
     displayed;
+  - **the desktop application asks for the passphrase of the operator's SSH key once per batch of
+    approvals** (default). It keeps the passphrase for that batch only: never on disk, in a log, in
+    an argument or in the environment of another process;
+  - **an option uses `ssh-agent` instead**, off by default. Any program of the same account can then
+    use the key without the passphrase, so the application shows a warning when the option is turned
+    on, and the documentation recommends `ssh-add -c` (confirm each use) or `-t` (expiry). The
+    warning is text read by a screen reader, not a colour or an icon alone;
   - on the workstation, agents run under another account than the operator's (decided on
-    2026-12-23): the same rules apply.
+    2026-12-23): the same rules apply, and the `ssh-agent` option relies on it.
 - Deploy keys without write access on dev environments (decided on 2026-12-23, for later);
   publication from the workstation (decided: only the workstation pushes, 2026-12-21).
 - No runner role for agent-written code on the workstation; no orchestrator key or matrix on an
@@ -247,3 +254,6 @@ signing of commits and releases.
 9. Points 1 to 3 first, required before any unattended run of the orchestrator; then the sandbox and
    container modes, one of which is required for an untrusted repository or a level 5 task on a
    shared machine.
+
+Added the same day, for point 2: approving from the desktop application asks for the operator key's
+passphrase once per batch; an option uses `ssh-agent` instead, with a warning.
