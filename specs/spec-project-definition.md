@@ -85,6 +85,7 @@ A "name" is 1 to 100 characters of `A-Z a-z 0-9 . _ -`, not starting with `.` or
 | `/workspace/limits/cpus` | number 0.01–1024 | CPUs of each workspace container. Omitted: the environment's value (see "Container limits"). |
 | `/workspace/limits/memory` | `<n>m` (8–999999) or `<n>g` (1–999) | Memory of each workspace container, in MiB or GiB. Omitted: the environment's value. |
 | `/workspace/limits/pids` | integer 1–4194304 | Processes and threads of each workspace container. Omitted: the environment's value. |
+| `/workspace/containers/<name>` | object, at most 8 | The containers of a workspace when agents are isolated (see "Declared containers"). |
 | `/tests/unit` | test tool | `{ "tool": <free name or TBD>, "command": <argv or TBD> }` |
 | `/tests/e2e` | test tool | Same shape; run against a started workspace. |
 | `/container/requires` | list of capability names | Engine capabilities the project needs (`network-aliases`, `memory-limit`…, list in `specs/spec-container-engine.md` section 5). The engine is chosen per environment, never by the project; compatibility is judged on capabilities, never on the engine kind (decisions of 2026-12-21). Absent: any engine. |
@@ -126,6 +127,19 @@ is above it (`spec-container-engine.md`, section 7.1). The exception covers work
 only: the environment's quotas (workspaces, runs) stay per environment, and there is no quota per
 project.
 
+**Declared containers** (spec of 2026-12-26, for isolated projects only). When
+`agents.isolation` is `container`, an agent wrote what the workspace runs, so `up` and `down` are
+not run on the environment. The project declares its containers instead, and `spillway-env` creates
+them itself: what the schema does not express (a mount of the environment, a device, a privilege,
+the environment's network, a restart policy) cannot be asked for. Each entry of
+`[workspace.containers]` has an `image` pinned by digest, and optionally `command`, `env`, `port`,
+`worktree` (`read-only` or `read-write`, mounted in `/workspace`), `volumes`, `tmpfs`, `user` and
+`capabilities` (the engine's allowlist). One of them declares `port` and serves the URL. The
+containers of a workspace reach each other by name and have no way out to the internet.
+`workspace.limits` applies to each, but never above the environment's own values. A project that is
+not isolated keeps its free commands; it may declare containers too, which are not used. The table
+was added without a schema version change, as `runs.image`.
+
 **Agents and conventions.** Reserved as maps of enable flags, with an optional `overlay` (a file
 of project-specific instructions added to the agent or convention). Keys are lowercase
 kebab-case; the agent catalog spec defines the valid keys and what an absent key means. Until
@@ -141,7 +155,7 @@ An enabled convention makes its tool mandatory. The draft carries two rules, wit
 keys until the catalog spec names them:
 
 - `conventions.unit-tests.enabled = true` → `tests.unit` is required.
-- `conventions.e2e-tests.enabled = true` → `tests.e2e` and `workspace.up` are required.
+- `conventions.e2e-tests.enabled = true` → `tests.e2e` and one of `workspace.up` and `workspace.containers` are required.
 
 Every future dependency between fields goes in the schema's top-level `allOf` the same way,
 with a `description` that says the rule in one sentence (it ends up in the brief prompt).
@@ -252,6 +266,9 @@ Three levels, each a superset of the previous one. None of them runs a declared 
    - Overlay and template files exist (`file_not_found`).
    - `tests.e2e` without `runs.image` is a **warning** (`e2e_image_missing`): a runner refuses
      those tests.
+   - One of `workspace.containers` declares `port`, and only one (`workspace_port`). Containers
+     declared by a project whose agents are not isolated (`workspace_containers_unused`), and an
+     `up` command without containers when they are (`workspace_up_unused`), are **warnings**.
    - Agent and convention keys exist in the installed catalog (`unknown_agent`,
      `unknown_convention`).
    - Secret-looking values (below), as warnings.
@@ -322,7 +339,8 @@ Codes: `definition_missing`, `definition_ambiguous`, `definition_too_large`,
 (with the failing keyword in the message), `definition_undecided`, `open_questions_pending`,
 `project_name_mismatch`, `command_not_found`, `file_not_found`,
 `unknown_agent`, `unknown_convention`,
-`agent_image_missing`; warnings `command_unverified`, `secret_suspected`.
+`agent_image_missing`, `workspace_port`; warnings `command_unverified`, `secret_suspected`,
+`workspace_containers_unused`, `workspace_up_unused`.
 Codes are stable; messages may change.
 
 ## Migration rules

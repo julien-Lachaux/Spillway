@@ -242,3 +242,17 @@ fn the_roles_of_the_model_matrix_are_the_agents_of_the_catalogue() {
         .collect();
     assert_eq!(catalogue, roles);
 }
+
+#[test]
+fn declared_containers_are_a_workspace_to_test() {
+    let mut case = case_4();
+    case.pop();
+    let active = |case: &[(&str, Value)]| {
+        let items = deduce(&with(case));
+        items.iter().any(|i| i.key == "e2e-tests" && i.active)
+    };
+    assert!(!active(&case));
+    let image = format!("example.com/node@sha256:{}", "0a".repeat(32));
+    let containers = json!({"app": {"image": image, "port": 80}});
+    assert!(active(&plus(case, "workspace/containers", containers)));
+}
