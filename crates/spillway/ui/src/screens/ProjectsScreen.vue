@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import PageHeader from "../components/PageHeader.vue";
+import UnfinishedDeployments from "../components/UnfinishedDeployments.vue";
 import { computed } from "vue";
 
-import type { Collected, EnvironmentSnapshot, ProjectRules } from "../data/types";
+import type { DataClient } from "../data/client";
+import type { Collected, EnvironmentSnapshot, Issue, ProjectRules } from "../data/types";
 import { isEnabled, rulesOf, unreadRepositories, type Project } from "../model";
 import { href } from "../route";
 import { listText, rulesText, text } from "../strings";
 
-const props = defineProps<{ environments: EnvironmentSnapshot[]; projects: Project[]; rules: Collected<ProjectRules> | null }>();
+const props = defineProps<{ client: DataClient; environments: EnvironmentSnapshot[]; projects: Project[]; rules: Collected<ProjectRules> | null; issues: Issue[] }>();
 
 const unread = computed(() => unreadRepositories(props.environments));
 const distinct = (values: (string | null)[]) => [...new Set(values.filter((v) => v !== null))].join(", ");
@@ -18,6 +20,9 @@ const ruleCount = (project: Project) => {
   const found = rulesOf(props.rules?.items ?? [], project.id);
   return found && rulesText.count(found.rules.filter(isEnabled).length, found.rules.length);
 };
+/** The environments where GitHub refuses the key of the project, as last checked. */
+const revoked = (project: Project) =>
+  props.issues.flatMap((i) => (i.type === "key-revoked" && i.project === project.id ? [i.environment] : [])).join(", ");
 const withoutCommand = (project: Project) =>
   project.clones.length > 0 && project.clones.every((c) => !c.repository.has_up_command);
 </script>
@@ -29,6 +34,7 @@ const withoutCommand = (project: Project) =>
       <a class="btn" :href="href('new-project', 'existing')">{{ listText.linkRepository }}</a>
     </template>
   </PageHeader>
+  <UnfinishedDeployments :client="client" />
   <p v-if="unread.length" class="reason">{{ text.repositoriesNotRead(unread.join(", ")) }}</p>
   <p v-if="projects.length === 0" class="detail">{{ text.noProject }}</p>
   <div v-else class="scroll" role="region" tabindex="0" :aria-label="text.sections.projects">
@@ -51,6 +57,7 @@ const withoutCommand = (project: Project) =>
               <a :href="href('environments', environment.name)">{{ environment.name }}</a>
               <span v-if="environment.status !== 'ok'" class="detail stale">{{ text.stale }}</span>
             </span>
+            <span v-if="revoked(project)" class="badge" data-severity="warning">{{ listText.revokedOn(revoked(project)) }}</span>
           </td>
           <td class="mono">{{ pinned(project) || text.noPin }}</td>
           <td>{{ project.workspaces.length }}</td>

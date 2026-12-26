@@ -1,5 +1,6 @@
 //! The SQLite database of the workstation.
 
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
 use std::io::ErrorKind;
@@ -121,6 +122,44 @@ impl Store {
             let value = serde_json::from_str(&body).ok()?;
             Some(Saved { observed_at, value })
         }))
+    }
+
+    /// Keep what GitHub said of the settings of a repository (`owner/repo`).
+    pub fn save_github<T: Serialize>(
+        &self,
+        repository: &str,
+        observed_at: i64,
+        value: &T,
+    ) -> Result<(), Error> {
+        let body = serde_json::to_string(value)
+            .map_err(|e| Error::Invalid(format!("cannot encode the settings: {e}")))?;
+        if body.len() > MAX_BODY_BYTES {
+            return Err(Error::Invalid(
+                "the settings are too large to be kept".into(),
+            ));
+        }
+        self.connection.execute(
+            "INSERT OR REPLACE INTO github_settings (repository, observed_at, body)
+             VALUES (?1, ?2, ?3)",
+            params![name::repository(repository)?, observed_at, body],
+        )?;
+        Ok(())
+    }
+
+    /// The last settings read, by repository. A body of an older shape counts as absent.
+    pub fn github<T: DeserializeOwned>(&self) -> Result<BTreeMap<String, Saved<T>>, Error> {
+        let mut statement = self
+            .connection
+            .prepare("SELECT repository, observed_at, body FROM github_settings")?;
+        let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+        let mut all = BTreeMap::new();
+        for row in rows {
+            let (repository, observed_at, body): (String, i64, String) = row?;
+            if let Ok(value) = serde_json::from_str(&body) {
+                all.insert(repository, Saved { observed_at, value });
+            }
+        }
+        Ok(all)
     }
 
     /// When each condition that still holds was first seen (see [`crate::attention`]).
@@ -329,5 +368,23 @@ mod tests {
             Path::new("/h/.local/state/spillway/client/ui.sqlite")
         );
         assert!(path(&[]).is_err());
+    }
+
+    #[test]
+    fn the_settings_of_a_repository_are_replaced_and_another_shape_is_absent() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("ui.sqlite")).unwrap();
+        store.save_github("octo/demo", 1, &1).unwrap();
+        store.save_github("octo/demo", 2, &2).unwrap();
+        store.save_github("octo/other", 3, &"text").unwrap();
+        let all = store.github::<u32>().unwrap();
+        assert_eq!(all.len(), 1);
+        assert_eq!(
+            (all["octo/demo"].observed_at, all["octo/demo"].value),
+            (2, 2)
+        );
+        for bad in ["", "octo", "a/b/c", "a b/c", "octo/\n"] {
+            assert!(store.save_github(bad, 1, &1).is_err(), "{bad:?}");
+        }
     }
 }

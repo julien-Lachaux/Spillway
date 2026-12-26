@@ -68,6 +68,7 @@ commands! {
     task_approve(orchestrator: String, task: String);
     task_create(orchestrator: String, project: String, title: String, task_type: String, instructions: String, level: u32, agent: String, language: Option<String>, environment: Option<String>, card: Option<Value>);
     project_move(project: String, from: String, to: String);
+    project_regroup(project: String, group: Option<String>);
     provider_test();
     mark_read(ids: Vec<String>);
     history(environment: String, from: String, to: String, step: u64);
@@ -80,11 +81,17 @@ commands! {
     environment_add(name: String, address: String, fingerprint: String);
     github_status();
     github_app();
-    github_app_save(client_id: String);
-    github_app_open();
+    github_app_check(client_id: String);
+    github_access();
     github_link_start();
     github_link_poll();
     deployments();
+    project_check(check: String, environment: String, repository: Option<String>, owner: Option<String>, name: Option<String>);
+    project_tool_install();
+    github_owners();
+    github_page(page: String, repository: Option<String>);
+    github_trust();
+    workstation_key();
     project_create(environment: String, name: String, owner: Option<String>, public: bool);
     project_deploy(environment: String, repository: String);
     project_step(environment: String, repository: String);
@@ -92,11 +99,16 @@ commands! {
     github_unlink();
     github_repositories(page: u32);
     key_check(environment: String, project: String);
+    key_show(environment: String, project: String);
     environment_limit(environment: String, key: String, value: u32);
     rules();
     rule_runs(orchestrator: String, project: String, rule: String);
     rule_enable(orchestrator: String, project: String, rule: String, environment: String, enabled: bool);
     project_agents(environment: String, project: String);
+    github_settings(repository: String);
+    github_known();
+    github_rule_files(repository: String, rules: Vec<String>);
+    github_repository_open(repository: String, page: String, rule: Option<u64>);
 }
 
 /// Whether the window may go to `url`: the embedded view only, never a remote page.

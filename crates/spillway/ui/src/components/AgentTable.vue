@@ -1,34 +1,27 @@
 <script setup lang="ts">
-import { computed, nextTick, watch } from "vue";
+import { nextTick, watch } from "vue";
 
-import type { DataClient } from "../data/client";
-import type { Rule } from "../data/types";
-import { useLoad } from "../load";
+import type { ProjectAgents, Rule } from "../data/types";
 import type { Project } from "../model";
 import { href } from "../route";
 import { agentName, agentReason, agentsText, agentText, text } from "../strings";
 
 const props = defineProps<{
-  client: DataClient;
   project: Project;
+  /** Of the definition of the project. `undefined`: being read; `null`: could not be. */
+  read: ProjectAgents | null | undefined;
+  /** An environment that answers has a clone. */
+  reachable: boolean;
   rules: Rule[];
   /** `agent-<key>`: the one a link asked for. */
   part: string | null;
 }>();
 
-// Every clone has the same base branch: the first that answers is asked.
-const clone = computed(() => props.project.clones.find((c) => c.environment.status === "ok") ?? null);
-const from = computed(() => clone.value && `${clone.value.environment.name}\n${clone.value.repository.project}`);
-const read = useLoad(async () => {
-  if (from.value === null) return null;
-  const [environment, repository] = from.value.split("\n");
-  return props.client.projectAgents(environment!, repository!);
-});
 const rulesOf = (agent: string) =>
   props.rules.filter((r) => r.action.kind === "agent" && r.action.agent === agent);
 
 // The app moves the focus to what is there when the screen opens: the table comes later.
-watch(read, async (value) => {
+watch(() => props.read, async (value) => {
   if (!value || !props.part) return;
   await nextTick();
   document.getElementById(props.part)?.focus();
@@ -39,7 +32,7 @@ watch(read, async (value) => {
   <section aria-labelledby="project-agents">
     <h2 id="project-agents">{{ agentsText.title }}</h2>
     <p class="detail">{{ agentsText.lead }}</p>
-    <p v-if="clone === null" class="reason">{{ agentsText.noClone }}</p>
+    <p v-if="!reachable" class="reason">{{ agentsText.noClone }}</p>
     <p v-else-if="read === undefined" role="status">{{ text.loading }}</p>
     <p v-else-if="read === null" class="reason">{{ agentsText.failed }}</p>
     <template v-else>

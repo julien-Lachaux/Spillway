@@ -145,8 +145,7 @@ fn link(line: &Line) -> Result<String, Failure> {
     let client_id = github_app::to_link(line.value("--client-id"))?;
     let session = github::device_flow(&client_id, |code, page| {
         eprintln!("Open {page} and type the code {code}");
-    })
-    .map_err(failed)?;
+    })?;
     let login = github::login(&session.access).map_err(failed)?;
     let _lock = github::lock(&deploy::state_folder()?).map_err(failed)?;
     github::store(&session).map_err(failed)?;
@@ -268,7 +267,15 @@ fn create(line: &Line, name: &str) -> Result<String, Failure> {
     let environment = chosen(line)?;
     let owner = line.value("--owner");
     let private = !line.flag("--public");
-    let full = deploy::create(&environment, owner, name, private, &mut Terminal)?;
+    let full = deploy::create(
+        &environment,
+        owner,
+        name,
+        private,
+        line.value("--spillway-version"),
+        &actor(),
+        &mut Terminal,
+    )?;
     run_deploy(line, &environment, &full)
 }
 

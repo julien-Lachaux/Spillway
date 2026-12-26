@@ -223,6 +223,7 @@ export type Issue = {
   | { type: "task-failed"; task: string; title: string; error: string | null }
   | { type: "task-approval" | "task-review"; task: string; title: string }
   | { type: "key-revoked"; project: string }
+  | { type: "github-rules"; project: string; rules: { name: string; state: "off" | "missing" | "gap" }[] }
 );
 
 /** What `repo.check` says of a deploy key; `unknown`: GitHub cannot be reached from there. */
@@ -397,6 +398,19 @@ export interface GithubApp {
   from_variable: boolean;
 }
 
+/** An account the app is installed on. */
+export interface GithubAccess {
+  account: string;
+  repositories: number;
+  /** Every repository of the account, the next ones included. */
+  all: boolean;
+  suspended: boolean;
+  /** Permissions the app lacks there, in the words of GitHub's API. */
+  missing: string[];
+  /** Whether it may create repositories; `null`: GitHub does not say. */
+  creates: boolean | null;
+}
+
 /** The code to type on github.com. The device code stays in the core. */
 export interface GithubCode {
   code: string;
@@ -418,6 +432,24 @@ export interface NewRepository {
   owner?: string;
   public: boolean;
 }
+
+/** What a deployment needs, in the order it is looked at. */
+export type Preflight = "tools" | "release" | "git" | "permission" | "environment";
+
+/** `unsure`: good as far as can be known before trying; `not_needed`: the repository has Spillway. */
+export type Passed = "good" | "unsure" | "not_needed";
+
+/** The repository to create, or an existing one. */
+export type Wanted = { repository: string } | { name: string; owner?: string };
+
+/** An account a repository can be created for. */
+export interface Owner {
+  account: string;
+  organization: boolean;
+}
+
+/** A page of GitHub: the core knows its address. */
+export type GithubPage = "deploy-key" | "ssh-key" | "installations" | "permissions" | "new-app" | "device" | "apps";
 
 /** A deployment recorded and ready for its next step: nothing of it was run by the call. */
 export interface DeploymentReady extends Deployment {
@@ -521,5 +553,54 @@ export interface ProjectAgents {
   base: string | null;
   /** `false`: the project has no definition, nothing is turned off. */
   defined: boolean;
+  /** Each agent runs in a container of its own. */
+  isolated: boolean;
   agents: { key: string; kind: "agent"; active: boolean; reason: string }[];
 }
+
+/**
+ * `ok`: active, as expected; `gap`: active, but different; `off`: there, not enforced; `extra`: on
+ * GitHub, not in the definition.
+ */
+export type RulesetState = "ok" | "gap" | "off" | "missing" | "extra";
+
+/** One thing that is compared; `null`: the ruleset is not on that side. */
+export interface RulesetPoint {
+  /** In the words of the definition; `others`: what it has no word for. */
+  field: string;
+  expected: RulesetValue;
+  actual: RulesetValue;
+  same: boolean;
+}
+export type RulesetValue = string | number | boolean | string[] | null;
+
+/** A ruleset of GitHub against what the project expects. */
+export interface Ruleset {
+  name: string;
+  state: RulesetState;
+  target: string;
+  covers: string[];
+  /** Its number on GitHub; `null`: it is not there. */
+  id: number | null;
+  /** Set by the organisation. */
+  inherited: boolean;
+  points: RulesetPoint[];
+}
+
+/** What GitHub said of a repository, and when. What is expected comes from its default branch. */
+export interface RepositorySettings {
+  observed_at: string;
+  /** The app is installed on it. */
+  access: boolean;
+  private: boolean;
+  default_branch: { expected: string | null; actual: string };
+  definition: "read" | "missing" | "invalid";
+  /** Unless `read`, `rules` is empty and proves nothing. */
+  rulesets: "read" | "not-in-plan" | "refused";
+  /** The project expects at least one ruleset. */
+  declared: boolean;
+  rules: Ruleset[];
+}
+
+/** A page of a repository on GitHub: the core knows its address. */
+export type RepositoryPage = "settings" | "rules" | "access" | { rule: number };

@@ -18,7 +18,7 @@ import type {
   Workspace,
 } from "./data/types";
 import { href } from "./route";
-import { overviewText, text } from "./strings";
+import { overviewText, rulesetState, text } from "./strings";
 
 /** Default resource alert thresholds (2026-12-19): client configuration. */
 export const thresholds = { cpu: 85, memory: 85 };
@@ -172,6 +172,12 @@ export function describe(issue: Issue) {
         detail: text.issue.keyRevokedDetail(name),
         href: href("projects", issue.project),
       };
+    case "github-rules":
+      return {
+        title: text.issue.githubRules(issue.rules.length, issue.project),
+        detail: `${issue.rules.map((r) => `${r.name} (${rulesetState[r.state].toLowerCase()})`).join(", ")}.`,
+        href: href("projects", issue.project),
+      };
   }
 }
 
@@ -198,6 +204,7 @@ export function issueTarget(issue: Issue): { label: string; href: string } | nul
     case "task-review":
       return to("task", "tasks", `${name}/${issue.task}`);
     case "key-revoked":
+    case "github-rules":
       return to("project", "projects", issue.project);
     case "cpu":
     case "memory":

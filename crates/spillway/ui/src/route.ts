@@ -22,7 +22,9 @@ export type Section = Exclude<Screen, "tasks" | "activity">;
 export const sections = screens.filter((s): s is Section => s !== "tasks" && s !== "activity");
 /** Screens outside the sections: the first launch, and the three things it asks for. */
 export const places = ["welcome", "add-environment", "link-github", "new-project"] as const;
-export type Place = Screen | (typeof places)[number];
+/** Reached from where it starts, and from the list of the projects: never from the palette. */
+const followed = ["deployment"] as const;
+export type Place = Screen | (typeof places)[number] | (typeof followed)[number];
 
 export interface Route {
   screen: Place;
@@ -41,7 +43,7 @@ export function href(screen: Place, item?: string, part?: string): string {
 /** Anything unknown or malformed leads to the overview. */
 export function parse(hash: string): Route {
   const [, name, item, part = null] = hash.split("/");
-  const screen = places.find((p) => p === name) ?? screens.find((s) => s === name) ?? "overview";
+  const screen: Place = [...places, ...followed].find((p) => p === name) ?? screens.find((s) => s === name) ?? "overview";
   try {
     return { screen, item: item ? decodeURIComponent(item) : null, part };
   } catch {

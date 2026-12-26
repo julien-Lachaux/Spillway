@@ -1352,6 +1352,7 @@
     "demo-api": {
       "base": "main",
       "defined": true,
+      "isolated": false,
       "agents": [
         {
           "key": "dev-back",
@@ -1430,6 +1431,7 @@
     "demo-site": {
       "base": "main",
       "defined": true,
+      "isolated": true,
       "agents": [
         {
           "key": "dev-back",
@@ -1508,6 +1510,7 @@
     "demo-lib": {
       "base": "main",
       "defined": false,
+      "isolated": false,
       "agents": [
         {
           "key": "dev-back",

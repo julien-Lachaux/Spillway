@@ -5,12 +5,13 @@ use std::thread;
 
 use semver::Version;
 use spillway_common::environment::Role;
-use spillway_common::release::{self, Curl, Http, RELEASES};
+use spillway_common::release::{self, Http, RELEASES};
 use spillway_common::request::Actor;
 use spillway_routing::plain;
 
 use crate::client::{self, Environment, Problem};
 use crate::environments::LOCAL;
+use crate::programs;
 use crate::transport::Program;
 
 const MAX_LIST_BYTES: usize = 8 * 1024 * 1024;
@@ -52,12 +53,7 @@ pub struct Installed {
 
 /// The newest stable release, asked to GitHub without any account. `None`: none is published.
 pub fn latest() -> Result<Option<Version>, String> {
-    latest_from(&Curl {
-        program: "curl".into(),
-        user_agent: "spillway",
-        // Windows: without the system's variables, `curl` cannot open a connection.
-        clean_env: false,
-    })
+    latest_from(&crate::release::curl())
 }
 
 fn latest_from(http: &dyn Http) -> Result<Option<Version>, String> {
@@ -120,7 +116,7 @@ fn of(environment: &Environment, latest: Option<&Version>, actor: &Actor) -> Vec
         let absent = orchestrator
             .reason
             .as_deref()
-            .is_some_and(|why| why.contains("cannot start spillway-orchestrator"));
+            .is_some_and(|why| programs::is_missing(why, Program::Orchestrator.name()));
         if !absent {
             list.push(orchestrator);
         }

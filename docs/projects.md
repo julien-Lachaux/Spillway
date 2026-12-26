@@ -81,6 +81,11 @@ spillway project deploy acme/demo --env dev-server-1
 spillway project ls
 ```
 
+`create` first checks, without changing anything: `git`, `ssh` and `spillway-project` at the version of
+the client, a published release to pin, your Git access to GitHub, the app installed on the owner
+with a free name, and an environment that answers with room for one more workspace. The repository is
+created only if all of it holds.
+
 `create` needs the app's `Repository creation` permission. When GitHub refuses the creation, create
 the repository on GitHub, give the app access to it, then `deploy` it. When the app has no
 access to a repository just created, `create` says where to give it; run it again after.
@@ -90,7 +95,8 @@ public repository can be read without). It goes through these steps:
 
 1. **adopt**, unless the default branch has `.spillway/lock.toml`: a temporary clone with your
    own Git access (SSH to github.com), `spillway-project init` at this client's version
-   (`--spillway-version` for another), a commit and a push. Hooks are disabled for these calls.
+   (`--spillway-version` for another), a commit and a push. `spillway-project` must be on the `PATH`
+   at the version of the client, in a folder other accounts cannot write. Hooks are disabled for these calls.
 2. **key**: the environment makes the deploy key; you add it, with write access, on the page
    shown. Press Enter, or run the command again later.
 3. **clone** on the environment.

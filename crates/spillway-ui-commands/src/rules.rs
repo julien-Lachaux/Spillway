@@ -25,6 +25,8 @@ pub(crate) struct Agents {
     base: Option<String>,
     /// Whether the project has a definition. Without one, nothing is turned off.
     defined: bool,
+    /// Each agent session runs in a container.
+    isolated: bool,
     agents: Vec<Item>,
 }
 
@@ -120,6 +122,7 @@ impl<F: Fleet> App<F> {
         Ok(Agents {
             base: answer.get("base").and_then(Value::as_str).map(Into::into),
             defined: text.is_some(),
+            isolated: definition["agents"]["isolation"] == "container",
             agents,
         })
     }

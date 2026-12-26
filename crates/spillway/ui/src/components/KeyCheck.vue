@@ -1,24 +1,25 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 
 import type { DataClient } from "../data/client";
 import type { KeyState, Repository } from "../data/types";
 import { keyState, text } from "../strings";
 
 // The state of a deploy key is asked on demand: the check reaches GitHub from the environment.
-const props = defineProps<{ client: DataClient; environment: string; repository: Repository }>();
+const props = defineProps<{ client: DataClient; environment: string; repository: Repository; /** What another check found. */ known?: KeyState | null }>();
 
 const busy = ref(false);
-const found = ref<KeyState | null>(null);
+const checked = ref<KeyState | null>(null);
+const found = computed(() => checked.value ?? props.known ?? null);
 const failure = ref<string | null>(null);
 
 async function check(): Promise<void> {
   if (busy.value) return;
   busy.value = true;
-  found.value = null;
+  checked.value = null;
   failure.value = null;
   try {
-    found.value = await props.client.checkKey(props.environment, props.repository.project);
+    checked.value = await props.client.checkKey(props.environment, props.repository.project);
   } catch (error) {
     failure.value = error instanceof Error ? error.message : String(error);
   } finally {

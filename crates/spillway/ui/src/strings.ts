@@ -4,16 +4,26 @@ import type {
   EnvironmentInfo,
   EnvironmentStatus,
   KeyState,
+  Passed,
+  Preflight,
   Day,
   Role,
   RulePass,
+  RulesetState,
+  RulesetValue,
   RuleTrigger,
   RunState,
   Task,
   TaskState,
   Activity,
+  Wanted,
   WorkspaceState,
 } from "./data/types";
+import type { InstallProblem } from "./github-setup";
+import type { ShownState } from "./rulesets";
+
+/** In French, zero is singular. */
+const plural = (count: number, one: string, more: string) => `${count} ${Math.abs(count) < 2 ? one : more}`;
 
 export const runState: Record<RunState, string> = {
   waiting: "En attente",
@@ -509,33 +519,11 @@ export const text = {
   githubAbout: "Le jeton reste dans le trousseau de ce poste : il n'est jamais affiché.",
   githubChecking: "Vérification du lien…",
   githubLinked: (login: string) => `Compte lié : ${login}`,
-  startLink: "Lier un compte",
-  codeLabel: "Code à saisir",
-  pageLabel: "Page à ouvrir dans votre navigateur",
-  waitingGithub: "En attente de la saisie du code sur GitHub…",
   githubFirst: "Aucun compte GitHub n'est lié.",
-  repositoryKind: "Dépôt",
-  newRepository: "Nouveau dépôt",
-  existingRepository: "Dépôt existant",
-  repositoryName: "Nom du dépôt",
-  owner: "Organisation (facultatif, sinon votre compte)",
-  repositoryPath: "Dépôt (propriétaire/dépôt)",
   visibility: "Visibilité",
-  privateRepository: "Privé (recommandé)",
   publicRepository: "Public",
   privateShort: "Privé",
-  publicWarning: "Un dépôt public est lisible par tous : n'y mettez aucun secret.",
-  deployOn: "Environnement",
   noTarget: "Aucun environnement joignable n'a le rôle dev.",
-  deploy: "Déployer",
-  deployed: (repository: string, environment: string) => `${repository} est déployé sur ${environment}.`,
-  addKey: (repository: string) => `Ajoutez cette clé de déploiement, avec le droit d'écriture, à ${repository}.`,
-  deleteOldKey: (old: string) => `Supprimez d'abord l'ancienne clé sur GitHub : ${old}`,
-  keyPage: "Page GitHub",
-  keyTitle: "Titre",
-  publicKey: "Clé publique",
-  keyFingerprint: "Empreinte",
-  keyAdded: "J'ai ajouté la clé : vérifier",
   copyValue: (value: string) => `Copier ${value}`,
   unlinkGithub: "Délier le compte GitHub",
   unlinkTitle: "Délier le compte GitHub ?",
@@ -553,23 +541,6 @@ export const text = {
   previousPage: "Page précédente",
   nextPage: "Page suivante",
   steps: "Étapes du déploiement",
-  stepName: {
-    adopt: "Adoption de Spillway",
-    key: "Clé de déploiement",
-    clone: "Clonage sur l'environnement",
-    workspace: "Premier atelier",
-  },
-  stepState: {
-    pending: "à faire",
-    running: "en cours",
-    done: "faite",
-    failed: "en échec",
-    key: "clé à ajouter",
-  },
-  stepRunning: (step: string) => `En cours : ${step}. Cela peut durer plusieurs minutes.`,
-  stepRetried: "L'étape a réussi.",
-  retryStep: "Réessayer cette étape",
-  continueDeployment: "Continuer le déploiement",
   abandon: "Abandonner",
   abandonOne: (repository: string, environment: string) => `Abandonner ${repository} sur ${environment}`,
   abandonTitle: (repository: string, environment: string) =>
@@ -586,6 +557,7 @@ export const text = {
     workspace: "premier atelier à démarrer",
     done: "déployé",
   },
+  resumeShort: "Reprendre",
   resume: (repository: string, environment: string) => `Reprendre ${repository} sur ${environment}`,
   firstSteps: "Aucun projet pour l'instant.",
   search: "Rechercher…",
@@ -704,6 +676,8 @@ export const text = {
     taskApproval: (title: string) => `Validation attendue : ${title}`,
     taskReview: (title: string) => `Revue en attente : ${title}`,
     keyRevoked: (project: string) => `Clé de déploiement révoquée : ${project}`,
+    githubRules: (count: number, project: string) =>
+      `${plural(count, "règle GitHub", "règles GitHub")} à corriger : ${project}`,
     keyRevokedDetail: (environment: string) => `Sur ${environment}, les échanges avec GitHub échoueront.`,
     stale: (name: string) => `Environnement ${name} injoignable`,
     incompatible: (name: string) => `Version incompatible sur ${name}`,
@@ -764,24 +738,90 @@ export const journalText = {
 };
 
 /** The configuration. */
-export const githubAppText = {
-  title: "Votre GitHub App",
-  why: "Spillway passe par une GitHub App que vous créez une fois. Elle n'appartient qu'à vous : personne d'autre n'a accès à vos dépôts.",
-  steps: [
-    "Ouvrez le formulaire GitHub, déjà rempli avec les permissions utiles.",
-    "Donnez un nom à l'app, cochez « Enable Device Flow », laissez « Expire user authorization tokens » coché, puis créez-la.",
-    "Dans « Install App », installez-la sur les dépôts de votre choix.",
-    "Copiez son « Client ID » (page « General ») dans le champ ci-dessous.",
-  ],
-  open: "Ouvrir le formulaire GitHub",
-  opened: "Formulaire ouvert dans votre navigateur.",
+export const githubSetupText = {
+  name: "Configurer GitHub",
+  end: "GitHub est prêt",
+  fourSteps: "Quatre étapes, à faire une seule fois",
+  why: "Spillway ouvre les bonnes pages, remplit ce qu'il peut et vérifie chaque étape. L'app créée n'appartient qu'à vous : personne d'autre n'a accès à vos dépôts.",
+  started: "Configuration commencée",
+  resume: (count: number) =>
+    `${plural(count, "étape vérifiée", "étapes vérifiées")} sur 4. Vous reprenez là où vous en étiez.`,
+  takeUp: "Reprendre la configuration",
+  yours: "Votre GitHub App",
   clientId: "Client ID",
-  hint: "Ce n'est ni l'App ID ni un secret. Il est enregistré sur ce poste.",
-  save: "Enregistrer",
-  saved: "Client ID enregistré : il servira à la prochaine liaison.",
+  clientHint: "Ce n'est pas un secret. Il est enregistré sur ce poste.",
   change: "Changer d'app",
-  fromVariable:
-    "Fixé par la variable SPILLWAY_GITHUB_CLIENT_ID : retirez-la pour choisir l'app ici.",
+  fromVariable: "Fixé par la variable SPILLWAY_GITHUB_CLIENT_ID : retirez-la pour choisir l'app ici.",
+  steps: {
+    app: {
+      short: "Créer l'app",
+      title: "Créez votre app GitHub",
+      say: "Le formulaire s'ouvre déjà rempli, permissions comprises.",
+      todo: ["Cochez **Enable Device Flow**.", "Cliquez sur **Create GitHub App**, tout en bas."],
+      action: "Ouvrir le formulaire",
+      manual: "J'ai créé l'app",
+      ok: "App créée.",
+      picture: "Le reste est déjà rempli.",
+    },
+    client: {
+      short: "Client ID",
+      title: "Collez le Client ID de l'app",
+      say: "Il est affiché en haut de la page de l'app que vous venez de créer.",
+      action: "Vérifier",
+      waiting: "Vérification auprès de GitHub…",
+      empty: "Collez d'abord le Client ID.",
+      malformed: "Ce texte ne ressemble pas à un Client ID. Il commence en général par « Iv ».",
+      ok: "Client ID reconnu, Device Flow activé.",
+      picture: "Page General de votre app.",
+    },
+    link: {
+      short: "Lier le compte",
+      title: "Liez votre compte",
+      say: "Collez ce code sur la page GitHub, puis autorisez votre app.",
+      action: "Copier le code et ouvrir GitHub",
+      waiting: "En attente de votre autorisation sur GitHub…",
+      ok: (login: string) => `Compte ${login} lié. Le jeton reste dans le trousseau de ce poste.`,
+      picture: "Deux clics, l'un après l'autre.",
+    },
+    install: {
+      short: "Installer l'app",
+      title: "Choisissez les dépôts de Spillway",
+      say: "Votre app ne voit que les dépôts où vous l'installez.",
+      todo: [
+        "À côté de votre app, cliquez sur **Edit**, puis sur **Install App** dans le menu.",
+        "Cliquez sur **Install** à côté de votre compte.",
+        "Choisissez **All repositories**, ou **Only select repositories**, puis **Install**.",
+      ],
+      action: {
+        absent: "Ouvrir vos apps",
+        suspended: "Ouvrir les installations",
+        missing: "Ouvrir les permissions de l'app",
+      },
+      waiting: "En attente de GitHub…",
+      ok: (repositories: number, creates: boolean) =>
+        `App installée sur ${plural(repositories, "dépôt", "dépôts")}, ${
+          creates
+            ? "permissions complètes."
+            : "avec les permissions de lecture et de pull request. GitHub ne dit pas si elle peut créer un dépôt : ce sera vérifié à la première création."
+        }`,
+      picture: "Le choix se change plus tard.",
+    },
+  },
+  problem: (problem: InstallProblem) => {
+    if (problem.kind === "absent") return "L'app n'est plus installée.";
+    if (problem.kind === "suspended") {
+      return `L'installation de l'app sur ${problem.account} est suspendue. Rétablissez-la dans ses réglages, tout en bas de la page.`;
+    }
+    const names = problem.missing.map((name) => permissionNames[name] ?? `« ${name} »`).join(", ");
+    return `L'app est installée sur ${problem.account}, mais il lui manque : ${names}. Ajoutez-le dans « Permissions & events », enregistrez, puis acceptez la demande sur GitHub.`;
+  },
+};
+/** As written on GitHub's pages, with the level Spillway needs. */
+const permissionNames: Record<string, string> = {
+  metadata: "« Metadata » en lecture",
+  contents: "« Contents » en lecture",
+  pull_requests: "« Pull requests » en écriture",
+  repository_creation: "« Repository creation » en écriture",
 };
 export const settingsText = {
   linkedAccount: "Compte lié",
@@ -891,6 +931,8 @@ export const detailText = {
 export const projectText = {
   identifier: "Identifiant",
   githubRepository: "Dépôt GitHub",
+  visibility: "Visibilité",
+  visibilityOf: (isPrivate: boolean) => (isPrivate ? "Privé" : "Public"),
   satisfied: (client: string) => `Satisfaite par le client ${client}`,
   unsatisfied: (client: string) => `Non satisfaite par le client ${client}`,
   commands: "Commandes d'atelier",
@@ -928,6 +970,7 @@ export const groupText = {
 };
 
 export const listText = {
+  revokedOn: (environments: string) => `Clé révoquée sur ${environments}`,
   createProject: "Créer un projet",
   linkRepository: "Lier un dépôt existant",
   slotFootnote: (full: string) =>
@@ -958,17 +1001,55 @@ export const notificationText = {
 
 export const deployText = {
   title: (repository: string, environment: string) => `Déploiement de ${repository} sur ${environment}`,
-  retriesAlone: "Une étape en échec se relance seule : les étapes terminées sont gardées.",
+  about: "Une étape en échec se relance seule : les étapes terminées sont gardées.",
+  unknown: "Ce déploiement n'est pas dans la liste : il est terminé et oublié, ou abandonné.",
   count: (done: number, total: number) => `${done} étape${done > 1 ? "s" : ""} sur ${total}`,
   progress: "Progression du déploiement",
-  stepHelp: {
-    adopt: "Ajouter au dépôt le dossier .spillway/ de départ.",
-    key: "Générer la clé de déploiement sur l'environnement, à ajouter à la main sur GitHub avec le droit d'écriture.",
-    clone: "Cloner le dépôt sur l'environnement.",
-    workspace: "Démarrer l'atelier de la branche par défaut.",
+  over: "Terminé",
+  stopped: "Interrompu",
+  waiting: "En attente de la clé",
+  running: (step: string) => `En cours : ${step}…`,
+  notes: "Détail des étapes",
+  step: {
+    repository: { name: "Dépôt GitHub", about: "Créer le dépôt, ou le lier s'il existe." },
+    adopt: { name: "Dossier .spillway/", about: "Ajouter le dossier de départ s'il manque : configuration et version de Spillway." },
+    key: {
+      name: "Clé de déploiement",
+      about: "Spillway génère la clé sur l'environnement. Vous l'ajoutez au dépôt sur GitHub.",
+    },
+    clone: { name: "Clonage sur l'environnement", about: "Cloner le dépôt avec cette clé, puis tester l'écriture." },
+    workspace: { name: "Premier atelier", about: "Démarrer un premier atelier. Cela peut durer plusieurs minutes." },
   },
-  slots: (environment: string, used: number | null, limit: number | null) =>
-    used === null || limit === null ? environment : `${environment} · ${used}/${limit} ateliers`,
+  state: { pending: "En attente", running: "En cours", done: "Terminée", failed: "Échec", key: "À vous" },
+  handTitle: "Il manque une action de votre part.",
+  handDetail: (environment: string, repository: string) =>
+    `Ajoutez la clé de déploiement de ${environment} au dépôt ${repository}. Le déploiement reprend tout seul ensuite.`,
+  addKey: "Ajouter la clé",
+  failedAt: (step: string) => `Échec à l'étape « ${step} ».`,
+  retry: (number: number) => `Réessayer l'étape ${number}`,
+  abandon: "Abandonner le déploiement",
+  kept: "Les étapes déjà terminées sont conservées.",
+  doneTitle: "Déploiement terminé.",
+  doneDetail: (repository: string, environment: string) =>
+    `${repository} est cloné sur ${environment} et son premier atelier tourne.`,
+  seeProjects: "Voir les projets",
+  guide: "Ajouter un projet",
+  keyTitle: "Ajoutez la clé de déploiement",
+  keySay: (environment: string) =>
+    `Elle permet à l'environnement ${environment} de lire et d'écrire dans ce dépôt, et dans aucun autre.`,
+  keyName: "Titre",
+  keyValue: "Clé",
+  keyTodo: ["Collez la clé dans **Key**.", "Cochez **Allow write access**, puis **Add key**."],
+  keyDeleteOld: (fingerprint: string) => `Supprimez d'abord l'ancienne clé, d'empreinte ${fingerprint}.`,
+  keyAction: "Copier la clé et ouvrir GitHub",
+  keyCaption: "Settings, puis Deploy keys.",
+  keyWaiting: (environment: string) => `Test de la clé depuis ${environment}…`,
+  keyNotCopied: "La clé n'a pas pu être copiée : copiez-la avec son bouton. Test de la clé en cours…",
+  keyActive: (environment: string) => `GitHub accepte la clé de ${environment}.`,
+  keyReadOnly:
+    "La clé est ajoutée, mais en lecture seule. Supprimez-la sur GitHub, puis ajoutez-la avec « Allow write access ».",
+  keyNotFound: (repository: string) =>
+    `GitHub ne reconnaît pas cette clé. Vérifiez que vous l'avez bien ajoutée à ${repository}, et pas à un autre dépôt.`,
 };
 
 export const formText = {
@@ -1184,4 +1265,362 @@ export const rulesText = {
   placeState: (environment: string, enabled: boolean) => `${environment} : ${enabled ? "activée" : "désactivée"}`,
   agentOff: "Agent désactivé",
   count: (active: number, total: number) => (total === 0 ? "Aucune" : `${active} active${active > 1 ? "s" : ""} sur ${total}`),
+};
+
+export const guidedText = {
+  about: "Une étape à la fois. Votre progression est gardée si vous quittez.",
+  steps: "Étapes",
+  state: { todo: "À faire", current: "En cours", checked: "Vérifiée" },
+  position: (at: number, count: number) => `Étape ${at} sur ${count}`,
+  quit: "Quitter et reprendre plus tard",
+  copy: (what: string) => `Copier : ${what}`,
+  next: "Continuer",
+  previous: "← Étape précédente",
+  again: "Rouvrir la page",
+  retry: "Réessayer",
+  allChecked: "Tout a été vérifié auprès de GitHub.",
+  finish: "Terminer",
+  comeBack: "Revenez ici quand c'est fait : la suite est détectée toute seule.",
+};
+
+/** The rulesets of GitHub and the settings of a repository. */
+export const rulesetState: Record<ShownState, string> = {
+  off: "Désactivée",
+  missing: "Manquante",
+  gap: "Écart",
+  extra: "Non attendue",
+  unread: "Non vérifiée",
+  ok: "Conforme",
+};
+const rulesetMeaning: Record<ShownState, string> = {
+  off: "Présente sur GitHub, mais désactivée : elle ne protège rien.",
+  missing: "Attendue par le projet, mais absente du dépôt.",
+  gap: "Active, mais différente de l'attendu.",
+  extra: "Présente sur GitHub, absente de la définition du projet.",
+  unread: "Spillway n'a pas pu lire GitHub.",
+  ok: "Active et identique à l'attendu.",
+};
+/** By field of the definition. */
+const pointName: Record<string, string> = {
+  target: "Cible",
+  covers: "Branches visées",
+  except: "Exceptions",
+  pull_request: "Pull request obligatoire",
+  approvals: "Approbations",
+  dismiss_stale_approvals: "Approbations annulées par un nouveau commit",
+  code_owners: "Relecture par les propriétaires du code",
+  last_push_approval: "Dernier envoi approuvé par une autre personne",
+  resolved_threads: "Discussions résolues avant fusion",
+  merge_methods: "Méthodes de fusion",
+  checks: "Contrôles requis",
+  checks_up_to_date: "Branche à jour avant fusion",
+  block_creation: "Création interdite",
+  block_update: "Modification directe interdite",
+  block_deletion: "Suppression interdite",
+  block_force_push: "Réécriture interdite (force push)",
+  linear_history: "Historique linéaire",
+  signed_commits: "Commits signés",
+  others: "Autres conditions, inconnues de la définition",
+};
+const targetName: Record<string, string> = { branch: "Branches", tag: "Tags" };
+export const rulesetText = {
+  title: "Règles GitHub",
+  readAt: (when: string) => `Lues à ${when}`,
+  lastRead: (when: string) => `GitHub injoignable, dernière lecture à ${when}`,
+  check: "Vérifier",
+  checkName: "Vérifier les règles GitHub",
+  reading: "Lecture de GitHub…",
+  readingFailed: "GitHub n'a pas pu être lu.",
+  link: "Lier un compte GitHub",
+  toFix: (count: number) => `${plural(count, "règle GitHub", "règles GitHub")} à corriger.`,
+  allGood: "Toutes les règles attendues sont conformes.",
+  count: (count: number, state: ShownState) => {
+    const words: Record<ShownState, [string, string]> = {
+      off: ["désactivée", "désactivées"],
+      missing: ["manquante", "manquantes"],
+      gap: ["écart", "écarts"],
+      extra: ["non attendue", "non attendues"],
+      unread: ["non vérifiée", "non vérifiées"],
+      ok: ["conforme", "conformes"],
+    };
+    return plural(count, ...words[state]);
+  },
+  list: "Règles à corriger",
+  others: (count: number, all: boolean) => `${all ? "Voir les règles" : "Voir les autres règles"} (${count})`,
+  detail: "Voir le détail",
+  detailName: (rule: string) => `Voir le détail de la règle ${rule}`,
+  meaning: (state: ShownState) => rulesetMeaning[state],
+  wasRead: (state: RulesetState) => `À la dernière lecture : ${rulesetState[state].toLowerCase()}.`,
+  inherited: "Elle vient de l'organisation : elle se corrige dans les réglages de celle-ci.",
+  /** A point that differs, in a sentence. */
+  pointDiffers: (name: string, difference: string) => `${name} : ${difference}`,
+  difference: (missing: string[], extra: string[]) =>
+    [missing.length ? `manque ${missing.join(", ")}` : "", extra.length ? `en trop ${extra.join(", ")}` : ""].filter(Boolean).join(" ; "),
+  instead: (actual: string, expected: string) => `${actual} au lieu de ${expected}`,
+  notInPlan:
+    "L'offre GitHub de ce compte ne propose pas les règles sur un dépôt privé. Les règles attendues ne protègent donc rien ici.",
+  refused: "GitHub ne laisse pas votre app lire les règles de ce dépôt : aucune n'est vérifiée.",
+  invalid:
+    "La définition du projet, sur la branche par défaut, n'est pas valide : Spillway ne sait pas quelles règles sont attendues. Corrigez .spillway/project.toml.",
+  undeclared: "Ce projet ne dit pas quelles règles il attend.",
+  undeclaredDetail: (names: string[]) =>
+    names.length
+      ? `${plural(names.length, "règle lue", "règles lues")} sur GitHub : ${names.join(", ")}. Sans attendu, Spillway ne peut pas dire si ${names.length > 1 ? "elles conviennent" : "elle convient"}.`
+      : "Aucune règle n'a été lue sur GitHub.",
+  declare: "Déclarer les règles attendues",
+  declareLead:
+    "Elles s'écrivent dans .spillway/project.toml et se relisent en pull request. Spillway lit toujours la version de la branche par défaut : un agent ne peut pas changer l'attendu depuis sa branche.",
+  template: "Modèle de règles",
+  templateNote: "Modèle de départ neutre. Le projet choisit ses branches et ses contrôles.",
+  copyTemplate: "Copier le modèle",
+  copyFailed: "La copie a échoué : sélectionnez le modèle.",
+  templateCopied: "Modèle copié. Collez-le dans .spillway/project.toml.",
+  close: "Fermer",
+  caption: "Attendu et état sur GitHub",
+  columns: ["Point", "Attendu", "Sur GitHub", "Résultat"],
+  point: (field: string, target: string) => (field === "covers" && target === "tag" ? "Tags visés" : (pointName[field] ?? field)),
+  value: (field: string, value: RulesetValue): string => {
+    if (value === null || (Array.isArray(value) && value.length === 0)) return "Aucun";
+    if (typeof value === "boolean") return value ? "Oui" : "Non";
+    if (Array.isArray(value)) return value.join(", ");
+    return field === "target" ? (targetName[String(value)] ?? String(value)) : String(value);
+  },
+  state: "État",
+  active: "Active",
+  noRule: "Aucune règle",
+  inactive: "Désactivée",
+  absent: "Absente",
+  same: "Identique",
+  different: "Différent",
+  unexpected: "Non attendu",
+  bypass: "Qui peut la contourner",
+  bypassUnknown: "Non lisible par Spillway",
+  bypassResult: "Non vérifiable",
+  fix: "Corriger",
+  how: {
+    off: "Sur GitHub, ouvrez la règle, passez « Enforcement status » sur « Active », puis enregistrez.",
+    gap: "Sur GitHub, ouvrez la règle, corrigez les points signalés ci-dessus, puis enregistrez.",
+    missing: "Enregistrez le fichier de la règle, puis sur GitHub choisissez « New ruleset », puis « Import a ruleset ».",
+  },
+  neverChanges: "Spillway ne modifie pas les règles lui-même.",
+  again: "Vérifier à nouveau",
+  unchanged: "Rien n'a changé sur GitHub.",
+  nowGood: "Règle conforme.",
+  open: "Ouvrir la règle sur GitHub",
+  save: "Enregistrer le fichier et ouvrir GitHub",
+  saved: (files: string[]) =>
+    `${files.length > 1 ? "Fichiers enregistrés" : "Fichier enregistré"} dans vos téléchargements : ${files.join(", ")}`,
+};
+export const repositoryText = {
+  card: "Réglages du dépôt sur GitHub",
+  progress: (done: number, count: number) => `${done} sur ${count} ${done > 1 ? "vérifiés" : "vérifié"}`,
+  finish: "Terminer les réglages",
+  finished: "Réglages du dépôt vérifiés.",
+  stateOf: { done: "fait", todo: "à faire", unknown: "non vérifié" },
+  name: "Régler le dépôt",
+  end: "Le dépôt est réglé",
+  endWithout: "Les règles ne sont pas vérifiées. Le reste l'a été auprès de GitHub.",
+  unverified: "Non vérifié.",
+  steps: {
+    access: {
+      short: "Accès de l'app",
+      title: "Donnez accès au dépôt",
+      say: (repository: string) => `Votre app est limitée à certains dépôts. Ajoutez ${repository} à la liste, puis enregistrez.`,
+      action: "Ouvrir la page de l'app",
+      waiting: "En attente de l'accès…",
+      ok: (repository: string) => `L'app a accès à ${repository}.`,
+      picture: "Section Repository access.",
+    },
+    key: {
+      short: "Clés de déploiement",
+      waiting: (environment: string) => `Test de la clé depuis ${environment}…`,
+      ok: "Les clés des environnements joignables sont actives.",
+      unknown: "GitHub n'a pas pu être joint depuis l'environnement : la clé n'est pas vérifiée.",
+    },
+    rules: {
+      short: "Règles",
+      title: "Mettez les règles en place",
+      say: "Spillway prépare les fichiers des règles manquantes. Les autres se corrigent sur la même page.",
+      importTodo: "Choisissez **New ruleset**, puis **Import a ruleset**, une fois par fichier.",
+      offTodo: "Ouvrez chaque règle désactivée et passez-la sur **Active**.",
+      gapTodo: "Corrigez les écarts listés ci-dessus.",
+      action: (files: number) =>
+        files === 0 ? "Ouvrir les règles sur GitHub" : files === 1 ? rulesetText.save : `Enregistrer les ${files} fichiers et ouvrir GitHub`,
+      waiting: "Lecture des règles sur GitHub…",
+      ok: "Toutes les règles attendues sont conformes.",
+      without: "Continuer sans les règles",
+      picture: "Settings, puis Rules, puis Rulesets.",
+    },
+    branch: {
+      short: "Branche par défaut",
+      title: "Choisissez la branche par défaut",
+      say: (expected: string, actual: string) =>
+        `Le projet attend ${expected}, GitHub utilise ${actual}. Les pull requests partiraient vers la mauvaise branche.`,
+      todo: (expected: string) => ["Dans **Default branch**, cliquez sur les deux flèches.", `Choisissez **${expected}**, puis **Update**.`],
+      action: "Ouvrir les réglages du dépôt",
+      waiting: "Lecture de la branche par défaut…",
+      ok: "Branche par défaut conforme.",
+      picture: "Settings, page General.",
+    },
+  },
+};
+
+/** The change of group of a project. */
+export const regroupText = {
+  change: "Changer",
+  changeName: "Changer de groupe",
+  title: (project: string) => `Groupe de ${project}`,
+  none: "Aucun groupe",
+  apply: "Appliquer",
+  about:
+    "Le clone passe dans le dossier du groupe sur chaque environnement, et l'identifiant du projet change. Les commandes déjà approuvées seront à relire et à approuver de nouveau.",
+  workspaces: (count: number, project: string) =>
+    `Refusé tant que ${count > 1 ? `${count} ateliers existent` : "un atelier existe"} : changer de groupe déplace le clone de ${project} sur chaque environnement. Supprimez d'abord ses ateliers.`,
+  managed: (where: string) =>
+    `Refusé tant que l'orchestrateur gère ce projet (${where}) : il le connaît par son identifiant actuel. Retirez-lui d'abord ce projet.`,
+  silent: (environments: string) => `Refusé tant que des environnements ne répondent pas : ${environments}. Le projet doit changer partout à la fois.`,
+  noClone: "Ce projet n'est cloné sur aucun environnement.",
+  done: "Groupe enregistré.",
+};
+
+export const agentModeText = {
+  title: "Mode des agents",
+  standard: "Standard",
+  standardDetail: "Sessions d'agents classiques, sans isolation entre elles.",
+  isolated: "Conteneur",
+  isolatedDetail: "Un conteneur par agent, avec seulement son atelier monté.",
+  where: "Se règle dans .spillway/project.toml (agents.isolation).",
+};
+
+/** By code of the core. A code that is not here is shown as it is. */
+export const failureText: Record<string, (subject: string | null) => string> = {
+  program_missing: (program) => `Il manque ${program ?? "un programme"} sur ce poste.`,
+  program_version: (program) => `${program ?? "Un programme"} n'est pas à la même version que cette application sur ce poste.`,
+  program_unsafe: (program) =>
+    `${program ?? "Un programme"} se trouve dans un dossier que d'autres comptes peuvent modifier : Spillway ne l'exécute pas.`,
+  release_missing: () =>
+    "Cette version de Spillway n'est pas publiée : le projet ne pourrait pas l'épingler. Mettez Spillway à jour vers une version publiée.",
+  release_unreachable: () => "Les versions publiées de Spillway sont injoignables. Vérifiez la connexion de ce poste, puis réessayez.",
+  release_signature: () =>
+    "La version publiée ne peut pas être vérifiée : sa signature ou ses sommes de contrôle ne correspondent pas. Rien n'en est installé.",
+  release_no_program: () => "La version publiée ne contient pas ce programme pour ce système.",
+  no_github_app: () => "Aucune app GitHub n'est enregistrée sur ce poste.",
+  unknown_client_id: () => "GitHub ne connaît pas ce Client ID. Copiez la ligne « Client ID », pas « App ID ».",
+  device_flow_disabled: () =>
+    "Device Flow n'est pas activé sur cette app. Cochez « Enable Device Flow » sur sa page General, enregistrez, puis vérifiez à nouveau.",
+  link_refused: () => "L'autorisation a été refusée sur GitHub. Réessayez, puis choisissez « Authorize ».",
+  code_expired: () => "Le code a expiré. Réessayez pour en recevoir un nouveau.",
+  git_key_refused: () => "GitHub refuse la clé SSH de ce poste. Ajoutez-la à votre compte, puis vérifiez à nouveau.",
+  git_host_unknown: () => "Ce poste ne connaît pas encore les clés d'identité de GitHub. Spillway peut les lire chez GitHub et les enregistrer.",
+  git_host_changed: () =>
+    "Le serveur qui répond à la place de GitHub n'a pas la clé que ce poste connaît. Par prudence, Spillway s'arrête : vérifiez le réseau et le fichier known_hosts de ce poste.",
+  git_failed: () => "Git ne joint pas GitHub depuis ce poste. Vérifiez la connexion, puis réessayez.",
+  app_not_installed: (account) => `Votre app GitHub n'est pas installée sur ${account ?? "ce compte"}.`,
+  app_cannot_create: () =>
+    "Votre app n'a pas la permission « Repository creation » en écriture. Ajoutez-la, puis acceptez-la sur GitHub.",
+  repository_exists: (repository) =>
+    `${repository ?? "Ce dépôt"} existe déjà sur GitHub. Choisissez un autre nom, ou liez ce dépôt.`,
+  repository_hidden: () => "Votre app n'a pas accès à ce dépôt, ou il n'existe pas. Ajoutez-le à son installation.",
+  repository_not_administered: () => "Vous n'administrez pas ce dépôt : il faut ce droit pour y ajouter une clé de déploiement.",
+  branch_protected: () =>
+    "La branche par défaut est protégée : Spillway ne peut pas y ajouter son dossier. Autorisez votre compte à y pousser, puis réessayez.",
+  key_read_only: () =>
+    "La clé est ajoutée, mais en lecture seule. Supprimez-la sur GitHub, puis ajoutez-la avec « Allow write access ».",
+  environment_full: () => "Cet environnement n'a plus d'emplacement libre : le premier atelier ne pourrait pas démarrer.",
+  github_not_linked: () => "Aucun compte GitHub n'est lié.",
+  no_access: () => "GitHub ne montre pas ce dépôt à votre app. Ajoutez-le à son installation.",
+  repo_in_use: () => "Le projet a encore des ateliers. Supprimez-les d'abord.",
+  project_managed: (environment) =>
+    `L'orchestrateur ${environment === "local" ? "de ce poste" : `de ${environment}`} gère ce projet : retirez-le-lui d'abord.`,
+  half_moved: (environment) =>
+    `Le déplacement s'est arrêté en chemin, et ${environment ?? "un environnement"} n'a pas pu revenir en arrière : le projet y a déjà son nouveau groupe.`,
+  unreachable: () => "L'environnement ne répond pas.",
+  incompatible_contract: () => "L'environnement et cette application n'ont pas de version commune : mettez à jour le plus ancien des deux.",
+};
+
+export const projectFormText = {
+  createTitle: "Créer un projet",
+  linkTitle: "Lier un dépôt existant",
+  createLead:
+    "Spillway crée le dépôt sur GitHub, y ajoute le dossier .spillway/ de départ, le clone sur un environnement et démarre un premier atelier.",
+  linkLead:
+    "Spillway lie un dépôt GitHub existant, ajoute .spillway/ s'il manque, le clone sur un environnement et démarre un premier atelier.",
+  accountTitle: "Compte GitHub requis.",
+  accountDetail: "Pour créer ou lier un dépôt, liez d'abord votre compte. Le jeton reste sur ce poste.",
+  step: {
+    what: "Le dépôt",
+    where: "Cloner sur quel environnement ?",
+    checks: "Vérifications avant de commencer",
+  },
+  chooseRepository: "Dépôt GitHub à lier",
+  name: "Nom du projet",
+  nameHint: "Lettres minuscules, chiffres et tirets. Devient le nom du dépôt GitHub.",
+  badName: "Saisissez un nom fait de lettres minuscules, de chiffres et de tirets, qui ne commence pas par un tiret.",
+  noRepository: "Choisissez un dépôt dans la liste.",
+  noEnvironment: "Aucun environnement ne peut recevoir ce projet pour l'instant.",
+  owner: "Propriétaire",
+  ownerOption: (account: string, organization: boolean) => `${account} (${organization ? "organisation" : "votre compte"})`,
+  visibility: {
+    private: { name: "Privé (recommandé)", about: "Seuls vous et vos agents voyez le code." },
+    public: { name: "Public", about: "Tout le monde voit le code et son historique." },
+  },
+  publicWarning:
+    "Tout ce qui sera poussé sera visible de tous, y compris les secrets oubliés dans l'historique. Vérifiez qu'aucun secret n'est versionné.",
+  silent: "Ne répond pas, ou sa version n'est pas compatible.",
+  full: (used: number, limit: number) => `Limite atteinte (${used}/${limit}) : le premier atelier ne pourrait pas démarrer.`,
+  slots: (used: number, limit: number) => `${used}/${limit} ateliers`,
+  nothingYet: "Rien n'est encore créé sur GitHub.",
+  nothingYetExisting: "Rien n'est encore changé dans le dépôt.",
+  back: "Retour",
+  next: "Continuer",
+  again: "Vérifier à nouveau",
+  create: "Créer le dépôt",
+  deploy: "Lancer le déploiement",
+  creating: "Dernière vérification, puis création du dépôt…",
+  starting: "Préparation du déploiement…",
+};
+
+const passedText: Record<Preflight, Record<Passed, string>> = {
+  tools: { good: "git, ssh et spillway-project répondent.", unsure: "", not_needed: "Inutiles : le dépôt a déjà le dossier .spillway/." },
+  release: {
+    good: "Publiée, signature vérifiée.",
+    unsure: "Publiée. Sa signature n'est pas vérifiée : ce poste n'a pas la clé de publication.",
+    not_needed: "Inutile : le dépôt épingle déjà une version.",
+  },
+  git: { good: "GitHub accepte la clé SSH de ce poste.", unsure: "", not_needed: "Inutile : ce poste n'a rien à pousser." },
+  permission: {
+    good: "Votre app a la permission, et le nom est libre.",
+    unsure: "Le nom est libre. GitHub ne dit qu'à la création si votre app en a la permission.",
+    not_needed: "",
+  },
+  environment: { good: "Joignable, avec un emplacement libre.", unsure: "", not_needed: "" },
+};
+
+export const checksText = {
+  mark: { good: "✓", failed: "✕", waiting: "○", running: "" },
+  state: { good: "correct", failed: "à corriger", waiting: "en attente", running: "en cours" },
+  name: (check: Preflight, wanted: Wanted, environment: string) =>
+    ({
+      tools: "Outils de ce poste",
+      release: "Version de Spillway à épingler",
+      git: "Accès Git à GitHub",
+      permission: "repository" in wanted ? "Accès au dépôt" : "Création de dépôt",
+      environment: `Environnement ${environment}`,
+    })[check],
+  passed: (check: Preflight, passed: Passed, wanted: Wanted) =>
+    check === "permission" && "repository" in wanted
+      ? "Votre app voit le dépôt, et vous l'administrez."
+      : passedText[check][passed],
+  running: "Vérification en cours…",
+  ready: "Tout est prêt.",
+  repairing: "En cours…",
+  thenCheck: "Une fois fait sur GitHub, vérifiez à nouveau.",
+  noKey: "Aucune clé SSH publique trouvée dans le dossier .ssh de ce poste : il faut d'abord en créer une.",
+  install: (program: string) => `Installer ${program}`,
+  versions: "Voir les versions",
+  trust: "Enregistrer les clés de GitHub",
+  copyKey: "Copier la clé et ouvrir GitHub",
+  installations: "Ouvrir la page de l'app",
+  permissions: "Ouvrir les permissions de l'app",
+  link: "Lier ce dépôt",
 };

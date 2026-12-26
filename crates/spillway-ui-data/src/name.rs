@@ -24,3 +24,18 @@ pub fn notification(id: &str) -> Result<&str, Error> {
         Err(Error::Invalid("refused notification identifier".into()))
     }
 }
+
+/// `owner/repo`, as GitHub names a repository.
+pub fn repository(name: &str) -> Result<&str, Error> {
+    let part = |text: &str| {
+        !text.is_empty()
+            && text.len() <= 100
+            && text
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+    };
+    match name.split_once('/') {
+        Some((owner, repo)) if part(owner) && part(repo) => Ok(name),
+        _ => Err(Error::Invalid("refused repository name".into())),
+    }
+}

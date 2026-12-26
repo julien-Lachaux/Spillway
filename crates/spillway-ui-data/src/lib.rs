@@ -16,8 +16,8 @@ mod snapshot;
 mod store;
 
 pub use attention::{
-    attention, attention_with, set_read, Issue, Onsets, Override, Overrides, Severity, Task,
-    Thresholds, Tracked, What,
+    attention, attention_github, attention_with, set_read, Issue, Onsets, Override, Overrides,
+    RuleToFix, Severity, Task, Thresholds, Tracked, What,
 };
 pub use curves::{step_for, CurveCache, Range};
 pub use error::Error;

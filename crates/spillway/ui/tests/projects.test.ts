@@ -1,5 +1,5 @@
 import userEvent from "@testing-library/user-event";
-import { within } from "@testing-library/dom";
+import { screen as page, within } from "@testing-library/dom";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { fakeClient } from "../src/data/client";
@@ -79,5 +79,6 @@ it("creates a project or links a repository from the list", async () => {
   const link = await screen.findByRole("link", { name: "Lier un dépôt existant" });
   expect(screen.getByRole("link", { name: "Créer un projet" }).getAttribute("href")).toBe("#/new-project");
   await userEvent.setup().click(link);
-  expect((await screen.findByLabelText<HTMLInputElement>(/propriétaire\/dépôt/)).value).toBe("");
+  const dialog = await page.findByRole("dialog", { name: "Lier un dépôt existant" });
+  expect(await within(dialog).findByRole("radio", { name: "Choisir acme/demo-docs" })).toBeTruthy();
 });

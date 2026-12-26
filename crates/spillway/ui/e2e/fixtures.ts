@@ -41,6 +41,7 @@ export const title = (page: Page) => page.getByRole("heading", { level: 1 });
 export async function loaded(page: Page): Promise<void> {
   await expect(title(page)).toBeVisible();
   await expect(page.getByText("Chargement…")).toHaveCount(0);
+  await expect(page.getByText("Vérification du lien…")).toHaveCount(0);
   await expect(page.locator(".tile-value", { hasText: "…" })).toHaveCount(0);
 }
 
@@ -63,4 +64,14 @@ export async function axeViolations(page: Page): Promise<string[]> {
 export async function choose(page: Page, field: Locator, name: string | RegExp): Promise<void> {
   await field.click();
   await page.getByRole("option", { name, exact: true }).click();
+}
+
+/** From a linked app, the account: the two steps left. The page is then never loaded again: the
+ * fake client lives as long as it. */
+export async function linkGithub(page: Page): Promise<void> {
+  await open(page, "#/link-github");
+  await page.getByRole("button", { name: "Reprendre la configuration" }).press("Enter");
+  await page.getByRole("button", { name: "Copier le code et ouvrir GitHub" }).press("Enter");
+  for (const name of ["Continuer", "Continuer", "Terminer"]) await page.getByRole("button", { name }).press("Enter");
+  await expect(page.getByText("Compte lié : octo-example")).toBeVisible();
 }

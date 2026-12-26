@@ -5,14 +5,17 @@ use std::collections::BTreeMap;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use spillway::checks::{Check, Wanted};
 use spillway_ui_data::{Overrides, Thresholds};
 
 use crate::actions::NewTask;
+use crate::github_repository::RepositoryPage;
 use crate::settings::Welcome;
+use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 51] = [
+pub const COMMANDS: [&str; 63] = [
     "list_environments",
     "attention",
     "projects",
@@ -35,6 +38,7 @@ pub const COMMANDS: [&str; 51] = [
     "task_approve",
     "task_create",
     "project_move",
+    "project_regroup",
     "provider_test",
     "mark_read",
     "history",
@@ -47,11 +51,17 @@ pub const COMMANDS: [&str; 51] = [
     "environment_add",
     "github_status",
     "github_app",
-    "github_app_save",
-    "github_app_open",
+    "github_app_check",
+    "github_access",
     "github_link_start",
     "github_link_poll",
     "deployments",
+    "project_check",
+    "project_tool_install",
+    "github_owners",
+    "github_page",
+    "github_trust",
+    "workstation_key",
     "project_create",
     "project_deploy",
     "project_step",
@@ -59,11 +69,16 @@ pub const COMMANDS: [&str; 51] = [
     "github_unlink",
     "github_repositories",
     "key_check",
+    "key_show",
     "environment_limit",
     "rules",
     "rule_runs",
     "rule_enable",
     "project_agents",
+    "github_settings",
+    "github_known",
+    "github_rule_files",
+    "github_repository_open",
 ];
 
 #[derive(Deserialize)]
@@ -203,7 +218,7 @@ struct Add {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct SaveApp {
+struct CheckApp {
     client_id: String,
 }
 
@@ -225,8 +240,55 @@ struct Deploy {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Page {
+struct Regroup {
+    project: String,
+    /// `null`: no group.
+    group: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OfRepository {
+    repository: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RuleFiles {
+    repository: String,
+    rules: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OpenRepository {
+    repository: String,
+    page: RepositoryPage,
+    rule: Option<u64>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Listing {
     page: u32,
+}
+
+/// Of a repository to create, by its `name`, or of an existing one.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ToCheck {
+    check: Check,
+    environment: String,
+    repository: Option<String>,
+    owner: Option<String>,
+    name: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Opened {
+    page: Page,
+    repository: Option<String>,
 }
 
 fn arguments<T: DeserializeOwned>(value: Value) -> Result<T, CommandError> {
@@ -238,13 +300,40 @@ fn result<T: Serialize>(done: Result<T, CommandError>) -> Result<Value, CommandE
 }
 
 impl<F: Fleet> App<F> {
-    /// Run one command. `args` is an object, empty for a command without arguments.
+    /// Run one command. `args` is an object, empty for a command without arguments. Its failure
+    /// is kept in the error log.
     pub fn dispatch(&self, command: &str, args: Value) -> Result<Value, CommandError> {
+        let done = self.run(command, args);
+        if let Err(error) = &done {
+            self.errors.keep(command, error);
+        }
+        done
+    }
+
+    fn run(&self, command: &str, args: Value) -> Result<Value, CommandError> {
         match command {
-            "list_environments" | "attention" | "projects" | "orchestrators" | "tasks"
-            | "activity" | "journal" | "configuration" | "provider_test" | "github_status"
-            | "github_app" | "github_app_open" | "github_link_start" | "github_link_poll"
-            | "github_unlink" | "deployments" | "rules" => {
+            "list_environments"
+            | "attention"
+            | "projects"
+            | "orchestrators"
+            | "tasks"
+            | "activity"
+            | "journal"
+            | "configuration"
+            | "provider_test"
+            | "github_status"
+            | "github_app"
+            | "github_access"
+            | "github_link_start"
+            | "github_link_poll"
+            | "github_unlink"
+            | "github_owners"
+            | "github_known"
+            | "github_trust"
+            | "workstation_key"
+            | "project_tool_install"
+            | "deployments"
+            | "rules" => {
                 let Nothing {} = arguments(args)?;
                 match command {
                     "list_environments" => result(self.list_environments()),
@@ -257,10 +346,15 @@ impl<F: Fleet> App<F> {
                     "provider_test" => result(self.provider_test()),
                     "github_status" => result(self.github_status()),
                     "github_app" => result(self.github_app()),
-                    "github_app_open" => result(self.github_app_open()),
+                    "github_access" => result(self.github_access()),
                     "github_link_start" => result(self.github_link_start()),
                     "github_link_poll" => result(self.github_link_poll()),
+                    "github_known" => result(self.github_known()),
                     "github_unlink" => result(self.github_unlink()),
+                    "github_trust" => result(self.github_trust()),
+                    "github_owners" => result(self.github_owners()),
+                    "workstation_key" => result(self.workstation_key()),
+                    "project_tool_install" => result(self.project_tool_install()),
                     "deployments" => result(self.deployments()),
                     "rules" => result(self.rules()),
                     _ => result(self.configuration()),
@@ -274,9 +368,30 @@ impl<F: Fleet> App<F> {
                 let a: Add = arguments(args)?;
                 result(self.environment_add(&a.name, &a.address, &a.fingerprint))
             }
-            "github_app_save" => {
-                let a: SaveApp = arguments(args)?;
-                result(self.github_app_save(&a.client_id))
+            "github_app_check" => {
+                let a: CheckApp = arguments(args)?;
+                result(self.github_app_check(&a.client_id))
+            }
+            "project_check" => {
+                let a: ToCheck = arguments(args)?;
+                let wanted = match (&a.repository, &a.name) {
+                    (Some(full), None) if a.owner.is_none() => Wanted::Existing(full),
+                    (None, Some(name)) => Wanted::New {
+                        owner: a.owner.as_deref(),
+                        name,
+                    },
+                    _ => {
+                        return Err(CommandError::new(
+                            "invalid_request",
+                            "give either a repository, or a name and its owner",
+                        ))
+                    }
+                };
+                result(self.project_check(a.check, &a.environment, wanted))
+            }
+            "github_page" => {
+                let a: Opened = arguments(args)?;
+                result(self.github_page(a.page, a.repository.as_deref()))
             }
             "project_create" => {
                 let a: Create = arguments(args)?;
@@ -291,8 +406,24 @@ impl<F: Fleet> App<F> {
                     _ => result(self.project_abandon(&a.environment, &a.repository)),
                 }
             }
+            "project_regroup" => {
+                let a: Regroup = arguments(args)?;
+                result(self.project_regroup(&a.project, a.group.as_deref()))
+            }
+            "github_settings" => {
+                let a: OfRepository = arguments(args)?;
+                result(self.github_settings(&a.repository))
+            }
+            "github_rule_files" => {
+                let a: RuleFiles = arguments(args)?;
+                result(self.github_rule_files(&a.repository, &a.rules))
+            }
+            "github_repository_open" => {
+                let a: OpenRepository = arguments(args)?;
+                result(self.github_repository_open(&a.repository, a.page, a.rule))
+            }
             "github_repositories" => {
-                let a: Page = arguments(args)?;
+                let a: Listing = arguments(args)?;
                 result(self.github_repositories(a.page))
             }
             "save_configuration" => {
@@ -321,6 +452,10 @@ impl<F: Fleet> App<F> {
             "key_check" => {
                 let a: Cloned = arguments(args)?;
                 result(self.key_check(&a.environment, &a.project))
+            }
+            "key_show" => {
+                let a: Cloned = arguments(args)?;
+                result(self.key_show(&a.environment, &a.project))
             }
             "environment_limit" => {
                 let a: Limit = arguments(args)?;

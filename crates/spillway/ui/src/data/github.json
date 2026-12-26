@@ -1,0 +1,381 @@
+{
+  "acme/demo-site": {
+    "observed_at": "2026-12-26T08:05:00Z",
+    "access": true,
+    "private": true,
+    "default_branch": {
+      "expected": "develop",
+      "actual": "main"
+    },
+    "definition": "read",
+    "rulesets": "read",
+    "declared": true,
+    "rules": [
+      {
+        "name": "Pull request before merge",
+        "state": "ok",
+        "target": "branch",
+        "covers": [
+          "main"
+        ],
+        "id": 101,
+        "inherited": false,
+        "points": [
+          {
+            "field": "covers",
+            "expected": [
+              "main"
+            ],
+            "actual": [
+              "main"
+            ],
+            "same": true
+          },
+          {
+            "field": "pull_request",
+            "expected": true,
+            "actual": true,
+            "same": true
+          },
+          {
+            "field": "approvals",
+            "expected": 1,
+            "actual": 1,
+            "same": true
+          },
+          {
+            "field": "block_deletion",
+            "expected": true,
+            "actual": true,
+            "same": true
+          },
+          {
+            "field": "block_force_push",
+            "expected": true,
+            "actual": true,
+            "same": true
+          }
+        ]
+      },
+      {
+        "name": "Required checks",
+        "state": "gap",
+        "target": "branch",
+        "covers": [
+          "main",
+          "develop"
+        ],
+        "id": 102,
+        "inherited": false,
+        "points": [
+          {
+            "field": "covers",
+            "expected": [
+              "develop",
+              "main"
+            ],
+            "actual": [
+              "main"
+            ],
+            "same": false
+          },
+          {
+            "field": "checks",
+            "expected": [
+              "build",
+              "e2e",
+              "lint",
+              "unit"
+            ],
+            "actual": [
+              "build",
+              "unit"
+            ],
+            "same": false
+          },
+          {
+            "field": "checks_up_to_date",
+            "expected": true,
+            "actual": false,
+            "same": false
+          }
+        ]
+      },
+      {
+        "name": "Version tags",
+        "state": "off",
+        "target": "tag",
+        "covers": [
+          "v*"
+        ],
+        "id": 103,
+        "inherited": false,
+        "points": [
+          {
+            "field": "covers",
+            "expected": [
+              "v*"
+            ],
+            "actual": [
+              "v*"
+            ],
+            "same": true
+          },
+          {
+            "field": "block_deletion",
+            "expected": true,
+            "actual": true,
+            "same": true
+          },
+          {
+            "field": "block_force_push",
+            "expected": true,
+            "actual": true,
+            "same": true
+          }
+        ]
+      },
+      {
+        "name": "Release branches",
+        "state": "missing",
+        "target": "branch",
+        "covers": [
+          "release/*"
+        ],
+        "id": null,
+        "inherited": false,
+        "points": [
+          {
+            "field": "target",
+            "expected": "branch",
+            "actual": null,
+            "same": false
+          },
+          {
+            "field": "covers",
+            "expected": [
+              "release/*"
+            ],
+            "actual": null,
+            "same": false
+          },
+          {
+            "field": "pull_request",
+            "expected": true,
+            "actual": null,
+            "same": false
+          },
+          {
+            "field": "approvals",
+            "expected": 1,
+            "actual": null,
+            "same": false
+          },
+          {
+            "field": "block_deletion",
+            "expected": true,
+            "actual": null,
+            "same": false
+          },
+          {
+            "field": "block_force_push",
+            "expected": true,
+            "actual": null,
+            "same": false
+          }
+        ]
+      },
+      {
+        "name": "old-protect",
+        "state": "extra",
+        "target": "branch",
+        "covers": [
+          "gh-pages"
+        ],
+        "id": 104,
+        "inherited": false,
+        "points": [
+          {
+            "field": "target",
+            "expected": null,
+            "actual": "branch",
+            "same": false
+          },
+          {
+            "field": "covers",
+            "expected": null,
+            "actual": [
+              "gh-pages"
+            ],
+            "same": false
+          },
+          {
+            "field": "block_deletion",
+            "expected": null,
+            "actual": true,
+            "same": false
+          },
+          {
+            "field": "block_force_push",
+            "expected": null,
+            "actual": true,
+            "same": false
+          }
+        ]
+      }
+    ]
+  },
+  "acme/demo-api": {
+    "observed_at": "2026-12-26T08:05:00Z",
+    "access": true,
+    "private": true,
+    "default_branch": {
+      "expected": "main",
+      "actual": "main"
+    },
+    "definition": "read",
+    "rulesets": "read",
+    "declared": true,
+    "rules": [
+      {
+        "name": "Pull request before merge",
+        "state": "ok",
+        "target": "branch",
+        "covers": [
+          "main"
+        ],
+        "id": 201,
+        "inherited": false,
+        "points": [
+          {
+            "field": "covers",
+            "expected": [
+              "main"
+            ],
+            "actual": [
+              "main"
+            ],
+            "same": true
+          },
+          {
+            "field": "pull_request",
+            "expected": true,
+            "actual": true,
+            "same": true
+          },
+          {
+            "field": "approvals",
+            "expected": 1,
+            "actual": 1,
+            "same": true
+          },
+          {
+            "field": "block_deletion",
+            "expected": true,
+            "actual": true,
+            "same": true
+          },
+          {
+            "field": "block_force_push",
+            "expected": true,
+            "actual": true,
+            "same": true
+          }
+        ]
+      },
+      {
+        "name": "Version tags",
+        "state": "ok",
+        "target": "tag",
+        "covers": [
+          "v*"
+        ],
+        "id": 202,
+        "inherited": false,
+        "points": [
+          {
+            "field": "covers",
+            "expected": [
+              "v*"
+            ],
+            "actual": [
+              "v*"
+            ],
+            "same": true
+          },
+          {
+            "field": "block_deletion",
+            "expected": true,
+            "actual": true,
+            "same": true
+          },
+          {
+            "field": "block_force_push",
+            "expected": true,
+            "actual": true,
+            "same": true
+          }
+        ]
+      }
+    ]
+  },
+  "acme/demo-lib": {
+    "observed_at": "2026-12-26T08:05:00Z",
+    "access": true,
+    "private": false,
+    "default_branch": {
+      "expected": null,
+      "actual": "main"
+    },
+    "definition": "read",
+    "rulesets": "read",
+    "declared": false,
+    "rules": [
+      {
+        "name": "main-lock",
+        "state": "extra",
+        "target": "branch",
+        "covers": [
+          "main"
+        ],
+        "id": 301,
+        "inherited": false,
+        "points": [
+          {
+            "field": "target",
+            "expected": null,
+            "actual": "branch",
+            "same": false
+          },
+          {
+            "field": "covers",
+            "expected": null,
+            "actual": [
+              "main"
+            ],
+            "same": false
+          },
+          {
+            "field": "block_deletion",
+            "expected": null,
+            "actual": true,
+            "same": false
+          }
+        ]
+      }
+    ]
+  },
+  "acme/demo-cli": {
+    "observed_at": "2026-12-26T08:05:00Z",
+    "access": false,
+    "private": true,
+    "default_branch": {
+      "expected": "main",
+      "actual": "main"
+    },
+    "definition": "read",
+    "rulesets": "not-in-plan",
+    "declared": true,
+    "rules": []
+  }
+}

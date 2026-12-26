@@ -887,6 +887,39 @@ fn a_refused_deploy_key_needs_attention_until_it_is_accepted_or_replaced() {
 }
 
 #[test]
+fn only_the_public_half_of_the_key_of_a_known_clone_is_shown() {
+    let s = setup();
+    let args = json!({"environment": "dev-1", "project": "demo"});
+    let list = |remote: &str| {
+        let repository = json!({
+            "project": "demo", "forge": "github.com", "dir": "/r", "remote": remote,
+            "default_branch": "main", "key": {"fingerprint": "SHA256:k"},
+            "has_up_command": true, "min_version": null, "last_fetch": null,
+        });
+        let answer = json!({"repositories": [repository]});
+        s.fleet.answer("dev-1", "repo.list", answer);
+        s.run("check_environment", json!({"environment": "dev-1"}));
+    };
+    let prepared = json!({"project": "demo", "public_key": "ssh-ed25519 AAAA\u{1b}[2J",
+        "fingerprint": "SHA256:k", "key_title": "spillway dev-1", "read": false});
+    s.fleet.answer("dev-1", "repo.prepare", prepared);
+    list("gitlab/acme/demo");
+    assert_eq!(s.code("key_show", args.clone()), "invalid_request");
+    list("github/acme/demo");
+    let shown = s.run("key_show", args.clone());
+    assert_eq!(shown["title"], "spillway dev-1");
+    assert!(!shown["public_key"].as_str().unwrap().contains('\u{1b}'));
+    assert_eq!(shown.as_object().unwrap().len(), 2);
+    let other = json!({"environment": "dev-1", "project": "other"});
+    assert_eq!(s.code("key_show", other), "invalid_request");
+    // Asked for the known clone only, and never with `rotate`.
+    let url = json!({"url": "git@github.com:acme/demo.git"});
+    assert_eq!(s.fleet.sent("repo.prepare"), [("dev-1".to_string(), url)]);
+    s.fleet.silence("dev-1");
+    assert_eq!(s.code("key_show", args), "unreachable");
+}
+
+#[test]
 fn a_limit_is_applied_or_left_pending_as_the_environment_answers() {
     let s = setup();
     let limit = |environment: &str, key: &str, value: u32| json!({"environment": environment, "key": key, "value": value});
@@ -1012,12 +1045,114 @@ fn the_agents_of_a_project_come_from_its_definition() {
 }
 
 #[test]
-fn the_form_for_a_new_github_app_is_opened_without_an_address_from_the_view() {
+fn the_pages_of_the_account_setup_are_opened() {
     let s = setup();
-    s.run("github_app_open", json!({}));
+    for page in ["new-app", "device", "apps"] {
+        s.run("github_page", json!({"page": page}));
+    }
     let opened = s.fleet.world().opened.clone();
-    assert_eq!(opened.len(), 1);
     assert!(opened[0].starts_with("https://github.com/settings/apps/new?"));
-    let with_address = json!({"url": "https://example.com"});
-    assert_eq!(s.code("github_app_open", with_address), "invalid_request");
+    assert!(opened[0].contains("&name=spillway-"), "{}", opened[0]);
+    assert_eq!(
+        opened[1..],
+        [
+            "https://github.com/login/device",
+            "https://github.com/settings/apps"
+        ]
+    );
+}
+
+#[test]
+fn a_page_of_github_is_opened_by_its_name_only() {
+    let s = setup();
+    s.run(
+        "github_page",
+        json!({"page": "deploy-key", "repository": "acme/demo"}),
+    );
+    s.run("github_page", json!({"page": "ssh-key"}));
+    s.run("github_page", json!({"page": "installations"}));
+    let opened = [
+        "https://github.com/acme/demo/settings/keys/new",
+        "https://github.com/settings/ssh/new",
+        "https://github.com/settings/installations",
+    ];
+    assert_eq!(s.fleet.world().opened, opened);
+    for args in [
+        json!({"page": "deploy-key"}),
+        json!({"page": "deploy-key", "repository": "../x"}),
+        json!({"page": "deploy-key", "repository": "acme/demo?x"}),
+        json!({"page": "ssh-key", "repository": "acme/demo"}),
+        json!({"page": "https://example.com"}),
+    ] {
+        assert_eq!(s.code("github_page", args), "invalid_request");
+    }
+    assert_eq!(s.fleet.world().opened.len(), opened.len());
+}
+
+#[test]
+fn a_project_changes_group_everywhere_or_nowhere() {
+    let s = setup();
+    let clone = json!({
+        "project": "demo", "forge": "github.com", "dir": "/r", "remote": "github/acme/demo",
+        "default_branch": "main", "key": {"fingerprint": null}, "has_up_command": true,
+        "min_version": null, "last_fetch": null,
+    });
+    for name in ["local", "dev-1"] {
+        s.fleet
+            .answer(name, "repo.list", json!({"repositories": [clone]}));
+        s.fleet
+            .answer(name, "workspace.list", json!({"workspaces": []}));
+        s.fleet.answer(name, "status", json!({"projects": []}));
+    }
+    let to = |group: Value| json!({"project": "demo", "group": group});
+    s.fleet.answer("local", "repo.move", json!({}));
+    s.fleet.answer("dev-1", "repo.move", json!({}));
+    s.run("project_regroup", to(json!("shop")));
+    let sent = s.fleet.sent("repo.move");
+    assert_eq!(sent.len(), 2);
+    assert!(sent.iter().all(|(_, args)| *args == to(json!("shop"))));
+    // Already there, or unknown: nothing is sent.
+    s.run("project_regroup", to(Value::Null));
+    let unknown = json!({"project": "other", "group": "shop"});
+    assert_eq!(s.code("project_regroup", unknown), "invalid_request");
+    assert_eq!(s.fleet.sent("repo.move").len(), 2);
+
+    // The second environment refuses: the first is moved back.
+    let before = s.fleet.sent("repo.move").len();
+    let last = sent[1].0.clone();
+    let key = (last.clone(), "repo.move".to_string());
+    s.fleet.world().answers.remove(&key);
+    assert_eq!(
+        s.code("project_regroup", to(json!("shop"))),
+        "unknown_command"
+    );
+    let sent = s.fleet.sent("repo.move");
+    let back = json!({"project": "shop/demo", "group": null});
+    assert_eq!(sent[before + 2], (sent[before].0.clone(), back));
+    s.fleet.answer(&last, "repo.move", json!({}));
+
+    let count = s.fleet.sent("repo.move").len();
+    s.fleet.answer(
+        "dev-1",
+        "status",
+        json!({"state": "running", "projects": [{"project": "demo"}]}),
+    );
+    let managed = s
+        .app
+        .dispatch("project_regroup", to(json!("shop")))
+        .unwrap_err();
+    assert_eq!(managed.code, "project_managed");
+    assert_eq!(managed.subject.as_deref(), Some("dev-1"));
+    s.fleet.answer("dev-1", "status", json!({"projects": []}));
+    let mut workspace = sample()["workspaces"][0].clone();
+    workspace["project"] = json!("demo");
+    s.fleet.answer(
+        "dev-1",
+        "workspace.list",
+        json!({"workspaces": [workspace]}),
+    );
+    assert_eq!(s.code("project_regroup", to(json!("shop"))), "repo_in_use");
+    s.fleet.silence("dev-1");
+    assert_ne!(s.code("project_regroup", to(json!("shop"))), "repo_in_use");
+    assert_eq!(s.fleet.sent("repo.move").len(), count);
 }

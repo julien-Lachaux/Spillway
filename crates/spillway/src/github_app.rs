@@ -15,11 +15,22 @@ use crate::github::is_client_id;
 
 /// The variable holding a client id: it wins over the saved one.
 pub const VARIABLE: &str = "SPILLWAY_GITHUB_CLIENT_ID";
-/// GitHub's form for a new app, filled in with what Spillway needs. The name is left to the
-/// operator, since it is unique on GitHub. The form has no parameter for the device flow.
+/// The apps of the account: from there, each one's settings and 'Install App'. The address of the
+/// installation page needs the name of the app, which its client id does not give.
+pub const APPS: &str = "https://github.com/settings/apps";
+/// Where the code of a link is typed.
+pub const DEVICE: &str = "https://github.com/login/device";
+/// GitHub's form for a new app, filled in with what Spillway needs. The form has no parameter for
+/// the device flow.
 pub const NEW_APP: &str = "https://github.com/settings/apps/new\
     ?url=https://github.com/julien-Lachaux/Spillway&public=false&webhook_active=false\
     &contents=read&pull_requests=write&repository_creation=write";
+/// [`NEW_APP`] with a name filled in too. It must be unique on GitHub: `seed` makes it so. The
+/// operator can change it there.
+pub fn new_app(seed: u32) -> String {
+    format!("{NEW_APP}&name=spillway-{seed:08x}")
+}
+
 const FILE: &str = "github.toml";
 const MAX_BYTES: u64 = 4 * 1024;
 
@@ -174,5 +185,7 @@ mod tests {
         assert!(NEW_APP.starts_with("https://github.com/settings/apps/new?"));
         assert!(!NEW_APP.contains("administration") && !NEW_APP.contains(' '));
         assert!(NEW_APP.contains("public=false") && NEW_APP.contains("webhook_active=false"));
+        // GitHub accepts 34 characters at most.
+        assert!(new_app(7).ends_with("&name=spillway-00000007"));
     }
 }
