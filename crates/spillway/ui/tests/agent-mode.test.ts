@@ -109,6 +109,18 @@ describe("the mode of the agents on the page of a project", () => {
     await waitFor(() => expect(send).toHaveBeenCalledWith("acme/demo-site", "container", null));
   });
 
+  it("offers no help on a refusal, which would open under the dialog", async () => {
+    const user = userEvent.setup();
+    const client = linked();
+    client.changeAgentMode = () => Promise.reject(new CommandFailure("busy", "another call runs"));
+    mount(client, "#/projects/demo-site");
+    const { dialog, submit } = await openDialog(user);
+    await user.click(within(dialog).getAllByRole<HTMLInputElement>("radio").find((r) => r.value === "sandbox")!);
+    await user.click(submit);
+    await within(dialog).findByRole("alert");
+    expect(within(dialog).queryByRole("button", { name: "Que faire ?" })).toBeNull();
+  });
+
   it("stays open on a refusal, and says why", async () => {
     const user = userEvent.setup();
     const client = linked();

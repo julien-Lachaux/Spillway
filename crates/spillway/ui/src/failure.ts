@@ -19,13 +19,15 @@ export interface Explained {
   text: string;
   /** The words of the core, for a report: not translated. */
   detail: string | null;
+  /** What the documentation is searched by; none for a sentence of the view. */
+  code?: string | null;
 }
 
 export function explain(error: unknown): Explained {
   if (error instanceof CommandFailure) {
     const known = failureText[error.code];
-    if (known) return { text: known(error.subject), detail: error.detail || null };
-    return { text: text.failedUnknown, detail: error.message };
+    if (known) return { text: known(error.subject), detail: error.detail || null, code: error.code };
+    return { text: text.failedUnknown, detail: error.message, code: error.code };
   }
   return { text: text.actionFailed(error instanceof Error ? error.message : String(error)), detail: null };
 }

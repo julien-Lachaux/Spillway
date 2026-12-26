@@ -17,7 +17,7 @@ use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 99] = [
+pub const COMMANDS: [&str; 100] = [
     "list_environments",
     "attention",
     "notices",
@@ -100,6 +100,7 @@ pub const COMMANDS: [&str; 99] = [
     "rule_runs",
     "rule_enable",
     "project_agents",
+    "documentation_open",
     "agent_mode",
     "agent_mode_change",
     "latest_release",
@@ -468,6 +469,14 @@ struct Listing {
     page: u32,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OfDocumentation {
+    language: String,
+    page: String,
+    part: Option<String>,
+}
+
 /// Of a repository to create, by its `name`, or of an existing one.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -609,6 +618,10 @@ impl<F: Fleet> App<F> {
                     "workstation_key_open" => result(self.workstation_key_open(passphrase)),
                     _ => result(self.workstation_key_recover(passphrase)),
                 }
+            }
+            "documentation_open" => {
+                let a: OfDocumentation = arguments(args)?;
+                result(self.documentation_open(&a.language, &a.page, a.part.as_deref()))
             }
             "project_create" => {
                 let a: Create = arguments(args)?;

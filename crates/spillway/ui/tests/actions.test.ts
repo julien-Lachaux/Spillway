@@ -66,7 +66,7 @@ describe("the actions", () => {
     const screen = mount(fakeClient({ worktrees } as never), clean);
     await hold(user, await screen.findByRole("button", { name: remove }));
     await confirm(user, "Supprimer");
-    expect((await screen.findByRole("alert")).textContent).toContain("worktree_dirty");
+    expect((await screen.findByRole("alert")).textContent).toContain("Le worktree contient des changements non enregistrés");
   });
 
   it("offers nothing on a silent environment, and the client refuses", async () => {

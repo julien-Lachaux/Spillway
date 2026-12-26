@@ -120,6 +120,7 @@ export function tauriClient(invoke: Invoke): DataClient {
       call("environment_add", { name, address, fingerprint }),
     githubStatus: () => login(call("github_status")),
     githubApp: () => call("github_app"),
+    openDocumentation: (language, page, part) => call("documentation_open", { language, page, part }),
     checkGithubApp: (clientId) => call("github_app_check", { client_id: clientId }),
     githubAccess: () => call("github_access"),
     startGithubLink: () => call("github_link_start"),

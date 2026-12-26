@@ -17,9 +17,9 @@ Votre compte doit aussi administrer le dépôt : GitHub l'exige pour ajouter une
 Chaque environnement a sa propre clé pour chaque dépôt. Elle n'ouvre que ce dépôt, et votre jeton
 GitHub ne quitte jamais ce poste.
 
-1. Au déploiement, l'application affiche la clé, son empreinte et la page GitHub.
-2. Sur cette page, collez le titre et la clé, et cochez **Allow write access**.
-3. Revenez et choisissez **J'ai ajouté la clé : vérifier**.
+1. Au déploiement, l'application affiche la clé. Choisissez **Copier la clé et ouvrir GitHub**.
+2. Sur la page GitHub, collez le titre et la clé, et cochez **Allow write access**.
+3. Revenez : l'application voit la clé une fois ajoutée, et le déploiement reprend tout seul.
 
 GitHub ne permet pas de changer ensuite l'accès d'une clé. Si vous avez oublié **Allow write access**,
 supprimez la clé et ajoutez-la de nouveau.
@@ -34,4 +34,29 @@ GitHub et supprimez l'ancienne :
 ```bash
 spillway project key acme/demo --env dev-server-1 --rotate
 ```
-<!-- translates: 707a112fc8c0b048aec2eacb6fef9703f9ee2ba7 -->
+
+## Choisir les revues exigées
+
+**Revues exigées**, sur la fiche d'un projet, nomme les deux jobs de sa CI qui doivent réussir avant une
+fusion : la revue de la pull request, et la revue de sécurité. **Choisir** liste les jobs de
+`.github/workflows` et ouvre une pull request avec votre choix. Une fois qu'elle est fusionnée, mettez aussi à
+jour la règle sur GitHub : elle exige encore les anciens noms.
+
+Un job qui ne peut pas être exigé est listé avec la raison. Une autre CI que GitHub Actions n'est pas lue :
+[nommez ses deux contrôles à la main](../desktop.md#mettre-en-place-depuis-la-fenêtre).
+
+## Changer le mode des agents
+
+**Mode des agents**, sur la fiche d'un projet, dit comment ses agents sont isolés :
+
+| Mode | Où tourne un agent |
+| --- | --- |
+| Standard | le compte de l'environnement, partagé avec les autres agents |
+| Sandbox | un bac à sable du système, qui ne lui montre que son atelier |
+| Conteneur | un conteneur à lui, avec son atelier seulement |
+
+Choisissez **Sandbox** ou **Conteneur** pour un dépôt en qui vous n'avez pas confiance. **Changer** ouvre une
+pull request, et le mode change pour les prochaines sessions une fois que vous l'avez fusionnée. Dans ces
+deux modes, la commande de démarrage du projet n'est pas lancée, et
+[l'environnement doit être préparé](../spillway-env.md#agents-en-conteneur).
+<!-- translates: 1108a97f441cb37b39481b7386b8dfa0a554ebd8 -->

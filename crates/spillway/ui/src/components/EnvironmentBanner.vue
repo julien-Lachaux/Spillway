@@ -2,6 +2,7 @@
 // Above a screen about an environment that does not answer or cannot be acted on: what it means
 // and what to do. The reason as the core gives it stays below, for diagnosis.
 import type { EnvironmentSnapshot } from "../data/types";
+import ErrorHelp from "../documentation/ErrorHelp.vue";
 import { dateTime } from "../format";
 import { environmentReason } from "../failure";
 import { environmentName } from "../model";
@@ -26,6 +27,7 @@ defineProps<{ environment: EnvironmentSnapshot }>();
       <strong>{{ text.incompatibleTitle(environmentName(environment)) }}</strong>
       {{ text.incompatibleWhatNext }}
     </p>
+    <ErrorHelp :code="environment.status === 'stale' ? (environment.code ?? 'unreachable') : 'incompatible_contract'" :words="environment.reason" />
     <p v-if="environment.reason"><TechnicalDetail :words="environment.reason" /></p>
   </div>
 </template>

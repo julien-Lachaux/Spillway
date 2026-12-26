@@ -15,17 +15,17 @@ A project that declares no start command gets a working folder only, without an 
 ## Commands to approve
 
 The start and stop commands come from the repository, so an environment runs them only once you have
-approved them there. On that environment, the first command shows them, the second approves them:
+approved them there. **Commandes à approuver** lists what waits; open it from **À traiter** or from the page
+of a workspace. It shows each command, the files it covers, and what changed since your last approval.
 
-```bash
-spillway-env project approve <project> --actor operator
-spillway-env project approve <project> --actor operator --fingerprint <fingerprint>
-```
-
-Read the commands and the files before you approve. Your approval covers the exact command and the
-content of the files it names. If one of them changes, the command no longer runs until you approve
-it again. A file that a command reads without naming it must be listed by the project:
+Read the commands and the files, then approve one command or all of them. Your approval covers the exact
+command and the content of the files it names. If one of them changes, the command no longer runs until
+you approve it again. A file that a command reads without naming it must be listed by the project:
 [what an approval covers](../spillway-env.md#approval-of-project-commands).
+
+On a remote environment, the application asks for the passphrase of your operator key, once per batch:
+[the operator key](../desktop.md#approving-commands). On this computer, no key is asked, so an approval
+does not stop an agent that runs under your account.
 
 ## When the start fails
 

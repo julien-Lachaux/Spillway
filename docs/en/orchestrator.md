@@ -343,7 +343,7 @@ again. Its rules are turned off on the new one, whatever the old one says: `task
 to enable again. Journal events stay where they were written.
 
 `provider.list` asks each development environment of the managed projects (`test: true` runs the
-providers' test commands). `event.list` gives at most 1000 events after the number `after`:
+providers' test commands, `provider` only that one's). `event.list` gives at most 1000 events after the number `after`:
 `task.done`, `task.failed`, `task.review_waiting` (a task now waits for publication) and
 `environment.unreachable`. They are kept in `events.jsonl`, in the state folder, without limit.
 

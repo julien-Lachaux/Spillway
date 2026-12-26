@@ -2354,3 +2354,21 @@ fn what_is_about_to_be_published_is_shown_first() {
         .answer("dev-1", "repo.list", repository("gitlab/acme/demo"));
     assert_eq!(setup.code("task_publication_recap", of), "not_on_github");
 }
+
+#[test]
+fn a_page_of_the_documentation_is_opened_by_its_name() {
+    let s = setup();
+    let page = json!({"language": "fr", "page": "guide/github", "part": "créer-votre-app"});
+    s.run("documentation_open", page);
+    let opened = s.fleet.world().opened.clone();
+    assert_eq!(opened.len(), 1);
+    assert!(opened[0].starts_with("https://"));
+    assert!(opened[0].ends_with("/fr/guide/github.html#cr%C3%A9er-votre-app"));
+    for refused in [
+        json!({"language": "fr", "page": "https://example.com"}),
+        json!({"language": "fr", "page": "install", "url": "https://example.com"}),
+    ] {
+        assert_eq!(s.code("documentation_open", refused), "invalid_request");
+    }
+    assert_eq!(s.fleet.world().opened.len(), 1);
+}

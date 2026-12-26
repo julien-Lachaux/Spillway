@@ -516,7 +516,7 @@ itself is used.
 - Settings of the interface: `ui.toml` next to `environments.toml` (`shortcuts_enabled`,
   `[thresholds]`, `[shortcuts]`, `[welcome]`, `[notifications]`, `[approvals]`). A threshold is from 1 to 100. A key is one character:
   a letter after `g`, or a letter other than `g`, `/` or `?` for `palette`, `workspace-new`,
-  `task-new` and `help`; none is used twice. `[welcome]` has `closed` (boolean) and `skipped`
+  `task-new`, `help` and `context-help`; none is used twice. `[welcome]` has `closed` (boolean) and `skipped`
   (among `environment`, `github`, `project`); it is written only once it differs from the default, as
   `[notifications]` is, so that a client without it still reads the file.
 - A provider that was not tested has `responds: null`.
@@ -539,6 +539,7 @@ lists with its own code, over the same calls.
 | `github_app_check` | `client_id` | the same, once GitHub knows the app and its device flow is on; saved in `github.toml`, next to `environments.toml` |
 | `github_page` | `page`: `new-app`, `device`, `apps`, `installations`, `permissions`, `ssh-key`, or `deploy-key` with a `repository` | nothing; opens that page of GitHub in the browser. `new-app` is the form for a new app, already filled in; `permissions` is the list of apps when the app is installed nowhere, since its name is then unknown |
 | `github_access` | | `[{account, repositories, all, suspended, missing, creates}]`: where the app is installed. `missing` holds permissions in the words of GitHub's API; `creates` is `null` when GitHub does not say whether the app may create repositories |
+| `documentation_open` | `language` (`en` or `fr`), `page` (`guide/start`), `part?` (a heading) | nothing; opens that page of the online documentation in the browser. The address of the site is in the core only |
 | `github_link_start` | | `{code, page, interval}` |
 | `github_link_poll` | | `{login}`; `null` while GitHub waits for the code |
 | `github_unlink` | | nothing; erases the tokens and drops a link waiting for its code |

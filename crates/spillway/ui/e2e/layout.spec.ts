@@ -15,7 +15,7 @@ const windows = [
 
 /** The screens with a grid, or whose blocks a narrow content squeezes. */
 const shown = screens.filter(([name]) =>
-  /^(overview|environment-|project$|group$|workspace|task-|orchestrator|rules|configuration)/.test(name) &&
+  /^(overview|environment-|project$|group$|workspace|task-|orchestrator|rules|configuration|docs)/.test(name) &&
   !dialogs.includes(name),
 );
 

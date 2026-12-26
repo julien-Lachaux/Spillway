@@ -64,6 +64,7 @@ test("setting up invokes its commands, and reads the account alone", async () =>
   await client.githubApp();
   await client.checkGithubApp("Iv1.abc");
   await client.githubAccess();
+  await client.openDocumentation("fr", "guide/start", null);
   await client.startGithubLink();
   expect(await client.pollGithubLink()).toBe("octo");
   await client.createProject({ environment: "local", name: "demo", public: false });
@@ -100,6 +101,7 @@ test("setting up invokes its commands, and reads the account alone", async () =>
     ["github_app", {}],
     ["github_app_check", { client_id: "Iv1.abc" }],
     ["github_access", {}],
+    ["documentation_open", { language: "fr", page: "guide/start", part: null }],
     ["github_link_start", {}],
     ["github_link_poll", {}],
     ["project_create", { environment: "local", name: "demo", public: false }],
@@ -151,7 +153,7 @@ test("a refusal of the core is an error with its message and code", async () => 
     throw { code: "program_missing", message: "x is not there", subject: "x" };
   });
   const error = await missing.installProjectTool().catch((e: unknown) => e);
-  expect(explain(error)).toEqual({ text: "Il manque x sur ce poste.", detail: "x is not there" });
+  expect(explain(error)).toEqual({ text: "Il manque x sur ce poste.", detail: "x is not there", code: "program_missing" });
   expect(explain(new Error("boom"))).toEqual({ text: "L'action a échoué : boom", detail: null });
   const broken = tauriClient(async () => {
     throw "no such command";

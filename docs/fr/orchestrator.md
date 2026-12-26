@@ -335,7 +335,7 @@ Ses règles sont désactivées sur le nouveau, quoi que dise l'ancien : `task mo
 événements du journal restent là où ils ont été écrits.
 
 `provider.list` interroge chaque environnement de développement des projets gérés (`test: true` lance les commandes
-d'essai des fournisseurs). `event.list` donne au plus 1000 événements après le numéro `after` : `task.done`,
+d'essai des fournisseurs, `provider` seulement celle de ce fournisseur). `event.list` donne au plus 1000 événements après le numéro `after` : `task.done`,
 `task.failed`, `task.review_waiting` (une tâche attend maintenant sa publication) et `environment.unreachable`. Ils sont
 gardés dans `events.jsonl`, dans le dossier d'état, sans limite.
 
@@ -346,4 +346,4 @@ fichier JSON par tâche. Les consignes peuvent contenir du code privé : le doss
 ou `failed` est retirée 90 jours après sa dernière entrée de journal ; une tâche `done` dont le workspace reste à
 supprimer est gardée. Au démarrage, `serve` reprend d'après les fichiers : une tâche en cours dont la session a disparu
 est une tentative en échec (`interrupted`).
-<!-- translates: f1faa18d00e31523c625f1494ecb939140969104 -->
+<!-- translates: 133894b994001bd84e6ee2a685401b013518a6c3 -->

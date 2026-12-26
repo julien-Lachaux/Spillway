@@ -12,6 +12,7 @@ import type { News } from "../news";
 import { href } from "../route";
 import { text } from "../strings";
 import IssueList from "./IssueList.vue";
+import SectionIcon from "./SectionIcon.vue";
 
 /** How many notifications the bell shows. */
 const SHOWN = 5;
@@ -32,8 +33,10 @@ const props = defineProps<{
   said: string;
   /** Whether the sidebar keeps only its icons. */
   folded: boolean;
+  /** Whether the help panel is open; `null`: the screen has none. */
+  help: boolean | null;
 }>();
-defineEmits<{ refresh: []; fold: [] }>();
+defineEmits<{ refresh: []; fold: []; help: [] }>();
 
 const unread = computed(() => props.news.filter((i) => !i.read));
 const open = ref(false);
@@ -103,6 +106,18 @@ async function markAll(): Promise<void> {
       <button type="button" class="ghost" :aria-disabled="refreshing" @click="$emit('refresh')">{{ text.refresh }}</button>
       <span role="status" class="visually-hidden">{{ said }}</span>
     </div>
+    <button
+      v-if="help !== null"
+      id="help-button"
+      type="button"
+      class="ghost help-button"
+      :aria-label="text.helpName"
+      :aria-expanded="help"
+      :aria-controls="help ? 'help-panel' : undefined"
+      @click="$emit('help')"
+    >
+      <SectionIcon screen="docs" />{{ text.help }}
+    </button>
     <PopoverRoot v-model:open="open">
       <PopoverTrigger class="picture bell" :class="{ lit: unread.length }" :aria-label="text.bell(unread.length)">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

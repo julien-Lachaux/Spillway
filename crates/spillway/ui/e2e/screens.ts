@@ -57,6 +57,9 @@ export const screens: [string, string, string, string][] = [
   ["configuration-limits", "#/configuration/limits", "Configuration", "Ateliers simultanés"],
   ["configuration-alerts", "#/configuration/alerts", "Configuration", "Seuils globaux"],
   ["configuration-notifications", "#/configuration/notifications", "Configuration", "Aperçu de l'icône"],
+  ["docs", "#/docs", "Documentation", "Du premier lancement au premier atelier."],
+  ["docs-tables", "#/docs/guide%2Ftroubleshooting", "Documentation", "Où chercher"],
+  ["docs-online", "#/docs/install", "Documentation", "se lit sur le site de documentation"],
   ["configuration-shortcuts", "#/configuration/shortcuts", "Configuration", "Activer les raccourcis"],
 ];
 

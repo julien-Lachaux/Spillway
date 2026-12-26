@@ -43,6 +43,21 @@ that case, each new project asks you to [add its repository](repository.md#give-
 The application sees the installation by itself, and says which permission is missing if one is. It
 stops looking after 15 minutes: **Vérifier à nouveau** starts again.
 
+## The SSH key of this computer
+
+Git shows this key to GitHub when Spillway sends commits from this computer. The checks before a project is
+created look for it, and guide you when something is missing:
+
+1. **Créer la clé** makes it, with a passphrase of your choice. Keep the passphrase in your password
+   manager: Spillway does not store it.
+2. **Copier la clé et ouvrir GitHub** opens the page where you paste it, as an **Authentication Key** of your
+   account.
+3. **J'ai ajouté la clé, vérifier** tests it.
+
+An existing key is never replaced. With a passphrase, the application asks for it once, at the first access
+to GitHub, and forgets it when it closes. **Without one, any program that runs under your account, agents
+included, can push to your repositories.**
+
 ## Permissions requested
 
 | Permission | Access | Used for |

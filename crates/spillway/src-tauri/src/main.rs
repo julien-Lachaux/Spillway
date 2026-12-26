@@ -140,6 +140,7 @@ commands! {
     rule_runs(orchestrator: String, project: String, rule: String);
     rule_enable(orchestrator: String, project: String, rule: String, environment: String, enabled: bool, passphrase: Option<String>);
     project_agents(environment: String, project: String);
+    documentation_open(language: String, page: String, part: Option<String>);
     agent_mode(repository: String);
     agent_mode_change(repository: String, isolation: String, image: Option<String>);
     latest_release();

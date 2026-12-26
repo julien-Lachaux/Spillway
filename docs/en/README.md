@@ -21,6 +21,7 @@ today. The interface of the application is in French; these pages quote its labe
 | --- | --- |
 | [Environments](guide/environments.md) | the machines, their roles and limits |
 | [Workspaces](guide/workspaces.md) | one branch, its running app and its address |
+| [Groups](guide/groups.md) | the projects of one product, and what they share |
 | [Tasks](guide/tasks.md) | giving work to an agent and following it |
 | [Rules](guide/rules.md) | what starts by itself |
 | [Troubleshooting](guide/troubleshooting.md) | the messages, and what to do |

@@ -7,6 +7,7 @@ mod app;
 mod approvals;
 mod briefs;
 mod dispatch;
+mod documentation;
 mod error;
 mod errors;
 mod fleet;
