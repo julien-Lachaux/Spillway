@@ -111,7 +111,9 @@ fn engine_with(info: String, answers: Vec<(&'static str, Answer)>) -> (PodmanEng
 }
 
 fn engine(answers: Vec<(&'static str, Answer)>) -> (PodmanEngine, ScriptedExec) {
-    engine_with(INFO.to_string(), answers)
+    let profile = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/seccomp.json");
+    let info = INFO.replace("/usr/share/containers/seccomp.json", profile);
+    engine_with(info, answers)
 }
 
 /// The commands run, without the discovery ones.
@@ -254,13 +256,31 @@ async fn create_is_refused_before_any_command() {
 
 #[tokio::test]
 async fn create_returns_a_validated_identifier() {
-    let (engine, _) = engine(vec![
+    let (engine, exec) = engine(vec![
         ("create", ok(&format!("{}\n", id()))),
         ("create", ok("--all\n")),
     ]);
     assert_eq!(engine.create(&spec()).await, Ok(id()));
+    let created = commands(&exec).remove(0);
+    let given = created
+        .strip_prefix("create --security-opt=seccomp=")
+        .unwrap();
+    let file = given.split(' ').next().unwrap();
+    assert!(
+        file.ends_with(".json") && !Path::new(file).exists(),
+        "{file}"
+    );
     let error = engine.create(&spec()).await.unwrap_err();
     assert_eq!(error.variant(), "untrusted_output");
+}
+
+#[tokio::test]
+async fn no_container_is_created_without_a_seccomp_profile() {
+    let without = INFO.replace("\"seccompEnabled\": true", "\"seccompEnabled\": false");
+    let (engine, exec) = engine_with(without, vec![]);
+    let error = engine.create(&spec()).await.unwrap_err();
+    assert!(error.to_string().contains("seccomp"), "{error}");
+    assert!(commands(&exec).is_empty());
 }
 
 #[test]

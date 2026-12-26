@@ -6,6 +6,7 @@
 mod args;
 mod exec;
 mod parse;
+mod seccomp;
 mod unit;
 
 use std::collections::BTreeMap;
@@ -68,6 +69,8 @@ struct Facts {
     capabilities: Capabilities,
     /// Path of the engine's API socket, whether it listens or not.
     socket: Option<PathBuf>,
+    /// The seccomp profile it gives to containers. `None`: not enabled.
+    seccomp: Option<PathBuf>,
     storage: parse::Storage,
 }
 
@@ -172,6 +175,19 @@ fn resolve_bind(source: &str, socket: Option<&Path>) -> Result<args::Source, Eng
         relabel: owned(&resolved),
         path: text,
     })
+}
+
+/// `text` in a file that only this account can read, removed when dropped.
+fn private_file(text: &str) -> Result<tempfile::NamedTempFile, EngineError> {
+    use std::io::Write;
+    tempfile::Builder::new()
+        .prefix("spillway-seccomp-")
+        .suffix(".json")
+        .tempfile()
+        .and_then(|mut file| file.write_all(text.as_bytes()).map(|()| file))
+        .map_err(|e| EngineError::Runtime {
+            message: format!("cannot write the seccomp profile of the container: {e}"),
+        })
 }
 
 /// Whether this account owns `path`. Only an owner can relabel; what belongs to root, in `/usr` for
@@ -288,7 +304,11 @@ impl ContainerEngine for PodmanEngine {
     async fn create(&self, spec: &ContainerSpec) -> Result<ContainerId, EngineError> {
         spec.validate()?;
         let facts = self.require(&spec.required_capabilities()).await?;
-        let args = args::create(spec, |source| resolve_bind(source, facts.socket.as_deref()))?;
+        let mut args = args::create(spec, |source| resolve_bind(source, facts.socket.as_deref()))?;
+        let profile = private_file(&seccomp::profile(facts.seccomp.as_deref())?)?;
+        // An option, so before the image. The engine reads the file now and keeps what it says.
+        let option = format!("--security-opt=seccomp={}", profile.path().display());
+        args.insert(1, option);
         parse::container_id(&self.call(args).await?)
     }
 
