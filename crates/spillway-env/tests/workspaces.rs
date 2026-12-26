@@ -9,7 +9,7 @@ mod executable;
 use executable::write_executable;
 use std::fs;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use serde_json::{json, Value};
@@ -55,7 +55,7 @@ impl Machine {
             fs::create_dir_all(m.path(folder)).unwrap();
         }
         m.write("root/etc/spillway/environment.conf", SETTINGS);
-        m.write("root/etc/spillway/layout-version", "5\n");
+        m.write("root/etc/spillway/layout-version", "6\n");
         m.fake_engine();
         m.program("git", "exec /usr/bin/git \"$@\"");
         m.program("claude-trust", "exit 0");
@@ -1435,6 +1435,37 @@ fn a_grouped_project_may_read_its_groups_shared_context() {
 }
 
 #[test]
+fn a_cloned_shared_context_is_named_to_the_commands_of_its_group() {
+    const MARKER: &str = "home/spillway/shop/.spillway-group";
+    let context = "context = \"https://github.com/acme/context\"\n";
+    for (marker, cloned) in [(context, true), (context, false), ("", true)] {
+        let m = Machine::new();
+        m.write(MARKER, marker);
+        let folder = "home/spillway/shop/context";
+        fs::create_dir_all(m.path(folder)).unwrap();
+        if cloned {
+            fs::create_dir(m.path(&format!("{folder}/.git"))).unwrap();
+        }
+        m.project(
+            "shop/front",
+            Some(&DEFINITION.replace("\"demo\"", "\"front\"")),
+        );
+        m.hooks("shop/front", &m.start("front-feat", &WEB));
+        m.commit(&m.repo("shop/front"));
+        data(&m.approve_project("shop/front", &[]));
+        data(&m.rpc(
+            "workspace.up",
+            json!({"repo": "shop/front", "branch": "feat"}),
+        ));
+        let received = m.read("received");
+        let line = format!("SPILLWAY_GROUP_CONTEXT={}", m.text(folder));
+        let named = received.lines().any(|l| l == line);
+        assert_eq!(named, cloned && !marker.is_empty(), "{marker} {cloned}");
+        assert_eq!(received.contains("SPILLWAY_GROUP_CONTEXT"), named);
+    }
+}
+
+#[test]
 fn a_command_changed_after_it_was_read_is_not_approved() {
     let m = Machine::new();
     m.forget_approvals();
@@ -2243,6 +2274,158 @@ fn the_rules_and_the_refs_of_the_forge_are_read() {
     let read = data(&m.rpc("project.definition", args));
     assert_eq!(read["rules"], json!(null));
     assert_eq!(read["omitted"], json!([".spillway/rules.toml"]));
+}
+
+const RUNS: &str =
+    "\n[runs]\nprepare = [\"sh\", \"-c\", \"echo \\\"$1\\\" > prepared\", \"x\", \"two  words\"]\n\
+                    env_template = \".env.test\"\nenv = { MODE = \"a b; $HOME\" }\n";
+
+#[test]
+fn the_settings_of_the_runs_are_read_at_the_base_branch_and_accepted_by_the_queue() {
+    let m = Machine::new();
+    m.write(
+        "home/spillway/demo/repo/.spillway/project.toml",
+        &format!("{DEFINITION}{RUNS}"),
+    );
+    m.write("home/spillway/demo/repo/.env.test", "KEY=placeholder\n");
+    m.commit(&m.repo("demo"));
+    // What the clone holds without a commit does not count.
+    m.write("home/spillway/demo/repo/.env.test", "KEY=other\n");
+    let read = data(&m.rpc("project.run-settings", json!({"project": "demo"})));
+    assert_eq!(read["runner_project"], "demo");
+    assert_eq!(read["env"], json!({"MODE": "a b; $HOME"}));
+    assert_eq!(read["prepare"][4], "two  words");
+    assert_eq!(
+        read["env_template"],
+        json!({"path": ".env.test", "content": "KEY=placeholder\n"})
+    );
+
+    // The text form is the input of the runner's own program.
+    let output = m.cli(&["project", "run-settings", "demo"]);
+    assert_eq!(stdout(&output), read["input"].as_str().unwrap());
+    m.write("input", &stdout(&output));
+    let server =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/vps-dev-setup/runq/server/runq");
+    let runq = |args: &[&str], input: &str| {
+        Command::new(&server)
+            .args(args)
+            .env("SPILLWAY_RUNQ_HOME", m.path("runq"))
+            .env("SPILLWAY_LIMITS_FILE", "/dev/null")
+            .env("HOME", m.path("home"))
+            .stdin(fs::File::open(input).unwrap())
+            .output()
+            .unwrap()
+    };
+    let declared = runq(&["declare", "demo"], &m.text("input"));
+    assert!(declared.status.success(), "{declared:?}");
+    let repo = m.repo("demo");
+    let head = m.git(&repo, &["rev-parse", "HEAD"]);
+    let bare = m.text("runq/repos/demo.git");
+    m.git(&repo, &["push", "--quiet", &bare, "HEAD:refs/runq/seed"]);
+    let command = "cat .env prepared; echo \"$MODE\"";
+    let run = runq(
+        &[
+            "run",
+            "--project",
+            "demo",
+            "--sha",
+            head.trim(),
+            "--",
+            "sh",
+            "-c",
+            command,
+        ],
+        "/dev/null",
+    );
+    assert_eq!(
+        stdout(&run),
+        "KEY=placeholder\ntwo  words\na b; $HOME\n",
+        "{run:?}"
+    );
+}
+
+#[test]
+fn settings_of_runs_that_cannot_be_used_are_refused() {
+    let m = Machine::new();
+    let refused = |runs: &str, code: &str| {
+        m.write(
+            "home/spillway/demo/repo/.spillway/project.toml",
+            &format!("{DEFINITION}\n[runs]\n{runs}\n"),
+        );
+        m.commit(&m.repo("demo"));
+        failure(
+            &m.rpc("project.run-settings", json!({"project": "demo"})),
+            code,
+        )
+    };
+    refused("env_template = \"missing\"", "invalid_request");
+    refused("prepare = \"to-be-decided\"", "hook_failed");
+    let named = refused("project_name = \"Demo.Site\"", "not_configured");
+    assert!(named["message"].as_str().unwrap().contains("project_name"));
+}
+
+#[test]
+fn the_first_workspace_names_the_project_for_the_runner() {
+    let m = Machine::new();
+    let name = || {
+        let config = m.read("home/spillway/demo/repo/.git/config");
+        let line = config.lines().find(|l| l.contains("project = "));
+        line.map(|l| l.trim().to_string())
+    };
+    data(&m.up("feat"));
+    assert_eq!(name(), None, "no runner here");
+    assert!(m.read("received").contains("SPILLWAY_RUNNER=\n"));
+
+    let conf = m.read("root/etc/spillway/environment.conf");
+    m.write(
+        "root/etc/spillway/environment.conf",
+        &format!("{conf}SPILLWAY_RUNNER=runner-1\n"),
+    );
+    data(&m.up("feat"));
+    assert_eq!(name().as_deref(), Some("project = demo"));
+    assert!(m.read("received").contains("SPILLWAY_RUNNER=runner-1\n"));
+
+    // Another project of the same name does not take its place.
+    m.project("shop/demo", None);
+    m.write("home/spillway/shop/.spillway-group", "");
+    let output = m.cli(&["workspace", "up", "shop/demo", "feat", "--json"]);
+    data(&output);
+    assert!(lines(&output).iter().any(|e| {
+        e["code"] == "runner_project_unnamed" && e["message"].as_str().unwrap().contains("demo has")
+    }));
+    assert!(!m
+        .read("home/spillway/shop/demo/repo/.git/config")
+        .contains("runq"));
+    failure(
+        &m.rpc("project.run-settings", json!({"project": "shop/demo"})),
+        "not_configured",
+    );
+    assert_eq!(name().as_deref(), Some("project = demo"));
+
+    // A name given by hand stays, unless the definition declares one.
+    let repo = m.repo("demo");
+    m.git(&repo, &["config", "runq.project", "by-hand"]);
+    data(&m.up("feat"));
+    assert_eq!(name().as_deref(), Some("project = by-hand"));
+    m.write(
+        "home/spillway/demo/repo/.spillway/project.toml",
+        &format!("{DEFINITION}\n[runs]\nproject_name = \"site\"\n"),
+    );
+    m.commit(&repo);
+    data(&m.up("feat"));
+    assert_eq!(name().as_deref(), Some("project = site"));
+
+    // A name the queue refuses is a warning: the workspace starts.
+    m.write(
+        "home/spillway/demo/repo/.spillway/project.toml",
+        &format!("{DEFINITION}\n[runs]\nproject_name = \"Site\"\n"),
+    );
+    m.commit(&repo);
+    let output = m.up("feat");
+    data(&output);
+    assert!(lines(&output)
+        .iter()
+        .any(|e| e["event"] == "warning" && e["code"] == "runner_project_unnamed"));
 }
 
 const NODE: &str = "docker.io/library/node:22@sha256:\

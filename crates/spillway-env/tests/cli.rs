@@ -791,6 +791,60 @@ fn a_log_that_is_a_link_is_not_followed() {
 }
 
 #[test]
+fn a_runner_reads_its_queue_where_the_settings_say_and_never_takes_it_for_empty() {
+    let m = Machine::new();
+    let queue = "root/var/lib/spillway/runq";
+    m.write(
+        &format!("root/{SETTINGS_FILE}"),
+        &format!(
+            "{SETTINGS}SPILLWAY_ROLES=runner\nSPILLWAY_RUNNER_USER=spillway-runner\n\
+             SPILLWAY_RUNQ_HOME=/var/lib/spillway/runq\n"
+        ),
+    );
+    let check = || {
+        let report = data(&m.run(&["environment", "check", "--json"]));
+        let checks = report["checks"].as_array().unwrap().clone();
+        let entry = checks.into_iter().find(|c| c["id"] == "queue");
+        entry.expect("a runner has a queue")
+    };
+    // Not in the home folder of the agents any more.
+    m.write("home/runq/queue/tickets/.keep", "");
+    for args in [
+        &["run", "list", "--json"][..],
+        &["run", "output", "x", "--json"],
+    ] {
+        let error = failure(&m.run(args), "not_configured", 1);
+        assert!(error["message"].as_str().unwrap().contains("bootstrap.sh"));
+    }
+    assert_eq!(check()["ok"], false);
+
+    fs::create_dir_all(m.path(&format!("{queue}/queue/tickets"))).unwrap();
+    let none = data(&m.run(&["run", "list", "--json"]));
+    assert_eq!(none, json!({"runs": []}));
+    assert_eq!(check()["ok"], true);
+
+    m.write(
+        &format!("{queue}/history.tsv"),
+        "2026-12-25 10:00:00\tj1\tdemo\t\tdev-1\t0\t5\t0\tdone\n",
+    );
+    m.write(&format!("{queue}/logs/j1.log"), "hello\n");
+    let runs = data(&m.run(&["run", "list", "--json"]));
+    assert_eq!(runs["runs"][0]["source"], "dev-1");
+    let output = data(&m.run(&["run", "output", "j1", "--json"]));
+    assert_eq!(output["lines"], json!(["hello"]));
+
+    // Closed to this account: root would read it anyway.
+    if !rustix::process::geteuid().is_root() {
+        use std::os::unix::fs::PermissionsExt;
+        let tickets = m.path(&format!("{queue}/queue/tickets"));
+        fs::set_permissions(&tickets, fs::Permissions::from_mode(0o000)).unwrap();
+        failure(&m.run(&["run", "list", "--json"]), "runtime_error", 1);
+        assert_eq!(check()["ok"], false);
+        fs::set_permissions(&tickets, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+}
+
+#[test]
 fn runs_need_the_runner_role_and_may_be_none() {
     let m = Machine::new();
     let none = data(&m.run(&["run", "list", "--json"]));

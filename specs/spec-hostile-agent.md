@@ -108,7 +108,7 @@ agent, as `container` does today.
 
 - **Built: the approval covers the scripts.** A command's fingerprint includes the content of the
   worktree files its argv names, and of those the project lists in `workspace.reads`. A modified
-  script asks for a new approval (`docs/spillway-env.md`). A `workspace.down` that is not approved
+  script asks for a new approval (`docs/en/spillway-env.md`). A `workspace.down` that is not approved
   is not run, and the workspace is removed without it, with a warning.
 - **Built: a container writes only inside its workspace.** Any other writable mount fails the
   workspace instead of warning (`spec-container-engine.md`, section 7.1).
@@ -233,6 +233,10 @@ environment, each attempt ending in a refusal and a journal entry.
   malformed or path-bearing requests, follow or plant symbolic links in the worktree.
 - Reach the private network, another workspace's application, a destination not allowed.
 - Leave a process or a file behind after `workspace.down`.
+
+For container mode it is in `crates/spillway-env/tests/e2e_podman.rs` (the tests of an isolated
+agent): files, engine, network, neighbour, traps left in the worktree, process that goes on. What
+goes through the broker is not in it: an isolated agent has no access to the broker.
 
 Unit tests cover the broker's permission table (every command times every role, refused by
 default). The suite runs against each engine adapter.

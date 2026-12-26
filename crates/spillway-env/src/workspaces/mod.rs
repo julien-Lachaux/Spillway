@@ -22,6 +22,7 @@ mod provider;
 mod read;
 pub(crate) mod route;
 mod rule_run;
+mod run_settings;
 mod session;
 pub(crate) mod store;
 mod tests_run;
@@ -46,7 +47,7 @@ use crate::repo::layout;
 use crate::settings::{self, Settings};
 use store::{Store, Stored};
 
-pub const COMMANDS: [&str; 23] = [
+pub const COMMANDS: [&str; 24] = [
     "project.approve",
     "workspace.list",
     "workspace.show",
@@ -65,6 +66,7 @@ pub const COMMANDS: [&str; 23] = [
     "workspace.changes",
     "provider.check",
     "project.definition",
+    "project.run-settings",
     "workspace.tests-start",
     "workspace.tests-show",
     "project.refs",
@@ -110,6 +112,7 @@ pub enum Output {
     },
     Agent(Box<agent::AgentStatus>),
     Definition(Box<declared::ProjectDefinition>),
+    RunSettings(Box<run_settings::RunSettings>),
     Tests(Box<tests_run::TestsStatus>),
     Refs(rule_run::Refs),
     Rule(Box<rule_run::RuleStatus>),
@@ -321,6 +324,9 @@ pub async fn run(
                 fetch,
             )
             .await
+        }
+        "project.run-settings" => {
+            run_settings::show(&context, args.required("project")?, args.text("base")?).await
         }
         "workspace.tests-start" => {
             let slug = args.required("slug")?;

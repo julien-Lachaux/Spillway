@@ -104,6 +104,7 @@ error_codes! {
     JournalUnavailable => "journal_unavailable",
     ProjectNotAssigned => "project_not_assigned",
     ProjectAlreadyAssigned => "project_already_assigned",
+    TasksRunning => "tasks_running",
 }
 
 impl ErrorCode {
@@ -269,7 +270,7 @@ mod tests {
             };
             assert_eq!(code.exit_status(), status, "{code}");
         }
-        assert_eq!(ErrorCode::ALL.len(), 40);
+        assert_eq!(ErrorCode::ALL.len(), 41);
         assert_eq!(
             serde_json::from_str::<ErrorCode>(r#""added_later""#).unwrap(),
             ErrorCode::Unrecognised
@@ -289,6 +290,7 @@ mod tests {
             "journal_unavailable",
             "project_not_assigned",
             "project_already_assigned",
+            "tasks_running",
         ] {
             let line =
                 format!(r#"{{"ok":false,"contract":1,"error":{{"code":"{code}","message":"m"}}}}"#);

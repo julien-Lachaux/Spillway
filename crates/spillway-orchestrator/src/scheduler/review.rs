@@ -31,7 +31,7 @@ pub(super) fn step(scheduler: &Scheduler<'_>, task: Task) -> Result<(), Failure>
         return Ok(());
     }
     let now = (scheduler.now)();
-    let Some(project) = scheduler.store.projects()?.remove(&task.project) else {
+    let Some(project) = scheduler.scheduled(&task.project)? else {
         return Ok(());
     };
     match &task.reviewing {
@@ -209,7 +209,9 @@ fn start(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(),
     );
     match answer {
         Ok(_) => {
-            if scheduler.store.task(&task.id)?.state != State::Review {
+            // Stopped while it was starting, alone or with its project.
+            let now = scheduler.store.task(&task.id)?;
+            if now.state != State::Review || now.reviewing.is_none_or(|r| r.model.is_none()) {
                 let slug = json!({ "slug": slug });
                 let _ = scheduler.call(&task.environment, "agent.stop", slug);
             }
