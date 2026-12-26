@@ -146,8 +146,10 @@ agent, as `container` does today.
 
 ### Step 2: the agent in a container (container mode)
 
-Being built since 2026-12-26: `spec-container-engine.md`, section 7.2, says what exists. A project that
-asks for this mode gets no agent until it is complete.
+Built on 2026-12-26, without the broker: `spec-container-engine.md`, section 7.2, and `spillway-env`
+(`docs`, "Agents in containers"). An isolated agent has no door to `spillway-env` at all, which is
+stricter; it cannot restart its workspace nor submit its runs. A project that declares `workspace.up`
+gets no workspace in this mode until step 3 is built.
 
 - Created through the engine trait, which cannot express a privileged container, the
   environment's network or an engine socket. Read-only root, all capabilities dropped,
@@ -161,7 +163,9 @@ asks for this mode gets no agent until it is complete.
 - **Commits are made outside the container**, and the clone's `.git` folder is never mounted. Git on
   the environment never runs in the worktree with the folder's configuration or hooks. It is told where
   the Git data is, does not enter a repository that the agent left in the worktree (it is left out of the
-  commit), and makes no commit for a project with submodules: Git would run in their folders.
+  commit), and refuses a project with submodules: Git would run in their folders. Known limit: the
+  filters of the environment's own Git configuration (LFS) run on files chosen by a hostile
+  `.gitattributes`.
 - With SELinux enforcing, a container cannot read a mounted folder that is not relabelled: the
   engine adapter has to handle it, without turning confinement off, and it must be tried there.
 - Network: an egress proxy with a list of allowed **domain names**, kept by the operator, one per
@@ -171,7 +175,7 @@ asks for this mode gets no agent until it is complete.
 - Only that provider's key, and no other secret. A short-lived token per session is an idea for
   later.
 
-**The broker.** `spillway-env` outside the container listens on **one Unix socket per
+**The broker** (not built). `spillway-env` outside the container listens on **one Unix socket per
 container**, mounted in it. The socket is the identity: the caller's project, workspace and role
 come from which socket it used, never from the request. It accepts a short list for that
 workspace only (read it, restart it, read its logs, submit its runs) and refuses the rest

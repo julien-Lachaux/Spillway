@@ -323,7 +323,7 @@ group, the group's shared context mounted read-only. What this card needs from t
 its own network (not `edge`), and no engine socket inside. Everything else is that card's.
 
 Built so far (`spillway_engine::agent`, `spillway_engine::gateway`): the plan, the start and the
-removal of one agent. No command starts an agent yet.
+removal of one agent. `agent.start` of `spillway-env` uses them for a project that asks for containers.
 
 - **Objects.** Container and network `agent-<slug>`, and the gateway `agent-<slug>_gateway` (container
   and network), all labelled for the workspace, so `workspace.down` removes them and the audit covers
