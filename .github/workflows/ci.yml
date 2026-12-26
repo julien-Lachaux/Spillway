@@ -294,7 +294,9 @@ jobs:
     name: release build
     needs: [build-test-lint, windows-client, dependency-audit, bash-tooling, ui, release-desktop]
     if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
+    # Not `latest`: a binary needs at least the glibc it was built with, and Debian 13 (2.41) is
+    # older than Ubuntu 26.04 (2.43). scripts/release/check-binaries.sh refuses what is too recent.
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:

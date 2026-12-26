@@ -254,6 +254,34 @@ fn the_checksum_file_is_the_one_the_binaries_read() {
     refused(&wrong, "set the workspace version");
 }
 
+/// The environments run Debian 13: a binary built on a newer system would not start there.
+#[test]
+fn a_binary_that_needs_a_newer_glibc_than_debian_13_is_refused() {
+    let f = Forge::new();
+    let check = |tag: &str| {
+        f.script(
+            "check-binaries.sh",
+            ".",
+            &[tag, env!("CARGO_BIN_EXE_spillway-env")],
+            "",
+        )
+    };
+    let tag = format!("v{}", spillway_common::version());
+    let objdump = |lines: &str| {
+        write_executable(
+            &f.path("bin/objdump"),
+            &format!("#!/bin/sh\nprintf '{lines}'\n"),
+        );
+    };
+    objdump("0 DF *UND* (GLIBC_2.41) a\\n0 DF *UND* (GLIBC_2.9) b\\n");
+    ok(&check(&tag));
+    refused(&check("v99.0.0"), "set the workspace version");
+    objdump("0 DF *UND* (GLIBC_2.9) a\\n0 DF *UND* (GLIBC_2.43) b\\n");
+    refused(&check(&tag), "needs glibc 2.43");
+    objdump("");
+    refused(&check(&tag), "names no version");
+}
+
 #[test]
 fn a_draft_is_created_once() {
     let f = Forge::new();
