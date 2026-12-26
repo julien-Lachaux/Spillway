@@ -591,6 +591,10 @@ After adding, changing or deleting a file, as root in the verified folder:
 bash vps/bootstrap.sh keys
 ```
 
+**If it ends with an error, nothing was revoked or added**: the keys installed before still give
+access, and the last line says so. It uses the roles recorded in `environment.conf`, whatever
+`SPILLWAY_ROLES` holds in your shell. After a revocation, check that the script ended without error.
+
 It rewrites the key file of the runs' account and nothing else. The restrictions of each line are
 written by the script; a file that already holds options is refused. So is a key found twice, or one
 that also opens a shell. If the installed file holds a key that no source has, the script stops and

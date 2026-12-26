@@ -145,7 +145,8 @@ other keys as they are: the key opens no shell and forwards nothing, see
 - Where a project is in a group, write `<group>/<project>`. A short name covers the only project of
   that name on the environment, or the one outside a group: if that one is removed, the same line
   would cover its namesake in a group.
-- To revoke the key, delete the file and run `bootstrap.sh keys` again.
+- To revoke the key, delete the file and run `bootstrap.sh keys` again. If that ends with an error,
+  the key still gives access.
 
 The key can still start agents and run approved commands for its projects: revoke it as soon
 as the orchestrator's machine is in doubt. The projects bound what the key can ask, not what an

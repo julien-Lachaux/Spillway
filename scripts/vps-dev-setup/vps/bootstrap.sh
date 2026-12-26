@@ -50,6 +50,8 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     "") ;;
     keys)
       ONLY_KEYS=yes
+      # The machine's own record decides: one left in the shell must not stop a revocation.
+      unset SPILLWAY_ROLES
       # Not used by this step.
       : "${SPILLWAY_PUBKEY_FILE:=-}" "${SPILLWAY_ENV_NAME:=-}" "${SPILLWAY_DEV_DOMAIN:=-}" \
         "${SPILLWAY_OPERATOR:=-}" "${SPILLWAY_TS_HOSTNAME:=-}" ;;
@@ -91,7 +93,12 @@ RUNQ_LIB=/usr/local/lib/spillway/runq
 RUNQ_HOME=/var/lib/spillway/runq
 
 log() { printf '\n==> %s\n' "$*"; }
-die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+die() {
+  printf 'ERROR: %s\n' "$*" >&2
+  # This step writes nothing before every check has passed.
+  [[ "$ONLY_KEYS" != yes ]] || echo "NOTHING WAS REVOKED OR ADDED: the keys installed before still give access." >&2
+  exit 1
+}
 
 # --- Settings file helpers (tested in tests/bootstrap.bats) ----------------
 
@@ -595,8 +602,11 @@ if [[ "$ONLY_KEYS" == yes ]]; then
   # Without the role dev, the lines of orchestrators left there are removed.
   agent=no
   if has_role dev || { [[ -f "$KEYS_DIR/$AGENT_USER" ]] && ! cmp -s "$WORK/agent" "$KEYS_DIR/$AGENT_USER"; }; then agent=yes; fi
-  [[ "$runner" == yes || "$agent" == yes ]] \
-    || die "no run queue here: run bootstrap.sh with SPILLWAY_ROLES=runner first"
+  if [[ "$runner" == no && "$agent" == no ]]; then
+    ! has_role runner || die "the run queue is not installed yet: run bootstrap.sh without 'keys' first"
+    echo "Nothing to write: this environment has neither the role dev nor runner, and no restricted key is installed."
+    exit 0
+  fi
   # Everything is checked before the first change.
   : > "$WORK/orchestrators"
   if has_role dev; then

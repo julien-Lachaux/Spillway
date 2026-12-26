@@ -440,6 +440,8 @@ restrict,command=\"/usr/local/bin/spillway-env gate orchestrator blog\",from=\"1
   [ "$EUID" -ne 0 ] || skip "would read this machine"
   run env -u SPILLWAY_PUBKEY_FILE -u SPILLWAY_ENV_NAME -u SPILLWAY_TS_HOSTNAME bash "$B" keys
   [ "$status" -ne 0 ]; [[ "$output" == *"run as root"* ]]
+  # Whoever revokes a key must not take a failure for a success.
+  [[ "$output" == *"NOTHING WAS REVOKED"* ]]
 }
 
 # --- Run queue files ---------------------------------------------------------
