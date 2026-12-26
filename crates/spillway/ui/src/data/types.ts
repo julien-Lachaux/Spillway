@@ -613,6 +613,78 @@ export interface NewRepository {
   name: string;
   owner?: string;
   public: boolean;
+  /** With the definition its brief gives. */
+  brief?: boolean;
+}
+
+/** What a person decided of one point. */
+export interface BriefDecision {
+  value: string;
+  later: boolean;
+}
+
+/** What a person typed or pasted while describing a project. */
+export interface BriefContent {
+  /** From 1: the idea, the prompt, the answer, the points, the agents. */
+  step: number;
+  copied: boolean;
+  idea: string;
+  answer: string;
+  /** By the key of the point. */
+  decisions: Record<string, BriefDecision>;
+}
+
+/** A creation set aside: nothing exists on GitHub yet. */
+export interface PausedBrief {
+  repository: string;
+  environment: string;
+  public: boolean;
+  step: number;
+}
+
+export interface BriefPoint {
+  /** The pointer of the field, or `?` and the question. */
+  key: string;
+  kind: "list" | "command" | "text" | "question";
+  /** The words of the model. */
+  question: string | null;
+}
+
+/** A brief, and what the core draws from what was typed. */
+export interface BriefReading extends BriefContent {
+  repository: string;
+  creation: PausedBrief | null;
+  /** The definition is to be written. Else only its points are to be decided. */
+  whole: boolean;
+  /** `false`: a text that seems to hold a secret was not kept. */
+  kept: boolean;
+  /** The lines of the idea that seem to hold a secret. */
+  suspicious: number[];
+  prompt: string;
+  problems: { severity: "error" | "warning"; code: string; line?: number; pointer: string; message: string; hint: string }[];
+  /** The message to send back to the model. */
+  correction: string | null;
+  defined: boolean;
+  points: BriefPoint[];
+  refused: { key: string; why: "unfinished_quote" | "shell_syntax" | "not_valid" | "secret_suspected" | "gone" }[];
+  left: number;
+  agents: ProjectAgents["agents"];
+  /** Declared, never run. */
+  commands: { key: string; words: string[] }[];
+}
+
+/** A pull request opened by Spillway that waits for a review. */
+export interface PullRequest {
+  number: number;
+  title: string;
+  url: string;
+}
+
+/** Where the definition of a repository stands on its default branch. */
+export interface DefinitionStatus {
+  defined: boolean;
+  left: number;
+  pending: PullRequest | null;
 }
 
 /** What a deployment needs, in the order it is looked at. */

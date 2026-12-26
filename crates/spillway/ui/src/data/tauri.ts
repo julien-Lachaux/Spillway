@@ -105,6 +105,14 @@ export function tauriClient(invoke: Invoke): DataClient {
       call("project_step", { environment, repository }),
     abandonDeployment: (environment, repository) =>
       call("project_abandon", { environment, repository }),
+    briefs: () => call("briefs"),
+    startBrief: (repository, environment, isPublic) =>
+      call("brief_start", { repository, environment, public: isPublic }),
+    openBrief: (repository) => call("brief_open", { repository }),
+    saveBrief: (repository, content) => call("brief_save", { repository, content }),
+    dropBrief: async (repository) => void (await call("brief_drop", { repository })),
+    proposeBrief: (repository) => call("brief_propose", { repository }),
+    projectDefinition: (repository) => call("project_definition", { repository }),
     history: (environment, from, to, step) => call("history", { environment, from, to, step }),
     listRuns: (environment) => call("list_runs", { environment }),
     listWorktrees: (environment) => call("list_worktrees", { environment }),

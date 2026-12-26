@@ -3,6 +3,7 @@ import PageHeader from "../components/PageHeader.vue";
 import { computed } from "vue";
 
 import AgentTable from "../components/AgentTable.vue";
+import DefinitionNote from "../components/DefinitionNote.vue";
 import KeyCheck from "../components/KeyCheck.vue";
 import WorkspaceTable from "../components/WorkspaceTable.vue";
 import { dateTime } from "../format";
@@ -82,6 +83,7 @@ const rows = computed(() =>
       >
     </template>
   </PageHeader>
+  <DefinitionNote v-for="repository in onGithub" :key="repository" :client="client" :repository="repository" />
   <div v-if="commands === 'notDeclared'" class="banner" data-severity="info">
     <p><strong>{{ projectText.noCommandTitle }}</strong> {{ projectText.noCommandDetail }}</p>
   </div>

@@ -145,6 +145,26 @@ It never repeats a rejected value, lists at most 200 problems and says how many 
   same folder is renamed over the old one, so an interruption never leaves half a definition.
 - Neither command writes through a symbolic link, nor over something that is not a regular file.
 
+## Settling the points left
+
+For the interface (`spec-ui-data.md`, "Describing a project"); the command line leaves it to the
+editor. Library functions, text in and text out:
+
+- **`points`** lists what a draft leaves open: each field still `"to-be-decided"` (a list that holds
+  it is one point), then each open question. A question whose `field` is such a field is one point
+  with it. A point is named by its JSON pointer, or `?` and the words of its question: a decision
+  stays with its point whatever the order.
+- **`settle`** puts the answers in, and keeps the comments and the order of the file. Languages and
+  surfaces are names separated by commas. A command is split into words, with quotes as a shell reads
+  them and nothing expanded; an operator of a shell outside quotes is refused, since the command
+  would get it as an argument. The result must be valid as a draft. All the answers are taken, or
+  none, and each refused one says why: `unfinished_quote`, `shell_syntax`, `not_valid`,
+  `secret_suspected`, `gone`.
+- The answer to a question that no field holds goes **at the end of the starting prompt**, under
+  `## Answers`, and the question leaves `open_questions` (decided 2026-12-26).
+- **`identify`** writes `project.name` and `project.remote` from the repository: known facts,
+  whatever the model wrote.
+
 ## Exit status
 
 | Exit | Meaning | Codes |
@@ -199,6 +219,7 @@ Unit:
 - JSON to TOML and back gives the same tree, for the full example, for free names and for hostile
   strings; the library accepts the result; the order of the answer does not matter.
 - Reading: fence, byte order mark, duplicate key, integral number, text around, size, depth.
+- Settling: each kind of point, each refusal, comments kept, nothing changed without an answer.
 - Secrets in free text: each kind is found, ordinary prose is not.
 
 End-to-end, on the built binary, for both commands: each exit status above that belongs to them,
@@ -215,11 +236,12 @@ would create a marker file); a secret in the starting prompt never shown.
   demand.
 - **Q4 (closed 2026-12-22). Wording of the schema**: no description refers to a file of this
   repository, since all of them can end up in the prompt.
-- **Q5. Before `init`.** A lock is required, so the brief comes after `init`. If the interface must
-  brief before adopting Spillway, the rule on projects without a lock has to change.
+- **Q5 (closed 2026-12-26). Before `init`.** The commands still need a lock. The interface briefs
+  before anything exists: it calls the library, at its own version, which is the one `init` then
+  pins. No local project is initialised ahead of the repository.
 
 ## Out of scope
 
-- Calling a model, and the guided creation interface.
-- Editing the definition field by field: a person edits the TOML file.
+- Calling a model.
+- Editing the definition field by field, but the points left open: a person edits the TOML file.
 - `init`, `sync` and `upgrade`.

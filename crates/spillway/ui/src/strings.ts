@@ -1,5 +1,7 @@
 // Every text of the interface, in French (the language decided for the interface).
 import type {
+  BriefPoint,
+  BriefReading,
   Check,
   EnvironmentInfo,
   EnvironmentStatus,
@@ -1458,6 +1460,11 @@ export const guidedText = {
 /** By code of the core. A code that is not here is shown as it is. */
 export const failureText: Record<string, (subject: string | null) => string> = {
   invalid_request: () => "La demande est mal formée : vérifiez ce qui est saisi.",
+  brief_too_large: () => "Le texte de départ est trop long : raccourcissez-le.",
+  brief_unfinished: () => "La description du projet n'est pas terminée : revenez aux étapes précédentes.",
+  nothing_decided: () => "Aucun point n'est décidé : il n'y a rien à proposer.",
+  definition_changed: () => "La définition a changé sur GitHub depuis l'ouverture de cette page. Quittez, puis reprenez : vos réponses sont gardées.",
+  change_pending: () => "Une pull request change déjà la définition : fusionnez-la ou fermez-la d'abord.",
   session_mismatch: () => "Cette action appartient à une autre session.",
   posture_violation: () => "L'atelier ne respecte pas les règles de sécurité de l'environnement : il n'est pas démarré.",
   unknown_command: () => "L'environnement ne connaît pas cette action : mettez-y Spillway à jour.",
@@ -1627,6 +1634,176 @@ export const projectFormText = {
   creating: "Dernière vérification, puis création du dépôt…",
   starting: "Préparation du déploiement…",
 };
+
+/** « 1 point reste à décider », « 3 points restent à décider ». */
+const pointsLeft = (count: number) => `${count} ${count > 1 ? "points restent" : "point reste"} à décider`;
+
+/** A project described with a brief: its idea, the prompt and the answer of a model, its points. */
+export const briefText = {
+  steps: {
+    idea: "Votre idée",
+    prompt: "Prompt pour le modèle",
+    answer: "Réponse du modèle",
+    points: "Points à décider",
+    agents: "Agents déduits",
+  },
+  titles: {
+    idea: "Décrivez votre projet",
+    prompt: "Donnez ce prompt à un modèle",
+    answer: "Collez la réponse du modèle",
+    points: "Décidez ce qui reste ouvert",
+    agents: "Voici vos agents",
+  },
+  title: (repository: string) => `Description de ${repository}`,
+  unknown: "Cette adresse ne désigne aucun dépôt.",
+  past: "Faite",
+  opening: "Lecture de la définition…",
+  keeping: "Enregistrement sur ce poste…",
+  describe: "Décrire le projet",
+  complete: "Compléter la définition",
+
+  ideaLead:
+    "Décrivez ce que fait le projet, pour qui, et ce que vous avez déjà choisi. Le modèle ne devine pas le reste : il vous posera des questions.",
+  idea: "Texte de départ",
+  ideaHint: (isPublic: boolean) =>
+    `N'y mettez aucun secret : ce texte est gardé dans le dépôt${isPublic ? ", qui est public" : ""}, et vous le donnerez à un modèle.`,
+  noIdea: "Écrivez quelques lignes, ou passez cette étape.",
+  suspicious: (lines: number[]) =>
+    lines.length > 1
+      ? `Les lignes ${lines.join(", ")} ressemblent à un secret. Retirez-le avant de continuer.`
+      : `La ligne ${lines[0]} ressemble à un secret. Retirez-le avant de continuer.`,
+  skip: "Passer, je le ferai plus tard",
+  skipDetail: "Passer crée le dépôt tout de suite, sans définition.",
+
+  promptLead: "Donnez ce prompt au modèle de votre choix, dans son interface habituelle. Spillway n'appelle aucun modèle ici.",
+  copyPrompt: "Copier le prompt et votre texte",
+  copyAgain: "Copier à nouveau",
+  copied: "Copié. Collez-le dans une nouvelle conversation, puis revenez avec la réponse.",
+  haveAnswer: "J'ai la réponse du modèle",
+  copyFailed: "La copie a échoué : ouvrez le texte ci-dessous, sélectionnez-le et copiez-le.",
+  seeCopied: "Voir ce qui est copié",
+  copiedName: "Prompt et texte de départ",
+
+  answerLead: "Collez toute la réponse. Spillway la vérifie et ne lance rien de ce qu'elle contient.",
+  newAnswer: "Nouvelle réponse du modèle",
+  answerHint: "Un objet JSON, avec ou sans bloc de code autour.",
+  noAnswerPasted: "Collez d'abord la réponse du modèle.",
+  check: "Vérifier la réponse",
+  checking: "Vérification de la réponse…",
+  toCorrect: (count: number) =>
+    `${count} ${count > 1 ? "points" : "point"} à corriger. Renvoyez ce message au modèle, puis collez sa nouvelle réponse.`,
+  copyCorrection: "Copier le message de correction",
+  correctionCopied: "Message de correction copié.",
+  seeCorrection: "Voir le message",
+  correctionName: "Message de correction",
+  valid: (count: number) => `Réponse valide. ${count ? `${pointsLeft(count)} par vous.` : "Rien ne reste à décider."}`,
+
+  pointsLead: "Le modèle ne savait pas répondre à ces points. Ce que vous laissez pour plus tard reste signalé sur la fiche du projet.",
+  noPoint: "Aucun point ne reste ouvert.",
+  yourAnswer: "Votre réponse",
+  later: "Décider plus tard",
+  noAnswer: "Répondez, ou cochez « Décider plus tard ».",
+  refused: {
+    unfinished_quote: "Il manque un guillemet fermant.",
+    shell_syntax: "La commande est lancée sans shell : « && », « | » ou « > » n'y marchent pas. Mettez-les dans un script du projet.",
+    not_valid: "Cette valeur n'est pas acceptée ici.",
+    secret_suspected: "Cette réponse ressemble à un secret. Retirez-le.",
+    gone: "Ce point n'est plus ouvert.",
+  } satisfies Record<BriefReading["refused"][number]["why"], string>,
+
+  agentsLead: (active: number, all: number) =>
+    `${active} ${active > 1 ? "agents seront actifs" : "agent sera actif"} sur ${all}. Spillway les déduit de la définition, avec des règles fixes : le modèle ne les choisit pas.`,
+  agentColumns: ["Agent", "État", "Pourquoi"],
+  commands: "Commandes déclarées",
+  commandsDetail: "Aucune n'a été lancée. La première exécution demandera votre accord.",
+  left: pointsLeft,
+  leftDetail: "La définition reste un brouillon. Vous la compléterez depuis la fiche du projet.",
+  leftDetailExisting: "La définition reste un brouillon. Vous pourrez la compléter encore.",
+  nothingYet: "Rien n'est encore créé sur GitHub. Le dépôt recevra la définition et votre texte de départ dans .spillway/.",
+  byPullRequest: "La définition change dans le dépôt : Spillway ouvre une pull request, que vous relisez.",
+  propose: "Ouvrir la pull request",
+  proposing: "Ouverture de la pull request…",
+  proposed: "Pull request ouverte : relisez la définition sur GitHub.",
+
+  kept: "Vos réponses sont gardées sur ce poste.",
+  keptCreation: (repository: string) => `La création de ${repository} est gardée sur ce poste.`,
+  notKept: "Ce qui ressemble à un secret, ou n'a pas pu être enregistré, n'est pas gardé.",
+  paused: (repository: string) => `Création de ${repository} en pause`,
+  pausedDetail: (step: number) => {
+    const names = Object.values(briefText.steps);
+    return `Étape ${step} sur ${names.length} : ${names[step - 1]?.toLowerCase()}. Rien n'est encore créé sur GitHub.`;
+  },
+  resume: "Reprendre",
+  resumeName: (repository: string) => `Reprendre la création de ${repository}`,
+  drop: "Abandonner",
+  dropName: (repository: string) => `Abandonner la création de ${repository}`,
+  dropTitle: (repository: string) => `Abandonner la création de ${repository} ?`,
+  dropDetail: "Votre texte et la réponse du modèle seront effacés de ce poste. Rien n'a été créé sur GitHub.",
+  dropped: "Création abandonnée.",
+
+  toWrite: "Définition à écrire",
+  toWriteDetail: "Le projet n'a pas de définition. Décrivez-le pour activer les bons agents.",
+  draftDetail: "La définition du projet est encore un brouillon.",
+};
+
+const LIST = "Séparez-les par des virgules, le plus important d'abord.";
+const RUN = "Elle ne s'exécutera jamais sans votre accord.";
+/** The fields a model leaves open most often. */
+const pointTexts: Record<string, { label: string; why: string; example?: string }> = {
+  "/languages": { label: "Quels langages le projet utilise-t-il ?", why: LIST, example: "TypeScript, Python" },
+  "/project/surfaces": {
+    label: "Le projet a-t-il une interface, un service, une bibliothèque ou une ligne de commande ?",
+    why: "Spillway en déduit les agents. Valeurs : ui, service, library, cli.",
+    example: "ui, service",
+  },
+  "/workspace/up": { label: "Quelle commande lance l'application ?", why: `Elle démarre chaque atelier. ${RUN}`, example: "pnpm dev" },
+  "/workspace/down": { label: "Quelle commande arrête l'application ?", why: RUN },
+  "/runs/prepare": { label: "Quelle commande prépare le projet avant un run ?", why: RUN, example: "pnpm install" },
+  "/tests/unit/tool": { label: "Quel outil pour les tests unitaires ?", why: "Son nom suffit.", example: "Vitest" },
+  "/tests/unit/command": { label: "Quelle commande lance les tests unitaires ?", why: RUN, example: "pnpm test" },
+  "/tests/e2e/tool": { label: "Quel outil pour les tests de bout en bout ?", why: "Son nom suffit.", example: "Playwright" },
+  "/tests/e2e/command": { label: "Quelle commande lance les tests de bout en bout ?", why: RUN, example: "pnpm test:e2e" },
+};
+/** What a point asks. The words of the model are quoted as its own. */
+export function pointText({ key, kind, question }: BriefPoint): { label: string; why: string; example?: string } {
+  if (kind === "question")
+    return { label: question ?? "", why: "Question posée par le modèle. Votre réponse est ajoutée à la fin de votre texte de départ." };
+  const known = pointTexts[key] ?? {
+    label: `Quelle valeur pour ${key} ?`,
+    why: kind === "list" ? LIST : kind === "command" ? RUN : "Champ de la définition du projet.",
+  };
+  return question ? { ...known, why: `${known.why} Le modèle demande : « ${question} »` } : known;
+}
+
+/** What a declared command is for, by the pointer of its field. */
+export const commandName = (key: string): string =>
+  ({
+    "/workspace/up": "Lancer un atelier",
+    "/workspace/down": "Arrêter un atelier",
+    "/runs/prepare": "Préparer un run",
+    "/tests/unit/command": "Tests unitaires",
+    "/tests/e2e/command": "Tests de bout en bout",
+  })[key] ?? key;
+
+/** What is wrong with the answer of a model, by code, then by field for the most common ones. */
+export function briefProblem(code: string, pointer: string): string {
+  const fields: Record<string, string> = {
+    "/schema_version": "Le numéro de version du format n'est pas le bon.",
+    "/project": "Le projet n'est pas décrit comme attendu.",
+    "/project/name": "Lettres, chiffres et tirets.",
+    "/project/surfaces": "Valeurs possibles : ui, service, library, cli.",
+    "/languages": "Une liste de noms est attendue.",
+  };
+  const codes: Record<string, string> = {
+    definition_parse_error: "La réponse n'est pas un objet JSON seul. Il reste peut-être du texte autour.",
+    definition_too_large: "La réponse est trop longue.",
+    definition_too_deep: "La réponse a trop de niveaux imbriqués.",
+    unknown_agent: "Cet agent n'existe pas dans Spillway.",
+    unknown_convention: "Cette convention n'existe pas dans Spillway.",
+    secret_suspected: "Cette valeur ressemble à un secret. Il n'est pas gardé.",
+  };
+  return codes[code] ?? fields[pointer] ?? "Cette valeur ne respecte pas le format attendu.";
+}
 
 const passedText: Record<Preflight, Record<Passed, string>> = {
   tools: { good: "git, ssh et spillway-project répondent.", unsure: "", not_needed: "Inutiles : le dépôt a déjà le dossier .spillway/." },
