@@ -93,43 +93,67 @@ pub fn folders(dir: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+/// Folders of the account that programs are not in, or that hold keys, tokens and what other
+/// programs remember.
+const PRIVATE: [&str; 12] = [
+    ".aws",
+    ".azure",
+    ".config",
+    ".docker",
+    ".gnupg",
+    ".kube",
+    ".local/share/containers",
+    ".local/share/keyrings",
+    ".local/state",
+    ".mozilla",
+    ".password-store",
+    ".ssh",
+];
+/// Refused with whatever holds them, beside [`PRIVATE`]: folders of many programs, and keys kept
+/// beside a program.
+const HELD: [&str; 6] = [
+    ".cache",
+    ".cargo/credentials",
+    ".cargo/credentials.toml",
+    ".gem/credentials",
+    ".local/bin",
+    ".local/share",
+];
+const SYSTEM: [&str; 6] = ["/boot", "/dev", "/etc", "/proc", "/run", "/sys"];
+const SYSTEM_HELD: [&str; 5] = ["/opt", "/usr/bin", "/usr/lib", "/usr/local/bin", "/var/lib"];
+
+/// `path`, the links of its folders followed even when it is not there.
+fn canonical(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) => canonical(parent).join(name),
+        _ => path.to_path_buf(),
+    })
+}
+
 /// Whether a folder, its links followed, holds more than the programs an agent may read: a folder of
 /// the system or of the account, or something private. `root` is the folder of the projects.
 pub fn holds_more(machine: &Machine, root: &Path, folder: &Path) -> bool {
-    let homes = [
-        ".config",
-        ".local/bin",
-        ".local/share",
-        ".local/state",
-        ".ssh",
-    ];
-    let in_home = homes.iter().filter_map(|p| machine.in_home(p));
-    let system = [
-        "/etc",
-        "/usr/local/bin",
-        "/usr/bin",
-        "/usr/lib",
-        "/var/lib",
-        "/run",
-        "/opt",
-    ];
-    let kept = in_home
-        .chain(system.map(PathBuf::from))
-        .chain([root.to_path_buf()]);
-    let canonical = |path: PathBuf| std::fs::canonicalize(&path).unwrap_or(path);
-    let wide = kept.map(canonical).any(|path| path.starts_with(folder));
-    let private = [".ssh", ".config/spillway", ".local/state/spillway"]
-        .iter()
-        .filter_map(|p| machine.in_home(p))
-        .chain([
-            root.to_path_buf(),
-            "/etc".into(),
-            "/proc".into(),
-            "/run".into(),
-        ])
-        .map(canonical)
-        .any(|path| folder.starts_with(path));
-    wide || private
+    let in_home = |names: &[&str]| -> Vec<PathBuf> {
+        let paths = names.iter().filter_map(|name| machine.in_home(name));
+        paths.map(|path| canonical(&path)).collect()
+    };
+    let mut private = in_home(&PRIVATE);
+    private.push(canonical(root));
+    private.extend(SYSTEM.map(|path| canonical(Path::new(path))));
+    let mut held = in_home(&HELD);
+    held.extend(SYSTEM_HELD.map(|path| canonical(Path::new(path))));
+    // The homes are there on some systems.
+    let in_var = folder.starts_with("/var")
+        && !machine
+            .home
+            .as_deref()
+            .is_some_and(|home| folder.starts_with(canonical(home)));
+    in_var
+        || private.iter().any(|path| folder.starts_with(path))
+        || private
+            .iter()
+            .chain(&held)
+            .any(|path| path.starts_with(folder))
 }
 
 /// The clones, at the root and one level down in the groups.
@@ -186,6 +210,62 @@ mod tests {
         if let Some(text) = definition {
             std::fs::write(dir.join("project.toml"), text).unwrap();
         }
+    }
+
+    #[test]
+    fn folders_of_programs_are_told_from_private_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        // The home is behind a link, as on some systems.
+        let real = dir.path().canonicalize().unwrap();
+        std::fs::create_dir_all(real.join("real/me/.cargo/bin")).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(real.join("real"), real.join("home")).unwrap();
+        let machine = Machine {
+            root: "/".into(),
+            home: Some(real.join("home/me")),
+            programs: None,
+            uid: None,
+            session: None,
+        };
+        let holds = |folder: PathBuf| holds_more(&machine, Path::new("/srv/projects"), &folder);
+        for private in [
+            "",
+            ".aws",
+            ".cache",
+            ".cargo",
+            ".config/gh",
+            ".gnupg",
+            ".gnupg/private-keys-v1.d",
+            ".local/share/containers",
+            ".local/share/containers/storage",
+            ".local/state/spillway",
+            ".ssh",
+        ] {
+            assert!(holds(real.join("real/me").join(private)), "{private}");
+        }
+        for programs in [
+            ".cargo/bin",
+            ".rustup",
+            ".local/share/claude",
+            ".cache/browsers",
+        ] {
+            assert!(!holds(real.join("real/me").join(programs)), "{programs}");
+        }
+        for system in [
+            "/", "/dev", "/dev/shm", "/sys", "/sys/fs", "/var", "/var/log", "/srv",
+        ] {
+            assert!(holds(system.into()), "{system}");
+        }
+        for programs in ["/opt/node-22", "/srv/tools"] {
+            assert!(!holds(programs.into()), "{programs}");
+        }
+        let elsewhere = Machine {
+            home: Some("/var/home/me".into()),
+            ..machine
+        };
+        let holds = |folder: &str| holds_more(&elsewhere, Path::new("/srv"), Path::new(folder));
+        assert!(!holds("/var/home/me/.cargo/bin"));
+        assert!(holds("/var/home/other/tools") && holds("/var/home/me/.ssh"));
     }
 
     const CONTAINER: &str = "[agents]\nisolation = \"container\"\n";
