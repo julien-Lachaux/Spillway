@@ -19,8 +19,12 @@ Each environment gets the binaries of its roles:
 | `runner` | `spillway-project` |
 | `orchestrator` | `spillway-orchestrator` |
 
-The roles are those of the environment's settings. `--roles` is only for an environment that
-declares none yet.
+The roles are those of the environment's settings. `--roles` is for the first install, when they
+declare none yet: once the binaries are in place, `install` writes the roles there, and
+`spillway-env setup` keeps them. Afterwards, `spillway env set-roles` changes them.
+
+On a remote environment, `install` does not create the settings file (`bootstrap.sh` does). Without
+one, it says that the roles are still to be declared.
 
 ## First install
 
@@ -30,13 +34,14 @@ account](../../scripts/vps-dev-setup/README.md#operator-account)), so that the f
 
 ```bash
 VERSION=x.y.z                      # an exact version, never "latest"
+ROLES=dev                          # or dev,orchestrator; on a workstation: sensei,dev
 base=https://github.com/julien-Lachaux/Spillway/releases/download/v$VERSION
 cd "$(mktemp -d)"
 file=spillway-env                  # on ARM64: spillway-env-aarch64-unknown-linux-gnu
 curl --fail --location -O "$base/$file" -O "$base/checksums.txt"
 grep " $file\$" checksums.txt | sha256sum --check --strict &&
   chmod +x "$file" &&
-  "./$file" install --version "$VERSION" --roles dev
+  "./$file" install --version "$VERSION" --roles "$ROLES"
 ```
 
 ## Update

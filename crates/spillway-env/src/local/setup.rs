@@ -374,10 +374,12 @@ pub async fn run(machine: &Machine, options: &Options) -> Result<Answer, Contrac
         _ => String::new(),
     };
     let unit_file = unit_file.display().to_string();
+    let roles = settings.get(settings::ROLES).unwrap_or_default();
     Ok(Answer::Other {
         json: json!({
             "name": name,
             "settings": settings_file,
+            "roles": roles,
             "unit": unit_file,
             "proxy": url,
             "collector": linux::COLLECTOR_UNIT,
@@ -385,6 +387,7 @@ pub async fn run(machine: &Machine, options: &Options) -> Result<Answer, Contrac
         text: [
             row("NAME", name),
             row("SETTINGS", &settings_file),
+            row("ROLES", roles),
             row("UNIT", &unit_file),
             row("PROXY", &url),
             row("COLLECTOR", linux::COLLECTOR_UNIT),
