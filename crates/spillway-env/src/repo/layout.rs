@@ -14,7 +14,7 @@ use crate::settings::{self, Settings, Source};
 
 pub const GROUP_MARKER: &str = ".spillway-group";
 /// Folder of a group that holds its shared context, not a project.
-const GROUP_CONTEXT: &str = "context";
+pub const GROUP_CONTEXT: &str = "context";
 const MAX_NAME_LEN: usize = 100;
 
 /// The layout of the machine these commands write (`spillway-migrate`).
@@ -107,6 +107,18 @@ pub fn is_name(name: &str) -> bool {
 
 pub fn is_group(folder: &Path) -> bool {
     folder.join(GROUP_MARKER).is_file()
+}
+
+/// The names of the groups, sorted.
+pub fn groups(root: &Path) -> Vec<String> {
+    let mut names: Vec<_> = crate::projects::folders(root)
+        .into_iter()
+        .filter(|folder| is_real_folder(folder) && is_group(folder))
+        .filter_map(|folder| Some(folder.file_name()?.to_str()?.to_string()))
+        .filter(|name| is_name(name))
+        .collect();
+    names.sort();
+    names
 }
 
 /// One project folder of the root.

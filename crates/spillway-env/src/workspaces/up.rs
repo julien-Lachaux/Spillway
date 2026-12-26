@@ -26,6 +26,7 @@ use super::project::{self, Definition, Project};
 use super::store::{canonical, create_private_dir, Record};
 use super::{engine_error, internal, read, route, runtime, Context, Output};
 use crate::machine::{Machine, SEARCH_PATH};
+use crate::repo;
 use crate::settings;
 
 /// Time between a container being asked to stop and being killed.
@@ -602,7 +603,9 @@ pub async fn run_command(
         .map(|c| c.as_str().trim_start_matches("CAP_"))
         .collect();
     let capabilities = capabilities.join(" ");
-    let env = [
+    let shared = repo::group::shared_context(&context.root, &record.project);
+    let shared = shared.as_deref().and_then(Path::to_str);
+    let mut env = vec![
         ("SPILLWAY_WORKSPACE_SLUG", record.slug.as_str()),
         ("SPILLWAY_WORKSPACE_NAME", workspace_name.as_str()),
         ("SPILLWAY_WORKSPACE_HOST", host),
@@ -617,6 +620,8 @@ pub async fn run_command(
         ("SPILLWAY_CONTAINER_PIDS", pids.as_str()),
         ("SPILLWAY_CONTAINER_CAPABILITIES", capabilities.as_str()),
     ];
+    // To mount read-only: the audit refuses anything else.
+    env.extend(shared.map(|folder| ("SPILLWAY_GROUP_CONTEXT", folder)));
     let args: Vec<&OsStr> = rest.iter().map(OsStr::new).collect();
     let spec = Spec {
         program: &program,

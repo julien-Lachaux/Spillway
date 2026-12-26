@@ -1,4 +1,4 @@
-//! The arguments of the `repo`, `identity` and `environment request-*` commands on the command
+//! The arguments of the `repo`, `group`, `identity` and `environment request-*` commands on the command
 //! line, turned into the arguments of the RPC form.
 
 use serde_json::{json, Map, Value};
@@ -10,6 +10,7 @@ pub fn args(command: &str, rest: &[&str]) -> Result<Map<String, Value>, String> 
         "repo.prepare" | "repo.clone" => &["url"],
         "repo.check" | "repo.remove" => &["project"],
         "repo.move" => &["project", "group"],
+        "group.set" | "group.sync" => &["name"],
         "identity.show" | "identity.export" => &["model"],
         "environment.request-update" => &["version"],
         "environment.request-runner" => &["runner"],
@@ -23,6 +24,13 @@ pub fn args(command: &str, rest: &[&str]) -> Result<Map<String, Value>, String> 
             ("repo.prepare", "--rotate") => set(&mut args, "rotate", json!(true))?,
             ("repo.remove", "--force") => set(&mut args, "force", json!(true))?,
             ("repo.move", "--root") => set(&mut args, "group", Value::Null)?,
+            ("group.set", "--no-context") => set(&mut args, "context", Value::Null)?,
+            ("group.set", "--description" | "--context") | ("group.sync", "--context") => {
+                let value = words
+                    .next()
+                    .ok_or_else(|| format!("{word} needs a value"))?;
+                set(&mut args, &word[2..], json!(value))?;
+            }
             ("identity.show" | "identity.export", "--human") => {
                 set(&mut args, "human", json!(true))?;
             }
@@ -106,6 +114,21 @@ mod tests {
             ),
             ("repo.move", "p g", json!({"project":"p","group":"g"})),
             ("repo.move", "p --root", json!({"project":"p","group":null})),
+            (
+                "group.set",
+                "g --description d --context u",
+                json!({"name":"g","description":"d","context":"u"}),
+            ),
+            (
+                "group.set",
+                "g --no-context",
+                json!({"name":"g","context":null}),
+            ),
+            (
+                "group.sync",
+                "g --context u",
+                json!({"name":"g","context":"u"}),
+            ),
             ("identity.export", "--human", json!({"human":true})),
             (
                 "environment.request-roles",
@@ -142,6 +165,10 @@ mod tests {
             ("repo.clone", "a b"),
             ("repo.clone", "u --rotate"),
             ("repo.move", "p g --root"),
+            ("group.set", "g --context u --no-context"),
+            ("group.set", "g --description"),
+            ("group.sync", "g h"),
+            ("group.sync", "g --no-context"),
             ("identity.setup", "--github-email"),
             ("identity.status", "--human"),
         ] {

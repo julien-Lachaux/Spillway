@@ -6,7 +6,7 @@ One binary per environment, run under the agent account, never as root (except `
 Implemented today: `version`, `environment info|check|stats|history`,
 [`metrics collect|install`](#cpu-and-memory-history),
 [`journal export`](#attempt-journal), [`run list|output`](#runs-of-a-runner), the
-[`repo`](#repositories-and-deploy-keys) and [`identity`](#git-identity) commands,
+[`repo`](#repositories-and-deploy-keys), [`group`](#groups-and-shared-context) and [`identity`](#git-identity) commands,
 `workspace list|show|up|down|stats|logs`, `worktree list|remove`, `route list|remove` and
 [`project approve`](#approval-of-project-commands), and
 `environment request-limit|request-update|request-roles|request-runner`
@@ -129,6 +129,34 @@ machine is not at layout version 4.
 
 RPC arguments: `url`, `rotate`, `project`, `force`, `group` (`null` for the root).
 
+## Groups and shared context
+
+A group holds the projects of one product, with a description and, optionally, a shared context: a
+repository cloned in `<group>/context/` that its workspaces may mount read-only
+([spec](../specs/spec-groups.md)).
+
+```bash
+spillway-env group set shop --description "Site and API" --context https://github.com/acme/shop-context
+spillway-env repo prepare https://github.com/acme/shop-context   # then add the key, without write access
+spillway-env group sync shop --context https://github.com/acme/shop-context   # clones it; again later, to update it
+spillway-env group list
+spillway-env group set shop --description "Site and API" --no-context
+```
+
+`set` creates the group or replaces both values. Changing or removing the context deletes its clone
+and its key, when nothing else uses that key; the answer names the key to delete on the forge. It is
+refused while the group has workspaces (`repo_in_use`), or when the clone holds work missing from
+the remote (`worktree_dirty`). `sync` refuses such a clone too, and never runs on its own.
+
+The description and the context are kept in `<group>/.spillway-group`, which agents can write. So
+`sync` takes the repository you expect, and refuses when the file names another one
+(`invalid_request`); `updated_at` is information, not proof.
+
+Whoever can write to the context repository influences every project of the group: review its
+changes, and keep its deploy key read-only.
+
+RPC arguments: `name`, `description`, `context` (a URL, or `null`).
+
 ## Git identity
 
 ```bash
@@ -166,8 +194,9 @@ arguments have the same names (`repo`, `branch`, `base`, `slug`, `force`, `proje
 `.spillway/project.toml` (an argv list, run from the worktree without a shell), audits the
 containers, writes the route and waits for the URL. Calling it again runs the command again.
 The command receives `SPILLWAY_WORKSPACE_SLUG|NAME|HOST|URL`, `SPILLWAY_ENV_NAME`,
-`SPILLWAY_EDGE_NETWORK` and `SPILLWAY_CONTAINER_CPUS|MEMORY|PIDS|CAPABILITIES`, plus a
-minimal environment (`HOME`, `PATH` of the system, the user session): nothing else of the
+`SPILLWAY_EDGE_NETWORK` and `SPILLWAY_CONTAINER_CPUS|MEMORY|PIDS|CAPABILITIES`, in a group whose
+[shared context](#groups-and-shared-context) is cloned `SPILLWAY_GROUP_CONTEXT` (its folder, to mount
+read-only: `--volume "$SPILLWAY_GROUP_CONTEXT:/context:ro"`), plus a minimal environment (`HOME`, `PATH` of the system, the user session): nothing else of the
 caller's. Its time limit is the project's `timeout_seconds`, else
 `SPILLWAY_HOOK_TIMEOUT_SECONDS` (300), and never more than
 `SPILLWAY_HOOK_TIMEOUT_MAX_SECONDS` (1800). Without a `workspace.up`, the workspace is a
@@ -581,6 +610,7 @@ its arguments is an approval; without one, the commands were only shown. It is n
 | `repo.prepare` | `rotate` (the project of the URL is the `target`; the URL is never kept) |
 | `repo.clone`, `identity.setup` | none |
 | `repo.remove` / `repo.move` | `project`, `force` / `project`, `group` |
+| `group.set`, `group.sync` | `name` |
 | `project.approve` | `project`, `workspace` |
 | `environment.request-*` | `max_workspaces`, `max_runs`, `version`, `roles`, `runner` |
 | `setup` / `install` | `name`, `port`, `runner` / `version`, `roles` |
