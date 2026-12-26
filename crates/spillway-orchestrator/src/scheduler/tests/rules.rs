@@ -216,6 +216,34 @@ fn a_run_whose_command_was_not_approved_says_so() {
 }
 
 #[test]
+fn a_rule_ignores_what_was_pushed_before_it_was_enabled_even_beside_another() {
+    let w = World::watching("security", "one");
+    // The environments are silent while a push happens, then the second rule is enabled.
+    w.fake.change("one", |m| m.down = true);
+    w.fake.change("two", |m| m.down = true);
+    w.push("main", B);
+    w.look();
+    w.later(1);
+    let mut state = w.rules();
+    for place in &mut state.places {
+        place.reason = None;
+    }
+    w.store.save_rules("demo", &state).unwrap();
+    w.enable("audit", "box", true).unwrap();
+    w.later(1);
+    w.fake.change("one", |m| m.down = false);
+    w.fake.change("two", |m| m.down = false);
+    w.tick();
+    // The first rule was watching: it still starts.
+    assert_eq!(w.pass().rule, "security");
+    w.push("main", C);
+    w.look();
+    let audits = w.rules().passes.into_iter().filter(|p| p.rule == "audit");
+    let commits: Vec<_> = audits.map(|p| p.commit.unwrap()).collect();
+    assert_eq!(commits, [C]);
+}
+
+#[test]
 fn a_pull_request_starts_a_review_and_one_of_a_fork_does_not() {
     let w = World::watching("review", "two");
     w.push("feature", B);
@@ -482,6 +510,10 @@ fn the_list_and_the_runs_say_what_the_screen_shows() {
     assert_eq!(audit["action"]["argv"], json!(["make", "audit"]));
     assert_eq!(audit["agent_active"], json!(null));
     assert_eq!(audit["last_pass"]["result"], "done");
+    assert_eq!(
+        (&audit["pass_count"], &rules[1]["pass_count"]),
+        (&json!(1), &json!(0))
+    );
     assert_eq!(audit["last_pass"]["event"]["branch"], "main");
     assert_eq!(audit["last_pass"]["duration_seconds"], 11);
     assert!(rules[1]["next_at"].is_string());

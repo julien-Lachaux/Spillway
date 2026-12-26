@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Check built binaries before a release: each one answers the version of the tag, and runs on the
-# oldest system supported. A release is immutable: a binary that does not start stays published.
+# Check built binaries before a release: each one answers the version of the tag (the desktop
+# application, which would open a window, is not started), and runs on the oldest system supported.
+# A release is immutable: a binary that does not start stays published.
 # usage: check-binaries.sh <tag> <file>...
 set -euo pipefail
 
@@ -15,9 +16,11 @@ shift
 
 for file in "$@"; do
   name=${file##*/}
-  answer=$("$file" --version) || die "$name does not run"
-  [ "$(cut -d' ' -f2 <<<"$answer")" = "$version" ] ||
-    die "$name answers '$answer', not $version: set the workspace version before tagging"
+  if [[ $name != spillway-desktop* ]]; then
+    answer=$("$file" --version) || die "$name does not run"
+    [ "$(tr -d '\r' <<<"$answer" | cut -d' ' -f2)" = "$version" ] ||
+      die "$name answers '$answer', not $version: set the workspace version before tagging"
+  fi
   # Linux executables only.
   [ "$(head -c 4 "$file" | tail -c 3)" = ELF ] || continue
   symbols=$(objdump -T "$file") || die "cannot read the symbols of $name"

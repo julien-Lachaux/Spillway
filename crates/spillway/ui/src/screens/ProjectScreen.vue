@@ -8,7 +8,7 @@ import WorkspaceTable from "../components/WorkspaceTable.vue";
 import { dateTime } from "../format";
 import type { DataClient } from "../data/client";
 import type { Collected, Orchestrator, ProjectRules } from "../data/types";
-import { agentHref, atLeast, commandText, isEnabled, rulesOf, type Project } from "../model";
+import { agentHref, atLeast, commandText, rulesOf, type Project } from "../model";
 import { href } from "../route";
 import { agentName, orchestratorText, projectText, rulesText, ruleTrigger, text } from "../strings";
 
@@ -160,29 +160,26 @@ const rows = computed(() =>
   <section aria-labelledby="project-rules">
     <div class="section-head">
       <h2 id="project-rules">{{ text.sections.rules }}</h2>
-      <a class="inline" :href="href('rules', project.id)">{{ rulesText.manage }}</a>
+      <a class="btn" :href="href('rules', project.id)">{{ rulesText.manage }}</a>
     </div>
     <p v-if="rules === null" class="detail">{{ rulesText.unknownTitle }}</p>
     <p v-else-if="rules.length === 0" class="detail">{{ rulesText.none(project.id) }}</p>
-    <div v-else class="scroll" role="region" tabindex="0" :aria-label="rulesText.caption(project.id)">
-      <table class="rule-list">
-        <caption class="visually-hidden">{{ rulesText.caption(project.id) }}</caption>
-        <thead>
-          <tr><th v-for="column in rulesText.listColumns" :key="column" scope="col">{{ column }}</th></tr>
-        </thead>
-        <tbody>
-          <tr v-for="rule in rules" :key="rule.name">
-            <th scope="row">{{ rule.title }}</th>
-            <td>{{ ruleTrigger(rule.trigger) }}</td>
-            <td>
-              <a v-if="rule.action.kind === 'agent'" class="inline" :href="agentHref(project.id, rule.action.agent)">{{ agentName(rule.action.agent) }}</a>
-              <code v-else>{{ commandText(rule.action.argv) }}</code>
-              <span v-if="rule.agent_active === false" class="badge" data-severity="warning">{{ rulesText.agentOff }}</span>
-            </td>
-            <td>{{ isEnabled(rule) ? rule.environments.filter((e) => e.enabled).map((e) => e.name).join(", ") : rulesText.nowhere }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <ul v-else class="card rule-list" :aria-label="rulesText.caption(project.id)">
+      <li v-for="rule in rules" :key="rule.name">
+        <div>
+          <strong>{{ rule.title }}</strong>
+          <p class="detail">
+            {{ ruleTrigger(rule.trigger) }} ·
+            <a v-if="rule.action.kind === 'agent'" class="inline" :href="agentHref(project.id, rule.action.agent)">{{ agentName(rule.action.agent) }}</a>
+            <code v-else>{{ commandText(rule.action.argv) }}</code>
+            <span v-if="rule.agent_active === false" class="badge" data-severity="warning">{{ rulesText.agentOff }}</span>
+          </p>
+        </div>
+        <div class="chips">
+          <span class="detail">{{ rulesText.roleShort[rule.role] }}</span>
+          <span v-for="place in rule.environments" :key="place.name" class="chip mono">{{ rulesText.placeState(place.name, place.enabled) }}</span>
+        </div>
+      </li>
+    </ul>
   </section>
 </template>

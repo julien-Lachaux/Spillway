@@ -504,6 +504,7 @@ export interface Rule {
   agent_active: boolean | null;
   environments: RulePlace[];
   last_pass: RulePass | null;
+  pass_count: number;
 }
 
 /** `rule.list` for one project of an orchestrator. */

@@ -156,6 +156,10 @@ environment. One `workspace.up` at a time: a long one delays the other tasks.
 
 ## Rules
 
+**Not on a machine with unattended agents yet**: a separate operator account is not enough to
+protect which rules are enabled. Until enabling a rule goes through that account, enable none where
+agents run without someone watching.
+
 A project can define reactions in [`.spillway/rules.toml`](spillway-project.md#rules): on a push,
 an opened pull request or a time of day, start an agent or a run. `serve` reads them from the base
 branch of the project. A rule starts nothing until the operator enables it, per environment:
@@ -169,7 +173,8 @@ echo '{"contract":1,"command":"rule.enable","actor":"operator","args":{"project"
   run on a runner that such an environment uses. The command of a run must first be approved on
   the environment that uses the runner (`spillway-env project approve`).
 - `serve` asks the forge every minute, through the deploy key of an environment: there is no
-  webhook and no token. What was there before a rule is enabled starts nothing.
+  webhook and no token. What was there before a rule is enabled starts nothing; the first look after
+  that only takes note.
 - On a workstation, rules only start while it is on. A scheduled time missed by more than 10
   minutes is listed as `skipped`, not caught up.
 - A pull request from a fork is skipped.

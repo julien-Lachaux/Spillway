@@ -1015,7 +1015,8 @@
               "reason": "unreachable"
             }
           ],
-          "last_pass": null
+          "last_pass": null,
+          "pass_count": 0
         },
         {
           "project": "demo-api",
@@ -1069,7 +1070,8 @@
             "reason": "agent_inactive",
             "note": "the project turns the agent review-release off",
             "task": null
-          }
+          },
+          "pass_count": 1
         }
       ]
     },
@@ -1140,7 +1142,8 @@
             "reason": "done",
             "note": null,
             "task": "t-6"
-          }
+          },
+          "pass_count": 3
         },
         {
           "project": "demo-site",
@@ -1173,7 +1176,8 @@
               "reason": null
             }
           ],
-          "last_pass": null
+          "last_pass": null,
+          "pass_count": 0
         },
         {
           "project": "demo-site",
@@ -1221,7 +1225,8 @@
             "reason": "exit_status",
             "note": "exit status 101",
             "task": null
-          }
+          },
+          "pass_count": 2
         }
       ]
     }
