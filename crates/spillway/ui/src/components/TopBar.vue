@@ -6,6 +6,7 @@ import { computed, ref, watch } from "vue";
 import { usePerform } from "../actions";
 import type { DataClient } from "../data/client";
 import type { Issue } from "../data/types";
+import { shortTime } from "../format";
 import { href } from "../route";
 import { text } from "../strings";
 import IssueList from "./IssueList.vue";
@@ -20,7 +21,15 @@ const props = defineProps<{
   back: boolean;
   /** The screen this one belongs to, when it is not a section itself. */
   parent: { label: string; href: string } | null;
+  /** When what is shown was read; `null`: nothing is yet. */
+  readAt: string | null;
+  refreshing: boolean;
+  /** The last reading failed: what is shown is older. */
+  missed: boolean;
+  /** About the reading, for a screen reader. */
+  said: string;
 }>();
+defineEmits<{ refresh: [] }>();
 
 const unread = computed(() => props.issues.filter((i) => !i.read));
 const open = ref(false);
@@ -70,6 +79,13 @@ async function markAll(): Promise<void> {
         <li><a :href="parent.href">{{ parent.label }}</a></li>
       </ol>
     </nav>
+    <div class="refresh">
+      <span v-if="readAt" :class="missed ? 'reason' : 'detail'">
+        {{ missed ? text.readMissed : text.readAt }} <time :datetime="readAt">{{ shortTime(readAt) }}</time>
+      </span>
+      <button type="button" class="ghost" :aria-disabled="refreshing" @click="$emit('refresh')">{{ text.refresh }}</button>
+      <span role="status" class="visually-hidden">{{ said }}</span>
+    </div>
     <PopoverRoot v-model:open="open">
       <PopoverTrigger class="bell" :class="{ lit: unread.length }" :aria-label="text.bell(unread.length)">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
