@@ -32,7 +32,8 @@ use super::git::Git;
 use super::store::{create_private_dir, write_atomically, Record};
 use super::{commit, declared, internal, project, provider, runtime, up, Context, Output};
 use crate::machine::{read_bounded, read_untrusted};
-use crate::{projects, settings};
+use crate::projects::{self, Mode};
+use crate::settings;
 
 const FORMAT: u32 = 1;
 /// The variable that marks the processes of a session.
@@ -350,8 +351,19 @@ pub async fn isolation(
     };
     let mut asked = None;
     for text in [at_base, in_worktree].into_iter().flatten() {
-        if projects::asks_for_containers(&text).ok_or_else(unreadable)? {
-            asked.get_or_insert(Isolation::new(text));
+        match projects::mode(&text).ok_or_else(unreadable)? {
+            Mode::Standard => {}
+            // Known to `environment.check`; its agents are not started yet.
+            Mode::Sandbox => {
+                return Err(ContractError::new(
+                    ErrorCode::NotConfigured,
+                    "this version of Spillway does not start agents in a sandbox",
+                )
+                .detail("slug", record.slug.as_str()))
+            }
+            Mode::Container => {
+                asked.get_or_insert(Isolation::new(text));
+            }
         }
     }
     Ok(asked)

@@ -15,7 +15,7 @@ mod coverage;
 mod declared;
 mod down;
 mod events;
-mod exec;
+pub(crate) mod exec;
 mod git;
 mod project;
 mod provider;

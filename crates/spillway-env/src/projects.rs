@@ -4,15 +4,25 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::machine::read_bounded;
+use crate::machine::{read_bounded, Machine};
 
 const MAX_DEFINITION_BYTES: u64 = 64 * 1024;
 /// Entries looked at in one folder.
 const MAX_ENTRIES: usize = 1000;
 
-/// How the agents of the projects run (`agents.isolation` of the project definitions).
+/// How a project has its agents run: `agents.isolation` of its definition.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    /// Under the account of the agents, like any program of it.
+    Standard,
+    Sandbox,
+    Container,
+}
+
+/// How many projects have each mode.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct IsolationModes {
+    pub sandbox: usize,
     pub container: usize,
     pub standard: usize,
     /// Definitions that cannot be read, counted in `standard`, the mode without protection.
@@ -20,29 +30,26 @@ pub struct IsolationModes {
 }
 
 impl IsolationModes {
-    /// A `standard` agent owns every worktree, those of `container` projects included.
+    /// A `standard` agent owns every worktree, those of the isolated projects included.
     pub fn mixed(&self) -> bool {
-        self.container > 0 && self.standard > 0
-    }
-
-    /// Whether `environment.check` passes.
-    pub fn ok(&self) -> bool {
-        !self.mixed()
+        self.sandbox + self.container > 0 && self.standard > 0
     }
 
     pub fn message(&self) -> String {
+        let isolated: Vec<String> = [(self.sandbox, "sandbox"), (self.container, "container")]
+            .into_iter()
+            .filter(|(count, _)| *count > 0)
+            .map(|(count, mode)| format!("{count} {mode}"))
+            .collect();
+        let isolated = isolated.join(", ");
         let mut text = if self.mixed() {
             format!(
-                "projects mix agent isolation modes ({} container, {} standard): the \
-                 standard agents can reach every worktree, which cancels the protection of the \
-                 others",
-                self.container, self.standard
+                "projects mix agent isolation modes ({isolated}, {} standard): the standard \
+                 agents can reach every worktree, which cancels the protection of the others",
+                self.standard
             )
-        } else if self.container > 0 {
-            format!(
-                "every project runs its agents in containers ({})",
-                self.container
-            )
+        } else if !isolated.is_empty() {
+            format!("every project isolates its agents ({isolated})")
         } else {
             format!(
                 "no project isolates its agents ({} standard)",
@@ -62,9 +69,10 @@ impl IsolationModes {
 pub fn isolation_modes(root: &Path) -> IsolationModes {
     let mut modes = IsolationModes::default();
     for repo in repos(root) {
-        match uses_containers(&repo) {
-            Some(true) => modes.container += 1,
-            Some(false) => modes.standard += 1,
+        match mode_of(&repo) {
+            Some(Mode::Standard) => modes.standard += 1,
+            Some(Mode::Sandbox) => modes.sandbox += 1,
+            Some(Mode::Container) => modes.container += 1,
             None => {
                 modes.standard += 1;
                 modes.unreadable += 1;
@@ -83,6 +91,45 @@ pub fn folders(dir: &Path) -> Vec<PathBuf> {
         .filter_map(|e| Some(e.ok()?.path()))
         .filter(|p| p.is_dir())
         .collect()
+}
+
+/// Whether a folder, its links followed, holds more than the programs an agent may read: a folder of
+/// the system or of the account, or something private. `root` is the folder of the projects.
+pub fn holds_more(machine: &Machine, root: &Path, folder: &Path) -> bool {
+    let homes = [
+        ".config",
+        ".local/bin",
+        ".local/share",
+        ".local/state",
+        ".ssh",
+    ];
+    let in_home = homes.iter().filter_map(|p| machine.in_home(p));
+    let system = [
+        "/etc",
+        "/usr/local/bin",
+        "/usr/bin",
+        "/usr/lib",
+        "/var/lib",
+        "/run",
+        "/opt",
+    ];
+    let kept = in_home
+        .chain(system.map(PathBuf::from))
+        .chain([root.to_path_buf()]);
+    let canonical = |path: PathBuf| std::fs::canonicalize(&path).unwrap_or(path);
+    let wide = kept.map(canonical).any(|path| path.starts_with(folder));
+    let private = [".ssh", ".config/spillway", ".local/state/spillway"]
+        .iter()
+        .filter_map(|p| machine.in_home(p))
+        .chain([
+            root.to_path_buf(),
+            "/etc".into(),
+            "/proc".into(),
+            "/run".into(),
+        ])
+        .map(canonical)
+        .any(|path| folder.starts_with(path));
+    wide || private
 }
 
 /// The clones, at the root and one level down in the groups.
@@ -104,26 +151,27 @@ pub fn repos(root: &Path) -> Vec<PathBuf> {
 }
 
 /// `None`: the definition is there but cannot be understood. The file is untrusted.
-fn uses_containers(repo: &Path) -> Option<bool> {
+fn mode_of(repo: &Path) -> Option<Mode> {
     let bytes = match read_bounded(&repo.join(".spillway/project.toml"), MAX_DEFINITION_BYTES) {
         Ok(bytes) => bytes,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(false),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(Mode::Standard),
         Err(_) => return None,
     };
-    asks_for_containers(std::str::from_utf8(&bytes).ok()?)
+    mode(std::str::from_utf8(&bytes).ok()?)
 }
 
 /// `agents.isolation` of the text of a definition, `standard` when it says nothing. `None`: it
 /// cannot be understood.
-pub fn asks_for_containers(definition: &str) -> Option<bool> {
+pub fn mode(definition: &str) -> Option<Mode> {
     let definition: toml::Table = definition.parse().ok()?;
     let isolation = match definition.get("agents") {
         Some(agents) => agents.as_table()?.get("isolation"),
         None => None,
     };
     match isolation.map(toml::Value::as_str) {
-        None | Some(Some("standard")) => Some(false),
-        Some(Some("container")) => Some(true),
+        None | Some(Some("standard")) => Some(Mode::Standard),
+        Some(Some("sandbox")) => Some(Mode::Sandbox),
+        Some(Some("container")) => Some(Mode::Container),
         Some(_) => None,
     }
 }
@@ -158,15 +206,18 @@ mod tests {
         let modes = isolation_modes(root);
         assert_eq!((modes.container, modes.standard), (2, 0));
         assert!(!modes.mixed());
-        assert!(modes.ok());
-        assert!(modes.message().contains("in containers (2)"));
+        assert!(modes.message().contains("(2 container)"));
 
         project(root, "three", None);
         let modes = isolation_modes(root);
         assert_eq!((modes.container, modes.standard), (2, 1));
         assert!(modes.mixed());
-        assert!(!modes.ok());
         assert!(modes.message().contains("2 container, 1 standard"));
+
+        project(root, "three", Some("[agents]\nisolation = \"sandbox\"\n"));
+        let modes = isolation_modes(root);
+        assert!(!modes.mixed());
+        assert!(modes.message().contains("(1 sandbox, 2 container)"));
     }
 
     #[test]

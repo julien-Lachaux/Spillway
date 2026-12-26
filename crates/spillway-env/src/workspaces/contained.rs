@@ -26,6 +26,7 @@ use super::store::{create_private_dir, write_atomically};
 use super::{engine_error, project, Context};
 use crate::egress::Domains;
 use crate::machine::{read_bounded, Machine};
+use crate::projects;
 use crate::settings::{self, Settings};
 
 const REMOTE_LIST: &str = "etc/spillway/egress.toml";
@@ -233,40 +234,7 @@ fn program(machine: &Machine, root: &Path, wanted: &Path) -> Result<PathBuf, Con
     if found.is_file() {
         return Ok(found);
     }
-    let homes = [
-        ".config",
-        ".local/bin",
-        ".local/share",
-        ".local/state",
-        ".ssh",
-    ];
-    let in_home = homes.iter().filter_map(|p| machine.in_home(p));
-    let system = [
-        "/etc",
-        "/usr/local/bin",
-        "/usr/bin",
-        "/usr/lib",
-        "/var/lib",
-        "/run",
-        "/opt",
-    ];
-    let kept = in_home
-        .chain(system.map(PathBuf::from))
-        .chain([root.to_path_buf()]);
-    let canonical = |path: PathBuf| fs::canonicalize(&path).unwrap_or(path);
-    let wide = kept.map(canonical).any(|path| path.starts_with(&found));
-    let private = [".ssh", ".config/spillway", ".local/state/spillway"]
-        .iter()
-        .filter_map(|p| machine.in_home(p))
-        .chain([
-            root.to_path_buf(),
-            "/etc".into(),
-            "/proc".into(),
-            "/run".into(),
-        ])
-        .map(canonical)
-        .any(|path| found.starts_with(path));
-    if wide || private {
+    if projects::holds_more(machine, root, &found) {
         return Err(refused(
             "holds more than a program: name the folder of the program itself",
         ));

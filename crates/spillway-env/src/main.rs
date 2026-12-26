@@ -26,6 +26,7 @@ mod projects;
 mod repo;
 mod requests;
 mod runs;
+mod sandbox;
 mod settings;
 mod update;
 mod workspaces;
