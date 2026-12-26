@@ -331,8 +331,6 @@ fn a_draft_is_created_once() {
 
     let silent = f.script("draft.sh", ".", &["v1.3.0-rc.1", "dist", "none.md"], "");
     refused(&silent, "no release notes");
-    let silent = f.script("draft.sh", ".", &["v1.3.0-rc.1", "dist", "none.md"], "");
-    refused(&silent, "no release notes");
     ok(&f.script("draft.sh", ".", &["v1.3.0-rc.1", "dist", "notes.md"], ""));
     let args = fs::read_to_string(f.path("releases/v1.3.0-rc.1.args")).unwrap();
     assert!(args.contains("--prerelease"), "{args}");
