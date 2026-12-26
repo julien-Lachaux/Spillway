@@ -573,10 +573,13 @@ pub(super) fn approve(
              `spillway-env identity export --human`",
         ));
     }
-    if copy.is_some() {
-        return Err(ContractError::invalid(
-            "--from is for the operator account of a remote environment",
-        ));
+    if let Some(copy) = copy {
+        if reference.is_some() || workspace.is_some() {
+            return Err(ContractError::invalid(
+                "with --from, the copy says the projects",
+            ));
+        }
+        return approve_copy(context, copy, fingerprint);
     }
     let _repositories = context.store.lock_repositories()?;
     let project = project::resolve(&context.root, args.required("project")?)?;
@@ -595,15 +598,7 @@ pub(super) fn approve(
         );
     }
     if fingerprint.is_some() {
-        let _environment = context.store.lock_environment()?;
-        let file = context.store.dir().join(FILE);
-        let mut approved: Approved = load(&file)?;
-        let entry = approved.entry(project.id.clone()).or_default();
-        for command in &commands {
-            let list = entry.entry(command.command.clone()).or_default();
-            keep_last(list, command.fingerprint(), |f| f);
-        }
-        save(&file, &approved)?;
+        save_here(context, &commands)?;
     }
     let source = folder.join(spillway_project::definition::DEFINITION_PATH);
     Ok(shown_as(
@@ -616,7 +611,21 @@ pub(super) fn approve(
     ))
 }
 
-/// Under the operator account, from a copy whose hashes were computed again.
+/// On a local environment, which has one account.
+fn save_here(context: &Context<'_>, commands: &[Reviewed]) -> Result<(), ContractError> {
+    let _environment = context.store.lock_environment()?;
+    let file = context.store.dir().join(FILE);
+    let mut approved: Approved = load(&file)?;
+    for command in commands {
+        let entry = approved.entry(command.project.clone()).or_default();
+        let list = entry.entry(command.command.clone()).or_default();
+        keep_last(list, command.fingerprint(), |f| f);
+    }
+    save(&file, &approved)
+}
+
+/// From a copy whose hashes were computed again: under the operator account, or on a local
+/// environment.
 fn approve_copy(
     context: &Context<'_>,
     commands: Vec<Reviewed>,
@@ -637,7 +646,9 @@ fn approve_copy(
             file.path
         )));
     }
-    if fingerprint.is_some() {
+    if fingerprint.is_some() && context.settings.kind == Kind::Local {
+        save_here(context, &commands)?;
+    } else if fingerprint.is_some() {
         let not_ready = |why: String| ContractError::new(ErrorCode::NotConfigured, why);
         let store = operator_store(context.machine, &context.settings).map_err(not_ready)?;
         let at = now();

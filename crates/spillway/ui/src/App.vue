@@ -61,7 +61,9 @@ import RulesScreen from "./screens/RulesScreen.vue";
 import RunnersScreen from "./screens/RunnersScreen.vue";
 import WorkspaceScreen from "./screens/WorkspaceScreen.vue";
 import WorkspacesScreen from "./screens/WorkspacesScreen.vue";
-import { deployText, projectFormText, text, wizardText } from "./strings";
+import { sshAgentKey, waitingKey, waitingOf } from "./approvals";
+import ApprovalsScreen from "./screens/ApprovalsScreen.vue";
+import { approvalText, deployText, projectFormText, text, wizardText } from "./strings";
 import { explain } from "./failure";
 import { reread } from "./load";
 import { useRefresh } from "./refresh";
@@ -74,6 +76,7 @@ const placeTitles = {
   "add-environment": text.addEnvironment,
   "link-github": text.linkGithub,
   "new-project": text.newProject,
+  approvals: approvalText.screen,
   deployment: text.sections.projects,
 };
 
@@ -174,6 +177,7 @@ const placeParents: Record<Exclude<Place, Screen>, Screen> = {
   "add-environment": "environments",
   "link-github": "configuration",
   "new-project": "projects",
+  approvals: "projects",
   deployment: "projects",
 };
 /** The place of the shortcuts, inside the configuration. */
@@ -203,7 +207,7 @@ const current = computed(() =>
     ? "orchestrator"
     : route.value.screen === "add-environment"
       ? "environments"
-      : route.value.screen === "new-project" || route.value.screen === "deployment"
+      : ["new-project", "deployment", "approvals"].includes(route.value.screen)
         ? "projects"
         : route.value.screen,
 );
@@ -321,7 +325,7 @@ async function refresh(asked = false): Promise<void> {
     const found = await live();
     if (mine !== readings) return;
     const focused = document.activeElement;
-    await reread(() => put(found));
+    await reread(() => put(found), asked);
     refreshSaid.value = asked ? text.refreshed : "";
     // What had the focus may be gone with what is no longer there.
     if (focused && !focused.isConnected) heading.value?.focus();
@@ -352,6 +356,14 @@ provide(
   ownThresholdsKey,
   computed(() => configuration.value?.environment_thresholds ?? {}),
 );
+provide(
+  sshAgentKey,
+  computed(() => configuration.value?.ssh_agent ?? false),
+);
+provide(
+  waitingKey,
+  computed(() => waitingOf(environments.value ?? [])),
+);
 provide(performKey, async (action, done) => {
   const from = location.hash;
   acting++;
@@ -368,7 +380,8 @@ provide(performKey, async (action, done) => {
     acting--;
     await load();
   }
-  if (done) show("ok", done);
+  const said = typeof done === "string" ? done : done();
+  if (said) show("ok", said);
   await nextTick();
   // What had the focus may be gone with what the action removed.
   if (!document.activeElement || document.activeElement === document.body) heading.value?.focus();
@@ -513,6 +526,7 @@ watch(route, async () => {
       <template v-else-if="route.screen === 'add-environment'">
         <EnvironmentsScreen :environments="environments" />
       </template>
+      <ApprovalsScreen v-else-if="route.screen === 'approvals'" :client="client" />
       <LinkGithubScreen v-else-if="route.screen === 'link-github'" :client="client" />
       <ProjectsScreen
         v-else-if="route.screen === 'new-project'"

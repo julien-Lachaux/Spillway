@@ -115,7 +115,8 @@ agent, as `container` does today.
   `agent.start` and `workspace.tests-start` refuse it (`SPILLWAY_OPERATOR_USER`, default
   `spillway-operator`).
 - **Built for remote environments: approvals belong to the operator account**, not to root and not
-  to the agent account (`docs/en/spillway-env.md`). The desktop application does not approve yet. Rules:
+  to the agent account (`docs/en/spillway-env.md`). The desktop application
+  approves too (`specs/spec-ui-data.md`). Rules:
   - they live outside both home folders, in a folder the operator account owns and the agent
     account can only read; its parents belong to root;
   - `spillway-env` accepts them only if the folder and the file belong to that account (or root)
@@ -199,16 +200,10 @@ on 2026-12-19), run on the environment outside any container (2026-12-21).
 
 ### The sandbox mode
 
-Described, not to be built now. The agent runs as a plain process confined by the operating system
-(file system, network, processes), for projects that want protection without an image. To be
-settled in its own spec, before any code:
-
-- the sandboxing tool, behind an abstraction as the container engine is; the agents' own sandboxes
-  differ by provider, and one that the agent can switch off protects nothing;
-- the same promises as the container mode: only the worktree is writable, no key but the provider's,
-  the operator's list of domain names, no engine socket, commits made outside;
-- what `workspace.up` becomes: a free command run outside the sandbox reopens way 1 to any approval
-  mistake.
+Specified in [`spec-sandbox-mode.md`](spec-sandbox-mode.md) (operator's decisions of 2026-12-26). The
+agent runs as a plain process confined by the operating system (file system, network, processes), for
+projects that want protection without an image. The promises are those of the container mode, and
+`workspace.up` is refused as it is there.
 
 ### Step 4: check it
 
