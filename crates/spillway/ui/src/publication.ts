@@ -30,8 +30,8 @@ export function pullRequestUrl(tracked: TrackedTask, environments: EnvironmentSn
 
 export interface Stop {
   text: string;
-  /** What to do next: the work itself is to be looked at again, or the same thing is tried again. */
-  next: "review" | "retry";
+  /** What to do next: the work is reviewed again, the summary is read again, or the same is tried again. */
+  next: "review" | "recap" | "retry";
   /** What a program said, under this name. */
   output: { label: string; lines: string[] } | null;
 }
@@ -41,6 +41,7 @@ export function explainStop({ step, failure }: Publication): Stop | null {
   const { code, subject, output } = failure;
   const told = (label: string) => (output.length ? { label, lines: output } : null);
   if (code === "publication_moved") return { text: publishText.moved, next: "review", output: null };
+  if (code === "publication_outdated") return { text: publishText.outdated, next: "recap", output: null };
   if (code === "publication_check_failed") {
     return { text: publishText.checkFailed, next: "review", output: told(publishText.checkOutput) };
   }
@@ -53,6 +54,7 @@ export function explainStop({ step, failure }: Publication): Stop | null {
     {
       github_unreachable: publishText.unreachable,
       github_forbidden: publishText.forbidden,
+      publication_check_unavailable: publishText.checkUnavailable,
       publication_push_refused: publishText.pushRefused,
       publication_fetch_failed: publishText.fetchFailed,
       pull_request_refused: publishText.pullRequestRefused,

@@ -142,7 +142,7 @@ export interface DataClient {
   /** What publishing a reviewed task would send. */
   publicationRecap(orchestrator: string, task: string): Promise<PublicationRecap>;
   /** From this workstation to GitHub. Answers at the end, with the number of the pull request. */
-  publishTask(orchestrator: string, task: string, title: string): Promise<number>;
+  publishTask(orchestrator: string, task: string, title: string, commit: string): Promise<number>;
   /** The publication at work, or what stopped the last one; `null`: neither. */
   publication(orchestrator: string, task: string): Promise<Publication | null>;
   /** What became of the pull request, asked of GitHub now. */
@@ -328,6 +328,15 @@ export const publicationStops: Record<string, Publication> = {
       output: ["error: .claude/agents/spillway-fixer.md: managed_file_modified", "check failed: 1 problem."],
     },
   },
+  version: {
+    step: "push",
+    failure: {
+      code: "publication_check_unavailable",
+      subject: null,
+      output: ["error: cannot download Spillway 0.2.0 [network_error]"],
+    },
+  },
+  outdated: { step: "fetch", failure: { code: "publication_outdated", subject: null, output: ["another commit"] } },
   offline: { step: "push", failure: { code: "github_unreachable", subject: null, output: ["cannot reach GitHub"] } },
   forbidden: {
     step: "pull_request",

@@ -277,6 +277,11 @@ spillway task done <task-id> [--orchestrator <env>]
 4. It opens the pull request, with the title of the task or the one of `--title`, and reports it with
    `task.publication`.
 
+The check runs at the version of Spillway the project pins. If this workstation does not have it,
+`publish` installs it first, from the releases of Spillway only, against the checksum of the lock and
+the [release signature](spillway-project.md#signature). When it cannot, nothing is sent and
+the work does not need another review: solve the cause, then publish again.
+
 The branch is never checked out, so none of its code runs on the workstation. The project's own
 `pre-push` hook does not run either: its CI checks the pull request. To run that hook, give your own
 clone with `--clone`: the branch then goes through it.

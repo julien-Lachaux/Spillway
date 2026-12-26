@@ -74,6 +74,7 @@ fn run(line: &Line, card: &Options) -> Result<String, Failure> {
             let choice = publish::Choice {
                 title: card.value("--title"),
                 clone: line.value("--clone").map(Path::new),
+                commit: None,
             };
             publish(&orchestrator(line)?, id, &choice)
         }

@@ -48,6 +48,8 @@ jamais : relisez-la et fusionnez-la sur GitHub.
 | --- | --- |
 | La branche a changé depuis la relecture | **Demander une nouvelle relecture** |
 | Le contrôle avant envoi du dépôt a échoué | corriger dans l'atelier, puis demander une nouvelle relecture |
+| Le contrôle avant envoi n'a pas pu tourner | lire le détail : ce poste n'a pas pu installer la version de Spillway que le projet utilise. Puis **Réessayer** |
+| Un autre commit a été relu | **Relire le récapitulatif**, puis publier |
 | GitHub est injoignable | **Réessayer** plus tard |
 | Votre app n'a pas la permission | [corriger l'app](github.md), puis **Réessayer** |
 | Pull request fermée sans fusion | la rouvrir sur GitHub, ou **Marquer comme terminée** |
@@ -56,4 +58,4 @@ jamais : relisez-la et fusionnez-la sur GitHub.
 
 **Arrêter la tâche** met fin à la session de l'agent et garde l'atelier. **Relancer la tâche** fait une
 nouvelle tentative.
-<!-- translates: 4eb87269617efc95da210c1a9abe005a0ef45e65 -->
+<!-- translates: dc82839cec6eaf26c6708c7668899b6796354364 -->

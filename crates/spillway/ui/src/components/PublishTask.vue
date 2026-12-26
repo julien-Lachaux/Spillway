@@ -32,8 +32,9 @@ const heading = useTemplateRef<HTMLElement>("heading");
 const next = useTemplateRef<HTMLButtonElement>("next");
 const publication = shallowRef<Publication | null>(null);
 const asking = ref(false);
-/** The title last sent, for another try. */
+/** What was last sent, for another try. Without a commit, the summary comes first. */
 const title = ref("");
+const commit = ref("");
 const checking = ref(false);
 const seen = ref("");
 const failure = shallowRef<Explained | null>(null);
@@ -78,6 +79,7 @@ watch(
     failure.value = null;
     seen.value = "";
     title.value = task.value.title;
+    commit.value = "";
     if (phase.value === "ready") {
       const found = await read().catch(() => null);
       if (mine !== round || !found) return;
@@ -94,10 +96,11 @@ watch(
   { immediate: true },
 );
 
-async function publish(wanted: string): Promise<void> {
+async function publish(wanted: string, shown: string): Promise<void> {
   if (publication.value && !publication.value.failure) return;
   asking.value = false;
   title.value = wanted;
+  commit.value = shown;
   const mine = round;
   publication.value = { step: "fetch", failure: null };
   follow(mine);
@@ -106,7 +109,8 @@ async function publish(wanted: string): Promise<void> {
   let opened = 0;
   try {
     await perform(
-      async () => void (opened = await props.client.publishTask(props.tracked.orchestrator, task.value.id, wanted)),
+      async () =>
+        void (opened = await props.client.publishTask(props.tracked.orchestrator, task.value.id, wanted, shown)),
       () => words.opened(opened),
     );
     if (mine !== round) return;
@@ -126,6 +130,12 @@ async function publish(wanted: string): Promise<void> {
   } finally {
     if (mine === round) clearTimeout(timer);
   }
+}
+
+/** Never sends a commit that was not shown. */
+function again(): void {
+  if (stop.value?.next === "retry" && commit.value) void publish(title.value, commit.value);
+  else asking.value = true;
 }
 
 const busy = ref(false);
@@ -203,7 +213,9 @@ function stateOf(index: number): "good" | "failed" | "waiting" | "running" {
         <button v-if="stop.next === 'review'" ref="next" type="button" class="primary" :aria-disabled="busy" @click="reviewAgain">
           {{ words.reviewAgain }}
         </button>
-        <button v-else ref="next" type="button" class="primary" @click="publish(title)">{{ words.retry }}</button>
+        <button v-else ref="next" type="button" class="primary" @click="again">
+          {{ stop.next === "recap" ? words.recapAgain : words.retry }}
+        </button>
       </p>
       <p v-if="failure"><FailureNote :failure="failure" /></p>
     </template>

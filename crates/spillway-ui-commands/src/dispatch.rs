@@ -167,6 +167,8 @@ struct Publish {
     orchestrator: String,
     task: String,
     title: String,
+    /// The reviewed commit the operator was shown.
+    commit: String,
 }
 
 #[derive(Deserialize)]
@@ -617,7 +619,7 @@ impl<F: Fleet> App<F> {
             }
             "task_publish" => {
                 let a: Publish = arguments(args)?;
-                result(self.task_publish(&a.orchestrator, &a.task, &a.title))
+                result(self.task_publish(&a.orchestrator, &a.task, &a.title, &a.commit))
             }
             "task_stop"
             | "task_retry"

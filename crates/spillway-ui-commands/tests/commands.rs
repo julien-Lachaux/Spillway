@@ -306,7 +306,8 @@ fn publications() -> Vec<(&'static str, Value)> {
         ("task_done", task),
         (
             "task_publish",
-            json!({"orchestrator": "dev-1", "task": "t1", "title": "A search field"}),
+            json!({"orchestrator": "dev-1", "task": "t1", "title": "A search field",
+                "commit": "0"}),
         ),
     ]
 }

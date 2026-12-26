@@ -33,6 +33,8 @@ test.describe("publishing a reviewed task", () => {
   for (const [named, said, next] of [
     ["moved", "La branche a changé depuis la relecture.", "Demander une nouvelle relecture"],
     ["check", "Le contrôle avant envoi du dépôt a échoué.", "Demander une nouvelle relecture"],
+    ["version", "ce poste n'a pas pu installer", "Réessayer"],
+    ["outdated", "Un autre commit a été relu", "Relire le récapitulatif"],
     ["offline", "GitHub est injoignable. Rien n'a été envoyé.", "Réessayer"],
     ["forbidden", "La branche est sur GitHub", "Réessayer"],
   ] as const) {

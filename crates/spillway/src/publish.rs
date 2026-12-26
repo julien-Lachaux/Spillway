@@ -26,6 +26,8 @@ pub const MAX_TITLE_CHARS: usize = 200;
 /// What is kept of the output of a check or of `git`.
 const MAX_LINES: usize = 40;
 const MAX_LINE_CHARS: usize = 300;
+/// The exit status of `spillway-project` when the files of the project are to be corrected.
+const PROJECT_AT_FAULT: i32 = 1;
 
 /// What a publication is doing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -47,6 +49,8 @@ pub struct Choice<'a> {
     pub title: Option<&'a str>,
     /// A clone of the operator, whose hook runs.
     pub clone: Option<&'a Path>,
+    /// The reviewed commit the operator was shown: nothing else is sent.
+    pub commit: Option<&'a str>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -219,7 +223,8 @@ impl Work {
     }
 
     /// What the managed `pre-push` hook has a runner do: `spillway-project` reads the commit, and
-    /// runs nothing of it. A project without a lock has nothing to check.
+    /// runs nothing of it. A project without a lock has nothing to check. The version the project
+    /// pins may not be on this workstation yet: it is fetched first, as the check never downloads.
     fn check(&self, commit: &str) -> Result<(), Failure> {
         let lock = format!("{commit}:.spillway/lock.toml");
         if self.git(None, &["cat-file", "-e", &lock]).is_err() {
@@ -227,19 +232,25 @@ impl Work {
         }
         let program =
             programs::find_same_version(programs::PROJECT).map_err(|t| t.of(programs::PROJECT))?;
-        let mut command = Command::new(program);
-        programs::quiet(&mut command);
-        let output = command
-            .args(["check", "--rev", commit, "--project-dir"])
-            .arg(&self.folder)
-            .stdin(Stdio::null())
-            .output()
-            .map_err(|e| failed(format!("cannot run spillway-project: {e}")))?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(coded("publication_check_failed", said(&output)))
+        for step in ["fetch", "check"] {
+            let mut command = Command::new(&program);
+            programs::quiet(&mut command);
+            let output = command
+                .args([step, "--rev", commit, "--project-dir"])
+                .arg(&self.folder)
+                .stdin(Stdio::null())
+                .output()
+                .map_err(|e| failed(format!("cannot run spillway-project: {e}")))?;
+            match output.status.code() {
+                Some(0) => {}
+                Some(PROJECT_AT_FAULT) => {
+                    return Err(coded("publication_check_failed", said(&output)))
+                }
+                // This workstation: the version is missing, too old, or cannot be downloaded.
+                _ => return Err(coded("publication_check_unavailable", said(&output))),
+            }
         }
+        Ok(())
     }
 }
 
@@ -331,6 +342,12 @@ pub fn publish(
     let commit = text(&task, "accepted")?;
     if !(commit.len() >= 40 && commit.bytes().all(|b| b.is_ascii_hexdigit())) {
         return Err(failed("the reviewed commit of the task is not a commit id"));
+    }
+    if choice.commit.is_some_and(|shown| shown != commit) {
+        return Err(coded(
+            "publication_outdated",
+            "another commit was reviewed since the one shown: nothing was pushed",
+        ));
     }
     let (on, repository) = place(&task, actor)?;
     let slug = slug(&repository)?;

@@ -1,5 +1,5 @@
-//! `init`, `sync`, `upgrade` and `prune`: the commands that change a project or the cache. Only
-//! the first three may use the network. They never commit, push or stage anything.
+//! `init`, `sync`, `upgrade`, `fetch` and `prune`: the commands that change a project or the cache.
+//! All but the last may use the network. They never commit, push or stage anything.
 
 use std::collections::HashSet;
 use std::ffi::OsString;
@@ -24,7 +24,7 @@ use crate::output::{self, Problem, CONTRACT};
 use crate::paths::{DEFINITION, LOCK};
 use crate::release::{curl, GitHub, Http};
 use crate::signature;
-use crate::tree::{Entry, Tree, WorkTree};
+use crate::tree::{CommitTree, Entry, Tree, WorkTree};
 
 /// What the commands take from the machine; replaced in tests.
 struct Context<'a> {
@@ -150,6 +150,10 @@ fn execute(cx: &Context, command: &str, args: &Args, raw: &[OsString]) -> Result
         "init" => init(cx, args, raw, &strict),
         "sync" => sync(cx, args, raw, &strict),
         "upgrade" => upgrade(cx, args, raw, &strict),
+        "fetch" => {
+            strict()?;
+            fetch_pinned(cx, args).map_err(|p| vec![p])
+        }
         _ => {
             strict()?;
             prune(cx, args)
@@ -821,6 +825,30 @@ fn migrate(tree: &WorkTree) -> Result<Option<Migration>, Failure> {
 }
 
 /// Keeps the running version and the one the current project pins, if any.
+/// Only the cache changes: `check`, which never downloads, can then run at the pinned version.
+fn fetch_pinned(cx: &Context, args: &Args) -> Result<Outcome, Problem> {
+    let root = project_root(args)?;
+    let tree: Box<dyn Tree> = match &args.rev {
+        Some(rev) => Box::new(CommitTree::new(&root, rev)?),
+        None => Box::new(WorkTree { root }),
+    };
+    let header = Header::parse(&check::read_lock(tree.as_ref())?)?;
+    launcher::plan(
+        &cx.own,
+        cx.dispatched,
+        &header,
+        cx.cache,
+        &cx.target,
+        Some(&GitHub(cx.http)),
+        cx.key,
+    )?;
+    let version = header.version.to_string();
+    let mut done = Done::default();
+    done.lines.push(format!("Spillway {version} is ready."));
+    done.data.insert("version".into(), json!(version));
+    Ok(Outcome::Done(done))
+}
+
 fn prune(cx: &Context, args: &Args) -> Result<Outcome, Failure> {
     let mut keep = vec![cx.own.clone()];
     if let Ok(root) = project_root(args) {

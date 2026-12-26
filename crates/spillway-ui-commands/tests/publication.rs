@@ -101,20 +101,41 @@ fn a_task_is_published_step_by_step_and_its_pull_request_followed() {
     let commit = world(&home);
     let app = home.app();
     let of = json!({"orchestrator": "local", "task": "t-1"});
-    let publish = json!({"orchestrator": "local", "task": "t-1", "title": "Search, by name"});
+    let publish = json!({"orchestrator": "local", "task": "t-1", "title": "Search, by name",
+        "commit": commit});
     let progress = || app.dispatch("task_publication", of.clone()).unwrap();
     assert_eq!(progress(), Value::Null);
 
-    // The branch is not what was reviewed any more.
-    task(&home, &"0".repeat(40), Value::Null);
+    // Another commit was reviewed since the summary was shown.
+    let other = "0".repeat(40);
+    task(&home, &other, Value::Null);
     checker(&home, "exit 0");
     let (code, _) = refused(&app, "task_publish", publish.clone());
+    assert_eq!(code, "publication_outdated");
+
+    // The branch is not what was reviewed any more.
+    let mut shown = publish.clone();
+    shown["commit"] = json!(other);
+    let (code, _) = refused(&app, "task_publish", shown);
     assert_eq!(code, "publication_moved");
     assert_eq!(progress()["step"], "verify");
 
+    // The version the project pins cannot be installed: this workstation is at fault, not the work.
+    task(&home, &commit, Value::Null);
+    checker(
+        &home,
+        "[ \"$1\" = check ] || { echo 'cannot download' >&2; exit 4; }",
+    );
+    let (code, _) = refused(&app, "task_publish", publish.clone());
+    assert_eq!(code, "publication_check_unavailable");
+    assert_eq!(progress()["failure"]["output"], json!(["cannot download"]));
+
     // The check before sending refuses it: its words are kept, one line each.
     task(&home, &commit, Value::Null);
-    checker(&home, "printf 'error: a\\033[2J\\nerror: b\\n' >&2; exit 1");
+    checker(
+        &home,
+        "[ \"$1\" = check ] || exit 0; printf 'error: a\\033[2J\\nerror: b\\n' >&2; exit 1",
+    );
     let (code, _) = refused(&app, "task_publish", publish.clone());
     assert_eq!(code, "publication_check_failed");
     let stopped = progress();

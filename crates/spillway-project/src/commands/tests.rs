@@ -200,3 +200,56 @@ fn the_submodule_is_recognised_by_its_url() {
     }
     assert!(!is_spillway("https://github.com/someone/spillway-docs"));
 }
+
+#[test]
+fn fetch_puts_the_version_a_commit_pins_in_the_cache_and_changes_nothing_else() {
+    let dir = repo();
+    let p = dir.path().to_str().unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    let sum = fingerprint::of_reader(BINARY).unwrap();
+    let git = |args: &[&str]| {
+        let done = Command::new("git")
+            .args([
+                "-C",
+                p,
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.com",
+            ])
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(done.success(), "git {args:?}");
+    };
+    let lock = Lock {
+        header: Header {
+            version: Version::new(2, 0, 0),
+            checksums: [("t".to_string(), sum)].into(),
+        },
+        managed_files: Vec::new(),
+    };
+    fs::create_dir(dir.path().join(".spillway")).unwrap();
+    fs::write(dir.path().join(LOCK), lock.to_toml()).unwrap();
+    git(&["add", "--all"]);
+    git(&["commit", "-qm", "a"]);
+    // As in the repository a publication uses: the commit, and no file.
+    fs::remove_dir_all(dir.path().join(".spillway")).unwrap();
+    let line = ["fetch", "--rev", "HEAD", "--project-dir", p];
+
+    let refused = run_with(&server(b"tampered"), cache.path(), false, &line);
+    assert_eq!(code(refused), "binary_checksum_mismatch");
+
+    let http = server(BINARY);
+    let Outcome::Done(done) = run_with(&http, cache.path(), false, &line).unwrap() else {
+        panic!("handed over");
+    };
+    assert_eq!(done.data["version"], json!("2.0.0"));
+    assert!(cache.path().join("2.0.0").exists());
+    assert!(!dir.path().join(".spillway").exists());
+
+    // Then without the network.
+    let http = FakeHttp::default();
+    run_with(&http, cache.path(), false, &line).unwrap();
+    assert!(http.asked.borrow().is_empty());
+}

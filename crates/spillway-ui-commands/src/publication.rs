@@ -143,6 +143,7 @@ impl<F: Fleet> App<F> {
         orchestrator: &str,
         id: &str,
         title: &str,
+        commit: &str,
     ) -> Result<u64, CommandError> {
         let on = self.orchestrator(orchestrator)?;
         let key = (orchestrator.to_string(), id.to_string());
@@ -168,6 +169,7 @@ impl<F: Fleet> App<F> {
         let choice = Choice {
             title: Some(title),
             clone: None,
+            commit: Some(commit),
         };
         let done = publish::publish(&on, id, &choice, &Actor::Operator, &mut |step| {
             if let Some(progress) = lock(&self.publications).get_mut(&key) {

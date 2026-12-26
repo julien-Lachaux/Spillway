@@ -218,10 +218,11 @@ fn without_a_clone_the_commit_is_checked_then_pushed_from_a_temporary_repository
     let pushed = home.git("forge", &["rev-parse", "refs/heads/task/20261223-abc"]);
     assert_eq!(pushed, commit);
     let checked = fs::read_to_string(home.path("checked")).unwrap();
-    assert!(
-        checked.starts_with(&format!("check --rev {commit}")),
-        "{checked}"
-    );
+    let steps: Vec<_> = checked.lines().collect();
+    assert_eq!(steps.len(), 2, "{checked}");
+    // The version the project pins first: the check never downloads it.
+    assert!(steps[0].starts_with(&format!("fetch --rev {commit}")));
+    assert!(steps[1].starts_with(&format!("check --rev {commit}")));
     assert!(fs::read_to_string(home.path("asked"))
         .unwrap()
         .contains("Search, by name"));

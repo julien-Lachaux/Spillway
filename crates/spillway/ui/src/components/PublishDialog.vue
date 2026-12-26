@@ -18,7 +18,7 @@ import { publishText as words, text } from "../strings";
 import FailureNote from "./FailureNote.vue";
 
 const props = defineProps<{ client: DataClient; tracked: TrackedTask }>();
-const emit = defineEmits<{ close: []; publish: [title: string] }>();
+const emit = defineEmits<{ close: []; publish: [title: string, commit: string] }>();
 
 const id = useId();
 const field = useTemplateRef<HTMLInputElement>("field");
@@ -40,7 +40,7 @@ function submit(): void {
   if (!recap.value) return;
   missing.value = title.value.trim() === "";
   if (missing.value) field.value?.focus();
-  else emit("publish", title.value.trim());
+  else emit("publish", title.value.trim(), recap.value.commit);
 }
 
 const counted = ({ commits, files, added, removed }: PublicationRecap) =>

@@ -69,6 +69,8 @@ describe("where a publication stands", () => {
     });
     expect(stopped("pull_request", "github_unreachable").text).toContain("La branche est sur GitHub");
     expect(stopped("push", "publication_check_failed")).toMatchObject({ next: "review", output: { lines: ["said"] } });
+    // The workstation is at fault, not the work.
+    expect(stopped("push", "publication_check_unavailable")).toMatchObject({ next: "retry", output: { lines: ["said"] } });
     expect(stopped("push", "git_key_refused").text).toContain("clé SSH");
     expect(stopped("push", "something_new")).toMatchObject({ next: "retry", output: { lines: ["said"] } });
     expect(explainStop({ step: "push", failure: null })).toBeNull();
@@ -97,7 +99,7 @@ describe("publishing a reviewed task", () => {
     await expect.poll(() => document.activeElement).toBe(running);
     const opened = await screen.findByRole("heading", { name: "Pull request #42 ouverte" }, { timeout: 3000 });
     await expect.poll(() => document.activeElement).toBe(opened);
-    expect(sent).toHaveBeenCalledWith("local", "t-6", "Empty cart");
+    expect(sent).toHaveBeenCalledWith("local", "t-6", "Empty cart", "4f2c9ab0".repeat(5));
     const link = screen.getByRole("link", { name: "Ouvrir la pull request" });
     expect(link.getAttribute("href")).toBe("https://github.com/acme/demo-site/pull/42");
     expect((await client.attention()).some((i) => i.type === "task-publish")).toBe(false);
@@ -127,8 +129,16 @@ describe("publishing a reviewed task", () => {
     const retry = await screen.findByRole("button", { name: "Réessayer" }, { timeout: 3000 });
     const sent = vi.spyOn(client, "publishTask").mockResolvedValue(42);
     await user.click(retry);
-    expect(sent).toHaveBeenCalledWith("local", "t-6", "offline");
+    expect(sent).toHaveBeenCalledWith("local", "t-6", "offline", "4f2c9ab0".repeat(5));
     expect(await screen.findByText("Pull request #42 ouverte.")).toBeTruthy();
+  });
+
+  it("shows the summary again when another commit was reviewed", async () => {
+    const user = userEvent.setup();
+    const screen = mount(fakeClient(), here);
+    await publish(user, "outdated");
+    await user.click(await screen.findByRole("button", { name: "Relire le récapitulatif" }, { timeout: 3000 }));
+    expect(await within(await page.findByRole("dialog")).findByText("4f2c9ab")).toBeTruthy();
   });
 
   it("shows a refusal that came before the first step", async () => {
@@ -149,6 +159,11 @@ describe("publishing a reviewed task", () => {
     const screen = mount(client, here);
     expect(await screen.findByRole("heading", { name: "Publication en cours" })).toBeTruthy();
     expect(await screen.findByText(/n'a pas la permission/, {}, { timeout: 3000 })).toBeTruthy();
+    // This screen never showed what would be sent: the summary comes before another try.
+    const sent = vi.spyOn(client, "publishTask");
+    await userEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+    expect(await page.findByRole("dialog")).toBeTruthy();
+    expect(sent).not.toHaveBeenCalled();
   });
 
   it("does not offer to send what cannot be shown", async () => {

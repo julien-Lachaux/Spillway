@@ -2067,6 +2067,9 @@ export const publishText = {
   moved: "La branche a changé depuis la relecture. Rien n'a été envoyé.",
   checkFailed:
     "Le contrôle avant envoi du dépôt a échoué. Rien n'a été envoyé. Corrigez ce point dans l'atelier, puis faites relire le nouveau travail.",
+  outdated: "Un autre commit a été relu depuis l'ouverture du récapitulatif. Rien n'a été envoyé.",
+  checkUnavailable:
+    "Le contrôle avant envoi n'a pas pu tourner : ce poste n'a pas pu installer ou lancer la version de Spillway que le projet épingle.",
   notRecorded: (number: string | null) =>
     `La pull request${number ? ` #${number}` : ""} est ouverte, mais l'orchestrateur n'a pas pu le noter.`,
   unreachable: "GitHub est injoignable.",
@@ -2080,6 +2083,7 @@ export const publishText = {
   reviewAgain: "Demander une nouvelle relecture",
   reviewAsked: "Nouvelle relecture demandée. La tâche redeviendra publiable si elle est acceptée.",
   retry: "Réessayer",
+  recapAgain: "Relire le récapitulatif",
   opened: (number: number) => `Pull request #${number} ouverte.`,
   openTitle: (number: number) => `Pull request #${number} ouverte`,
   openDetail:

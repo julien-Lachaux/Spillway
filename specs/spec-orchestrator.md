@@ -171,7 +171,7 @@ blocks a command.
 
 A step of its own, because only the workstation pushes (2026-12-21). The workstation fetches the
 branch from the dev environment over SSH into a temporary repository, checks that it is still the
-reviewed commit, runs `spillway-project check --rev` on it when it has a lock file, pushes that commit
+reviewed commit, runs `spillway-project fetch --rev` then `check --rev` on it when it has a lock file, pushes that commit
 alone, opens the pull request and calls `task.publication`; later `task.pull-request` reports
 `merged` or `closed`. The project's own pre-push hook runs only from the operator's clone
 (`--clone`). While the workstation is off, tasks wait in `publication`. Deploy keys on `dev`
