@@ -403,7 +403,8 @@ the last 2 to 4 MiB are kept), as they are: **untrusted**.
 branch left it, with `added` and `removed` lines (`null` for a binary file). It fetches nothing.
 
 `provider check` gives per provider `configured` (its program is there) and `responds` (`null`
-unless `--test`, which runs its `test` command).
+unless `--test`, which runs its `test` command; with `--provider`, only that provider's), with its
+`quota` and `note` when the file has them.
 
 ### Agents in containers
 
