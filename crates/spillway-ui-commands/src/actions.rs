@@ -1,8 +1,6 @@
 //! The actions. Each one passes the gate of [`App::usable`] first: nothing is sent to an
 //! environment that does not answer now, whatever the view shows.
 
-use std::collections::BTreeMap;
-
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use spillway::client::{self, Environment};
@@ -12,11 +10,11 @@ use spillway::transport::Program;
 use spillway_common::environment::{Check, EnvironmentInfo, Kind as EnvironmentKind};
 use spillway_common::repository::Repository;
 use spillway_common::workspace::{Route, Workspace};
-use spillway_ui_data::{Event, Fact, Kind, Overrides, Thresholds};
+use spillway_ui_data::{Event, Fact, Kind};
 
 use crate::app::{lock, now, App};
+use crate::dispatch::Save;
 use crate::reads::Configuration;
-use crate::settings::Welcome;
 use crate::snapshots::{ask, revoked_keys, time};
 use crate::{open, settings, CommandError, Fleet};
 
@@ -463,32 +461,27 @@ impl<F: Fleet> App<F> {
     }
 
     /// What is not given is kept.
-    pub(crate) fn save_configuration(
-        &self,
-        shortcuts_enabled: Option<bool>,
-        thresholds: Option<Thresholds>,
-        environment_thresholds: Option<Overrides>,
-        shortcuts: Option<BTreeMap<String, String>>,
-        welcome: Option<Welcome>,
-        ssh_agent: Option<bool>,
-    ) -> Result<Configuration, CommandError> {
+    pub(crate) fn save_configuration(&self, change: Save) -> Result<Configuration, CommandError> {
         let mut kept = settings::load(&self.config)?;
-        if let Some(enabled) = shortcuts_enabled {
+        if let Some(enabled) = change.shortcuts_enabled {
             kept.shortcuts_enabled = enabled;
         }
-        if let Some(thresholds) = thresholds {
+        if let Some(thresholds) = change.thresholds {
             kept.thresholds = thresholds;
         }
-        if let Some(own) = environment_thresholds {
+        if let Some(own) = change.environment_thresholds {
             kept.environment_thresholds = own;
         }
-        if let Some(shortcuts) = shortcuts {
+        if let Some(shortcuts) = change.shortcuts {
             kept.shortcuts = shortcuts;
         }
-        if let Some(welcome) = welcome {
+        if let Some(welcome) = change.welcome {
             kept.welcome = welcome;
         }
-        if let Some(ssh_agent) = ssh_agent {
+        if let Some(notifications) = change.notifications {
+            kept.notifications = notifications;
+        }
+        if let Some(ssh_agent) = change.ssh_agent {
             kept.approvals.ssh_agent = ssh_agent;
         }
         settings::check(&kept).map_err(|why| CommandError::new("invalid_request", why))?;
