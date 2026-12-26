@@ -13,5 +13,6 @@ pub mod failure;
 pub mod github;
 pub mod github_app;
 pub mod moving;
+pub mod operator;
 pub mod transport;
 pub mod versions;

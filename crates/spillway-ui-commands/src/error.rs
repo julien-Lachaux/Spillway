@@ -1,5 +1,6 @@
 use serde::Serialize;
 use spillway::client::Problem;
+use spillway::operator::Refused;
 use spillway_routing::plain;
 
 /// Why a command failed, as the view receives it.
@@ -34,6 +35,19 @@ impl From<Problem> for CommandError {
             Problem::Unreachable(why) => Self::new("unreachable", why),
             Problem::Incompatible(why) => Self::new("incompatible_contract", why),
             Problem::Refused(error) => Self::new(error.code.as_str(), &error.message),
+        }
+    }
+}
+
+impl From<Refused> for CommandError {
+    fn from(refused: Refused) -> Self {
+        match refused {
+            Refused::Passphrase => Self::new(
+                "passphrase_refused",
+                "this passphrase does not open the operator key",
+            ),
+            Refused::Key(why) => Self::new("operator_key", why),
+            Refused::Problem(problem) => problem.into(),
         }
     }
 }

@@ -6,6 +6,7 @@
 
 mod attention;
 mod curves;
+mod diff;
 mod error;
 mod migrations;
 mod name;
@@ -17,12 +18,13 @@ mod store;
 
 pub use attention::{
     attention, attention_with, set_read, Issue, Onsets, Override, Overrides, Severity, Task,
-    Thresholds, Tracked, What,
+    Thresholds, Tracked, Waiting, What,
 };
 pub use curves::{step_for, CurveCache, Range};
+pub use diff::{diff, whole, Line};
 pub use error::Error;
 pub use projects::{projects, Project};
 pub use purge::{Purged, READ_MARK_DAYS};
 pub use reading::{reading, Reading};
-pub use snapshot::{Snapshot, Status};
+pub use snapshot::{Snapshot, Status, Unapproved};
 pub use store::{default_path, Kind, Saved, Store};

@@ -38,6 +38,19 @@ pub struct Snapshot {
     #[serde(default)]
     pub revoked_keys: Vec<String>,
     pub workspaces: Option<Vec<Workspace>>,
+    /// The commands that wait for the operator's approval; `None` when not known.
+    #[serde(default)]
+    pub approvals: Option<Vec<Unapproved>>,
+}
+
+/// A command that is not launched until the operator approves it, with the files it covers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Unapproved {
+    pub project: String,
+    pub command: String,
+    /// The workspaces that declare it so; none when it comes from the clone alone.
+    pub workspaces: Vec<String>,
+    pub fingerprint: String,
 }
 
 impl Snapshot {

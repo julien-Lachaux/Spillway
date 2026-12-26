@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+use spillway_common::approval::hex;
 use spillway_common::environment::{CheckId, Role, UpdateState};
 use spillway_common::workspace::WorkspaceState;
 
@@ -76,6 +77,13 @@ pub enum Severity {
     Warning,
 }
 
+/// One command to approve.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Waiting {
+    pub project: String,
+    pub command: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub enum What {
@@ -129,6 +137,10 @@ pub enum What {
     },
     KeyRevoked {
         project: String,
+    },
+    /// Commands wait for the approval of the operator.
+    Commands {
+        commands: Vec<Waiting>,
     },
 }
 
@@ -249,6 +261,22 @@ fn of(environment: &Snapshot, thresholds: Thresholds) -> Vec<Found> {
         };
         all.push(found("key", project, Warning, what));
     }
+    if let Some(waiting) = environment.approvals.as_ref().filter(|a| !a.is_empty()) {
+        // Another command, or another content, is another notification.
+        let mut prints: Vec<&str> = waiting.iter().map(|a| a.fingerprint.as_str()).collect();
+        prints.sort_unstable();
+        let object = hex(prints.concat().as_bytes());
+        let what = What::Commands {
+            commands: waiting
+                .iter()
+                .map(|a| Waiting {
+                    project: a.project.clone(),
+                    command: a.command.clone(),
+                })
+                .collect(),
+        };
+        all.push(found("commands", &object[..16], Warning, what));
+    }
     for check in environment.checks.iter().flatten().filter(|c| !c.ok) {
         let id = serde_json::to_value(check.id).unwrap_or_default();
         let what = What::Check {
@@ -348,9 +376,16 @@ pub fn attention_with(
         });
         next.extend(kept.map(|(k, v)| (k.clone(), v.clone())));
         // Which clones exist is not known: nor whether their keys are still refused.
-        if environment.status == Status::Ok && environment.repositories.is_none() {
-            let keys = format!("{prefix}key/");
-            let kept = onsets.iter().filter(|(key, _)| key.starts_with(&keys));
+        let unknown = [
+            ("key", environment.repositories.is_none()),
+            ("commands", environment.approvals.is_none()),
+        ];
+        for (kind, _) in unknown
+            .iter()
+            .filter(|(_, u)| *u && environment.status == Status::Ok)
+        {
+            let of_kind = format!("{prefix}{kind}/");
+            let kept = onsets.iter().filter(|(key, _)| key.starts_with(&of_kind));
             next.extend(kept.map(|(k, v)| (k.clone(), v.clone())));
         }
         let of_its_own = environment.name.as_deref().and_then(|n| overrides.get(n));
