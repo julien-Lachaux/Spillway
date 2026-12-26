@@ -25,7 +25,10 @@ it.each(["#/add-environment", "#/link-github", "#/new-project"])(
 describe("adding an environment", () => {
   async function tested(user: ReturnType<typeof userEvent.setup>, name: string, address: string) {
     await user.type(await page.findByLabelText(/^Nom/), name);
-    await user.type(page.getByLabelText(/^Adresse/), `${address}{Enter}`);
+    await user.type(page.getByLabelText(/^Adresse/), address);
+    // Enter is tested in a browser: the button is in the footer of the dialog, out of its form,
+    // where the emulation of `user-event` does not look for it.
+    await user.click(button("Tester la connexion"));
   }
 
   it("shows the fingerprint and adds nothing until it is confirmed", async () => {

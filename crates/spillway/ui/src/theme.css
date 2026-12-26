@@ -1433,6 +1433,13 @@ code {
   gap: 0.5rem;
 }
 
+/* The footer of a form, across the dialog. */
+.form-dialog .dialog-actions {
+  margin: 12px -18px -14px;
+  padding: 10px 18px;
+  border-top: 1px solid var(--color-divider);
+}
+
 .statusbar {
   display: flex;
   flex: none;

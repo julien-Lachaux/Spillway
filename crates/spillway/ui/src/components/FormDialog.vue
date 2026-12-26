@@ -8,11 +8,17 @@ import {
   DialogRoot,
   DialogTitle,
 } from "reka-ui";
+import { provide, shallowRef } from "vue";
 
 import { text } from "../strings";
+import { dialogFooter } from "./dialog";
 
 defineProps<{ title: string }>();
 const emit = defineEmits<{ close: [] }>();
+
+/** Where the form puts its button: after "Annuler". */
+const footer = shallowRef<HTMLElement | null>(null);
+provide(dialogFooter, footer);
 </script>
 
 <template>
@@ -23,7 +29,7 @@ const emit = defineEmits<{ close: [] }>();
       <DialogContent class="dialog form-dialog" :aria-describedby="undefined" @close-auto-focus.prevent>
         <DialogTitle as="h1">{{ title }}</DialogTitle>
         <slot />
-        <p class="dialog-actions">
+        <p ref="footer" class="dialog-actions">
           <DialogClose type="button">{{ text.cancel }}</DialogClose>
         </p>
       </DialogContent>
