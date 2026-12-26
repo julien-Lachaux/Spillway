@@ -46,6 +46,7 @@ fn build_with(
     }
     if let Some(dir) = &machine.programs {
         config.program = dir.join("engine");
+        config.scope_program = dir.join("systemd-run");
     }
     let engine = PodmanEngine::new(config).map_err(|e| failure(&e))?;
     Ok(Box::new(engine))

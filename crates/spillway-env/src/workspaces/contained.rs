@@ -16,8 +16,8 @@ use spillway_common::environment::Kind;
 use spillway_engine::agent::{self, Agent, Input};
 use spillway_engine::gateway::Gateway;
 use spillway_engine::{
-    ContainerEngine, ContainerId, ContainerState, ExitOutcome, ImageRef, LogQuery, ResourceLimits,
-    WorkspaceNames,
+    ContainerEngine, ContainerId, ContainerState, EngineError, ExitOutcome, ImageRef, LogQuery,
+    PullPolicy, ResourceLimits, WorkspaceNames,
 };
 use spillway_project::definition::agent_settings;
 
@@ -26,7 +26,8 @@ use super::store::{create_private_dir, write_atomically};
 use super::{engine_error, project, Context};
 use crate::egress::Domains;
 use crate::machine::{read_bounded, Machine};
-use crate::settings;
+use crate::projects::{self, Mode};
+use crate::settings::{self, Settings};
 
 const REMOTE_LIST: &str = "etc/spillway/egress.toml";
 const LOCAL_LIST: &str = ".config/spillway/egress.toml";
@@ -42,12 +43,12 @@ const PIDS: &str = "512";
 
 /// In the folder of the session.
 const GIVEN: &str = "given";
-const PROGRAM: &str = "/agent";
-const BRIEF: &str = "/spillway/brief";
-const KEY: &str = "/spillway/key";
-const REPORT: &str = "/tmp/spillway-report.json";
+pub(super) const PROGRAM: &str = "/agent";
+pub(super) const BRIEF: &str = "/spillway/brief";
+pub(super) const KEY: &str = "/spillway/key";
+pub(super) const REPORT: &str = "/tmp/spillway-report.json";
 /// What the last line of the container begins with.
-const REPORT_MARK: &str = "spillway-report: ";
+pub(super) const REPORT_MARK: &str = "spillway-report: ";
 /// Runs `$2...`, the variable `$1` holding the key: a key is in no argument and in nothing the
 /// engine shows. Ends with the program's status, after its report, written at once: an engine may
 /// keep the pieces of a line apart.
@@ -64,19 +65,22 @@ exit "$status""#;
 
 const LOG_TAIL: u32 = 5000;
 const GATEWAY_LOG_TAIL: u32 = 200;
+/// Different refusals of a gateway that are kept.
+pub(super) const MAX_REFUSALS: usize = 200;
 
-fn not_configured(why: impl Into<String>) -> ContractError {
+pub(super) fn not_configured(why: impl Into<String>) -> ContractError {
     ContractError::new(ErrorCode::NotConfigured, why)
 }
 
-/// The definition that decides, and its text.
+/// The definition that decides: the mode it asks for, and its text.
 pub struct Isolation {
+    pub mode: Mode,
     definition: String,
 }
 
 impl Isolation {
-    pub fn new(definition: String) -> Self {
-        Self { definition }
+    pub fn new(mode: Mode, definition: String) -> Self {
+        Self { mode, definition }
     }
 
     fn image(&self, role: &str) -> Result<ImageRef, ContractError> {
@@ -92,34 +96,45 @@ impl Isolation {
     }
 }
 
-/// Everything a session needs, checked: nothing is missing that only the operator can add.
-pub struct Ready {
-    image: ImageRef,
-    gateway_image: ImageRef,
+/// What the operator set for the isolated agents of a provider, checked: the same in a container and
+/// in a sandbox.
+pub(super) struct Provided {
     provider: Contained,
-    program: PathBuf,
-    key: Option<Vec<u8>>,
-    list: String,
-    resources: ResourceLimits,
+    pub program: PathBuf,
+    pub key: Option<Vec<u8>>,
+    /// The list of domain names of the gateway.
+    pub list: String,
+    pub resources: ResourceLimits,
 }
 
-/// `role` in a container of this environment, or what the operator has to do first.
-pub async fn ready(
+impl Provided {
+    /// The wrapper, and the command of the provider.
+    pub fn argv(&self, model: &str, role: &str) -> Vec<String> {
+        let variable = match self.key {
+            Some(_) => self.provider.key.clone().unwrap_or_default(),
+            None => String::new(),
+        };
+        let mut argv: Vec<String> = ["/bin/sh", "-c", WRAPPER, "spillway"]
+            .map(str::to_string)
+            .to_vec();
+        argv.push(variable);
+        argv.extend(provider::arguments(&self.provider.command, model, role));
+        argv
+    }
+}
+
+pub(super) fn provided(
     context: &Context<'_>,
-    engine: &dyn ContainerEngine,
-    isolation: &Isolation,
     provider_name: &str,
-    role: &str,
-) -> Result<Ready, ContractError> {
+) -> Result<Provided, ContractError> {
     let machine = context.machine;
-    let image = isolation.image(role)?;
     let provider = provider::load(machine, context.settings.kind)?
         .remove(provider_name)
         .and_then(|p| p.container)
         .ok_or_else(|| {
             not_configured(format!(
                 "the project isolates its agents, and this environment does not say how \
-                 {provider_name} runs in a container \
+                 {provider_name} runs in a container or a sandbox \
                  (providers.toml, [providers.{provider_name}.container])"
             ))
         })?;
@@ -137,14 +152,58 @@ pub async fn ready(
         get(settings::AGENT_MEMORY, MEMORY),
         get(settings::AGENT_PIDS, PIDS),
     ])?;
-    let gateway_image =
-        ImageRef::new(get(settings::GATEWAY_IMAGE, GATEWAY_IMAGE)).map_err(engine_error)?;
-    for image in [&image, &gateway_image] {
-        let found = engine
-            .ensure_image(image, spillway_engine::PullPolicy::Never)
-            .await;
-        match found {
-            Err(spillway_engine::EngineError::NotFound(_)) => {
+    Ok(Provided {
+        provider,
+        program,
+        key,
+        list: list(machine, context.settings.kind)?,
+        resources,
+    })
+}
+
+/// Everything a session needs, checked: nothing is missing that only the operator can add.
+pub struct Ready {
+    image: ImageRef,
+    gateway_image: ImageRef,
+    provided: Provided,
+}
+
+/// `role` in a container of this environment, or what the operator has to do first.
+pub async fn ready(
+    context: &Context<'_>,
+    engine: &dyn ContainerEngine,
+    isolation: &Isolation,
+    provider_name: &str,
+    role: &str,
+) -> Result<Ready, ContractError> {
+    let image = isolation.image(role)?;
+    let provided = provided(context, provider_name)?;
+    let gateway_image = gateway_image(&context.settings)?;
+    present(engine, [&image, &gateway_image]).await?;
+    Ok(Ready {
+        image,
+        gateway_image,
+        provided,
+    })
+}
+
+/// The image that gives `spillway-env` its system libraries.
+pub fn gateway_image(settings: &Settings) -> Result<ImageRef, ContractError> {
+    let image = settings
+        .get(settings::GATEWAY_IMAGE)
+        .unwrap_or(GATEWAY_IMAGE);
+    ImageRef::new(image).map_err(engine_error)
+}
+
+/// Every image is on the environment. None is ever pulled: which ones run here is the operator's
+/// choice.
+pub async fn present<'a>(
+    engine: &dyn ContainerEngine,
+    images: impl IntoIterator<Item = &'a ImageRef>,
+) -> Result<(), ContractError> {
+    for image in images {
+        match engine.ensure_image(image, PullPolicy::Never).await {
+            Err(EngineError::NotFound(_)) => {
                 return Err(not_configured(format!(
                     "the image {} is not on this environment: the operator pulls it with the \
                      container engine, under this account",
@@ -154,15 +213,23 @@ pub async fn ready(
             found => found.map_err(engine_error)?,
         };
     }
-    Ok(Ready {
-        image,
-        gateway_image,
-        provider,
-        program,
-        key,
-        list: list(machine, context.settings.kind)?,
-        resources,
-    })
+    Ok(())
+}
+
+/// Copy this very program in `folder`, even when an update has just replaced its file.
+pub fn copy_this_program(folder: &Path) -> io::Result<PathBuf> {
+    let running = match cfg!(target_os = "linux") {
+        true => PathBuf::from("/proc/self/exe"),
+        false => std::env::current_exe()?,
+    };
+    let path = folder.join("spillway-env");
+    // Beside it, then in its place: a container may still run the earlier one.
+    let new = folder.join("spillway-env.new");
+    fs::copy(running, &new)?;
+    #[cfg(unix)]
+    fs::set_permissions(&new, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+    fs::rename(&new, &path)?;
+    Ok(path)
 }
 
 /// The operator's list of domain names, valid. Without the file, nothing is reachable. It is
@@ -203,40 +270,7 @@ fn program(machine: &Machine, root: &Path, wanted: &Path) -> Result<PathBuf, Con
     if found.is_file() {
         return Ok(found);
     }
-    let homes = [
-        ".config",
-        ".local/bin",
-        ".local/share",
-        ".local/state",
-        ".ssh",
-    ];
-    let in_home = homes.iter().filter_map(|p| machine.in_home(p));
-    let system = [
-        "/etc",
-        "/usr/local/bin",
-        "/usr/bin",
-        "/usr/lib",
-        "/var/lib",
-        "/run",
-        "/opt",
-    ];
-    let kept = in_home
-        .chain(system.map(PathBuf::from))
-        .chain([root.to_path_buf()]);
-    let canonical = |path: PathBuf| fs::canonicalize(&path).unwrap_or(path);
-    let wide = kept.map(canonical).any(|path| path.starts_with(&found));
-    let private = [".ssh", ".config/spillway", ".local/state/spillway"]
-        .iter()
-        .filter_map(|p| machine.in_home(p))
-        .chain([
-            root.to_path_buf(),
-            "/etc".into(),
-            "/proc".into(),
-            "/run".into(),
-        ])
-        .map(canonical)
-        .any(|path| found.starts_with(path));
-    if wide || private {
+    if projects::holds_more(machine, root, &found) {
         return Err(refused(
             "holds more than a program: name the folder of the program itself",
         ));
@@ -307,14 +341,14 @@ pub fn forget(dir: &Path) -> io::Result<()> {
     }
 }
 
-/// Files of the session folder that a container reads, removed when dropped.
-struct Given<'a> {
+/// Files of the session folder that an isolated agent reads, removed when dropped.
+pub(super) struct Given<'a> {
     dir: &'a Path,
     folder: PathBuf,
 }
 
 impl<'a> Given<'a> {
-    fn new(dir: &'a Path) -> io::Result<Self> {
+    pub fn new(dir: &'a Path) -> io::Result<Self> {
         forget(dir)?;
         let given = Self {
             dir,
@@ -324,22 +358,13 @@ impl<'a> Given<'a> {
         Ok(given)
     }
 
-    fn file(&self, name: &str, content: &[u8], mode: u32) -> io::Result<PathBuf> {
-        let path = self.folder.join(name);
-        write_atomically(&path, content, mode)?;
-        Ok(path)
+    pub fn folder(&self) -> &Path {
+        &self.folder
     }
 
-    /// This very program, even when an update has just replaced its file.
-    fn this_program(&self) -> io::Result<PathBuf> {
-        let running = match cfg!(target_os = "linux") {
-            true => PathBuf::from("/proc/self/exe"),
-            false => std::env::current_exe()?,
-        };
-        let path = self.folder.join("spillway-env");
-        fs::copy(running, &path)?;
-        #[cfg(unix)]
-        fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+    pub fn file(&self, name: &str, content: &[u8], mode: u32) -> io::Result<PathBuf> {
+        let path = self.folder.join(name);
+        write_atomically(&path, content, mode)?;
         Ok(path)
     }
 }
@@ -361,21 +386,22 @@ pub async fn run(
 ) -> Result<End, String> {
     let workspace = names(work.slug)?;
     let unwritten = |e: io::Error| format!("cannot write what the container reads: {e}");
+    let provided = ready.provided;
     let given = Given::new(work.dir).map_err(unwritten)?;
     // The gateway has a user of its own.
     let list = given
-        .file("egress.toml", ready.list.as_bytes(), 0o644)
+        .file("egress.toml", provided.list.as_bytes(), 0o644)
         .map_err(unwritten)?;
-    let gateway = given.this_program().map_err(unwritten)?;
+    let gateway = copy_this_program(&given.folder).map_err(unwritten)?;
     let brief = fs::read(work.brief).map_err(|e| format!("cannot read the brief: {e}"))?;
     let brief = given.file("brief", &brief, 0o600).map_err(unwritten)?;
-    let key = match &ready.key {
+    let key = match &provided.key {
         Some(key) => Some(given.file("key", key, 0o600).map_err(unwritten)?),
         None => None,
     };
     let mut inputs = vec![
         Input {
-            source: &ready.program,
+            source: &provided.program,
             target: PROGRAM,
         },
         Input {
@@ -388,19 +414,6 @@ pub async fn run(
         target: KEY,
     }));
 
-    let variable = match key {
-        Some(_) => ready.provider.key.clone().unwrap_or_default(),
-        None => String::new(),
-    };
-    let mut argv: Vec<String> = ["/bin/sh", "-c", WRAPPER, "spillway"]
-        .map(str::to_string)
-        .to_vec();
-    argv.push(variable);
-    argv.extend(provider::arguments(
-        &ready.provider.command,
-        work.model,
-        work.role,
-    ));
     let mut env = work.env;
     env.insert("SPILLWAY_AGENT_REPORT".into(), REPORT.into());
     let environment = context.settings.get(settings::ENV_NAME).unwrap_or("local");
@@ -410,10 +423,10 @@ pub async fn run(
         project: work.project,
         worktree: work.worktree,
         image: ready.image,
-        argv,
+        argv: provided.argv(work.model, work.role),
         env,
         inputs: &inputs,
-        resources: ready.resources,
+        resources: provided.resources,
         gateway: Gateway {
             image: ready.gateway_image,
             program: &gateway,

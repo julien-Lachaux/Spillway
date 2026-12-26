@@ -10,9 +10,13 @@ mod calls;
 mod cli;
 mod command;
 mod command_line;
+#[cfg(unix)]
+mod confined;
+mod connections;
 mod egress;
 mod engine;
 mod environment;
+mod forward;
 mod gate;
 mod identity;
 mod install;
@@ -26,6 +30,7 @@ mod projects;
 mod repo;
 mod requests;
 mod runs;
+mod sandbox;
 mod settings;
 mod update;
 mod workspaces;
@@ -51,6 +56,8 @@ const MAX_LOG_CHARS: usize = 2000;
 enum Output {
     Text(String),
     Answer(Answer),
+    /// Nothing to print: the exit status of what ran.
+    Status(u8),
 }
 
 fn main() -> ExitCode {
@@ -62,6 +69,7 @@ fn main() -> ExitCode {
         .unwrap_or_else(|_| Err(ContractError::new(ErrorCode::Internal, "internal error")));
     let (text, status) = match result {
         Ok(Output::Text(text)) => (text, 0),
+        Ok(Output::Status(status)) => (String::new(), status),
         Ok(Output::Answer(answer)) if json => {
             (Reply::Success(answer.to_json()).to_line() + "\n", 0)
         }
@@ -115,8 +123,19 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
             ));
         }
         // In a gateway container: there is no machine to look at.
-        Invocation::Egress { list } => {
-            return egress::run(&list).map(|()| Output::Text(String::new()));
+        Invocation::Egress { list, socket } => {
+            return egress::run(&list, socket.as_deref()).map(|()| Output::Text(String::new()));
+        }
+        Invocation::Forward { target } => {
+            return forward::run(&target).map(|()| Output::Text(String::new()));
+        }
+        #[cfg(unix)]
+        Invocation::Confined { socket, argv } => {
+            return confined::run(&socket, &argv).map(Output::Status);
+        }
+        #[cfg(not(unix))]
+        Invocation::Confined { .. } => {
+            return Err(ContractError::invalid("there is no sandbox on this system"));
         }
         Invocation::Rpc
         | Invocation::Gate { .. }

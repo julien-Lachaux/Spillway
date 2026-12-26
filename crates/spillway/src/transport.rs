@@ -402,7 +402,7 @@ mod tests {
             },
             key,
         };
-        let command = command(&target, Program::Env, Verb::Rpc)?;
+        let command = command(&target, Program::Env, Verb::Rpc, SHORT_CALL)?;
         Ok(command
             .get_args()
             .map(|a| a.to_string_lossy().into_owned())
@@ -416,6 +416,7 @@ mod tests {
             "IdentityFile=\"/c/a b/key\"",
             "IdentitiesOnly=yes",
             "IdentityAgent=none",
+            "ServerAliveInterval=5",
         ] {
             assert!(with.iter().any(|a| a == option), "{option}: {with:?}");
         }

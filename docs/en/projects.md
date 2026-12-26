@@ -119,9 +119,10 @@ On another environment, the same `deploy` command skips the adoption.
 ## Agent mode
 
 ```bash
-spillway project mode acme/demo                              # shared or container
+spillway project mode acme/demo                              # standard, sandbox or container
 spillway project mode acme/demo container --image registry.example.com/agent:1@sha256:<digest>
-spillway project mode acme/demo shared
+spillway project mode acme/demo sandbox
+spillway project mode acme/demo standard
 ```
 
 The mode is `agents.isolation` in `.spillway/project.toml`
@@ -129,9 +130,12 @@ The mode is `agents.isolation` in `.spillway/project.toml`
 branch: it opens a pull request, and the mode changes once that is merged. The branch is made in
 a temporary clone and pushed with your own Git access. `--image` is the default image of the
 agents, always pinned by digest; it can be left out when the definition has one, and stays there
-when going back to `shared`. Only one such pull request can be open at a time.
+when going back to `standard`. Only one such pull request can be open at a time.
 
-In `container` mode, the environment does not run the project's `workspace.up` and `down`
+In `sandbox` mode, agents run the programs of the environment, confined
+([what the operator prepares](spillway-env.md#agents-in-a-sandbox)); no image is needed.
+
+In `sandbox` and `container` modes, the environment does not run the project's `workspace.up` and `down`
 commands. The command needs a version of `spillway-env` that provides this mode on every
 environment of the project.
 

@@ -6,10 +6,38 @@ use serde_json::Value;
 
 use super::{validate_toml, Level, Problem, Severity, DEFINITION_PATH, TO_BE_DECIDED};
 
+/// `agents.isolation`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Isolation {
+    /// Under the shared account of the agents.
+    #[default]
+    Standard,
+    /// The programs of the environment, confined.
+    Sandbox,
+    /// One container per agent.
+    Container,
+}
+
+impl Isolation {
+    pub const ALL: [Self; 3] = [Self::Standard, Self::Sandbox, Self::Container];
+
+    /// As the definition names it.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Standard => "standard",
+            Self::Sandbox => "sandbox",
+            Self::Container => "container",
+        }
+    }
+
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|mode| mode.name() == name)
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AgentSettings {
-    /// One container per agent; `false`: the shared agent account.
-    pub container: bool,
+    pub isolation: Isolation,
     image: Option<String>,
     /// `None`: the role is declared, its image still to be decided.
     role_images: BTreeMap<String, Option<String>>,
@@ -46,7 +74,10 @@ pub fn agent_settings(text: &str) -> Result<AgentSettings, Vec<Problem>> {
             .map(str::to_string)
     };
     Ok(AgentSettings {
-        container: agents["isolation"] == "container",
+        isolation: agents["isolation"]
+            .as_str()
+            .and_then(Isolation::named)
+            .unwrap_or_default(),
         image: image_of(&agents["image"]),
         role_images: agents["roles"]
             .as_object()
@@ -87,26 +118,27 @@ mod tests {
              [agents.roles.front-dev]\nimage = \"to-be-decided\"\n",
         ))
         .unwrap();
-        assert!(found.container);
+        assert_eq!(found.isolation, Isolation::Container);
         assert_eq!(found.image_for("back-dev"), Some(rust.as_str()));
         assert_eq!(found.image_for("code-review"), Some(node.as_str()));
         assert_eq!(found.image_for("front-dev"), None);
     }
 
     #[test]
-    fn shared_is_the_default() {
+    fn standard_is_the_default() {
         assert_eq!(settings("").unwrap(), AgentSettings::default());
-        assert!(
-            !settings("[agents]\nisolation = \"shared\"\n")
-                .unwrap()
-                .container
-        );
+        for mode in Isolation::ALL {
+            let agents = format!("[agents]\nisolation = \"{}\"\n", mode.name());
+            assert_eq!(settings(&agents).unwrap().isolation, mode);
+        }
     }
 
     #[test]
     fn hostile_or_incomplete_settings_are_refused() {
         for bad in [
             "isolation = \"maybe\"",
+            // The former name of `standard`.
+            "isolation = \"shared\"",
             "isolation = { enabled = true }",
             "image = \"alpine\"",
             // A tag alone: what it names can change.

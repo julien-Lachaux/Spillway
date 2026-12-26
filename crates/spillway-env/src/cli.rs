@@ -167,9 +167,19 @@ pub enum Invocation {
     SelfUpdate {
         agent_user: String,
     },
-    /// `egress <list>`, run by a gateway container: the command line only.
+    /// `egress <list> [<socket>]`, run by a gateway: the command line only.
     Egress {
         list: String,
+        socket: Option<String>,
+    },
+    /// `confined <socket> <argv...>`, the first process of a sandbox: the command line only.
+    Confined {
+        socket: String,
+        argv: Vec<String>,
+    },
+    /// `forward <name>:<port>`, run by the front of an isolated workspace: the command line only.
+    Forward {
+        target: String,
     },
     Run(Request),
 }
@@ -181,6 +191,17 @@ pub fn wants_json(args: &[OsString]) -> bool {
 
 /// `model` is `$SPILLWAY_MODEL`.
 pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, ContractError> {
+    // First: what follows is the command of an agent, whose options are its own.
+    if args.first().is_some_and(|a| a == "confined") {
+        let given: Option<Vec<&str>> = args[1..].iter().map(|a| a.to_str()).collect();
+        let Some([socket, argv @ ..]) = given.as_deref() else {
+            return Err(usage("confined takes <socket> <argv...>, in UTF-8".into()));
+        };
+        return Ok(Invocation::Confined {
+            socket: (*socket).into(),
+            argv: argv.iter().map(ToString::to_string).collect(),
+        });
+    }
     let mut words = Vec::new();
     let mut actor = None;
     let mut args = args.iter().map(|a| {
@@ -228,8 +249,18 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
             agent_user: agent_user.into(),
         });
     }
-    if let ["egress", list] = words[..] {
-        return Ok(Invocation::Egress { list: list.into() });
+    if let ["egress", list, ref socket @ ..] = words[..] {
+        if socket.len() < 2 {
+            return Ok(Invocation::Egress {
+                list: list.into(),
+                socket: socket.first().map(ToString::to_string),
+            });
+        }
+    }
+    if let ["forward", target] = words[..] {
+        return Ok(Invocation::Forward {
+            target: target.into(),
+        });
     }
     if let ["agent", "supervise", slug] = words[..] {
         return Ok(Invocation::Supervise { slug: slug.into() });

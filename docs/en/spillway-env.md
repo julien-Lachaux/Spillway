@@ -294,12 +294,12 @@ Over RPC, `agent.start` takes `slug`, `role`, `provider`, `model`, `brief` (64 K
 `agent.start` and `agent.stop` are refused to an actor other than `operator` or `orchestrator`.
 
 **Isolation.** Agents run directly on the environment, under the shared agent account
-(`agents.isolation = "shared"`, the default), or each in a [container of its
-own](#agents-in-containers) (`"container"`). The definition is read at the default base branch (as last
-fetched) and in the workspace's worktree: either one is enough to ask for containers. When one of them
+(`agents.isolation = "standard"`, the default), or each in a [sandbox](#agents-in-a-sandbox)
+(`"sandbox"`) or a [container of its own](#agents-in-containers) (`"container"`). The definition is read at the default base branch (as last
+fetched) and in the workspace's worktree: either one is enough to ask for isolation, and the base branch's mode wins. When one of them
 cannot be read, `agent start` answers `not_configured`; it never falls back to the environment. The
-`isolation` check of `environment check` fails while projects mix both modes: an agent of the shared
-account can reach every worktree.
+`isolation` check of `environment check` fails while `standard` projects are beside isolated ones: an
+agent of the shared account can reach every worktree.
 
 **Providers** are configured by the operator in `providers.toml`, beside the settings file
 (`/etc/spillway/providers.toml`, root's, on a remote environment; `~/.config/spillway/` on a
@@ -383,11 +383,103 @@ stay in the worktree, for the next attempt. Repositories it created are left out
 **Limits**:
 
 - `workspace.up` and `workspace.down` of the project do not run: they are free commands, on files an
-  agent wrote. `workspace up` answers `not_configured` when the definition declares one.
+  agent wrote. The project [declares its containers](#application-of-an-isolated-project) instead.
+  `workspace up` answers `not_configured` when it only declares a command.
 - A project with submodules is refused.
 - `agent logs` gives the last 5000 lines once the session has ended.
 - A listed domain is a way out for whatever the agent can read. Keep the list short.
 - Filters of the environment's own Git configuration, such as LFS, run on files the agent wrote.
+
+### Agents in a sandbox
+
+For a project whose definition has `agents.isolation = "sandbox"`. The agent runs the programs installed
+on the environment, without an image, and sees the same files and the same way out as [in a
+container](#agents-in-containers): `/workspace`, `/agent`, the listed domain names only, its work committed
+for it. The environment's `/usr` is read-only; the home folders, `/run` and the settings do not exist for it.
+Linux only. On WSL 2 it has not been tried yet: whether an agent can start a Windows program, which would run
+outside the sandbox, is not known. Until then, turn that off there: `enabled=false` under `[interop]` in `/etc/wsl.conf`.
+
+The operator prepares the environment once. Until then `agent start` answers `not_configured`, saying what
+is missing, and `environment check` says it too as soon as a project asks for this mode:
+
+1. **bubblewrap** 0.8 or later (package `bubblewrap`), and a session of the service manager for the agent
+   account (`loginctl enable-linger`), which applies the limits (`SPILLWAY_AGENT_CONTAINER_*`).
+2. **On Ubuntu 23.10 and later**, AppArmor forbids it by default. Allow this program only, as root, in
+   `/etc/apparmor.d/bwrap`, then run `apparmor_parser -r /etc/apparmor.d/bwrap`:
+
+   ```
+   abi <abi/4.0>,
+   include <tunables/global>
+   profile bwrap /usr/bin/bwrap flags=(unconfined) {
+     userns,
+   }
+   ```
+
+   Do not turn the restriction off for the whole system.
+3. **Provider and domain names**: `[providers.<name>.container]` and `egress.toml`, as
+   [for containers](#agents-in-containers). No image is needed.
+4. **Tools installed outside `/usr`**: list their folders in `sandbox.toml`, beside the settings file
+   (root's on a remote environment). Every sandbox of the environment sees them, read-only, at the same
+   path. A project cannot add one.
+
+   ```toml
+   folders = ["/opt/node-22", "/home/agent-account/.rustup"]
+   path = ["/opt/node-22/bin"]                                  # before the system's, in PATH
+   env = { RUSTUP_HOME = "/home/agent-account/.rustup" }
+   ```
+
+   A folder that holds more than programs is refused: a home folder, `/etc`, `/opt`, `~/.config`,
+   `~/.cargo` (its `bin` is accepted). So is a folder that is missing.
+
+**Limits**, beside [those of containers](#agents-in-containers):
+
+- The agent can read all of `/usr`: put no secret there. Two projects share the versions of its tools.
+- It talks to the environment's kernel directly: keep it up to date.
+- `/tmp` and the home folder are in memory, 256 MiB each, and count in the limit of the agent.
+- Only the 64-bit programs of the environment run.
+- The applications of the project are containers, and need the container engine.
+
+### Application of an isolated project
+
+`workspace up` creates the containers that the worktree declares:
+
+```toml
+[workspace.containers.app]
+image = "docker.io/library/node:22@sha256:<digest>"
+command = ["npm", "run", "dev"]
+worktree = "read-write"      # the branch's files, in /workspace
+port = 3000                  # this container serves the URL; exactly one does
+tmpfs = ["/tmp"]
+
+[workspace.containers.db]
+image = "docker.io/library/postgres:17@sha256:<digest>"
+env = { POSTGRES_HOST_AUTH_METHOD = "trust" }
+volumes = { data = "/var/lib/postgresql/data" }
+tmpfs = ["/run/postgresql", "/tmp"]
+capabilities = ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]
+```
+
+- **Images** are pulled by the operator, under the agent account, with the gateway's. `workspace up`
+  names the one that is missing.
+- **Network.** The containers reach each other by name (`db:5432`) and nothing else: neither the
+  Internet, nor another workspace, nor the environment. The application must listen on every interface
+  (`0.0.0.0`). Install the dependencies in the worktree with the agent, whose gateway lets the listed
+  domain names through.
+- **Files.** The root file system is read-only. Give a volume or a `tmpfs` to each folder that is
+  written to. Volumes are kept by the next `workspace up` and removed by `workspace down`.
+- **Limits.** Each container has the environment's (`SPILLWAY_WORKSPACE_CONTAINER_*`).
+  `[workspace.limits]` can lower them, not raise them. All of them together also stay under the
+  workspace's ceiling (`SPILLWAY_WORKSPACE_CPUS`, `SPILLWAY_WORKSPACE_MEMORY`), however many there are:
+  above it, the kernel stops one of their processes, and the engine does not always say that memory was
+  the reason. The number of processes is limited per container only.
+- **Start.** The one that serves starts last, without waiting for the others to be ready: it has to
+  try again until they are. A container that stops is not started again.
+- `workspace up` answers `busy` while an agent works in the workspace.
+- **Back to `standard`.** The next `workspace up` removes these containers, then runs the project's command.
+  The volumes stay until `workspace down`.
+
+These containers get `SPILLWAY_WORKSPACE_SLUG`, `SPILLWAY_WORKSPACE_HOST` and `SPILLWAY_WORKSPACE_URL`.
+No approval is asked for: nothing of the project runs on the environment.
 
 ## Definition and tests at the base branch
 
@@ -818,7 +910,8 @@ do not replace them.
 | `SPILLWAY_ROOT` | `~/spillway` | folder of the projects |
 | `SPILLWAY_EDGE_NETWORK` | `edge` | network shared with the proxy |
 | `SPILLWAY_PROXY_PORT` | 8880 | local only: port of the proxy, in the URLs |
-| `SPILLWAY_AGENT_CONTAINER_CPUS`, `..._MEMORY`, `..._PIDS` | 2, `4g`, 512 | limits of the container of an isolated agent |
+| `SPILLWAY_AGENT_CONTAINER_CPUS`, `..._MEMORY`, `..._PIDS` | 2, `4g`, 512 | limits of the container or the sandbox of an isolated agent |
+| `SPILLWAY_WORKSPACE_CPUS`, `SPILLWAY_WORKSPACE_MEMORY` | 2, `2g` | ceiling of all the containers of an isolated workspace together |
 | `SPILLWAY_GATEWAY_IMAGE` | a `distroless/cc` image | image of the gateway of isolated agents, pinned by digest; the message of `agent start` names the default one |
 | `SPILLWAY_METRICS_RETENTION_DAYS` | 30 | days of CPU and memory history, 1 to 365 |
 
