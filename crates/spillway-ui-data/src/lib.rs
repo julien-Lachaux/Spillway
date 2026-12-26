@@ -22,8 +22,8 @@ mod store;
 
 pub use alerts::{alerts, Alert, Notifications, Told};
 pub use attention::{
-    attention, attention_with, set_read, Issue, Onsets, Override, Overrides, Severity, Task,
-    Thresholds, Tracked, Waiting, What,
+    attention, attention_github, attention_with, set_read, Issue, Onsets, Override, Overrides,
+    RuleToFix, Severity, Task, Thresholds, Tracked, Waiting, What,
 };
 pub use curves::{step_for, CurveCache, Range};
 pub use diff::{diff, whole, Line};

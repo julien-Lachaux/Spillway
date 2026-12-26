@@ -22,6 +22,8 @@ struct World {
     /// Orchestrators that do not answer while their environment does.
     no_orchestrator: HashSet<String>,
     refused: HashMap<String, ErrorCode>,
+    /// What a refusal of this command says.
+    says: HashMap<String, String>,
     /// Every command sent: `environment command args`.
     sent: Vec<(String, String, Value)>,
     opened: Vec<String>,
@@ -32,6 +34,10 @@ struct World {
     /// Environments where the operator key opens nothing.
     closed: HashSet<String>,
     wrong_passphrase: bool,
+    /// Environments besides `local` and `dev-1`.
+    more: Vec<String>,
+    /// Environments that refuse to move a project out of its group.
+    stuck: HashSet<String>,
 }
 
 #[derive(Clone, Default)]
@@ -59,6 +65,10 @@ impl Fake {
 }
 
 impl Fleet for Fake {
+    fn latest_release(&self) -> Result<Option<String>, String> {
+        Ok(Some("999.0.0".into()))
+    }
+
     fn open_url(&self, url: &str) -> Result<(), String> {
         self.world().opened.push(url.into());
         Ok(())
@@ -70,7 +80,7 @@ impl Fleet for Fake {
             address: address.map(String::from),
             fingerprint: address.map(|a| format!("SHA256:{a}")),
         };
-        Ok(vec![
+        let mut all = vec![
             named("local", None),
             named("dev-1", Some("agent@dev-1")),
             Member {
@@ -78,7 +88,10 @@ impl Fleet for Fake {
                 address: Some("agent@bare".into()),
                 fingerprint: None,
             },
-        ])
+        ];
+        let world = self.world();
+        all.extend(world.more.iter().map(|name| named(name, Some(name))));
+        Ok(all)
     }
 
     fn version(&self, environment: &str, program: Program) -> Result<VersionInfo, Problem> {
@@ -131,9 +144,16 @@ impl Fleet for Fake {
         args: Map<String, Value>,
     ) -> Result<Value, Problem> {
         let mut world = self.world();
+        let grouped = args
+            .get("project")
+            .and_then(Value::as_str)
+            .is_some_and(|project| project.contains('/'));
         world
             .sent
             .push((environment.into(), command.into(), Value::Object(args)));
+        if command == "repo.move" && grouped && world.stuck.contains(environment) {
+            return Err(Problem::Unreachable("no route".into()));
+        }
         if world.silent_from == Some(command) {
             world.silent.insert(environment.into());
         }
@@ -143,7 +163,10 @@ impl Fleet for Fake {
         if let Some(code) = world.refused.get(command) {
             return Err(Problem::Refused(ContractError::new(
                 *code,
-                "refused\u{1b}[2J",
+                world
+                    .says
+                    .get(command)
+                    .map_or("refused\u{1b}[2J", String::as_str),
             )));
         }
         world
@@ -260,6 +283,10 @@ fn actions() -> Vec<(&'static str, Value)> {
         ("task_stop", task.clone()),
         ("task_retry", task.clone()),
         ("task_approve", task),
+        (
+            "task_lower_level",
+            json!({"orchestrator": "dev-1", "task": "t1", "level": 4}),
+        ),
         ("task_create", a_new_task()),
         (
             "project_move",
@@ -356,6 +383,7 @@ fn actions_send_exactly_their_command() {
     }
     for command in [
         "task.approve",
+        "task.lower-level",
         "task.stop",
         "task.retry",
         "worktree.remove",
@@ -399,6 +427,8 @@ fn actions_send_exactly_their_command() {
     assert_eq!(one("workspace.down"), json!({"slug": "a"}));
     let approval = json!({"task": "t1", "level": 3, "by": "operator"});
     assert_eq!(one("task.approve"), approval);
+    let lowered = json!({"task": "t1", "level": 4});
+    assert_eq!(one("task.lower-level"), lowered);
     assert_eq!(one("task.stop"), json!({"task": "t1"}));
     assert_eq!(one("task.retry"), json!({"task": "t1"}));
     let forced = json!({"environment": "dev-1", "slug": "a", "force": true});
@@ -1063,6 +1093,39 @@ fn a_refused_deploy_key_needs_attention_until_it_is_accepted_or_replaced() {
 }
 
 #[test]
+fn only_the_public_half_of_the_key_of_a_known_clone_is_shown() {
+    let s = setup();
+    let args = json!({"environment": "dev-1", "project": "demo"});
+    let list = |remote: &str| {
+        let repository = json!({
+            "project": "demo", "forge": "github.com", "dir": "/r", "remote": remote,
+            "default_branch": "main", "key": {"fingerprint": "SHA256:k"},
+            "has_up_command": true, "min_version": null, "last_fetch": null,
+        });
+        let answer = json!({"repositories": [repository]});
+        s.fleet.answer("dev-1", "repo.list", answer);
+        s.run("check_environment", json!({"environment": "dev-1"}));
+    };
+    let prepared = json!({"project": "demo", "public_key": "ssh-ed25519 AAAA\u{1b}[2J",
+        "fingerprint": "SHA256:k", "key_title": "spillway dev-1", "read": false});
+    s.fleet.answer("dev-1", "repo.prepare", prepared);
+    list("gitlab/acme/demo");
+    assert_eq!(s.code("key_show", args.clone()), "invalid_request");
+    list("github/acme/demo");
+    let shown = s.run("key_show", args.clone());
+    assert_eq!(shown["title"], "spillway dev-1");
+    assert!(!shown["public_key"].as_str().unwrap().contains('\u{1b}'));
+    assert_eq!(shown.as_object().unwrap().len(), 2);
+    let other = json!({"environment": "dev-1", "project": "other"});
+    assert_eq!(s.code("key_show", other), "invalid_request");
+    // Asked for the known clone only, and never with `rotate`.
+    let url = json!({"url": "git@github.com:acme/demo.git"});
+    assert_eq!(s.fleet.sent("repo.prepare"), [("dev-1".to_string(), url)]);
+    s.fleet.silence("dev-1");
+    assert_eq!(s.code("key_show", args), "unreachable");
+}
+
+#[test]
 fn a_limit_is_applied_or_left_pending_as_the_environment_answers() {
     let s = setup();
     let limit = |environment: &str, key: &str, value: u32| json!({"environment": environment, "key": key, "value": value});
@@ -1085,6 +1148,77 @@ fn a_limit_is_applied_or_left_pending_as_the_environment_answers() {
         assert_eq!(s.code("environment_limit", bad), "invalid_request");
     }
     assert_eq!(s.fleet.sent("environment.request-limit").len(), 2);
+}
+
+#[test]
+fn roles_and_runner_are_applied_or_left_pending() {
+    let s = setup();
+    let request = |state: &str| json!({"request": {"kind": "roles", "value": [], "state": state}});
+    s.fleet
+        .answer("local", "environment.request-roles", request("done"));
+    s.fleet
+        .answer("dev-1", "environment.request-runner", request("pending"));
+    let args = json!({"environment": "local", "roles": ["dev", "orchestrator"]});
+    assert_eq!(s.run("environment_roles", args), json!({"pending": false}));
+    for runner in [json!(null), json!("dev-1")] {
+        let args = json!({"environment": "dev-1", "runner": runner});
+        assert_eq!(s.run("environment_runner", args), json!({"pending": true}));
+    }
+    let roles = s.fleet.sent("environment.request-roles");
+    assert_eq!(roles[0].1, json!({"roles": ["dev", "orchestrator"]}));
+    let runner = s.fleet.sent("environment.request-runner");
+    assert_eq!(runner[0].1, json!({"runner": null}));
+    assert_eq!(runner[1].1, json!({"runner": "dev-1"}));
+}
+
+#[test]
+fn a_refusal_of_the_environment_reaches_the_view() {
+    let s = setup();
+    s.fleet.world().refused.insert(
+        "environment.request-roles".into(),
+        ErrorCode::InvalidRequest,
+    );
+    let args = json!({"environment": "dev-1", "roles": ["dev"]});
+    assert_eq!(s.code("environment_roles", args), "invalid_request");
+}
+
+#[test]
+fn the_identity_is_read_and_set_without_an_address_coming_back() {
+    let s = setup();
+    let status = json!({"operator_set": true, "use_config_only": true,
+                        "emails": {"github": true, "gitlab": false}});
+    s.fleet.answer("dev-1", "identity.status", status.clone());
+    s.fleet.answer("dev-1", "identity.setup", status.clone());
+    let of = json!({"environment": "dev-1"});
+    assert_eq!(s.run("identity_status", of), status);
+    let args = json!({"environment": "dev-1", "github": "a@example.com",
+                      "gitlab": "b@example.com"});
+    assert_eq!(s.run("identity_setup", args), status);
+    let sent = s.fleet.sent("identity.setup");
+    let emails = json!({"github": "a@example.com", "gitlab": "b@example.com"});
+    assert_eq!(sent[0].1, json!({ "emails": emails }));
+    // Arguments that do not parse are not repeated either.
+    let wrong = json!({"environment": "dev-1", "github": ["a@example.com"], "gitlab": ""});
+    assert_eq!(s.code("identity_setup", wrong), "invalid_request");
+}
+
+#[test]
+fn a_refusal_of_the_identity_is_given_without_the_addresses() {
+    let s = setup();
+    let command = "identity.setup";
+    // The first address is the end of the second.
+    let said = "cannot write b.a@example.com nor a@example.com (a@example.com)";
+    s.fleet
+        .world()
+        .refused
+        .insert(command.into(), ErrorCode::InvalidRequest);
+    s.fleet.world().says.insert(command.into(), said.into());
+    let args = json!({"environment": "dev-1", "github": "a@example.com",
+                      "gitlab": "b.a@example.com"});
+    let error = s.app.dispatch("identity_setup", args).unwrap_err();
+    assert_eq!(error.code, "invalid_request");
+    assert_eq!(error.message, "cannot write … nor … (…)");
+    assert_eq!(error.subject, None);
 }
 
 #[test]
@@ -1188,14 +1322,227 @@ fn the_agents_of_a_project_come_from_its_definition() {
 }
 
 #[test]
-fn the_form_for_a_new_github_app_is_opened_without_an_address_from_the_view() {
+fn the_pages_of_the_account_setup_are_opened() {
     let s = setup();
-    s.run("github_app_open", json!({}));
+    for page in ["new-app", "device", "apps"] {
+        s.run("github_page", json!({"page": page}));
+    }
     let opened = s.fleet.world().opened.clone();
-    assert_eq!(opened.len(), 1);
     assert!(opened[0].starts_with("https://github.com/settings/apps/new?"));
-    let with_address = json!({"url": "https://example.com"});
-    assert_eq!(s.code("github_app_open", with_address), "invalid_request");
+    assert!(opened[0].contains("&name=spillway-"), "{}", opened[0]);
+    assert_eq!(
+        opened[1..],
+        [
+            "https://github.com/login/device",
+            "https://github.com/settings/apps"
+        ]
+    );
+}
+
+/// Levels 1 to 2, the second on validation: `demo` is private, `demo-open` is not.
+const MATRIX: &str = r#"format = 1
+[[levels]]
+number = 1
+meaning = "trivial"
+[[levels]]
+number = 2
+meaning = "critical"
+[[models]]
+id = "a/paid@1"
+provider = "a"
+access = "subscription"
+level = 1
+[[models]]
+id = "b/free@1"
+provider = "b"
+access = "free"
+level = 1
+private_code = true
+[[models]]
+id = "c/top@1"
+provider = "c"
+access = "subscription"
+level = 2
+validation = true
+[[models]]
+id = "c/single@1"
+provider = "c"
+access = "free"
+level = 1
+lane = "single"
+[projects.demo-open]
+private = false
+"#;
+
+#[test]
+fn the_matrix_says_what_a_new_task_needs() {
+    let setup = setup();
+    std::fs::write(setup.folder.path().join("routing.toml"), MATRIX).unwrap();
+    let matrix = setup.run("model_matrix", json!({}));
+    let agent: Vec<(&str, bool)> = matrix["models"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["lane"] == "agent")
+        .map(|m| {
+            (
+                m["id"].as_str().unwrap(),
+                m["private_code"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        agent,
+        [("b/free@1", true), ("a/paid@1", false), ("c/top@1", false)]
+    );
+    assert_eq!(matrix["public_projects"], json!(["demo-open"]));
+    assert_eq!(matrix["level_5_projects"], json!([]));
+    assert_eq!(
+        matrix["level_5_agents"],
+        json!(["project-lead", "review-release"])
+    );
+}
+
+#[test]
+fn a_task_that_failures_moved_up_is_approved_at_the_highest_level() {
+    let setup = setup();
+    std::fs::write(setup.folder.path().join("routing.toml"), MATRIX).unwrap();
+    let mut task = a_task("waiting", json!("approval"));
+    task["level"] = json!(1);
+    let shown = json!({ "task": task });
+    setup.fleet.answer("dev-1", "task.show", shown);
+    setup.fleet.answer("dev-1", "task.approve", json!({}));
+    setup.run(
+        "task_approve",
+        json!({"orchestrator": "dev-1", "task": "t1"}),
+    );
+    let sent = setup.fleet.sent("task.approve");
+    assert_eq!(sent[0].1["level"], 2);
+}
+
+#[test]
+fn an_update_is_asked_only_to_a_newer_stable_version() {
+    let s = setup();
+    assert_eq!(
+        s.run("latest_release", json!({})),
+        json!({"latest": "999.0.0"})
+    );
+    let installed = VersionInfo::current().version;
+    for version in [installed.as_str(), "0.0.1", "999.0.0-rc.1", "newest"] {
+        let args = json!({"environment": "dev-1", "version": version});
+        assert_eq!(s.code("environment_update", args), "update_refused");
+    }
+    assert!(s.fleet.sent("environment.request-update").is_empty());
+
+    let pending = json!({"request": {"state": "pending"}});
+    s.fleet
+        .answer("dev-1", "environment.request-update", pending);
+    let args = json!({"environment": "dev-1", "version": "999.0.0"});
+    assert_eq!(
+        s.run("environment_update", args.clone()),
+        json!({"pending": true})
+    );
+    assert_eq!(
+        s.fleet.sent("environment.request-update"),
+        [("dev-1".into(), json!({"version": "999.0.0"}))]
+    );
+    s.fleet.silence("dev-1");
+    assert_eq!(s.code("environment_update", args), "unreachable");
+}
+
+#[test]
+fn the_defaults_are_kept_and_forget_an_environment_that_leaves() {
+    let mut s = setup();
+    assert!(!s.folder.path().join("ui.toml").exists());
+    let chosen = json!({"orchestrator": "dev-1", "execution": "dev-1"});
+    s.run("save_configuration", json!({"defaults": chosen}));
+    s.restart();
+    assert_eq!(s.run("configuration", json!({}))["defaults"], chosen);
+    let long = json!({"defaults": {"orchestrator": "a".repeat(65)}});
+    assert_eq!(s.code("save_configuration", long), "invalid_request");
+}
+
+#[test]
+fn one_provider_can_be_tested_and_the_matrix_is_read_in_the_order_of_the_pick() {
+    let s = setup();
+    s.fleet
+        .answer("dev-1", "provider.list", json!({"providers": []}));
+    s.run("provider_test", json!({"provider": "example"}));
+    assert!(s
+        .fleet
+        .sent("provider.list")
+        .iter()
+        .any(|(_, a)| *a == json!({"test": true, "provider": "example"})));
+
+    let none = json!({"levels": [], "models": [], "public_projects": [],
+                      "level_5_projects": [], "level_5_agents": [], "problem": null});
+    assert_eq!(s.run("model_matrix", json!({})), none);
+    let file = s.folder.path().join("routing.toml");
+    std::fs::write(&file, "format = 9").unwrap();
+    assert!(s.run("model_matrix", json!({}))["problem"].is_string());
+    let model = |id: &str, access: &str| {
+        format!("[[models]]\nid = \"{id}\"\nprovider = \"p\"\naccess = \"{access}\"\nlevel = 1\nvalidation = true\n")
+    };
+    let text = format!(
+        "format = 1\n[[levels]]\nnumber = 1\nmeaning = \"trivial\"\n{}{}",
+        model("paid@1", "subscription"),
+        model("free@1", "free")
+    );
+    std::fs::write(&file, text).unwrap();
+    let matrix = s.run("model_matrix", json!({}));
+    assert_eq!(matrix["problem"], json!(null));
+    assert_eq!(matrix["models"][0]["id"], "free@1");
+    assert_eq!(matrix["models"][1]["id"], "paid@1");
+}
+
+#[test]
+fn an_environment_that_gave_no_providers_is_named() {
+    let s = setup();
+    let listed = json!({"providers": [], "unreachable": ["old-env", "old-env", "a\u{1b}b", 3]});
+    s.fleet.answer("dev-1", "provider.list", listed);
+    let answer = s.run("configuration", json!({}));
+    let named = answer["unanswered"].as_array().unwrap();
+    assert_eq!(named.len(), 2);
+    assert!(named.contains(&json!("old-env")));
+    assert!(!named.iter().any(|n| n.as_str().unwrap().contains('\u{1b}')));
+}
+
+#[test]
+fn the_watcher_tells_what_is_new_once_and_counts_for_the_icon() {
+    let mut setup = setup();
+    let first = setup.app.watch(false).unwrap();
+    assert_eq!(first.alerts, [], "what is already there is on the screen");
+    let waiting = first.waiting;
+
+    setup.fleet.silence("dev-1");
+    setup.restart();
+    let watched = setup.app.watch(false).unwrap();
+    let titles: Vec<_> = watched.alerts.iter().map(|a| a.title.as_str()).collect();
+    assert_eq!(titles, ["Environnement injoignable"]);
+    assert_eq!(watched.alerts[0].body, "dev-1");
+    assert!(watched.waiting > waiting);
+    // Not again, after a restart either.
+    setup.restart();
+    assert_eq!(setup.app.watch(false).unwrap().alerts, []);
+}
+
+#[test]
+fn the_choices_about_the_alerts_are_kept_and_written_only_once_changed() {
+    let setup = setup();
+    let file = setup.folder.path().join("ui.toml");
+    let on = setup.run("configuration", json!({}))["notifications"].clone();
+    assert_eq!(on["task_done"], json!(true));
+    assert_eq!(on["update"], json!(false));
+    setup.run("save_configuration", json!({"shortcuts_enabled": true}));
+    assert!(!fs::read_to_string(&file).unwrap().contains("notifications"));
+
+    let mut chosen = on;
+    chosen["tray"] = json!(false);
+    let saved = setup.run("save_configuration", json!({"notifications": chosen}));
+    assert_eq!(saved["notifications"], chosen);
+    assert!(!setup.app.notifications().unwrap().tray);
+    let bad = json!({"notifications": {"nonsense": true}});
+    assert_eq!(setup.code("save_configuration", bad), "invalid_request");
 }
 
 /// The lines of the journal the workstation recorded, the newest first.
@@ -1347,44 +1694,6 @@ fn every_page_of_the_events_is_read() {
         .map(|(_, a)| &a["after"])
         .collect();
     assert_eq!(after, [&json!(0), &json!(1000)]);
-}
-
-#[test]
-fn the_watcher_tells_what_is_new_once_and_counts_for_the_icon() {
-    let mut setup = setup();
-    let first = setup.app.watch(false).unwrap();
-    assert_eq!(first.alerts, [], "what is already there is on the screen");
-    let waiting = first.waiting;
-
-    setup.fleet.silence("dev-1");
-    setup.restart();
-    let watched = setup.app.watch(false).unwrap();
-    let titles: Vec<_> = watched.alerts.iter().map(|a| a.title.as_str()).collect();
-    assert_eq!(titles, ["Environnement injoignable"]);
-    assert_eq!(watched.alerts[0].body, "dev-1");
-    assert!(watched.waiting > waiting);
-    // Not again, after a restart either.
-    setup.restart();
-    assert_eq!(setup.app.watch(false).unwrap().alerts, []);
-}
-
-#[test]
-fn the_choices_about_the_alerts_are_kept_and_written_only_once_changed() {
-    let setup = setup();
-    let file = setup.folder.path().join("ui.toml");
-    let on = setup.run("configuration", json!({}))["notifications"].clone();
-    assert_eq!(on["task_done"], json!(true));
-    assert_eq!(on["update"], json!(false));
-    setup.run("save_configuration", json!({"shortcuts_enabled": true}));
-    assert!(!fs::read_to_string(&file).unwrap().contains("notifications"));
-
-    let mut chosen = on;
-    chosen["tray"] = json!(false);
-    let saved = setup.run("save_configuration", json!({"notifications": chosen}));
-    assert_eq!(saved["notifications"], chosen);
-    assert!(!setup.app.notifications().unwrap().tray);
-    let bad = json!({"notifications": {"nonsense": true}});
-    assert_eq!(setup.code("save_configuration", bad), "invalid_request");
 }
 
 /// `workspace.up` of `demo`, covering one script.
@@ -1664,6 +1973,120 @@ fn a_page_of_github_is_opened_by_its_name_only() {
         assert_eq!(s.code("github_page", args), "invalid_request");
     }
     assert_eq!(s.fleet.world().opened.len(), opened.len());
+}
+
+/// `demo`, without a group, cloned on these environments, which can all move it.
+fn cloned_on(fleet: &Fake, names: &[&str]) {
+    let clone = json!({
+        "project": "demo", "forge": "github.com", "dir": "/r", "remote": "github/acme/demo",
+        "default_branch": "main", "key": {"fingerprint": null}, "has_up_command": true,
+        "min_version": null, "last_fetch": null,
+    });
+    for name in names {
+        fleet.answer(name, "repo.list", json!({"repositories": [clone]}));
+        fleet.answer(name, "workspace.list", json!({"workspaces": []}));
+        fleet.answer(name, "status", json!({"projects": []}));
+        fleet.answer(name, "repo.move", json!({}));
+    }
+}
+
+#[test]
+fn every_environment_is_asked_to_move_back_and_those_that_cannot_are_named() {
+    let s = setup();
+    let like_dev: Vec<(String, Value)> = {
+        let world = s.fleet.world();
+        let of = world.answers.iter().filter(|((on, _), _)| on == "dev-1");
+        of.map(|((_, command), data)| (command.clone(), data.clone()))
+            .collect()
+    };
+    for name in ["dev-2", "dev-3"] {
+        s.fleet.world().more.push(name.into());
+        for (command, data) in &like_dev {
+            s.fleet.answer(name, command, data.clone());
+        }
+    }
+    cloned_on(&s.fleet, &["local", "dev-1", "dev-2", "dev-3"]);
+    let to = json!({"project": "demo", "group": "shop"});
+    s.run("project_regroup", to.clone());
+    let order: Vec<String> = s
+        .fleet
+        .sent("repo.move")
+        .into_iter()
+        .map(|(on, _)| on)
+        .collect();
+    assert_eq!(order.len(), 4);
+
+    // The last one refuses; the first and the third cannot come back, the second can.
+    let refusing = (order[3].clone(), "repo.move".to_string());
+    s.fleet.world().answers.remove(&refusing);
+    let stuck = [order[0].clone(), order[2].clone()];
+    s.fleet.world().stuck.extend(stuck.clone());
+    let error = s.app.dispatch("project_regroup", to).unwrap_err();
+    assert_eq!(error.code, "half_moved");
+    assert_eq!(error.subject, Some(stuck.join(", ")));
+    let back = json!({"project": "shop/demo", "group": null});
+    let sent = s.fleet.sent("repo.move");
+    let asked: Vec<&String> = sent
+        .iter()
+        .filter(|(_, args)| *args == back)
+        .map(|(on, _)| on)
+        .collect();
+    assert_eq!(asked, [&order[0], &order[1], &order[2]]);
+}
+
+#[test]
+fn a_project_changes_group_everywhere_or_nowhere() {
+    let s = setup();
+    cloned_on(&s.fleet, &["local", "dev-1"]);
+    let to = |group: Value| json!({"project": "demo", "group": group});
+    s.run("project_regroup", to(json!("shop")));
+    let sent = s.fleet.sent("repo.move");
+    assert_eq!(sent.len(), 2);
+    assert!(sent.iter().all(|(_, args)| *args == to(json!("shop"))));
+    // Already there, or unknown: nothing is sent.
+    s.run("project_regroup", to(Value::Null));
+    let unknown = json!({"project": "other", "group": "shop"});
+    assert_eq!(s.code("project_regroup", unknown), "invalid_request");
+    assert_eq!(s.fleet.sent("repo.move").len(), 2);
+
+    // The second environment refuses: the first is moved back.
+    let before = s.fleet.sent("repo.move").len();
+    let last = sent[1].0.clone();
+    let key = (last.clone(), "repo.move".to_string());
+    s.fleet.world().answers.remove(&key);
+    assert_eq!(
+        s.code("project_regroup", to(json!("shop"))),
+        "unknown_command"
+    );
+    let sent = s.fleet.sent("repo.move");
+    let back = json!({"project": "shop/demo", "group": null});
+    assert_eq!(sent[before + 2], (sent[before].0.clone(), back));
+    s.fleet.answer(&last, "repo.move", json!({}));
+
+    let count = s.fleet.sent("repo.move").len();
+    s.fleet.answer(
+        "dev-1",
+        "status",
+        json!({"state": "running", "projects": [{"project": "demo"}]}),
+    );
+    let managed = s
+        .app
+        .dispatch("project_regroup", to(json!("shop")))
+        .unwrap_err();
+    assert_eq!(managed.code, "project_managed");
+    assert_eq!(managed.subject.as_deref(), Some("dev-1"));
+    s.fleet.answer("dev-1", "status", json!({"projects": []}));
+    let mut workspace = sample()["workspaces"][0].clone();
+    workspace["project"] = json!("demo");
+    s.fleet.answer(
+        "dev-1",
+        "workspace.list",
+        json!({"workspaces": [workspace]}),
+    );
+    assert_eq!(s.code("project_regroup", to(json!("shop"))), "repo_in_use");
+    s.fleet.silence("dev-1");
+    assert_ne!(s.code("project_regroup", to(json!("shop"))), "repo_in_use");
+    assert_eq!(s.fleet.sent("repo.move").len(), count);
 }
 
 fn save(name: &str, context: Value, create: bool) -> Value {

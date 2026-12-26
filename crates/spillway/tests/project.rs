@@ -785,7 +785,7 @@ fn the_mode_of_the_agents_changes_by_a_pull_request() {
 fn a_mode_that_cannot_be_asked_for_leaves_no_clone() {
     let isolated = format!("{DEFINITION}[agents]\nisolation = \"container\"\n");
     let home = with_definition(&isolated, &base64(&isolated));
-    let o = home.run(&["project", "mode", "acme/demo", "sandbox"]);
+    let o = home.run(&["project", "mode", "acme/demo", "shared"]);
     assert_eq!(o.status.code(), Some(2));
     home.write("refused", "");
     let shared = ["project", "mode", "acme/demo", "standard"];

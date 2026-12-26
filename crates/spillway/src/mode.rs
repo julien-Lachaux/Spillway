@@ -88,6 +88,7 @@ pub fn change(
     let branch = format!("{BRANCH}{isolation}-{now}");
     let title = match isolation {
         "container" => "chore: run the agents in containers",
+        "sandbox" => "chore: run the agents in a sandbox",
         _ => "chore: run the agents under the shared account",
     };
     let folder = state_folder()?.join("mode").join(full.replace('/', "--"));
@@ -186,7 +187,7 @@ fn mode(full: &str, text: &str, pending: Option<Pending>) -> Result<Mode, Failur
         toml::from_str(text).map_err(|_| failed("the definition is invalid"))?;
     Ok(Mode {
         repository: full.into(),
-        isolation: ISOLATIONS[usize::from(settings.container)],
+        isolation: settings.isolation.name(),
         image: settings.image().map(str::to_string),
         has_up_command: tree.get("workspace").is_some_and(|w| w.get("up").is_some()),
         pending,

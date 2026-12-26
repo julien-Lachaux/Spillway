@@ -40,6 +40,9 @@ sa version.
   Les flèches se déplacent dans le « ⋯ » d'une ligne.
 - « Orchestrateur » a les onglets « Tâches », « Projets » (déplacer un projet) et « Processus ». La page d'une
   tâche donne sa carte, sa pull request et l'atelier où essayer le travail.
+- Une nouvelle tâche rappelle les modèles de son niveau, lus dans le `routing.toml` de ce poste ; la
+  matrice en choisit un, il n'y a pas de choix manuel. Une tâche de niveau 5 peut être validée dès sa
+  création. Une tâche qui attend le niveau le plus haut peut être validée, ou passée au niveau du dessous.
 - « Aperçu » mène à un nouvel atelier ou une nouvelle tâche et montre l'orchestrateur de chaque projet.
   « Journal » filtre par environnement, projet, agent, type et gravité. Il montre les tentatives des agents,
   les passages des règles, et ce qui a changé dans les ateliers, les environnements et les projets. Ces
@@ -96,10 +99,15 @@ ligne de commande ([spec](../../specs/spec-ui-data.md#setting-up-environment-git
 
 - **Ajouter un environnement** prend l'adresse et les rôles de la machine, essaie la connexion, montre où mène
   vraiment l'adresse et l'empreinte de la clé d'hôte, puis ajoute la machine une fois que vous avez confirmé.
-  Les rôles remplacent ceux de la machine.
-- **Votre GitHub App**, au premier lancement, sur la page de liaison et dans **Configuration > GitHub**, ouvre
-  le formulaire de GitHub déjà rempli et enregistre le client id de
-  [votre app](projects.md#votre-github-app-une-fois). La liaison est proposée une fois qu'il y en a une.
+  Les rôles remplacent ceux de la machine : si cela en retirait, ou s'ils ne peuvent pas être lus, la fenêtre
+  le dit et attend que vous choisissiez entre les remplacer et les garder.
+- La page d'un environnement change ses rôles (**Modifier les rôles**), son runner (**Modifier le runner**) et
+  son identité Git (**Configurer**). Les adresses e-mail sont envoyées à l'environnement et ne sont plus jamais
+  affichées.
+- **Votre GitHub App**, au premier lancement, sur la page de liaison et dans **Configuration > GitHub**, se met
+  en place en [quatre étapes guidées](guide/github.md) : créer
+  [votre app](projects.md#votre-github-app-une-fois), donner son client id, lier votre compte, installer l'app.
+  Chaque étape est vérifiée, et la configuration peut être quittée puis reprise.
 - **Configuration > GitHub** montre le compte lié et permet de le délier. Cela n'efface que les jetons de ce
   poste ; la page dit comment révoquer l'accès sur GitHub.
 - **Créer un projet** et **Lier un dépôt existant** demandent quoi et où, puis vérifient tout ce dont le
@@ -123,6 +131,18 @@ ligne de commande ([spec](../../specs/spec-ui-data.md#setting-up-environment-git
   est listé pour être repris ou abandonné ; l'abandonner le retire seulement de la liste, et ne défait rien sur
   GitHub ni sur l'environnement. Restez sur la page pendant qu'il tourne : la quitter laisse finir l'étape en
   cours et n'en commence pas d'autre.
+- La page d'un projet lit son dépôt sur GitHub à l'ouverture, et à la demande. **Règles GitHub** compare chaque
+  ruleset à celle que le projet attend
+  ([`[[github.rules]]`](../../specs/spec-project-definition.md#expected-github-settings-github)) : en rouge
+  quand elle manque ou est désactivée, en orange quand elle diffère. Parmi les contrôles, Spillway n'exige que
+  les deux revues (pull request et sécurité), que la CI du projet lance et publie sous les noms donnés par le
+  projet (`[github.reviews]`) ; les autres sont montrés sans être comparés. Spillway ne voit jamais qui peut
+  contourner une ruleset. **Terminer les réglages** parcourt ce qui reste, une étape à la fois : l'accès de
+  l'app, la clé de déploiement, les rulesets et la branche par défaut. Spillway écrit les fichiers à importer et
+  ouvre la bonne page ; il ne change jamais ces réglages lui-même.
+- **Changer**, à côté du groupe d'un projet, déplace son clone sur tous les environnements, ou sur aucun. C'est
+  refusé tant que le projet a des ateliers ou qu'un orchestrateur le gère, et les commandes déjà approuvées sont
+  à approuver de nouveau.
 
 Elle lance `ssh` et `ssh-keygen` pour un environnement, `curl` et le trousseau du système pour GitHub, `git` et
 `spillway-project` pour adopter Spillway. Les programmes du système doivent être dans le `PATH` de l'application.
@@ -278,4 +298,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 5b1b392c1e13b84b215949927aad3f1f0bf0acaa -->
+<!-- translates: 0017a6acdd8b731ded0f139183f589215b758cc7 -->

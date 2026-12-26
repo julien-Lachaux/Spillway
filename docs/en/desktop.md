@@ -39,6 +39,9 @@ checks its list of commands, its permissions, its content security policy and it
   move inside a row's "⋯".
 - "Orchestrateur" has the tabs "Tâches", "Projets" (move a project) and "Processus". A task's page
   links its card, its pull request and the workspace where the work can be tried.
+- A new task recalls the models of its level, read from this workstation's `routing.toml`; the
+  matrix picks one, there is no manual choice. A level 5 task can be validated as it is created. A
+  task that waits for the highest level can be approved, or moved to the level below.
 - "Aperçu" leads to a new workspace or task and shows each project's orchestrator. "Journal"
   filters by environment, project, agent, type and severity. It shows the
   attempts of the agents, the passes of the rules, and what changed in workspaces, environments and
@@ -95,10 +98,15 @@ the command line does ([spec](../../specs/spec-ui-data.md#setting-up-environment
 
 - **Ajouter un environnement** takes the address and the roles of the machine, tests the connection,
   shows where the address really leads and the fingerprint of the host key, and adds the machine once
-  you confirm it. The roles replace those the machine has.
-- **Votre GitHub App**, in the first launch, the linking page and **Configuration > GitHub**, opens
-  GitHub's form already filled in and saves the client id of [your app](projects.md#your-github-app-once).
-  Linking is offered once there is one.
+  you confirm it. The roles replace those the machine has: when this would remove some, or when they
+  cannot be read, the window names them and waits for you to choose between replacing and keeping them.
+- The page of an environment changes its roles (**Modifier les rôles**), its runner (**Modifier le
+  runner**) and its Git identity (**Configurer**). The e-mail addresses are sent to the environment
+  and never shown again.
+- **Votre GitHub App**, in the first launch, the linking page and **Configuration > GitHub**, is set
+  up in [four guided steps](guide/github.md): create [your app](projects.md#your-github-app-once),
+  give its client id, link your account, install the app. Each step is checked, and the setup can be
+  left and resumed.
 - **Configuration > GitHub** shows the linked account and unlinks it. Unlinking erases the tokens of
   this computer only; the page says how to revoke the access on GitHub.
 - **Créer un projet** and **Lier un dépôt existant** ask what and where, then check everything the
@@ -124,6 +132,19 @@ the command line does ([spec](../../specs/spec-ui-data.md#setting-up-environment
   stopped is listed to be resumed or abandoned; abandoning removes it from the list only, and undoes
   nothing on GitHub or on the environment. Stay on the page while it runs: leaving lets the current
   step finish and starts no other.
+- The page of a project reads its repository on GitHub when it opens, and on request. **Règles
+  GitHub** compares each ruleset with the one the project expects
+  ([`[[github.rules]]`](../../specs/spec-project-definition.md#expected-github-settings-github)): in
+  red when it is missing or disabled, in orange when it differs. Of the status checks, Spillway
+  requires the two reviews only (pull request and security), which the CI of the project runs and
+  reports under the names the project gives them (`[github.reviews]`); the others are shown without
+  being compared. Who may bypass a ruleset is never
+  visible to Spillway. **Terminer les réglages** goes through what is left, one step at a time: the
+  access of the app, the deploy key, the rulesets and the default branch. Spillway writes the files
+  to import and opens the right page; it never changes these settings itself.
+- **Changer**, beside the group of a project, moves its clone on every environment, or on none. It is
+  refused while the project has workspaces or an orchestrator manages it, and the commands that were
+  approved are to be approved again.
 
 It runs
 `ssh` and `ssh-keygen` for an environment, `curl` and the system keychain for GitHub, and `git` and

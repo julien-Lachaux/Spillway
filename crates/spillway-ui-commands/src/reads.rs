@@ -1,5 +1,7 @@
 //! The reading commands.
 
+use std::collections::BTreeSet;
+
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -8,9 +10,10 @@ use spillway::transport::Program;
 use spillway_common::environment::{History, Role};
 use spillway_common::workspace::{ContainerUsage, LogEntry, Route, Worktree};
 use spillway_orchestrator::task::Task;
+use spillway_routing::{plain, Lane, LoadError};
 use spillway_ui_data::{
-    attention_with, projects, reading, set_read, Issue, Kind, Project, Range, Reading, Snapshot,
-    Status, Tracked,
+    attention_github, attention_with, projects, reading, set_read, Issue, Kind, Project, Range,
+    Reading, Severity, Snapshot, Status, Tracked,
 };
 
 use crate::app::{lock, now, App};
@@ -81,6 +84,42 @@ struct Provider {
     configured: bool,
     /// `null`: not tested.
     responds: Option<bool>,
+    /// What the operator wrote of it; absent from an older environment or orchestrator.
+    #[serde(default)]
+    quota: Option<String>,
+    #[serde(default)]
+    note: Option<String>,
+}
+
+/// The matrix of `routing.toml` on this workstation, read only.
+#[derive(Debug, Serialize)]
+pub(crate) struct ModelMatrix {
+    levels: Vec<MatrixLevel>,
+    /// By level, then lane, each in the order of the pick: free first, then subscription.
+    models: Vec<MatrixModel>,
+    /// Every other project is private: only models with `private_code` get it.
+    public_projects: Vec<String>,
+    level_5_projects: Vec<String>,
+    level_5_agents: Vec<String>,
+    /// Why the file cannot be used. With no level and no problem, there is no file.
+    problem: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct MatrixLevel {
+    number: u32,
+    meaning: String,
+}
+
+#[derive(Debug, Serialize)]
+struct MatrixModel {
+    level: u32,
+    lane: &'static str,
+    id: String,
+    provider: String,
+    access: &'static str,
+    validation: bool,
+    private_code: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -90,7 +129,11 @@ pub(crate) struct Configuration {
     shortcuts_enabled: bool,
     shortcuts: std::collections::BTreeMap<String, String>,
     providers: Vec<Provider>,
+    /// The environments an orchestrator asked and got no providers from: a silent one, or one
+    /// whose `spillway-env` refuses its `providers.toml`.
+    unanswered: Vec<String>,
     welcome: settings::Welcome,
+    defaults: settings::Defaults,
     notifications: spillway_ui_data::Notifications,
     /// The operator key comes from `ssh-agent`: no passphrase is asked.
     ssh_agent: bool,
@@ -166,8 +209,11 @@ impl<F: Fleet> App<F> {
         let kept = settings::load(&self.config)?;
         let at = jiff::Timestamp::from_second(now()).map_err(|_| CommandError::answer())?;
 
+        let to_fix = self.rules_to_fix()?;
+
         let mut store = lock(&self.store);
         let mut onsets = store.onsets()?;
+        let before = onsets.clone();
         // An orchestrator that did not answer keeps what it had raised, like a silent
         // environment: it is not a new notification when it comes back.
         let held: Vec<_> = onsets
@@ -189,6 +235,13 @@ impl<F: Fleet> App<F> {
             &at.to_string(),
         );
         onsets.extend(held);
+        issues.extend(attention_github(
+            &to_fix,
+            &before,
+            &mut onsets,
+            &at.to_string(),
+        ));
+        issues.sort_by_key(|issue| issue.severity != Severity::Danger);
         store.save_onsets(&onsets)?;
         set_read(&mut issues, &store)?;
         Ok(issues)
@@ -354,34 +407,111 @@ impl<F: Fleet> App<F> {
         Ok(all)
     }
 
+    /// The `routing.toml` of this workstation, read at each call. The orchestrators apply their
+    /// copy of it.
+    pub(crate) fn load_matrix(&self) -> Result<spillway_routing::Matrix, CommandError> {
+        spillway_routing::load(&self.config.join("routing.toml")).map_err(|_| {
+            CommandError::new(
+                "matrix_unavailable",
+                "no usable matrix on this workstation: run 'spillway routing check'",
+            )
+        })
+    }
+
     pub(crate) fn configuration(&self) -> Result<Configuration, CommandError> {
-        self.configured(false)
+        self.configured(None)
     }
 
-    /// The configuration, after the providers' own test commands ran.
-    pub(crate) fn provider_test(&self) -> Result<Configuration, CommandError> {
-        self.configured(true)
+    /// The configuration, after the providers' own test commands ran: all of them, or the one
+    /// of `provider`.
+    pub(crate) fn provider_test(
+        &self,
+        provider: Option<&str>,
+    ) -> Result<Configuration, CommandError> {
+        self.configured(Some(provider))
     }
 
-    fn configured(&self, test: bool) -> Result<Configuration, CommandError> {
+    pub(crate) fn model_matrix(&self) -> Result<ModelMatrix, CommandError> {
+        let mut answer = ModelMatrix {
+            levels: Vec::new(),
+            models: Vec::new(),
+            public_projects: Vec::new(),
+            level_5_projects: Vec::new(),
+            level_5_agents: Vec::new(),
+            problem: None,
+        };
+        let path = self.config.join("routing.toml");
+        if !path.exists() {
+            return Ok(answer);
+        }
+        let matrix = match spillway_routing::load(&path) {
+            Ok(matrix) => matrix,
+            Err(LoadError::Unusable(why) | LoadError::Io(why)) => {
+                answer.problem = Some(plain(&why));
+                return Ok(answer);
+            }
+            Err(LoadError::Invalid(_)) => {
+                answer.problem = Some("the file is refused: see 'spillway routing check'".into());
+                return Ok(answer);
+            }
+        };
+        for level in &matrix.levels {
+            answer.levels.push(MatrixLevel {
+                number: level.number,
+                meaning: plain(&level.meaning),
+            });
+            for lane in [Lane::Agent, Lane::Single] {
+                let models = matrix.models_at(level.number, lane);
+                answer
+                    .models
+                    .extend(models.into_iter().map(|m| MatrixModel {
+                        level: m.level,
+                        lane: lane.word(),
+                        id: m.id.clone(),
+                        provider: m.provider.clone(),
+                        access: m.access.word(),
+                        validation: m.validation,
+                        private_code: m.private_code,
+                    }));
+            }
+        }
+        let owned = |names: Vec<&str>| names.into_iter().map(String::from).collect();
+        answer.public_projects = owned(matrix.public_projects());
+        answer.level_5_projects = owned(matrix.level_5_projects());
+        answer.level_5_agents = owned(matrix.level_5_agents());
+        Ok(answer)
+    }
+
+    fn configured(&self, test: Option<Option<&str>>) -> Result<Configuration, CommandError> {
         let settings = settings::load(&self.config)?;
         let environments = self.environments()?;
-        let providers = hosts(&environments)
+        let mut unanswered = BTreeSet::new();
+        let providers: Vec<Provider> = hosts(&environments)
             .filter(|(_, s)| s.status == Status::Ok)
             .filter_map(|(name, _)| {
                 self.fleet.version(name, Program::Orchestrator).ok()?;
                 let mut args = Map::new();
-                if test {
+                if let Some(only) = test {
                     args.insert("test".into(), Value::Bool(true));
+                    if let Some(only) = only {
+                        args.insert("provider".into(), only.into());
+                    }
                 }
                 let data = self
                     .fleet
                     .call(name, Program::Orchestrator, "provider.list", args)
                     .ok()?;
+                let missing = list(data.clone(), "unreachable").unwrap_or_default();
+                unanswered.extend(missing.iter().filter_map(Value::as_str).map(plain));
                 list(data, "providers")
             })
             .flatten()
             .filter_map(|p| serde_json::from_value(p).ok())
+            .map(|mut p: Provider| {
+                p.quota = p.quota.map(|q| plain(&q));
+                p.note = p.note.map(|n| plain(&n));
+                p
+            })
             .collect();
         Ok(Configuration {
             thresholds: settings.thresholds,
@@ -389,7 +519,9 @@ impl<F: Fleet> App<F> {
             shortcuts_enabled: settings.shortcuts_enabled,
             shortcuts: settings.shortcuts,
             providers,
+            unanswered: unanswered.into_iter().collect(),
             welcome: settings.welcome,
+            defaults: settings.defaults,
             notifications: settings.notifications,
             ssh_agent: settings.approvals.ssh_agent,
             version: env!("CARGO_PKG_VERSION"),

@@ -134,6 +134,7 @@
           "worktree": "/home/agent/spillway/demo-site/worktrees/demo-site-fix-login",
           "url": "https://demo-site-fix-login.dev.example.com",
           "state": "running",
+          "step": null,
           "error": null,
           "containers": {
             "running": 3,
@@ -150,6 +151,7 @@
           "worktree": "/home/agent/spillway/demo-lib/worktrees/demo-lib-docs-readme",
           "url": null,
           "state": "stopped",
+          "step": null,
           "error": null,
           "containers": {
             "running": 0,
@@ -296,6 +298,7 @@
           "worktree": "/home/agent/spillway/demo-site/worktrees/demo-site-feat-search",
           "url": "https://demo-site-feat-search.dev.example.com",
           "state": "starting",
+          "step": "containers",
           "error": null,
           "containers": {
             "running": 1,
@@ -312,6 +315,7 @@
           "worktree": "/home/agent/spillway/demo-site/worktrees/demo-site-feat-export",
           "url": "https://demo-site-feat-export.dev.example.com",
           "state": "failed",
+          "step": "containers",
           "error": {
             "code": "hook_failed",
             "message": "workspace.up ended with status 1"
@@ -331,6 +335,7 @@
           "worktree": "/home/agent/spillway/demo-api/worktrees/demo-api-chore-cleanup",
           "url": "https://demo-api-chore-cleanup.dev.example.com",
           "state": "removing",
+          "step": null,
           "error": null,
           "containers": {
             "running": 0,
@@ -425,6 +430,7 @@
           "worktree": "/home/agent/spillway/demo-api/worktrees/demo-api-feat-tokens",
           "url": "https://demo-api-feat-tokens.dev.example.com",
           "state": "running",
+          "step": null,
           "error": null,
           "containers": {
             "running": 2,
@@ -483,6 +489,17 @@
   ],
   "runs": {
     "dev-server-1": [
+      {
+        "id": "run-4",
+        "project": "demo-site",
+        "commit": "0000000",
+        "task": "demo-site-fix-login@fix/login",
+        "state": "done",
+        "exit_code": 0,
+        "started_at": "2026-12-23T07:20:00Z",
+        "finished_at": "2026-12-23T07:21:00Z",
+        "source": "local"
+      },
       {
         "id": "run-3",
         "project": "demo-site",
@@ -923,7 +940,9 @@
         "provider": "example-provider",
         "environment": "local",
         "configured": true,
-        "responds": true
+        "responds": true,
+        "quota": "≈ 40 requêtes par minute",
+        "note": "Passe en premier à niveau égal."
       },
       {
         "provider": "other-provider",
@@ -1519,6 +1538,7 @@
     "demo-api": {
       "base": "main",
       "defined": true,
+      "mode": "standard",
       "agents": [
         {
           "key": "dev-back",
@@ -1597,6 +1617,7 @@
     "demo-site": {
       "base": "main",
       "defined": true,
+      "mode": "container",
       "agents": [
         {
           "key": "dev-back",
@@ -1675,6 +1696,7 @@
     "demo-lib": {
       "base": "main",
       "defined": false,
+      "mode": "standard",
       "agents": [
         {
           "key": "dev-back",

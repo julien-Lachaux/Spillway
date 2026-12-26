@@ -12,9 +12,9 @@ use std::time::Duration;
 use spillway_common::envelope::{ContractError, ErrorCode};
 use spillway_engine::{application, gateway};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::Semaphore;
 
-const MAX_CONNECTIONS: usize = 256;
+use crate::connections;
+
 /// Threads that resolve the name. The container has few processes.
 const RESOLVERS: usize = 4;
 const CONNECT_LIMIT: Duration = Duration::from_secs(10);
@@ -44,27 +44,18 @@ pub fn run(target: &str) -> Result<(), ContractError> {
 }
 
 async fn serve(listener: TcpListener, target: Arc<str>) -> io::Result<()> {
-    let slots = Arc::new(Semaphore::new(MAX_CONNECTIONS));
-    loop {
-        let Ok(slot) = Arc::clone(&slots).acquire_owned().await else {
-            return Ok(());
-        };
-        // A client gone before it is accepted, or no descriptor left for an instant.
-        let Ok((mut client, _)) = listener.accept().await else {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-            continue;
-        };
+    connections::serve(listener, |mut client| {
         let target = Arc::clone(&target);
-        tokio::spawn(async move {
+        async move {
             // Closed without an answer when the application does not listen (yet): the proxy then
             // says so itself.
             let connect = tokio::time::timeout(CONNECT_LIMIT, TcpStream::connect(&*target));
             if let Ok(Ok(mut server)) = connect.await {
                 let _ = tokio::io::copy_bidirectional(&mut client, &mut server).await;
             }
-            drop(slot);
-        });
-    }
+        }
+    })
+    .await
 }
 
 #[cfg(test)]

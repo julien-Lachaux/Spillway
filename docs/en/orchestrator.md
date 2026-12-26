@@ -36,8 +36,10 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | `version`, `status` | none | No |
 | `task.list` | `project?`, `state?`, `full?` (whole tasks, the last 50 log entries) | No |
 | `task.show`, `task.log` | `task` | No |
+| `configuration.import` (operator) | `matrix` (the text of `routing.toml`), `environments[]?` (`name`, `address`, `fingerprint`, `host_key`), `shared_agents?` | Yes |
 | `project.assign` (operator) | `project`, `environments[]`, `max_attempts?` (1 to 100, default 6), `session_timeout_seconds?` (60 to 86400, default 7200) | Yes |
 | `task.approve` (operator) | `task`, `level`, `by`, `reason?` | Yes |
+| `task.lower-level` (operator) | `task`, `level` | Yes |
 | `task.stop`, `task.retry` | `task` | Yes |
 | `task.publication` (operator) | `task`, `number`, `title` | Yes |
 | `task.pull-request` (operator) | `task`, `state` (`open`, `merged`, `closed`), `done?` (with `closed`: the task is done) | Yes |
@@ -49,7 +51,7 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | `rule.list` | `project?` | No |
 | `rule.runs` | `project?`, `rule?` | No |
 | `rule.enable` (operator) | `project`, `rule`, `environment`, `enabled` | Yes |
-| `provider.list` | `test?` | No |
+| `provider.list` | `test?`, `provider?` | No |
 | `event.list` | `after?` | No |
 | `task.create` | `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | Yes |
 
@@ -66,6 +68,7 @@ spillway orchestrator assign <project> <env>... [--orchestrator <env>] \
     [--max-attempts <n>] [--session-timeout <seconds>]
 spillway orchestrator stop <project> [--stop-tasks] [--orchestrator <env>]
 spillway orchestrator start <project> [--orchestrator <env>]
+spillway orchestrator configure <orchestrator> [<env>...] [--projects <a,b>] [--shared-agents]
 spillway orchestrator status [--orchestrator <env>] [--json]
 spillway task link <task-id> --card <id> --title <title> --list <list> [--orchestrator <env>]
 spillway task done <task-id> [--orchestrator <env>]
@@ -82,6 +85,7 @@ spillway task done <task-id> [--orchestrator <env>]
   refused, unless `--stop-tasks`: they are stopped and wait again, and the interrupted attempt
   counts. The project stays assigned, and `start` resumes it. A push made meanwhile is seen then,
   as after a stop of `serve`.
+- `configure` prepares a [remote orchestrator](#a-remote-orchestrator).
 - `status` lists, for every known environment, the projects its orchestrator manages, their
   environments and since when. It changes nothing. An environment that cannot be asked is listed
   as `unreachable` (or `incompatible`, `error`) and the command succeeds, unless it is the one
@@ -95,11 +99,61 @@ spillway task done <task-id> [--orchestrator <env>]
 
 The environments of a project are reached by name: `local` runs `spillway-env` on this machine,
 any other name is read in `environments.toml`, next to the matrix, with its confirmed host key
-(the file `spillway env add` writes). A remote orchestrator needs that file and `known_hosts.d/`,
-and an SSH key that each environment restricts to `spillway-env`.
+(the file `spillway env add` writes). An orchestrator refuses a project whose environments it does
+not know (`not_configured`).
 
 A project is named as in the matrix; it matches the repository `[<group>/]<project>` of an
 environment by its last part.
+
+### A remote orchestrator
+
+`serve` runs there as on the workstation, with a configuration of its own, sent by:
+
+```bash
+spillway orchestrator configure orch-server-1 dev-server-1 dev-server-2 --projects demo-site
+```
+
+- It concerns the projects this orchestrator manages now and those of `--projects`.
+- It copies the matrix, without your other projects and without its comments, and the environments
+  named, with the host keys you confirmed. Nothing else: no GitHub access, no other project or
+  environment, none of your keys. `local` is refused: there, it would
+  be the other machine.
+- Run it again after each change of the matrix. Without environments, those it has are kept; with
+  some, they replace the list. One that a project of that orchestrator works on cannot be left out.
+- A machine that also has the role `dev` is refused: its agents could read the key and use it on
+  every environment that authorizes it. Prefer a machine without agents; `--shared-agents` accepts
+  the risk.
+- Before moving another project there, run it again with that project, and change the file below:
+  until then the environments refuse what is asked for it, and its tasks wait.
+- It never replaces a matrix or a list written on that machine by hand or by `spillway env`.
+- The orchestrator makes its own SSH key, `orchestrator_key`, next to its matrix. The private part
+  never leaves the machine, and `configure` prints the public part. To change the key, delete the
+  file there, run `configure` again, and change its file on each environment.
+
+`configure` prints the public key and the projects it is for. As root, on each environment named,
+write them to `/etc/spillway/orchestrator-clients/<orchestrator>.pub`:
+
+```text
+# projects: demo-site
+ssh-ed25519 AAAA...
+```
+
+then run `bootstrap.sh keys`. It writes the restricted line for the agent account and leaves the
+other keys as they are: the key opens no shell and forwards nothing, see
+[the gate](spillway-env.md#key-of-a-remote-orchestrator). Never paste the key itself in an
+`authorized_keys` file: alone, it opens a shell.
+
+- `# from: 100.64.0.10`, before the key, narrows the addresses it may come from (default: the
+  tailnet).
+- Where a project is in a group, write `<group>/<project>`. A short name covers the only project of
+  that name on the environment, or the one outside a group: if that one is removed, the same line
+  would cover its namesake in a group.
+- To revoke the key, delete the file and run `bootstrap.sh keys` again. If that ends with an error,
+  the key still gives access.
+
+The key can still start agents and run approved commands for its projects: revoke it as soon
+as the orchestrator's machine is in doubt. The projects bound what the key can ask, not what an
+agent it starts can reach: until agents are isolated, those of an environment share one account.
 
 ## What `serve` does
 
@@ -131,7 +185,7 @@ Every 5 seconds, oldest task first:
 
 | Waits for | Meaning |
 | --- | --- |
-| `approval` | the top level: `task.approve` |
+| `approval` | the top level: `task.approve`, or `task.lower-level` |
 | `no_environment`, `limit`, `no_model` | looked at again after 30 seconds |
 | `operator` | something was refused (see the task's log), tried again after 5 minutes |
 | `environment_unreachable` | still running there; never restarted elsewhere |
@@ -228,6 +282,8 @@ Neither `publish` nor `sync` runs by itself yet.
 `spillway task move <project> --from <env> --to <env>` exports the project (its sessions are
 stopped and their tasks wait again), imports its tasks one by one on the new orchestrator, assigns
 it there and releases the old one. A failure before the release gives it back to the old one.
+A project that works on `local` does not move, since `local` is another machine for the new
+orchestrator, and the new one must know its environments (`configure`).
 Approvals stay in the journal of the old machine: a task at the top level needs `task.approve`
 again. Its rules are turned off on the new one, whatever the old one says: `task move` lists those
 to enable again. Journal events stay where they were written.
