@@ -44,8 +44,33 @@ apparaît dans **Déploiements incomplets**, où il se reprend ou s'abandonne.
 L'adoption télécharge la release de Spillway que le projet épingle : elle échoue donc tant qu'aucune
 release n'est publiée.
 
+## Décrire le projet
+
+Pour un nouveau projet, une fois les vérifications passées, **Décrire le projet** vous guide jusqu'à sa
+définition, `.spillway/project.toml`. Rien n'est créé sur GitHub avant la dernière étape.
+
+1. **Votre idée** : quelques lignes sur ce que fait le projet, pour qui, et ce que vous avez déjà choisi.
+   Elles sont commitées dans `.spillway/starting-prompt.md` : une ligne qui ressemble à un secret bloque la
+   suite.
+2. **Prompt pour le modèle** : copiez le prompt et votre texte, et donnez-les au modèle de votre choix.
+   Spillway n'appelle aucun modèle ici. Pour du code privé, choisissez un modèle qui ne garde pas les
+   prompts.
+3. **Réponse du modèle** : collez la réponse. Si elle n'est pas valide, copiez le message de correction,
+   renvoyez-le au modèle et collez sa nouvelle réponse.
+4. **Points à décider** : répondez à ce que le modèle ne pouvait pas savoir, ou décidez plus tard. La
+   réponse à une question du modèle est ajoutée à la fin de votre texte. Une commande s'écrit sur une ligne
+   et tourne sans shell : `&&` ou `|` vont dans un script du projet.
+5. **Agents déduits** : les agents actifs et pourquoi, et les commandes que le projet déclare. Aucune n'a
+   été lancée ; la première exécution de chacune demande votre accord. **Créer le dépôt** le crée.
+
+**Passer, je le ferai plus tard** crée le dépôt sans définition. **Quitter et reprendre plus tard** garde la
+description sur ce poste ; **Projets** la liste, pour la reprendre ou l'abandonner.
+
+La page d'un projet dit quand sa définition manque ou garde des points à décider, et mène aux mêmes
+étapes. La définition change alors par une pull request, que vous relisez et fusionnez.
+
 ## Et ensuite
 
 Créez un [atelier](workspaces.md) par branche ou par ticket. Un seul agent travaille dans un atelier à
 la fois. Pour confier un travail à un agent, créez une [tâche](tasks.md).
-<!-- translates: 75de14867adc25fadf09013df03d603c2a0d0c68 -->
+<!-- translates: 64c1dbad6650f3c9f3244401180ebb222dac39e3 -->

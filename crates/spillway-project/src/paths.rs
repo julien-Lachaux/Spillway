@@ -8,7 +8,7 @@ pub use spillway_project::definition::{
 };
 
 /// The person's own prompt, kept by `brief prompt`.
-pub const STARTING_PROMPT: &str = ".spillway/starting-prompt.md";
+pub use spillway_project::brief::STARTING_PROMPT_PATH as STARTING_PROMPT;
 
 /// Check the path of a managed file: relative to the project root, `/` separators, no way out.
 pub fn check_managed(path: &str) -> Result<(), &'static str> {

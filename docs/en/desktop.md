@@ -115,6 +115,11 @@ the command line does ([spec](../../specs/spec-ui-data.md#setting-up-environment
   your Git access to GitHub, the permissions of your app, and room on the environment. What is
   missing comes with what repairs it. The list of repositories holds those the GitHub App has access
   to, and whether each has `.spillway/`. The page of a project on GitHub leads there too.
+- A new project is then [described](guide/start.md#describe-the-project): your idea, the answer of a
+  model you ask yourself, the points left to you, the agents that follow. The repository is created
+  at the end. What you type stays on this computer until then, in `briefs.json` of the
+  client's state folder; a text that seems to hold a secret is not kept. The definition of an
+  existing project is written or completed the same way, by a pull request.
 - A deployment shows the state of each step. The deploy key is the only one done by hand: the
   application copies it, opens the page of GitHub and sees when it is added. A failed step can be retried alone. A deployment that
   stopped is listed to be resumed or abandoned; abandoning removes it from the list only, and undoes
