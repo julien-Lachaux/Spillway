@@ -15,7 +15,7 @@ const linked = () => fakeClient({ github: "octo-example" });
 const states = () =>
   within(main().getByRole("list", { name: "Étapes du déploiement" }))
     .getAllByRole("listitem")
-    .map((item) => item.textContent!.split(" : ")[1]);
+    .map((item) => item.querySelector(".state")!.textContent);
 
 async function deploy(user: ReturnType<typeof userEvent.setup>, name: string) {
   await user.type(await page.findByLabelText("Nom du dépôt"), `${name}{Enter}`);
@@ -28,6 +28,8 @@ describe("the deployment screen", () => {
     await deploy(user, "demo-new");
     await page.findByText("ssh-ed25519 AAAAmade-up");
     expect(states()).toEqual(["faite", "clé à ajouter", "à faire", "à faire"]);
+    expect(main().getByRole("progressbar", { name: "Progression du déploiement" }).getAttribute("value")).toBe("1");
+    expect(main().queryByLabelText("Nom du dépôt")).toBeNull();
     await user.click(button("J'ai ajouté la clé : vérifier"));
     await page.findByText("octo-example/demo-new est déployé sur local.");
     expect(states()).toEqual(["faite", "faite", "faite", "faite"]);

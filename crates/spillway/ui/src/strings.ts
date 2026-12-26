@@ -850,3 +850,18 @@ export const notificationText = {
   markReadAbout: (title: string) => `Marquer lue : ${title}`,
   unread: "Non lue. ",
 };
+
+export const deployText = {
+  title: (repository: string, environment: string) => `Déploiement de ${repository} sur ${environment}`,
+  retriesAlone: "Une étape en échec se relance seule : les étapes terminées sont gardées.",
+  count: (done: number, total: number) => `${done} étape${done > 1 ? "s" : ""} sur ${total}`,
+  progress: "Progression du déploiement",
+  stepHelp: {
+    adopt: "Ajouter au dépôt le dossier .spillway/ de départ.",
+    key: "Générer la clé de déploiement sur l'environnement, à ajouter à la main sur GitHub avec le droit d'écriture.",
+    clone: "Cloner le dépôt sur l'environnement.",
+    workspace: "Démarrer l'atelier de la branche par défaut.",
+  },
+  slots: (environment: string, used: number | null, limit: number | null) =>
+    used === null || limit === null ? environment : `${environment} · ${used}/${limit} ateliers`,
+};
