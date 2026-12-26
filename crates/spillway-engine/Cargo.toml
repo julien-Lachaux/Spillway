@@ -7,7 +7,7 @@ description = "The container engine abstraction: one trait, its types, the rules
 [features]
 default = []
 # The Podman adapter (drives the CLI, JSON output).
-podman = ["dep:serde_json", "dep:tokio"]
+podman = ["dep:serde_json", "dep:tempfile", "dep:tokio"]
 # FakeEngine and the conformance suite, for tests only.
 testing = []
 
@@ -16,6 +16,8 @@ testing = []
 async-trait = "0.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", optional = true }
+# The seccomp profile handed to the engine: a private file, gone after the call.
+tempfile = { version = "3", optional = true }
 # Child processes with a time limit, without blocking the caller's runtime.
 tokio = { version = "1", optional = true, features = ["io-util", "macros", "process", "sync", "time"] }
 
