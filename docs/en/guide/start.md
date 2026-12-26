@@ -45,6 +45,29 @@ listed in **Déploiements incomplets**, to be resumed or abandoned.
 The adoption downloads the release of Spillway that the project pins, so it fails as long as no
 release is published.
 
+## Describe the project
+
+For a new project, once the checks pass, **Décrire le projet** guides you to its definition,
+`.spillway/project.toml`. Nothing is created on GitHub before the last step.
+
+1. **Votre idée**: a few lines on what the project does, for whom, and what you already chose. They
+   are committed in `.spillway/starting-prompt.md`: a line that looks like a secret blocks the next step.
+2. **Prompt pour le modèle**: copy the prompt and your text, and give them to the model of your
+   choice. Spillway calls no model here. For private code, choose a model that does not keep prompts.
+3. **Réponse du modèle**: paste the answer. When it is not valid, copy the correction message, send
+   it back to the model and paste its new answer.
+4. **Points à décider**: answer what the model could not know, or decide it later. An answer to a
+   question of the model is added at the end of your text. A command is written on one line and runs
+   without a shell: `&&` or `|` go in a script of the project.
+5. **Agents déduits**: which agents are active and why, and the commands the project declares. None
+   was run; the first run of each asks for your approval. **Créer le dépôt** creates it.
+
+**Passer, je le ferai plus tard** creates the repository without a definition. **Quitter et reprendre
+plus tard** keeps the brief on this computer; **Projets** lists it, to be resumed or abandoned.
+
+The page of a project says when its definition is missing or has points left, and leads to the same
+steps. The definition then changes by a pull request, which you review and merge.
+
 ## What comes next
 
 Create one [workspace](workspaces.md) per branch or ticket. A single agent works in a workspace at

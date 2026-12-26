@@ -68,6 +68,14 @@ test("setting up invokes its commands, and reads the account alone", async () =>
   await client.deployProject("local", "acme/demo");
   await client.stepDeployment("local", "acme/demo");
   await client.abandonDeployment("local", "acme/demo");
+  await client.briefs();
+  await client.startBrief("acme/demo", "local", true);
+  await client.openBrief("acme/demo");
+  const content = { step: 1, copied: false, idea: "An app.", answer: "", decisions: {} };
+  await client.saveBrief("acme/demo", content);
+  await client.dropBrief("acme/demo");
+  await client.proposeBrief("acme/demo");
+  await client.projectDefinition("acme/demo");
   await client.githubRepositories(2);
   await client.githubOwners();
   await client.openGithubPage("deploy-key", "acme/demo");
@@ -93,6 +101,13 @@ test("setting up invokes its commands, and reads the account alone", async () =>
     ["project_deploy", { environment: "local", repository: "acme/demo" }],
     ["project_step", { environment: "local", repository: "acme/demo" }],
     ["project_abandon", { environment: "local", repository: "acme/demo" }],
+    ["briefs", {}],
+    ["brief_start", { repository: "acme/demo", environment: "local", public: true }],
+    ["brief_open", { repository: "acme/demo" }],
+    ["brief_save", { repository: "acme/demo", content }],
+    ["brief_drop", { repository: "acme/demo" }],
+    ["brief_propose", { repository: "acme/demo" }],
+    ["project_definition", { repository: "acme/demo" }],
     ["github_repositories", { page: 2 }],
     ["github_owners", {}],
     ["github_page", { page: "deploy-key", repository: "acme/demo" }],

@@ -83,6 +83,10 @@ In the repository settings, add a tag ruleset for `v*` that restricts creation, 
 deletion to the operator. It is what stops someone else from releasing: the checks of the
 workflow live in the tagged commit itself.
 
+The rule applies to you too: add the operator's role ("Repository admin") to the ruleset's **Bypass
+list**, always allowed. Otherwise the push of the tag answers "Cannot create ref due to creations
+being restricted". Correct the list then, and push the tag again; do not disable the ruleset.
+
 ### 4. Immutable releases
 
 In the repository settings, under **Releases**, enable release immutability. It applies to a

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import PageHeader from "../components/PageHeader.vue";
+import PausedBriefs from "../components/PausedBriefs.vue";
 import UnfinishedDeployments from "../components/UnfinishedDeployments.vue";
 import { computed } from "vue";
 
@@ -34,6 +35,7 @@ const withoutCommand = (project: Project) =>
       <a class="btn" :href="href('new-project', 'existing')">{{ listText.linkRepository }}</a>
     </template>
   </PageHeader>
+  <PausedBriefs :client="client" />
   <UnfinishedDeployments :client="client" />
   <p v-if="unread.length" class="reason">{{ text.repositoriesNotRead(unread.join(", ")) }}</p>
   <p v-if="projects.length === 0" class="detail">{{ text.noProject }}</p>

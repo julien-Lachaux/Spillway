@@ -37,6 +37,7 @@ import {
 } from "./route";
 import ActivityScreen from "./screens/ActivityScreen.vue";
 import AddEnvironmentScreen from "./screens/AddEnvironmentScreen.vue";
+import BriefScreen from "./screens/BriefScreen.vue";
 import LinkGithubScreen from "./screens/LinkGithubScreen.vue";
 import NewProjectScreen from "./screens/NewProjectScreen.vue";
 import ConfigurationScreen from "./screens/ConfigurationScreen.vue";
@@ -66,7 +67,7 @@ import WorkspaceScreen from "./screens/WorkspaceScreen.vue";
 import WorkspacesScreen from "./screens/WorkspacesScreen.vue";
 import { sshAgentKey, waitingKey, waitingOf } from "./approvals";
 import ApprovalsScreen from "./screens/ApprovalsScreen.vue";
-import { approvalText, deployText, groupText, projectFormText, text, wizardText } from "./strings";
+import { approvalText, briefText, deployText, groupText, projectFormText, text, wizardText } from "./strings";
 import { explain } from "./failure";
 import { reread } from "./load";
 import { newsOf } from "./news";
@@ -83,6 +84,7 @@ const placeTitles = {
   "new-group": groupText.create,
   approvals: approvalText.screen,
   deployment: text.sections.projects,
+  brief: text.sections.projects,
 };
 
 const environments = shallowRef<EnvironmentSnapshot[] | null>(null);
@@ -138,6 +140,11 @@ const deployment = computed(() => {
   const [at, owner, repo, ...rest] = (screen === "deployment" && item?.split("/")) || [];
   return at && owner && repo && !rest.length ? { environment: at, repository: `${owner}/${repo}` } : null;
 });
+/** The item of a brief is `<owner>/<repo>`. */
+const brief = computed(() => {
+  const { screen, item } = route.value;
+  return screen === "brief" && item && /^[^/]+\/[^/]+$/.test(item) ? item : null;
+});
 const group = computed(() => (route.value.screen === "groups" ? route.value.item : null));
 const title = computed(
   () =>
@@ -147,6 +154,7 @@ const title = computed(
     task.value?.task.title ??
     groups.value.find((g) => g.name === group.value)?.name ??
     (deployment.value && deployText.title(deployment.value.repository, deployment.value.environment)) ??
+    (brief.value && briefText.title(brief.value)) ??
     (newTask.value
       ? text.newTask
       : newWorkspace.value
@@ -182,6 +190,7 @@ const pageTitle = computed(() =>
 function leave(): void {
   if (depth.value > 0) history.back();
   else if (creating.value) replace(href(creating.value.list, creating.value.item));
+  else replace(href("projects"));
 }
 /** Where the screens outside the sections belong. */
 const placeParents: Record<Exclude<Place, Screen>, Screen> = {
@@ -192,6 +201,7 @@ const placeParents: Record<Exclude<Place, Screen>, Screen> = {
   "new-group": "groups",
   approvals: "projects",
   deployment: "projects",
+  brief: "projects",
 };
 /** The place of the shortcuts, inside the configuration. */
 const SHORTCUTS = "shortcuts";
@@ -222,7 +232,7 @@ const current = computed(() =>
       ? "environments"
       : route.value.screen === "new-group"
         ? "groups"
-        : ["new-project", "deployment", "approvals"].includes(route.value.screen)
+        : ["new-project", "deployment", "brief", "approvals"].includes(route.value.screen)
           ? "projects"
           : route.value.screen,
 );
@@ -620,6 +630,10 @@ watch(route, async () => {
           :repository="deployment.repository"
         />
         <p v-else>{{ deployText.unknown }}</p>
+      </template>
+      <template v-else-if="route.screen === 'brief'">
+        <BriefScreen v-if="brief" :key="brief" :client="client" :repository="brief" @leave="leave" />
+        <p v-else>{{ briefText.unknown }}</p>
       </template>
       <template v-else-if="route.screen === 'groups' || route.screen === 'new-group'">
         <GroupsScreen v-if="group === null" :groups="groups" :projects="linkedProjects" />

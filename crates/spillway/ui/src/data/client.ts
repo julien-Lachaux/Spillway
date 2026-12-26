@@ -4,13 +4,17 @@ import fake from "./fake.json";
 import settings from "./github.json";
 import { CommandFailure } from "../failure";
 import { isAtWork } from "../model";
+import { fakeBriefs, type FakeDefinition } from "./fake-brief";
 import type {
   Activity,
   ApprovalResult,
   Approvals,
+  BriefContent,
+  BriefReading,
   ChosenCommand,
   Collected,
   Configuration,
+  DefinitionStatus,
   Desktop,
   ContainerUsage,
   ContextKey,
@@ -42,6 +46,7 @@ import type {
   Orchestrator,
   Owner,
   Passed,
+  PausedBrief,
   Preflight,
   ProjectAgents,
   ProjectGroup,
@@ -63,6 +68,7 @@ import type {
   Wanted,
   Workspace,
   Worktree,
+  PullRequest,
 } from "./types";
 
 /**
@@ -247,6 +253,18 @@ export interface DataClient {
   stepDeployment(environment: string, repository: string): Promise<DeploymentStep>;
   /** Takes a deployment off the list: what its steps did stays. */
   abandonDeployment(environment: string, repository: string): Promise<void>;
+  /** The creations set aside before anything exists on GitHub. */
+  briefs(): Promise<PausedBrief[]>;
+  /** Describes a project before its repository is created, or goes on where it was left. */
+  startBrief(repository: string, environment: string, isPublic: boolean): Promise<BriefReading>;
+  /** Goes on with a brief, or starts one for a repository that exists. */
+  openBrief(repository: string): Promise<BriefReading>;
+  /** Keeps what was typed on this workstation, but a secret, and tells what follows from it. */
+  saveBrief(repository: string, content: BriefContent): Promise<BriefReading>;
+  dropBrief(repository: string): Promise<void>;
+  /** Opens the pull request that writes the definition, or completes it. */
+  proposeBrief(repository: string): Promise<PullRequest>;
+  projectDefinition(repository: string): Promise<DefinitionStatus>;
   /** `environment.history`, cached in memory by the core. */
   history(environment: string, from: string, to: string, step: number): Promise<History>;
   /** `run.list`, asked to a runner. */
@@ -296,6 +314,8 @@ export interface FakeData {
   settings: Record<string, RepositorySettings>;
   /** The checks before a deployment that fail: the code of each, and its subject. */
   refused: Partial<Record<Preflight, [code: string, subject?: string]>>;
+  /** By repository, when it is not complete. */
+  definitions: Record<string, FakeDefinition>;
 }
 
 const installed: GithubAccess = {
@@ -341,6 +361,17 @@ const defaults = {
   access: [installed],
   settings,
   refused: {},
+  definitions: {
+    "acme/demo-api": {
+      tree: {
+        schema_version: 1,
+        project: { name: "demo-api", surfaces: ["service"] },
+        languages: ["Rust"],
+        tests: { e2e: { tool: "to-be-decided", command: "to-be-decided" } },
+      },
+      pending: null,
+    },
+  },
 } as unknown as FakeData;
 
 /** A made-up curve that ends on the last sample, with one gap. */
@@ -408,6 +439,7 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
   /** Polls left before the code is taken as typed; `null`: no link started. */
   let polls: number | null = null;
   const deployments: Deployment[] = [];
+  const briefs = fakeBriefs(all.definitions, () => account !== null);
   /** `<environment>/<repository>` of the contexts whose key was shown once. */
   const contextKeys = new Set<string>();
 
@@ -1181,8 +1213,19 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         delete all.refused.tools;
       }),
     deployments: () => answer(() => deployments),
-    createProject: ({ environment, name, owner }) =>
-      answer(() => begin(environment, `${owner || account}/${name}`)),
+    createProject: ({ environment, name, owner, brief = false }) =>
+      answer(() => {
+        const repository = `${owner || account}/${name}`;
+        briefs.created(repository, brief);
+        return begin(environment, repository);
+      }),
+    briefs: () => answer(briefs.list),
+    startBrief: (...args) => answer(() => briefs.start(...args)),
+    openBrief: (repository) => answer(() => briefs.open(repository)),
+    saveBrief: (repository, content) => answer(() => briefs.save(repository, content)),
+    dropBrief: (repository) => answer(() => briefs.drop(repository)),
+    proposeBrief: (repository) => answer(() => briefs.propose(repository)),
+    projectDefinition: (repository) => answer(() => briefs.status(repository)),
     deployProject: (environment, repository) => answer(() => begin(environment, repository)),
     stepDeployment: (environment, repository) => answer(() => step(environment, repository)),
     abandonDeployment: (environment, repository) =>
