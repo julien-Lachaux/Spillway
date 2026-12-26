@@ -31,14 +31,20 @@ ci-dessous appartienne à root.
 
 ```bash
 VERSION=x.y.z                      # an exact version, never "latest"
+ROLES=dev                          # on a workstation: sensei,dev
 base=https://github.com/julien-Lachaux/Spillway/releases/download/v$VERSION
 cd "$(mktemp -d)"
 file=spillway-env                  # on ARM64: spillway-env-aarch64-unknown-linux-gnu
 curl --fail --location -O "$base/$file" -O "$base/checksums.txt"
 grep " $file\$" checksums.txt | sha256sum --check --strict &&
   chmod +x "$file" &&
-  "./$file" install --version "$VERSION" --roles dev
+  "./$file" install --version "$VERSION" --roles "$ROLES"
 ```
+
+`--roles` choisit seulement les binaires : il ne déclare pas les rôles. [`setup`](spillway-env.md), à lancer
+ensuite, déclare `sensei,dev` sur un poste et `dev` sur un environnement distant. Pour d'autres rôles,
+changez-les après `setup` : `spillway env set-roles <name> dev,orchestrator` depuis le poste, ou
+`spillway-env environment request-roles` sur un poste lui-même.
 
 ## Mise à jour
 
@@ -98,4 +104,4 @@ si un binaire ne répond pas. Il n'installe rien tant que la clé publique des r
 [les demandes et le service de mise à jour](spillway-env.md#demandes-et-service-de-mise-à-jour).
 
 Pour la CI d'un projet, voir [spillway-project](spillway-project.md#ci).
-<!-- translates: 71d5d0bbb135846ac60311ef1bb33eed14993973 -->
+<!-- translates: 2498b87ebd4cd9d397560e5b7f3b734f6343e185 -->

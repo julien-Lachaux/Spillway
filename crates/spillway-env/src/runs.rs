@@ -183,7 +183,7 @@ fn list(
     request: &Request,
 ) -> Result<(Value, String), ContractError> {
     let project = text(request, "project")?;
-    if project.is_some_and(|p| !is_project(p)) {
+    if project.is_some_and(|p| !valid_project(p)) {
         return Err(ContractError::invalid("`project` is not a project name"));
     }
     let limit = number(request, "limit", DEFAULT_LIMIT, MAX_LIMIT)?;
@@ -296,7 +296,7 @@ fn present(machine: &Machine, ticket: &str) -> Option<Run> {
         return None;
     }
     let id = get("job").filter(|id| is_id(id))?;
-    let project = get("project").filter(|p| is_project(p))?;
+    let project = get("project").filter(|p| valid_project(p))?;
     Some(Run {
         id: id.into(),
         project: project.into(),
@@ -327,7 +327,7 @@ fn past(line: &str, zone: &TimeZone) -> Option<Run> {
     else {
         return None;
     };
-    if !is_id(id) || !is_project(project) {
+    if !is_id(id) || !valid_project(project) {
         return None;
     }
     let exit_code: i64 = code.parse().ok()?;
@@ -417,7 +417,7 @@ fn number(request: &Request, name: &str, default: u64, max: u64) -> Result<usize
 }
 
 /// `valid_name` of `runq`.
-fn is_project(name: &str) -> bool {
+pub fn valid_project(name: &str) -> bool {
     let known = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit();
     name.len() <= 64
         && name.bytes().next().is_some_and(known)
