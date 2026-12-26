@@ -2,19 +2,17 @@
 //! behind a trait, so that everything here is tested without a network.
 
 use std::collections::BTreeMap;
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 
 use semver::Version;
-use serde_json::Value;
 pub use spillway_common::release::Http;
-use spillway_common::release::{asset_name, Curl, ReleaseKey, DOWNLOADS, UNSUFFIXED_TARGET};
+use spillway_common::release::{
+    asset_name, stable_versions, text, Curl, ReleaseKey, DOWNLOADS, RELEASES, UNSUFFIXED_TARGET,
+};
 
 use crate::cache::{ReleaseSource, MAX_TEXT};
 use crate::fingerprint::is_sha256;
-use crate::lock::exact_version;
 use crate::output::Problem;
-
-const RELEASES: &str = "https://api.github.com/repos/julien-Lachaux/Spillway/releases?per_page=100";
 
 /// The system's `curl`, as this binary announces itself.
 pub fn curl() -> Curl {
@@ -22,24 +20,6 @@ pub fn curl() -> Curl {
         program: "curl".into(),
         user_agent: "spillway-project",
         clean_env: false,
-    }
-}
-
-/// A buffer that refuses to grow past `MAX_TEXT`.
-#[derive(Default)]
-struct Bounded(Vec<u8>);
-
-impl Write for Bounded {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        if self.0.len() + buf.len() > MAX_TEXT {
-            return Err(io::Error::other("the answer is too large"));
-        }
-        self.0.extend_from_slice(buf);
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
     }
 }
 
@@ -113,14 +93,7 @@ pub struct GitHub<'a>(pub &'a dyn Http);
 
 impl GitHub<'_> {
     fn text(&self, url: &str, what: &str) -> Result<String, Problem> {
-        let mut body = Bounded::default();
-        self.0.get(url, &mut body).map_err(|e| network(what, e))?;
-        let mut text = String::new();
-        body.0
-            .as_slice()
-            .read_to_string(&mut text)
-            .map_err(|_| network(what, "the answer is not text"))?;
-        Ok(text)
+        text(self.0, url, MAX_TEXT).map_err(|e| network(what, e))
     }
 
     /// The newest release that is neither a draft nor a pre-release.
@@ -132,17 +105,8 @@ impl GitHub<'_> {
     /// The releases that are neither drafts nor pre-releases, newest first: those of the first
     /// page of the list, the 100 latest.
     pub fn stable(&self) -> Result<Vec<Version>, Problem> {
-        let what = WHAT;
-        let list: Vec<Value> = serde_json::from_str(&self.text(RELEASES, what)?)
-            .map_err(|_| network(what, "the list of releases is not understood"))?;
-        let mut versions: Vec<_> = list
-            .iter()
-            .filter(|r| r["draft"] == false && r["prerelease"] == false)
-            .filter_map(|r| exact_version(r["tag_name"].as_str()?.strip_prefix('v')?))
-            .filter(|v| v.pre.is_empty())
-            .collect();
-        versions.sort_by(|a, b| b.cmp(a));
-        Ok(versions)
+        stable_versions(&self.text(RELEASES, WHAT)?)
+            .ok_or_else(|| network(WHAT, "the list of releases is not understood"))
     }
 
     /// The SHA-256 of the binary of `version` for every target the release publishes. With a
@@ -177,16 +141,11 @@ impl GitHub<'_> {
         let url = format!("{DOWNLOADS}/v{version}/checksums.txt.minisig");
         let asked =
             format!("download the signature of Spillway {version}, required by the release key");
-        let mut body = Bounded::default();
-        self.0.get(&url, &mut body).map_err(|e| {
-            if e.kind() == io::ErrorKind::NotFound {
-                invalid_signature(version, "the release has no signature")
-            } else {
-                network(&asked, e)
-            }
-        })?;
-        String::from_utf8(body.0)
-            .map_err(|_| invalid_signature(version, "the signature is not text"))
+        text(self.0, &url, MAX_TEXT).map_err(|e| match e.kind() {
+            io::ErrorKind::NotFound => invalid_signature(version, "the release has no signature"),
+            io::ErrorKind::InvalidData => invalid_signature(version, "the signature is not text"),
+            _ => network(&asked, e),
+        })
     }
 }
 

@@ -109,6 +109,11 @@ impl Environment {
         Ok(version)
     }
 
+    /// What `program` answers there, whatever contracts it speaks: to show it, not to act.
+    pub fn installed(&self, program: Program) -> Result<VersionInfo, Problem> {
+        program_version(&self.target()?, program)
+    }
+
     /// One command of the orchestrator of this environment.
     pub fn orchestrator(
         &self,

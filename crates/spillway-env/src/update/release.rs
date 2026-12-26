@@ -8,13 +8,13 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use semver::Version;
-use serde_json::Value;
 use sha2::{Digest, Sha256};
-use spillway_common::release::{checksums, ReleaseKey, DOWNLOADS, KEY_FILE, MAX_KEY};
+use spillway_common::release::{
+    checksums, stable_versions, ReleaseKey, DOWNLOADS, KEY_FILE, MAX_KEY, RELEASES,
+};
 
 use crate::machine::{read_bounded, Machine, SEARCH_PATH};
 
-const RELEASES: &str = "https://api.github.com/repos/julien-Lachaux/Spillway/releases?per_page=100";
 const MAX_TEXT: u64 = 8 << 20;
 const MAX_BINARY: u64 = 200 << 20;
 
@@ -63,15 +63,8 @@ fn text(machine: &Machine, url: &str, file: &Path) -> Result<String, String> {
 
 /// The stable releases published, drafts and pre-releases left out.
 pub fn versions(machine: &Machine, work: &Path) -> Result<Vec<Version>, String> {
-    let list: Vec<Value> =
-        serde_json::from_str(&text(machine, RELEASES, &work.join("releases.json"))?)
-            .map_err(|_| "the list of releases is not understood")?;
-    Ok(list
-        .iter()
-        .filter(|r| r["draft"] == false && r["prerelease"] == false)
-        .filter_map(|r| Version::parse(r["tag_name"].as_str()?.strip_prefix('v')?).ok())
-        .filter(|v| v.pre.is_empty() && v.build.is_empty())
-        .collect())
+    stable_versions(&text(machine, RELEASES, &work.join("releases.json"))?)
+        .ok_or_else(|| "the list of releases is not understood".into())
 }
 
 pub fn key(machine: &Machine) -> Result<ReleaseKey, String> {
