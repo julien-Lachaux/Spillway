@@ -63,6 +63,7 @@ const short = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, ""
           </th>
           <td v-if="showEnvironment">
             <a :href="href('environments', environment)">{{ environment }}</a>
+            {{ " " }}
             <span v-if="stale" class="stale-tag">{{ seenAt ? overviewText.staleAt(shortTime(seenAt)) : text.stale }}</span>
           </td>
           <td>

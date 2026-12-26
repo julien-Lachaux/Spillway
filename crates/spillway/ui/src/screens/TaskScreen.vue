@@ -166,6 +166,7 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
               <a v-if="card" :href="card" target="_blank" rel="noreferrer">{{ task.card.title }}</a>
               <span v-else>{{ task.card.title }}</span>
               <CopyButton v-if="card" :value="card" />
+              {{ " " }}
               <span class="detail">{{ text.cardList(task.card.list, task.card.id) }}</span>
             </template>
             <span v-else class="detail">{{ text.noCardLinked }}</span>
@@ -185,9 +186,10 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
                 <a v-if="webLink(work.workspace.url)" :href="work.workspace.url" target="_blank" rel="noreferrer">{{ work.workspace.url }}</a>
                 <span v-else>{{ work.workspace.url }}</span>
                 <CopyButton :value="work.workspace.url" />
+                {{ " " }}
                 <OpenButton v-if="work.reachable" :client="client" :environment="work.environment" :workspace="work.workspace" />
               </template>
-              <span class="detail">{{ text.reviewOn(work.slug, work.environment) }}</span>
+              <span class="detail review-on">{{ text.reviewOn(work.slug, work.environment) }}</span>
             </template>
             <span v-else class="detail">{{ text.noReviewWorkspace }}</span>
           </dd>
@@ -233,6 +235,7 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
           <dd>
             <template v-if="task.workspace && runsOn">
               <a :href="href('workspaces', `${runsOn}/${task.workspace}`)">{{ task.workspace }}</a>
+              {{ " " }}
               <span v-if="work?.workspace && work.slug === task.workspace" class="badge" :data-state="work.workspace.state">{{ workspaceState[work.workspace.state] }}</span>
             </template>
             <span v-else class="detail">{{ task.workspace ?? text.noWorkspaceYet }}</span>
@@ -316,6 +319,16 @@ progress[data-task="failed"] {
 
 .checklist [data-done] > [aria-hidden] {
   color: var(--color-ok);
+}
+
+/* A line of its own: what the button says about itself comes just before. */
+.review-on {
+  display: block;
+}
+
+/* Why "Ouvrir" is off, apart from the button. */
+dd :deep(.action > .detail) {
+  margin-left: 6px;
 }
 
 .added {

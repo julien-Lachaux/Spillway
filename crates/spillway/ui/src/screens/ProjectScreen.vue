@@ -100,6 +100,7 @@ const rows = computed(() =>
       <dt>{{ text.pinned }}</dt>
       <dd>
         <span class="mono">{{ minimums.join(", ") || text.noPin }}</span>
+        {{ " " }}
         <span v-if="satisfied !== null" class="badge" :data-severity="satisfied ? 'ok' : 'warning'">
           {{ satisfied ? projectText.satisfied(version!) : projectText.unsatisfied(version!) }}
         </span>
