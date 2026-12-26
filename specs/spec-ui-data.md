@@ -156,6 +156,10 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `route_probe` | `environment`, `host` | `route.list` with `probe`; answers with that route |
 | `environment_remove` | `environment` | as `spillway env rm` |
 | `environment_limit` | `environment`, `key` (`max_workspaces` or `max_runs`), `value` | `environment.request-limit`; answers `{pending}` |
+| `environment_roles` | `environment`, `roles` | `environment.request-roles`; answers `{pending}` |
+| `environment_runner` | `environment`, `runner` (a name, or `null`) | `environment.request-runner`; answers `{pending}` |
+| `identity_status` | `environment` | `identity.status`: what is set, never an address |
+| `identity_setup` | `environment`, `github`, `gitlab` | `identity.setup`; both addresses, which no answer repeats |
 | `check_environment` | `environment` | `environment.check` |
 | `task_stop`, `task_retry` | `orchestrator`, `task` | `task.stop`, `task.retry` |
 | `task_approve` | `orchestrator`, `task` | `task.approve`, the level of the task, by `operator` |
@@ -242,6 +246,11 @@ long press. The actor is `operator`.
   once and refuses less than its workspaces; a remote environment leaves it pending for its root
   service and refuses what is above its ceiling. Workspaces on the workstation go from 1 to 16, as
   on the command line.
+- **Roles, runner, identity**: `environment_roles` and `environment_runner` follow the same two
+  ways: applied at once on the workstation, a request for the root service elsewhere. Every refusal
+  is the environment's. The application cannot read what the root service later does with a pending
+  request: the next reading of the environment shows it. `identity_setup` sends the addresses to
+  the environment only: they are not kept, and are cut out of an error that repeats them.
 - **Thresholds of an environment**: `environment_thresholds` in `ui.toml`, per name, `cpu` and
   `memory` each optional; what is absent follows the global one. It replaces the whole table, is
   written only when not empty, and goes with the environment when it is removed. A client of an

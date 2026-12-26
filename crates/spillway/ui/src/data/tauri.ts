@@ -44,6 +44,13 @@ export function tauriClient(invoke: Invoke): DataClient {
     removeWorktree: (environment, path) => call("worktree_remove", { environment, path }),
     requestLimit: async (environment, key, value) =>
       ((await call("environment_limit", { environment, key, value })) as { pending: boolean }).pending,
+    requestRoles: async (environment, roles) =>
+      ((await call("environment_roles", { environment, roles })) as { pending: boolean }).pending,
+    requestRunner: async (environment, runner) =>
+      ((await call("environment_runner", { environment, runner })) as { pending: boolean }).pending,
+    identityStatus: (environment) => call("identity_status", { environment }),
+    setUpIdentity: (environment, github, gitlab) =>
+      call("identity_setup", { environment, github, gitlab }),
     checkKey: async (environment, project) =>
       ((await call("key_check", { environment, project })) as { state: KeyState }).state,
     removeRoute: (environment, address) => call("route_remove", { environment, address }),

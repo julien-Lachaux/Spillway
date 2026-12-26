@@ -6,7 +6,7 @@ import { fakeClient } from "../src/data/client";
 import fake from "../src/data/fake.json";
 import type { EnvironmentSnapshot } from "../src/data/types";
 import { axeViolations } from "./axe";
-import { mount, unmountAll } from "./mount";
+import { choose, mount, unmountAll } from "./mount";
 
 afterEach(unmountAll);
 
@@ -130,4 +130,119 @@ describe("the environment screen", () => {
       expect(await axeViolations()).toEqual([]);
     },
   );
+});
+
+describe("the settings of an environment", () => {
+  const user = () => userEvent.setup();
+  const dialog = () => within(document.body).findByRole("dialog");
+  const open = async (screen: Awaited<ReturnType<typeof detail>>, name: string) => {
+    const actions = user();
+    await actions.click(await screen.findByRole("button", { name }));
+    return [actions, within(await dialog())] as const;
+  };
+  const apply = (form: ReturnType<typeof within>) => form.getByRole("button", { name: "Appliquer" });
+
+  it("applies the roles of this workstation at once", async () => {
+    const screen = await detail("local");
+    const [actions, form] = await open(screen, "Modifier les rôles");
+    expect(form.getByText(/pas de service root/)).toBeTruthy();
+    expect(apply(form).getAttribute("aria-disabled")).toBe("true");
+    await actions.click(form.getByRole("checkbox", { name: "Orchestrateur" }));
+    await actions.click(apply(form));
+    expect(await screen.findByText("Rôles de local mis à jour.")).toBeTruthy();
+    await expect.poll(() => card(screen, "Rôles").textContent).toContain("Orchestrateur");
+  });
+
+  it("ties a refusal to the role it concerns", async () => {
+    const screen = await detail("dev-server-1");
+    const [actions, form] = await open(screen, "Modifier les rôles");
+    const dev = form.getByRole("checkbox", { name: "Dev" });
+    await actions.click(dev);
+    expect(dev.getAttribute("aria-invalid")).toBe("true");
+    const why = document.getElementById(dev.getAttribute("aria-describedby")!.split(" ")[1]!)!;
+    expect(why.textContent).toContain("Dev ne peut pas être retiré : 3 ateliers");
+    expect(apply(form).getAttribute("aria-disabled")).toBe("true");
+    await actions.click(dev);
+    expect(form.queryByText(/ne peut pas être retiré/)).toBeNull();
+    expect(await axeViolations()).toEqual([]);
+  });
+
+  it("asks a remote environment for another runner, and explains what only root attaches", async () => {
+    const screen = await detail("dev-server-1");
+    const [actions, form] = await open(screen, "Modifier le runner");
+    await choose(actions, form.getByRole("combobox", { name: "Runner" }), "Aucun : exécuter les runs ici");
+    // It has no runner yet: nothing changed.
+    expect(apply(form).getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("shows whether the identity is set and never an address", async () => {
+    const screen = await detail("dev-server-1");
+    await expect.poll(() => card(screen, "Identité Git").textContent).toContain("non défini");
+    const [actions, form] = await open(screen, "Configurer l'identité Git");
+    const save = form.getByRole("button", { name: "Enregistrer" });
+    await actions.type(form.getByLabelText("E-mail GitHub"), "first@example.com");
+    expect(save.getAttribute("aria-disabled")).toBe("true");
+    await actions.type(form.getByLabelText("E-mail GitLab"), "second@example.com");
+    expect(await axeViolations()).toEqual([]);
+    await actions.click(save);
+    expect(await screen.findByText("Identité Git enregistrée.")).toBeTruthy();
+    await expect.poll(() => card(screen, "Identité Git").textContent).not.toContain("non défini");
+    expect(document.body.innerHTML).not.toContain("@example.com\"");
+    expect(document.body.textContent).not.toContain("first@");
+    // Nothing typed is still there.
+    const [, again] = await open(screen, "Configurer l'identité Git");
+    expect((again.getByLabelText("E-mail GitHub") as HTMLInputElement).value).toBe("");
+  });
+
+  it("changes nothing on an environment that does not answer", async () => {
+    const screen = await detail("dev-server-2");
+    const button = screen.getByRole("button", { name: "Configurer l'identité Git" });
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(card(screen, "Identité Git").textContent).toContain("ne répond pas");
+  });
+
+  it("writes the load once", async () => {
+    const screen = await detail("local");
+    expect(card(screen, "Ateliers").textContent!.match(/2 \/ 4/g)).toHaveLength(1);
+  });
+});
+
+describe("the columns of the list", () => {
+  it("separates the limit from its use, and checks a row", async () => {
+    const found = await row("local");
+    const cells = within(found).getAllByRole("cell");
+    expect(cells[5]!.textContent!.trim()).toMatch(/^4/);
+    expect(cells[6]!.textContent!.trim()).toBe("2 / 4");
+    const actions = userEvent.setup();
+    await actions.click(within(found).getByRole("button", { name: "Vérifier la connexion de local" }));
+    expect(await within(document.body).findByText("Vérifications refaites.")).toBeTruthy();
+    expect(within(found).getByRole("link", { name: "Détail de local" }).getAttribute("href")).toBe("#/environments/local");
+  });
+});
+
+describe("the roles of a new environment", () => {
+  async function add(tick: string[]) {
+    const client = fakeClient();
+    const asked: unknown[] = [];
+    client.requestRoles = async (...args) => (asked.push(args), true);
+    const screen = mount(client, "#/add-environment");
+    const actions = userEvent.setup();
+    const page = within(document.body);
+    await actions.type(await page.findByLabelText("Nom de l'environnement"), "dev-9");
+    await actions.type(page.getByLabelText("Adresse SSH"), "agent@dev-9");
+    for (const name of tick) await actions.click(page.getByRole("checkbox", { name: new RegExp(`^${name}`) }));
+    await actions.click(page.getByRole("button", { name: "Tester la connexion" }));
+    await actions.click(await page.findByRole("checkbox", { name: /Cette empreinte/ }));
+    await actions.click(page.getByRole("button", { name: "Ajouter" }));
+    await screen.findByRole("heading", { level: 1, name: "dev-9" });
+    return asked;
+  }
+
+  it("asks for the ticked ones once added", async () => {
+    expect(await add(["Runner", "Dev"])).toEqual([["dev-9", ["dev", "runner"]]]);
+  });
+
+  it("leaves the server's own when nothing is ticked", async () => {
+    expect(await add([])).toEqual([]);
+  });
 });

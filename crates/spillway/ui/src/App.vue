@@ -416,7 +416,7 @@ watch(route, async () => {
         />
       </template>
       <template v-else-if="route.screen === 'add-environment'">
-        <EnvironmentsScreen :environments="environments" />
+        <EnvironmentsScreen :client="client" :environments="environments" />
       </template>
       <LinkGithubScreen v-else-if="route.screen === 'link-github'" :client="client" />
       <NewProjectScreen
@@ -513,7 +513,7 @@ watch(route, async () => {
           <p>{{ text.unknownTask }}</p>
         </template>
       </template>
-      <EnvironmentsScreen v-else-if="route.item === null" :environments="environments" />
+      <EnvironmentsScreen v-else-if="route.item === null" :client="client" :environments="environments" />
       <EnvironmentScreen
         v-else-if="environment"
         :key="`${environment.name}/${route.part}`"
@@ -522,6 +522,7 @@ watch(route, async () => {
         :environments="environments"
         :environment="environment"
         :tasks="tasks.items"
+        :orchestrators="orchestrators ?? []"
       />
       <template v-else>
         <p>{{ text.unknownEnvironment }}</p>

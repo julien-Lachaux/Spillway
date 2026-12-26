@@ -13,6 +13,7 @@ import type {
   GithubCode,
   GithubRepositories,
   History,
+  IdentityStatus,
   Issue,
   JournalLine,
   KeyState,
@@ -26,6 +27,7 @@ import type {
   ProjectGroup,
   ProjectRules,
   Reading,
+  Role,
   Route,
   RulePass,
   Run,
@@ -89,6 +91,14 @@ export interface DataClient {
   workspaceDown(environment: string, slug: string): Promise<void>;
   /** `environment.check`. */
   checkEnvironment(environment: string): Promise<void>;
+  /** `environment.request-roles`; `true` when the environment has not applied it yet. */
+  requestRoles(environment: string, roles: Role[]): Promise<boolean>;
+  /** `environment.request-runner`, `null` to run here; `true` when not applied yet. */
+  requestRunner(environment: string, runner: string | null): Promise<boolean>;
+  /** `identity.status`: what is set. No address is ever read. */
+  identityStatus(environment: string): Promise<IdentityStatus>;
+  /** `identity.setup`: both addresses, written on the environment. */
+  setUpIdentity(environment: string, github: string, gitlab: string): Promise<IdentityStatus>;
   stopTask(orchestrator: string, task: string): Promise<void>;
   retryTask(orchestrator: string, task: string): Promise<void>;
   approveTask(orchestrator: string, task: string): Promise<void>;
@@ -338,7 +348,53 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
     });
   }
 
+  /** Whether each environment has its Git identity; the addresses are not kept. */
+  const identities = new Map<string, IdentityStatus>();
+  function identity(name: string): IdentityStatus {
+    const info = reachable(name).info;
+    return (
+      identities.get(name) ?? {
+        operator_set: info?.operator_set ?? false,
+        use_config_only: true,
+        emails: { github: true, gitlab: info?.kind === "local" },
+      }
+    );
+  }
+
   return {
+    requestRoles: (name, roles) =>
+      answer(() => {
+        const environment = reachable(name);
+        const info = environment.info;
+        if (!info) throw new Error("unreachable");
+        if (roles.length === 0) throw new Error("invalid_request");
+        if (!roles.includes("dev") && environment.workspaces?.length) throw new Error("invalid_request");
+        if (info.kind !== "local") return true;
+        const sensei: Role[] = info.roles?.includes("sensei") ? ["sensei"] : [];
+        environment.info = { ...info, roles: [...sensei, ...roles] };
+        return false;
+      }),
+    requestRunner: (name, runner) =>
+      answer(() => {
+        const environment = reachable(name);
+        const info = environment.info;
+        if (!info) throw new Error("unreachable");
+        if (runner !== null && runner !== info.name && runner !== info.runner) throw new Error("update_refused");
+        if (info.kind !== "local") return true;
+        environment.info = { ...info, runner };
+        return false;
+      }),
+    identityStatus: (name) => answer(() => identity(name)),
+    setUpIdentity: (name, github, gitlab) =>
+      answer(() => {
+        const status: IdentityStatus = {
+          operator_set: identity(name).operator_set,
+          use_config_only: true,
+          emails: { github: github !== "", gitlab: gitlab !== "" },
+        };
+        identities.set(name, status);
+        return status;
+      }),
     startWorkspace: ({ environment: name, project, branch }) =>
       answer(() => {
         const environment = reachable(name);

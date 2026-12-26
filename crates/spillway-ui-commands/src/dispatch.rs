@@ -12,7 +12,7 @@ use crate::settings::Welcome;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 51] = [
+pub const COMMANDS: [&str; 55] = [
     "list_environments",
     "attention",
     "projects",
@@ -60,6 +60,10 @@ pub const COMMANDS: [&str; 51] = [
     "github_repositories",
     "key_check",
     "environment_limit",
+    "environment_roles",
+    "environment_runner",
+    "identity_status",
+    "identity_setup",
     "rules",
     "rule_runs",
     "rule_enable",
@@ -160,6 +164,28 @@ struct Limit {
     environment: String,
     key: String,
     value: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Roles {
+    environment: String,
+    roles: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Runner {
+    environment: String,
+    runner: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Addresses {
+    environment: String,
+    github: String,
+    gitlab: String,
 }
 
 #[derive(Deserialize)]
@@ -326,6 +352,21 @@ impl<F: Fleet> App<F> {
                 let a: Limit = arguments(args)?;
                 result(self.environment_limit(&a.environment, &a.key, a.value))
             }
+            "environment_roles" => {
+                let a: Roles = arguments(args)?;
+                result(self.environment_roles(&a.environment, &a.roles))
+            }
+            "environment_runner" => {
+                let a: Runner = arguments(args)?;
+                result(self.environment_runner(&a.environment, a.runner.as_deref()))
+            }
+            "identity_setup" => {
+                // What does not parse may hold an address: it is not repeated.
+                let a: Addresses = arguments(args).map_err(|_| {
+                    CommandError::new("invalid_request", "give the two e-mail addresses")
+                })?;
+                result(self.identity_setup(&a.environment, &a.github, &a.gitlab))
+            }
             "rule_runs" => {
                 let a: OfRule = arguments(args)?;
                 result(self.rule_runs(&a.orchestrator, &a.project, &a.rule))
@@ -356,12 +397,13 @@ impl<F: Fleet> App<F> {
                 let a: Probed = arguments(args)?;
                 result(self.route_probe(&a.environment, &a.host))
             }
-            "check_environment" | "environment_remove" | "list_runs" | "list_worktrees"
-            | "list_routes" => {
+            "check_environment" | "environment_remove" | "identity_status" | "list_runs"
+            | "list_worktrees" | "list_routes" => {
                 let Environment { environment } = arguments(args)?;
                 match command {
                     "check_environment" => result(self.check_environment(&environment)),
                     "environment_remove" => result(self.environment_remove(&environment)),
+                    "identity_status" => result(self.identity_status(&environment)),
                     "list_runs" => result(self.list_runs(&environment)),
                     "list_worktrees" => result(self.list_worktrees(&environment)),
                     _ => result(self.list_routes(&environment)),

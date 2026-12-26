@@ -97,10 +97,13 @@ impl Fleet for SshFleet {
         let actor = Actor::Operator;
         match program {
             Program::Orchestrator => environment.orchestrator(command, args, &actor),
-            // These run a project's hook, or ask every route: they may take long.
+            // These run a project's hook, ask every route, or download a binary: they may take
+            // long.
             Program::Env
-                if matches!(command, "workspace.up" | "workspace.down")
-                    || (command == "route.list" && args.contains_key("probe")) =>
+                if matches!(
+                    command,
+                    "workspace.up" | "workspace.down" | "environment.request-roles"
+                ) || (command == "route.list" && args.contains_key("probe")) =>
             {
                 environment.long(command, args, &actor, |_| {})
             }

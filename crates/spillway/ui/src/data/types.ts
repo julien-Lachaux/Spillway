@@ -4,6 +4,13 @@
 
 export type Role = "dev" | "runner" | "orchestrator" | "sensei";
 
+/** `identity.status`: whether each part of the Git identity is set. */
+export interface IdentityStatus {
+  operator_set: boolean;
+  use_config_only: boolean;
+  emails: { github: boolean; gitlab: boolean };
+}
+
 export interface EnvironmentInfo {
   name: string;
   kind: "local" | "remote";

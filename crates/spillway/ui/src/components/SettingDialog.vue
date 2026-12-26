@@ -1,0 +1,93 @@
+<script setup lang="ts">
+// A dialog that changes one setting of an environment, from a button of its card.
+import {
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogOverlay,
+  DialogPortal,
+  DialogRoot,
+  DialogTitle,
+  DialogTrigger,
+} from "reka-ui";
+import { computed, ref, useId } from "vue";
+
+import { usePerform } from "../actions";
+import { environmentText, text } from "../strings";
+
+const props = defineProps<{
+  /** What the button says, and its accessible name, which contains it. */
+  label: string;
+  name: string;
+  /** Why the setting cannot be changed now: the button stays reachable and says so. */
+  blocked?: string;
+  title: string;
+  lead: string;
+  submit: string;
+  /** What is chosen, as one string: a refusal belongs to it. */
+  choice: string;
+  /** Nothing to send, or a refusal known before sending. */
+  held: boolean;
+  done: string;
+  action: () => Promise<unknown>;
+}>();
+const emit = defineEmits<{ open: [] }>();
+
+const reasonId = useId();
+const perform = usePerform();
+const open = ref(false);
+const busy = ref(false);
+const failure = ref<{ choice: string; message: string } | null>(null);
+/** The environment's refusal, shown while the choice it answered is still the one made. */
+const refusal = computed(() => (failure.value?.choice === props.choice ? failure.value.message : null));
+
+function toggle(wanted: boolean): void {
+  open.value = wanted;
+  failure.value = null;
+  // Opening and closing both start again from what is in force: nothing typed is kept.
+  emit("open");
+}
+
+async function send(): Promise<void> {
+  if (busy.value || props.held) return;
+  busy.value = true;
+  failure.value = null;
+  const { choice } = props;
+  try {
+    await perform(async () => void (await props.action()), props.done);
+    toggle(false);
+  } catch (error) {
+    failure.value = { choice, message: error instanceof Error ? error.message : String(error) };
+  } finally {
+    busy.value = false;
+  }
+}
+</script>
+
+<template>
+  <span class="action">
+    <template v-if="blocked">
+      <button type="button" aria-disabled="true" :aria-label="name" :aria-describedby="reasonId">{{ label }}</button>
+      <span :id="reasonId" class="detail">{{ blocked }}</span>
+    </template>
+    <DialogRoot v-else :open="open" @update:open="toggle">
+      <DialogTrigger type="button" :aria-label="name">{{ label }}</DialogTrigger>
+      <DialogPortal>
+        <DialogOverlay class="overlay" />
+        <DialogContent class="dialog form-dialog">
+          <DialogTitle>{{ title }}</DialogTitle>
+          <DialogDescription>{{ lead }}</DialogDescription>
+          <form class="form" novalidate @submit.prevent="send">
+            <slot />
+            <p v-if="refusal" role="alert" class="reason">{{ text.actionFailed(refusal) }}</p>
+            <p role="status" class="detail">{{ busy ? environmentText.sending : "" }}</p>
+            <p class="dialog-actions">
+              <DialogClose type="button">{{ text.cancel }}</DialogClose>
+              <button type="submit" class="primary" :aria-disabled="held || busy">{{ submit }}</button>
+            </p>
+          </form>
+        </DialogContent>
+      </DialogPortal>
+    </DialogRoot>
+  </span>
+</template>

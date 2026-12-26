@@ -2554,3 +2554,25 @@ tr.is-stale > td a {
     flex-basis: calc(100% - 15px);
   }
 }
+
+/* Environment settings: the help of a choice goes under its name, the parts of a line are apart,
+   and a gauge beside its figures is the bar alone. */
+.form label.choice .detail {
+  display: block;
+}
+
+.feeders li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.measure[data-bare] {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.measure[data-bare] .gauge {
+  width: 100%;
+}

@@ -912,6 +912,59 @@ fn a_limit_is_applied_or_left_pending_as_the_environment_answers() {
 }
 
 #[test]
+fn roles_and_runner_are_applied_or_left_pending() {
+    let s = setup();
+    let request = |state: &str| json!({"request": {"kind": "roles", "value": [], "state": state}});
+    s.fleet
+        .answer("local", "environment.request-roles", request("done"));
+    s.fleet
+        .answer("dev-1", "environment.request-runner", request("pending"));
+    let args = json!({"environment": "local", "roles": ["dev", "orchestrator"]});
+    assert_eq!(s.run("environment_roles", args), json!({"pending": false}));
+    for runner in [json!(null), json!("dev-1")] {
+        let args = json!({"environment": "dev-1", "runner": runner});
+        assert_eq!(s.run("environment_runner", args), json!({"pending": true}));
+    }
+    let roles = s.fleet.sent("environment.request-roles");
+    assert_eq!(roles[0].1, json!({"roles": ["dev", "orchestrator"]}));
+    let runner = s.fleet.sent("environment.request-runner");
+    assert_eq!(runner[0].1, json!({"runner": null}));
+    assert_eq!(runner[1].1, json!({"runner": "dev-1"}));
+}
+
+#[test]
+fn a_refusal_of_the_environment_reaches_the_view() {
+    let s = setup();
+    let refused = &mut s.fleet.world().refused;
+    refused.insert(
+        "environment.request-roles".into(),
+        ErrorCode::InvalidRequest,
+    );
+    let args = json!({"environment": "dev-1", "roles": ["dev"]});
+    assert_eq!(s.code("environment_roles", args), "invalid_request");
+}
+
+#[test]
+fn the_identity_is_read_and_set_without_an_address_coming_back() {
+    let s = setup();
+    let status = json!({"operator_set": true, "use_config_only": true,
+                        "emails": {"github": true, "gitlab": false}});
+    s.fleet.answer("dev-1", "identity.status", status.clone());
+    s.fleet.answer("dev-1", "identity.setup", status.clone());
+    let of = json!({"environment": "dev-1"});
+    assert_eq!(s.run("identity_status", of), status);
+    let args = json!({"environment": "dev-1", "github": "a@example.com",
+                      "gitlab": "b@example.com"});
+    assert_eq!(s.run("identity_setup", args), status);
+    let sent = s.fleet.sent("identity.setup");
+    let emails = json!({"github": "a@example.com", "gitlab": "b@example.com"});
+    assert_eq!(sent[0].1, json!({ "emails": emails }));
+    // Arguments that do not parse are not repeated either.
+    let wrong = json!({"environment": "dev-1", "github": ["a@example.com"], "gitlab": ""});
+    assert_eq!(s.code("identity_setup", wrong), "invalid_request");
+}
+
+#[test]
 fn an_environment_may_have_thresholds_of_its_own() {
     let s = setup();
     let file = s.folder.path().join("ui.toml");

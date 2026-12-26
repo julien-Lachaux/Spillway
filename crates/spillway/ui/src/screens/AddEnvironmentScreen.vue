@@ -3,13 +3,16 @@ import { reactive, ref, useId, watch } from "vue";
 
 import { usePerform } from "../actions";
 import type { DataClient } from "../data/client";
-import type { OfferedEnvironment } from "../data/types";
+import type { OfferedEnvironment, Role } from "../data/types";
 import { href } from "../route";
-import { formText, text } from "../strings";
+import { environmentText, formText, role, roleHelp, text } from "../strings";
 
 const props = defineProps<{ client: DataClient }>();
 
 const form = reactive({ name: "", address: "" });
+const ASKABLE = ["dev", "runner", "orchestrator"] as const;
+/** Nothing ticked: the roles already set on the server stay, and nothing is asked. */
+const roles = ref<Role[]>([]);
 const offered = ref<OfferedEnvironment | null>(null);
 /** The operator says the fingerprint is the machine's: never ticked for them. */
 const confirmed = ref(false);
@@ -19,7 +22,7 @@ const failure = ref<string | null>(null);
 const id = useId();
 const perform = usePerform();
 
-/** What was shown belongs to what was typed then. */
+/** What was shown belongs to what was typed then; the roles are not part of the test. */
 watch(form, () => {
   offered.value = null;
   confirmed.value = false;
@@ -74,7 +77,17 @@ async function add(): Promise<void> {
       confirmed.value = false;
       throw error;
     }
+    // An environment whose actions are blocked takes no request.
+    const asked = shown.blocked || roles.value.length === 0 ? null : ASKABLE.filter((r) => roles.value.includes(r));
+    // Asked from this screen, then left: a refusal is still announced on the next one.
+    const requested = asked
+      ? perform(
+          async () => void (await props.client.requestRoles(shown.name, asked)),
+          environmentText.requested(shown.name),
+        )
+      : null;
     location.hash = href("environments", shown.name);
+    await requested?.catch(() => {});
   });
 }
 </script>
@@ -102,6 +115,19 @@ async function add(): Promise<void> {
     <label :for="`${id}-address`">{{ formText.address }}</label>
     <input :id="`${id}-address`" v-model.trim="form.address" type="text" required maxlength="255" autocomplete="off" spellcheck="false" :aria-describedby="`${id}-key`" />
     <p :id="`${id}-key`" class="detail">{{ formText.addressHint }}</p>
+
+    <fieldset class="choices" :aria-describedby="`${id}-roles-hint`">
+      <legend>{{ environmentText.rolesLegend }}</legend>
+      <p :id="`${id}-roles-hint`" class="detail">{{ environmentText.rolesAtAdd }}</p>
+      <label v-for="name in ASKABLE" :key="name" class="choice">
+        <input v-model="roles" type="checkbox" :value="name" />
+        <span><strong>{{ role[name] }}</strong><span class="detail">{{ roleHelp[name] }}</span></span>
+      </label>
+      <label class="choice">
+        <input type="checkbox" disabled />
+        <span><strong>{{ role.sensei }}</strong><span class="detail">{{ environmentText.senseiLocal }}</span></span>
+      </label>
+    </fieldset>
 
     <p><button type="submit" :aria-disabled="busy">{{ text.testConnection }}</button></p>
   </form>
