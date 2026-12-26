@@ -30,6 +30,7 @@ pub use domains::Domains;
 use hello::Hello;
 
 use crate::connections::{self, Listener};
+use crate::lifeline;
 
 const HTTPS: u16 = 443;
 /// Threads that resolve names. The container has few processes.
@@ -107,6 +108,10 @@ fn is_public(address: IpAddr) -> bool {
 /// sandbox.
 pub fn run(list: &str, socket: Option<&str>) -> Result<(), ContractError> {
     let failed = |why: String| ContractError::new(ErrorCode::NotConfigured, why);
+    if socket.is_some() {
+        lifeline::end_with_parent()
+            .map_err(|e| failed(format!("cannot end with the session: {e}")))?;
+    }
     let text =
         std::fs::read_to_string(list).map_err(|e| failed(format!("cannot read the list: {e}")))?;
     let domains = Domains::parse(&text).map_err(|why| failed(format!("allowed domains: {why}")))?;

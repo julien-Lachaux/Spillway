@@ -1037,3 +1037,49 @@ fn the_gateway_starts_with_a_right_list_only() {
         "{refusal}"
     );
 }
+
+/// The parent is a shell that asks the kernel for nothing, as when a security profile made it forget.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_gateway_of_a_sandbox_ends_with_its_parent() {
+    let dir = TempDir::new().unwrap();
+    let list = dir.path().join("egress.toml");
+    fs::write(&list, "domains = [\"api.example.com\"]").unwrap();
+    let start = |script: &str| {
+        let mut command = Command::new("/bin/sh");
+        command
+            .args(["-c", script, BIN])
+            .args([&list, &dir.path().join("socket")])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        command.spawn().unwrap()
+    };
+
+    let mut parent = start("\"$0\" egress \"$1\" \"$2\" & echo $!; wait");
+    let mut lines = BufReader::new(parent.stdout.take().unwrap()).lines();
+    let gateway = lines.next().unwrap().unwrap();
+    assert_eq!(lines.next().unwrap().unwrap(), "gateway: ready");
+    parent.kill().unwrap();
+    parent.wait().unwrap();
+    // Its output is still read here: only the end of its parent can end it.
+    let over = || match fs::read_to_string(format!("/proc/{gateway}/stat")) {
+        Ok(stat) => stat.contains(") Z "),
+        Err(_) => true,
+    };
+    let ended = (0..100).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        over()
+    });
+    assert!(ended, "the gateway outlives its parent");
+
+    // Nobody is left when it starts: it does not.
+    fs::remove_file(dir.path().join("socket")).unwrap();
+    let mut late = start("read go; exec \"$0\" egress \"$1\" \"$2\"");
+    drop(late.stdout.take());
+    late.stdin.take().unwrap().write_all(b"go\n").unwrap();
+    let late = late.wait_with_output().unwrap();
+    assert_eq!(late.status.code(), Some(1));
+    let message = String::from_utf8_lossy(&late.stderr).into_owned();
+    assert!(message.contains("nobody waits"), "{message}");
+}

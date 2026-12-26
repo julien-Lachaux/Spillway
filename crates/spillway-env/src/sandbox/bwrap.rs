@@ -134,8 +134,7 @@ impl Sandbox for Bubblewrap<'_> {
             return Ok(());
         }
         let said = clean_text(said.trim(), 300);
-        // The words of bubblewrap when user namespaces are restricted.
-        let hint = match said.contains("uid map") || said.contains("namespace") {
+        let hint = match may_be_restricted(&said) {
             true => {
                 "; user namespaces may be restricted here (on Ubuntu, the operator allows bwrap \
                  in AppArmor: see the documentation of the sandbox)"
@@ -312,6 +311,13 @@ fn in_memory(_content: &[u8]) -> io::Result<File> {
     Err(io::Error::other("the sandbox only exists on Linux"))
 }
 
+/// Whether bubblewrap failed as it does when user namespaces are restricted: it gets none, or one
+/// without any right, and then stops at the first step that needs one.
+fn may_be_restricted(said: &str) -> bool {
+    let words = ["uid map", "namespace", "not permitted", "Permission denied"];
+    words.iter().any(|word| said.contains(word))
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
@@ -319,6 +325,20 @@ mod tests {
 
     fn limits() -> ResourceLimits {
         ResourceLimits::new(1.5, 1 << 30, 100).unwrap()
+    }
+
+    #[test]
+    fn a_restriction_of_user_namespaces_is_recognized() {
+        for said in [
+            "bwrap: setting up uid map: Permission denied",
+            "bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted",
+            "bwrap: No permissions to create a new namespace",
+        ] {
+            assert!(may_be_restricted(said), "{said}");
+        }
+        for said in ["bwrap: execvp /bin/sh: No such file or directory", ""] {
+            assert!(!may_be_restricted(said), "{said}");
+        }
     }
 
     #[test]

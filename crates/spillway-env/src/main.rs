@@ -21,6 +21,7 @@ mod gate;
 mod identity;
 mod install;
 mod journal;
+mod lifeline;
 mod linux;
 mod local;
 mod machine;
