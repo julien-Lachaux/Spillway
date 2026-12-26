@@ -12,6 +12,7 @@ use spillway_ui_data::{default_path, CurveCache, Snapshot, Store};
 use crate::approvals::Shown;
 use crate::errors::ErrorLog;
 use crate::news::Ended;
+use crate::publication::Publications;
 use crate::reads::Tasks;
 use crate::setup::Ongoing;
 use crate::{snapshots, CommandError, Fleet, SshFleet};
@@ -77,6 +78,7 @@ pub struct App<F: Fleet = SshFleet> {
     pub(crate) tasks: Shared<Tasks>,
     pub(crate) ended: Shared<Ended>,
     pub(crate) ongoing: Ongoing,
+    pub(crate) publications: Publications,
     pub(crate) reviewed: Mutex<Vec<Shown>>,
     pub(crate) errors: ErrorLog,
 }
@@ -102,6 +104,7 @@ impl<F: Fleet> App<F> {
             tasks: Shared::new(FRESH),
             ended: Shared::new(ENDED_FRESH),
             ongoing: Ongoing::default(),
+            publications: Mutex::default(),
             reviewed: Mutex::default(),
             errors: ErrorLog::beside(database),
         })

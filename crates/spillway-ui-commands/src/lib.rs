@@ -14,6 +14,7 @@ mod github_rules;
 mod groups;
 mod news;
 mod open;
+mod publication;
 mod reads;
 mod rules;
 mod settings;

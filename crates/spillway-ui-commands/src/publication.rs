@@ -1,0 +1,242 @@
+//! Publishing the reviewed work of a task, and following its pull request.
+//!
+//! The view shows what is sent before it asks, then reads which step runs: the publication goes on
+//! when the operator looks at another screen. What stopped it is kept until the next try, in
+//! memory only: a publication can always be started again.
+
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+
+use serde::Serialize;
+use serde_json::{json, Map, Value};
+use spillway::client::Environment;
+use spillway::environments;
+use spillway::failure::Failure;
+use spillway::publish::{self, Choice, Published, Step};
+use spillway::{deploy, github};
+use spillway_common::repository::RepositoryList;
+use spillway_common::request::Actor;
+use spillway_routing::plain;
+
+use crate::app::lock;
+use crate::{App, CommandError, Fleet, Program};
+
+/// The publications of this run of the application, by orchestrator and task.
+pub(crate) type Publications = Mutex<BTreeMap<(String, String), Progress>>;
+
+/// Where a publication is, or what stopped it.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct Progress {
+    step: Step,
+    failure: Option<Stopped>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct Stopped {
+    code: String,
+    subject: Option<String>,
+    /// What the check, Git or GitHub said, line by line: text to show, never to trust.
+    output: Vec<String>,
+}
+
+/// What is about to be sent.
+#[derive(Debug, Serialize)]
+pub(crate) struct Recap {
+    /// `owner/name` on GitHub.
+    repository: String,
+    base: String,
+    branch: String,
+    commit: String,
+    /// `null` when the environment cannot say, or has something else than what was reviewed.
+    commits: Option<u64>,
+    files: Option<usize>,
+    added: Option<u64>,
+    removed: Option<u64>,
+    /// Whether anyone can read the repository; `null` when GitHub cannot be asked.
+    public: Option<bool>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct PullRequest {
+    number: u64,
+    state: &'static str,
+}
+
+fn word(value: &Value) -> Option<String> {
+    value.as_str().map(plain)
+}
+
+/// Whether the repository is public, as GitHub answers the linked account.
+fn public(repository: &str) -> Option<bool> {
+    let answer = github::get(&deploy::token().ok()?, &format!("/repos/{repository}")).ok()?;
+    answer.body["private"].as_bool().map(|private| !private)
+}
+
+impl<F: Fleet> App<F> {
+    /// The orchestrator, once it is known to answer.
+    fn orchestrator(&self, name: &str) -> Result<Environment, CommandError> {
+        self.usable_orchestrator(name)?;
+        environments::folder()
+            .and_then(|folder| Environment::listed(&folder, name))
+            .map_err(|e| CommandError::new("local_data", e))?
+            .ok_or_else(|| CommandError::new("unknown_environment", "it is not in the list"))
+    }
+
+    pub(crate) fn task_publication_recap(
+        &self,
+        orchestrator: &str,
+        id: &str,
+    ) -> Result<Recap, CommandError> {
+        self.usable_orchestrator(orchestrator)?;
+        let shown = self.task_command(orchestrator, "task.show", json!({ "task": id }))?;
+        let task = &shown["task"];
+        let missing = || CommandError::new("invalid_state", "the task has nothing to publish");
+        let environment = task["environment"].as_str().ok_or_else(missing)?;
+        let branch = word(&task["branch"]).ok_or_else(missing)?;
+        let commit = word(&task["accepted"]).ok_or_else(missing)?;
+        self.usable(environment)?;
+        let listed = self
+            .fleet
+            .call(environment, Program::Env, "repo.list", Map::new())?;
+        let listed: RepositoryList =
+            serde_json::from_value(listed).map_err(|_| CommandError::answer())?;
+        let repository = listed
+            .repositories
+            .into_iter()
+            .find(|r| r.project.rsplit('/').next() == task["project"].as_str())
+            .ok_or_else(missing)?;
+        let on_github = publish::on_github(&repository.remote).ok_or_else(|| {
+            CommandError::new("not_on_github", "only a repository on GitHub is published")
+        })?;
+        let base = repository.default_branch.as_deref().unwrap_or("main");
+        let mut args = Map::new();
+        args.insert("slug".into(), task["workspace"].clone());
+        args.insert("base".into(), json!(base));
+        let changes = self
+            .fleet
+            .call(environment, Program::Env, "workspace.changes", args)
+            .ok()
+            .filter(|c| c["commit"].as_str() == Some(commit.as_str()));
+        let files = changes.as_ref().and_then(|c| c["files"].as_array());
+        let sum = |name: &str| files.map(|f| f.iter().filter_map(|f| f[name].as_u64()).sum());
+        Ok(Recap {
+            public: public(on_github),
+            repository: on_github.into(),
+            base: plain(base),
+            commits: changes.as_ref().and_then(|c| c["commits"].as_u64()),
+            files: files.map(Vec::len),
+            added: sum("added"),
+            removed: sum("removed"),
+            branch,
+            commit,
+        })
+    }
+
+    pub(crate) fn task_publication(&self, orchestrator: &str, id: &str) -> Option<Progress> {
+        let key = (orchestrator.to_string(), id.to_string());
+        lock(&self.publications).get(&key).cloned()
+    }
+
+    /// Answers once it is over, with the number of the pull request.
+    pub(crate) fn task_publish(
+        &self,
+        orchestrator: &str,
+        id: &str,
+        title: &str,
+    ) -> Result<u64, CommandError> {
+        let on = self.orchestrator(orchestrator)?;
+        let key = (orchestrator.to_string(), id.to_string());
+        {
+            let mut all = lock(&self.publications);
+            if all.get(&key).is_some_and(|p| p.failure.is_none()) {
+                return Err(CommandError::new(
+                    "already_running",
+                    "this task is already being published",
+                ));
+            }
+            let step = Step::Fetch;
+            all.insert(
+                key.clone(),
+                Progress {
+                    step,
+                    failure: None,
+                },
+            );
+        }
+        // Whatever ends it early, the task can be published again.
+        let running = Running(&self.publications, &key);
+        let choice = Choice {
+            title: Some(title),
+            clone: None,
+        };
+        let done = publish::publish(&on, id, &choice, &Actor::Operator, &mut |step| {
+            if let Some(progress) = lock(&self.publications).get_mut(&key) {
+                progress.step = step;
+            }
+        });
+        self.changed();
+        match done {
+            Ok(Published::Opened { number, .. } | Published::Already { number }) => Ok(number),
+            Err(failure) => {
+                running.stopped(&failure);
+                Err(failure.into())
+            }
+        }
+    }
+
+    /// What became of the pull request, asked now.
+    pub(crate) fn task_sync(
+        &self,
+        orchestrator: &str,
+        id: &str,
+    ) -> Result<PullRequest, CommandError> {
+        let on = self.orchestrator(orchestrator)?;
+        let asked = publish::sync(&on, id, &Actor::Operator);
+        self.changed();
+        let (number, state) = asked?;
+        Ok(PullRequest { number, state })
+    }
+
+    /// The pull request was closed without merge, and the operator says that the work is done.
+    pub(crate) fn task_done(&self, orchestrator: &str, id: &str) -> Result<(), CommandError> {
+        let on = self.orchestrator(orchestrator)?;
+        let done = publish::done(&on, id, &Actor::Operator);
+        self.changed();
+        done?;
+        Ok(())
+    }
+
+    pub(crate) fn task_review(&self, orchestrator: &str, id: &str) -> Result<(), CommandError> {
+        self.usable_orchestrator(orchestrator)?;
+        let asked = self.task_command(orchestrator, "task.review", json!({ "task": id }));
+        self.changed();
+        asked?;
+        // What stopped the last try was about work that is reviewed again.
+        lock(&self.publications).remove(&(orchestrator.to_string(), id.to_string()));
+        Ok(())
+    }
+}
+
+/// A publication at work: forgotten at the end, unless it says what stopped it.
+struct Running<'a>(&'a Publications, &'a (String, String));
+
+impl Running<'_> {
+    fn stopped(self, failure: &Failure) {
+        if let Some(progress) = lock(self.0).get_mut(self.1) {
+            progress.failure = Some(Stopped {
+                code: plain(&failure.code),
+                subject: failure.subject.as_deref().map(plain),
+                output: failure.message.lines().map(plain).collect(),
+            });
+        }
+    }
+}
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        let mut all = lock(self.0);
+        if all.get(self.1).is_some_and(|p| p.failure.is_none()) {
+            all.remove(self.1);
+        }
+    }
+}
