@@ -204,7 +204,6 @@ fn the_settings_of_a_repository_are_compared_and_never_changed() {
 
     for (page, rule) in [
         ("settings", json!(null)),
-        ("keys", json!(null)),
         ("rules", json!(null)),
         ("rule", json!(12)),
         ("access", json!(null)),
@@ -223,7 +222,7 @@ fn the_settings_of_a_repository_are_compared_and_never_changed() {
         );
     }
     for _ in 0..50 {
-        if home.read("opened").lines().count() == 5 {
+        if home.read("opened").lines().count() == 4 {
             break;
         }
         thread::sleep(Duration::from_millis(100));
@@ -235,7 +234,6 @@ fn the_settings_of_a_repository_are_compared_and_never_changed() {
         opened,
         [
             "https://github.com/octo/demo/settings",
-            "https://github.com/octo/demo/settings/keys/new",
             "https://github.com/octo/demo/settings/rules",
             "https://github.com/octo/demo/settings/rules/12",
             "https://github.com/settings/installations/7",

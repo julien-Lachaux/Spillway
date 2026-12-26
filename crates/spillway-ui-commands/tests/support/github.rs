@@ -1,4 +1,5 @@
-//! A fake GitHub: `curl` answers from the files of `github/`, and the keychain is a file.
+//! A fake GitHub: `curl` answers from the files of `github/`, a release from those of `release/`,
+//! and the keychain is a file. Creating a repository brings in the answers of `created/`.
 
 use serde_json::Value;
 
@@ -7,13 +8,17 @@ use crate::home::Home;
 pub fn fakes(home: &Home) {
     home.program(
         "curl",
-        "config=$(cat)\n\
+        "case \"$*\" in *' --url '*) for url; do :; done\n\
+         cat \"$HOME/release/${url##*/}\" 2>/dev/null && exit\n\
+         echo 'curl: (22) The requested URL returned error: 404' >&2; exit 22 ;; esac\n\
+         config=$(cat)\n\
          url=$(printf '%s\\n' \"$config\" | sed -n 's/^url = \"https:\\/\\/\\(.*\\)\"$/\\1/p')\n\
          method=GET\n\
          case \"$config\" in *data-binary*) method=POST ;; esac\n\
          name=$(printf '%s %s' \"$method\" \"${url%%\\?*}\" | tr ' /' '__')\n\
          printf '%s\\n' \"$name\" >> \"$HOME/calls\"\n\
          printf '%s\\n' \"$config\" >> \"$HOME/asked\"\n\
+         case \"$name\" in POST*_repos) cp \"$HOME\"/created/* \"$HOME/github/\" 2>/dev/null ;; esac\n\
          if [ -f \"$HOME/github/$name\" ]; then\n\
          cat \"$HOME/github/$name\"; printf '\\n'\n\
          cat \"$HOME/github/$name.status\" 2>/dev/null || printf 200\n\

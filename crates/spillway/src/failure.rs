@@ -11,6 +11,8 @@ pub struct Failure {
     pub status: u8,
     pub code: String,
     pub message: String,
+    /// What it is about, when the message names something the reader must act on.
+    pub subject: Option<String>,
 }
 
 /// What was asked is malformed.
@@ -19,6 +21,7 @@ pub fn usage(message: impl Into<String>) -> Failure {
         status: 2,
         code: "invalid_request".into(),
         message: message.into(),
+        subject: None,
     }
 }
 
@@ -27,6 +30,15 @@ pub fn failed(message: impl Into<String>) -> Failure {
         status: 1,
         code: "failed".into(),
         message: message.into(),
+        subject: None,
+    }
+}
+
+/// A failure the desktop application tells apart from the others.
+pub fn coded(code: &str, message: impl Into<String>) -> Failure {
+    Failure {
+        code: code.into(),
+        ..failed(message)
     }
 }
 
@@ -50,5 +62,6 @@ pub fn of(name: &str, problem: &Problem) -> Failure {
         status: problem.exit_status(),
         code,
         message: format!("{name}: {}", problem.text()),
+        subject: None,
     }
 }

@@ -304,8 +304,8 @@ lists with its own code, over the same calls.
 | `github_status` | | `{login}`; `null` when not linked |
 | `github_app` | | `{client_id, from_variable}`; `client_id` is `null` when none is set; `from_variable`: it comes from `SPILLWAY_GITHUB_CLIENT_ID`, which wins over the saved one |
 | `github_app_check` | `client_id` | the same, once GitHub knows the app and its device flow is on; saved in `github.toml`, next to `environments.toml` |
-| `github_open` | `page`: `new-app`, `device`, `apps` or `permissions` | nothing; opens that page of GitHub in the browser. `new-app` is the form for a new app, already filled in; `permissions` is the list of apps when the app is installed nowhere, since its name is then unknown |
-| `github_access` | | `[{account, repositories, all, suspended, missing, creates}]`: where the app is installed. `missing` holds permissions in the words of GitHub's API; `creates` is `false` when GitHub does not say that the app may create repositories |
+| `github_page` | `page`: `new-app`, `device`, `apps`, `installations`, `permissions`, `ssh-key`, or `deploy-key` with a `repository` | nothing; opens that page of GitHub in the browser. `new-app` is the form for a new app, already filled in; `permissions` is the list of apps when the app is installed nowhere, since its name is then unknown |
+| `github_access` | | `[{account, repositories, all, suspended, missing, creates}]`: where the app is installed. `missing` holds permissions in the words of GitHub's API; `creates` is `null` when GitHub does not say whether the app may create repositories |
 | `github_link_start` | | `{code, page, interval}` |
 | `github_link_poll` | | `{login}`; `null` while GitHub waits for the code |
 | `github_unlink` | | nothing; erases the tokens and drops a link waiting for its code |
@@ -355,7 +355,7 @@ The first connection to an unconfirmed machine does authenticate and ask for `ve
 | | refused on GitHub: the link is to be started again, as for the next two | `link_refused` |
 | | the code expired | `code_expired` |
 | | GitHub or the keychain fails | `failed` |
-| `github_access`, `github_open` (`permissions`) | not linked, or GitHub does not answer | `failed` |
+| `github_access` | not linked, or GitHub does not answer | `failed` |
 | `project_create`, `project_deploy`, `project_step`, `project_abandon` | malformed owner, name or repository; unknown environment (not for `project_abandon`); no such deployment, or none with a step left | `invalid_request` |
 | | the environment does not answer or shares no contract (not for `project_abandon`) | `unreachable`, `incompatible_contract` |
 | | the same repository is already being deployed by this application | `already_running` |
@@ -365,6 +365,15 @@ The first connection to an unconfirmed machine does authenticate and ask for `ve
 | `github_repositories` | not linked, or GitHub does not answer | `failed` |
 
 An incompatible environment can be added: `blocked` says why, and every action on it stays refused.
+
+### The account setup
+
+Four steps, one at a time over the window: create the app, give its client id, link the account,
+install the app. Nothing is kept of the progress: each step is known by asking (`github_app`,
+`github_status`, `github_access`), so the setup is taken up again at the first step that does not
+hold. Creating the app is the one step the operator confirms, since GitHub gives no way to see it
+before the client id. While the app is being installed, `github_access` is asked after 1, 2, 3, 4,
+then every 5 seconds, only while that step is shown.
 
 ### The GitHub token
 

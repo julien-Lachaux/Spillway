@@ -81,7 +81,6 @@ impl Observed {
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum RepositoryPage {
     Settings,
-    Keys,
     Rules,
     /// One ruleset, by its number.
     Rule,
@@ -324,7 +323,6 @@ impl<F: Fleet> App<F> {
         let settings = format!("https://github.com/{repository}/settings");
         let address = match (page, rule) {
             (RepositoryPage::Settings, None) => settings,
-            (RepositoryPage::Keys, None) => format!("{settings}/keys/new"),
             (RepositoryPage::Rules, None) => format!("{settings}/rules"),
             (RepositoryPage::Rule, Some(number)) => format!("{settings}/rules/{number}"),
             (RepositoryPage::Access, None) => {

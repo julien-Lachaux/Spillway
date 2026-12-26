@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Refuse a release tag that is not a version, or whose commit is not on `main`.
+# Refuse a release tag that is not a version, whose commit is not on `main`, or that has no release
+# notes.
 # usage: check-tag.sh <tag> [main-ref]
 set -euo pipefail
 
@@ -15,3 +16,5 @@ number='(0|[1-9][0-9]*)'
 commit=$(git rev-parse --verify --quiet "refs/tags/$tag^{commit}") || die "no tag $tag here"
 git rev-parse --verify --quiet "$main^{commit}" >/dev/null || die "no $main here"
 git merge-base --is-ancestor "$commit" "$main" || die "the commit of $tag is not on main"
+git cat-file -e "$commit:docs/release-notes/$tag.md" 2>/dev/null ||
+  die "no docs/release-notes/$tag.md in the commit of $tag"

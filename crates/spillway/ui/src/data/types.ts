@@ -397,6 +397,19 @@ export interface GithubApp {
   from_variable: boolean;
 }
 
+/** An account the app is installed on. */
+export interface GithubAccess {
+  account: string;
+  repositories: number;
+  /** Every repository of the account, the next ones included. */
+  all: boolean;
+  suspended: boolean;
+  /** Permissions the app lacks there, in the words of GitHub's API. */
+  missing: string[];
+  /** Whether it may create repositories; `null`: GitHub does not say. */
+  creates: boolean | null;
+}
+
 /** The code to type on github.com. The device code stays in the core. */
 export interface GithubCode {
   code: string;
@@ -418,6 +431,24 @@ export interface NewRepository {
   owner?: string;
   public: boolean;
 }
+
+/** What a deployment needs, in the order it is looked at. */
+export type Preflight = "tools" | "release" | "git" | "permission" | "environment";
+
+/** `unsure`: good as far as can be known before trying; `not_needed`: the repository has Spillway. */
+export type Passed = "good" | "unsure" | "not_needed";
+
+/** The repository to create, or an existing one. */
+export type Wanted = { repository: string } | { name: string; owner?: string };
+
+/** An account a repository can be created for. */
+export interface Owner {
+  account: string;
+  organization: boolean;
+}
+
+/** A page of GitHub: the core knows its address. */
+export type GithubPage = "deploy-key" | "ssh-key" | "installations" | "permissions" | "new-app" | "device" | "apps";
 
 /** A deployment recorded and ready for its next step: nothing of it was run by the call. */
 export interface DeploymentReady extends Deployment {
@@ -502,6 +533,7 @@ export interface Rule {
   agent_active: boolean | null;
   environments: RulePlace[];
   last_pass: RulePass | null;
+  pass_count: number;
 }
 
 /** `rule.list` for one project of an orchestrator. */

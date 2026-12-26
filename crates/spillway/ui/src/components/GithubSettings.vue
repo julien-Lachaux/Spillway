@@ -2,39 +2,30 @@
 import { onMounted, ref } from "vue";
 
 import type { DataClient } from "../data/client";
-import { href } from "../route";
+import { useGithubSetup } from "../github-setup";
 import { settingsText, text } from "../strings";
 import ActionButton from "./ActionButton.vue";
 import GithubApp from "./GithubApp.vue";
 
 const props = defineProps<{ client: DataClient }>();
 
-/** `undefined`: not known yet. */
-const login = ref<string | null | undefined>(undefined);
-const failure = ref<string | null>(null);
+const setup = useGithubSetup(props.client);
+const { login, failure } = setup;
 const unlinked = ref(false);
 
 async function unlink(): Promise<void> {
   await props.client.unlinkGithub();
-  login.value = null;
-  failure.value = null;
+  await setup.refresh();
   unlinked.value = true;
 }
 
-onMounted(async () => {
-  try {
-    login.value = await props.client.githubStatus();
-  } catch (error) {
-    failure.value = error instanceof Error ? error.message : String(error);
-  }
-});
+onMounted(setup.refresh);
 </script>
 
 <template>
-  <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
   <div role="status">
-    <p v-if="login === undefined && !failure">{{ text.githubChecking }}</p>
-    <div v-else-if="login === null" class="banner" data-severity="warning">
+    <p v-if="login === undefined">{{ text.githubChecking }}</p>
+    <div v-else-if="login === null && !failure" class="banner" data-severity="warning">
       <p><strong>{{ text.githubFirst }}</strong> {{ settingsText.githubFirstWhy }}</p>
     </div>
   </div>
@@ -46,12 +37,10 @@ onMounted(async () => {
       <dd>{{ settingsText.tokenKept }}</dd>
     </dl>
   </div>
-  <p v-if="unlinked" class="detail">{{ text.revoke }}</p>
-  <p class="actions">
-    <a v-if="login === null || failure" class="btn primary" :href="href('link-github')">{{ text.linkGithub }}</a>
-    <!-- Offered for a link that no longer works too: this is how it is erased. -->
+  <p v-if="unlinked && !login" class="detail">{{ text.revoke }}</p>
+  <!-- Offered for a link that no longer works too: this is how it is erased. -->
+  <p v-if="login || failure" class="actions">
     <ActionButton
-      v-if="login || failure"
       :label="text.unlinkGithub"
       tone="danger"
       :done="text.unlinked"
@@ -59,6 +48,6 @@ onMounted(async () => {
       :action="unlink"
     />
   </p>
-  <GithubApp :client="client" heading="h3" />
+  <GithubApp :client="client" heading="h3" :setup="setup" />
   <p class="detail">{{ settingsText.deployKeys }}</p>
 </template>

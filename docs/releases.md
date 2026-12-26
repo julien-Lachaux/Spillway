@@ -1,17 +1,26 @@
 # Releases
 
-A release is the five Linux x86_64 binaries, the
-[desktop application](desktop.md#from-a-release) for Windows x64 and ARM64
-(`spillway-desktop-x86_64-pc-windows-msvc.exe` and
-`spillway-desktop-aarch64-pc-windows-msvc.exe`), their `checksums.txt` and
+A release covers Linux and Windows, each on x86_64 and ARM64. It holds `checksums.txt` and
 `checksums.txt.minisig`, a [minisign](https://jedisct1.github.io/minisign/) signature of the
-checksums. CI builds it; **the operator signs it on their workstation**. The secret key and
+checksums, and these files:
+
+| File | Linux x86_64 | Linux ARM64 | Windows x86_64 and ARM64 |
+| --- | --- | --- | --- |
+| `spillway`, `spillway-project` | yes | yes | yes |
+| `spillway-env`, `spillway-orchestrator`, `spillway-log` | yes | yes | no: an environment is a Linux system (WSL included) |
+| `spillway-desktop`, the [desktop application](desktop.md#from-a-release) | yes | yes | yes |
+
+A file for Linux x86_64 has no suffix. The others end with their target:
+`-aarch64-unknown-linux-gnu`, `-x86_64-pc-windows-msvc.exe` or `-aarch64-pc-windows-msvc.exe`.
+`scripts/release/assets.sh` is the list. There is no build for macOS.
+
+CI builds the release; **the operator signs it on their workstation**. The secret key and
 its passphrase never go to GitHub: not in the repository, not in a secret, not in a job.
 
 | Who | Does |
 | --- | --- |
-| CI, `release desktop` (read-only) | builds the application natively on x64 and ARM64, with a pinned toolchain and the view embedded |
-| CI, `release build` (read-only) | checks the tag, builds with a pinned toolchain on Ubuntu 24.04, checks that the binaries answer the version and run with the glibc of Debian 13, writes the `checksums.txt` of all the files |
+| CI, `release native` (read-only) | builds on each of the four systems, with a pinned toolchain: the desktop application with the view embedded, the binaries for ARM64 Linux and those for Windows; checks them as below. Also runs on a pull request to `main` |
+| CI, `release build` (read-only) | checks the tag, builds the Linux x86_64 binaries with a pinned toolchain on Ubuntu 24.04, checks that the binaries answer the version and run with the glibc of Debian 13, writes the `checksums.txt` of all the files |
 | CI, `release draft` (can write releases) | creates a **draft** release with those files |
 | Operator | checks and signs the draft, then publishes it |
 
@@ -79,8 +88,9 @@ release when it is published, not to drafts.
 
 ## Each release
 
-1. Set `version` in the root `Cargo.toml` (and `Cargo.lock`), and bring that commit to
-   `main`. The build refuses a tag that the binaries do not answer.
+1. Set `version` in the root `Cargo.toml` (and `Cargo.lock`), write the release notes in
+   `docs/release-notes/vX.Y.Z.md`, known limits included, and bring that commit to `main`. The build
+   refuses a tag that the binaries do not answer, or that has no notes.
 2. Tag the commit of `main` and push the tag:
 
    ```bash

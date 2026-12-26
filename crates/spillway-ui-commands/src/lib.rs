@@ -6,6 +6,7 @@ mod actions;
 mod app;
 mod dispatch;
 mod error;
+mod errors;
 mod fleet;
 mod github_repository;
 mod github_rules;

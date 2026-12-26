@@ -16,15 +16,40 @@ use serde_json::{json, Value};
 
 const TOKEN: &str = "ghu_SECRETSECRET123";
 const REFRESH: &str = "ghr_SECRETREFRESH123";
+const PROJECT: &str = concat!(
+    "[ \"$1\" != --version ] || echo 'spillway-project ",
+    env!("CARGO_PKG_VERSION"),
+    "'"
+);
 const DEVICE: &str = "SECRETDEVICE123";
 
 fn fakes(home: &Home) {
     github::fakes(home);
     home.program(
         "git",
-        "case \"$*\" in *\" clone \"*) for last; do :; done; mkdir -p \"$last\" ;; esac",
+        "case \"$*\" in\n\
+         *\" clone \"*) for last; do :; done; mkdir -p \"$last\" ;;\n\
+         *\" ls-remote \"*) cat \"$HOME/git.refused\" >&2 2>/dev/null && exit 128 ;;\n\
+         esac; exit 0",
     );
-    home.program("spillway-project", "true");
+    home.program("ssh", "exit 0");
+    home.program("spillway-project", PROJECT);
+    home.write(
+        "release/checksums.txt",
+        &format!("{}  another-program\n", "a".repeat(64)),
+    );
+    env(home, "workspace.list", json!({"workspaces": []}));
+    env(
+        home,
+        "environment.info",
+        json!({"name": "local", "kind": "local", "roles": ["dev"], "runner": null, "os": null,
+               "engine": "podman", "version": "9.9.9", "domain": "localhost",
+               "url_scheme": "http",
+               "limits": {"max_workspaces": 4, "ceiling": null, "max_runs": 1,
+                          "runs_ceiling": 4, "editable": true},
+               "usage": {"workspaces": 0}, "auto_update": null, "update": null,
+               "operator_set": true, "warnings": []}),
+    );
     home.program(
         "spillway-env",
         "if [ \"$1\" = version ]; then\n\
@@ -152,13 +177,101 @@ fn github_is_linked_and_a_project_created_without_the_token_leaving_the_keychain
         );
     }
 
+    let new = json!({"environment": "local", "name": "demo", "public": false});
+    let creation = "POST_api.github.com_user_repos";
+    // The app is installed nowhere: found before anything is created.
+    api(
+        &home,
+        "GET api.github.com/user/installations",
+        200,
+        json!({"installations": []}),
+    );
+    let error = run("project_create", new.clone()).unwrap_err();
+    assert_eq!(error.code, "app_not_installed");
+    assert_eq!(error.subject.as_deref(), Some("octo"));
+    api(
+        &home,
+        "GET api.github.com/user/installations",
+        200,
+        json!({"installations": [
+            {"id": 7, "account": {"login": "octo", "type": "User"}},
+            {"id": 8, "account": {"login": "acme", "type": "Organization"}},
+            {"id": 9, "account": {"login": "gone", "type": "Organization"},
+             "suspended_at": "2026-12-22T10:00:00Z"},
+        ]}),
+    );
+    assert_eq!(
+        run("github_owners", json!({})).unwrap(),
+        json!([{"account": "octo", "organization": false},
+               {"account": "acme", "organization": true}])
+    );
+
+    // The same checks one by one, as the view shows them.
+    let mut check = |name: &str| {
+        run(
+            "project_check",
+            json!({"check": name, "environment": "local", "name": "demo", "owner": "octo"}),
+        )
+    };
+    for (name, passed) in [
+        ("tools", "good"),
+        // No release key here to check a signature with.
+        ("release", "unsure"),
+        ("git", "good"),
+        // GitHub does not say whether the app may create a repository.
+        ("permission", "unsure"),
+        ("environment", "good"),
+    ] {
+        assert_eq!(check(name).unwrap(), json!({"passed": passed}), "{name}");
+    }
+    home.write(
+        "git.refused",
+        "git@github.com: Permission denied (publickey).\n",
+    );
+    assert_eq!(check("git").unwrap_err().code, "git_key_refused");
+    std::fs::remove_file(home.path("git.refused")).unwrap();
+    assert_eq!(refused(&app, "github_trust", json!({})).0, "failed");
+    api(
+        &home,
+        "GET api.github.com/meta",
+        200,
+        json!({"ssh_keys": ["ssh-ed25519 AAAAgithub"]}),
+    );
+    app.dispatch("github_trust", json!({})).unwrap();
+    assert_eq!(
+        home.read(".ssh/known_hosts"),
+        "github.com ssh-ed25519 AAAAgithub\n"
+    );
+    home.program("spillway-project", "echo 'spillway-project 0.0.1'");
+    let error = check("tools").unwrap_err();
+    assert_eq!(error.code, "program_version");
+    assert_eq!(error.subject.as_deref(), Some("spillway-project"));
+    // The release holds nothing for this system.
+    assert_eq!(
+        refused(&app, "project_tool_install", json!({})).0,
+        "release_no_program"
+    );
+    home.program("spillway-project", PROJECT);
+    assert!(!home.read("calls").contains(creation));
+    let both = json!({"check": "git", "environment": "local", "name": "a", "repository": "a/b"});
+    assert_eq!(refused(&app, "project_check", both).0, "invalid_request");
+
+    assert_eq!(
+        run("workstation_key", json!({})).unwrap(),
+        json!({"public_key": null})
+    );
+    home.write(".ssh/id_ed25519.pub", "ssh-ed25519 AAAA me\n");
+    assert_eq!(
+        run("workstation_key", json!({})).unwrap()["public_key"],
+        "ssh-ed25519 AAAA me"
+    );
+
     api(
         &home,
         "POST api.github.com/user/repos",
         422,
         json!({"message": "name exists"}),
     );
-    let new = json!({"environment": "local", "name": "demo", "public": false});
     let error = run("project_create", new.clone()).unwrap_err();
     assert_eq!(error.code, "failed");
     assert!(
@@ -168,14 +281,11 @@ fn github_is_linked_and_a_project_created_without_the_token_leaving_the_keychain
     );
 
     api(&home, "POST api.github.com/user/repos", 201, json!({}));
-    api(
-        &home,
-        "GET api.github.com/repos/octo/demo",
-        200,
-        json!({"permissions": {"admin": true}}),
+    home.write(
+        "created/GET_api.github.com_repos_octo_demo",
+        &json!({"permissions": {"admin": true}}).to_string(),
     );
     env(&home, "repo.prepare", key(false));
-    env(&home, "workspace.list", json!({"workspaces": []}));
     let repository = json!({"full_name": "octo/demo", "private": true,
         "pushed_at": "2026-12-22T10:00:00Z"});
     let other = json!({"full_name": "octo/adopted", "private": false,
@@ -186,7 +296,7 @@ fn github_is_linked_and_a_project_created_without_the_token_leaving_the_keychain
     let ready = run("project_create", new).unwrap();
     assert_eq!(ready["repository"], "octo/demo");
     assert_eq!(ready["next"], "adopt");
-    assert_eq!(home.read("requests"), "");
+    assert!(!home.read("requests").contains("repo."));
 
     let stepped = run("project_step", of.clone()).unwrap();
     assert_eq!(stepped["next"], "key");
@@ -257,10 +367,7 @@ fn github_is_linked_and_a_project_created_without_the_token_leaving_the_keychain
         "a finished deployment has no step left"
     );
     // The repository was asked for once after the refusal.
-    let creations = home
-        .read("calls")
-        .matches("POST_api.github.com_user_repos")
-        .count();
+    let creations = home.read("calls").matches(creation).count();
     assert_eq!(creations, 2);
 
     // Deployed again from the start, then abandoned: only the list changes.
@@ -336,8 +443,14 @@ fn github_is_linked_and_a_project_created_without_the_token_leaving_the_keychain
         "no_link_pending"
     );
 
-    let shown =
-        seen + &home.read("requests") + &home.read("state/spillway/client/deployments.json");
+    let shown = seen
+        + &home.read("requests")
+        + &home.read("state/errors.log")
+        + &home.read("state/spillway/client/deployments.json");
+    // What failed is kept, without its arguments.
+    let log = home.read("state/errors.log");
+    assert!(log.contains(" project_check git_key_refused: "), "{log}");
+    assert!(!log.contains("\"environment\""), "{log}");
     for secret in [TOKEN, REFRESH, DEVICE] {
         assert!(!shown.contains(secret), "{secret}");
     }

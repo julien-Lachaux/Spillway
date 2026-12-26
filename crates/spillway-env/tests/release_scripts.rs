@@ -22,12 +22,18 @@ const BINARIES: [&str; 5] = [
     "spillway-project",
     "spillway-log",
 ];
-const DESKTOP_TARGETS: [&str; 2] = ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"];
+const WINDOWS_TARGETS: [&str; 2] = ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"];
 const TAG: &str = "v1.2.3";
 
-/// The assets of the desktop application, named as the client names release assets.
-fn desktop() -> [String; 2] {
-    DESKTOP_TARGETS.map(|target| asset_name("spillway-desktop", target))
+/// The assets that the release job does not build itself, named as the binaries ask for them.
+fn native() -> Vec<String> {
+    let arm64 = BINARIES.map(|name| asset_name(name, "aarch64-unknown-linux-gnu"));
+    let windows = WINDOWS_TARGETS.iter().flat_map(|target| {
+        ["spillway", "spillway-project", "spillway-desktop"].map(|name| asset_name(name, target))
+    });
+    let desktop = [UNSUFFIXED_TARGET, "aarch64-unknown-linux-gnu"]
+        .map(|target| asset_name("spillway-desktop", target));
+    arm64.into_iter().chain(windows).chain(desktop).collect()
 }
 
 const GH: &str = r#"set -eu
@@ -48,7 +54,11 @@ create)
   mkdir "$release"
   echo "$*" >"$release.args"
   echo true >"$release.draft"
-  for a in "$@"; do if [ -f "$a" ]; then cp "$a" "$release/"; fi; done ;;
+  previous=
+  for a in "$@"; do
+    if [ -f "$a" ] && [ "$previous" != --notes-file ]; then cp "$a" "$release/"; fi
+    previous=$a
+  done ;;
 download) cp "$release"/* "$2/" ;;
 upload) cp "$1" "$release/" ;;
 edit)
@@ -90,6 +100,10 @@ impl Forge {
         }
         write_executable(&f.path("bin/gh"), &format!("#!/bin/sh\n{GH}"));
         f.git("origin", &["init", "--quiet", "--initial-branch=main"]);
+        fs::write(f.path("notes.md"), "What is new").unwrap();
+        fs::create_dir_all(f.path("origin/docs/release-notes")).unwrap();
+        fs::write(f.notes(TAG), "What is new").unwrap();
+        f.git("origin", &["add", "docs"]);
         f.commit("first");
         f.git("origin", &["tag", TAG]);
         f.git(".", &["clone", "--quiet", "origin", "clone"]);
@@ -100,6 +114,10 @@ impl Forge {
 
     fn path(&self, name: &str) -> PathBuf {
         self.dir.path().join(name)
+    }
+
+    fn notes(&self, tag: &str) -> PathBuf {
+        self.path(&format!("origin/docs/release-notes/{tag}.md"))
     }
 
     fn command(&self, program: &str, cwd: &str) -> Command {
@@ -155,7 +173,7 @@ impl Forge {
         child.wait_with_output().unwrap()
     }
 
-    /// Built binaries answering `version`, and the desktop executables, which nothing runs.
+    /// Built binaries answering `version`, and the files of the other systems, which nothing runs.
     fn build(&self, version: &str) {
         for name in BINARIES {
             write_executable(
@@ -163,7 +181,7 @@ impl Forge {
                 &format!("#!/bin/sh\necho '{name} {version}'\n"),
             );
         }
-        for name in desktop() {
+        for name in native() {
             fs::write(self.path(&format!("dist/{name}")), &name).unwrap();
         }
     }
@@ -172,7 +190,7 @@ impl Forge {
     fn draft(&self) {
         self.build("1.2.3");
         ok(&self.script("checksums.sh", ".", &[TAG, "dist"], ""));
-        ok(&self.script("draft.sh", ".", &[TAG, "dist"], ""));
+        ok(&self.script("draft.sh", ".", &[TAG, "dist", "notes.md"], ""));
     }
 
     fn sign(&self, input: &str) -> Output {
@@ -214,6 +232,8 @@ fn a_tag_must_be_a_version_on_main() {
     // Still on main once main has moved on.
     f.commit("second");
     ok(&check(TAG));
+    f.git("origin", &["tag", "v1.2.4"]);
+    refused(&check("v1.2.4"), "no docs/release-notes/v1.2.4.md");
 
     f.git("origin", &["switch", "--quiet", "-c", "side"]);
     f.commit("aside");
@@ -234,19 +254,19 @@ fn the_checksum_file_is_the_one_the_binaries_read() {
     ok(&f.script("checksums.sh", ".", &[TAG, "dist"], ""));
     let text = fs::read_to_string(f.path("dist/checksums.txt")).unwrap();
     let sums = checksums(&text).unwrap();
-    let desktop = desktop();
-    assert_eq!(sums.len(), BINARIES.len() + desktop.len());
+    let native = native();
+    assert_eq!(sums.len(), BINARIES.len() + native.len());
     // The Linux binaries keep the names that `install` and `self-update` ask for.
     assert!(BINARIES
         .iter()
         .all(|b| sums.contains_key(&asset_name(b, UNSUFFIXED_TARGET))));
-    assert!(desktop.iter().all(|d| sums.contains_key(d)));
+    assert!(native.iter().all(|d| sums.contains_key(d)));
 
-    // A release is not listed without one of the desktop executables.
-    fs::remove_file(f.path(&format!("dist/{}", desktop[1]))).unwrap();
+    // A release is not listed without one of the files of the other systems.
+    fs::remove_file(f.path(&format!("dist/{}", native[1]))).unwrap();
     refused(
         &f.script("checksums.sh", ".", &[TAG, "dist"], ""),
-        &desktop[1],
+        &native[1],
     );
 
     f.build("1.2.2");
@@ -278,6 +298,16 @@ fn a_binary_that_needs_a_newer_glibc_than_debian_13_is_refused() {
     refused(&check("v99.0.0"), "set the workspace version");
     objdump("0 DF *UND* (GLIBC_2.9) a\\n0 DF *UND* (GLIBC_2.43) b\\n");
     refused(&check(&tag), "needs glibc 2.43");
+    // The desktop application is not started, but its glibc is checked.
+    fs::write(f.path("bin/spillway-desktop"), "\x7fELF").unwrap();
+    let desktop = f.path("bin/spillway-desktop");
+    let output = f.script(
+        "check-binaries.sh",
+        ".",
+        &[&tag, desktop.to_str().unwrap()],
+        "",
+    );
+    refused(&output, "spillway-desktop needs glibc 2.43");
     objdump("");
     refused(&check(&tag), "names no version");
 }
@@ -289,16 +319,21 @@ fn a_draft_is_created_once() {
     let args = fs::read_to_string(f.path("releases/v1.2.3.args")).unwrap();
     assert!(args.contains("--draft --verify-tag"), "{args}");
     assert!(!args.contains("--prerelease"), "{args}");
-    for name in desktop() {
+    assert!(args.contains("/notes.md"), "{args}");
+    for name in native() {
         assert!(
             f.path(&format!("releases/v1.2.3/{name}")).exists(),
             "{name}"
         );
     }
-    let again = f.script("draft.sh", ".", &[TAG, "dist"], "");
+    let again = f.script("draft.sh", ".", &[TAG, "dist", "notes.md"], "");
     refused(&again, "already exists");
 
-    ok(&f.script("draft.sh", ".", &["v1.3.0-rc.1", "dist"], ""));
+    let silent = f.script("draft.sh", ".", &["v1.3.0-rc.1", "dist", "none.md"], "");
+    refused(&silent, "no release notes");
+    let silent = f.script("draft.sh", ".", &["v1.3.0-rc.1", "dist", "none.md"], "");
+    refused(&silent, "no release notes");
+    ok(&f.script("draft.sh", ".", &["v1.3.0-rc.1", "dist", "notes.md"], ""));
     let args = fs::read_to_string(f.path("releases/v1.3.0-rc.1.args")).unwrap();
     assert!(args.contains("--prerelease"), "{args}");
 }
@@ -340,13 +375,13 @@ fn nothing_is_uploaded_when_something_is_wrong() {
     )
     .unwrap();
 
-    let executable = format!("releases/v1.2.3/{}", desktop()[0]);
+    let executable = format!("releases/v1.2.3/{}", native()[0]);
     fs::write(f.path(&executable), "replaced").unwrap();
     refused(&f.sign(confirm), "");
     fs::remove_file(f.path(&executable)).unwrap();
     refused(&f.sign(confirm), "exactly the files of a release");
     fs::copy(
-        f.path(&format!("dist/{}", desktop()[0])),
+        f.path(&format!("dist/{}", native()[0])),
         f.path(&executable),
     )
     .unwrap();

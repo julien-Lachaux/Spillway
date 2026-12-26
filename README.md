@@ -48,8 +48,7 @@ environment is the Bash scripts of [scripts/vps-dev-setup/](scripts/vps-dev-setu
   commands). The Tauri shell of the application is a workspace of its own
   ([desktop](docs/desktop.md)). CI (`.github/workflows/ci.yml`) builds, tests and lints on
   pull requests and on pushes to `main` and `develop`, and on a version tag (`v*`) drafts a
-  release of the five Linux binaries and the Windows desktop application with their SHA-256
-  checksums, which the operator signs and publishes ([releases](docs/releases.md)).
+  release for Linux and Windows, on x86_64 and ARM64, with its SHA-256 checksums, which the operator signs and publishes ([releases](docs/releases.md)).
 - [scripts/vps-dev-setup/](scripts/vps-dev-setup/README.md): set up and run a remote
   development environment (Tailscale-only SSH, rootless Podman, Traefik with a wildcard
   certificate, one workspace per branch). Interim Bash tooling; the Rust `spillway-env` will
