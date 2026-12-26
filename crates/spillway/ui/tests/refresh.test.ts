@@ -103,6 +103,20 @@ describe("reading the data again", () => {
     expect(read).toHaveBeenCalledTimes(before + 1);
   });
 
+  it("reads at once when the window comes back after a while, without having been hidden", async () => {
+    const { client, read } = cuttable();
+    await opened(client, "#/overview");
+    const before = read.mock.calls.length;
+    window.dispatchEvent(new Event("focus"));
+    expect(read).toHaveBeenCalledTimes(before);
+    const now = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(now + 31_000);
+    // The two events of one return make one reading.
+    window.dispatchEvent(new Event("focus"));
+    show(true);
+    expect(read).toHaveBeenCalledTimes(before + 1);
+  });
+
   it("is asked with a button, which says when it is done", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const { client, cut } = cuttable();

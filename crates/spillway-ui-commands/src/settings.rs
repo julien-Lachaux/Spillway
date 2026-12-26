@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use spillway::environments::write_private;
-use spillway_ui_data::{Overrides, Thresholds};
+use spillway_ui_data::{Notifications, Overrides, Thresholds};
 
 use crate::CommandError;
 
@@ -32,6 +32,9 @@ pub(crate) struct Settings {
     /// Not written while untouched, like `welcome`.
     #[serde(skip_serializing_if = "Defaults::untouched")]
     pub defaults: Defaults,
+    /// Same.
+    #[serde(skip_serializing_if = "Notifications::untouched")]
+    pub notifications: Notifications,
     #[serde(skip_serializing_if = "Approvals::untouched")]
     pub approvals: Approvals,
 }
@@ -118,6 +121,7 @@ impl Default for Settings {
             shortcuts: BTreeMap::new(),
             welcome: Welcome::default(),
             defaults: Defaults::default(),
+            notifications: Notifications::default(),
             approvals: Approvals::default(),
         }
     }

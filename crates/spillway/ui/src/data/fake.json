@@ -951,6 +951,19 @@
         "responds": false
       }
     ],
+    "notifications": {
+      "task_done": true,
+      "task_failed": true,
+      "review": true,
+      "approval": true,
+      "run_failed": true,
+      "threshold": true,
+      "unreachable": true,
+      "pull_request_merged": false,
+      "update": false,
+      "tray": true,
+      "background": true
+    },
     "ssh_agent": false
   },
   "worktrees": {
@@ -1525,6 +1538,7 @@
     "demo-api": {
       "base": "main",
       "defined": true,
+      "mode": "standard",
       "agents": [
         {
           "key": "dev-back",
@@ -1603,6 +1617,7 @@
     "demo-site": {
       "base": "main",
       "defined": true,
+      "mode": "container",
       "agents": [
         {
           "key": "dev-back",
@@ -1681,6 +1696,7 @@
     "demo-lib": {
       "base": "main",
       "defined": false,
+      "mode": "standard",
       "agents": [
         {
           "key": "dev-back",

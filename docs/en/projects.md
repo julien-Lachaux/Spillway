@@ -13,8 +13,8 @@ Spillway links through a [GitHub App](https://docs.github.com/en/apps) that you 
 ships none, and none is shared: the owner of an app can act on the repositories it is installed on,
 so yours must belong to you. It needs no private key, no client secret and no webhook.
 
-1. Run `spillway github app` and open the address it prints, or use **Ouvrir le formulaire GitHub**
-   in the application: the form is filled in, permissions included. By hand: your picture >
+1. Run `spillway github app` and open the address it prints, or use **Configurer GitHub** in the
+   application: the form is filled in, permissions included. By hand: your picture >
    **Settings** > **Developer settings** > **GitHub Apps** > **New GitHub App**.
 2. **GitHub App name**: any free name, 34 characters at most.
 3. Select **Enable Device Flow** (the address cannot do it).

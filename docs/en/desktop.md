@@ -65,10 +65,31 @@ checks its list of commands, its permissions, its content security policy and it
 
 ## How fresh the data is
 
-The window reads everything again every minute while it is visible, and as soon as it is again after
-more than that. What is shown stays until the answer, and the time of the last reading is at the top,
+The window reads everything again every minute while it is visible, and at once when you come back to it
+after more than 30 seconds. What is shown stays until the answer, and the time of the last reading is at the top,
 with an "Actualiser" button to read at once. The settings are not read again: a change made to their
 files outside the application shows after the next action, or at the next start.
+
+## Alerts, icon and background
+
+"Configuration > Notifications et zone de notification" chooses what the system is told, and tests
+it. The application reads the environments every 2 minutes for that, window closed or not.
+
+- An alert says what happened and names the environment or the project, never a title, a branch or a
+  message: it can be shown on a locked screen. The detail is in the window.
+- The icon of the notification area shows how many tasks are at work and what waits for you. Its menu
+  opens the window, pauses the alerts until the application ends, and quits.
+- Closing the window leaves the application in the background while the icon is shown. Without the
+  icon, closing quits. **GNOME shows no icon without an extension** (such as AppIndicator); on Linux
+  the icon also needs `libayatana-appindicator3`.
+- Launching the application again brings back the window of the one that runs.
+- On Windows, the application writes its display name in the registry of the current account, without
+  which the system drops its alerts. There is no uninstaller: after deleting the application, remove
+  the key in PowerShell:
+
+  ```powershell
+  Remove-Item "HKCU:\Software\Classes\AppUserModelId\dev.spillway.desktop"
+  ```
 
 ## Setting up from the window
 
@@ -82,9 +103,10 @@ the command line does ([spec](../../specs/spec-ui-data.md#setting-up-environment
 - The page of an environment changes its roles (**Modifier les rôles**), its runner (**Modifier le
   runner**) and its Git identity (**Configurer**). The e-mail addresses are sent to the environment
   and never shown again.
-- **Votre GitHub App**, in the first launch, the linking page and **Configuration > GitHub**, opens
-  GitHub's form already filled in and saves the client id of [your app](projects.md#your-github-app-once).
-  Linking is offered once there is one.
+- **Votre GitHub App**, in the first launch, the linking page and **Configuration > GitHub**, is set
+  up in [four guided steps](guide/github.md): create [your app](projects.md#your-github-app-once),
+  give its client id, link your account, install the app. Each step is checked, and the setup can be
+  left and resumed.
 - **Configuration > GitHub** shows the linked account and unlinks it. Unlinking erases the tokens of
   this computer only; the page says how to revoke the access on GitHub.
 - **Créer un projet** and **Lier un dépôt existant** ask what and where, then check everything the
@@ -97,6 +119,19 @@ the command line does ([spec](../../specs/spec-ui-data.md#setting-up-environment
   stopped is listed to be resumed or abandoned; abandoning removes it from the list only, and undoes
   nothing on GitHub or on the environment. Stay on the page while it runs: leaving lets the current
   step finish and starts no other.
+- The page of a project reads its repository on GitHub when it opens, and on request. **Règles
+  GitHub** compares each ruleset with the one the project expects
+  ([`[[github.rules]]`](../../specs/spec-project-definition.md#expected-github-settings-github)): in
+  red when it is missing or disabled, in orange when it differs. Of the status checks, Spillway
+  requires the two reviews only (pull request and security), which the CI of the project runs and
+  reports under the names the project gives them (`[github.reviews]`); the others are shown without
+  being compared. Who may bypass a ruleset is never
+  visible to Spillway. **Terminer les réglages** goes through what is left, one step at a time: the
+  access of the app, the deploy key, the rulesets and the default branch. Spillway writes the files
+  to import and opens the right page; it never changes these settings itself.
+- **Changer**, beside the group of a project, moves its clone on every environment, or on none. It is
+  refused while the project has workspaces or an orchestrator manages it, and the commands that were
+  approved are to be approved again.
 
 It runs
 `ssh` and `ssh-keygen` for an environment, `curl` and the system keychain for GitHub, and `git` and
@@ -239,7 +274,9 @@ linked or run that way, tests included.
 
 ## Dependencies
 
-`tauri` and `tauri-build` are pinned to an exact version. CI runs `cargo deny` on both lockfiles
+`tauri`, `tauri-build` and `tauri-plugin-single-instance` are pinned to an exact version. On Linux the
+alerts go through the `dbus` crate `tauri` already uses; `tauri-winrt-notification` and `winreg` are
+for Windows only. CI runs `cargo deny` on both lockfiles
 with `.github/deny.toml`.
 
 The shell's `Cargo.lock` also locks the dependencies of the workspace crates it uses, so a change

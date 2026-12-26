@@ -4,6 +4,7 @@
 //! environments, the read notifications and what happened to the environments. [`CurveCache`] keeps the CPU and memory history in
 //! memory only: each environment owns its records. Neither talks to an environment.
 
+mod alerts;
 mod attention;
 mod curves;
 mod diff;
@@ -19,9 +20,10 @@ mod reading;
 mod snapshot;
 mod store;
 
+pub use alerts::{alerts, Alert, Notifications, Told};
 pub use attention::{
-    attention, attention_with, set_read, Issue, Onsets, Override, Overrides, Severity, Task,
-    Thresholds, Tracked, Waiting, What,
+    attention, attention_github, attention_with, set_read, Issue, Onsets, Override, Overrides,
+    RuleToFix, Severity, Task, Thresholds, Tracked, Waiting, What,
 };
 pub use curves::{step_for, CurveCache, Range};
 pub use diff::{diff, whole, Line};

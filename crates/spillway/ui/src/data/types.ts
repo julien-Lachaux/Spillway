@@ -293,6 +293,7 @@ export type Issue = {
   | { type: "task-failed"; task: string; title: string; error: string | null }
   | { type: "task-approval" | "task-review"; task: string; title: string }
   | { type: "key-revoked"; project: string }
+  | { type: "github-rules"; project: string; rules: { name: string; state: "off" | "missing" | "gap" }[] }
   | { type: "commands"; commands: { project: string; command: string }[] }
 );
 
@@ -536,8 +537,32 @@ export interface Configuration {
   welcome: Welcome;
   /** An environment name, or empty: the workstation, and the first environment with room. */
   defaults?: { orchestrator: string; execution: string };
+  notifications: Notifications;
   /** The client's own version. */
   version: string;
+}
+
+/** What the system is told about (`spillway-ui-data`), the icon and the background. */
+export interface Notifications {
+  task_done: boolean;
+  task_failed: boolean;
+  review: boolean;
+  approval: boolean;
+  run_failed: boolean;
+  threshold: boolean;
+  unreachable: boolean;
+  pull_request_merged: boolean;
+  update: boolean;
+  tray: boolean;
+  /** Closing the window leaves the application running; needs `tray`. */
+  background: boolean;
+}
+
+/** `tray`: this desktop shows icons in a notification area. */
+export interface Desktop {
+  tray: boolean;
+  /** Paused from the menu of the icon, until the application ends. */
+  paused: boolean;
 }
 
 export type WelcomeStep = "environment" | "github" | "project";
@@ -551,7 +576,7 @@ export interface Welcome {
 
 export type Settings = Pick<
   Configuration,
-  "shortcuts_enabled" | "thresholds" | "environment_thresholds" | "shortcuts" | "welcome" | "defaults" | "ssh_agent"
+  "shortcuts_enabled" | "thresholds" | "environment_thresholds" | "shortcuts" | "welcome" | "defaults" | "notifications" | "ssh_agent"
 >;
 
 /** What `task.create` takes, and the orchestrator that gets it. */
@@ -586,6 +611,19 @@ export interface GithubApp {
   client_id: string | null;
   /** The client id comes from an environment variable, which wins over the saved one. */
   from_variable: boolean;
+}
+
+/** An account the app is installed on. */
+export interface GithubAccess {
+  account: string;
+  repositories: number;
+  /** Every repository of the account, the next ones included. */
+  all: boolean;
+  suspended: boolean;
+  /** Permissions the app lacks there, in the words of GitHub's API. */
+  missing: string[];
+  /** Whether it may create repositories; `null`: GitHub does not say. */
+  creates: boolean | null;
 }
 
 /** The code to type on github.com. The device code stays in the core. */
@@ -626,7 +664,7 @@ export interface Owner {
 }
 
 /** A page of GitHub: the core knows its address. */
-export type GithubPage = "deploy-key" | "ssh-key" | "installations" | "permissions";
+export type GithubPage = "deploy-key" | "ssh-key" | "installations" | "permissions" | "new-app" | "device" | "apps";
 
 /** A deployment recorded and ready for its next step: nothing of it was run by the call. */
 export interface DeploymentReady extends Deployment {
@@ -730,6 +768,8 @@ export interface ProjectAgents {
   base: string | null;
   /** `false`: the project has no definition, nothing is turned off. */
   defined: boolean;
+  /** How agent sessions are isolated. `unknown`: not a mode this version knows. */
+  mode: "standard" | "sandbox" | "container" | "unknown";
   agents: { key: string; kind: "agent"; active: boolean; reason: string }[];
 }
 
@@ -752,3 +792,50 @@ export interface ModelMatrix {
   /** Why the file cannot be used; with no level and no problem, there is none. */
   problem: string | null;
 }
+
+/**
+ * `ok`: active, as expected; `gap`: active, but different; `off`: there, not enforced; `extra`: on
+ * GitHub, not in the definition.
+ */
+export type RulesetState = "ok" | "gap" | "off" | "missing" | "extra";
+
+/** One thing that is compared; `null`: the ruleset is not on that side. */
+export interface RulesetPoint {
+  /** In the words of the definition; `others`: what it has no word for. */
+  field: string;
+  expected: RulesetValue;
+  actual: RulesetValue;
+  same: boolean;
+}
+export type RulesetValue = string | number | boolean | string[] | null;
+
+/** A ruleset of GitHub against what the project expects. */
+export interface Ruleset {
+  name: string;
+  state: RulesetState;
+  target: string;
+  covers: string[];
+  /** Its number on GitHub; `null`: it is not there. */
+  id: number | null;
+  /** Set by the organisation. */
+  inherited: boolean;
+  points: RulesetPoint[];
+}
+
+/** What GitHub said of a repository, and when. What is expected comes from its default branch. */
+export interface RepositorySettings {
+  observed_at: string;
+  /** The app is installed on it. */
+  access: boolean;
+  private: boolean;
+  default_branch: { expected: string | null; actual: string };
+  definition: "read" | "missing" | "invalid";
+  /** Unless `read`, `rules` is empty and proves nothing. */
+  rulesets: "read" | "not-in-plan" | "refused";
+  /** The project expects at least one ruleset. */
+  declared: boolean;
+  rules: Ruleset[];
+}
+
+/** A page of a repository on GitHub: the core knows its address. */
+export type RepositoryPage = "settings" | "rules" | "access" | { rule: number };
