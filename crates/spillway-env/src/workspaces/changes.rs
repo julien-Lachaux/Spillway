@@ -13,6 +13,8 @@ pub struct Changes {
     pub commit: String,
     /// No uncommitted or untracked change.
     pub clean: bool,
+    /// How many commits the base does not have.
+    pub commits: u64,
     /// Committed since the branch left its base.
     pub files: Vec<FileChange>,
 }
@@ -38,11 +40,13 @@ pub async fn run(context: &Context<'_>, slug: &str, base: &str) -> Result<Output
     };
     let commit = git.commit_of(&record.worktree, "HEAD").await?;
     let clean = git.dirty_files(&record.worktree).await? == 0;
+    let commits = git.count(&record.worktree, &base, &commit).await?;
     let files = git.numstat(&record.worktree, &base, &commit).await?;
     Ok(Output::Changes(Changes {
         slug: record.slug,
         commit,
         clean,
+        commits,
         files,
     }))
 }

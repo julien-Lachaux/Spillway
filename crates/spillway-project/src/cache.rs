@@ -29,7 +29,7 @@ pub const MAX_TEXT: usize = 8 * 1024 * 1024;
 const SUMS: &str = "checksums.txt";
 const SIGNATURE: &str = "checksums.txt.minisig";
 
-/// Where releases come from. Only init, sync and upgrade may be given one: `check` never
+/// Where releases come from. Only init, sync, upgrade and fetch may be given one: `check` never
 /// downloads anything.
 pub trait ReleaseSource {
     /// Write the release binary of `version` for `target` to `out`.

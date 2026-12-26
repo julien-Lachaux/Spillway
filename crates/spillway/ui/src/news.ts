@@ -155,6 +155,8 @@ const issueKind: Record<Issue["type"], string> = {
   "task-failed": "Tâche",
   "task-approval": "Tâche",
   "task-review": "Revue",
+  "task-publish": "Publication",
+  "task-decide": "Publication",
   "key-revoked": "Projet",
   "github-rules": "Projet",
   commands: "Validation",

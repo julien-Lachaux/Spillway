@@ -292,6 +292,8 @@ export type Issue = {
   | { type: "update"; version: string; message: string | null }
   | { type: "task-failed"; task: string; title: string; error: string | null }
   | { type: "task-approval" | "task-review"; task: string; title: string }
+  | { type: "task-publish"; task: string; title: string; project: string }
+  | { type: "task-decide"; task: string; title: string; project: string; number: number }
   | { type: "key-revoked"; project: string }
   | { type: "github-rules"; project: string; rules: { name: string; state: "off" | "missing" | "gap" }[] }
   | { type: "commands"; commands: { project: string; command: string }[] }
@@ -429,6 +431,30 @@ export interface Task {
 }
 
 /** A task and the environment of the orchestrator that manages it. */
+/** The steps of a publication, in their order. */
+export type PublicationStep = "fetch" | "verify" | "push" | "pull_request";
+
+/** Where a publication is, or what stopped it. The output is text of programs, shown as such. */
+export interface Publication {
+  step: PublicationStep;
+  failure: { code: string; subject: string | null; output: string[] } | null;
+}
+
+/** What a publication would send; `null` where the core could not tell. */
+export interface PublicationRecap {
+  repository: string;
+  base: string;
+  branch: string;
+  commit: string;
+  commits: number | null;
+  files: number | null;
+  added: number | null;
+  removed: number | null;
+  public: boolean | null;
+  /** This workstation can check the signature of the version of Spillway the project pins. */
+  release_key: boolean;
+}
+
 export interface TrackedTask {
   orchestrator: string;
   task: Task;
@@ -845,6 +871,29 @@ export interface ProjectAgents {
   agents: { key: string; kind: "agent"; active: boolean; reason: string }[];
 }
 
+export type Isolation = "standard" | "sandbox" | "container";
+
+/** A pull request that changes the mode of the agents and waits for a review. */
+export interface ModeChange {
+  number: number;
+  title: string;
+  url: string;
+}
+
+/** `agent_mode`: how the default branch on GitHub isolates the agents. */
+export interface AgentMode {
+  repository: string;
+  isolation: Isolation;
+  image: string | null;
+  /** `container` cannot be asked for without giving an image. */
+  needs_image: boolean;
+  /** The project declares `workspace.up`, which is not run for isolated agents. */
+  has_up_command: boolean;
+  pending: ModeChange | null;
+  /** The modes this version can provide. */
+  modes: Isolation[];
+}
+
 /** `model_matrix`: the workstation's `routing.toml`, the models in the order of the pick. */
 export interface ModelMatrix {
   levels: { number: number; meaning: string }[];
@@ -928,4 +977,4 @@ export interface RequiredReviews {
 }
 
 /** A page of a repository on GitHub: the core knows its address. */
-export type RepositoryPage = "settings" | "rules" | "access" | { rule: number };
+export type RepositoryPage = "settings" | "rules" | "access" | { rule: number } | { pull: number };

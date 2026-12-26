@@ -21,7 +21,7 @@ describe("the orchestrator, tasks, activity and journal screens", () => {
   it("filters tasks, and opens one as text only", async () => {
     const user = userEvent.setup();
     const screen = mount(fakeClient(), "#/tasks");
-    await screen.findByText("5 tâches");
+    await screen.findByText("6 tâches");
     expect(screen.getByText(/rien n'est affiché pour : dev-server-2/)).toBeTruthy();
     await choose(user, screen.getByRole("combobox", { name: "État" }), "En échec");
     expect(screen.getByText("1 tâche")).toBeTruthy();

@@ -82,7 +82,9 @@ fn run(raw: &[OsString]) -> u8 {
             }
             Err(p) => output::print_failure(&p, args.json),
         },
-        Some(cmd @ ("init" | "sync" | "upgrade" | "prune")) => commands::run(cmd, &args, raw),
+        Some(cmd @ ("init" | "sync" | "upgrade" | "fetch" | "prune")) => {
+            commands::run(cmd, &args, raw)
+        }
         Some("check") => match check_command(&args, raw) {
             Ok(status) => status,
             Err(p) if p.code == "invalid_usage" => output::print_failure(&p, args.json),
@@ -154,7 +156,7 @@ fn open_project(args: &Args) -> Result<(Box<dyn Tree>, String, Plan, Version), P
         &cache::on_this_machine,
         &cache::target(),
         // No release source: the commands that open a project this way never download. Those that
-        // may (init, sync, upgrade) are in `commands`.
+        // may (init, sync, upgrade, fetch) are in `commands`.
         None,
         &|| signature::load(&signature::key_files()),
     )?;

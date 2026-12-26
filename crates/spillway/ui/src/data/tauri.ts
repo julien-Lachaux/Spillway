@@ -1,6 +1,6 @@
 import type { DataClient } from "./client";
 import { CommandFailure } from "../failure";
-import type { KeyState, Passed } from "./types";
+import type { KeyState, ModeChange, Passed } from "./types";
 
 /** `invoke` of Tauri, or anything that runs a command of the core by its name. */
 export type Invoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
@@ -73,7 +73,12 @@ export function tauriClient(invoke: Invoke): DataClient {
     knownSettings: () => call("github_known"),
     writeRuleFiles: (repository, rules) => call("github_rule_files", { repository, rules }),
     openRepositoryPage: (repository, page) => {
-      const wanted = typeof page === "string" ? { page } : { page: "rule", rule: page.rule };
+      const wanted =
+        typeof page === "string"
+          ? { page }
+          : "rule" in page
+            ? { page: "rule", rule: page.rule }
+            : { page: "pull", pull: page.pull };
       return call("github_repository_open", { repository, ...wanted });
     },
     requiredReviews: (repository) => call("github_reviews", { repository }),
@@ -86,6 +91,12 @@ export function tauriClient(invoke: Invoke): DataClient {
     checkEnvironment: (environment) => call("check_environment", { environment }),
     stopTask: (orchestrator, task) => call("task_stop", { orchestrator, task }),
     retryTask: (orchestrator, task) => call("task_retry", { orchestrator, task }),
+    publicationRecap: (orchestrator, task) => call("task_publication_recap", { orchestrator, task }),
+    publishTask: (orchestrator, task, title, commit) => call("task_publish", { orchestrator, task, title, commit }),
+    publication: (orchestrator, task) => call("task_publication", { orchestrator, task }),
+    syncTask: (orchestrator, task) => call("task_sync", { orchestrator, task }),
+    finishTask: (orchestrator, task) => call("task_done", { orchestrator, task }),
+    reviewTaskAgain: (orchestrator, task) => call("task_review", { orchestrator, task }),
     approveTask: (orchestrator, task) => call("task_approve", { orchestrator, task }),
     rules: () => call("rules"),
     ruleRuns: (orchestrator, project, rule) => call("rule_runs", { orchestrator, project, rule }),
@@ -94,6 +105,10 @@ export function tauriClient(invoke: Invoke): DataClient {
     approvals: () => call("approvals"),
     approve: (commands, passphrase) => call("approve", { commands, passphrase }),
     projectAgents: (environment, project) => call("project_agents", { environment, project }),
+    agentMode: (repository) => call("agent_mode", { repository }),
+    changeAgentMode: async (repository, isolation, image) =>
+      ((await call("agent_mode_change", { repository, isolation, image })) as { pull_request: ModeChange | null })
+        .pull_request,
     lowerTaskLevel: (orchestrator, task, level) =>
       call("task_lower_level", { orchestrator, task, level }),
     groups: () => call("groups"),

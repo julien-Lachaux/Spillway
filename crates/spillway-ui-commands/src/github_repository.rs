@@ -86,6 +86,8 @@ pub(crate) enum RepositoryPage {
     Rule,
     /// Where the repositories of the app are chosen.
     Access,
+    /// One pull request, by its number.
+    Pull,
 }
 
 pub(crate) fn linked() -> Result<Token, CommandError> {
@@ -318,14 +320,18 @@ impl<F: Fleet> App<F> {
         repository: &str,
         page: RepositoryPage,
         rule: Option<u64>,
+        pull: Option<u64>,
     ) -> Result<(), CommandError> {
         let repository = deploy::full_name(repository)?;
         let settings = format!("https://github.com/{repository}/settings");
-        let address = match (page, rule) {
-            (RepositoryPage::Settings, None) => settings,
-            (RepositoryPage::Rules, None) => format!("{settings}/rules"),
-            (RepositoryPage::Rule, Some(number)) => format!("{settings}/rules/{number}"),
-            (RepositoryPage::Access, None) => {
+        let address = match (page, rule, pull) {
+            (RepositoryPage::Settings, None, None) => settings,
+            (RepositoryPage::Rules, None, None) => format!("{settings}/rules"),
+            (RepositoryPage::Rule, Some(number), None) => format!("{settings}/rules/{number}"),
+            (RepositoryPage::Pull, None, Some(number)) => {
+                format!("https://github.com/{repository}/pull/{number}")
+            }
+            (RepositoryPage::Access, None, None) => {
                 let owner = repository.split('/').next().unwrap_or_default();
                 github::installations(&linked()?)
                     .map_err(failed)?
@@ -337,7 +343,7 @@ impl<F: Fleet> App<F> {
             _ => {
                 return Err(CommandError::new(
                     "invalid_request",
-                    "a ruleset goes with its own page only",
+                    "a number goes with its own page only",
                 ))
             }
         };

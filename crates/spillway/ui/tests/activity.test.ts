@@ -24,7 +24,7 @@ describe("the overview", () => {
     expect((await link("Nouvelle tâche")).getAttribute("href")).toBe("#/tasks/new");
     const section = screen.getByRole("region", { name: "Orchestrateur" });
     expect(within(section).getByRole("link", { name: "demo-site" })).toBeTruthy();
-    expect(within(section).getByText("1 en cours · 1 en échec")).toBeTruthy();
+    expect(within(section).getByText("1 en cours · 1 à publier · 1 en échec")).toBeTruthy();
     expect(await axeViolations()).toEqual([]);
   });
 });

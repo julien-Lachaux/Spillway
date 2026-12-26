@@ -95,8 +95,8 @@ describe("a new task", () => {
     await user.click(box());
     expect(await axeViolations()).toEqual([]);
     await user.click(submit());
-    await vi.waitFor(() => expect(approve).toHaveBeenCalledWith("local", "t-6"));
-    await vi.waitFor(() => expect(location.hash).toBe("#/tasks/local%2Ft-6"));
+    await vi.waitFor(() => expect(approve).toHaveBeenCalledWith("local", "t-7"));
+    await vi.waitFor(() => expect(location.hash).toBe("#/tasks/local%2Ft-7"));
   });
 
   it("forgets the tick when the level changes", async () => {
@@ -116,7 +116,7 @@ describe("a new task", () => {
     expect(await screen.findByText(/créée, mais la validation a été refusée/)).toBeTruthy();
     expect(screen.getByText(/journal_unavailable/)).toBeTruthy();
     const link = screen.getByRole("link", { name: "Voir la tâche" });
-    expect(link.getAttribute("href")).toBe("#/tasks/local%2Ft-6");
+    expect(link.getAttribute("href")).toBe("#/tasks/local%2Ft-7");
     expect(document.activeElement).toBe(link);
     expect(screen.queryByRole("button", { name: "Créer la tâche" })).toBeNull();
     await user.type(screen.getByRole("textbox", { name: "Titre" }), "{Enter}");

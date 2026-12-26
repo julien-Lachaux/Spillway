@@ -17,6 +17,7 @@ Il lui faut `git`, et `curl` pour les commandes qui téléchargent.
 | `check [--rev <commit>]` | Vérifie le projet. Lecture seule. | Jamais |
 | `agents [--rev <commit>]` | Liste les [agents et conventions](#agents) du projet. Lecture seule. | Jamais |
 | `upgrade --to <x.y.z\|latest>` | Passe à une version plus récente. | Oui |
+| `fetch [--rev <commit>]` | Met la version épinglée dans votre cache, pour que `check` puisse tourner. Le projet ne change pas. | Seulement si cette version n'est pas en cache |
 | `prune` | Retire les anciennes versions de votre cache. | Jamais |
 | `brief prompt` | Affiche le prompt qui fait décrire le projet par un modèle. | Jamais |
 | `brief import <file>` | Vérifie la réponse du modèle et écrit `.spillway/project.toml` ; une clé d'agent ou de convention absente du catalogue est refusée. | Jamais |
@@ -208,7 +209,7 @@ cache système n'est pas vérifié ainsi : seul root y écrit, et c'est root qui
 | Cache | Utilisé sur | Rempli par |
 | --- | --- | --- |
 | `/var/cache/spillway/project/` | Runners (Unix). Consulté en premier. | Root. Pas encore par cette commande. |
-| `$XDG_CACHE_HOME/spillway/project/` ou `~/.cache/...` ; `%LOCALAPPDATA%` sous Windows | Poste de travail | `init`, `sync`, `upgrade` |
+| `$XDG_CACHE_HOME/spillway/project/` ou `~/.cache/...` ; `%LOCALAPPDATA%` sous Windows | Poste de travail | `init`, `sync`, `upgrade`, `fetch` |
 
 Le cache système doit appartenir à root et n'être modifiable que par root, sinon il est refusé.
 
@@ -224,4 +225,4 @@ version d'un autre projet est téléchargée de nouveau par son prochain `sync`.
 | 2 | Erreur d'usage. |
 | 3 | Les fichiers sont plus récents que ce que ce binaire sait lire. |
 | 4 | La machine est en cause : version absente ou corrompue, réseau, fichier illisible, hook non installé. |
-<!-- translates: 4750a5047d4b681c1dfd82332c2ead437e6761ed -->
+<!-- translates: a5caf0e66134095f6de66a5840f3b330b557c64c -->

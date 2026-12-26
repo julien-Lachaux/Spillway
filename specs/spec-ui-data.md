@@ -88,7 +88,7 @@ An issue is `{id, severity, environment, since, read, type, ...}`, `severity` be
 | Part | Value |
 | --- | --- |
 | `environment` | its name, or its address when it has none |
-| `kind` | `status`, `limit`, `cpu`, `memory`, `workspace-failed`, `workspace-containers`, `check`, `warning`, `update`, `task-failed`, `task-approval`, `task-review`, `key`, `commands` |
+| `kind` | `status`, `limit`, `cpu`, `memory`, `workspace-failed`, `workspace-containers`, `check`, `warning`, `update`, `task-failed`, `task-approval`, `task-review`, `task-publish`, `task-decide`, `key`, `commands` |
 | `object` | the workspace, check, warning code, version, task or project concerned; for `commands`, a digest of the fingerprints that wait, so that another command is another notification; `-` when the kind has one only |
 | `occurrence` | when the workstation first saw the condition (UTC, RFC 3339) |
 
@@ -149,7 +149,7 @@ the shell, which tells the system. The window does not take part: it can be clos
 | Setting (`[notifications]`) | Default | Alert |
 | --- | --- | --- |
 | `task_done` | on | `task-done`, and `pull-request-merged` when its own setting is off |
-| `task_failed`, `review`, `approval` | on | `task-failed`, `task-review`, `task-approval` |
+| `task_failed`, `review`, `approval` | on | `task-failed`; `task-review`, `task-publish` and `task-decide`; `task-approval` |
 | `run_failed` | on | `run-failed` |
 | `threshold` | on | `cpu`, `memory` |
 | `unreachable` | on | `status` of an environment that no longer answers |
@@ -253,6 +253,12 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `task_stop`, `task_retry` | `orchestrator`, `task` | `task.stop`, `task.retry` |
 | `task_approve` | `orchestrator`, `task` | `task.approve` by `operator`: the highest level of the workstation's matrix when the task waits for an approval, else the level of the task |
 | `task_lower_level` | `orchestrator`, `task`, `level` | `task.lower-level` |
+| `task_review` | `orchestrator`, `task` | `task.review` |
+| `task_publication_recap` | `orchestrator`, `task` | what would be sent: repository and whether it is public, branch, base, reviewed commit, counts from `workspace.changes`, and `release_key`: whether this workstation can check the signature of a pinned version |
+| `task_publish` | `orchestrator`, `task`, `title`, `commit` | as `spillway task publish`, without a clone; `commit` is the one of the recap, and another reviewed commit is refused (`publication_outdated`); `publication_check_unavailable` is a fault of the workstation, `publication_check_failed` of the work; answers with the number of the pull request |
+| `task_publication` | `orchestrator`, `task` | `null`, or `{step, failure}` of the last publication since the application started; `step` is `fetch`, `verify`, `push` or `pull_request`, `failure` is `{code, subject, output[]}` |
+| `task_sync` | `orchestrator`, `task` | as `spillway task sync`; answers `{number, state}` |
+| `task_done` | `orchestrator`, `task` | as `spillway task done` |
 | `task_create` | `orchestrator`, `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | `task.create`; answers with the task's id |
 | `rule_enable` | `orchestrator`, `project`, `rule`, `environment`, `enabled`, `passphrase?` | `rule.enable`; under the operator account to turn a rule on at a remote orchestrator |
 | `approve` | `commands` (`environment`, `project`, `command`, `fingerprint` of each), `passphrase?` | `project.approve`, once per environment; answers `{approved, failed}` |
@@ -390,8 +396,15 @@ itself is used.
 | `github_rule_files` | `repository`, `rules` (names) | names of the files written in the folder of downloads, one per ruleset, to import on GitHub; no file is replaced |
 | `github_reviews` | `repository` | read on GitHub now: `{current, defaults, jobs, unread, pending, asked}` |
 | `github_reviews_change` | `repository`, `code`, `security` (names of jobs) | `{number, title, url}` of the pull request it opens |
-| `github_repository_open` | `repository`, `page`: `settings`, `rules`, `access`, or `rule` with its number in `rule` | nothing; opens that page of GitHub in the browser |
+| `github_repository_open` | `repository`, `page`: `settings`, `rules`, `access`, `rule` with its number in `rule`, or `pull` with the number of a pull request in `pull` | nothing; opens that page of GitHub in the browser |
+| `agent_mode` | `repository` | `{repository, isolation, image, needs_image, has_up_command, pending, modes}`: the mode on the default branch, the pull request that changes it and is still open (`{number, title, url}` or `null`), and the modes this version provides |
+| `agent_mode_change` | `repository`, `isolation`, `image` (optional, pinned by digest) | `{pull_request}`, `null` when the default branch already says so. Never writes the default branch |
 
+- `agent_mode` and `agent_mode_change` are [`spillway project mode`](../docs/en/projects.md#agent-mode):
+  `github_not_linked`, `definition_missing`, `definition_refused`, `change_pending` (one at a time),
+  `git_failed` (clone or push with the operator's Git access), `git_commit_failed` (the commit on
+  this workstation, such as when Git has no identity), and `pull_request_failed`
+  (the branch is pushed, the request is not opened).
 - `definition` is `read`, `missing` or `invalid`; `rulesets` is `read`, `not-in-plan` (a private
   repository on a plan without rulesets) or `refused`. Unless both are `read`, `rules` proves
   nothing and the view never shows it as compliant. `access`: the app is installed on it.
@@ -420,7 +433,8 @@ itself is used.
   the `branches` filters and the `if` of a job. A CI outside GitHub Actions is not listed.
 - `github_reviews_change` reads the CI again and refuses a job that cannot be required
   (`review_job_refused`), then opens a pull request on the definition, with the Git access of the
-  workstation. One waits at a time (`change_pending`, whose subject is `#<number>`). `pending` is
+  workstation (`git_failed`, `git_commit_failed`, `pull_request_failed` and `definition_refused`,
+  as for `agent_mode_change`). One waits at a time (`change_pending`, whose subject is `#<number>`). `pending` is
   the one that waits, and `asked` what it asks for. The names of the jobs, which come from the
   repository, are left out of the title and the body.
 - No ruleset is ever written: corrections are made on GitHub, by the operator.
@@ -652,10 +666,11 @@ The first connection to an unconfirmed machine does authenticate and ask for `ve
 | | a check fails | the code of the check |
 | `project_step` | no access, no administration right, protected branch | `repository_hidden`, `repository_not_administered`, `branch_protected` |
 | | not linked, any other failed step | `failed`, the code of a check, or the environment's code |
-| `project_create` with `brief` | the brief gives no valid definition: nothing is created | `brief_unfinished` |
+| `project_create` with `brief` | the brief gives no valid definition: nothing is created | `brief_unfinished`, `definition_refused` |
 | `brief_start`, `brief_open`, `brief_save`, `brief_propose`, `project_definition` | malformed repository, or no such brief | `invalid_request` |
 | `brief_save` | a starting text over 64 KiB | `brief_too_large` |
-| `brief_open`, `project_definition` | not linked, or a definition that is not valid | `failed` |
+| `brief_open`, `project_definition` | not linked | `failed` |
+| | a definition that is not valid | `definition_refused` |
 | `brief_propose` | the brief is not finished, or decides nothing | `brief_unfinished`, `nothing_decided` |
 | | the definition changed on GitHub since the brief was opened | `definition_changed` |
 | | such a pull request is already open | `change_pending` |
