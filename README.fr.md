@@ -49,10 +49,10 @@ depuis `main` une fois Pages activé pour le dépôt.
   commandes). La coque Tauri de l'application est un workspace à part
   ([application](docs/fr/desktop.md)). La CI (`.github/workflows/ci.yml`) compile, teste et analyse les pull
   requests et les pushs sur `main` et `develop`, et sur une étiquette de version (`v*`) prépare le brouillon
-  d'une release avec les cinq binaires Linux, l'application de bureau Windows et leurs sommes de contrôle
-  SHA-256, que l'opérateur signe et publie ([releases](docs/fr/releases.md)).
+  d'une release pour Linux et Windows, sur x86_64 et ARM64, avec ses sommes de contrôle SHA-256, que
+  l'opérateur signe et publie ([releases](docs/fr/releases.md)).
 - [scripts/vps-dev-setup/](scripts/vps-dev-setup/README.md) : mettre en place et faire tourner un
   environnement de développement distant (SSH par Tailscale uniquement, Podman sans root, Traefik avec un
   certificat générique, un workspace par branche). Outillage Bash provisoire ; le `spillway-env` en Rust
   remplacera le `spillway-env` en Bash sous le même nom.
-<!-- translates: 16afc39f942ec7997dcc99190ca9808c5cfdc2a8 -->
+<!-- translates: 9c60a4a69df848d5e14f19b8ec602f4ccc9c06ba -->

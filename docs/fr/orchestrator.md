@@ -149,6 +149,10 @@ Les requêtes qui changent quelque chose sont traitées une à la fois, et `task
 
 ## Règles
 
+**Pas encore sur une machine où des agents tournent sans surveillance** : un compte opérateur séparé ne suffit pas à
+protéger le choix des règles activées. Tant que l'activation d'une règle ne passe pas par ce compte, n'en activez aucune
+là où des agents tournent sans que personne ne regarde.
+
 Un projet peut définir des réactions dans [`.spillway/rules.toml`](spillway-project.md#règles) : sur un push, une pull
 request ouverte ou une heure du jour, lancer un agent ou un run. `serve` les lit sur la branche de base du projet. Une
 règle ne démarre rien tant que l'opérateur ne l'a pas activée, par environnement :
@@ -162,7 +166,7 @@ echo '{"contract":1,"command":"rule.enable","actor":"operator","args":{"project"
   qu'utilise un tel environnement. La commande d'un run doit d'abord être approuvée sur l'environnement qui utilise le
   runner (`spillway-env project approve`).
 - `serve` interroge la forge chaque minute, par la clé de déploiement d'un environnement : il n'y a ni webhook ni jeton.
-  Ce qui était là avant l'activation d'une règle ne démarre rien.
+  Ce qui était là avant l'activation d'une règle ne démarre rien ; le premier passage qui suit ne fait qu'en prendre note.
 - Sur un poste, les règles ne démarrent que s'il est allumé. Une heure prévue manquée de plus de 10 minutes est listée
   `skipped`, pas rattrapée.
 - Une pull request venue d'un fork est ignorée.
@@ -211,4 +215,4 @@ fichier JSON par tâche. Les consignes peuvent contenir du code privé : le doss
 ou `failed` est retirée 90 jours après sa dernière entrée de journal ; une tâche `done` dont le workspace reste à
 supprimer est gardée. Au démarrage, `serve` reprend d'après les fichiers : une tâche en cours dont la session a disparu
 est une tentative en échec (`interrupted`).
-<!-- translates: 88e2d3c8cc1dd1fc512fdb94a4a5355cad35a7f9 -->
+<!-- translates: 544e2b02fc8adb0cfb80a29fce4b6b694f421454 -->

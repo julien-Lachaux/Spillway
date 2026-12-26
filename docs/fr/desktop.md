@@ -4,8 +4,8 @@
 
 La coque Tauri 2 (`crates/spillway/src-tauri`, paquet `spillway-desktop`) est une fenêtre qui affiche la vue
 (`crates/spillway/ui`) et exécute les commandes de `spillway-ui-commands`
-([spec](../../specs/spec-ui-data.md)). Les [releases](releases.md) la fournissent pour Windows x64 et ARM64 ;
-elle peut aussi être compilée depuis les sources.
+([spec](../../specs/spec-ui-data.md)). Les [releases](releases.md) la fournissent pour Linux et Windows,
+sur x86_64 et ARM64 ; elle peut aussi être compilée depuis les sources.
 
 Elle est son propre workspace Cargo, avec son propre `Cargo.lock` : elle a besoin de la webview du système,
 que le workspace racine ne doit pas exiger. Rien de ce qui se lance à la racine ne la compile. Un test de
@@ -76,14 +76,30 @@ Elle lance `ssh` et `ssh-keygen` pour un environnement, `curl` et le trousseau d
 
 ## Depuis une release
 
-Chaque release a `spillway-desktop-x86_64-pc-windows-msvc.exe` (x64) et
-`spillway-desktop-aarch64-pc-windows-msvc.exe` (ARM64). C'est un seul exécutable, sans installeur ; il lui faut
-le runtime WebView2 (inclus dans Windows 11 et dans Windows 10 à jour) et les programmes cités ci-dessus. Rien
-ne le met à jour : téléchargez le fichier de la release suivante.
+| Système | Fichier |
+| --- | --- |
+| Linux x86_64 | `spillway-desktop` |
+| Linux ARM64 | `spillway-desktop-aarch64-unknown-linux-gnu` |
+| Windows x86_64 | `spillway-desktop-x86_64-pc-windows-msvc.exe` |
+| Windows ARM64 | `spillway-desktop-aarch64-pc-windows-msvc.exe` |
 
-Le fichier n'a pas de signature Windows (Authenticode) : Windows peut donc avertir avant de le lancer.
-Comparez-le à `checksums.txt`, que couvre sa [signature minisign](releases.md). Dans PowerShell, avec
-[minisign](https://jedisct1.github.io/minisign/) 2 ou plus récent et les trois fichiers dans un même dossier :
+C'est un seul exécutable, sans installeur. Rien ne le met à jour : téléchargez le fichier de la release suivante. Il
+lui faut les programmes cités ci-dessus et la webview du système :
+
+- Windows : le runtime WebView2, inclus dans Windows 11 et dans Windows 10 à jour.
+- Linux : WebKitGTK 4.1, dans le paquet `webkit2gtk4.1` sous Fedora et `libwebkit2gtk-4.1-0` sous Debian ou Ubuntu.
+
+Comparez le fichier à `checksums.txt`, que couvre sa [signature minisign](releases.md), avec
+[minisign](https://jedisct1.github.io/minisign/) 2 ou plus récent et les trois fichiers dans un même dossier. Sous
+Linux, avec le nom de votre fichier :
+
+```bash
+minisign -V -p spillway-release.pub -m checksums.txt -x checksums.txt.minisig
+grep ' spillway-desktop$' checksums.txt | sha256sum --check --strict && chmod +x spillway-desktop
+```
+
+Sous Windows, dans PowerShell. Le fichier n'a pas de signature Windows (Authenticode) : Windows peut donc avertir avant
+de le lancer :
 
 ```powershell
 minisign -V -p spillway-release.pub -m checksums.txt -x checksums.txt.minisig
@@ -161,4 +177,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 931358a27eb531e7b2aca3da10fdc18945105117 -->
+<!-- translates: 1b74ba27de5221ed006550661dc6b0e0d756d200 -->

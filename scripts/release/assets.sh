@@ -3,9 +3,16 @@
 # shellcheck shell=bash disable=SC2034
 # The Linux binaries, named as `--version` names them: CI runs them to check the tag.
 binaries=(spillway spillway-env spillway-orchestrator spillway-project spillway-log)
-# The desktop application, built on Windows (docs/en/desktop.md): listed, not run.
-desktop=(spillway-desktop-x86_64-pc-windows-msvc.exe spillway-desktop-aarch64-pc-windows-msvc.exe)
-assets=("${binaries[@]}" "${desktop[@]}")
+# Built and checked on their own systems by the `release native` job, only listed here: the same
+# binaries for ARM64 Linux, what a Windows workstation runs (docs/en/desktop.md), and the desktop
+# application of every system.
+native=("${binaries[@]/%/-aarch64-unknown-linux-gnu}")
+windows=(spillway spillway-project)
+for target in x86_64-pc-windows-msvc aarch64-pc-windows-msvc; do
+  native+=("${windows[@]/%/-$target.exe}" "spillway-desktop-$target.exe")
+done
+native+=(spillway-desktop spillway-desktop-aarch64-unknown-linux-gnu)
+assets=("${binaries[@]}" "${native[@]}")
 
 # check_draft <tag> [signed]: download the draft release of the tag into the current folder and
 # check it: exactly the files of a release, which match checksums.txt. With `signed`, the signature

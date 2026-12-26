@@ -33,10 +33,11 @@ ci-dessous appartienne à root.
 VERSION=x.y.z                      # an exact version, never "latest"
 base=https://github.com/julien-Lachaux/Spillway/releases/download/v$VERSION
 cd "$(mktemp -d)"
-curl --fail --location -O "$base/spillway-env" -O "$base/checksums.txt"
-grep ' spillway-env$' checksums.txt | sha256sum --check --strict &&
-  chmod +x spillway-env &&
-  ./spillway-env install --version "$VERSION" --roles dev
+file=spillway-env                  # on ARM64: spillway-env-aarch64-unknown-linux-gnu
+curl --fail --location -O "$base/$file" -O "$base/checksums.txt"
+grep " $file\$" checksums.txt | sha256sum --check --strict &&
+  chmod +x "$file" &&
+  "./$file" install --version "$VERSION" --roles dev
 ```
 
 ## Mise à jour
@@ -97,4 +98,4 @@ si un binaire ne répond pas. Il n'installe rien tant que la clé publique des r
 [les demandes et le service de mise à jour](spillway-env.md#demandes-et-service-de-mise-à-jour).
 
 Pour la CI d'un projet, voir [spillway-project](spillway-project.md#ci).
-<!-- translates: 96b2f70f87aa8b00413be4942e72507e756c2580 -->
+<!-- translates: 71d5d0bbb135846ac60311ef1bb33eed14993973 -->

@@ -595,7 +595,7 @@ de confiance contient `v<version>`. L'opérateur la signe avant de la publier : 
 vérifier cette signature par [`install`](install.md#la-signature-de-la-release).
 
 - La signature est vérifiée, puis la somme de contrôle de chaque binaire. Seuls les binaires déjà dans `/usr/local/bin` sont mis à jour,
-  jamais vers une version antérieure. Les releases existent pour Linux x86_64.
+  jamais vers une version antérieure. Les releases existent pour Linux x86_64 et ARM64.
 - Il ne bascule que si aucun agent ne tourne et qu'aucune commande de workspace n'est en cours. Un agent est un processus du compte des
   agents nommé `claude`, `codex`, `gemini`, `vibe`, `aider` ou `opencode`, ou dont `SPILLWAY_MODEL` vaut un modèle.
 - Chaque nouveau binaire doit répondre avec sa version avant et après la bascule, sinon tous reviennent. Les fichiers précédents restent
@@ -677,4 +677,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`.
-<!-- translates: af2990e43b5f139fb5bcbf408d581725f082c4d4 -->
+<!-- translates: d92cbb6ce1af0148f9b14f4bb589f75c110ca620 -->

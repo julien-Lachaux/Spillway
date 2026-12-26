@@ -2,17 +2,27 @@
 
 [English](../en/releases.md)
 
-Une release, ce sont les cinq binaires Linux x86_64, l'[application de bureau](desktop.md#depuis-une-release)
-pour Windows x64 et ARM64 (`spillway-desktop-x86_64-pc-windows-msvc.exe` et
-`spillway-desktop-aarch64-pc-windows-msvc.exe`), leur `checksums.txt` et `checksums.txt.minisig`, une signature
-[minisign](https://jedisct1.github.io/minisign/) des sommes de contrôle. La CI la construit ; **l'opérateur la
-signe sur son poste**. La clé secrète et sa phrase de passe ne vont jamais sur GitHub : ni dans le dépôt, ni
-dans un secret, ni dans un job.
+Une release couvre Linux et Windows, chacun sur x86_64 et ARM64. Elle contient `checksums.txt` et
+`checksums.txt.minisig`, une signature [minisign](https://jedisct1.github.io/minisign/) des sommes de contrôle, et ces
+fichiers :
+
+| Fichier | Linux x86_64 | Linux ARM64 | Windows x86_64 et ARM64 |
+| --- | --- | --- | --- |
+| `spillway`, `spillway-project` | oui | oui | oui |
+| `spillway-env`, `spillway-orchestrator`, `spillway-log` | oui | oui | non : un environnement est un système Linux (WSL compris) |
+| `spillway-desktop`, l'[application de bureau](desktop.md#depuis-une-release) | oui | oui | oui |
+
+Un fichier pour Linux x86_64 n'a pas de suffixe. Les autres finissent par leur cible : `-aarch64-unknown-linux-gnu`,
+`-x86_64-pc-windows-msvc.exe` ou `-aarch64-pc-windows-msvc.exe`. `scripts/release/assets.sh` est la liste. Il n'y a pas
+de version pour macOS.
+
+La CI construit la release ; **l'opérateur la signe sur son poste**. La clé secrète et sa phrase de passe ne vont jamais
+sur GitHub : ni dans le dépôt, ni dans un secret, ni dans un job.
 
 | Qui | Fait |
 | --- | --- |
-| CI, `release desktop` (lecture seule) | compile l'application nativement sur x64 et ARM64, avec une chaîne d'outils épinglée et la vue embarquée |
-| CI, `release build` (lecture seule) | vérifie l'étiquette, compile avec une chaîne d'outils épinglée sur Ubuntu 24.04, vérifie que les binaires répondent la version et tournent avec la glibc de Debian 13, écrit le `checksums.txt` de tous les fichiers |
+| CI, `release native` (lecture seule) | compile sur chacun des quatre systèmes, avec une chaîne d'outils épinglée : l'application de bureau avec la vue embarquée, les binaires pour Linux ARM64 et ceux pour Windows ; les vérifie comme ci-dessous. Tourne aussi sur une pull request vers `main` |
+| CI, `release build` (lecture seule) | vérifie l'étiquette, compile les binaires Linux x86_64 avec une chaîne d'outils épinglée sur Ubuntu 24.04, vérifie que les binaires répondent la version et tournent avec la glibc de Debian 13, écrit le `checksums.txt` de tous les fichiers |
 | CI, `release draft` (peut écrire des releases) | crée une release **en brouillon** avec ces fichiers |
 | Opérateur | vérifie et signe le brouillon, puis le publie |
 
@@ -155,4 +165,4 @@ Il y a une seule clé, et aucune rotation automatique.
 
 Une clé **perdue** ne change rien aux releases déjà publiées. Une clé **exposée** : faites d'abord l'étape 2,
 partout, puis vérifiez les releases publiées et leurs fichiers, et retirez ceux que vous n'avez pas signés.
-<!-- translates: d50272a1db3f2918357aa6a1562dd4b9a5921743 -->
+<!-- translates: c1f109f4188391471a8a73e7b8be07f3c8081d14 -->

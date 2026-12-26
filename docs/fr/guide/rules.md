@@ -14,6 +14,9 @@ L'écran **Règles** les montre en lecture seule : seuls leurs interrupteurs cha
 
 ## Activer une règle
 
+**N'en activez aucune là où des agents tournent sans surveillance** : un agent pourrait changer les
+règles activées.
+
 Une règle ne démarre rien tant que vous ne l'avez pas activée, environnement par environnement :
 
 - une règle qui lance un agent s'active sur un environnement `dev` du projet ;
@@ -33,4 +36,4 @@ Ce qui s'est passé avant l'activation d'une règle ne démarre rien.
 
 Sur ce poste, les règles ne démarrent que s'il est allumé. Avec un orchestrateur distant, elles
 démarrent sans lui.
-<!-- translates: 5e289e9d533f2b03e0d557e6c611ca1a55544f9c -->
+<!-- translates: 1cce3b8362b578ffe8099aedf3cb1a3998688da2 -->

@@ -14,6 +14,9 @@ The **Règles** screen shows them read-only: only their switches change here.
 
 ## Turn a rule on
 
+**Turn none on where agents run without someone watching**: an agent could change which rules are
+enabled.
+
 A rule starts nothing until you turn it on, environment by environment:
 
 - a rule that starts an agent is turned on for a `dev` environment of the project;

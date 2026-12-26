@@ -210,8 +210,7 @@ not in the cache.
 
 - Source: the GitHub releases of the Spillway repository, URL compiled into the binary and never
   overridden. The download is done by the system's `curl` (HTTPS only, `.curlrc` ignored), which
-  tests replace on `PATH`. The asset `spillway-project` is `x86_64-unknown-linux-gnu` (what the
-  release job publishes today); other targets are `spillway-project-<target>`.
+  tests replace on `PATH`. The asset `spillway-project` is `x86_64-unknown-linux-gnu`; other targets are `spillway-project-<target>`.
 - `init --version X` and `upgrade --to X`: download the release's checksum file, check its
   signature when the release publishes one (see the publication card), take the hashes for
   every target, download the binary for this machine, check it, install it in the cache.

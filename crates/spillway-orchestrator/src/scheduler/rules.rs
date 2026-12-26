@@ -358,9 +358,14 @@ fn events(
     now: Timestamp,
 ) -> Vec<Happened> {
     let head = seen.branches.get(&seen.base).cloned();
+    let time = |text: &str| text.parse::<Timestamp>().ok();
+    let looked_at = state.looked_at.as_deref().and_then(time);
+    // The heads of a look older than the rule would start it on what happened before it was
+    // enabled: this look is then its first one, and only takes note.
+    let heads = state.heads.as_ref().filter(|_| time(since) <= looked_at);
     match trigger {
         Trigger::Push { .. } => {
-            let Some(heads) = &state.heads else {
+            let Some(heads) = heads else {
                 return Vec::new();
             };
             seen.branches
@@ -378,7 +383,7 @@ fn events(
                 .collect()
         }
         Trigger::PullRequest => {
-            let Some(heads) = &state.heads else {
+            let Some(heads) = heads else {
                 return Vec::new();
             };
             seen.pull_requests
@@ -396,8 +401,7 @@ fn events(
                 .collect()
         }
         Trigger::Schedule { .. } => {
-            let time = |text: &str| text.parse::<Timestamp>().ok();
-            let from = [time(since), state.looked_at.as_deref().and_then(time)]
+            let from = [time(since), looked_at]
                 .into_iter()
                 .flatten()
                 .max()
