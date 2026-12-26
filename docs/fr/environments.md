@@ -37,7 +37,7 @@ Quand la machine ne peut pas être ajoutée, le message dit lequel de ces cas s'
 | La machine ne répond pas | vérifiez qu'elle est allumée, et sur le même réseau privé |
 | Elle refuse la clé SSH | vérifiez l'utilisateur, et que votre clé publique y est autorisée |
 | `spillway-env` n'est pas installé pour ce compte | [installez-le](install.md) sur la machine |
-| Elle a le `spillway-env` d'avant les binaires | migrez d'abord la machine |
+| Elle a le `spillway-env` d'avant les binaires | [migrez la machine](../../scripts/vps-dev-setup/README.md#updating-the-tooling-root-on-the-vps), déplacez ce fichier, puis [installez](install.md) |
 | Elle répond autre chose | regardez ce que `spillway-env version` y affiche |
 
 ## Commandes
@@ -106,4 +106,4 @@ sur l'environnement : lisez le résultat avec `spillway workspace ls`.
 `spillway env` réécrit la liste : les commentaires ajoutés à la main ne sont pas gardés. Une destination
 écrite à la main comme un texte (`"dev-server-2"`) est toujours lue par la revue hebdomadaire, mais les
 autres commandes n'agissent pas dessus tant que `env add` n'a pas confirmé sa clé.
-<!-- translates: a3f82ef87dfcd2bb19ebb5f98594a83fc9a919fd -->
+<!-- translates: d01817758762ce9e156f627256cdfe160227975f -->

@@ -10,15 +10,15 @@ code qu'une commande affiche entre parenthèses à la fin de son message.
 
 | Message | Quoi faire |
 | --- | --- |
-| `select 'Enable Device Flow' in the settings of the app` | Sur la page **General** de votre app, cochez **Enable Device Flow**, enregistrez, puis liez de nouveau. |
+| `select 'Enable Device Flow' in the settings of the app`, `device_flow_disabled` | Sur la page **General** de votre app, cochez **Enable Device Flow**, enregistrez, puis liez de nouveau. |
 | `this app gives tokens that never expire` | Dans les réglages de l'app, activez l'expiration des jetons utilisateur, puis liez de nouveau. |
-| `this is not a client id` | Copiez le **Client ID** de la page **General**, pas l'App ID. |
+| `this is not a client id`, `unknown_client_id` | Copiez le **Client ID** de la page **General**, pas l'App ID. |
 | `GitHub no longer accepts the link`, `GitHub no longer renews the link` | Liez de nouveau votre compte. |
 | `the system keychain cannot be reached` | Déverrouillez le trousseau de votre session. Sous Linux, vérifiez que `secret-tool` est installé. |
-| `GitHub refuses the creation` | Il manque **Repository creation** à l'app, ou vous ne l'avez pas acceptée sur l'installation. Sinon, créez le dépôt sur GitHub et déployez-le. |
-| `the name may already be taken` | Choisissez un autre nom, ou liez le dépôt existant. |
-| `does not exist, is not visible to you, or the app has no access to it` | [Donnez accès à l'app](repository.md#donner-accès-à-lapp) sur ce dépôt. |
-| `your account has no administration right` | Adressez-vous à un administrateur du dépôt : une clé de déploiement demande ce droit. |
+| `GitHub refuses the creation`, `app_cannot_create` | Il manque **Repository creation** à l'app, ou vous ne l'avez pas acceptée sur l'installation. Sinon, créez le dépôt sur GitHub et déployez-le. |
+| `the name may already be taken`, `repository_exists` | Choisissez un autre nom, ou liez le dépôt existant. |
+| `does not exist, is not visible to you, or the app has no access to it`, `app_not_installed`, `repository_hidden`, `no_access` | [Donnez accès à l'app](repository.md#donner-accès-à-lapp) sur ce dépôt. |
+| `your account has no administration right`, `repository_not_administered` | Adressez-vous à un administrateur du dépôt : une clé de déploiement demande ce droit. |
 
 ## Déployer un projet
 
@@ -26,8 +26,10 @@ code qu'une commande affiche entre parenthèses à la fin de son message.
 | --- | --- |
 | `cannot clone with your Git access` | L'adoption utilise votre propre accès SSH à github.com : vérifiez `ssh -T git@github.com`. |
 | `spillway-project init failed` | Lisez la fin du message. La release à épingler doit être publiée, et `spillway-project` dans le `PATH`. |
-| `the default branch is protected` | Le message donne le dossier du commit : poussez-le sur une branche, fusionnez sa pull request, puis réessayez. |
-| `the deploy key cannot write` | Supprimez la clé sur GitHub et ajoutez-la de nouveau avec **Allow write access**. |
+| `git_key_refused` | GitHub ne connaît pas [la clé SSH de ce poste](github.md#la-clé-ssh-de-ce-poste) : ajoutez-la à votre compte. |
+| `release_missing`, `release_unreachable` | La release à épingler n'est pas publiée, ou est injoignable : vérifiez la connexion, ou mettez Spillway à jour. |
+| `the default branch is protected`, `branch_protected` | Le message donne le dossier du commit : poussez-le sur une branche, fusionnez sa pull request, puis réessayez. |
+| `the deploy key cannot write`, `key_read_only` | Supprimez la clé sur GitHub et ajoutez-la de nouveau avec **Allow write access**. |
 | `the first workspace does not start` | Le reste est fait. Corrigez la cause ci-dessous, puis réessayez cette étape. |
 
 ## Un environnement
@@ -35,8 +37,10 @@ code qu'une commande affiche entre parenthèses à la fin de son message.
 | Message | Quoi faire |
 | --- | --- |
 | `unreachable` | Vérifiez que la machine est allumée, que le réseau privé fonctionne, et `ssh -o BatchMode=yes <adresse> true`. |
+| `ssh_key_refused` | La machine répond mais refuse votre clé : vérifiez l'utilisateur, et que votre clé publique y est autorisée. |
+| `spillway_env_missing`, `legacy_spillway_env` | [Installez Spillway](../install.md) sur la machine. Celle qui a l'ancien outil est d'abord migrée. |
 | `incompatible` (`incompatible_contract`) | Le message dit quel côté est trop ancien : [mettez-le à jour](../install.md#mise-à-jour). |
-| `fingerprint_changed` | La clé de la machine a changé depuis votre confirmation. Si vous ne l'avez pas réinstallée, arrêtez-vous et cherchez pourquoi. |
+| `fingerprint_changed`, `host_key_changed` | La clé de la machine a changé depuis votre confirmation. Si vous ne l'avez pas réinstallée, arrêtez-vous et cherchez pourquoi. |
 | `not_configured` | Il manque un réglage sur la machine : lancez-y `spillway-env environment check`. |
 | `limit_above_ceiling` | Root fixe le plafond sur la machine (`SPILLWAY_MAX_WORKSPACES_CEILING`). |
 
@@ -62,4 +66,4 @@ Une machine réinstallée a une nouvelle clé d'hôte : retirez l'environnement,
 - Sur l'environnement, `spillway-env environment check` dit ce qui ne va pas et
   `spillway-env workspace logs <slug>` donne les journaux.
 - **Journal** liste ce que les agents ont fait.
-<!-- translates: af1995850f948af72e364e1560eb58cd1a9f0352 -->
+<!-- translates: 7ccaeb2ef832d0ea483380f79a2997f7f6baa8ae -->

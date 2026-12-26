@@ -10,15 +10,15 @@ that a command shows in brackets at the end of its message.
 
 | Message | What to do |
 | --- | --- |
-| `select 'Enable Device Flow' in the settings of the app` | On your app's **General** page, select **Enable Device Flow**, save, then link again. |
+| `select 'Enable Device Flow' in the settings of the app`, `device_flow_disabled` | On your app's **General** page, select **Enable Device Flow**, save, then link again. |
 | `this app gives tokens that never expire` | In the app's settings, turn on the expiry of user tokens, then link again. |
-| `this is not a client id` | Copy the **Client ID** of the **General** page, not the App ID. |
+| `this is not a client id`, `unknown_client_id` | Copy the **Client ID** of the **General** page, not the App ID. |
 | `GitHub no longer accepts the link`, `GitHub no longer renews the link` | Link your account again. |
 | `the system keychain cannot be reached` | Unlock the keychain of your session. On Linux, check that `secret-tool` is installed. |
-| `GitHub refuses the creation` | The app lacks **Repository creation**, or you have not accepted it on the installation. Otherwise, create the repository on GitHub and deploy it. |
-| `the name may already be taken` | Choose another name, or link the existing repository. |
-| `does not exist, is not visible to you, or the app has no access to it` | [Give the app access](repository.md#give-the-app-access) to the repository. |
-| `your account has no administration right` | Ask an administrator of the repository: a deploy key needs this right. |
+| `GitHub refuses the creation`, `app_cannot_create` | The app lacks **Repository creation**, or you have not accepted it on the installation. Otherwise, create the repository on GitHub and deploy it. |
+| `the name may already be taken`, `repository_exists` | Choose another name, or link the existing repository. |
+| `does not exist, is not visible to you, or the app has no access to it`, `app_not_installed`, `repository_hidden`, `no_access` | [Give the app access](repository.md#give-the-app-access) to the repository. |
+| `your account has no administration right`, `repository_not_administered` | Ask an administrator of the repository: a deploy key needs this right. |
 
 ## Deploying a project
 
@@ -26,8 +26,10 @@ that a command shows in brackets at the end of its message.
 | --- | --- |
 | `cannot clone with your Git access` | The adoption uses your own SSH access to github.com: check `ssh -T git@github.com`. |
 | `spillway-project init failed` | Read the end of the message. The release to pin must be published, and `spillway-project` on the `PATH`. |
-| `the default branch is protected` | The message gives the folder of the commit: push it to a branch, merge its pull request, then retry. |
-| `the deploy key cannot write` | Delete the key on GitHub and add it again with **Allow write access**. |
+| `git_key_refused` | GitHub does not know [the SSH key of this computer](github.md#the-ssh-key-of-this-computer): add it to your account. |
+| `release_missing`, `release_unreachable` | The release to pin is not published, or cannot be reached: check the connection, or update Spillway. |
+| `the default branch is protected`, `branch_protected` | The message gives the folder of the commit: push it to a branch, merge its pull request, then retry. |
+| `the deploy key cannot write`, `key_read_only` | Delete the key on GitHub and add it again with **Allow write access**. |
 | `the first workspace does not start` | The rest is done. Fix the cause below, then retry this step. |
 
 ## An environment
@@ -35,8 +37,10 @@ that a command shows in brackets at the end of its message.
 | Message | What to do |
 | --- | --- |
 | `unreachable` | Check that the machine is on, that the private network is up, and `ssh -o BatchMode=yes <address> true`. |
+| `ssh_key_refused` | The machine answers but refuses your key: check the user, and that your public key is authorised for it. |
+| `spillway_env_missing`, `legacy_spillway_env` | [Install Spillway](../install.md) on the machine. One that has the former tool is migrated first. |
 | `incompatible` (`incompatible_contract`) | The message says which side is too old: [update it](../install.md#update). |
-| `fingerprint_changed` | The key of the machine changed since you confirmed it. If you did not reinstall it, stop and find out why. |
+| `fingerprint_changed`, `host_key_changed` | The key of the machine changed since you confirmed it. If you did not reinstall it, stop and find out why. |
 | `not_configured` | A setting is missing on the machine: run `spillway-env environment check` there. |
 | `limit_above_ceiling` | Root sets the ceiling on the machine (`SPILLWAY_MAX_WORKSPACES_CEILING`). |
 

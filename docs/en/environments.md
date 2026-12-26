@@ -35,7 +35,7 @@ When the machine cannot be added, the message says which of these it is:
 | The machine does not answer | check that it is on, and on the same private network |
 | It refuses the SSH key | check the user, and that your public key is authorised for it |
 | `spillway-env` is not installed for this account | [install it](install.md) on the machine |
-| It has the `spillway-env` from before the binaries | migrate the machine first |
+| It has the `spillway-env` from before the binaries | [migrate the machine](../../scripts/vps-dev-setup/README.md#updating-the-tooling-root-on-the-vps), move that file away, then [install](install.md) |
 | It answers something else | look at what `spillway-env version` prints there |
 
 ## Commands
