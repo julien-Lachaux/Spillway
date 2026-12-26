@@ -87,7 +87,7 @@ export interface History {
 }
 
 export interface Check {
-  id: "settings" | "engine" | "proxy" | "identity" | "runner" | "isolation" | "metrics";
+  id: "settings" | "engine" | "proxy" | "identity" | "runner" | "queue" | "isolation" | "metrics";
   ok: boolean;
   message: string;
 }
@@ -310,6 +310,8 @@ export interface Orchestrator {
   since: string | null;
   version: string | null;
   projects: string[];
+  /** Those of `projects` that were stopped, alone. */
+  stopped: string[];
 }
 
 export interface Activity {
@@ -331,6 +333,11 @@ export type JournalEntry = { id: string; at: string } & (
 export interface JournalLine {
   environment: string;
   entry: JournalEntry;
+}
+
+export interface Journal extends Collected<JournalLine> {
+  /** Lines that could not be read, by environment that has some. */
+  unreadable: { environment: string; lines: number }[];
 }
 
 export interface Configuration {

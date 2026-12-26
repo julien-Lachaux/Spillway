@@ -18,7 +18,7 @@ hand and tasks 1 and 2 are updated to the new names.
 Operator's decisions (2026-12-11):
 
 - Vocabulary: an **environment** is the machine; it hosts **projects**; a project has **workspaces**
-  (one per branch or ticket: worktree, running app, HTTPS URL). See `docs/glossary.md`.
+  (one per branch or ticket: worktree, running app, HTTPS URL). See `docs/en/glossary.md`.
 - `spillway-env` becomes the CLI **of the environment**: `spillway-env setup` sets the environment
   up, `spillway-env workspace ...` manages its workspaces, and the environment has a name readable with
   `spillway-env name` (e.g. `dev-server-1`).
@@ -146,7 +146,7 @@ Decided: the root side does not become a command; root and agent tools stay sepa
 - `verify/verify-envs.sh` → `verify/verify-workspaces.sh`, demo project hook renamed.
 - `vps/bootstrap.sh`: `ENV_NAME`, `MAX_WORKSPACES`, and the settings file (section above).
 - `skills/spillway-env/` → `skills/spillway-workspace/`, rewritten for the new commands.
-- `README.md`, `CLAUDE.md` of the area, root `README.md`, `docs/glossary.md` (remove the
+- `README.md`, `CLAUDE.md` of the area, root `README.md`, `docs/en/glossary.md` (remove the
   "legacy names" notes), `specs/spec-spillway-layout.md` and `specs/spec-spillway-migrations.md`
   (command names), and the operator's account skill (copy of the area skill).
 
