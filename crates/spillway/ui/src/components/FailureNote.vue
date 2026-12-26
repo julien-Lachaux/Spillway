@@ -10,6 +10,6 @@ defineProps<{ failure: Explained }>();
 <template>
   <span class="failure">
     <span role="alert" class="reason">{{ failure.text }}</span>
-    <span v-if="failure.detail" class="detail">{{ text.technicalDetail }} <code>{{ failure.detail }}</code></span>
+    <span v-if="failure.detail" class="detail">{{ text.technicalDetail }} <code lang="en">{{ failure.detail }}</code></span>
   </span>
 </template>
