@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 use spillway_common::envelope::ErrorCode;
 use spillway_common::environment::{EnvironmentInfo, Role};
 use spillway_common::repository::{Repository, RepositoryList};
-use spillway_log::event::Start;
+use spillway_log::event::{Approval, Start};
 use spillway_log::fields;
 use spillway_routing::{Lane, Level5, Matrix, PickRequest, Refusal};
 
@@ -24,6 +24,7 @@ mod review;
 mod rules;
 mod tests_run;
 
+use crate::approval;
 use crate::environments::{CallError, Environments};
 use crate::error::Failure;
 use crate::journal;
@@ -122,7 +123,7 @@ struct Chosen {
     provider: String,
     level: u32,
     picked_by: &'static str,
-    approval: Option<String>,
+    approval: Option<Approval>,
     /// The agent is one the project turns off.
     inactive: bool,
     language: Option<String>,
@@ -130,7 +131,8 @@ struct Chosen {
 
 /// Why a waiting task gets no environment.
 enum Unchosen {
-    Missing(Missing),
+    /// With more to say about it, if anything.
+    Missing(Missing, Option<String>),
     /// The project pins a version this orchestrator cannot serve.
     Version(String),
 }
@@ -359,8 +361,8 @@ impl Scheduler<'_> {
         };
         let chosen = match self.choose(&task, &project, &matrix)? {
             Ok(chosen) => chosen,
-            Err(Unchosen::Missing(missing)) => {
-                return self.wait(&task, missing.reason(), RETRY_SECONDS, None, None);
+            Err(Unchosen::Missing(missing, why)) => {
+                return self.wait(&task, missing.reason(), RETRY_SECONDS, None, why);
             }
             Err(Unchosen::Version(why)) => {
                 return self.wait(
@@ -460,6 +462,8 @@ impl Scheduler<'_> {
             vec![task.environment.clone()]
         };
         let mut missing = Missing::Environment;
+        // Why the approval cannot be told.
+        let mut unknown = None;
         for environment in candidates {
             let read = |command: &str| self.call(&environment, command, json!({})).ok();
             let Some(info) = read("environment.info")
@@ -492,14 +496,13 @@ impl Scheduler<'_> {
                 return Ok(Err(Unchosen::Version(why)));
             }
             // An approval is of a task of one repository.
-            let approved_level = match &task.approval {
-                Some(id) => {
-                    let repo = owner_repo(&repository.remote);
-                    journal::approved_level(self.journal, id, &task.id, repo)
-                        .map_err(|why| Failure::new("journal_unavailable", why))?
-                }
-                None => None,
-            };
+            let repo = owner_repo(&repository.remote);
+            let approval =
+                approval::of_task(self.store, self.journal, task, repo)?.unwrap_or_else(|why| {
+                    unknown = Some(why);
+                    None
+                });
+            let approved_level = approval.as_ref().map(|a| a.level);
             // A task that has its workspace there takes no new place.
             let full = info
                 .usage
@@ -563,17 +566,15 @@ impl Scheduler<'_> {
                 provider: pick.model.provider.clone(),
                 level: pick.model.level,
                 picked_by: pick.picked_by.word(),
-                approval: task
-                    .approval
-                    .clone()
-                    .filter(|_| pick.level_5 == Some(Level5::Approval)),
+                approval: approval.filter(|_| pick.level_5 == Some(Level5::Approval)),
                 inactive: !definition.active(&task.agent),
                 language: definition.language,
                 environment,
                 repository,
             }));
         }
-        Ok(Err(Unchosen::Missing(missing)))
+        let why = unknown.filter(|_| missing == Missing::Approval);
+        Ok(Err(Unchosen::Missing(missing, why)))
     }
 
     /// Whether the environment already has the workspace of the task: one that did not come up
@@ -631,9 +632,14 @@ impl Scheduler<'_> {
                 .last()
                 .filter(|_| chosen.picked_by == "escalation")
                 .and_then(|a| a.journal_id.clone()),
-            approval: chosen.approval.clone(),
+            approval: chosen.approval.as_ref().map(|a| a.id.clone()),
         };
-        let id = match journal::start(self.journal, now, start) {
+        let recorded = chosen
+            .approval
+            .as_ref()
+            .map_or(Ok(()), |a| journal::keep_approval(self.journal, a))
+            .and_then(|()| journal::start(self.journal, now, start));
+        let id = match recorded {
             Ok(id) => id,
             Err(why) => return self.fail(&task, "journal_unavailable", why),
         };

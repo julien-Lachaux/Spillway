@@ -100,16 +100,24 @@ pub fn approve(
     Ok(id)
 }
 
-/// The level of the approval recorded under this id for this task of this repository.
-pub fn approved_level(
-    path: &Path,
-    id: &str,
-    task: &str,
-    repo: &str,
-) -> Result<Option<u32>, String> {
+/// The approval recorded under this id for this task of this repository.
+pub fn approval(path: &Path, id: &str, task: &str, repo: &str) -> Result<Option<Approval>, String> {
     let content = journal::read(path).map_err(|e| format!("cannot read the journal: {e}"))?;
-    Ok(content.events.iter().find_map(|(_, event)| match event {
-        Event::Approve(a) if a.id == id && a.is_of(task, repo) => Some(a.level),
-        _ => None,
-    }))
+    Ok(content
+        .events
+        .into_iter()
+        .find_map(|(_, event)| match event {
+            Event::Approve(a) if a.id == id && a.is_of(task, repo) => Some(a),
+            _ => None,
+        }))
+}
+
+/// Have the approval an attempt names in the journal too, for its readers: the operator account
+/// records it elsewhere.
+pub fn keep_approval(path: &Path, approval: &Approval) -> Result<(), String> {
+    let repo = approval.repo.as_deref().unwrap_or_default();
+    if self::approval(path, &approval.id, &approval.task, repo)?.is_none() {
+        append(path, &Event::Approve(approval.clone()))?;
+    }
+    Ok(())
 }

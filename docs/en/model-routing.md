@@ -324,7 +324,8 @@ spillway routing check
 
 The highest declared level (5 in the example) needs your approval, task by task, except for the
 projects and agent roles with `default_level_5`. The brief writer asks; you decide. Run these
-commands on the machine that picks: `pick` reads the approval in that machine's journal.
+commands on the machine that picks: `pick` reads the approval in that machine's journal. The tasks
+of an orchestrator are approved with [`task.approve`](orchestrator.md#approving-the-highest-level).
 
 ```bash
 spillway-orchestrator routing pick --level 5 --lane agent --project demo --task T-20 \

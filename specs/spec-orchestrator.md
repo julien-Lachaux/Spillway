@@ -115,7 +115,9 @@ any non-final state `-> failed`; `failed -> waiting` only by `task.retry`.
   machine (the operator's copy).
 - Approval needed (exit 5): the task waits with `approval`. `task.approve` (operator) runs
   `spillway-log approve` **on the orchestrator's machine**, for the task and its repository, and
-  keeps the identifier for every later attempt of the task (decision of 2026-12-23). `pick` and
+  keeps the identifier for every later attempt of the task (decision of 2026-12-23). On a remote
+  environment the operator account gives it instead, with the repository, in the folder that holds
+  its approvals (`levels.json`): `serve` only reads it, and nothing else approves. `pick` and
   `start` then receive `--repo` with it.
 - No model (exit 4): `no_model`, tried again when a cool-down ends or the matrix changes.
 - **Exclusions** passed to `pick`: models that ended this task with `quota`, and models in
@@ -208,7 +210,7 @@ is not copied by the orchestrator: the managed agent definition tells the agent 
 | `task.list`, `task.show`, `task.log` | R | filters by project and state |
 | `task.stop` | M | stops the session; `failed` (`stopped`). The workspace stays. |
 | `task.retry` | M | `failed -> waiting`, attempts kept |
-| `task.approve` | O | `task`, `level`, `by`, `reason?` |
+| `task.approve` | O | `task`, `level`, `by`, `reason?`; and `repo` under the operator account of a remote environment |
 | `task.link`, `task.publication`, `task.pull-request` | O | data from the client |
 | `rule.list`, `rule.enable`, `rule.runs` | R, O, R | [spec-rules.md](spec-rules.md) |
 | `provider.list` | R | per provider and dev environment: configured, responds; `test: true` tests now |
@@ -285,7 +287,8 @@ is processed; a session that is gone gives a failed attempt `interrupted` (outco
 - It needs an SSH key to reach the dev environments. That key must be restricted on each of them
   to `spillway-env rpc` and `spillway-env version` (forced command, root-owned keys file).
 - **On an environment that is both `orchestrator` and `dev` with shared agents, an agent can read
-  that key, the state, the matrix and the journal, and approve its own level 5.** The
+  that key, the state, the matrix and the journal; on a local one, which has one account, it can
+  also approve its own level 5.** The
   orchestrator warns on such an environment and does not refuse it (the workstation needs both
   roles), and runs no unattended level 5 there until agents are isolated.
 

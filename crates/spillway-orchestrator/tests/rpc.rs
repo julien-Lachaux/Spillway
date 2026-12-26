@@ -302,8 +302,8 @@ fn each_refusal_has_its_code_and_writes_nothing() {
 
 /// A fake `spillway-env` for the local environment: one place, one session that ends when
 /// `ended` appears in the home folder.
-fn fake_env(home: &Home) {
-    let bin = home.0.path().join("bin");
+fn fake_env(home: &Path) {
+    let bin = home.join("bin");
     fs::create_dir_all(&bin).unwrap();
     let info = json!({
         "name": "local", "kind": "local", "roles": ["dev"], "runner": null, "os": null,
@@ -381,7 +381,7 @@ impl Home {
 #[test]
 fn a_task_is_run_to_review_through_the_local_environment() {
     let home = Home::new();
-    fake_env(&home);
+    fake_env(home.0.path());
     let _serve = home.serve();
     home.ok(
         "project.assign",
@@ -432,7 +432,7 @@ fn a_task_is_run_to_review_through_the_local_environment() {
 #[test]
 fn a_rule_is_read_enabled_by_the_operator_and_shown() {
     let home = Home::new();
-    fake_env(&home);
+    fake_env(home.0.path());
     let commit = "a".repeat(40);
     let rules = "schema_version = 1\n[rules.scan]\ntitle = \"Scan\"\non = \"push\"\n\
                  agent = \"review-security\"\nlevel = 1\ninstructions = \"Look.\"\n";
@@ -492,63 +492,65 @@ fn a_rule_is_read_enabled_by_the_operator_and_shown() {
     assert_eq!(rule()["environments"][0]["enabled"], false);
 }
 
-/// On a remote environment, with the two real accounts. Root only, since it becomes each of them;
-/// everything is in a temporary folder.
-#[test]
-#[ignore = "needs root, to become each account"]
-fn only_the_operator_account_enables_a_rule_on_a_remote_environment() {
-    use std::os::unix::fs::chown;
-    use std::os::unix::process::CommandExt;
-    const AGENT: u32 = 54321;
-    const OPERATOR: u32 = 54322;
+const AGENT: u32 = 54321;
+const OPERATOR: u32 = 54322;
 
-    let dir = tempfile::tempdir().unwrap();
-    let path = |relative: &str| dir.path().join(relative);
-    let give = |relative: &str, owner: u32, mode: u32| {
-        chown(path(relative), Some(owner), Some(owner)).unwrap();
-        fs::set_permissions(path(relative), fs::Permissions::from_mode(mode)).unwrap();
-    };
-    for (folder, owner, mode) in [
-        ("", 0, 0o755),
-        ("root", 0, 0o755),
-        ("root/etc", 0, 0o755),
-        ("root/etc/spillway", 0, 0o755),
-        ("root/var", 0, 0o755),
-        ("root/var/lib", 0, 0o755),
-        ("root/var/lib/spillway", 0, 0o755),
-        ("root/var/lib/spillway/operator", OPERATOR, 0o755),
-        ("agent", AGENT, 0o700),
-        ("agent/.config", AGENT, 0o700),
-        ("agent/.config/spillway", AGENT, 0o700),
-        ("operator", OPERATOR, 0o700),
-    ] {
-        fs::create_dir_all(path(folder)).unwrap();
-        give(folder, owner, mode);
-    }
-    let accounts = format!(
-        "agent:x:{AGENT}:{AGENT}::/a:/bin/sh\n\
-         spillway-operator:x:{OPERATOR}:{OPERATOR}::/o:/bin/sh\n"
-    );
-    for (file, text) in [
-        ("root/etc/passwd", accounts.as_str()),
-        (
-            "root/etc/spillway/environment.conf",
-            "SPILLWAY_ENV_NAME=e2e\n",
-        ),
-        ("agent/.config/spillway/routing.toml", MATRIX),
-    ] {
-        fs::write(path(file), text).unwrap();
-        give(
-            file,
-            if file.starts_with("agent") { AGENT } else { 0 },
-            0o644,
+/// A remote environment with the two real accounts. Root only, since it becomes each of them;
+/// everything is in a temporary folder.
+struct Accounts(TempDir);
+
+impl Accounts {
+    fn new() -> Self {
+        let m = Self(tempfile::tempdir().unwrap());
+        for (folder, owner, mode) in [
+            ("", 0, 0o755),
+            ("root", 0, 0o755),
+            ("root/etc", 0, 0o755),
+            ("root/etc/spillway", 0, 0o755),
+            ("root/var", 0, 0o755),
+            ("root/var/lib", 0, 0o755),
+            ("root/var/lib/spillway", 0, 0o755),
+            ("root/var/lib/spillway/operator", OPERATOR, 0o755),
+            ("agent", AGENT, 0o700),
+            ("agent/.config", AGENT, 0o700),
+            ("agent/.config/spillway", AGENT, 0o700),
+            ("operator", OPERATOR, 0o700),
+        ] {
+            fs::create_dir_all(m.path(folder)).unwrap();
+            m.give(folder, owner, mode);
+        }
+        let accounts = format!(
+            "agent:x:{AGENT}:{AGENT}::/a:/bin/sh\n\
+             spillway-operator:x:{OPERATOR}:{OPERATOR}::/o:/bin/sh\n"
         );
+        m.file("root/etc/passwd", 0, 0o644, &accounts);
+        let settings = "SPILLWAY_ENV_NAME=e2e\n";
+        m.file("root/etc/spillway/environment.conf", 0, 0o644, settings);
+        m.file("agent/.config/spillway/routing.toml", AGENT, 0o644, MATRIX);
+        // The program may be in a folder only root can enter.
+        fs::copy(BIN, m.path("orchestrator")).unwrap();
+        m
     }
-    // The program may be in a folder only root can enter.
-    fs::copy(BIN, path("orchestrator")).unwrap();
-    let command = |uid: u32, arg: &str| {
-        let home = path(if uid == AGENT { "agent" } else { "operator" });
-        let mut c = Command::new(path("orchestrator"));
+
+    fn path(&self, relative: &str) -> PathBuf {
+        self.0.path().join(relative)
+    }
+
+    fn give(&self, relative: &str, owner: u32, mode: u32) {
+        let path = self.path(relative);
+        std::os::unix::fs::chown(&path, Some(owner), Some(owner)).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    fn file(&self, relative: &str, owner: u32, mode: u32, text: &str) {
+        fs::write(self.path(relative), text).unwrap();
+        self.give(relative, owner, mode);
+    }
+
+    fn command(&self, uid: u32, arg: &str) -> Command {
+        use std::os::unix::process::CommandExt;
+        let home = self.path(if uid == AGENT { "agent" } else { "operator" });
+        let mut c = Command::new(self.path("orchestrator"));
         c.arg(arg)
             .uid(uid)
             .gid(uid)
@@ -556,12 +558,14 @@ fn only_the_operator_account_enables_a_rule_on_a_remote_environment() {
             .env_clear()
             .env("HOME", &home)
             .env("PATH", home.join("bin"))
-            .env("SPILLWAY_TEST_ROOT", path("root"))
+            .env("SPILLWAY_TEST_ROOT", self.path("root"))
             .env("SPILLWAY_TEST_TICK_MS", "50");
         c
-    };
-    let ask = |uid: u32, name: &str, args: Value| -> Value {
-        let mut child = command(uid, "rpc")
+    }
+
+    fn ask(&self, uid: u32, name: &str, args: Value) -> Value {
+        let mut child = self
+            .command(uid, "rpc")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -571,22 +575,34 @@ fn only_the_operator_account_enables_a_rule_on_a_remote_environment() {
         stdin.write_all(request.to_string().as_bytes()).unwrap();
         drop(stdin);
         serde_json::from_slice(&child.wait_with_output().unwrap().stdout).unwrap()
-    };
+    }
+
+    fn serve(&self) -> Serve {
+        let mut serve = self
+            .command(AGENT, "serve")
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut first = String::new();
+        BufReader::new(serve.stderr.take().unwrap())
+            .read_line(&mut first)
+            .unwrap();
+        assert!(first.starts_with("serving "), "{first}");
+        Serve(serve)
+    }
+}
+
+#[test]
+#[ignore = "needs root, to become each account"]
+fn only_the_operator_account_enables_a_rule_on_a_remote_environment() {
+    let m = Accounts::new();
+    let ask = |uid: u32, name: &str, args: Value| m.ask(uid, name, args);
 
     // `serve` runs nothing under the account that decides.
-    let refused = command(OPERATOR, "serve").output().unwrap();
+    let refused = m.command(OPERATOR, "serve").output().unwrap();
     assert!(String::from_utf8_lossy(&refused.stderr).contains("operator account"));
 
-    let mut serve = command(AGENT, "serve")
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut first = String::new();
-    BufReader::new(serve.stderr.take().unwrap())
-        .read_line(&mut first)
-        .unwrap();
-    let _serve = Serve(serve);
-    assert!(first.starts_with("serving "), "{first}");
+    let _serve = m.serve();
     let assigned = ask(
         AGENT,
         "project.assign",
@@ -612,8 +628,7 @@ fn only_the_operator_account_enables_a_rule_on_a_remote_environment() {
     // The state changed by hand.
     let state = "agent/.local/state/spillway/orchestrator/rules/demo.json";
     let forged = json!({"enabled": {"scan": {"local": "2999-01-01T00:00:00Z"}}});
-    fs::write(path(state), forged.to_string()).unwrap();
-    give(state, AGENT, 0o600);
+    m.file(state, AGENT, 0o600, &forged.to_string());
     assert!(!enabled());
 
     assert_eq!(switch(OPERATOR, true)["ok"], true);
@@ -627,9 +642,68 @@ fn only_the_operator_account_enables_a_rule_on_a_remote_environment() {
 }
 
 #[test]
+#[ignore = "needs root, to become each account"]
+fn only_the_operator_account_approves_a_level_on_a_remote_environment() {
+    let m = Accounts::new();
+    fake_env(&m.path("agent"));
+    let _serve = m.serve();
+    let assign = json!({"project": "demo", "environments": ["local"]});
+    assert_eq!(m.ask(AGENT, "project.assign", assign)["ok"], true);
+    let created = m.ask(AGENT, "task.create", task());
+    let id = created["data"]["task"]["id"].as_str().unwrap().to_string();
+    // What the scheduler says of the task, looked at again without waiting for its next turn.
+    let looked = || {
+        for command in ["task.stop", "task.retry"] {
+            let done = m.ask(AGENT, command, json!({ "task": id }));
+            assert_eq!(done["ok"], true, "{done}");
+        }
+        for _ in 0..200 {
+            let task = m.ask(AGENT, "task.show", json!({ "task": id }))["data"]["task"].clone();
+            if task["state"] == "running" || !task["waiting_reason"].is_null() {
+                return task;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        panic!("the task is not looked at");
+    };
+    let waits = || looked()["waiting_reason"] == "approval";
+    let approve = |uid: u32, repo: &str| {
+        let args = json!({"task": id, "repo": repo, "level": 2, "by": "operator"});
+        m.ask(uid, "task.approve", args)
+    };
+    assert!(waits());
+
+    let refused = approve(AGENT, "acme/demo");
+    assert_eq!(refused["error"]["code"], "not_permitted", "{refused}");
+    // The journal and the state changed by hand.
+    let forged = json!({"v": 1, "event": "approve", "id": "forged", "at": "2999-01-01T00:00:00Z",
+                        "task": id, "repo": "acme/demo", "level": 2, "by": "operator"});
+    let journal = "agent/.local/state/spillway/attempts.jsonl";
+    m.file(journal, AGENT, 0o600, &format!("{forged}\n"));
+    let state = format!("agent/.local/state/spillway/orchestrator/tasks/{id}.json");
+    let mut task: Value = serde_json::from_slice(&fs::read(m.path(&state)).unwrap()).unwrap();
+    task["approval"] = json!("forged");
+    m.file(&state, AGENT, 0o600, &task.to_string());
+    assert!(waits());
+
+    // Another repository, then the one of the task.
+    assert_eq!(approve(OPERATOR, "acme/other")["ok"], true);
+    assert!(waits());
+    let given = approve(OPERATOR, "acme/demo");
+    assert_eq!(given["ok"], true, "{given}");
+    let running = looked();
+    assert_eq!(running["state"], "running", "{running}");
+    assert_eq!(running["attempts"][0]["model"], "acme/top@1");
+    let journal = fs::read_to_string(m.path(journal)).unwrap();
+    let approval = given["data"]["approval"]["id"].as_str().unwrap();
+    // The approval, then the attempt that names it.
+    assert_eq!(journal.matches(approval).count(), 2, "{journal}");
+}
+
+#[test]
 fn one_project_is_stopped_and_started_while_another_works() {
     let home = Home::new();
-    fake_env(&home);
+    fake_env(home.0.path());
     let _serve = home.serve();
     let demo = json!({"project": "demo"});
     home.fails("project.stop", demo.clone(), "project_not_assigned");

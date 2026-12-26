@@ -37,7 +37,7 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | `task.list` | `project?`, `state?`, `full?` (whole tasks, the last 50 log entries) | No |
 | `task.show`, `task.log` | `task` | No |
 | `project.assign` (operator) | `project`, `environments[]`, `max_attempts?` (1 to 100, default 6), `session_timeout_seconds?` (60 to 86400, default 7200) | Yes |
-| `task.approve` (operator) | `task`, `level`, `by`, `reason?` | Yes |
+| `task.approve` (operator) | `task`, `level`, `by`, `reason?`; and `repo` [on a remote environment](#approving-the-highest-level) | Yes |
 | `task.stop`, `task.retry` | `task` | Yes |
 | `task.publication` (operator) | `task`, `number`, `title` | Yes |
 | `task.pull-request` (operator) | `task`, `state` (`open`, `merged`, `closed`), `done?` (with `closed`: the task is done) | Yes |
@@ -131,7 +131,7 @@ Every 5 seconds, oldest task first:
 
 | Waits for | Meaning |
 | --- | --- |
-| `approval` | the top level: `task.approve` |
+| `approval` | the top level: [`task.approve`](#approving-the-highest-level) |
 | `no_environment`, `limit`, `no_model` | looked at again after 30 seconds |
 | `operator` | something was refused (see the task's log), tried again after 5 minutes |
 | `environment_unreachable` | still running there; never restarted elsewhere |
@@ -154,6 +154,32 @@ that is behind. A review that is due waits too.
 
 Requests that change something are answered one at a time, and `task.stop` calls the
 environment. One `workspace.up` at a time: a long one delays the other tasks.
+
+## Approving the highest level
+
+An approval is of one task of one repository, and serves every later attempt of that task.
+
+**On a remote environment, only the operator account approves**: send the request to the
+orchestrator's machine under that account, with the repository of the task (`owner/repo`). The
+agents' account gets `not_permitted`.
+
+```bash
+echo '{"contract":1,"command":"task.approve","actor":"operator","args":{"task":"<task-id>",
+  "repo":"acme/demo-site","level":5,"by":"operator"}}' | ssh dev-operator spillway-orchestrator rpc
+```
+
+- The approval is in `/var/lib/spillway/operator/levels.json`, trusted under the same conditions as
+  the [approvals of commands](spillway-env.md#approval-of-project-commands). If it cannot be, nothing
+  is approved and the task's log says why. `serve` copies it to the journal when an attempt uses it;
+  one that is only in the journal, or recorded with `spillway-log approve`, does not count there.
+- The operator account cannot read the tasks, so neither the task, the repository nor the level is
+  checked, and the answer says so (`note`). `serve` looks again within a minute: a task that still
+  waits was not the one approved.
+- The last approval of a task replaces the one before. The 300 most recent are kept.
+- Tasks approved before this version have to be approved again.
+
+On a local environment there is one account and the actor is declared: the approval is in the
+journal, and `repo` is not given.
 
 ## Rules
 
@@ -227,7 +253,7 @@ Neither `publish` nor `sync` runs by itself yet.
 `spillway task move <project> --from <env> --to <env>` exports the project (its sessions are
 stopped and their tasks wait again), imports its tasks one by one on the new orchestrator, assigns
 it there and releases the old one. A failure before the release gives it back to the old one.
-Approvals stay in the journal of the old machine: a task at the top level needs `task.approve`
+Approvals stay on the old machine: a task at the top level needs `task.approve`
 again. Its rules are turned off on the new one, whatever the old one says: `task move` lists those
 to enable again. Journal events stay where they were written.
 

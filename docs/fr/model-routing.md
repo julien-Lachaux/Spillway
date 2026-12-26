@@ -314,7 +314,8 @@ spillway routing check
 
 Le niveau déclaré le plus haut (5 dans l'exemple) demande votre approbation, tâche par tâche, sauf pour les projets et
 les rôles d'agent avec `default_level_5`. Le rédacteur du brief demande ; vous décidez. Lancez ces commandes sur la
-machine qui choisit : `pick` lit l'approbation dans le journal de cette machine.
+machine qui choisit : `pick` lit l'approbation dans le journal de cette machine. Les tâches d'un orchestrateur
+s'approuvent avec [`task.approve`](orchestrator.md#approuver-le-niveau-le-plus-haut).
 
 ```bash
 spillway-orchestrator routing pick --level 5 --lane agent --project demo --task T-20 \
@@ -380,4 +381,4 @@ Le routage évite des erreurs. Il n'arrête pas un processus hostile.
 - **Seul `pick` applique `private_code`.** Un modèle lancé sans lui, ou enregistré par `start`, n'est pas filtré.
 - **Clés et contenu.** Aucune clé de fournisseur dans `routing.toml`. Le journal et les rapports ne contiennent que des
   métadonnées, noms de dépôts et de projets compris : ne mettez ni prompt, ni code, ni adresse privée dans une valeur.
-<!-- translates: ebe3895f2b0507cbde16783ecac71789fac433b2 -->
+<!-- translates: 5a615864b7b2d81c761808f197d97c94a5ddd24b -->
