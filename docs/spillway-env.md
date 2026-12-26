@@ -58,7 +58,8 @@ spillway-env workspace up demo-site fix/login
 - writes `~/.config/spillway/traefik/traefik.yml` and the user unit
   `~/.config/containers/systemd/traefik.container` (`traefik.service`, container
   `spillway-proxy`, pinned to the image that was pulled);
-- starts it and waits for it to answer on `127.0.0.1:<port>`;
+- starts it and waits for it to answer on `127.0.0.1:<port>`; with SELinux, starting it relabels
+  `~/.config/spillway/traefik` so that containers can read it;
 - installs and starts the [metrics collector](#cpu-and-memory-history).
 
 The proxy listens on the loopback address only, over plain HTTP, has no API and no access to
