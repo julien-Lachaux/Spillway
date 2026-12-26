@@ -17,13 +17,21 @@ async function open(hash: string, client = fakeClient()) {
 }
 
 /** A deletion asks only after a long press: held, then confirmed. */
-async function holdAndConfirm(button: HTMLElement) {
+async function holdAndConfirm(button: HTMLElement, name?: string) {
   const user = userEvent.setup();
   button.focus();
   await user.keyboard("[Enter>]");
   const dialog = await page.findByRole("alertdialog", {}, SLOW);
   await user.keyboard("[/Enter]");
-  const confirm = within(dialog).getAllByRole("button")[1]!;
+  let confirm = within(dialog).getAllByRole("button")[1]!;
+  if (name) {
+    // Nothing happens until the name is typed.
+    await user.click(confirm);
+    expect(confirm.getAttribute("aria-disabled")).toBe("true");
+    expect(page.queryByRole("alertdialog")).toBeTruthy();
+    await user.type(within(dialog).getByRole("textbox"), name);
+    confirm = within(dialog).getAllByRole("button")[1]!;
+  }
   await user.click(confirm);
 }
 
@@ -141,12 +149,12 @@ describe("a new workspace", () => {
   it("is created from a clone, then shown", async () => {
     const user = userEvent.setup();
     await open("#/workspaces/new");
-    await choose(user, page.getByRole("combobox", { name: "Environnement" }), "local");
+    await choose(user, page.getByRole("combobox", { name: "Environnement" }), /^local · /);
     await user.type(page.getByRole("textbox", { name: "Branche" }), "feat/new");
     await user.click(page.getByRole("button", { name: "Créer l'atelier" }));
     await expect
       .poll(() => page.getByRole("heading", { level: 1 }).textContent, SLOW)
-      .toBe("demo-site-feat-new");
+      .toBe("feat/new");
   });
 
   it("shows why it is refused and keeps what was typed", async () => {
@@ -170,7 +178,7 @@ describe("removing an environment", () => {
 
   it("goes back to the list without it, once confirmed", async () => {
     const screen = await open("#/environments/dev-server-2");
-    await holdAndConfirm(screen.getByRole("button", { name: "Retirer l'environnement" }));
+    await holdAndConfirm(screen.getByRole("button", { name: "Retirer l'environnement" }), "dev-server-2");
     expect(await screen.findByText("Environnement dev-server-2 retiré.", {}, SLOW)).toBeTruthy();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Environnements");
     expect(screen.queryByRole("link", { name: "dev-server-2" })).toBeNull();

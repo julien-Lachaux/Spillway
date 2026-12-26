@@ -33,7 +33,7 @@ const workspaces = (projects: Project[]) =>
       </thead>
       <tbody>
         <tr v-for="[name, members] in groups" :key="name">
-          <th scope="row">{{ name }}</th>
+          <th scope="row"><a :href="href('groups', name)">{{ name }}</a></th>
           <td>
             <a v-for="project in members" :key="project.id" class="clone" :href="href('projects', project.id)">{{ project.id }}</a>
           </td>

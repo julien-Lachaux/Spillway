@@ -59,7 +59,7 @@ describe("a notification that cannot be marked as read", () => {
   it("says so, for one and for all", async () => {
     const user = userEvent.setup();
     mount(refusing(), "#/notifications");
-    await user.click((await page.findAllByRole("button", { name: /^Marquer comme lu/ }))[0]!);
+    await user.click((await page.findAllByRole("button", { name: /^Marquer lue/ }))[0]!);
     expect((await page.findByRole("alert")).textContent).toContain("local_data");
     await user.click(page.getByRole("button", { name: "Tout marquer comme lu" }));
     await expect.poll(() => page.getAllByRole("alert").length).toBe(2);
@@ -105,7 +105,7 @@ describe("moving a project", () => {
     const user = userEvent.setup();
     const client = fakeClient();
     mount(client, "#/orchestrator/projects");
-    await user.click(await page.findByRole("button", { name: "Déplacer demo-site" }));
+    await user.click(await page.findByRole("button", { name: "Service sur dev-server-1 : déplacer demo-site" }));
     const dialog = await page.findByRole("alertdialog");
     await user.click(within(dialog).getByRole("button", { name: "Déplacer demo-site" }));
     expect(await page.findByText("demo-site déplacé vers dev-server-1.")).toBeTruthy();
@@ -233,4 +233,13 @@ describe("the status bar", () => {
     expect(bar.textContent).toContain("dev-server-2 injoignable");
     expect(bar.textContent).toContain("Orchestrateur : 1 en cours, 1 en attente");
   });
+});
+
+it("words a notification's actions on their screen, and dots the unread ones", async () => {
+  mount(fakeClient(), "#/notifications");
+  const name = "Environnement dev-server-2 injoignable";
+  const button = await page.findByRole("button", { name: `Marquer lue : ${name}` });
+  const row = button.closest("li")!;
+  expect(row.querySelector(".unread-dot")!.getAttribute("data-unread")).toBe("true");
+  expect(page.getByRole("link", { name: `Ouvrir : ${name}` }).textContent).toBe("Ouvrir");
 });

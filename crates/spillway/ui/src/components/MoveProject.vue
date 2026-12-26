@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, useId } from "vue";
-
+// Where the orchestrator of a project runs: the current place, and those it can move to.
 import type { DataClient } from "../data/client";
-import { text } from "../strings";
+import { orchestratorText, text } from "../strings";
 import ActionButton from "./ActionButton.vue";
-import SelectBox from "./SelectBox.vue";
 
-const props = defineProps<{
+defineProps<{
   client: DataClient;
   project: string;
   from: string;
@@ -14,25 +12,25 @@ const props = defineProps<{
   targets: string[];
 }>();
 
-const chosen = ref("");
-const to = computed(() => (props.targets.includes(chosen.value) ? chosen.value : props.targets[0]!));
-const id = useId();
+const where = (environment: string) =>
+  environment === "local" ? text.workstation : text.serviceOn(environment);
 </script>
 
 <template>
-  <div class="move">
-    <label :for="id">{{ text.moveTo(project) }}</label>
-    <SelectBox
-      :id="id"
-      :model-value="to"
-      :options="targets.map((name) => ({ value: name, label: name }))"
-      @update:model-value="chosen = $event"
-    />
-    <ActionButton
-      :label="text.move(project)"
-      :done="text.moved(project, to)"
-      :confirm="{ title: text.moveTitle(project, to), detail: text.moveDetail }"
-      :action="() => client.moveProject(project, from, to)"
-    />
+  <div class="place">
+    <span class="place-label">{{ orchestratorText.place }}</span>
+    <div class="segments" role="group" :aria-label="orchestratorText.placeName(project)">
+      <button type="button" aria-pressed="true">{{ where(from) }}</button>
+      <ActionButton
+        v-for="to in targets"
+        :key="to"
+        :label="where(to)"
+        :name="orchestratorText.moveTo(where(to), project)"
+        :done="text.moved(project, to)"
+        :confirm="{ title: text.moveTitle(project, to), detail: text.moveDetail, action: text.move(project) }"
+        :action="() => client.moveProject(project, from, to)"
+      />
+    </div>
+    <p class="detail">{{ orchestratorText.one }}</p>
   </div>
 </template>

@@ -23,7 +23,16 @@ const props = defineProps<{
   done: string;
   action: () => Promise<void>;
   /** Asked before an action that removes or stops something. */
-  confirm?: { title: string; detail: string };
+  confirm?: {
+    title: string;
+    detail: string;
+    /** What goes with it, under a heading. */
+    list?: { heading: string; items: string[] };
+    /** A name to type before the question can be answered yes. */
+    typed?: { label: string; name: string };
+    /** What the confirming button says, when the button's own words would not. */
+    action?: string;
+  };
   /** For a deletion: a long press comes before the question. */
   hold?: boolean;
   /** The accessible name, when several buttons share a label. It contains the label. */
@@ -44,6 +53,9 @@ const failure = ref<string | null>(null);
 const open = ref(false);
 const holding = ref(false);
 const status = ref("");
+const typed = ref("");
+const typedId = useId();
+const refused = computed(() => props.confirm?.typed !== undefined && typed.value !== props.confirm.typed.name);
 let timer: ReturnType<typeof setTimeout> | undefined;
 function press(): void {
   if (!props.hold || busy.value || holding.value) return;
@@ -80,6 +92,7 @@ function click(event: MouseEvent): void {
 /** The trigger's own click opens nothing on a deletion: only the end of the press does. */
 function toggle(wanted: boolean): void {
   open.value = wanted && !props.hold;
+  if (!wanted) typed.value = "";
   if (!wanted) status.value = "";
 }
 
@@ -134,9 +147,21 @@ async function run(): Promise<void> {
         <AlertDialogContent class="dialog" @keydown.capture="repeated">
           <AlertDialogTitle>{{ confirm.title }}</AlertDialogTitle>
           <AlertDialogDescription>{{ confirm.detail }}</AlertDialogDescription>
+          <template v-if="confirm.list">
+            <p><strong>{{ confirm.list.heading }}</strong></p>
+            <ul class="gone">
+              <li v-for="item in confirm.list.items" :key="item">{{ item }}</li>
+            </ul>
+          </template>
+          <form v-if="confirm.typed" class="form" @submit.prevent>
+            <label :for="typedId">{{ confirm.typed.label }}</label>
+            <input :id="typedId" v-model="typed" autocomplete="off" spellcheck="false" />
+          </form>
           <p class="dialog-actions">
             <AlertDialogCancel type="button">{{ text.cancel }}</AlertDialogCancel>
-            <AlertDialogAction type="button" :class="look ?? 'primary'" @click="run">{{ label }}</AlertDialogAction>
+            <!-- The action closes the question by itself: while the name is missing, a button that does not. -->
+            <button v-if="refused" type="button" :class="look ?? 'primary'" aria-disabled="true">{{ confirm.action ?? label }}</button>
+            <AlertDialogAction v-else type="button" :class="look ?? 'primary'" @click="run">{{ confirm.action ?? label }}</AlertDialogAction>
           </p>
         </AlertDialogContent>
       </AlertDialogPortal>

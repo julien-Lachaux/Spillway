@@ -7,7 +7,7 @@ import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot } from "../data/types";
 import { hasRole } from "../model";
 import { href } from "../route";
-import { text } from "../strings";
+import { formText, text } from "../strings";
 
 const props = defineProps<{ client: DataClient; environments: EnvironmentSnapshot[] }>();
 
@@ -20,13 +20,29 @@ const targets = computed(() =>
   ),
 );
 const form = reactive({ environment: "", project: "", branch: "", base: "" });
-const target = computed(
-  () => targets.value.find((e) => e.name === form.environment) ?? targets.value[0],
+const projects = computed(() =>
+  [...new Set(targets.value.flatMap((e) => e.repositories.map((r) => r.project)))],
 );
-const projects = computed(() => target.value?.repositories.map((r) => r.project) ?? []);
 const project = computed(() =>
   projects.value.includes(form.project) ? form.project : projects.value[0],
 );
+/** Where the project is cloned. */
+const places = computed(() =>
+  targets.value.filter((e) => e.repositories.some((r) => r.project === project.value)),
+);
+const hasSlot = (e: (typeof targets.value)[number]) => {
+  const limit = e.info?.limits.max_workspaces;
+  return limit === undefined || !e.workspaces || e.workspaces.length < limit;
+};
+/** The one chosen, else the first with a free slot. */
+const target = computed(
+  () =>
+    places.value.find((e) => e.name === form.environment) ??
+    places.value.find(hasSlot) ??
+    places.value[0],
+);
+const slots = (e: (typeof targets.value)[number]) =>
+  formText.slots(e.name, e.workspaces?.length ?? null, e.info?.limits.max_workspaces ?? null);
 /** Shown before asking: the environment is the one that refuses. */
 const full = computed(() => {
   const used = target.value?.workspaces?.length;
@@ -67,15 +83,7 @@ async function create(): Promise<void> {
 <template>
   <p v-if="!target" class="detail">{{ text.noWorkspaceTarget }}</p>
   <form v-else class="form" @submit.prevent="create">
-    <label :for="`${id}-environment`">{{ text.environmentColumn }}</label>
-    <SelectBox
-      :id="`${id}-environment`"
-      :model-value="target.name"
-      :options="targets.map((one) => ({ value: one.name, label: one.name }))"
-      @update:model-value="form.environment = $event"
-    />
-    <p v-if="full" class="reason">{{ full }}</p>
-
+    <p class="detail">{{ formText.workspaceLead }}</p>
     <label :for="`${id}-project`">{{ text.project }}</label>
     <SelectBox
       :id="`${id}-project`"
@@ -84,8 +92,18 @@ async function create(): Promise<void> {
       @update:model-value="form.project = $event"
     />
 
+    <label :for="`${id}-environment`">{{ text.environmentColumn }}</label>
+    <SelectBox
+      :id="`${id}-environment`"
+      :model-value="target.name"
+      :options="places.map((one) => ({ value: one.name, label: slots(one) }))"
+      @update:model-value="form.environment = $event"
+    />
+    <p v-if="full" class="reason">{{ full }}</p>
+
     <label :for="`${id}-branch`">{{ text.branchName }}</label>
-    <input :id="`${id}-branch`" v-model="form.branch" type="text" required maxlength="200" pattern="\S+" />
+    <input :id="`${id}-branch`" v-model="form.branch" type="text" required maxlength="200" pattern="\S+" :placeholder="formText.branchPlaceholder" :aria-describedby="`${id}-branch-hint`" />
+    <p :id="`${id}-branch-hint`" class="detail">{{ formText.branchHint }}</p>
 
     <label :for="`${id}-base`">{{ text.baseBranch }}</label>
     <input :id="`${id}-base`" v-model="form.base" type="text" maxlength="200" :aria-describedby="`${id}-base-hint`" />

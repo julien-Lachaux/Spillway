@@ -170,7 +170,7 @@ function missing(element: Element): string | null {
   if (element.matches(".tile a")) {
     return halo(getComputedStyle(element.closest(".tile")!)) ? null : "tile without halo";
   }
-  if (element.matches('[role="tab"], button.ghost, summary.ghost, a.btn.ghost')) {
+  if (element.matches('[role="tab"], .tabs button, button.ghost, summary.ghost, a.btn.ghost')) {
     return style.color === pink && style.boxShadow === "none" ? null : "not pink, or framed";
   }
   if (element.matches(".sub-nav a")) {

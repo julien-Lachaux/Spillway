@@ -62,7 +62,7 @@ describe("what fails or is done", () => {
     const client = fakeClient();
     client.markRead = () => Promise.reject(new Error("local_data"));
     const screen = mount(client, "#/notifications");
-    const [button] = await screen.findAllByRole("button", { name: /^Marquer comme lu :/ });
+    const [button] = await screen.findAllByRole("button", { name: /^Marquer lue :/ });
     await user.click(button!);
     expect((await screen.findByRole("alert")).textContent).toContain("local_data");
   });
@@ -81,7 +81,7 @@ describe("what fails or is done", () => {
   it("announces an action for a few seconds only, on whatever screen follows", async () => {
     const user = userEvent.setup();
     const screen = mount(fakeClient(), "#/notifications");
-    const [button] = await screen.findAllByRole("button", { name: /^Marquer comme lu :/ });
+    const [button] = await screen.findAllByRole("button", { name: /^Marquer lue :/ });
     await user.click(button!);
     await screen.findByText(/marquée comme lue/i);
     location.hash = "#/journal";

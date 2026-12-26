@@ -12,6 +12,8 @@ const props = defineProps<{
   workspace: Workspace;
   /** In a row: why it cannot open is the button's tooltip, and said on click. */
   compact?: boolean;
+  /** Where the button has room to say what it opens, with its accessible name. */
+  wording?: { label: string; name: string };
 }>();
 
 const blocked = computed(() => {
@@ -42,12 +44,12 @@ async function open(): Promise<void> {
   <span class="action">
     <button
       type="button"
-      :aria-label="text.openName(workspace.slug)"
+      :aria-label="wording?.name ?? text.openName(workspace.slug)"
       :aria-disabled="blocked !== null"
       :aria-describedby="blocked ? reasonId : undefined"
       :title="compact ? (blocked ?? undefined) : undefined"
       @click="open"
-    >{{ text.open }}</button>
+    >{{ wording?.label ?? text.open }}</button>
     <span v-if="blocked" :id="reasonId" :class="compact ? 'visually-hidden' : 'detail'">{{ blocked }}</span>
     <span role="status" class="detail">{{ status }}</span>
     <span v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</span>

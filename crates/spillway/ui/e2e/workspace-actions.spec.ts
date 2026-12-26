@@ -51,7 +51,7 @@ test("creates a workspace", async ({ page }) => {
   await page.getByRole("link", { name: "Nouvel atelier" }).click();
   await page.getByRole("textbox", { name: "Branche", exact: true }).fill("feat/new");
   await button(page, "Créer l'atelier").click();
-  await expect(title(page)).toHaveText("demo-site-feat-new");
+  await expect(title(page)).toHaveText("feat/new");
 });
 
 test("chooses in a drop-down of a dialog, where Escape closes the list first", async ({ page }) => {
@@ -60,7 +60,7 @@ test("chooses in a drop-down of a dialog, where Escape closes the list first", a
   const dialog = page.getByRole("dialog", { name: "Nouvel atelier" });
   // Scoped to the dialog: the list behind it has a filter of the same name.
   const field = dialog.getByRole("combobox", { name: "Environnement" });
-  await choose(page, field, "dev-server-1");
+  await choose(page, field, /^dev-server-1 · /);
   await expect(dialog).toBeVisible();
   await expect(field).toContainText("dev-server-1");
   await field.press("Enter");
@@ -76,7 +76,12 @@ test("chooses in a drop-down of a dialog, where Escape closes the list first", a
 test("removes an environment and goes back to the list", async ({ page }) => {
   await open(page, "#/environments/dev-server-2");
   await button(page, "Retirer l'environnement").focus();
-  await holdAndConfirm(page);
+  await page.keyboard.down("Enter");
+  await expect(dialog(page)).toBeVisible();
+  await page.keyboard.up("Enter");
+  await expect(dialog(page)).toContainText("1 atelier");
+  await dialog(page).getByRole("textbox").fill("dev-server-2");
+  await dialog(page).getByRole("button", { name: "Retirer l'environnement" }).press("Enter");
   await expect(page.getByText("Environnement dev-server-2 retiré.")).toBeVisible();
   await expect(title(page)).toHaveText("Environnements");
   await expect(page.getByRole("link", { name: "dev-server-2", exact: true })).toHaveCount(0);

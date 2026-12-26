@@ -44,3 +44,40 @@ describe("the projects screen", () => {
     },
   );
 });
+
+describe("the project screen", () => {
+  it("sums the project up: version, commands and orchestrator", async () => {
+    const screen = mount(fakeClient(), "#/projects/demo-api");
+    await screen.findByRole("heading", { level: 1, name: "demo-api" });
+    const summary = document.querySelector(".summary")!.textContent;
+    expect(summary).toContain("Satisfaite par le client 0.1.0");
+    expect(summary).toContain("Poste de travail");
+    expect(screen.getByRole("link", { name: "Gérer l'orchestrateur du projet" })).toBeTruthy();
+    expect(screen.queryByText("Projet sans commande de démarrage")).toBeNull();
+  });
+
+  it("warns of a project without a start command", async () => {
+    const screen = mount(fakeClient(), "#/projects/demo-lib");
+    expect(await screen.findByText("Projet sans commande de démarrage")).toBeTruthy();
+  });
+});
+
+it("opens a group on the projects it holds", async () => {
+  const user = userEvent.setup();
+  const screen = mount(fakeClient(), "#/groups");
+  const link = await screen.findByRole("link", { name: "tools" });
+  link.focus();
+  await user.keyboard("{Enter}");
+  await screen.findByRole("heading", { level: 1, name: "tools" });
+  const table = screen.getByRole("region", { name: "Projets du groupe tools" });
+  expect(within(table).getByRole("link", { name: "tools/demo-cli" })).toBeTruthy();
+  expect(await axeViolations()).toEqual([]);
+});
+
+it("creates a project or links a repository from the list", async () => {
+  const screen = mount(fakeClient({ github: "octo-example" }), "#/projects");
+  const link = await screen.findByRole("link", { name: "Lier un dépôt existant" });
+  expect(screen.getByRole("link", { name: "Créer un projet" }).getAttribute("href")).toBe("#/new-project");
+  await userEvent.setup().click(link);
+  expect((await screen.findByLabelText<HTMLInputElement>(/propriétaire\/dépôt/)).value).toBe("");
+});

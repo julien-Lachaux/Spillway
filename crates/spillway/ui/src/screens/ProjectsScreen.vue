@@ -5,7 +5,7 @@ import { computed } from "vue";
 import type { EnvironmentSnapshot } from "../data/types";
 import { unreadRepositories, type Project } from "../model";
 import { href } from "../route";
-import { text } from "../strings";
+import { listText, text } from "../strings";
 
 const props = defineProps<{ environments: EnvironmentSnapshot[]; projects: Project[] }>();
 
@@ -20,7 +20,10 @@ const withoutCommand = (project: Project) =>
 
 <template>
   <PageHeader>
-    <template #actions><a class="btn primary" :href="href('new-project')">{{ text.newProject }}</a></template>
+    <template #actions>
+      <a class="btn primary" :href="href('new-project')">{{ listText.createProject }}</a>
+      <a class="btn" :href="href('new-project', 'existing')">{{ listText.linkRepository }}</a>
+    </template>
   </PageHeader>
   <p v-if="unread.length" class="reason">{{ text.repositoriesNotRead(unread.join(", ")) }}</p>
   <p v-if="projects.length === 0" class="detail">{{ text.noProject }}</p>

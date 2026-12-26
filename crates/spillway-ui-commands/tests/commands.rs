@@ -556,6 +556,18 @@ fn a_task_is_created_with_exactly_what_was_given() {
 }
 
 #[test]
+fn a_new_task_keeps_its_card() {
+    let setup = setup();
+    let answer = json!({"task": a_task("waiting", Value::Null)});
+    setup.fleet.answer("dev-1", "task.create", answer);
+    let card = json!({"id": "Ab12", "title": "Add a field", "list": "To do"});
+    let mut args = a_new_task();
+    args["card"] = card.clone();
+    setup.run("task_create", args);
+    assert_eq!(setup.fleet.sent("task.create")[0].1["card"], card);
+}
+
+#[test]
 fn a_project_moves_from_one_orchestrator_to_another() {
     let setup = setup();
     setup.fleet.answer("dev-1", "status", status_of(&["demo"]));

@@ -10,12 +10,12 @@ import type { DataClient } from "../data/client";
 import type { Deployment, DeploymentReady, DeploymentStep, EnvironmentSnapshot } from "../data/types";
 import { hasRole } from "../model";
 import { href } from "../route";
-import { text } from "../strings";
+import { deployText, text } from "../strings";
 
 const props = defineProps<{
   client: DataClient;
   environments: EnvironmentSnapshot[];
-  /** `owner/repo` to deploy, chosen on the page of its project. */
+  /** `owner/repo` to deploy, chosen on the page of its project; `existing`: not chosen yet. */
   repository: string | null;
 }>();
 
@@ -28,11 +28,13 @@ interface Shown extends DeploymentStep {
 
 /** `undefined`: not known yet. */
 const login = ref<string | null | undefined>(undefined);
+/** A repository has a slash: anything else only says that it exists already. */
+const chosen = props.repository?.includes("/") ? props.repository : "";
 const form = reactive({
   kind: (props.repository ? "existing" : "new") as "new" | "existing",
   name: "",
   owner: "",
-  repository: props.repository ?? "",
+  repository: chosen,
   visibility: "private" as "private" | "public",
   environment: "",
 });
@@ -59,6 +61,12 @@ let left = false;
 onUnmounted(() => (left = true));
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+const stepsDone = computed(() => STEPS.filter((step) => stateOf(step) === "done").length);
+const slots = (name: string) => {
+  const found = props.environments.find((e) => e.name === name);
+  return deployText.slots(name, found?.workspaces?.length ?? null, found?.info?.limits.max_workspaces ?? null);
+};
 
 function stateOf(step: (typeof STEPS)[number]): keyof typeof text.stepState {
   const one = shown.value!;
@@ -183,11 +191,19 @@ onMounted(async () => {
   <p role="status">{{ status }}</p>
   <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
 
-  <section v-if="shown" :aria-labelledby="`${id}-shown`">
-    <h2 :id="`${id}-shown`">{{ shown.repository }} · {{ shown.environment }}</h2>
-    <ol :aria-label="text.steps">
-      <li v-for="step in STEPS" :key="step" :aria-current="step === shown.next ? 'step' : undefined">
-        {{ text.stepName[step] }} : <span :class="{ reason: stateOf(step) === 'failed' }">{{ text.stepState[stateOf(step)] }}</span>
+  <section v-if="shown" class="card deployment" :aria-labelledby="`${id}-shown`">
+    <h2 :id="`${id}-shown`">{{ deployText.title(shown.repository, shown.environment) }}</h2>
+    <p class="detail">{{ deployText.retriesAlone }}</p>
+    <p>{{ deployText.count(stepsDone, STEPS.length) }}</p>
+    <progress :max="STEPS.length" :value="stepsDone" :aria-label="deployText.progress"></progress>
+    <ol class="stepper" :aria-label="text.steps">
+      <li v-for="(step, index) in STEPS" :key="step" :data-state="stateOf(step)" :aria-current="step === shown.next ? 'step' : undefined">
+        <span class="number" aria-hidden="true">{{ stateOf(step) === "done" ? "✓" : index + 1 }}</span>
+        <span>
+          <strong>{{ text.stepName[step] }}</strong>
+          <span class="detail">{{ deployText.stepHelp[step] }}</span>
+        </span>
+        <span class="state" :class="{ reason: stateOf(step) === 'failed' }">{{ text.stepState[stateOf(step)] }}</span>
       </li>
     </ol>
     <ul v-if="shown.notes.length">
@@ -233,7 +249,8 @@ onMounted(async () => {
     </p>
   </section>
 
-  <template v-if="login">
+  <!-- A deployment under way has the screen to itself. -->
+  <template v-if="login && (!shown || shown.next === 'done')">
     <p v-if="targets.length === 0" class="detail">{{ text.noTarget }}</p>
     <form v-else class="form" @submit.prevent="submit">
       <label :for="`${id}-kind`">{{ text.repositoryKind }}</label>
@@ -272,7 +289,7 @@ onMounted(async () => {
       <SelectBox
         :id="`${id}-environment`"
         v-model="form.environment"
-        :options="targets.map((name) => ({ value: name, label: name }))"
+        :options="targets.map((name) => ({ value: name, label: slots(name) }))"
       />
 
       <p><button type="submit" class="primary" :aria-disabled="busy">{{ text.deploy }}</button></p>

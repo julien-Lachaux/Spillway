@@ -396,7 +396,6 @@ export const text = {
   progressBar: "Avancement de la tâche",
   noResultYet: "Pas de résultat : la tâche n'est pas terminée.",
   filesChanged: "Fichiers modifiés",
-  filesSummary: (files: number, added: number, removed: number) => `${files} (+${added} −${removed})`,
   filesDetail: "Détail des fichiers",
   tests: "Tests",
   links: "Liens",
@@ -492,9 +491,6 @@ export const text = {
   addEnvironment: "Ajouter un environnement",
   linkGithub: "Lier un compte GitHub",
   newProject: "Ajouter un projet",
-  environmentName: "Nom (minuscules, chiffres et tirets)",
-  environmentAddress: "Adresse (utilisateur@serveur)",
-  keyOnly: "Connexion SSH par clé seulement. Un port ou une clé se règlent dans ~/.ssh/config.",
   testConnection: "Tester la connexion",
   connecting: "Connexion en cours…",
   connected: (version: string) => `Connexion réussie, version ${version}. Rien n'est encore ajouté.`,
@@ -651,7 +647,6 @@ export const text = {
   executionEnvironment: "Environnement d'exécution",
   createTask: "Créer la tâche",
   taskCreated: "Tâche créée.",
-  moveTo: (project: string) => `Nouvel orchestrateur de ${project}`,
   move: (project: string) => `Déplacer ${project}`,
   moveTitle: (project: string, to: string) => `Déplacer ${project} vers ${to} ?`,
   moveDetail: "Les sessions des agents sont arrêtées et leurs tâches remises en attente. Une tâche de niveau 5 devra être validée de nouveau.",
@@ -836,4 +831,149 @@ export const wizardText = {
       detail: "Un projet est un dépôt GitHub. Vous pourrez en ajouter d'autres plus tard.",
     },
   },
+};
+/** Detail screens, lists and creation forms: kept together. */
+export const roleHelp: Record<Role, string> = {
+  sensei: "Environnement principal : ce poste. Il porte l'interface, le jeton GitHub et le pilotage. Un seul, toujours local.",
+  dev: "Porte des ateliers et leurs agents.",
+  runner: "Exécute la file de runs déportés (vérifications, tests…), jusqu'à sa limite de runs en parallèle.",
+  orchestrator: "Peut porter l'orchestrateur d'un projet (en service s'il est distant).",
+};
+
+export const detailText = {
+  thresholdsLink: "Seuils",
+  limitsLink: "Limites",
+  workspacesAreAgents: "en cours = agents en parallèle",
+  runsNow: "en cours",
+  waitingRuns: (count: number) => `${count} en attente`,
+  ceiling: (value: number) => `plafond ${value} (root)`,
+  full: "limite atteinte",
+  clients: "Clients autorisés",
+  queued: (count: number) => `${count} dans la file`,
+  cores: (count: number) => `${count} cœur${count > 1 ? "s" : ""}`,
+  gigabytes: (used: number, total: number) => `${used} / ${total} Go`,
+  thresholdOf: (value: number, own: boolean) => `seuil ${value} %${own ? "" : " (global)"}`,
+  leftoverCounts: (worktrees: number, urls: number) =>
+    `${worktrees} worktree${worktrees > 1 ? "s" : ""}, ${urls} URL${urls > 1 ? "s" : ""}`,
+  gone: "Ce qui n'apparaîtra plus ici",
+  goneWorkspaces: (count: number | null) =>
+    count === null ? "Ses ateliers (nombre inconnu)" : `${count} atelier${count > 1 ? "s" : ""}`,
+  goneWorktrees: (count: number | null) =>
+    count === null ? "Ses worktrees (nombre inconnu)" : `${count} worktree${count > 1 ? "s" : ""}`,
+  goneProjects: (count: number | null) =>
+    count === null ? "Ses projets clonés (nombre inconnu)" : `${count} projet${count > 1 ? "s" : ""} cloné${count > 1 ? "s" : ""}`,
+  goneTasks: (count: number) =>
+    `${count} tâche${count > 1 ? "s" : ""} en cours ou en attente de son orchestrateur`,
+  typeToConfirm: (name: string) => `Pour confirmer, saisissez ${name}`,
+};
+
+export const projectText = {
+  identifier: "Identifiant",
+  githubRepository: "Dépôt GitHub",
+  satisfied: (client: string) => `Satisfaite par le client ${client}`,
+  unsatisfied: (client: string) => `Non satisfaite par le client ${client}`,
+  commands: "Commandes d'atelier",
+  declared: "workspace.up déclarée",
+  notDeclared: "Aucune commande de démarrage déclarée",
+  declaredSome: "workspace.up absente d'au moins un clone",
+  orchestrator: "Orchestrateur",
+  noOrchestrator: "Aucun",
+  manage: "Gérer",
+  manageName: "Gérer l'orchestrateur du projet",
+  deploy: "Déployer sur un environnement",
+  deployName: (repository: string) => `Déployer sur un environnement : ${repository}`,
+  noCommandTitle: "Projet sans commande de démarrage",
+  noCommandDetail:
+    "La définition du projet ne déclare pas de commande workspace.up : ses ateliers sont créés sans application lancée. Déclarez workspace.up et workspace.down dans la définition du projet pour les lancer.",
+};
+
+export const workspaceText = {
+  openUrl: "Ouvrir l'URL",
+  openUrlName: (slug: string) => `Ouvrir l'URL de ${slug}`,
+  remove: "Supprimer",
+  createdBy: (when: string, by: string) => `${when} par ${by}`,
+  lastLines: "200 dernières lignes au plus",
+};
+
+export const taskText = {
+  waitingTitle: "La tâche attend",
+};
+
+export const groupText = {
+  unknown: "Ce groupe n'est pas connu.",
+  projects: "Projets du groupe",
+  columns: ["Projet", "Dépôt GitHub", "Cloné sur", "Ateliers"],
+  caption: (group: string) => `Projets du groupe ${group}`,
+};
+
+export const listText = {
+  createProject: "Créer un projet",
+  linkRepository: "Lier un dépôt existant",
+  slotFootnote: (full: string) =>
+    `Un atelier arrêté ou en échec occupe un emplacement tant qu'il n'est pas supprimé. ${full} : limite atteinte.`,
+};
+
+export const runnerText = {
+  queue: "Voir la file",
+  queueName: (runner: string) => `Voir la file de ${runner}`,
+  runningRun: (task: string, project: string) => `${task} · ${project}`,
+  closing: "La file complète de chaque runner est dans l'onglet File de sa fiche.",
+};
+
+export const orchestratorText = {
+  place: "Où tourne l'orchestrateur de ce projet",
+  placeName: (project: string) => `Où tourne l'orchestrateur de ${project}`,
+  moveTo: (place: string, project: string) => `${place} : déplacer ${project}`,
+  one: "Un seul orchestrateur peut être actif par projet : en passer un en marche arrête l'autre. Le choix de l'environnement d'exécution de chaque tâche est indépendant.",
+};
+
+export const notificationText = {
+  open: "Ouvrir",
+  openAbout: (title: string) => `Ouvrir : ${title}`,
+  markRead: "Marquer lue",
+  markReadAbout: (title: string) => `Marquer lue : ${title}`,
+  unread: "Non lue. ",
+};
+
+export const deployText = {
+  title: (repository: string, environment: string) => `Déploiement de ${repository} sur ${environment}`,
+  retriesAlone: "Une étape en échec se relance seule : les étapes terminées sont gardées.",
+  count: (done: number, total: number) => `${done} étape${done > 1 ? "s" : ""} sur ${total}`,
+  progress: "Progression du déploiement",
+  stepHelp: {
+    adopt: "Ajouter au dépôt le dossier .spillway/ de départ.",
+    key: "Générer la clé de déploiement sur l'environnement, à ajouter à la main sur GitHub avec le droit d'écriture.",
+    clone: "Cloner le dépôt sur l'environnement.",
+    workspace: "Démarrer l'atelier de la branche par défaut.",
+  },
+  slots: (environment: string, used: number | null, limit: number | null) =>
+    used === null || limit === null ? environment : `${environment} · ${used}/${limit} ateliers`,
+};
+
+export const formText = {
+  workspaceLead: "Un atelier = un worktree, l'application en conteneurs et une route, pour une branche.",
+  taskLead: "Une tâche confie un travail à un agent, sur une branche et un atelier dédiés.",
+  environmentLead: "Un environnement porte des ateliers : ce poste, ou un serveur distant joint en SSH.",
+  slots: (environment: string, used: number | null, limit: number | null) =>
+    used === null || limit === null ? environment : `${environment} · ${used}/${limit} ateliers`,
+  branchHint: "Le worktree et la route portent le nom de la branche.",
+  branchPlaceholder: "feat/ma-fonctionnalite",
+  titlePlaceholder: "Ex. : Validation du formulaire d'inscription",
+  instructionsPlaceholder: "Décrivez le résultat attendu, les contraintes, les tests à écrire.",
+  environmentHint: "Indépendant de l'endroit où tourne l'orchestrateur.",
+  card: "Carte Trello (facultatif)",
+  cardPlaceholder: "https://trello.com/c/…",
+  cardHint: "Lie la tâche à sa carte : le lien apparaît dans la file.",
+  cardList: "Liste de la carte",
+  cardInvalid: "Adresse de carte Trello attendue : https://trello.com/c/…",
+  kind: "Type d'environnement",
+  localChoice: "Ce poste (local)",
+  localExists: "L'environnement local existe déjà.",
+  sshChoice: "Serveur distant (SSH)",
+  sshAbout: "Ateliers en HTTPS sur un domaine.",
+  name: "Nom de l'environnement",
+  nameHint: "Lettres minuscules, chiffres et tirets.",
+  address: "Adresse SSH",
+  addressHint:
+    "Utilisateur et serveur, sous la forme utilisateur@serveur. L'authentification se fait par clé, jamais par mot de passe ; un port ou une clé se règlent dans ~/.ssh/config.",
 };

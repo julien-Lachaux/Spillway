@@ -8,6 +8,7 @@ import OpenButton from "../components/OpenButton.vue";
 import RestartButton from "../components/RestartButton.vue";
 import RouteProbe from "../components/RouteProbe.vue";
 import SelectBox from "../components/SelectBox.vue";
+import WorkStatus from "../components/WorkStatus.vue";
 import type { DataClient } from "../data/client";
 import type { Collected, EnvironmentSnapshot, TrackedTask, Workspace } from "../data/types";
 import { computed, ref, useId } from "vue";
@@ -15,7 +16,7 @@ import { dateTime } from "../format";
 import { useLoad } from "../load";
 import { executionEnvironment } from "../model";
 import { href } from "../route";
-import { text, workspaceState } from "../strings";
+import { text, workspaceState, workspaceText } from "../strings";
 import { webLink } from "../url";
 
 const props = defineProps<{
@@ -42,6 +43,11 @@ const host = computed(() => {
   return url && webLink(url) && URL.canParse(url) ? new URL(url).hostname : null;
 });
 const logs = useLoad(() => props.client.logs(props.environment.name, props.workspace.slug));
+const worktrees = useLoad(() => props.client.listWorktrees(props.environment.name));
+const worktree = computed(() => worktrees.value?.items.find((t) => t.workspace === props.workspace.slug));
+const creator = computed(() =>
+  props.workspace.created_by === "operator" ? text.byOperator : text.byAgent(props.workspace.created_by),
+);
 const source = ref("");
 const sourceId = useId();
 const sources = computed(() => [...new Set((logs.value ?? []).map((l) => l.container))].sort());
@@ -55,10 +61,16 @@ const lines = computed(() =>
     <template #state><span class="badge" :data-state="workspace.state">{{ workspaceState[workspace.state] }}</span></template>
     <template #subtitle>{{ text.projectOn(workspace.project, environment.name) }}</template>
     <template v-if="environment.status === 'ok'" #actions>
-      <OpenButton :client="client" :environment="environment.name" :workspace="workspace" />
+      <OpenButton
+        :client="client"
+        :environment="environment.name"
+        :workspace="workspace"
+        :wording="{ label: workspaceText.openUrl, name: workspaceText.openUrlName(workspace.slug) }"
+      />
       <RestartButton :client="client" :environment="environment.name" :workspace="workspace" />
       <ActionButton
-        :label="text.removeWorkspace"
+        :label="workspaceText.remove"
+        :name="text.removeWorkspace"
         :done="text.removed(workspace.slug)"
         :confirm="{ title: text.removeTitle(workspace.slug), detail: text.removeDetail }"
         hold
@@ -67,10 +79,10 @@ const lines = computed(() =>
     </template>
   </PageHeader>
   <p v-if="environment.status === 'error' || environment.status === 'unconfirmed'" class="reason">{{ environment.reason }}</p>
-  <div v-if="workspace.state === 'failed'" class="reason">
+  <div v-if="workspace.state === 'failed'" class="banner">
     <p><strong>{{ text.failedTitle }}</strong></p>
     <p v-if="workspace.error">{{ workspace.error.message }}</p>
-    <p>{{ text.failedWhatNext }}</p>
+    <p class="detail">{{ text.failedWhatNext }}</p>
   </div>
   <p v-else-if="workspace.error" class="reason">{{ workspace.error.message }}</p>
   <TabsRoot :default-value="tab" activation-mode="automatic">
@@ -79,8 +91,7 @@ const lines = computed(() =>
     <TabsTrigger value="logs">{{ text.logs }}</TabsTrigger>
   </TabsList>
   <TabsContent value="information">
-  <div class="card">
-    <h2>{{ text.information }}</h2>
+  <div class="card kv">
     <dl>
       <dt>{{ text.project }}</dt>
       <dd><a :href="href('projects', workspace.project)">{{ workspace.project }}</a></dd>
@@ -104,9 +115,15 @@ const lines = computed(() =>
         <dd><RouteProbe :client="client" :environment="environment.name" :host="host" /></dd>
       </template>
       <dt>{{ text.worktree }}</dt>
-      <dd class="mono">{{ workspace.worktree }}</dd>
+      <dd>
+        <span class="mono">{{ workspace.worktree }}</span>
+        <template v-if="worktree">
+          <WorkStatus :worktree="worktree" />
+          <span v-if="worktrees?.observed_at" class="detail stale">{{ text.readOn(dateTime(worktrees.observed_at)) }}</span>
+        </template>
+      </dd>
       <dt>{{ text.created }}</dt>
-      <dd>{{ dateTime(workspace.created_at) }}, {{ workspace.created_by }}</dd>
+      <dd>{{ workspaceText.createdBy(dateTime(workspace.created_at), creator) }}</dd>
       <dt>{{ text.linkedTask }}</dt>
       <dd>
         <a v-if="linked" :href="href('tasks', `${linked.orchestrator}/${linked.task.id}`)">{{ linked.task.title }}</a>
@@ -162,6 +179,7 @@ const lines = computed(() =>
           v-model="source"
           :options="[{ value: '', label: text.allSources }, ...sources.map((name) => ({ value: name, label: name }))]"
         />
+        <span class="detail">{{ workspaceText.lastLines }}</span>
       </p>
       <pre class="log" role="log" tabindex="0" :aria-label="text.logsLabel"><template v-for="(line, index) in lines" :key="index">{{ line.time }} {{ line.container }} {{ line.text + "\n" }}</template></pre>
     </template>
