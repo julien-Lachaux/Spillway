@@ -174,7 +174,7 @@ wait_for_confirmation() { # <operator>
 
 Nothing has been removed. KEEP THIS SESSION OPEN, and in a second terminal:
   ssh -i ~/.ssh/spillway_operator $op@<this machine>
-  su -
+  /bin/su -
   bash $(readlink -f "${BASH_SOURCE[0]}") confirm
 EOF
   while true; do
@@ -193,13 +193,14 @@ restrict_root() { # <operator> <group>: the operator alone can become root
     others_in_su "$op" "$group" > "$PREVIOUS"
     chmod 600 "$PREVIOUS"
   fi
-  gpasswd -M "$op" "$group" >/dev/null
   # polkit asks the password of an "administrator", root when nobody is in the sudo group:
   # name the operator account, which has no password, so that nobody can answer.
   [[ -d "$POLKIT_DIR" ]] || install -d -m 755 "$POLKIT_DIR"
   printf '// Managed by Spillway.\npolkit.addAdminRule(function(action, subject) {\n    return ["unix-user:%s"];\n});\n' \
     "$op" > "$POLKIT_RULE"
   chmod 644 "$POLKIT_RULE"
+  # Last: a failure above leaves su as it was.
+  gpasswd -M "$op" "$group" >/dev/null
 }
 
 cmd_apply() {
@@ -222,7 +223,7 @@ cmd_apply() {
   restrict_root "$op" "$group"
   cat <<EOF
 Only $op can now become root. Now, from a session of $op (not of $AGENT_USER):
-  su -, then passwd root: the current password was typed from the agents' account.
+  /bin/su -, then passwd root: the current password was typed from the agents' account.
 Close the root sessions opened from $AGENT_USER.
 EOF
 }
@@ -233,7 +234,7 @@ cmd_confirm() {
   op=$(operator_user)
   uid=$(id -u "$op") || die "no account $op"
   login=$(cat "$LOGINUID_FILE" 2>/dev/null || true)
-  [[ "$login" == "$uid" ]] || die "this shell does not come from a login of $op: log in with SSH as $op, then su -"
+  [[ "$login" == "$uid" ]] || die "this shell does not come from a login of $op: log in with SSH as $op, then /bin/su -"
   printf 'Keys that open %s (compare with your workstation, ssh-keygen -lf):\n' "$op"
   ssh-keygen -l -f "$KEYS_DIR/$op"
   printf '%s\n' "$uid" > "$CONFIRMED"

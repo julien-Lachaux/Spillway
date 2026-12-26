@@ -105,6 +105,16 @@ SPILLWAY_MAX_RUNS_CEILING=4" ]
   [ "$output" = 'from="100.64.0.0/10,fd7a:115c:a1e0::/48",no-agent-forwarding,no-X11-forwarding,no-user-rc,no-port-forwarding ssh-ed25519 AAAAagent one' ]
 }
 
+@test "recorded operator: read from the file, and a new machine without the file is not a failure" {
+  load_helpers
+  local conf="$BATS_TEST_TMPDIR/environment.conf"
+  run recorded_operator "$conf"
+  [ "$status" -eq 0 ]; [ -z "$output" ]
+  printf 'SPILLWAY_OPERATOR_USER=jane\n' > "$conf"
+  run recorded_operator "$conf"
+  [ "$status" -eq 0 ]; [ "$output" = jane ]
+}
+
 # The real sshd reads the drop-in (-T needs no root), so the effective settings are checked.
 @test "sshd drop-in: both accounts, no root, forwarding off for the operator only" {
   [ -x /usr/sbin/sshd ] || skip "no sshd"
@@ -112,7 +122,7 @@ SPILLWAY_MAX_RUNS_CEILING=4" ]
   ssh-keygen -q -t ed25519 -N '' -f "$BATS_TEST_TMPDIR/host"
   sshd_dropin > "$BATS_TEST_TMPDIR/10.conf"
   printf 'HostKey %s\nInclude %s\nPrintMotd no\n' "$BATS_TEST_TMPDIR/host" "$BATS_TEST_TMPDIR/10.conf" > "$BATS_TEST_TMPDIR/sshd_config"
-  effective() { /usr/sbin/sshd -T -f "$BATS_TEST_TMPDIR/sshd_config" -C "user=$1,host=c,addr=100.64.0.1"; }
+  effective() { /usr/sbin/sshd -T -f "$BATS_TEST_TMPDIR/sshd_config" -C "user=$1,host=c,addr=100.64.0.1" | tr "[:upper:]" "[:lower:]"; }
   local op agent
   op=$(effective spillway-operator); agent=$(effective spillway-agent)
   for c in "$op" "$agent"; do

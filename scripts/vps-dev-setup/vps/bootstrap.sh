@@ -120,6 +120,10 @@ polkit_rule() {
     "$OPERATOR_USER"
 }
 
+# recorded_operator <file> -> the operator account it names, empty when it names none or is missing
+# (a new machine has no file yet: that is not a failure)
+recorded_operator() { conf_get "$1" SPILLWAY_OPERATOR_USER || true; }
+
 # set_su_members <group>: on a machine where the agent user still has su, only add the operator
 # (the old way in is removed by migration 0005, after proof that the new one works). Otherwise
 # the operator is the only member, and the only polkit administrator.
@@ -185,7 +189,7 @@ if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then return 0; fi
 [[ $EUID -eq 0 ]] || die "run as root"
 # An account already recorded is kept unless another is asked for.
 if [[ -z "${SPILLWAY_OPERATOR_USER:-}" ]]; then
-  recorded=$(conf_get /etc/spillway/environment.conf SPILLWAY_OPERATOR_USER)
+  recorded=$(recorded_operator /etc/spillway/environment.conf)
   OPERATOR_USER=${recorded:-$OPERATOR_USER}
 fi
 validate_settings || die "invalid settings, nothing changed"

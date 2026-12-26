@@ -122,6 +122,15 @@ start_apply() {
   [ "$(su_members)" = spillway-agent,spillway-operator ]
 }
 
+@test "0005 apply: when the polkit rule cannot be written, su is not removed" {
+  mkdir -p "$T/polkit/00-spillway-admin.rules"
+  start_apply
+  echo 1002 > "$T/loginuid"; bash "$M" confirm >/dev/null
+  echo >&7; exec 7>&-
+  run wait "$APPLY"; [ "$status" -ne 0 ]
+  [ "$(su_members)" = spillway-agent,spillway-operator ]
+}
+
 @test "0005 revert: su goes back to who had it, the polkit rule leaves, layout v4" {
   start_apply
   echo 1002 > "$T/loginuid"; bash "$M" confirm >/dev/null
