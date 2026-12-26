@@ -8,6 +8,7 @@ mod agent;
 pub(crate) mod approval;
 pub mod args;
 mod changes;
+mod coverage;
 mod declared;
 mod down;
 mod events;
@@ -202,6 +203,23 @@ pub async fn supervise_tests(
     tests_run::supervise(&context(machine, settings, &events)?, slug).await
 }
 
+/// Commands that run code of a project or an agent. The operator account, which the approvals
+/// are to belong to, runs none (operator decision, 2026-12-26).
+fn refuse_operator_account(machine: &Machine, settings: &Settings) -> Result<(), ContractError> {
+    let name = settings
+        .get(settings::OPERATOR_USER)
+        .unwrap_or(settings::DEFAULT_OPERATOR_USER);
+    match machine.account(name) {
+        Some(account) if Some(account.uid) == machine.uid => Err(ContractError::new(
+            ErrorCode::NotPermitted,
+            format!(
+                "{name} is the operator account: agents and project commands do not run under it"
+            ),
+        )),
+        _ => Ok(()),
+    }
+}
+
 /// `request.command` is one of [`COMMANDS`].
 pub async fn run(
     machine: &Machine,
@@ -223,6 +241,12 @@ pub async fn run(
             | "workspace.tests-start"
     ) {
         layout::check_layout(machine, &settings)?;
+    }
+    if matches!(
+        command,
+        "workspace.up" | "workspace.down" | "agent.start" | "workspace.tests-start"
+    ) {
+        refuse_operator_account(machine, &settings)?;
     }
     let context = context(machine, settings, events)?;
     match command {

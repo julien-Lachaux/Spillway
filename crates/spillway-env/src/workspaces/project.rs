@@ -95,6 +95,8 @@ pub fn inside(worktree: &Path, relative: &str) -> Option<PathBuf> {
 pub struct Definition {
     pub up: Option<Vec<String>>,
     pub down: Option<Vec<String>>,
+    /// Files and folders that `up` and `down` read, for their approval to cover.
+    pub reads: Vec<String>,
     pub timeout_seconds: Option<u64>,
     pub limits: DeclaredLimits,
 }
@@ -168,6 +170,7 @@ fn parse_definition(text: &str) -> Result<Definition, ContractError> {
     Ok(Definition {
         up: argv("up")?,
         down: argv("down")?,
+        reads: argv("reads")?.unwrap_or_default(),
         timeout_seconds: workspace
             .get("timeout_seconds")
             .and_then(toml::Value::as_integer)
@@ -359,6 +362,7 @@ name = "demo"
 [workspace]
 up = [".spillway/up", "a b"]
 down = ["true"]
+reads = ["compose.yaml", ".spillway/lib"]
 timeout_seconds = 7
 [workspace.limits]
 cpus = 2
@@ -369,6 +373,7 @@ memory = "1g"
     fn the_definition_gives_the_commands_and_limits() {
         let found = parse_definition(FULL).unwrap();
         assert_eq!(found.up.as_deref().unwrap(), [".spillway/up", "a b"]);
+        assert_eq!(found.reads, ["compose.yaml", ".spillway/lib"]);
         assert_eq!(found.timeout(300, 1800).as_secs(), 7);
         assert_eq!(found.limits.memory_bytes, Some(1 << 30));
 

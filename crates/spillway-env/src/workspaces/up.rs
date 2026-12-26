@@ -637,6 +637,8 @@ pub async fn run_command(
         &record.slug,
         hook,
         argv,
+        &record.worktree,
+        &definition.reads,
     )?;
     let done = exec::stream(context.machine, &spec, &mut |line| {
         if sent < MAX_OUTPUT_EVENTS {

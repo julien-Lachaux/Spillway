@@ -489,6 +489,7 @@ fn mounts_and_network_names_are_reported() {
                 name: "ws-demo_data".into(),
                 labels: details.labels,
                 unknown_options: Vec::new(),
+                writable: true,
             },
             ObservedMount::Path {
                 paths: vec!["/srv/project".into()],

@@ -97,6 +97,14 @@
           "maximum": 1800,
           "examples": [300]
         },
+        "reads": {
+          "description": "Files and folders of the repository that `up` and `down` read or run by themselves: compose file, makefile, container build file, scripts called by another script. Files named in the command are covered without being listed. The operator's approval of the commands covers their content: changing one asks for a new approval. Do not list what changes on every branch, such as the application's source.",
+          "type": "array",
+          "maxItems": 100,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/relativePath" },
+          "examples": [["compose.yaml", ".spillway/scripts"]]
+        },
         "limits": {
           "description": "Limits of each container of this project's workspaces, when the environment's own values do not suit it. Declare only the ones that must differ: each one replaces the environment's value (1 CPU, 512m, 256 PIDs unless the environment sets others). They are per container, not a total for the workspace.",
           "type": "object",

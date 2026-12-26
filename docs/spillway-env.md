@@ -179,7 +179,11 @@ A worktree whose `.spillway/lock.toml` pins a newer Spillway than this `spillway
 keep working.
 
 `up` and `down` run a command only once the operator has
-[approved it](#approval-of-project-commands).
+[approved it](#approval-of-project-commands), with the scripts it runs.
+
+The operator account (`SPILLWAY_OPERATOR_USER`, default `spillway-operator`) runs no agent and no
+project command: under it, `up`, `down`, `agent start` and `workspace tests-start` answer
+`not_permitted`.
 
 ### What a workspace's containers may not take
 
@@ -206,6 +210,12 @@ yourself.
 takes a name of this workspace without belonging to it, or that belongs to no workspace and
 takes a name of another one, is stopped too.
 
+**Writing outside the workspace.** A container may write only to the workspace's own worktree and
+to volumes of the workspace: those named after it (`ws-<slug>_…`), labelled for it, or anonymous
+ones that its containers made. Any other writable mount is refused, whatever it is: a folder of
+the environment, the `.git` folder of the clone, a cache volume shared by several workspaces.
+Mount it read-only, or give each workspace its own.
+
 **Mounts.** No container may mount, read-only or not:
 
 - `~/.ssh`;
@@ -224,21 +234,19 @@ The exceptions are the workspace's own worktree and, for a project of a group, t
 A folder that a volume's options name (`device`, `lowerdir`, `upperdir`, `workdir`) is judged as
 a mount. A volume option Spillway does not know only prints a `shared_mount` warning.
 
-**Shared, with a warning only.** These two do not fail the workspace: `up` prints a
-`shared_mount` warning and goes on.
+**Shared read-only, with a warning only.** These two do not fail the workspace when they are
+mounted **read-only**: `up` prints a `shared_mount` warning and goes on.
 
 - The `.git` folder of the project's own clone (`<root>/<project>/repo/.git`), although it is
-  inside a Spillway folder. A container that can write there can change what the other
-  workspaces of the project and your own Git commands use (hooks, configuration). Spillway's Git
-  commands ignore hooks, not the whole configuration: mount it read-only when you can.
-- A volume that no name or label gives to a workspace, mounted by several of them (a package
-  cache, for example). Each can read and change what the others put there.
+  inside a Spillway folder. It shows every branch of the project.
+- A volume that no name or label gives to a workspace, also mounted by another one (a package
+  cache that you fill yourself, for example).
 
 **A project that uses a refused mount or name must adapt** before its next `up`: copy what it
 needs into the worktree instead of mounting it from the home folder, and keep its Compose
 volumes prefixed with the workspace's name (the default when the Compose project is
 `SPILLWAY_WORKSPACE_NAME`). A volume shared on purpose needs a name that does not start with
-`ws-`.
+`ws-`, and is mounted read-only.
 
 `up` and `down` print progress before the result: event lines with `--json` or `rpc`, else
 messages on stderr. They go on when the caller stops reading; `workspace show` gives the
@@ -349,8 +357,9 @@ when the file does not give one).
 
 `workspace tests-start` (operator, orchestrator; the actor is declared, not verified) runs
 `tests.unit.command` then `tests.e2e.command` of the definition **at the base branch**, through
-`runq-remote` from the worktree, in the background. Each argv needs the operator's approval, as
-`up` and `down` (`project approve`, names `tests.unit` and `tests.e2e`). The worktree must be
+`runq-remote` from the worktree, in the background. Each command needs the operator's approval, as
+`up` and `down` (`project approve`, names `tests.unit` and `tests.e2e`), which covers the files its
+argv names. The worktree must be
 clean. `tests-show` gives `state` (`running`, `exited`), the `commit` tested, the end of the output
 and the `outcome`:
 
@@ -371,29 +380,63 @@ spillway-env project approve <project> [--workspace <slug>] --fingerprint <finge
 ```
 
 Approval takes two steps. The first command shows the commands and one fingerprint of what it
-shows (the project and every argv), and approves nothing. Read them, then run the second with
-that fingerprint: the definition is read once, compared, and what was compared is saved. If the
-commands changed since you read them, nothing is approved (`command_not_approved`): read them
-again. Approvals recorded before this two-step flow stay valid.
+shows (the project, every argv and the files covered), and approves nothing. Read them **and the
+files**, then run the second with that fingerprint: everything is read once, compared, and what
+was compared is saved. If a command or a file changed since you read them, nothing is approved
+(`command_not_approved`): read them again.
 
-A `workspace.up` or `workspace.down` command runs on an environment only if its exact argv was
-approved there. Otherwise `up` and `down` fail with `command_not_approved`; `details` holds
-`project`, `command`, `argv` and `fingerprint`, and the message gives the command to run. A
-refused `up` leaves a `failed` workspace with its worktree; a refused `down` changes nothing,
-also with `--force`.
+A `workspace.up` or `workspace.down` command runs on an environment only if its exact argv, with
+the content of the files it covers, was approved there. Otherwise it never runs:
+
+- `up` fails with `command_not_approved` and leaves a `failed` workspace with its worktree.
+  `details` holds `project`, `command`, `argv`, `files` and `fingerprint`, and the message gives
+  the command to run;
+- `down` **still removes the workspace** (route, containers, volumes, networks, worktree), with a
+  `command_not_approved` warning. What the project's command would have cleaned up elsewhere, for
+  instance a database outside the workspace, may remain. Uncommitted changes are still refused
+  without `--force`.
 
 `project approve` reads the definition of the clone's checkout, or with `--workspace` that of
 the workspace's worktree. It prints every argument of both commands, whole, in ASCII (other
-characters as `\u{...}`), and once approved stores a SHA-256 fingerprint of each argv. The last
-16 approvals of each command are kept, so that branches may declare different commands.
-Removing or moving a repository forgets them. The fingerprint covers the argv only, not the
-content of a script it names, nor of the program found in `PATH`. RPC arguments: `project`,
-`workspace`, `fingerprint`; the result holds `commands`, `fingerprint` and `approved`.
+characters as `\u{...}`), the covered files with their SHA-256, and once approved stores one
+fingerprint for each command. The last 16 approvals of each command are kept, so that branches may
+declare different commands. Removing or moving a repository forgets them. RPC arguments: `project`,
+`workspace`, `fingerprint`; the result holds `commands` (with `files`), `fingerprint` and
+`approved`.
+
+**What an approval covers.** Changing one of these files asks for a new approval:
+
+- the files of the worktree that the argv names: its program when it is a path, an argument that is
+  the path of a file (`sh scripts/up.sh`), also after a `=` (`--file=compose.yaml`);
+- for `up` and `down`, what the project lists in `workspace.reads`: files, and folders with
+  everything in them. A listed file that does not exist is covered too: creating it asks again.
+
+Spillway does not know what a tool reads by itself. `make up` or a compose command reads files that
+its argv does not name, and a script may call another one: **list them**, or they can change without
+a new approval. `project approve` says so for a command that covers no file.
+
+```toml
+[workspace]
+up = ["podman", "compose", "up", "--detach", "--build"]
+reads = ["compose.yaml", "Containerfile", ".spillway/scripts"]
+```
+
+A covered file that is a link out of the worktree, cannot be read, or is above 32 MiB (128 MiB and
+1,000 files for one command) fails with `hook_failed`: the command never runs, and `down` removes
+the workspace without it. Not covered: the program found in `PATH`, a file outside the worktree
+that the argv names, an image. The files are read right before the command starts, not locked: a
+process of the same account that changes one at that very moment is not seen.
+
+An approval given before 2026-12-26 stays valid only for a command that covers no file. The others
+have to be approved again.
 
 Only the operator may run it (`not_permitted` otherwise): `--actor operator`, or the identity
 of `identity export --human`. The actor is declared, not verified, and the approvals are in
 `~/.local/state/spillway/approvals.json`, which the agent account can write: this stops an
-unreviewed change from running, not an agent that sets out to forge an approval.
+unreviewed change from running, not an agent that sets out to forge an approval. They are to move
+to the operator account, which agents cannot use
+([spec](../specs/spec-hostile-agent.md#step-1-take-the-trust-out-of-the-agent-account)). Until
+then, do not leave the orchestrator running unattended.
 
 ## CPU and memory history
 
@@ -644,6 +687,7 @@ do not replace them.
 | `SPILLWAY_ENV_NAME` | none, required | name of the environment |
 | `SPILLWAY_DEV_DOMAIN` | required if remote; local is `localhost` | workspace URLs |
 | `SPILLWAY_OPERATOR` | none | Git identity |
+| `SPILLWAY_OPERATOR_USER` | `spillway-operator` | Unix account of the operator: no agent or project command runs under it |
 | `SPILLWAY_MAX_WORKSPACES`, `..._CEILING` | 4, 4 | workspace limit |
 | `SPILLWAY_MAX_RUNS`, `..._CEILING` | 1, 4 | parallel runs (`runner` role) |
 | `SPILLWAY_AUTO_UPDATE` | `patch` | `off`, `patch` or `minor` |

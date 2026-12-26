@@ -21,6 +21,9 @@ const MAX_PROBLEMS: usize = 10;
 pub const ENV_NAME: &str = "SPILLWAY_ENV_NAME";
 pub const DEV_DOMAIN: &str = "SPILLWAY_DEV_DOMAIN";
 pub const OPERATOR: &str = "SPILLWAY_OPERATOR";
+/// The Unix account of the operator, apart from the agents' (`spillway-operator` by default).
+pub const OPERATOR_USER: &str = "SPILLWAY_OPERATOR_USER";
+pub const DEFAULT_OPERATOR_USER: &str = "spillway-operator";
 pub const MAX_WORKSPACES: &str = "SPILLWAY_MAX_WORKSPACES";
 pub const MAX_WORKSPACES_CEILING: &str = "SPILLWAY_MAX_WORKSPACES_CEILING";
 pub const MAX_RUNS: &str = "SPILLWAY_MAX_RUNS";
@@ -54,6 +57,7 @@ const KEYS: &[Key] = &[
     key(ENV_NAME, Some("ENV_NAME"), is_dns_label),
     key(DEV_DOMAIN, Some("DEV_DOMAIN"), is_domain),
     key(OPERATOR, None, is_person),
+    key(OPERATOR_USER, None, is_account),
     key(MAX_WORKSPACES, Some("MAX_WORKSPACES"), is_count),
     key(
         MAX_WORKSPACES_CEILING,
@@ -324,6 +328,15 @@ impl Settings {
             .collect();
         names.join(", ")
     }
+}
+
+fn is_account(value: &str) -> bool {
+    let first = value.bytes().next();
+    value.len() <= 31
+        && first.is_some_and(|b| b.is_ascii_lowercase() || b == b'_')
+        && value
+            .bytes()
+            .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'-'))
 }
 
 /// Also true when the file cannot be looked at: its folder may be closed to this account.

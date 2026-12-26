@@ -684,12 +684,22 @@ fn path(path: &str, writable: bool) -> ObservedMount {
 
 fn volume(name: &str, labels: &[(&str, &str)]) -> ObservedMount {
     ObservedMount::Volume {
+        writable: true,
         name: name.into(),
         labels: labels
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect(),
         unknown_options: Vec::new(),
+    }
+}
+
+fn read_only(name: &str) -> ObservedMount {
+    ObservedMount::Volume {
+        name: name.into(),
+        labels: Default::default(),
+        unknown_options: Vec::new(),
+        writable: false,
     }
 }
 
@@ -750,7 +760,7 @@ async fn what_spillway_adds_and_ordinary_folders_are_fine() {
             path("/home/a/spillway/demo/worktrees/demo/src", false),
             path("/home/a/spillway/shop/context", false),
             path("/home/a/.sshx", false),
-            path("/srv/data", true),
+            path("/srv/data", false),
             path("tmpfs", true),
         ],
     );
@@ -809,7 +819,8 @@ async fn the_volume_of_another_workspace_cannot_be_mounted() {
     let own = vec![
         volume("ws-demo_data", &[]),
         volume("cache", &[(LABEL_WORKSPACE, "demo")]),
-        volume("unclaimed", &[]),
+        volume(ANONYMOUS, &[]),
+        read_only("unclaimed"),
     ];
     engine.add_container(mounting("ws-demo-web", own)).unwrap();
     let report = audit_of(&engine, "demo", &["other"], &MountRules::default()).await;
@@ -876,7 +887,7 @@ async fn a_later_borrower_does_not_take_a_volume_from_its_owner() {
 }
 
 #[tokio::test]
-async fn the_git_folder_of_the_clone_only_warns() {
+async fn the_git_folder_of_the_clone_warns_and_is_refused_when_writable() {
     for writable in [true, false] {
         for source in [
             "/home/a/spillway/demo/repo/.git",
@@ -886,9 +897,19 @@ async fn the_git_folder_of_the_clone_only_warns() {
             let web = mounting("ws-demo-web", vec![path(source, writable)]);
             engine.add_container(web).unwrap();
             let report = audit_of(&engine, "demo", &[], &rules()).await;
+            let lines = report.shared_warnings();
+            if writable {
+                let message = report.error_message().expect("refused");
+                assert!(
+                    message.contains(&format!("can write to {source}")),
+                    "{message}"
+                );
+                assert_eq!(names_of(&report).1, ["ws-demo-web"]);
+                assert!(lines.is_empty(), "{lines:?}");
+                continue;
+            }
             assert!(!report.violated(), "{report:?}");
             assert!(report.stopped.is_empty());
-            let lines = report.shared_warnings();
             assert_eq!(lines.len(), 1, "{lines:?}");
             assert!(
                 lines[0].starts_with("shared_mount: ws-demo-web: "),
@@ -913,13 +934,43 @@ async fn the_git_folder_of_the_clone_only_warns() {
 }
 
 #[tokio::test]
-async fn a_volume_shared_between_workspaces_only_warns() {
+async fn a_container_cannot_write_outside_its_workspace() {
+    let worktree = "/home/a/spillway/demo/worktrees/demo";
+    let link = |to: &str| ObservedMount::Path {
+        paths: vec![format!("{worktree}/link").into(), to.into()],
+        writable: true,
+    };
+    for (mount, part) in [
+        (path("/srv/data", true), "can write to /srv/data"),
+        (path("/tmp", true), "can write to /tmp"),
+        (link("/srv/data"), "can write to /srv/data"),
+        // Why a protected path is refused comes first.
+        (link("/home/a/.ssh"), "the SSH folder"),
+        (
+            volume("npm-cache", &[]),
+            "can write to the volume npm-cache",
+        ),
+    ] {
+        let engine = fake();
+        engine
+            .add_container(mounting("ws-demo-web", vec![mount]))
+            .unwrap();
+        let report = audit_of(&engine, "demo", &["other"], &rules()).await;
+        let message = report.error_message().expect(part);
+        assert!(message.contains(part), "{message}");
+        assert!(message.contains("(criterion 11)"), "{message}");
+        assert_eq!(names_of(&report).1, ["ws-demo-web"]);
+    }
+}
+
+#[tokio::test]
+async fn a_volume_shared_between_workspaces_only_warns_when_read_only() {
     let engine = fake();
     engine
         .add_container(mounting("ws-other-web", vec![volume("npm-cache", &[])]))
         .unwrap();
     engine
-        .add_container(mounting("ws-demo-web", vec![volume("npm-cache", &[])]))
+        .add_container(mounting("ws-demo-web", vec![read_only("npm-cache")]))
         .unwrap();
     let report = audit_of(&engine, "demo", &["other"], &MountRules::default()).await;
     assert!(!report.violated(), "{report:?}");
@@ -1015,6 +1066,7 @@ async fn an_unknown_volume_option_only_warns() {
         name: "ws-demo_data".into(),
         labels: Default::default(),
         unknown_options: vec!["o=novelty".into()],
+        writable: true,
     };
     engine
         .add_container(mounting("ws-demo-web", vec![odd]))

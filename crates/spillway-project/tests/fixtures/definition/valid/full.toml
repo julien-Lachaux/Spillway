@@ -11,6 +11,7 @@ description = "Marketing site of a small bakery, with an order form."
 [workspace]
 up = ["podman", "compose", "up", "--detach", "--build"]
 down = ["podman", "compose", "down", "--volumes"]
+reads = ["compose.yaml", ".spillway/scripts"]
 timeout_seconds = 300
 
 [workspace.limits]
