@@ -446,7 +446,7 @@
           }
         },
         "reviews": {
-          "description": "The two reviews Spillway requires must pass before the merge: that of the pull request and the separate one of its security, reported on GitHub as the checks `spillway/review-code` and `spillway/review-security`. At least one ruleset sets it. The project's other checks (build, tests...) are not declared here.",
+          "description": "The two reviews Spillway requires must pass before the merge: that of the pull request and the separate one of its security, reported on GitHub by the project's own CI as the checks `spillway/review-code` and `spillway/review-security`. At least one ruleset sets it. The project's other checks (build, tests...) are not declared here.",
           "type": "boolean",
           "default": false,
           "examples": [true]

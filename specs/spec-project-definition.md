@@ -190,8 +190,9 @@ One `[[github.rules]]` table per ruleset:
 - **The app behind the two checks is not declared.** Whoever can report a check on the repository can
   report one of that name. A project that wants to pin the app does it on GitHub; Spillway does not
   report it as a difference.
-- Nothing in Spillway reports these two checks on GitHub yet: until then, whatever runs the reviews
-  has to report them under these names, else GitHub blocks every merge the ruleset covers.
+- **The project's own CI runs the two reviews and reports them** under these exact names (decided on
+  2026-12-26). Spillway publishes nothing on GitHub and asks for no permission to. Without a report,
+  GitHub blocks every merge the ruleset covers.
 - Rule types of GitHub that this table does not name (merge queue, code scanning, deployments...)
   are not declared. One found in a ruleset of the same name is a difference: never "compliant".
 - Added without a schema version change, as `workspace.limits`: a Spillway that predates the field
