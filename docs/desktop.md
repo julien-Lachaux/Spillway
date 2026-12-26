@@ -35,6 +35,9 @@ checks its list of commands, its permissions, its content security policy and it
   move inside a row's "⋯".
 - "Orchestrateur" has the tabs "Tâches", "Projets" (move a project) and "Processus". A task's page
   links its card, its pull request and the workspace where the work can be tried.
+- A new task recalls the models of its level, read from this workstation's `routing.toml`; the
+  matrix picks one, there is no manual choice. A task that waits for the highest level can be
+  approved, or moved to the level below.
 - "Aperçu" leads to a new workspace or task and shows each project's orchestrator. "Journal"
   filters by environment, project, agent, type and severity. A deploy key found revoked by a check
   appears in "À traiter".

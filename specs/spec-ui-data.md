@@ -135,6 +135,7 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `activity` | | events, newest first | orchestrator `event.list` |
 | `journal` | | attempt events | `journal.export` of each environment |
 | `configuration` | | thresholds, shortcuts, providers, `welcome`, `version` (the client's) | client settings, `provider.list` |
+| `matrix` | | `{top_level, models, public_projects, level_5_projects, level_5_agents}`, the agent lane in the order of the pick; `matrix_unavailable` without a usable file | `routing.toml` of the workstation |
 | `provider_test` | | as `configuration` | `provider.list` with `test: true` |
 | `rules` | | `{items, missing}`: the rules of each project with their switches, and the orchestrators that did not give theirs | orchestrator `rule.list` |
 | `rule_runs` | `orchestrator`, `project`, `rule` | passes, newest first | orchestrator `rule.runs` |
@@ -158,7 +159,8 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `environment_limit` | `environment`, `key` (`max_workspaces` or `max_runs`), `value` | `environment.request-limit`; answers `{pending}` |
 | `check_environment` | `environment` | `environment.check` |
 | `task_stop`, `task_retry` | `orchestrator`, `task` | `task.stop`, `task.retry` |
-| `task_approve` | `orchestrator`, `task` | `task.approve`, the level of the task, by `operator` |
+| `task_approve` | `orchestrator`, `task` | `task.approve` by `operator`: the highest level of the workstation's matrix when the task waits for an approval, else the level of the task |
+| `task_lower_level` | `orchestrator`, `task`, `level` | `task.lower-level` |
 | `task_create` | `orchestrator`, `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | `task.create`; answers with the task's id |
 | `rule_enable` | `orchestrator`, `project`, `rule`, `environment`, `enabled` | `rule.enable` |
 | `project_move` | `project`, `from`, `to` | as `spillway task move`: `project.export`, `project.import`, `project.assign`, `project.release` |

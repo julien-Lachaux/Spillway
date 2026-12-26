@@ -12,7 +12,7 @@ use crate::settings::Welcome;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 51] = [
+pub const COMMANDS: [&str; 53] = [
     "list_environments",
     "attention",
     "projects",
@@ -64,6 +64,8 @@ pub const COMMANDS: [&str; 51] = [
     "rule_runs",
     "rule_enable",
     "project_agents",
+    "matrix",
+    "task_lower_level",
 ];
 
 #[derive(Deserialize)]
@@ -118,6 +120,14 @@ struct OfRoute {
 struct Probed {
     environment: String,
     host: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Lowered {
+    orchestrator: String,
+    task: String,
+    level: u32,
 }
 
 #[derive(Deserialize)]
@@ -244,7 +254,7 @@ impl<F: Fleet> App<F> {
             "list_environments" | "attention" | "projects" | "orchestrators" | "tasks"
             | "activity" | "journal" | "configuration" | "provider_test" | "github_status"
             | "github_app" | "github_app_open" | "github_link_start" | "github_link_poll"
-            | "github_unlink" | "deployments" | "rules" => {
+            | "github_unlink" | "deployments" | "rules" | "matrix" => {
                 let Nothing {} = arguments(args)?;
                 match command {
                     "list_environments" => result(self.list_environments()),
@@ -263,6 +273,7 @@ impl<F: Fleet> App<F> {
                     "github_unlink" => result(self.github_unlink()),
                     "deployments" => result(self.deployments()),
                     "rules" => result(self.rules()),
+                    "matrix" => result(self.matrix()),
                     _ => result(self.configuration()),
                 }
             }
@@ -383,6 +394,10 @@ impl<F: Fleet> App<F> {
                     "task_retry" => result(self.task_retry(&a.orchestrator, &a.task)),
                     _ => result(self.task_approve(&a.orchestrator, &a.task)),
                 }
+            }
+            "task_lower_level" => {
+                let a: Lowered = arguments(args)?;
+                result(self.task_lower_level(&a.orchestrator, &a.task, a.level))
             }
             "mark_read" => {
                 let a: Marks = arguments(args)?;

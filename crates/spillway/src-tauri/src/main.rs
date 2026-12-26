@@ -97,6 +97,8 @@ commands! {
     rule_runs(orchestrator: String, project: String, rule: String);
     rule_enable(orchestrator: String, project: String, rule: String, environment: String, enabled: bool);
     project_agents(environment: String, project: String);
+    matrix();
+    task_lower_level(orchestrator: String, task: String, level: u32);
 }
 
 /// Whether the window may go to `url`: the embedded view only, never a remote page.

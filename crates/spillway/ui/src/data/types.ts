@@ -522,3 +522,20 @@ export interface ProjectAgents {
   defined: boolean;
   agents: { key: string; kind: "agent"; active: boolean; reason: string }[];
 }
+
+/** What the view shows of `routing.toml`: the models of the agent lane, in the order of the pick. */
+export interface Matrix {
+  /** The highest level: the one that needs the operator's validation. */
+  top_level: number;
+  models: {
+    id: string;
+    provider: string;
+    access: "free" | "subscription";
+    level: number;
+    private_code: boolean;
+  }[];
+  /** Every other project is private. */
+  public_projects: string[];
+  level_5_projects: string[];
+  level_5_agents: string[];
+}

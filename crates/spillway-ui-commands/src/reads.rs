@@ -79,6 +79,25 @@ struct Provider {
 }
 
 #[derive(Debug, Serialize)]
+pub(crate) struct Matrix {
+    top_level: u32,
+    models: Vec<MatrixModel>,
+    /// Every other project is private: only models with `private_code` get it.
+    public_projects: Vec<String>,
+    level_5_projects: Vec<String>,
+    level_5_agents: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct MatrixModel {
+    id: String,
+    provider: String,
+    access: &'static str,
+    level: u32,
+    private_code: bool,
+}
+
+#[derive(Debug, Serialize)]
 pub(crate) struct Configuration {
     thresholds: spillway_ui_data::Thresholds,
     environment_thresholds: spillway_ui_data::Overrides,
@@ -370,6 +389,42 @@ impl<F: Fleet> App<F> {
             )
         });
         Ok(all)
+    }
+
+    /// The `routing.toml` of this workstation, read at each call. The orchestrators apply their
+    /// copy of it.
+    pub(crate) fn load_matrix(&self) -> Result<spillway_routing::Matrix, CommandError> {
+        spillway_routing::load(&self.config.join("routing.toml")).map_err(|_| {
+            CommandError::new(
+                "matrix_unavailable",
+                "no usable matrix on this workstation: run 'spillway routing check'",
+            )
+        })
+    }
+
+    /// What the view shows of the matrix: the agent lane, in the order of the pick.
+    pub(crate) fn matrix(&self) -> Result<Matrix, CommandError> {
+        let matrix = self.load_matrix()?;
+        let models = matrix
+            .levels
+            .iter()
+            .flat_map(|l| matrix.models_at(l.number, spillway_routing::Lane::Agent))
+            .map(|m| MatrixModel {
+                id: m.id.clone(),
+                provider: m.provider.clone(),
+                access: m.access.word(),
+                level: m.level,
+                private_code: m.private_code,
+            })
+            .collect();
+        let owned = |names: Vec<&str>| names.into_iter().map(String::from).collect();
+        Ok(Matrix {
+            top_level: matrix.top_level(),
+            models,
+            public_projects: owned(matrix.public_projects()),
+            level_5_projects: owned(matrix.level_5_projects()),
+            level_5_agents: owned(matrix.level_5_agents()),
+        })
     }
 
     pub(crate) fn configuration(&self) -> Result<Configuration, CommandError> {

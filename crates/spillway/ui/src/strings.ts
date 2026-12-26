@@ -351,7 +351,6 @@ export const text = {
   stopDetail: "La session de l'agent est arrêtée. L'atelier reste.",
   stopped: "Tâche arrêtée.",
   retried: "Tâche remise en attente.",
-  approveTask: "Valider",
   approved: "Tâche validée.",
   isRead: "Lu",
   isReadAbout: (title: string) => `Lu : ${title}`,
@@ -1181,4 +1180,38 @@ export const rulesText = {
   nowhere: "Nulle part",
   agentOff: "Agent désactivé",
   count: (active: number, total: number) => (total === 0 ? "Aucune" : `${active} active${active > 1 ? "s" : ""} sur ${total}`),
+};
+
+/** The models of a level, and the two answers to a task that waits for the highest one. */
+export const levelText = {
+  reading: "Lecture de la matrice…",
+  noMatrix: "Matrice illisible sur ce poste : lancez « spillway routing check ».",
+  modelsOf: (level: number) => `Modèles du niveau ${level}, dans l'ordre où la matrice les prend`,
+  access: { free: "gratuit", subscription: "abonnement" },
+  excluded: "écarté : projet privé",
+  noModel: "Aucun modèle à ce niveau.",
+  source: "Matrice de ce poste (routing.toml) ; l'orchestrateur applique sa copie.",
+  picked: "La matrice choisit le modèle : le premier disponible du niveau, gratuit d'abord, puis abonnement. Il n'y a pas de choix manuel.",
+  goesUp: (level: number, top: number) =>
+    level < top - 1
+      ? `Si le niveau est épuisé, la tâche monte, jusqu'au niveau ${top - 1} sans validation : jamais de descente.`
+      : "Si le niveau est épuisé, la tâche attend : jamais de descente.",
+  topWaits: (top: number) =>
+    `Niveau ${top} : modèles Anthropic. La tâche attend votre validation avant d'en utiliser un.`,
+  byDefault: {
+    project: (top: number) => `Ce projet utilise le niveau ${top} par défaut : il remplace le niveau choisi.`,
+    role: (top: number) => `Ce rôle d'agent utilise le niveau ${top} par défaut : il remplace le niveau choisi.`,
+  },
+  movedUp: (level: number, top: number) =>
+    `Cette tâche de niveau ${level} a maintenant besoin d'un modèle du niveau ${top}.`,
+  approveAllows: (top: number) =>
+    `Valider autorise les modèles Anthropic du niveau ${top} pour cette tâche seulement, dans ce dépôt : tentatives suivantes et relectures comprises. La validation est inscrite au journal.`,
+  lower: (level: number) => `Passer au niveau ${level}`,
+  lowerDoes: (level: number, top: number) =>
+    `Passer au niveau ${level} retire la demande : la matrice prend un modèle de ce niveau, et la tâche ne revient au niveau ${top} qu'après des échecs, avec votre validation.`,
+  noLower: "Le niveau ne peut pas être baissé : le projet ou le rôle d'agent utilise le plus haut par défaut.",
+  lowerTitle: (title: string, level: number) => `Passer « ${title} » au niveau ${level} ?`,
+  lowerDetail: "Le niveau d'une tâche ne se remonte pas depuis l'application.",
+  lowered: (level: number) => `Tâche passée au niveau ${level}.`,
+  approveNeedsMatrix: "La validation demande la matrice de ce poste.",
 };

@@ -218,6 +218,10 @@ fn actions() -> Vec<(&'static str, Value)> {
         ("task_stop", task.clone()),
         ("task_retry", task.clone()),
         ("task_approve", task),
+        (
+            "task_lower_level",
+            json!({"orchestrator": "dev-1", "task": "t1", "level": 4}),
+        ),
         ("task_create", a_new_task()),
         (
             "project_move",
@@ -290,6 +294,7 @@ fn actions_send_exactly_their_command() {
     }
     for command in [
         "task.approve",
+        "task.lower-level",
         "task.stop",
         "task.retry",
         "worktree.remove",
@@ -327,6 +332,8 @@ fn actions_send_exactly_their_command() {
     assert_eq!(one("workspace.down"), json!({"slug": "a"}));
     let approval = json!({"task": "t1", "level": 3, "by": "operator"});
     assert_eq!(one("task.approve"), approval);
+    let lowered = json!({"task": "t1", "level": 4});
+    assert_eq!(one("task.lower-level"), lowered);
     assert_eq!(one("task.stop"), json!({"task": "t1"}));
     assert_eq!(one("task.retry"), json!({"task": "t1"}));
     let forced = json!({"environment": "dev-1", "slug": "a", "force": true});
@@ -1020,4 +1027,85 @@ fn the_form_for_a_new_github_app_is_opened_without_an_address_from_the_view() {
     assert!(opened[0].starts_with("https://github.com/settings/apps/new?"));
     let with_address = json!({"url": "https://example.com"});
     assert_eq!(s.code("github_app_open", with_address), "invalid_request");
+}
+
+/// Levels 1 to 2, the second on validation: `demo` is private, `demo-open` is not.
+const MATRIX: &str = r#"format = 1
+[[levels]]
+number = 1
+meaning = "trivial"
+[[levels]]
+number = 2
+meaning = "critical"
+[[models]]
+id = "a/paid@1"
+provider = "a"
+access = "subscription"
+level = 1
+[[models]]
+id = "b/free@1"
+provider = "b"
+access = "free"
+level = 1
+private_code = true
+[[models]]
+id = "c/top@1"
+provider = "c"
+access = "subscription"
+level = 2
+validation = true
+[[models]]
+id = "c/single@1"
+provider = "c"
+access = "free"
+level = 1
+lane = "single"
+[projects.demo-open]
+private = false
+"#;
+
+#[test]
+fn the_matrix_of_the_workstation_is_read_in_the_order_of_the_pick() {
+    let setup = setup();
+    assert_eq!(setup.code("matrix", json!({})), "matrix_unavailable");
+    std::fs::write(setup.folder.path().join("routing.toml"), MATRIX).unwrap();
+    let matrix = setup.run("matrix", json!({}));
+    let ids: Vec<&str> = matrix["models"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["b/free@1", "a/paid@1", "c/top@1"]);
+    assert_eq!(matrix["top_level"], 2);
+    assert_eq!(matrix["public_projects"], json!(["demo-open"]));
+    assert_eq!(
+        matrix["level_5_agents"],
+        json!(["project-lead", "review-release"])
+    );
+    // The view's made-up matrix has the same fields.
+    let fake: Value = serde_json::from_str(FAKE).unwrap();
+    let keys = |v: &Value| v.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
+    assert_eq!(keys(&fake["matrix"]), keys(&matrix));
+    assert_eq!(
+        keys(&fake["matrix"]["models"][0]),
+        keys(&matrix["models"][0])
+    );
+}
+
+#[test]
+fn a_task_that_failures_moved_up_is_approved_at_the_highest_level() {
+    let setup = setup();
+    std::fs::write(setup.folder.path().join("routing.toml"), MATRIX).unwrap();
+    let mut task = a_task("waiting", json!("approval"));
+    task["level"] = json!(1);
+    let shown = json!({ "task": task });
+    setup.fleet.answer("dev-1", "task.show", shown);
+    setup.fleet.answer("dev-1", "task.approve", json!({}));
+    setup.run(
+        "task_approve",
+        json!({"orchestrator": "dev-1", "task": "t1"}),
+    );
+    let sent = setup.fleet.sent("task.approve");
+    assert_eq!(sent[0].1["level"], 2);
 }

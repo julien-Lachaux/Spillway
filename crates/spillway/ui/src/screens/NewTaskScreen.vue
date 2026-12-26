@@ -2,14 +2,16 @@
 import { computed, reactive, ref, useId } from "vue";
 
 import DialogAction from "../components/DialogAction.vue";
+import LevelModels from "../components/LevelModels.vue";
 import SelectBox from "../components/SelectBox.vue";
 import { usePerform } from "../actions";
 import type { DataClient } from "../data/client";
 import values from "../data/task-values.json";
 import type { Orchestrator } from "../data/types";
+import { topByDefault, useMatrix } from "../matrix";
 import { cardId, type Project } from "../model";
 import { href } from "../route";
-import { formText, levelName, taskType, text } from "../strings";
+import { formText, levelName, levelText, taskType, text } from "../strings";
 
 const props = defineProps<{
   client: DataClient;
@@ -44,6 +46,13 @@ const environments = computed(
       ?.clones.map((c) => c.environment.name) ?? [],
 );
 const id = useId();
+const matrix = useMatrix(props.client);
+const top = computed(() => matrix.value?.top_level ?? 5);
+const byDefault = computed(() =>
+  matrix.value && target.value ? topByDefault(matrix.value, target.value.project, form.agent) : null,
+);
+/** The level the task will be picked at. */
+const picked = computed(() => (byDefault.value ? top.value : form.level));
 const failure = ref<string | null>(null);
 const busy = ref(false);
 const perform = usePerform();
@@ -132,6 +141,16 @@ async function create(): Promise<void> {
           :options="values.agents.map((agent) => ({ value: agent, label: agent }))"
         />
       </div>
+    </div>
+
+    <div v-if="target" class="level-box">
+      <p v-if="byDefault">{{ levelText.byDefault[byDefault](top) }}</p>
+      <p v-else-if="picked >= top">{{ levelText.topWaits(top) }}</p>
+      <LevelModels :matrix="matrix" :level="picked" :project="target.project" />
+      <p class="detail">
+        {{ levelText.picked }}
+        <template v-if="picked < top">{{ levelText.goesUp(picked, top) }}</template>
+      </p>
     </div>
 
     <div class="two">

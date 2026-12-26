@@ -1578,5 +1578,20 @@
         }
       ]
     }
+  },
+  "matrix": {
+    "top_level": 5,
+    "models": [
+      { "id": "provider-a/example-small@1", "provider": "provider-a", "access": "free", "level": 1, "private_code": false },
+      { "id": "provider-b/example-small-paid@1", "provider": "provider-b", "access": "subscription", "level": 1, "private_code": true },
+      { "id": "provider-a/example-medium-free@1", "provider": "provider-a", "access": "free", "level": 2, "private_code": false },
+      { "id": "provider-b/example-medium@1", "provider": "provider-b", "access": "subscription", "level": 2, "private_code": true },
+      { "id": "provider-b/example-large@1", "provider": "provider-b", "access": "subscription", "level": 3, "private_code": true },
+      { "id": "provider-c/example-xlarge@1", "provider": "provider-c", "access": "free", "level": 4, "private_code": true },
+      { "id": "provider-d/example-top@1", "provider": "provider-d", "access": "subscription", "level": 5, "private_code": true }
+    ],
+    "public_projects": ["demo-site"],
+    "level_5_projects": ["demo-lib"],
+    "level_5_agents": ["project-lead", "review-release"]
   }
 }

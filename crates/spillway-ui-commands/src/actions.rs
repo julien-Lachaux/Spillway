@@ -345,7 +345,9 @@ impl<F: Fleet> App<F> {
         self.task_action(orchestrator, "task.retry", json!({ "task": task }))
     }
 
-    /// The level approved is the one the task has now.
+    /// An approval is only ever asked for the highest level: that is the one approved, also for
+    /// a task of a lower level that failures moved up. Without a matrix on this workstation, the
+    /// level of the task.
     pub(crate) fn task_approve(&self, orchestrator: &str, task: &str) -> Result<(), CommandError> {
         self.usable_orchestrator(orchestrator)?;
         let shown = self.task_command(orchestrator, "task.show", json!({ "task": task }))?;
@@ -354,8 +356,24 @@ impl<F: Fleet> App<F> {
             .and_then(|t| t.get("level"))
             .and_then(Value::as_u64)
             .ok_or_else(CommandError::answer)?;
+        let waits = shown["task"]["waiting_reason"] == "approval";
+        let level = match self.load_matrix() {
+            Ok(matrix) if waits => u64::from(matrix.top_level()),
+            _ => level,
+        };
         let args = json!({ "task": task, "level": level, "by": "operator" });
         self.task_action(orchestrator, "task.approve", args)
+    }
+
+    pub(crate) fn task_lower_level(
+        &self,
+        orchestrator: &str,
+        task: &str,
+        level: u32,
+    ) -> Result<(), CommandError> {
+        self.usable_orchestrator(orchestrator)?;
+        let args = json!({ "task": task, "level": level });
+        self.task_action(orchestrator, "task.lower-level", args)
     }
 
     /// Answers with the identifier of the new task.

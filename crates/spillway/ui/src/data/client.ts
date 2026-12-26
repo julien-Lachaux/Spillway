@@ -17,6 +17,7 @@ import type {
   JournalLine,
   KeyState,
   LogEntry,
+  Matrix,
   NewRepository,
   NewTask,
   NewWorkspace,
@@ -92,6 +93,10 @@ export interface DataClient {
   stopTask(orchestrator: string, task: string): Promise<void>;
   retryTask(orchestrator: string, task: string): Promise<void>;
   approveTask(orchestrator: string, task: string): Promise<void>;
+  /** `task.lower-level`: the other answer to a task that waits for the highest level. */
+  lowerTaskLevel(orchestrator: string, task: string, level: number): Promise<void>;
+  /** The `routing.toml` of the workstation; fails when there is none that can be used. */
+  matrix(): Promise<Matrix>;
   /** `task.create`. Answers with the identifier of the task. */
   createTask(task: NewTask): Promise<string>;
   /** `rule.enable`, on one environment of the project. */
@@ -150,6 +155,7 @@ export interface FakeData {
   activity: Activity[];
   journal: JournalLine[];
   configuration: Configuration;
+  matrix: Matrix;
   rules: ProjectRules[];
   /** By `<project>/<rule>`. */
   rule_runs: Record<string, RulePass[]>;
@@ -453,6 +459,9 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
       changeTask(orchestrator, task, ["failed"], { state: "waiting", error: null }),
     approveTask: (orchestrator, task) =>
       changeTask(orchestrator, task, ["waiting"], { waiting_reason: null }),
+    lowerTaskLevel: (orchestrator, task, level) =>
+      changeTask(orchestrator, task, ["waiting"], { level, waiting_reason: null }),
+    matrix: () => answer(() => structuredClone(all.matrix)),
     createTask: ({ orchestrator: on, ...given }) =>
       answer(() => {
         if (!orchestrator(on).projects.includes(given.project)) {

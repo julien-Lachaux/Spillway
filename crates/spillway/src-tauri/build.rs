@@ -52,6 +52,8 @@ const COMMANDS: &[&str] = &[
     "rule_runs",
     "rule_enable",
     "project_agents",
+    "matrix",
+    "task_lower_level",
 ];
 
 fn main() {
