@@ -24,6 +24,8 @@ checks its list of commands, its permissions, its content security policy and it
 - The sidebar lists the sections, each with its keys; it keeps only the icons in a narrow window.
   Tasks are a tab of "Orchestrateur"; "Activité" is reached from the palette.
 - "← Retour" goes back one screen; detail screens show the section they belong to.
+- A new workspace, a new task and a new environment are dialogs over their list; "Annuler" or
+  Escape goes back.
 - A screen about an environment that does not answer, or speaks another contract, says so above
   its content, with what to do.
 - The bell lists the latest unread notifications. The status bar sums up each environment and the

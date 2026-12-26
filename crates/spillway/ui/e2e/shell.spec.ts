@@ -61,7 +61,9 @@ test("n opens a new workspace, ? the shortcuts, and the palette both", async ({ 
   await open(page, "#/overview");
   await page.keyboard.press("n");
   await expect(title(page)).toHaveText("Nouvel atelier");
-  await title(page).focus();
+  // A form is a dialog, where the shortcuts are not heard.
+  await page.keyboard.press("Escape");
+  await expect(title(page)).toHaveText("Aperçu");
   await page.keyboard.press("?");
   await expect(page.getByRole("heading", { level: 2, name: "Raccourcis clavier" })).toBeFocused();
 

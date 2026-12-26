@@ -1,3 +1,4 @@
+import { within } from "@testing-library/dom";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
@@ -20,7 +21,7 @@ describe("keyboard", () => {
     }
   });
 
-  it.each(["#/overview", "#/environments", "#/environments/local", "#/projects", "#/projects/demo-api", "#/workspaces", "#/workspaces/local%2Fdemo-site-fix-login", "#/runners", "#/orchestrator", "#/tasks", "#/tasks/local%2Ft-1", "#/activity", "#/journal", "#/configuration", "#/groups", "#/notifications", "#/tasks/new", "#/workspaces/new", "#/welcome", "#/add-environment", "#/link-github", "#/new-project"])(
+  it.each(["#/overview", "#/environments", "#/environments/local", "#/projects", "#/projects/demo-api", "#/workspaces", "#/workspaces/local%2Fdemo-site-fix-login", "#/runners", "#/orchestrator", "#/tasks", "#/tasks/local%2Ft-1", "#/activity", "#/journal", "#/configuration", "#/groups", "#/notifications", "#/welcome", "#/link-github", "#/new-project"])(
     "reaches every control of %s, in the order of the page",
     async (hash) => {
       const user = userEvent.setup();
@@ -38,6 +39,27 @@ describe("keyboard", () => {
         await user.tab();
         expect(document.activeElement).toBe(control);
       }
+    },
+  );
+});
+
+describe("a creation form", () => {
+  it.each(["#/tasks/new", "#/workspaces/new", "#/add-environment"])(
+    "keeps the focus inside the dialog of %s, on each of its controls",
+    async (hash) => {
+      const user = userEvent.setup();
+      const screen = mount(fakeClient(), hash);
+      await screen.findByRole("heading", { level: 1 }).catch(() => null);
+      const dialog = await within(document.body).findByRole("dialog");
+      const controls = [...dialog.querySelectorAll<HTMLElement>("a[href], button, select, input, textarea")];
+      await expect.poll(() => dialog.contains(document.activeElement)).toBe(true);
+      const reached = new Set<Element>([document.activeElement!]);
+      for (let stop = 0; stop < controls.length; stop++) {
+        await user.tab();
+        expect(dialog.contains(document.activeElement)).toBe(true);
+        reached.add(document.activeElement!);
+      }
+      for (const control of controls) expect(reached).toContain(control);
     },
   );
 });

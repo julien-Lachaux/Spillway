@@ -5,6 +5,7 @@ import { performKey } from "./actions";
 import CommandPalette, { type Entry } from "./components/CommandPalette.vue";
 import EnvironmentBanner from "./components/EnvironmentBanner.vue";
 import SectionIcon from "./components/SectionIcon.vue";
+import FormDialog from "./components/FormDialog.vue";
 import StatusBar from "./components/StatusBar.vue";
 import ToastItem from "./components/ToastItem.vue";
 import TopBar from "./components/TopBar.vue";
@@ -123,6 +124,24 @@ const title = computed(
         : (placeTitles[route.value.screen as keyof typeof placeTitles] ??
           text.sections[route.value.screen as Screen])),
 );
+/** The creation form shown, over the list it adds to. */
+const creating = computed(() => {
+  if (newWorkspace.value) return { list: "workspaces" as const, title: text.newWorkspace };
+  if (newTask.value) return { list: "tasks" as const, title: text.newTask };
+  if (route.value.screen === "add-environment") {
+    return { list: "environments" as const, title: text.addEnvironment };
+  }
+  return null;
+});
+/** The title of the page: under a form, the one of its list. */
+const pageTitle = computed(() =>
+  creating.value ? text.sections[creating.value.list] : title.value,
+);
+/** Leaves a form for where it was opened from. */
+function leave(): void {
+  if (depth.value > 0) history.back();
+  else if (creating.value) replace(href(creating.value.list));
+}
 /** Where the screens outside the sections belong. */
 const placeParents: Record<Exclude<Place, Screen>, Screen> = {
   welcome: "overview",
@@ -133,6 +152,7 @@ const placeParents: Record<Exclude<Place, Screen>, Screen> = {
 /** The place of the shortcuts, inside the configuration. */
 const SHORTCUTS = "shortcuts";
 const parent = computed(() => {
+  if (creating.value) return null;
   const { screen, item } = route.value;
   const section = (places as readonly string[]).includes(screen)
     ? placeParents[screen as keyof typeof placeParents]
@@ -151,7 +171,13 @@ const newWorkspace = computed(
 const unread = computed(() => issues.value.filter((i) => !i.read).length);
 const keys = computed(() => keysOf(configuration.value?.shortcuts ?? {}));
 /** The section of the sidebar the screen belongs to. */
-const current = computed(() => (route.value.screen === "tasks" ? "orchestrator" : route.value.screen));
+const current = computed(() =>
+  route.value.screen === "tasks"
+    ? "orchestrator"
+    : route.value.screen === "add-environment"
+      ? "environments"
+      : route.value.screen,
+);
 /** The keys of a section, shown beside it while the shortcuts are on. */
 const hint = (action: Action) => {
   const key = keys.value[action];
@@ -274,6 +300,8 @@ function dismiss(id: number, byHand: boolean): void {
 
 /** A new screen is announced by moving the focus to its title, or to the part asked for. */
 function arrive(): void {
+  // A form's dialog takes the focus itself.
+  if (creating.value) return;
   const rubric =
     route.value.screen === "configuration" && route.value.item !== null
       ? document.getElementById(`configuration-${route.value.item}`)
@@ -331,7 +359,7 @@ watch(route, async () => {
       <div class="page-head">
         <div class="page-title">
           <div class="title-line">
-            <h1 ref="heading" tabindex="-1">{{ title }}</h1>
+            <h1 ref="heading" tabindex="-1">{{ pageTitle }}</h1>
             <span id="page-state"></span>
           </div>
           <div id="page-subtitle"></div>
@@ -371,7 +399,9 @@ watch(route, async () => {
         :welcome="configuration.welcome"
         :save="save"
       />
-      <AddEnvironmentScreen v-else-if="route.screen === 'add-environment'" :client="client" />
+      <template v-else-if="route.screen === 'add-environment'">
+        <EnvironmentsScreen :environments="environments" />
+      </template>
       <LinkGithubScreen v-else-if="route.screen === 'link-github'" :client="client" />
       <NewProjectScreen
         v-else-if="route.screen === 'new-project'"
@@ -388,12 +418,7 @@ watch(route, async () => {
       />
       <RunnersScreen v-else-if="route.screen === 'runners'" :client="client" :environments="environments" />
       <template v-else-if="route.screen === 'workspaces'">
-        <WorkspacesScreen v-if="route.item === null" :client="client" :environments="environments" />
-        <NewWorkspaceScreen
-          v-else-if="newWorkspace"
-          :client="client"
-          :environments="environments"
-        />
+        <WorkspacesScreen v-if="route.item === null || newWorkspace" :client="client" :environments="environments" />
         <WorkspaceScreen
           v-else-if="workspace"
           :key="`${route.item}/${route.part}`"
@@ -437,13 +462,7 @@ watch(route, async () => {
         :item="route.item"
       />
       <template v-else-if="route.screen === 'tasks'">
-        <TasksScreen v-if="route.item === null" :tasks="tasks" :environments="environments" />
-        <NewTaskScreen
-          v-else-if="newTask"
-          :client="client"
-          :orchestrators="orchestrators ?? []"
-          :projects="linkedProjects"
-        />
+        <TasksScreen v-if="route.item === null || newTask" :tasks="tasks" :environments="environments" />
         <TaskScreen
           v-else-if="task"
           :key="route.item"
@@ -466,6 +485,16 @@ watch(route, async () => {
       <template v-else>
         <p>{{ text.unknownEnvironment }}</p>
       </template>
+      <FormDialog v-if="creating && environments" :key="creating.list" :title="creating.title" @close="leave">
+        <NewWorkspaceScreen v-if="creating.list === 'workspaces'" :client="client" :environments="environments" />
+        <NewTaskScreen
+          v-else-if="creating.list === 'tasks'"
+          :client="client"
+          :orchestrators="orchestrators ?? []"
+          :projects="linkedProjects"
+        />
+        <AddEnvironmentScreen v-else :client="client" />
+      </FormDialog>
     </main>
     </div>
   </div>

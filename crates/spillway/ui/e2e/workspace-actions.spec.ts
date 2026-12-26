@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { axeViolations, expect, open, test, title } from "./fixtures";
+import { axeViolations, expect, open, test, title, choose } from "./fixtures";
 
 const dialog = (page: Page) => page.getByRole("alertdialog");
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
@@ -52,6 +52,24 @@ test("creates a workspace", async ({ page }) => {
   await page.getByRole("textbox", { name: "Branche", exact: true }).fill("feat/new");
   await button(page, "Créer l'atelier").click();
   await expect(title(page)).toHaveText("demo-site-feat-new");
+});
+
+test("chooses in a drop-down of a dialog, where Escape closes the list first", async ({ page }) => {
+  await open(page, "#/workspaces");
+  await page.getByRole("link", { name: "Nouvel atelier" }).click();
+  const dialog = page.getByRole("dialog", { name: "Nouvel atelier" });
+  const field = page.getByRole("combobox", { name: "Environnement" });
+  await choose(page, field, "dev-server-1");
+  await expect(dialog).toBeVisible();
+  await expect(field).toContainText("dev-server-1");
+  await field.press("Enter");
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(title(page)).toHaveText("Ateliers");
 });
 
 test("removes an environment and goes back to the list", async ({ page }) => {

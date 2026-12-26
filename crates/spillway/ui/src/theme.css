@@ -1375,6 +1375,7 @@ code {
   left: 50%;
   transform: translate(-50%, -50%);
   width: min(32rem, calc(100vw - 2rem));
+  box-sizing: border-box;
   max-height: calc(100vh - 2rem);
   overflow-y: auto;
   padding: 14px 18px;
@@ -1411,6 +1412,18 @@ code {
     transition: none;
     opacity: 0.6;
   }
+}
+
+.form-dialog {
+  width: min(580px, calc(100vw - 32px));
+}
+
+.form-dialog h1 {
+  margin-bottom: 10px;
+}
+
+.form-dialog .form {
+  max-width: none;
 }
 
 .dialog-actions {

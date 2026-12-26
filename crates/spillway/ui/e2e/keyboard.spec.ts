@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, open, test, title } from "./fixtures";
-import { screens } from "./screens";
+import { dialogs, screens } from "./screens";
 
 /** The controls of the page in document order: what Tab is expected to reach. */
 async function controls(page: Page): Promise<number> {
@@ -17,7 +17,7 @@ async function controls(page: Page): Promise<number> {
   });
 }
 
-for (const [name, hash] of screens) {
+for (const [name, hash] of screens.filter(([name]) => !dialogs.includes(name))) {
   test(`${name}: Tab reaches every control, in order, with a visible focus`, async ({ page }) => {
     await open(page, hash);
     const count = await controls(page);
@@ -34,6 +34,31 @@ for (const [name, hash] of screens) {
       });
       expect(focused, `stop ${index}`).toEqual({ order: String(index), outline: true, onScreen: true });
     }
+  });
+}
+
+for (const [name, hash] of screens.filter(([name]) => dialogs.includes(name))) {
+  test(`${name}: Tab stays in the dialog and reaches every control, with a visible focus`, async ({ page }) => {
+    await open(page, hash);
+    const dialog = page.getByRole("dialog");
+    const controls = dialog.locator("button, input, textarea");
+    const count = await controls.count();
+    const reached = new Set<string>();
+    for (let stop = 0; stop <= count; stop++) {
+      await page.keyboard.press("Tab");
+      const focused = await page.evaluate(() => {
+        const element = document.activeElement as HTMLElement;
+        return {
+          inside: element.closest("[role=dialog]") !== null,
+          // A drop-down shows its focus with a halo over an unseen outline.
+          outline: getComputedStyle(element).outlineStyle !== "none",
+          name: element.id || element.textContent || "",
+        };
+      });
+      expect([focused.inside, focused.outline], `stop ${stop}`).toEqual([true, true]);
+      reached.add(focused.name);
+    }
+    expect(reached.size).toBe(count);
   });
 }
 

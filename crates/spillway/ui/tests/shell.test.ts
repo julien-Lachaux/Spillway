@@ -54,7 +54,6 @@ describe("back and breadcrumb", () => {
 
   it.each([
     ["#/welcome", "Aperçu"],
-    ["#/add-environment", "Environnements"],
     ["#/link-github", "Configuration"],
     ["#/new-project", "Projets"],
   ])("places %s under %s", async (hash, section) => {
@@ -69,6 +68,31 @@ it("shows the client version in the status bar and in the configuration", async 
   const bar = await page.findByRole("contentinfo", { name: "État des environnements" });
   await expect.poll(() => bar.textContent).toContain("spillway 0.1.0");
   expect(main().getByText("spillway (ce poste)")).toBeTruthy();
+});
+
+describe("a creation form", () => {
+  it.each([
+    ["#/workspaces/new", "#/workspaces", "Ateliers"],
+    ["#/tasks/new", "#/tasks", "Tâches"],
+    ["#/add-environment", "#/environments", "Environnements"],
+  ])("opened at %s closes onto its list", async (hash, list, name) => {
+    const user = userEvent.setup();
+    mount(fakeClient(), hash);
+    await user.click(await page.findByRole("button", { name: "Annuler" }));
+    await expect.poll(() => page.queryByRole("dialog")).toBeNull();
+    expect(location.hash).toBe(list);
+    expect(await heading(name)).toBeTruthy();
+  });
+
+  it("closed with Escape goes back where it was opened from", async () => {
+    const user = userEvent.setup();
+    mount(fakeClient(), "#/overview");
+    await user.click(await page.findByRole("link", { name: "Nouvel atelier" }));
+    await page.findByRole("dialog", { name: "Nouvel atelier" });
+    await user.keyboard("{Escape}");
+    await expect.poll(() => location.hash).toBe("#/overview");
+    await expect.poll(() => page.queryByRole("dialog")).toBeNull();
+  });
 });
 
 describe("the bell", () => {

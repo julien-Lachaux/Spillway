@@ -140,22 +140,22 @@ describe("what is left without an application", () => {
 describe("a new workspace", () => {
   it("is created from a clone, then shown", async () => {
     const user = userEvent.setup();
-    const screen = await open("#/workspaces/new");
-    await choose(user, screen.getByRole("combobox", { name: "Environnement" }), "local");
-    await user.type(screen.getByRole("textbox", { name: "Branche" }), "feat/new");
-    await user.click(screen.getByRole("button", { name: "Créer l'atelier" }));
+    await open("#/workspaces/new");
+    await choose(user, page.getByRole("combobox", { name: "Environnement" }), "local");
+    await user.type(page.getByRole("textbox", { name: "Branche" }), "feat/new");
+    await user.click(page.getByRole("button", { name: "Créer l'atelier" }));
     await expect
-      .poll(() => screen.getByRole("heading", { level: 1 }).textContent, SLOW)
+      .poll(() => page.getByRole("heading", { level: 1 }).textContent, SLOW)
       .toBe("demo-site-feat-new");
   });
 
   it("shows why it is refused and keeps what was typed", async () => {
     const user = userEvent.setup();
-    const screen = await open("#/workspaces/new");
-    const branch = screen.getByRole("textbox", { name: "Branche" }) as HTMLInputElement;
+    await open("#/workspaces/new");
+    const branch = page.getByRole("textbox", { name: "Branche" }) as HTMLInputElement;
     await user.type(branch, "-bad");
-    await user.click(screen.getByRole("button", { name: "Créer l'atelier" }));
-    expect((await screen.findByRole("alert", {}, SLOW)).textContent).toContain("invalid_branch");
+    await user.click(page.getByRole("button", { name: "Créer l'atelier" }));
+    expect((await page.findByRole("alert", {}, SLOW)).textContent).toContain("invalid_branch");
     expect(branch.value).toBe("-bad");
   });
 });

@@ -43,3 +43,6 @@ export const screens: [string, string, string, string][] = [
   ["configuration-alerts", "#/configuration/alerts", "Configuration", "Seuils globaux"],
   ["configuration-shortcuts", "#/configuration/shortcuts", "Configuration", "Activer les raccourcis"],
 ];
+
+/** The screens which are a dialog over their list: it holds the focus and the pointer. */
+export const dialogs = ["new-workspace", "new-task", "add-environment"];
