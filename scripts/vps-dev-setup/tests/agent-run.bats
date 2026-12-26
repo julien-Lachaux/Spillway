@@ -31,6 +31,9 @@ setup() {
 } >"$MARKER"
 EOF
   chmod +x "$FAKE_AGENT"
+  # Whatever the tool does, a test never opens a credential window on the operator's screen.
+  unset DISPLAY WAYLAND_DISPLAY GIT_ASKPASS SSH_ASKPASS SSH_ASKPASS_REQUIRE
+  export GIT_CONFIG_NOSYSTEM=1
   export SSH_AUTH_SOCK="$T/ssh-agent.sock" GITHUB_TOKEN="operator-token-must-not-leak"
 }
 
@@ -191,4 +194,23 @@ write_token() { printf '%s' "$1" >"$TOKEN_FILE"; chmod 600 "$TOKEN_FILE"; }
   run "$RUN" sh -c 'printf "protocol=https\nhost=gitlab.com\n\n" | GIT_TERMINAL_PROMPT=0 git credential fill'
   [ "$status" -ne 0 ]
   [[ "$output" != *"operator-secret"* ]]
+}
+
+@test "git and ssh never open a credential prompt: they fail instead" {
+  command -v git >/dev/null || skip "git missing"
+  # A prompt program that answers, as a window filled in by the operator would.
+  printf '#!/bin/sh\necho asked >>"%s"\necho operator-secret\n' "$T/asked" >"$T/askpass"
+  chmod +x "$T/askpass"
+  write_token "$FAKE_TOKEN"
+  local fill='printf "protocol=https\nhost=gitlab.com\n\n" | git credential fill'
+  run env GIT_ASKPASS="$T/askpass" "$RUN" sh -c "$fill"
+  [ "$status" -ne 0 ]; [ ! -e "$T/asked" ]
+  run env SSH_ASKPASS="$T/askpass" SSH_ASKPASS_REQUIRE=force "$RUN" sh -c "$fill"
+  [ "$status" -ne 0 ]; [ ! -e "$T/asked" ]
+  git config --global core.askPass "$T/askpass"
+  run "$RUN" sh -c "$fill"
+  [ "$status" -ne 0 ]; [ ! -e "$T/asked" ]
+  # ssh reads its own variables, for the passphrase of a key.
+  run env SSH_ASKPASS="$T/askpass" SSH_ASKPASS_REQUIRE=force "$RUN" sh -c 'echo "${SSH_ASKPASS-unset} $SSH_ASKPASS_REQUIRE"'
+  [ "$output" = "unset never" ]
 }

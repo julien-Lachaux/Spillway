@@ -44,7 +44,9 @@ What the launcher does:
 - Child environment: `GH_TOKEN` set; `SSH_AUTH_SOCK`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN`,
   `GITHUB_ENTERPRISE_TOKEN` removed.
 - Git: every credential helper from the user's config is reset for the child, and HTTPS to
-  github.com answers with `GH_TOKEN`. Other hosts get no credential.
+  github.com answers with `GH_TOKEN`. Other hosts get no credential. Git and ssh never open a
+  credential window (`GIT_ASKPASS` empty, `SSH_ASKPASS` removed, `SSH_ASKPASS_REQUIRE=never`,
+  `GIT_TERMINAL_PROMPT=0`): the command fails instead.
 - Exit code 64 on a usage error; otherwise the agent's own exit code.
 
 ## Rotating the token (at expiry)
