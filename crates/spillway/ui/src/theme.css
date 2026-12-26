@@ -1435,12 +1435,12 @@ code {
 .statusbar {
   display: flex;
   flex: none;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0 18px;
+  gap: 14px;
   box-sizing: border-box;
-  min-height: 26px;
-  padding: 2px 12px;
+  height: 26px;
+  padding: 0 12px;
+  overflow: hidden;
   border-top: 1px solid var(--color-divider);
   background: var(--color-chrome);
   color: var(--color-muted);
@@ -1816,4 +1816,350 @@ td.worktree {
   .icon {
     filter: none !important;
   }
+}
+
+/* Overview. */
+.kpis {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 1000px) {
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 40rem) {
+  .kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.tile a.detail {
+  color: var(--color-muted);
+}
+
+.gauge.wide {
+  width: 100%;
+  margin-top: auto;
+}
+
+/* The head of a section: its title, the way to its whole screen at the right, a line under both. */
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.section-head h2 {
+  font-size: 14px;
+}
+
+/* Quieter, not faded: the text keeps its contrast. */
+.card.is-stale {
+  border-style: dashed;
+  color: var(--color-muted);
+}
+
+.stale-tag {
+  display: inline-block;
+  padding: 0 5px;
+  border: 1px dashed var(--color-warning);
+  border-radius: 4px;
+  color: var(--color-warning);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* What waits: a rail of the colour of its severity, and one button that names where it leads. */
+.todo {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.todo li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.todo li:last-child {
+  border-bottom: 0;
+}
+
+.todo li > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.todo strong,
+.todo .detail {
+  display: block;
+}
+
+.rail {
+  flex: none;
+  align-self: stretch;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--color-warning);
+}
+
+.rail[data-severity="danger"] {
+  background: var(--color-danger);
+}
+
+@media (forced-colors: active) {
+  .rail {
+    background: CanvasText;
+  }
+}
+
+a.btn.ghost {
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--color-muted);
+}
+
+a.btn.ghost:is(:hover, :focus-visible) {
+  color: var(--color-accent);
+}
+
+/* Narrower in a card, so that the mark of a threshold stays beside its value. */
+.kpis ~ section .card .curve {
+  width: 90px;
+  height: auto;
+}
+
+/* Journal: a feed of sentences, each with its time, the glyph of its severity and its origin. */
+.feed {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.feed li {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.feed li:last-child {
+  border-bottom: 0;
+}
+
+.feed li > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.feed p {
+  margin: 0;
+}
+
+.feed time {
+  flex: none;
+  width: 84px;
+  padding-top: 1px;
+  color: var(--color-faint);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.glyph {
+  flex: none;
+  width: 14px;
+  color: var(--color-info);
+  text-align: center;
+  font-size: 12px;
+}
+
+.glyph[data-level="ok"] {
+  color: var(--color-ok);
+}
+
+.glyph[data-level="warning"] {
+  color: var(--color-warning);
+}
+
+.glyph[data-level="danger"] {
+  color: var(--color-danger);
+}
+
+/* Configuration. */
+.card.narrow {
+  max-width: 560px;
+}
+
+.pairs {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 7px 12px;
+  margin: 0;
+}
+
+.pairs dt {
+  color: var(--color-faint);
+}
+
+.pairs dd {
+  margin: 0;
+}
+
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.inline-form label {
+  margin-right: 6px;
+  color: var(--color-muted);
+}
+
+.key-form {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pane td input[type="number"],
+.inline-form input[type="number"] {
+  width: 72px;
+  margin-right: 6px;
+}
+
+td kbd + .detail {
+  display: inline;
+}
+
+/* First launch: the whole window, without the shell. */
+.wizard {
+  box-sizing: border-box;
+  flex: 1;
+  min-height: 0;
+  padding: 34px 24px;
+  overflow: auto;
+}
+
+.wizard-inner {
+  max-width: 700px;
+  margin: 0 auto;
+}
+
+.progress {
+  display: flex;
+  gap: 10px;
+  margin: 14px 0 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.progress li {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding-top: 6px;
+  border-top: 3px solid var(--color-line);
+  color: var(--color-faint);
+}
+
+.progress li.done {
+  border-color: var(--color-ok);
+  color: var(--color-muted);
+}
+
+.progress li.current {
+  border-color: var(--color-accent);
+  color: var(--color-text);
+}
+
+.wizard h2 {
+  font-size: 15px;
+}
+
+.known {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.known li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 3px 0;
+}
+
+.wizard-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.wizard-foot .actions {
+  margin-left: auto;
+}
+
+.wizard h1 {
+  width: fit-content;
+}
+
+/* Status bar: one line. */
+.statusbar > * {
+  flex: none;
+}
+
+.statusbar > .envs {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 14px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.env {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.env .dot {
+  margin: 0;
+}
+
+.env-name {
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.statusbar > .client-version {
+  margin-left: auto;
+}
+
+/* Last known data: quieter, not faded, so that the text keeps its contrast. */
+tr.is-stale > th,
+tr.is-stale > td,
+tr.is-stale > th a,
+tr.is-stale > td a {
+  color: var(--color-muted);
 }

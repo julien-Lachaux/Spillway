@@ -5,7 +5,7 @@ import type { DataClient } from "../data/client";
 import type { Workspace, Worktree } from "../data/types";
 import { dateTime, shortTime } from "../format";
 import { href } from "../route";
-import { text, workspaceState } from "../strings";
+import { overviewText, text, workspaceState } from "../strings";
 import { webLink } from "../url";
 import ActionButton from "./ActionButton.vue";
 import CopyButton from "./CopyButton.vue";
@@ -18,6 +18,8 @@ export interface WorkspaceRow {
   environment: string;
   /** The data is the last known one. */
   stale: boolean;
+  /** When a stale environment last answered. */
+  seenAt?: string | null;
   workspace: Workspace;
   worktree?: Worktree;
   /** Set when the worktree is the last known one. */
@@ -54,14 +56,14 @@ const short = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, ""
         </tr>
       </thead>
       <tbody>
-        <tr v-for="{ environment, stale, workspace, worktree, readAt } in rows" :key="`${environment}/${workspace.slug}`">
+        <tr v-for="{ environment, stale, seenAt, workspace, worktree, readAt } in rows" :key="`${environment}/${workspace.slug}`" :class="{ 'is-stale': stale }">
           <th scope="row">
             <a class="mono" :href="href('workspaces', `${environment}/${workspace.slug}`)">{{ workspace.branch }}</a>
             <span class="detail">{{ workspace.project }}</span>
           </th>
           <td v-if="showEnvironment">
             <a :href="href('environments', environment)">{{ environment }}</a>
-            <span v-if="stale" class="detail stale">{{ text.stale }}</span>
+            <span v-if="stale" class="stale-tag">{{ seenAt ? overviewText.staleAt(shortTime(seenAt)) : text.stale }}</span>
           </td>
           <td>
             <span class="badge" :data-state="workspace.state">{{ workspaceState[workspace.state] }}</span>

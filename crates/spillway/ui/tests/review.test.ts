@@ -8,7 +8,6 @@ import { mount, unmountAll } from "./mount";
 
 afterEach(unmountAll);
 
-const overview = () => screenReady(mount(fakeClient(), "#/overview"));
 async function screenReady(screen: ReturnType<typeof mount>) {
   await screen.findByRole("list", { name: "Indicateurs" });
   return screen;
@@ -62,7 +61,7 @@ describe("what fails or is done", () => {
     const user = userEvent.setup();
     const client = fakeClient();
     client.markRead = () => Promise.reject(new Error("local_data"));
-    const screen = await screenReady(mount(client, "#/overview"));
+    const screen = mount(client, "#/notifications");
     const [button] = await screen.findAllByRole("button", { name: /^Marquer comme lu :/ });
     await user.click(button!);
     expect((await screen.findByRole("alert")).textContent).toContain("local_data");
@@ -81,7 +80,7 @@ describe("what fails or is done", () => {
 
   it("announces an action for a few seconds only, on whatever screen follows", async () => {
     const user = userEvent.setup();
-    const screen = await overview();
+    const screen = mount(fakeClient(), "#/notifications");
     const [button] = await screen.findAllByRole("button", { name: /^Marquer comme lu :/ });
     await user.click(button!);
     await screen.findByText(/marquée comme lue/i);

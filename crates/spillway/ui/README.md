@@ -14,8 +14,8 @@ remove an environment, unlink GitHub, create, deploy or abandon a project, creat
 project to another orchestrator, test the providers, mark notifications as read) run against the
 fake client only in a browser, and none but removing it is offered on an environment that does not
 answer. A deletion needs a long press, then a confirmation; a workspace's other actions are under
-"⋯" on its row. The first launch also names the command of each step; its steps can be skipped and
-resumed.
+"⋯" on its row. The first launch is a three-step wizard over the whole window, without the sidebar,
+top bar and status bar; its steps can be skipped and resumed.
 
 The Tauri 2 shell is `../src-tauri` ([docs/desktop.md](../../../docs/desktop.md)): there is no Rust
 or Tauri code in this folder, and the workspace's Rust build does not use Node. The view never
@@ -32,7 +32,8 @@ journal's. Navigation uses the URL fragment (`src/route.ts`).
 
 Colours and sizes are those of the validated prototype; colours are tokens of `src/theme.css`. The
 text is 13 px IBM Plex Sans and Mono (SIL Open Font License 1.1), bundled from the `@fontsource`
-packages: nothing is loaded from elsewhere.
+packages: nothing is loaded from elsewhere. The licence of each is part of the built application,
+which shows it under Configuration, Versions (`src/components/FontLicences.vue`).
 
 Hover and focus effects are the prototype's, set by element in `src/theme.css`: a framed control has
 a halo, a link an underline, a text button (class `ghost`) turns pink, a navigation entry shows its

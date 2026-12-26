@@ -34,6 +34,8 @@ describe("the overview screen", () => {
     await screen.findByText("1 en cours · 1 en attente");
     expect(tiles.textContent).toContain("6 / 12");
     expect(tiles.textContent).toContain(String(issues.length));
+    expect(tiles.textContent).toContain("Tâches");
+    expect(within(tiles).getByRole("img", { name: "6 ateliers sur 12" })).toBeTruthy();
   });
 
   it("shows load and measures of a reachable environment, with its alert", async () => {
@@ -61,9 +63,19 @@ describe("the overview screen", () => {
     expect(titles).toContain("Mémoire de dev-server-1 au-dessus du seuil");
     expect(titles).toContain("Vérification en échec sur dev-server-1");
     const screen = mount(fakeClient(), "#/overview");
-    const section = await screen.findByRole("region", { name: "À traiter" });
+    const section = await screen.findByRole("region", { name: /^À traiter/ });
     const shown = [...section.querySelectorAll("strong")].map((s) => s.textContent);
     expect(shown).toEqual(titles);
+  });
+
+  it("gives each issue one button, named after where it leads", async () => {
+    const screen = mount(fakeClient(), "#/overview");
+    const section = await screen.findByRole("region", { name: /^À traiter/ });
+    expect(within(section).queryByRole("button")).toBeNull();
+    const to = (name: string) => within(section).getByRole("link", { name }).getAttribute("href");
+    expect(to("Voir les versions : Version incompatible sur dev-server-3")).toBe("#/configuration/versions");
+    expect(to("Voir l'atelier : Atelier en échec : demo-site-feat-export")).toMatch(/^#\/workspaces\/.+demo-site-feat-export$/);
+    expect(within(section).getAllByRole("listitem")).toHaveLength(issues.length);
   });
 
   it("leads to a section with the keyboard, and moves the focus to its title", async () => {

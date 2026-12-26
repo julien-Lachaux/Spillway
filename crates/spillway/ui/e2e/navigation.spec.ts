@@ -52,7 +52,7 @@ test("goes from a list to a detail and back, and follows the history", async ({ 
   await expect(title(page)).toHaveText("demo-site-fix-login");
 
   await menu(page).getByRole("link", { name: "Aperçu" }).click();
-  await main.getByRole("link", { name: "Voir : Tâche en échec : Export the list" }).click();
+  await main.getByRole("link", { name: "Voir la tâche : Tâche en échec : Export the list" }).click();
   await expect(title(page)).toHaveText("Export the list");
 });
 
@@ -78,7 +78,7 @@ test("filters the lists", async ({ page }) => {
 
   await show(page, "Journal");
   await choose(page, page.getByLabel("Environnement", { exact: true }), "dev-server-1");
-  await expect(page.getByRole("main").locator("tbody tr")).toHaveCount(1);
+  await expect(page.getByRole("list", { name: "Journal" }).getByRole("listitem")).toHaveCount(1);
 });
 
 test.describe("g then a letter", () => {

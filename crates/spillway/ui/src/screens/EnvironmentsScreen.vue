@@ -3,9 +3,10 @@ import PageHeader from "../components/PageHeader.vue";
 import RolePills from "../components/RolePills.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import type { EnvironmentSnapshot } from "../data/types";
+import { shortTime } from "../format";
 import { environmentName, hasRole } from "../model";
 import { href } from "../route";
-import { text } from "../strings";
+import { overviewText, text } from "../strings";
 
 defineProps<{ environments: EnvironmentSnapshot[] }>();
 
@@ -36,7 +37,7 @@ const compatibility = (environment: EnvironmentSnapshot) =>
         <tr><th v-for="column in text.environmentColumns" :key="column" scope="col">{{ column }}</th></tr>
       </thead>
       <tbody>
-        <tr v-for="environment in environments" :key="environmentName(environment)">
+        <tr v-for="environment in environments" :key="environmentName(environment)" :class="{ 'is-stale': environment.status === 'stale' }">
           <th scope="row">
             <a v-if="environment.name !== null" :href="href('environments', environment.name)">{{ environment.name }}</a>
             <template v-else>{{ environment.address }}</template>
@@ -49,6 +50,9 @@ const compatibility = (environment: EnvironmentSnapshot) =>
           <td>{{ environment.name === "local" ? text.accessLocal : text.accessSsh }}</td>
           <td>
             <StatusBadge :status="environment.status" />
+            <span v-if="environment.status === 'stale' && environment.last_contact" class="detail">
+              <span class="stale-tag">{{ overviewText.staleAt(shortTime(environment.last_contact)) }}</span>
+            </span>
             <!-- An unreachable or incompatible environment says why in a banner above. -->
             <span v-if="environment.reason && (environment.status === 'error' || environment.status === 'unconfirmed')" class="detail">{{ environment.reason }}</span>
           </td>
