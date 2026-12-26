@@ -107,7 +107,7 @@ agent, as `container` does today.
 
 - **Built: the approval covers the scripts.** A command's fingerprint includes the content of the
   worktree files its argv names, and of those the project lists in `workspace.reads`. A modified
-  script asks for a new approval (`docs/spillway-env.md`). A `workspace.down` that is not approved
+  script asks for a new approval (`docs/en/spillway-env.md`). A `workspace.down` that is not approved
   is not run, and the workspace is removed without it, with a warning.
 - **Built: a container writes only inside its workspace.** Any other writable mount fails the
   workspace instead of warning (`spec-container-engine.md`, section 7.1).
@@ -115,7 +115,7 @@ agent, as `container` does today.
   `agent.start` and `workspace.tests-start` refuse it (`SPILLWAY_OPERATOR_USER`, default
   `spillway-operator`).
 - **Built for remote environments: approvals belong to the operator account**, not to root and not
-  to the agent account (`docs/spillway-env.md`). The desktop application does not approve yet. Rules:
+  to the agent account (`docs/en/spillway-env.md`). The desktop application does not approve yet. Rules:
   - they live outside both home folders, in a folder the operator account owns and the agent
     account can only read; its parents belong to root;
   - `spillway-env` accepts them only if the folder and the file belong to that account (or root)

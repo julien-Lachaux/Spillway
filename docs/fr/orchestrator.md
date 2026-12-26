@@ -1,0 +1,218 @@
+# spillway-orchestrator
+
+[English](../en/orchestrator.md)
+
+Répartit le travail entre les agents des projets. Spécification :
+[spec-orchestrator.md](../../specs/spec-orchestrator.md). Le choix d'un modèle est décrit dans
+[model-routing.md](model-routing.md).
+
+**Fait à ce jour :** les tâches sont créées, travaillées par une session d'agent, relues, puis attendent leur
+publication. Le poste les publie (plus bas).
+
+## Commandes
+
+| Commande | Ce qu'elle fait |
+| --- | --- |
+| `serve` | Tourne jusqu'à son arrêt. Le seul processus qui écrit l'état. Refuse de tourner en root. |
+| `service install\|remove\|status` | `serve` comme service utilisateur systemd. |
+| `rpc` | Lit une requête JSON sur stdin, écrit une ligne de résultat JSON. |
+| `version` | Nom, version et contrats, sur une ligne de JSON. |
+| `routing pick` | Choisit le modèle d'une tâche. |
+
+`spillway-orchestrator service install` fait tourner `serve` comme service utilisateur systemd (sans root), qui démarre
+avec la session et redémarre après un échec ; `service remove` et `service status`. Sur un serveur,
+`loginctl enable-linger` le garde en marche sans session ouverte.
+
+## Requêtes
+
+L'enveloppe, `contract` et les codes de sortie sont ceux de `spillway-env rpc` :
+
+```bash
+echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestrator rpc
+```
+
+| Commande | Arguments | A besoin de `serve` |
+| --- | --- | --- |
+| `version`, `status` | aucun | Non |
+| `task.list` | `project?`, `state?`, `full?` (tâches entières, les 50 dernières entrées du journal) | Non |
+| `task.show`, `task.log` | `task` | Non |
+| `project.assign` (opérateur) | `project`, `environments[]`, `max_attempts?` (1 à 100, 6 par défaut), `session_timeout_seconds?` (60 à 86400, 7200 par défaut) | Oui |
+| `task.approve` (opérateur) | `task`, `level`, `by`, `reason?` | Oui |
+| `task.stop`, `task.retry` | `task` | Oui |
+| `task.publication` (opérateur) | `task`, `number`, `title` | Oui |
+| `task.pull-request` (opérateur) | `task`, `state` (`open`, `merged`, `closed`), `done?` (avec `closed` : la tâche est faite) | Oui |
+| `task.link` (opérateur) | `task`, `card` (`id`, `title`, `list`) | Oui |
+| `project.export`, `project.release` (opérateur) | `project` | Oui |
+| `project.import` (opérateur) | `project`, `tasks[]`, `rules?` (ce qu'a donné `project.export`) | Oui |
+| `rule.list` | `project?` | Non |
+| `rule.runs` | `project`, `rule` | Non |
+| `rule.enable` (opérateur) | `project`, `rule`, `environment`, `enabled` | Oui |
+| `provider.list` | `test?` | Non |
+| `event.list` | `after?` | Non |
+| `task.create` | `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | Oui |
+
+`task.create` a besoin de la matrice (`routing.toml`) de cette machine, pour vérifier le niveau. `type` et `agent`
+prennent les valeurs du journal. Un agent que le projet désactive fait échouer la tâche (`agent_inactive`) au moment où
+il démarrerait.
+
+## Commandes du client
+
+Depuis le poste, pour l'opérateur :
+
+```bash
+spillway orchestrator assign <project> <env>... [--orchestrator <env>] \
+    [--max-attempts <n>] [--session-timeout <seconds>]
+spillway orchestrator status [--orchestrator <env>] [--json]
+spillway task link <task-id> --card <id> --title <title> --list <list> [--orchestrator <env>]
+spillway task done <task-id> [--orchestrator <env>]
+```
+
+- `assign` confie le projet à l'orchestrateur de `--orchestrator` (`local` par défaut) ; ses tâches tournent sur les
+  environnements listés, dans cet ordre. Chacun doit être connu (`spillway env ls`), et une cible distante dont les
+  rôles sont connus doit avoir le rôle `orchestrator`. Tous les autres environnements connus sont d'abord interrogés :
+  si l'un gère déjà le projet, ou ne peut pas être vérifié, rien n'est attribué. Un environnement injoignable n'est
+  laissé de côté que si ses rôles, tels que lus en dernier, n'incluent pas `orchestrator`. Pour changer
+  d'orchestrateur, utilisez `spillway task move`.
+- `status` liste, pour chaque environnement connu, les projets que gère son orchestrateur, leurs environnements et
+  depuis quand. Il ne change rien. Un environnement qui ne peut pas être interrogé est listé `unreachable` (ou
+  `incompatible`, `error`) et la commande réussit, sauf si c'est celui nommé avec `--orchestrator`. Celui qui ne répond
+  pas et dont les rôles, tels que lus en dernier, n'incluent pas `orchestrator` est omis, comme l'est un poste sans
+  `spillway-orchestrator`.
+- `link` enregistre la carte d'une tâche, avec l'identifiant, le titre et la liste donnés : le client ne lit aucun
+  tableau de cartes.
+- `done` est décrit dans [Publication](#publication).
+
+## Environnements
+
+Les environnements d'un projet sont joints par leur nom : `local` lance `spillway-env` sur cette machine, tout autre nom
+est lu dans `environments.toml`, à côté de la matrice, avec sa clé d'hôte confirmée (le fichier qu'écrit
+`spillway env add`). Un orchestrateur distant a besoin de ce fichier et de `known_hosts.d/`, et d'une clé SSH que chaque
+environnement restreint à `spillway-env`.
+
+Un projet porte le même nom que dans la matrice ; il correspond au dépôt `[<group>/]<project>` d'un environnement par sa
+dernière partie.
+
+## Ce que fait `serve`
+
+**Pas encore sans surveillance** (décision de l'opérateur, 2026-12-26) : l'étape 1 de la
+[spec](../../specs/spec-hostile-agent.md#order) vient d'abord. Restez présent pendant que `serve` fait tourner
+des tâches.
+
+Toutes les 5 secondes, la tâche la plus ancienne d'abord :
+
+- **Une tâche en attente** prend le premier environnement de son projet qui répond, a le rôle `dev`, porte le dépôt, a
+  une place libre et un fournisseur configuré pour un modèle qui peut être choisi. Puis `workspace.up` sur la branche
+  `task/<day>-<id>`, un `start` dans le journal, et `agent.start`. Une tâche garde son environnement une fois que son
+  travail y est.
+- **Une tâche en cours** est lue avec `agent.show`. Une session disparue est une tentative en échec (`interrupted`).
+  Passé le délai, elle est arrêtée.
+- **Une session qui dit `done`** est suivie des tests du projet (`workspace.tests-start`, `tests-show`), si sa branche de
+  base en déclare. Ils doivent passer : un run rouge est un échec, et le `fixer` reçoit la fin de la sortie. Un runner
+  injoignable, une commande ou une approbation manquante, ou des fichiers non commités font attendre la tâche (`runner`,
+  `operator`) ; elle ne passe jamais à la suite.
+- **Une tentative terminée** est inscrite au journal (`finish`). Un travail réussi passe en `review` ; tout le reste fait
+  une nouvelle tentative, jusqu'à `max_attempts` depuis le dernier `task.retry`. Après un quota ou une erreur du
+  fournisseur, le modèle est mis de côté une heure.
+
+- **Un travail fini est relu** par `review-code` puis `review-security`, chacun dans une session du même workspace, avec
+  un autre modèle que celui de l'auteur. Le verdict est la dernière ligne du relecteur, avec un code choisi pour ce tour.
+  `changes` ou `rejected` est un échec : un `fixer` reçoit les remarques. Des tests rouges, une revue refusée et `gave-up`
+  sont des échecs, et deux échecs font monter la tâche d'un niveau (`max_failures` de la matrice). Une session sans
+  verdict, ou une branche qui a changé entre-temps, n'est pas un échec : elle est refaite, et après trois de suite
+  seulement toutes les 5 minutes.
+
+| Attend | Sens |
+| --- | --- |
+| `approval` | le niveau le plus haut : `task.approve` |
+| `no_environment`, `limit`, `no_model` | regardé de nouveau après 30 secondes |
+| `operator` | quelque chose a été refusé (voir le journal de la tâche), réessayé après 5 minutes |
+| `environment_unreachable` | tourne toujours là-bas ; jamais relancée ailleurs |
+| `reviewer` | une revue est due ou en cours |
+| `publication` | acceptée : à pousser par le poste |
+
+Un environnement qui a à la fois les rôles `orchestrator` et `dev` ne lance, sans `task.approve`, aucun niveau le plus
+haut accordé par défaut à un projet ou à un rôle : ses agents peuvent lire ce que détient l'orchestrateur. Quand la
+machine de l'orchestrateur a les deux, `serve` le dit au démarrage et `status` le liste dans `warnings`.
+
+La définition de la branche de base (`project.definition`) dit quels agents et quels relecteurs sont actifs, et le
+langage d'une tâche qui n'en nomme aucun.
+
+La même réponse donne la version de Spillway qu'épingle la branche de base dans `.spillway/lock.toml`. Un projet sans ce
+fichier n'épingle rien. Sinon, la version doit être exactement celle de l'orchestrateur : tant qu'elle ne l'est pas, les
+tâches du projet attendent avec `operator` et leur journal dit quelle version installer. Elles attendent aussi quand le
+fichier ne peut pas être lu, ou quand le `spillway-env` de l'environnement est trop ancien pour le donner. Aucun autre
+environnement n'est alors essayé : l'épinglage est celui du projet, donc mettez à jour un clone en retard. Une revue due
+attend aussi.
+
+Les requêtes qui changent quelque chose sont traitées une à la fois, et `task.stop` appelle l'environnement. Un seul
+`workspace.up` à la fois : s'il est long, il retarde les autres tâches.
+
+## Règles
+
+**Pas encore sur une machine où des agents tournent sans surveillance** : un compte opérateur séparé ne suffit pas à
+protéger le choix des règles activées. Tant que l'activation d'une règle ne passe pas par ce compte, n'en activez aucune
+là où des agents tournent sans que personne ne regarde.
+
+Un projet peut définir des réactions dans [`.spillway/rules.toml`](spillway-project.md#règles) : sur un push, une pull
+request ouverte ou une heure du jour, lancer un agent ou un run. `serve` les lit sur la branche de base du projet. Une
+règle ne démarre rien tant que l'opérateur ne l'a pas activée, par environnement :
+
+```bash
+echo '{"contract":1,"command":"rule.enable","actor":"operator","args":{"project":"demo-site",
+  "rule":"security","environment":"dev-server-1","enabled":true}}' | spillway-orchestrator rpc
+```
+
+- Une règle qui lance un agent s'active sur un environnement `dev` du projet, une règle qui lance un run sur un runner
+  qu'utilise un tel environnement. La commande d'un run doit d'abord être approuvée sur l'environnement qui utilise le
+  runner (`spillway-env project approve`).
+- `serve` interroge la forge chaque minute, par la clé de déploiement d'un environnement : il n'y a ni webhook ni jeton.
+  Ce qui était là avant l'activation d'une règle ne démarre rien ; le premier passage qui suit ne fait qu'en prendre note.
+- Sur un poste, les règles ne démarrent que s'il est allumé. Une heure prévue manquée de plus de 10 minutes est listée
+  `skipped`, pas rattrapée.
+- Une pull request venue d'un fork est ignorée.
+- Les agents qui ne font que rendre compte (`project-lead`, `review-*`) finissent en `done` avec leur rapport dans
+  `task.show` (`report`). Le travail d'un autre agent attend sa [publication](#publication).
+- `rule.list` donne chaque règle, où elle est activée et son dernier passage, ou pourquoi les règles ne peuvent pas être
+  lues ; `rule.runs` ses derniers passages, avec un `reason` pour chacun de ceux qui ont échoué ou ont été ignorés.
+
+## Publication
+
+Seul le poste pousse. Pour une tâche qui attend en `publication` :
+
+```bash
+spillway task publish <task-id> --clone <your clone> [--orchestrator <env>]
+spillway task sync <task-id> [--orchestrator <env>]
+```
+
+`publish` récupère dans votre clone la branche depuis l'environnement de la tâche, vérifie que c'est toujours le commit
+qu'ont accepté les relecteurs, pousse ce commit (le hook `pre-push` de votre clone tourne ; la branche n'est jamais
+extraite, donc aucun hook de la branche ne tourne), ouvre la pull request et la signale avec `task.publication`. `sync`
+demande à GitHub ce qu'est devenue la pull request et le signale avec `task.pull-request`. Une fois `merged`, la tâche
+est `done` et `serve` supprime son workspace avec `workspace.down` sans `force` : un worktree avec des changements reste,
+et le journal de la tâche le dit. Une pull request fermée sans fusion laisse la tâche en revue : arrêtez-la, laissez-la,
+ou fermez-la comme faite avec `spillway task done`. `done` demande d'abord à GitHub : il refuse une pull request encore
+ouverte, et signale `merged` si elle est fusionnée. Une tâche sans pull request ne peut pas être fermée comme faite.
+Comme pour une fusion, `serve` supprime ensuite le workspace, sans `force`.
+
+Ni `publish` ni `sync` ne tournent d'eux-mêmes pour l'instant.
+
+## Déplacer un projet, fournisseurs, événements
+
+`spillway task move <project> --from <env> --to <env>` exporte le projet (ses sessions sont arrêtées et leurs tâches
+remises en attente), importe ses tâches une à une sur le nouvel orchestrateur, l'y attribue et libère l'ancien. Un échec
+avant la libération le rend à l'ancien. Les approbations restent dans le journal de l'ancienne machine : une tâche du
+niveau le plus haut a de nouveau besoin de `task.approve`. Les événements du journal restent là où ils ont été écrits.
+
+`provider.list` interroge chaque environnement de développement des projets gérés (`test: true` lance les commandes
+d'essai des fournisseurs). `event.list` donne au plus 1000 événements après le numéro `after` : `task.done`,
+`task.failed`, `task.review_waiting` (une tâche attend maintenant sa publication) et `environment.unreachable`. Ils sont
+gardés dans `events.jsonl`, dans le dossier d'état, sans limite.
+
+## État
+
+`spillway/orchestrator/` sous `$XDG_STATE_HOME` ou `~/.local/state` : dossiers en mode 700, fichiers en mode 600, un
+fichier JSON par tâche. Les consignes peuvent contenir du code privé : le dossier reste sur la machine. Une tâche `done`
+ou `failed` est retirée 90 jours après sa dernière entrée de journal ; une tâche `done` dont le workspace reste à
+supprimer est gardée. Au démarrage, `serve` reprend d'après les fichiers : une tâche en cours dont la session a disparu
+est une tentative en échec (`interrupted`).
+<!-- translates: a65f561ad47168d6cad22d8be8249537054feee8 -->

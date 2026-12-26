@@ -19,7 +19,7 @@ The full plan, decisions and lessons learned live in the Spillway project docs
 (`claude/plan-setup-vps-dev.md`, `contexte.md`). This README is the practical summary.
 
 **Vocabulary.** The machine is the *environment*; each branch of a project runs in a *workspace*
-(worktree, running app, URL). See [docs/glossary.md](../../docs/glossary.md). `spillway-env` is
+(worktree, running app, URL). See [docs/en/glossary.md](../../docs/en/glossary.md). `spillway-env` is
 the CLI of the environment; its `workspace` subcommands manage the workspaces.
 `environment.conf` is the machine's file.
 
@@ -30,7 +30,7 @@ the CLI of the environment; its `workspace` subcommands manage the workspaces.
 | `vps/` | on the VPS, as **root** | `bootstrap.sh`, `podman-setup.sh` |
 | `agent/` | on the VPS, as **spillway-agent**; installed in `/usr/local/lib/spillway/setup/` | `traefik-setup.sh`, `git-identity-setup.sh`, `runq-client-setup.sh` (run by `spillway-env setup`, the last one when a runner is given), `claude-agent-setup.sh` (run by hand) |
 | `bin/` | installed in `/usr/local/bin` on the VPS | `repo-add.sh`, `spillway-env.sh`, `spillway-group.sh`, `spillway-git-identity.sh`, `spillway-migrate.sh`, `spillway-update.sh`, `claude-trust.sh`, and `spillway-settings.sh`, the library they read their settings with |
-| `client/` | on the operator's workstation | `spillway-agent-run.sh`: starts an agent with the read-only GitHub token only (see [docs/agents-github-readonly.md](../../docs/agents-github-readonly.md)) |
+| `client/` | on the operator's workstation | `spillway-agent-run.sh`: starts an agent with the read-only GitHub token only (see [docs/en/agents-github-readonly.md](../../docs/en/agents-github-readonly.md)) |
 | `migrations/` | installed in `/usr/local/lib/spillway/migrations/` on the VPS | `NNNN-<name>.sh` layout migrations, applied by `spillway-migrate` (root) |
 | `runq/` | `server/`: on a runner, as its work account; `client/`: on dev environments and the operator workstation | run queue for heavy runs (`runq`, `runq-gate`, `runq-remote`), see [specs/spec-runq.md](../../specs/spec-runq.md) |
 | `verify/` | from a client on the Tailnet, except `verify-workspaces.sh` (on the VPS, installed in `/usr/local/lib/spillway/verify/`) | `verify-access.sh`, `verify-podman.sh`, `verify-http.sh`, `verify-workspaces.sh` |
@@ -389,7 +389,7 @@ workspace gets a worktree in `<project-dir>/worktrees/<slug>` and the URL
 **This Bash `spillway-env` applies none of the isolation refusals between workspaces.** A
 container may mount `~/.ssh`, a Spillway folder or another workspace's volume, or take another
 workspace's name on the shared network: nothing is refused or warned about. Only the Rust binary
-[refuses these](../../docs/spillway-env.md#what-a-workspaces-containers-may-not-take). After
+[refuses these](../../docs/en/spillway-env.md#what-a-workspaces-containers-may-not-take). After
 `up`, the Bash tool does run the rest of the audit (engine socket, privileges, capabilities,
 limits, ports and namespaces: every criterion of the
 [container engine spec](../../specs/spec-container-engine.md) but 10 and 11).
@@ -433,7 +433,7 @@ It is still the one on existing environments. The refusals of the Rust `spillway
 alias of another workspace; mounts of `~/.ssh`, `/run`, Spillway's folders or another
 workspace's volume, read-only ones included) and its `shared_mount` warnings have not been
 ported: here a container may take them
-([what the Rust binary checks](../../docs/spillway-env.md#what-a-workspaces-containers-may-not-take)).
+([what the Rust binary checks](../../docs/en/spillway-env.md#what-a-workspaces-containers-may-not-take)).
 
 Spillway does not choose how the project creates its containers and does not change them: the
 project declares the settings itself. On **each** container:
@@ -596,7 +596,7 @@ The human operator logs in as `spillway-operator` (`SPILLWAY_OPERATOR_USER`), by
 tailnet. It is the only account that can become root (`/bin/su -`, root password). `spillway-agent`
 stays the account of agents and of the Spillway client. Root SSH login stays disabled. With the Rust
 `spillway-env`, it is also the only account that approves the commands of the projects
-([how](../../docs/spillway-env.md#approval-of-project-commands)).
+([how](../../docs/en/spillway-env.md#approval-of-project-commands)).
 
 - Use a **separate SSH key with a passphrase** for it: agents may run on your workstation. Keep it
   out of any ssh-agent they can reach (`IdentityAgent none` in `ssh_config.snippet`). The server

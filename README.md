@@ -1,5 +1,7 @@
 # Spillway
 
+[Français](README.fr.md)
+
 A reusable multi-agent development system, written in Rust (five binaries: `spillway`,
 `spillway-env`, `spillway-orchestrator`, `spillway-project`, `spillway-log`). Projects receive Spillway's
 managed files through `spillway-project`, which pins the Spillway version per project in a
@@ -20,21 +22,20 @@ environment is the Bash scripts of [scripts/vps-dev-setup/](scripts/vps-dev-setu
 
 ## Documentation
 
+In [English](docs/en/README.md) and in [French](docs/fr/README.md): start with
+[getting started](docs/en/guide/start.md). The same pages make a site, built with
+[mdBook](https://rust-lang.github.io/mdBook/) by `scripts/docs/build.sh` and published on GitHub Pages
+from `main` once Pages is turned on for the repository.
+
 | Guide | About |
 | --- | --- |
-| [Installing and updating](docs/install.md) | the binaries of an environment |
-| [`spillway-env`](docs/spillway-env.md) | command line, RPC, settings, update service |
-| [Environments and workspaces](docs/environments.md) | `spillway env` and `spillway workspace` |
-| [Desktop application](docs/desktop.md) | building and running the interface |
-| [Creating and deploying a project](docs/projects.md) | `spillway github` and `spillway project` |
-| [`spillway-project`](docs/spillway-project.md) | adopting Spillway in a project |
-| [`spillway-log`](docs/spillway-log.md) | recording agent attempts |
-| [Orchestrator](docs/orchestrator.md) | tasks, reviews and publication |
-| [Model routing](docs/model-routing.md) | the model matrix, the pick, the review |
-| [Weekly review](docs/weekly-review.md) | collecting the journals and scheduling the review |
-| [Releases](docs/releases.md) | tag, sign, publish; the release key |
-| [Read-only GitHub for agents](docs/agents-github-readonly.md) | the agents' token |
-| [Glossary](docs/glossary.md) | environment, project, workspace |
+| [Getting started](docs/en/guide/start.md) | from the first launch to the first workspace |
+| [Set up GitHub](docs/en/guide/github.md) | your GitHub App and your account |
+| [Troubleshooting](docs/en/guide/troubleshooting.md) | the messages, and what to do |
+| [Installing and updating](docs/en/install.md) | the binaries of an environment |
+| [Desktop application](docs/en/desktop.md) | building and running the interface |
+| [Every page](docs/en/README.md) | the commands, the orchestrator, the model routing |
+| [Releases](docs/en/releases.md) | tag, sign, publish; the release key |
 | [Desktop view](crates/spillway/ui/README.md) | the interface of the desktop application (fake data in a browser) |
 
 ## Contents
@@ -46,9 +47,10 @@ environment is the Bash scripts of [scripts/vps-dev-setup/](scripts/vps-dev-setu
   `spillway-engine` (container engine abstraction), `spillway-routing` (model matrix),
   `spillway-ui-data` (data of the desktop application) and `spillway-ui-commands` (its
   commands). The Tauri shell of the application is a workspace of its own
-  ([desktop](docs/desktop.md)). CI (`.github/workflows/ci.yml`) builds, tests and lints on
+  ([desktop](docs/en/desktop.md)). CI (`.github/workflows/ci.yml`) builds, tests and lints on
   pull requests and on pushes to `main` and `develop`, and on a version tag (`v*`) drafts a
-  release for Linux and Windows, on x86_64 and ARM64, with its SHA-256 checksums, which the operator signs and publishes ([releases](docs/releases.md)).
+  release for Linux and Windows, on x86_64 and ARM64, with its SHA-256 checksums,
+  which the operator signs and publishes ([releases](docs/en/releases.md)).
 - [scripts/vps-dev-setup/](scripts/vps-dev-setup/README.md): set up and run a remote
   development environment (Tailscale-only SSH, rootless Podman, Traefik with a wildcard
   certificate, one workspace per branch). Interim Bash tooling; the Rust `spillway-env` will

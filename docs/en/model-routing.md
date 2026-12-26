@@ -1,10 +1,12 @@
 # Model routing: user guide
 
+[Français](../fr/model-routing.md)
+
 The matrix says which models exist and at which level of difficulty each one may be used.
 It is one file, `routing.toml`, written by the operator only. No Spillway command changes it.
 From it and from the [attempt journal](spillway-log.md), Spillway picks the model of a task and
 proposes corrections that you apply by hand.
-Specification: [spec-model-routing.md](../specs/spec-model-routing.md).
+Specification: [spec-model-routing.md](../../specs/spec-model-routing.md).
 
 | Step | Command |
 | --- | --- |
@@ -21,7 +23,7 @@ Not built yet: the session wrapper that records attempts by itself and the copy 
 `routing.toml` to the environments. No command calls a model.
 
 The examples use the placeholder names of the
-[example matrix](../crates/spillway-routing/examples/routing.toml) and can be run in order from
+[example matrix](../../crates/spillway-routing/examples/routing.toml) and can be run in order from
 the root of the repository, with the binaries on `PATH`. They write under your home folder: to
 try them without touching your own matrix and journal, first run
 `export HOME=$(mktemp -d); unset XDG_CONFIG_HOME`.
@@ -43,7 +45,7 @@ refused file stops `show`, `pick`, `review`, `spillway-log start` and `spillway-
 **Where it is.** Default place: `$XDG_CONFIG_HOME/spillway/routing.toml`, else
 `~/.config/spillway/routing.toml`; on Windows `%APPDATA%\spillway\routing.toml`.
 `--file <path>` reads another one. Start from the
-[example](../crates/spillway-routing/examples/routing.toml), whose names are placeholders.
+[example](../../crates/spillway-routing/examples/routing.toml), whose names are placeholders.
 
 | Table | Keys |
 | --- | --- |

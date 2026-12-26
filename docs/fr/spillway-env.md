@@ -1,0 +1,711 @@
+# `spillway-env` (Rust) : ligne de commande et RPC
+
+[English](../en/spillway-env.md)
+
+Un binaire par environnement, lancé sous le compte des agents, jamais en root (sauf `setup`, `install` et `self-update`
+sur un environnement distant). Il ne pose jamais de question. Les résultats vont sur stdout, les messages sur stderr.
+
+Implémentés aujourd'hui : `version`, `environment info|check|stats|history`,
+[`metrics collect|install`](#historique-du-cpu-et-de-la-mémoire), [`journal export`](#journal-des-tentatives),
+[`run list|output`](#runs-dun-runner), les commandes [`repo`](#dépôts-et-clés-de-déploiement) et
+[`identity`](#identité-git), `workspace list|show|up|down|stats|logs`, `worktree list|remove`, `route list|remove` et
+[`project approve`](#approbation-des-commandes-du-projet), et
+`environment request-limit|request-update|request-roles|request-runner`
+([demandes](#demandes-et-service-de-mise-à-jour)), [`install`](install.md) et `self-update`.
+Sur un [environnement local](#environnement-local) : `setup`, et les demandes sont appliquées aussitôt.
+Sur un environnement distant, root lance [`setup`](#réglages).
+Les autres commandes du contrat répondent `unknown_command`. L'outil Bash de
+[scripts/vps-dev-setup/](../../scripts/vps-dev-setup/README.md) reste la référence tant que ce binaire n'est pas livré.
+Les appels qui changent quelque chose sont inscrits au [journal des appels](#journal-des-appels).
+
+## Ligne de commande
+
+```bash
+spillway-env version
+spillway-env environment info [--json] [--actor <actor>]
+```
+
+La sortie est du texte simple ; `--json` affiche la ligne de résultat décrite plus bas. `<actor>` est `operator`,
+`orchestrator` ou `provider/model@version` ; sans l'option, c'est `$SPILLWAY_MODEL`, sinon `unknown`. Il est déclaré, pas
+vérifié : sur un environnement distant, [`project approve`](#approbation-des-commandes-du-projet) regarde le compte à la place.
+
+## Environnement local
+
+Un poste de travail est un environnement comme un serveur : mêmes commandes, mêmes workspaces et même disposition, le tout
+sous le compte de l'opérateur, sans root. Ses réglages sont `~/.config/spillway/environment.conf`, et ses URL sont
+`http://<slug>.localhost:<port>` : utilisez l'`url` que rend une commande, n'en construisez jamais une.
+
+Il lui faut Git, `curl`, Podman 5.1 ou plus récent sans root et une session utilisateur systemd (sous WSL, `systemd=true`
+dans `/etc/wsl.conf`). Puis :
+
+```bash
+spillway-env setup --operator "Jane Doe"     # [--name] [--port] [--image] [--runner]
+spillway-env environment check
+spillway-env repo prepare https://github.com/acme/demo-site   # then add the key, and repo clone
+spillway-env project approve demo-site --actor operator       # if it declares commands: read
+spillway-env project approve demo-site --actor operator --fingerprint <shown>    # then approve
+spillway-env workspace up demo-site fix/login
+```
+
+`setup` peut être relancé ; il garde ce qu'on ne lui demande pas de changer. Il
+
+- écrit les réglages manquants : nom `local`, rôles `sensei,dev`, et le runner donné avec `--runner <name>` (un runner ou
+  des rôles déjà fixés sont gardés, avec un avertissement pour un runner) ;
+- crée le réseau de bordure et télécharge l'image Traefik si elle est absente ;
+- écrit `~/.config/spillway/traefik/traefik.yml` et l'unité utilisateur
+  `~/.config/containers/systemd/traefik.container` (`traefik.service`, conteneur `spillway-proxy`, épinglé à l'image
+  téléchargée) ;
+- la démarre et attend qu'elle réponde sur `127.0.0.1:<port>` ; avec SELinux, son démarrage réétiquette
+  `~/.config/spillway/traefik` pour que des conteneurs puissent le lire ;
+- installe et démarre le [collecteur de mesures](#historique-du-cpu-et-de-la-mémoire).
+
+Le proxy n'écoute que sur l'adresse de bouclage, en HTTP simple, n'a pas d'API et aucun accès à Podman. Le port est
+`SPILLWAY_PROXY_PORT`, 8880 par défaut, puisqu'un proxy sans root ne peut pas prendre le 80 ; lancez `setup --port <port>`
+pour le changer, puis `workspace up` sur les workspaces existants pour renouveler leurs URL. Lancez-le sans root ; il
+refuse (`not_permitted`) en root, ou quand il trouve un `traefik.service`, une unité (celle du collecteur comprise) ou une
+configuration de proxy qu'il n'a pas écrits.
+
+L'unité démarre avec la session de l'utilisateur ; `loginctl enable-linger` la démarre au lancement de la machine. Pour
+mettre à jour Traefik, lancez `setup --image docker.io/library/traefik:<version>`. Pour retirer le proxy :
+
+```bash
+systemctl --user stop traefik.service
+rm ~/.config/containers/systemd/traefik.container
+systemctl --user daemon-reload
+```
+
+Les navigateurs résolvent `*.localhost` vers la machine elle-même. D'autres programmes non : pour eux,
+`curl --resolve <host>:<port>:127.0.0.1 <url>`.
+
+`spillway-env environment request-limit --max-workspaces <n>` (ou `--max-runs <n>`, rôle `runner`) écrit la limite dans le
+fichier de réglages, en gardant ses autres lignes. Il refuse moins de workspaces qu'il n'en existe, et plus de runs que
+`SPILLWAY_MAX_RUNS_CEILING`. Arguments RPC : `max_workspaces` ou `max_runs`, un seul des deux ; la réponse est
+`{"limits":{...}}`, comme dans `environment info`. Sur un environnement distant, c'est une
+[demande](#demandes-et-service-de-mise-à-jour).
+
+Les autres demandes sont aussi appliquées aussitôt, avec les mêmes règles de refus que sur un environnement distant ; la
+réponse est `{"request":{"kind","value","state":"done"}}`.
+
+- `request-roles <role,...>` écrit `SPILLWAY_ROLES` ; un `sensei` déclaré reste. Ajouter `orchestrator` télécharge d'abord
+  `spillway-orchestrator`, à la version installée, dans `~/.local/bin` ; le retirer supprime ce fichier si Spillway l'a
+  installé.
+- `request-runner <name>|--none` écrit ou retire `SPILLWAY_RUNNER`.
+- `request-update <version>` remplace, dans `~/.local/bin`, les binaires notés par [`install`](install.md), et eux seuls.
+  Un fichier modifié depuis n'est jamais remplacé. Pendant qu'un agent ou une commande de workspace tourne, il répond
+  `busy` : redemandez plus tard. `environment info` donne la dernière dans `update`. Il n'y a pas de mise à jour
+  automatique quotidienne sur un environnement local.
+
+Les téléchargements faits par `request-update` et `request-roles` doivent être signés, comme pour le
+[service de mise à jour](#le-service) : sans `/etc/spillway/release.pub`, que seul root écrit, ils répondent
+`not_configured`.
+
+## Dépôts et clés de déploiement
+
+Une clé de déploiement par dépôt et par environnement, avec le droit d'**écriture**, ajoutée sur la forge à la main.
+`spillway-env` n'appelle aucune API de forge et ne détient aucun jeton. github.com et gitlab.com (avec sous-groupes).
+
+```bash
+spillway-env repo prepare https://github.com/acme/demo-site   # prints the public key and the page
+spillway-env repo clone https://github.com/acme/demo-site     # once the key is added
+spillway-env repo list
+spillway-env repo check demo-site            # what the forge accepts now
+spillway-env repo move demo-site shop        # into the group "shop"; --root to move it back
+spillway-env repo remove shop/demo-site      # the answer names the key to delete on the forge
+```
+
+`prepare --rotate` remplace une clé révoquée. Un projet est `<project>` ou `<group>/<project>`
+([disposition](../../specs/spec-spillway-layout.md)) ; un nom seul doit être unique. Un projet qui a des workspaces ne peut
+être ni déplacé ni supprimé. `remove` refuse aussi des changements non commités, des commits absents du dépôt distant et des
+« stashes », sauf avec `--force` ; les documents de `briefs/` restent.
+
+Les clés (`~/.ssh/repos/`), les alias (`~/.ssh/config.d/`) et les clés d'hôte épinglées des forges sont ceux de `repo-add`.
+Les commandes qui changent quelque chose sont refusées pendant une migration, ou quand la machine n'est pas à la version 4
+de la disposition.
+
+Arguments RPC : `url`, `rotate`, `project`, `force`, `group` (`null` pour la racine).
+
+## Identité Git
+
+```bash
+spillway-env identity setup --github-email <address> --gitlab-email <address>
+spillway-env identity status
+eval "$(spillway-env identity export mistral/devstral-2@25.12)"   # or --human (operator)
+```
+
+`setup` fait refuser par Git un commit sans nom déclaré (`user.useConfigOnly`) et prendre l'adresse e-mail selon la forge du
+dépôt distant. Les adresses ne sont jamais réaffichées. Le nom de l'opérateur est `SPILLWAY_OPERATOR` dans le fichier de
+réglages.
+
+Arguments RPC : `model` ou `human` (`identity.show`), `emails.github` et `emails.gitlab` (`identity.setup`).
+`identity export` n'existe qu'en ligne de commande.
+
+## Workspaces
+
+```bash
+spillway-env workspace up <project> <branch> [--base <ref>]
+spillway-env workspace down <slug> [--force]
+spillway-env workspace list [--project <project>]
+spillway-env workspace show|stats <slug>
+spillway-env workspace logs <slug> [--container <name>] [--tail <n>]
+spillway-env worktree list [--project <project>]
+spillway-env worktree remove <path> [--force]
+spillway-env route list [--probe]
+spillway-env route remove <host or URL>
+```
+
+`<project>` est `<project>`, `<group>/<project>` ou le chemin du clone. Dans une requête, les arguments ont les mêmes noms
+(`repo`, `branch`, `base`, `slug`, `force`, `project`, `container`, `tail`, `path`, `probe`, `address`).
+
+`up` crée le worktree, lance la commande `workspace.up` de `.spillway/project.toml` (une liste argv, lancée depuis le
+worktree sans shell), contrôle les conteneurs, écrit la route et attend l'URL. L'appeler de nouveau relance la commande. La
+commande reçoit `SPILLWAY_WORKSPACE_SLUG|NAME|HOST|URL`, `SPILLWAY_ENV_NAME`, `SPILLWAY_EDGE_NETWORK` et
+`SPILLWAY_CONTAINER_CPUS|MEMORY|PIDS|CAPABILITIES`, plus un environnement minimal (`HOME`, le `PATH` du système, la session
+utilisateur) : rien d'autre de l'appelant. Son délai est le `timeout_seconds` du projet, sinon
+`SPILLWAY_HOOK_TIMEOUT_SECONDS` (300), et jamais plus de `SPILLWAY_HOOK_TIMEOUT_MAX_SECONDS` (1800). Sans `workspace.up`, le
+workspace n'est qu'un worktree et n'a pas d'URL.
+
+Un worktree dont le `.spillway/lock.toml` épingle un Spillway plus récent que ce `spillway-env` est refusé
+(`project_requires_newer`) par `up`, `agent start`, `workspace.tests-start` et `workspace.changes` : mettez à jour
+`spillway-env`. `down` et les autres commandes qui lisent ou nettoient continuent de fonctionner.
+
+`up` et `down` ne lancent une commande qu'une fois que l'opérateur
+[l'a approuvée](#approbation-des-commandes-du-projet), avec les scripts qu'elle lance.
+
+Le compte opérateur (`SPILLWAY_OPERATOR_USER`, `spillway-operator` par défaut) ne lance ni agent ni commande de projet : sous
+ce compte, `up`, `down`, `agent start` et `workspace tests-start` répondent `not_permitted`.
+
+### Ce que les conteneurs d'un workspace ne peuvent pas prendre
+
+**Seul le binaire Rust le fait.** Le `spillway-env` en Bash de
+[scripts/vps-dev-setup/](../../scripts/vps-dev-setup/README.md), encore utilisé sur les environnements existants, n'applique
+aucune de ces règles : rien n'y est refusé ni signalé, et elles n'y ont pas été portées.
+
+Après la commande, `up` contrôle chaque conteneur du workspace selon la section 9 de
+[la spec du moteur de conteneurs](../../specs/spec-container-engine.md). Deux règles concernent ses voisins. Une violation
+fait échouer le workspace (`posture_violation`), arrête ses conteneurs et retire sa route ; le message nomme le conteneur et
+la raison.
+
+**Politique de redémarrage.** Les politiques de redémarrage ne sont pas permises dans un workspace : aucun conteneur ne peut
+en avoir (`always`, `unless-stopped`, `on-failure`). **Un projet dont le fichier compose utilise `restart:` doit le retirer**
+(ou le mettre à `"no"`) avant son prochain `up`, qui échoue sinon. La politique d'un conteneur refusé est retirée avant son
+arrêt : un `up` suivant qui ne fait que redémarrer le même conteneur passe donc ; un conteneur recréé depuis un fichier
+compose inchangé est refusé de nouveau. Si la politique ne peut pas être retirée, le message le dit, et vous supprimez le
+conteneur vous-même.
+
+**Noms.** Un conteneur ne peut avoir, sur aucun réseau, le nom ou l'alias d'un autre workspace (`ws-<other>…`). `up` regarde
+aussi tous les conteneurs en marche du réseau partagé : celui qui prend un nom de ce workspace sans lui appartenir, ou qui
+n'appartient à aucun workspace et prend le nom d'un autre, est arrêté aussi.
+
+**Écrire hors du workspace.** Un conteneur ne peut écrire que dans le worktree du workspace et dans les volumes du
+workspace : ceux nommés d'après lui (`ws-<slug>_…`), étiquetés pour lui, ou anonymes et créés par ses conteneurs. Tout autre
+montage en écriture est refusé, quel qu'il soit : un dossier de l'environnement, le dossier `.git` du clone, un volume de
+cache partagé par plusieurs workspaces. Montez-le en lecture seule, ou donnez le sien à chaque workspace.
+
+**Montages.** Aucun conteneur ne peut monter, en lecture seule ou non :
+
+- `~/.ssh` ;
+- quoi que ce soit sous `/run` ou `/var/run` ;
+- un dossier de Spillway : `~/spillway` (ou `SPILLWAY_ROOT`), `~/.config/spillway`, `~/.local/state/spillway`,
+  `~/.cache/spillway`, `/etc/spillway`, `/var/lib/spillway`, `/var/cache/spillway`, `/var/log/spillway`,
+  `/usr/local/lib/spillway` ;
+- un dossier qui contient l'un d'eux (le dossier personnel, `/`), ou un lien qui y mène ;
+- le stockage du moteur, ou le volume d'un autre workspace : un volume nommé ou étiqueté pour lui, ou un volume anonyme que
+  ses conteneurs ont monté en premier. Si le conteneur d'un workspace refusé traîne encore et tient un tel volume, le message
+  le nomme : supprimez-le.
+
+Les exceptions sont le worktree du workspace lui-même et, pour un projet d'un groupe, le dossier `context/` du groupe, en
+lecture seule.
+
+Un dossier que nomment les options d'un volume (`device`, `lowerdir`, `upperdir`, `workdir`) est jugé comme un montage. Une
+option de volume que Spillway ne connaît pas n'affiche qu'un avertissement `shared_mount`.
+
+**Partagés en lecture seule, avec un simple avertissement.** Ces deux-là ne font pas échouer le workspace quand ils sont
+montés **en lecture seule** : `up` affiche un avertissement `shared_mount` et continue.
+
+- Le dossier `.git` du clone du projet (`<root>/<project>/repo/.git`), bien qu'il soit dans un dossier de Spillway. Il montre
+  toutes les branches du projet.
+- Un volume qu'aucun nom ni aucune étiquette ne donne à un workspace, monté aussi par un autre (un cache de paquets que vous
+  remplissez vous-même, par exemple).
+
+**Un projet qui utilise un montage ou un nom refusé doit s'adapter** avant son prochain `up` : copiez ce qu'il lui faut dans
+le worktree au lieu de le monter depuis le dossier personnel, et gardez ses volumes Compose préfixés du nom du workspace (le
+défaut quand le projet Compose est `SPILLWAY_WORKSPACE_NAME`). Un volume partagé exprès a besoin d'un nom qui ne commence pas
+par `ws-`, et se monte en lecture seule.
+
+`up` et `down` affichent leur avancement avant le résultat : des lignes d'événement avec `--json` ou `rpc`, sinon des messages
+sur stderr. Ils continuent quand l'appelant cesse de lire ; `workspace show` donne l'issue. `down` refuse un worktree avec des
+fichiers non commités ou non suivis, sauf avec `--force`, et garde la branche. Les codes de sortie et d'erreur sont ceux du
+contrat.
+
+En ligne de commande, `up` et `down` se lancent depuis le worktree du workspace visé, depuis le clone principal de son projet,
+ou depuis un dossier hors de tout clone et worktree (les sous-dossiers comptent, les liens sont résolus). Depuis un autre projet
+ou un autre workspace, ils sont refusés avec `session_mismatch` avant tout changement ; `details.session` et `details.target`
+donnent les deux côtés. Les appels `rpc` ne sont pas contrôlés. Cela rattrape l'erreur d'un agent, pas un agent hostile, qui
+peut changer de dossier. Les refus sont inscrits au [journal des appels](#journal-des-appels).
+
+Comme les commandes `repo` qui changent quelque chose, `up`, `down`, `worktree remove` et `route remove` sont refusés pendant
+une migration, ou quand la machine n'est pas à la version 4 de la disposition. Pendant que `up` crée un worktree, les commandes
+`repo` qui changent quelque chose répondent `busy`.
+
+`down` ne retire que ce qui est au workspace. Un conteneur qui porte son nom (`ws-<slug>…`) mais est étiqueté comme
+infrastructure partagée ou pour un autre workspace est laissé en place, et peut faire échouer un `up` ultérieur : `down` le
+nomme dans un avertissement `container_kept`, et un `up` en échec le nomme dans son message et dans `details.containers_kept`.
+S'il est un reste, supprimez-le avec le moteur de conteneurs.
+
+L'état est dans `~/.local/state/spillway/`. Les workspaces faits par l'outil Bash ne sont ni listés ni repris, mais ils comptent
+dans la limite et rien de ce qui est à eux n'est touché : supprimez-les avec l'outil Bash.
+
+## Agents
+
+```bash
+spillway-env agent start <slug> --role <role> --provider <name> --model <model> \
+    --brief-file <path> --attempt <n> --timeout-seconds <n> --actor operator
+spillway-env agent show|stop <slug>
+spillway-env agent logs <slug> [--tail <n>]
+spillway-env workspace changes <slug> --base <ref>
+spillway-env provider check [--test]
+```
+
+En RPC, `agent.start` prend `slug`, `role`, `provider`, `model`, `brief` (64 Kio au plus), `attempt` et `timeout_seconds` (86400
+au plus). Il ne prend ni argv ni variable d'environnement. `agent.start` et `agent.stop` sont refusés à un acteur autre que
+`operator` ou `orchestrator`.
+
+**Isolation.** Les agents tournent directement sur l'environnement, sous le compte partagé des agents
+(`agents.isolation = "shared"`, le défaut). Les conteneurs pour les agents ne sont pas encore disponibles : `agent start` répond
+`not_configured` pour un projet dont la définition demande `agents.isolation = "container"`, sur la branche de base par défaut
+(telle que récupérée en dernier) ou dans le worktree du workspace, et quand l'une de ces définitions ne peut pas être lue. Les
+tâches d'un tel projet ne tournent pas tant que les conteneurs ne sont pas disponibles. Tant qu'un projet demande des
+conteneurs, la vérification `isolation` d'`environment check` échoue : elle signale, elle ne bloque rien.
+
+**Les fournisseurs** sont configurés par l'opérateur dans `providers.toml`, à côté du fichier de réglages
+(`/etc/spillway/providers.toml`, à root, sur un environnement distant ; `~/.config/spillway/` sur un environnement local) :
+
+```toml
+[providers.example]
+command = ["/usr/local/bin/example-agent", "{model}", "{role}"]
+test = ["/usr/local/bin/example-agent", "--version"]   # optional
+```
+
+Le programme est un chemin absolu ou un nom de `/usr/local/bin`, `/usr/bin` ou `/bin` ; il n'y a pas de shell. Un argument qui
+vaut exactement `{model}` ou `{role}` est remplacé. Le programme reçoit :
+
+- le brief sur son entrée standard, le worktree du workspace comme dossier courant ;
+- un environnement vidé, avec `HOME`, `PATH`, `SPILLWAY_MODEL`, `SPILLWAY_AGENT_ROLE`, `SPILLWAY_AGENT_ATTEMPT`,
+  `SPILLWAY_AGENT_REPORT`, `SPILLWAY_AGENT_SESSION`, `SPILLWAY_WORKSPACE_SLUG` et l'identité Git du modèle. Les clés des
+  fournisseurs sont l'affaire du programme : Spillway n'en transmet aucune.
+
+**La session** est détachée : elle continue quand l'appelant ou sa connexion a disparu. Une par workspace (`busy`), et
+`workspace down` est refusé avec `busy` tant qu'elle vit, forcé ou non : le message dit de faire d'abord `agent stop`.
+`agent start` et `agent stop` sont pour les acteurs `operator` et `orchestrator` ; l'acteur est déclaré, pas vérifié. Son délai
+la tue. `agent stop` met fin à tous les processus de la session.
+
+**Son résultat** (`agent show`) : `state` (`running`, `exited`), `outcome`, `exit_code`, `started_at` (`null` : jamais de
+session), `finished_at`, `attempt`, `role`, `provider`, `model`. L'issue suit le code de sortie : 0 `done`, 3 `gave-up`, 4
+`quota`, toute autre valeur, un signal ou le délai `error`. `tokens_in` et `tokens_out` valent `null` sauf si le programme écrit
+`{"tokens_in":1,"tokens_out":2}` dans le fichier que nomme `SPILLWAY_AGENT_REPORT`. La session tourne sous le même compte que
+son rapport et son journal : les deux sont ce qu'elle dit, pas une preuve.
+
+`agent logs` donne les dernières lignes de la sortie standard et d'erreur (200 par défaut, 5000 au plus ; les 2 à 4 derniers Mio
+sont gardés), telles quelles : **non fiables**.
+
+`workspace changes` donne le `commit` de tête, si le worktree est `clean`, et les `files` commités depuis que la branche a quitté
+`base` (`origin/<base>` quand le clone l'a) avec les lignes `added` et `removed` (`null` pour un fichier binaire). Il ne récupère
+rien.
+
+`provider check` donne par fournisseur `configured` (son programme est là) et `responds` (`null` sauf avec `--test`, qui lance sa
+commande `test`).
+
+## Définition et tests de la branche de base
+
+```bash
+spillway-env project definition <project> [--base <branch>]
+spillway-env workspace tests-start <slug> --base <branch>
+spillway-env workspace tests-show <slug> [--tail <n>]
+```
+
+`project definition` donne le `commit` de la branche de base (par défaut celle du dépôt distant), le texte de
+`.spillway/project.toml` (`null` quand il n'y en a pas) et les `overlays` d'agents qui s'y trouvent. Il ne lit que ces fichiers,
+dans les objets de Git : l'appelant ne nomme aucun chemin, aucun lien n'est suivi, une surcouche déclarée hors de `.spillway/` ou
+de plus de 32 Kio est listée dans `omitted`. `lock` vaut `null` quand la branche n'a pas de `.spillway/lock.toml`, sinon
+`{"version": …}`, la version de Spillway qu'il épingle (`null` quand le fichier n'en donne pas). `rules` est le texte de
+`.spillway/rules.toml`, `null` quand il n'y en a pas. `--fetch` met d'abord le clone à jour.
+
+`workspace tests-start` (opérateur, orchestrateur ; l'acteur est déclaré, pas vérifié) lance `tests.unit.command` puis
+`tests.e2e.command` de la définition **de la branche de base**, par `runq-remote` depuis le worktree, en arrière-plan. Chaque
+commande a besoin de l'approbation de l'opérateur, comme `up` et `down` (`project approve`, noms `tests.unit` et `tests.e2e`), qui
+couvre les fichiers que nomme son argv. Le worktree doit être propre. `tests-show` donne `state` (`running`, `exited`), le `commit`
+testé, la fin de la sortie et l'`outcome` :
+
+| `outcome` | Sens |
+| --- | --- |
+| `passed` | toutes les commandes déclarées ont fini avec le code 0 |
+| `none` | le projet ne déclare aucun test |
+| `red` | une commande est allée au bout avec un code autre que 0, quel qu'il soit : le runner a dit `runq: end of …: code N, done` |
+| `runner_unreachable` | code 69 sans cette ligne : rien n'a tourné |
+| `timeout`, `cancelled` | code 124 ou 130 sans cette ligne |
+| `error` | `runq-remote` ou le runner a échoué (requête refusée, tout code sans la ligne de fin du runner), ou le run a été perdu |
+
+## Runs des règles
+
+Utilisés par l'orchestrateur pour les [règles](orchestrator.md#règles) d'un projet :
+
+```bash
+spillway-env project refs <project>
+spillway-env rule start <project> <rule> --base <branch> --commit <sha> --id <id>
+spillway-env rule show <id> [--tail <n>]
+```
+
+`project refs` liste les branches et les pull requests de la forge avec leur commit (`git ls-remote`, avec la clé de déploiement).
+`rule start` (opérateur, orchestrateur) lance le `run` de la règle, lu **sur la branche de base**, sur le commit donné par
+`runq-remote`, en arrière-plan et dans un worktree à lui : il ne prend pas de workspace et ne laisse pas de branche. Le même `id`
+une seconde fois ne démarre rien de plus. `rule show` donne le `state`, l'`outcome`, l'`exit_code` et la fin de la sortie, comme
+`tests-show`. Un run est oublié après 7 jours.
+
+## Approbation des commandes du projet
+
+L'approbation se fait en deux temps. La première commande montre les commandes et une empreinte unique de ce qu'elle montre (le
+projet, chaque argv et les fichiers couverts), et n'approuve rien. Lisez-les, **ainsi que les fichiers**, puis lancez la seconde avec
+cette empreinte : tout est lu une fois, comparé, et ce qui a été comparé est enregistré. Si une commande ou un fichier a changé
+depuis votre lecture, rien n'est approuvé (`command_not_approved`) : relisez.
+
+**Sur un environnement distant, les approbations appartiennent au compte opérateur**
+([`SPILLWAY_OPERATOR_USER`](../../scripts/vps-dev-setup/README.md#operator-account)). Les deux dossiers personnels sont fermés l'un à
+l'autre : le compte des agents remet donc une copie, et l'opérateur approuve cette copie depuis son poste (`dev` et `dev-operator`
+sont les deux comptes de la même machine) :
+
+```bash
+ssh dev spillway-env project review demo-site --contents --json > review.json
+ssh dev-operator spillway-env project approve --from - < review.json    # read what it shows
+ssh dev-operator spillway-env project approve --from - --fingerprint <shown> < review.json
+```
+
+- `project review [<project>] [--workspace <slug>] [--pending] [--contents]` ne change rien. Elle donne les commandes d'un projet, ou
+  de tous les projets et workspaces, avec les fichiers qu'elles couvrent ; `--pending` garde celles qui ne sont pas approuvées,
+  `--contents` ajoute le texte des fichiers.
+- **Lisez la sortie de la commande de l'opérateur, pas le fichier ni ce qu'affiche `review`** : tout ce que donne le compte des agents
+  peut être falsifié. `approve --from` calcule lui-même chaque empreinte à partir de la copie qu'il affiche. Il montre le contenu des
+  fichiers, caractères de contrôle rendus visibles ; un fichier qui n'est pas du texte, ou trop grand, n'est donné que par son
+  SHA-256, et c'est écrit. Une copie qui omet le contenu d'un autre fichier est refusée.
+- Ce qui est approuvé est ce qui a été affiché. Si la copie mentait, ce que l'environnement lance ensuite a une autre empreinte et
+  n'est pas approuvé.
+- Une copie peut contenir les commandes de plusieurs projets : une seule empreinte approuve tout le lot, ou rien.
+- Supprimer ou déplacer un dépôt met de côté ses approbations passées. Cette trace appartient au compte des agents, qui peut
+  l'annuler : ce qui revient alors n'est que ce que l'opérateur avait bien approuvé.
+- `--actor operator` n'y donne aucun droit : tout autre compte reçoit `not_permitted`.
+
+Les approbations sont dans `/var/lib/spillway/operator/approvals.json`, que tous les comptes lisent et que seul l'opérateur écrit.
+`setup`, lancé par root, crée ce dossier, et refuse un compte opérateur qui serait aussi celui des agents. Une approbation ne compte
+que si le dossier, son parent et le fichier appartiennent à ce compte ou à root, et que ni leur groupe ni les autres ne peuvent les
+écrire ; un lien n'est pas suivi. Tout autre cas vaut « non approuvé ». La vérification `approvals` d'`environment check` dit ce qui
+ne va pas. **Les approbations données avant cette version ne sont pas reprises : approuvez de nouveau les commandes.**
+
+**Sur un environnement local**, tout tourne sous un seul compte :
+
+```bash
+spillway-env project approve <project> [--workspace <slug>] --actor operator
+spillway-env project approve <project> [--workspace <slug>] --fingerprint <fingerprint> --actor operator
+```
+
+L'acteur y est déclaré, pas vérifié, et les approbations sont dans `~/.local/state/spillway/approvals.json`. Cela empêche un
+changement non relu de tourner ; c'est un rappel, pas une protection contre un agent du même compte. N'y laissez pas l'orchestrateur
+tourner sans surveillance.
+
+Une commande `workspace.up` ou `workspace.down` ne tourne sur un environnement que si son argv exact, avec le contenu des fichiers
+qu'elle couvre, y a été approuvé. La commande d'une règle (`rules.<name>`) suit la même règle, avec les fichiers tels qu'ils sont au
+commit sur lequel elle tourne. Sinon elle ne tourne jamais :
+
+- `up` échoue avec `command_not_approved` et laisse un workspace `failed` avec son worktree. `details` contient `project`,
+  `command`, `argv`, `files` et `fingerprint`, et le message donne la commande à lancer ;
+- `down` **supprime quand même le workspace** (route, conteneurs, volumes, réseaux, worktree), avec un avertissement
+  `command_not_approved`. Ce que la commande du projet aurait nettoyé ailleurs, par exemple une base de données hors du workspace,
+  peut rester. Les changements non commités sont toujours refusés sans `--force`.
+
+`project approve` lit la définition dans l'arbre de travail du clone, ou avec `--workspace` celle du worktree du workspace. Il
+affiche chaque argument des deux commandes, en entier, en ASCII (les autres caractères sous la forme `\u{...}`), les fichiers
+couverts avec leur SHA-256, et une fois l'approbation donnée enregistre une empreinte par commande. Les 16 dernières approbations
+de chaque commande sont gardées, pour que des branches puissent déclarer des commandes différentes. Supprimer ou déplacer un dépôt
+les oublie. Arguments RPC de `project.approve` : `project`, `workspace`, `fingerprint`, ou `commands` (celles d'une
+réponse de `project.review`) et `fingerprint` ; le résultat contient `commands` (avec `files`), `fingerprint` et `approved`.
+
+**Ce que couvre une approbation.** Changer l'un de ces fichiers demande une nouvelle approbation :
+
+- les fichiers du worktree que nomme l'argv : son programme quand c'est un chemin, un argument qui est le chemin d'un fichier
+  (`sh scripts/up.sh`), y compris après un `=` (`--file=compose.yaml`) ;
+- pour `up` et `down`, ce que le projet liste dans `workspace.reads` : des fichiers, et des dossiers avec tout leur contenu. Un
+  fichier listé qui n'existe pas est couvert aussi : le créer redemande une approbation.
+
+Spillway ne sait pas ce qu'un outil lit de lui-même. `make up` ou une commande compose lit des fichiers que son argv ne nomme pas, et
+un script peut en appeler un autre : **listez-les**, sinon ils peuvent changer sans nouvelle approbation. `project approve` le dit
+pour une commande qui ne couvre aucun fichier.
+
+```toml
+[workspace]
+up = ["podman", "compose", "up", "--detach", "--build"]
+reads = ["compose.yaml", "Containerfile", ".spillway/scripts"]
+```
+
+Un fichier couvert qui est un lien hors du worktree, ne peut pas être lu, ou dépasse 32 Mio (128 Mio et 1 000 fichiers pour une
+commande) échoue avec `hook_failed` : la commande ne tourne jamais, et `down` supprime le workspace sans elle. Ne sont pas couverts :
+le programme trouvé dans le `PATH`, un fichier hors du worktree que nomme l'argv, une image. Les fichiers sont lus juste avant le
+démarrage de la commande, sans être verrouillés : un processus du même compte qui en change un à cet instant précis n'est pas vu.
+
+Une approbation donnée avant le 2026-12-26 ne reste valable que pour une commande qui ne couvre aucun fichier. Les autres sont à
+approuver de nouveau.
+
+## Historique du CPU et de la mémoire
+
+```bash
+spillway-env metrics install
+spillway-env environment history --from 2026-12-21T00:00:00Z --to 2026-12-22T00:00:00Z [--step 300]
+```
+
+`setup` installe le collecteur sur un environnement local ; ailleurs, lancez `metrics install`. Il écrit l'unité utilisateur
+`~/.config/systemd/user/spillway-env-metrics.service`, l'active et la (re)démarre. Aucun droit root n'est nécessaire. L'unité lance le
+binaire qui l'a installée : relancez-le si le binaire change de place. Un service utilisateur s'arrête à la fin de la dernière session
+du compte : sur un serveur, activez le « lingering » pour le compte (`loginctl enable-linger`), comme pour le proxy.
+
+Le service lance `spillway-env metrics collect` : un relevé toutes les 10 s, une ligne par minute dans
+`~/.local/state/spillway/metrics/YYYY-MM-DD` (UTC, mode 600) :
+
+```text
+<minute, Unix seconds> <cpu mean %> <cpu max %> <memory mean bytes> <memory max bytes> <samples>
+```
+
+L'arrêter ou le redémarrer perd la minute en cours de relevé. Les fichiers de plus de `SPILLWAY_METRICS_RETENTION_DAYS` jours sont
+retirés, en comptant depuis le précédent jour de collecte, pour qu'une horloge fausse n'efface pas l'historique. `environment check` a
+la vérification `metrics`, qui échoue tant que le service n'est pas actif ; elle ne bloque rien.
+
+`environment history` (`from`, `to` et `step` dans une requête) répond
+`{"from","to","step","points":[{"time","cpu_percent_mean","cpu_percent_max",
+"mem_used_bytes_mean","mem_used_bytes_max"}]}`. Un point couvre `step` secondes à partir de son `time`, le premier à `from` ; il réunit
+les minutes qui commencent dans cet intervalle, avec des moyennes pondérées par leurs relevés. Un intervalle qui n'en a aucune n'a pas
+de point. `step` vaut 60 au moins et par défaut. Il y a au plus 2000 points : un pas trop petit pour la période n'est pas refusé mais
+relevé au plus petit nombre entier de minutes qui convient, et le `step` de la réponse est celui qui a servi.
+
+## Runs d'un runner
+
+```bash
+spillway-env run list [--project <project>] [--limit <n>] [--json]
+spillway-env run output <id> [--tail <n>] [--json]
+```
+
+Les deux ne font que lire l'état de la [file des runs](../../specs/spec-runq.md) dans `~/runq`, sur un environnement qui a le rôle
+`runner` (tout autre répond `invalid_request`).
+
+`run.list` (arguments `project` et `limit`, 50 par défaut et 500 au plus) donne `runs`, le dernier arrivé en premier :
+
+| Champ | |
+|---|---|
+| `id`, `project` | tels que la file les connaît |
+| `commit` | l'instantané qui a tourné ; `null` pour un run fait par un `runq` qui ne le notait pas |
+| `task` | l'étiquette donnée par le client, peut être vide |
+| `state` | `waiting`, `running`, `done` (code 0), `failed` (tout autre), `cancelled`, `timeout`, `disconnected` |
+| `exit_code` | `null` tant que le run n'est pas fini ; 124 pour `timeout`, 130 pour `cancelled` et `disconnected` |
+| `started_at`, `finished_at` | UTC ; `null` tant que ce n'est pas atteint |
+| `source` | d'où vient la demande : l'adresse du client, ou `local`. Pas le nom d'un environnement, que la file ne connaît pas |
+
+Un run annulé avant d'avoir démarré ne laisse aucune trace. L'historique est lu sur ses 4 derniers Mio.
+
+`run.output` (arguments `id`, et `tail`, 200 par défaut et 5000 au plus) donne `lines`, `truncated` (une partie antérieure de la sortie
+a été laissée de côté : au-delà de `tail`, ou des 2 derniers Mio) et `expired` (le run est connu mais son journal a été écarté par la
+rotation). Un run qui attend n'a pas encore de ligne. Un id que personne ne connaît est `unknown_run`. La sortie vient du code du
+projet : elle n'est **pas fiable**, rendue telle quelle en JSON, à montrer comme du texte simple et jamais comme du HTML. Sans
+`--json`, les caractères de contrôle sont retirés.
+
+## Journal des tentatives
+
+```bash
+spillway-env journal export [--since YYYY-MM-DD] [--json]
+```
+
+RPC : `journal.export`, argument `since` (facultatif). Il rend les événements du [journal des tentatives](spillway-log.md) de ce compte,
+pour la [revue hebdomadaire](weekly-review.md) sur le poste :
+
+```json
+{"events": [{"v": 1, "event": "start", "...": "..."}], "skipped": 0}
+```
+
+Il est en lecture seule. `skipped` compte les lignes illisibles de tout le journal. Avec `since`, une tentative est rendue entière ou
+pas du tout, selon le jour où elle a commencé (UTC) ; un événement dont le début n'est pas dans ce journal, et une approbation, suivent
+leur propre jour. Sans journal, la liste est vide ; un journal qui ne peut pas être lu est une `runtime_error`. Sans `--json`, les
+événements sont affichés comme des lignes du journal.
+
+## Journal des appels
+
+Tout appel qui change quelque chose ou n'appartient qu'à l'opérateur ajoute une ligne au journal des appels quand il se termine, refus
+et échecs compris. Les lectures ne sont pas notées. Une ligne `project approve` avec un `fingerprint` dans ses arguments est une
+approbation ; sans, les commandes ont seulement été montrées. Ce n'est pas le [journal des tentatives](#journal-des-tentatives), et
+aucune commande ne le lit ni ne le collecte.
+
+| Appelant | Fichier |
+|---|---|
+| le compte de l'environnement | `~/.local/state/spillway/calls.jsonl` |
+| root | `/var/lib/spillway/calls.jsonl` (jamais dans le dossier personnel d'un autre compte) |
+
+```json
+{"v":1,"at":"2026-12-23T10:15:30.007Z","actor":"operator","command":"workspace.down",
+ "target":"demo-site-fix-login","args":{"slug":"demo-site-fix-login","force":true},
+ "code":"session_mismatch","duration_ms":41}
+```
+
+| Champ | Contenu |
+|---|---|
+| `v` | 1 |
+| `at` | quand l'appel a commencé, UTC |
+| `actor` | l'acteur déclaré |
+| `command` | comme dans la forme RPC ; aussi `setup`, `install`, `self-update`, `metrics.install` |
+| `target` | le slug du workspace ou le projet, sinon le chemin ou l'hôte de la route ; peut être `null` |
+| `args` | seulement les arguments ci-dessous |
+| `code` | `ok`, ou le code d'erreur |
+| `duration_ms` | |
+
+| Commande | Arguments gardés |
+|---|---|
+| `workspace.up` | `repo`, `branch`, `base` |
+| `workspace.down` | `slug`, `force` |
+| `worktree.remove` | `path`, `force` |
+| `route.remove` | `address`, l'hôte seulement |
+| `repo.prepare` | `rotate` (le projet de l'URL est le `target` ; l'URL n'est jamais gardée) |
+| `repo.clone`, `identity.setup` | aucun |
+| `repo.remove` / `repo.move` | `project`, `force` / `project`, `group` |
+| `project.approve` | `project`, `workspace` |
+| `environment.request-*` | `max_workspaces`, `max_runs`, `version`, `roles`, `runner` |
+| `setup` / `install` | `name`, `port`, `runner` / `version`, `roles` |
+| `metrics.install`, `self-update` | aucun ; un `self-update` qui n'a rien à faire n'est pas noté |
+
+Une valeur qui n'est pas un nom ou un chemin court et simple est gardée comme `[invalid]`, une valeur qui ressemble à un identifiant
+secret comme `[redacted]` : un filet de sécurité, pas une garantie.
+
+Le fichier est en mode 600. À 10 Mio, il devient `calls.jsonl.1`, à la place du précédent. `calls.jsonl.lock`, à côté, met les écritures
+en file. Un lien, ou tout ce qui n'est pas un fichier ordinaire dans un dossier du compte qui écrit, est refusé. Un journal qui ne peut
+pas être écrit donne un avertissement sur stderr et ne change jamais le résultat. Ne sont pas notés : une requête illisible ou qui ne
+nomme aucune commande connue, un appel `rpc` fait en root (sa requête n'est pas lue), et un appel tué. Le compte des agents peut
+réécrire son propre journal : il aide à comprendre ce qui s'est passé, il ne prouve rien.
+
+## Demandes et service de mise à jour
+
+Sur un environnement distant, les réglages et les binaires appartiennent à root. Le compte des agents peut seulement déposer une
+demande, que le service root `spillway-env-update` vérifie de nouveau et applique :
+
+```bash
+spillway-env environment request-limit --max-workspaces 3     # or --max-runs
+spillway-env environment request-update 1.2.3
+spillway-env environment request-roles dev,runner
+spillway-env environment request-runner --none                # or a name
+```
+
+Arguments RPC : `max_workspaces` ou `max_runs`, `version`, `roles`, `runner` (ou `null`). La réponse est
+`{"request":{"kind","value","state":"pending"}}`, avec les `limits` actuelles pour `request-limit`. Une nouvelle demande remplace celle
+du même genre. `environment info` donne `update` : `{"version","state","message"}` de la dernière mise à jour demandée ou faite par le
+service, où `state` est `pending`, `waiting`, `done`, `refused` ou `failed` ; sinon `null`. L'issue des autres demandes est dans
+`/var/lib/spillway/status/` et dans le journal du service (`journalctl -u spillway-env-update`).
+
+Refus, avec leur raison :
+
+- une limite au-dessus de son plafond (`limit_above_ceiling`), moins de workspaces qu'il n'en existe, aucun run permis alors que des
+  runs attendent ;
+- une version qui n'est pas plus récente, ou une pré-version (`update_refused`) ;
+- les rôles : plus aucun, `sensei`, retirer `dev` alors que des workspaces existent, retirer `runner` alors que sa file n'est pas vide
+  ou qu'un fichier de clés du compte des agents (`/etc/ssh/authorized_keys/<account>`, géré par root, ou `~/.ssh/authorized_keys`)
+  contient une clé `runq-gate` (un environnement `dev` est rattaché) ;
+- un runner : un environnement ne peut pas vérifier le rôle d'un autre, donc seuls `null`, le runner déjà rattaché, ou lui-même (avec le
+  rôle `runner`) sont acceptés. Pour en rattacher un autre, root lance `runq-client-setup.sh` pour la clé et modifie `SPILLWAY_RUNNER`.
+
+Ajouter le rôle `orchestrator` installe `spillway-orchestrator` à la version en place ; le retirer supprime le binaire.
+
+### Le service
+
+Le `setup` de root installe `spillway-env-update.service`, `.path` (une demande est arrivée) et `.timer` (toutes les 5 minutes), quand
+`/usr/local/bin/spillway-env` et le compte des agents (`--agent-user`, `spillway-agent` par défaut) existent. Le service lance
+`spillway-env self-update` en root.
+
+Il n'installe **rien** tant que root n'a pas mis la clé publique [minisign](https://jedisct1.github.io/minisign/) des releases dans
+`/etc/spillway/release.pub`. Une release doit alors porter `checksums.txt.minisig`, une signature de `checksums.txt` dont le commentaire
+de confiance contient `v<version>`. L'opérateur la signe avant de la publier : voir [releases](releases.md). Le même fichier fait
+vérifier cette signature par [`install`](install.md#la-signature-de-la-release).
+
+- La signature est vérifiée, puis la somme de contrôle de chaque binaire. Seuls les binaires déjà dans `/usr/local/bin` sont mis à jour,
+  jamais vers une version antérieure. Les releases existent pour Linux x86_64 et ARM64.
+- Il ne bascule que si aucun agent ne tourne et qu'aucune commande de workspace n'est en cours. Un agent est un processus du compte des
+  agents nommé `claude`, `codex`, `gemini`, `vibe`, `aider` ou `opencode`, ou dont `SPILLWAY_MODEL` vaut un modèle.
+- Chaque nouveau binaire doit répondre avec sa version avant et après la bascule, sinon tous reviennent. Les fichiers précédents restent
+  sous le nom `<name>.previous`.
+- Une fois par jour, `SPILLWAY_AUTO_UPDATE` décide de ce qu'il prend de lui-même : `patch` (défaut) la plus récente de la même version
+  mineure, `minor` de la même majeure, `off` rien. Une release qui a échoué n'est pas réessayée d'elle-même.
+
+## Forme RPC
+
+`spillway-env rpc` lit une requête JSON sur stdin (64 Kio au plus, 512 Kio pour `agent.start`), jusqu'à sa fin. En SSH, la ligne de
+commande distante est une constante : rien n'a donc besoin de guillemets :
+
+```bash
+echo '{"contract":1,"command":"environment.info","actor":"operator","args":{}}' \
+  | ssh dev-server-1 spillway-env rpc
+```
+
+| Champ | | |
+|---|---|---|
+| `contract` | obligatoire | entier, le contrat de l'appelant |
+| `command` | obligatoire | `<group>.<verb>`, ou `version` |
+| `actor` | facultatif | comme ci-dessus ; `unknown` s'il est absent |
+| `args` | facultatif | objet ; un argument que la commande ne connaît pas est refusé |
+
+La dernière ligne de stdout est le résultat :
+
+```json
+{"ok":true,"contract":1,"data":{}}
+{"ok":false,"contract":1,"error":{"code":"not_configured","message":"...","details":{}}}
+```
+
+| Code de sortie | Sens |
+|---|---|
+| 0 | succès |
+| 1 | échec, décrit par `error` |
+| 2 | requête ou usage invalide |
+| 3 | contrat incompatible (`details.contract_min`, `details.contract_max`) |
+
+255 est laissé à SSH : traitez-le, ainsi qu'un délai dépassé ou une dernière ligne qui n'est pas un résultat, comme « environnement
+injoignable ».
+
+`spillway-env version` n'a besoin d'aucune configuration et affiche une ligne dont les quatre champs ne changent jamais (`name`,
+`version`, `contract_min`, `contract_max`), avec ou sans `--json`. Appelez-le en premier.
+
+## Réglages
+
+Des lignes `KEY=VALUE`, lues comme des données et jamais exécutées. Un environnement distant a `/etc/spillway/environment.conf` (root,
+644) ; il l'emporte dès qu'il existe. Sinon l'environnement est local et lit `~/.config/spillway/environment.conf`. Les variables de
+l'appelant ne les remplacent pas.
+
+| Clé | Défaut | Sert à |
+|---|---|---|
+| `SPILLWAY_ENV_NAME` | aucun, obligatoire | nom de l'environnement |
+| `SPILLWAY_DEV_DOMAIN` | obligatoire à distance ; en local, `localhost` | URL des workspaces |
+| `SPILLWAY_OPERATOR` | aucun | identité Git |
+| `SPILLWAY_OPERATOR_USER` | `spillway-operator` | compte Unix de l'opérateur : ni agent ni commande de projet n'y tourne, et les [approbations](#approbation-des-commandes-du-projet) sont les siennes |
+| `SPILLWAY_MAX_WORKSPACES`, `..._CEILING` | 4, 4 | limite de workspaces |
+| `SPILLWAY_MAX_RUNS`, `..._CEILING` | 1, 4 | runs en parallèle (rôle `runner`) |
+| `SPILLWAY_AUTO_UPDATE` | `patch` | `off`, `patch` ou `minor` |
+| `SPILLWAY_ROLES` | non déclaré | `dev`, `runner`, `orchestrator`, `sensei`, séparés par des virgules |
+| `SPILLWAY_HOOK_TIMEOUT_SECONDS` | 300 | délai d'une commande de projet qui n'en demande pas, 1 à 86400 |
+| `SPILLWAY_HOOK_TIMEOUT_MAX_SECONDS` | 1800 | le plus qu'obtient une commande de projet, 1 à 86400 |
+| `SPILLWAY_RUNNER` | aucun | runner auquel un environnement `dev` confie ses runs |
+| `SPILLWAY_ROOT` | `~/spillway` | dossier des projets |
+| `SPILLWAY_EDGE_NETWORK` | `edge` | réseau partagé avec le proxy |
+| `SPILLWAY_PROXY_PORT` | 8880 | en local seulement : port du proxy, dans les URL |
+| `SPILLWAY_METRICS_RETENTION_DAYS` | 30 | jours d'historique du CPU et de la mémoire, 1 à 365 |
+
+Les noms utilisés avant le préfixe `SPILLWAY_` (`ENV_NAME`, `MAX_WORKSPACES`...) sont toujours lus, avec un avertissement sur stderr ; le
+nouveau nom l'emporte.
+
+`setup` écrit `SPILLWAY_ROLES` quand il manque (`sensei,dev` sur un environnement local, `dev` sur un environnement distant) et
+`SPILLWAY_RUNNER` avec `--runner <name>` ; il ne remplace jamais ni l'un ni l'autre. Sur un environnement distant, il est lancé par root,
+sur un fichier que root a déjà créé, et installe aussi le [service de mise à jour](#demandes-et-service-de-mise-à-jour) et
+le dossier des [approbations](#approbation-des-commandes-du-projet) de l'opérateur :
+
+```bash
+spillway-env setup --runner runner-1     # as root; --runner and --agent-user are optional
+```
+
+Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
+`isolation`.
+<!-- translates: 657f1358cf20dd67a6f329e2242a3cc147444da9 -->

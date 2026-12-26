@@ -1,5 +1,7 @@
 # Creating and deploying a project
 
+[Français](../fr/projects.md)
+
 `spillway github` and `spillway project` run on the workstation. The GitHub tokens stay there,
 in the system keychain (`secret-tool` on Linux, the login keychain on macOS, Credential Manager
 on Windows; other systems are not supported). An environment only receives a deploy key of one repository, which you add

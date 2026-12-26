@@ -1,7 +1,9 @@
 # spillway-orchestrator
 
+[Français](../fr/orchestrator.md)
+
 Distributes the work between the agents of the projects. Specification:
-[spec-orchestrator.md](../specs/spec-orchestrator.md). Choosing a model is described in
+[spec-orchestrator.md](../../specs/spec-orchestrator.md). Choosing a model is described in
 [model-routing.md](model-routing.md).
 
 **Built so far:** tasks are created, worked on by an agent session, reviewed, and then wait for
@@ -93,7 +95,7 @@ environment by its last part.
 ## What `serve` does
 
 **Not unattended yet** (operator decision, 2026-12-26): step 1 of the
-[spec](../specs/spec-hostile-agent.md#order) comes first. Stay there while `serve` runs tasks.
+[spec](../../specs/spec-hostile-agent.md#order) comes first. Stay there while `serve` runs tasks.
 
 Every 5 seconds, oldest task first:
 

@@ -1,8 +1,10 @@
 # spillway-project
 
+[Français](../fr/spillway-project.md)
+
 The base layer inside each project: it copies the files Spillway manages, pins the Spillway
 version in `.spillway/lock.toml`, and checks that both are intact. Specification:
-[spec-spillway-project.md](../specs/spec-spillway-project.md).
+[spec-spillway-project.md](../../specs/spec-spillway-project.md).
 
 It needs `git`, and `curl` for the commands that download.
 
@@ -40,7 +42,7 @@ spillway-project brief prompt            # then 'brief import', to write .spillw
 git add -A && git commit
 ```
 
-The prompt lists the keys of the [agent catalogue](../specs/spec-agent-catalogue.md) that
+The prompt lists the keys of the [agent catalogue](../../specs/spec-agent-catalogue.md) that
 `agents` and `conventions` accept. An answer with another key (`unknown_agent`,
 `unknown_convention`) writes nothing: send the printed correction back to the model.
 
@@ -75,7 +77,7 @@ one side of the lock from Git first, then run `sync`.
 
 Spillway deduces the agents and conventions of a project from its definition, without a model:
 `spillway-project agents` lists each one, active or not, with the reason (`--json` too). The
-rules are in [spec-agent-catalogue.md](../specs/spec-agent-catalogue.md).
+rules are in [spec-agent-catalogue.md](../../specs/spec-agent-catalogue.md).
 
 - `project.surfaces` (`ui`, `service`, `library`, `cli`) picks the front and back side agents;
   without it, both.
@@ -90,7 +92,7 @@ path in `overlay`): UTF-8, at most 32 KiB, a regular file. It is yours: Spillway
 ## Rules
 
 `.spillway/rules.toml` (optional, yours) says what starts by itself: on `push`, `pull-request` or
-`schedule`, an `agent` or a `run`. Format: [spec-rules.md](../specs/spec-rules.md).
+`schedule`, an `agent` or a `run`. Format: [spec-rules.md](../../specs/spec-rules.md).
 
 ```toml
 schema_version = 1
