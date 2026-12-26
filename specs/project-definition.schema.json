@@ -132,6 +132,16 @@
               "examples": [512]
             }
           }
+        },
+        "containers": {
+          "description": "The containers of one workspace, for a project whose agents are isolated (`agents.isolation` is `container`): Spillway creates them itself and runs neither `up` nor `down`. One entry per container; the others reach it by this name. Exactly one declares `port`: it serves the workspace's URL. They have no access to the internet. Omit unless agents are isolated and the project has a running application.",
+          "type": "object",
+          "maxProperties": 8,
+          "propertyNames": {
+            "pattern": "^[a-z]([a-z0-9-]{0,28}[a-z0-9])?$"
+          },
+          "additionalProperties": { "$ref": "#/$defs/workspaceContainer" },
+          "examples": [{ "app": { "image": "docker.io/library/node:22@sha256:0000000000000000000000000000000000000000000000000000000000000000", "command": ["npm", "run", "dev"], "worktree": "read-write", "port": 3000 } }]
         }
       }
     },
@@ -302,7 +312,7 @@
       }
     },
     {
-      "description": "Convention `e2e-tests` enabled: `tests.e2e` is mandatory, and so is `workspace.up` (end-to-end tests run against a started workspace).",
+      "description": "Convention `e2e-tests` enabled: `tests.e2e` is mandatory, and so is `workspace.up` or `workspace.containers` (end-to-end tests run against a started workspace).",
       "if": {
         "required": ["conventions"],
         "properties": {
@@ -316,7 +326,7 @@
         "required": ["tests", "workspace"],
         "properties": {
           "tests": { "required": ["e2e"] },
-          "workspace": { "required": ["up"] }
+          "workspace": { "anyOf": [{ "required": ["up"] }, { "required": ["containers"] }] }
         }
       }
     }
@@ -357,6 +367,96 @@
         { "$ref": "#/$defs/argv" },
         { "$ref": "#/$defs/tbd" }
       ]
+    },
+    "workspaceContainer": {
+      "type": "object",
+      "required": ["image"],
+      "additionalProperties": false,
+      "properties": {
+        "image": {
+          "description": "Container image, pinned by digest: `registry/path[:tag]@sha256:digest`, registry included; a tag alone is refused. Never invent a digest: write \"to-be-decided\" when it is not known. Its root file system is read-only: give a volume or a `tmpfs` for each folder it writes to.",
+          "$ref": "#/$defs/pinnedImageOrTbd",
+          "examples": ["docker.io/library/node:22@sha256:0000000000000000000000000000000000000000000000000000000000000000"]
+        },
+        "command": {
+          "description": "Arguments given to the image's entry point, or the program when it has none. Omit for the image's own command. Argv list, no shell syntax.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "maxLength": 4096,
+            "pattern": "^[^\\u0000]*$"
+          },
+          "examples": [["npm", "run", "dev"]]
+        },
+        "env": {
+          "description": "Non-secret environment variables. The SPILLWAY_ prefix is reserved.",
+          "type": "object",
+          "maxProperties": 50,
+          "propertyNames": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+            "not": { "pattern": "^SPILLWAY_" }
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 1024,
+            "pattern": "^[^\\u0000]*$"
+          },
+          "examples": [{ "NODE_ENV": "development" }]
+        },
+        "port": {
+          "description": "Port on which this container serves HTTP, on every interface. On one container only.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "examples": [3000]
+        },
+        "worktree": {
+          "description": "Mounts the branch's files in `/workspace`, which becomes the working folder. Omit when the container does not need them.",
+          "enum": ["read-only", "read-write"],
+          "examples": ["read-write"]
+        },
+        "volumes": {
+          "description": "Data kept until the workspace is removed: name of the volume, then the folder where this container finds it. Containers that use the same name share it.",
+          "type": "object",
+          "maxProperties": 8,
+          "propertyNames": {
+            "pattern": "^[a-z]([a-z0-9-]{0,28}[a-z0-9])?$"
+          },
+          "additionalProperties": { "$ref": "#/$defs/containerPath" },
+          "examples": [{ "database": "/var/lib/postgresql/data" }]
+        },
+        "tmpfs": {
+          "description": "Folders in memory, empty at each start, 64 MiB each.",
+          "type": "array",
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/containerPath" },
+          "examples": [["/tmp", "/run"]]
+        },
+        "user": {
+          "description": "`user[:group]` the container runs as. Omit for the image's own user. `0:0` is the owner of the branch's files.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]{0,31}(:[A-Za-z0-9_][A-Za-z0-9_-]{0,31})?$",
+          "examples": ["0:0", "node"]
+        },
+        "capabilities": {
+          "description": "Linux capabilities the container keeps; every other one is dropped. Many database images need `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETGID` and `SETUID` to start.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": ["CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "NET_BIND_SERVICE", "SETGID", "SETUID"]
+          },
+          "examples": [["CHOWN", "SETGID", "SETUID"]]
+        }
+      }
+    },
+    "containerPath": {
+      "description": "Absolute path in the container, without `.` or `..` segment.",
+      "type": "string",
+      "maxLength": 300,
+      "pattern": "^(/\\.?[A-Za-z0-9_][A-Za-z0-9._-]*)+$"
     },
     "testTool": {
       "type": "object",
