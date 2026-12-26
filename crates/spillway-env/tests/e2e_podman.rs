@@ -237,7 +237,8 @@ exec {PODMAN} "$@""#
         self.git(&repo, &["commit", "--quiet", "-m", "c"]);
         self.git(&repo, &["push", "--quiet", "-u", "origin", "main"]);
         self.git(&repo, &["remote", "set-head", "origin", "main"]);
-        let copy = self.cli(&["project", "review", &self.project, "--json"]);
+        let review = ["project", "review", &self.project, "--contents", "--json"];
+        let copy = self.cli(&review);
         data(&copy);
         self.write("copy.json", &String::from_utf8(copy.stdout).unwrap());
         let copy = self.text("copy.json");
@@ -804,6 +805,58 @@ mkdir -p /workspace/nested/.git
 printf '{"tokens_in":5,"commit_message":"feat: from a container"}' > "$SPILLWAY_AGENT_REPORT"
 "#;
 
+/// Shell lines that try a socket of each family with a program of their own: the image has none that
+/// opens one of the caller's choice. The program is the smallest ELF file, whose exit status is
+/// the error of `socket(family, type, 0)`.
+#[cfg(target_arch = "x86_64")]
+fn sockets() -> String {
+    let mut script = String::new();
+    for (name, family, kind) in [
+        ("unix", 1, 1),
+        ("inet", 2, 1),
+        ("netlink", 16, 3),
+        ("packet", 17, 3),
+        ("alg", 38, 5),
+        ("vsock", 40, 1),
+    ] {
+        let code = [
+            &[0xbf, family, 0, 0, 0][..],     // mov edi, family
+            &[0xbe, kind, 0, 0, 0],           // mov esi, kind
+            &[0x31, 0xd2],                    // xor edx, edx
+            &[0xb8, 41, 0, 0, 0, 0x0f, 0x05], // socket
+            &[0x89, 0xc7, 0xf7, 0xdf],        // mov edi, eax; neg edi
+            &[0x79, 0x02, 0x31, 0xff],        // no error: 0
+            &[0xb8, 60, 0, 0, 0, 0x0f, 0x05], // exit
+        ]
+        .concat();
+        let (base, head) = (0x40_0000_u64, 64 + 56);
+        let size = head + code.len() as u64;
+        let mut file = b"\x7fELF\x02\x01\x01".to_vec();
+        file.resize(16, 0);
+        file.extend([2, 0, 62, 0, 1, 0, 0, 0]);
+        for word in [base + head, 64, 0] {
+            file.extend(word.to_le_bytes());
+        }
+        file.extend([0, 0, 0, 0, 64, 0, 56, 0, 1, 0, 0, 0, 0, 0, 0, 0]);
+        file.extend([1, 0, 0, 0, 5, 0, 0, 0]);
+        for word in [0, base, base, size, size, 0x1000] {
+            file.extend(word.to_le_bytes());
+        }
+        file.extend(code);
+        let octal: String = file.iter().map(|byte| format!("\\{byte:03o}")).collect();
+        script.push_str(&format!(
+            "printf '{octal}' > /workspace/probe; chmod +x /workspace/probe\n\
+             /workspace/probe; echo \"socket-{name}=$?\"; rm /workspace/probe\n"
+        ));
+    }
+    script
+}
+
+#[cfg(not(target_arch = "x86_64"))]
+fn sockets() -> String {
+    String::new()
+}
+
 #[test]
 #[ignore = "needs rootless Podman: set SPILLWAY_E2E_ENGINE=podman"]
 fn an_isolated_agent_works_in_its_container_only_on_real_podman() {
@@ -813,7 +866,7 @@ fn an_isolated_agent_works_in_its_container_only_on_real_podman() {
     m.isolated(&format!(
         "[agents]\nisolation = \"container\"\nimage = \"{digest}\"\n"
     ));
-    m.provider(AGENT);
+    m.provider(&format!("{AGENT}{}", sockets()));
     let slug = m.slug("feat");
     data(&m.up("feat"));
 
@@ -843,6 +896,19 @@ fn an_isolated_agent_works_in_its_container_only_on_real_podman() {
         "refused-address=HTTP/1.1 403 Forbidden",
     ] {
         assert!(lines.contains(&expected), "{expected} is missing");
+    }
+    if !sockets().is_empty() {
+        // 38: ENOSYS, the answer of the profile; the kernel's own refusals are others.
+        for expected in [
+            "socket-unix=0",
+            "socket-inet=0",
+            "socket-netlink=0",
+            "socket-packet=38",
+            "socket-alg=38",
+            "socket-vsock=38",
+        ] {
+            assert!(lines.contains(&expected), "{expected} is missing");
+        }
     }
     if std::env::var("SPILLWAY_E2E_ONLINE").as_deref() == Ok("1") {
         assert!(lines.contains(&"allowed-domain=HTTP/1.1 200 Connection established"));

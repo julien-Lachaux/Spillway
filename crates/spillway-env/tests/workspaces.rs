@@ -170,7 +170,7 @@ for last; do :; done
 [ "$(cat "$E/slow" 2>/dev/null)" != "$1" ] || sleep 16
 case "$1 $2" in
   "version "*) cat '{FIXTURES}/version.json' ;;
-  "info "*) cat '{FIXTURES}/info.json' ;;
+  "info "*) sed 's|/usr/share/containers/seccomp.json|{FIXTURES}/seccomp.json|' '{FIXTURES}/info.json' ;;
   "network ls") echo '[{{"name":"edge"}},{{"name":"ws-demo-feat_default"}},{{"name":"ws-demo-feat-2_default"}}]' ;;
   "volume ls") echo '[]' ;;
   "network rm") echo "network $last" >> "$E/log"; echo "$last" ;;
