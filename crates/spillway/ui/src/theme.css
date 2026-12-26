@@ -2896,6 +2896,97 @@ tr.is-stale > td a {
   margin: 22px 0 0;
 }
 
+/* A project described with a brief. */
+.brief .form,
+.brief-point {
+  max-width: none;
+}
+
+.brief textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+.brief .form .actions {
+  justify-content: flex-start;
+  margin: 10px 0 0;
+}
+
+.brief details {
+  margin-top: 16px;
+}
+
+.brief .scroll td,
+.brief .scroll th {
+  white-space: normal;
+}
+
+.brief .scroll th .detail {
+  display: block;
+  font-weight: 400;
+}
+
+.brief-text {
+  max-height: 20rem;
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-chrome);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.brief-problems {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 12px;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+}
+
+.brief-problems .detail {
+  display: block;
+}
+
+.brief-point {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+}
+
+.brief-point legend {
+  padding: 0 6px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.brief-point p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.brief-point .check {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.brief-commands dl {
+  display: grid;
+  grid-template-columns: minmax(0, 190px) minmax(0, 1fr);
+  gap: 6px 16px;
+}
+
+.brief-commands dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .guided-picture {
   margin: 0;
   border: 1px solid var(--color-line);

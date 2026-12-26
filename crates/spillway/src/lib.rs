@@ -3,6 +3,7 @@
 //! command lines themselves stay in the binary.
 
 mod askpass;
+pub mod brief;
 pub mod checks;
 pub mod client;
 // Used on Windows; its rules are tested everywhere.

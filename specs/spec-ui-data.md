@@ -523,10 +523,17 @@ lists with its own code, over the same calls.
 | `project_check` | `check`, `environment`, and `repository` or `name`, `owner?` | `{passed}`; changes nothing (below) |
 | `project_tool_install` | | nothing; installs `spillway-project` of this version for the account |
 | `deployments` | | `[{repository, environment, next}]`, `next` being `adopt`, `key`, `clone`, `workspace` or `done` |
-| `project_create` | `environment`, `name`, `owner?`, `public` | `{repository, environment, next, notes}`; creates the repository once every check passes, runs no step |
+| `project_create` | `environment`, `name`, `owner?`, `public`, `brief?` | `{repository, environment, next, notes}`; creates the repository once every check passes, runs no step. `brief`: with the definition of its brief, which needs `owner` |
 | `project_deploy` | `environment`, `repository` (`owner/repo`) | the same, for an existing repository or a deployment that stopped; runs no step |
 | `project_step` | `environment`, `repository` | `{repository, environment, next, key, url, notes}`; runs the next step only |
 | `project_abandon` | `environment`, `repository` | nothing; takes the deployment off the list |
+| `briefs` | | `[{repository, environment, public, step}]`: the creations set aside |
+| `brief_start` | `repository`, `environment`, `public` | a reading (below); describes a project before its repository is created, or goes on |
+| `brief_open` | `repository` | a reading; goes on with a brief, or starts one from the definition on GitHub |
+| `brief_save` | `repository`, `content: {step, copied, idea, answer, decisions}` | a reading; keeps what was typed |
+| `brief_drop` | `repository` | `{dropped}`; erases the brief from this workstation |
+| `brief_propose` | `repository` | `{number, title, url}` of the pull request that writes or completes the definition |
+| `project_definition` | `repository` | `{defined, left, pending}`: whether the default branch has a definition, the points it leaves open, and the pull request that waits |
 
 A repository page holds 30, last pushed first, those the app has access to. `spillway` says whether
 its default branch has `.spillway/`; it is `null` when GitHub did not say, never taken for no.
@@ -629,6 +636,14 @@ The first connection to an unconfirmed machine does authenticate and ask for `ve
 | | a check fails | the code of the check |
 | `project_step` | no access, no administration right, protected branch | `repository_hidden`, `repository_not_administered`, `branch_protected` |
 | | not linked, any other failed step | `failed`, the code of a check, or the environment's code |
+| `project_create` with `brief` | the brief gives no valid definition: nothing is created | `brief_unfinished` |
+| `brief_start`, `brief_open`, `brief_save`, `brief_propose`, `project_definition` | malformed repository, or no such brief | `invalid_request` |
+| `brief_save` | a starting text over 64 KiB | `brief_too_large` |
+| `brief_open`, `project_definition` | not linked, or a definition that is not valid | `failed` |
+| `brief_propose` | the brief is not finished, or decides nothing | `brief_unfinished`, `nothing_decided` |
+| | the definition changed on GitHub since the brief was opened | `definition_changed` |
+| | such a pull request is already open | `change_pending` |
+| | the same repository is being deployed or changed by this application | `already_running` |
 | `project_tool_install` | no such release, a download that is not the published file, no program for this system | the codes of `release`, `release_no_program` |
 | `github_unlink` | the keychain cannot be reached or does not erase | `failed` |
 | `github_repositories` | not linked, or GitHub does not answer | `failed` |
@@ -679,6 +694,34 @@ workstation's `PATH`, and the `spillway-project` that `tools` found. The first w
 The form of a new project is also reached from the page of a project with a clone on GitHub, the
 repository filled in. Unlinking is in the GitHub section of the configuration, confirmed first; the
 view then says how to revoke the access on GitHub.
+
+### Describing a project
+
+The brief of [`spec-project-brief.md`](spec-project-brief.md), in five steps: the idea, the prompt, the
+answer of the model, the points to decide, the agents deduced. No model is called. A new project is
+described after its checks and before its repository is created; the definition and the starting
+prompt then go in the commit that adopts Spillway. A project without a definition, or whose
+definition leaves points open, is described from its page and gets a **pull request** (decided
+2026-12-26); only the last two steps are shown when it has a definition.
+
+A reading is the content, and what the core draws from it: `whole` (all five steps), `suspicious` (lines
+of the idea), `prompt` (to copy, with the idea), `problems` and `correction` (of the answer), `defined`,
+`points`, `refused`, `left`, `agents` and `commands`. `step` is never past what is done.
+
+- **On the workstation only.** Briefs are in `briefs.json`, in the state folder of the client,
+  readable by its account alone. Nothing is sent before the repository is created or the pull
+  request opened. The brief is erased once its files are pushed.
+- **Secrets.** All that was typed is searched as it was typed, before it is written: the idea, the whole
+  answer (also around its JSON, and the name and address that are replaced), every decision, even set
+  aside or left without a point. A text that seems to hold a secret is not written, not even there: `kept` is
+  `false`, and the view says so when it is left. A definition with such a value is refused.
+- **The answer of the model** is data: bounded, validated by the schema, shown as text, never run. Every
+  command it declares is listed before the end, and its first run asks for an approval.
+- **The pull request** is made in a temporary clone, on a branch of its own, with the operator's Git
+  access. Only the definition and the starting prompt are committed, never through a link. A
+  definition that changed since the brief was opened is not written over.
+- **Accessibility.** Each step takes the focus on its title. The result of a check is announced, and
+  an error is tied to its field. A prompt that cannot be copied is unfolded to be selected.
 
 Everything an environment or GitHub says (fingerprint, key, messages, notes) is shown as text only.
 

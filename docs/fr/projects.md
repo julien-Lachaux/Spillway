@@ -27,9 +27,9 @@ de webhook.
    | Permission | Accès | Sert à |
    |---|---|---|
    | Metadata | Lecture (imposée par GitHub) | lister et lire les dépôts |
-   | Contents | Lecture | savoir si un dépôt a `.spillway/` |
+   | Contents | Lecture | savoir si un dépôt a `.spillway/`, et lire sa définition |
    | Repository creation | Lecture et écriture | créer un dépôt (`project create`) |
-   | Pull requests | Lecture et écriture | ouvrir la pull request d'une tâche relue, lire son état |
+   | Pull requests | Lecture et écriture | ouvrir la pull request d'une tâche relue ou d'un changement de la définition, lire son état |
 
 7. **Where can this GitHub App be installed?** : **Only on this account**. Pour créer ou déployer dans une
    organisation, créez l'app là-bas, dans les réglages de l'organisation.
@@ -145,4 +145,4 @@ spillway project key acme/demo --env dev-server-1 --rotate   # new key, to add b
 ```
 
 Après une rotation, supprimez l'ancienne clé sur GitHub (son empreinte est affichée).
-<!-- translates: d56424ce4e2fb498d61aba063746ffdb1d8ff26a -->
+<!-- translates: e245abeb179d4f12ad8747acd3b33897f03532c8 -->

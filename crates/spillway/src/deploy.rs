@@ -7,6 +7,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map};
 use spillway_common::envelope::Event;
@@ -20,7 +21,7 @@ use crate::client::{self, Environment, Problem};
 use crate::environments;
 use crate::failure::{coded, failed, of, usage, Failure};
 use crate::github::{self, Token};
-use crate::{own_key, programs, release};
+use crate::{brief, own_key, programs, release};
 
 const FIRST_BRANCH: &str = "first-workspace";
 
@@ -134,13 +135,19 @@ fn state_folder_in(
         .ok_or_else(|| failed(format!("cannot find the state folder: set {needed}")))
 }
 
+const DEPLOYMENTS: &str = "deployments";
+
 pub fn deployments() -> Result<BTreeMap<String, Deployment>, Failure> {
-    let path = state_folder()?.join("deployments.json");
-    match std::fs::read(&path) {
+    read_list(DEPLOYMENTS)
+}
+
+/// A list of the state folder: `<name>.json`, empty when it is not there.
+pub(crate) fn read_list<V: DeserializeOwned>(name: &str) -> Result<BTreeMap<String, V>, Failure> {
+    match std::fs::read(state_folder()?.join(format!("{name}.json"))) {
         Ok(bytes) => serde_json::from_slice(&bytes)
-            .map_err(|_| failed("the list of deployments is damaged: remove deployments.json")),
+            .map_err(|_| failed(format!("the list of {name} is damaged: remove {name}.json"))),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
-        Err(e) => Err(failed(format!("cannot read the deployments: {e}"))),
+        Err(e) => Err(failed(format!("cannot read the {name}: {e}"))),
     }
 }
 
@@ -148,23 +155,30 @@ fn key_of(repository: &str, env: &str) -> String {
     format!("{repository}@{env}")
 }
 
-/// Change the list of deployments, under the lock the application and the command line share.
 fn edit<T>(change: impl FnOnce(&mut BTreeMap<String, Deployment>) -> T) -> Result<T, Failure> {
+    edit_list(DEPLOYMENTS, change)
+}
+
+/// Change a list of the state folder, under the lock the application and the command line share.
+pub(crate) fn edit_list<V: Serialize + DeserializeOwned, T>(
+    name: &str,
+    change: impl FnOnce(&mut BTreeMap<String, V>) -> T,
+) -> Result<T, Failure> {
     let folder = state_folder()?;
-    let cannot = |e: std::io::Error| failed(format!("cannot lock the deployments: {e}"));
+    let cannot = |e: std::io::Error| failed(format!("cannot lock the {name}: {e}"));
     std::fs::create_dir_all(&folder).map_err(cannot)?;
     let lock = std::fs::File::options()
         .create(true)
         // Windows only locks a file opened for reading or writing.
         .read(true)
         .append(true)
-        .open(folder.join("deployments.lock"))
+        .open(folder.join(format!("{name}.lock")))
         .map_err(cannot)?;
     lock.lock().map_err(cannot)?;
-    let mut all = deployments()?;
+    let mut all = read_list(name)?;
     let done = change(&mut all);
     let text = serde_json::to_string(&all).map_err(|e| failed(e.to_string()))?;
-    environments::write_private(&folder.join("deployments.json"), &text).map_err(failed)?;
+    environments::write_private(&folder.join(format!("{name}.json")), &text).map_err(failed)?;
     Ok(done)
 }
 
@@ -409,6 +423,7 @@ fn adopt(full: &str, version: &str) -> Result<(), Failure> {
         Some(&folder),
     )
     .map_err(|why| failed(format!("spillway-project init failed: {why}")))?;
+    brief::place(full, &folder)?;
     let message = format!("chore: adopt Spillway {version}");
     tool("git", &["add", "--all"], Some(&folder))
         .and_then(|()| tool("git", &["commit", "--quiet", "-m", &message], Some(&folder)))
@@ -479,10 +494,11 @@ fn adopt_step(
 ) -> Result<(), Failure> {
     if adopted(token, full)? {
         report.note("Spillway is already adopted");
-        return Ok(());
+    } else {
+        report.note(&format!("adopting Spillway {version}"));
+        adopt(full, version)?;
     }
-    report.note(&format!("adopting Spillway {version}"));
-    adopt(full, version)
+    brief::placed(full)
 }
 
 /// The deploy key, and whether GitHub accepts it: `read` is false while it is to be added.

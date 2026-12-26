@@ -37,7 +37,8 @@ async function toChecks(user: User, name = "demo-new"): Promise<void> {
 
 async function deploy(user: User, name?: string): Promise<void> {
   await toChecks(user, name);
-  await press(user, "Créer le dépôt");
+  await press(user, "Décrire le projet");
+  await press(user, "Passer, je le ferai plus tard");
 }
 
 describe("the form of a new project", () => {
@@ -78,10 +79,12 @@ describe("the form of a new project", () => {
     expect(check.mock.calls).toEqual(
       ["tools", "release", "git", "permission", "environment"].map((c) => [c, "local", wanted]),
     );
+    await press(user, "Décrire le projet");
+    await page.findByRole("heading", { name: /Décrivez votre projet/ });
     expect(create).not.toHaveBeenCalled();
-    await press(user, "Créer le dépôt");
+    await press(user, "Passer, je le ferai plus tard");
     await expect.poll(() => document.title).toBe("Déploiement de acme/demo-new sur local · Spillway");
-    expect(create).toHaveBeenCalledWith({ ...wanted, environment: "local", public: true });
+    expect(create).toHaveBeenCalledWith({ ...wanted, environment: "local", public: true, brief: false });
   });
 
   it("stops at what is missing, installs it, and goes on", async () => {
@@ -93,10 +96,10 @@ describe("the form of a new project", () => {
     await toChecks(user);
     expect((await page.findByRole("alert")).textContent).toBe("Il manque spillway-project sur ce poste.");
     expect(check).toHaveBeenCalledTimes(1);
-    expect(page.queryByRole("button", { name: "Créer le dépôt" })).toBeNull();
+    expect(page.queryByRole("button", { name: "Décrire le projet" })).toBeNull();
     expect(await axeViolations()).toEqual([]);
     await press(user, "Installer spillway-project");
-    expect(await page.findByRole("button", { name: "Créer le dépôt" })).toBeTruthy();
+    expect(await page.findByRole("button", { name: "Décrire le projet" })).toBeTruthy();
     expect(install).toHaveBeenCalledOnce();
   });
 
@@ -269,7 +272,7 @@ describe("the form of a new project", () => {
     await deploy(user);
     expect((await page.findByRole("alert")).textContent).toContain("L'action a échoué");
     expect(page.getByText(/GitHub answered 500/)).toBeTruthy();
-    expect(location.hash).toBe("#/new-project");
+    expect(location.hash).toBe("#/brief/octo-example%2Fdemo-new");
   });
 
   it("offers no environment that cannot take it", async () => {

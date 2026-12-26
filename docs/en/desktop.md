@@ -127,6 +127,11 @@ the command line does ([spec](../../specs/spec-ui-data.md#setting-up-environment
   - Inside the application, `ssh` asks the application and no longer another window of your system.
     On Windows it takes the OpenSSH of the system, 8.4 or later; on macOS, load the key in
     `ssh-agent`.
+- A new project is then [described](guide/start.md#describe-the-project): your idea, the answer of a
+  model you ask yourself, the points left to you, the agents that follow. The repository is created
+  at the end. What you type stays on this computer until then, in `briefs.json` of the
+  client's state folder; a text that seems to hold a secret is not kept. The definition of an
+  existing project is written or completed the same way, by a pull request.
 - A deployment shows the state of each step. The deploy key is the only one done by hand: the
   application copies it, opens the page of GitHub and sees when it is added. A failed step can be retried alone. A deployment that
   stopped is listed to be resumed or abandoned; abandoning removes it from the list only, and undoes

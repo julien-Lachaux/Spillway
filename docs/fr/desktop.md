@@ -126,6 +126,11 @@ ligne de commande ([spec](../../specs/spec-ui-data.md#setting-up-environment-git
     `ssh-agent`.
   - Dans l'application, `ssh` s'adresse à l'application, et non plus à une autre fenêtre de votre système. Sous
     Windows, il faut l'OpenSSH du système, 8.4 ou plus récent ; sous macOS, chargez la clé dans `ssh-agent`.
+- Un nouveau projet est ensuite [décrit](guide/start.md#décrire-le-projet) : votre idée, la réponse d'un modèle
+  que vous interrogez vous-même, les points qui vous reviennent, les agents qui en découlent. Le dépôt est
+  créé à la fin. Ce que vous saisissez reste jusque-là sur ce poste, dans `briefs.json` du dossier d'état du
+  client ; un texte qui semble contenir un secret n'est pas gardé. La définition d'un projet existant s'écrit
+  ou se complète de la même façon, par une pull request.
 - Un déploiement montre l'état de chaque étape. La clé de déploiement est la seule faite à la main :
   l'application la copie, ouvre la page de GitHub et voit quand elle est ajoutée. Une étape en échec se relance seule. Un déploiement interrompu
   est listé pour être repris ou abandonné ; l'abandonner le retire seulement de la liste, et ne défait rien sur
@@ -298,4 +303,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 0017a6acdd8b731ded0f139183f589215b758cc7 -->
+<!-- translates: d8f0ef4b6d5252566187b63bf09baa3cd0b74223 -->

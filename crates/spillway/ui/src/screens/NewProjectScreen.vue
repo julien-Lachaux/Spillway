@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// The form of a new project, inside its dialog: what, where, then the checks. GitHub is asked to
-// create the repository only at the very end.
+// The form of a new project, inside its dialog: what, where, then the checks. A new repository is
+// then described, and created only at the end of its brief.
 import { computed, nextTick, onMounted, reactive, ref, useId, useTemplateRef, watch } from "vue";
 
 import FailureNote from "../components/FailureNote.vue";
@@ -12,8 +12,8 @@ import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, Owner, Wanted } from "../data/types";
 import { explain, type Explained } from "../failure";
 import { hasRole } from "../model";
-import { href } from "../route";
-import { projectFormText as say, text } from "../strings";
+import { href, replace } from "../route";
+import { briefText, projectFormText as say, text } from "../strings";
 
 const props = defineProps<{
   client: DataClient;
@@ -104,14 +104,14 @@ async function start(): Promise<void> {
   busy.value = true;
   failure.value = null;
   try {
-    const begun = creates
-      ? await props.client.createProject({
-          environment: form.environment,
-          name: form.name,
-          ...(form.owner ? { owner: form.owner } : {}),
-          public: form.visibility === "public",
-        })
-      : await props.client.deployProject(form.environment, form.repository.trim());
+    if (creates) {
+      const repository = `${form.owner || login.value}/${form.name}`;
+      await props.client.startBrief(repository, form.environment, form.visibility === "public");
+      // In place of the form: going back from the brief leads to where the form was opened.
+      replace(href("brief", repository));
+      return;
+    }
+    const begun = await props.client.deployProject(form.environment, form.repository.trim());
     location.hash = href("deployment", `${begun.environment}/${begun.repository}`);
   } catch (error) {
     failure.value = explain(error);
@@ -206,14 +206,14 @@ onMounted(async () => {
       <ProjectChecks ref="checks" v-model:ready="ready" v-model:running="running" :client="client" :environment="form.environment" :wanted="wanted" @key="(task, file) => (key = { task, file })" />
     </template>
 
-    <p v-if="busy" role="status">{{ creates ? say.creating : say.starting }}</p>
+    <p v-if="busy" role="status">{{ creates ? briefText.keeping : say.starting }}</p>
     <p class="actions">
       <button v-if="step === 'where'" type="button" @click="go('what')">{{ say.back }}</button>
       <button v-if="step === 'checks'" type="button" :aria-disabled="busy" @click="busy || go('where')">{{ say.back }}</button>
       <button v-if="step !== 'checks'" type="submit" class="primary">{{ say.next }}</button>
       <template v-else>
         <button v-if="!ready" type="button" class="primary" :aria-disabled="running" @click="checks?.run()">{{ say.again }}</button>
-        <button v-else type="submit" class="primary" :aria-disabled="busy">{{ creates ? say.create : say.deploy }}</button>
+        <button v-else type="submit" class="primary" :aria-disabled="busy">{{ creates ? briefText.describe : say.deploy }}</button>
       </template>
     </p>
   </form>
