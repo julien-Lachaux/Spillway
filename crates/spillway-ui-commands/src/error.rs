@@ -35,7 +35,7 @@ impl CommandError {
 impl From<Problem> for CommandError {
     fn from(problem: Problem) -> Self {
         match problem {
-            Problem::Unreachable(why) => Self::new("unreachable", why),
+            Problem::Unreachable(silence) => Self::new(silence.code, silence.why),
             Problem::Incompatible(why) => Self::new("incompatible_contract", why),
             Problem::Refused(error) => Self::new(error.code.as_str(), &error.message),
         }

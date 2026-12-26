@@ -28,6 +28,9 @@ pub struct Snapshot {
     pub fingerprint: Option<String>,
     pub status: Status,
     pub reason: Option<String>,
+    /// The code of that reason, for the view to word it.
+    #[serde(default)]
+    pub code: Option<String>,
     pub version: Option<String>,
     pub last_contact: Option<String>,
     pub info: Option<EnvironmentInfo>,

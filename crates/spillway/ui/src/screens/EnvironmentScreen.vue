@@ -192,7 +192,7 @@ const tabs = computed(() => [
   </PageHeader>
   <!-- An unreachable or incompatible environment says why in the banner above. -->
   <p v-if="environment.reason && environment.status !== 'stale' && environment.status !== 'incompatible'" >
-    <span class="reason">{{ environmentReason(environment.status) }}</span>&#32;
+    <span class="reason">{{ environmentReason(environment) }}</span>&#32;
     <TechnicalDetail :words="environment.reason" />
   </p>
   <p v-if="environment.status !== 'ok' && environment.last_contact" class="detail">

@@ -1,6 +1,6 @@
 // Why a command failed, in words the operator can act on.
 import type { EnvironmentStatus } from "./data/types";
-import { failureText, statusReason, text } from "./strings";
+import { environmentText, failureText, statusReason, text } from "./strings";
 
 /** A refusal of the core: `specs/spec-ui-data.md` lists the codes. */
 export class CommandFailure extends Error {
@@ -31,8 +31,10 @@ export function explain(error: unknown): Explained {
 }
 
 /** Why an environment cannot be used now, without the words of the core. */
-export function environmentReason(status: EnvironmentStatus): string {
-  return status === "ok" ? "" : statusReason[status];
+export function environmentReason({ status, code }: { status: EnvironmentStatus; code?: string | null }): string {
+  if (status === "ok") return "";
+  const known = code && (status === "stale" || status === "error") ? environmentText[code] ?? failureText[code]?.(null) : null;
+  return known ?? statusReason[status];
 }
 
 /** Why a workspace failed, by the code of the contract. */

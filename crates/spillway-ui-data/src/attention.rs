@@ -82,6 +82,7 @@ pub enum What {
     Status {
         status: Status,
         reason: Option<String>,
+        code: Option<String>,
     },
     Limit {
         used: usize,
@@ -198,6 +199,7 @@ fn of(environment: &Snapshot, thresholds: Thresholds) -> Vec<Found> {
         let what = What::Status {
             status: environment.status,
             reason: environment.reason.clone(),
+            code: environment.code.clone(),
         };
         return vec![found("status", "-", severity, what)];
     }

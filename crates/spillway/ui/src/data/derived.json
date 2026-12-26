@@ -30,7 +30,8 @@
       "read": false,
       "type": "status",
       "status": "stale",
-      "reason": "unreachable: connection timed out"
+      "reason": "unreachable: connection timed out",
+      "code": null
     },
     {
       "id": "dev-server-3/status/-/2026-12-23T08:00:00Z",
@@ -40,7 +41,8 @@
       "read": false,
       "type": "status",
       "status": "incompatible",
-      "reason": "incompatible: it speaks contracts 2 to 3, this client 1; update the spillway client"
+      "reason": "incompatible: it speaks contracts 2 to 3, this client 1; update the spillway client",
+      "code": null
     },
     {
       "id": "dev-server-4/status/-/2026-12-23T08:00:00Z",
@@ -50,7 +52,8 @@
       "read": false,
       "type": "status",
       "status": "stale",
-      "reason": "unreachable: connection refused"
+      "reason": "unreachable: connection refused",
+      "code": null
     },
     {
       "id": "local/task-review/t-3/2026-12-23T08:00:00Z",
@@ -100,7 +103,8 @@
       "read": false,
       "type": "status",
       "status": "unconfirmed",
-      "reason": "no confirmed host key: add it with 'spillway env add'"
+      "reason": "no confirmed host key: add it with 'spillway env add'",
+      "code": null
     }
   ],
   "projects": [

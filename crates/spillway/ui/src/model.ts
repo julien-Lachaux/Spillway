@@ -142,7 +142,7 @@ export function describe(issue: Issue) {
   });
   switch (issue.type) {
     case "status":
-      return words(text.issue[issue.status](name), environmentReason(issue.status));
+      return words(text.issue[issue.status](name), environmentReason(issue));
     case "limit":
       return words(text.issue.limit(name), text.issue.limitDetail(issue.used, issue.limit));
     case "cpu":

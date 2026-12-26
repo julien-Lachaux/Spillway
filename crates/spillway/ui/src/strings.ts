@@ -1302,6 +1302,8 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   ssh_config: () => "ssh ne sait pas où mène cette adresse. Vérifiez le fichier ~/.ssh/config de ce poste.",
   ssh_key_refused: () =>
     "La machine répond, mais refuse la clé SSH de ce poste. Vérifiez l'utilisateur, et que votre clé publique est autorisée pour ce compte.",
+  host_key_changed: () =>
+    "La machine présente une autre clé que celle confirmée à son ajout. Par prudence, Spillway ne s'y connecte pas. Si ce changement est voulu, retirez l'environnement, puis ajoutez-le à nouveau.",
   server_unknown: () => "Aucune machine ne porte ce nom. Vérifiez l'adresse, ou l'alias dans ~/.ssh/config.",
   spillway_env_missing: () =>
     "La machine répond, mais spillway-env n'y est pas installé pour ce compte. Installez Spillway sur la machine, puis réessayez.",
@@ -1320,6 +1322,12 @@ export const statusReason: Record<Exclude<EnvironmentStatus, "ok">, string> = {
   incompatible: "Sa version et celle de cette application ne se comprennent pas : mettez à jour la plus ancienne.",
   error: "La machine répond, mais refuse de donner son état.",
   unconfirmed: "Sa clé d'hôte n'est pas confirmée. Ajoutez la machine avec « Ajouter un environnement » pour l'utiliser.",
+};
+
+/** Why an environment cannot be used, where the words of a refused action would not do. */
+export const environmentText: Record<string, string> = {
+  unreachable: statusReason.stale,
+  not_configured: "La machine répond, mais Spillway n'y est pas encore configuré.",
 };
 
 /** What a failed check means. */

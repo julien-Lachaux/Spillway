@@ -31,9 +31,73 @@ pub struct Environment {
     pub remote: Option<Named>,
 }
 
+/// The code of an environment that gave no answer, without a more precise cause.
+pub const UNREACHABLE: &str = "unreachable";
+
+/// Why no answer came back.
+#[derive(Debug)]
+pub struct Silence {
+    /// What the operator can act on: a code of `specs/spec-ui-data.md`.
+    pub code: &'static str,
+    pub why: String,
+}
+
+impl<T: Into<String>> From<T> for Silence {
+    fn from(why: T) -> Self {
+        Self {
+            code: UNREACHABLE,
+            why: why.into(),
+        }
+    }
+}
+
+impl Silence {
+    fn of(ended: &Ended, program: Program) -> Self {
+        Self {
+            code: cause(ended, program).0,
+            why: ended.no_result(),
+        }
+    }
+}
+
+/// Why a call has no result, as a code and in words: a machine that answered is not an
+/// unreachable one.
+pub(crate) fn cause(ended: &Ended, program: Program) -> (&'static str, &'static str) {
+    let said = |text: &str| ended.errors.contains(text);
+    match ended.status {
+        // The status of ssh itself.
+        Some(255) if said("Permission denied (") || said("Too many authentication failures") => (
+            "ssh_key_refused",
+            "the machine answered and refused the SSH key",
+        ),
+        Some(255) if said("Host key verification failed") => (
+            "host_key_changed",
+            "the machine answered with another host key than the confirmed one",
+        ),
+        Some(255) if said("Could not resolve hostname") => {
+            ("server_unknown", "no machine has this name")
+        }
+        Some(255) | None => (UNREACHABLE, "unreachable"),
+        _ if program != Program::Env => (UNREACHABLE, "unreachable"),
+        // The status of a shell that does not find the program.
+        Some(127) => (
+            "spillway_env_missing",
+            "the machine answered, without a spillway-env for this account",
+        ),
+        _ if said("unknown command: version") => (
+            "legacy_spillway_env",
+            "the machine answered with the spillway-env from before the binaries",
+        ),
+        _ => (
+            "unexpected_answer",
+            "the machine answered something else than its version",
+        ),
+    }
+}
+
 #[derive(Debug)]
 pub enum Problem {
-    Unreachable(String),
+    Unreachable(Silence),
     /// The contract ranges do not meet: every action is blocked.
     Incompatible(String),
     Refused(ContractError),
@@ -50,7 +114,7 @@ impl Problem {
 
     pub fn text(&self) -> String {
         match self {
-            Self::Unreachable(why) => format!("unreachable: {why}"),
+            Self::Unreachable(silence) => format!("unreachable: {}", silence.why),
             Self::Incompatible(why) => why.clone(),
             Self::Refused(error) => format!("{} ({})", plain(&error.message), error.code),
         }
@@ -84,7 +148,7 @@ impl Environment {
         let Some(named) = &self.remote else {
             return Ok(Target::Local);
         };
-        let folder = environments::folder().map_err(Problem::Unreachable)?;
+        let folder = environments::folder().map_err(|e| Problem::Unreachable(e.into()))?;
         Ok(Target::Remote {
             address: named.address.clone(),
             pin: Pin {
@@ -159,14 +223,14 @@ impl Environment {
                 }
             },
         )
-        .map_err(Problem::Unreachable)?;
+        .map_err(|e| Problem::Unreachable(e.into()))?;
         match ended.last.as_deref().and_then(Reply::parse_line) {
             // 255 is SSH's own failure: what came before cannot be trusted to be complete.
             Some(Reply::Success(data)) if ended.status == Some(0) => Ok(data),
             Some(Reply::Failure(error)) if ended.status != Some(255) => {
                 Err(Problem::Refused(error))
             }
-            _ => Err(Problem::Unreachable(ended.no_result())),
+            _ => Err(Problem::Unreachable(Silence::of(&ended, program))),
         }
     }
 
@@ -211,8 +275,12 @@ impl Environment {
 
 /// An answer is validated before it is shown or kept.
 pub fn typed<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, Problem> {
-    serde_json::from_value(value)
-        .map_err(|_| Problem::Unreachable("its answer does not follow the contract".into()))
+    serde_json::from_value(value).map_err(|_| {
+        Problem::Unreachable(Silence {
+            code: "unexpected_answer",
+            why: "its answer does not follow the contract".into(),
+        })
+    })
 }
 
 pub fn version_of(target: &Target) -> Result<VersionInfo, Problem> {
@@ -221,8 +289,8 @@ pub fn version_of(target: &Target) -> Result<VersionInfo, Problem> {
 
 fn program_version(target: &Target, program: Program) -> Result<VersionInfo, Problem> {
     let ended = transport::call(target, program, Verb::Version, None, VERSION_LIMIT, |_| {})
-        .map_err(Problem::Unreachable)?;
-    version_in(&ended, program).ok_or_else(|| Problem::Unreachable(ended.no_result()))
+        .map_err(|e| Problem::Unreachable(e.into()))?;
+    version_in(&ended, program).ok_or_else(|| Problem::Unreachable(Silence::of(&ended, program)))
 }
 
 /// The version `program` gave, unless what answered is not that program.
@@ -329,4 +397,75 @@ fn now() -> String {
     jiff::Timestamp::now()
         .strftime("%Y-%m-%dT%H:%M:%SZ")
         .to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_machine_that_answered_is_told_from_an_unreachable_one() {
+        for (status, errors, code) in [
+            (
+                Some(255),
+                "agent@dev-1: Permission denied (publickey).",
+                "ssh_key_refused",
+            ),
+            (
+                Some(255),
+                "Received disconnect from 192.0.2.1 port 22:2: Too many authentication failures\n\
+                 Disconnected from 192.0.2.1 port 22",
+                "ssh_key_refused",
+            ),
+            (
+                Some(255),
+                "ssh: Could not resolve hostname dev-1: Name or service not known",
+                "server_unknown",
+            ),
+            (
+                Some(255),
+                "ssh: connect to host dev-1 port 22: Connection refused",
+                "unreachable",
+            ),
+            (
+                Some(255),
+                "@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\n\
+                 Host key verification failed.",
+                "host_key_changed",
+            ),
+            (None, "", "unreachable"),
+            (
+                Some(127),
+                "bash: line 1: spillway-env: command not found",
+                "spillway_env_missing",
+            ),
+            (
+                Some(1),
+                "[spillway-env] ERROR: unknown command: version (up, down, ls, stats)",
+                "legacy_spillway_env",
+            ),
+            (Some(0), "", "unexpected_answer"),
+            (
+                Some(1),
+                "Permission denied (os error 13)",
+                "unexpected_answer",
+            ),
+        ] {
+            let ended = Ended {
+                status,
+                last: None,
+                said: String::new(),
+                errors: errors.into(),
+            };
+            assert_eq!(cause(&ended, Program::Env).0, code, "{status:?} {errors}");
+        }
+        // Another program that is missing there says nothing of `spillway-env`.
+        let ended = Ended {
+            status: Some(127),
+            last: None,
+            said: String::new(),
+            errors: String::new(),
+        };
+        assert_eq!(cause(&ended, Program::Orchestrator).0, UNREACHABLE);
+    }
 }

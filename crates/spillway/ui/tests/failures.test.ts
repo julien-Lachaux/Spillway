@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { fakeClient } from "../src/data/client";
-import { CommandFailure, explain, workspaceReason } from "../src/failure";
+import type { EnvironmentStatus } from "../src/data/types";
+import { CommandFailure, environmentReason, explain, workspaceReason } from "../src/failure";
 import { failureText } from "../src/strings";
 import { axeViolations } from "./axe";
 import { mount, unmountAll } from "./mount";
@@ -57,6 +58,31 @@ describe("why something failed", () => {
       for (const detail of details) expect(detail.querySelector("code")!.lang).toBe("en");
     },
   );
+
+  it("words the state of an environment by its code", () => {
+    const why = (status: EnvironmentStatus, code: string | null) => environmentReason({ status, code });
+    expect(why("ok", null)).toBe("");
+    expect(why("error", "not_configured")).toBe("La machine répond, mais Spillway n'y est pas encore configuré.");
+    expect(why("stale", "ssh_key_refused")).toContain("refuse la clé SSH");
+    expect(why("stale", "host_key_changed")).toContain("une autre clé que celle confirmée");
+    // Not said, or not known here: what the state alone means.
+    expect(why("stale", null)).toBe("Pas de réponse, ou connexion refusée.");
+    expect(why("error", "from_later")).toBe("La machine répond, mais refuse de donner son état.");
+    expect(why("incompatible", "incompatible_contract")).toContain("ne se comprennent pas");
+  });
+
+  it("does not ask to switch on a machine that answered", async () => {
+    const client = fakeClient();
+    const found = await client.listEnvironments();
+    client.listEnvironments = async () =>
+      found.map((e) => (e.name === "dev-server-1" ? { ...e, status: "stale" as const, code: "ssh_key_refused", reason: "x" } : e));
+    const screen = mount(client, "#/environments/dev-server-1");
+    const title = await screen.findByText(/dev-server-1 est injoignable/);
+    const banner = title.closest(".banner")!;
+    expect(banner.textContent).toContain("refuse la clé SSH");
+    expect(banner.textContent).not.toContain("est allumé");
+    expect(await axeViolations()).toEqual([]);
+  });
 
   it("announces the French sentence and leaves the detail beside it", async () => {
     const user = userEvent.setup();

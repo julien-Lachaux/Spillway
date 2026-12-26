@@ -51,7 +51,7 @@ impl SshFleet {
     fn find(name: &str) -> Result<Environment, Problem> {
         environments::folder()
             .and_then(|folder| Environment::listed(&folder, name))
-            .map_err(Problem::Unreachable)?
+            .map_err(|e| Problem::Unreachable(e.into()))?
             .ok_or_else(|| Problem::Unreachable("it is not in the list any more".into()))
     }
 }

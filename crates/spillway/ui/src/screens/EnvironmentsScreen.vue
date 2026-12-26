@@ -55,7 +55,7 @@ const compatibility = (environment: EnvironmentSnapshot) =>
               <span class="stale-tag">{{ overviewText.staleAt(shortTime(environment.last_contact)) }}</span>
             </span>
             <!-- An unreachable or incompatible environment says why in a banner above. -->
-            <span v-if="(environment.status === 'error' || environment.status === 'unconfirmed')" class="detail">{{ environmentReason(environment.status) }}</span>
+            <span v-if="(environment.status === 'error' || environment.status === 'unconfirmed')" class="detail">{{ environmentReason(environment) }}</span>
           </td>
           <td class="mono">{{ environment.version ?? "—" }}</td>
           <td>

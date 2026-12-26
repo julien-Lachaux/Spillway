@@ -21,6 +21,8 @@ struct World {
     /// Every command sent: `environment command args`.
     sent: Vec<(String, String, Value)>,
     opened: Vec<String>,
+    /// It stops answering at this command.
+    silent_from: Option<&'static str>,
 }
 
 #[derive(Clone, Default)]
@@ -95,6 +97,9 @@ impl Fleet for Fake {
         world
             .sent
             .push((environment.into(), command.into(), Value::Object(args)));
+        if world.silent_from == Some(command) {
+            world.silent.insert(environment.into());
+        }
         if world.silent.contains(environment) {
             return Err(Problem::Unreachable("no route".into()));
         }
@@ -366,6 +371,38 @@ fn a_silent_environment_shows_what_was_read_last() {
     // Nothing was ever read of its runs.
     assert_eq!(setup.code("list_runs", named.clone()), "unreachable");
     assert_eq!(setup.code("list_routes", named), "unreachable");
+}
+
+#[test]
+fn nothing_more_is_asked_of_an_environment_that_stops_answering() {
+    let setup = setup();
+    setup.fleet.world().silent_from = Some("workspace.list");
+    let shown = setup.run("list_environments", json!({}));
+    assert_eq!(shown[1]["status"], "stale");
+    assert_eq!(shown[1]["code"], "unreachable");
+    assert!(!shown[1]["info"].is_null());
+    for command in ["environment.stats", "environment.check", "repo.list"] {
+        assert!(setup.fleet.sent(command).is_empty(), "{command}");
+    }
+}
+
+#[test]
+fn an_environment_that_refuses_its_state_says_with_which_code() {
+    let setup = setup();
+    let refused = ("environment.info".into(), ErrorCode::NotConfigured);
+    setup.fleet.world().refused.extend([refused]);
+    let shown = setup.run("list_environments", json!({}));
+    assert_eq!(shown[1]["status"], "error");
+    assert_eq!(shown[1]["code"], "not_configured");
+    let said = setup.run("attention", json!({}));
+    let issue = said
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["type"] == "status" && i["status"] == "error");
+    assert_eq!(issue.unwrap()["code"], "not_configured");
+    // The rest was still asked.
+    assert!(!setup.fleet.sent("repo.list").is_empty());
 }
 
 #[test]

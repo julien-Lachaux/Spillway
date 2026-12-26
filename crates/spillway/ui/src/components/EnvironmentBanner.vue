@@ -3,6 +3,7 @@
 // and what to do. The reason as the core gives it stays below, for diagnosis.
 import type { EnvironmentSnapshot } from "../data/types";
 import { dateTime } from "../format";
+import { environmentReason } from "../failure";
 import { environmentName } from "../model";
 import { text } from "../strings";
 import TechnicalDetail from "./TechnicalDetail.vue";
@@ -14,7 +15,8 @@ defineProps<{ environment: EnvironmentSnapshot }>();
   <div class="banner" :data-severity="environment.status === 'stale' ? 'danger' : 'warning'">
     <p v-if="environment.status === 'stale'">
       <strong>{{ text.unreachableTitle(environmentName(environment)) }}</strong>
-      {{ text.unreachableWhatNext }}
+      <!-- A machine that answered is not to be switched on. -->
+      {{ environment.code && environment.code !== "unreachable" ? environmentReason(environment) : text.unreachableWhatNext }}
       <template v-if="environment.last_contact">
         {{ text.staleSince }}
         <time :datetime="environment.last_contact">{{ dateTime(environment.last_contact) }}</time>.

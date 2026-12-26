@@ -80,7 +80,7 @@ const lines = computed(() =>
       />
     </template>
   </PageHeader>
-  <p v-if="environment.status === 'error' || environment.status === 'unconfirmed'" class="reason">{{ environmentReason(environment.status) }}</p>
+  <p v-if="environment.status === 'error' || environment.status === 'unconfirmed'" class="reason">{{ environmentReason(environment) }}</p>
   <div v-if="workspace.state === 'failed'" class="banner">
     <p><strong>{{ text.failedTitle }}</strong></p>
     <template v-if="workspace.error">

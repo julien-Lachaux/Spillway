@@ -16,6 +16,8 @@ use crate::programs;
 
 /// Time to open the connection before the environment is declared unreachable.
 const CONNECT_SECONDS: u32 = 10;
+/// The longest a call may take and still be a reading.
+const SHORT_CALL: Duration = Duration::from_secs(60);
 /// One line, hence one result.
 const MAX_LINE_BYTES: u64 = 16 * 1024 * 1024;
 /// Everything read during one call.
@@ -111,7 +113,23 @@ pub enum Verb {
     Rpc,
 }
 
-fn command(target: &Target, program: Program, verb: Verb) -> Result<Command, String> {
+/// How `ssh` notices that the machine at the other end is gone: seconds between two questions, and
+/// how many may stay without an answer. The server answers them whatever the program is doing.
+fn alive(limit: Duration) -> [String; 2] {
+    // A long call holds through a short cut of the network. A reading is made again soon.
+    let (interval, count) = if limit > SHORT_CALL { (15, 4) } else { (5, 3) };
+    [
+        format!("ServerAliveInterval={interval}"),
+        format!("ServerAliveCountMax={count}"),
+    ]
+}
+
+fn command(
+    target: &Target,
+    program: Program,
+    verb: Verb,
+    limit: Duration,
+) -> Result<Command, String> {
     let verb = match verb {
         Verb::Version => "version",
         Verb::Rpc => "rpc",
@@ -126,17 +144,13 @@ fn command(target: &Target, program: Program, verb: Verb) -> Result<Command, Str
         }
         Target::Remote { address, pin } => (address, pin),
     };
-    let mut options: Vec<String> = [
-        "BatchMode=yes",
-        "PreferredAuthentications=publickey",
-        "ServerAliveInterval=15",
-        "ServerAliveCountMax=4",
-    ]
-    .into_iter()
-    .chain(OWN_CONNECTION)
-    .map(String::from)
-    .collect();
+    let mut options: Vec<String> = ["BatchMode=yes", "PreferredAuthentications=publickey"]
+        .into_iter()
+        .chain(OWN_CONNECTION)
+        .map(String::from)
+        .collect();
     options.push(format!("ConnectTimeout={CONNECT_SECONDS}"));
+    options.extend(alive(limit));
     options.extend(pin.options()?);
     let mut command = Command::new("ssh");
     // From the desktop application, `ssh` must not open a console window at each call.
@@ -195,7 +209,7 @@ pub fn call(
     mut on_line: impl FnMut(&str),
 ) -> Result<Ended, String> {
     let limit = limit_of(limit);
-    let mut child = command(target, program, verb)?
+    let mut child = command(target, program, verb, limit)?
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
