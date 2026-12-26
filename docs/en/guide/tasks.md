@@ -50,6 +50,7 @@ never merges it: review it and merge it on GitHub.
 | Le contrôle avant envoi du dépôt a échoué | correct it in the workspace, then ask for a new review |
 | Le contrôle avant envoi n'a pas pu tourner | read the detail: this computer could not install the version of Spillway the project uses. Then **Réessayer** |
 | Un autre commit a été relu | **Relire le récapitulatif**, then publish |
+| La clé SSH de ce poste est protégée | **Saisir la phrase secrète**: it stays in memory until the application closes |
 | GitHub est injoignable | **Réessayer** later |
 | Votre app n'a pas la permission | [correct the app](github.md), then **Réessayer** |
 | Pull request fermée sans fusion | reopen it on GitHub, or **Marquer comme terminée** |

@@ -35,6 +35,7 @@ test.describe("publishing a reviewed task", () => {
     ["check", "Le contrôle avant envoi du dépôt a échoué.", "Demander une nouvelle relecture"],
     ["version", "ce poste n'a pas pu installer", "Réessayer"],
     ["outdated", "Un autre commit a été relu", "Relire le récapitulatif"],
+    ["locked", "protégée par une phrase secrète", "Saisir la phrase secrète"],
     ["offline", "GitHub est injoignable. Rien n'a été envoyé.", "Réessayer"],
     ["forbidden", "La branche est sur GitHub", "Réessayer"],
   ] as const) {

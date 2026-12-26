@@ -30,8 +30,11 @@ export function pullRequestUrl(tracked: TrackedTask, environments: EnvironmentSn
 
 export interface Stop {
   text: string;
-  /** What to do next: the work is reviewed again, the summary is read again, or the same is tried again. */
-  next: "review" | "recap" | "retry";
+  /**
+   * What to do next: the work is reviewed again, the summary is read again, the key of this
+   * workstation is opened, or the same is tried again.
+   */
+  next: "review" | "recap" | "key" | "retry";
   /** What a program said, under this name. */
   output: { label: string; lines: string[] } | null;
 }
@@ -63,7 +66,7 @@ export function explainStop({ step, failure }: Publication): Stop | null {
     publishText.unknown;
   return {
     text: `${reason} ${sent ? publishText.branchSent : publishText.nothingSent}`,
-    next: "retry",
-    output: code === "github_unreachable" ? null : told(publishText.output),
+    next: code === "git_key_locked" ? "key" : "retry",
+    output: code === "git_key_locked" || code === "github_unreachable" ? null : told(publishText.output),
   };
 }

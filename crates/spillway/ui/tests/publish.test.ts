@@ -141,6 +141,24 @@ describe("publishing a reviewed task", () => {
     expect(await within(await page.findByRole("dialog")).findByText("4f2c9ab")).toBeTruthy();
   });
 
+  it("asks for the passphrase of the key, then goes on", async () => {
+    const user = userEvent.setup();
+    const client = fakeClient();
+    const opened = vi.spyOn(client, "openWorkstationKey").mockResolvedValue();
+    const screen = mount(client, here);
+    await publish(user, "locked");
+    const open = await screen.findByRole("button", { name: "Saisir la phrase secrète" }, { timeout: 3000 });
+    await expect.poll(() => document.activeElement).toBe(open);
+    const sent = vi.spyOn(client, "publishTask").mockResolvedValue(42);
+    await user.click(open);
+    const field = await page.findByLabelText("Phrase secrète de la clé");
+    expect(await axeViolations()).toEqual([]);
+    await user.type(field, "correct horse battery{Enter}");
+    expect(await screen.findByText("Pull request #42 ouverte.")).toBeTruthy();
+    expect(opened.mock.calls).toEqual([["correct horse battery"]]);
+    expect(sent).toHaveBeenCalledWith("local", "t-6", "locked", "4f2c9ab0".repeat(5));
+  });
+
   it("shows a refusal that came before the first step", async () => {
     const user = userEvent.setup();
     const client = fakeClient();

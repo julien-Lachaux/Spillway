@@ -31,6 +31,11 @@ pub fn this_is_the_application() {
     let _ = APPLICATION.set(folder);
 }
 
+/// Whether the desktop application runs, and not the command line, which has a terminal.
+pub fn is_the_application() -> bool {
+    APPLICATION.get().is_some()
+}
+
 /// Why a program cannot be run.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Trouble {

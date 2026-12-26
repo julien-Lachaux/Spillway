@@ -11,10 +11,12 @@ import { CommandFailure, explain, type Explained } from "../failure";
 import { shortTime } from "../format";
 import { executionEnvironment, phaseOf } from "../model";
 import { explainStop, pullRequestUrl, STEPS } from "../publication";
-import { publishText as words, text } from "../strings";
+import { checksText, ownKeyText, publishText as words, text } from "../strings";
 import ActionButton from "./ActionButton.vue";
 import FailureNote from "./FailureNote.vue";
+import FormDialog from "./FormDialog.vue";
 import PublishDialog from "./PublishDialog.vue";
+import WorkstationKey from "./WorkstationKey.vue";
 
 /** How often the step at work is read. */
 const POLL_MS = 1000;
@@ -32,6 +34,8 @@ const heading = useTemplateRef<HTMLElement>("heading");
 const next = useTemplateRef<HTMLButtonElement>("next");
 const publication = shallowRef<Publication | null>(null);
 const asking = ref(false);
+/** The passphrase of the key of this workstation is asked for. */
+const opening = ref(false);
 /** What was last sent, for another try. Without a commit, the summary comes first. */
 const title = ref("");
 const commit = ref("");
@@ -80,6 +84,7 @@ watch(
     seen.value = "";
     title.value = task.value.title;
     commit.value = "";
+    opening.value = false;
     if (phase.value === "ready") {
       const found = await read().catch(() => null);
       if (mine !== round || !found) return;
@@ -134,7 +139,8 @@ async function publish(wanted: string, shown: string): Promise<void> {
 
 /** Never sends a commit that was not shown. */
 function again(): void {
-  if (stop.value?.next === "retry" && commit.value) void publish(title.value, commit.value);
+  opening.value = false;
+  if (stop.value?.next !== "recap" && commit.value) void publish(title.value, commit.value);
   else asking.value = true;
 }
 
@@ -213,6 +219,9 @@ function stateOf(index: number): "good" | "failed" | "waiting" | "running" {
         <button v-if="stop.next === 'review'" ref="next" type="button" class="primary" :aria-disabled="busy" @click="reviewAgain">
           {{ words.reviewAgain }}
         </button>
+        <button v-else-if="stop.next === 'key'" ref="next" type="button" class="primary" @click="opening = true">
+          {{ checksText.openKey }}
+        </button>
         <button v-else ref="next" type="button" class="primary" @click="again">
           {{ stop.next === "recap" ? words.recapAgain : words.retry }}
         </button>
@@ -262,6 +271,17 @@ function stateOf(index: number): "good" | "failed" | "waiting" | "running" {
       <template v-else>{{ words.reopen }}</template>
     </p>
   </section>
+
+  <FormDialog v-if="opening && publication?.failure" :title="ownKeyText.title.open" @close="opening = false">
+    <WorkstationKey
+      :client="client"
+      task="open"
+      :file="publication.failure.subject"
+      titled
+      @back="opening = false"
+      @done="again"
+    />
+  </FormDialog>
 
   <PublishDialog v-if="asking" :client="client" :tracked="tracked" @close="asking = false" @publish="publish" />
 </template>

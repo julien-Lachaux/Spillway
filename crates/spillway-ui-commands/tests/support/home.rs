@@ -23,6 +23,7 @@ impl Home {
         std::env::set_var("XDG_CONFIG_HOME", home.path("config"));
         std::env::set_var("XDG_STATE_HOME", home.path("state"));
         std::env::remove_var("SPILLWAY_GITHUB_CLIENT_ID");
+        std::env::remove_var("SSH_AUTH_SOCK");
         home
     }
 

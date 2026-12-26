@@ -12,7 +12,7 @@ use serde_json::Value;
 use spillway_project::definition::{Problem, Severity, DEFINITION_PATH, MAX_BYTES};
 use spillway_routing::plain;
 
-use crate::deploy::{private_folder, state_folder, tool};
+use crate::deploy::{private_folder, remote_git, state_folder, tool};
 use crate::failure::{coded, failed, Failure};
 use crate::github::{self, Token};
 
@@ -98,12 +98,11 @@ fn push(
         .to_str()
         .ok_or_else(|| failed("the state folder has an unusual name"))?;
     let url = format!("git@github.com:{full}.git");
-    tool(
-        "git",
+    remote_git(
         &["clone", "--quiet", "--depth", "1", "--", &url, target],
         None,
-    )
-    .map_err(|why| failed(format!("cannot clone with your Git access: {why}")))?;
+        |why| failed(format!("cannot clone with your Git access: {why}")),
+    )?;
     edit(folder)?;
     let git = |args: &[&str]| tool("git", args, Some(folder));
     let on_paths = |start: &[&'static str]| -> Vec<&str> {
@@ -116,7 +115,11 @@ fn push(
         .and_then(|()| git(&on_paths(&["add"])))
         .and_then(|()| git(&["commit", "--quiet", "-m", change.title]))
         .map_err(|why| failed(format!("cannot commit: {why}")))?;
-    git(&["push", "--quiet", "origin", "HEAD"]).map_err(|why| failed(format!("cannot push: {why}")))
+    remote_git(
+        &["push", "--quiet", "origin", "HEAD"],
+        Some(folder),
+        |why| failed(format!("cannot push: {why}")),
+    )
 }
 
 /// The place of a file of `.spillway/` in a clone, and whether it is there. A repository could

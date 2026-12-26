@@ -123,6 +123,11 @@ export function tauriClient(invoke: Invoke): DataClient {
     trustGithub: () => call("github_trust"),
     workstationKey: async () =>
       ((await call("workstation_key")) as { public_key: string | null }).public_key,
+    createWorkstationKey: async (passphrase) =>
+      ((await call("workstation_key_create", { passphrase })) as { public_key: string }).public_key,
+    openWorkstationKey: (passphrase) => call("workstation_key_open", { passphrase }),
+    recoverWorkstationKey: async (passphrase) =>
+      ((await call("workstation_key_recover", { passphrase })) as { public_key: string }).public_key,
     checkProject: async (check, environment, wanted) =>
       ((await call("project_check", { check, environment, ...wanted })) as { passed: Passed }).passed,
     installProjectTool: () => call("project_tool_install"),

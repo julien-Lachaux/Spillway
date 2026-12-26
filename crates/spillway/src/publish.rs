@@ -20,7 +20,7 @@ use spillway_routing::plain;
 use crate::client::{self, Environment};
 use crate::deploy::{private_folder, state_folder, token};
 use crate::failure::{coded, failed, of, usage, Failure};
-use crate::{environments, github, programs, transport};
+use crate::{environments, github, own_key, programs, transport};
 
 pub const MAX_TITLE_CHARS: usize = 200;
 /// What is kept of the output of a check or of `git`.
@@ -201,6 +201,29 @@ impl Work {
     }
 
     fn git(&self, ssh: Option<&str>, args: &[&str]) -> Result<String, Failure> {
+        let output = self.command(ssh, args).output();
+        Self::answer(args[0], output)
+    }
+
+    /// With the operator's own access to GitHub: the key of this account may need its passphrase,
+    /// which the application was given or asks for.
+    fn push(&self, args: &[&str]) -> Result<(), Failure> {
+        let mut command = self.command(None, args);
+        command.stdout(Stdio::piped()).stderr(Stdio::piped());
+        let (output, locked) = own_key::with_git(command, |mut command, started| {
+            let child = command.spawn()?;
+            started(child.id());
+            child.wait_with_output()
+        });
+        Self::answer(args[0], output)
+            .map(|_| ())
+            .map_err(|failure| match locked {
+                Some(key) => own_key::is_locked(&key),
+                None => push_failure(failure),
+            })
+    }
+
+    fn command(&self, ssh: Option<&str>, args: &[&str]) -> Command {
         let mut command = Command::new("git");
         programs::quiet(&mut command);
         if !self.own_clone {
@@ -218,13 +241,18 @@ impl Work {
         if let Some(ssh) = ssh {
             command.env("GIT_SSH_COMMAND", ssh);
         }
-        let output = command
-            .output()
-            .map_err(|e| failed(format!("cannot run git: {e}")))?;
+        command
+    }
+
+    fn answer(
+        what: &str,
+        output: std::io::Result<std::process::Output>,
+    ) -> Result<String, Failure> {
+        let output = output.map_err(|e| failed(format!("cannot run git: {e}")))?;
         if output.status.success() {
             Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
         } else {
-            Err(failed(format!("git {}: {}", args[0], said(&output))))
+            Err(failed(format!("git {what}: {}", said(&output))))
         }
     }
 
@@ -420,7 +448,7 @@ pub fn publish(
     let target = if work.own_clone { "origin" } else { &forge };
     let spec = format!("{commit}:{reference}");
     let push = ["push", "--quiet", "--no-recurse-submodules", target, &spec];
-    work.git(None, &push).map_err(push_failure)?;
+    work.push(&push)?;
 
     report(Step::PullRequest);
     let base = repository.default_branch.as_deref().unwrap_or("main");

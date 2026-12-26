@@ -16,6 +16,8 @@ use spillway::enroll;
 use spillway::failure::{failed, Failure};
 use spillway::github::{self, DeviceFlow};
 use spillway::github_app;
+use spillway::operator::Passphrase;
+use spillway::own_key;
 use spillway::transport::Program;
 use spillway::{programs, release};
 use spillway_common::envelope::Event;
@@ -240,6 +242,13 @@ fn home() -> Option<PathBuf> {
     std::env::home_dir().filter(|h| h.is_absolute())
 }
 
+/// `None`: the key has none. One that cannot be given to `ssh` is never taken for that.
+fn optional(passphrase: Option<String>) -> Result<Option<Passphrase>, CommandError> {
+    passphrase
+        .map(|text| Passphrase::new(text).ok_or_else(|| invalid("this passphrase cannot be used")))
+        .transpose()
+}
+
 fn invalid(message: impl AsRef<str>) -> CommandError {
     CommandError::new("invalid_request", message)
 }
@@ -451,6 +460,40 @@ impl<F: Fleet> App<F> {
     pub(crate) fn workstation_key(&self) -> Result<WorkstationKey, CommandError> {
         Ok(WorkstationKey {
             public_key: home().and_then(|home| checks::public_key(&home)),
+        })
+    }
+
+    /// Creates the SSH key of this account, protected by `passphrase` if there is one.
+    pub(crate) fn workstation_key_create(
+        &self,
+        passphrase: Option<String>,
+    ) -> Result<WorkstationKey, CommandError> {
+        Ok(WorkstationKey {
+            public_key: Some(own_key::create(optional(passphrase)?)?),
+        })
+    }
+
+    /// Keeps the passphrase of the key that GitHub waits for, until the application ends.
+    pub(crate) fn workstation_key_open(
+        &self,
+        passphrase: Option<String>,
+    ) -> Result<(), CommandError> {
+        let passphrase = optional(passphrase)?.ok_or_else(|| {
+            CommandError::new(
+                "passphrase_required",
+                "the passphrase of the SSH key is needed",
+            )
+        })?;
+        Ok(own_key::open(passphrase)?)
+    }
+
+    /// Writes the public key that is missing next to a private key.
+    pub(crate) fn workstation_key_recover(
+        &self,
+        passphrase: Option<String>,
+    ) -> Result<WorkstationKey, CommandError> {
+        Ok(WorkstationKey {
+            public_key: Some(own_key::recover(optional(passphrase)?)?),
         })
     }
 

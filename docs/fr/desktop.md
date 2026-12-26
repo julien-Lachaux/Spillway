@@ -118,6 +118,17 @@ ligne de commande ([spec](../../specs/spec-ui-data.md#setting-up-environment-git
   accès Git à GitHub, les permissions de votre app et la place sur l'environnement. Ce qui manque est accompagné
   de ce qui le répare. La liste des dépôts contient ceux auxquels la GitHub App a accès, et dit si chacun a
   `.spillway/`. La page d'un projet sur GitHub y mène aussi.
+- **La clé SSH de ce poste**, que Git montre à GitHub, est créée par ces vérifications quand il n'y en a pas
+  (`~/.ssh/id_ed25519`), puis la fenêtre vous guide pour l'ajouter à votre compte GitHub. Un fichier existant
+  n'est jamais remplacé. S'il ne reste que la clé privée, sa partie publique est réécrite à côté.
+  - La phrase secrète est à votre choix. **Sans elle, tout programme lancé sous votre compte, agents compris, peut
+    pousser sur vos dépôts avec la clé.**
+  - Avec elle, la phrase est demandée une fois à chaque ouverture de l'application, au premier accès à GitHub.
+    Elle reste dans la mémoire de l'application. La clé peut aussi être dans `ssh-agent` : rien n'est alors
+    demandé. Les connexions aux environnements n'utilisent pas cette phrase : pour elles, chargez la clé dans
+    `ssh-agent`.
+  - Dans l'application, `ssh` s'adresse à l'application, et non plus à une autre fenêtre de votre système. Sous
+    Windows, il faut l'OpenSSH du système, 8.4 ou plus récent ; sous macOS, chargez la clé dans `ssh-agent`.
 - Un nouveau projet est ensuite [décrit](guide/start.md#décrire-le-projet) : votre idée, la réponse d'un modèle
   que vous interrogez vous-même, les points qui vous reviennent, les agents qui en découlent. Le dépôt est
   créé à la fin. Ce que vous saisissez reste jusque-là sur ce poste, dans `briefs.json` du dossier d'état du
@@ -186,7 +197,9 @@ Sur un environnement distant, cela utilise la clé de votre
   demande jamais.
 
 **Donnez une phrase secrète à cette clé, et ne la mettez jamais sur un environnement.** Sous Windows,
-l'application ne sait pas encore demander la phrase secrète : utilisez `ssh-agent`.
+l'application ne peut demander la phrase secrète qu'avec l'OpenSSH du système, 8.4 ou plus récent (`ssh -V`
+répond `OpenSSH_for_Windows`) : s'il est plus ancien, ou si le `ssh` de Git passe avant dans le `PATH`,
+mettez-le à jour ou changez l'ordre, ou utilisez `ssh-agent`. Sous macOS, utilisez `ssh-agent`.
 
 **Configuration > Approbations** permet d'utiliser `ssh-agent` à la place, désactivé par défaut. Tant que la clé
 est chargée, tout programme de votre compte peut l'utiliser, y compris un agent qui y tourne. Chargez-la avec
@@ -301,4 +314,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: a490460e8fa7f11d8bed404a5ddbe0a451c9e252 -->
+<!-- translates: 047603e455901712139052b9fa132efe87dd48e9 -->
