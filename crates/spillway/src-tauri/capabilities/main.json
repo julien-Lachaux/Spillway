@@ -58,6 +58,7 @@
     "allow-github-unlink",
     "allow-github-repositories",
     "allow-key-check",
+    "allow-key-show",
     "allow-environment-limit",
     "allow-rules",
     "allow-rule-runs",

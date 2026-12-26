@@ -95,6 +95,8 @@ const environment = computed(() =>
 const linkedProjects = computed(() =>
   projects.value.map((p) => linked(p, environments.value ?? [])),
 );
+/** A group is known by its projects. */
+const groups = computed(() => [...new Set(projects.value.flatMap((p) => p.group ?? []))].sort());
 const project = computed(() =>
   route.value.screen === "projects" && route.value.item !== null
     ? (linkedProjects.value.find((p) => p.id === route.value.item) ?? null)
@@ -282,6 +284,12 @@ async function load(): Promise<void> {
   }
 }
 
+/** A screen read something that may need attention. */
+async function readIssues(): Promise<void> {
+  // The page has its answer already: the next load tries again.
+  issues.value = await props.client.attention().catch(() => issues.value);
+}
+
 async function save(change: Partial<Settings>): Promise<void> {
   configuration.value = await props.client.saveConfiguration(change);
   // The thresholds change what needs attention.
@@ -443,6 +451,7 @@ watch(route, async () => {
         :environments="environments"
         :projects="linkedProjects"
         :rules="rules"
+        :issues="issues"
       />
       <template v-else-if="route.screen === 'deployment'">
         <DeploymentScreen
@@ -485,6 +494,7 @@ watch(route, async () => {
           :environments="environments"
           :projects="linkedProjects"
           :rules="rules"
+          :issues="issues"
         />
         <ProjectScreen
           v-else-if="project"
@@ -495,6 +505,8 @@ watch(route, async () => {
           :rules="rules"
           :part="route.part"
           :version="configuration?.version ?? null"
+          :groups="groups"
+          @read="readIssues"
         />
         <template v-else>
           <p>{{ text.unknownProject }}</p>

@@ -54,6 +54,7 @@ const COMMANDS: &[&str] = &[
     "github_unlink",
     "github_repositories",
     "key_check",
+    "key_show",
     "environment_limit",
     "rules",
     "rule_runs",

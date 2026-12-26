@@ -9,6 +9,8 @@ import type {
   Day,
   Role,
   RulePass,
+  RulesetState,
+  RulesetValue,
   RuleTrigger,
   RunState,
   Task,
@@ -18,6 +20,7 @@ import type {
   WorkspaceState,
 } from "./data/types";
 import type { InstallProblem } from "./github-setup";
+import type { ShownState } from "./rulesets";
 
 /** In French, zero is singular. */
 const plural = (count: number, one: string, more: string) => `${count} ${Math.abs(count) < 2 ? one : more}`;
@@ -673,6 +676,8 @@ export const text = {
     taskApproval: (title: string) => `Validation attendue : ${title}`,
     taskReview: (title: string) => `Revue en attente : ${title}`,
     keyRevoked: (project: string) => `Clé de déploiement révoquée : ${project}`,
+    githubRules: (count: number, project: string) =>
+      `${plural(count, "règle GitHub", "règles GitHub")} à corriger : ${project}`,
     keyRevokedDetail: (environment: string) => `Sur ${environment}, les échanges avec GitHub échoueront.`,
     stale: (name: string) => `Environnement ${name} injoignable`,
     incompatible: (name: string) => `Version incompatible sur ${name}`,
@@ -926,6 +931,8 @@ export const detailText = {
 export const projectText = {
   identifier: "Identifiant",
   githubRepository: "Dépôt GitHub",
+  visibility: "Visibilité",
+  visibilityOf: (isPrivate: boolean) => (isPrivate ? "Privé" : "Public"),
   satisfied: (client: string) => `Satisfaite par le client ${client}`,
   unsatisfied: (client: string) => `Non satisfaite par le client ${client}`,
   commands: "Commandes d'atelier",
@@ -963,6 +970,7 @@ export const groupText = {
 };
 
 export const listText = {
+  revokedOn: (environments: string) => `Clé révoquée sur ${environments}`,
   createProject: "Créer un projet",
   linkRepository: "Lier un dépôt existant",
   slotFootnote: (full: string) =>
@@ -1275,6 +1283,215 @@ export const guidedText = {
   comeBack: "Revenez ici quand c'est fait : la suite est détectée toute seule.",
 };
 
+/** The rulesets of GitHub and the settings of a repository. */
+export const rulesetState: Record<ShownState, string> = {
+  off: "Désactivée",
+  missing: "Manquante",
+  gap: "Écart",
+  extra: "Non attendue",
+  unread: "Non vérifiée",
+  ok: "Conforme",
+};
+const rulesetMeaning: Record<ShownState, string> = {
+  off: "Présente sur GitHub, mais désactivée : elle ne protège rien.",
+  missing: "Attendue par le projet, mais absente du dépôt.",
+  gap: "Active, mais différente de l'attendu.",
+  extra: "Présente sur GitHub, absente de la définition du projet.",
+  unread: "Spillway n'a pas pu lire GitHub.",
+  ok: "Active et identique à l'attendu.",
+};
+/** By field of the definition. */
+const pointName: Record<string, string> = {
+  target: "Cible",
+  covers: "Branches visées",
+  except: "Exceptions",
+  pull_request: "Pull request obligatoire",
+  approvals: "Approbations",
+  dismiss_stale_approvals: "Approbations annulées par un nouveau commit",
+  code_owners: "Relecture par les propriétaires du code",
+  last_push_approval: "Dernier envoi approuvé par une autre personne",
+  resolved_threads: "Discussions résolues avant fusion",
+  merge_methods: "Méthodes de fusion",
+  checks: "Contrôles requis",
+  checks_up_to_date: "Branche à jour avant fusion",
+  block_creation: "Création interdite",
+  block_update: "Modification directe interdite",
+  block_deletion: "Suppression interdite",
+  block_force_push: "Réécriture interdite (force push)",
+  linear_history: "Historique linéaire",
+  signed_commits: "Commits signés",
+  others: "Autres conditions, inconnues de la définition",
+};
+const targetName: Record<string, string> = { branch: "Branches", tag: "Tags" };
+export const rulesetText = {
+  title: "Règles GitHub",
+  readAt: (when: string) => `Lues à ${when}`,
+  lastRead: (when: string) => `GitHub injoignable, dernière lecture à ${when}`,
+  check: "Vérifier",
+  checkName: "Vérifier les règles GitHub",
+  reading: "Lecture de GitHub…",
+  readingFailed: "GitHub n'a pas pu être lu.",
+  link: "Lier un compte GitHub",
+  toFix: (count: number) => `${plural(count, "règle GitHub", "règles GitHub")} à corriger.`,
+  allGood: "Toutes les règles attendues sont conformes.",
+  count: (count: number, state: ShownState) => {
+    const words: Record<ShownState, [string, string]> = {
+      off: ["désactivée", "désactivées"],
+      missing: ["manquante", "manquantes"],
+      gap: ["écart", "écarts"],
+      extra: ["non attendue", "non attendues"],
+      unread: ["non vérifiée", "non vérifiées"],
+      ok: ["conforme", "conformes"],
+    };
+    return plural(count, ...words[state]);
+  },
+  list: "Règles à corriger",
+  others: (count: number, all: boolean) => `${all ? "Voir les règles" : "Voir les autres règles"} (${count})`,
+  detail: "Voir le détail",
+  detailName: (rule: string) => `Voir le détail de la règle ${rule}`,
+  meaning: (state: ShownState) => rulesetMeaning[state],
+  wasRead: (state: RulesetState) => `À la dernière lecture : ${rulesetState[state].toLowerCase()}.`,
+  inherited: "Elle vient de l'organisation : elle se corrige dans les réglages de celle-ci.",
+  /** A point that differs, in a sentence. */
+  pointDiffers: (name: string, difference: string) => `${name} : ${difference}`,
+  difference: (missing: string[], extra: string[]) =>
+    [missing.length ? `manque ${missing.join(", ")}` : "", extra.length ? `en trop ${extra.join(", ")}` : ""].filter(Boolean).join(" ; "),
+  instead: (actual: string, expected: string) => `${actual} au lieu de ${expected}`,
+  notInPlan:
+    "L'offre GitHub de ce compte ne propose pas les règles sur un dépôt privé. Les règles attendues ne protègent donc rien ici.",
+  refused: "GitHub ne laisse pas votre app lire les règles de ce dépôt : aucune n'est vérifiée.",
+  invalid:
+    "La définition du projet, sur la branche par défaut, n'est pas valide : Spillway ne sait pas quelles règles sont attendues. Corrigez .spillway/project.toml.",
+  undeclared: "Ce projet ne dit pas quelles règles il attend.",
+  undeclaredDetail: (names: string[]) =>
+    names.length
+      ? `${plural(names.length, "règle lue", "règles lues")} sur GitHub : ${names.join(", ")}. Sans attendu, Spillway ne peut pas dire si ${names.length > 1 ? "elles conviennent" : "elle convient"}.`
+      : "Aucune règle n'a été lue sur GitHub.",
+  declare: "Déclarer les règles attendues",
+  declareLead:
+    "Elles s'écrivent dans .spillway/project.toml et se relisent en pull request. Spillway lit toujours la version de la branche par défaut : un agent ne peut pas changer l'attendu depuis sa branche.",
+  template: "Modèle de règles",
+  templateNote: "Modèle de départ neutre. Le projet choisit ses branches et ses contrôles.",
+  copyTemplate: "Copier le modèle",
+  copyFailed: "La copie a échoué : sélectionnez le modèle.",
+  templateCopied: "Modèle copié. Collez-le dans .spillway/project.toml.",
+  close: "Fermer",
+  caption: "Attendu et état sur GitHub",
+  columns: ["Point", "Attendu", "Sur GitHub", "Résultat"],
+  point: (field: string, target: string) => (field === "covers" && target === "tag" ? "Tags visés" : (pointName[field] ?? field)),
+  value: (field: string, value: RulesetValue): string => {
+    if (value === null || (Array.isArray(value) && value.length === 0)) return "Aucun";
+    if (typeof value === "boolean") return value ? "Oui" : "Non";
+    if (Array.isArray(value)) return value.join(", ");
+    return field === "target" ? (targetName[String(value)] ?? String(value)) : String(value);
+  },
+  state: "État",
+  active: "Active",
+  noRule: "Aucune règle",
+  inactive: "Désactivée",
+  absent: "Absente",
+  same: "Identique",
+  different: "Différent",
+  unexpected: "Non attendu",
+  bypass: "Qui peut la contourner",
+  bypassUnknown: "Non lisible par Spillway",
+  bypassResult: "Non vérifiable",
+  fix: "Corriger",
+  how: {
+    off: "Sur GitHub, ouvrez la règle, passez « Enforcement status » sur « Active », puis enregistrez.",
+    gap: "Sur GitHub, ouvrez la règle, corrigez les points signalés ci-dessus, puis enregistrez.",
+    missing: "Enregistrez le fichier de la règle, puis sur GitHub choisissez « New ruleset », puis « Import a ruleset ».",
+  },
+  neverChanges: "Spillway ne modifie pas les règles lui-même.",
+  again: "Vérifier à nouveau",
+  unchanged: "Rien n'a changé sur GitHub.",
+  nowGood: "Règle conforme.",
+  open: "Ouvrir la règle sur GitHub",
+  save: "Enregistrer le fichier et ouvrir GitHub",
+  saved: (files: string[]) =>
+    `${files.length > 1 ? "Fichiers enregistrés" : "Fichier enregistré"} dans vos téléchargements : ${files.join(", ")}`,
+};
+export const repositoryText = {
+  card: "Réglages du dépôt sur GitHub",
+  progress: (done: number, count: number) => `${done} sur ${count} ${done > 1 ? "vérifiés" : "vérifié"}`,
+  finish: "Terminer les réglages",
+  finished: "Réglages du dépôt vérifiés.",
+  stateOf: { done: "fait", todo: "à faire", unknown: "non vérifié" },
+  name: "Régler le dépôt",
+  end: "Le dépôt est réglé",
+  endWithout: "Les règles ne sont pas vérifiées. Le reste l'a été auprès de GitHub.",
+  unverified: "Non vérifié.",
+  steps: {
+    access: {
+      short: "Accès de l'app",
+      title: "Donnez accès au dépôt",
+      say: (repository: string) => `Votre app est limitée à certains dépôts. Ajoutez ${repository} à la liste, puis enregistrez.`,
+      action: "Ouvrir la page de l'app",
+      waiting: "En attente de l'accès…",
+      ok: (repository: string) => `L'app a accès à ${repository}.`,
+      picture: "Section Repository access.",
+    },
+    key: {
+      short: "Clés de déploiement",
+      waiting: (environment: string) => `Test de la clé depuis ${environment}…`,
+      ok: "Les clés des environnements joignables sont actives.",
+      unknown: "GitHub n'a pas pu être joint depuis l'environnement : la clé n'est pas vérifiée.",
+    },
+    rules: {
+      short: "Règles",
+      title: "Mettez les règles en place",
+      say: "Spillway prépare les fichiers des règles manquantes. Les autres se corrigent sur la même page.",
+      importTodo: "Choisissez **New ruleset**, puis **Import a ruleset**, une fois par fichier.",
+      offTodo: "Ouvrez chaque règle désactivée et passez-la sur **Active**.",
+      gapTodo: "Corrigez les écarts listés ci-dessus.",
+      action: (files: number) =>
+        files === 0 ? "Ouvrir les règles sur GitHub" : files === 1 ? rulesetText.save : `Enregistrer les ${files} fichiers et ouvrir GitHub`,
+      waiting: "Lecture des règles sur GitHub…",
+      ok: "Toutes les règles attendues sont conformes.",
+      without: "Continuer sans les règles",
+      picture: "Settings, puis Rules, puis Rulesets.",
+    },
+    branch: {
+      short: "Branche par défaut",
+      title: "Choisissez la branche par défaut",
+      say: (expected: string, actual: string) =>
+        `Le projet attend ${expected}, GitHub utilise ${actual}. Les pull requests partiraient vers la mauvaise branche.`,
+      todo: (expected: string) => ["Dans **Default branch**, cliquez sur les deux flèches.", `Choisissez **${expected}**, puis **Update**.`],
+      action: "Ouvrir les réglages du dépôt",
+      waiting: "Lecture de la branche par défaut…",
+      ok: "Branche par défaut conforme.",
+      picture: "Settings, page General.",
+    },
+  },
+};
+
+/** The change of group of a project. */
+export const regroupText = {
+  change: "Changer",
+  changeName: "Changer de groupe",
+  title: (project: string) => `Groupe de ${project}`,
+  none: "Aucun groupe",
+  apply: "Appliquer",
+  about:
+    "Le clone passe dans le dossier du groupe sur chaque environnement, et l'identifiant du projet change. Les commandes déjà approuvées seront à relire et à approuver de nouveau.",
+  workspaces: (count: number, project: string) =>
+    `Refusé tant que ${count > 1 ? `${count} ateliers existent` : "un atelier existe"} : changer de groupe déplace le clone de ${project} sur chaque environnement. Supprimez d'abord ses ateliers.`,
+  managed: (where: string) =>
+    `Refusé tant que l'orchestrateur gère ce projet (${where}) : il le connaît par son identifiant actuel. Retirez-lui d'abord ce projet.`,
+  silent: (environments: string) => `Refusé tant que des environnements ne répondent pas : ${environments}. Le projet doit changer partout à la fois.`,
+  noClone: "Ce projet n'est cloné sur aucun environnement.",
+  done: "Groupe enregistré.",
+};
+
+export const agentModeText = {
+  title: "Mode des agents",
+  standard: "Standard",
+  standardDetail: "Sessions d'agents classiques, sans isolation entre elles.",
+  isolated: "Conteneur",
+  isolatedDetail: "Un conteneur par agent, avec seulement son atelier monté.",
+  where: "Se règle dans .spillway/project.toml (agents.isolation).",
+};
+
 /** By code of the core. A code that is not here is shown as it is. */
 export const failureText: Record<string, (subject: string | null) => string> = {
   program_missing: (program) => `Il manque ${program ?? "un programme"} sur ce poste.`,
@@ -1310,6 +1527,13 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   key_read_only: () =>
     "La clé est ajoutée, mais en lecture seule. Supprimez-la sur GitHub, puis ajoutez-la avec « Allow write access ».",
   environment_full: () => "Cet environnement n'a plus d'emplacement libre : le premier atelier ne pourrait pas démarrer.",
+  github_not_linked: () => "Aucun compte GitHub n'est lié.",
+  no_access: () => "GitHub ne montre pas ce dépôt à votre app. Ajoutez-le à son installation.",
+  repo_in_use: () => "Le projet a encore des ateliers. Supprimez-les d'abord.",
+  project_managed: (environment) =>
+    `L'orchestrateur ${environment === "local" ? "de ce poste" : `de ${environment}`} gère ce projet : retirez-le-lui d'abord.`,
+  half_moved: (environment) =>
+    `Le déplacement s'est arrêté en chemin, et ${environment ?? "un environnement"} n'a pas pu revenir en arrière : le projet y a déjà son nouveau groupe.`,
   unreachable: () => "L'environnement ne répond pas.",
   incompatible_contract: () => "L'environnement et cette application n'ont pas de version commune : mettez à jour le plus ancien des deux.",
 };

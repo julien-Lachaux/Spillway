@@ -15,7 +15,7 @@ use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 62] = [
+pub const COMMANDS: [&str; 63] = [
     "list_environments",
     "attention",
     "projects",
@@ -69,6 +69,7 @@ pub const COMMANDS: [&str; 62] = [
     "github_unlink",
     "github_repositories",
     "key_check",
+    "key_show",
     "environment_limit",
     "rules",
     "rule_runs",
@@ -451,6 +452,10 @@ impl<F: Fleet> App<F> {
             "key_check" => {
                 let a: Cloned = arguments(args)?;
                 result(self.key_check(&a.environment, &a.project))
+            }
+            "key_show" => {
+                let a: Cloned = arguments(args)?;
+                result(self.key_show(&a.environment, &a.project))
             }
             "environment_limit" => {
                 let a: Limit = arguments(args)?;

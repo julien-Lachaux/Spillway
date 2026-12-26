@@ -887,6 +887,39 @@ fn a_refused_deploy_key_needs_attention_until_it_is_accepted_or_replaced() {
 }
 
 #[test]
+fn only_the_public_half_of_the_key_of_a_known_clone_is_shown() {
+    let s = setup();
+    let args = json!({"environment": "dev-1", "project": "demo"});
+    let list = |remote: &str| {
+        let repository = json!({
+            "project": "demo", "forge": "github.com", "dir": "/r", "remote": remote,
+            "default_branch": "main", "key": {"fingerprint": "SHA256:k"},
+            "has_up_command": true, "min_version": null, "last_fetch": null,
+        });
+        let answer = json!({"repositories": [repository]});
+        s.fleet.answer("dev-1", "repo.list", answer);
+        s.run("check_environment", json!({"environment": "dev-1"}));
+    };
+    let prepared = json!({"project": "demo", "public_key": "ssh-ed25519 AAAA\u{1b}[2J",
+        "fingerprint": "SHA256:k", "key_title": "spillway dev-1", "read": false});
+    s.fleet.answer("dev-1", "repo.prepare", prepared);
+    list("gitlab/acme/demo");
+    assert_eq!(s.code("key_show", args.clone()), "invalid_request");
+    list("github/acme/demo");
+    let shown = s.run("key_show", args.clone());
+    assert_eq!(shown["title"], "spillway dev-1");
+    assert!(!shown["public_key"].as_str().unwrap().contains('\u{1b}'));
+    assert_eq!(shown.as_object().unwrap().len(), 2);
+    let other = json!({"environment": "dev-1", "project": "other"});
+    assert_eq!(s.code("key_show", other), "invalid_request");
+    // Asked for the known clone only, and never with `rotate`.
+    let url = json!({"url": "git@github.com:acme/demo.git"});
+    assert_eq!(s.fleet.sent("repo.prepare"), [("dev-1".to_string(), url)]);
+    s.fleet.silence("dev-1");
+    assert_eq!(s.code("key_show", args), "unreachable");
+}
+
+#[test]
 fn a_limit_is_applied_or_left_pending_as_the_environment_answers() {
     let s = setup();
     let limit = |environment: &str, key: &str, value: u32| json!({"environment": environment, "key": key, "value": value});

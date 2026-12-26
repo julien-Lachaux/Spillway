@@ -223,6 +223,7 @@ export type Issue = {
   | { type: "task-failed"; task: string; title: string; error: string | null }
   | { type: "task-approval" | "task-review"; task: string; title: string }
   | { type: "key-revoked"; project: string }
+  | { type: "github-rules"; project: string; rules: { name: string; state: "off" | "missing" | "gap" }[] }
 );
 
 /** What `repo.check` says of a deploy key; `unknown`: GitHub cannot be reached from there. */
@@ -552,5 +553,54 @@ export interface ProjectAgents {
   base: string | null;
   /** `false`: the project has no definition, nothing is turned off. */
   defined: boolean;
+  /** Each agent runs in a container of its own. */
+  isolated: boolean;
   agents: { key: string; kind: "agent"; active: boolean; reason: string }[];
 }
+
+/**
+ * `ok`: active, as expected; `gap`: active, but different; `off`: there, not enforced; `extra`: on
+ * GitHub, not in the definition.
+ */
+export type RulesetState = "ok" | "gap" | "off" | "missing" | "extra";
+
+/** One thing that is compared; `null`: the ruleset is not on that side. */
+export interface RulesetPoint {
+  /** In the words of the definition; `others`: what it has no word for. */
+  field: string;
+  expected: RulesetValue;
+  actual: RulesetValue;
+  same: boolean;
+}
+export type RulesetValue = string | number | boolean | string[] | null;
+
+/** A ruleset of GitHub against what the project expects. */
+export interface Ruleset {
+  name: string;
+  state: RulesetState;
+  target: string;
+  covers: string[];
+  /** Its number on GitHub; `null`: it is not there. */
+  id: number | null;
+  /** Set by the organisation. */
+  inherited: boolean;
+  points: RulesetPoint[];
+}
+
+/** What GitHub said of a repository, and when. What is expected comes from its default branch. */
+export interface RepositorySettings {
+  observed_at: string;
+  /** The app is installed on it. */
+  access: boolean;
+  private: boolean;
+  default_branch: { expected: string | null; actual: string };
+  definition: "read" | "missing" | "invalid";
+  /** Unless `read`, `rules` is empty and proves nothing. */
+  rulesets: "read" | "not-in-plan" | "refused";
+  /** The project expects at least one ruleset. */
+  declared: boolean;
+  rules: Ruleset[];
+}
+
+/** A page of a repository on GitHub: the core knows its address. */
+export type RepositoryPage = "settings" | "rules" | "access" | { rule: number };

@@ -162,7 +162,7 @@ fn read(repository: &str) -> Result<Settings, CommandError> {
 }
 
 /// `owner/repo` of a clone whose remote is on GitHub.
-fn on_github(remote: &str) -> Option<&str> {
+pub(crate) fn on_github(remote: &str) -> Option<&str> {
     let (forge, name) = remote.split_once('/')?;
     matches!(forge, "github" | "github.com").then_some(name)
 }
@@ -378,6 +378,18 @@ mod tests {
         fs::write(home.join(".config/user-dirs.dirs"), named).unwrap();
         assert_eq!(found(), Some(home.join("Téléchargements")));
         assert_eq!(downloads(|_| None), None);
+    }
+
+    #[test]
+    fn the_fake_data_of_the_view_follows_these_types() {
+        let fake = include_str!("../../spillway/ui/src/data/github.json");
+        let all: BTreeMap<String, serde_json::Value> = serde_json::from_str(fake).unwrap();
+        assert!(!all.is_empty());
+        for (name, mut one) in all {
+            let settings: Settings = serde_json::from_value(one.clone()).unwrap();
+            assert!(one.as_object_mut().unwrap().remove("observed_at").is_some());
+            assert_eq!(serde_json::to_value(settings).unwrap(), one, "{name}");
+        }
     }
 
     #[test]

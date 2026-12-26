@@ -140,6 +140,7 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `rule_runs` | `orchestrator`, `project`, `rule` | passes, newest first | orchestrator `rule.runs` |
 | `project_agents` | `environment`, `project` | `{base, defined, isolated, agents}`: each agent of the catalogue, active or not and why; `isolated`: their sessions run in a container (`agents.isolation`) | `project.definition`, `spillway-project` catalogue |
 | `key_check` | `environment`, `project` | `{state}`: `active`, `revoked` or `unknown` | `repo.check`, on request |
+| `key_show` | `environment`, `project` | `{title, public_key}`: the public half of the deploy key of a clone, to add on GitHub again | `repo.prepare`, without `rotate` |
 
 ### Actions
 

@@ -6,15 +6,18 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use spillway::client::{self, Environment};
+use spillway::deploy;
 use spillway::environments::{self, Entry, LOCAL};
 use spillway::moving::{self, Stopped};
 use spillway::transport::Program;
 use spillway_common::environment::{Check, EnvironmentInfo, Kind as EnvironmentKind};
-use spillway_common::repository::Repository;
+use spillway_common::repository::{PreparedKey, Repository};
 use spillway_common::workspace::{Route, Workspace};
+use spillway_routing::plain;
 use spillway_ui_data::{projects, Kind, Overrides, Thresholds};
 
 use crate::app::{lock, now, App};
+use crate::github_repository::on_github;
 use crate::reads::Configuration;
 use crate::settings::Welcome;
 use crate::snapshots::{ask, revoked_keys};
@@ -62,6 +65,12 @@ pub(crate) enum KeyState {
 #[derive(Debug, Serialize)]
 pub(crate) struct KeyCheck {
     state: KeyState,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct PublicKey {
+    title: String,
+    public_key: String,
 }
 
 /// Workspaces at once on the workstation, as `spillway env set-limit` bounds them.
@@ -182,6 +191,33 @@ impl<F: Fleet> App<F> {
         };
         self.remember_key(environment, project, &state, repository.key.fingerprint)?;
         Ok(KeyCheck { state })
+    }
+
+    /// `repo.prepare`, for a clone that is there: the public half of its deploy key, to add on
+    /// GitHub again. Nothing is generated while the environment still has the key.
+    pub(crate) fn key_show(
+        &self,
+        environment: &str,
+        project: &str,
+    ) -> Result<PublicKey, CommandError> {
+        self.usable(environment)?;
+        let listed = projects(&self.environments()?);
+        let repository = listed
+            .iter()
+            .filter(|p| p.id == project)
+            .flat_map(|p| &p.clones)
+            .find(|clone| clone.environment == environment)
+            .and_then(|clone| on_github(&clone.repository.remote))
+            .ok_or_else(|| {
+                CommandError::new("invalid_request", "no clone from GitHub has this name")
+            })?;
+        let url = format!("git@github.com:{}.git", deploy::full_name(repository)?);
+        let args = Map::from_iter([("url".to_string(), Value::from(url))]);
+        let key: PreparedKey = ask(&self.fleet, environment, "repo.prepare", args, None)?;
+        Ok(PublicKey {
+            title: plain(&key.key_title),
+            public_key: plain(&key.public_key),
+        })
     }
 
     /// `repo.move` on every environment that has the project, all of them answering: its identifier

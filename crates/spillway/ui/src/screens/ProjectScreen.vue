@@ -3,14 +3,19 @@ import PageHeader from "../components/PageHeader.vue";
 import { computed } from "vue";
 
 import AgentTable from "../components/AgentTable.vue";
+import GithubRules from "../components/GithubRules.vue";
 import KeyCheck from "../components/KeyCheck.vue";
+import RegroupProject from "../components/RegroupProject.vue";
+import RepositorySetup from "../components/RepositorySetup.vue";
 import WorkspaceTable from "../components/WorkspaceTable.vue";
 import { dateTime } from "../format";
 import type { DataClient } from "../data/client";
 import type { Collected, Orchestrator, ProjectRules } from "../data/types";
 import { agentHref, atLeast, commandText, rulesOf, type Project } from "../model";
+import { useLoad } from "../load";
+import { repositoriesOf, useRepository } from "../repository";
 import { href } from "../route";
-import { agentName, projectText, rulesText, ruleTrigger, text } from "../strings";
+import { agentModeText, agentName, projectText, rulesText, ruleTrigger, text } from "../strings";
 
 const props = defineProps<{
   client: DataClient;
@@ -22,16 +27,28 @@ const props = defineProps<{
   part: string | null;
   /** The client's own version, once known. */
   version: string | null;
+  /** Every known group. */
+  groups: string[];
 }>();
+/** GitHub was read: what needs attention may have changed. */
+const emit = defineEmits<{ read: [] }>();
 
 const distinct = (values: (string | null)[]) => [...new Set(values.filter((v) => v !== null))].join(", ");
 const repositories = computed(() => props.project.clones.map((c) => c.repository));
 /** `owner/repo` of the clones on GitHub. */
-const onGithub = computed(() => [
-  ...new Set(
-    repositories.value.flatMap((r) => /^github\/([^/]+\/[^/]+)$/.exec(r.remote)?.[1] ?? []),
-  ),
-]);
+const onGithub = computed(() => repositoriesOf(props.project));
+const repository = computed(() => onGithub.value[0] ?? null);
+const reader = useRepository(props.client, () => props.project, () => repository.value, () => emit("read"));
+const { settings, keys } = reader;
+
+// Every clone has the same base branch: the first that answers is asked.
+const clone = computed(() => props.project.clones.find((c) => c.environment.status === "ok") ?? null);
+const from = computed(() => clone.value && `${clone.value.environment.name}\n${clone.value.repository.project}`);
+const agents = useLoad(async () => {
+  if (from.value === null) return null;
+  const [environment, name] = from.value.split("\n");
+  return props.client.projectAgents(environment!, name!);
+});
 const commands = computed(() => {
   const up = repositories.value.map((r) => r.has_up_command);
   if (up.length === 0) return null;
@@ -72,11 +89,11 @@ const rows = computed(() =>
     <template #actions>
       <a class="btn" :href="href('workspaces', 'new')">{{ text.newWorkspace }}</a>
       <a
-        v-for="repository in onGithub"
-        :key="repository"
+        v-for="name in onGithub"
+        :key="name"
         class="btn primary"
-        :href="href('new-project', repository)"
-        :aria-label="projectText.deployName(repository)"
+        :href="href('new-project', name)"
+        :aria-label="projectText.deployName(name)"
         >{{ projectText.deploy }}</a
       >
     </template>
@@ -90,10 +107,13 @@ const rows = computed(() =>
       <dd>
         <a v-if="project.group" class="inline" :href="href('groups', project.group)">{{ project.group }}</a>
         <template v-else>{{ text.noGroup }}</template>
+        {{ " " }}<RegroupProject :client="client" :project="project" :groups="groups" :orchestrators="orchestrators ?? []" />
       </dd>
       <template v-if="onGithub.length">
         <dt>{{ projectText.githubRepository }}</dt>
         <dd class="mono">{{ onGithub.join(", ") }}</dd>
+        <dt>{{ projectText.visibility }}</dt>
+        <dd>{{ settings ? projectText.visibilityOf(settings.private) : text.unknown }}</dd>
       </template>
       <dt>{{ text.defaultBranch }}</dt>
       <dd class="mono">{{ distinct(repositories.map((r) => r.default_branch)) || text.unknown }}</dd>
@@ -110,6 +130,14 @@ const rows = computed(() =>
           <span class="badge" :data-severity="commands === 'declared' ? 'ok' : 'warning'">{{ projectText[commands] }}</span>
         </dd>
       </template>
+      <dt>{{ agentModeText.title }}</dt>
+      <dd>
+        <template v-if="agents">
+          {{ agents.isolated ? agentModeText.isolated : agentModeText.standard }}
+          <p class="detail">{{ agents.isolated ? agentModeText.isolatedDetail : agentModeText.standardDetail }} {{ agentModeText.where }}</p>
+        </template>
+        <template v-else>{{ text.unknown }}</template>
+      </dd>
       <dt>{{ projectText.orchestrator }}</dt>
       <dd>
         {{ place }}
@@ -117,6 +145,11 @@ const rows = computed(() =>
       </dd>
     </dl>
   </div>
+
+  <template v-if="repository">
+    <RepositorySetup :key="`setup ${repository}`" :client="client" :repository="repository" :reader="reader" />
+    <GithubRules :key="`rules ${repository}`" :client="client" :repository="repository" :reader="reader" />
+  </template>
 
   <section aria-labelledby="project-clones">
     <h2 id="project-clones">{{ text.clones }}</h2>
@@ -131,15 +164,15 @@ const rows = computed(() =>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="{ environment, repository } in project.clones" :key="environment.name">
+          <tr v-for="{ environment, repository: cloned } in project.clones" :key="environment.name">
             <th scope="row">
               <a :href="href('environments', environment.name)">{{ environment.name }}</a>
               <span v-if="environment.status !== 'ok'" class="detail stale">{{ text.stale }}</span>
             </th>
-            <td><code>{{ repository.key.fingerprint ?? "—" }}</code></td>
-            <td>{{ repository.last_fetch ? dateTime(repository.last_fetch) : text.never }}</td>
+            <td><code>{{ cloned.key.fingerprint ?? "—" }}</code></td>
+            <td>{{ cloned.last_fetch ? dateTime(cloned.last_fetch) : text.never }}</td>
             <td>
-              <KeyCheck v-if="environment.status === 'ok'" :client="client" :environment="environment.name" :repository="repository" />
+              <KeyCheck v-if="environment.status === 'ok'" :client="client" :environment="environment.name" :repository="cloned" :known="keys.find((k) => k.environment === environment.name)?.state" />
               <span v-else class="detail">{{ text.noActionStale }}</span>
             </td>
           </tr>
@@ -154,7 +187,7 @@ const rows = computed(() =>
     <WorkspaceTable v-else :client="client" :caption="text.caption(project.id)" :rows="rows" show-environment />
   </section>
 
-  <AgentTable :client="client" :project="project" :rules="rules ?? []" :part="part" />
+  <AgentTable :project="project" :read="agents" :reachable="clone !== null" :rules="rules ?? []" :part="part" />
 
   <section aria-labelledby="project-rules">
     <div class="section-head">

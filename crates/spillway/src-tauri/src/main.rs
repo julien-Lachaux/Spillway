@@ -99,6 +99,7 @@ commands! {
     github_unlink();
     github_repositories(page: u32);
     key_check(environment: String, project: String);
+    key_show(environment: String, project: String);
     environment_limit(environment: String, key: String, value: u32);
     rules();
     rule_runs(orchestrator: String, project: String, rule: String);

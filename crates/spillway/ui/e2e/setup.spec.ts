@@ -1,6 +1,4 @@
-import type { Page } from "@playwright/test";
-
-import { axeViolations, expect, open, test, title } from "./fixtures";
+import { axeViolations, expect, linkGithub, open, test, title } from "./fixtures";
 
 test("an environment is added with the keyboard, after the fingerprint is confirmed", async ({ page }) => {
   await open(page, "#/add-environment");
@@ -39,19 +37,9 @@ test("GitHub is set up with the keyboard, from the configuration", async ({ page
   await expect(page.getByRole("button", { name: "Changer d'app" })).toBeFocused();
 });
 
-/** From a linked app, the account: the two steps left. */
-async function link(page: Page): Promise<void> {
-  await open(page, "#/link-github");
-  await page.getByRole("button", { name: "Reprendre la configuration" }).press("Enter");
-  await page.getByRole("button", { name: "Copier le code et ouvrir GitHub" }).press("Enter");
-  for (const name of ["Continuer", "Continuer", "Terminer"]) await page.getByRole("button", { name }).press("Enter");
-  await expect(page.getByText("Compte lié : octo-example")).toBeVisible();
-  // The fake client lives as long as the page: go on without loading it again.
-  await page.getByRole("link", { name: "Ajouter un projet" }).press("Enter");
-}
-
 test("GitHub is linked, then a project is created, with the keyboard", async ({ page }) => {
-  await link(page);
+  await linkGithub(page);
+  await page.getByRole("link", { name: "Ajouter un projet" }).press("Enter");
   await page.getByLabel("Nom du projet").fill("demo-new");
   expect(await axeViolations(page)).toEqual([]);
   await page.getByLabel("Nom du projet").press("Enter");
@@ -75,7 +63,8 @@ test("GitHub is linked, then a project is created, with the keyboard", async ({ 
 });
 
 test("a deployment is left, resumed, and a failed step retried alone; then GitHub is unlinked", async ({ page }) => {
-  await link(page);
+  await linkGithub(page);
+  await page.getByRole("link", { name: "Ajouter un projet" }).press("Enter");
   await page.getByLabel("Nom du projet").fill("demo-flaky");
   await page.getByLabel("Nom du projet").press("Enter");
   await page.getByRole("button", { name: "Continuer" }).press("Enter");
