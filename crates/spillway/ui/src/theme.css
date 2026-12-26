@@ -444,6 +444,13 @@ tbody tr:hover :is(td, th) {
   background: color-mix(in oklab, var(--color-row-hover) 2.5%, transparent);
 }
 
+/* A second line under the name of a row. */
+tbody th .wrap {
+  display: block;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -865,6 +872,18 @@ kbd {
   top: 100%;
   right: 0;
   white-space: nowrap;
+}
+
+/* Why it failed goes under the whole row: the buttons stay side by side. */
+#page-actions .action:has(> .failure) {
+  display: contents;
+}
+
+#page-actions .failure {
+  order: 1;
+  flex: 1 0 100%;
+  /* As wide as the buttons: a long sentence must not push them under the title. */
+  contain: inline-size;
 }
 
 .banner {
@@ -2382,6 +2401,15 @@ tr.is-stale > td a {
   margin-top: 0;
 }
 
+.issues time {
+  flex: none;
+  width: 84px;
+  color: var(--color-faint);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .issues.page li {
   align-items: center;
   gap: 8px;
@@ -2466,6 +2494,10 @@ tr.is-stale > td a {
   border: 1px solid var(--color-divider);
   border-radius: 6px;
   color: var(--color-text);
+}
+
+.form label.choice .detail {
+  display: block;
 }
 
 .form label.choice:has(:checked) {
@@ -3006,6 +3038,16 @@ main > .actions {
 
 .deployment + .actions {
   margin-top: 12px;
+}
+
+/* What the core says, for a report: a long word breaks instead of widening the page. */
+.failure > .detail,
+.detail code {
+  overflow-wrap: anywhere;
+}
+
+.failure > .detail {
+  display: block;
 }
 
 /* No text leaves its block: what stays on one line elsewhere wraps inside a card. A table in a

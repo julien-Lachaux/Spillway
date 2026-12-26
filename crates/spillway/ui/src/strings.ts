@@ -304,6 +304,9 @@ export const text = {
   held: "Appui validé : confirmez la suppression.",
   holdCancelled: "Suppression annulée : relâché trop tôt.",
   holdHint: "Maintenez le bouton appuyé pour supprimer.",
+  failedUnknown: "L'action a échoué, pour une raison que cette application ne connaît pas.",
+  technicalDetail: "Détail technique :",
+  workspaceError: "L'atelier signale une erreur.",
   actionFailed: (code: string) => `L'action a échoué : ${code}`,
   removeWorkspace: "Supprimer l'atelier",
   removeTitle: (slug: string) => `Supprimer ${slug} ?`,
@@ -364,9 +367,8 @@ export const text = {
   retried: "Tâche remise en attente.",
   approveTask: "Valider",
   approved: "Tâche validée.",
-  isRead: "Lu",
-  isReadAbout: (title: string) => `Lu : ${title}`,
   markedRead: "Notification marquée comme lue.",
+  markedUnread: "Notification marquée comme non lue.",
   missing: (names: string) => `Sans réponse, rien n'est affiché pour : ${names}.`,
   orchestratorState: { running: "En marche", stopped: "Arrêté", unknown: "État inconnu" },
   noOrchestrator: "Aucun orchestrateur.",
@@ -463,7 +465,6 @@ export const text = {
   openOrchestrator: "Ouvrir l'orchestrateur",
   noProjectTask: "Aucune tâche",
   noJournal: "Le journal est vide.",
-  journalEvent: { start: "Début", finish: "Fin", review: "Revue", approve: "Validation" },
   shortcutsTitle: "Raccourcis clavier",
   shortcutsTable: "Tableau des raccourcis",
   providersTable: "Tableau des fournisseurs",
@@ -589,13 +590,14 @@ export const text = {
   markedAllRead: "Notifications marquées comme lues.",
   noNotification: "Aucune notification.",
   noUnread: "Aucune notification non lue.",
-  groupsAbout: "Un groupe réunit les dépôts d'un même produit : c'est le dossier devant le nom du projet.",
-  notificationsAbout: "Ce qui demande votre attention : seuils dépassés, tâches et ateliers en échec, environnements. Le détail des événements reste dans le Journal.",
+  groupsAbout: "Un groupe réunit les projets (dépôts) d'un même produit autour d'un contexte partagé. Facultatif : un projet peut n'appartenir à aucun groupe.",
+  notificationsAbout: "Ce qui demande votre attention ou s'est terminé : seuils dépassés, runs et tâches en échec, ateliers, PR fusionnées, mises à jour. Le détail complet reste dans le Journal.",
   runnersAbout: "Le travail de calcul que les environnements dev envoient ailleurs : vérifications, tests… Chaque exécution est un run ; un runner en traite jusqu'à sa limite en parallèle, dans l'ordre d'arrivée.",
   projectOn: (project: string, environment: string) => `${project} sur ${environment}`,
-  groupColumns: ["Groupe", "Projets", "Ateliers"],
-  noGroupYet: "Aucun groupe.",
-  ungrouped: "Hors groupe",
+  groupColumns: ["Groupe", "Projets", "Ateliers", "Contexte partagé"],
+  noGroupYet: "Aucun groupe",
+  noGroupDetail: "Un groupe réunit plusieurs dépôts d'un même produit, par exemple un front, un back et une bibliothèque, avec un contexte commun.",
+  ungrouped: "Hors groupe :",
   newTask: "Nouvelle tâche",
   noTaskTarget: "Aucun orchestrateur en marche ne gère de projet.",
   targetName: (project: string, orchestrator: string) => `${project} (orchestrateur ${orchestrator})`,
@@ -623,7 +625,7 @@ export const text = {
   taskCreated: "Tâche créée.",
   saveThresholds: "Enregistrer les seuils",
   rubricsLabel: "Rubriques de configuration",
-  rubrics: { github: "GitHub", providers: "Fournisseurs de modèles", approvals: "Approbations", versions: "Versions", limits: "Limites", alerts: "Seuils d'alerte", shortcuts: "Raccourcis clavier" },
+  rubrics: { github: "GitHub", providers: "Fournisseurs de modèles", approvals: "Approbations", versions: "Versions", limits: "Limites", alerts: "Seuils d'alerte", notifications: "Notifications et zone de notification", shortcuts: "Raccourcis clavier" },
   workspaceLimits: "Ateliers simultanés = agents en parallèle",
   workspaceLimitsNote: "Chaque environnement a un nombre maximal d'ateliers en même temps. Un seul agent travaille dans un atelier : cette limite est aussi celle des agents en parallèle. Un atelier en échec compte tant qu'il n'est pas supprimé.",
   noLimit: "Aucun environnement.",
@@ -901,6 +903,84 @@ export const groupText = {
   projects: "Projets du groupe",
   columns: ["Projet", "Dépôt GitHub", "Cloné sur", "Ateliers"],
   caption: (group: string) => `Projets du groupe ${group}`,
+  empty: "Ce groupe ne contient encore aucun projet.",
+  create: "Nouveau groupe",
+  edit: "Modifier",
+  editName: (group: string) => `Modifier le groupe ${group}`,
+  submitNew: "Créer le groupe",
+  submit: "Enregistrer",
+  lead: "Un seul niveau : un groupe contient des projets, jamais d'autres groupes. Son dossier est créé sur chaque environnement dev.",
+  name: "Nom",
+  namePlaceholder: "ex. boutique",
+  nameHint: "Lettres minuscules, chiffres et tirets.",
+  nameTaken: "Un groupe ou un projet porte déjà ce nom.",
+  nameFixed: (group: string) => `Nom : ${group}. Le renommer déplacerait les dossiers des projets sur chaque environnement : à faire hors de l'interface.`,
+  description: "Description",
+  descriptionHint: "Une ligne, 500 caractères au plus.",
+  contextField: "Dépôt de contexte partagé (facultatif)",
+  contextPlaceholder: "propriétaire/depot",
+  contextHint: "Sur GitHub. Cloné dans <groupe>/context/ et monté en lecture seule dans les ateliers du groupe.",
+  contextFormat: "Format attendu : propriétaire/dépôt.",
+  saving: "Enregistrement sur les environnements…",
+  saved: (group: string) => `Groupe ${group} enregistré.`,
+  refused: "Certains environnements n'ont pas enregistré le groupe.",
+  /** What a code means for a group, when it says more than `failureText`. */
+  reasons: {
+    unreachable: "ne répond pas",
+    unknown_command: "sa version de Spillway ne connaît pas les groupes : mettez-le à jour",
+    repo_in_use: "des ateliers du groupe peuvent utiliser l'ancien contexte : supprimez-les d'abord",
+    incompatible_contract: "version incompatible : mettez-le à jour",
+    worktree_dirty: "l'ancien contexte contient du travail absent du dépôt",
+  } as Record<string, string>,
+  removeKeys: "Clés de déploiement à supprimer sur le dépôt de l'ancien contexte :",
+  openGroup: "Voir le groupe",
+  context: "Contexte partagé",
+  optional: "(facultatif)",
+  repository: "Dépôt",
+  place: "Emplacement",
+  inWorkspaces: "Dans les ateliers",
+  readOnly: "Monté en lecture seule",
+  content: "Contenu",
+  contentDetail: "Décisions communes, contrats entre dépôts (API, schémas), surcouche d'agents commune au groupe",
+  reviewed: "Versionné : chaque changement passe par une revue dans ce dépôt.",
+  mounted: "La commande de démarrage d'un projet le monte depuis SPILLWAY_GROUP_CONTEXT.",
+  noContext: "Aucun dépôt de contexte partagé. Facultatif : un dépôt Git cloné dans le dossier du groupe et monté en lecture seule dans les ateliers de ses projets.",
+  places: "Sur les environnements",
+  placesCaption: (group: string) => `Le groupe ${group} sur chaque environnement`,
+  placeColumns: ["Environnement", "Groupe", "Contexte partagé"],
+  placeState: { same: "À jour", different: "Différent", missing: "Absent", outdated: "Version trop ancienne", unknown: "Inconnu" },
+  placeDetail: {
+    same: "",
+    different: "",
+    missing: "Enregistrez à nouveau le groupe pour l'y appliquer.",
+    outdated: "Mettez Spillway à jour sur cet environnement.",
+    unknown: "L'état du groupe n'a pas pu être lu sur cet environnement.",
+  },
+  differ: "Différent selon les environnements",
+  differLead: "Les environnements ne disent pas la même chose de ce groupe. Rien n'est synchronisé tant que vous n'avez pas choisi la bonne version. Si vous n'êtes pas à l'origine de cet écart, vérifiez qui a changé le fichier du groupe.",
+  choose: "Choisir la bonne version",
+  chooseLegend: "Version à garder sur tous les environnements",
+  chooseFirst: "Choisissez d'abord une version.",
+  noDescription: "Sans description",
+  withoutContext: "sans contexte partagé",
+  heldBy: (environments: string[]) => `Sur ${environments.join(", ")}`,
+  chooseBefore: "Choisissez d'abord la bonne version du groupe.",
+  notCloned: "Pas encore cloné",
+  cloned: (commit: string | null) => (commit ? `Cloné, commit ${commit.slice(0, 7)}` : "Cloné, dépôt vide"),
+  fetched: (when: string) => `récupéré le ${when}`,
+  clone: "Cloner",
+  cloneName: (environment: string) => `Cloner le contexte sur ${environment}`,
+  update: "Mettre à jour",
+  updateName: (environment: string) => `Mettre à jour le contexte sur ${environment}`,
+  syncing: "Lecture du dépôt…",
+  synced: (environment: string) => `Contexte à jour sur ${environment}.`,
+  addKey: "Ajoutez cette clé de déploiement au dépôt, sans le droit d'écriture, puis continuez.",
+  keyPage: "Page GitHub",
+  keyTitle: "Titre",
+  publicKey: "Clé publique",
+  keyFingerprint: "Empreinte",
+  keyRefused: "Le dépôt n'accepte pas encore cette clé.",
+  keyAdded: "Clé ajoutée, cloner",
 };
 
 export const listText = {
@@ -946,7 +1026,10 @@ export const notificationText = {
   openAbout: (title: string) => `Ouvrir : ${title}`,
   markRead: "Marquer lue",
   markReadAbout: (title: string) => `Marquer lue : ${title}`,
+  markUnread: "Marquer non lue",
+  markUnreadAbout: (title: string) => `Marquer non lue : ${title}`,
   unread: "Non lue. ",
+  stillOpen: "toujours à traiter",
 };
 
 export const deployText = {
@@ -1317,6 +1400,47 @@ export const rulesText = {
   count: (active: number, total: number) => (total === 0 ? "Aucune" : `${active} active${active > 1 ? "s" : ""} sur ${total}`),
 };
 
+/** When the system is told, by setting. The alerts themselves are written by the core. */
+export const alertCases = {
+  task_done: "Une tâche se termine",
+  task_failed: "Une tâche échoue",
+  review: "Une revue attend votre décision",
+  approval: "Une tâche de niveau 5 attend votre validation",
+  run_failed: "Un run échoue",
+  threshold: "Le CPU ou la mémoire dépasse son seuil",
+  unreachable: "Un environnement devient injoignable",
+  pull_request_merged: "Une PR est fusionnée et son atelier supprimé",
+  update: "Une mise à jour est disponible",
+};
+
+const counts = (running: number, waiting: number) =>
+  `${running} ${running > 1 ? "tâches" : "tâche"} en cours · ${waiting} à traiter`;
+
+/** The rubric of the notifications. The menu has the words of `src-tauri/src/desktop.rs`. */
+export const alertsText = {
+  when: "Notifier le système quand…",
+  scope:
+    "Mêmes catégories que la section Notifications, qui garde tout. Ces réglages ne décident que des alertes du système. Elles ne montrent jamais un titre, une branche ou un message.",
+  area: "Zone de notification",
+  icon: "Afficher l'icône dans la zone de notification",
+  noArea: "Ce bureau n'a pas de zone de notification : fermer la fenêtre quitte Spillway.",
+  background: "Rester en arrière-plan quand on ferme la fenêtre",
+  backgroundNote: "Nécessite l'icône. Les notifications continuent d'arriver.",
+  iconFirst: "Activez d'abord l'icône dans la zone de notification.",
+  test: "Tester une notification",
+  tested: "Notification envoyée. Si rien ne s'affiche, vérifiez les réglages de notification du système.",
+  preview: "Aperçu de l'icône",
+  previewName: (running: number, waiting: number) =>
+    `Aperçu du menu de l'icône : ${counts(running, waiting)}, Ouvrir Spillway, pause des notifications, Quitter`,
+  state: counts,
+  open: "Ouvrir Spillway",
+  pause: "Mettre les notifications en pause",
+  resume: "Reprendre les notifications",
+  quit: "Quitter",
+  settings: "Réglages",
+  settingsAbout: "Réglages des notifications",
+};
+
 export const guidedText = {
   about: "Une étape à la fois. Votre progression est gardée si vous quittez.",
   steps: "Étapes",
@@ -1333,10 +1457,53 @@ export const guidedText = {
 
 /** By code of the core. A code that is not here is shown as it is. */
 export const failureText: Record<string, (subject: string | null) => string> = {
+  invalid_request: () => "La demande est mal formée : vérifiez ce qui est saisi.",
+  session_mismatch: () => "Cette action appartient à une autre session.",
+  posture_violation: () => "L'atelier ne respecte pas les règles de sécurité de l'environnement : il n'est pas démarré.",
+  unknown_command: () => "L'environnement ne connaît pas cette action : mettez-y Spillway à jour.",
+  not_configured: () => "L'environnement n'est pas entièrement configuré pour cette action.",
+  not_permitted: () => "L'environnement ne permet pas cette action.",
+  busy: () => "Une autre opération est en cours. Réessayez quand elle sera finie.",
+  limit_reached: () => "La limite de l'environnement est atteinte. Libérez une place, puis réessayez.",
+  limit_above_ceiling: () => "Cette limite dépasse le plafond fixé par l'administrateur de la machine.",
+  unknown_workspace: () => "Cet atelier n'existe plus.",
+  unknown_repo: () => "Ce projet n'est pas cloné sur cet environnement.",
+  unknown_worktree: () => "Ce worktree n'existe plus.",
+  unknown_run: () => "Ce run n'existe plus.",
+  unknown_environment: () => "Cet environnement n'est plus dans la liste.",
+  invalid_branch: () => "Ce nom de branche n'est pas accepté.",
+  hook_failed: () => "Une commande du projet a échoué. Les journaux de l'atelier disent pourquoi.",
+  command_not_approved: () => "Les commandes du projet ne sont pas encore approuvées sur cet environnement.",
+  route_in_use: () => "Cette adresse sert encore à un atelier.",
+  update_refused: () => "La mise à jour a été refusée.",
+  workspace_not_ready: () => "L'atelier n'est pas devenu prêt à temps. Ses journaux disent où il en est.",
+  interrupted: () => "L'opération a été interrompue avant la fin.",
+  worktree_dirty: () => "Le worktree contient des changements non enregistrés : validez-les ou écartez-les d'abord.",
+  worktree_in_use: () => "Ce worktree sert encore à un atelier.",
+  repo_in_use: () => "Ce projet sert encore à un atelier.",
+  unsupported_url: () => "Cette adresse de dépôt n'est pas acceptée.",
+  deploy_key_rejected: () => "GitHub refuse la clé de déploiement de ce projet.",
+  clone_failed: () => "Le dépôt n'a pas pu être cloné.",
+  project_requires_newer: () => "Le projet demande une version plus récente de Spillway que celle de l'environnement.",
+  runtime_error: () => "Un programme de l'environnement a échoué.",
+  internal: () => "Spillway a rencontré une erreur interne.",
+  unknown_task: () => "Cette tâche n'existe plus.",
+  invalid_state: () => "L'état actuel ne permet pas cette action.",
+  agent_inactive: () => "Cet agent n'est pas actif dans le projet.",
+  unknown_level: () => "Ce niveau n'existe pas.",
+  approval_required: () => "Cette tâche attend votre validation.",
+  no_model: () => "Aucun modèle n'est disponible pour ce niveau.",
+  too_many_attempts: () => "Le nombre d'essais permis est atteint.",
+  tasks_running: () => "Des tâches de ce projet sont en cours : arrêtez-les d'abord, ou attendez qu'elles finissent.",
+  project_not_assigned: () => "Ce projet n'est attribué à aucun orchestrateur.",
+  project_already_assigned: () => "Un autre orchestrateur a déjà ce projet.",
+  journal_unavailable: () => "Le journal ne peut pas être écrit : rien n'est lancé.",
+  local_data: () => "Les données de l'application sur ce poste ne peuvent pas être lues ou écrites.",
   passphrase_refused: () => "Cette phrase secrète n'ouvre pas la clé opérateur. Rien n'a été fait.",
   passphrase_required: () => "La phrase secrète de la clé opérateur est nécessaire.",
   review_changed: () =>
     "Une commande ou un fichier a changé depuis l'affichage. Rien n'a été approuvé : fermez cette fenêtre et relisez.",
+  notification_failed: () => "Le système n'a pas pris la notification. Vérifiez que ce bureau en affiche.",
   operator_key: () => "La clé opérateur n'a pas pu être utilisée.",
   program_missing: (program) => `Il manque ${program ?? "un programme"} sur ce poste.`,
   program_version: (program) => `${program ?? "Un programme"} n'est pas à la même version que cette application sur ce poste.`,
@@ -1370,6 +1537,8 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   ssh_config: () => "ssh ne sait pas où mène cette adresse. Vérifiez le fichier ~/.ssh/config de ce poste.",
   ssh_key_refused: () =>
     "La machine répond, mais refuse la clé SSH de ce poste. Vérifiez l'utilisateur, et que votre clé publique est autorisée pour ce compte.",
+  host_key_changed: () =>
+    "La machine présente une autre clé que celle confirmée à son ajout. Par prudence, Spillway ne s'y connecte pas. Si ce changement est voulu, retirez l'environnement, puis ajoutez-le à nouveau.",
   server_unknown: () => "Aucune machine ne porte ce nom. Vérifiez l'adresse, ou l'alias dans ~/.ssh/config.",
   spillway_env_missing: () =>
     "La machine répond, mais spillway-env n'y est pas installé pour ce compte. Installez Spillway sur la machine, puis réessayez.",
@@ -1377,9 +1546,44 @@ export const failureText: Record<string, (subject: string | null) => string> = {
     "La machine répond avec l'ancien outil spillway-env, que cette application ne sait pas piloter. Migrez-la vers la version actuelle, puis réessayez.",
   unexpected_answer: () => "La machine répond, mais pas comme spillway-env. Vérifiez ce qui y est installé.",
   name_taken: () => "Ce nom est déjà utilisé.",
+  values_differ: () =>
+    "Les environnements ne sont plus d'accord sur le contexte partagé de ce groupe : rien n'est récupéré. Choisissez d'abord la bonne version.",
+  no_environment: () => "Aucun environnement n'a le rôle dev : le groupe ne peut être enregistré nulle part.",
   fingerprint_changed: () =>
     "La machine présente maintenant une autre clé que celle confirmée : rien n'est ajouté. Vérifiez la nouvelle empreinte avant de la confirmer.",
   incompatible_contract: () => "L'environnement et cette application n'ont pas de version commune : mettez à jour le plus ancien des deux.",
+};
+
+/** Why an environment cannot be used, by its state. */
+export const statusReason: Record<Exclude<EnvironmentStatus, "ok">, string> = {
+  stale: "Pas de réponse, ou connexion refusée.",
+  incompatible: "Sa version et celle de cette application ne se comprennent pas : mettez à jour la plus ancienne.",
+  error: "La machine répond, mais refuse de donner son état.",
+  unconfirmed: "Sa clé d'hôte n'est pas confirmée. Ajoutez la machine avec « Ajouter un environnement » pour l'utiliser.",
+};
+
+/** Why an environment cannot be used, where the words of a refused action would not do. */
+export const environmentText: Record<string, string> = {
+  unreachable: statusReason.stale,
+  not_configured: "La machine répond, mais Spillway n'y est pas encore configuré.",
+};
+
+/** What a failed check means. */
+export const checkFailure: Record<Check["id"], string> = {
+  settings: "Les réglages de la machine sont incomplets ou invalides.",
+  engine: "Le moteur de conteneurs ne répond pas comme prévu : les ateliers ne peuvent pas démarrer.",
+  proxy: "Le proxy ne fonctionne pas : les adresses des ateliers ne s'ouvrent pas.",
+  identity: "L'identité Git de l'opérateur est absente ou incomplète.",
+  runner: "Le runner de cet environnement n'est pas utilisable.",
+  queue: "Sa file de runs ne peut pas être lue : elle n'est pas préparée sur cette machine.",
+  isolation: "Les agents ne sont pas isolés comme prévu.",
+  metrics: "Le relevé des mesures ne tourne pas.",
+  approvals: "Les approbations de l'opérateur ne peuvent pas être lues : aucune commande de projet ne peut s'exécuter.",
+};
+
+/** The warnings of an environment, by code. */
+export const warningText: Record<string, string> = {
+  isolation_mixed: "Tous les agents de cet environnement n'ont pas le même mode d'isolation.",
 };
 
 export const projectFormText = {

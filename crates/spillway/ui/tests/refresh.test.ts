@@ -77,6 +77,17 @@ describe("reading the data again", () => {
     await expect.poll(() => calls.length).toBe(before + 2);
   });
 
+  it("brings in what has ended meanwhile", async () => {
+    const client = fakeClient();
+    const notices = client.notices;
+    client.notices = async () => ({ items: [], missing: [] });
+    await opened(client, "#/notifications");
+    expect(page.queryByText(/Run en échec/)).toBeNull();
+    client.notices = notices;
+    await vi.advanceTimersByTimeAsync(REFRESH_MS);
+    expect(await page.findByText(/Run en échec/)).toBeTruthy();
+  });
+
   it("reads nothing while the window is hidden, and at once when it is seen again", async () => {
     const { client, read } = cuttable();
     await opened(client, "#/overview");
@@ -88,6 +99,20 @@ describe("reading the data again", () => {
     await expect.poll(() => read.mock.calls.length).toBe(before + 1);
     // Hidden for a moment only: nothing was missed.
     show(false);
+    show(true);
+    expect(read).toHaveBeenCalledTimes(before + 1);
+  });
+
+  it("reads at once when the window comes back after a while, without having been hidden", async () => {
+    const { client, read } = cuttable();
+    await opened(client, "#/overview");
+    const before = read.mock.calls.length;
+    window.dispatchEvent(new Event("focus"));
+    expect(read).toHaveBeenCalledTimes(before);
+    const now = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(now + 31_000);
+    // The two events of one return make one reading.
+    window.dispatchEvent(new Event("focus"));
     show(true);
     expect(read).toHaveBeenCalledTimes(before + 1);
   });

@@ -121,7 +121,7 @@ pub fn call(
     command: &str,
     args: Map<String, Value>,
 ) -> Result<Value, Refused> {
-    let unreachable = |why: String| Refused::Problem(Problem::Unreachable(why));
+    let unreachable = |why: String| Refused::Problem(Problem::Unreachable(why.into()));
     if !key.file.is_file() {
         return Err(Refused::Key(format!(
             "there is no operator key at {}",
@@ -171,14 +171,14 @@ pub fn call(
                 // The configuration of `ssh` may keep this key out of the agent.
                 options.push("IdentityAgent=SSH_AUTH_SOCK".into());
             }
-            let ssh = transport::ssh(&address, &pin, &options, program, Verb::Rpc)
+            let ssh = transport::ssh(&address, &pin, &options, program, Verb::Rpc, LIMIT)
                 .map_err(unreachable)?;
             transport::run(ssh, "ssh", Some(&request), LIMIT, |_| {}, |_| {})
                 .map_err(unreachable)?
         }
         Unlock::Passphrase(passphrase) => {
             options.push("IdentityAgent=none".into());
-            let ssh = transport::ssh(&address, &pin, &options, program, Verb::Rpc)
+            let ssh = transport::ssh(&address, &pin, &options, program, Verb::Rpc, LIMIT)
                 .map_err(unreachable)?;
             askpass::run(ssh, passphrase, file, &request)?
         }
@@ -200,7 +200,7 @@ pub fn call(
             }
         )));
     }
-    client::reply(&ended).map_err(Refused::Problem)
+    client::reply(&ended, program).map_err(Refused::Problem)
 }
 
 /// For the `main` of a program that makes these calls, before anything else: `Some` when `ssh`

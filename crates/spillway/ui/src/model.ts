@@ -4,9 +4,11 @@ import type { InjectionKey, Ref } from "vue";
 
 import type {
   EnvironmentSnapshot,
+  GroupValue,
   Issue,
   JournalEntry,
   JournalLine,
+  KnownGroup,
   Orchestrator,
   ProjectGroup,
   ProjectRules,
@@ -18,8 +20,9 @@ import type {
   TrackedTask,
   Workspace,
 } from "./data/types";
+import { environmentReason, workspaceReason } from "./failure";
 import { href } from "./route";
-import { overviewText, text } from "./strings";
+import { checkFailure, overviewText, text, warningText } from "./strings";
 
 /** Default resource alert thresholds (2026-12-19): client configuration. */
 export const thresholds = { cpu: 85, memory: 85 };
@@ -110,7 +113,9 @@ export function orchestratorProjects(orchestrators: Orchestrator[], tasks: Track
 
 export type Level = "ok" | "info" | "warning" | "danger";
 
-/** How a line of the journal reads: how it ended, else information. */
+export const levelGlyph: Record<Level, string> = { ok: "●", info: "·", warning: "▲", danger: "×" };
+
+/** How an attempt of the journal reads: how it ended, else information. */
 export function journalLevel(entry: JournalEntry): Level {
   if (entry.event === "finish") {
     return entry.outcome === "done" ? "ok" : entry.outcome === "quota" ? "warning" : "danger";
@@ -121,8 +126,11 @@ export function journalLevel(entry: JournalEntry): Level {
   return "info";
 }
 
-/** The journal with what only the start of an attempt says: its task, project and agent. */
-export function journalLines(lines: JournalLine[]) {
+type AttemptLine = Extract<JournalLine, { entry: JournalEntry }>;
+
+/** The attempts with what only the start of each says: its task, project and agent. */
+export function journalLines(all: JournalLine[]) {
+  const lines = all.filter((line): line is AttemptLine => "entry" in line);
   const starts = new Map(
     lines.flatMap((l) =>
       l.entry.event === "start" ? [[`${l.environment}/${l.entry.id}`, l.entry] as const] : [],
@@ -155,7 +163,7 @@ export function describe(issue: Issue) {
   });
   switch (issue.type) {
     case "status":
-      return words(text.issue[issue.status](name), issue.reason ?? "");
+      return words(text.issue[issue.status](name), environmentReason(issue));
     case "limit":
       return words(text.issue.limit(name), text.issue.limitDetail(issue.used, issue.limit));
     case "cpu":
@@ -165,13 +173,13 @@ export function describe(issue: Issue) {
         text.issue.thresholdDetail(issue.value, issue.threshold),
       );
     case "workspace-failed":
-      return words(text.issue.failed(issue.slug), issue.message ?? name);
+      return words(text.issue.failed(issue.slug), workspaceReason(issue.code));
     case "workspace-containers":
       return words(text.issue.containers(issue.slug), name);
     case "check":
-      return words(text.issue.check(name), issue.message);
+      return words(text.issue.check(name), checkFailure[issue.check] ?? issue.message);
     case "warning":
-      return words(text.issue.warning(name), issue.message);
+      return words(text.issue.warning(name), warningText[issue.code] ?? issue.message);
     case "update":
       return words(text.issue.update(name, issue.version), issue.message ?? "");
     case "task-failed":
@@ -293,3 +301,19 @@ export const agentHref = (project: string, agent: string): string => href("proje
 /** An argv as it is read: an argument that is not plain is quoted. Nothing runs this text. */
 export const commandText = (argv: string[]): string =>
   argv.map((a) => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(a) ? a : JSON.stringify(a))).join(" ");
+
+/** A repository as GitHub names it; another forge keeps its name in front. */
+export const repositoryName = (remote: string) => remote.replace(/^github\//, "");
+
+/** `owner/repo`, or `<forge>/<owner>/…/<repo>`: the environment has the last word. */
+export function isRepository(value: string): boolean {
+  const parts = value.split("/");
+  const plain = parts.every((p) => /^[\w.-]+$/.test(p) && !p.includes("..") && p !== ".");
+  return plain && (parts.length === 2 || (parts.length > 2 && ["github", "gitlab"].includes(parts[0]!)));
+}
+
+/** The name of a new group; one that exists may have any name its environment took. */
+export const isGroupName = (name: string, exists: boolean) => exists || /^[a-z0-9][a-z0-9-]{0,99}$/.test(name);
+
+/** What a group is, when no environment contradicts it. */
+export const agreed = (group: KnownGroup): GroupValue | null => (group.values.length === 1 ? group.values[0]! : null);

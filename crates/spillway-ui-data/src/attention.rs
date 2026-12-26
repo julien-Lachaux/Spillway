@@ -90,6 +90,7 @@ pub enum What {
     Status {
         status: Status,
         reason: Option<String>,
+        code: Option<String>,
     },
     Limit {
         used: usize,
@@ -105,6 +106,8 @@ pub enum What {
     },
     WorkspaceFailed {
         slug: String,
+        /// Of the contract: the view has words for each.
+        code: Option<String>,
         message: Option<String>,
     },
     WorkspaceContainers {
@@ -115,6 +118,7 @@ pub enum What {
         message: String,
     },
     Warning {
+        code: String,
         message: String,
     },
     Update {
@@ -153,6 +157,8 @@ pub struct Issue {
     pub environment: String,
     /// The environment has a name: it has a screen.
     pub named: bool,
+    /// When the workstation first saw it: the occurrence of the identifier.
+    pub since: String,
     /// The operator marked this occurrence as read.
     pub read: bool,
     #[serde(flatten)]
@@ -162,7 +168,7 @@ pub struct Issue {
 /// When each condition that still holds was first seen, by `<environment>/<kind>/<object>`.
 pub type Onsets = BTreeMap<String, String>;
 
-fn part(text: &str) -> String {
+pub(crate) fn part(text: &str) -> String {
     let mut kept = String::new();
     for c in text.chars().filter(|c| !c.is_control() && *c != '/') {
         if kept.len() + c.len_utf8() > MAX_PART_BYTES {
@@ -207,6 +213,7 @@ fn of(environment: &Snapshot, thresholds: Thresholds) -> Vec<Found> {
         let what = What::Status {
             status: environment.status,
             reason: environment.reason.clone(),
+            code: environment.code.clone(),
         };
         return vec![found("status", "-", severity, what)];
     }
@@ -246,6 +253,7 @@ fn of(environment: &Snapshot, thresholds: Thresholds) -> Vec<Found> {
         if workspace.state == WorkspaceState::Failed {
             let what = What::WorkspaceFailed {
                 slug: slug.clone(),
+                code: workspace.error.as_ref().map(|e| e.code.as_str().into()),
                 message: workspace.error.as_ref().map(|e| e.message.clone()),
             };
             all.push(found("workspace-failed", &slug, Danger, what));
@@ -287,6 +295,7 @@ fn of(environment: &Snapshot, thresholds: Thresholds) -> Vec<Found> {
     }
     for warning in info.iter().flat_map(|i| &i.warnings) {
         let what = What::Warning {
+            code: warning.code.clone(),
             message: warning.message.clone(),
         };
         all.push(found("warning", &warning.code, Warning, what));
@@ -404,6 +413,7 @@ pub fn attention_with(
                 severity: one.severity,
                 environment: environment.label().into(),
                 named: environment.name.is_some(),
+                since: since.clone(),
                 read: false,
                 what: one.what,
             });

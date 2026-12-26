@@ -3,6 +3,7 @@
 const COMMANDS: &[&str] = &[
     "list_environments",
     "attention",
+    "notices",
     "projects",
     "orchestrators",
     "tasks",
@@ -63,6 +64,11 @@ const COMMANDS: &[&str] = &[
     "project_agents",
     "approvals",
     "approve",
+    "groups",
+    "group_save",
+    "group_sync",
+    "desktop",
+    "notification_test",
 ];
 
 fn main() {

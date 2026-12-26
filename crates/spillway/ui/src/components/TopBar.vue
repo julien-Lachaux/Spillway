@@ -4,9 +4,11 @@ import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from "reka
 import { computed, ref, watch } from "vue";
 
 import { usePerform } from "../actions";
+import FailureNote from "./FailureNote.vue";
+import { explain, type Explained } from "../failure";
 import type { DataClient } from "../data/client";
-import type { Issue } from "../data/types";
 import { shortTime } from "../format";
+import type { News } from "../news";
 import { href } from "../route";
 import { text } from "../strings";
 import IssueList from "./IssueList.vue";
@@ -16,7 +18,7 @@ const SHOWN = 5;
 
 const props = defineProps<{
   client: DataClient;
-  issues: Issue[];
+  news: News[];
   /** Whether a screen of this window is behind this one. */
   back: boolean;
   /** The screen this one belongs to, when it is not a section itself. */
@@ -31,11 +33,11 @@ const props = defineProps<{
 }>();
 defineEmits<{ refresh: [] }>();
 
-const unread = computed(() => props.issues.filter((i) => !i.read));
+const unread = computed(() => props.news.filter((i) => !i.read));
 const open = ref(false);
 /** What was unread when the bell was opened: what is then read stays listed. */
 const listed = ref<string[]>([]);
-const shown = computed(() => props.issues.filter((i) => listed.value.includes(i.id)));
+const shown = computed(() => props.news.filter((i) => listed.value.includes(i.id)));
 /** Set when a link of the bell navigates: the new screen then takes the focus. */
 let going = false;
 
@@ -58,13 +60,13 @@ function closed(event: Event): void {
 const goBack = () => history.back();
 
 const perform = usePerform();
-const failure = ref<string | null>(null);
+const failure = ref<Explained | null>(null);
 async function markAll(): Promise<void> {
   failure.value = null;
   try {
     await perform(() => props.client.markRead(unread.value.map((i) => i.id)), text.markedAllRead);
   } catch (error) {
-    failure.value = error instanceof Error ? error.message : String(error);
+    failure.value = explain(error);
   }
 }
 </script>
@@ -107,9 +109,9 @@ async function markAll(): Promise<void> {
             <span class="detail">{{ text.bellUnread(unread.length) }}</span>
             <button v-if="unread.length" type="button" class="ghost" @click="markAll">{{ text.markAllRead }}</button>
           </div>
-          <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
+          <p v-if="failure"><FailureNote :failure="failure" /></p>
           <p v-if="shown.length === 0" class="detail">{{ text.noUnread }}</p>
-          <IssueList v-else :client="client" :issues="shown" compact />
+          <IssueList v-else :client="client" :news="shown" compact />
           <p class="popover-foot"><a :href="href('notifications')">{{ text.allOfThem }}</a></p>
         </PopoverContent>
       </PopoverPortal>

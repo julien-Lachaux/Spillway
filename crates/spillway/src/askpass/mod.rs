@@ -35,8 +35,9 @@ pub fn run(
     request: &str,
 ) -> Result<Ended, Refused> {
     channel::usable().map_err(Refused::Key)?;
-    let failed =
-        |what: &str, e: io::Error| Refused::Problem(Problem::Unreachable(format!("{what}: {e}")));
+    let failed = |what: &str, e: io::Error| {
+        Refused::Problem(Problem::Unreachable(format!("{what}: {e}").into()))
+    };
     let listener = Listener::new().map_err(|e| failed("cannot prepare the passphrase", e))?;
     let own = std::env::current_exe().map_err(|e| failed("cannot find this program", e))?;
     ssh.env("SSH_ASKPASS", own)
@@ -61,7 +62,7 @@ pub fn run(
     if wrong {
         return Err(Refused::Passphrase);
     }
-    ended.map_err(|why| Refused::Problem(Problem::Unreachable(why)))
+    ended.map_err(|why| Refused::Problem(Problem::Unreachable(why.into())))
 }
 
 /// How the question of `ssh` for this key starts.

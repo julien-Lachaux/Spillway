@@ -4,22 +4,25 @@ import { computed, ref } from "vue";
 
 import { usePerform } from "../actions";
 import IssueList from "../components/IssueList.vue";
+import FailureNote from "../components/FailureNote.vue";
+import { explain, type Explained } from "../failure";
 import type { DataClient } from "../data/client";
-import type { Issue } from "../data/types";
-import { text } from "../strings";
+import type { News } from "../news";
+import { href } from "../route";
+import { alertsText, text } from "../strings";
 
-const props = defineProps<{ client: DataClient; issues: Issue[] }>();
+const props = defineProps<{ client: DataClient; news: News[]; missing: string[] }>();
 
 const all = ref(false);
-const unread = computed(() => props.issues.filter((i) => !i.read));
+const unread = computed(() => props.news.filter((i) => !i.read));
 const perform = usePerform();
-const failure = ref<string | null>(null);
+const failure = ref<Explained | null>(null);
 async function markAll(): Promise<void> {
   failure.value = null;
   try {
     await perform(() => props.client.markRead(unread.value.map((i) => i.id)), text.markedAllRead);
   } catch (error) {
-    failure.value = error instanceof Error ? error.message : String(error);
+    failure.value = explain(error);
   }
 }
 </script>
@@ -27,16 +30,18 @@ async function markAll(): Promise<void> {
 <template>
   <PageHeader :subtitle="text.notificationsAbout">
     <template #actions>
+      <a class="btn" :href="href('configuration', 'notifications')" :aria-label="alertsText.settingsAbout">{{ alertsText.settings }}</a>
       <button v-if="unread.length" type="button" @click="markAll">{{ text.markAllRead }}</button>
     </template>
   </PageHeader>
   <div class="tabs switches" role="group" :aria-label="text.notificationFilter">
     <button type="button" :aria-pressed="!all" @click="all = false">{{ text.unread(unread.length) }}</button>
-    <button type="button" :aria-pressed="all" @click="all = true">{{ text.allNotifications(issues.length) }}</button>
+    <button type="button" :aria-pressed="all" @click="all = true">{{ text.allNotifications(news.length) }}</button>
   </div>
-  <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
-  <p v-if="(all ? issues : unread).length === 0" class="detail">
+  <p v-if="failure"><FailureNote :failure="failure" /></p>
+  <p v-if="missing.length" class="reason">{{ text.missing(missing.join(", ")) }}</p>
+  <p v-if="(all ? news : unread).length === 0" class="detail">
     {{ all ? text.noNotification : text.noUnread }}
   </p>
-  <IssueList v-else :client="client" :issues="all ? issues : unread" page />
+  <IssueList v-else :client="client" :news="all ? news : unread" />
 </template>

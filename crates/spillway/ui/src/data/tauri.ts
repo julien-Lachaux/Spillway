@@ -34,6 +34,7 @@ export function tauriClient(invoke: Invoke): DataClient {
   return {
     listEnvironments: () => call("list_environments"),
     attention: () => call("attention"),
+    notices: () => call("notices"),
     projects: () => call("projects"),
     orchestrators: () => call("orchestrators"),
     tasks: () => call("tasks"),
@@ -41,6 +42,8 @@ export function tauriClient(invoke: Invoke): DataClient {
     journal: () => call("journal"),
     configuration: () => call("configuration"),
     saveConfiguration: (change) => call("save_configuration", { ...change }),
+    desktop: () => call("desktop"),
+    testNotification: () => call("notification_test"),
     testProviders: () => call("provider_test"),
     createTask: ({ type, ...task }) => call("task_create", { ...task, task_type: type }),
     moveProject: (project, from, to) => call("project_move", { project, from, to }),
@@ -69,7 +72,10 @@ export function tauriClient(invoke: Invoke): DataClient {
     approvals: () => call("approvals"),
     approve: (commands, passphrase) => call("approve", { commands, passphrase }),
     projectAgents: (environment, project) => call("project_agents", { environment, project }),
-    markRead: (ids) => call("mark_read", { ids }),
+    groups: () => call("groups"),
+    saveGroup: (values) => call("group_save", { ...values }),
+    syncGroup: (environment, group, context) => call("group_sync", { environment, group, context }),
+    markRead: (ids, read = true) => call("mark_read", { ids, read }),
     probeEnvironment: (name, address) => call("environment_probe", { name, address }),
     addEnvironment: (name, address, fingerprint) =>
       call("environment_add", { name, address, fingerprint }),
