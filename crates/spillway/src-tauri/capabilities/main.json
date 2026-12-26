@@ -70,6 +70,8 @@
     "allow-approve",
     "allow-groups",
     "allow-group-save",
-    "allow-group-sync"
+    "allow-group-sync",
+    "allow-desktop",
+    "allow-notification-test"
   ]
 }
