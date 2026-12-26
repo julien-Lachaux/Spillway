@@ -177,6 +177,13 @@ caller's. Its time limit is the project's `timeout_seconds`, else
 `SPILLWAY_HOOK_TIMEOUT_MAX_SECONDS` (1800). Without a `workspace.up`, the workspace is a
 worktree only and has no URL.
 
+The workspace object of `up`, `show` and `list` says where a start is in its `step` field:
+`worktree`, `containers` (the project's command or declared containers, then their audit) or `route`
+(the route and the wait for the URL). It is set while the state is `starting`, keeps the step a start
+stopped at once it is `failed`, and is `null` otherwise. A project with neither `workspace.up` nor
+`workspace.containers` has the `worktree` step only. An older `spillway-env` does not send the field, and a client ignores a
+step it does not know.
+
 On an environment with a runner (`SPILLWAY_RUNNER`), `up` also prepares the project's runs. A failure
 there is a warning, and the workspace starts:
 

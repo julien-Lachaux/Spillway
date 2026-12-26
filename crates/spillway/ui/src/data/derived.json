@@ -19,6 +19,7 @@
       "read": false,
       "type": "workspace-failed",
       "slug": "demo-site-feat-export",
+      "code": "hook_failed",
       "message": "workspace.up ended with status 1"
     },
     {
@@ -29,7 +30,8 @@
       "read": false,
       "type": "status",
       "status": "stale",
-      "reason": "unreachable: connection timed out"
+      "reason": "unreachable: connection timed out",
+      "code": null
     },
     {
       "id": "dev-server-3/status/-/2026-12-23T08:00:00Z",
@@ -39,7 +41,8 @@
       "read": false,
       "type": "status",
       "status": "incompatible",
-      "reason": "incompatible: it speaks contracts 2 to 3, this client 1; update the spillway client"
+      "reason": "incompatible: it speaks contracts 2 to 3, this client 1; update the spillway client",
+      "code": null
     },
     {
       "id": "dev-server-4/status/-/2026-12-23T08:00:00Z",
@@ -49,7 +52,8 @@
       "read": false,
       "type": "status",
       "status": "stale",
-      "reason": "unreachable: connection refused"
+      "reason": "unreachable: connection refused",
+      "code": null
     },
     {
       "id": "local/commands/d8c2464b24f55b47/2026-12-23T08:00:00Z",
@@ -127,7 +131,8 @@
       "read": false,
       "type": "status",
       "status": "unconfirmed",
-      "reason": "no confirmed host key: add it with 'spillway env add'"
+      "reason": "no confirmed host key: add it with 'spillway env add'",
+      "code": null
     }
   ],
   "projects": [
@@ -178,6 +183,7 @@
             "worktree": "/home/agent/spillway/demo-api/worktrees/demo-api-chore-cleanup",
             "url": "https://demo-api-chore-cleanup.dev.example.com",
             "state": "removing",
+            "step": null,
             "error": null,
             "containers": {
               "running": 0,
@@ -197,6 +203,7 @@
             "worktree": "/home/agent/spillway/demo-api/worktrees/demo-api-feat-tokens",
             "url": "https://demo-api-feat-tokens.dev.example.com",
             "state": "running",
+            "step": null,
             "error": null,
             "containers": {
               "running": 2,
@@ -240,6 +247,7 @@
             "worktree": "/home/agent/spillway/demo-lib/worktrees/demo-lib-docs-readme",
             "url": null,
             "state": "stopped",
+            "step": null,
             "error": null,
             "containers": {
               "running": 0,
@@ -299,6 +307,7 @@
             "worktree": "/home/agent/spillway/demo-site/worktrees/demo-site-fix-login",
             "url": "https://demo-site-fix-login.dev.example.com",
             "state": "running",
+            "step": null,
             "error": null,
             "containers": {
               "running": 3,
@@ -318,6 +327,7 @@
             "worktree": "/home/agent/spillway/demo-site/worktrees/demo-site-feat-search",
             "url": "https://demo-site-feat-search.dev.example.com",
             "state": "starting",
+            "step": "containers",
             "error": null,
             "containers": {
               "running": 1,
@@ -337,6 +347,7 @@
             "worktree": "/home/agent/spillway/demo-site/worktrees/demo-site-feat-export",
             "url": "https://demo-site-feat-export.dev.example.com",
             "state": "failed",
+            "step": "containers",
             "error": {
               "code": "hook_failed",
               "message": "workspace.up ended with status 1"

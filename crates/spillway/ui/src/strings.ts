@@ -304,6 +304,9 @@ export const text = {
   held: "Appui validé : confirmez la suppression.",
   holdCancelled: "Suppression annulée : relâché trop tôt.",
   holdHint: "Maintenez le bouton appuyé pour supprimer.",
+  failedUnknown: "L'action a échoué, pour une raison que cette application ne connaît pas.",
+  technicalDetail: "Détail technique :",
+  workspaceError: "L'atelier signale une erreur.",
   actionFailed: (code: string) => `L'action a échoué : ${code}`,
   removeWorkspace: "Supprimer l'atelier",
   removeTitle: (slug: string) => `Supprimer ${slug} ?`,
@@ -1317,6 +1320,40 @@ export const rulesText = {
   count: (active: number, total: number) => (total === 0 ? "Aucune" : `${active} active${active > 1 ? "s" : ""} sur ${total}`),
 };
 
+/** The start-up of a workspace and the runs launched from it. */
+export const startText = {
+  title: "Démarrage en cours",
+  failedTitle: "Étapes du démarrage",
+  steps: {
+    worktree: "Création du worktree",
+    containers: "Démarrage des conteneurs",
+    route: "Enregistrement de la route",
+    unrecognised: "Étape inconnue",
+  },
+  state: { done: "Terminé", current: "En cours…", pending: "En attente", failed: "Échec" },
+  unknownStep: "Cet environnement n'indique pas l'étape en cours : sa version de spillway-env diffère de celle de l'application.",
+  announce: (step: string, index: number, total: number) => `Démarrage : ${step}, étape ${index} sur ${total}.`,
+  ready: "Atelier démarré.",
+  failed: "Le démarrage a échoué.",
+  failedAt: (step: string) => `Le démarrage a échoué à l'étape : ${step}.`,
+};
+export const workspaceRunText = {
+  title: "Runs",
+  none: "Aucun run lancé depuis cet atelier.",
+  noRunner: "Aucun environnement n'a le rôle runner : aucun run à lire.",
+  unknown: (names: string) => `Runs inconnus sur ${names} : le runner ne répond pas.`,
+  latestOnly: "Seuls les derniers runs de chaque runner sont lus.",
+};
+/** The state of a container, as `workspace.stats` names it; one not known is shown as it is. */
+const containerStates: Record<string, string> = {
+  created: "Créé",
+  running: "En marche",
+  exited: "Arrêté",
+  unknown: "Inconnu",
+};
+export const containerStateText = (state: string) =>
+  Object.hasOwn(containerStates, state) ? containerStates[state] : state;
+
 export const guidedText = {
   about: "Une étape à la fois. Votre progression est gardée si vous quittez.",
   steps: "Étapes",
@@ -1333,6 +1370,48 @@ export const guidedText = {
 
 /** By code of the core. A code that is not here is shown as it is. */
 export const failureText: Record<string, (subject: string | null) => string> = {
+  invalid_request: () => "La demande est mal formée : vérifiez ce qui est saisi.",
+  session_mismatch: () => "Cette action appartient à une autre session.",
+  posture_violation: () => "L'atelier ne respecte pas les règles de sécurité de l'environnement : il n'est pas démarré.",
+  unknown_command: () => "L'environnement ne connaît pas cette action : mettez-y Spillway à jour.",
+  not_configured: () => "L'environnement n'est pas entièrement configuré pour cette action.",
+  not_permitted: () => "L'environnement ne permet pas cette action.",
+  busy: () => "Une autre opération est en cours. Réessayez quand elle sera finie.",
+  limit_reached: () => "La limite de l'environnement est atteinte. Libérez une place, puis réessayez.",
+  limit_above_ceiling: () => "Cette limite dépasse le plafond fixé par l'administrateur de la machine.",
+  unknown_workspace: () => "Cet atelier n'existe plus.",
+  unknown_repo: () => "Ce projet n'est pas cloné sur cet environnement.",
+  unknown_worktree: () => "Ce worktree n'existe plus.",
+  unknown_run: () => "Ce run n'existe plus.",
+  unknown_environment: () => "Cet environnement n'est plus dans la liste.",
+  invalid_branch: () => "Ce nom de branche n'est pas accepté.",
+  hook_failed: () => "Une commande du projet a échoué. Les journaux de l'atelier disent pourquoi.",
+  command_not_approved: () => "Les commandes du projet ne sont pas encore approuvées sur cet environnement.",
+  route_in_use: () => "Cette adresse sert encore à un atelier.",
+  update_refused: () => "La mise à jour a été refusée.",
+  workspace_not_ready: () => "L'atelier n'est pas devenu prêt à temps. Ses journaux disent où il en est.",
+  interrupted: () => "L'opération a été interrompue avant la fin.",
+  worktree_dirty: () => "Le worktree contient des changements non enregistrés : validez-les ou écartez-les d'abord.",
+  worktree_in_use: () => "Ce worktree sert encore à un atelier.",
+  repo_in_use: () => "Ce projet sert encore à un atelier.",
+  unsupported_url: () => "Cette adresse de dépôt n'est pas acceptée.",
+  deploy_key_rejected: () => "GitHub refuse la clé de déploiement de ce projet.",
+  clone_failed: () => "Le dépôt n'a pas pu être cloné.",
+  project_requires_newer: () => "Le projet demande une version plus récente de Spillway que celle de l'environnement.",
+  runtime_error: () => "Un programme de l'environnement a échoué.",
+  internal: () => "Spillway a rencontré une erreur interne.",
+  unknown_task: () => "Cette tâche n'existe plus.",
+  invalid_state: () => "L'état actuel ne permet pas cette action.",
+  agent_inactive: () => "Cet agent n'est pas actif dans le projet.",
+  unknown_level: () => "Ce niveau n'existe pas.",
+  approval_required: () => "Cette tâche attend votre validation.",
+  no_model: () => "Aucun modèle n'est disponible pour ce niveau.",
+  too_many_attempts: () => "Le nombre d'essais permis est atteint.",
+  tasks_running: () => "Des tâches de ce projet sont en cours : arrêtez-les d'abord, ou attendez qu'elles finissent.",
+  project_not_assigned: () => "Ce projet n'est attribué à aucun orchestrateur.",
+  project_already_assigned: () => "Un autre orchestrateur a déjà ce projet.",
+  journal_unavailable: () => "Le journal ne peut pas être écrit : rien n'est lancé.",
+  local_data: () => "Les données de l'application sur ce poste ne peuvent pas être lues ou écrites.",
   passphrase_refused: () => "Cette phrase secrète n'ouvre pas la clé opérateur. Rien n'a été fait.",
   passphrase_required: () => "La phrase secrète de la clé opérateur est nécessaire.",
   review_changed: () =>
@@ -1370,6 +1449,8 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   ssh_config: () => "ssh ne sait pas où mène cette adresse. Vérifiez le fichier ~/.ssh/config de ce poste.",
   ssh_key_refused: () =>
     "La machine répond, mais refuse la clé SSH de ce poste. Vérifiez l'utilisateur, et que votre clé publique est autorisée pour ce compte.",
+  host_key_changed: () =>
+    "La machine présente une autre clé que celle confirmée à son ajout. Par prudence, Spillway ne s'y connecte pas. Si ce changement est voulu, retirez l'environnement, puis ajoutez-le à nouveau.",
   server_unknown: () => "Aucune machine ne porte ce nom. Vérifiez l'adresse, ou l'alias dans ~/.ssh/config.",
   spillway_env_missing: () =>
     "La machine répond, mais spillway-env n'y est pas installé pour ce compte. Installez Spillway sur la machine, puis réessayez.",
@@ -1380,6 +1461,38 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   fingerprint_changed: () =>
     "La machine présente maintenant une autre clé que celle confirmée : rien n'est ajouté. Vérifiez la nouvelle empreinte avant de la confirmer.",
   incompatible_contract: () => "L'environnement et cette application n'ont pas de version commune : mettez à jour le plus ancien des deux.",
+};
+
+/** Why an environment cannot be used, by its state. */
+export const statusReason: Record<Exclude<EnvironmentStatus, "ok">, string> = {
+  stale: "Pas de réponse, ou connexion refusée.",
+  incompatible: "Sa version et celle de cette application ne se comprennent pas : mettez à jour la plus ancienne.",
+  error: "La machine répond, mais refuse de donner son état.",
+  unconfirmed: "Sa clé d'hôte n'est pas confirmée. Ajoutez la machine avec « Ajouter un environnement » pour l'utiliser.",
+};
+
+/** Why an environment cannot be used, where the words of a refused action would not do. */
+export const environmentText: Record<string, string> = {
+  unreachable: statusReason.stale,
+  not_configured: "La machine répond, mais Spillway n'y est pas encore configuré.",
+};
+
+/** What a failed check means. */
+export const checkFailure: Record<Check["id"], string> = {
+  settings: "Les réglages de la machine sont incomplets ou invalides.",
+  engine: "Le moteur de conteneurs ne répond pas comme prévu : les ateliers ne peuvent pas démarrer.",
+  proxy: "Le proxy ne fonctionne pas : les adresses des ateliers ne s'ouvrent pas.",
+  identity: "L'identité Git de l'opérateur est absente ou incomplète.",
+  runner: "Le runner de cet environnement n'est pas utilisable.",
+  queue: "Sa file de runs ne peut pas être lue : elle n'est pas préparée sur cette machine.",
+  isolation: "Les agents ne sont pas isolés comme prévu.",
+  metrics: "Le relevé des mesures ne tourne pas.",
+  approvals: "Les approbations de l'opérateur ne peuvent pas être lues : aucune commande de projet ne peut s'exécuter.",
+};
+
+/** The warnings of an environment, by code. */
+export const warningText: Record<string, string> = {
+  isolation_mixed: "Tous les agents de cet environnement n'ont pas le même mode d'isolation.",
 };
 
 export const projectFormText = {

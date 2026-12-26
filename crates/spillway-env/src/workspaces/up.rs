@@ -11,7 +11,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use spillway_common::contract::{suffixed_workspace_slug, workspace_slug};
 use spillway_common::envelope::{ContractError, ErrorCode};
 use spillway_common::environment::Kind;
-use spillway_common::workspace::{ApplicableLimits, LimitWarning, WorkspaceState};
+use spillway_common::workspace::{ApplicableLimits, LimitWarning, StartStep, WorkspaceState};
 use spillway_engine::application::FRONT_PORT;
 use spillway_engine::posture::{self, Excess, MountRules};
 use spillway_engine::workspace::{self, AuditReport};
@@ -94,6 +94,7 @@ pub async fn run(context: &Context<'_>, input: &Input<'_>) -> Result<Output, Con
     match result {
         Ok(()) => {
             record.state = WorkspaceState::Running;
+            record.step = None;
             record.error = None;
             record.hook_output.clear();
             context.store.save(&record)?;
@@ -217,6 +218,7 @@ fn reserve(
         let before = context.store.load(&found.slug)?;
         let mut record = before.clone();
         record.state = WorkspaceState::Starting;
+        record.step = Some(StartStep::Worktree);
         record.error = None;
         context.store.save(&record)?;
         return Ok((record, Some(before), lock));
@@ -249,6 +251,7 @@ fn reserve(
     let mut record = Record::new(&slug, &project.id, input.branch, worktree);
     record.created_at = now()?;
     record.created_by = input.actor.clone();
+    record.step = Some(StartStep::Worktree);
     context.store.save(&record)?;
     Ok((record, None, lock))
 }
@@ -331,6 +334,7 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
     // Read before the command: it must not change what its containers are checked against.
     let (limits, applicable) = environment_limits(context, &definition, isolated)?;
     record.limits = Some(limits);
+    record.step = Some(StartStep::Containers);
     context.store.save(record)?;
 
     let engine = context.engine_for_changes()?;
@@ -416,6 +420,8 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
     }
     hook?;
 
+    record.step = Some(StartStep::Route);
+    context.store.save(record)?;
     context.events.step("route", &format!("routing {host}"));
     context
         .routes

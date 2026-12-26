@@ -134,7 +134,8 @@ describe("the form of a new project", () => {
     client.createProject = () => Promise.reject(new CommandFailure("failed", "GitHub answered 500"));
     mount(client, "#/new-project");
     await deploy(user);
-    expect((await page.findByRole("alert")).textContent).toContain("GitHub answered 500");
+    expect((await page.findByRole("alert")).textContent).toContain("L'action a échoué");
+    expect(page.getByText(/GitHub answered 500/)).toBeTruthy();
     expect(location.hash).toBe("#/new-project");
   });
 

@@ -164,6 +164,13 @@ le `PATH` du système, la session utilisateur) : rien d'autre de l'appelant. Son
 `SPILLWAY_HOOK_TIMEOUT_SECONDS` (300), et jamais plus de `SPILLWAY_HOOK_TIMEOUT_MAX_SECONDS` (1800). Sans `workspace.up`, le
 workspace n'est qu'un worktree et n'a pas d'URL.
 
+L'objet workspace de `up`, `show` et `list` dit dans son champ `step` où en est un démarrage :
+`worktree`, `containers` (la commande du projet ou les conteneurs déclarés, puis leur audit) ou `route`
+(la route et l'attente de l'URL). Il est renseigné tant que l'état est `starting`, garde l'étape où un
+démarrage s'est arrêté une fois qu'il est `failed`, et vaut `null` sinon. Un projet sans `workspace.up` ni
+`workspace.containers` n'a que l'étape `worktree`. Un `spillway-env` plus ancien n'envoie pas ce champ, et un client ignore
+une étape qu'il ne connaît pas.
+
 Sur un environnement qui a un runner (`SPILLWAY_RUNNER`), `up` prépare aussi les runs du projet. Un échec à cette étape est un
 avertissement, et le workspace démarre :
 
@@ -821,4 +828,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`.
-<!-- translates: 8a5dc0db6fe3db407a97ef9ba059242dd162f9bb -->
+<!-- translates: e8dade143722836e613c85f68cafa80b462df7f9 -->

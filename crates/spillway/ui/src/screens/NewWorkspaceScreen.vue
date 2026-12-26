@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, reactive, ref, useId } from "vue";
+import { computed, onUnmounted, reactive, ref, useId, watch } from "vue";
 
 import DialogAction from "../components/DialogAction.vue";
 import SelectBox from "../components/SelectBox.vue";
-import { usePerform } from "../actions";
+import { usePerform, useWatch } from "../actions";
+import FailureNote from "../components/FailureNote.vue";
+import { explain, type Explained } from "../failure";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot } from "../data/types";
 import { hasRole } from "../model";
@@ -53,9 +55,29 @@ const full = computed(() => {
     : null;
 });
 const id = useId();
-const failure = ref<string | null>(null);
+const failure = ref<Explained | null>(null);
 const busy = ref(false);
 const perform = usePerform();
+const watching = useWatch();
+/** What was asked, until the workspace shows: its slug is the environment's to choose. */
+const asked = ref<{ environment: string; project: string; branch: string } | null>(null);
+/** Once another screen is shown, the answer must not lead back. */
+let left = false;
+onUnmounted(() => (left = true));
+// As soon as the environment holds it, its page shows the steps of the start.
+watch(
+  () => props.environments,
+  (all) => {
+    const wanted = asked.value;
+    if (!wanted || left) return;
+    const found = all
+      .find((e) => e.name === wanted.environment)
+      ?.workspaces?.find(
+        (w) => w.project === wanted.project && w.branch === wanted.branch && w.state === "starting",
+      );
+    if (found) location.hash = href("workspaces", `${wanted.environment}/${found.slug}`);
+  },
+);
 
 async function create(): Promise<void> {
   const environment = target.value?.name;
@@ -63,19 +85,22 @@ async function create(): Promise<void> {
   busy.value = true;
   failure.value = null;
   try {
+    const wanted = {
+      environment,
+      project: project.value,
+      branch: form.branch.trim(),
+      ...(form.base.trim() ? { base: form.base.trim() } : {}),
+    };
+    asked.value = wanted;
     let slug = "";
     await perform(async () => {
-      slug = await props.client.startWorkspace({
-        environment,
-        project: project.value!,
-        branch: form.branch.trim(),
-        ...(form.base.trim() ? { base: form.base.trim() } : {}),
-      });
+      slug = await watching(() => props.client.startWorkspace(wanted));
     }, text.workspaceCreated);
-    location.hash = href("workspaces", `${environment}/${slug}`);
+    if (!left) location.hash = href("workspaces", `${environment}/${slug}`);
   } catch (error) {
-    failure.value = error instanceof Error ? error.message : String(error);
+    failure.value = explain(error);
   } finally {
+    asked.value = null;
     busy.value = false;
   }
 }
@@ -100,7 +125,7 @@ async function create(): Promise<void> {
       :options="places.map((one) => ({ value: one.name, label: slots(one) }))"
       @update:model-value="form.environment = $event"
     />
-    <p v-if="full" class="reason">{{ full }}</p>
+    <p v-if="full && !busy" class="reason">{{ full }}</p>
 
     <label :for="`${id}-branch`">{{ text.branchName }}</label>
     <input :id="`${id}-branch`" v-model="form.branch" type="text" required maxlength="200" pattern="\S+" :placeholder="formText.branchPlaceholder" :aria-describedby="`${id}-branch-hint`" />
@@ -114,6 +139,6 @@ async function create(): Promise<void> {
       <button type="submit" class="primary" :form="`${id}-form`" :aria-disabled="busy">{{ text.create }}</button>
     </DialogAction>
     <p role="status" class="detail">{{ busy ? text.creating : "" }}</p>
-    <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
+    <p v-if="failure"><FailureNote :failure="failure" /></p>
   </form>
 </template>
