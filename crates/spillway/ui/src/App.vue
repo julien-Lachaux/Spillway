@@ -380,6 +380,14 @@ function dismiss(id: number, byHand: boolean): void {
   if (byHand) heading.value?.focus();
 }
 
+/** Set while a tab changes the address: the focus stays on the tab. */
+let turning = false;
+function turn(tab: string): void {
+  const before = route.value;
+  replace(tab === "tasks" ? href("orchestrator") : href("orchestrator", tab));
+  turning = route.value !== before;
+}
+
 /** A new screen is announced by moving the focus to its title, or to the part asked for. */
 function arrive(): void {
   // A form's dialog takes the focus itself.
@@ -409,6 +417,10 @@ useShortcuts({
 });
 watch(title, (value) => (document.title = `${value} · Spillway`), { immediate: true });
 watch(route, async () => {
+  if (turning) {
+    turning = false;
+    return;
+  }
   await nextTick();
   // A new screen starts at its top.
   if (content.value) content.value.scrollTop = 0;
@@ -572,6 +584,7 @@ watch(route, async () => {
         :orchestrators="orchestrators"
         :tasks="tasks"
         :tab="route.item"
+        @turn="turn"
       />
       <ActivityScreen v-else-if="route.screen === 'activity'" :client="client" />
       <JournalScreen v-else-if="route.screen === 'journal'" :client="client" :tasks="tasks.items" />
