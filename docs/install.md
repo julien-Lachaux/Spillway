@@ -28,14 +28,20 @@ account](../scripts/vps-dev-setup/README.md#operator-account)), so that the fold
 
 ```bash
 VERSION=x.y.z                      # an exact version, never "latest"
+ROLES=dev                          # on a workstation: sensei,dev
 base=https://github.com/julien-Lachaux/Spillway/releases/download/v$VERSION
 cd "$(mktemp -d)"
 file=spillway-env                  # on ARM64: spillway-env-aarch64-unknown-linux-gnu
 curl --fail --location -O "$base/$file" -O "$base/checksums.txt"
 grep " $file\$" checksums.txt | sha256sum --check --strict &&
   chmod +x "$file" &&
-  "./$file" install --version "$VERSION" --roles dev
+  "./$file" install --version "$VERSION" --roles "$ROLES"
 ```
+
+`--roles` only chooses the binaries: it does not declare the roles. [`setup`](spillway-env.md),
+run next, declares `sensei,dev` on a workstation and `dev` on a remote environment. For other roles,
+change them after `setup`: `spillway env set-roles <name> dev,orchestrator` from the workstation, or
+`spillway-env environment request-roles` on a workstation itself.
 
 ## Update
 
