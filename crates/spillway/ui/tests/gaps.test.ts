@@ -37,8 +37,9 @@ describe("the new screens", () => {
     await user.click(await page.findByRole("button", { name: "Tout marquer comme lu" }));
     expect(await page.findByText("Aucune notification non lue.")).toBeTruthy();
     expect((await client.attention()).every((i) => i.read)).toBe(true);
+    expect((await client.notices()).items.every((i) => i.read)).toBe(true);
     await user.click(page.getByRole("button", { name: /^Toutes/ }));
-    expect(main().getAllByRole("button", { name: /^Lu : / }).length).toBeGreaterThan(1);
+    expect(main().getAllByRole("button", { name: /^Marquer non lue : / }).length).toBeGreaterThan(1);
   });
 
   it("shows the first launch one step at a time, without the command line", async () => {

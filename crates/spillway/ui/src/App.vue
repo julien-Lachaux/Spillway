@@ -17,6 +17,7 @@ import type {
   EnvironmentSnapshot,
   Issue,
   KnownGroup,
+  Notice,
   Orchestrator,
   ProjectGroup,
   ProjectRules,
@@ -68,6 +69,7 @@ import ApprovalsScreen from "./screens/ApprovalsScreen.vue";
 import { approvalText, deployText, groupText, projectFormText, text, wizardText } from "./strings";
 import { explain } from "./failure";
 import { reread } from "./load";
+import { newsOf } from "./news";
 import { useRefresh } from "./refresh";
 import { useToasts } from "./toasts";
 
@@ -85,6 +87,9 @@ const placeTitles = {
 
 const environments = shallowRef<EnvironmentSnapshot[] | null>(null);
 const issues = shallowRef<Issue[]>([]);
+/** `null`: they could not be read. */
+const notices = shallowRef<Collected<Notice> | null>(null);
+const news = computed(() => newsOf(issues.value, notices.value?.items ?? []));
 const projects = shallowRef<ProjectGroup[]>([]);
 const groups = shallowRef<KnownGroup[]>([]);
 const tasks = shallowRef<Collected<TrackedTask>>({ items: [], missing: [] });
@@ -207,7 +212,7 @@ const newTask = computed(() => route.value.screen === "tasks" && route.value.ite
 const newWorkspace = computed(
   () => route.value.screen === "workspaces" && route.value.item === "new",
 );
-const unread = computed(() => issues.value.filter((i) => !i.read).length);
+const unread = computed(() => news.value.filter((i) => !i.read).length);
 const keys = computed(() => keysOf(configuration.value?.shortcuts ?? {}));
 /** The section of the sidebar the screen belongs to. */
 const current = computed(() =>
@@ -293,10 +298,12 @@ function live() {
     props.client.groups(),
     props.client.orchestrators().catch(() => null),
     props.client.rules().catch(() => null),
+    props.client.notices().catch(() => null),
   ]);
 }
-function put([all, waiting, grouped, tracked, known, processes, reactions]: Awaited<ReturnType<typeof live>>): void {
+function put([all, waiting, grouped, tracked, known, processes, reactions, ended]: Awaited<ReturnType<typeof live>>): void {
   rules.value = reactions;
+  notices.value = ended;
   orchestrators.value = processes;
   tasks.value = tracked;
   issues.value = waiting;
@@ -490,7 +497,7 @@ watch(route, async () => {
     <div class="column">
     <TopBar
       :client="client"
-      :issues="issues"
+      :news="news"
       :back="depth > 0"
       :parent="parent"
       :read-at="readAt"
@@ -571,7 +578,8 @@ watch(route, async () => {
       <NotificationsScreen
         v-else-if="route.screen === 'notifications'"
         :client="client"
-        :issues="issues"
+        :news="news"
+        :missing="notices?.missing ?? []"
       />
       <RunnersScreen v-else-if="route.screen === 'runners'" :client="client" :environments="environments" />
       <template v-else-if="route.screen === 'workspaces'">
@@ -620,7 +628,13 @@ watch(route, async () => {
         @turn="turn"
       />
       <ActivityScreen v-else-if="route.screen === 'activity'" :client="client" />
-      <JournalScreen v-else-if="route.screen === 'journal'" :client="client" :tasks="tasks.items" />
+      <JournalScreen
+        v-else-if="route.screen === 'journal'"
+        :client="client"
+        :environments="environments"
+        :rules="rules?.items ?? []"
+        :tasks="tasks.items"
+      />
       <RulesScreen
         v-else-if="route.screen === 'rules'"
         :client="client"
