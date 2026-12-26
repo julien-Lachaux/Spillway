@@ -446,14 +446,16 @@ impl<F: Fleet> App<F> {
             });
             for lane in [Lane::Agent, Lane::Single] {
                 let models = matrix.models_at(level.number, lane);
-                answer.models.extend(models.into_iter().map(|m| MatrixModel {
-                    level: m.level,
-                    lane: lane.word(),
-                    id: m.id.clone(),
-                    provider: m.provider.clone(),
-                    access: m.access.word(),
-                    validation: m.validation,
-                }));
+                answer
+                    .models
+                    .extend(models.into_iter().map(|m| MatrixModel {
+                        level: m.level,
+                        lane: lane.word(),
+                        id: m.id.clone(),
+                        provider: m.provider.clone(),
+                        access: m.access.word(),
+                        validation: m.validation,
+                    }));
             }
         }
         Ok(answer)
