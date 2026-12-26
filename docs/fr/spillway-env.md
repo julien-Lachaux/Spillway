@@ -180,7 +180,8 @@ avertissement, et le workspace démarre :
   porte aussi, donne l'avertissement `runner_project_unnamed`.
 - Il crée le projet sur le runner et envoie les réglages de ses runs, ceux que montre `project run-settings`
   ([déclarer un projet](../../scripts/vps-dev-setup/README.md#run-queue-declare-a-project)). S'ils n'y arrivent pas en 20 s,
-  l'avertissement est `runner_project_undeclared` et le runner garde ceux qu'il a.
+  l'avertissement est `runner_project_undeclared` et le runner garde ceux qu'il a. Il en va de même quand le runner garde ce nom
+  pour un autre dépôt : déclarez `runs.project_name`.
 
 Un projet dont les hooks choisissent entre un run local et le runner lit `SPILLWAY_RUNNER` dans sa commande `up` et écrit ce dont
 ses propres outils ont besoin, par exemple une ligne dans son `.env`. Spillway n'écrit aucun fichier du projet.
@@ -491,7 +492,8 @@ de plus de 32 Kio est listée dans `omitted`. `lock` vaut `null` quand la branch
 `.spillway/rules.toml`, `null` quand il n'y en a pas. `--fetch` met d'abord le clone à jour.
 
 `project run-settings` donne la façon dont un runner prépare les runs du projet, d'après la section `runs` de cette même
-définition : `runner_project` (son nom sur le runner), `prepare`, `env` et `env_template` (`path` et `content`, 64 Kio au plus).
+définition : `runner_project` (son nom sur le runner), `repository` (de quel dépôt il s'agit, d'après
+l'`origin` du clone, `null` quand c'est un chemin local), `prepare`, `env` et `env_template` (`path` et `content`, 64 Kio au plus).
 Sans `--json`, il affiche `input`, ce que `runq-remote declare` envoie au runner.
 
 `workspace tests-start` (opérateur, orchestrateur ; l'acteur est déclaré, pas vérifié) lance `tests.unit.command` puis
@@ -889,4 +891,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`.
-<!-- translates: e3301a582296f50ceca2e4d1e0659768a2556552 -->
+<!-- translates: 03468553ce2974367d69736a39e44ae464c1ba67 -->

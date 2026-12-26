@@ -617,11 +617,26 @@ env_template = ".env.test.example"  # copied to .env before each run
 
 No secret in it, and no address of a development database: a run executes the code of any branch.
 A runner knows a project by this name alone. The same project on two environments shares its place
-there, as intended. Two **different** projects with the same name need a `project_name`, or the second
-one declared would replace the settings of the first and use its folder. Within one environment,
-`workspace up` and `project run-settings` refuse such a name; between two environments nothing checks
-it, and each `workspace up` would put its own settings back. A `project_name` is also needed when the
-name has an upper-case letter or a dot.
+there, as intended. Two **different** projects with the same name need a `project_name`. Within one
+environment, `workspace up` and `project run-settings` refuse such a name. Between two environments the
+runner does: it keeps the repository of the first declaration (`github.com/jane/shop`, the same over SSH
+and HTTPS, without a user or a token) and refuses the settings of any other, with a message that names
+`runs.project_name`. The workspace starts with the warning, but its runs would still use the folder and
+the settings of the other project: give it a `project_name` before running anything. A `project_name` is
+also needed when the name has an upper-case letter or a dot.
+
+This stops a mistake, not a malicious client: the key of the runs may declare any project and says itself
+which repository it comes from.
+
+**The repository moved** (renamed, or another forge). Its declarations are refused until the runner
+forgets the former one. Change the `origin` of its clones first, then, as root on the runner:
+
+```bash
+/usr/local/lib/spillway/runq/runq forget <name on the runner>
+```
+
+The next `workspace up` gives the new one. The key of the runs cannot do this. The settings, the working
+folder and the files written by hand stay.
 
 **Declare it, or apply changed settings.** Nothing to do by hand: on an environment with a runner,
 `spillway-env workspace up` creates the project on the runner and sends its settings, each time. They

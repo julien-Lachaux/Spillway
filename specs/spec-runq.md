@@ -142,7 +142,7 @@ lock. The guards close the log descriptor.
 `runq declare <project>` does the same, and stores the settings of the project's definition in
 `projects/<project>/declared`. It reads them on its input, one per line, the value in base64, then
 `GO`: `E <NAME=value>` (50 at most), `P <argument>` of the preparation command (64 at most, in
-order), `T <content>` of the `.env` (one). 1 MiB in all. Everything is checked before the first write,
+order), `T <content>` of the `.env` (one), `R <repository>` the project comes from (one, see below). 1 MiB in all. Everything is checked before the first write,
 and the file is moved in place: a run reads the former settings or the new ones. The values are data:
 no shell evaluates them. The three files above are written by hand on the runner and stay stronger.
 `spillway-env project run-settings` prints this input.
@@ -153,8 +153,16 @@ gives it 60 s. Exit 0, 69 (runner unreachable) or 64 (refused; nothing changed).
 time on an environment with a runner, because the runner may have been installed again and the settings
 may have changed; a failure is the warning `runner_project_undeclared` and the workspace starts. The other
 way, a separate administration access, would have asked for a command as root for each project and each
-change. The last declaration wins: two different projects with the same name on two environments replace
-each other's settings, and need a `project_name`.
+change.
+
+**One name, one repository.** The `R` line is the `origin` of the clone as `<host>/<path>`, in lower case,
+without user, token, port or `.git`, so that SSH and HTTPS give the same value (200 characters at most).
+`spillway-env` leaves it out for a local path or an SSH alias that is not Spillway's. The first one received
+is kept in `projects/<project>/repository`; a declaration with another one, or none, is then refused (64),
+changes nothing, and its message names `runs.project_name`. The comparison and the writes are under one
+lock. A project without that file takes the first one it receives. `runq forget <project>`, on the runner
+only, removes it for a repository that moved. This is a protection against a mistake: all clients share the
+same rights and state the repository themselves, so it does not stop a malicious one.
 
 `work/<project>` is the single working directory, created by the first run and reused. It is an
 **independent git repo that reads the bare repo's objects through `alternates` without sharing its
@@ -284,7 +292,7 @@ added on 2026-12-18 with the base. None is dropped. S1-S3 were added on
 | (new) reading the queue starts no program per ticket | 1 | S4 |
 | (new) former names: environment, config file, `project.conf`; settings helper missing | 4 | N1-N4 |
 | (new) a command's status told apart from a refusal (2026-12-23) | 2 | E1, E2 |
-| (new) settings of the project's definition, by hand and from a client (2026-12-26) | 7 | D1-D7 |
+| (new) settings of the project's definition, by hand and from a client (2026-12-26) | 11 | D1-D11 |
 | (new) installed by `bootstrap.sh`: client's name, state folder from the settings, file modes (2026-12-26) | 3 | C1-C3 |
 
 Adaptations: tests no longer share state, so P17-P19 and P26 push their commit first (the
@@ -294,7 +302,7 @@ column instead of a line count over the whole suite.
 
 ## Done when
 
-- `bats scripts/<area>/tests/runq.bats`: 56 tests pass.
+- `bats scripts/<area>/tests/runq.bats`: 60 tests pass.
 - `shellcheck -S warning` clean on `runq/server/runq`, `runq/server/runq-gate`,
   `runq/client/runq-remote`, `tests/runq-fake-ssh`, `tests/runq.bats`.
 

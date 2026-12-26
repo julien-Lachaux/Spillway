@@ -18,11 +18,14 @@ use super::exec::{self, Spec};
 use super::git::Git;
 use super::project::{self, Project, Runs};
 use super::{declared, tests_run, Context, Output};
+use crate::repo::url;
 use crate::{runs, settings};
 
 const MAX_TEMPLATE_BYTES: u64 = 64 * 1024;
 /// Where `runq-remote` reads the name of the project.
 const PROJECT_KEY: &str = "runq.project";
+/// The stored value: `remote get-url` would apply the rewrites of the configuration.
+const ORIGIN_KEY: &str = "remote.origin.url";
 /// A runner that does not answer delays a workspace by this much, no more.
 const DECLARE_LIMIT: Duration = Duration::from_secs(20);
 
@@ -31,6 +34,8 @@ pub struct RunSettings {
     pub project: String,
     /// Name of the project on the runner.
     pub runner_project: String,
+    /// The repository the runner keeps this name for, when the clone has a usable `origin`.
+    pub repository: Option<String>,
     pub base: String,
     pub commit: String,
     pub prepare: Vec<String>,
@@ -58,16 +63,24 @@ pub async fn show(
     let (commit, declared) = declared_runs(&git, &project, &base).await?;
     let runner_project = runner_name(context, &project, &declared)?;
     let env_template = template(&git, &project, &commit, &declared).await?;
+    let repository = repository(&git, &project).await?;
     Ok(Output::RunSettings(Box::new(RunSettings {
-        input: input(&declared.prepare, &declared.env, env_template.as_ref()),
+        input: input(repository.as_deref(), &declared, env_template.as_ref()),
         project: project.id,
         runner_project,
+        repository,
         base,
         commit,
         prepare: declared.prepare,
         env: declared.env,
         env_template,
     })))
+}
+
+/// Which repository this is, for the runner to tell apart two projects with the same name.
+async fn repository(git: &Git<'_>, project: &Project) -> Result<Option<String>, ContractError> {
+    let origin = git.config(&project.repo, ORIGIN_KEY).await?;
+    Ok(origin.as_deref().and_then(url::identity))
 }
 
 async fn template(
@@ -127,11 +140,13 @@ pub async fn name_on_runner(
             return None;
         }
     };
-    match template(git, project, &commit, &declared).await {
-        Ok(template) => Some(Declaration {
-            name,
-            input: input(&declared.prepare, &declared.env, template.as_ref()),
-        }),
+    let input = async {
+        let template = template(git, project, &commit, &declared).await?;
+        let repository = repository(git, project).await?;
+        Ok::<_, ContractError>(input(repository.as_deref(), &declared, template.as_ref()))
+    };
+    match input.await {
+        Ok(input) => Some(Declaration { name, input }),
         Err(error) => {
             undeclared(context, &error.message);
             None
@@ -251,7 +266,7 @@ fn runner_name(
 }
 
 /// One line per value, in base64: no shell ever reads them.
-fn input(prepare: &[String], env: &BTreeMap<String, String>, dotenv: Option<&Template>) -> String {
+fn input(repository: Option<&str>, declared: &Runs, dotenv: Option<&Template>) -> String {
     let mut lines = String::new();
     let mut add = |kind: char, value: &str| {
         lines.push(kind);
@@ -259,10 +274,13 @@ fn input(prepare: &[String], env: &BTreeMap<String, String>, dotenv: Option<&Tem
         lines.push_str(&base64(value.as_bytes()));
         lines.push('\n');
     };
-    for (name, value) in env {
+    if let Some(repository) = repository {
+        add('R', repository);
+    }
+    for (name, value) in &declared.env {
         add('E', &format!("{name}={value}"));
     }
-    for argument in prepare {
+    for argument in &declared.prepare {
         add('P', argument);
     }
     if let Some(template) = dotenv {
@@ -319,8 +337,8 @@ mod tests {
         let runs = project::runs(&all).unwrap();
         assert_eq!(runs.project_name.as_deref(), Some("site"));
         assert_eq!(
-            input(&runs.prepare, &runs.env, None),
-            "E QT1iIGM=\nE VFo9VVRD\nP bnBt\nP Y2k=\nGO\n"
+            input(Some("a.b/c"), &runs, None),
+            "R YS5iL2M=\nE QT1iIGM=\nE VFo9VVRD\nP bnBt\nP Y2k=\nGO\n"
         );
         let undecided = format!("{text}[runs]\nprepare = \"to-be-decided\"\n");
         assert!(project::runs(&undecided)

@@ -2788,6 +2788,26 @@ fn a_workspace_declares_its_project_on_the_runner_and_its_first_run_works() {
     define(&RUNS.replace("a b; $HOME", "changed"));
     data(&m.up("feat"));
     assert!(run().ends_with("changed\n"));
+
+    // The runner keeps the name for the first repository it is given, over SSH or HTTPS.
+    let from = |origin: &str| {
+        m.git(&m.repo("demo"), &["config", "remote.origin.url", origin]);
+        let up = m.up("feat");
+        data(&up);
+        undeclared(&up)
+    };
+    assert_eq!(from("git@github-jane-demo:jane/demo.git"), [""; 0]);
+    assert_eq!(from("https://jane:s3cret@github.com/jane/demo"), [""; 0]);
+    let kept = m.read("runq/projects/demo/repository");
+    assert_eq!(kept, "github.com/jane/demo\n");
+    define(&RUNS.replace("a b; $HOME", "other"));
+    let refused = from("https://github.com/john/demo");
+    assert!(
+        matches!(&refused[..], [one] if one.contains("runs.project_name")
+            && one.contains("github.com/john/demo")),
+        "{refused:?}"
+    );
+    assert!(run().ends_with("changed\n"));
 }
 
 #[test]

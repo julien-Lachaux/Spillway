@@ -4,7 +4,7 @@
 # network. Each test gets its own runner state (SPILLWAY_RUNQ_HOME) and its own source repo.
 #
 # Port of the prototype's tests/test-runq.sh: 29 original checks (P01-P29) plus the 6 checks of
-# the client base (B1-B6), and later additions (S1-S5, C1-C3, D1-D7). Each @test name starts with its id; the mapping
+# the client base (B1-B6), and later additions (S1-S5, C1-C3, D1-D11). Each @test name starts with its id; the mapping
 # is in specs/spec-runq.md.
 
 bats_require_minimum_version 1.5.0
@@ -708,4 +708,72 @@ runner.trace" ]
     run remote declare $name <<<GO
     [ "$status" -eq 64 ]
   done
+}
+
+# declare_from <repository> <variable>: a client declares toy from this repository.
+declare_from() {
+  printf 'R %s\nE %s\nGO\n' "$(b64 "$1")" "$(b64 "$2")" | remote declare toy
+}
+
+@test "D8 a second repository with the same name is refused and changes nothing" {
+  local p="$SPILLWAY_RUNQ_HOME/projects/toy" before
+  declare_from github.com/jane/toy A=1
+  [ "$(cat "$p/repository")" = github.com/jane/toy ]
+  before="$(cat "$p/declared")"
+  run declare_from github.com/john/toy A=2
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"runs.project_name"*"github.com/jane/toy"*"github.com/john/toy"* ]]
+  run remote declare toy <<<GO
+  [ "$status" -eq 64 ]
+  [ "$(cat "$p/declared")" = "$before" ]
+  [ "$(cat "$p/repository")" = github.com/jane/toy ]
+  # The repository itself still changes its settings.
+  declare_from github.com/jane/toy A=3
+  [ "$(cat "$p/declared")" = "E $(b64 A=3)" ]
+}
+
+@test "D9 a project without a repository takes the first one; the operator can have it forgotten" {
+  local p="$SPILLWAY_RUNQ_HOME/projects/toy"
+  declare_toy 'E A=1'
+  [ ! -e "$p/repository" ]
+  declare_from github.com/jane/toy A=2
+  run declare_from github.com/jane/moved A=3
+  [ "$status" -eq 64 ]
+  run gate "runq forget toy"
+  [ "$status" -eq 64 ]
+  [ -e "$p/repository" ]
+  runq forget toy
+  declare_from github.com/jane/moved A=3
+  [ "$(cat "$p/repository")" = github.com/jane/moved ]
+  for name in "" ../toy nothing; do
+    run runq forget "$name"
+    [ "$status" -eq 64 ]
+  done
+}
+
+@test "D10 an invalid repository is refused and creates nothing" {
+  local value long
+  long="github.com/$(printf 'a%.0s' {1..200})"
+  for value in "" github.com github.com/ /jane/toy github.com/jane/../toy github.com//toy "github.com/jane/to y" \
+    GitHub.com/jane/toy jane@github.com/jane/toy github.com:22/jane/toy $'github.com/jane/toy\nx' "$long"; do
+    run remote declare fresh < <(printf 'R %s\nGO\n' "$(b64 "$value")")
+    [ "$status" -eq 64 ] || { echo "accepted: $value"; return 1; }
+  done
+  value="$(b64 github.com/jane/toy)"
+  run remote declare fresh < <(printf 'R %s\nR %s\nGO\n' "$value" "$value")
+  [ "$status" -eq 64 ]
+  [ ! -e "$SPILLWAY_RUNQ_HOME/projects/fresh" ]
+  [ ! -e "$SPILLWAY_RUNQ_HOME/repos/fresh.git" ]
+}
+
+@test "D11 two repositories that declare the same name at the same time: one wins, whole" {
+  local p="$SPILLWAY_RUNQ_HOME/projects/toy" n pids=() won=0
+  for n in 1 2 3 4 5 6; do
+    declare_from "github.com/jane/toy$n" "A=$n" >/dev/null 2>&1 &
+    pids+=("$!")
+  done
+  for n in "${pids[@]}"; do if wait "$n"; then won=$((won + 1)); fi; done
+  [ "$won" -eq 1 ]
+  n="$(sed 's/.*toy//' "$p/repository")"
+  [ "$(cat "$p/declared")" = "E $(b64 "A=$n")" ]
 }

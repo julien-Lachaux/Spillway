@@ -195,7 +195,8 @@ there is a warning, and the workspace starts:
 - It creates the project on the runner and sends the settings of its runs, those `project run-settings`
   shows ([declare a project](../../scripts/vps-dev-setup/README.md#run-queue-declare-a-project)). When
   they do not get there within 20 s, the warning is `runner_project_undeclared` and the runner keeps
-  those it has.
+  those it has. It is the same when the runner keeps this name for another repository: declare
+  `runs.project_name`.
 
 A project whose hooks choose between a local run and the runner reads `SPILLWAY_RUNNER` in its `up`
 command and writes what its own tools need, for example a line in its `.env`. Spillway writes no file
@@ -524,7 +525,8 @@ when the file does not give one). `rules` is the text of `.spillway/rules.toml`,
 is none. `--fetch` updates the clone first.
 
 `project run-settings` gives how a runner prepares the runs of the project, from the `runs` section of
-the definition there: `runner_project` (its name on the runner), `prepare`, `env` and `env_template`
+the definition there: `runner_project` (its name on the runner), `repository`
+(which one it is, from the `origin` of the clone, `null` when that is a local path), `prepare`, `env` and `env_template`
 (`path` and `content`, 64 KiB at most). Without `--json` it prints `input`, what `runq-remote declare`
 sends to the runner.
 
