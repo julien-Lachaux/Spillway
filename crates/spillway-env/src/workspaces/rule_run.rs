@@ -223,8 +223,7 @@ async fn prepare(
     git.add_detached(&project.repo, &tree, &commit).await?;
     // The files the approval covers are those of the commit it runs on.
     let hook = Hook::Rule(asked.rule.into());
-    let state = context.store.dir();
-    approval::check(state, &project.id, None, &hook, &argv, &tree, &[])?;
+    approval::check(context, &project.id, None, &hook, &argv, &tree, &[])?;
     if tests_run::program(context.machine).is_none() {
         return Err(ContractError::new(
             ErrorCode::NotConfigured,

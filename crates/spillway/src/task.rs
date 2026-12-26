@@ -347,7 +347,15 @@ fn move_project(from: &Environment, to: &Environment, project: &str) -> Result<S
     let on = |name: &str| if name == from.name { from } else { to };
     let asked = |name: &str, command: &str, args| call(on(name), command, args);
     match moving::project(asked, &from.name, &to.name, project) {
-        Ok(tasks) => Ok(format!("{project}: {tasks} tasks moved to {}\n", to.name)),
+        Ok(moved) => {
+            let mut text = format!("{project}: {} tasks moved to {}\n", moved.tasks, to.name);
+            if !moved.rules.is_empty() {
+                // The names come from the old orchestrator.
+                let rules = spillway_log::view::escape(&moved.rules.join(", "));
+                text += &format!("Its rules are off there, enable them again: {rules}\n");
+            }
+            Ok(text)
+        }
         Err(Stopped::NotManaged) => {
             Err(failed("the old orchestrator does not manage this project"))
         }

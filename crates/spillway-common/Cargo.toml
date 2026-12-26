@@ -13,6 +13,9 @@ minisign-verify = "0.3"
 semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Fingerprints of approved project commands.
+sha2 = "0.11"
 
 [dev-dependencies]
 minisign = "0.11"
+tempfile = "3"

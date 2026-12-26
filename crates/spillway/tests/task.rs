@@ -518,7 +518,8 @@ fn a_project_moves_and_comes_back_when_the_new_orchestrator_refuses() {
     home.answer(
         "project.export",
         json!({"environments": ["box"], "max_attempts": null,
-               "session_timeout_seconds": null, "tasks": [{"id": "t-1"}]}),
+               "session_timeout_seconds": null, "tasks": [{"id": "t-1"}],
+               "rules": {"scan": {"box": "2026-12-26T10:00:00Z"}}}),
     );
     home.answer("project.release", json!({}));
     home.answer("project.assign", json!({}));
@@ -527,7 +528,14 @@ fn a_project_moves_and_comes_back_when_the_new_orchestrator_refuses() {
     remote("project.assign", json!({}));
     let run = || home.run(&["task", "move", "demo", "--from", "local", "--to", "box"]);
     let o = run();
-    assert_eq!(said(&o), "demo: 1 tasks moved to box\n");
+    assert_eq!(
+        said(&o),
+        "demo: 1 tasks moved to box\n\
+         Its rules are off there, enable them again: scan\n"
+    );
+    assert!(!fs::read_to_string(home.0.path().join("requests"))
+        .unwrap()
+        .contains("\"rules\""));
     let asked = home.requests();
     assert!(asked.contains("project.release"), "{asked}");
 

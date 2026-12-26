@@ -19,13 +19,22 @@ pub enum Stopped<E> {
     Unreleased(E),
 }
 
-/// Move `project` through `call(orchestrator, command, args)`. Answers with the number of tasks.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Moved {
+    /// How many.
+    pub tasks: usize,
+    /// The rules that were enabled. They are off on the new orchestrator: what the old one says
+    /// does not decide what runs there.
+    pub rules: Vec<String>,
+}
+
+/// Move `project` through `call(orchestrator, command, args)`.
 pub fn project<E>(
     mut call: impl FnMut(&str, &str, Value) -> Result<Value, E>,
     from: &str,
     to: &str,
     project: &str,
-) -> Result<usize, Stopped<E>> {
+) -> Result<Moved, Stopped<E>> {
     let mut manages = |on: &str| -> Result<bool, Stopped<E>> {
         let status = call(on, "status", json!({})).map_err(Stopped::Before)?;
         let projects = status["projects"].as_array();
@@ -59,22 +68,19 @@ pub fn project<E>(
             let args = json!({"project": project, "tasks": [task]});
             call(to, "project.import", args).map(drop)
         })
-        .and_then(|()| {
-            // An older orchestrator does not know this argument: only given when it says something.
-            let rules = &exported["rules"];
-            if rules.as_object().is_none_or(serde_json::Map::is_empty) {
-                return Ok(());
-            }
-            let args = json!({"project": project, "tasks": [], "rules": rules});
-            call(to, "project.import", args).map(drop)
-        })
         .and_then(|()| call(to, "project.assign", settings.clone()).map(drop));
     if let Err(error) = moved {
         let back = give_back(&mut call, from, project, Some(settings));
         return Err(Stopped::Undone { error, back });
     }
     call(from, "project.release", json!({ "project": project })).map_err(Stopped::Unreleased)?;
-    Ok(tasks.len())
+    Ok(Moved {
+        tasks: tasks.len(),
+        rules: exported["rules"]
+            .as_object()
+            .map(|rules| rules.keys().cloned().collect())
+            .unwrap_or_default(),
+    })
 }
 
 /// Assign the project to the old orchestrator again. Without the exported settings, those its

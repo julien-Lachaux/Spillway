@@ -60,6 +60,15 @@ impl World {
         w
     }
 
+    fn request_read(&self, command: &str) -> Value {
+        let request = spillway_common::request::Request {
+            command: command.into(),
+            actor: spillway_common::request::Actor::Unknown,
+            args: serde_json::Map::new(),
+        };
+        api::read(&self.store, &self.fake, &request).unwrap()
+    }
+
     fn rules(&self) -> ProjectRules {
         self.store.rules("demo").unwrap()
     }
@@ -461,7 +470,7 @@ fn a_clone_behind_the_forge_is_fetched_before_its_rules_are_read() {
 }
 
 #[test]
-fn what_is_enabled_moves_with_the_project() {
+fn a_project_that_moves_starts_with_its_rules_turned_off() {
     let w = World::watching("security", "one");
     let exported = w
         .request("project.export", json!({"project": "demo"}))
@@ -476,13 +485,156 @@ fn what_is_enabled_moves_with_the_project() {
         .unwrap();
     assert_eq!(w.rules(), ProjectRules::default());
     let args = json!({"project": "demo", "tasks": [], "rules": rules});
+    // What the other orchestrator says enables nothing here.
     w.request("project.import", args).unwrap();
-    let args = json!({"project": "demo", "tasks": [], "rules": {"a": 3}});
-    assert!(w.request("project.import", args).is_err());
     w.project(None, None);
     w.tick();
-    assert_eq!(w.rules().active().count(), 1);
+    assert!(!w.rules().rules.is_empty());
+    assert_eq!(w.rules().active().count(), 0);
     assert_eq!(w.rules().passes, []);
+}
+
+/// The folder of the operator account on a remote environment, played by the account of the
+/// tests: its `/` is the folder of the world.
+#[cfg(unix)]
+mod operator_account {
+    use std::fs;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+    use spillway_common::operator::{OperatorStore, OPERATOR_DIR};
+    use spillway_common::request::{Actor, Request};
+
+    use super::*;
+    use crate::activation::{self, Switches};
+
+    fn store(w: &World) -> OperatorStore {
+        let owner = fs::metadata(w.dir.path()).unwrap().uid();
+        OperatorStore::new(w.dir.path(), owner)
+    }
+
+    fn remote() -> World {
+        let mut w = World::ruled();
+        let folder = w.dir.path().join(OPERATOR_DIR);
+        fs::create_dir_all(&folder).unwrap();
+        for folder in [&folder, folder.parent().unwrap()] {
+            fs::set_permissions(folder, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        w.store.switches = Switches::Operator(Ok(store(&w)));
+        w.later(1);
+        w
+    }
+
+    /// Under the operator account.
+    fn choose(w: &World, enabled: bool) {
+        let args = json!({"project": "demo", "rule": "audit", "environment": "box",
+                          "enabled": enabled});
+        let request = Request {
+            command: "rule.enable".into(),
+            actor: Actor::Operator,
+            args: args.as_object().unwrap().clone(),
+        };
+        activation::set(&store(w), &request, w.clock.get()).unwrap();
+    }
+
+    fn assign(w: &World) {
+        let args = json!({"project": "demo", "environments": ["one", "two"]});
+        w.request("project.assign", args).unwrap();
+    }
+
+    #[test]
+    fn a_rule_starts_only_when_the_operator_account_enabled_it() {
+        let w = remote();
+        let refused = w.enable("audit", "box", true).unwrap_err();
+        assert_eq!(refused.code, "not_permitted");
+        // The state changed by hand: the switch, and a pass that waits.
+        choose(&w, true);
+        w.tick();
+        w.push("main", B);
+        w.fake.change("one", |m| {
+            m.refuse.insert("rule.start", ErrorCode::Busy);
+        });
+        w.look();
+        let mut forged = w.rules();
+        assert_eq!(forged.passes.len(), 1);
+        choose(&w, false);
+        forged.enabled = [(
+            "audit".into(),
+            [("box".into(), "2026-12-23T10:00:00Z".into())].into(),
+        )]
+        .into();
+        w.store.save_rules("demo", &forged).unwrap();
+        assert_eq!(w.rules().active().count(), 0);
+        w.fake.change("one", |m| {
+            m.refuse.remove("rule.start");
+        });
+        let asked = w.fake.called("rule.start").len();
+        w.push("main", C);
+        w.later(301);
+        w.tick();
+        assert_eq!(ended(&w.pass()), (Some(Ended::Skipped), Some("disabled")));
+        assert_eq!(w.fake.called("rule.start").len(), asked);
+    }
+
+    #[test]
+    fn what_the_operator_account_enables_is_watched_within_a_minute_and_starts() {
+        let w = remote();
+        w.fake.change("one", |m| m.run = Some("passed"));
+        // The last look planned the next one far away.
+        choose(&w, true);
+        w.tick();
+        w.push("main", B);
+        w.look();
+        assert_eq!(w.fake.called("rule.start").len(), 1);
+        let listed = w.request_read("rule.list");
+        assert_eq!(listed["enabled_by"], "operator-account");
+    }
+
+    #[test]
+    fn the_account_of_the_agents_can_always_turn_a_rule_off() {
+        let w = remote();
+        choose(&w, true);
+        assert_eq!(w.rules().active().count(), 1);
+        w.later(1);
+        w.enable("audit", "box", false).unwrap();
+        assert_eq!(w.rules().active().count(), 0);
+        w.later(1);
+        choose(&w, true);
+        assert_eq!(w.rules().active().count(), 1);
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_trusted_enables_nothing_and_says_why() {
+        let w = remote();
+        choose(&w, true);
+        let folder = w.dir.path().join(OPERATOR_DIR);
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o777)).unwrap();
+        assert_eq!(w.rules().active().count(), 0);
+        let listed = w.request_read("rule.list");
+        assert!(listed["projects"][0]["switches_error"].is_string());
+        // Turned off meanwhile, it stays off once the folder is back.
+        w.later(1);
+        w.enable("audit", "box", false).unwrap();
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(w.rules().active().count(), 0);
+    }
+
+    #[test]
+    fn a_project_taken_back_keeps_its_rules_and_one_released_does_not() {
+        let w = remote();
+        choose(&w, true);
+        w.later(1);
+        let demo = || json!({"project": "demo"});
+        let exported = w.request("project.export", demo()).unwrap();
+        assert!(exported["rules"]["audit"]["box"].is_string());
+        assign(&w);
+        assert_eq!(w.rules().active().count(), 1);
+        w.request("project.export", demo()).unwrap();
+        w.request("project.release", demo()).unwrap();
+        w.later(1);
+        assign(&w);
+        w.tick();
+        assert_eq!(w.rules().active().count(), 0);
+    }
 }
 
 #[test]

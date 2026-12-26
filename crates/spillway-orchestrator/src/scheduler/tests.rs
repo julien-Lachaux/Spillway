@@ -238,6 +238,7 @@ impl World {
         let dir = tempfile::tempdir().unwrap();
         let store = Store {
             root: dir.path().join("state"),
+            switches: crate::activation::Switches::Declared,
         };
         store.prepare().unwrap();
         let fake = Fake::default();
