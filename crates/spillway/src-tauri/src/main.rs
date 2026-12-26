@@ -81,7 +81,7 @@ commands! {
     task_approve(orchestrator: String, task: String, repository: Option<String>, passphrase: Option<String>);
     task_review(orchestrator: String, task: String);
     task_publication_recap(orchestrator: String, task: String);
-    task_publish(orchestrator: String, task: String, title: String);
+    task_publish(orchestrator: String, task: String, title: String, commit: String);
     task_publication(orchestrator: String, task: String);
     task_sync(orchestrator: String, task: String);
     task_done(orchestrator: String, task: String);
