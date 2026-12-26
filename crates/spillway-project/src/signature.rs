@@ -72,11 +72,10 @@ fn read(file: &Path) -> Result<ReleaseKey, Problem> {
     ReleaseKey::decode(&text).ok_or_else(unusable)
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 
-    #[cfg(unix)]
     #[test]
     fn root_then_the_person_never_a_relative_folder() {
         let list = |vars: &'static [(&str, &str)]| {

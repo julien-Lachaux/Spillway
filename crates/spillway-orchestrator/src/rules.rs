@@ -193,6 +193,9 @@ pub struct ShownRule {
     pub agent_active: Option<bool>,
     pub environments: Vec<ShownPlace>,
     pub last_pass: Option<ShownPass>,
+    /// How many passes `rule.runs` gives.
+    #[serde(default)]
+    pub pass_count: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -296,7 +299,7 @@ impl ProjectRules {
                 reason: p.reason.clone(),
             })
             .collect();
-        let last = self.passes.iter().rev().find(|p| p.rule == rule.name);
+        let passes = || self.passes.iter().filter(|p| p.rule == rule.name);
         let next = next_time(&rule.trigger, now).map(|t| t.to_string());
         ShownRule {
             project: project.into(),
@@ -306,7 +309,8 @@ impl ProjectRules {
             role,
             agent_active: known.agent_active,
             environments,
-            last_pass: last.map(Pass::shown),
+            last_pass: passes().next_back().map(Pass::shown),
+            pass_count: passes().count(),
         }
     }
 }
@@ -442,10 +446,6 @@ pub fn enable(
                 "invalid_state",
                 format!("the rule cannot be enabled there: {reason}"),
             ));
-        }
-        // What happened while nothing was watched does not start it.
-        if state.active().next().is_none() {
-            state.heads = None;
         }
         state
             .enabled

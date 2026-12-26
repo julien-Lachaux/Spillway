@@ -1236,9 +1236,9 @@ export const rulesText = {
   openTaskOf: (when: string) => `Voir la tâche du passage du ${when}`,
   manage: "Gérer les règles",
   manageOf: (project: string) => `Gérer les règles de ${project}`,
-  listColumns: ["Règle", "Quand", "Lance", "Activée sur"],
   caption: (project: string) => `Règles de ${project}`,
-  nowhere: "Nulle part",
+  roleShort: { dev: "Dev", runner: "Runner" },
+  placeState: (environment: string, enabled: boolean) => `${environment} : ${enabled ? "activée" : "désactivée"}`,
   agentOff: "Agent désactivé",
   count: (active: number, total: number) => (total === 0 ? "Aucune" : `${active} active${active > 1 ? "s" : ""} sur ${total}`),
 };
