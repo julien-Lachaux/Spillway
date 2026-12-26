@@ -143,7 +143,7 @@ describe("the deployment screen", () => {
   it("is reached from the page of a project, with its repository", async () => {
     const user = userEvent.setup();
     mount(linked(), "#/projects/demo-api");
-    await user.click(await page.findByRole("link", { name: "Déployer acme/demo-api sur un environnement" }));
+    await user.click(await page.findByRole("link", { name: "Déployer sur un environnement : acme/demo-api" }));
     expect((await page.findByLabelText<HTMLInputElement>(/propriétaire\/dépôt/)).value).toBe("acme/demo-api");
   });
 });

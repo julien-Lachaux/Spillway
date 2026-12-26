@@ -38,7 +38,7 @@ describe("the actions", () => {
     const client = fakeClient({ worktrees: cleanWorktrees() } as never);
     const screen = mount(client, clean);
     await hold(user, await screen.findByRole("button", { name: remove }));
-    await confirm(user, remove);
+    await confirm(user, "Supprimer");
     expect(await screen.findByText("Atelier demo-site-fix-login supprimé.")).toBeTruthy();
     expect(screen.getByText("Cet atelier n'est pas connu.")).toBeTruthy();
   });
@@ -65,7 +65,7 @@ describe("the actions", () => {
     };
     const screen = mount(fakeClient({ worktrees } as never), clean);
     await hold(user, await screen.findByRole("button", { name: remove }));
-    await confirm(user, remove);
+    await confirm(user, "Supprimer");
     expect((await screen.findByRole("alert")).textContent).toContain("worktree_dirty");
   });
 
@@ -74,7 +74,7 @@ describe("the actions", () => {
     const environments = [{ ...local!, status: "stale" as const }];
     const client = fakeClient({ environments });
     const screen = mount(client, clean);
-    await screen.findByRole("heading", { level: 1, name: "demo-site-fix-login" });
+    await screen.findByRole("heading", { level: 1, name: "fix/login" });
     expect(screen.queryByRole("button", { name: remove })).toBeNull();
     await expect(client.workspaceDown("local", "demo-site-fix-login")).rejects.toThrow();
     await expect(client.retryTask("local", "t-2")).rejects.toThrow();

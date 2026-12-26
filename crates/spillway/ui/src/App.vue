@@ -115,7 +115,7 @@ const title = computed(
   () =>
     environment.value?.name ??
     project.value?.id ??
-    workspace.value?.workspace.slug ??
+    workspace.value?.workspace.branch ??
     task.value?.task.title ??
     (newTask.value
       ? text.newTask

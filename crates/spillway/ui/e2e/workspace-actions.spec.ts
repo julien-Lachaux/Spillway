@@ -51,7 +51,7 @@ test("creates a workspace", async ({ page }) => {
   await page.getByRole("link", { name: "Nouvel atelier" }).click();
   await page.getByRole("textbox", { name: "Branche", exact: true }).fill("feat/new");
   await button(page, "Créer l'atelier").click();
-  await expect(title(page)).toHaveText("demo-site-feat-new");
+  await expect(title(page)).toHaveText("feat/new");
 });
 
 test("chooses in a drop-down of a dialog, where Escape closes the list first", async ({ page }) => {

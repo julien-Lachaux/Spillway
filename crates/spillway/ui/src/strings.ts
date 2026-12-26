@@ -804,3 +804,11 @@ export const projectText = {
   noCommandDetail:
     "La définition du projet ne déclare pas de commande workspace.up : ses ateliers sont créés sans application lancée. Déclarez workspace.up et workspace.down dans la définition du projet pour les lancer.",
 };
+
+export const workspaceText = {
+  openUrl: "Ouvrir l'URL",
+  openUrlName: (slug: string) => `Ouvrir l'URL de ${slug}`,
+  remove: "Supprimer",
+  createdBy: (when: string, by: string) => `${when} par ${by}`,
+  lastLines: "200 dernières lignes au plus",
+};

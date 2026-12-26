@@ -49,7 +49,7 @@ test("goes from a list to a detail and back, and follows the history", async ({ 
   await menu(page).getByRole("link", { name: "Projets" }).click();
   await main.getByRole("link", { name: "demo-site" }).click();
   await main.getByRole("link", { name: "fix/login", exact: true }).click();
-  await expect(title(page)).toHaveText("demo-site-fix-login");
+  await expect(title(page)).toHaveText("fix/login");
 
   await menu(page).getByRole("link", { name: "Aperçu" }).click();
   await main.getByRole("link", { name: "Voir : Tâche en échec : Export the list" }).click();

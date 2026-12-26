@@ -15,7 +15,7 @@ describe("the workspace screen", () => {
     const screen = mount(fakeClient(), "#/workspaces");
     (await screen.findByRole("link", { name: "fix/login" })).focus();
     await user.keyboard("{Enter}");
-    expect(await screen.findByRole("heading", { level: 1, name: "demo-site-fix-login" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 1, name: "fix/login" })).toBeTruthy();
   });
 
   it("shows the containers and the logs, the logs as text only", async () => {
@@ -53,4 +53,11 @@ describe("the workspace screen", () => {
     await screen.findByRole("log");
     expect(await axeViolations()).toEqual([]);
   });
+});
+
+it("shows the state of the worktree and who created the workspace", async () => {
+  const screen = mount(fakeClient(), hash);
+  await screen.findByRole("heading", { level: 1, name: "fix/login" });
+  expect(await screen.findByText("2 fichiers non commités")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Ouvrir l'URL de demo-site-fix-login" }).textContent).toBe("Ouvrir l'URL");
 });

@@ -154,7 +154,7 @@ describe("a new workspace", () => {
     await user.click(page.getByRole("button", { name: "Créer l'atelier" }));
     await expect
       .poll(() => page.getByRole("heading", { level: 1 }).textContent, SLOW)
-      .toBe("demo-site-feat-new");
+      .toBe("feat/new");
   });
 
   it("shows why it is refused and keeps what was typed", async () => {

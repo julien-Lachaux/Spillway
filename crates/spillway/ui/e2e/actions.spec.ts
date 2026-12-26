@@ -26,7 +26,7 @@ test.describe("the confirm dialog", () => {
     await expect(dialog(page)).toHaveCount(0);
     await hold(page);
     const cancel = dialog(page).getByRole("button", { name: "Annuler" });
-    const confirm = dialog(page).getByRole("button", { name: remove });
+    const confirm = dialog(page).getByRole("button", { name: "Supprimer", exact: true });
     await expect(dialog(page)).toHaveAccessibleName("Supprimer demo-lib-docs-readme ?");
     await expect(dialog(page)).toContainText("La branche est conservée.");
     await expect(cancel).toBeFocused();
@@ -48,7 +48,7 @@ test.describe("the confirm dialog", () => {
     await cancel.click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(trigger).toBeFocused();
-    await expect(title(page)).toHaveText("demo-lib-docs-readme");
+    await expect(title(page)).toHaveText("docs/readme");
   });
 
   test("removes a workspace once confirmed, by keyboard only", async ({ page }) => {
@@ -67,9 +67,9 @@ test.describe("the confirm dialog", () => {
   test("shows why a removal is refused", async ({ page }) => {
     await open(page, dirty);
     await button(page, remove).click({ delay: 900 });
-    await dialog(page).getByRole("button", { name: remove }).click();
+    await dialog(page).getByRole("button", { name: "Supprimer", exact: true }).click();
     await expect(page.getByRole("alert")).toHaveText("L'action a échoué : worktree_dirty");
-    await expect(title(page)).toHaveText("demo-site-fix-login");
+    await expect(title(page)).toHaveText("fix/login");
   });
 
   test("guards the stop of a task", async ({ page }) => {
@@ -120,7 +120,7 @@ test.describe("a silent environment", () => {
     await open(page, "#/environments/dev-server-2");
     await expect(page.getByText("Dernières données connues, reçues le")).toBeVisible();
     await page.getByRole("link", { name: "feat/tokens", exact: true }).click();
-    await expect(title(page)).toHaveText("demo-api-feat-tokens");
+    await expect(title(page)).toHaveText("feat/tokens");
     await expect(button(page, remove)).toHaveCount(0);
     await expect(page.getByText("Conteneurs inconnus : l'environnement ne répond pas.")).toBeVisible();
     await page.getByRole("tab", { name: "Journaux" }).click();

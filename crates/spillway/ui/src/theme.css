@@ -1904,3 +1904,8 @@ td.worktree {
   border-color: color-mix(in oklab, var(--color-muted) 40%, transparent);
   border-left-color: var(--color-muted);
 }
+
+.kv dl,
+.card.kv dl {
+  grid-template-columns: minmax(0, 150px) minmax(0, 1fr);
+}
