@@ -16,7 +16,7 @@
 
 use std::fs;
 use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -25,6 +25,7 @@ use serde_json::{json, Value};
 use tempfile::TempDir;
 
 const BIN: &str = env!("CARGO_BIN_EXE_spillway-env");
+const UID: &str = "SPILLWAY_TEST_UID";
 const PODMAN: &str = "/usr/bin/podman";
 
 fn podman_output(args: &[&str]) -> Output {
@@ -86,6 +87,16 @@ impl Machine {
             ),
         );
         m.write("root/etc/spillway/layout-version", "5\n");
+        let folder = m.path("root/var/lib/spillway/operator");
+        fs::create_dir_all(&folder).unwrap();
+        for folder in [&folder, folder.parent().unwrap()] {
+            fs::set_permissions(folder, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let uid = fs::metadata(&folder).unwrap().uid();
+        m.write(
+            "root/etc/passwd",
+            &format!("spillway-operator:x:{uid}:{uid}::/home/o:/bin/sh\n"),
+        );
         m.engine_guard();
         m.script("programs/git", "exec /usr/bin/git \"$@\"");
         m.script("programs/claude-trust", "exit 0");
@@ -208,17 +219,16 @@ exec {PODMAN} "$@""#
         self.git(&repo, &["commit", "--quiet", "-m", "c"]);
         self.git(&repo, &["push", "--quiet", "-u", "origin", "main"]);
         self.git(&repo, &["remote", "set-head", "origin", "main"]);
-        let mut args = vec![
-            "project",
-            "approve",
-            &self.project,
-            "--actor",
-            "operator",
-            "--json",
-        ];
-        let shown = data(&self.cli(&args));
+        let copy = self.cli(&["project", "review", &self.project, "--json"]);
+        data(&copy);
+        self.write("copy.json", &String::from_utf8(copy.stdout).unwrap());
+        let copy = self.text("copy.json");
+        let mut args = vec!["project", "approve", "--from", &copy, "--json"];
+        // The account of the tests owns the files, so it stands for the operator.
+        let operator = |args: &[&str]| self.command(args).env_remove(UID).output().unwrap();
+        let shown = data(&operator(&args));
         args.extend(["--fingerprint", shown["fingerprint"].as_str().unwrap()]);
-        data(&self.cli(&args));
+        data(&operator(&args));
     }
 
     fn command(&self, args: &[&str]) -> Command {
@@ -230,6 +240,8 @@ exec {PODMAN} "$@""#
             .env("SPILLWAY_TEST_ROOT", self.path("root"))
             .env("SPILLWAY_TEST_PROGRAMS", self.path("programs"))
             .env("SPILLWAY_TEST_WAIT_SECONDS", "0")
+            // The agents' account, for the program: another one than the operator's.
+            .env(UID, "54321")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());

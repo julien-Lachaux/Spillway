@@ -92,9 +92,8 @@ environment by its last part.
 
 ## What `serve` does
 
-**Not unattended yet** (operator decision, 2026-12-26): until approvals belong to the operator
-account ([spec](../specs/spec-hostile-agent.md#order)), an agent can forge one. Stay there while
-`serve` runs tasks.
+**Not unattended yet** (operator decision, 2026-12-26): step 1 of the
+[spec](../specs/spec-hostile-agent.md#order) comes first. Stay there while `serve` runs tasks.
 
 Every 5 seconds, oldest task first:
 

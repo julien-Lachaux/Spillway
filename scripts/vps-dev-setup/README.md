@@ -594,7 +594,9 @@ Security notes:
 
 The human operator logs in as `spillway-operator` (`SPILLWAY_OPERATOR_USER`), by key, from the
 tailnet. It is the only account that can become root (`/bin/su -`, root password). `spillway-agent`
-stays the account of agents and of the Spillway client. Root SSH login stays disabled.
+stays the account of agents and of the Spillway client. Root SSH login stays disabled. With the Rust
+`spillway-env`, it is also the only account that approves the commands of the projects
+([how](../../docs/spillway-env.md#approval-of-project-commands)).
 
 - Use a **separate SSH key with a passphrase** for it: agents may run on your workstation. Keep it
   out of any ssh-agent they can reach (`IdentityAgent none` in `ssh_config.snippet`). The server

@@ -52,8 +52,8 @@ A container around the agent closes the direct ones only. These remain unless tr
    2026-12-23, read-only ones included, but what ran has already read them. Any other writable
    mount outside the workspace is one too since 2026-12-26. A container that bears neither the
    workspace's name nor its label is not audited, except for the names it takes on the shared network.
-3. **The actor is declared.** `--actor operator` is not verified: an agent can approve its own
-   commands, or write the approval file.
+3. **The actor is declared.** `--actor operator` is not verified. On a remote environment it no
+   longer approves a project's commands: only the operator account does.
 4. **Runs.** A run executes the branch's code under the runner's work account, not yet in a
    container. It can stay there and alter later runs, other projects' included. If the workstation
    is the runner, the pre-push run executes agent-written code where the forge token lives.
@@ -99,8 +99,7 @@ agent, as `container` does today.
 
 ### Order
 
-1. **Step 1 before any unattended run of the orchestrator.** Not finished: approvals still belong
-   to the agent account.
+1. **Step 1 before any unattended run of the orchestrator.** Not finished: see what is left below.
 2. Then the sandbox and container modes (steps 2 and 3). **One of the two is required** for an
    untrusted repository, or for a level 5 task on a shared machine.
 
@@ -115,8 +114,8 @@ agent, as `container` does today.
 - **Built: nothing of a project runs under the operator account.** `workspace.up` and `down`,
   `agent.start` and `workspace.tests-start` refuse it (`SPILLWAY_OPERATOR_USER`, default
   `spillway-operator`).
-- **Waiting for the operator account: approvals belong to it**, not to root and not to the agent
-  account. Rules for the implementation:
+- **Built for remote environments: approvals belong to the operator account**, not to root and not
+  to the agent account (`docs/spillway-env.md`). The desktop application does not approve yet. Rules:
   - they live outside both home folders, in a folder the operator account owns and the agent
     account can only read; its parents belong to root;
   - `spillway-env` accepts them only if the folder and the file belong to that account (or root)
@@ -137,7 +136,8 @@ agent, as `container` does today.
     on, and the documentation recommends `ssh-add -c` (confirm each use) or `-t` (expiry). The
     warning is text read by a screen reader, not a colour or an icon alone;
   - on the workstation, agents run under another account than the operator's (decided on
-    2026-12-23): the same rules apply, and the `ssh-agent` option relies on it.
+    2026-12-23): the same rules apply, and the `ssh-agent` option relies on it. Not built: on a
+    local environment, which has one account, an approval is still declared.
 - Deploy keys without write access on dev environments (decided on 2026-12-23, for later);
   publication from the workstation (decided: only the workstation pushes, 2026-12-21).
 - No runner role for agent-written code on the workstation; no orchestrator key or matrix on an
@@ -228,7 +228,7 @@ default). The suite runs against each engine adapter.
 
 ## Security notes
 
-- Until approvals belong to the operator account, treat one as a reminder, not a control.
+- On a local environment, treat an approval as a reminder, not a control.
 - Until step 3, an environment running agents on untrusted repositories should hold no key worth
   stealing and no other project.
 - The application a workspace serves is itself agent-written: the operator opens it as an

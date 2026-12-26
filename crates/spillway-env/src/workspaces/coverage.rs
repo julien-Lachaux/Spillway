@@ -10,29 +10,22 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Component, Path};
 
-use serde::Serialize;
-use sha2::{Digest, Sha256};
+pub use spillway_common::approval::CoveredFile;
+use spillway_common::approval::{hex, Omitted, MAX_FILES};
 use spillway_common::envelope::{ContractError, ErrorCode};
 
 use super::project;
 use crate::machine::read_untrusted;
 
-const MAX_FILES: usize = 1000;
 const MAX_FILE_BYTES: u64 = 32 << 20;
 const MAX_TOTAL_BYTES: u64 = 128 << 20;
 const MAX_DEPTH: usize = 32;
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct CoveredFile {
-    /// From the worktree.
-    pub path: String,
-    /// `None`: listed by the project, and not there.
-    pub sha256: Option<String>,
-}
+/// Above it, a content is not something a person reads.
+const MAX_SHOWN_BYTES: usize = 256 * 1024;
 
 struct Found<'a> {
     worktree: &'a Path,
-    files: BTreeMap<String, Option<String>>,
+    files: BTreeMap<String, CoveredFile>,
     bytes: u64,
 }
 
@@ -68,11 +61,35 @@ pub fn files(
     for path in reads {
         found.listed(path, 0)?;
     }
-    Ok(found
-        .files
-        .into_iter()
-        .map(|(path, sha256)| CoveredFile { path, sha256 })
-        .collect())
+    Ok(found.files.into_values().collect())
+}
+
+/// The same files with their text, read again with the hash of what is read: `room` is what may
+/// still be given.
+pub fn with_text(worktree: &Path, files: Vec<CoveredFile>, room: &mut usize) -> Vec<CoveredFile> {
+    let read = |mut file: CoveredFile| {
+        let bytes = file.sha256.as_ref().and_then(|_| {
+            let real = project::inside(worktree, &file.path)?;
+            read_untrusted(&real, MAX_FILE_BYTES).ok()
+        });
+        let Some(bytes) = bytes else {
+            return file;
+        };
+        file.sha256 = Some(hex(&bytes));
+        match String::from_utf8(bytes) {
+            Ok(text) if text.contains('\0') => file.omitted = Some(Omitted::Binary),
+            Ok(text) if text.len() > MAX_SHOWN_BYTES.min(*room) => {
+                file.omitted = Some(Omitted::Large);
+            }
+            Ok(text) => {
+                *room -= text.len();
+                file.content = Some(text);
+            }
+            Err(_) => file.omitted = Some(Omitted::Binary),
+        }
+        file
+    };
+    files.into_iter().map(read).collect()
 }
 
 impl Found<'_> {
@@ -97,7 +114,7 @@ impl Found<'_> {
     fn listed(&mut self, path: &str, depth: usize) -> Result<(), ContractError> {
         let full = self.worktree.join(path);
         let Ok(kind) = fs::symlink_metadata(&full).map(|m| m.file_type()) else {
-            return self.add(path, None);
+            return self.add(CoveredFile::new(path, None));
         };
         if !kind.is_dir() {
             return self.file(path);
@@ -113,7 +130,7 @@ impl Found<'_> {
             .and_then(Iterator::collect::<Result<Vec<_>, _>>)
             .map_err(|e| refused(path, &format!("cannot be read ({e})")))?;
         if entries.is_empty() {
-            return self.add(path, None);
+            return self.add(CoveredFile::new(path, None));
         }
         for entry in entries {
             let name = entry.file_name();
@@ -137,23 +154,16 @@ impl Found<'_> {
         if self.bytes > MAX_TOTAL_BYTES {
             return Err(refused(path, "too much to read with the files before it"));
         }
-        self.add(path, Some(hex(&bytes)))
+        self.add(CoveredFile::new(path, Some(hex(&bytes))))
     }
 
-    fn add(&mut self, path: &str, sha256: Option<String>) -> Result<(), ContractError> {
-        self.files.insert(path.to_string(), sha256);
-        if self.files.len() > MAX_FILES {
-            return Err(refused(path, "too many files"));
+    fn add(&mut self, file: CoveredFile) -> Result<(), ContractError> {
+        if self.files.len() == MAX_FILES {
+            return Err(refused(&file.path, "too many files"));
         }
+        self.files.insert(file.path.clone(), file);
         Ok(())
     }
-}
-
-pub fn hex(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
 }
 
 #[cfg(all(test, unix))]
@@ -224,6 +234,42 @@ mod tests {
         let before = of();
         fs::write(dir.path().join("wt/run/up.sh"), "other").unwrap();
         assert_ne!(of(), before);
+    }
+
+    #[test]
+    fn the_contents_are_given_while_there_is_room() {
+        let dir = worktree();
+        let wt = dir.path().join("wt");
+        fs::write(wt.join("run/logo"), [0xff, 0]).unwrap();
+        fs::write(wt.join("run/nul"), "a\0b").unwrap();
+        let reads = list(&["run", "compose.yaml", "gone"]);
+        let argv = list(&["true"]);
+        let shown = |room: &mut usize| -> Vec<_> {
+            with_text(&wt, files(&wt, &argv, &reads).unwrap(), room)
+                .into_iter()
+                .map(|f| (f.path, f.content, f.omitted))
+                .collect()
+        };
+        let row = |path: &str, text: Option<&str>, omitted| {
+            (path.to_string(), text.map(str::to_string), omitted)
+        };
+        let mut room = 3;
+        assert_eq!(
+            shown(&mut room),
+            [
+                row("compose.yaml", Some("c"), None),
+                row("gone", None, None),
+                row("run/lib/a.sh", Some("a"), None),
+                row("run/logo", None, Some(Omitted::Binary)),
+                row("run/nul", None, Some(Omitted::Binary)),
+                row("run/up.sh", None, Some(Omitted::Large)),
+            ]
+        );
+        // The same hashes, so the same fingerprint, with or without the contents.
+        let bare = files(&wt, &argv, &reads).unwrap();
+        let full = with_text(&wt, bare.clone(), &mut 100);
+        let of = |files: &[CoveredFile]| spillway_common::approval::fingerprint(&argv, files);
+        assert_eq!(of(&bare), of(&full));
     }
 
     #[test]

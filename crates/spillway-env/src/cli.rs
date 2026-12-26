@@ -59,10 +59,15 @@ Commands:
   identity status     whether the Git identity is configured
   identity setup --github-email <address> --gitlab-email <address>
                       configure Git to use it
+  project review [<project>] [--workspace <slug>] [--pending] [--contents]
+                      the project's up, down, test and rule commands and the files they
+                      cover: what the operator account approves on a remote environment
   project approve <project> [--workspace <slug>] [--fingerprint <fingerprint>]
-                      operator only (--actor operator): show the project's up, down, test
-                      and rule commands and their fingerprint; with it, approve them on this
-                      environment
+                      local environment, operator only (--actor operator): show these
+                      commands and their fingerprint; with it, approve them
+  project approve --from <file|-> [--fingerprint <fingerprint>]
+                      remote environment, under the operator account: the same for a copy
+                      made by `project review --contents --json`
   workspace list [--project <project>]
   workspace show <slug>
   workspace up <project> <branch> [--base <ref>]

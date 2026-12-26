@@ -11,6 +11,7 @@ mod executable;
 use executable::write_executable;
 use std::fs;
 use std::io::Write;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 
@@ -49,6 +50,15 @@ impl Machine {
             "root/proc/meminfo",
             "MemTotal: 4000 kB\nMemAvailable: 3000 kB\n",
         );
+        let folder = m.path("root/var/lib/spillway/operator");
+        fs::create_dir_all(&folder).unwrap();
+        for folder in [&folder, folder.parent().unwrap()] {
+            fs::set_permissions(folder, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        // What belongs to root is trusted whoever the operator is.
+        let uid = fs::metadata(&folder).unwrap().uid().max(1);
+        let account = format!("spillway-operator:x:{uid}:1::/home/o:/bin/sh\n");
+        m.write("root/etc/passwd", &account);
         m.engine("edge");
         m.program("systemctl", "exit 0");
         m.program(
@@ -444,6 +454,7 @@ fn a_working_environment_passes_every_check_that_applies() {
             "proxy",
             "identity",
             "isolation",
+            "approvals",
             "metrics"
         ]
     );
@@ -482,6 +493,16 @@ fn the_proxy_check_needs_the_service_and_the_edge_network() {
     m.engine("edge");
     m.program("systemctl", "case \"$*\" in *traefik*) exit 3 ;; esac");
     assert_eq!(failed(&data(&m.call("environment.check"))), ["proxy"]);
+}
+
+#[test]
+fn the_approvals_check_needs_a_folder_that_only_the_operator_writes() {
+    let m = Machine::new();
+    let folder = m.path("root/var/lib/spillway/operator");
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o777)).unwrap();
+    assert_eq!(failed(&data(&m.call("environment.check"))), ["approvals"]);
+    fs::remove_dir(&folder).unwrap();
+    assert_eq!(failed(&data(&m.call("environment.check"))), ["approvals"]);
 }
 
 #[test]

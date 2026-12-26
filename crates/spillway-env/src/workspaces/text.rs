@@ -1,10 +1,13 @@
 //! The results for people: one line each, without colour. Every value is cleaned, so that a
 //! branch or a container name cannot drive the terminal or forge a line.
 
+use std::collections::BTreeSet;
+
+use spillway_common::approval::Omitted;
 use spillway_common::workspace::Workspace;
 use spillway_engine::clean_text;
 
-use super::approval::Approval;
+use super::approval::{Approval, Command, Review};
 use super::Output;
 
 const MAX_CHARS: usize = 2000;
@@ -27,39 +30,92 @@ fn quoted(argument: &str) -> String {
     text + "\""
 }
 
+fn command(c: &Command) -> String {
+    let r = &c.reviewed;
+    let state = if c.approved {
+        "approved"
+    } else {
+        "NOT approved"
+    };
+    let mut text = line(&[&r.command, &r.project, state, &c.fingerprint]);
+    for slug in &r.workspaces {
+        text += &line(&["  workspace", slug]);
+    }
+    for (at, argument) in r.argv.iter().enumerate() {
+        text += &format!("  argv[{at}]  {}\n", quoted(argument));
+    }
+    for file in &r.files {
+        let content = file.sha256.as_deref().unwrap_or("no such file");
+        text += &format!("  covers  {}  {content}\n", quoted(&file.path));
+        match (&file.content, file.omitted) {
+            // One quoted line for each: no content can look like something printed here.
+            (Some(content), _) => {
+                for l in content.split('\n') {
+                    text += &format!("    | {}\n", quoted(l));
+                }
+            }
+            (None, Some(Omitted::Binary)) => text += "    content not shown: not a text\n",
+            (None, Some(Omitted::Large)) => text += "    content not shown: too long\n",
+            (None, None) => {}
+        }
+    }
+    if r.files.is_empty() {
+        text += "  covers no file: what this command reads in the repository may change \
+                 without a new approval (list it in workspace.reads)\n";
+    }
+    text
+}
+
+fn review(r: &Review) -> String {
+    let mut text: String = r.commands.iter().map(command).collect();
+    for s in &r.skipped {
+        let place = s.workspace.as_deref().unwrap_or("(clone)");
+        text += &line(&["not read", &s.project, place, &s.message]);
+    }
+    if r.commands.is_empty() {
+        text += "nothing to review\n";
+    }
+    text
+}
+
 fn approval(a: &Approval) -> String {
     let heading = if a.approved {
         "approved for"
     } else {
         "NOT approved yet, commands of"
     };
-    let mut text = line(&[heading, &a.project]) + &line(&["read from", &a.source]);
-    for command in &a.commands {
-        text += &line(&[&command.command, &command.fingerprint]);
-        for (at, argument) in command.argv.iter().enumerate() {
-            text += &format!("  argv[{at}]  {}\n", quoted(argument));
-        }
-        for file in &command.files {
-            let content = file.sha256.as_deref().unwrap_or("no such file");
-            text += &format!("  covers  {}  {content}\n", quoted(&file.path));
-        }
-        if command.files.is_empty() {
-            text += "  covers no file: what this command reads in the repository may change \
-                     without a new approval (list it in workspace.reads)\n";
-        }
+    let projects: BTreeSet<&str> = a
+        .commands
+        .iter()
+        .map(|c| c.reviewed.project.as_str())
+        .collect();
+    let projects: Vec<&str> = projects.into_iter().collect();
+    let mut text = line(&[heading, &projects.join(", ")]);
+    if let Some(source) = &a.source {
+        text += &line(&["read from", source]);
     }
+    text += &a.commands.iter().map(command).collect::<String>();
     text += &line(&["fingerprint", &a.fingerprint]);
     if !a.approved {
-        let workspace = a
-            .workspace
-            .as_deref()
-            .map_or_else(String::new, |slug| format!(" --workspace {slug}"));
-        let command = format!(
-            "  spillway-env project approve {}{workspace} --fingerprint {} --actor operator",
-            a.project, a.fingerprint
-        );
         text += "Read the covered files too: approving accepts their content.\n\
                  To approve what is shown above:\n";
+        let command = match &a.project {
+            Some(project) => {
+                let workspace = a
+                    .workspace
+                    .as_deref()
+                    .map_or_else(String::new, |slug| format!(" --workspace {slug}"));
+                format!(
+                    "  spillway-env project approve {project}{workspace} --fingerprint {} \
+                     --actor operator",
+                    a.fingerprint
+                )
+            }
+            None => format!(
+                "  spillway-env project approve --from <the same copy> --fingerprint {}",
+                a.fingerprint
+            ),
+        };
         text += &line(&[&command]);
     }
     text
@@ -87,6 +143,7 @@ impl Output {
     pub fn to_text(&self) -> String {
         match self {
             Self::Approval(a) => approval(a),
+            Self::Review(r) => review(r),
             Self::Workspaces { workspaces } => workspaces.iter().map(workspace).collect(),
             Self::Workspace(w) => {
                 workspace(w)
