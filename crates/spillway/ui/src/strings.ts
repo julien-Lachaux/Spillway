@@ -1185,3 +1185,50 @@ export const rulesText = {
   agentOff: "Agent désactivé",
   count: (active: number, total: number) => (total === 0 ? "Aucune" : `${active} active${active > 1 ? "s" : ""} sur ${total}`),
 };
+
+export const guidedText = {
+  about: "Une étape à la fois. Votre progression est gardée si vous quittez.",
+  steps: "Étapes",
+  state: { todo: "À faire", current: "En cours", checked: "Vérifiée" },
+  position: (at: number, count: number) => `Étape ${at} sur ${count}`,
+  quit: "Quitter et reprendre plus tard",
+  copy: (what: string) => `Copier : ${what}`,
+  next: "Continuer",
+  previous: "← Étape précédente",
+  again: "Rouvrir la page",
+  retry: "Réessayer",
+  comeBack: "Revenez ici quand c'est fait : la suite est détectée toute seule.",
+};
+
+/** By code of the core. A code that is not here is shown as it is. */
+export const failureText: Record<string, (subject: string | null) => string> = {
+  program_missing: (program) => `Il manque ${program ?? "un programme"} sur ce poste.`,
+  program_version: (program) => `${program ?? "Un programme"} n'est pas à la même version que cette application sur ce poste.`,
+  program_unsafe: (program) =>
+    `${program ?? "Un programme"} se trouve dans un dossier que d'autres comptes peuvent modifier : Spillway ne l'exécute pas.`,
+  release_missing: () =>
+    "Cette version de Spillway n'est pas publiée : le projet ne pourrait pas l'épingler. Mettez Spillway à jour vers une version publiée.",
+  release_unreachable: () => "Les versions publiées de Spillway sont injoignables. Vérifiez la connexion de ce poste, puis réessayez.",
+  release_signature: () =>
+    "La version publiée ne peut pas être vérifiée : sa signature ou ses sommes de contrôle ne correspondent pas. Rien n'en est installé.",
+  release_no_program: () => "La version publiée ne contient pas ce programme pour ce système.",
+  git_key_refused: () => "GitHub refuse la clé SSH de ce poste. Ajoutez-la à votre compte, puis vérifiez à nouveau.",
+  git_host_unknown: () => "Ce poste ne connaît pas encore les clés d'identité de GitHub. Spillway peut les lire chez GitHub et les enregistrer.",
+  git_host_changed: () =>
+    "Le serveur qui répond à la place de GitHub n'a pas la clé que ce poste connaît. Par prudence, Spillway s'arrête : vérifiez le réseau et le fichier known_hosts de ce poste.",
+  git_failed: () => "Git ne joint pas GitHub depuis ce poste. Vérifiez la connexion, puis réessayez.",
+  app_not_installed: (account) => `Votre app GitHub n'est pas installée sur ${account ?? "ce compte"}.`,
+  app_cannot_create: () =>
+    "Votre app n'a pas la permission « Repository creation » en écriture. Ajoutez-la, puis acceptez-la sur GitHub.",
+  repository_exists: (repository) =>
+    `${repository ?? "Ce dépôt"} existe déjà sur GitHub. Choisissez un autre nom, ou liez ce dépôt.`,
+  repository_hidden: () => "Votre app n'a pas accès à ce dépôt, ou il n'existe pas. Ajoutez-le à son installation.",
+  repository_not_administered: () => "Vous n'administrez pas ce dépôt : il faut ce droit pour y ajouter une clé de déploiement.",
+  branch_protected: () =>
+    "La branche par défaut est protégée : Spillway ne peut pas y ajouter son dossier. Autorisez votre compte à y pousser, puis réessayez.",
+  key_read_only: () =>
+    "La clé est ajoutée, mais en lecture seule. Supprimez-la sur GitHub, puis ajoutez-la avec « Allow write access ».",
+  environment_full: () => "Cet environnement n'a plus d'emplacement libre : le premier atelier ne pourrait pas démarrer.",
+  unreachable: () => "L'environnement ne répond pas.",
+  incompatible_contract: () => "L'environnement et cette application n'ont pas de version commune : mettez à jour le plus ancien des deux.",
+};
