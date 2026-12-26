@@ -16,6 +16,11 @@ pub struct AgentSettings {
 }
 
 impl AgentSettings {
+    /// The project's default image.
+    pub fn image(&self) -> Option<&str> {
+        self.image.as_deref()
+    }
+
     /// The image of the agents of `role`: the role's own, else the project's default.
     pub fn image_for(&self, role: &str) -> Option<&str> {
         self.role_images.get(role).unwrap_or(&self.image).as_deref()
