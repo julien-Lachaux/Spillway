@@ -47,6 +47,7 @@ sa version.
 - Une nouvelle tâche rappelle les modèles de son niveau, lus dans le `routing.toml` de ce poste ; la
   matrice en choisit un, il n'y a pas de choix manuel. Une tâche de niveau 5 peut être validée dès sa
   création. Une tâche qui attend le niveau le plus haut peut être validée, ou passée au niveau du dessous.
+  Sur un orchestrateur distant, valider demande la [clé opérateur](#approuver-des-commandes).
 - « Aperçu » mène à un nouvel atelier ou une nouvelle tâche et montre l'orchestrateur de chaque projet.
   « Journal » filtre par environnement, projet, agent, type et gravité. Il montre les tentatives des agents,
   les passages des règles, et ce qui a changé dans les ateliers, les environnements et les projets. Ces
@@ -198,7 +199,10 @@ Sur un environnement distant, cela utilise la clé de votre
 - sa phrase secrète est demandée une fois par lot, puis oubliée. Elle n'est jamais écrite, ni journalisée, ni
   donnée à un autre programme que `ssh` ;
 - activer une [règle](orchestrator.md) d'un orchestrateur distant la demande aussi. En désactiver une ne la
-  demande jamais.
+  demande jamais ;
+- valider le [niveau le plus haut](orchestrator.md#approuver-le-niveau-le-plus-haut) d'une tâche d'un
+  orchestrateur distant la demande de même. La fenêtre nomme le dépôt : l'accord vaut pour cette tâche dans ce
+  dépôt, et l'orchestrateur le prend en compte en moins d'une minute.
 
 **Donnez une phrase secrète à cette clé, et ne la mettez jamais sur un environnement.** Sous Windows,
 l'application ne peut demander la phrase secrète qu'avec l'OpenSSH du système, 8.4 ou plus récent (`ssh -V`
@@ -318,4 +322,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 25b320141c3df9954f430ee0f4ef32209c1c3348 -->
+<!-- translates: dd7fd82dc0b72fd8e5afdf9dac9517eb2d845fd3 -->

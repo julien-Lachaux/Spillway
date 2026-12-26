@@ -32,7 +32,7 @@ Après deux échecs (tests rouges, relecture refusée), la tâche monte d'un niv
 
 | La tâche attend | Quoi faire |
 | --- | --- |
-| validation de l'opérateur | valider le niveau le plus haut avec **Valider le niveau 5** |
+| validation de l'opérateur | valider le niveau le plus haut avec **Valider le niveau 5** ; un orchestrateur distant demande votre clé opérateur |
 | aucun environnement, limite atteinte | libérer une place, ou relever la limite |
 | aucun modèle | attendre les quotas, ou compléter la matrice |
 | une décision de l'opérateur | lire le journal de la tâche : quelque chose a été refusé |
@@ -59,4 +59,4 @@ jamais : relisez-la et fusionnez-la sur GitHub.
 
 **Arrêter la tâche** met fin à la session de l'agent et garde l'atelier. **Relancer la tâche** fait une
 nouvelle tentative.
-<!-- translates: 62b2e8172515640612414eccc8017d14b9a89a31 -->
+<!-- translates: 543c509715582863cc71f4b3789626638e0bd4f7 -->

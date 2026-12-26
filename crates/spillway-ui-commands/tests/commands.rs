@@ -282,7 +282,10 @@ fn actions() -> Vec<(&'static str, Value)> {
         ),
         ("task_stop", task.clone()),
         ("task_retry", task.clone()),
-        ("task_approve", task.clone()),
+        (
+            "task_approve",
+            json!({"orchestrator": "dev-1", "task": "t1", "repository": "acme/demo", "passphrase": "x"}),
+        ),
         ("task_review", task),
         (
             "task_lower_level",
@@ -442,8 +445,8 @@ fn actions_send_exactly_their_command() {
     let one = |command| setup.fleet.sent(command).pop().unwrap().1;
     // Never `force`.
     assert_eq!(one("workspace.down"), json!({"slug": "a"}));
-    let approval = json!({"task": "t1", "level": 3, "by": "operator"});
-    assert_eq!(one("task.approve"), approval);
+    // Only the operator account approves on a remote orchestrator.
+    assert!(setup.fleet.sent("task.approve").is_empty());
     let lowered = json!({"task": "t1", "level": 4});
     assert_eq!(one("task.lower-level"), lowered);
     assert_eq!(one("task.stop"), json!({"task": "t1"}));
@@ -1428,11 +1431,11 @@ fn a_task_that_failures_moved_up_is_approved_at_the_highest_level() {
     let mut task = a_task("waiting", json!("approval"));
     task["level"] = json!(1);
     let shown = json!({ "task": task });
-    setup.fleet.answer("dev-1", "task.show", shown);
-    setup.fleet.answer("dev-1", "task.approve", json!({}));
+    setup.fleet.answer("local", "task.show", shown);
+    setup.fleet.answer("local", "task.approve", json!({}));
     setup.run(
         "task_approve",
-        json!({"orchestrator": "dev-1", "task": "t1"}),
+        json!({"orchestrator": "local", "task": "t1"}),
     );
     let sent = setup.fleet.sent("task.approve");
     assert_eq!(sent[0].1["level"], 2);
@@ -1964,6 +1967,53 @@ fn a_rule_is_turned_on_with_the_operator_key_and_off_without() {
     assert_eq!(sent.len(), 2);
     assert_eq!(sent[0].1["enabled"], false);
     assert_eq!(sent[1].0, "local");
+}
+
+#[test]
+fn a_level_is_approved_with_the_operator_key_on_a_remote_orchestrator_only() {
+    let setup = setup();
+    for name in ["local", "dev-1"] {
+        let shown = json!({"task": a_task("waiting", json!("approval"))});
+        setup.fleet.answer(name, "task.show", shown);
+        setup.fleet.answer(name, "task.approve", json!({}));
+    }
+    let level = a_task("waiting", json!("approval"))["level"].clone();
+    let args = json!({"orchestrator": "dev-1", "task": "t1", "repository": "acme/demo"});
+    assert_eq!(
+        setup.code("task_approve", args.clone()),
+        "passphrase_required"
+    );
+    let mut with = args;
+    with["passphrase"] = json!("x");
+    let mut unnamed = with.clone();
+    unnamed["repository"] = Value::Null;
+    assert_eq!(setup.code("task_approve", unnamed), "invalid_request");
+    assert!(setup.fleet.world().operator.is_empty());
+
+    setup.run("task_approve", with);
+    let approval = json!({"task": "t1", "level": level, "by": "operator", "repo": "acme/demo"});
+    let world = setup.fleet.world();
+    assert_eq!(world.operator.len(), 1);
+    let (environment, program, _, sent) = &world.operator[0];
+    assert_eq!(
+        (environment.as_str(), program),
+        ("dev-1", &Program::Orchestrator)
+    );
+    assert_eq!(sent, &approval);
+    drop(world);
+    assert!(setup.fleet.sent("task.approve").is_empty());
+
+    // This workstation has one account: no key, and the orchestrator knows the repository.
+    setup.run(
+        "task_approve",
+        json!({"orchestrator": "local", "task": "t1"}),
+    );
+    let sent = setup.fleet.sent("task.approve");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(
+        sent[0].1,
+        json!({"task": "t1", "level": level, "by": "operator"})
+    );
 }
 
 #[test]

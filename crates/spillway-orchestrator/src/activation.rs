@@ -53,7 +53,7 @@ fn parse(bytes: Option<&[u8]>) -> Result<Given, String> {
 }
 
 /// Whether `time` comes after `other`. What is not a time never does.
-fn after(time: &str, other: &str) -> bool {
+pub(crate) fn after(time: &str, other: &str) -> bool {
     match (time.parse::<Timestamp>(), other.parse::<Timestamp>()) {
         (Ok(time), Ok(other)) => time > other,
         _ => false,
@@ -69,6 +69,14 @@ impl Switches {
         matches!(self, Self::Operator(_))
     }
 
+    /// The folder of the operator account, where it decides, or why it cannot be used.
+    pub fn operator(&self) -> Option<Result<&OperatorStore, String>> {
+        match self {
+            Self::Declared => None,
+            Self::Operator(store) => Some(store.as_ref().map_err(Clone::clone)),
+        }
+    }
+
     /// What the operator account enabled for a project since `assigned_at`, without what was
     /// turned off later from the agents' account. `None`: only the state says it.
     pub fn enabled(
@@ -77,10 +85,7 @@ impl Switches {
         assigned_at: Option<&str>,
         turned_off: &Times,
     ) -> Option<Result<Times, String>> {
-        let Self::Operator(store) = self else {
-            return None;
-        };
-        Some(store.as_ref().map_err(Clone::clone).and_then(|store| {
+        Some(self.operator()?.and_then(|store| {
             let mut given = parse(store.read(FILE, MAX_FILE_BYTES)?.as_deref())?;
             let mut rules = given.projects.remove(project).unwrap_or_default();
             let Some(assigned_at) = assigned_at else {
