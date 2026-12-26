@@ -15,7 +15,7 @@ use home::{refused, Home};
 use serde_json::{json, Value};
 
 const DEFINITION: &str = "schema_version = 1\nlanguages = [\"C\"]\n[project]\nname = \"demo\"\n\
-    [github]\ndefault_branch = \"develop\"\n\
+    [github]\ndefault_branch = \"develop\"\n[github.reviews]\ncode = \"AI review\"\n\
     [[github.rules]]\nname = \"Review\"\nbranches = [\"main\"]\nreviews = true\n\
     [[github.rules]]\nname = \"Tags\"\ntags = [\"v*\"]\nblock_deletion = true\n";
 const FILE: &str = "GET api.github.com/repos/octo/demo/contents/.spillway/project.toml";
@@ -107,7 +107,7 @@ fn the_settings_of_a_repository_are_compared_and_never_changed() {
                 {"strict_required_status_checks_policy": false,
                  "required_status_checks": checks}}]})
     };
-    let one = json!([{"context": "spillway/review-code", "integration_id": 1}]);
+    let one = json!([{"context": "AI review", "integration_id": 1}]);
     api(
         &home,
         &format!("{RULESETS}/1"),

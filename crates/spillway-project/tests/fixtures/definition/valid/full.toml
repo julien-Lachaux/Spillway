@@ -40,6 +40,11 @@ e2e-tests = { enabled = true }
 [github]
 default_branch = "develop"
 
+# The two checks of the project's CI that report the reviews.
+[github.reviews]
+code = "Code review"
+security = "Security review"
+
 # One table per ruleset expected on GitHub.
 [[github.rules]]
 name = "Pull request before merge"

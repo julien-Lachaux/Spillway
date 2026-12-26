@@ -76,7 +76,7 @@ the command line does ([spec](../specs/spec-ui-data.md#setting-up-environment-gi
   ([`[[github.rules]]`](../specs/spec-project-definition.md#expected-github-settings-github)): in
   red when it is missing or disabled, in orange when it differs. Of the status checks, Spillway
   requires the two reviews only (pull request and security), which the CI of the project runs and
-  reports as `spillway/review-code` and `spillway/review-security`; the others are shown without
+  reports under the names the project gives them (`[github.reviews]`); the others are shown without
   being compared. Who may bypass a ruleset is never
   visible to Spillway. **Terminer les réglages** goes through what is left, one step at a time: the
   access of the app, the deploy key, the rulesets and the default branch. Spillway writes the files

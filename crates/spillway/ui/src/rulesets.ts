@@ -56,7 +56,12 @@ export function summary(rule: Ruleset, offline = false): string[] {
 
 /** A start for a definition that expects no ruleset, with the two reviews Spillway requires. The branch comes from GitHub. */
 export const rulesTemplate = (branch: string): string =>
-  `[[github.rules]]
+  `# The two checks of the project's CI that report the reviews.
+[github.reviews]
+code = "spillway/review-code"
+security = "spillway/review-security"
+
+[[github.rules]]
 name = "Pull request before merge"
 branches = [${JSON.stringify(branch)}]
 pull_request = { approvals = 1 }

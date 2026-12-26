@@ -267,6 +267,25 @@
           "$ref": "#/$defs/branchName",
           "examples": ["main", "develop"]
         },
+        "reviews": {
+          "description": "Names of the two checks that report the reviews Spillway requires, exactly as GitHub shows them. The project's own CI runs both. They are two different checks. Omit a name to keep its default. Never invent a name.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "description": "Check of the review of the pull request.",
+              "$ref": "#/$defs/checkName",
+              "default": "spillway/review-code",
+              "examples": ["Code review"]
+            },
+            "security": {
+              "description": "Check of the separate review of its security.",
+              "$ref": "#/$defs/checkName",
+              "default": "spillway/review-security",
+              "examples": ["Security review"]
+            }
+          }
+        },
         "rules": {
           "description": "Rulesets expected on GitHub, one entry per ruleset, all of them active. The project chooses its branches. At least one entry sets `reviews`. Each entry names `branches` or `tags`, not both, and requires at least one thing.",
           "type": "array",
@@ -349,6 +368,12 @@
       "minLength": 1,
       "maxLength": 100,
       "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*$"
+    },
+    "checkName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^[^\\u0000-\\u001f\\u007f]*$"
     },
     "branchName": {
       "type": "string",
@@ -446,7 +471,7 @@
           }
         },
         "reviews": {
-          "description": "The two reviews Spillway requires must pass before the merge: that of the pull request and the separate one of its security, reported on GitHub by the project's own CI as the checks `spillway/review-code` and `spillway/review-security`. At least one ruleset sets it. The project's other checks (build, tests...) are not declared here.",
+          "description": "The two reviews Spillway requires must pass before the merge: that of the pull request and the separate one of its security, reported on GitHub by the project's own CI as the checks named in `github.reviews`. At least one ruleset sets it. The project's other checks (build, tests...) are not declared here.",
           "type": "boolean",
           "default": false,
           "examples": [true]

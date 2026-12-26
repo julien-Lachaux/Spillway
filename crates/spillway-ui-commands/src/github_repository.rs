@@ -142,7 +142,7 @@ fn read(repository: &str) -> Result<Settings, CommandError> {
         Rulesets::Refused(_) => (Reading::Refused, Vec::new()),
     };
     let rules = if rulesets == Reading::Read && definition != Definition::Invalid {
-        compare(&wanted.rules, &found, actual)
+        compare(&wanted, &found, actual)
             .ok_or_else(|| failed("GitHub's answer is not understood"))?
     } else {
         Vec::new()
@@ -304,7 +304,7 @@ impl<F: Fleet> App<F> {
         chosen
             .into_iter()
             .map(|rule| {
-                let text = serde_json::to_string_pretty(&import_file(rule))
+                let text = serde_json::to_string_pretty(&import_file(rule, &wanted.reviews))
                     .map_err(|_| CommandError::answer())?;
                 write_new(&folder, &file_name(repository, &rule.name), &text)
                     .map_err(|e| failed(format!("cannot write the file to import: {e}")).into())

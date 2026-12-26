@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
-use spillway_project::definition::{GithubRule, PullRequestRule, REVIEW_CHECKS};
+use spillway_project::definition::{GithubRule, GithubSettings, PullRequestRule, ReviewChecks};
 use spillway_routing::plain;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,8 +61,8 @@ struct Actual {
 }
 
 /// Which of the two reviews are among `checks`, and the checks that are the project's own.
-fn sorted(checks: &[String]) -> (Vec<String>, Vec<String>) {
-    let review = |name: &String| REVIEW_CHECKS.contains(&name.as_str());
+fn sorted(checks: &[String], both: &ReviewChecks) -> (Vec<String>, Vec<String>) {
+    let review = |name: &String| both.names().contains(&name.as_str());
     checks.iter().cloned().partition(review)
 }
 
@@ -187,6 +187,7 @@ fn facts(
     target: &str,
     checks: &[String],
     others: &BTreeSet<String>,
+    both: &ReviewChecks,
     default_branch: &str,
 ) -> Vec<(&'static str, Value)> {
     let names = if target == "tag" {
@@ -195,7 +196,7 @@ fn facts(
         &rule.branches
     };
     let pull = rule.pull_request.as_ref();
-    let (reviews, own) = sorted(checks);
+    let (reviews, own) = sorted(checks, both);
     let of_pull = |read: fn(&PullRequestRule) -> Value| pull.map_or(Value::Null, read);
     vec![
         ("target", json!(target)),
@@ -283,7 +284,7 @@ fn points(
 /// Every expected ruleset, then those GitHub has besides. `found` holds the rulesets as GitHub
 /// details them; one that cannot be read is an error, never left out.
 pub(crate) fn compare(
-    expected: &[GithubRule],
+    expected: &GithubSettings,
     found: &[Value],
     default_branch: &str,
 ) -> Option<Vec<Compared>> {
@@ -292,24 +293,38 @@ pub(crate) fn compare(
     actual.sort_by_key(|a| (a.inherited, !a.enforced));
     let none = BTreeSet::new();
     let mut all = Vec::new();
-    for rule in expected {
+    for rule in &expected.rules {
         let target = if rule.tags.is_empty() {
             "branch"
         } else {
             "tag"
         };
         let reviews: Vec<String> = match rule.reviews {
-            true => REVIEW_CHECKS.map(String::from).into(),
+            true => expected.reviews.names().map(String::from).into(),
             false => vec![],
         };
-        let wanted = facts(rule, target, &reviews, &none, default_branch);
+        let wanted = facts(
+            rule,
+            target,
+            &reviews,
+            &none,
+            &expected.reviews,
+            default_branch,
+        );
         let position = actual.iter().position(|a| a.rule.name == rule.name);
         let there = position.map(|at| actual.remove(at));
         let points = points(
             Some(wanted),
-            there
-                .as_ref()
-                .map(|a| facts(&a.rule, &a.target, &a.checks, &a.others, default_branch)),
+            there.as_ref().map(|a| {
+                facts(
+                    &a.rule,
+                    &a.target,
+                    &a.checks,
+                    &a.others,
+                    &expected.reviews,
+                    default_branch,
+                )
+            }),
         );
         let state = match &there {
             None => State::Missing,
@@ -346,6 +361,7 @@ pub(crate) fn compare(
                 &a.target,
                 &a.checks,
                 &a.others,
+                &expected.reviews,
                 default_branch,
             )),
         ),
@@ -354,7 +370,7 @@ pub(crate) fn compare(
 }
 
 /// The file GitHub imports (*New ruleset*, *Import a ruleset*), nobody bypassing the ruleset.
-pub(crate) fn import_file(rule: &GithubRule) -> Value {
+pub(crate) fn import_file(rule: &GithubRule, reviews: &ReviewChecks) -> Value {
     let (target, names, prefix) = if rule.tags.is_empty() {
         ("branch", &rule.branches, "refs/heads/")
     } else {
@@ -401,7 +417,7 @@ pub(crate) fn import_file(rule: &GithubRule) -> Value {
         }}));
     }
     if rule.reviews {
-        let checks = REVIEW_CHECKS.map(|name| json!({"context": name}));
+        let checks = reviews.names().map(|name| json!({"context": name}));
         rules.push(json!({"type": "required_status_checks", "parameters": {
             "strict_required_status_checks_policy": false,
             "do_not_enforce_on_create": false,
@@ -424,6 +440,21 @@ mod tests {
 
     fn names(list: &[&str]) -> Vec<String> {
         list.iter().map(|n| n.to_string()).collect()
+    }
+
+    fn both() -> ReviewChecks {
+        ReviewChecks {
+            security: "ci / audit".into(),
+            ..ReviewChecks::default()
+        }
+    }
+
+    fn expecting(rules: &[GithubRule]) -> GithubSettings {
+        GithubSettings {
+            rules: rules.into(),
+            reviews: both(),
+            ..GithubSettings::default()
+        }
     }
 
     fn review() -> GithubRule {
@@ -452,7 +483,7 @@ mod tests {
 
     /// As GitHub gives back an imported ruleset: more fields, another order.
     fn on_github(rule: &GithubRule) -> Value {
-        let mut found = import_file(rule);
+        let mut found = import_file(rule, &both());
         found["id"] = json!(12);
         found["source_type"] = json!("Repository");
         found.as_object_mut().unwrap().remove("bypass_actors");
@@ -472,7 +503,8 @@ mod tests {
     }
 
     fn one(expected: &GithubRule, found: Value) -> Compared {
-        let mut all = compare(std::slice::from_ref(expected), &[found], "main").unwrap();
+        let mut all =
+            compare(&expecting(std::slice::from_ref(expected)), &[found], "main").unwrap();
         assert_eq!(all.len(), 1);
         all.remove(0)
     }
@@ -551,9 +583,13 @@ mod tests {
         };
         assert_eq!(differing(&one(&without, found)), ["reviews"]);
         // They are not in the file to import.
-        let file = import_file(&review()).to_string();
-        assert!(file.contains("spillway/review-security") && !file.contains("build"));
-        assert!(!import_file(&without)
+        let file = import_file(&review(), &both()).to_string();
+        assert!(
+            file.contains("spillway/review-code")
+                && file.contains("ci / audit")
+                && !file.contains("build")
+        );
+        assert!(!import_file(&without, &both())
             .to_string()
             .contains("required_status_checks"));
     }
@@ -583,7 +619,7 @@ mod tests {
     fn missing_and_extra_rulesets_have_one_side_only() {
         let mut other = on_github(&tags());
         other["name"] = json!("old\u{1b}[2J");
-        let all = compare(&[tags()], &[other], "main").unwrap();
+        let all = compare(&expecting(&[tags()]), &[other], "main").unwrap();
         assert_eq!(all[0].state, State::Missing);
         assert_eq!(all[0].id, None);
         assert!(all[0].points.iter().all(|p| p.actual.is_null() && !p.same));
@@ -603,7 +639,7 @@ mod tests {
         let mut found = on_github(&rule);
         found["conditions"]["ref_name"]["include"] = json!(["refs/heads/main"]);
         assert_eq!(one(&rule, found.clone()).state, State::Ok);
-        let elsewhere = compare(&[rule], &[found], "develop").unwrap();
+        let elsewhere = compare(&expecting(&[rule]), &[found], "develop").unwrap();
         assert_eq!(elsewhere[0].state, State::Gap);
     }
 
@@ -611,7 +647,12 @@ mod tests {
     fn the_ruleset_of_the_repository_comes_before_one_of_the_organisation() {
         let mut inherited = on_github(&tags());
         inherited["source_type"] = json!("Organization");
-        let all = compare(&[tags()], &[inherited, on_github(&tags())], "main").unwrap();
+        let all = compare(
+            &expecting(&[tags()]),
+            &[inherited, on_github(&tags())],
+            "main",
+        )
+        .unwrap();
         let read: Vec<_> = all.iter().map(|c| (c.state, c.inherited)).collect();
         assert_eq!(read, [(State::Ok, false), (State::Extra, true)]);
     }
@@ -623,14 +664,14 @@ mod tests {
             json!({"name": "a"}),
             json!({"name": "a", "rules": [{}]}),
         ] {
-            assert_eq!(compare(&[], &[bad], "main"), None);
+            assert_eq!(compare(&expecting(&[]), &[bad], "main"), None);
         }
     }
 
     #[test]
     fn the_file_to_import_is_an_active_ruleset_without_bypass() {
         assert_eq!(
-            import_file(&tags()),
+            import_file(&tags(), &both()),
             json!({"name": "Tags", "target": "tag", "enforcement": "active",
                 "conditions": {"ref_name": {"include": ["refs/tags/v*"], "exclude": []}},
                 "rules": [{"type": "deletion"}], "bypass_actors": []})

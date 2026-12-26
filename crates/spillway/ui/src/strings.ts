@@ -1371,7 +1371,7 @@ export const rulesetText = {
   declareLead:
     "Elles s'écrivent dans .spillway/project.toml et se relisent en pull request. Spillway lit toujours la version de la branche par défaut : un agent ne peut pas changer l'attendu depuis sa branche.",
   template: "Modèle de règles",
-  templateNote: "Le projet choisit ses branches. Spillway exige deux contrôles, la revue de la pull request et la revue de sécurité. La CI du projet les lance et les publie sous les noms spillway/review-code et spillway/review-security : sans résultat publié, GitHub bloque les fusions.",
+  templateNote: "Le projet choisit ses branches. Spillway exige deux contrôles, la revue de la pull request et la revue de sécurité. La CI du projet les lance et les publie sous les noms de [github.reviews] : sans résultat publié, GitHub bloque les fusions.",
   copyTemplate: "Copier le modèle",
   copyFailed: "La copie a échoué : sélectionnez le modèle.",
   templateCopied: "Modèle copié. Collez-le dans .spillway/project.toml.",
