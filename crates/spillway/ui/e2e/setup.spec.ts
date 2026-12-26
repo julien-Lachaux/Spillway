@@ -141,5 +141,5 @@ test("a workstation without a key gets one with the keyboard, before anything is
   expect(await axeViolations(page)).toEqual([]);
   await page.getByRole("button", { name: /^Copier la clé et ouvrir GitHub/ }).press("Enter");
   await page.getByRole("button", { name: "J'ai ajouté la clé, vérifier" }).press("Enter");
-  await expect(page.getByRole("button", { name: "Créer le dépôt" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Décrire le projet" })).toBeVisible();
 });

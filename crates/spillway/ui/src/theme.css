@@ -3291,6 +3291,10 @@ main > .actions {
   flex: 1 1 260px;
 }
 
+.review-gap {
+  color: var(--color-warning);
+}
+
 .repository-card ul {
   display: flex;
   flex: 1 1 260px;

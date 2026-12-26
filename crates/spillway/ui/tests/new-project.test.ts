@@ -161,7 +161,7 @@ describe("the form of a new project", () => {
       expect(open.mock.calls).toEqual([["ssh-key"]]);
       expect(await navigator.clipboard.readText()).toBe("ssh-ed25519 AAAAmade-up-workstation");
       await user.click(verify);
-      expect(await page.findByRole("button", { name: "Créer le dépôt" })).toBeTruthy();
+      expect(await page.findByRole("button", { name: "Décrire le projet" })).toBeTruthy();
     });
 
     it("creates one without a passphrase, and says what that allows", async () => {
@@ -214,7 +214,7 @@ describe("the form of a new project", () => {
       expect([field.value, document.activeElement]).toEqual(["", field]);
       expect(await axeViolations()).toEqual([]);
       await user.type(field, "right{Enter}");
-      expect(await page.findByRole("button", { name: "Créer le dépôt" })).toBeTruthy();
+      expect(await page.findByRole("button", { name: "Décrire le projet" })).toBeTruthy();
     });
 
     it("finds a public key again, with a passphrase or not", async () => {

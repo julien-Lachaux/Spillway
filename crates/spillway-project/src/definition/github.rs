@@ -5,7 +5,9 @@ use std::collections::BTreeSet;
 
 use serde::Deserialize;
 use serde_json::Value;
+use toml_edit::{DocumentMut, InlineTable, Item, Table};
 
+use super::isolation::set;
 use super::{validate_toml, Level, Problem, Report, Severity, DEFINITION_PATH};
 
 /// The `github` table. Empty when the project expects nothing.
@@ -101,6 +103,52 @@ pub fn github_settings(text: &str) -> Result<GithubSettings, Vec<Problem>> {
         None => Ok(GithubSettings::default()),
         Some(github) => GithubSettings::deserialize(github).map_err(|_| problems),
     }
+}
+
+/// The definition with the two reviews reported by the checks `code` and `security`; the rest of the
+/// file stays as it is. Refused when the file, or what it would become, is not valid.
+pub fn set_reviews(text: &str, code: &str, security: &str) -> Result<String, Vec<Problem>> {
+    // First, so that the problems found are the file's own.
+    let before = github_settings(text)?;
+    if before.reviews.names() == [code, security] {
+        return Ok(text.into());
+    }
+    let cannot = || {
+        vec![Problem {
+            severity: Severity::Error,
+            code: "invalid_toml".into(),
+            file: DEFINITION_PATH.into(),
+            line: None,
+            pointer: "/github".into(),
+            message: "the definition cannot be edited".into(),
+            hint: "Edit it by hand.".into(),
+        }]
+    };
+    let mut document: DocumentMut = text.parse().map_err(|_| cannot())?;
+    let github = document.entry("github").or_insert_with(|| {
+        let mut table = Table::new();
+        // Its own header would say nothing: `[github.reviews]` is enough.
+        table.set_implicit(true);
+        Item::Table(table)
+    });
+    let inline = github.is_inline_table();
+    let reviews = github
+        .as_table_like_mut()
+        .ok_or_else(cannot)?
+        .entry("reviews")
+        .or_insert_with(|| {
+            if inline {
+                return Item::Value(InlineTable::new().into());
+            }
+            let mut table = Table::new();
+            table.decor_mut().set_prefix("\n");
+            Item::Table(table)
+        });
+    set(&mut reviews["code"], code);
+    set(&mut reviews["security"], security);
+    let changed = document.to_string();
+    github_settings(&changed)?;
+    Ok(changed)
 }
 
 /// What the schema cannot say in words that help. The tree may be schema-invalid: an entry with a
@@ -392,6 +440,54 @@ mod tests {
         for name in ["~DEFAULT_BRANCH", "~ALL", "v[0-9]*", "équipe/**/*"] {
             let body = format!("branches = [\"{name}\"]\nblock_deletion = true");
             assert!(one(&body).is_ok(), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_two_reviews_change_and_the_rest_stays() {
+        let names = |text: &str| {
+            let found = github_settings(text).unwrap().reviews;
+            [found.code, found.security]
+        };
+        for before in [
+            HEAD.to_string(),
+            format!("{HEAD}\n[github]\ndefault_branch = \"main\" # kept\n\n{REVIEWED}"),
+            format!("{HEAD}\n{REVIEWED}"),
+            format!("{HEAD}\n[github.reviews]\ncode = \"Old\" # why\n"),
+            format!("github = {{ default_branch = \"main\" }}\n{HEAD}"),
+            format!("github.reviews.code = \"Old\"\n{HEAD}"),
+        ] {
+            let after = set_reviews(&before, "Code review", "ci / \"security\"").unwrap();
+            assert_eq!(
+                names(&after),
+                ["Code review", "ci / \"security\""],
+                "{after}"
+            );
+            for line in before.lines().filter(|l| l.ends_with("# kept")) {
+                assert!(after.contains(line), "{after}");
+            }
+            assert_eq!(before.contains("# why"), after.contains("# why"));
+            let rules = |text: &str| github_settings(text).unwrap().rules;
+            assert_eq!(rules(&before), rules(&after));
+            // Once more: nothing to change.
+            let again = set_reviews(&after, "Code review", "ci / \"security\"").unwrap();
+            assert_eq!(again, after);
+        }
+        let added = set_reviews(HEAD, "a", "b").unwrap();
+        let table = "\n[github.reviews]\ncode = \"a\"\nsecurity = \"b\"\n";
+        assert_eq!(added, format!("{HEAD}{table}"));
+    }
+
+    #[test]
+    fn two_reviews_that_would_not_be_valid_are_refused() {
+        for (text, code, security) in [
+            (HEAD, "same", "same"),
+            (HEAD, "", "b"),
+            (HEAD, "a\n", "b"),
+            ("not toml [", "a", "b"),
+            ("schema_version = 1\n", "a", "b"),
+        ] {
+            assert!(set_reviews(text, code, security).is_err(), "{text} {code}");
         }
     }
 }

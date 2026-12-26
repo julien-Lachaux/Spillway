@@ -141,6 +141,8 @@ commands! {
     github_known();
     github_rule_files(repository: String, rules: Vec<String>);
     github_repository_open(repository: String, page: String, rule: Option<u64>);
+    github_reviews(repository: String);
+    github_reviews_change(repository: String, code: String, security: String);
     approvals();
     approve(commands: Vec<Value>, passphrase: Option<String>);
     task_lower_level(orchestrator: String, task: String, level: u32);
