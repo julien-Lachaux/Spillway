@@ -25,22 +25,22 @@ impl IsolationModes {
         self.container > 0 && self.shared > 0
     }
 
-    /// Whether `environment.check` passes: agents that ask for a container cannot start yet.
+    /// Whether `environment.check` passes.
     pub fn ok(&self) -> bool {
-        self.container == 0
+        !self.mixed()
     }
 
     pub fn message(&self) -> String {
         let mut text = if self.mixed() {
             format!(
-                "projects mix agent isolation modes ({} container, {} shared): containers are \
-                 not available yet, and the shared agents can reach every worktree",
+                "projects mix agent isolation modes ({} container, {} shared): the \
+                 shared agents can reach every worktree, which cancels the protection of the \
+                 others",
                 self.container, self.shared
             )
         } else if self.container > 0 {
             format!(
-                "projects ask for containers for their agents ({}): containers are not \
-                 available yet, so these agents cannot start",
+                "every project runs its agents in containers ({})",
                 self.container
             )
         } else {
@@ -71,7 +71,7 @@ pub fn isolation_modes(root: &Path) -> IsolationModes {
     modes
 }
 
-fn folders(dir: &Path) -> Vec<PathBuf> {
+pub fn folders(dir: &Path) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -87,7 +87,11 @@ pub fn repos(root: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     for folder in folders(root) {
         if folder.join(".spillway-group").is_file() {
-            found.extend(folders(&folder).into_iter().map(|p| p.join("repo")));
+            // The shared context may hold a folder of that name: it is not a project.
+            let projects = folders(&folder)
+                .into_iter()
+                .filter(|p| !p.ends_with("context"));
+            found.extend(projects.map(|p| p.join("repo")));
         } else {
             found.push(folder.join("repo"));
         }
@@ -145,13 +149,14 @@ mod tests {
         project(root, "one", Some(CONTAINER));
         project(root, "group/two", Some(CONTAINER));
         std::fs::write(root.join("group/.spillway-group"), "").unwrap();
+        project(root, "group/context", Some(CONTAINER));
         std::fs::create_dir(root.join("not-a-project")).unwrap();
         std::fs::write(root.join("file"), "").unwrap();
         let modes = isolation_modes(root);
         assert_eq!((modes.container, modes.shared), (2, 0));
         assert!(!modes.mixed());
-        assert!(!modes.ok());
-        assert!(modes.message().contains("cannot start"));
+        assert!(modes.ok());
+        assert!(modes.message().contains("in containers (2)"));
 
         project(root, "three", None);
         let modes = isolation_modes(root);
