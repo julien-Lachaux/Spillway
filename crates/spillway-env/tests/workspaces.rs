@@ -1724,10 +1724,10 @@ fn no_agent_runs_on_the_environment_for_a_project_that_asks_for_containers() {
     fs::write(&in_worktree, format!("{DEFINITION}{CONTAINERS}")).unwrap();
     no_agent(&m, "one container per agent");
 
-    // `shared`, said aloud.
+    // `standard`, said aloud.
     fs::write(
         &in_worktree,
-        format!("{DEFINITION}[agents]\nisolation = \"shared\"\n"),
+        format!("{DEFINITION}[agents]\nisolation = \"standard\"\n"),
     )
     .unwrap();
     data(&m.rpc("agent.start", start_args()));
