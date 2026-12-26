@@ -31,7 +31,7 @@ export const screens: [string, string, string, string][] = [
   ["group", "#/groups/tools", "tools", "Projets du groupe"],
   ["new-task", "#/tasks/new", "Nouvelle tâche", "Consignes"],
   ["welcome", "#/welcome", "Premiers pas", "spillway github link"],
-  ["add-environment", "#/add-environment", "Ajouter un environnement", "Connexion SSH par clé seulement"],
+  ["add-environment", "#/add-environment", "Ajouter un environnement", "Serveur distant (SSH)"],
   ["link-github", "#/link-github", "Lier un compte GitHub", "Le jeton reste dans le trousseau"],
   ["new-project", "#/new-project", "Ajouter un projet", "Aucun compte GitHub n'est lié."],
   ["notifications", "#/notifications", "Notifications", "Tout marquer comme lu"],

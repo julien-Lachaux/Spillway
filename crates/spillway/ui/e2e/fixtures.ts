@@ -60,7 +60,7 @@ export async function axeViolations(page: Page): Promise<string[]> {
 }
 
 /** Opens a drop-down and clicks the option of that name. */
-export async function choose(page: Page, field: Locator, name: string): Promise<void> {
+export async function choose(page: Page, field: Locator, name: string | RegExp): Promise<void> {
   await field.click();
   await page.getByRole("option", { name, exact: true }).click();
 }
