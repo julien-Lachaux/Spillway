@@ -10,7 +10,7 @@ mod executable;
 
 use executable::write_executable;
 use std::fs;
-use std::io::Write;
+use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
@@ -821,4 +821,51 @@ fn runs_need_the_runner_role_and_may_be_none() {
         &format!("{SETTINGS}SPILLWAY_ROLES=dev\n"),
     );
     failure(&m.run(&["run", "list", "--json"]), "invalid_request", 2);
+}
+
+#[test]
+fn the_gateway_starts_with_a_right_list_only() {
+    let dir = TempDir::new().unwrap();
+    let list = dir.path().join("egress.toml");
+    let gateway = |port: u16| {
+        let mut command = Command::new(BIN);
+        command
+            .env_clear()
+            .env("SPILLWAY_TEST_GATEWAY_PORT", port.to_string())
+            .arg("egress")
+            .arg(&list);
+        command
+    };
+    let missing = gateway(0).output().unwrap();
+    assert_eq!(missing.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("cannot read the list"));
+    fs::write(&list, "domains = [\"secret-looking value\"]").unwrap();
+    let wrong = gateway(0).output().unwrap();
+    assert_eq!(wrong.status.code(), Some(1));
+    let message = String::from_utf8_lossy(&wrong.stderr).into_owned();
+    assert!(message.contains("domain 1 is not a name"), "{message}");
+    assert!(!message.contains("secret-looking"), "{message}");
+
+    fs::write(&list, "domains = [\"api.example.com\"]").unwrap();
+    let port = {
+        let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        free.local_addr().unwrap().port()
+    };
+    let mut running = gateway(port).stdout(Stdio::piped()).spawn().unwrap();
+    let mut lines = BufReader::new(running.stdout.take().unwrap()).lines();
+    assert_eq!(lines.next().unwrap().unwrap(), "gateway: ready");
+    let mut client = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    client
+        .write_all(b"CONNECT example.net:443 HTTP/1.1\r\n\r\n")
+        .unwrap();
+    let mut answer = String::new();
+    client.read_to_string(&mut answer).unwrap();
+    let refusal = lines.next().unwrap().unwrap();
+    running.kill().unwrap();
+    running.wait().unwrap();
+    assert!(answer.starts_with("HTTP/1.1 403 "), "{answer}");
+    assert!(
+        refusal.starts_with("gateway: refused: example.net"),
+        "{refusal}"
+    );
 }

@@ -160,7 +160,9 @@ asks for this mode gets no agent until it is complete.
   it needs is **its own clone** (or read-only objects): a shared `.git` folder would let it write
   hooks and configuration that run on the environment.
 - **Commits are made outside the container**, and the clone's `.git` folder is never mounted. Git on
-  the environment never runs in the worktree with the folder's configuration or hooks.
+  the environment never runs in the worktree with the folder's configuration or hooks. It is told where
+  the Git data is, does not enter a repository that the agent left in the worktree (it is left out of the
+  commit), and makes no commit for a project with submodules: Git would run in their folders.
 - With SELinux enforcing, a container cannot read a mounted folder that is not relabelled: the
   engine adapter has to handle it, without turning confinement off, and it must be tried there.
 - Network: an egress proxy with a list of allowed **domain names**, kept by the operator, one per
