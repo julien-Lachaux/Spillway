@@ -242,4 +242,28 @@ const programs = computed(() => {
 h3 {
   margin-top: 22px;
 }
+
+/* Little room: the rubrics go above the pane, which gets the whole width. */
+@container content (max-width: 820px) {
+  .split {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+  }
+
+  .sub-nav {
+    width: auto;
+  }
+
+  .sub-nav ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .pane {
+    flex: none;
+    min-width: 0;
+  }
+}
 </style>

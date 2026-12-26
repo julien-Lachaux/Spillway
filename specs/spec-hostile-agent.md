@@ -147,7 +147,8 @@ agent, as `container` does today.
 
 ### Step 2: the agent in a container (container mode)
 
-Described, not to be built now.
+Being built since 2026-12-26: `spec-container-engine.md`, section 7.2, says what exists. A project that
+asks for this mode gets no agent until it is complete.
 
 - Created through the engine trait, which cannot express a privileged container, the
   environment's network or an engine socket. Read-only root, all capabilities dropped,

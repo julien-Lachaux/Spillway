@@ -54,7 +54,10 @@ body {
   color: var(--color-text);
 }
 
+/* The content area: grids follow the room it has, never the width of the window, so that a panel
+   beside it reorganises them too. */
 main {
+  container: content / inline-size;
   padding: 18px 22px 32px;
 }
 
@@ -900,10 +903,11 @@ main section > h2 {
   margin-bottom: 8px;
 }
 
+/* A grid short of room takes fewer columns, so that each block gets more width. */
 .tiles,
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
   gap: 12px;
 }
 
@@ -926,6 +930,7 @@ main section > h2 {
 
 .card-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
   gap: 0.5rem;
@@ -1115,11 +1120,6 @@ code {
     display: flex;
     flex-wrap: wrap;
   }
-
-  .tiles,
-  .cards {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 .status-line {
@@ -1159,6 +1159,7 @@ code {
 
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.25rem;
   margin-top: 1.5rem;
   border-bottom: 1px solid var(--color-divider);
@@ -1708,7 +1709,14 @@ td.worktree {
   margin-top: 0;
 }
 
-@media (min-width: 1100px) {
+/* The wide card takes a whole row, or two columns of three: a span of two in a grid of one column
+   would add a column outside it. */
+.detail-cards > .wide {
+  grid-column: 1 / -1;
+}
+
+/* Three columns of 310px and their gaps. */
+@container content (min-width: 954px) {
   .detail-cards > .wide {
     grid-column: span 2;
   }
@@ -1820,19 +1828,7 @@ td.worktree {
 
 /* Overview. */
 .kpis {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-@media (max-width: 1000px) {
-  .kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 40rem) {
-  .kpis {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
 }
 
 .tile a.detail {
@@ -2175,7 +2171,7 @@ tr.is-stale > td a {
 /* The two measures of the wide card, side by side, the value large. */
 .resources {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   gap: 6px 18px;
 }
 
@@ -2355,7 +2351,7 @@ tr.is-stale > td a {
 
 .form .two {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 0 0.75rem;
 }
 
@@ -2559,4 +2555,44 @@ tr.is-stale > td a {
 
 .diff .skipped {
   color: var(--color-muted);
+}
+
+/* No text leaves its block: what stays on one line elsewhere wraps inside a card. A table in a
+   frame of its own scrolls there instead. */
+.card :is(.badge, .chip, .stale-tag) {
+  max-width: 100%;
+  white-space: normal;
+}
+
+.card > table {
+  overflow-wrap: anywhere;
+}
+
+.card > table thead th {
+  white-space: normal;
+}
+
+/* Little room: a label goes above its value, and a button below its text. */
+@container content (max-width: 480px) {
+  .card dl,
+  .card.kv dl,
+  .pairs {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 2px;
+  }
+
+  .card dd,
+  .pairs dd {
+    margin-bottom: 6px;
+  }
+
+  .todo li,
+  .issues li {
+    flex-wrap: wrap;
+  }
+
+  /* The whole line beside the rail. */
+  .todo li > div {
+    flex-basis: calc(100% - 15px);
+  }
 }
