@@ -13,6 +13,7 @@ mod command_line;
 mod egress;
 mod engine;
 mod environment;
+mod forward;
 mod identity;
 mod install;
 mod journal;
@@ -25,6 +26,7 @@ mod projects;
 mod repo;
 mod requests;
 mod runs;
+mod sandbox;
 mod settings;
 mod update;
 mod workspaces;
@@ -110,6 +112,9 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
         // In a gateway container: there is no machine to look at.
         Invocation::Egress { list } => {
             return egress::run(&list).map(|()| Output::Text(String::new()));
+        }
+        Invocation::Forward { target } => {
+            return forward::run(&target).map(|()| Output::Text(String::new()));
         }
         Invocation::Rpc
         | Invocation::Setup(_)

@@ -32,9 +32,9 @@ pub struct Pending {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Mode {
     pub repository: String,
-    /// One of [`ISOLATIONS`]: `shared` is the default.
+    /// One of [`ISOLATIONS`]: `standard` is the default.
     pub isolation: &'static str,
-    /// The default image of the agents, kept when the mode is `shared`.
+    /// The default image of the agents, kept when the mode is `standard`.
     pub image: Option<String>,
     /// The project declares commands for its workspaces, which do not run in container mode.
     pub has_up_command: bool,
@@ -283,7 +283,7 @@ mod tests {
     #[test]
     fn the_mode_comes_from_the_definition() {
         let found = mode("acme/demo", TEXT, None).unwrap();
-        assert_eq!((found.isolation, found.has_up_command), ("shared", false));
+        assert_eq!((found.isolation, found.has_up_command), ("standard", false));
         let image = format!("example.com/a@sha256:{}", "0".repeat(64));
         let text = format!(
             "{TEXT}[workspace]\nup = [\"true\"]\n\
@@ -327,11 +327,11 @@ mod tests {
         let before = std::fs::read_to_string(&victim).unwrap();
         let folder = clone.path().join(".spillway");
         std::os::unix::fs::symlink(outside.path(), &folder).unwrap();
-        assert!(edit(clone.path(), "shared", None).is_err());
+        assert!(edit(clone.path(), "standard", None).is_err());
         std::fs::remove_file(&folder).unwrap();
         std::fs::create_dir(&folder).unwrap();
         std::os::unix::fs::symlink(&victim, folder.join("project.toml")).unwrap();
-        assert!(edit(clone.path(), "shared", None).is_err());
+        assert!(edit(clone.path(), "standard", None).is_err());
         assert_eq!(std::fs::read_to_string(&victim).unwrap(), before);
     }
 }

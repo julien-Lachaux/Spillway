@@ -58,7 +58,7 @@ Commands:
   key <owner/repo> --env <env> [--rotate]
                         state of the deploy key: active, revoked or absent; --rotate
                         makes a new one
-  mode <owner/repo> [shared|container] [--image <ref>]
+  mode <owner/repo> [standard|container] [--image <ref>]
                         how its agents are isolated; with a mode, open the pull request
                         that changes it (container: --image, pinned by digest, unless
                         the project declares one)

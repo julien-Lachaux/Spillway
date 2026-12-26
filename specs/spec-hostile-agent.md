@@ -92,10 +92,10 @@ The mode is chosen **per project**:
 **Only once its escape suite passes may Spillway claim that a mode keeps an agent in its
 workspace.** Until then, the documentation keeps saying it does not.
 
-The definition has `agents.isolation = "shared" | "container"` today: `shared` is the standard mode.
-Adding `sandbox`, and renaming `shared` or not, belongs to the sandbox card, with a schema
-migration if a value changes. A project that asks for a mode Spillway cannot provide gets no
-agent, as `container` does today.
+The definition has `agents.isolation = "standard" | "container"` today. `standard` was named `shared`
+until 2026-12-26 (operator's decision). It is renamed in schema version 1, which no release has published:
+a definition that says `shared` is refused until it is edited. `sandbox` comes with that mode. A project
+that asks for a mode Spillway cannot provide gets no agent.
 
 ### Order
 
@@ -149,8 +149,8 @@ agent, as `container` does today.
 
 Built on 2026-12-26, without the broker: `spec-container-engine.md`, section 7.2, and `spillway-env`
 (`docs`, "Agents in containers"). An isolated agent has no door to `spillway-env` at all, which is
-stricter; it cannot restart its workspace nor submit its runs. A project that declares `workspace.up`
-gets no workspace in this mode until step 3 is built.
+stricter; it cannot restart its workspace nor submit its runs. The application of its workspace is
+step 3's.
 
 - Created through the engine trait, which cannot express a privileged container, the
   environment's network or an engine socket. Read-only root, all capabilities dropped,
@@ -184,7 +184,11 @@ workspace only (read it, restart it, read its logs, submit its runs) and refuses
 
 ### Step 3: no project code on the environment (container mode)
 
-Described, not to be built now.
+Built on 2026-12-26 for the workspace's containers (`spec-container-engine.md`, section 7.3): the project
+declares them in `workspace.containers`. Not built: image builds (the operator pulls the images), and
+the runs in containers. Two choices are stricter than the text below: the proxy is not on the network
+of the workspace, a front of Spillway's own forwards to it; and these containers have no way out, not
+even to the domain names the agent may reach.
 
 For a project with `agents.isolation = "container"`:
 

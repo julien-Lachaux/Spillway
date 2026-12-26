@@ -1,0 +1,26 @@
+{
+  "defaultAction": "SCMP_ACT_ERRNO",
+  "defaultErrnoRet": 38,
+  "defaultErrno": "ENOSYS",
+  "archMap": [
+    {
+      "architecture": "SCMP_ARCH_X86_64",
+      "subArchitectures": ["SCMP_ARCH_X86", "SCMP_ARCH_X32"]
+    }
+  ],
+  "syscalls": [
+    { "names": ["accept", "read", "socketcall"], "action": "SCMP_ACT_ALLOW", "args": [] },
+    {
+      "names": ["socket"],
+      "action": "SCMP_ACT_ALLOW",
+      "args": [{ "index": 0, "value": 16, "valueTwo": 0, "op": "SCMP_CMP_NE" }],
+      "excludes": { "caps": ["CAP_AUDIT_WRITE"] }
+    },
+    {
+      "names": ["socket"],
+      "action": "SCMP_ACT_ALLOW",
+      "args": null,
+      "includes": { "caps": ["CAP_AUDIT_WRITE"] }
+    }
+  ]
+}

@@ -11,7 +11,7 @@ use semver::Version;
 use spillway_common::envelope::{ContractError, ErrorCode};
 use spillway_common::workspace::{ApplicableLimits, LimitOrigin};
 use spillway_engine::{DeclaredLimits, ResourceLimits};
-use spillway_project::definition::{self, Level, Severity};
+use spillway_project::definition::{self, Level, Severity, WorkspaceContainer};
 
 use super::store::canonical;
 use crate::machine::read_bounded;
@@ -100,6 +100,8 @@ pub struct Definition {
     pub reads: Vec<String>,
     pub timeout_seconds: Option<u64>,
     pub limits: DeclaredLimits,
+    /// For an isolated project, instead of `up` and `down`.
+    pub containers: BTreeMap<String, WorkspaceContainer>,
 }
 
 impl Definition {
@@ -168,7 +170,10 @@ fn parse_definition(text: &str) -> Result<Definition, ContractError> {
         .and_then(toml::Value::as_table)
         .unwrap_or(&empty);
     let number = |v: &toml::Value| v.as_float().or_else(|| v.as_integer().map(|n| n as f64));
+    let containers = definition::workspace_containers(text)
+        .map_err(|_| broken("workspace.containers cannot be read".into()))?;
     Ok(Definition {
+        containers,
         up: argv("up")?,
         down: argv("down")?,
         reads: argv("reads")?.unwrap_or_default(),
@@ -269,7 +274,7 @@ pub fn rule_runs(text: &str) -> Vec<(String, Vec<String>)> {
 }
 
 /// `<n>k`, `<n>m` or `<n>g`, in bytes.
-fn memory_bytes(text: &str) -> Option<u64> {
+pub fn memory_bytes(text: &str) -> Option<u64> {
     let shift = match text.chars().last()? {
         'k' => 10,
         'm' => 20,
