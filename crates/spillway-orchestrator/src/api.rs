@@ -21,7 +21,7 @@ use crate::publication;
 use crate::rules;
 use crate::scheduler::{self, note};
 use crate::store::{Project, Store};
-use crate::task::{Card, Change, Progress, State, Task, FORMAT};
+use crate::task::{Card, Change, Progress, State, Task, WaitingReason, FORMAT};
 
 const READS: [&str; 9] = [
     "rule.list",
@@ -34,7 +34,7 @@ const READS: [&str; 9] = [
     "task.show",
     "task.log",
 ];
-const MUTATIONS: [&str; 15] = [
+const MUTATIONS: [&str; 16] = [
     "configuration.import",
     "rule.enable",
     "project.stop",
@@ -45,6 +45,7 @@ const MUTATIONS: [&str; 15] = [
     "project.assign",
     "task.create",
     "task.approve",
+    "task.lower-level",
     "task.stop",
     "task.retry",
     "task.publication",
@@ -228,21 +229,34 @@ pub fn read(
             rules::runs(store, project, required(args, "rule")?)
         }
         "provider.list" => {
-            request.allow_args(&["test"])?;
+            request.allow_args(&["test", "provider"])?;
             let test = match args.get("test") {
                 None | Some(Value::Null) => false,
                 Some(value) => value
                     .as_bool()
                     .ok_or_else(|| Failure::invalid("`test` must be true or false"))?,
             };
-            providers(store, environments, test)
+            let only = match args.get("provider") {
+                None | Some(Value::Null) => None,
+                Some(value) => Some(
+                    value
+                        .as_str()
+                        .ok_or_else(|| Failure::invalid("`provider` must be a name"))?,
+                ),
+            };
+            providers(store, environments, test, only)
         }
         _ => Err(Failure::new("internal", "this command is not a read")),
     }
 }
 
 /// What each development environment of the managed projects says about its providers.
-fn providers(store: &Store, environments: &dyn Environments, test: bool) -> Result<Value, Failure> {
+fn providers(
+    store: &Store,
+    environments: &dyn Environments,
+    test: bool,
+    only: Option<&str>,
+) -> Result<Value, Failure> {
     let mut names: Vec<String> = store
         .projects()?
         .into_values()
@@ -262,15 +276,26 @@ fn providers(store: &Store, environments: &dyn Environments, test: bool) -> Resu
         if !dev {
             continue;
         }
-        let Ok(answer) = environments.call(&name, "provider.check", json!({"test": test})) else {
+        let mut args = json!({"test": test});
+        // Only when asked: an older environment refuses the argument.
+        if let Some(only) = only {
+            args["provider"] = only.into();
+        }
+        let Ok(answer) = environments.call(&name, "provider.check", args) else {
             unreachable.push(name);
             continue;
         };
         for p in answer["providers"].as_array().into_iter().flatten() {
-            providers.push(json!({
+            let mut entry = json!({
                 "environment": name, "provider": p["provider"],
                 "configured": p["configured"], "responds": p["responds"],
-            }));
+            });
+            for key in ["quota", "note"] {
+                if p[key].is_string() {
+                    entry[key] = p[key].clone();
+                }
+            }
+            providers.push(entry);
         }
     }
     Ok(json!({ "providers": providers, "unreachable": unreachable }))
@@ -342,6 +367,7 @@ pub fn mutate(store: &Store, cx: &Context, request: &Request) -> Result<Value, F
         "rule.enable" => enable(store, cx, request),
         "task.create" => create(store, cx, request),
         "task.approve" => approve(store, cx, request),
+        "task.lower-level" => lower_level(store, cx, request),
         "task.stop" => stop(store, cx, request),
         "task.retry" => retry(store, cx, request),
         "project.stop" => moving::stop(store, cx, request),
@@ -636,6 +662,67 @@ fn approve(store: &Store, cx: &Context, request: &Request) -> Result<Value, Fail
     Ok(json!({ "task": task }))
 }
 
+/// The operator's other answer to a task that waits for the top level: a lower one. Only an
+/// explicit request does it, and only downwards; the pick itself never goes down.
+fn lower_level(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failure> {
+    request.allow_args(&["task", "level"])?;
+    if request.actor != Actor::Operator {
+        return Err(Failure::new(
+            "not_permitted",
+            "task.lower-level is for the operator",
+        ));
+    }
+    let mut task = store.task(required(&request.args, "task")?)?;
+    if task.waiting_reason != Some(WaitingReason::Approval) {
+        return Err(Failure::new(
+            "invalid_state",
+            "the task does not wait for an approval",
+        ));
+    }
+    let matrix = (cx.matrix)()?;
+    let top = matrix.top_level();
+    let level = request
+        .args
+        .get("level")
+        .and_then(Value::as_u64)
+        .and_then(|l| u32::try_from(l).ok())
+        .ok_or_else(|| Failure::invalid("`level` must be a whole number"))?;
+    if level < 1 || level >= task.level || level >= top {
+        return Err(Failure::invalid(
+            "`level` must be under the level of the task and under the highest one",
+        ));
+    }
+    // Both would send it back to the top level, and the operator would be asked again.
+    if matrix.project_is_level_5_by_default(&task.project)
+        || matrix.agent_is_level_5_by_default(&task.agent)
+    {
+        return Err(Failure::new(
+            "invalid_state",
+            "the project or the agent role uses the highest level by default",
+        ));
+    }
+    let steps = scheduler::failures(&task) / matrix.parameters.max_failures.max(1) as u32;
+    if level.saturating_add(steps) >= top {
+        return Err(Failure::new(
+            "invalid_state",
+            "the failures of the task would take it back to the highest level",
+        ));
+    }
+    let from = task.level;
+    // It still waits to be started: the next look of the scheduler says for what.
+    task.waiting_reason = None;
+    task.level = level;
+    task.approval = None;
+    task.not_before = None;
+    note(
+        &mut task,
+        cx.now,
+        format!("level lowered from {from} to {level} by {}", request.actor),
+    );
+    save(store, &mut task)?;
+    Ok(json!({ "task": task }))
+}
+
 fn stop(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failure> {
     request.allow_args(&["task"])?;
     let task = store.task(required(&request.args, "task")?)?;
@@ -662,4 +749,134 @@ fn retry(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failur
 fn save(store: &Store, task: &mut Task) -> Result<(), Failure> {
     task.revision += 1;
     store.save_task(task)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::activation::Switches;
+    use crate::environments::CallError;
+    use crate::task::{sample, Attempt};
+
+    struct NoEnvironment;
+
+    impl Environments for NoEnvironment {
+        fn call(&self, _: &str, _: &str, _: Value) -> Result<Value, CallError> {
+            Err(CallError::Unreachable("none".into()))
+        }
+    }
+
+    /// Levels 1 to 5, one model each; `demo-top` is at level 5 by default.
+    fn matrix() -> Matrix {
+        let mut text = String::from("format = 1\n");
+        for level in 1..=5 {
+            let validation = if level == 5 {
+                "validation = true\n"
+            } else {
+                ""
+            };
+            text += &format!(
+                "[[levels]]\nnumber = {level}\nmeaning = \"m\"\n\
+                 [[models]]\nid = \"p/m{level}@1\"\nprovider = \"p\"\naccess = \"free\"\n\
+                 level = {level}\n{validation}"
+            );
+        }
+        text += "[projects.demo-top]\ndefault_level_5 = true\n";
+        Matrix::parse(&text).unwrap()
+    }
+
+    fn waiting() -> Task {
+        let mut task = sample();
+        task.level = 5;
+        task.waiting_reason = Some(WaitingReason::Approval);
+        task
+    }
+
+    /// The task after `task.lower-level`, or the code of the refusal and the task as kept.
+    fn lower(task: Task, level: u32, actor: Actor) -> Result<Task, (String, Box<Task>)> {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store {
+            root: folder.path().to_path_buf(),
+            switches: Switches::Declared,
+        };
+        std::fs::create_dir(folder.path().join("tasks")).unwrap();
+        store.save_task(&task).unwrap();
+        let matrix = || Ok(matrix());
+        let cx = Context {
+            now: "2026-12-26T00:00:00Z",
+            time: "2026-12-26T00:00:00Z".parse().unwrap(),
+            new_id: &|| Ok("id".into()),
+            matrix: &matrix,
+            environments: &NoEnvironment,
+            journal: &folder.path().join("attempts.jsonl"),
+        };
+        let request = Request {
+            command: "task.lower-level".into(),
+            args: json!({ "task": task.id, "level": level })
+                .as_object()
+                .unwrap()
+                .clone(),
+            actor,
+        };
+        let done = mutate(&store, &cx, &request);
+        let kept = store.task(&task.id).unwrap();
+        match done {
+            Ok(_) => Ok(kept),
+            Err(e) => Err((e.code.to_string(), Box::new(kept))),
+        }
+    }
+
+    #[test]
+    fn the_operator_lowers_a_task_that_waits_for_the_top_level() {
+        let kept = lower(waiting(), 4, Actor::Operator).unwrap();
+        assert_eq!(
+            (kept.level, kept.waiting_reason, kept.state),
+            (4, None, State::Waiting)
+        );
+        assert_eq!(kept.approval, None);
+        assert!(kept.log[0].message.contains("lowered from 5 to 4"));
+    }
+
+    #[test]
+    fn a_level_is_only_lowered_on_request_and_when_it_changes_something() {
+        let refused = |task: Task, level, actor| {
+            let before = task.level;
+            let (code, kept) = lower(task, level, actor).unwrap_err();
+            assert_eq!(kept.level, before);
+            code
+        };
+        assert_eq!(refused(waiting(), 4, Actor::Orchestrator), "not_permitted");
+        let mut free = waiting();
+        free.waiting_reason = None;
+        assert_eq!(refused(free, 4, Actor::Operator), "invalid_state");
+        // Never upwards, nor at the top, nor under level 1.
+        for level in [0, 5, 6] {
+            assert_eq!(
+                refused(waiting(), level, Actor::Operator),
+                "invalid_request"
+            );
+        }
+        let mut low = waiting();
+        low.level = 2;
+        assert_eq!(refused(low, 3, Actor::Operator), "invalid_request");
+        let mut by_default = waiting();
+        by_default.project = "demo-top".into();
+        assert_eq!(refused(by_default, 4, Actor::Operator), "invalid_state");
+        let mut failed = waiting();
+        failed.attempts = vec![
+            Attempt {
+                number: 1,
+                agent: "dev-back".into(),
+                model: "p/m4@1".into(),
+                level: 4,
+                tests: Some("red".into()),
+                outcome: Some("done".into()),
+                journal_id: None,
+                refused: false,
+            };
+            2
+        ];
+        assert_eq!(refused(failed.clone(), 4, Actor::Operator), "invalid_state");
+        assert_eq!(lower(failed, 3, Actor::Operator).unwrap().level, 3);
+    }
 }

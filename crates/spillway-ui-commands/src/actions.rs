@@ -6,9 +6,12 @@ use serde_json::{json, Map, Value};
 use spillway::client::{self, Environment};
 use spillway::deploy;
 use spillway::environments::{self, Entry, LOCAL};
+use spillway::failure::usage;
 use spillway::moving::{self, Stopped};
 use spillway::transport::Program;
+use spillway::versions::is_update;
 use spillway_common::environment::{Check, EnvironmentInfo, Kind as EnvironmentKind};
+use spillway_common::identity::IdentityStatus;
 use spillway_common::repository::{PreparedKey, Repository};
 use spillway_common::workspace::{Route, Workspace};
 use spillway_routing::plain;
@@ -74,10 +77,17 @@ pub(crate) struct PublicKey {
 /// Workspaces at once on the workstation, as `spillway env set-limit` bounds them.
 const LOCAL_WORKSPACES_MAX: u32 = 16;
 
+/// What an environment did with a `environment.request-*` command.
 #[derive(Debug, Serialize)]
-pub(crate) struct LimitAsked {
+pub(crate) struct Asked {
     /// The environment has taken the request and has not applied it yet.
     pending: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct LatestRelease {
+    /// `None`: no release is published.
+    latest: Option<String>,
 }
 
 impl<F: Fleet> App<F> {
@@ -335,7 +345,8 @@ impl<F: Fleet> App<F> {
         self.changed();
         // Nor its own thresholds: another machine may get this name.
         let mut kept = settings::load(&self.config)?;
-        if kept.environment_thresholds.remove(name).is_some() {
+        let owned = kept.environment_thresholds.remove(name).is_some();
+        if kept.defaults.forget(name) || owned {
             settings::save(&self.config, &kept)?;
         }
         lock(&self.curves).forget(name);
@@ -390,7 +401,7 @@ impl<F: Fleet> App<F> {
         environment: &str,
         key: &str,
         value: u32,
-    ) -> Result<LimitAsked, CommandError> {
+    ) -> Result<Asked, CommandError> {
         let refused = |why: &str| CommandError::new("invalid_request", why);
         if !["max_workspaces", "max_runs"].contains(&key) || value == 0 {
             return Err(refused("a limit is a whole number of workspaces or runs"));
@@ -406,16 +417,103 @@ impl<F: Fleet> App<F> {
             }
         }
         let args = Map::from_iter([(key.to_string(), Value::from(value))]);
-        let answer: Value = ask(
+        self.ask_of_root(environment, "environment.request-limit", args)
+    }
+
+    /// `environment.request-roles`: they replace those the environment has. It, then its root
+    /// service, judge them.
+    pub(crate) fn environment_roles(
+        &self,
+        environment: &str,
+        roles: &[String],
+    ) -> Result<Asked, CommandError> {
+        let asked: Vec<&str> = roles.iter().map(String::as_str).collect();
+        environments::check_roles(&asked).map_err(usage)?;
+        let args = Map::from_iter([("roles".to_string(), Value::from(asked))]);
+        self.ask_of_root(environment, "environment.request-roles", args)
+    }
+
+    /// `environment.request-runner`; `None`: runs stay on the environment.
+    pub(crate) fn environment_runner(
+        &self,
+        environment: &str,
+        runner: Option<&str>,
+    ) -> Result<Asked, CommandError> {
+        let args = Map::from_iter([("runner".to_string(), Value::from(runner))]);
+        self.ask_of_root(environment, "environment.request-runner", args)
+    }
+
+    fn ask_of_root(
+        &self,
+        environment: &str,
+        command: &str,
+        args: Map<String, Value>,
+    ) -> Result<Asked, CommandError> {
+        let answer = self.env_request(environment, command, args)?;
+        let pending = answer["request"]["state"] == "pending";
+        Ok(Asked { pending })
+    }
+
+    /// `identity.status`: whether each part is set, never the addresses.
+    pub(crate) fn identity_status(
+        &self,
+        environment: &str,
+    ) -> Result<IdentityStatus, CommandError> {
+        self.usable(environment)?;
+        let none = Map::new();
+        Ok(ask(
             &self.fleet,
             environment,
-            "environment.request-limit",
-            args,
+            "identity.status",
+            none,
             None,
-        )?;
+        )?)
+    }
+
+    /// `identity.setup`. The addresses go to the environment and nowhere else: what it answers
+    /// in words is not trusted to leave them out.
+    pub(crate) fn identity_setup(
+        &self,
+        environment: &str,
+        github: &str,
+        gitlab: &str,
+    ) -> Result<IdentityStatus, CommandError> {
+        self.usable(environment)?;
+        let emails = json!({"github": github, "gitlab": gitlab});
+        let args = Map::from_iter([("emails".to_string(), emails)]);
+        let done = ask(&self.fleet, environment, "identity.setup", args, None);
+        // Even a failure may have changed something.
         self.changed();
-        let pending = answer["request"]["state"] == "pending";
-        Ok(LimitAsked { pending })
+        done.map_err(|problem| without_addresses(CommandError::from(problem), [github, gitlab]))
+    }
+
+    pub(crate) fn latest_release(&self) -> Result<LatestRelease, CommandError> {
+        let latest = self
+            .fleet
+            .latest_release()
+            .map_err(|why| CommandError::new("unreachable", why))?;
+        Ok(LatestRelease { latest })
+    }
+
+    /// `environment.request-update`, never to a version that is not newer than the one in place.
+    /// The environment checks that again, and the signature and checksums of the release before
+    /// it replaces anything. A local one applies it at once; a remote one leaves it to its
+    /// root service.
+    pub(crate) fn environment_update(
+        &self,
+        environment: &str,
+        version: &str,
+    ) -> Result<Asked, CommandError> {
+        self.usable(environment)?;
+        let current = self.fleet.version(environment, Program::Env)?.version;
+        if !is_update(&current, version) {
+            return Err(CommandError::new(
+                "update_refused",
+                "this is not a newer stable version than the one installed",
+            ));
+        }
+        let args = Map::from_iter([("version".to_string(), Value::from(version))]);
+        self.ask_of_root(environment, "environment.request-update", args)
     }
 
     pub(crate) fn check_environment(&self, environment: &str) -> Result<(), CommandError> {
@@ -468,7 +566,9 @@ impl<F: Fleet> App<F> {
         self.task_action(orchestrator, "task.retry", json!({ "task": task }))
     }
 
-    /// The level approved is the one the task has now.
+    /// An approval is only ever asked for the highest level: that is the one approved, also for
+    /// a task of a lower level that failures moved up. Without a matrix on this workstation, the
+    /// level of the task.
     pub(crate) fn task_approve(&self, orchestrator: &str, task: &str) -> Result<(), CommandError> {
         self.usable_orchestrator(orchestrator)?;
         let shown = self.task_command(orchestrator, "task.show", json!({ "task": task }))?;
@@ -477,8 +577,24 @@ impl<F: Fleet> App<F> {
             .and_then(|t| t.get("level"))
             .and_then(Value::as_u64)
             .ok_or_else(CommandError::answer)?;
+        let waits = shown["task"]["waiting_reason"] == "approval";
+        let level = match self.load_matrix() {
+            Ok(matrix) if waits => u64::from(matrix.top_level()),
+            _ => level,
+        };
         let args = json!({ "task": task, "level": level, "by": "operator" });
         self.task_action(orchestrator, "task.approve", args)
+    }
+
+    pub(crate) fn task_lower_level(
+        &self,
+        orchestrator: &str,
+        task: &str,
+        level: u32,
+    ) -> Result<(), CommandError> {
+        self.usable_orchestrator(orchestrator)?;
+        let args = json!({ "task": task, "level": level });
+        self.task_action(orchestrator, "task.lower-level", args)
     }
 
     /// Answers with the identifier of the new task.
@@ -585,6 +701,9 @@ impl<F: Fleet> App<F> {
         if let Some(welcome) = change.welcome {
             kept.welcome = welcome;
         }
+        if let Some(defaults) = change.defaults {
+            kept.defaults = defaults;
+        }
         if let Some(notifications) = change.notifications {
             kept.notifications = notifications;
         }
@@ -605,5 +724,33 @@ impl<F: Fleet> App<F> {
             store.mark_unread(&ids)?;
         }
         Ok(())
+    }
+}
+
+/// A refusal of `identity.setup` as the view may have it: neither text holds an address.
+fn without_addresses(mut error: CommandError, mut addresses: [&str; 2]) -> CommandError {
+    // The longer first: one address may be the end of the other.
+    addresses.sort_by_key(|a| std::cmp::Reverse(a.len()));
+    for address in addresses.into_iter().filter(|a| !a.is_empty()) {
+        error.message = error.message.replace(address, "…");
+        if let Some(subject) = &mut error.subject {
+            *subject = subject.replace(address, "…");
+        }
+    }
+    error
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn neither_the_message_nor_the_subject_keeps_an_address() {
+        let mut error =
+            CommandError::new("failed", "cannot write b.a@example.com or a@example.com");
+        error.subject = Some("b.a@example.com a@example.com".into());
+        let found = without_addresses(error, ["a@example.com", "b.a@example.com"]);
+        assert_eq!(found.message, "cannot write … or …");
+        assert_eq!(found.subject.as_deref(), Some("… …"));
     }
 }
