@@ -1,14 +1,19 @@
 import type { DataClient } from "./client";
-import type { KeyState } from "./types";
+import { CommandFailure } from "../failure";
+import type { KeyState, Passed } from "./types";
 
 /** `invoke` of Tauri, or anything that runs a command of the core by its name. */
 export type Invoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
 
 /** What a command fails with (`spillway-ui-commands`). */
 function failure(error: unknown): Error {
-  const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
+  const { code, message, subject } = (error ?? {}) as Record<string, unknown>;
   if (typeof code !== "string") return new Error(String(error));
-  return new Error(typeof message === "string" && message ? `${message} (${code})` : code);
+  return new CommandFailure(
+    code,
+    typeof message === "string" ? message : "",
+    typeof subject === "string" ? subject : null,
+  );
 }
 
 /**
@@ -63,6 +68,7 @@ export function tauriClient(invoke: Invoke): DataClient {
     probeEnvironment: (name, address) => call("environment_probe", { name, address }),
     addEnvironment: (name, address, fingerprint) =>
       call("environment_add", { name, address, fingerprint }),
+    requestRoles: (environment, roles) => call("environment_roles", { environment, roles }),
     githubStatus: () => login(call("github_status")),
     githubApp: () => call("github_app"),
     saveGithubApp: (clientId) => call("github_app_save", { client_id: clientId }),
@@ -71,6 +77,15 @@ export function tauriClient(invoke: Invoke): DataClient {
     pollGithubLink: () => login(call("github_link_poll")),
     unlinkGithub: () => call("github_unlink"),
     githubRepositories: (page) => call("github_repositories", { page }),
+    githubOwners: () => call("github_owners"),
+    openGithubPage: (page, repository) =>
+      call("github_page", repository === undefined ? { page } : { page, repository }),
+    trustGithub: () => call("github_trust"),
+    workstationKey: async () =>
+      ((await call("workstation_key")) as { public_key: string | null }).public_key,
+    checkProject: async (check, environment, wanted) =>
+      ((await call("project_check", { check, environment, ...wanted })) as { passed: Passed }).passed,
+    installProjectTool: () => call("project_tool_install"),
     deployments: () => call("deployments"),
     createProject: (repository) => call("project_create", { ...repository }),
     deployProject: (environment, repository) =>

@@ -15,10 +15,12 @@ use spillway_common::request::Actor;
 use spillway_common::workspace::Workspace;
 use spillway_routing::plain;
 
+use crate::checks::{self, Wanted};
 use crate::client::{self, Environment, Problem};
 use crate::environments;
-use crate::failure::{failed, of, usage, Failure};
+use crate::failure::{coded, failed, of, usage, Failure};
 use crate::github::{self, Token};
+use crate::{programs, release};
 
 const FIRST_BRANCH: &str = "first-workspace";
 
@@ -67,6 +69,11 @@ pub fn holds(token: &Token, full: &str, path: &str) -> Result<bool, Failure> {
         404 => Ok(false),
         _ => Err(failed(answer.why())),
     }
+}
+
+/// Whether Spillway is adopted by the repository.
+pub fn adopted(token: &Token, full: &str) -> Result<bool, Failure> {
+    holds(token, full, ".spillway/lock.toml")
 }
 
 /// The next step of a deployment.
@@ -195,14 +202,17 @@ pub fn abandon(env: &str, full: &str) -> Result<bool, Failure> {
 }
 
 /// Create the repository, unless an earlier run of this deployment did. Its full name; the
-/// deployment is then [`deploy`].
+/// deployment is then [`deploy`]. Nothing is created unless every check passes.
 pub fn create(
     environment: &Environment,
     owner: Option<&str>,
     name: &str,
     private: bool,
+    version: Option<&str>,
+    actor: &Actor,
     report: &mut dyn Report,
 ) -> Result<String, Failure> {
+    let version = pinned(version)?;
     if !is_name(name) || name.ends_with(".git") {
         return Err(usage("refused repository name"));
     }
@@ -218,6 +228,7 @@ pub fn create(
     let full = format!("{}/{name}", owner.unwrap_or(&login));
     let known = deployments()?.contains_key(&format!("{full}@{}", environment.name));
     if !known {
+        checks::all(environment, Wanted::New { owner, name }, version, actor)?;
         let org = owner.filter(|o| !o.eq_ignore_ascii_case(&login));
         let answer = github::create_repository(&token, org, name, private).map_err(failed)?;
         let by_hand = format!("spillway project deploy {full} --env {}", environment.name);
@@ -299,9 +310,11 @@ pub fn prepare(
 }
 
 /// Run `git` or `spillway-project` in the temporary clone. The error holds its last words.
-fn tool(program: &str, args: &[&str], folder: Option<&Path>) -> Result<(), String> {
+fn tool(program: impl AsRef<Path>, args: &[&str], folder: Option<&Path>) -> Result<(), String> {
+    let program = program.as_ref();
     let mut command = Command::new(program);
-    if program == "git" {
+    programs::quiet(&mut command);
+    if program == Path::new("git") {
         // The repository must not run a script of its own on the workstation.
         command.args(["-c", "core.hooksPath=/dev/null"]);
     }
@@ -312,7 +325,7 @@ fn tool(program: &str, args: &[&str], folder: Option<&Path>) -> Result<(), Strin
     let output = command
         .stdin(std::process::Stdio::null())
         .output()
-        .map_err(|e| format!("cannot run {program}: {e}"))?;
+        .map_err(|e| format!("cannot run {}: {e}", program.display()))?;
     if output.status.success() {
         return Ok(());
     }
@@ -334,6 +347,9 @@ fn private_folder(folder: &std::path::Path) -> std::io::Result<()> {
 /// `spillway-project init` in a temporary clone, committed and pushed with the operator's own
 /// Git access. The token is not given to Git.
 fn adopt(full: &str, version: &str) -> Result<(), Failure> {
+    let project =
+        programs::find_same_version(programs::PROJECT).map_err(|t| t.of(programs::PROJECT))?;
+    release::published(version)?;
     let folder = state_folder()?.join("adopt").join(full.replace('/', "--"));
     if folder.exists() {
         std::fs::remove_dir_all(&folder).map_err(|e| failed(format!("cannot clean up: {e}")))?;
@@ -352,7 +368,7 @@ fn adopt(full: &str, version: &str) -> Result<(), Failure> {
     )
     .map_err(|why| failed(format!("cannot clone with your Git access: {why}")))?;
     tool(
-        "spillway-project",
+        project,
         &["init", "--version", version, "--project-dir", target],
         Some(&folder),
     )
@@ -364,10 +380,13 @@ fn adopt(full: &str, version: &str) -> Result<(), Failure> {
     tool("git", &["push", "--quiet", "origin", "HEAD"], Some(&folder)).map_err(|why| {
         let lower = why.to_ascii_lowercase();
         if lower.contains("protected branch") || lower.contains("gh006") {
-            failed(format!(
-                "the default branch is protected. The commit is in {target}: push it to a \
+            coded(
+                "branch_protected",
+                format!(
+                    "the default branch is protected. The commit is in {target}: push it to a \
                  branch, merge its pull request, then run the command again"
-            ))
+                ),
+            )
         } else {
             failed(format!("cannot push: {why}"))
         }
@@ -386,22 +405,28 @@ fn pinned(version: Option<&str>) -> Result<&str, Failure> {
 }
 
 /// The token, once the account is known to administer the repository.
-fn administered(full: &str) -> Result<Token, Failure> {
+pub fn administered(full: &str) -> Result<Token, Failure> {
     let token = token()?;
     let repo = github::get(&token, &format!("/repos/{full}")).map_err(failed)?;
     if repo.status == 404 {
-        return Err(failed(format!(
-            "github.com/{full} does not exist, is not visible to you, or the app has no \
+        return Err(coded(
+            "repository_hidden",
+            format!(
+                "github.com/{full} does not exist, is not visible to you, or the app has no \
              access to it: give it access, then run the command again"
-        )));
+            ),
+        ));
     }
     if repo.status != 200 {
         return Err(failed(repo.why()));
     }
     if repo.body["permissions"]["admin"].as_bool() != Some(true) {
-        return Err(failed(format!(
-            "your account has no administration right on {full}: it cannot add a deploy key"
-        )));
+        return Err(coded(
+            "repository_not_administered",
+            format!(
+                "your account has no administration right on {full}: it cannot add a deploy key"
+            ),
+        ));
     }
     Ok(token)
 }
@@ -412,7 +437,7 @@ fn adopt_step(
     version: &str,
     report: &mut dyn Report,
 ) -> Result<(), Failure> {
-    if holds(token, full, ".spillway/lock.toml")? {
+    if adopted(token, full)? {
         report.note("Spillway is already adopted");
         return Ok(());
     }
@@ -452,7 +477,8 @@ fn clone_step(
         .map_err(fail)?;
     let cloned: Repository = client::typed(data).map_err(fail)?;
     if cloned.key.access.is_some_and(|a| a.write == Some(false)) {
-        return Err(failed(
+        return Err(coded(
+            "key_read_only",
             "the deploy key cannot write: delete it on GitHub, add it again with write access, \
              then run the same command",
         ));
@@ -555,7 +581,7 @@ pub fn deploy(
 pub struct Stepped {
     /// The same step again when the key is still to be added.
     pub next: Step,
-    /// The deploy key to add by hand.
+    /// The deploy key to add by hand. With the step `clone`, it is there but cannot write.
     pub key: Option<PreparedKey>,
     /// Once the last step is done.
     pub workspace: Option<Workspace>,
@@ -598,8 +624,15 @@ pub fn step(
             }
         }
         Step::Clone => {
-            clone_step(environment, full, actor, report)?;
-            stepped.next = Step::Workspace;
+            match clone_step(environment, full, actor, report) {
+                Ok(_) => stepped.next = Step::Workspace,
+                // To be added again: the operator needs to see it.
+                Err(why) if why.code == "key_read_only" => {
+                    report.note(&why.message);
+                    stepped.key = Some(prepare(environment, full, false, actor)?);
+                }
+                Err(why) => return Err(why),
+            }
         }
         Step::Workspace => {
             let project = cloned_project(environment, full, actor)?;
@@ -614,6 +647,34 @@ pub fn step(
         client::refresh(environment, actor);
     }
     Ok(stepped)
+}
+
+/// An account a repository can be created for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Owner {
+    pub account: String,
+    pub organization: bool,
+}
+
+/// The linked account first, then the others the app is installed on.
+pub fn owners() -> Result<Vec<Owner>, Failure> {
+    let token = token()?;
+    let login = github::login(&token).map_err(failed)?;
+    let installations = github::installations(&token).map_err(failed)?;
+    let others = installations
+        .into_iter()
+        .filter(|i| !i.suspended && !i.account.eq_ignore_ascii_case(&login))
+        .filter(|i| i.organization && is_name(&i.account))
+        .map(|i| Owner {
+            account: i.account,
+            organization: true,
+        })
+        .collect::<Vec<_>>();
+    let own = Owner {
+        account: login,
+        organization: false,
+    };
+    Ok(std::iter::once(own).chain(others).collect())
 }
 
 /// A repository the app has access to.

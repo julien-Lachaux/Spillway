@@ -108,10 +108,13 @@ test("runs the actions that need no confirmation", async ({ page }) => {
 
 test.describe("a silent environment", () => {
   for (const environment of ["dev-server-2", "dev-server-3", "dev-server-4"]) {
-    test(`offers no action on ${environment}`, async ({ page }) => {
+    test(`offers only to check and to remove ${environment}`, async ({ page }) => {
       await open(page, `#/environments/${environment}`);
       await expect(title(page)).toHaveText(environment);
-      await expect(button(page, "Vérifier la connexion")).toHaveCount(0);
+      await expect(page.locator("#page-actions").getByRole("button")).toHaveText([
+        "Vérifier la connexion",
+        "Retirer l'environnement",
+      ]);
       // No sample is shown as current.
       await expect(page.getByText("Mesures indisponibles.")).toBeVisible();
     });
