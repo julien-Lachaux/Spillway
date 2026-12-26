@@ -2779,6 +2779,30 @@ impl Machine {
     }
 }
 
+/// `agent.start` from a terminal that is still there while the agent runs. Returns what the
+/// terminal showed.
+fn start_from_a_terminal(m: &Machine) -> String {
+    let request = json!({"contract": 1, "command": "agent.start", "actor": "orchestrator",
+        "args": start_args()});
+    m.write("request", &request.to_string());
+    let script = "import pty, sys; pty.spawn(sys.argv[1:])";
+    // The terminal is given back only once the agent is done.
+    let shell = format!(
+        "{{ : < /dev/tty; }} && echo has-terminal; '{BIN}' rpc < '{}'; sleep 4",
+        m.text("request")
+    );
+    let mut command = std::process::Command::new("/usr/bin/python3");
+    command.args(["-c", script, "/bin/sh", "-c", &shell]);
+    let same = m.command(&[]);
+    command.env_clear().env("PATH", "/usr/bin:/bin");
+    command.envs(
+        same.get_envs()
+            .filter_map(|(name, value)| Some((name, value?))),
+    );
+    let shown = command.stdin(Stdio::null()).output().unwrap();
+    String::from_utf8_lossy(&shown.stdout).into_owned()
+}
+
 /// Where there is no service manager.
 fn without_limits() -> bool {
     std::env::var_os("SPILLWAY_E2E_NO_LIMITS").is_some()
@@ -2803,7 +2827,7 @@ fn an_agent_does_not_get_out_of_a_real_sandbox() {
         .unwrap();
     let m = Machine::sandboxed("");
     let settings = m.read("root/etc/spillway/environment.conf");
-    let settings = format!("{settings}SPILLWAY_AGENT_MEMORY=256m\n");
+    let settings = format!("{settings}SPILLWAY_AGENT_CONTAINER_MEMORY=256m\n");
     m.write("root/etc/spillway/environment.conf", &settings);
     let list = "domains = [\"example.com\"]\n";
     m.write("root/etc/spillway/egress.toml", list);
@@ -2815,7 +2839,9 @@ fn an_agent_does_not_get_out_of_a_real_sandbox() {
     m.program("../agent-files/bin", &body);
     m.real_sandbox();
 
-    data(&m.rpc("agent.start", start_args()));
+    let terminal = start_from_a_terminal(&m);
+    assert!(terminal.contains("has-terminal"), "{terminal}");
+    assert!(terminal.contains("\"state\":\"running\""), "{terminal}");
     let done = m.finished();
     outside.kill().unwrap();
     outside.wait().unwrap();

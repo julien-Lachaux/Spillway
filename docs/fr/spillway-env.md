@@ -373,7 +373,7 @@ L'opérateur prépare l'environnement une fois. D'ici là, `agent start` répond
 `environment check` le dit aussi dès qu'un projet demande ce mode :
 
 1. **bubblewrap** 0.8 ou plus récent (paquet `bubblewrap`), et une session du gestionnaire de services pour le compte des agents
-   (`loginctl enable-linger`), qui applique les limites (`SPILLWAY_AGENT_*`).
+   (`loginctl enable-linger`), qui applique les limites (`SPILLWAY_AGENT_CONTAINER_*`).
 2. **Sur Ubuntu 23.10 et suivants**, AppArmor l'interdit par défaut. Autorisez ce seul programme, en root, dans
    `/etc/apparmor.d/bwrap`, puis lancez `apparmor_parser -r /etc/apparmor.d/bwrap` :
 
@@ -798,7 +798,7 @@ l'appelant ne les remplacent pas.
 | `SPILLWAY_ROOT` | `~/spillway` | dossier des projets |
 | `SPILLWAY_EDGE_NETWORK` | `edge` | réseau partagé avec le proxy |
 | `SPILLWAY_PROXY_PORT` | 8880 | en local seulement : port du proxy, dans les URL |
-| `SPILLWAY_AGENT_CONTAINER_CPUS`, `..._MEMORY`, `..._PIDS` | 2, `4g`, 512 | limites du conteneur d'un agent isolé |
+| `SPILLWAY_AGENT_CONTAINER_CPUS`, `..._MEMORY`, `..._PIDS` | 2, `4g`, 512 | limites du conteneur ou du sandbox d'un agent isolé |
 | `SPILLWAY_WORKSPACE_CPUS`, `SPILLWAY_WORKSPACE_MEMORY` | 2, `2g` | plafond de tous les conteneurs d'un atelier isolé, ensemble |
 | `SPILLWAY_GATEWAY_IMAGE` | une image `distroless/cc` | image de la passerelle des agents isolés, épinglée par empreinte ; le message d'`agent start` nomme celle par défaut |
 | `SPILLWAY_METRICS_RETENTION_DAYS` | 30 | jours d'historique du CPU et de la mémoire, 1 à 365 |
@@ -816,4 +816,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`.
-<!-- translates: da55ebeae2b5d1feac21df70ed0fc9ec6d6421f6 -->
+<!-- translates: d7a23257ca0ca20f2336c018ec6803bce2ee9a38 -->

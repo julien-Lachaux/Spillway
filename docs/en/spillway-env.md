@@ -401,7 +401,7 @@ The operator prepares the environment once. Until then `agent start` answers `no
 is missing, and `environment check` says it too as soon as a project asks for this mode:
 
 1. **bubblewrap** 0.8 or later (package `bubblewrap`), and a session of the service manager for the agent
-   account (`loginctl enable-linger`), which applies the limits (`SPILLWAY_AGENT_*`).
+   account (`loginctl enable-linger`), which applies the limits (`SPILLWAY_AGENT_CONTAINER_*`).
 2. **On Ubuntu 23.10 and later**, AppArmor forbids it by default. Allow this program only, as root, in
    `/etc/apparmor.d/bwrap`, then run `apparmor_parser -r /etc/apparmor.d/bwrap`:
 
@@ -858,7 +858,7 @@ do not replace them.
 | `SPILLWAY_ROOT` | `~/spillway` | folder of the projects |
 | `SPILLWAY_EDGE_NETWORK` | `edge` | network shared with the proxy |
 | `SPILLWAY_PROXY_PORT` | 8880 | local only: port of the proxy, in the URLs |
-| `SPILLWAY_AGENT_CONTAINER_CPUS`, `..._MEMORY`, `..._PIDS` | 2, `4g`, 512 | limits of the container of an isolated agent |
+| `SPILLWAY_AGENT_CONTAINER_CPUS`, `..._MEMORY`, `..._PIDS` | 2, `4g`, 512 | limits of the container or the sandbox of an isolated agent |
 | `SPILLWAY_WORKSPACE_CPUS`, `SPILLWAY_WORKSPACE_MEMORY` | 2, `2g` | ceiling of all the containers of an isolated workspace together |
 | `SPILLWAY_GATEWAY_IMAGE` | a `distroless/cc` image | image of the gateway of isolated agents, pinned by digest; the message of `agent start` names the default one |
 | `SPILLWAY_METRICS_RETENTION_DAYS` | 30 | days of CPU and memory history, 1 to 365 |
