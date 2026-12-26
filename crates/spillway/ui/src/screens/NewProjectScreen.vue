@@ -15,7 +15,7 @@ import { text } from "../strings";
 const props = defineProps<{
   client: DataClient;
   environments: EnvironmentSnapshot[];
-  /** `owner/repo` to deploy, chosen on the page of its project. */
+  /** `owner/repo` to deploy, chosen on the page of its project; `existing`: not chosen yet. */
   repository: string | null;
 }>();
 
@@ -28,11 +28,13 @@ interface Shown extends DeploymentStep {
 
 /** `undefined`: not known yet. */
 const login = ref<string | null | undefined>(undefined);
+/** A repository has a slash: anything else only says that it exists already. */
+const chosen = props.repository?.includes("/") ? props.repository : "";
 const form = reactive({
   kind: (props.repository ? "existing" : "new") as "new" | "existing",
   name: "",
   owner: "",
-  repository: props.repository ?? "",
+  repository: chosen,
   visibility: "private" as "private" | "public",
   environment: "",
 });

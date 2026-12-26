@@ -822,3 +822,10 @@ export const groupText = {
   columns: ["Projet", "Dépôt GitHub", "Cloné sur", "Ateliers"],
   caption: (group: string) => `Projets du groupe ${group}`,
 };
+
+export const listText = {
+  createProject: "Créer un projet",
+  linkRepository: "Lier un dépôt existant",
+  slotFootnote: (full: string) =>
+    `Un atelier arrêté ou en échec occupe un emplacement tant qu'il n'est pas supprimé. ${full} : limite atteinte.`,
+};

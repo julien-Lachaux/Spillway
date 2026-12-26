@@ -73,3 +73,11 @@ it("opens a group on the projects it holds", async () => {
   expect(within(table).getByRole("link", { name: "tools/demo-cli" })).toBeTruthy();
   expect(await axeViolations()).toEqual([]);
 });
+
+it("creates a project or links a repository from the list", async () => {
+  const screen = mount(fakeClient({ github: "octo-example" }), "#/projects");
+  const link = await screen.findByRole("link", { name: "Lier un dépôt existant" });
+  expect(screen.getByRole("link", { name: "Créer un projet" }).getAttribute("href")).toBe("#/new-project");
+  await userEvent.setup().click(link);
+  expect((await screen.findByLabelText<HTMLInputElement>(/propriétaire\/dépôt/)).value).toBe("");
+});
