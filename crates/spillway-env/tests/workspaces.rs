@@ -1435,6 +1435,37 @@ fn a_grouped_project_may_read_its_groups_shared_context() {
 }
 
 #[test]
+fn a_cloned_shared_context_is_named_to_the_commands_of_its_group() {
+    const MARKER: &str = "home/spillway/shop/.spillway-group";
+    let context = "context = \"https://github.com/acme/context\"\n";
+    for (marker, cloned) in [(context, true), (context, false), ("", true)] {
+        let m = Machine::new();
+        m.write(MARKER, marker);
+        let folder = "home/spillway/shop/context";
+        fs::create_dir_all(m.path(folder)).unwrap();
+        if cloned {
+            fs::create_dir(m.path(&format!("{folder}/.git"))).unwrap();
+        }
+        m.project(
+            "shop/front",
+            Some(&DEFINITION.replace("\"demo\"", "\"front\"")),
+        );
+        m.hooks("shop/front", &m.start("front-feat", &WEB));
+        m.commit(&m.repo("shop/front"));
+        data(&m.approve_project("shop/front", &[]));
+        data(&m.rpc(
+            "workspace.up",
+            json!({"repo": "shop/front", "branch": "feat"}),
+        ));
+        let received = m.read("received");
+        let line = format!("SPILLWAY_GROUP_CONTEXT={}", m.text(folder));
+        let named = received.lines().any(|l| l == line);
+        assert_eq!(named, cloned && !marker.is_empty(), "{marker} {cloned}");
+        assert_eq!(received.contains("SPILLWAY_GROUP_CONTEXT"), named);
+    }
+}
+
+#[test]
 fn a_command_changed_after_it_was_read_is_not_approved() {
     let m = Machine::new();
     m.forget_approvals();

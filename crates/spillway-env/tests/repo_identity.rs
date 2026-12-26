@@ -878,3 +878,351 @@ fn git_commits_only_with_an_identity_and_the_address_of_the_forge() {
         .status
         .success());
 }
+
+// --- group.* ----------------------------------------------------------------
+
+const CONTEXT: &str = "https://github.com/acme/context";
+const CLONE: &str = "home/spillway/shop/context";
+
+/// `shop`, with `acme/context` as its shared context, cloned.
+fn with_context() -> Machine {
+    let m = Machine::new();
+    m.forge("acme/context", &["github-acme-context"]);
+    data(&m.call("group.set", set("Site and API", json!(CONTEXT))));
+    data(&m.call("repo.prepare", json!({ "url": CONTEXT })));
+    data(&m.call("group.sync", sync_args()));
+    m
+}
+
+fn sync_args() -> Value {
+    json!({"name": "shop", "context": CONTEXT})
+}
+
+fn set(description: &str, context: Value) -> Value {
+    json!({"name": "shop", "description": description, "context": context})
+}
+
+fn groups(m: &Machine) -> Value {
+    data(&m.call("group.list", json!({})))["groups"].clone()
+}
+
+/// One more commit of `seed/acme/context` on the forge.
+fn publish(m: &Machine, file: &str, force: bool) {
+    m.commit("seed/acme/context", file);
+    let bare = m.path("forge/acme/context.git").display().to_string();
+    let push = if force { "+main" } else { "main" };
+    m.git_ok("seed/acme/context", &["push", "-q", &bare, push]);
+}
+
+#[test]
+fn a_group_is_created_changed_and_listed() {
+    let m = Machine::with_demo();
+    assert_eq!(groups(&m), json!([]));
+    let made = data(&m.call("group.set", set("  Site and API ", Value::Null)));
+    assert_eq!(made["description"], "Site and API");
+    assert_eq!(made["context"], Value::Null);
+    assert_eq!(made["removed_key"], Value::Null);
+    let at = made["updated_at"].as_str().unwrap();
+    assert!(at.ends_with('Z'), "{at}");
+
+    // The same again changes nothing.
+    let marker = "home/spillway/shop/.spillway-group";
+    let before = fs::read(m.path(marker)).unwrap();
+    data(&m.call("group.set", set("Site and API", Value::Null)));
+    assert_eq!(fs::read(m.path(marker)).unwrap(), before);
+    let mode = fs::metadata(m.path(marker)).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+
+    data(&m.call("repo.move", json!({"project": "demo", "group": "shop"})));
+    let o = m.run(&[
+        "group",
+        "set",
+        "shop",
+        "--description",
+        "Shop",
+        "--no-context",
+        "--json",
+    ]);
+    data(&o);
+    let all = groups(&m);
+    assert_eq!(all[0]["name"], "shop");
+    assert_eq!(all[0]["description"], "Shop");
+    assert_eq!(all[0]["projects"], json!(["shop/demo"]));
+    let shown = text(&m.run(&["group", "list"]).stdout);
+    assert!(shown.starts_with("shop "), "{shown}");
+
+    // The call journal has the name only.
+    let journal = fs::read_to_string(m.path("home/.local/state/spillway/calls.jsonl")).unwrap();
+    let line = journal.lines().find(|l| l.contains("group.set")).unwrap();
+    let line: Value = serde_json::from_str(line).unwrap();
+    assert_eq!(line["args"], json!({"name": "shop"}));
+    assert_eq!(line["target"], "shop");
+}
+
+#[test]
+fn a_group_made_by_a_move_is_listed_and_can_be_described() {
+    let m = Machine::with_demo();
+    data(&m.call("repo.move", json!({"project": "demo", "group": "My.Group"})));
+    let all = groups(&m);
+    assert_eq!(all[0]["name"], "My.Group");
+    assert_eq!(all[0]["description"], "");
+    assert_eq!(all[0]["updated_at"], Value::Null);
+    let args = json!({"name": "My.Group", "description": "d", "context": null});
+    assert_eq!(data(&m.call("group.set", args))["description"], "d");
+}
+
+#[test]
+fn wrong_values_of_a_group_are_refused_before_anything() {
+    let m = Machine::with_demo();
+    for name in ["", "..", "a/b", "Shop", "-shop", "demo"] {
+        let args = json!({"name": name, "description": "", "context": null});
+        failure(&m.call("group.set", args), "invalid_request", 2);
+    }
+    for args in [
+        set("two\nlines", Value::Null),
+        set(&"a".repeat(501), Value::Null),
+        set("", json!(3)),
+        json!({"name": "shop", "description": ""}),
+        json!({"name": "shop", "context": null}),
+        json!({"name": "shop", "description": "", "context": null, "force": true}),
+    ] {
+        failure(&m.call("group.set", args), "invalid_request", 2);
+    }
+    for url in ["https://evil.example/a/b", "https://u:p@github.com/a/b"] {
+        failure(
+            &m.call("group.set", set("", json!(url))),
+            "unsupported_url",
+            1,
+        );
+    }
+    let unknown = m.call("group.sync", sync_args());
+    failure(&unknown, "invalid_request", 2);
+    assert!(!m.path("home/spillway/shop").exists());
+
+    // Not through a link.
+    fs::create_dir(m.path("elsewhere")).unwrap();
+    std::os::unix::fs::symlink(m.path("elsewhere"), m.path("home/spillway/shop")).unwrap();
+    failure(
+        &m.call("group.set", set("", Value::Null)),
+        "runtime_error",
+        1,
+    );
+    assert_eq!(fs::read_dir(m.path("elsewhere")).unwrap().count(), 0);
+}
+
+#[test]
+fn a_context_is_cloned_once_its_key_is_accepted() {
+    let m = Machine::new();
+    m.forge("acme/context", &["github-acme-context"]);
+    let sync = sync_args();
+    data(&m.call("group.set", set("", Value::Null)));
+    let none = m.call("group.sync", sync.clone());
+    assert!(message(&failure(&none, "invalid_request", 2)).contains("no shared context"));
+
+    let saved = data(&m.call("group.set", set("", json!(CONTEXT))));
+    assert_eq!(saved["context"]["remote"], "github/acme/context");
+    assert_eq!(saved["context"]["cloned"], false);
+    assert_eq!(saved["context"]["key"], json!({"fingerprint": null}));
+    failure(
+        &m.call("group.sync", sync.clone()),
+        "deploy_key_rejected",
+        1,
+    );
+    let key = data(&m.call("repo.prepare", json!({ "url": CONTEXT })));
+    m.write("refused", "");
+    failure(
+        &m.call("group.sync", sync.clone()),
+        "deploy_key_rejected",
+        1,
+    );
+    assert!(!m.path(CLONE).exists());
+
+    fs::remove_file(m.path("refused")).unwrap();
+    let context = data(&m.call("group.sync", sync))["context"].clone();
+    assert_eq!(context["cloned"], true);
+    assert_eq!(context["dir"], m.path(CLONE).display().to_string());
+    assert_eq!(context["key"]["fingerprint"], key["fingerprint"]);
+    assert!(context["last_fetch"].is_string());
+    let head = m.git_ok("seed/acme/context", &["rev-parse", "HEAD"]);
+    assert_eq!(context["commit"], head.trim());
+    assert!(m.path(&format!("{CLONE}/README")).is_file());
+}
+
+#[test]
+fn sync_follows_the_remote_and_never_discards_work() {
+    let m = with_context();
+    let sync = || m.call("group.sync", sync_args());
+    publish(&m, "second", false);
+    publish(&m, "repo/file", false);
+    // A folder like the clone of a project does not make the context one.
+    assert_eq!(data(&sync())["projects"], json!([]));
+    assert_eq!(projects(&m), Vec::<String>::new());
+    assert!(m.path(&format!("{CLONE}/second")).is_file());
+
+    m.write(&format!("{CLONE}/README"), "changed");
+    failure(&sync(), "worktree_dirty", 1);
+    m.git_ok(CLONE, &["checkout", "-q", "README"]);
+    m.commit(CLONE, "local");
+    failure(&sync(), "worktree_dirty", 1);
+    assert!(m.path(&format!("{CLONE}/local")).is_file());
+    m.git_ok(CLONE, &["reset", "-q", "--hard", "origin/main"]);
+
+    // A history rewritten on the remote held nothing that was made here.
+    m.git_ok("seed/acme/context", &["reset", "-q", "--hard", "HEAD~2"]);
+    publish(&m, "third", true);
+    data(&sync());
+    assert!(m.path(&format!("{CLONE}/third")).is_file());
+    assert!(!m.path(&format!("{CLONE}/second")).exists());
+
+    // Another default branch.
+    let bare = m.path("forge/acme/context.git").display().to_string();
+    m.git_ok("seed/acme/context", &["switch", "-qc", "next"]);
+    m.commit("seed/acme/context", "fourth");
+    m.git_ok("seed/acme/context", &["push", "-q", &bare, "next"]);
+    m.git_ok(
+        "forge/acme/context.git",
+        &["symbolic-ref", "HEAD", "refs/heads/next"],
+    );
+    data(&sync());
+    assert!(m.path(&format!("{CLONE}/fourth")).is_file());
+}
+
+/// The remote rewrites its history, and the clone learns it outside `group.sync`: someone fetched
+/// there, or a synchronisation stopped halfway.
+fn rewrite_and_fetch(m: &Machine, file: &str) {
+    m.git_ok("seed/acme/context", &["reset", "-q", "--hard", "HEAD~1"]);
+    publish(m, file, true);
+    let bare = m.path("forge/acme/context.git").display().to_string();
+    let main = "+refs/heads/main:refs/remotes/origin/main";
+    m.git_ok(CLONE, &["fetch", "-q", &bare, main]);
+}
+
+#[test]
+fn after_a_rewrite_only_local_commits_count_as_work() {
+    let m = with_context();
+    let sync = || m.call("group.sync", sync_args());
+    publish(&m, "second", false);
+    data(&sync());
+    // The commit of the clone left the remote, but it came from there.
+    rewrite_and_fetch(&m, "third");
+    data(&sync());
+    assert!(m.path(&format!("{CLONE}/third")).is_file());
+
+    // A commit made here did not.
+    m.commit(CLONE, "local");
+    rewrite_and_fetch(&m, "fourth");
+    failure(&sync(), "worktree_dirty", 1);
+    failure(
+        &m.call("group.set", set("", Value::Null)),
+        "worktree_dirty",
+        1,
+    );
+    assert!(m.path(&format!("{CLONE}/local")).is_file());
+}
+
+#[test]
+fn a_marker_changed_to_another_repository_is_not_followed() {
+    let m = with_context();
+    m.forge("acme/other", &["github-acme-other"]);
+    let marker = "home/spillway/shop/.spillway-group";
+    // What an agent could write, with a date that would win any comparison.
+    let forged =
+        "context = \"https://github.com/acme/other\"\nupdated_at = \"2999-01-01T00:00:00Z\"\n";
+    m.write(marker, forged);
+    data(&m.call(
+        "repo.prepare",
+        json!({"url": "https://github.com/acme/other"}),
+    ));
+    for cloned in [true, false] {
+        let refused = failure(&m.call("group.sync", sync_args()), "invalid_request", 2);
+        assert!(message(&refused).contains("another repository"));
+        assert_eq!(m.path(CLONE).exists(), cloned);
+        let _ = fs::remove_dir_all(m.path(CLONE));
+    }
+    assert_eq!(fs::read_to_string(m.path(marker)).unwrap(), forged);
+    let missing = m.call("group.sync", json!({"name": "shop"}));
+    failure(&missing, "invalid_request", 2);
+}
+
+#[test]
+fn an_empty_context_repository_is_accepted() {
+    let m = Machine::new();
+    fs::create_dir_all(m.path("forge/acme/context.git")).unwrap();
+    m.git_ok(
+        "forge/acme/context.git",
+        &["init", "-q", "--bare", "-b", "main"],
+    );
+    m.rewrite(&["github-acme-context"]);
+    data(&m.call("group.set", set("", json!(CONTEXT))));
+    data(&m.call("repo.prepare", json!({ "url": CONTEXT })));
+    let sync = || data(&m.call("group.sync", sync_args()))["context"].clone();
+    assert_eq!(sync()["commit"], Value::Null);
+
+    fs::create_dir_all(m.path("seed/acme/context")).unwrap();
+    m.git_ok("seed/acme/context", &["init", "-q", "-b", "main"]);
+    publish(&m, "first", false);
+    assert!(sync()["commit"].is_string());
+    assert!(m.path(&format!("{CLONE}/first")).is_file());
+}
+
+#[test]
+fn a_context_in_use_or_changed_is_not_replaced() {
+    let m = with_context();
+    m.forge("acme/demo", &["github-acme-demo"]);
+    data(&m.call("repo.prepare", json!({"url": URL})));
+    data(&m.call("repo.clone", json!({"url": URL})));
+    data(&m.call("repo.move", json!({"project": "demo", "group": "shop"})));
+    let workspace = "home/.local/state/spillway/workspaces/demo-fix.workspace";
+    fs::create_dir_all(m.path("home/spillway/shop/demo/worktrees/demo-fix")).unwrap();
+    m.write(workspace, "");
+    let remove = || m.call("group.set", set("New", Value::Null));
+    let used = failure(&remove(), "repo_in_use", 1);
+    assert_eq!(used["details"]["workspaces"], json!(["demo-fix"]));
+    // The description alone may change.
+    data(&m.call("group.set", set("New", json!(CONTEXT))));
+
+    fs::remove_file(m.path(workspace)).unwrap();
+    m.write(&format!("{CLONE}/untracked"), "x");
+    failure(&remove(), "worktree_dirty", 1);
+    assert!(m.path(&format!("{CLONE}/untracked")).is_file());
+    fs::remove_file(m.path(&format!("{CLONE}/untracked"))).unwrap();
+
+    let key = groups(&m)[0]["context"]["key"]["fingerprint"].clone();
+    assert!(key.is_string());
+    let done = data(&remove());
+    assert_eq!(done["removed_key"], key);
+    assert_eq!(done["context"], Value::Null);
+    assert!(!m.path(CLONE).exists());
+    assert!(!m.path("home/.ssh/repos/github-acme-context").exists());
+}
+
+#[test]
+fn a_key_used_elsewhere_stays() {
+    let m = with_context();
+    let key = "home/.ssh/repos/github-acme-context";
+    // The same repository is a project too: removing one keeps the key of the other.
+    data(&m.call("repo.clone", json!({ "url": CONTEXT })));
+    data(&m.call("repo.remove", json!({"project": "context"})));
+    assert!(m.path(key).exists());
+    data(&m.call("repo.clone", json!({ "url": CONTEXT })));
+    let done = data(&m.call("group.set", set("", Value::Null)));
+    assert_eq!(done["removed_key"], Value::Null);
+    assert!(m.path(key).exists());
+}
+
+#[test]
+fn another_folder_at_the_place_of_the_context_is_left_alone() {
+    let m = with_context();
+    fs::remove_dir_all(m.path(CLONE)).unwrap();
+    m.write(&format!("{CLONE}/notes"), "mine");
+    failure(&m.call("group.sync", sync_args()), "clone_failed", 1);
+    failure(
+        &m.call("group.set", set("", Value::Null)),
+        "worktree_dirty",
+        1,
+    );
+    assert_eq!(
+        fs::read_to_string(m.path(&format!("{CLONE}/notes"))).unwrap(),
+        "mine"
+    );
+}
