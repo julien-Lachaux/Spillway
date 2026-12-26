@@ -337,6 +337,9 @@ long press. The actor is `operator`.
   never out of reach. On Linux, that is asked to `org.kde.StatusNotifierWatcher` (500 ms at most):
   GNOME has none without an extension. The two switches are then disabled, with the reason. If the
   area goes while the window is hidden, the window comes back at the next watch.
+- **On Linux**, every alert goes through one D-Bus connection, kept for the life of the application:
+  GNOME takes away the alerts of a connection that closes. The icon is built once, then hidden and
+  shown: the library refuses a second one of the same name.
 - **One instance**: launching the application again shows the window of the one that runs.
 - **Coming back** to the window reads the environments again after 30 seconds.
 - On Windows, the application declares its name for the current account

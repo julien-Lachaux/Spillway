@@ -8,10 +8,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
-use notify_rust::Notification;
+#[cfg(target_os = "linux")]
+use dbus::blocking::Connection;
 use spillway_ui_commands::{App, Watched};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
 
 /// The application for the system: also `identifier` in `tauri.conf.json`.
@@ -23,9 +24,15 @@ const FIRST: Duration = Duration::from_secs(10);
 /// Each watch connects to every environment.
 const EVERY: Duration = Duration::from_secs(120);
 
-const ICON: &str = "main";
+/// Longest wait for the answer to an alert.
+#[cfg(target_os = "linux")]
+const ANSWER: Duration = Duration::from_secs(2);
 
+/// Built once, then hidden and shown again: on Linux, a second one of the same name is refused by
+/// what the first left behind.
 struct Icon {
+    tray: TrayIcon,
+    shown: bool,
     state: MenuItem<Wry>,
     pause: MenuItem<Wry>,
 }
@@ -93,7 +100,7 @@ impl Desktop {
     /// Whether closing the window leaves the application running. Never without an icon that the
     /// desktop shows now: there would be no way back to it.
     pub fn stays(&self) -> bool {
-        self.wants(|on| on.tray && on.background) && self.icon().is_some() && shows_icons()
+        self.wants(|on| on.tray && on.background) && self.shown() && shows_icons()
     }
 
     fn wants(&self, choice: impl Fn(&spillway_ui_commands::Notifications) -> bool) -> bool {
@@ -105,6 +112,10 @@ impl Desktop {
         self.icon.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn shown(&self) -> bool {
+        self.icon().as_ref().is_some_and(|icon| icon.shown)
+    }
+
     /// Show or take away the icon, as chosen and as the desktop allows. When it can no longer be
     /// shown, a hidden window comes back.
     fn place(self: &Arc<Self>, app: &AppHandle) {
@@ -112,21 +123,27 @@ impl Desktop {
         let (this, handle) = (self.clone(), app.clone());
         // Icons and menus belong to the main thread.
         let _ = app.run_on_main_thread(move || {
-            let present = this.icon().is_some();
-            if shown && !present {
-                // The library of the icons is loaded at run time on Linux, and panics when it is
-                // not installed: the application then goes on without an icon.
-                let built = catch_unwind(AssertUnwindSafe(|| this.build(&handle)));
-                *this.icon() = built.ok().and_then(Result::ok);
-            } else if !shown && present {
-                this.icon().take();
-                handle.remove_tray_by_id(ICON);
+            let mut icon = this.icon();
+            match icon.as_mut() {
+                Some(icon) if icon.shown != shown => {
+                    if icon.tray.set_visible(shown).is_ok() {
+                        icon.shown = shown;
+                    }
+                }
+                None if shown => {
+                    // The library of the icons is loaded at run time on Linux, and panics when it
+                    // is not installed: the application then goes on without an icon.
+                    let built = catch_unwind(AssertUnwindSafe(|| this.build(&handle)));
+                    *icon = built.ok().and_then(Result::ok);
+                }
+                _ => {}
             }
+            drop(icon);
             let hidden = || {
                 let window = handle.get_webview_window("main");
                 window.is_some_and(|w| matches!(w.is_visible(), Ok(false)))
             };
-            if this.icon().is_none() && hidden() {
+            if !this.shown() && hidden() {
                 open(&handle);
             }
         });
@@ -144,7 +161,7 @@ impl Desktop {
         let last = PredefinedMenuItem::separator(app)?;
         let menu = Menu::with_items(app, &[&name, &state, &line, &show, &pause, &last, &quit])?;
         let this = self.clone();
-        let mut builder = TrayIconBuilder::with_id(ICON)
+        let mut builder = TrayIconBuilder::with_id("main")
             .menu(&menu)
             .tooltip("Spillway")
             // On Windows, a click opens the window and the other button the menu.
@@ -168,8 +185,12 @@ impl Desktop {
         if let Some(icon) = app.default_window_icon() {
             builder = builder.icon(icon.clone());
         }
-        builder.build(app)?;
-        Ok(Icon { state, pause })
+        Ok(Icon {
+            tray: builder.build(app)?,
+            shown: true,
+            state,
+            pause,
+        })
     }
 
     fn pause(&self) {
@@ -216,12 +237,50 @@ pub fn open(app: &AppHandle) {
 }
 
 /// An alert of the system. The texts are the application's own (`spillway_ui_data::alerts`).
+#[cfg(target_os = "linux")]
 pub fn tell(title: &str, body: &str) -> Result<(), String> {
-    let mut alert = Notification::new();
-    alert.appname("Spillway").summary(title).body(body);
-    #[cfg(windows)]
-    alert.app_id(IDENTIFIER);
-    alert.show().map(drop).map_err(|e| e.to_string())
+    // One connection for the life of the application: GNOME takes the alerts away as soon as the
+    // connection that sent them closes.
+    static SESSION: Mutex<Option<Connection>> = Mutex::new(None);
+    let mut session = SESSION.lock().unwrap_or_else(PoisonError::into_inner);
+    let alive = |c: &Connection| c.channel().is_connected();
+    let connection = match session.take().filter(alive) {
+        Some(connection) => connection,
+        None => Connection::new_session().map_err(|e| e.to_string())?,
+    };
+    let sent = notify(&connection, title, body);
+    *session = Some(connection);
+    sent.map_err(|e| e.to_string())
+}
+
+/// `org.freedesktop.Notifications.Notify` of the Desktop Notifications Specification.
+#[cfg(target_os = "linux")]
+fn notify(session: &Connection, title: &str, body: &str) -> Result<(), dbus::Error> {
+    const NAME: &str = "org.freedesktop.Notifications";
+    let server = session.with_proxy(NAME, "/org/freedesktop/Notifications", ANSWER);
+    let (replaces, icon, actions) = (0_u32, "", Vec::<String>::new());
+    let hints = dbus::arg::PropMap::new();
+    // As long as the desktop chooses.
+    let expires = -1_i32;
+    let alert = (
+        "Spillway", replaces, icon, title, body, actions, hints, expires,
+    );
+    let (_id,): (u32,) = server.method_call(NAME, "Notify", alert)?;
+    Ok(())
+}
+
+#[cfg(windows)]
+pub fn tell(title: &str, body: &str) -> Result<(), String> {
+    tauri_winrt_notification::Toast::new(IDENTIFIER)
+        .title(title)
+        .text1(body)
+        .show()
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+pub fn tell(_: &str, _: &str) -> Result<(), String> {
+    Err("no alert on this system".into())
 }
 
 /// Windows drops the alerts of an application it does not know. It is declared for this account
@@ -241,7 +300,6 @@ fn prepare() {
 #[cfg(target_os = "linux")]
 pub fn shows_icons() -> bool {
     use dbus::blocking::stdintf::org_freedesktop_dbus::Properties;
-    use dbus::blocking::Connection;
 
     const WATCHER: &str = "org.kde.StatusNotifierWatcher";
     let Ok(session) = Connection::new_session() else {

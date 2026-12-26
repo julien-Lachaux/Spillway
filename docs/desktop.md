@@ -190,8 +190,9 @@ linked or run that way, tests included.
 
 ## Dependencies
 
-`tauri`, `tauri-build` and `tauri-plugin-single-instance` are pinned to an exact version. The alerts use
-`notify-rust`, over the `dbus` crate `tauri` already uses on Linux; `winreg` is for Windows only. CI runs `cargo deny` on both lockfiles
+`tauri`, `tauri-build` and `tauri-plugin-single-instance` are pinned to an exact version. On Linux the
+alerts go through the `dbus` crate `tauri` already uses; `tauri-winrt-notification` and `winreg` are
+for Windows only. CI runs `cargo deny` on both lockfiles
 with `.github/deny.toml`.
 
 The shell's `Cargo.lock` also locks the dependencies of the workspace crates it uses, so a change
