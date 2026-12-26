@@ -150,6 +150,8 @@ impl Output {
                 }
                 text
             }
+            // The input of `runq declare`, to be sent as it is.
+            Self::RunSettings(s) => s.input.clone(),
             Self::Tests(t) => {
                 let mut text = line(&[&t.slug, t.state, t.outcome.as_deref().unwrap_or("-")]);
                 for l in &t.lines {

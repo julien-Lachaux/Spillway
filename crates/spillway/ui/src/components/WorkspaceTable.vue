@@ -116,14 +116,11 @@ const short = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, ""
 
 <style scoped>
 /* In a window too narrow for the table, the actions stay at its right edge while the rest scrolls
-   under them. What takes the focus is scrolled clear of them. */
-.workspaces {
+   under them. What takes the focus is scrolled clear of them. Not while the focus is in the actions:
+   they are already in sight, and with a padding WebKit scrolls the table towards the place they had
+   before being pinned, even with a negative scroll margin on them. */
+.workspaces:not(:has(.row-actions:focus-within)) {
   scroll-padding-right: 11rem;
-}
-
-/* What is pinned is already in sight: focusing it must not scroll the table. */
-.row-actions :deep(*) {
-  scroll-margin-right: -11rem;
 }
 
 .row-actions {

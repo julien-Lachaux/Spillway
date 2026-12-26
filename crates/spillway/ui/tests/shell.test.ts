@@ -55,7 +55,7 @@ describe("back and breadcrumb", () => {
   it.each([
     ["#/welcome", "Aperçu"],
     ["#/link-github", "Configuration"],
-    ["#/new-project", "Projets"],
+    ["#/deployment/local%2Facme%2Fdemo", "Projets"],
   ])("places %s under %s", async (hash, section) => {
     mount(fakeClient(), hash);
     const crumbs = await page.findByRole("navigation", { name: "Fil d'Ariane" });

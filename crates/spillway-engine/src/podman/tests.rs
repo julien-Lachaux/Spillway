@@ -282,7 +282,9 @@ fn a_symbolic_link_to_the_socket_is_refused() {
     ];
     std::fs::remove_dir_all(&dir).unwrap();
     assert!(results[0].is_err() && results[1].is_err());
-    assert_eq!(results[2].as_deref(), Ok(real.to_str().unwrap()));
+    let found = results[2].as_ref().unwrap();
+    assert_eq!(found.path, real.to_str().unwrap());
+    assert!(found.relabel, "this account owns it");
 }
 
 #[tokio::test]

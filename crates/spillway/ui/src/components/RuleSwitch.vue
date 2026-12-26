@@ -11,7 +11,7 @@ const props = defineProps<{
   orchestrator: string;
   rule: Rule;
   place: RulePlace;
-  /** Why nothing can be changed now, for the whole project. */
+  /** Why no rule of the project can be turned on now. */
   blocked: string | null;
 }>();
 
@@ -20,15 +20,11 @@ const perform = usePerform();
 const busy = ref(false);
 const failure = ref<string | null>(null);
 
-/** An environment that cannot take the rule any more can still be turned off. */
-const reason = computed(() => {
-  if (props.blocked) return props.blocked;
-  if (props.place.enabled || props.place.reason === null) return null;
-  return rulesText.placeReason[props.place.reason] ?? props.place.reason;
-});
 const note = computed(
-  () => reason.value ?? (props.place.reason && (rulesText.placeReason[props.place.reason] ?? props.place.reason)),
+  () => props.blocked ?? (props.place.reason && (rulesText.placeReason[props.place.reason] ?? props.place.reason)),
 );
+/** What is on can always be turned off: before the orchestrator starts again, for one. */
+const reason = computed(() => (props.place.enabled ? null : note.value));
 
 async function toggle(): Promise<void> {
   if (busy.value || reason.value) return;

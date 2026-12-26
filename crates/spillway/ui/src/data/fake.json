@@ -650,21 +650,24 @@
         "demo-api",
         "demo-lib",
         "demo-site"
-      ]
+      ],
+      "stopped": []
     },
     {
       "environment": "dev-server-1",
       "state": "running",
       "since": "2026-12-23T06:30:00Z",
       "version": "0.1.0",
-      "projects": []
+      "projects": [],
+      "stopped": []
     },
     {
       "environment": "dev-server-2",
       "state": "unknown",
       "since": null,
       "version": null,
-      "projects": []
+      "projects": [],
+      "stopped": []
     }
   ],
   "activity": [
@@ -1012,7 +1015,8 @@
               "reason": "unreachable"
             }
           ],
-          "last_pass": null
+          "last_pass": null,
+          "pass_count": 0
         },
         {
           "project": "demo-api",
@@ -1066,7 +1070,8 @@
             "reason": "agent_inactive",
             "note": "the project turns the agent review-release off",
             "task": null
-          }
+          },
+          "pass_count": 1
         }
       ]
     },
@@ -1137,7 +1142,8 @@
             "reason": "done",
             "note": null,
             "task": "t-6"
-          }
+          },
+          "pass_count": 3
         },
         {
           "project": "demo-site",
@@ -1170,7 +1176,8 @@
               "reason": null
             }
           ],
-          "last_pass": null
+          "last_pass": null,
+          "pass_count": 0
         },
         {
           "project": "demo-site",
@@ -1218,7 +1225,8 @@
             "reason": "exit_status",
             "note": "exit status 101",
             "task": null
-          }
+          },
+          "pass_count": 2
         }
       ]
     }

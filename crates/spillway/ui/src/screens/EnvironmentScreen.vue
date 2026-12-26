@@ -171,7 +171,6 @@ const tabs = computed(() => [
     </template>
     <template #actions>
       <ActionButton
-        v-if="environment.status === 'ok'"
         :label="text.runChecks"
         :done="text.checked"
         :action="() => client.checkEnvironment(environment.name)"

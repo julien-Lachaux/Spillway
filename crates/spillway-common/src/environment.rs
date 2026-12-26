@@ -165,7 +165,10 @@ pub enum CheckId {
     Engine,
     Proxy,
     Identity,
+    /// The runner this `dev` environment is attached to.
     Runner,
+    /// The run queue of this environment, itself a runner.
+    Queue,
     Isolation,
     Metrics,
 }
@@ -178,6 +181,7 @@ impl CheckId {
             Self::Proxy => "proxy",
             Self::Identity => "identity",
             Self::Runner => "runner",
+            Self::Queue => "queue",
             Self::Isolation => "isolation",
             Self::Metrics => "metrics",
         }
@@ -215,6 +219,7 @@ mod tests {
             CheckId::Proxy,
             CheckId::Identity,
             CheckId::Runner,
+            CheckId::Queue,
             CheckId::Isolation,
             CheckId::Metrics,
         ] {

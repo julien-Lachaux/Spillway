@@ -104,7 +104,7 @@ describe("the rules screen", () => {
     const user = userEvent.setup();
     const screen = await open();
     const card = within(screen.getByRole("region", { name: nightly }));
-    const summary = card.getByText("Historique des passages");
+    const summary = card.getByText(/^Historique des passages \(2\)/);
     // jsdom opens no <details> by the keyboard: its click is what Enter gives.
     await user.click(summary);
     const table = await card.findByRole("region", { name: `Historique des passages : ${nightly}` });
@@ -121,8 +121,10 @@ describe("the rules screen", () => {
     const screen = await open(fakeClient({ orchestrators: orchestrators(state) }));
     expect(screen.getByText(new RegExp(detail))).toBeTruthy();
     expect(screen.getByRole("link", { name: action }).getAttribute("href")).toBe("#/orchestrator/projects");
-    const blocked = screen.getByRole("switch", { name: `${security} sur local` }).getAttribute("aria-disabled");
-    expect(blocked).toBe(String(state === "stopped"));
+    const disabled = (name: string) => screen.getByRole("switch", { name }).getAttribute("aria-disabled");
+    // Off: it cannot be turned on. On: it can be turned off, before a restart for one.
+    expect(disabled("Relecture à l'ouverture d'une pull request sur local")).toBe(String(state === "stopped"));
+    expect(disabled(`${security} sur local`)).toBe("false");
   });
 
   it("says when the rules are not known, by whom they are missing", async () => {
@@ -162,9 +164,11 @@ describe("the agents and rules of a project", () => {
     const row = within(table).getByRole("rowheader", { name: /Relecteur sécurité/ }).closest("tr")!;
     expect(row.textContent).toContain("Actif dans tout projet");
     expect(within(row).getByRole("link", { name: security })).toBeTruthy();
-    const list = screen.getByRole("region", { name: "Règles de demo-site" });
+    const list = screen.getByRole("list", { name: "Règles de demo-site" });
     expect(within(list).getByRole("link", { name: "Relecteur de pull request" })).toBeTruthy();
-    expect(list.textContent).toContain("Nulle part");
+    const nightlyRow = within(list).getByText(nightly).closest("li")!;
+    expect(nightlyRow.textContent).toMatch(/make audit.*Runner.* : activée/s);
+    expect(list.textContent).toContain("local : désactivée");
   });
 
   it("says when the definition is missing or cannot be read", async () => {

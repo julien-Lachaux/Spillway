@@ -81,11 +81,20 @@ impl<F: Fleet> App<F> {
         command: &str,
         args: &[(&str, &str)],
     ) -> Result<Value, CommandError> {
-        self.usable(environment)?;
         let args = args
             .iter()
             .map(|(name, value)| (name.to_string(), Value::from(*value)))
             .collect();
+        self.env_request(environment, command, args)
+    }
+
+    pub(crate) fn env_request(
+        &self,
+        environment: &str,
+        command: &str,
+        args: Map<String, Value>,
+    ) -> Result<Value, CommandError> {
+        self.usable(environment)?;
         let done = self.fleet.call(environment, Program::Env, command, args);
         // Even a failure may have changed something.
         self.changed();
@@ -386,6 +395,28 @@ impl<F: Fleet> App<F> {
             .get("task")
             .and_then(|t| t.get("id")?.as_str().map(String::from));
         id.ok_or_else(CommandError::answer)
+    }
+
+    /// `stop_tasks`: the operator agreed to stop what is at work.
+    pub(crate) fn project_stop(
+        &self,
+        orchestrator: &str,
+        project: &str,
+        stop_tasks: bool,
+    ) -> Result<(), CommandError> {
+        self.usable_orchestrator(orchestrator)?;
+        let args = json!({ "project": project, "stop_tasks": stop_tasks });
+        self.task_action(orchestrator, "project.stop", args)
+    }
+
+    pub(crate) fn project_start(
+        &self,
+        orchestrator: &str,
+        project: &str,
+    ) -> Result<(), CommandError> {
+        self.usable_orchestrator(orchestrator)?;
+        let args = json!({ "project": project });
+        self.task_action(orchestrator, "project.start", args)
     }
 
     /// As `spillway task move` does it.

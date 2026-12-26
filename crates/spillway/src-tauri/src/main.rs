@@ -68,6 +68,8 @@ commands! {
     task_approve(orchestrator: String, task: String);
     task_create(orchestrator: String, project: String, title: String, task_type: String, instructions: String, level: u32, agent: String, language: Option<String>, environment: Option<String>, card: Option<Value>);
     project_move(project: String, from: String, to: String);
+    project_stop(orchestrator: String, project: String, stop_tasks: bool);
+    project_start(orchestrator: String, project: String);
     provider_test();
     mark_read(ids: Vec<String>);
     history(environment: String, from: String, to: String, step: u64);
@@ -78,6 +80,7 @@ commands! {
     logs(environment: String, slug: String);
     environment_probe(name: String, address: String);
     environment_add(name: String, address: String, fingerprint: String);
+    environment_roles(environment: String, roles: Vec<String>);
     github_status();
     github_app();
     github_app_save(client_id: String);
@@ -85,6 +88,12 @@ commands! {
     github_link_start();
     github_link_poll();
     deployments();
+    project_check(check: String, environment: String, repository: Option<String>, owner: Option<String>, name: Option<String>);
+    project_tool_install();
+    github_owners();
+    github_page(page: String, repository: Option<String>);
+    github_trust();
+    workstation_key();
     project_create(environment: String, name: String, owner: Option<String>, public: bool);
     project_deploy(environment: String, repository: String);
     project_step(environment: String, repository: String);

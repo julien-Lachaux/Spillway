@@ -89,8 +89,8 @@ A "name" is 1 to 100 characters of `A-Z a-z 0-9 . _ -`, not starting with `.` or
 | `/tests/e2e` | test tool | Same shape; run against a started workspace. |
 | `/container/requires` | list of capability names | Engine capabilities the project needs (`network-aliases`, `memory-limit`…, list in `specs/spec-container-engine.md` section 5). The engine is chosen per environment, never by the project; compatibility is judged on capabilities, never on the engine kind (decisions of 2026-12-21). Absent: any engine. |
 | `/agents/isolation` | `shared` or `container` | Default `shared`: agents run under the shared agent account. `container`: one container per agent, only its workspace's worktree mounted (`spec-spillway-env`, section 6; decision of 2026-12-22). |
-| `/agents/image` | image reference, or TBD | Image of the agents in containers, registry included. Final validation: `agent_image_missing` when `isolation` is `container` and no image is declared at all. |
-| `/agents/roles/<role>` | `{ "image": image reference or TBD }` | Image of one role, instead of `/agents/image`. A role still to be decided does not fall back to the default. |
+| `/agents/image` | image reference pinned by digest, or TBD | Image of the agents in containers, registry included; a tag alone is refused (decision of 2026-12-26). Final validation: `agent_image_missing` when `isolation` is `container` and no image is declared at all. |
+| `/agents/roles/<role>` | `{ "image": image reference pinned by digest, or TBD }` | Image of one role, instead of `/agents/image`. A role still to be decided does not fall back to the default. |
 | `/agents/<key>` | `{ "enabled": bool, "overlay"?: path }` | Keys defined by `spec-agent-catalogue.md`. `isolation`, `image` and `roles` are not agent names. |
 | `/conventions/<key>` | same | Keys defined by the agent catalog spec. |
 | `/runs/...` | object | Optional; how runners prepare the project's runs (see below). |
@@ -106,8 +106,9 @@ without NUL.
 **Workspace commands.** `spillway-env` runs `up` and `down` as specified in its contract:
 without a shell, from the worktree, with `SPILLWAY_WORKSPACE_SLUG`, `SPILLWAY_WORKSPACE_NAME`,
 `SPILLWAY_WORKSPACE_HOST`, `SPILLWAY_WORKSPACE_URL`, `SPILLWAY_ENV_NAME`,
-`SPILLWAY_EDGE_NETWORK`, `SPILLWAY_CONTAINER_CPUS`, `SPILLWAY_CONTAINER_MEMORY`,
-`SPILLWAY_CONTAINER_PIDS`, `SPILLWAY_CONTAINER_CAPABILITIES`, and a time limit (`timeout_seconds` capped by the environment). The
+`SPILLWAY_EDGE_NETWORK`, `SPILLWAY_RUNNER`, `SPILLWAY_CONTAINER_CPUS`, `SPILLWAY_CONTAINER_MEMORY`,
+`SPILLWAY_CONTAINER_PIDS`, `SPILLWAY_CONTAINER_CAPABILITIES`, `SPILLWAY_GROUP_CONTEXT` (when the
+project's group has a cloned [shared context](spec-groups.md)), and a time limit (`timeout_seconds` capped by the environment). The
 definition only declares them; this spec does not change how they run.
 
 **What their approval covers** (operator decision, 2026-12-26). The operator approves each command
@@ -155,9 +156,9 @@ runner-side configuration. The runq spec reads it; it may add fields through a s
 
 | Field | Notes |
 | --- | --- |
-| `/runs/project_name` | Name of the project on the runner side, when it differs. |
-| `/runs/prepare` | Argv run once in the run's container before the runs (`["npm", "ci"]`). |
-| `/runs/env` | Non-secret variables for every run; names `^[A-Z_][A-Z0-9_]*$`, `SPILLWAY_` prefix reserved, at most 50. |
+| `/runs/project_name` | Name of the project on the runner side, when it differs. The run queue takes `[a-z0-9][a-z0-9_-]{0,63}`. |
+| `/runs/prepare` | Argv run in the working directory before each run (`["npm", "ci"]`). |
+| `/runs/env` | Non-secret variables for every run; names `^[A-Z_][A-Z0-9_]*$`, `SPILLWAY_` prefix reserved, at most 50. A runner also refuses the names Bash keeps for itself (`BASH*`, `IFS`, `UID`...) and `RUNQ_*`. |
 | `/runs/env_template` | Relative path of a `.env` template for tests: names and placeholder values only. |
 | `/runs/image` | Image of the run that executes the end-to-end tests, pinned by digest (`registry/path[:tag]@sha256:digest`; a tag alone is refused), or `"to-be-decided"` in a draft. Optional; a runner refuses an e2e run without it (`spec-runner-e2e.md`). |
 

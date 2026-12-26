@@ -206,14 +206,17 @@ impl Scheduler<'_> {
         let (tasks, mut first) = self.store.tasks_and_failure()?;
         let projects = self.store.projects()?;
         for task in tasks {
-            // Not assigned here, or being moved: hands off.
-            if projects.get(&task.project).is_none_or(|p| p.exported) {
+            // Not assigned here, being moved or stopped: hands off.
+            if projects
+                .get(&task.project)
+                .is_none_or(|p| !p.is_scheduled())
+            {
                 continue;
             }
             let done = match task.state {
                 // Waiting for its tests: the attempt is still open.
                 State::Waiting if task.active.as_ref().is_some_and(|a| a.testing.is_some()) => {
-                    match self.store.projects()?.remove(&task.project) {
+                    match self.scheduled(&task.project)? {
                         Some(project) => tests_run::step(self, task, &project),
                         None => Ok(()),
                     }
@@ -231,7 +234,7 @@ impl Scheduler<'_> {
                 first.get_or_insert(e);
             }
         }
-        for (name, project) in projects.iter().filter(|(_, p)| !p.exported) {
+        for (name, project) in projects.iter().filter(|(_, p)| p.is_scheduled()) {
             if let Err(e) = rules::step(self, name, project) {
                 first.get_or_insert(e);
             }
@@ -255,13 +258,32 @@ impl Scheduler<'_> {
             .collect()
     }
 
-    /// Change the task if it is still as `seen`. `None`: someone else changed it meanwhile.
+    /// The project as it is now, unless it is being moved, stopped or no longer here.
+    fn scheduled(&self, project: &str) -> Result<Option<Project>, Failure> {
+        let found = self.store.projects()?.remove(project);
+        Ok(found.filter(Project::is_scheduled))
+    }
+
+    /// Change the task if it is still as `seen` and its project still scheduled. `None`: someone
+    /// else changed one of them meanwhile.
     fn commit(
         &self,
         seen: &Task,
         change: impl FnOnce(&mut Task) -> Result<(), Failure>,
     ) -> Result<Option<Task>, Failure> {
         let _writing = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
+        if self.scheduled(&seen.project)?.is_none() {
+            return Ok(None);
+        }
+        self.write(seen, change)
+    }
+
+    /// `commit` with the writer's lock held, whatever became of the project.
+    fn write(
+        &self,
+        seen: &Task,
+        change: impl FnOnce(&mut Task) -> Result<(), Failure>,
+    ) -> Result<Option<Task>, Failure> {
         let mut task = self.store.task(&seen.id)?;
         if task.revision != seen.revision {
             return Ok(None);
@@ -317,7 +339,7 @@ impl Scheduler<'_> {
         if task.not_before.as_deref().is_some_and(|t| ahead(t, now)) {
             return Ok(());
         }
-        let Some(project) = self.store.projects()?.remove(&task.project) else {
+        let Some(project) = self.scheduled(&task.project)? else {
             return Ok(());
         };
         if task.attempts.len() - task.retried_from >= max_attempts(&project) {
@@ -658,7 +680,19 @@ impl Scheduler<'_> {
             Ok(())
         });
         let Some(running) = committed? else {
-            // Stopped meanwhile: the recorded attempt never ran.
+            // Stopped meanwhile: the recorded attempt never ran. If only its project was, the
+            // task keeps the workspace that just came up.
+            {
+                let _writing = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
+                if self.store.projects()?.contains_key(&task.project) {
+                    self.write(&task, |t| {
+                        t.environment.clone_from(&chosen.environment);
+                        t.branch = Some(branch);
+                        t.workspace = Some(slug);
+                        Ok(())
+                    })?;
+                }
+            }
             let ended = journal::Ended {
                 id: &id,
                 outcome: "error",
@@ -723,7 +757,7 @@ impl Scheduler<'_> {
                 "a running task without session".into(),
             );
         };
-        let Some(project) = self.store.projects()?.remove(&task.project) else {
+        let Some(project) = self.scheduled(&task.project)? else {
             return Ok(());
         };
         if active.testing.is_some() {
