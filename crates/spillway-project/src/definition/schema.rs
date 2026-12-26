@@ -167,7 +167,18 @@ fn explain(root: &'static Value, error: &ValidationError<'_>, report: &mut Repor
         }
         Kind::Minimum { limit } => format!("must be at least {limit} (rule: minimum {limit})"),
         Kind::Maximum { limit } => format!("must be at most {limit} (rule: maximum {limit})"),
-        Kind::Pattern { pattern } => format!("must match {pattern} (rule: pattern)"),
+        Kind::Pattern { pattern } => {
+            // A subschema with a title has its form in words: the expression would only hide it.
+            let title = error
+                .schema_path()
+                .as_str()
+                .strip_suffix("/pattern")
+                .and_then(|rule| root.pointer(rule)?["title"].as_str());
+            match title {
+                Some(title) => format!("must be {title} (rule: pattern)"),
+                None => format!("must match {pattern} (rule: pattern)"),
+            }
+        }
         Kind::UniqueItems => "must not contain the same item twice (rule: uniqueItems)".into(),
         // Never the library's own message: it quotes the rejected value.
         other => format!("does not follow the schema (rule: {})", other.keyword()),

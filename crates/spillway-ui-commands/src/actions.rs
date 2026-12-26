@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use spillway::client::{self, Environment};
 use spillway::environments::{self, Entry, LOCAL};
+use spillway::failure::usage;
 use spillway::moving::{self, Stopped};
 use spillway::transport::Program;
 use spillway_common::environment::{Check, EnvironmentInfo, Kind as EnvironmentKind};
@@ -83,11 +84,20 @@ impl<F: Fleet> App<F> {
         command: &str,
         args: &[(&str, &str)],
     ) -> Result<Value, CommandError> {
-        self.usable(environment)?;
         let args = args
             .iter()
             .map(|(name, value)| (name.to_string(), Value::from(*value)))
             .collect();
+        self.env_request(environment, command, args)
+    }
+
+    pub(crate) fn env_request(
+        &self,
+        environment: &str,
+        command: &str,
+        args: Map<String, Value>,
+    ) -> Result<Value, CommandError> {
+        self.usable(environment)?;
         let done = self.fleet.call(environment, Program::Env, command, args);
         // Even a failure may have changed something.
         self.changed();
@@ -285,18 +295,20 @@ impl<F: Fleet> App<F> {
             }
         }
         let args = Map::from_iter([(key.to_string(), Value::from(value))]);
-        self.env_request(environment, "environment.request-limit", args)
+        self.ask_of_root(environment, "environment.request-limit", args)
     }
 
-    /// `environment.request-roles`. The environment, then its root service, judge the roles.
+    /// `environment.request-roles`: they replace those the environment has. It, then its root
+    /// service, judge them.
     pub(crate) fn environment_roles(
         &self,
         environment: &str,
         roles: &[String],
     ) -> Result<Asked, CommandError> {
-        self.usable(environment)?;
-        let args = Map::from_iter([("roles".to_string(), Value::from(roles.to_vec()))]);
-        self.env_request(environment, "environment.request-roles", args)
+        let asked: Vec<&str> = roles.iter().map(String::as_str).collect();
+        environments::check_roles(&asked).map_err(usage)?;
+        let args = Map::from_iter([("roles".to_string(), Value::from(asked))]);
+        self.ask_of_root(environment, "environment.request-roles", args)
     }
 
     /// `environment.request-runner`; `None`: runs stay on the environment.
@@ -305,21 +317,18 @@ impl<F: Fleet> App<F> {
         environment: &str,
         runner: Option<&str>,
     ) -> Result<Asked, CommandError> {
-        self.usable(environment)?;
         let args = Map::from_iter([("runner".to_string(), Value::from(runner))]);
-        self.env_request(environment, "environment.request-runner", args)
+        self.ask_of_root(environment, "environment.request-runner", args)
     }
 
-    fn env_request(
+    fn ask_of_root(
         &self,
         environment: &str,
         command: &str,
         args: Map<String, Value>,
     ) -> Result<Asked, CommandError> {
-        let answer = self.fleet.call(environment, Program::Env, command, args);
-        // Even a failure may have changed something.
-        self.changed();
-        let pending = answer?["request"]["state"] == "pending";
+        let answer = self.env_request(environment, command, args)?;
+        let pending = answer["request"]["state"] == "pending";
         Ok(Asked { pending })
     }
 
@@ -353,16 +362,7 @@ impl<F: Fleet> App<F> {
         let done = ask(&self.fleet, environment, "identity.setup", args, None);
         // Even a failure may have changed something.
         self.changed();
-        done.map_err(|problem| {
-            let mut error = CommandError::from(problem);
-            let mut addresses = [github, gitlab];
-            // The longer first: one address may be the end of the other.
-            addresses.sort_by_key(|a| std::cmp::Reverse(a.len()));
-            for address in addresses.into_iter().filter(|a| !a.is_empty()) {
-                error.message = error.message.replace(address, "…");
-            }
-            error
-        })
+        done.map_err(|problem| without_addresses(CommandError::from(problem), [github, gitlab]))
     }
 
     pub(crate) fn check_environment(&self, environment: &str) -> Result<(), CommandError> {
@@ -440,6 +440,28 @@ impl<F: Fleet> App<F> {
         id.ok_or_else(CommandError::answer)
     }
 
+    /// `stop_tasks`: the operator agreed to stop what is at work.
+    pub(crate) fn project_stop(
+        &self,
+        orchestrator: &str,
+        project: &str,
+        stop_tasks: bool,
+    ) -> Result<(), CommandError> {
+        self.usable_orchestrator(orchestrator)?;
+        let args = json!({ "project": project, "stop_tasks": stop_tasks });
+        self.task_action(orchestrator, "project.stop", args)
+    }
+
+    pub(crate) fn project_start(
+        &self,
+        orchestrator: &str,
+        project: &str,
+    ) -> Result<(), CommandError> {
+        self.usable_orchestrator(orchestrator)?;
+        let args = json!({ "project": project });
+        self.task_action(orchestrator, "project.start", args)
+    }
+
     /// As `spillway task move` does it.
     pub(crate) fn project_move(
         &self,
@@ -495,6 +517,7 @@ impl<F: Fleet> App<F> {
         environment_thresholds: Option<Overrides>,
         shortcuts: Option<BTreeMap<String, String>>,
         welcome: Option<Welcome>,
+        ssh_agent: Option<bool>,
     ) -> Result<Configuration, CommandError> {
         let mut kept = settings::load(&self.config)?;
         if let Some(enabled) = shortcuts_enabled {
@@ -512,6 +535,9 @@ impl<F: Fleet> App<F> {
         if let Some(welcome) = welcome {
             kept.welcome = welcome;
         }
+        if let Some(ssh_agent) = ssh_agent {
+            kept.approvals.ssh_agent = ssh_agent;
+        }
         settings::check(&kept).map_err(|why| CommandError::new("invalid_request", why))?;
         settings::save(&self.config, &kept)?;
         self.configuration()
@@ -521,5 +547,33 @@ impl<F: Fleet> App<F> {
         let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
         lock(&self.store).mark_read(&ids, now())?;
         Ok(())
+    }
+}
+
+/// A refusal of `identity.setup` as the view may have it: neither text holds an address.
+fn without_addresses(mut error: CommandError, mut addresses: [&str; 2]) -> CommandError {
+    // The longer first: one address may be the end of the other.
+    addresses.sort_by_key(|a| std::cmp::Reverse(a.len()));
+    for address in addresses.into_iter().filter(|a| !a.is_empty()) {
+        error.message = error.message.replace(address, "…");
+        if let Some(subject) = &mut error.subject {
+            *subject = subject.replace(address, "…");
+        }
+    }
+    error
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn neither_the_message_nor_the_subject_keeps_an_address() {
+        let mut error =
+            CommandError::new("failed", "cannot write b.a@example.com or a@example.com");
+        error.subject = Some("b.a@example.com a@example.com".into());
+        let found = without_addresses(error, ["a@example.com", "b.a@example.com"]);
+        assert_eq!(found.message, "cannot write … or …");
+        assert_eq!(found.subject.as_deref(), Some("… …"));
     }
 }

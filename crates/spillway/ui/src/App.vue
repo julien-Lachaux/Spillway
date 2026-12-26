@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, provide, ref, shallowRef, useTemplateRef, watch } from "vue";
 
-import { performKey } from "./actions";
+import { performKey, watchKey, WATCH_MS } from "./actions";
 import CommandPalette, { type Entry } from "./components/CommandPalette.vue";
 import EnvironmentBanner from "./components/EnvironmentBanner.vue";
 import SectionIcon from "./components/SectionIcon.vue";
@@ -50,6 +50,7 @@ import NewWorkspaceScreen from "./screens/NewWorkspaceScreen.vue";
 import NotificationsScreen from "./screens/NotificationsScreen.vue";
 import WelcomeScreen from "./screens/WelcomeScreen.vue";
 import { keysOf, type Action } from "./keys";
+import DeploymentScreen from "./screens/DeploymentScreen.vue";
 import EnvironmentScreen from "./screens/EnvironmentScreen.vue";
 import EnvironmentsScreen from "./screens/EnvironmentsScreen.vue";
 import { environmentName, linked, ownThresholdsKey, thresholds, thresholdsKey } from "./model";
@@ -60,7 +61,12 @@ import RulesScreen from "./screens/RulesScreen.vue";
 import RunnersScreen from "./screens/RunnersScreen.vue";
 import WorkspaceScreen from "./screens/WorkspaceScreen.vue";
 import WorkspacesScreen from "./screens/WorkspacesScreen.vue";
-import { text, wizardText } from "./strings";
+import { sshAgentKey, waitingKey, waitingOf } from "./approvals";
+import ApprovalsScreen from "./screens/ApprovalsScreen.vue";
+import { approvalText, deployText, projectFormText, text, wizardText } from "./strings";
+import { explain } from "./failure";
+import { reread } from "./load";
+import { useRefresh } from "./refresh";
 import { useToasts } from "./toasts";
 
 const props = defineProps<{ client: DataClient }>();
@@ -70,6 +76,8 @@ const placeTitles = {
   "add-environment": text.addEnvironment,
   "link-github": text.linkGithub,
   "new-project": text.newProject,
+  approvals: approvalText.screen,
+  deployment: text.sections.projects,
 };
 
 const environments = shallowRef<EnvironmentSnapshot[] | null>(null);
@@ -115,6 +123,12 @@ const workspace = computed(() => {
   }
   return null;
 });
+/** The item of a deployment is `<environment>/<owner>/<repo>`. */
+const deployment = computed(() => {
+  const { screen, item } = route.value;
+  const [at, owner, repo, ...rest] = (screen === "deployment" && item?.split("/")) || [];
+  return at && owner && repo && !rest.length ? { environment: at, repository: `${owner}/${repo}` } : null;
+});
 const group = computed(() => (route.value.screen === "groups" ? route.value.item : null));
 const title = computed(
   () =>
@@ -123,11 +137,14 @@ const title = computed(
     workspace.value?.workspace.branch ??
     task.value?.task.title ??
     group.value ??
+    (deployment.value && deployText.title(deployment.value.repository, deployment.value.environment)) ??
     (newTask.value
       ? text.newTask
       : newWorkspace.value
         ? text.newWorkspace
-        : route.value.screen === "welcome"
+        : creating.value
+          ? creating.value.title
+          : route.value.screen === "welcome"
           ? wizardText.title
           : (placeTitles[route.value.screen as keyof typeof placeTitles] ??
             text.sections[route.value.screen as Screen])),
@@ -138,6 +155,10 @@ const creating = computed(() => {
   if (newTask.value) return { list: "tasks" as const, title: text.newTask };
   if (route.value.screen === "add-environment") {
     return { list: "environments" as const, title: text.addEnvironment };
+  }
+  if (route.value.screen === "new-project") {
+    const title = route.value.item === null ? projectFormText.createTitle : projectFormText.linkTitle;
+    return { list: "projects" as const, title };
   }
   return null;
 });
@@ -156,13 +177,15 @@ const placeParents: Record<Exclude<Place, Screen>, Screen> = {
   "add-environment": "environments",
   "link-github": "configuration",
   "new-project": "projects",
+  approvals: "projects",
+  deployment: "projects",
 };
 /** The place of the shortcuts, inside the configuration. */
 const SHORTCUTS = "shortcuts";
 const parent = computed(() => {
   if (creating.value) return null;
   const { screen, item } = route.value;
-  const section = (places as readonly string[]).includes(screen)
+  const section = screen in placeParents
     ? placeParents[screen as keyof typeof placeParents]
     : item === null || screen === "configuration" || screen === "orchestrator" || screen === "rules"
       ? null
@@ -184,7 +207,9 @@ const current = computed(() =>
     ? "orchestrator"
     : route.value.screen === "add-environment"
       ? "environments"
-      : route.value.screen,
+      : ["new-project", "deployment", "approvals"].includes(route.value.screen)
+        ? "projects"
+        : route.value.screen,
 );
 /** The keys of a section, shown beside it while the shortcuts are on. */
 const hint = (action: Action) => {
@@ -233,34 +258,83 @@ const troubled = computed(() => {
 const content = useTemplateRef("content");
 const heading = useTemplateRef("heading");
 
+/** When what is shown was read. */
+const readAt = shallowRef<string | null>(null);
+const refreshing = ref(false);
+/** The last reading in the background failed: what is shown is the one before. */
+const missed = ref(false);
+/** Said to a screen reader about the reading. */
+const refreshSaid = ref("");
+/** The last reading started: an older one that ends after it is dropped. */
+let readings = 0;
+/** Actions running: each reads the data again when it ends. */
+let acting = 0;
+
 /** Until the first screen is shown: only then may the first launch open. */
 let starting = true;
 
+/** What changes without the operator. The settings do not. */
+function live() {
+  return Promise.all([
+    props.client.listEnvironments(),
+    props.client.attention(),
+    props.client.projects(),
+    props.client.tasks(),
+    props.client.orchestrators().catch(() => null),
+    props.client.rules().catch(() => null),
+  ]);
+}
+function put([all, waiting, grouped, tracked, processes, reactions]: Awaited<ReturnType<typeof live>>): void {
+  rules.value = reactions;
+  orchestrators.value = processes;
+  tasks.value = tracked;
+  issues.value = waiting;
+  projects.value = grouped;
+  environments.value = all;
+  readAt.value = new Date().toISOString();
+  missed.value = false;
+}
+
 async function load(): Promise<void> {
+  const mine = ++readings;
   failed.value = false;
   try {
-    const [all, waiting, grouped, tracked, settings, processes, reactions] = await Promise.all([
-      props.client.listEnvironments(),
-      props.client.attention(),
-      props.client.projects(),
-      props.client.tasks(),
-      props.client.configuration(),
-      props.client.orchestrators().catch(() => null),
-      props.client.rules().catch(() => null),
-    ]);
-    rules.value = reactions;
-    orchestrators.value = processes;
-    tasks.value = tracked;
+    const [found, settings] = await Promise.all([live(), props.client.configuration()]);
+    if (mine !== readings) return;
     configuration.value = settings;
-    issues.value = waiting;
-    projects.value = grouped;
-    environments.value = all;
+    await reread(() => put(found));
+    const [all, , grouped] = found;
     // A workstation where nothing is set up yet, opened on its first screen.
     const fresh = !settings.welcome.closed && all.length <= 1 && grouped.length === 0;
     if (starting && fresh && ["", "#/overview"].includes(location.hash)) replace(href("welcome"));
     starting = false;
   } catch {
-    failed.value = true;
+    if (mine === readings) failed.value = true;
+  }
+}
+
+/** Read again behind what is shown, which stays until the answer. `asked`: by the operator. */
+async function refresh(asked = false): Promise<void> {
+  if (refreshing.value || acting > 0) return;
+  // Nothing is shown yet: the first reading is to be done, not a newer one.
+  if (environments.value === null || failed.value) return load();
+  const mine = ++readings;
+  refreshing.value = true;
+  if (asked) refreshSaid.value = text.refreshing;
+  try {
+    const found = await live();
+    if (mine !== readings) return;
+    const focused = document.activeElement;
+    await reread(() => put(found), asked);
+    refreshSaid.value = asked ? text.refreshed : "";
+    // What had the focus may be gone with what is no longer there.
+    if (focused && !focused.isConnected) heading.value?.focus();
+  } catch {
+    if (mine !== readings) return;
+    missed.value = true;
+    refreshSaid.value = text.refreshMissed;
+  } finally {
+    refreshing.value = false;
   }
 }
 
@@ -282,30 +356,83 @@ provide(
   ownThresholdsKey,
   computed(() => configuration.value?.environment_thresholds ?? {}),
 );
+provide(
+  sshAgentKey,
+  computed(() => configuration.value?.ssh_agent ?? false),
+);
+provide(
+  waitingKey,
+  computed(() => waitingOf(environments.value ?? [])),
+);
 provide(performKey, async (action, done) => {
   const from = location.hash;
+  acting++;
   // A failed action may have changed something: read again in both cases.
   try {
     await action();
   } catch (error) {
     // The screen that asked shows why; once left, nothing else would.
     if (location.hash !== from) {
-      show("error", text.actionFailed(error instanceof Error ? error.message : String(error)));
+      show("error", explain(error).text);
     }
     throw error;
   } finally {
+    acting--;
     await load();
   }
-  if (done) show("ok", done);
+  const said = typeof done === "string" ? done : done();
+  if (said) show("ok", said);
   await nextTick();
   // What had the focus may be gone with what the action removed.
   if (!document.activeElement || document.activeElement === document.body) heading.value?.focus();
+});
+
+/** Starts asked from here and not answered yet. */
+const asked = ref(0);
+provide(watchKey, async (action) => {
+  asked.value++;
+  try {
+    return await action();
+  } finally {
+    asked.value--;
+  }
+});
+/** A start moves on by itself: read the environments again while one is shown or awaited. */
+const watching = computed(() => asked.value > 0 || workspace.value?.workspace.state === "starting");
+watch(watching, (on, _, onCleanup) => {
+  if (!on) return;
+  let timer: ReturnType<typeof setTimeout>;
+  let over = false;
+  const next = () => {
+    timer = setTimeout(async () => {
+      try {
+        const all = await props.client.listEnvironments();
+        if (!over) environments.value = all;
+      } catch {
+        // What is shown stays; the next reading may answer.
+      }
+      if (!over) next();
+    }, WATCH_MS);
+  };
+  next();
+  onCleanup(() => {
+    over = true;
+    clearTimeout(timer);
+  });
 });
 
 function dismiss(id: number, byHand: boolean): void {
   close(id);
   // The button that closed it is gone.
   if (byHand) heading.value?.focus();
+}
+
+/** Set while a tab changes the address: the focus stays on the tab. */
+let turning = false;
+function turn(tab: string): void {
+  const before = route.value;
+  replace(tab === "tasks" ? href("orchestrator") : href("orchestrator", tab));
+  turning = route.value !== before;
 }
 
 /** A new screen is announced by moving the focus to its title, or to the part asked for. */
@@ -328,6 +455,7 @@ function help(): void {
 }
 
 onMounted(load);
+useRefresh(refresh);
 useShortcuts({
   enabled: () => configuration.value?.shortcuts_enabled === true,
   keys: () => keys.value,
@@ -336,6 +464,10 @@ useShortcuts({
 });
 watch(title, (value) => (document.title = `${value} · Spillway`), { immediate: true });
 watch(route, async () => {
+  if (turning) {
+    turning = false;
+    return;
+  }
   await nextTick();
   // A new screen starts at its top.
   if (content.value) content.value.scrollTop = 0;
@@ -378,7 +510,17 @@ watch(route, async () => {
       </button>
     </nav>
     <div class="column">
-    <TopBar :client="client" :issues="issues" :back="depth > 0" :parent="parent" />
+    <TopBar
+      :client="client"
+      :issues="issues"
+      :back="depth > 0"
+      :parent="parent"
+      :read-at="readAt"
+      :refreshing="refreshing"
+      :missed="missed"
+      :said="refreshSaid"
+      @refresh="refresh(true)"
+    />
     <main id="content" ref="content" tabindex="-1">
       <div class="page-head">
         <div class="page-title">
@@ -418,14 +560,25 @@ watch(route, async () => {
       <template v-else-if="route.screen === 'add-environment'">
         <EnvironmentsScreen :client="client" :environments="environments" />
       </template>
+      <ApprovalsScreen v-else-if="route.screen === 'approvals'" :client="client" />
       <LinkGithubScreen v-else-if="route.screen === 'link-github'" :client="client" />
-      <NewProjectScreen
+      <ProjectsScreen
         v-else-if="route.screen === 'new-project'"
-        :key="route.item ?? ''"
-        :repository="route.item"
         :client="client"
         :environments="environments"
+        :projects="linkedProjects"
+        :rules="rules"
       />
+      <template v-else-if="route.screen === 'deployment'">
+        <DeploymentScreen
+          v-if="deployment"
+          :key="route.item ?? ''"
+          :client="client"
+          :environment="deployment.environment"
+          :repository="deployment.repository"
+        />
+        <p v-else>{{ deployText.unknown }}</p>
+      </template>
       <template v-else-if="route.screen === 'groups'">
         <GroupsScreen v-if="group === null" :projects="linkedProjects" />
         <GroupScreen v-else :key="group" :group="group" :projects="linkedProjects" />
@@ -443,6 +596,7 @@ watch(route, async () => {
           :key="`${route.item}/${route.part}`"
           :client="client"
           v-bind="workspace"
+          :environments="environments"
           :tasks="tasks"
           :part="route.part"
         />
@@ -453,6 +607,7 @@ watch(route, async () => {
       <template v-else-if="route.screen === 'projects'">
         <ProjectsScreen
           v-if="route.item === null"
+          :client="client"
           :environments="environments"
           :projects="linkedProjects"
           :rules="rules"
@@ -478,6 +633,7 @@ watch(route, async () => {
         :orchestrators="orchestrators"
         :tasks="tasks"
         :tab="route.item"
+        @turn="turn"
       />
       <ActivityScreen v-else-if="route.screen === 'activity'" :client="client" />
       <JournalScreen v-else-if="route.screen === 'journal'" :client="client" :tasks="tasks.items" />
@@ -534,6 +690,13 @@ watch(route, async () => {
           :client="client"
           :orchestrators="orchestrators ?? []"
           :projects="linkedProjects"
+        />
+        <NewProjectScreen
+          v-else-if="creating.list === 'projects'"
+          :key="route.item ?? ''"
+          :client="client"
+          :environments="environments"
+          :repository="route.item"
         />
         <AddEnvironmentScreen v-else :client="client" />
       </FormDialog>

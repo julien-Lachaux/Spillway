@@ -4,7 +4,7 @@ import { computed, ref, useId } from "vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot } from "../data/types";
 import { hasRole } from "../model";
-import { environmentStatus, environmentText } from "../strings";
+import { environmentStatus, envSettingsText } from "../strings";
 import SelectBox from "./SelectBox.vue";
 import SettingDialog from "./SettingDialog.vue";
 
@@ -29,7 +29,7 @@ const options = computed(() => {
   if (current.value && !runners.some((o) => o.value === current.value)) {
     runners.push({ value: current.value, label: current.value });
   }
-  return [{ value: "", label: environmentText.noRunner }, ...runners];
+  return [{ value: "", label: envSettingsText.noRunner }, ...runners];
 });
 /** `spillway-env` accepts no runner it cannot verify: only root attaches another. */
 const refused = computed(
@@ -40,20 +40,20 @@ const refused = computed(
 
 <template>
   <SettingDialog
-    :label="environmentText.edit"
-    :name="environmentText.editRunner"
+    :label="envSettingsText.edit"
+    :name="envSettingsText.editRunner"
     :blocked="blocked"
-    :title="environmentText.runnerTitle(environment.name)"
-    :lead="local ? environmentText.runnerLocal : environmentText.runnerRemote(environment.name)"
-    :submit="environmentText.apply"
+    :title="envSettingsText.runnerTitle(environment.name)"
+    :lead="local ? envSettingsText.runnerLocal : envSettingsText.runnerRemote(environment.name)"
+    :submit="envSettingsText.apply"
     :choice="chosen"
     :held="chosen === current || refused"
-    :done="local ? environmentText.runnerSaved(environment.name) : environmentText.requested(environment.name)"
+    :done="local ? envSettingsText.runnerSaved(environment.name) : envSettingsText.requested(environment.name)"
     :action="() => client.requestRunner(environment.name, chosen || null)"
     @open="chosen = current"
   >
     <div class="field">
-      <label :for="id">{{ environmentText.runner }}</label>
+      <label :for="id">{{ envSettingsText.runner }}</label>
       <SelectBox
         :id="id"
         v-model="chosen"
@@ -62,9 +62,9 @@ const refused = computed(
         :aria-describedby="`${id}-why`"
       />
       <div :id="`${id}-why`" role="alert">
-        <p v-if="refused" class="reason">{{ environmentText.runnerNeedsRoot(chosen, environment.name) }}</p>
+        <p v-if="refused" class="reason">{{ envSettingsText.runnerNeedsRoot(chosen, environment.name) }}</p>
       </div>
-      <p v-if="options.length === 1" class="detail">{{ environmentText.noOtherRunner }}</p>
+      <p v-if="options.length === 1" class="detail">{{ envSettingsText.noOtherRunner }}</p>
     </div>
   </SettingDialog>
 </template>

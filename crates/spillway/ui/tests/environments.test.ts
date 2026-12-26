@@ -31,7 +31,7 @@ describe("the environments screen", () => {
     ["dev-server-2", "Injoignable", "1 / 4"],
     ["dev-server-3", "Incompatible", "Incompatible (contrat)"],
     ["dev-server-4", "Injoignable", "Inconnu"],
-    ["agent@dev-server-5", "Non confirmé", "spillway env add"],
+    ["agent@dev-server-5", "Non confirmé", "Ajouter un environnement"],
   ])("shows the state of %s", async (name, status, detail) => {
     const found = await row(name);
     expect(found.textContent).toContain(status);
@@ -68,7 +68,8 @@ describe("the environment screen", () => {
     const screen = await detail("dev-server-1");
     const tab = screen.getByRole("tab", { name: "Ateliers" });
     expect(screen.getByRole("tabpanel").textContent).toContain("demo-site-feat-search");
-    expect(screen.getByRole("tabpanel").textContent).toContain("workspace.up ended with status 1");
+    expect(screen.getByRole("tabpanel").textContent).toContain("Une commande du projet a échoué");
+    expect(document.body.textContent).not.toContain("ended with status");
     tab.focus();
     await user.keyboard("{ArrowRight}");
     expect(screen.getByRole("tab", { name: "Répertoires" }).getAttribute("aria-selected")).toBe("true");
@@ -206,7 +207,7 @@ describe("the settings of an environment", () => {
 
   it.each([
     ["not listed", []],
-    ["silent", [{ environment: "local", state: "unknown" as const, since: null, version: null, projects: [] }]],
+    ["silent", [{ environment: "local", state: "unknown" as const, since: null, version: null, projects: [], stopped: [] }]],
   ])("asks a confirmation to remove an orchestrator that is %s", async (_, orchestrators) => {
     const environments = structuredClone(fake.environments) as unknown as EnvironmentSnapshot[];
     environments[0]!.info!.roles = ["sensei", "dev", "orchestrator"];
@@ -289,8 +290,9 @@ describe("the roles of a new environment", () => {
     const screen = mount(client, "#/add-environment");
     const actions = userEvent.setup();
     const page = within(document.body);
-    await actions.type(await page.findByLabelText("Nom de l'environnement"), "dev-9");
-    await actions.type(page.getByLabelText("Adresse SSH"), address);
+    await actions.type(await page.findByLabelText(/^Nom/), "dev-9");
+    await actions.type(page.getByLabelText(/^Adresse/), address);
+    // `Dev` is ticked from the start.
     for (const name of tick) await actions.click(page.getByRole("checkbox", { name: new RegExp(`^${name}`) }));
     await actions.click(page.getByRole("button", { name: "Tester la connexion" }));
     await actions.click(await page.findByRole("checkbox", { name: /Cette empreinte/ }));
@@ -302,26 +304,20 @@ describe("the roles of a new environment", () => {
 
   it("says that the ticked roles replace those of the server", async () => {
     mount(fakeClient(), "#/add-environment");
-    expect(await within(document.body).findByText(/les rôles cochés remplacent tous ceux du serveur/)).toBeTruthy();
+    expect(await within(document.body).findByText(/Ils remplacent ceux que la machine porte déjà/)).toBeTruthy();
   });
 
   it("asks for the ticked ones once added, when none is removed", async () => {
-    const { screen, asked } = await add(["Runner", "Dev"]);
+    const { screen, asked } = await add(["Runner"]);
     await added(screen);
     expect(asked).toEqual([["dev-9", ["dev", "runner"]]]);
-  });
-
-  it("leaves the server's own when nothing is ticked", async () => {
-    const { screen, asked } = await add([]);
-    await added(screen);
-    expect(asked).toEqual([]);
   });
 
   it.each([
     ["Garder les rôles en place", []],
     ["Remplacer les rôles", [["dev-9", ["dev"]]]],
   ])("warns before removing a role: %s", async (button, sent) => {
-    const { screen, page, actions, asked } = await add(["Dev"], "agent@orchestrator-9");
+    const { screen, page, actions, asked } = await add([], "agent@orchestrator-9");
     expect((await page.findByText(/elle retirerait/)).textContent).toContain("Orchestrateur");
     expect(asked).toEqual([]);
     expect(await axeViolations()).toEqual([]);
@@ -331,7 +327,7 @@ describe("the roles of a new environment", () => {
   });
 
   it("warns when the roles in place cannot be read", async () => {
-    const { page, asked } = await add(["Dev"], "agent@dev-9", (client) => {
+    const { page, asked } = await add([], "agent@dev-9", (client) => {
       const list = client.listEnvironments;
       client.listEnvironments = async () =>
         (await list()).map((e) => (e.name === "dev-9" ? { ...e, info: null } : e));

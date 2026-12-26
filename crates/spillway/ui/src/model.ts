@@ -13,12 +13,14 @@ import type {
   Repository,
   Role,
   Rule,
+  Task,
   TaskState,
   TrackedTask,
   Workspace,
 } from "./data/types";
+import { environmentReason, workspaceReason } from "./failure";
 import { href } from "./route";
-import { overviewText, text } from "./strings";
+import { checkFailure, overviewText, text, warningText } from "./strings";
 
 /** Default resource alert thresholds (2026-12-19): client configuration. */
 export const thresholds = { cpu: 85, memory: 85 };
@@ -31,6 +33,14 @@ export const ownThresholdsKey: InjectionKey<Ref<OwnThresholds>> = Symbol("own th
 
 export function environmentName(environment: EnvironmentSnapshot): string {
   return environment.name ?? environment.address ?? "?";
+}
+
+/**
+ * A run labelled as from this workspace: `tests-start` labels with the slug, `runq-remote`
+ * with `<worktree folder>@<branch>` unless a label is given.
+ */
+export function launchedFrom(run: { task: string }, slug: string): boolean {
+  return run.task === slug || run.task.startsWith(`${slug}@`);
 }
 
 /** An environment whose roles are not known is taken to run workspaces. */
@@ -81,6 +91,15 @@ export function cardUrl(id: string): string | null {
   return /^[A-Za-z0-9]+$/.test(id) ? `https://trello.com/c/${id}` : null;
 }
 
+/** Whether something runs for the task: a session, its tests or a reviewer. */
+export function isAtWork(task: Task): boolean {
+  return (
+    task.state === "running" ||
+    task.review?.state === "running" ||
+    (task.state === "waiting" && task.attempts.at(-1)?.outcome === null)
+  );
+}
+
 /** The projects the orchestrators manage, each with the tasks it has there. */
 export function orchestratorProjects(orchestrators: Orchestrator[], tasks: TrackedTask[]) {
   return orchestrators.flatMap((orchestrator) =>
@@ -89,7 +108,11 @@ export function orchestratorProjects(orchestrators: Orchestrator[], tasks: Track
         (t) => t.orchestrator === orchestrator.environment && t.task.project === name,
       );
       const count = (state: TaskState) => own.filter((t) => t.task.state === state).length;
-      return { name, orchestrator, total: own.length, count };
+      // Stopped alone, while its orchestrator runs.
+      const stopped = orchestrator.stopped.includes(name);
+      const state = stopped && orchestrator.state === "running" ? "stopped" : orchestrator.state;
+      const atWork = own.filter((t) => isAtWork(t.task)).map((t) => t.task.title);
+      return { name, orchestrator, stopped, state, atWork, total: own.length, count };
     }),
   );
 }
@@ -141,7 +164,7 @@ export function describe(issue: Issue) {
   });
   switch (issue.type) {
     case "status":
-      return words(text.issue[issue.status](name), issue.reason ?? "");
+      return words(text.issue[issue.status](name), environmentReason(issue));
     case "limit":
       return words(text.issue.limit(name), text.issue.limitDetail(issue.used, issue.limit));
     case "cpu":
@@ -151,13 +174,13 @@ export function describe(issue: Issue) {
         text.issue.thresholdDetail(issue.value, issue.threshold),
       );
     case "workspace-failed":
-      return words(text.issue.failed(issue.slug), issue.message ?? name);
+      return words(text.issue.failed(issue.slug), workspaceReason(issue.code));
     case "workspace-containers":
       return words(text.issue.containers(issue.slug), name);
     case "check":
-      return words(text.issue.check(name), issue.message);
+      return words(text.issue.check(name), checkFailure[issue.check] ?? issue.message);
     case "warning":
-      return words(text.issue.warning(name), issue.message);
+      return words(text.issue.warning(name), warningText[issue.code] ?? issue.message);
     case "update":
       return words(text.issue.update(name, issue.version), issue.message ?? "");
     case "task-failed":
@@ -166,6 +189,15 @@ export function describe(issue: Issue) {
       return words(text.issue.taskApproval(issue.title), name, issue.task);
     case "task-review":
       return words(text.issue.taskReview(issue.title), name, issue.task);
+    case "commands":
+      return {
+        title: text.issue.commands(issue.commands.length),
+        detail: text.issue.commandsDetail(
+          issue.commands.map((c) => `${c.command} de ${c.project}`).join(", "),
+          name,
+        ),
+        href: href("approvals"),
+      };
     case "key-revoked":
       return {
         title: text.issue.keyRevoked(issue.project),
@@ -197,6 +229,8 @@ export function issueTarget(issue: Issue): { label: string; href: string } | nul
     case "task-approval":
     case "task-review":
       return to("task", "tasks", `${name}/${issue.task}`);
+    case "commands":
+      return to("approvals", "approvals");
     case "key-revoked":
       return to("project", "projects", issue.project);
     case "cpu":

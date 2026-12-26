@@ -3,7 +3,7 @@ import { computed, reactive, ref, useId, watch } from "vue";
 
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, Orchestrator, Role, Run } from "../data/types";
-import { environmentText, role, roleHelp } from "../strings";
+import { envSettingsText, role, roleHelp } from "../strings";
 import SettingDialog from "./SettingDialog.vue";
 
 /** `sensei` is what an environment is, not something asked. */
@@ -38,18 +38,18 @@ const removes = (name: Askable) => current.value.includes(name) && !chosen[name]
 const refusals = computed(() => {
   const found: Partial<Record<Askable, string[]>> = {};
   const workspaces = props.environment.workspaces?.length ?? 0;
-  if (removes("dev") && workspaces) found.dev = [environmentText.devHolds(workspaces)];
+  if (removes("dev") && workspaces) found.dev = [envSettingsText.devHolds(workspaces)];
   if (removes("runner")) {
     const runs = props.queue?.filter((r) => r.state === "waiting" || r.state === "running").length ?? 0;
     const why = [
-      ...(runs ? [environmentText.runnerQueued(runs)] : []),
-      ...(props.senders.length ? [environmentText.runnerFeeds(props.senders)] : []),
+      ...(runs ? [envSettingsText.runnerQueued(runs)] : []),
+      ...(props.senders.length ? [envSettingsText.runnerFeeds(props.senders)] : []),
     ];
     if (why.length) found.runner = why;
   }
   const running = props.orchestrator?.state === "running" ? props.orchestrator.projects : [];
   if (removes("orchestrator") && running.length) {
-    found.orchestrator = [environmentText.orchestratorRuns(running)];
+    found.orchestrator = [envSettingsText.orchestratorRuns(running)];
   }
   return found;
 });
@@ -71,21 +71,21 @@ const held = computed(
 
 <template>
   <SettingDialog
-    :label="environmentText.edit"
-    :name="environmentText.editRoles"
+    :label="envSettingsText.edit"
+    :name="envSettingsText.editRoles"
     :blocked="blocked"
-    :title="environmentText.rolesTitle(environment.name)"
-    :lead="local ? environmentText.rolesLocal : environmentText.rolesRemote(environment.name)"
-    :submit="environmentText.apply"
+    :title="envSettingsText.rolesTitle(environment.name)"
+    :lead="local ? envSettingsText.rolesLocal : envSettingsText.rolesRemote(environment.name)"
+    :submit="envSettingsText.apply"
     :choice="asked.join(',')"
     :held="held"
-    :done="local ? environmentText.rolesSaved(environment.name) : environmentText.requested(environment.name)"
+    :done="local ? envSettingsText.rolesSaved(environment.name) : envSettingsText.requested(environment.name)"
     :action="() => client.requestRoles(environment.name, asked)"
     @open="reset"
   >
     <fieldset class="choices">
-      <legend class="visually-hidden">{{ environmentText.rolesLegend }}</legend>
-      <p v-if="current.includes('sensei')" class="detail">{{ environmentText.senseiStays }}</p>
+      <legend class="visually-hidden">{{ envSettingsText.rolesLegend }}</legend>
+      <p v-if="current.includes('sensei')" class="detail">{{ envSettingsText.senseiStays }}</p>
       <div v-for="name in ASKABLE" :key="name" class="field">
         <label class="choice">
           <input
@@ -105,13 +105,13 @@ const held = computed(
         </div>
       </div>
       <template v-if="unknown">
-        <p :id="`${id}-unknown`" role="alert" class="reason">{{ environmentText.orchestratorUnknown }}</p>
+        <p :id="`${id}-unknown`" role="alert" class="reason">{{ envSettingsText.orchestratorUnknown }}</p>
         <label class="check">
           <input v-model="confirmed" type="checkbox" :aria-describedby="`${id}-unknown`" />
-          {{ environmentText.orchestratorConfirm }}
+          {{ envSettingsText.orchestratorConfirm }}
         </label>
       </template>
-      <p v-if="none" role="alert" class="reason">{{ environmentText.keepOneRole }}</p>
+      <p v-if="none" role="alert" class="reason">{{ envSettingsText.keepOneRole }}</p>
     </fieldset>
   </SettingDialog>
 </template>

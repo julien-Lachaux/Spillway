@@ -2,6 +2,7 @@
 //! one declares: its commands, its limits and the Spillway version it pins. Everything read in
 //! a worktree is untrusted.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -10,7 +11,7 @@ use semver::Version;
 use spillway_common::envelope::{ContractError, ErrorCode};
 use spillway_common::workspace::{ApplicableLimits, LimitOrigin};
 use spillway_engine::{DeclaredLimits, ResourceLimits};
-use spillway_project::definition::{self, Level, Severity};
+use spillway_project::definition::{self, Level, Severity, WorkspaceContainer};
 
 use super::store::canonical;
 use crate::machine::read_bounded;
@@ -99,6 +100,8 @@ pub struct Definition {
     pub reads: Vec<String>,
     pub timeout_seconds: Option<u64>,
     pub limits: DeclaredLimits,
+    /// For an isolated project, instead of `up` and `down`.
+    pub containers: BTreeMap<String, WorkspaceContainer>,
 }
 
 impl Definition {
@@ -167,7 +170,10 @@ fn parse_definition(text: &str) -> Result<Definition, ContractError> {
         .and_then(toml::Value::as_table)
         .unwrap_or(&empty);
     let number = |v: &toml::Value| v.as_float().or_else(|| v.as_integer().map(|n| n as f64));
+    let containers = definition::workspace_containers(text)
+        .map_err(|_| broken("workspace.containers cannot be read".into()))?;
     Ok(Definition {
+        containers,
         up: argv("up")?,
         down: argv("down")?,
         reads: argv("reads")?.unwrap_or_default(),
@@ -216,6 +222,45 @@ pub fn test_commands(text: &str) -> Result<Vec<(String, Vec<String>)>, ContractE
     Ok(commands)
 }
 
+/// What a definition says of the runs of the project on a runner.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Runs {
+    pub project_name: Option<String>,
+    pub prepare: Vec<String>,
+    pub env: BTreeMap<String, String>,
+    pub env_template: Option<String>,
+}
+
+pub fn runs(text: &str) -> Result<Runs, ContractError> {
+    parse_definition(text)?;
+    let tree: toml::Table = text
+        .parse()
+        .map_err(|_| broken("the project definition is not valid TOML".into()))?;
+    let Some(runs) = tree.get("runs").and_then(toml::Value::as_table) else {
+        return Ok(Runs::default());
+    };
+    let string = |v: &toml::Value| v.as_str().map(str::to_string);
+    let prepare = match runs.get("prepare") {
+        None => Vec::new(),
+        Some(value) => value
+            .as_array()
+            .and_then(|items| items.iter().map(string).collect::<Option<Vec<_>>>())
+            .ok_or_else(|| broken("runs.prepare is still to be decided".into()))?,
+    };
+    Ok(Runs {
+        project_name: runs.get("project_name").and_then(string),
+        prepare,
+        env: runs
+            .get("env")
+            .and_then(toml::Value::as_table)
+            .into_iter()
+            .flatten()
+            .filter_map(|(name, value)| Some((name.clone(), string(value)?)))
+            .collect(),
+        env_template: runs.get("env_template").and_then(string),
+    })
+}
+
 /// The rules of a rules file that start a run, with their argv. A file with an error has none.
 pub fn rule_runs(text: &str) -> Vec<(String, Vec<String>)> {
     let (rules, _) = definition::read_rules(text, None);
@@ -229,7 +274,7 @@ pub fn rule_runs(text: &str) -> Vec<(String, Vec<String>)> {
 }
 
 /// `<n>k`, `<n>m` or `<n>g`, in bytes.
-fn memory_bytes(text: &str) -> Option<u64> {
+pub fn memory_bytes(text: &str) -> Option<u64> {
     let shift = match text.chars().last()? {
         'k' => 10,
         'm' => 20,
@@ -284,6 +329,21 @@ pub fn limits(
         origin,
     };
     Ok((shown, applicable))
+}
+
+/// CPUs, memory and processes, in the form of the settings.
+pub fn resources([cpus, memory, pids]: [&str; 3]) -> Result<ResourceLimits, ContractError> {
+    let wrong = |why: &str| {
+        ContractError::new(
+            ErrorCode::NotConfigured,
+            format!("SPILLWAY_AGENT_CONTAINER_*: {why}"),
+        )
+    };
+    let (Ok(cpus), Some(memory), Ok(pids)) = (cpus.parse(), memory_bytes(memory), pids.parse())
+    else {
+        return Err(wrong("not a number of CPUs, a size and a number"));
+    };
+    ResourceLimits::new(cpus, memory, pids).map_err(|e| wrong(&e.to_string()))
 }
 
 /// Refuse a worktree that pins a newer Spillway than this one. No lock file: no minimum.

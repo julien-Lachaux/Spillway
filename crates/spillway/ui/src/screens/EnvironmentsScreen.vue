@@ -5,11 +5,12 @@ import RolePills from "../components/RolePills.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot } from "../data/types";
+import { environmentReason } from "../failure";
 import { shortTime } from "../format";
 import { useLoad } from "../load";
 import { environmentName, hasRole } from "../model";
 import { href } from "../route";
-import { detailText, environmentText, overviewText, text } from "../strings";
+import { detailText, envSettingsText, overviewText, text } from "../strings";
 
 const props = defineProps<{ client: DataClient; environments: EnvironmentSnapshot[] }>();
 
@@ -35,7 +36,7 @@ function limit(environment: EnvironmentSnapshot): { most: string; ceiling: numbe
     return { most: `${info.limits.max_workspaces}`, ceiling: info.limits.ceiling };
   }
   if (!info.limits.max_runs) return { most: "—", ceiling: null };
-  return { most: environmentText.runs(info.limits.max_runs), ceiling: info.limits.runs_ceiling };
+  return { most: envSettingsText.runs(info.limits.max_runs), ceiling: info.limits.runs_ceiling };
 }
 
 /** How much of it is used. */
@@ -49,7 +50,7 @@ function usage(environment: EnvironmentSnapshot): string {
   if (!info) return text.unknown;
   if (!info.limits.max_runs) return "—";
   const count = running.value?.get(name ?? "") ?? null;
-  return count === null ? text.unknown : environmentText.runsUsed(count, info.limits.max_runs);
+  return count === null ? text.unknown : envSettingsText.runsUsed(count, info.limits.max_runs);
 }
 
 const compatibility = (environment: EnvironmentSnapshot) =>
@@ -65,8 +66,8 @@ const compatibility = (environment: EnvironmentSnapshot) =>
       <caption class="visually-hidden">{{ text.sections.environments }}</caption>
       <thead>
         <tr>
-          <th v-for="column in environmentText.columns" :key="column" scope="col">{{ column }}</th>
-          <th scope="col"><span class="visually-hidden">{{ environmentText.actions }}</span></th>
+          <th v-for="column in envSettingsText.columns" :key="column" scope="col">{{ column }}</th>
+          <th scope="col"><span class="visually-hidden">{{ envSettingsText.actions }}</span></th>
         </tr>
       </thead>
       <tbody>
@@ -87,7 +88,7 @@ const compatibility = (environment: EnvironmentSnapshot) =>
               <span class="stale-tag">{{ overviewText.staleAt(shortTime(environment.last_contact)) }}</span>
             </span>
             <!-- An unreachable or incompatible environment says why in a banner above. -->
-            <span v-if="environment.reason && (environment.status === 'error' || environment.status === 'unconfirmed')" class="detail">{{ environment.reason }}</span>
+            <span v-if="(environment.status === 'error' || environment.status === 'unconfirmed')" class="detail">{{ environmentReason(environment) }}</span>
           </td>
           <td class="mono">{{ environment.version ?? "—" }}</td>
           <td>
@@ -103,12 +104,12 @@ const compatibility = (environment: EnvironmentSnapshot) =>
           <td>
             <span v-if="environment.name !== null" class="actions">
               <ActionButton
-                :label="environmentText.check"
-                :name="environmentText.checkOf(environment.name)"
+                :label="envSettingsText.check"
+                :name="envSettingsText.checkOf(environment.name)"
                 :done="text.checked"
                 :action="() => client.checkEnvironment(environment.name!)"
               />
-              <a class="btn" :href="href('environments', environment.name)" :aria-label="environmentText.detailOf(environment.name)">{{ environmentText.detail }}</a>
+              <a class="btn" :href="href('environments', environment.name)" :aria-label="envSettingsText.detailOf(environment.name)">{{ envSettingsText.detail }}</a>
             </span>
           </td>
         </tr>

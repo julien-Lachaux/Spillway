@@ -5,25 +5,24 @@
 //! only the engine adapter knows which engine it is.
 
 mod agent;
+mod application;
 pub(crate) mod approval;
 pub mod args;
 mod changes;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "called once agents start in containers")
-)]
 mod commit;
+mod contained;
 mod coverage;
 mod declared;
 mod down;
 mod events;
-mod exec;
+pub(crate) mod exec;
 mod git;
 mod project;
 mod provider;
 mod read;
 pub(crate) mod route;
 mod rule_run;
+mod run_settings;
 mod session;
 pub(crate) mod store;
 mod tests_run;
@@ -48,7 +47,8 @@ use crate::repo::layout;
 use crate::settings::{self, Settings};
 use store::{Store, Stored};
 
-pub const COMMANDS: [&str; 23] = [
+pub const COMMANDS: [&str; 25] = [
+    "project.review",
     "project.approve",
     "workspace.list",
     "workspace.show",
@@ -67,6 +67,7 @@ pub const COMMANDS: [&str; 23] = [
     "workspace.changes",
     "provider.check",
     "project.definition",
+    "project.run-settings",
     "workspace.tests-start",
     "workspace.tests-show",
     "project.refs",
@@ -90,6 +91,7 @@ pub enum Output {
     },
     Workspace(Box<Workspace>),
     Approval(approval::Approval),
+    Review(approval::Review),
     Down(down::Removal),
     Stats {
         containers: Vec<ContainerUsage>,
@@ -112,6 +114,7 @@ pub enum Output {
     },
     Agent(Box<agent::AgentStatus>),
     Definition(Box<declared::ProjectDefinition>),
+    RunSettings(Box<run_settings::RunSettings>),
     Tests(Box<tests_run::TestsStatus>),
     Refs(rule_run::Refs),
     Rule(Box<rule_run::RuleStatus>),
@@ -225,11 +228,9 @@ pub async fn supervise_rule(
 }
 
 /// Commands that run code of a project or an agent. The operator account, which the approvals
-/// are to belong to, runs none (operator decision, 2026-12-26).
+/// belong to, runs none (operator decision, 2026-12-26).
 fn refuse_operator_account(machine: &Machine, settings: &Settings) -> Result<(), ContractError> {
-    let name = settings
-        .get(settings::OPERATOR_USER)
-        .unwrap_or(settings::DEFAULT_OPERATOR_USER);
+    let name = approval::operator_user(settings);
     match machine.account(name) {
         Some(account) if Some(account.uid) == machine.uid => Err(ContractError::new(
             ErrorCode::NotPermitted,
@@ -272,13 +273,8 @@ pub async fn run(
     }
     let context = context(machine, settings, events)?;
     match command {
-        "project.approve" => approval::approve(
-            &context,
-            &request.actor,
-            args.required("project")?,
-            args.text("workspace")?,
-            args.text("fingerprint")?,
-        ),
+        "project.approve" => approval::approve(&context, request, &args),
+        "project.review" => approval::review(&context, &args),
         "workspace.list" => read::list(&context, args.text("project")?).await,
         "workspace.show" => read::show(&context, args.required("slug")?).await,
         "workspace.stats" => read::stats(&context, args.required("slug")?).await,
@@ -309,8 +305,8 @@ pub async fn run(
         "route.remove" => worktree::remove_route(&context, args.required("address")?),
         "agent.start" => agent::start(&context, request, args.required("slug")?).await,
         "agent.show" => agent::show(&context, args.required("slug")?),
-        "agent.stop" => agent::stop(&context, request, args.required("slug")?),
-        "agent.logs" => agent::logs(&context, args.required("slug")?, args.tail()?),
+        "agent.stop" => agent::stop(&context, request, args.required("slug")?).await,
+        "agent.logs" => agent::logs(&context, args.required("slug")?, args.tail()?).await,
         "workspace.changes" => {
             changes::run(&context, args.required("slug")?, args.required("base")?).await
         }
@@ -323,6 +319,9 @@ pub async fn run(
                 fetch,
             )
             .await
+        }
+        "project.run-settings" => {
+            run_settings::show(&context, args.required("project")?, args.text("base")?).await
         }
         "workspace.tests-start" => {
             let slug = args.required("slug")?;

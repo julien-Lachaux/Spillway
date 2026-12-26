@@ -68,20 +68,10 @@ test("checks an environment from its row", async ({ page }, info) => {
   expect(await axeViolations(page)).toEqual([]);
 });
 
-test("asks the roles of a new environment", async ({ page }, info) => {
-  await open(page, "#/add-environment");
-  await page.getByLabel("Nom de l'environnement").fill("dev-9");
-  await page.getByLabel("Adresse SSH").fill("agent@dev-9");
-  await page.getByRole("checkbox", { name: /^Dev/ }).check();
-  await shot(page, info.project.name, "add-environment-roles");
-  expect(await axeViolations(page)).toEqual([]);
-});
-
 test("warns before the roles of a new environment remove one", async ({ page }, info) => {
   await open(page, "#/add-environment");
-  await page.getByLabel("Nom de l'environnement").fill("dev-9");
-  await page.getByLabel("Adresse SSH").fill("agent@orchestrator-9");
-  await page.getByRole("checkbox", { name: /^Dev/ }).check();
+  await page.getByLabel(/^Nom/).fill("dev-9");
+  await page.getByLabel(/^Adresse/).fill("agent@orchestrator-9");
   await button(page, "Tester la connexion").click();
   await page.getByRole("checkbox", { name: /Cette empreinte/ }).check();
   await button(page, "Ajouter").click();

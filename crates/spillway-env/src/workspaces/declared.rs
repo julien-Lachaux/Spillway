@@ -51,6 +51,20 @@ pub struct Overlay {
     pub content: String,
 }
 
+/// The branch asked for, else the one new branches start from.
+pub async fn base_branch(
+    git: &Git<'_>,
+    repo: &Path,
+    base: Option<&str>,
+) -> Result<String, ContractError> {
+    if let Some(base) = base {
+        return Ok(base.to_string());
+    }
+    let start = git.default_start(repo).await?;
+    let name = start.strip_prefix("refs/remotes/origin/").unwrap_or(&start);
+    Ok(name.to_string())
+}
+
 /// The commit of `base` as the forge has it, else as the clone has it.
 pub async fn base_commit(git: &Git<'_>, repo: &Path, base: &str) -> Result<String, ContractError> {
     let remote = format!("refs/remotes/origin/{base}");
@@ -115,16 +129,7 @@ pub async fn run(
     if fetch && !git.fetch(&project.repo).await? {
         return Err(super::runtime("the clone cannot be fetched"));
     }
-    let base = match base {
-        Some(base) => base.to_string(),
-        None => {
-            let start = git.default_start(&project.repo).await?;
-            start
-                .strip_prefix("refs/remotes/origin/")
-                .unwrap_or(&start)
-                .to_string()
-        }
-    };
+    let base = base_branch(&git, &project.repo, base).await?;
     let commit = base_commit(&git, &project.repo, &base).await?;
     let definition = definition_text(&git, &project.repo, &commit).await?;
     let declared: toml::Table = definition

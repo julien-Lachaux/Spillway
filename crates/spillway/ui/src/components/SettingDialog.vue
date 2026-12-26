@@ -13,7 +13,9 @@ import {
 import { computed, ref, useId } from "vue";
 
 import { usePerform } from "../actions";
-import { environmentText, text } from "../strings";
+import { explain, type Explained } from "../failure";
+import TechnicalDetail from "./TechnicalDetail.vue";
+import { envSettingsText, text } from "../strings";
 
 const props = defineProps<{
   /** What the button says, and its accessible name, which contains it. */
@@ -37,9 +39,9 @@ const reasonId = useId();
 const perform = usePerform();
 const open = ref(false);
 const busy = ref(false);
-const failure = ref<{ choice: string; message: string } | null>(null);
+const failure = ref<(Explained & { choice: string }) | null>(null);
 /** The environment's refusal, shown while the choice it answered is still the one made. */
-const refusal = computed(() => (failure.value?.choice === props.choice ? failure.value.message : null));
+const refusal = computed(() => (failure.value?.choice === props.choice ? failure.value : null));
 
 function toggle(wanted: boolean): void {
   open.value = wanted;
@@ -57,7 +59,7 @@ async function send(): Promise<void> {
     await perform(async () => void (await props.action()), props.done);
     toggle(false);
   } catch (error) {
-    failure.value = { choice, message: error instanceof Error ? error.message : String(error) };
+    failure.value = { choice, ...explain(error) };
   } finally {
     busy.value = false;
   }
@@ -79,8 +81,9 @@ async function send(): Promise<void> {
           <DialogDescription>{{ lead }}</DialogDescription>
           <form class="form" novalidate @submit.prevent="send">
             <slot />
-            <p v-if="refusal" role="alert" class="reason">{{ text.actionFailed(refusal) }}</p>
-            <p role="status" class="detail">{{ busy ? environmentText.sending : "" }}</p>
+            <p v-if="refusal" role="alert" class="reason">{{ refusal.text }}</p>
+            <p v-if="refusal?.detail"><TechnicalDetail :words="refusal.detail" /></p>
+            <p role="status" class="detail">{{ busy ? envSettingsText.sending : "" }}</p>
             <p class="dialog-actions">
               <DialogClose type="button">{{ text.cancel }}</DialogClose>
               <button type="submit" class="primary" :aria-disabled="held || busy">{{ submit }}</button>

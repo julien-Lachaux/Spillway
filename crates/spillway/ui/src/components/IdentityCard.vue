@@ -4,7 +4,7 @@ import { computed, reactive, useId } from "vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot } from "../data/types";
 import { useLoad } from "../load";
-import { environmentText, text } from "../strings";
+import { envSettingsText, text } from "../strings";
 import SettingDialog from "./SettingDialog.vue";
 
 /** As `spillway-env` checks an address. */
@@ -24,9 +24,9 @@ const status = useLoad(async () =>
 const rows = computed(() => {
   const found = status.value;
   return [
-    [environmentText.operator, found?.operator_set],
-    [environmentText.githubEmail, found?.emails.github],
-    [environmentText.gitlabEmail, found?.emails.gitlab],
+    [envSettingsText.operator, found?.operator_set],
+    [envSettingsText.githubEmail, found?.emails.github],
+    [envSettingsText.gitlabEmail, found?.emails.gitlab],
   ] as const;
 });
 
@@ -39,29 +39,29 @@ function clear(): void {
 const invalid = (value: string) => value !== "" && !(value.length <= 254 && ADDRESS.test(value));
 const held = computed(() => FORGES.some((forge) => typed[forge] === "" || invalid(typed[forge])));
 const placeholder = (forge: (typeof FORGES)[number]) =>
-  status.value?.emails[forge] ? environmentText.addressSet : environmentText.addressExample;
+  status.value?.emails[forge] ? envSettingsText.addressSet : envSettingsText.addressExample;
 </script>
 
 <template>
   <section class="card" aria-labelledby="card-identity">
     <div class="card-head">
-      <h2 id="card-identity">{{ environmentText.identity }}</h2>
+      <h2 id="card-identity">{{ envSettingsText.identity }}</h2>
       <SettingDialog
-        :label="environmentText.configure"
-        :name="environmentText.configureIdentity"
+        :label="envSettingsText.configure"
+        :name="envSettingsText.configureIdentity"
         :blocked="blocked"
-        :title="environmentText.identityTitle(environment.name)"
-        :lead="environmentText.identityLead"
-        :submit="environmentText.save"
+        :title="envSettingsText.identityTitle(environment.name)"
+        :lead="envSettingsText.identityLead"
+        :submit="envSettingsText.save"
         :choice="`${typed.github} ${typed.gitlab}`"
         :held="held"
-        :done="environmentText.identitySaved"
+        :done="envSettingsText.identitySaved"
         :action="() => client.setUpIdentity(environment.name, typed.github, typed.gitlab)"
         @open="clear"
       >
-        <p class="detail">{{ environmentText.identityBoth }}</p>
+        <p class="detail">{{ envSettingsText.identityBoth }}</p>
         <div v-for="forge in FORGES" :key="forge" class="field">
-          <label :for="`${id}-${forge}`">{{ environmentText.addressLabel[forge] }}</label>
+          <label :for="`${id}-${forge}`">{{ envSettingsText.addressLabel[forge] }}</label>
           <input
             :id="`${id}-${forge}`"
             v-model.trim="typed[forge]"
@@ -73,26 +73,26 @@ const placeholder = (forge: (typeof FORGES)[number]) =>
             :aria-invalid="invalid(typed[forge])"
             :aria-describedby="`${id}-${forge}-why`"
           />
-          <p :id="`${id}-${forge}-why`" class="reason">{{ invalid(typed[forge]) ? environmentText.addressInvalid : "" }}</p>
+          <p :id="`${id}-${forge}-why`" class="reason">{{ invalid(typed[forge]) ? envSettingsText.addressInvalid : "" }}</p>
         </div>
-        <p class="detail">{{ environmentText.noreply }}</p>
+        <p class="detail">{{ envSettingsText.noreply }}</p>
       </SettingDialog>
     </div>
     <p v-if="status === undefined" role="status" class="detail">{{ text.loading }}</p>
-    <p v-else-if="status === null" class="detail">{{ environmentText.identityUnknown }}</p>
+    <p v-else-if="status === null" class="detail">{{ envSettingsText.identityUnknown }}</p>
     <dl v-else>
       <template v-for="[label, set] in rows" :key="label">
         <dt>{{ label }}</dt>
         <dd>
-          <span class="badge" :data-severity="set ? 'ok' : undefined">{{ set ? environmentText.defined : environmentText.undefined }}</span>
+          <span class="badge" :data-severity="set ? 'ok' : undefined">{{ set ? envSettingsText.defined : envSettingsText.undefined }}</span>
         </dd>
       </template>
-      <dt>{{ environmentText.configOnly }}</dt>
+      <dt>{{ envSettingsText.configOnly }}</dt>
       <dd>
-        <span class="badge" :data-severity="status.use_config_only ? 'ok' : 'warning'">{{ status.use_config_only ? environmentText.yes : environmentText.no }}</span>
+        <span class="badge" :data-severity="status.use_config_only ? 'ok' : 'warning'">{{ status.use_config_only ? envSettingsText.yes : envSettingsText.no }}</span>
       </dd>
     </dl>
-    <p v-if="status && !status.operator_set" class="detail">{{ environmentText.operatorHint }}</p>
-    <p class="detail">{{ environmentText.signature }}</p>
+    <p v-if="status && !status.operator_set" class="detail">{{ envSettingsText.operatorHint }}</p>
+    <p class="detail">{{ envSettingsText.signature }}</p>
   </section>
 </template>

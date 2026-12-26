@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Phase 3 of the Spillway VPS setup (Debian 13): rootless Podman for the agent
-# user, subordinate UID/GID ranges and swap.
+# Phase 3 of the Spillway VPS setup (Debian 13): rootless Podman, subordinate
+# UID/GID ranges and swap, for each account whose role needs it (SPILLWAY_ROLES of
+# /etc/spillway/environment.conf): the agent user (dev) and the runner account (runner).
 #
 # Requires bootstrap.sh to have run (agent user, linger, cgroup delegation).
 # Run as root (ssh dev-server-1-operator, then /bin/su -). Idempotent.
@@ -18,6 +19,7 @@ done
 adopt_former SPILLWAY_AGENT_USER SPILLWAY_SWAP_SIZE_GB SPILLWAY_SWAP_FILE
 
 AGENT_USER="${SPILLWAY_AGENT_USER:-spillway-agent}"
+CONF=/etc/spillway/environment.conf
 SPILLWAY_SWAP_SIZE_GB="${SPILLWAY_SWAP_SIZE_GB:-4}"
 SPILLWAY_SWAP_FILE="${SPILLWAY_SWAP_FILE:-/swapfile}"
 SUBID_COUNT=65536
@@ -25,7 +27,21 @@ SUBID_COUNT=65536
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
-# --- What runs as the agent (tested in tests/podman-setup.bats) ------------
+# podman_accounts <environment.conf> -> the accounts to prepare, one per line. A file without
+# roles is that of a dev environment.
+podman_accounts() {
+  local roles runner
+  roles=$(conf_raw "$1" SPILLWAY_ROLES)
+  roles=${roles//\"/}
+  [[ ",${roles:-dev}," != *,dev,* ]] || printf '%s\n' "$AGENT_USER"
+  [[ ",$roles," == *,runner,* ]] || return 0
+  runner=$(conf_get "$1" SPILLWAY_RUNNER_USER)
+  # Declared without its account: bootstrap.sh installs the queue and creates it.
+  [[ -n "$runner" ]] || { echo "the runner role is declared but not installed: run bootstrap.sh first" >&2; return 1; }
+  printf '%s\n' "$runner"
+}
+
+# --- What runs as the account (tested in tests/podman-setup.bats) ----------
 
 # printable: stdin to stdout without the control characters a terminal would act on (C0 but
 # tab and newline, DEL, C1). Unbuffered, so a prompt shows. It outlives a Ctrl-C to print the end.
@@ -88,10 +104,13 @@ if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then return 0; fi
 
 # --- Preconditions ---------------------------------------------------------
 [[ $EUID -eq 0 ]] || die "run as root"
-id "$AGENT_USER" &>/dev/null || die "user $AGENT_USER missing, run bootstrap.sh first"
+accounts=$(podman_accounts "$CONF") || die "nothing changed"
+[[ -n "$accounts" ]] || die "no role of this environment runs containers"
+for account in $accounts; do
+  id "$account" &>/dev/null || die "user $account missing, run bootstrap.sh first"
+done
 [[ -f /etc/systemd/system/user@.service.d/delegate.conf ]] || die "cgroup delegation missing, run bootstrap.sh first"
 [[ "$(stat -fc %T /sys/fs/cgroup)" == "cgroup2fs" ]] || die "cgroup v2 required"
-AGENT_UID="$(id -u "$AGENT_USER")"
 
 # --- Packages --------------------------------------------------------------
 # passt provides pasta (default rootless network in Podman 5), catatonit the
@@ -110,15 +129,17 @@ next_free_start() { # file
   awk -F: 'BEGIN { max = 99999 } { end = $2 + $3 - 1; if (end > max) max = end } END { print max + 1 }' "$1"
 }
 touch /etc/subuid /etc/subgid
-if ! grep -q "^$AGENT_USER:" /etc/subuid; then
-  start="$(next_free_start /etc/subuid)"
-  usermod --add-subuids "$start-$((start + SUBID_COUNT - 1))" "$AGENT_USER"
-fi
-if ! grep -q "^$AGENT_USER:" /etc/subgid; then
-  start="$(next_free_start /etc/subgid)"
-  usermod --add-subgids "$start-$((start + SUBID_COUNT - 1))" "$AGENT_USER"
-fi
-grep "^$AGENT_USER:" /etc/subuid /etc/subgid
+for account in $accounts; do
+  if ! grep -q "^$account:" /etc/subuid; then
+    start="$(next_free_start /etc/subuid)"
+    usermod --add-subuids "$start-$((start + SUBID_COUNT - 1))" "$account"
+  fi
+  if ! grep -q "^$account:" /etc/subgid; then
+    start="$(next_free_start /etc/subgid)"
+    usermod --add-subgids "$start-$((start + SUBID_COUNT - 1))" "$account"
+  fi
+  grep "^$account:" /etc/subuid /etc/subgid
+done
 
 # --- Swap ------------------------------------------------------------------
 log "Swap (${SPILLWAY_SWAP_SIZE_GB}G at $SPILLWAY_SWAP_FILE)"
@@ -158,22 +179,29 @@ echo 'vm.swappiness = 10' > /etc/sysctl.d/60-spillway-swap.conf
 sysctl -q --system
 swapon --show
 
-# --- Agent user's Podman state ---------------------------------------------
-# Run as the agent with its own systemd user session (linger keeps it alive).
-log "Agent Podman state"
-AGENT_HOME="$(getent passwd "$AGENT_USER" | cut -d: -f6)"
-# The user manager must have a D-Bus session bus for Podman's systemd cgroup
-# manager. If it started before dbus-user-session was installed (it did: linger
-# was enabled by bootstrap.sh), restart it. This stops the agent's user services.
-if [[ ! -S "/run/user/$AGENT_UID/bus" ]]; then
-  echo "Restarting the user manager of $AGENT_USER to get a session bus."
-  systemctl restart "user@$AGENT_UID.service"
-  for _ in $(seq 1 10); do [[ -S "/run/user/$AGENT_UID/bus" ]] && break; sleep 1; done
-fi
-[[ -S "/run/user/$AGENT_UID/bus" ]] || die "no D-Bus session bus for $AGENT_USER (is dbus-user-session installed?)"
-# Picks up new subordinate ranges for any existing storage.
-as_agent podman system migrate
-as_agent podman info --format \
-  'rootless={{.Host.Security.Rootless}} cgroup={{.Host.CgroupsVersion}} manager={{.Host.CgroupManager}} network={{.Host.NetworkBackend}}'
+# --- Podman state of each account ------------------------------------------
+# Run as the account with its own systemd user session (linger keeps it alive).
+prepare_account() { # sets AGENT_USER, AGENT_HOME and AGENT_UID, which as_agent reads
+  AGENT_USER=$1
+  AGENT_UID="$(id -u "$AGENT_USER")"
+  AGENT_HOME="$(getent passwd "$AGENT_USER" | cut -d: -f6)"
+  log "Podman state of $AGENT_USER"
+  loginctl enable-linger "$AGENT_USER"
+  # The user manager must have a D-Bus session bus for Podman's systemd cgroup
+  # manager. If it started before dbus-user-session was installed (it did: linger
+  # was enabled by bootstrap.sh), restart it. This stops the account's user services.
+  for _ in $(seq 1 5); do [[ -S "/run/user/$AGENT_UID/bus" ]] && break; sleep 1; done
+  if [[ ! -S "/run/user/$AGENT_UID/bus" ]]; then
+    echo "Restarting the user manager of $AGENT_USER to get a session bus."
+    systemctl restart "user@$AGENT_UID.service"
+    for _ in $(seq 1 10); do [[ -S "/run/user/$AGENT_UID/bus" ]] && break; sleep 1; done
+  fi
+  [[ -S "/run/user/$AGENT_UID/bus" ]] || die "no D-Bus session bus for $AGENT_USER (is dbus-user-session installed?)"
+  # Picks up new subordinate ranges for any existing storage.
+  as_agent podman system migrate
+  as_agent podman info --format \
+    'rootless={{.Host.Security.Rootless}} cgroup={{.Host.CgroupsVersion}} manager={{.Host.CgroupManager}} network={{.Host.NetworkBackend}}'
+}
+for account in $accounts; do prepare_account "$account"; done
 
-log "Done. Run verify-podman.sh from your machine."
+log "Done. For a dev environment, run verify-podman.sh from your machine."

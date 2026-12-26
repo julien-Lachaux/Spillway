@@ -45,6 +45,8 @@ sa version.
   interrupteur par environnement et l'historique de ses passages. Les règles sont écrites dans le projet
   ([`.spillway/rules.toml`](spillway-project.md#règles)) ; seuls les interrupteurs changent ici. Le nom d'un
   agent mène à sa ligne sur la page du projet, qui liste ses agents et pourquoi chacun est actif.
+- « Commandes à approuver » s'atteint depuis « À traiter », la page d'un atelier ou la palette : voir
+  [plus bas](#approuver-des-commandes).
 - « Configuration » a une page par rubrique. « Limites » fixe les ateliers et les runs qu'un environnement
   prend à la fois ; « Seuils d'alerte » peut donner à un environnement ses propres seuils.
 - Un atelier a les onglets « Informations » et « Journaux ». La page d'un environnement ou d'un projet vérifie
@@ -54,25 +56,87 @@ sa version.
 - Le premier lancement est un assistant en trois étapes sur toute la fenêtre (environnement, GitHub, projet).
   Il s'ouvre tant que rien n'est en place, jusqu'à « Terminer ». Chaque étape peut être passée et reprise.
 
+## Fraîcheur des données
+
+La fenêtre relit tout chaque minute tant qu'elle est visible, et dès qu'elle le redevient après plus d'une
+minute. Ce qui est affiché reste jusqu'à la réponse. L'heure de la dernière lecture est en haut, avec un bouton
+« Actualiser » pour relire tout de suite. Les réglages ne sont pas relus : un changement fait dans leurs fichiers
+hors de l'application apparaît après l'action suivante, ou au prochain démarrage.
+
 ## Mettre en place depuis la fenêtre
 
 L'application ajoute un environnement, lie et délie GitHub, et crée ou déploie un projet, comme le fait la
 ligne de commande ([spec](../../specs/spec-ui-data.md#setting-up-environment-github-link-project)).
 
+- **Ajouter un environnement** prend l'adresse et les rôles de la machine, essaie la connexion, montre où mène
+  vraiment l'adresse et l'empreinte de la clé d'hôte, puis ajoute la machine une fois que vous avez confirmé.
+  Les rôles remplacent ceux de la machine : si cela en retirait, ou s'ils ne peuvent pas être lus, la fenêtre
+  le dit et attend que vous choisissiez entre les remplacer et les garder.
+- La page d'un environnement change ses rôles (**Modifier les rôles**), son runner (**Modifier le runner**) et
+  son identité Git (**Configurer**). Les adresses e-mail sont envoyées à l'environnement et ne sont plus jamais
+  affichées.
 - **Votre GitHub App**, au premier lancement, sur la page de liaison et dans **Configuration > GitHub**, ouvre
   le formulaire de GitHub déjà rempli et enregistre le client id de
   [votre app](projects.md#votre-github-app-une-fois). La liaison est proposée une fois qu'il y en a une.
 - **Configuration > GitHub** montre le compte lié et permet de le délier. Cela n'efface que les jetons de ce
   poste ; la page dit comment révoquer l'accès sur GitHub.
-- **Ajouter un projet**, avec un dépôt existant, liste ceux auxquels la GitHub App a accès et dit si chacun a
+- **Créer un projet** et **Lier un dépôt existant** demandent quoi et où, puis vérifient tout ce dont le
+  déploiement a besoin avant de créer quoi que ce soit : les programmes de ce poste, la release à épingler, votre
+  accès Git à GitHub, les permissions de votre app et la place sur l'environnement. Ce qui manque est accompagné
+  de ce qui le répare. La liste des dépôts contient ceux auxquels la GitHub App a accès, et dit si chacun a
   `.spillway/`. La page d'un projet sur GitHub y mène aussi.
-- Un déploiement montre l'état de chaque étape. Une étape en échec se relance seule. Un déploiement interrompu
+- Un déploiement montre l'état de chaque étape. La clé de déploiement est la seule faite à la main :
+  l'application la copie, ouvre la page de GitHub et voit quand elle est ajoutée. Une étape en échec se relance seule. Un déploiement interrompu
   est listé pour être repris ou abandonné ; l'abandonner le retire seulement de la liste, et ne défait rien sur
   GitHub ni sur l'environnement. Restez sur la page pendant qu'il tourne : la quitter laisse finir l'étape en
   cours et n'en commence pas d'autre.
 
 Elle lance `ssh` et `ssh-keygen` pour un environnement, `curl` et le trousseau du système pour GitHub, `git` et
-`spillway-project` pour adopter Spillway : ils doivent être dans le `PATH` de l'application.
+`spillway-project` pour adopter Spillway. Les programmes du système doivent être dans le `PATH` de l'application.
+Ceux de Spillway sont cherchés à côté de l'application, puis dans son propre dossier
+(`~/.local/share/spillway/bin`, `%LOCALAPPDATA%\spillway\bin` sous Windows), dans `~/.local/bin`, et dans le
+`PATH`. Un programme qu'un autre compte aurait pu écrire n'est pas lancé, et `spillway-project` doit être à la
+version de l'application : quand il manque, l'application propose de l'installer dans son propre dossier, depuis
+la release de sa version, après contrôle des sommes.
+
+Ce qui échoue est gardé dans `errors.log`, à côté de la base de l'interface : la commande, son code et son
+message, jamais ses arguments.
+
+## Approuver des commandes
+
+Une commande d'un projet n'est lancée qu'une fois [approuvée](spillway-env.md#approbation-des-commandes-du-projet),
+avec le contenu des fichiers qu'elle couvre. « Commandes à approuver » liste ce qui attend sur chaque
+environnement qui répond : la commande, ses fichiers, et ce qui a changé depuis votre dernière approbation
+depuis ce poste, ou le contenu entier. Relisez, puis approuvez une commande ou toutes. Si quelque chose a
+changé entre-temps, rien n'est approuvé.
+
+Sur un environnement distant, cela utilise la clé de votre
+[compte opérateur](../../scripts/vps-dev-setup/README.md#operator-account) :
+
+- la clé est `~/.ssh/spillway_operator`, le compte `spillway-operator`, à l'adresse que l'environnement a déjà.
+  Une autre clé ou un autre compte se règle dans `ui.toml`, à côté d'`environments.toml` :
+
+  ```toml
+  [approvals]
+  user = "my-operator"
+  key = "/home/me/.ssh/my_operator_key"
+  ```
+
+- sa phrase secrète est demandée une fois par lot, puis oubliée. Elle n'est jamais écrite, ni journalisée, ni
+  donnée à un autre programme que `ssh` ;
+- activer une [règle](orchestrator.md) d'un orchestrateur distant la demande aussi. En désactiver une ne la
+  demande jamais.
+
+**Donnez une phrase secrète à cette clé, et ne la mettez jamais sur un environnement.** Sous Windows,
+l'application ne sait pas encore demander la phrase secrète : utilisez `ssh-agent`.
+
+**Configuration > Approbations** permet d'utiliser `ssh-agent` à la place, désactivé par défaut. Tant que la clé
+est chargée, tout programme de votre compte peut l'utiliser, y compris un agent qui y tourne. Chargez-la avec
+`ssh-add -c` (chaque usage est confirmé) ou `ssh-add -t 15m` (oubliée après 15 minutes), et faites tourner les
+agents de ce poste sous un autre compte.
+
+Sur le poste, qui n'a qu'un compte, aucune clé n'est demandée : une approbation y est un rappel de relire, pas
+une protection contre un agent du même compte. L'écran le dit dès qu'une commande du poste attend.
 
 ## Depuis une release
 
@@ -177,4 +241,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 1b74ba27de5221ed006550661dc6b0e0d756d200 -->
+<!-- translates: 48ce355a261499e1a28ea63dace2d7a15a78e16c -->
