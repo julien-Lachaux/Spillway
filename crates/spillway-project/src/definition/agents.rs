@@ -72,22 +72,19 @@ mod tests {
 
     #[test]
     fn a_role_image_replaces_the_default() {
-        let found = settings(
-            "[agents]\nisolation = \"container\"\nimage = \"docker.io/library/node:22\"\n\
-             code-review = { enabled = true }\n\
-             [agents.roles.back-dev]\nimage = \"registry.example.com:5000/team/rust:1\"\n\
+        let digest = "0123456789abcdef".repeat(4);
+        let node = format!("docker.io/library/node:22@sha256:{digest}");
+        let rust = format!("registry.example.com:5000/team/rust:1@sha256:{digest}");
+        let found = settings(&format!(
+            "[agents]\nisolation = \"container\"\nimage = \"{node}\"\n\
+             code-review = {{ enabled = true }}\n\
+             [agents.roles.back-dev]\nimage = \"{rust}\"\n\
              [agents.roles.front-dev]\nimage = \"to-be-decided\"\n",
-        )
+        ))
         .unwrap();
         assert!(found.container);
-        assert_eq!(
-            found.image_for("back-dev"),
-            Some("registry.example.com:5000/team/rust:1")
-        );
-        assert_eq!(
-            found.image_for("code-review"),
-            Some("docker.io/library/node:22")
-        );
+        assert_eq!(found.image_for("back-dev"), Some(rust.as_str()));
+        assert_eq!(found.image_for("code-review"), Some(node.as_str()));
         assert_eq!(found.image_for("front-dev"), None);
     }
 
@@ -107,6 +104,9 @@ mod tests {
             "isolation = \"maybe\"",
             "isolation = { enabled = true }",
             "image = \"alpine\"",
+            // A tag alone: what it names can change.
+            "image = \"docker.io/library/node:22\"",
+            "roles = { back-dev = { image = \"docker.io/library/node:22\" } }",
             "image = \"--privileged\"",
             "image = \"dir:/tmp/image\"",
             "roles = { back-dev = {} }",

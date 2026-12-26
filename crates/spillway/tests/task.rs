@@ -644,9 +644,8 @@ fn a_remote_orchestrator_gets_the_matrix_and_the_chosen_environments_only() {
     let text = said(&o);
     assert_eq!(o.status.code(), Some(0), "{text}");
     assert!(
-        text.contains(
-            "command=\"/usr/local/bin/spillway-env gate orchestrator demo example-public-project\" ssh-ed25519 AAAAkey\n"
-        ),
+        text.contains("/orchestrator-clients/box.pub, then run 'bootstrap.sh keys'")
+            && text.ends_with("\n# projects: demo example-public-project\nssh-ed25519 AAAAkey\n"),
         "{text}"
     );
     let asked = home.requests();

@@ -289,18 +289,18 @@ fn configure(
     };
     Ok(format!(
         "{}: configured. Environments: {known}. Projects: {}\n\
-         Its key, to authorize on each of them, for the agent account, in the file of root that \
-         sshd reads:\n\
-         restrict,from=\"{TAILNET}\",command=\"{GATE} {}\" {key}\n",
+         On each of them, as root, write these two lines to \
+         /etc/spillway/orchestrator-clients/{}.pub, then run 'bootstrap.sh keys'. Never paste \
+         the key in an authorized_keys file: alone, it opens a shell. Where a project is in a \
+         group, write <group>/<project>:\n\
+         # projects: {}\n\
+         {key}\n",
         target.name,
         projects.join(", "),
+        target.name,
         projects.join(" ")
     ))
 }
-
-/// The addresses Tailscale gives.
-const TAILNET: &str = "100.64.0.0/10,fd7a:115c:a1e0::/48";
-const GATE: &str = "/usr/local/bin/spillway-env gate orchestrator";
 
 /// The projects the orchestrator manages now, and those given. They go into the line that root
 /// pastes: each one is checked, whoever named it.

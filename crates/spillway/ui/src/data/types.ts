@@ -87,7 +87,7 @@ export interface History {
 }
 
 export interface Check {
-  id: "settings" | "engine" | "proxy" | "identity" | "runner" | "isolation" | "metrics";
+  id: "settings" | "engine" | "proxy" | "identity" | "runner" | "queue" | "isolation" | "metrics";
   ok: boolean;
   message: string;
 }
