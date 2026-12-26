@@ -56,11 +56,13 @@ describe("the orchestrator, tasks, activity and journal screens", () => {
   it("lists the journal and filters it by environment", async () => {
     const user = userEvent.setup();
     const screen = mount(fakeClient(), "#/journal");
-    await screen.findByRole("table");
-    expect(screen.getAllByRole("row")).toHaveLength(5);
+    const feed = await screen.findByRole("list", { name: "Journal" });
+    expect(within(feed).getAllByRole("listitem")).toHaveLength(4);
     await choose(user, screen.getByRole("combobox", { name: "Environnement" }), "dev-server-1");
-    expect(screen.getAllByRole("row")).toHaveLength(2);
-    expect(screen.getByRole("table").textContent).toContain("billing-rules · niveau 5 · par operator");
+    const rows = within(screen.getByRole("list", { name: "Journal" })).getAllByRole("listitem");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.textContent).toContain("Niveau 5 de « billing-rules » validé par operator");
+    expect(rows[0]!.textContent).toContain("Validation · dev-server-1");
   });
 
   it.each(["#/orchestrator", "#/tasks", "#/tasks/local%2Ft-3", "#/activity", "#/journal", "#/configuration"])(
@@ -68,7 +70,7 @@ describe("the orchestrator, tasks, activity and journal screens", () => {
     async (hash) => {
       const screen = mount(fakeClient(), hash);
       await screen.findByRole("heading", { level: 1 });
-      await expect.poll(() => document.querySelector("main table, main dl, main ul a")).toBeTruthy();
+      await expect.poll(() => document.querySelector("main table, main dl, main ul a, main ol a")).toBeTruthy();
       expect(await axeViolations()).toEqual([]);
     },
   );

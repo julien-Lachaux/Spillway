@@ -442,7 +442,6 @@ export const text = {
   taskLog: "Journal de la tâche",
   noTaskLog: "Aucune ligne pour l'instant.",
   noActivity: "Aucun événement.",
-  journalColumns: ["Date", "Environnement", "Événement", "Gravité", "Détail", "Tâche"],
   allAgents: "Tous les agents",
   eventType: "Type d'événement",
   allTypes: "Tous les types",
@@ -456,10 +455,6 @@ export const text = {
   noProjectTask: "Aucune tâche",
   noJournal: "Le journal est vide.",
   journalEvent: { start: "Début", finish: "Fin", review: "Revue", approve: "Validation" },
-  journalStart: (task: string, model: string, level: number) => `${task} · ${model} · niveau ${level}`,
-  journalFinish: (id: string, outcome: string, attempts: number) => `${id} · ${outcome} · ${attempts} tentative${attempts > 1 ? "s" : ""}`,
-  journalReview: (id: string, verdict: string, reviewer: string) => `${id} · ${verdict} · ${reviewer}`,
-  journalApprove: (task: string, level: number, by: string) => `${task} · niveau ${level} · par ${by}`,
   shortcutsTitle: "Raccourcis clavier",
   shortcutsTable: "Tableau des raccourcis",
   providersTable: "Tableau des fournisseurs",
@@ -769,4 +764,23 @@ export const overviewText = {
     project: "Voir le projet",
   },
   seeAbout: (label: string, title: string) => `${label} : ${title}`,
+};
+
+/** The journal. */
+const attemptCount = (count: number) => `${count} tentative${count > 1 ? "s" : ""}`;
+export const journalText = {
+  openEnvironment: (name: string) => `Ouvrir l'environnement ${name}`,
+  start: (task: string, model: string, level: number) =>
+    `Tâche « ${task} » démarrée avec ${model}, niveau ${level}`,
+  finish: (task: string, outcome: string, attempts: number) => {
+    if (outcome === "done") return `Tâche « ${task} » terminée après ${attemptCount(attempts)}`;
+    const why = outcome === "quota" ? "interrompue par un quota" : `en échec (${outcome})`;
+    return `Tâche « ${task} » ${why} après ${attemptCount(attempts)}`;
+  },
+  review: (task: string, verdict: string, reviewer: string) => {
+    const said = { accepted: "acceptée", changes: "à corriger", rejected: "refusée" }[verdict] ?? verdict;
+    return `Revue de « ${task} » : ${said}, par ${reviewer}`;
+  },
+  approve: (task: string, level: number, by: string) =>
+    `Niveau ${level} de « ${task} » validé par ${by}`,
 };

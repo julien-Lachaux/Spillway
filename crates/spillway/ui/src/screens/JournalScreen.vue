@@ -4,11 +4,11 @@ import { computed, ref, useId } from "vue";
 import SelectBox from "../components/SelectBox.vue";
 import type { DataClient } from "../data/client";
 import type { JournalEntry, TrackedTask } from "../data/types";
-import { dateTime } from "../format";
+import { dateTime, shortTime } from "../format";
 import { useLoad } from "../load";
 import { journalLines, type Level } from "../model";
 import { href } from "../route";
-import { text } from "../strings";
+import { journalText, text } from "../strings";
 
 const props = defineProps<{ client: DataClient; tasks: TrackedTask[] }>();
 
@@ -48,18 +48,23 @@ function clear(): void {
   first.value[0]?.focus();
 }
 
-function detail(entry: JournalEntry): string {
+/** A line of the journal as a sentence, naming the task by its title where it is known. */
+function sentence({ entry, task }: (typeof lines.value)[number]): string {
+  const name = taskOf(task)?.task.title ?? task ?? entry.id;
   switch (entry.event) {
     case "start":
-      return text.journalStart(entry.task, entry.model, entry.level);
+      return journalText.start(name, entry.model, entry.level);
     case "finish":
-      return text.journalFinish(entry.id, entry.outcome, entry.attempts);
+      return journalText.finish(name, entry.outcome, entry.attempts);
     case "review":
-      return text.journalReview(entry.id, entry.verdict, entry.reviewer);
+      return journalText.review(name, entry.verdict, entry.reviewer);
     case "approve":
-      return text.journalApprove(entry.task, entry.level, entry.by);
+      return journalText.approve(name, entry.level, entry.by);
   }
 }
+const origin = (line: (typeof lines.value)[number]) =>
+  [text.journalEvent[line.entry.event], line.environment, line.project, line.agent].filter(Boolean).join(" · ");
+const glyphs: Record<Level, string> = { ok: "●", info: "·", warning: "▲", danger: "✕" };
 </script>
 
 <template>
@@ -86,26 +91,20 @@ function detail(entry: JournalEntry): string {
         <p class="detail">{{ text.noEventMatches }}</p>
         <p><button type="button" @click="clear">{{ text.clearFilters }}</button></p>
       </template>
-      <div v-else class="scroll" role="region" tabindex="0" :aria-label="text.sections.journal">
-        <table>
-          <caption class="visually-hidden">{{ text.sections.journal }}</caption>
-          <thead>
-            <tr><th v-for="column in text.journalColumns" :key="column" scope="col">{{ column }}</th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="(line, index) in shown" :key="index">
-              <th scope="row"><time :datetime="line.entry.at">{{ dateTime(line.entry.at) }}</time></th>
-              <td><a :href="href('environments', line.environment)">{{ line.environment }}</a></td>
-              <td>{{ text.journalEvent[line.entry.event] }}</td>
-              <td>{{ text.journalLevels[line.level] }}</td>
-              <td>{{ detail(line.entry) }}</td>
-              <td>
-                <a v-if="taskOf(line.task)" :href="href('tasks', `${taskOf(line.task)!.orchestrator}/${line.task}`)" :aria-label="text.openTask(taskOf(line.task)!.task.title)">{{ text.open }}</a>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <ol v-else class="feed" :aria-label="text.sections.journal">
+        <li v-for="(line, index) in shown" :key="index">
+          <time :datetime="line.entry.at" :title="dateTime(line.entry.at)">{{ shortTime(line.entry.at) }}</time>
+          <span class="glyph" :data-level="line.level" aria-hidden="true">{{ glyphs[line.level] }}</span>
+          <div>
+            <p>
+              <span class="visually-hidden">{{ text.journalLevels[line.level] }} : </span>{{ sentence(line) }}
+            </p>
+            <p class="detail">{{ origin(line) }}</p>
+          </div>
+          <a v-if="taskOf(line.task)" class="btn ghost" :href="href('tasks', `${taskOf(line.task)!.orchestrator}/${line.task}`)" :aria-label="text.openTask(taskOf(line.task)!.task.title)">{{ text.open }}</a>
+          <a v-else class="btn ghost" :href="href('environments', line.environment)" :aria-label="journalText.openEnvironment(line.environment)">{{ text.open }}</a>
+        </li>
+      </ol>
     </template>
   </template>
 </template>

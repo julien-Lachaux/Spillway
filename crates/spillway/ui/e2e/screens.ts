@@ -35,7 +35,7 @@ export const screens: [string, string, string, string][] = [
   ["new-project", "#/new-project", "Ajouter un projet", "Aucun compte GitHub n'est lié."],
   ["notifications", "#/notifications", "Notifications", "Tout marquer comme lu"],
   ["activity", "#/activity", "Activité", "Revue en attente"],
-  ["journal", "#/journal", "Journal", "billing-rules · niveau 5"],
+  ["journal", "#/journal", "Journal", "Niveau 5 de « billing-rules »"],
   ["configuration", "#/configuration", "Configuration", "Fournisseurs de modèles"],
   ["configuration-providers", "#/configuration/providers", "Configuration", "Fournisseurs de modèles"],
   ["configuration-versions", "#/configuration/versions", "Configuration", "spillway (ce poste)"],

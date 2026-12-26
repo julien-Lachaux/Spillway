@@ -1938,3 +1938,62 @@ a.btn.ghost:is(:hover, :focus-visible) {
   width: 90px;
   height: auto;
 }
+
+/* Journal: a feed of sentences, each with its time, the glyph of its severity and its origin. */
+.feed {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.feed li {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.feed li:last-child {
+  border-bottom: 0;
+}
+
+.feed li > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.feed p {
+  margin: 0;
+}
+
+.feed time {
+  flex: none;
+  width: 84px;
+  padding-top: 1px;
+  color: var(--color-faint);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.glyph {
+  flex: none;
+  width: 14px;
+  color: var(--color-info);
+  text-align: center;
+  font-size: 12px;
+}
+
+.glyph[data-level="ok"] {
+  color: var(--color-ok);
+}
+
+.glyph[data-level="warning"] {
+  color: var(--color-warning);
+}
+
+.glyph[data-level="danger"] {
+  color: var(--color-danger);
+}
