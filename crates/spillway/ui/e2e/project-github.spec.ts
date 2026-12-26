@@ -105,7 +105,10 @@ test("the two reviews are chosen among the jobs with the keyboard", async ({ pag
     expect(await dialog.evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0);
   }
   await page.setViewportSize({ width: 1280, height: 800 });
+  // The page can hear of the resize late: a letter typed in a list still open chooses nothing.
+  await expect(code).toHaveAttribute("aria-expanded", "false");
   await code.press("C");
+  await expect(code).toContainText("Code review");
   await security.press("S");
   await expect(security).toContainText("Security review");
   expect(await axeViolations(page)).toEqual([]);
