@@ -14,9 +14,9 @@ use crate::agent::{worktree_mounts, WORKTREE_DIR};
 use crate::workspace::{self, Scope};
 use crate::{
     gateway, AddedCapability, ContainerEngine, ContainerName, ContainerSpec, DnsLabel, EngineError,
-    ImageRef, Labels, Mount, NetworkAttachment, NetworkName, NetworkSpec, ObjectKind, PullPolicy,
-    RemoveOpts, ResourceLimits, VolumeName, VolumeSpec, WorkspaceNames, LABEL_PROJECT,
-    LABEL_WORKSPACE,
+    GroupName, GroupSpec, ImageRef, Labels, Mount, NetworkAttachment, NetworkName, NetworkSpec,
+    ObjectKind, PullPolicy, RemoveOpts, ResourceLimits, VolumeName, VolumeSpec, WorkspaceNames,
+    LABEL_PROJECT, LABEL_WORKSPACE,
 };
 
 /// Where the front listens: it has no right to a lower port.
@@ -65,12 +65,17 @@ pub struct Application<'a> {
     pub others: Vec<Service>,
     /// Of each container.
     pub resources: ResourceLimits,
+    /// CPUs and memory of all the containers of the project together: an agent chooses how many
+    /// there are.
+    pub ceiling: (f64, u64),
     pub front: Front<'a>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ApplicationPlan {
     pub network: NetworkSpec,
+    /// Every container of the project is in it, and the front is not.
+    pub group: GroupSpec,
     pub volumes: Vec<VolumeSpec>,
     /// In the order they start: the one that serves is the last.
     pub containers: Vec<ContainerSpec>,
@@ -92,12 +97,14 @@ pub fn plan(application: Application<'_>) -> Result<ApplicationPlan, EngineError
         serving: (serving, port),
         others,
         resources,
+        ceiling: (cpus, memory_bytes),
         front,
     } = application;
     let labels = Labels::new(ObjectKind::Workspace, environment)?
         .with(LABEL_PROJECT, project)?
         .with(LABEL_WORKSPACE, workspace.slug())?;
     let inside = inside(workspace)?;
+    let group = GroupSpec::new(limits(workspace)?, labels.clone(), cpus, memory_bytes)?;
     // The front looks for this one on the shared network too: the prefix is the workspace's, which
     // the audit lets nobody else take. The declared name is not in it.
     let app = object(workspace, "app");
@@ -116,6 +123,7 @@ pub fn plan(application: Application<'_>) -> Result<ApplicationPlan, EngineError
             labels.clone(),
             resources,
         );
+        spec.group = Some(group.name.clone());
         spec.argv = service.argv;
         spec.env = service.env;
         spec.security.user = service.user;
@@ -178,6 +186,7 @@ pub fn plan(application: Application<'_>) -> Result<ApplicationPlan, EngineError
             labels,
             internal: true,
         },
+        group,
         volumes: volumes.into_values().collect(),
         containers,
         front: entry,
@@ -188,19 +197,34 @@ fn inside(workspace: &WorkspaceNames) -> Result<NetworkName, EngineError> {
     NetworkName::new(object(workspace, "inside"))
 }
 
+/// Not the name of a container: for an engine, both can be of one kind.
+fn limits(workspace: &WorkspaceNames) -> Result<GroupName, EngineError> {
+    GroupName::new(object(workspace, "limits"))
+}
+
+/// Remove what is left of the application once the containers of the workspace are gone, and is
+/// not among the objects of a workspace.
+pub async fn remove_group(
+    engine: &dyn ContainerEngine,
+    workspace: &WorkspaceNames,
+) -> Result<(), EngineError> {
+    engine.remove_group(&limits(workspace)?).await.map(|_| ())
+}
+
 /// Remove the containers of the workspace and the application's network. Its volumes stay.
 pub async fn remove(
     engine: &dyn ContainerEngine,
     scope: &Scope,
     workspace: &WorkspaceNames,
 ) -> Result<(), EngineError> {
-    clear(engine, scope, &inside(workspace)?).await
+    clear(engine, scope, &inside(workspace)?, &limits(workspace)?).await
 }
 
 async fn clear(
     engine: &dyn ContainerEngine,
     scope: &Scope,
     network: &NetworkName,
+    group: &GroupName,
 ) -> Result<(), EngineError> {
     let opts = RemoveOpts {
         force: true,
@@ -209,6 +233,7 @@ async fn clear(
     for container in workspace::containers(engine, scope).await? {
         engine.remove(&container.id, opts).await?;
     }
+    engine.remove_group(group).await?;
     match engine.remove_network(network).await {
         Ok(_) | Err(EngineError::NotFound(_)) => Ok(()),
         Err(error) => Err(error),
@@ -228,7 +253,8 @@ pub async fn start(
     }
     // The network too: one that exists is taken as it is by `ensure_network`, and may have a route
     // to the outside.
-    clear(engine, scope, &plan.network.name).await?;
+    clear(engine, scope, &plan.network.name, &plan.group.name).await?;
+    engine.create_group(&plan.group).await?;
     engine.ensure_network(&plan.network).await?;
     for volume in &plan.volumes {
         engine.ensure_volume(volume).await?;

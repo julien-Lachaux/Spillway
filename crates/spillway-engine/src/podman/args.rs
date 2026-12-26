@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use crate::{
-    ContainerId, ContainerSpec, DnsLabel, EngineError, ImageRef, LogQuery, Mount, NetworkName,
-    NetworkSpec, RemoveOpts, Selector, VolumeSpec,
+    ContainerId, ContainerSpec, DnsLabel, EngineError, GroupSpec, ImageRef, LogQuery, Mount,
+    NetworkName, NetworkSpec, RemoveOpts, Selector, VolumeSpec,
 };
 
 pub(super) fn strings<const N: usize>(args: [&str; N]) -> Vec<String> {
@@ -73,6 +73,9 @@ pub(super) fn create(
     push(&mut args, "--memory-swap", memory);
     push(&mut args, "--pids-limit", spec.resources.pids().to_string());
     push(&mut args, "--stop-timeout", seconds(spec.stop_timeout));
+    if let Some(group) = &spec.group {
+        push(&mut args, "--pod", group.as_str());
+    }
     for cap in &spec.security.cap_add {
         push(&mut args, "--cap-add", cap.as_str());
     }
@@ -197,6 +200,21 @@ pub(super) fn network_create(spec: &NetworkSpec) -> Vec<String> {
     args
 }
 
+/// A pod used for its control group only: no container of its own, and nothing shared, so its
+/// containers keep their networks and namespaces.
+pub(super) fn group_create(spec: &GroupSpec) -> Vec<String> {
+    let mut args = strings(["pod", "create", "--infra=false", "--share=none"]);
+    let memory = spec.memory_bytes().to_string();
+    push(&mut args, "--cpus", format!("{:.3}", spec.cpus()));
+    push(&mut args, "--memory", memory.as_str());
+    push(&mut args, "--memory-swap", memory);
+    for (key, value) in spec.labels.as_map() {
+        push(&mut args, "--label", format!("{key}={value}"));
+    }
+    push(&mut args, "--name", spec.name.as_str());
+    args
+}
+
 pub(super) fn volume_create(spec: &VolumeSpec) -> Vec<String> {
     let mut args = strings(["volume", "create"]);
     for (key, value) in spec.labels.as_map() {
@@ -242,6 +260,32 @@ mod tests {
 
     fn has(args: &[String], flag: &str, value: &str) -> bool {
         args.windows(2).any(|w| w[0] == flag && w[1] == value)
+    }
+
+    #[test]
+    fn a_group_shares_limits_and_nothing_else() {
+        let name = crate::GroupName::new("ws-demo_limits").unwrap();
+        let labels = Labels::new(ObjectKind::Workspace, "dev").unwrap();
+        let group = GroupSpec::new(name.clone(), labels, 1.5, 256 << 20).unwrap();
+        let args = group_create(&group);
+        assert_eq!(
+            args[..4],
+            ["pod", "create", "--infra=false", "--share=none"]
+        );
+        for (flag, value) in [
+            ("--cpus", "1.500"),
+            ("--memory", "268435456"),
+            ("--memory-swap", "268435456"),
+            ("--name", "ws-demo_limits"),
+        ] {
+            assert!(has(&args, flag, value), "{flag} {value}: {args:?}");
+        }
+        let mut s = spec();
+        s.group = Some(name);
+        let args = create(&s, |_| unreachable!()).unwrap();
+        assert!(has(&args, "--pod", "ws-demo_limits"));
+        // Its own limits stay.
+        assert!(has(&args, "--memory", "67108864"));
     }
 
     #[test]

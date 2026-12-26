@@ -10,8 +10,8 @@ use spillway_engine::posture::MountRules;
 use spillway_engine::testing::{FakeEngine, Op};
 use spillway_engine::workspace::{self, Scope};
 use spillway_engine::{
-    gateway, AddedCapability, ContainerSpec, DnsLabel, EngineError, ImageRef, Mount, NetworkName,
-    ResourceLimits, WorkspaceNames,
+    gateway, AddedCapability, ContainerSpec, DnsLabel, EngineError, GroupSpec, ImageRef, Mount,
+    NetworkName, ResourceLimits, WorkspaceNames,
 };
 
 fn pinned(name: &str) -> ImageRef {
@@ -82,6 +82,7 @@ fn plan(
         serving: (app, 3000),
         others: vec![db],
         resources: limits(),
+        ceiling: (2.0, 1 << 30),
         front: Front {
             image: pinned("gateway"),
             program: Path::new("/usr/local/bin/spillway-env"),
@@ -227,4 +228,41 @@ async fn a_missing_image_changes_nothing() {
         "{result:?}"
     );
     assert_eq!(engine.objects(), before);
+}
+
+#[tokio::test]
+async fn the_containers_of_the_project_share_a_ceiling() {
+    let dir = worktree();
+    let found = plan(dir.path(), |_| ()).unwrap();
+    assert_eq!(found.group.name.as_str(), "ws-demo_limits");
+    assert_eq!(
+        (found.group.cpus(), found.group.memory_bytes()),
+        (2.0, 1 << 30)
+    );
+    for spec in &found.containers {
+        assert_eq!(
+            spec.group.as_ref(),
+            Some(&found.group.name),
+            "{}",
+            spec.name
+        );
+    }
+    assert_eq!(found.front.group, None);
+
+    let engine = engine();
+    application::start(&engine, &scope(), &found).await.unwrap();
+    // Again with another ceiling: the group is a new one.
+    let mut other = found.clone();
+    let labels = found.group.labels.clone();
+    other.group = GroupSpec::new(found.group.name.clone(), labels, 1.0, 512 << 20).unwrap();
+    application::start(&engine, &scope(), &other).await.unwrap();
+    assert_eq!(engine.groups(), [other.group]);
+
+    let error = application::remove_group(&engine, &names()).await;
+    assert!(matches!(error, Err(EngineError::Conflict(_))), "{error:?}");
+    application::remove(&engine, &scope(), &names())
+        .await
+        .unwrap();
+    assert_eq!(engine.groups(), []);
+    application::remove_group(&engine, &names()).await.unwrap();
 }

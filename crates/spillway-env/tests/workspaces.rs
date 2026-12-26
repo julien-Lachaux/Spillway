@@ -2575,6 +2575,8 @@ case "$1 $2" in
      case "$name" in ws-*) ;; *) exec '{base}' "$@" ;; esac
      printf '%s\n' "$@" > "$E/created-$name"; id=$(cat "$E/id-$name")
      cp "$E/ready-$id" "$E/containers/$id"; echo "create $name" >> "$E/log"; echo "$id" ;;
+  "pod create") echo "pod-create $*" >> "$E/log"; echo "$last" ;;
+  "pod rm") echo "pod-rm $last" >> "$E/log"; echo "$last" ;;
   "volume exists") exit 1 ;;
   "volume create") echo "volume-create $last" >> "$E/log"; echo "$last" ;;
   "wait "*) [ "$last" = "$(cat "$E/id-ws-demo-feat-web")" ] && exec sleep 30; exec '{base}' "$@" ;;
@@ -2622,6 +2624,7 @@ fn an_isolated_workspace_runs_the_containers_it_declares() {
         // More than the environment allows is not granted, less is.
         "--cpus\n1.000\n",
         "--memory\n268435456\n",
+        "--pod\nws-demo-feat_limits\n",
         "A=b c\n",
         "SPILLWAY_WORKSPACE_URL=https://demo-feat.dev.example.com\n",
         "--network\nws-demo-feat_inside:alias=site\n",
@@ -2633,6 +2636,9 @@ fn an_isolated_workspace_runs_the_containers_it_declares() {
     assert!(db.contains("--cap-add\nCAP_CHOWN\n"), "{db}");
     assert!(!db.contains("type=bind"), "{db}");
     let front = m.read("engine/created-ws-demo-feat-web");
+    assert!(!front.contains("--pod"), "{front}");
+    let ceiling = "--cpus 2.000 --memory 2147483648 --memory-swap 2147483648";
+    assert!(log.contains(ceiling), "{log}");
     assert!(front.contains("forward\nws-demo-feat_app:3000"), "{front}");
     assert!(front.contains("--network\nedge:alias=ws-demo-feat-web\n"));
     let route = fs::read_to_string(m.route("demo-feat")).unwrap();
@@ -2643,8 +2649,10 @@ fn an_isolated_workspace_runs_the_containers_it_declares() {
     data(&m.up("feat"));
     assert_eq!(m.containers(), 3);
     let down = json!({"slug": "demo-feat", "force": true});
+    m.write("engine/log", "");
     data(&m.rpc("workspace.down", down));
     assert_eq!(m.containers(), 0);
+    assert!(m.read("engine/log").contains("pod-rm ws-demo-feat_limits"));
     assert!(!program.parent().unwrap().exists());
 }
 

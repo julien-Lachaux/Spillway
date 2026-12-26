@@ -15,12 +15,15 @@ use spillway_engine::{
 };
 use spillway_project::definition::{WorkspaceContainer, WorktreeAccess, TO_BE_DECIDED};
 
+use super::project::memory_bytes;
 use super::store::{canonical, create_private_dir, Record};
 use super::{contained, engine_error, route, runtime, Context};
 use crate::settings;
 
 /// In the state folder: what the front of each workspace reads.
 const FRONTS: &str = "fronts";
+const CPUS: &str = "2";
+const MEMORY: &str = "2g";
 
 /// The folder of the front of a workspace. Its container mounts the program from there for as
 /// long as it lives.
@@ -29,7 +32,19 @@ pub fn front_dir(context: &Context<'_>, slug: &str) -> PathBuf {
     canonical(context.store.dir()).join(FRONTS).join(slug)
 }
 
-pub fn forget(context: &Context<'_>, slug: &str) -> Result<(), ContractError> {
+/// Remove what is left of the application of a workspace that has no container any more.
+pub async fn forget(context: &Context<'_>, slug: &str) -> Result<(), ContractError> {
+    if was_started(context, slug) {
+        let workspace = WorkspaceNames::new(slug).map_err(engine_error)?;
+        let engine = context.engine_for_changes()?;
+        application::remove_group(engine.as_ref(), &workspace)
+            .await
+            .map_err(engine_error)?;
+    }
+    forget_front(context, slug)
+}
+
+fn forget_front(context: &Context<'_>, slug: &str) -> Result<(), ContractError> {
     match fs::remove_dir_all(front_dir(context, slug)) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => {
             Err(runtime(format!("cannot remove the front's folder: {e}")))
@@ -59,7 +74,20 @@ pub async fn remove(
     application::remove(engine, &scope, &workspace)
         .await
         .map_err(engine_error)?;
-    forget(context, slug)
+    forget_front(context, slug)
+}
+
+/// [`settings::WORKSPACE_CPUS`] and [`settings::WORKSPACE_MEMORY`].
+fn ceiling(settings: &settings::Settings) -> Result<(f64, u64), ContractError> {
+    let get = |name: &str, default| settings.get(name).unwrap_or(default);
+    let cpus = get(settings::WORKSPACE_CPUS, CPUS).parse().ok();
+    let memory = memory_bytes(get(settings::WORKSPACE_MEMORY, MEMORY));
+    cpus.zip(memory).ok_or_else(|| {
+        ContractError::new(
+            ErrorCode::NotConfigured,
+            "SPILLWAY_WORKSPACE_CPUS or SPILLWAY_WORKSPACE_MEMORY is not a number of CPUs or a size",
+        )
+    })
 }
 
 fn refused(why: impl Into<String>) -> ContractError {
@@ -163,6 +191,7 @@ pub async fn start(
         serving,
         others,
         resources,
+        ceiling: ceiling(&context.settings)?,
         front: Front {
             image: front_image,
             program: &program,

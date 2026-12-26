@@ -47,6 +47,10 @@ pub const AGENT_MEMORY: &str = "SPILLWAY_AGENT_CONTAINER_MEMORY";
 pub const AGENT_PIDS: &str = "SPILLWAY_AGENT_CONTAINER_PIDS";
 pub const GATEWAY_IMAGE: &str = "SPILLWAY_GATEWAY_IMAGE";
 
+/// CPUs and memory of all the containers of an isolated workspace together.
+pub const WORKSPACE_CPUS: &str = "SPILLWAY_WORKSPACE_CPUS";
+pub const WORKSPACE_MEMORY: &str = "SPILLWAY_WORKSPACE_MEMORY";
+
 struct Key {
     name: &'static str,
     /// Name before the `SPILLWAY_` prefix (2026-12-22), read with a warning.
@@ -103,6 +107,8 @@ const KEYS: &[Key] = &[
         |v| is_count(v) && v.parse() != Ok(0u32),
     ),
     key(AGENT_CPUS, None, is_cpus),
+    key(WORKSPACE_CPUS, None, is_cpus),
+    key(WORKSPACE_MEMORY, None, is_memory),
     key(AGENT_MEMORY, None, is_memory),
     key(AGENT_PIDS, None, |v| is_count(v) && v.parse() != Ok(0u32)),
     key(GATEWAY_IMAGE, None, |v| {

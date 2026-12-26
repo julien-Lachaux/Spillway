@@ -111,6 +111,9 @@ pub trait ContainerEngine: Send + Sync {
     async fn remove_network(&self, name: &NetworkName) -> Result<Removed, EngineError>;
 
     // Volumes
+    async fn create_group(&self, spec: &GroupSpec) -> Result<(), EngineError>;
+    async fn remove_group(&self, name: &GroupName) -> Result<Removed, EngineError>;
+
     async fn ensure_volume(&self, spec: &VolumeSpec) -> Result<VolumeName, EngineError>;
     async fn list_volumes(&self, sel: &Selector) -> Result<Vec<VolumeInfo>, EngineError>;
     async fn remove_volume(&self, name: &VolumeName) -> Result<Removed, EngineError>;
@@ -211,6 +214,7 @@ socket service that grants full control of the engine; it stays possible later b
 | `ensure_network("edge")` | `podman network exists` / `create`. On an environment set up by `traefik-setup.sh` the Quadlet `edge.network` already provides it; the adapter only checks it there. |
 | `create` | `podman create` with `--name`, `--label`, `--network <n> --network-alias <a>`, `--cpus`, `--memory` and `--memory-swap` equal (no swap beyond the limit), `--pids-limit`, `--read-only`, `--cap-drop=all`, `--security-opt no-new-privileges`, `--mount` (with `ro` where asked), `--tmpfs`, `--env` one per variable. Never `--privileged`, `--network host`, `--pid host`, `--device`, or a mount of the Podman socket. |
 | `start`, `stop`, `remove`, `wait` | `podman start`, `stop -t`, `rm -f`, `wait` (with the timeout done by the adapter). OOM read from `inspect` (`State.OOMKilled`). |
+| `create_group`, `remove_group` | A pod used for its control group only: `podman pod create --infra=false --share=none` with `--cpus`, `--memory` and `--memory-swap`; `create` puts a container in it with `--pod`. The containers keep their networks and namespaces. A pod has no limit on processes. When the ceiling is reached, `State.OOMKilled` of the container may stay `false` (seen on Podman 6.2). |
 | `list_*` | `podman ps -a`, `network ls`, `volume ls` with `--filter label=...`; name rules applied by the adapter on the parsed result (not as a regex passed to Podman). |
 | `inspect` | `podman inspect` → `ContainerPosture` (`HostConfig.Privileged`, `NetworkMode`, `CapAdd`, `ReadonlyRootfs`, `Memory`, `NanoCpus`, `PidsLimit`, mounts). |
 | `stats` | `podman stats --no-stream --format json`; percentages and sizes parsed into numbers. |
@@ -367,6 +371,10 @@ command.
 - **Posture.** Read-only root, no capability but those declared from the allowlist, the limits of the
   environment: what the project declares lowers them, and never raises them, because an agent may have
   written it. Images are pinned by digest and never pulled.
+- **Ceiling.** The project's containers are in one group, `ws-<slug>_limits`, whose CPUs and memory are the
+  environment's setting (`SPILLWAY_WORKSPACE_CPUS`, `SPILLWAY_WORKSPACE_MEMORY`): an agent chooses how many
+  containers there are, not what they use together. The front is not in it. Processes are limited per
+  container only.
 - **Again.** `up` replaces the containers and the network and keeps the volumes. It is refused (`busy`)
   while an agent works in the workspace. The posture audit runs afterwards, as for any workspace.
 

@@ -58,6 +58,7 @@ pub(super) fn error(stderr: &str) -> EngineError {
         "no such container",
         "no such volume",
         "no such network",
+        "no such pod",
         "network not found",
         "image not known",
         "no such image",

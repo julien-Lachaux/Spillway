@@ -18,8 +18,9 @@ use tokio::sync::OnceCell;
 use crate::{
     satisfies, Capabilities, CapabilityName, ContainerEngine, ContainerId, ContainerInfo,
     ContainerPosture, ContainerSpec, ContainerStats, DnsLabel, EngineCheck, EngineError,
-    EngineKind, ExitOutcome, ImageId, ImageRef, LogLine, LogQuery, NetworkInfo, NetworkName,
-    NetworkSpec, PullPolicy, RemoveOpts, Removed, Selector, VolumeInfo, VolumeName, VolumeSpec,
+    EngineKind, ExitOutcome, GroupName, GroupSpec, ImageId, ImageRef, LogLine, LogQuery,
+    NetworkInfo, NetworkName, NetworkSpec, PullPolicy, RemoveOpts, Removed, Selector, VolumeInfo,
+    VolumeName, VolumeSpec,
 };
 use exec::{Exec, ProcessExec};
 pub use unit::{proxy_unit, unit_path, ProxyUnit, UnitFile};
@@ -427,6 +428,22 @@ impl ContainerEngine for PodmanEngine {
 
     async fn remove_network(&self, name: &NetworkName) -> Result<Removed, EngineError> {
         self.call_remove(args::strings(["network", "rm", name.as_str()]))
+            .await
+    }
+
+    async fn create_group(&self, spec: &GroupSpec) -> Result<(), EngineError> {
+        self.require(&[
+            CapabilityName::Rootless,
+            CapabilityName::CpuLimit,
+            CapabilityName::MemoryLimit,
+        ])
+        .await?;
+        self.call(args::group_create(spec)).await?;
+        Ok(())
+    }
+
+    async fn remove_group(&self, name: &GroupName) -> Result<Removed, EngineError> {
+        self.call_remove(args::strings(["pod", "rm", name.as_str()]))
             .await
     }
 
