@@ -34,6 +34,9 @@ export interface EnvironmentInfo {
 
 export type WorkspaceState = "starting" | "running" | "stopped" | "failed" | "removing";
 
+/** Where a start is. `unrecognised`: a step added by a newer `spillway-env`. */
+export type StartStep = "worktree" | "containers" | "route" | "unrecognised";
+
 export interface Workspace {
   slug: string;
   project: string;
@@ -42,6 +45,8 @@ export interface Workspace {
   /** `null`: the project declares no `workspace.up`. */
   url: string | null;
   state: WorkspaceState;
+  /** The step of the start in progress or failed; `null` else, and from an older environment. */
+  step: StartStep | null;
   error: { code: string; message: string } | null;
   containers: { running: number; total: number };
   warnings: {

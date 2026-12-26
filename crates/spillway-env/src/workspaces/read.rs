@@ -41,6 +41,7 @@ pub async fn show_record(
         worktree: record.worktree.display().to_string(),
         url: record.url,
         state,
+        step: record.step,
         error: record.error,
         containers,
         warnings: record.warnings,

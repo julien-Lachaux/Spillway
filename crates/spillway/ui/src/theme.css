@@ -2518,3 +2518,13 @@ tr.is-stale > td a {
 .agents tr.asked {
   background: var(--color-accent-bg);
 }
+
+/* The workspace page: texts that follow each other keep a space between them. */
+.workspace-worktree,
+.log-filter,
+.workspace-open {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}

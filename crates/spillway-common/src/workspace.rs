@@ -28,6 +28,22 @@ impl WorkspaceState {
     }
 }
 
+/// Where a start (`workspace.up`) is. A project without a `workspace.up` command has the first
+/// step only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StartStep {
+    /// The worktree is being made.
+    Worktree,
+    /// The project's command runs and its containers are audited.
+    Containers,
+    /// The route is written and the URL waited for.
+    Route,
+    /// A step added by a newer `spillway-env`. Only ever read, never sent.
+    #[serde(other)]
+    Unrecognised,
+}
+
 /// Why a workspace failed. `code` is one of the contract's error codes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkspaceError {
@@ -64,6 +80,10 @@ pub struct Workspace {
     /// `null`: the project declares no `workspace.up`.
     pub url: Option<String>,
     pub state: WorkspaceState,
+    /// The step of the start in progress (`starting`), or the one a start stopped at (`failed`);
+    /// else `null`. Absent from the answers of an older `spillway-env`.
+    #[serde(default)]
+    pub step: Option<StartStep>,
     pub error: Option<WorkspaceError>,
     pub containers: ContainerCount,
     pub warnings: Vec<LimitWarning>,
@@ -134,4 +154,24 @@ pub struct Route {
     pub workspace: Option<String>,
     pub status: Option<u16>,
     pub responds: Option<bool>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_start_step_is_optional_and_open_to_newer_ones() {
+        let older = r#"{"slug":"demo-feat","project":"demo","branch":"feat","worktree":"/w",
+            "url":null,"state":"starting","error":null,"containers":{"running":0,"total":0},
+            "warnings":[],"created_at":"2026-12-01T00:00:00Z","created_by":"operator"}"#;
+        let mut workspace: Workspace = serde_json::from_str(older).unwrap();
+        assert_eq!(workspace.step, None);
+        workspace.step = Some(StartStep::Containers);
+        let line = serde_json::to_string(&workspace).unwrap();
+        assert!(line.contains(r#""step":"containers""#), "{line}");
+        let newer = line.replace("containers\",\"error", "later\",\"error");
+        let newer: Workspace = serde_json::from_str(&newer).unwrap();
+        assert_eq!(newer.step, Some(StartStep::Unrecognised));
+    }
 }

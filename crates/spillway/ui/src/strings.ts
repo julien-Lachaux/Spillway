@@ -1185,3 +1185,37 @@ export const rulesText = {
   agentOff: "Agent désactivé",
   count: (active: number, total: number) => (total === 0 ? "Aucune" : `${active} active${active > 1 ? "s" : ""} sur ${total}`),
 };
+
+/** The start-up of a workspace and the runs launched from it. */
+export const startText = {
+  title: "Démarrage en cours",
+  failedTitle: "Étapes du démarrage",
+  steps: {
+    worktree: "Création du worktree",
+    containers: "Démarrage des conteneurs",
+    route: "Enregistrement de la route",
+    unrecognised: "Étape inconnue",
+  },
+  state: { done: "Terminé", current: "En cours…", pending: "En attente", failed: "Échec" },
+  unknownStep: "Cet environnement n'indique pas l'étape en cours : sa version de spillway-env diffère de celle de l'application.",
+  announce: (step: string, index: number, total: number) => `Démarrage : ${step}, étape ${index} sur ${total}.`,
+  ready: "Atelier démarré.",
+  failed: "Le démarrage a échoué.",
+  failedAt: (step: string) => `Le démarrage a échoué à l'étape : ${step}.`,
+};
+export const workspaceRunText = {
+  title: "Runs",
+  none: "Aucun run lancé depuis cet atelier.",
+  noRunner: "Aucun environnement n'a le rôle runner : aucun run à lire.",
+  unknown: (names: string) => `Runs inconnus sur ${names} : le runner ne répond pas.`,
+  latestOnly: "Seuls les derniers runs de chaque runner sont lus.",
+};
+/** The state of a container, as `workspace.stats` names it; one not known is shown as it is. */
+const containerStates: Record<string, string> = {
+  created: "Créé",
+  running: "En marche",
+  exited: "Arrêté",
+  unknown: "Inconnu",
+};
+export const containerStateText = (state: string) =>
+  Object.hasOwn(containerStates, state) ? containerStates[state] : state;
