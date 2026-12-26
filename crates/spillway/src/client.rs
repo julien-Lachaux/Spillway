@@ -160,14 +160,7 @@ impl Environment {
             },
         )
         .map_err(Problem::Unreachable)?;
-        match ended.last.as_deref().and_then(Reply::parse_line) {
-            // 255 is SSH's own failure: what came before cannot be trusted to be complete.
-            Some(Reply::Success(data)) if ended.status == Some(0) => Ok(data),
-            Some(Reply::Failure(error)) if ended.status != Some(255) => {
-                Err(Problem::Refused(error))
-            }
-            _ => Err(Problem::Unreachable(ended.no_result())),
-        }
+        reply(&ended)
     }
 
     pub fn read(
@@ -206,6 +199,16 @@ impl Environment {
                 .map(Value::take)
                 .unwrap_or_default(),
         )
+    }
+}
+
+/// The result of a call that ended.
+pub(crate) fn reply(ended: &transport::Ended) -> Result<Value, Problem> {
+    match ended.last.as_deref().and_then(Reply::parse_line) {
+        // 255 is SSH's own failure: what came before cannot be trusted to be complete.
+        Some(Reply::Success(data)) if ended.status == Some(0) => Ok(data),
+        Some(Reply::Failure(error)) if ended.status != Some(255) => Err(Problem::Refused(error)),
+        _ => Err(Problem::Unreachable(ended.no_result())),
     }
 }
 

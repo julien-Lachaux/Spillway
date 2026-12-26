@@ -9,6 +9,7 @@ use spillway::programs;
 use spillway::transport::Program;
 use spillway_ui_data::{default_path, CurveCache, Snapshot, Store};
 
+use crate::approvals::Shown;
 use crate::errors::ErrorLog;
 use crate::reads::Tasks;
 use crate::setup::Ongoing;
@@ -65,6 +66,7 @@ pub struct App<F: Fleet = SshFleet> {
     pub(crate) snapshots: Shared<Vec<Snapshot>>,
     pub(crate) tasks: Shared<Tasks>,
     pub(crate) ongoing: Ongoing,
+    pub(crate) reviewed: Mutex<Vec<Shown>>,
     pub(crate) errors: ErrorLog,
 }
 
@@ -88,6 +90,7 @@ impl<F: Fleet> App<F> {
             snapshots: Shared::new(),
             tasks: Shared::new(),
             ongoing: Ongoing::default(),
+            reviewed: Mutex::default(),
             errors: ErrorLog::beside(database),
         })
     }

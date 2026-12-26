@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
+import { useRemoval } from "../approvals";
 import type { DataClient } from "../data/client";
 import type { Workspace, Worktree } from "../data/types";
 import { dateTime, shortTime } from "../format";
@@ -33,6 +34,7 @@ const props = defineProps<{
   showEnvironment?: boolean;
 }>();
 
+const removal = useRemoval();
 /** Shown where the worktrees are read. */
 const showWorktree = computed(() => props.rows.some((row) => row.worktree));
 const creator = (by: string) => (by === "operator" ? text.byOperator : text.byAgent(by));
@@ -41,7 +43,7 @@ const short = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, ""
 
 <template>
   <!-- Focusable so that the keyboard can scroll it when it is wider than the window. -->
-  <div class="scroll" role="region" tabindex="0" :aria-label="caption">
+  <div class="scroll workspaces" role="region" tabindex="0" :aria-label="caption">
     <table>
       <caption class="visually-hidden">{{ caption }}</caption>
       <thead>
@@ -52,7 +54,7 @@ const short = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, ""
           <th scope="col">{{ text.columns.url }}</th>
           <th v-if="showWorktree" scope="col">{{ text.columns.worktree }}</th>
           <th scope="col">{{ text.columns.created }}</th>
-          <th scope="col"><span class="visually-hidden">{{ text.actionsColumn }}</span></th>
+          <th scope="col" class="row-actions"><span class="visually-hidden">{{ text.actionsColumn }}</span></th>
         </tr>
       </thead>
       <tbody>
@@ -63,6 +65,7 @@ const short = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, ""
           </th>
           <td v-if="showEnvironment">
             <a :href="href('environments', environment)">{{ environment }}</a>
+            {{ " " }}
             <span v-if="stale" class="stale-tag">{{ seenAt ? overviewText.staleAt(shortTime(seenAt)) : text.stale }}</span>
           </td>
           <td>
@@ -100,7 +103,7 @@ const short = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, ""
                   :label="text.removeLeftover"
                   :name="text.deleteName(workspace.slug)"
                   :done="text.removed(workspace.slug)"
-                  :confirm="{ title: text.removeTitle(workspace.slug), detail: text.removeDetail }"
+                  :confirm="removal(environment, workspace.slug)"
                   hold
                   :action="() => client.workspaceDown(environment, workspace.slug)"
                 />
@@ -112,3 +115,31 @@ const short = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, ""
     </table>
   </div>
 </template>
+
+<style scoped>
+/* In a window too narrow for the table, the actions stay at its right edge while the rest scrolls
+   under them. What takes the focus is scrolled clear of them. Not while the focus is in the actions:
+   they are already in sight, and with a padding WebKit scrolls the table towards the place they had
+   before being pinned, even with a negative scroll margin on them. */
+.workspaces:not(:has(.row-actions:focus-within)) {
+  scroll-padding-right: 11rem;
+}
+
+.row-actions {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  background: var(--color-surface);
+  box-shadow: -1px 0 var(--color-divider);
+}
+
+/* The tint of the hovered row, kept opaque: what scrolls under must not show through. */
+tbody tr:hover > .row-actions {
+  background: color-mix(in oklab, var(--color-row-hover) 2.5%, var(--color-surface));
+}
+
+/* A pinned cell is a layer of its own: the one whose menu is open goes over the next ones. */
+td.row-actions:has(details[open]) {
+  z-index: 2;
+}
+</style>
