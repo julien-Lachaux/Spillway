@@ -88,7 +88,7 @@ An issue is `{id, severity, environment, since, read, type, ...}`, `severity` be
 | Part | Value |
 | --- | --- |
 | `environment` | its name, or its address when it has none |
-| `kind` | `status`, `limit`, `cpu`, `memory`, `workspace-failed`, `workspace-containers`, `check`, `warning`, `update`, `task-failed`, `task-approval`, `task-review`, `key`, `commands` |
+| `kind` | `status`, `limit`, `cpu`, `memory`, `workspace-failed`, `workspace-containers`, `check`, `warning`, `update`, `task-failed`, `task-approval`, `task-review`, `task-publish`, `task-decide`, `key`, `commands` |
 | `object` | the workspace, check, warning code, version, task or project concerned; for `commands`, a digest of the fingerprints that wait, so that another command is another notification; `-` when the kind has one only |
 | `occurrence` | when the workstation first saw the condition (UTC, RFC 3339) |
 
@@ -149,7 +149,7 @@ the shell, which tells the system. The window does not take part: it can be clos
 | Setting (`[notifications]`) | Default | Alert |
 | --- | --- | --- |
 | `task_done` | on | `task-done`, and `pull-request-merged` when its own setting is off |
-| `task_failed`, `review`, `approval` | on | `task-failed`, `task-review`, `task-approval` |
+| `task_failed`, `review`, `approval` | on | `task-failed`; `task-review`, `task-publish` and `task-decide`; `task-approval` |
 | `run_failed` | on | `run-failed` |
 | `threshold` | on | `cpu`, `memory` |
 | `unreachable` | on | `status` of an environment that no longer answers |
@@ -245,6 +245,12 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `check_environment` | `environment` | `environment.check` |
 | `task_stop`, `task_retry` | `orchestrator`, `task` | `task.stop`, `task.retry` |
 | `task_approve` | `orchestrator`, `task` | `task.approve`, the level of the task, by `operator` |
+| `task_review` | `orchestrator`, `task` | `task.review` |
+| `task_publication_recap` | `orchestrator`, `task` | what would be sent: repository and whether it is public, branch, base, reviewed commit, counts from `workspace.changes` |
+| `task_publish` | `orchestrator`, `task`, `title` | as `spillway task publish`, without a clone; answers with the number of the pull request |
+| `task_publication` | `orchestrator`, `task` | `null`, or `{step, failure}` of the last publication since the application started; `step` is `fetch`, `verify`, `push` or `pull_request`, `failure` is `{code, subject, output[]}` |
+| `task_sync` | `orchestrator`, `task` | as `spillway task sync`; answers `{number, state}` |
+| `task_done` | `orchestrator`, `task` | as `spillway task done` |
 | `task_create` | `orchestrator`, `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | `task.create`; answers with the task's id |
 | `rule_enable` | `orchestrator`, `project`, `rule`, `environment`, `enabled`, `passphrase?` | `rule.enable`; under the operator account to turn a rule on at a remote orchestrator |
 | `approve` | `commands` (`environment`, `project`, `command`, `fingerprint` of each), `passphrase?` | `project.approve`, once per environment; answers `{approved, failed}` |

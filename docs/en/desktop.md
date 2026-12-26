@@ -39,6 +39,9 @@ checks its list of commands, its permissions, its content security policy and it
   move inside a row's "⋯".
 - "Orchestrateur" has the tabs "Tâches", "Projets" (move a project) and "Processus". A task's page
   links its card, its pull request and the workspace where the work can be tried.
+- A reviewed task has a "Publier…" button. A window sums up what will be sent (repository, branch,
+  commits, reviewed commit) and says when the repository is public. The page then follows the
+  [publication](orchestrator.md#publication) step by step, and says what to do when it stops.
 - "Aperçu" leads to a new workspace or task and shows each project's orchestrator. "Journal"
   filters by environment, project, agent, type and severity. It shows the
   attempts of the agents, the passes of the rules, and what changed in workspaces, environments and

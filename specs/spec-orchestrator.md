@@ -56,7 +56,7 @@ contract number does not move):
 | `agent.show` | R | `state` (`running`, `exited`), `exit_code`, `started_at`, `finished_at`, `tokens_in`, `tokens_out` (null when unknown), `outcome` (`done`, `gave-up`, `quota`, `error`). |
 | `agent.stop` | M | `slug`. Stops the session's process group. |
 | `agent.logs` | R | `slug`, `tail?`: raw lines, untrusted. |
-| `workspace.changes` | R | `slug`, `base`: commit, clean or not, files with added and removed lines. |
+| `workspace.changes` | R | `slug`, `base`: commit, clean or not, number of commits after `base`, files with added and removed lines. |
 | `provider.check` | R | per provider: `configured`, `responds` (tested only with `test: true`). |
 
 The command that runs a provider's agent is read from the dev environment's own configuration
@@ -169,11 +169,17 @@ blocks a command.
 
 ### Publication
 
-A step of its own, because only the workstation pushes (2026-12-21). The workstation fetches the branch from the dev environment over SSH, runs the
-pre-push hook (a run on the runner), pushes, opens the pull request and calls
-`task.publication`; later `task.pull-request` reports `merged` or `closed`. While the workstation
-is off, tasks wait in `publication`. Deploy keys on `dev` environments become read-only later,
-not with this work.
+A step of its own, because only the workstation pushes (2026-12-21). The workstation fetches the
+branch from the dev environment over SSH into a temporary repository, checks that it is still the
+reviewed commit, runs `spillway-project check --rev` on it when it has a lock file, pushes that commit
+alone, opens the pull request and calls `task.publication`; later `task.pull-request` reports
+`merged` or `closed`. The project's own pre-push hook runs only from the operator's clone
+(`--clone`). While the workstation is off, tasks wait in `publication`. Deploy keys on `dev`
+environments become read-only later, not with this work.
+
+`task.review` is for a branch that moved since its review, or that the check refuses: the current head
+goes through the tests and both reviews again, in the same attempt. Refused once there is a pull
+request.
 
 ### Choosing the environment
 
@@ -209,6 +215,7 @@ is not copied by the orchestrator: the managed agent definition tells the agent 
 | `task.stop` | M | stops the session; `failed` (`stopped`). The workspace stays. |
 | `task.retry` | M | `failed -> waiting`, attempts kept |
 | `task.approve` | O | `task`, `level`, `by`, `reason?` |
+| `task.review` | O | `task`: tests and both reviews again on the current head of the branch; same attempt |
 | `task.link`, `task.publication`, `task.pull-request` | O | data from the client |
 | `rule.list`, `rule.enable`, `rule.runs` | R, O, R | [spec-rules.md](spec-rules.md) |
 | `provider.list` | R | per provider and dev environment: configured, responds; `test: true` tests now |

@@ -802,4 +802,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`.
-<!-- translates: e624c45ef830106f2b6e40f1d7b1ab1459fe29e5 -->
+<!-- translates: e0df41870535733f8332675f7941657243f6a585 -->

@@ -39,6 +39,7 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | `project.assign` (opérateur) | `project`, `environments[]`, `max_attempts?` (1 à 100, 6 par défaut), `session_timeout_seconds?` (60 à 86400, 7200 par défaut) | Oui |
 | `task.approve` (opérateur) | `task`, `level`, `by`, `reason?` | Oui |
 | `task.stop`, `task.retry` | `task` | Oui |
+| `task.review` (opérateur) | `task` | Oui |
 | `task.publication` (opérateur) | `task`, `number`, `title` | Oui |
 | `task.pull-request` (opérateur) | `task`, `state` (`open`, `merged`, `closed`), `done?` (avec `closed` : la tâche est faite) | Oui |
 | `task.link` (opérateur) | `task`, `card` (`id`, `title`, `list`) | Oui |
@@ -201,24 +202,44 @@ tournent sans que personne ne regarde.
 
 ## Publication
 
-Seul le poste pousse. Pour une tâche qui attend en `publication` :
+Seul le poste pousse. Pour une tâche qui attend en `publication`, utilisez sa page dans l'application, ou :
 
 ```bash
-spillway task publish <task-id> --clone <your clone> [--orchestrator <env>]
+spillway task publish <task-id> [--title <title>] [--clone <your clone>] [--orchestrator <env>]
+spillway task review <task-id> [--orchestrator <env>]
 spillway task sync <task-id> [--orchestrator <env>]
+spillway task done <task-id> [--orchestrator <env>]
 ```
 
-`publish` récupère dans votre clone la branche depuis l'environnement de la tâche, vérifie que c'est toujours le commit
-qu'ont accepté les relecteurs, pousse ce commit (le hook `pre-push` de votre clone tourne ; la branche n'est jamais
-extraite, donc aucun hook de la branche ne tourne), ouvre la pull request et la signale avec `task.publication`. `sync`
-demande à GitHub ce qu'est devenue la pull request et le signale avec `task.pull-request`. Une fois `merged`, la tâche
-est `done` et `serve` supprime son workspace avec `workspace.down` sans `force` : un worktree avec des changements reste,
-et le journal de la tâche le dit. Une pull request fermée sans fusion laisse la tâche en revue : arrêtez-la, laissez-la,
-ou fermez-la comme faite avec `spillway task done`. `done` demande d'abord à GitHub : il refuse une pull request encore
-ouverte, et signale `merged` si elle est fusionnée. Une tâche sans pull request ne peut pas être fermée comme faite.
-Comme pour une fusion, `serve` supprime ensuite le workspace, sans `force`.
+`publish` a quatre étapes et s'arrête à la première qui échoue :
 
-Ni `publish` ni `sync` ne tournent d'eux-mêmes pour l'instant.
+1. Il récupère la branche depuis l'environnement de la tâche, dans un dépôt temporaire qu'il supprime à la
+   fin.
+2. Il vérifie que la branche est toujours au commit qu'ont accepté les relecteurs.
+3. Il lance `spillway-project check` sur ce commit, si le projet est géré par Spillway, puis pousse ce seul
+   commit, avec votre propre accès Git.
+4. Il ouvre la pull request, avec le titre de la tâche ou celui de `--title`, et la signale avec
+   `task.publication`.
+
+La branche n'est jamais extraite, donc rien de son code ne tourne sur le poste. Le hook `pre-push` du projet ne
+tourne pas non plus : sa CI contrôle la pull request. Pour lancer ce hook, donnez votre propre clone avec
+`--clone` : la branche passe alors par lui.
+
+Si la branche a changé depuis la relecture, ou si le contrôle la refuse, rien n'est envoyé. `task review` relance
+les tests et les deux relectures sur ce que contient la branche maintenant, dans la même tentative. Il est
+refusé dès que la tâche a une pull request.
+
+`sync` demande à GitHub ce qu'est devenue la pull request et le signale avec `task.pull-request`. L'application le
+fait quand vous ouvrez la page de la tâche. Rien ne le fait encore en arrière-plan.
+
+- **Fusionnée** : la tâche est `done` et `serve` supprime son workspace avec `workspace.down` sans `force`. Un
+  worktree avec des changements reste, et le journal de la tâche le dit.
+- **Fermée sans fusion** : la tâche reste en revue. Arrêtez-la, laissez-la, rouvrez la pull request sur GitHub, ou
+  fermez la tâche comme faite avec `task done`.
+
+`done` demande d'abord à GitHub : il refuse une pull request encore ouverte, et signale `merged` si elle est
+fusionnée. Une tâche sans pull request ne peut pas être fermée comme faite. Comme pour une fusion, `serve`
+supprime ensuite le workspace, sans `force`.
 
 ## Déplacer un projet, fournisseurs, événements
 
@@ -240,4 +261,4 @@ fichier JSON par tâche. Les consignes peuvent contenir du code privé : le doss
 ou `failed` est retirée 90 jours après sa dernière entrée de journal ; une tâche `done` dont le workspace reste à
 supprimer est gardée. Au démarrage, `serve` reprend d'après les fichiers : une tâche en cours dont la session a disparu
 est une tentative en échec (`interrupted`).
-<!-- translates: e46be3a3598215ab081ead7250f002330252dd2f -->
+<!-- translates: 634451b4db5cd275b0392cc89f697c6b4f3fcf76 -->
