@@ -50,7 +50,7 @@ impl OperatorStore {
         }
         #[cfg(not(unix))]
         {
-            let _ = meta;
+            let _ = (meta, self.owner);
             Err(format!("{}: only on Unix", what.display()))
         }
     }
