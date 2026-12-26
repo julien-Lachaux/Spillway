@@ -85,6 +85,7 @@ macro_rules! object_name {
 object_name!(ContainerName, "container name");
 object_name!(NetworkName, "network name");
 object_name!(VolumeName, "volume name");
+object_name!(GroupName, "group name");
 
 text_type!(
     /// One DNS label: a network alias.

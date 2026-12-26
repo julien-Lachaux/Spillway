@@ -5,6 +5,7 @@
 //! only the engine adapter knows which engine it is.
 
 mod agent;
+mod application;
 pub(crate) mod approval;
 pub mod args;
 mod changes;
@@ -14,7 +15,7 @@ mod coverage;
 mod declared;
 mod down;
 mod events;
-mod exec;
+pub(crate) mod exec;
 mod git;
 mod project;
 mod provider;

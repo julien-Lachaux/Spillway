@@ -285,7 +285,7 @@ au plus). Il ne prend ni argv ni variable d'environnement. `agent.start` et `age
 `operator` ou `orchestrator`.
 
 **Isolation.** Les agents tournent directement sur l'environnement, sous le compte partagé des agents
-(`agents.isolation = "shared"`, le défaut), ou chacun dans [son propre conteneur](#agents-en-conteneur) (`"container"`). La
+(`agents.isolation = "standard"`, le défaut), ou chacun dans [son propre conteneur](#agents-en-conteneur) (`"container"`). La
 définition est lue sur la branche de base par défaut (telle que récupérée en dernier) et dans le worktree du workspace : il
 suffit que l'une des deux demande des conteneurs. Quand l'une d'elles ne peut pas être lue, `agent start` répond
 `not_configured` ; il ne se rabat jamais sur l'environnement. La vérification `isolation` d'`environment check` échoue quand des
@@ -368,11 +368,54 @@ worktree, pour la tentative suivante. Les dépôts qu'il a créés sont laissés
 **Limites** :
 
 - `workspace.up` et `workspace.down` du projet ne tournent pas : ce sont des commandes libres, sur des fichiers qu'un agent a
-  écrits. `workspace up` répond `not_configured` quand la définition en déclare une.
+  écrits. Le projet [déclare ses conteneurs](#application-dun-projet-isolé) à la place. `workspace up` répond
+  `not_configured` quand il ne déclare qu'une commande.
 - Un projet avec des sous-modules est refusé.
 - `agent logs` donne les 5000 dernières lignes une fois la session finie.
 - Un domaine listé est une sortie pour tout ce que l'agent peut lire. Gardez une liste courte.
 - Les filtres de la configuration Git de l'environnement, comme LFS, tournent sur des fichiers que l'agent a écrits.
+
+### Application d'un projet isolé
+
+`workspace up` crée les conteneurs que le worktree déclare :
+
+```toml
+[workspace.containers.app]
+image = "docker.io/library/node:22@sha256:<digest>"
+command = ["npm", "run", "dev"]
+worktree = "read-write"      # the branch's files, in /workspace
+port = 3000                  # this container serves the URL; exactly one does
+tmpfs = ["/tmp"]
+
+[workspace.containers.db]
+image = "docker.io/library/postgres:17@sha256:<digest>"
+env = { POSTGRES_HOST_AUTH_METHOD = "trust" }
+volumes = { data = "/var/lib/postgresql/data" }
+tmpfs = ["/run/postgresql", "/tmp"]
+capabilities = ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]
+```
+
+- **Images.** L'opérateur les télécharge, sous le compte des agents, avec celle de la passerelle. `workspace up`
+  nomme celle qui manque.
+- **Réseau.** Les conteneurs se joignent par leur nom (`db:5432`), et ne joignent rien d'autre : ni Internet, ni
+  un autre atelier, ni l'environnement. L'application doit écouter sur toutes les interfaces (`0.0.0.0`).
+  Installez les dépendances dans le worktree avec l'agent, dont la passerelle laisse passer les noms de
+  domaine listés.
+- **Fichiers.** La racine est en lecture seule. Donnez un volume ou un `tmpfs` à chaque dossier dans lequel on
+  écrit. Le `workspace up` suivant garde les volumes, `workspace down` les supprime.
+- **Limites.** Chaque conteneur a celles de l'environnement (`SPILLWAY_WORKSPACE_CONTAINER_*`).
+  `[workspace.limits]` peut les baisser, pas les augmenter. Tous ensemble, ils restent aussi sous le plafond de
+  l'atelier (`SPILLWAY_WORKSPACE_CPUS`, `SPILLWAY_WORKSPACE_MEMORY`), quel que soit leur nombre : au-dessus, le
+  noyau arrête un de leurs processus, et le moteur ne dit pas toujours que la mémoire en est la cause. Le
+  nombre de processus n'est limité que par conteneur.
+- **Démarrage.** Celui qui sert l'URL démarre en dernier, sans attendre que les autres soient prêts : il doit
+  réessayer jusqu'à ce qu'ils le soient. Un conteneur qui s'arrête n'est pas redémarré.
+- `workspace up` répond `busy` pendant qu'un agent travaille dans l'atelier.
+- **Retour à `standard`.** Le `workspace up` suivant supprime ces conteneurs, puis lance la commande du projet. Les
+  volumes restent jusqu'à `workspace down`.
+
+Ces conteneurs reçoivent `SPILLWAY_WORKSPACE_SLUG`, `SPILLWAY_WORKSPACE_HOST` et `SPILLWAY_WORKSPACE_URL`.
+Aucune approbation n'est demandée : rien du projet ne tourne sur l'environnement.
 
 ## Définition et tests de la branche de base
 
@@ -760,6 +803,7 @@ l'appelant ne les remplacent pas.
 | `SPILLWAY_EDGE_NETWORK` | `edge` | réseau partagé avec le proxy |
 | `SPILLWAY_PROXY_PORT` | 8880 | en local seulement : port du proxy, dans les URL |
 | `SPILLWAY_AGENT_CONTAINER_CPUS`, `..._MEMORY`, `..._PIDS` | 2, `4g`, 512 | limites du conteneur d'un agent isolé |
+| `SPILLWAY_WORKSPACE_CPUS`, `SPILLWAY_WORKSPACE_MEMORY` | 2, `2g` | plafond de tous les conteneurs d'un atelier isolé, ensemble |
 | `SPILLWAY_GATEWAY_IMAGE` | une image `distroless/cc` | image de la passerelle des agents isolés, épinglée par empreinte ; le message d'`agent start` nomme celle par défaut |
 | `SPILLWAY_METRICS_RETENTION_DAYS` | 30 | jours d'historique du CPU et de la mémoire, 1 à 365 |
 
@@ -777,4 +821,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`.
-<!-- translates: 2f8ad74c723e70700ff6eb5bb304630bd799d9cd -->
+<!-- translates: 8a5dc0db6fe3db407a97ef9ba059242dd162f9bb -->
