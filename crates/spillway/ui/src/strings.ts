@@ -1288,6 +1288,7 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   approval_required: () => "Cette tâche attend votre validation.",
   no_model: () => "Aucun modèle n'est disponible pour ce niveau.",
   too_many_attempts: () => "Le nombre d'essais permis est atteint.",
+  tasks_running: () => "Des tâches de ce projet sont en cours : arrêtez-les d'abord, ou attendez qu'elles finissent.",
   project_not_assigned: () => "Ce projet n'est attribué à aucun orchestrateur.",
   project_already_assigned: () => "Un autre orchestrateur a déjà ce projet.",
   journal_unavailable: () => "Le journal ne peut pas être écrit : rien n'est lancé.",
@@ -1359,6 +1360,7 @@ export const checkFailure: Record<Check["id"], string> = {
   proxy: "Le proxy ne fonctionne pas : les adresses des ateliers ne s'ouvrent pas.",
   identity: "L'identité Git de l'opérateur est absente ou incomplète.",
   runner: "Le runner de cet environnement n'est pas utilisable.",
+  queue: "Sa file de runs ne peut pas être lue : elle n'est pas préparée sur cette machine.",
   isolation: "Les agents ne sont pas isolés comme prévu.",
   metrics: "Le relevé des mesures ne tourne pas.",
 };
