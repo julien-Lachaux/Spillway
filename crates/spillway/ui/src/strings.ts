@@ -1312,8 +1312,8 @@ const pointName: Record<string, string> = {
   last_push_approval: "Dernier envoi approuvé par une autre personne",
   resolved_threads: "Discussions résolues avant fusion",
   merge_methods: "Méthodes de fusion",
-  checks: "Contrôles requis",
-  checks_up_to_date: "Branche à jour avant fusion",
+  reviews: "Revues exigées par Spillway",
+  checks: "Contrôles du projet",
   block_creation: "Création interdite",
   block_update: "Modification directe interdite",
   block_deletion: "Suppression interdite",
@@ -1371,7 +1371,7 @@ export const rulesetText = {
   declareLead:
     "Elles s'écrivent dans .spillway/project.toml et se relisent en pull request. Spillway lit toujours la version de la branche par défaut : un agent ne peut pas changer l'attendu depuis sa branche.",
   template: "Modèle de règles",
-  templateNote: "Modèle de départ neutre. Le projet choisit ses branches et ses contrôles.",
+  templateNote: "Le projet choisit ses branches. Spillway exige deux contrôles, la revue de la pull request et la revue de sécurité. Tant que rien ne les publie sur GitHub sous les noms spillway/review-code et spillway/review-security, la règle bloque les fusions.",
   copyTemplate: "Copier le modèle",
   copyFailed: "La copie a échoué : sélectionnez le modèle.",
   templateCopied: "Modèle copié. Collez-le dans .spillway/project.toml.",
@@ -1396,6 +1396,8 @@ export const rulesetText = {
   bypass: "Qui peut la contourner",
   bypassUnknown: "Non lisible par Spillway",
   bypassResult: "Non vérifiable",
+  ownChecks: "Hors de Spillway",
+  notCompared: "Non comparé",
   fix: "Corriger",
   how: {
     off: "Sur GitHub, ouvrez la règle, passez « Enforcement status » sur « Active », puis enregistrez.",

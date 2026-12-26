@@ -88,10 +88,11 @@ async function open(): Promise<void> {
               </tr>
               <tr v-for="point in points" :key="point.field">
                 <th scope="row">{{ words.point(point.field, rule.target) }}</th>
-                <td>{{ words.value(point.field, point.expected) }}</td>
+                <td>{{ point.field === "checks" ? words.ownChecks : words.value(point.field, point.expected) }}</td>
                 <td>{{ words.value(point.field, point.actual) }}</td>
                 <td>
-                  <span v-if="point.same" class="badge" data-severity="ok">{{ words.same }}</span>
+                  <span v-if="point.field === 'checks'" class="detail">{{ words.notCompared }}</span>
+                  <span v-else-if="point.same" class="badge" data-severity="ok">{{ words.same }}</span>
                   <span v-else-if="rule.state === 'extra'" class="detail">{{ words.unexpected }}</span>
                   <span v-else class="ruleset-state" :data-severity="severityOf[rule.state]">
                     <span aria-hidden="true">▲ </span><span class="sentence">{{ Array.isArray(point.expected) && Array.isArray(point.actual) ? difference(point) : words.different }}</span>

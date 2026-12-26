@@ -11,3 +11,8 @@ name = "Both"
 branches = ["main"]
 tags = ["v*"]
 block_deletion = true
+
+[[github.rules]]
+name = "Reviews"
+branches = ["main"]
+reviews = true

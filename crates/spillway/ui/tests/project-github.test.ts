@@ -22,7 +22,7 @@ describe("the GitHub rules of a project", () => {
     expect(within(list).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
       "Voir le détail de la règle Version tags",
       "Voir le détail de la règle Release branches",
-      "Voir le détail de la règle Required checks",
+      "Voir le détail de la règle Required reviews",
     ]);
     const section = await rules();
     expect(section.textContent).toContain("1 désactivée");
@@ -35,14 +35,14 @@ describe("the GitHub rules of a project", () => {
   it("sums a rule up under the pointer and the focus, until Escape", async () => {
     const user = userEvent.setup();
     mount(linked(), "#/projects/demo-site");
-    const more = await button("Voir le détail de la règle Required checks");
+    const more = await button("Voir le détail de la règle Required reviews");
     const row = more.closest("li")!;
     const tip = () => row.querySelector(".ruleset-tip");
     expect(tip()).toBeNull();
     await user.hover(row);
-    expect(tip()!.textContent).toContain("manque e2e, lint");
+    expect(tip()!.textContent).toContain("manque spillway/review-security");
     // The same words are the description of the button.
-    expect(document.getElementById(more.getAttribute("aria-describedby")!)!.textContent).toContain("manque e2e, lint");
+    expect(document.getElementById(more.getAttribute("aria-describedby")!)!.textContent).toContain("manque spillway/review-security");
     await user.keyboard("{Escape}");
     expect(tip()).toBeNull();
     await user.hover(row.querySelector("strong")!);
@@ -55,10 +55,13 @@ describe("the GitHub rules of a project", () => {
     const client = linked();
     const open = vi.spyOn(client, "openRepositoryPage");
     mount(client, "#/projects/demo-site");
-    await user.click(await button("Voir le détail de la règle Required checks"));
-    const dialog = await page.findByRole("dialog", { name: "Required checks" });
-    const line = within(dialog).getByRole("rowheader", { name: "Contrôles requis" }).closest("tr")!;
-    expect(line.textContent).toContain("manque e2e, lint");
+    await user.click(await button("Voir le détail de la règle Required reviews"));
+    const dialog = await page.findByRole("dialog", { name: "Required reviews" });
+    const line = within(dialog).getByRole("rowheader", { name: "Revues exigées par Spillway" }).closest("tr")!;
+    expect(line.textContent).toContain("manque spillway/review-security");
+    const own = within(dialog).getByRole("rowheader", { name: "Contrôles du projet" }).closest("tr")!;
+    expect(own.textContent).toContain("build, unit");
+    expect(own.textContent).toContain("Non comparé");
     expect(within(dialog).getByRole("rowheader", { name: "Qui peut la contourner" }).closest("tr")!.textContent).toContain(
       "Non lisible par Spillway",
     );

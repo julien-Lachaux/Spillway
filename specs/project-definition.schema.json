@@ -268,7 +268,7 @@
           "examples": ["main", "develop"]
         },
         "rules": {
-          "description": "Rulesets expected on GitHub, one entry per ruleset, all of them active. The project chooses its branches and its checks. Each entry names `branches` or `tags`, not both, and requires at least one thing.",
+          "description": "Rulesets expected on GitHub, one entry per ruleset, all of them active. The project chooses its branches. At least one entry sets `reviews`. Each entry names `branches` or `tags`, not both, and requires at least one thing.",
           "type": "array",
           "maxItems": 50,
           "items": { "$ref": "#/$defs/githubRule" }
@@ -445,22 +445,8 @@
             }
           }
         },
-        "checks": {
-          "description": "Status checks that must pass before the merge, by the exact name GitHub shows. The project's own CI provides them. Never invent a name.",
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 100,
-          "uniqueItems": true,
-          "items": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "pattern": "^[^\\u0000-\\u001f\\u007f]*$"
-          },
-          "examples": [["build", "unit tests"]]
-        },
-        "checks_up_to_date": {
-          "description": "The branch must be up to date with its base when the checks pass. Goes with `checks`.",
+        "reviews": {
+          "description": "The two reviews Spillway requires must pass before the merge: that of the pull request and the separate one of its security, reported on GitHub as the checks `spillway/review-code` and `spillway/review-security`. At least one ruleset sets it. The project's other checks (build, tests...) are not declared here.",
           "type": "boolean",
           "default": false,
           "examples": [true]

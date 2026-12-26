@@ -26,17 +26,17 @@ test("the rules of GitHub are read, compared and corrected with the keyboard", a
   }
   await page.setViewportSize({ width: 1280, height: 800 });
 
-  const more = page.getByRole("button", { name: "Voir le détail de la règle Required checks" });
+  const more = page.getByRole("button", { name: "Voir le détail de la règle Required reviews" });
   await page.keyboard.press("Tab");
   await more.focus();
   const tip = page.locator(".ruleset-tip");
-  await expect(tip).toContainText("manque e2e, lint");
+  await expect(tip).toContainText("manque spillway/review-security");
   expect(await axeViolations(page)).toEqual([]);
   await page.keyboard.press("Escape");
   await expect(tip).toHaveCount(0);
 
   await more.press("Enter");
-  const dialog = page.getByRole("dialog", { name: "Required checks" });
+  const dialog = page.getByRole("dialog", { name: "Required reviews" });
   await expect(dialog).toBeVisible();
   expect(await axeViolations(page)).toEqual([]);
   await dialog.getByRole("button", { name: "Ouvrir la règle sur GitHub" }).press("Enter");

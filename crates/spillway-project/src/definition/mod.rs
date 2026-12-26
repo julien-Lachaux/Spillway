@@ -26,7 +26,7 @@ use serde_json::Value;
 
 pub use agents::{agent_settings, AgentSettings};
 pub use files::{DiskFiles, FileStatus, ProjectFiles};
-pub use github::{github_settings, GithubRule, GithubSettings, PullRequestRule};
+pub use github::{github_settings, GithubRule, GithubSettings, PullRequestRule, REVIEW_CHECKS};
 pub use migrate::{add_open_question, upgrade_tree, Upgraded, CURRENT_SCHEMA_VERSION};
 pub(crate) use render::hidden;
 pub use render::{render_for_model, render_human, render_json};

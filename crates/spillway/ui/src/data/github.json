@@ -58,7 +58,7 @@
         ]
       },
       {
-        "name": "Required checks",
+        "name": "Required reviews",
         "state": "gap",
         "target": "branch",
         "covers": [
@@ -80,24 +80,24 @@
             "same": false
           },
           {
-            "field": "checks",
+            "field": "reviews",
             "expected": [
-              "build",
-              "e2e",
-              "lint",
-              "unit"
+              "spillway/review-code",
+              "spillway/review-security"
             ],
             "actual": [
-              "build",
-              "unit"
+              "spillway/review-code"
             ],
             "same": false
           },
           {
-            "field": "checks_up_to_date",
-            "expected": true,
-            "actual": false,
-            "same": false
+            "field": "checks",
+            "expected": null,
+            "actual": [
+              "build",
+              "unit"
+            ],
+            "same": true
           }
         ]
       },

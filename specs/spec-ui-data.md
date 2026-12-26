@@ -260,6 +260,8 @@ long press. The actor is `operator`.
   but different), `off` (not enforced), `missing` or `extra` (not expected). A point is
   `{field, expected, actual, same}`, in the words of the definition; what the definition has no word
   for is under `others`, and is a difference. Neither order nor repetition is one.
+- Of the status checks, `reviews` holds the two Spillway requires and is compared; `checks` holds
+  those of the project: `expected` is `null` and `same` is `true`, since they are not judged.
 - Who may bypass a ruleset is not visible to the app: the view says so instead of concluding.
 - `off`, `missing` and `gap` raise `github-rules` in `attention`, for the project, from the last
   reading: `danger` when one protects nothing, else `warning`. The occurrence lasts until all are

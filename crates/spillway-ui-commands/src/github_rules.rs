@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
-use spillway_project::definition::{GithubRule, PullRequestRule};
+use spillway_project::definition::{GithubRule, PullRequestRule, REVIEW_CHECKS};
 use spillway_routing::plain;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,9 +52,18 @@ struct Actual {
     enforced: bool,
     inherited: bool,
     target: String,
+    /// But for `reviews`, that `checks` says in more detail.
     rule: GithubRule,
+    /// Every status check it requires, those of the project included.
+    checks: Vec<String>,
     /// What the definition has no word for: never taken as compliant.
     others: BTreeSet<String>,
+}
+
+/// Which of the two reviews are among `checks`, and the checks that are the project's own.
+fn sorted(checks: &[String]) -> (Vec<String>, Vec<String>) {
+    let review = |name: &String| REVIEW_CHECKS.contains(&name.as_str());
+    checks.iter().cloned().partition(review)
 }
 
 impl Actual {
@@ -90,6 +99,7 @@ impl Actual {
         } else {
             rule.branches = covered;
         }
+        let mut checks = Vec::new();
         let mut others = BTreeSet::new();
         // Another condition than the names narrows what is covered.
         for (name, _) in found["conditions"].as_object().into_iter().flatten() {
@@ -108,14 +118,14 @@ impl Actual {
                 "required_linear_history" => rule.linear_history = true,
                 "required_signatures" => rule.signed_commits = true,
                 "required_status_checks" => {
-                    rule.checks_up_to_date = on("strict_required_status_checks_policy");
-                    let checks = parameters["required_status_checks"].as_array();
-                    rule.checks = checks
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|check| check["context"].as_str())
-                        .map(plain)
-                        .collect();
+                    let required = parameters["required_status_checks"].as_array();
+                    checks.extend(
+                        required
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|check| check["context"].as_str())
+                            .map(plain),
+                    );
                 }
                 "pull_request" => {
                     let all = PullRequestRule::default();
@@ -148,6 +158,7 @@ impl Actual {
                 .is_some_and(|s| s != "Repository"),
             target,
             rule,
+            checks,
             others,
         })
     }
@@ -174,6 +185,7 @@ fn covered(names: &[String], default_branch: &str) -> Value {
 fn facts(
     rule: &GithubRule,
     target: &str,
+    checks: &[String],
     others: &BTreeSet<String>,
     default_branch: &str,
 ) -> Vec<(&'static str, Value)> {
@@ -183,6 +195,7 @@ fn facts(
         &rule.branches
     };
     let pull = rule.pull_request.as_ref();
+    let (reviews, own) = sorted(checks);
     let of_pull = |read: fn(&PullRequestRule) -> Value| pull.map_or(Value::Null, read);
     vec![
         ("target", json!(target)),
@@ -201,11 +214,8 @@ fn facts(
         ),
         ("resolved_threads", of_pull(|p| json!(p.resolved_threads))),
         ("merge_methods", of_pull(|p| set(&p.merge_methods))),
-        ("checks", set(&rule.checks)),
-        (
-            "checks_up_to_date",
-            json!(rule.checks_up_to_date && !rule.checks.is_empty()),
-        ),
+        ("reviews", set(&reviews)),
+        ("checks", set(&own)),
         ("block_creation", json!(rule.block_creation)),
         ("block_update", json!(rule.block_update)),
         ("block_deletion", json!(rule.block_deletion)),
@@ -248,9 +258,14 @@ fn points(
         .into_iter()
         .enumerate()
         .map(|(index, field)| {
-            let (expected, actual) = (of(&expected, index), of(&actual, index));
+            let (mut expected, actual) = (of(&expected, index), of(&actual, index));
+            // The project's own checks are shown, not judged.
+            let own = field == "checks";
+            if own {
+                expected = Value::Null;
+            }
             Point {
-                same: expected == actual,
+                same: own || expected == actual,
                 field: field.into(),
                 expected,
                 actual,
@@ -283,14 +298,18 @@ pub(crate) fn compare(
         } else {
             "tag"
         };
-        let wanted = facts(rule, target, &none, default_branch);
+        let reviews: Vec<String> = match rule.reviews {
+            true => REVIEW_CHECKS.map(String::from).into(),
+            false => vec![],
+        };
+        let wanted = facts(rule, target, &reviews, &none, default_branch);
         let position = actual.iter().position(|a| a.rule.name == rule.name);
         let there = position.map(|at| actual.remove(at));
         let points = points(
             Some(wanted),
             there
                 .as_ref()
-                .map(|a| facts(&a.rule, &a.target, &a.others, default_branch)),
+                .map(|a| facts(&a.rule, &a.target, &a.checks, &a.others, default_branch)),
         );
         let state = match &there {
             None => State::Missing,
@@ -322,7 +341,13 @@ pub(crate) fn compare(
         inherited: a.inherited,
         points: points(
             None,
-            Some(facts(&a.rule, &a.target, &a.others, default_branch)),
+            Some(facts(
+                &a.rule,
+                &a.target,
+                &a.checks,
+                &a.others,
+                default_branch,
+            )),
         ),
     }));
     Some(all)
@@ -375,14 +400,10 @@ pub(crate) fn import_file(rule: &GithubRule) -> Value {
             "allowed_merge_methods": pull.merge_methods,
         }}));
     }
-    if !rule.checks.is_empty() {
-        let checks: Vec<Value> = rule
-            .checks
-            .iter()
-            .map(|name| json!({"context": name}))
-            .collect();
+    if rule.reviews {
+        let checks = REVIEW_CHECKS.map(|name| json!({"context": name}));
         rules.push(json!({"type": "required_status_checks", "parameters": {
-            "strict_required_status_checks_policy": rule.checks_up_to_date,
+            "strict_required_status_checks_policy": false,
             "do_not_enforce_on_create": false,
             "required_status_checks": checks,
         }}));
@@ -413,7 +434,7 @@ mod tests {
                 approvals: 1,
                 ..PullRequestRule::default()
             }),
-            checks: names(&["build", "e2e"]),
+            reviews: true,
             block_deletion: true,
             block_force_push: true,
             ..GithubRule::default()
@@ -470,8 +491,7 @@ mod tests {
                 name: "All".into(),
                 branches: names(&["~ALL"]),
                 except: names(&["tmp/*"]),
-                checks: names(&["build"]),
-                checks_up_to_date: true,
+                reviews: true,
                 block_creation: true,
                 block_update: true,
                 linear_history: true,
@@ -496,16 +516,46 @@ mod tests {
         found["conditions"]["ref_name"]["include"] = json!(["refs/heads/main"]);
         for one in found["rules"].as_array_mut().unwrap() {
             if one["type"] == "required_status_checks" {
-                one["parameters"]["required_status_checks"] = json!([{"context": "build"}]);
-                one["parameters"]["strict_required_status_checks_policy"] = json!(true);
+                one["parameters"]["required_status_checks"] =
+                    json!([{"context": "spillway/review-code"}]);
             }
         }
         let gap = one(&review(), found);
         assert_eq!(gap.state, State::Gap);
-        assert_eq!(differing(&gap), ["covers", "checks", "checks_up_to_date"]);
+        assert_eq!(differing(&gap), ["covers", "reviews"]);
         let covers = &gap.points[0];
         assert_eq!(covers.expected, json!(["develop", "main"]));
         assert_eq!(covers.actual, json!(["main"]));
+    }
+
+    #[test]
+    fn the_checks_of_the_project_are_shown_and_not_judged() {
+        let mut found = on_github(&review());
+        for one in found["rules"].as_array_mut().unwrap() {
+            if let Some(checks) = one["parameters"]["required_status_checks"].as_array_mut() {
+                checks.push(json!({"context": "build"}));
+                one["parameters"]["strict_required_status_checks_policy"] = json!(true);
+            }
+        }
+        let same = one(&review(), found.clone());
+        assert_eq!(same.state, State::Ok);
+        let own = same.points.iter().find(|p| p.field == "checks").unwrap();
+        assert_eq!(
+            (&own.expected, &own.actual),
+            (&Value::Null, &json!(["build"]))
+        );
+        // Reviews that are not expected are a difference, as anything stricter.
+        let without = GithubRule {
+            reviews: false,
+            ..review()
+        };
+        assert_eq!(differing(&one(&without, found)), ["reviews"]);
+        // They are not in the file to import.
+        let file = import_file(&review()).to_string();
+        assert!(file.contains("spillway/review-security") && !file.contains("build"));
+        assert!(!import_file(&without)
+            .to_string()
+            .contains("required_status_checks"));
     }
 
     #[test]

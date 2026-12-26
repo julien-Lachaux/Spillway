@@ -54,12 +54,13 @@ export function summary(rule: Ruleset, offline = false): string[] {
   return said;
 }
 
-/** A neutral start for a definition that expects no ruleset. The branch comes from GitHub. */
+/** A start for a definition that expects no ruleset, with the two reviews Spillway requires. The branch comes from GitHub. */
 export const rulesTemplate = (branch: string): string =>
   `[[github.rules]]
 name = "Pull request before merge"
 branches = [${JSON.stringify(branch)}]
 pull_request = { approvals = 1 }
+reviews = true
 block_deletion = true
 block_force_push = true
 `;

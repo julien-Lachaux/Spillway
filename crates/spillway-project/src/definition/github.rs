@@ -8,6 +8,10 @@ use serde_json::Value;
 
 use super::{validate_toml, Level, Problem, Report, Severity, DEFINITION_PATH};
 
+/// The status checks of the two reviews every project requires, by their name on GitHub: that of the
+/// pull request, then the separate one of its security. Every other check is the project's own.
+pub const REVIEW_CHECKS: [&str; 2] = ["spillway/review-code", "spillway/review-security"];
+
 /// The `github` table. Empty when the project expects nothing.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
@@ -26,8 +30,8 @@ pub struct GithubRule {
     pub tags: Vec<String>,
     pub except: Vec<String>,
     pub pull_request: Option<PullRequestRule>,
-    pub checks: Vec<String>,
-    pub checks_up_to_date: bool,
+    /// `REVIEW_CHECKS` must pass before the merge.
+    pub reviews: bool,
     pub block_creation: bool,
     pub block_update: bool,
     pub block_deletion: bool,
@@ -81,6 +85,15 @@ pub fn github_settings(text: &str) -> Result<GithubSettings, Vec<Problem>> {
 pub(super) fn check(tree: &Value, report: &mut Report<'_>) {
     let mut names = BTreeSet::new();
     let rules = tree["github"]["rules"].as_array();
+    let required = |rule: &Value| rule["reviews"] == true;
+    if rules.is_some_and(|all| !all.is_empty() && !all.iter().any(required)) {
+        report.error(
+            &["github".into(), "rules".into()],
+            "github_reviews_missing",
+            "no ruleset requires the review of the pull request and the security review",
+            "add reviews = true to the ruleset of the branches that receive pull requests",
+        );
+    }
     for (index, rule) in rules.into_iter().flatten().enumerate() {
         let at = |field: &str| {
             let mut path = vec!["github".into(), "rules".into(), index.to_string()];
@@ -128,12 +141,7 @@ pub(super) fn check(tree: &Value, report: &mut Report<'_>) {
                 read.tags.is_empty(),
                 "branches",
             ),
-            (
-                "checks_up_to_date",
-                read.checks_up_to_date,
-                !read.checks.is_empty(),
-                "checks",
-            ),
+            ("reviews", read.reviews, read.tags.is_empty(), "branches"),
         ] {
             if there && !fits {
                 report.error(
@@ -157,7 +165,7 @@ pub(super) fn check(tree: &Value, report: &mut Report<'_>) {
             );
         }
         let requires_something = read.pull_request.is_some()
-            || !read.checks.is_empty()
+            || read.reviews
             || read.block_creation
             || read.block_update
             || read.block_deletion
@@ -186,9 +194,14 @@ mod tests {
             .map_err(|all| all.into_iter().map(|p| p.code).collect())
     }
 
-    /// One ruleset, `body` being its fields besides the name.
+    const REVIEWED: &str =
+        "[[github.rules]]\nname = \"Reviews\"\nbranches = [\"main\"]\nreviews = true\n";
+
+    /// One ruleset besides the reviews, `body` being its fields besides the name.
     fn one(body: &str) -> Result<GithubSettings, Vec<String>> {
-        settings(&format!("[[github.rules]]\nname = \"A\"\n{body}\n"))
+        settings(&format!(
+            "{REVIEWED}[[github.rules]]\nname = \"A\"\n{body}\n"
+        ))
     }
 
     #[test]
@@ -202,7 +215,7 @@ mod tests {
             "[github]\ndefault_branch = \"develop\"\n\
              [[github.rules]]\nname = \"Review\"\nbranches = [\"main\", \"release/*\"]\n\
              except = [\"release/old\"]\npull_request = { approvals = 1 }\n\
-             checks = [\"build, test\"]\nchecks_up_to_date = true\n\
+             reviews = true\n\
              [[github.rules]]\nname = \"Tags\"\ntags = [\"v*\"]\nblock_deletion = true\n",
         )
         .unwrap();
@@ -212,8 +225,7 @@ mod tests {
         };
         assert_eq!(review.branches, ["main", "release/*"]);
         assert_eq!(review.except, ["release/old"]);
-        assert_eq!(review.checks, ["build, test"]);
-        assert!(review.checks_up_to_date && !review.block_deletion);
+        assert!(review.reviews && !review.block_deletion);
         let pull = review.pull_request.as_ref().unwrap();
         assert_eq!(pull.approvals, 1);
         assert!(!pull.code_owners);
@@ -244,8 +256,12 @@ mod tests {
                 "github_rule_field_unused",
             ),
             (
-                "branches = [\"main\"]\nblock_deletion = true\nchecks_up_to_date = true",
+                "tags = [\"v*\"]\nblock_deletion = true\nreviews = true",
                 "github_rule_field_unused",
+            ),
+            (
+                "branches = [\"main\"]\nchecks = [\"build\"]\nblock_deletion = true",
+                "schema_violation",
             ),
             (
                 "branches = [\"main\"]\nlinear_history = true\n\
@@ -275,9 +291,27 @@ mod tests {
         let twice =
             "[[github.rules]]\nname = \"A\"\nbranches = [\"main\"]\nblock_deletion = true\n";
         assert_eq!(
-            settings(&twice.repeat(2)),
+            settings(&format!("{REVIEWED}{}", twice.repeat(2))),
             Err(vec!["github_rule_duplicate".to_string()])
         );
+    }
+
+    #[test]
+    fn a_project_that_expects_rulesets_requires_both_reviews() {
+        assert!(settings(REVIEWED).unwrap().rules[0].reviews);
+        for without in ["", "reviews = false\n"] {
+            let rule = format!(
+                "[[github.rules]]\nname = \"A\"\nbranches = [\"main\"]\nblock_deletion = true\n{without}"
+            );
+            assert_eq!(
+                settings(&rule),
+                Err(vec!["github_reviews_missing".to_string()])
+            );
+        }
+        // The default branch alone, or an empty list, expects no ruleset.
+        for none in ["default_branch = \"main\"", "rules = []"] {
+            assert!(settings(&format!("[github]\n{none}\n")).is_ok());
+        }
     }
 
     #[test]

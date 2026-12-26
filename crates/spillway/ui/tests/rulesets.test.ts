@@ -25,8 +25,7 @@ describe("the rulesets of a repository", () => {
     expect(summary(rule("gap"))).toEqual([
       "Active, mais différente de l'attendu.",
       "Branches visées : manque develop.",
-      "Contrôles requis : manque e2e, lint.",
-      "Branche à jour avant fusion : Non au lieu de Oui.",
+      "Revues exigées par Spillway : manque spillway/review-security.",
     ]);
     expect(summary(rule("ok"))).toEqual(["Active et identique à l'attendu."]);
     expect(summary({ ...rule("ok"), inherited: true })).toHaveLength(2);
@@ -39,7 +38,7 @@ describe("the rulesets of a repository", () => {
   });
 
   it("name what is missing and what is in excess", () => {
-    const point = (expected: string[], actual: string[]) => difference({ field: "checks", expected, actual, same: false });
+    const point = (expected: string[], actual: string[]) => difference({ field: "covers", expected, actual, same: false });
     expect(point(["a", "b"], ["b", "c"])).toBe("manque a ; en trop c");
     expect(point([], ["c"])).toBe("en trop c");
     expect(difference({ field: "approvals", expected: 2, actual: null, same: false })).toBe("Aucun au lieu de 2");
@@ -60,6 +59,7 @@ describe("the rulesets of a repository", () => {
 
   it("start from a template that quotes the name of the branch", () => {
     expect(rulesTemplate('a"b')).toContain('branches = ["a\\"b"]');
+    expect(rulesTemplate("main")).toContain("reviews = true");
   });
 });
 
