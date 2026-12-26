@@ -67,7 +67,11 @@ function move(event: KeyboardEvent, step: 1 | -1): void {
     @keydown.down="move($event, 1)"
     @keydown.up="move($event, -1)"
   >
-    <summary class="ghost" :aria-label="label">⋯</summary>
+    <summary class="ghost" :aria-label="label">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M5 12h.01M12 12h.01M19 12h.01" />
+      </svg>
+    </summary>
     <div class="row-menu-items" :style="at"><slot /></div>
   </details>
 </template>

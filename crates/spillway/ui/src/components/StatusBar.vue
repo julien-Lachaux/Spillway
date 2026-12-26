@@ -57,8 +57,9 @@ const waiting = computed(() => count("waiting"));
 
 <template>
   <footer class="statusbar" :aria-label="text.statusBar">
-    <!-- One line: a narrow window cuts the last environments, never the tally nor the version. -->
-    <div class="envs">
+    <!-- One line: what a narrow window lacks room for scrolls, never the tally nor the version.
+         Focused, the arrows scroll it and the long names are shown whole. -->
+    <div class="envs" role="group" tabindex="0" :aria-label="text.sections.environments">
       <span v-for="line in lines" :key="line.name" class="env" :title="line.name">
         <span class="dot" :data-status="line.status" aria-hidden="true"></span>
         <span class="env-name">{{ line.name }}</span> <template v-if="line.load">{{ line.load }} <span class="visually-hidden">{{ text.workspacesUnit }} </span></template>{{ line.runs ?? line.state }}

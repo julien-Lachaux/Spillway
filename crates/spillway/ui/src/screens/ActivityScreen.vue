@@ -3,7 +3,7 @@ import type { DataClient } from "../data/client";
 import { dateTime } from "../format";
 import { useLoad } from "../load";
 import { href } from "../route";
-import { activityType, text } from "../strings";
+import { activityType, notificationText, text } from "../strings";
 
 const props = defineProps<{ client: DataClient }>();
 
@@ -26,8 +26,8 @@ const all = useLoad(() => props.client.activity());
         <a
           v-if="event.task"
           :href="href('tasks', `${event.environment}/${event.task}`)"
-          :aria-label="text.seeAbout(`${activityType[event.type]}, ${event.task}`)"
-        >{{ text.see }}</a>
+          :aria-label="notificationText.openAbout(`${activityType[event.type]}, ${event.task}`)"
+        >{{ text.open }}</a>
       </li>
     </ul>
   </template>

@@ -2,6 +2,7 @@
 import { reactive, ref, useId, watch } from "vue";
 
 import { usePerform } from "../actions";
+import DialogAction from "../components/DialogAction.vue";
 import type { DataClient } from "../data/client";
 import type { OfferedEnvironment } from "../data/types";
 import { href } from "../route";
@@ -80,7 +81,7 @@ async function add(): Promise<void> {
 </script>
 
 <template>
-  <form class="form" @submit.prevent="test">
+  <form :id="`${id}-test`" class="form" @submit.prevent="test">
     <p class="detail">{{ formText.environmentLead }}</p>
     <!-- This computer is always there: only a server can be added. -->
     <fieldset class="choices">
@@ -103,12 +104,15 @@ async function add(): Promise<void> {
     <input :id="`${id}-address`" v-model.trim="form.address" type="text" required maxlength="255" autocomplete="off" spellcheck="false" :aria-describedby="`${id}-key`" />
     <p :id="`${id}-key`" class="detail">{{ formText.addressHint }}</p>
 
-    <p><button type="submit" :aria-disabled="busy">{{ text.testConnection }}</button></p>
+    <!-- The main action until a key is offered: then adding it is. -->
+    <DialogAction>
+      <button type="submit" :class="{ primary: !offered }" :form="`${id}-test`" :aria-disabled="busy">{{ text.testConnection }}</button>
+    </DialogAction>
   </form>
   <p role="status">{{ status }}</p>
   <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
 
-  <form v-if="offered" class="form" @submit.prevent="add">
+  <form v-if="offered" :id="`${id}-add`" class="form" @submit.prevent="add">
     <dl>
       <dt>{{ text.fingerprint }}</dt>
       <dd class="mono">{{ offered.fingerprint }}</dd>
@@ -119,6 +123,8 @@ async function add(): Promise<void> {
       <input v-model="confirmed" type="checkbox" />
       {{ text.confirmFingerprint }}
     </label>
-    <p><button type="submit" class="primary" :aria-disabled="busy || !confirmed">{{ offered.blocked ? text.addAnyway : text.add }}</button></p>
+    <DialogAction>
+      <button type="submit" class="primary" :form="`${id}-add`" :aria-disabled="busy || !confirmed">{{ offered.blocked ? text.addAnyway : text.add }}</button>
+    </DialogAction>
   </form>
 </template>
