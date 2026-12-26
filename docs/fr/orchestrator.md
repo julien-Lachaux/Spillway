@@ -177,8 +177,8 @@ l'orchestrateur sous ce compte (`... | ssh dev-operator spillway-orchestrator rp
 - Désactiver une règle marche toujours, depuis les deux comptes, et abandonne les passages en attente. Depuis le compte
   des agents, cela tient jusqu'à ce que le compte opérateur active de nouveau la règle, mais cette trace est celle du
   compte des agents : pour en être sûr, désactivez-la aussi sous le compte opérateur.
-- Le compte opérateur ne peut pas lire l'état de l'orchestrateur, donc les noms ne sont pas vérifiés : regardez ensuite
-  `rule.list`, sous le compte des agents. `serve` voit le changement en moins d'une minute.
+- Le compte opérateur ne peut pas lire l'état de l'orchestrateur, donc ni les noms ni la présence
+  d'un runner ne sont vérifiés, et la réponse le dit (`note`) : regardez ensuite `rule.list`, sous le compte des agents. `serve` voit le changement en moins d'une minute.
 - `serve` refuse de tourner sous le compte opérateur.
 - Les règles activées avant cette version sont désactivées : activez-les de nouveau.
 
@@ -239,4 +239,4 @@ fichier JSON par tâche. Les consignes peuvent contenir du code privé : le doss
 ou `failed` est retirée 90 jours après sa dernière entrée de journal ; une tâche `done` dont le workspace reste à
 supprimer est gardée. Au démarrage, `serve` reprend d'après les fichiers : une tâche en cours dont la session a disparu
 est une tentative en échec (`interrupted`).
-<!-- translates: 224e21bc6065f68fb145a99b04ed378e1bce44cd -->
+<!-- translates: 16100cfc5f5ace29336e8f4c3c069015410fed92 -->

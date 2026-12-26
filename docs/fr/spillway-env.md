@@ -451,6 +451,9 @@ spillway-env project approve <project> [--workspace <slug>] --actor operator
 spillway-env project approve <project> [--workspace <slug>] --fingerprint <fingerprint> --actor operator
 ```
 
+`--from` y fonctionne aussi, avec `--actor operator` : il n'approuve que les commandes de la copie, comme le fait
+l'[application de bureau](desktop.md#approuver-des-commandes).
+
 L'acteur y est déclaré, pas vérifié, et les approbations sont dans `~/.local/state/spillway/approvals.json`. Cela empêche un
 changement non relu de tourner ; c'est un rappel, pas une protection contre un agent du même compte. N'y laissez pas l'orchestrateur
 tourner sans surveillance.
@@ -755,4 +758,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`.
-<!-- translates: 4157c8a5b6fef8f6ff74fd54fa70003274fd5a32 -->
+<!-- translates: 85c7f84dcfec648dd143c877d7f9bcef22d51c26 -->

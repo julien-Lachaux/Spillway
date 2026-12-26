@@ -115,7 +115,8 @@ agent, as `container` does today.
   `agent.start` and `workspace.tests-start` refuse it (`SPILLWAY_OPERATOR_USER`, default
   `spillway-operator`).
 - **Built for remote environments: approvals belong to the operator account**, not to root and not
-  to the agent account (`docs/en/spillway-env.md`). The desktop application does not approve yet. Rules:
+  to the agent account (`docs/en/spillway-env.md`). The desktop application
+  approves too (`specs/spec-ui-data.md`). Rules:
   - they live outside both home folders, in a folder the operator account owns and the agent
     account can only read; its parents belong to root;
   - `spillway-env` accepts them only if the folder and the file belong to that account (or root)
