@@ -125,7 +125,7 @@ mod linux {
         fs::write(
             home.join("ssh_config"),
             format!(
-                "Host *\n  HostName 127.0.0.1\n  Port {port}\n  IdentityFile {}\n",
+                "Host alias\n  User agent\nHost *\n  HostName 127.0.0.1\n  Port {port}\n  IdentityFile {}\n",
                 home.join("other").display()
             ),
         )
@@ -165,6 +165,7 @@ mod linux {
             user: output("id", &["-un"]),
         };
         world.the_right_passphrase_opens_the_account_and_is_left_nowhere(&runtime);
+        world.an_alias_with_an_account_of_its_own_opens_the_operator_account();
         world.a_wrong_passphrase_is_told_apart();
         world.a_key_the_account_does_not_accept_is_told_apart();
         world.another_machine_gets_nothing();
@@ -180,9 +181,19 @@ mod linux {
 
     impl World {
         fn call(&self, name: &str, key: &str, unlock: &Unlock) -> Result<Value, Refused> {
+            self.call_at("agent@machine", name, key, unlock)
+        }
+
+        fn call_at(
+            &self,
+            address: &str,
+            name: &str,
+            key: &str,
+            unlock: &Unlock,
+        ) -> Result<Value, Refused> {
             let named = Named {
                 name: name.into(),
-                address: "agent@machine".into(),
+                address: address.into(),
                 fingerprint: String::new(),
             };
             let key = Key::new(Some(&self.user), Some(self.home.join(key))).unwrap();
@@ -218,6 +229,13 @@ mod linux {
                 .read("args")
                 .contains(&format!("{}@machine", self.user)));
             assert_eq!(fs::read_dir(runtime).unwrap().count(), 0);
+        }
+
+        fn an_alias_with_an_account_of_its_own_opens_the_operator_account(&self) {
+            let done = self.call_at("alias", "dev-1", "op", &Self::secret(SECRET));
+            let done = done.unwrap_or_else(|e| panic!("{e:?}\n{}", self.log()));
+            assert_eq!(done, json!({"approved": true}));
+            assert!(self.read("args").contains(&format!("{}@alias", self.user)));
         }
 
         fn a_wrong_passphrase_is_told_apart(&self) {

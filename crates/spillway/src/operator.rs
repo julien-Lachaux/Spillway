@@ -89,6 +89,15 @@ impl Key {
             file,
         })
     }
+
+    /// The same server under the account of this key. `address` may be a server or an alias of the
+    /// `ssh` configuration alone: the account named here wins over the one of that configuration.
+    fn address_on(&self, address: &str) -> String {
+        let server = address
+            .split_once('@')
+            .map_or(address, |(_, server)| server);
+        format!("{}@{server}", self.user)
+    }
 }
 
 /// Why nothing was done. After the first two, the next call of a batch would fail the same.
@@ -129,11 +138,7 @@ pub fn call(
         file: environments::key_file(&folder, &named.name),
         learn: false,
     };
-    let (_, server) = named
-        .address
-        .split_once('@')
-        .ok_or_else(|| unreachable("its address is not user@server".into()))?;
-    let address = format!("{}@{server}", key.user);
+    let address = key.address_on(&named.address);
     let request = Request {
         command: command.into(),
         actor: Actor::Operator,
@@ -413,6 +418,17 @@ mod tests {
         assert_eq!(key.file, PathBuf::from("/keys/op"));
         for user in ["", "-oProxyCommand=x", "a b", "Root"] {
             assert!(Key::new(Some(user), Some("/keys/op".into())).is_err());
+        }
+    }
+    #[test]
+    fn the_operator_account_replaces_the_one_of_the_address_if_any() {
+        let key = Key::new(Some("op"), Some("/keys/op".into())).unwrap();
+        for (address, expected) in [
+            ("agent@machine", "op@machine"),
+            ("machine", "op@machine"),
+            ("machine.example.org", "op@machine.example.org"),
+        ] {
+            assert_eq!(key.address_on(address), expected);
         }
     }
 }
