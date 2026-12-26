@@ -619,7 +619,9 @@ async fn stop_contained(
             let _ = engine.stop(&id, STOP_GRACE).await;
         }
         if started.elapsed() > CONTAINER_STOP_WAIT {
-            return Err(runtime("the session did not stop"));
+            return Err(runtime(
+                "the session is still ending (it may be committing its work): look at `agent show`",
+            ));
         }
         tokio::time::sleep(POLL).await;
     }

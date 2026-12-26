@@ -2510,3 +2510,21 @@ fn a_free_command_does_not_run_for_an_isolated_project() {
     assert!(!events.contains("stopping"), "{events}");
     data(&down);
 }
+
+#[test]
+fn a_down_command_does_not_run_when_the_isolation_cannot_be_read() {
+    let m = Machine::new();
+    data(&m.up("feat"));
+    m.write(
+        "home/spillway/demo/repo/.spillway/project.toml",
+        "not toml [",
+    );
+    m.commit(&m.repo("demo"));
+    let slug = json!({"slug": "demo-feat", "force": true});
+    let down = m.rpc("workspace.down", slug);
+    let events = stdout(&down);
+    assert!(events.contains("cannot be read"), "{events}");
+    assert!(!events.contains("stopping"), "{events}");
+    data(&down);
+    assert_eq!(m.containers(), 0);
+}

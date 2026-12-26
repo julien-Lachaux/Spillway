@@ -186,13 +186,21 @@ async fn run_down(
     record: &mut Record,
     definition: Result<Definition, ContractError>,
 ) {
-    if matches!(agent::isolation(context, record).await, Ok(Some(_))) {
+    // Not known is not "shared": the files may be an isolated agent's.
+    let why = match agent::isolation(context, record).await {
+        Ok(None) => None,
         // Nor did its `up` run.
-        if definition.is_ok_and(|d| d.down.is_some()) {
+        Ok(Some(_)) => Some("the project isolates its agents".to_string()),
+        Err(error) => Some(error.message),
+    };
+    if let Some(why) = why {
+        if !matches!(&definition, Ok(d) if d.down.is_none()) {
             context.events.warning(
                 "isolated_project",
-                "the workspace.down command was not run: the project isolates its agents, and \
-                 what they wrote does not run on the environment",
+                &format!(
+                    "the workspace.down command was not run on the environment: {why}. Removing \
+                     the leftovers without it: what it cleans up elsewhere may remain"
+                ),
             );
         }
         return;
