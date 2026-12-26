@@ -18,6 +18,7 @@ import type {
   Issue,
   Orchestrator,
   ProjectGroup,
+  ProjectRules,
   Settings,
   TrackedTask,
 } from "./data/types";
@@ -55,6 +56,7 @@ import { environmentName, linked, ownThresholdsKey, thresholds, thresholdsKey } 
 import OverviewScreen from "./screens/OverviewScreen.vue";
 import ProjectScreen from "./screens/ProjectScreen.vue";
 import ProjectsScreen from "./screens/ProjectsScreen.vue";
+import RulesScreen from "./screens/RulesScreen.vue";
 import RunnersScreen from "./screens/RunnersScreen.vue";
 import WorkspaceScreen from "./screens/WorkspaceScreen.vue";
 import WorkspacesScreen from "./screens/WorkspacesScreen.vue";
@@ -76,6 +78,7 @@ const projects = shallowRef<ProjectGroup[]>([]);
 const tasks = shallowRef<Collected<TrackedTask>>({ items: [], missing: [] });
 const configuration = shallowRef<Configuration | null>(null);
 const orchestrators = shallowRef<Orchestrator[] | null>(null);
+const rules = shallowRef<Collected<ProjectRules> | null>(null);
 const failed = ref(false);
 const palette = ref(false);
 const route = useRoute();
@@ -161,7 +164,7 @@ const parent = computed(() => {
   const { screen, item } = route.value;
   const section = (places as readonly string[]).includes(screen)
     ? placeParents[screen as keyof typeof placeParents]
-    : item === null || screen === "configuration" || screen === "orchestrator"
+    : item === null || screen === "configuration" || screen === "orchestrator" || screen === "rules"
       ? null
       : screen === "tasks"
         ? "orchestrator"
@@ -236,14 +239,16 @@ let starting = true;
 async function load(): Promise<void> {
   failed.value = false;
   try {
-    const [all, waiting, grouped, tracked, settings, processes] = await Promise.all([
+    const [all, waiting, grouped, tracked, settings, processes, reactions] = await Promise.all([
       props.client.listEnvironments(),
       props.client.attention(),
       props.client.projects(),
       props.client.tasks(),
       props.client.configuration(),
       props.client.orchestrators().catch(() => null),
+      props.client.rules().catch(() => null),
     ]);
+    rules.value = reactions;
     orchestrators.value = processes;
     tasks.value = tracked;
     configuration.value = settings;
@@ -307,10 +312,13 @@ function dismiss(id: number, byHand: boolean): void {
 function arrive(): void {
   // A form's dialog takes the focus itself.
   if (creating.value) return;
+  const { screen, item, part } = route.value;
   const rubric =
-    route.value.screen === "configuration" && route.value.item !== null
-      ? document.getElementById(`configuration-${route.value.item}`)
-      : null;
+    screen === "configuration" && item !== null
+      ? document.getElementById(`configuration-${item}`)
+      : screen === "projects" && part !== null
+        ? document.getElementById(part)
+        : null;
   (rubric ?? heading.value)?.focus();
 }
 function help(): void {
@@ -447,6 +455,7 @@ watch(route, async () => {
           v-if="route.item === null"
           :environments="environments"
           :projects="linkedProjects"
+          :rules="rules"
         />
         <ProjectScreen
           v-else-if="project"
@@ -454,6 +463,8 @@ watch(route, async () => {
           :client="client"
           :project="project"
           :orchestrators="orchestrators"
+          :rules="rules"
+          :part="route.part"
           :version="configuration?.version ?? null"
         />
         <template v-else>
@@ -470,6 +481,15 @@ watch(route, async () => {
       />
       <ActivityScreen v-else-if="route.screen === 'activity'" :client="client" />
       <JournalScreen v-else-if="route.screen === 'journal'" :client="client" :tasks="tasks.items" />
+      <RulesScreen
+        v-else-if="route.screen === 'rules'"
+        :client="client"
+        :projects="linkedProjects"
+        :rules="rules"
+        :orchestrators="orchestrators"
+        :tasks="tasks.items"
+        :item="route.item"
+      />
       <ConfigurationScreen
         v-else-if="route.screen === 'configuration' && configuration"
         :client="client"

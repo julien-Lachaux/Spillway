@@ -309,7 +309,7 @@ impl<F: Fleet> App<F> {
         Ok(())
     }
 
-    fn task_command(
+    pub(crate) fn task_command(
         &self,
         orchestrator: &str,
         command: &str,

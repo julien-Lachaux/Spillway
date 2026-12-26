@@ -12,6 +12,7 @@ const sections: [string, string, string][] = [
   ["o", "orchestrator", "Orchestrateur"],
   ["n", "notifications", "Notifications"],
   ["j", "journal", "Journal"],
+  ["l", "rules", "Règles"],
   ["c", "configuration", "Configuration"],
 ];
 
@@ -47,7 +48,7 @@ test("goes from a list to a detail and back, and follows the history", async ({ 
   await expect(title(page)).toHaveText("Environnements");
 
   await menu(page).getByRole("link", { name: "Projets" }).click();
-  await main.getByRole("link", { name: "demo-site" }).click();
+  await main.getByRole("link", { name: "demo-site", exact: true }).click();
   await main.getByRole("link", { name: "fix/login", exact: true }).click();
   await expect(title(page)).toHaveText("fix/login");
 

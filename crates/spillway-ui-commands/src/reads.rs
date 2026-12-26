@@ -111,7 +111,7 @@ pub(crate) struct Run {
 }
 
 /// The named environments that host an orchestrator, as last known.
-fn hosts(all: &[Snapshot]) -> impl Iterator<Item = (&str, &Snapshot)> {
+pub(crate) fn hosts(all: &[Snapshot]) -> impl Iterator<Item = (&str, &Snapshot)> {
     all.iter()
         .filter(|s| s.has_role(Role::Orchestrator))
         .filter_map(|s| Some((s.name.as_deref()?, s)))
@@ -136,7 +136,7 @@ fn within_bound(listed: &[Value]) -> Vec<&Value> {
     chosen.into_iter().map(|i| &listed[i]).collect()
 }
 
-fn argument(name: &str, value: impl Into<Value>) -> Map<String, Value> {
+pub(crate) fn argument(name: &str, value: impl Into<Value>) -> Map<String, Value> {
     Map::from_iter([(name.to_string(), value.into())])
 }
 

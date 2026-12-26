@@ -13,6 +13,7 @@ export const screens = [
   "activity",
   "notifications",
   "journal",
+  "rules",
   "configuration",
 ] as const;
 export type Screen = (typeof screens)[number];

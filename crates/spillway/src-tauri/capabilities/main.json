@@ -51,6 +51,10 @@
     "allow-github-unlink",
     "allow-github-repositories",
     "allow-key-check",
-    "allow-environment-limit"
+    "allow-environment-limit",
+    "allow-rules",
+    "allow-rule-runs",
+    "allow-rule-enable",
+    "allow-project-agents"
   ]
 }

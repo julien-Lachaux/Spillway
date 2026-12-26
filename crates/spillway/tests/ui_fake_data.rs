@@ -108,3 +108,26 @@ fn the_fake_tasks_and_journal_follow_the_orchestrator_and_journal_types() {
         entry.validate().unwrap();
     }
 }
+
+#[test]
+fn the_fake_rules_and_agents_follow_the_orchestrator_and_the_catalogue() {
+    let fake: Value = serde_json::from_str(FAKE).unwrap();
+    let mut known = 0;
+    for project in fake["rules"].as_array().unwrap() {
+        let mut listed = project.clone();
+        listed.as_object_mut().unwrap().remove("orchestrator");
+        round_trip::<spillway_orchestrator::rules::Listed>(&listed);
+        known += project["rules"].as_array().unwrap().len();
+    }
+    assert!(known > 0);
+    for runs in fake["rule_runs"].as_object().unwrap().values() {
+        let runs = runs.as_array().unwrap();
+        runs.iter()
+            .for_each(round_trip::<spillway_orchestrator::rules::ShownPass>);
+    }
+    let agents = spillway_project::catalog::keys().agents;
+    for project in fake["agents"].as_object().unwrap().values() {
+        let listed = project["agents"].as_array().unwrap();
+        assert!(listed.iter().map(|a| &a["key"]).eq(agents.iter()));
+    }
+}

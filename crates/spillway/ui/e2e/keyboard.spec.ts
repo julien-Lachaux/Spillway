@@ -17,7 +17,8 @@ async function controls(page: Page): Promise<number> {
   });
 }
 
-for (const [name, hash] of screens.filter(([name]) => !dialogs.includes(name))) {
+// "project-agent" starts from its agent, not from the top: rules.spec.ts checks that focus.
+for (const [name, hash] of screens.filter(([name]) => !dialogs.includes(name) && name !== "project-agent")) {
   test(`${name}: Tab reaches every control, in order, with a visible focus`, async ({ page }) => {
     await open(page, hash);
     const count = await controls(page);

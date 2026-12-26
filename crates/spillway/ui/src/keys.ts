@@ -16,6 +16,7 @@ const letters: Record<Section, string> = {
   orchestrator: "o",
   notifications: "n",
   journal: "j",
+  rules: "l",
   configuration: "c",
 };
 

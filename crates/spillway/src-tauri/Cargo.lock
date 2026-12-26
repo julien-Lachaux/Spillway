@@ -2998,6 +2998,7 @@ dependencies = [
  "spillway-common",
  "spillway-log",
  "spillway-orchestrator",
+ "spillway-project",
  "spillway-routing",
  "spillway-ui-data",
  "toml",

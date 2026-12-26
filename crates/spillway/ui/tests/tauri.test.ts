@@ -26,6 +26,22 @@ test("each method invokes its command with the names of the contract", async () 
   ]);
 });
 
+test("the rules invoke their commands", async () => {
+  const invoke = vi.fn(async () => undefined);
+  const client = tauriClient(invoke);
+  await client.rules();
+  await client.ruleRuns("dev-1", "demo", "nightly");
+  await client.enableRule("dev-1", "demo", "nightly", "box", true);
+  await client.projectAgents("dev-1", "demo");
+  const rule = { orchestrator: "dev-1", project: "demo", rule: "nightly" };
+  expect(invoke.mock.calls).toEqual([
+    ["rules", {}],
+    ["rule_runs", rule],
+    ["rule_enable", { ...rule, environment: "box", enabled: true }],
+    ["project_agents", { environment: "dev-1", project: "demo" }],
+  ]);
+});
+
 test("setting up invokes its commands, and reads the account alone", async () => {
   const invoke = vi.fn(async () => ({ login: "octo" }));
   const client = tauriClient(invoke);

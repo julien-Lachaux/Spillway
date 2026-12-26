@@ -223,6 +223,19 @@ fn actions() -> Vec<(&'static str, Value)> {
             "project_move",
             json!({"project": "demo", "from": "dev-1", "to": "local"}),
         ),
+        (
+            "rule_enable",
+            json!({"orchestrator": "dev-1", "project": "demo", "rule": "r",
+                   "environment": "dev-1", "enabled": true}),
+        ),
+        (
+            "rule_runs",
+            json!({"orchestrator": "dev-1", "project": "demo", "rule": "r"}),
+        ),
+        (
+            "project_agents",
+            json!({"environment": "dev-1", "project": "demo"}),
+        ),
     ]
 }
 
@@ -282,9 +295,14 @@ fn actions_send_exactly_their_command() {
         "worktree.remove",
         "route.remove",
         "environment.request-limit",
+        "rule.enable",
+        "project.definition",
     ] {
         setup.fleet.answer("dev-1", command, json!({}));
     }
+    setup
+        .fleet
+        .answer("dev-1", "rule.runs", json!({"runs": []}));
     let mut workspace = sample()["workspaces"][0].clone();
     workspace["url"] = json!("https://a.example.com");
     for command in ["workspace.up", "workspace.show"] {
@@ -914,6 +932,83 @@ fn an_environment_may_have_thresholds_of_its_own() {
     assert_eq!(saved["thresholds"], json!({"cpu": 90, "memory": 90}));
     let bad = json!({"environment_thresholds": {"dev-1": {"memory": 101}}});
     assert_eq!(s.code("save_configuration", bad), "invalid_request");
+}
+
+#[test]
+fn the_rules_are_gathered_from_each_orchestrator_and_enabled_on_one() {
+    let setup = setup();
+    let fake: Value = serde_json::from_str(FAKE).unwrap();
+    let mut project = fake["rules"][0].clone();
+    project.as_object_mut().unwrap().remove("orchestrator");
+    setup
+        .fleet
+        .answer("dev-1", "rule.list", json!({ "projects": [project] }));
+    // `local` does not know the command: an older orchestrator.
+    let rules = setup.run("rules", json!({}));
+    assert_eq!(rules["missing"], json!(["local"]));
+    assert_eq!(
+        rules["items"],
+        json!([fake["rules"][0]
+            .as_object()
+            .map(|p| {
+                let mut p = p.clone();
+                p.insert("orchestrator".into(), json!("dev-1"));
+                p
+            })
+            .unwrap()])
+    );
+
+    let runs = &fake["rule_runs"]["demo-site/security"];
+    setup
+        .fleet
+        .answer("dev-1", "rule.runs", json!({ "runs": runs }));
+    let args = json!({"orchestrator": "dev-1", "project": "demo", "rule": "security"});
+    assert_eq!(&setup.run("rule_runs", args), runs);
+
+    setup.fleet.answer("dev-1", "rule.enable", json!({}));
+    let sent = json!({"project": "demo", "rule": "security", "environment": "local",
+                      "enabled": false});
+    let mut args = sent.clone();
+    args["orchestrator"] = json!("dev-1");
+    setup.run("rule_enable", args);
+    assert_eq!(
+        setup.fleet.sent("rule.enable"),
+        [("dev-1".to_string(), sent)]
+    );
+}
+
+#[test]
+fn the_agents_of_a_project_come_from_its_definition() {
+    let setup = setup();
+    let args = json!({"environment": "dev-1", "project": "demo"});
+    let answer = |definition: Value| {
+        let data = json!({"project": "demo", "base": "main", "definition": definition});
+        setup.fleet.answer("dev-1", "project.definition", data);
+    };
+    answer(json!(
+        "[project]\nsurfaces = [\"cli\"]\n[agents]\nreview-security = { enabled = false }\n"
+    ));
+    let read = setup.run("project_agents", args.clone());
+    let agents = read["agents"].as_array().unwrap();
+    let of = |key: &str| agents.iter().find(|a| a["key"] == key).unwrap();
+    assert_eq!(read["defined"], true);
+    assert_eq!(of("review-security")["active"], false);
+    assert_eq!(of("review-security")["reason"], "override: disabled");
+    assert_eq!(of("dev-front")["active"], false);
+    assert_eq!(of("fixer")["active"], true);
+    assert!(agents.iter().all(|a| a["kind"] == "agent"));
+
+    answer(Value::Null);
+    let read = setup.run("project_agents", args.clone());
+    assert_eq!(read["defined"], false);
+    assert!(read["agents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|a| a["active"] == true));
+
+    answer(json!("not toml ="));
+    assert_eq!(setup.code("project_agents", args), "definition_invalid");
 }
 
 #[test]

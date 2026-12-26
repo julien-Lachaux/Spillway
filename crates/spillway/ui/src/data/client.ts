@@ -22,9 +22,12 @@ import type {
   NewWorkspace,
   OfferedEnvironment,
   Orchestrator,
+  ProjectAgents,
   ProjectGroup,
+  ProjectRules,
   Reading,
   Route,
+  RulePass,
   Run,
   Settings,
   Task,
@@ -54,6 +57,12 @@ export interface DataClient {
   /** `journal.export` of every environment that answers, newest first. */
   journal(): Promise<Collected<JournalLine>>;
   configuration(): Promise<Configuration>;
+  /** `rule.list` of every orchestrator that answers. */
+  rules(): Promise<Collected<ProjectRules>>;
+  /** `rule.runs`: the passes of a rule, the last first. */
+  ruleRuns(orchestrator: string, project: string, rule: string): Promise<RulePass[]>;
+  /** The agents of the catalogue for the definition on a clone's base branch. */
+  projectAgents(environment: string, project: string): Promise<ProjectAgents>;
   /** What is not given is kept. */
   saveConfiguration(change: Partial<Settings>): Promise<Configuration>;
   /** `provider.list` with `test: true`: the providers' own test commands run. */
@@ -85,6 +94,8 @@ export interface DataClient {
   approveTask(orchestrator: string, task: string): Promise<void>;
   /** `task.create`. Answers with the identifier of the task. */
   createTask(task: NewTask): Promise<string>;
+  /** `rule.enable`, on one environment of the project. */
+  enableRule(orchestrator: string, project: string, rule: string, environment: string, enabled: boolean): Promise<void>;
   /** Export on `from`, import and assign on `to`, release on `from`. */
   moveProject(project: string, from: string, to: string): Promise<void>;
   markRead(ids: string[]): Promise<void>;
@@ -139,6 +150,11 @@ export interface FakeData {
   activity: Activity[];
   journal: JournalLine[];
   configuration: Configuration;
+  rules: ProjectRules[];
+  /** By `<project>/<rule>`. */
+  rule_runs: Record<string, RulePass[]>;
+  /** By project. */
+  agents: Record<string, ProjectAgents>;
   runs: Record<string, Run[]>;
   worktrees: Record<string, Worktree[]>;
   routes: Record<string, Route[]>;
@@ -483,6 +499,27 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
           // Its session is stopped: it waits again.
           if (tracked.task.state === "running") tracked.task.state = "waiting";
         }
+      }),
+    enableRule: (on, project, rule, environment, enabled) =>
+      answer(() => {
+        if (!orchestrator(on).projects.includes(project)) throw new Error("project_not_assigned");
+        const found = all.rules
+          .find((p) => p.orchestrator === on && p.project === project)
+          ?.rules.find((r) => r.name === rule);
+        const place = found?.environments.find((e) => e.name === environment);
+        if (!place) throw new Error("invalid_request");
+        if (enabled && place.reason) throw new Error("invalid_state");
+        Object.assign(place, { enabled, since: enabled ? new Date().toISOString() : null });
+      }),
+    rules: () => answer(() => collected(all.rules, (r) => r.orchestrator)),
+    ruleRuns: (on, project, rule) =>
+      answer(() => (reachable(on), all.rule_runs[`${project}/${rule}`] ?? [])),
+    projectAgents: (name, project) =>
+      answer(() => {
+        reachable(name);
+        const found = all.agents[project];
+        if (!found) throw new Error("unknown_repo");
+        return found;
       }),
     testProviders: () =>
       answer(() => {

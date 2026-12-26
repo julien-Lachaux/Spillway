@@ -48,6 +48,10 @@ const COMMANDS: &[&str] = &[
     "github_repositories",
     "key_check",
     "environment_limit",
+    "rules",
+    "rule_runs",
+    "rule_enable",
+    "project_agents",
 ];
 
 fn main() {

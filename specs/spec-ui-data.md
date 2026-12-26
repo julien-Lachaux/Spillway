@@ -136,6 +136,9 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `journal` | | attempt events | `journal.export` of each environment |
 | `configuration` | | thresholds, shortcuts, providers, `welcome`, `version` (the client's) | client settings, `provider.list` |
 | `provider_test` | | as `configuration` | `provider.list` with `test: true` |
+| `rules` | | `{items, missing}`: the rules of each project with their switches, and the orchestrators that did not give theirs | orchestrator `rule.list` |
+| `rule_runs` | `orchestrator`, `project`, `rule` | passes, newest first | orchestrator `rule.runs` |
+| `project_agents` | `environment`, `project` | `{base, defined, agents}`: each agent of the catalogue, active or not and why | `project.definition`, `spillway-project` catalogue |
 | `key_check` | `environment`, `project` | `{state}`: `active`, `revoked` or `unknown` | `repo.check`, on request |
 
 ### Actions
@@ -157,12 +160,25 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `task_stop`, `task_retry` | `orchestrator`, `task` | `task.stop`, `task.retry` |
 | `task_approve` | `orchestrator`, `task` | `task.approve`, the level of the task, by `operator` |
 | `task_create` | `orchestrator`, `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | `task.create`; answers with the task's id |
+| `rule_enable` | `orchestrator`, `project`, `rule`, `environment`, `enabled` | `rule.enable` |
 | `project_move` | `project`, `from`, `to` | as `spillway task move`: `project.export`, `project.import`, `project.assign`, `project.release` |
 | `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `environment_thresholds?`, `shortcuts?`, `welcome?` | client settings; what is not given is kept |
 | `mark_read` | `ids` | the database |
 
 An action that removes or stops something is confirmed in the view first; a deletion also needs a
 long press. The actor is `operator`.
+
+### Rules and agents
+
+- A rule is defined in the project's `.spillway/rules.toml` ([spec](spec-rules.md)) and is read only
+  here: the interface only turns it on or off, per environment.
+- An agent is turned on or off in the project's definition, through its repository: the page of a
+  project shows the result and its reason, and changes nothing. Without a definition, `defined` is
+  false and every agent is active.
+- The name of an agent is always a link to its row on the page of its project
+  (`#/projects/<project>/agent-<key>`), turned off or not. The row takes the focus.
+- A rule whose agent is turned off is flagged. A switch can always be turned off; it cannot be
+  turned on where the environment does not answer or lacks the role.
 
 ### Workspace, leftover and environment actions
 
