@@ -381,6 +381,7 @@
     "pinnedImageOrTbd": {
       "anyOf": [
         {
+          "title": "pinned by digest, as `registry/path[:tag]@sha256:digest`; a tag alone is refused",
           "type": "string",
           "maxLength": 512,
           "pattern": "^(localhost|[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+|[A-Za-z0-9.-]+:[0-9]{1,5})(/[a-z0-9]+([._-]+[a-z0-9]+)*)+(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?@sha256:[0-9a-f]{64}$"

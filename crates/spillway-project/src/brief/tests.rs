@@ -60,6 +60,9 @@ fn the_prompt_says_everything_the_schema_says() {
     subschemas(schema(), &mut |node| {
         let mut texts: Vec<String> = Vec::new();
         texts.extend(node["description"].as_str().map(String::from));
+        if !std::ptr::eq(node, schema()) {
+            texts.extend(node["title"].as_str().map(String::from));
+        }
         for key in ["examples", "enum"] {
             let values = node[key].as_array().into_iter().flatten();
             texts.extend(values.map(|value| format!("`{value}`")));
@@ -81,8 +84,8 @@ fn the_prompt_says_everything_the_schema_says() {
 fn every_keyword_of_the_schema_is_known_to_the_generator() {
     let anywhere = "$ref additionalProperties anyOf const default description enum examples items \
          maxItems maxLength maxProperties maximum minItems minLength minimum pattern prefixItems \
-         properties required type uniqueItems propertyNames not";
-    let at_the_root = "$schema $id title allOf $defs";
+         properties required title type uniqueItems propertyNames not";
+    let at_the_root = "$schema $id allOf $defs";
     subschemas(schema(), &mut |node| {
         for key in node.as_object().unwrap().keys() {
             let known = anywhere.split_whitespace().any(|k| k == key)
