@@ -96,6 +96,21 @@ pub(crate) struct JournalLine {
     entry: spillway_log::event::Event,
 }
 
+/// The lines of an environment's journal that could not be read.
+#[derive(Debug, Serialize)]
+pub(crate) struct Unreadable {
+    environment: String,
+    lines: u64,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct Journal {
+    #[serde(flatten)]
+    collected: Collected<JournalLine>,
+    /// Never left out in silence: the journal is not what it seems.
+    unreadable: Vec<Unreadable>,
+}
+
 /// An entry of `run.list`, which the contract crate does not type yet.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct Run {
@@ -329,38 +344,48 @@ impl<F: Fleet> App<F> {
         Ok(all)
     }
 
-    pub(crate) fn journal(&self) -> Result<Collected<JournalLine>, CommandError> {
+    pub(crate) fn journal(&self) -> Result<Journal, CommandError> {
         let environments = self.environments()?;
         let mut all = Collected {
             items: Vec::new(),
             missing: Vec::new(),
         };
+        let mut unreadable = Vec::new();
         for snapshot in environments.iter() {
             let Some(name) = snapshot.name.as_deref() else {
                 continue;
             };
-            let events = (snapshot.status == Status::Ok)
+            let answer = (snapshot.status == Status::Ok)
                 .then(|| {
                     let data = self
                         .fleet
                         .call(name, Program::Env, "journal.export", Map::new())
                         .ok()?;
-                    list(data, "events")
+                    // Those the environment could not read itself.
+                    let skipped = data.get("skipped").and_then(Value::as_u64).unwrap_or(0);
+                    Some((list(data, "events")?, skipped))
                 })
                 .flatten();
-            let Some(events) = events else {
+            let Some((events, mut lines)) = answer else {
                 all.missing.push(name.into());
                 continue;
             };
             // Read as a journal line is: same format, same rules.
-            all.items.extend(events.iter().filter_map(|value| {
-                let entry =
-                    spillway_log::event::Event::from_line(value.to_string().as_bytes()).ok()?;
-                Some(JournalLine {
+            for value in &events {
+                match spillway_log::event::Event::from_line(value.to_string().as_bytes()) {
+                    Ok(entry) => all.items.push(JournalLine {
+                        environment: name.into(),
+                        entry,
+                    }),
+                    Err(_) => lines = lines.saturating_add(1),
+                }
+            }
+            if lines > 0 {
+                unreadable.push(Unreadable {
                     environment: name.into(),
-                    entry,
-                })
-            }));
+                    lines,
+                });
+            }
         }
         all.items.sort_by_cached_key(|line| {
             std::cmp::Reverse(
@@ -369,7 +394,10 @@ impl<F: Fleet> App<F> {
                     .and_then(|v| v.get("at")?.as_str().map(String::from)),
             )
         });
-        Ok(all)
+        Ok(Journal {
+            collected: all,
+            unreadable,
+        })
     }
 
     pub(crate) fn configuration(&self) -> Result<Configuration, CommandError> {
