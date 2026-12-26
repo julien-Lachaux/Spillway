@@ -122,6 +122,69 @@ describe("linking GitHub", () => {
   });
 });
 
+describe("the GitHub App", () => {
+  const none = () => fakeClient({ githubApp: { client_id: null, from_variable: false } });
+  const saved = (name: string) => expect.poll(() => main().queryByText(name)).toBeTruthy();
+
+  it("is created and saved before linking, with the keyboard", async () => {
+    const user = userEvent.setup();
+    const client = none();
+    const opened = vi.spyOn(client, "openNewGithubApp");
+    const save = vi.spyOn(client, "saveGithubApp");
+    mount(client, "#/link-github");
+    const field = await page.findByLabelText<HTMLInputElement>("Client ID");
+    expect(button("Ouvrir le formulaire GitHub")).toBeTruthy();
+    expect(page.queryByRole("button", { name: "Lier un compte" })).toBeNull();
+    expect(await axeViolations()).toEqual([]);
+    await user.click(button("Ouvrir le formulaire GitHub"));
+    expect(opened).toHaveBeenCalledTimes(1);
+
+    await user.type(field, "not an id{Enter}");
+    expect((await page.findByRole("alert")).textContent).toContain("not a client id");
+    await user.clear(field);
+    await user.type(field, " Iv1.mine {Enter}");
+    await saved("Iv1.mine");
+    expect(save).toHaveBeenLastCalledWith("Iv1.mine");
+    await expect.poll(() => document.activeElement).toBe(button("Changer d'app"));
+    expect(page.queryByRole("alert")).toBeNull();
+    expect(button("Lier un compte")).toBeTruthy();
+  });
+
+  it("is changed from the configuration, or left as it is", async () => {
+    const user = userEvent.setup();
+    mount(fakeClient(), "#/configuration");
+    await user.click(await page.findByRole("button", { name: "Changer d'app" }));
+    const field = page.getByLabelText<HTMLInputElement>("Client ID");
+    await expect.poll(() => document.activeElement).toBe(field);
+    expect(field.value).toBe("Iv1.example");
+    await user.click(button("Annuler"));
+    await expect.poll(() => document.activeElement).toBe(button("Changer d'app"));
+    expect(main().getByText("Iv1.example")).toBeTruthy();
+  });
+
+  it("cannot be changed while the variable sets it", async () => {
+    mount(fakeClient({ githubApp: { client_id: "Iv1.fixed", from_variable: true } }), "#/configuration");
+    expect(await page.findByText(/SPILLWAY_GITHUB_CLIENT_ID/)).toBeTruthy();
+    expect(page.queryByRole("button", { name: "Changer d'app" })).toBeNull();
+  });
+
+  it("is asked for by the first launch, before the link", async () => {
+    const user = userEvent.setup();
+    mount(none(), "#/welcome/2");
+    await user.type(await page.findByLabelText("Client ID"), "Iv1.mine{Enter}");
+    expect(await page.findByRole("link", { name: "Lier un compte GitHub" })).toBeTruthy();
+    expect(await axeViolations()).toEqual([]);
+  });
+
+  it("can be set again when the saved one cannot be read", async () => {
+    const client = none();
+    client.githubApp = () => Promise.reject(new Error("github.toml is refused (failed)"));
+    mount(client, "#/link-github");
+    expect((await page.findByRole("alert")).textContent).toContain("github.toml is refused");
+    expect(page.getByLabelText("Client ID")).toBeTruthy();
+  });
+});
+
 describe("a new project", () => {
   it("needs a linked account", async () => {
     mount(fakeClient(), "#/new-project");

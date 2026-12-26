@@ -24,6 +24,7 @@ fn fakes(home: &Home) {
          case \"$config\" in *data-binary*) method=POST ;; esac\n\
          name=$(printf '%s %s' \"$method\" \"${url%%\\?*}\" | tr ' /' '__')\n\
          printf '%s\\n' \"$name\" >> \"$HOME/calls\"\n\
+         printf '%s\\n' \"$config\" >> \"$HOME/asked\"\n\
          if [ -f \"$HOME/github/$name\" ]; then\n\
          cat \"$HOME/github/$name\"; printf '\\n'\n\
          cat \"$HOME/github/$name.status\" 2>/dev/null || printf 200\n\
@@ -91,15 +92,25 @@ fn github_is_linked_and_a_project_created_without_the_token_leaving_the_keychain
         refused(&app, "github_link_poll", json!({})).0,
         "no_link_pending"
     );
-    // No app to link through.
+    // No app to link through, until the operator saves theirs.
+    assert_eq!(
+        run("github_app", json!({})).unwrap(),
+        json!({"client_id": null, "from_variable": false})
+    );
     assert_eq!(
         refused(&app, "github_link_start", json!({})).0,
-        "invalid_request"
+        "no_github_app"
     );
     assert_eq!(
-        refused(&app, "github_link_start", json!({"client_id": "a b"})).0,
+        refused(&app, "github_app_save", json!({"client_id": "a b"})).0,
         "invalid_request"
     );
+    let saved = json!({"client_id": "Iv1.abc", "from_variable": false});
+    assert_eq!(
+        run("github_app_save", json!({"client_id": "Iv1.abc"})).unwrap(),
+        saved
+    );
+    assert_eq!(run("github_app", json!({})).unwrap(), saved);
 
     api(
         &home,
@@ -108,7 +119,8 @@ fn github_is_linked_and_a_project_created_without_the_token_leaving_the_keychain
         json!({"device_code": DEVICE, "user_code": "ABCD-1234", "interval": 1,
                "verification_uri": "https://github.com/login/device", "expires_in": 900}),
     );
-    let started = run("github_link_start", json!({"client_id": "Iv1.abc"})).unwrap();
+    let started = run("github_link_start", json!({})).unwrap();
+    assert!(home.read("asked").contains("Iv1.abc"));
     assert_eq!(
         started,
         json!({"code": "ABCD-1234", "page": "https://github.com/login/device", "interval": 1})
@@ -346,7 +358,7 @@ fn github_is_linked_and_a_project_created_without_the_token_leaving_the_keychain
         "failed"
     );
     // A link waiting for its code is dropped with the unlink.
-    run("github_link_start", json!({"client_id": "Iv1.abc"})).unwrap();
+    run("github_link_start", json!({})).unwrap();
     run("github_unlink", json!({})).unwrap();
     assert_eq!(
         refused(&app, "github_link_poll", json!({})).0,
