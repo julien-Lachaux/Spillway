@@ -1,0 +1,273 @@
+//! What a project expects of its repository on GitHub: the `github` table of the definition.
+//! Nothing here talks to GitHub: the client reads it and compares.
+
+use std::collections::BTreeSet;
+
+use serde::Deserialize;
+use serde_json::Value;
+
+use super::{validate_toml, Level, Problem, Report, Severity, DEFINITION_PATH};
+
+/// The `github` table. Empty when the project expects nothing.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct GithubSettings {
+    pub default_branch: Option<String>,
+    pub rules: Vec<GithubRule>,
+}
+
+/// One ruleset, expected active.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct GithubRule {
+    pub name: String,
+    /// Exactly one of `branches` and `tags` is not empty.
+    pub branches: Vec<String>,
+    pub tags: Vec<String>,
+    pub except: Vec<String>,
+    pub pull_request: Option<PullRequestRule>,
+    pub checks: Vec<String>,
+    pub checks_up_to_date: bool,
+    pub block_creation: bool,
+    pub block_update: bool,
+    pub block_deletion: bool,
+    pub block_force_push: bool,
+    pub linear_history: bool,
+    pub signed_commits: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct PullRequestRule {
+    pub approvals: u64,
+    pub dismiss_stale_approvals: bool,
+    pub code_owners: bool,
+    pub last_push_approval: bool,
+    pub resolved_threads: bool,
+    pub merge_methods: Vec<String>,
+}
+
+impl Default for PullRequestRule {
+    fn default() -> Self {
+        Self {
+            approvals: 0,
+            dismiss_stale_approvals: false,
+            code_owners: false,
+            last_push_approval: false,
+            resolved_threads: false,
+            merge_methods: ["merge", "squash", "rebase"].map(String::from).into(),
+        }
+    }
+}
+
+/// What a definition expects of GitHub, or the errors that make it unusable.
+pub fn github_settings(text: &str) -> Result<GithubSettings, Vec<Problem>> {
+    let problems = validate_toml(DEFINITION_PATH, text, Level::Draft);
+    if problems.iter().any(|p| p.severity == Severity::Error) {
+        return Err(problems);
+    }
+    // Valid at the draft level: it parses, and the table has the expected types.
+    let Ok(tree) = toml::from_str::<Value>(text) else {
+        return Err(problems);
+    };
+    match tree.get("github") {
+        None => Ok(GithubSettings::default()),
+        Some(github) => GithubSettings::deserialize(github).map_err(|_| problems),
+    }
+}
+
+/// What the schema cannot say in words that help. The tree may be schema-invalid: an entry with a
+/// wrong type is skipped, the schema reports it.
+pub(super) fn check(tree: &Value, report: &mut Report<'_>) {
+    let mut names = BTreeSet::new();
+    let rules = tree["github"]["rules"].as_array();
+    for (index, rule) in rules.into_iter().flatten().enumerate() {
+        let at = |field: &str| {
+            let mut path = vec!["github".into(), "rules".into(), index.to_string()];
+            path.extend((!field.is_empty()).then(|| field.to_string()));
+            path
+        };
+        let Ok(read) = GithubRule::deserialize(rule) else {
+            continue;
+        };
+        if !read.name.is_empty() && !names.insert(read.name.clone()) {
+            report.error(
+                &at("name"),
+                "github_rule_duplicate",
+                "another entry has the same name",
+                "give each ruleset its own name: Spillway finds it on GitHub by name",
+            );
+        }
+        if rule.get("branches").is_some() == rule.get("tags").is_some() {
+            report.error(
+                &at(""),
+                "github_rule_target",
+                "a ruleset covers either branches or tags",
+                "write `branches` or `tags`, one of the two",
+            );
+        }
+        for field in ["branches", "tags", "except"] {
+            let patterns = rule[field].as_array().into_iter().flatten();
+            for (item, pattern) in patterns.enumerate() {
+                if pattern.as_str().is_some_and(|p| p.starts_with("refs/")) {
+                    let mut path = at(field);
+                    path.push(item.to_string());
+                    report.error(
+                        &path,
+                        "github_rule_pattern",
+                        "the name starts with refs/, which would match nothing",
+                        "write the branch or tag name alone, e.g. main",
+                    );
+                }
+            }
+        }
+        for (field, there, fits, only) in [
+            (
+                "pull_request",
+                read.pull_request.is_some(),
+                read.tags.is_empty(),
+                "branches",
+            ),
+            (
+                "checks_up_to_date",
+                read.checks_up_to_date,
+                !read.checks.is_empty(),
+                "checks",
+            ),
+        ] {
+            if there && !fits {
+                report.error(
+                    &at(field),
+                    "github_rule_field_unused",
+                    &format!("this field only goes with `{only}`"),
+                    "remove it",
+                );
+            }
+        }
+        let requires_something = read.pull_request.is_some()
+            || !read.checks.is_empty()
+            || read.block_creation
+            || read.block_update
+            || read.block_deletion
+            || read.block_force_push
+            || read.linear_history
+            || read.signed_commits;
+        if !requires_something {
+            report.error(
+                &at(""),
+                "github_rule_empty",
+                "this ruleset requires nothing",
+                "add what it requires, e.g. block_deletion = true, or remove the entry",
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HEAD: &str = "schema_version = 1\nlanguages = [\"C\"]\n[project]\nname = \"demo\"\n";
+
+    fn settings(github: &str) -> Result<GithubSettings, Vec<String>> {
+        github_settings(&format!("{HEAD}{github}"))
+            .map_err(|all| all.into_iter().map(|p| p.code).collect())
+    }
+
+    /// One ruleset, `body` being its fields besides the name.
+    fn one(body: &str) -> Result<GithubSettings, Vec<String>> {
+        settings(&format!("[[github.rules]]\nname = \"A\"\n{body}\n"))
+    }
+
+    #[test]
+    fn a_definition_without_the_table_expects_nothing() {
+        assert_eq!(settings(""), Ok(GithubSettings::default()));
+    }
+
+    #[test]
+    fn a_full_table_is_read_and_what_is_omitted_is_off() {
+        let read = settings(
+            "[github]\ndefault_branch = \"develop\"\n\
+             [[github.rules]]\nname = \"Review\"\nbranches = [\"main\", \"release/*\"]\n\
+             except = [\"release/old\"]\npull_request = { approvals = 1 }\n\
+             checks = [\"build, test\"]\nchecks_up_to_date = true\n\
+             [[github.rules]]\nname = \"Tags\"\ntags = [\"v*\"]\nblock_deletion = true\n",
+        )
+        .unwrap();
+        assert_eq!(read.default_branch.as_deref(), Some("develop"));
+        let [review, tags] = &read.rules[..] else {
+            panic!("{read:?}")
+        };
+        assert_eq!(review.branches, ["main", "release/*"]);
+        assert_eq!(review.except, ["release/old"]);
+        assert_eq!(review.checks, ["build, test"]);
+        assert!(review.checks_up_to_date && !review.block_deletion);
+        let pull = review.pull_request.as_ref().unwrap();
+        assert_eq!(pull.approvals, 1);
+        assert!(!pull.code_owners);
+        assert_eq!(pull.merge_methods, ["merge", "squash", "rebase"]);
+        assert!(tags.block_deletion && !tags.block_force_push);
+        assert_eq!(tags.pull_request, None);
+    }
+
+    #[test]
+    fn a_ruleset_that_could_not_work_is_refused() {
+        for (body, code) in [
+            ("block_deletion = true", "github_rule_target"),
+            (
+                "branches = [\"main\"]\ntags = [\"v*\"]\nblock_deletion = true",
+                "github_rule_target",
+            ),
+            ("branches = [\"main\"]", "github_rule_empty"),
+            (
+                "branches = [\"main\"]\nblock_deletion = false",
+                "github_rule_empty",
+            ),
+            (
+                "branches = [\"refs/heads/main\"]\nblock_deletion = true",
+                "github_rule_pattern",
+            ),
+            (
+                "tags = [\"v*\"]\npull_request = {}",
+                "github_rule_field_unused",
+            ),
+            (
+                "branches = [\"main\"]\nblock_deletion = true\nchecks_up_to_date = true",
+                "github_rule_field_unused",
+            ),
+            ("branches = []\nblock_deletion = true", "schema_violation"),
+            (
+                "branches = [\"~OTHER\"]\nblock_deletion = true",
+                "schema_violation",
+            ),
+            (
+                "branches = [\"a b\"]\nblock_deletion = true",
+                "schema_violation",
+            ),
+            (
+                "branches = [\"main\"]\npull_request = { approvals = 11 }",
+                "schema_violation",
+            ),
+            (
+                "branches = [\"main\"]\nblock_deletion = true\nbypass = [\"me\"]",
+                "schema_violation",
+            ),
+        ] {
+            assert_eq!(one(body), Err(vec![code.to_string()]), "{body}");
+        }
+        let twice =
+            "[[github.rules]]\nname = \"A\"\nbranches = [\"main\"]\nblock_deletion = true\n";
+        assert_eq!(
+            settings(&twice.repeat(2)),
+            Err(vec!["github_rule_duplicate".to_string()])
+        );
+    }
+
+    #[test]
+    fn the_special_names_of_github_are_accepted() {
+        for name in ["~DEFAULT_BRANCH", "~ALL", "v[0-9]*", "équipe/**/*"] {
+            let body = format!("branches = [\"{name}\"]\nblock_deletion = true");
+            assert!(one(&body).is_ok(), "{name}");
+        }
+    }
+}
