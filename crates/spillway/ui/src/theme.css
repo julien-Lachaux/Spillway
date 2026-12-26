@@ -983,10 +983,40 @@ code {
 }
 
 .chip {
-  padding: 0 0.6rem;
-  border-radius: 1rem;
-  background: var(--color-raised);
-  font-size: 0.85rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--color-track);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.chip svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: var(--color-muted);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.chip[data-role="sensei"] {
+  background: var(--color-accent-bg);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 45%, transparent);
+}
+
+.chip[data-role="sensei"] svg {
+  stroke: var(--color-accent);
+}
+
+@media (forced-colors: active) {
+  .chip {
+    border: 1px solid CanvasText;
+  }
 }
 
 .measure {
@@ -1555,16 +1585,16 @@ input.key {
   gap: 0.5rem;
 }
 
-/* Inside the row, not over it: the table scrolls, and would cut a floating menu. */
 .row-menu summary {
-  display: inline-block;
-  min-width: 1.5rem;
-  margin-top: 0.25rem;
-  padding: 0 0.4rem;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
   border: 1px solid var(--color-border);
-  border-radius: 0.4rem;
+  border-radius: 6px;
   background: var(--color-raised);
-  text-align: center;
   list-style: none;
   cursor: pointer;
 }
@@ -1578,20 +1608,33 @@ input.key {
   outline-offset: 2px;
 }
 
+/* Floats over the page: RowMenu.vue places it. */
 .row-menu-items {
+  position: fixed;
+  z-index: 20;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 0.25rem;
-  padding-top: 0.25rem;
+  align-items: stretch;
+  min-width: 170px;
+  padding: 4px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-raised);
+}
+
+.row-menu-items .action {
+  display: flex;
+  flex-direction: column;
 }
 
 .row-menu-items :is(button, a) {
-  padding: 0.25rem 0.6rem;
+  padding: 4px 10px;
   border: 0;
-  border-radius: 0.3rem;
+  border-radius: 5px;
   background: none;
+  text-align: left;
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .row-menu-items button:not(.danger) {
@@ -1602,10 +1645,48 @@ input.key {
   background-color: var(--color-track);
 }
 
-/* A long URL would push the actions out of the window: it wraps instead. */
-td.url {
-  min-width: 9rem;
-  overflow-wrap: anywhere;
+td.row-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.row-buttons {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.url-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.url-line .short {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.url-line .copy {
+  margin-left: 0;
+}
+
+/* The cards of a detail screen: a grid, whose sections need no space of their own. */
+.cards > section {
+  margin-top: 0;
+}
+
+@media (min-width: 1100px) {
+  .detail-cards > .wide {
+    grid-column: span 2;
+  }
+}
+
+.badge + strong {
+  margin-left: 6px;
 }
 
 /* A narrow window keeps the icons; their words stay for who reads the page. */

@@ -7,7 +7,6 @@ import { choose, mount, unmountAll } from "./mount";
 
 afterEach(unmountAll);
 
-type Screen = ReturnType<typeof mount>;
 const SLOW = { timeout: 20_000 };
 
 async function open(hash: string, client = fakeClient()) {
@@ -28,8 +27,8 @@ async function holdAndConfirm(button: HTMLElement) {
   await user.click(confirm);
 }
 
-const row = (screen: Screen, slug: string) =>
-  screen.getByRole("rowheader", { name: slug }).closest("tr") as HTMLElement;
+const row = (_: unknown, slug: string) =>
+  document.querySelector(`th a[href$="%2F${slug}"]`)!.closest("tr") as HTMLElement;
 
 describe("the actions of a workspace", () => {
   it("opens the URL of a running workspace only, and says why not", async () => {

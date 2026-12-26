@@ -32,7 +32,7 @@ test("works the row menu by keyboard, and closes it with Escape", async ({ page 
   await remove.focus();
   await holdAndConfirm(page);
   await expect(page.getByText("Atelier demo-lib-docs-readme supprimé.")).toBeVisible();
-  await expect(page.getByRole("rowheader", { name: "demo-lib-docs-readme" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "docs/readme", exact: true })).toHaveCount(0);
   await expect(title(page)).toBeFocused();
 });
 

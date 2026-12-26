@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { computed } from "vue";
+
 import type { DataClient } from "../data/client";
 import type { Workspace, Worktree } from "../data/types";
-import { dateTime } from "../format";
+import { dateTime, shortTime } from "../format";
 import { href } from "../route";
 import { text, workspaceState } from "../strings";
 import { webLink } from "../url";
@@ -22,12 +24,17 @@ export interface WorkspaceRow {
   readAt?: string | null;
 }
 
-defineProps<{
+const props = defineProps<{
   client: DataClient;
   caption: string;
   rows: WorkspaceRow[];
   showEnvironment?: boolean;
 }>();
+
+/** Shown where the worktrees are read. */
+const showWorktree = computed(() => props.rows.some((row) => row.worktree));
+const creator = (by: string) => (by === "operator" ? text.byOperator : text.byAgent(by));
+const short = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 </script>
 
 <template>
@@ -37,52 +44,49 @@ defineProps<{
       <caption class="visually-hidden">{{ caption }}</caption>
       <thead>
         <tr>
-          <template v-for="(column, index) in text.columns" :key="column">
-            <th scope="col">{{ column }}</th>
-            <th v-if="index === 0 && showEnvironment" scope="col">{{ text.environmentColumn }}</th>
-          </template>
-          <th scope="col">{{ text.actionsColumn }}</th>
+          <th scope="col">{{ text.columns.workspace }}</th>
+          <th v-if="showEnvironment" scope="col">{{ text.environmentColumn }}</th>
+          <th scope="col">{{ text.columns.state }}</th>
+          <th scope="col">{{ text.columns.url }}</th>
+          <th v-if="showWorktree" scope="col">{{ text.columns.worktree }}</th>
+          <th scope="col">{{ text.columns.created }}</th>
+          <th scope="col"><span class="visually-hidden">{{ text.actionsColumn }}</span></th>
         </tr>
       </thead>
       <tbody>
         <tr v-for="{ environment, stale, workspace, worktree, readAt } in rows" :key="`${environment}/${workspace.slug}`">
           <th scope="row">
-            <a :href="href('workspaces', `${environment}/${workspace.slug}`)">{{ workspace.slug }}</a>
+            <a class="mono" :href="href('workspaces', `${environment}/${workspace.slug}`)">{{ workspace.branch }}</a>
+            <span class="detail">{{ workspace.project }}</span>
           </th>
           <td v-if="showEnvironment">
             <a :href="href('environments', environment)">{{ environment }}</a>
             <span v-if="stale" class="detail stale">{{ text.stale }}</span>
           </td>
-          <td>{{ workspace.project }}</td>
-          <td>{{ workspace.branch }}</td>
           <td>
             <span class="badge" :data-state="workspace.state">{{ workspaceState[workspace.state] }}</span>
-            <span class="detail">
-              {{ text.containers(workspace.containers.running, workspace.containers.total) }}
-            </span>
             <span v-if="workspace.error" class="detail error">{{ workspace.error.message }}</span>
-          </td>
-          <td>
-            <code>{{ workspace.worktree }}</code>
-            <WorkStatus v-if="worktree" :worktree="worktree" />
-            <span v-if="worktree && readAt" class="detail stale">{{ text.readOn(dateTime(readAt)) }}</span>
           </td>
           <td class="url">
             <span v-if="workspace.url === null" class="detail">{{ text.noUrl }}</span>
-            <template v-else>
-              <a v-if="webLink(workspace.url)" :href="workspace.url" target="_blank" rel="noreferrer">{{ workspace.url }}</a>
-              <span v-else>{{ workspace.url }}</span>
+            <span v-else class="url-line">
+              <a v-if="webLink(workspace.url)" class="mono short" :href="workspace.url" :title="workspace.url" target="_blank" rel="noreferrer">{{ short(workspace.url) }}</a>
+              <span v-else class="mono short" :title="workspace.url">{{ workspace.url }}</span>
               <CopyButton :value="workspace.url" />
-            </template>
+            </span>
+          </td>
+          <td v-if="showWorktree">
+            <WorkStatus v-if="worktree" :worktree="worktree" />
+            <span v-if="worktree && readAt" class="detail stale">{{ text.readOn(dateTime(readAt)) }}</span>
           </td>
           <td>
-            <time :datetime="workspace.created_at">{{ dateTime(workspace.created_at) }}</time>
-            <span class="detail">{{ workspace.created_by }}</span>
+            <time :datetime="workspace.created_at" :title="dateTime(workspace.created_at)">{{ shortTime(workspace.created_at) }}</time>
+            <span class="detail">{{ creator(workspace.created_by) }}</span>
           </td>
-          <td>
+          <td class="row-actions">
             <span v-if="stale" class="detail">{{ text.noActionStale }}</span>
-            <template v-else>
-              <OpenButton :client="client" :environment="environment" :workspace="workspace" />
+            <div v-else class="row-buttons">
+              <OpenButton :client="client" :environment="environment" :workspace="workspace" compact />
               <RowMenu :label="text.moreActions(workspace.slug)">
                 <a
                   :href="href('workspaces', `${environment}/${workspace.slug}`, 'logs')"
@@ -99,7 +103,7 @@ defineProps<{
                   :action="() => client.workspaceDown(environment, workspace.slug)"
                 />
               </RowMenu>
-            </template>
+            </div>
           </td>
         </tr>
       </tbody>

@@ -17,8 +17,8 @@ async function open(client = fakeClient()) {
 }
 const rows = (screen: Awaited<ReturnType<typeof open>>) =>
   within(screen.getByRole("region", { name: "Ateliers" })).getAllByRole("row").slice(1);
-const row = (screen: Awaited<ReturnType<typeof open>>, slug: string) =>
-  screen.getByRole("rowheader", { name: slug }).closest("tr") as HTMLElement;
+const row = (_: unknown, slug: string) =>
+  document.querySelector(`th a[href$="%2F${slug}"]`)!.closest("tr") as HTMLElement;
 
 describe("the workspaces screen", () => {
   it("lists every workspace with its environment, worktree and URL", async () => {
@@ -26,7 +26,11 @@ describe("the workspaces screen", () => {
     expect(rows(screen)).toHaveLength(6);
     const first = row(screen, "demo-site-fix-login");
     expect(first.textContent).toContain("local");
-    expect(first.textContent).toContain("/worktrees/demo-site-fix-login");
+    // The branch names the workspace, over its project; its path is on its page.
+    expect(first.querySelector("th a")?.textContent).toBe("fix/login");
+    expect(first.querySelector("th")?.textContent).toContain("demo-site");
+    expect(first.textContent).not.toContain("/worktrees/");
+    expect(first.textContent).toContain("Opérateur");
     expect(first.textContent).toContain("2 fichiers non commités");
     expect(first.textContent).toContain("1 commit non poussé");
     expect(first.querySelector('a[target="_blank"]')?.getAttribute("href")).toBe(
@@ -63,7 +67,7 @@ describe("the workspaces screen", () => {
     const left = await screen.findByRole("region", { name: "Tableau des restes" });
     expect(left.textContent).toContain("demo-api-fix-headers");
     expect(left.textContent).toContain("Périmé : lu le");
-    const row = (await screen.findByRole("rowheader", { name: "demo-api-feat-tokens" })).closest("tr")!;
+    const row = (await screen.findByRole("link", { name: "feat/tokens" })).closest("tr")!;
     expect(row.textContent).toContain("3 fichiers non commités");
     expect(row.textContent).toContain("Périmé : lu le");
   });

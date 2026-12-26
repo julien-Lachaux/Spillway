@@ -119,7 +119,7 @@ test.describe("a silent environment", () => {
   test("keeps its last known workspaces, dated, without actions", async ({ page }) => {
     await open(page, "#/environments/dev-server-2");
     await expect(page.getByText("Dernières données connues, reçues le")).toBeVisible();
-    await page.getByRole("link", { name: "demo-api-feat-tokens", exact: true }).click();
+    await page.getByRole("link", { name: "feat/tokens", exact: true }).click();
     await expect(title(page)).toHaveText("demo-api-feat-tokens");
     await expect(button(page, remove)).toHaveCount(0);
     await expect(page.getByText("Conteneurs inconnus : l'environnement ne répond pas.")).toBeVisible();

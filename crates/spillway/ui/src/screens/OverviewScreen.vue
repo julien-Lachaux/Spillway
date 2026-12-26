@@ -5,6 +5,7 @@ import { computed } from "vue";
 import IssueList from "../components/IssueList.vue";
 import LoadGauge from "../components/LoadGauge.vue";
 import ResourceMeasures from "../components/ResourceMeasures.vue";
+import RolePills from "../components/RolePills.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import type { DataClient } from "../data/client";
 import type {
@@ -19,7 +20,7 @@ import { dateTime } from "../format";
 import { useLoad } from "../load";
 import { environmentName, hasRole, orchestratorProjects, workspaceLoad } from "../model";
 import { href } from "../route";
-import { role, text } from "../strings";
+import { text } from "../strings";
 
 const props = defineProps<{
   client: DataClient;
@@ -107,9 +108,7 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
           <StatusBadge :status="environment.status" />
         </div>
         <p v-if="environment.version" class="detail mono">spillway-env {{ environment.version }}</p>
-        <ul v-if="environment.info?.roles" class="chips">
-          <li v-for="name in environment.info.roles" :key="name" class="chip">{{ role[name] }}</li>
-        </ul>
+        <RolePills v-if="environment.info?.roles" :roles="environment.info.roles" />
         <LoadGauge
           v-if="environment.info && environment.workspaces && hasRole(environment, 'dev')"
           :label="text.workspacesLabel"

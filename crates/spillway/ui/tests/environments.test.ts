@@ -28,8 +28,8 @@ describe("the environments screen", () => {
 
   it.each([
     ["local", "Joignable", "2 / 4"],
-    ["dev-server-2", "Injoignable", "connection timed out"],
-    ["dev-server-3", "Incompatible", "update the spillway client"],
+    ["dev-server-2", "Injoignable", "1 / 4"],
+    ["dev-server-3", "Incompatible", "Incompatible (contrat)"],
     ["dev-server-4", "Injoignable", "Inconnu"],
     ["agent@dev-server-5", "Non confirmé", "spillway env add"],
   ])("shows the state of %s", async (name, status, detail) => {
@@ -37,6 +37,12 @@ describe("the environments screen", () => {
     expect(found.textContent).toContain(status);
     expect(found.textContent).toContain(detail);
   });
+});
+
+it("says above the list why an environment does not answer or cannot be acted on", async () => {
+  const screen = mount(fakeClient());
+  expect(await screen.findByText(/connection timed out/)).toBeTruthy();
+  expect(screen.getByText(/update the spillway client/)).toBeTruthy();
 });
 
 async function detail(name: string) {

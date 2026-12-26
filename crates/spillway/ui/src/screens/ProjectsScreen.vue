@@ -11,7 +11,8 @@ const props = defineProps<{ environments: EnvironmentSnapshot[]; projects: Proje
 
 const unread = computed(() => unreadRepositories(props.environments));
 const distinct = (values: (string | null)[]) => [...new Set(values.filter((v) => v !== null))].join(", ");
-const remote = (project: Project) => distinct(project.clones.map((c) => c.repository.remote));
+const remote = (project: Project) =>
+  distinct(project.clones.map((c) => c.repository.remote?.replace(/^github\//, "") ?? null));
 const pinned = (project: Project) => distinct(project.clones.map((c) => c.repository.min_version));
 const withoutCommand = (project: Project) =>
   project.clones.length > 0 && project.clones.every((c) => !c.repository.has_up_command);

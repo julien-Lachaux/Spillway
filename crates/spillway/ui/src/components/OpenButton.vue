@@ -6,7 +6,13 @@ import type { DataClient } from "../data/client";
 import type { Workspace } from "../data/types";
 import { text } from "../strings";
 
-const props = defineProps<{ client: DataClient; environment: string; workspace: Workspace }>();
+const props = defineProps<{
+  client: DataClient;
+  environment: string;
+  workspace: Workspace;
+  /** In a row: why it cannot open is the button's tooltip, and said on click. */
+  compact?: boolean;
+}>();
 
 const blocked = computed(() => {
   if (props.workspace.url === null) return text.nothingToOpen;
@@ -17,7 +23,10 @@ const status = ref("");
 const failure = ref<string | null>(null);
 
 async function open(): Promise<void> {
-  if (blocked.value) return;
+  if (blocked.value) {
+    if (props.compact) status.value = blocked.value;
+    return;
+  }
   status.value = "";
   failure.value = null;
   try {
@@ -36,9 +45,10 @@ async function open(): Promise<void> {
       :aria-label="text.openName(workspace.slug)"
       :aria-disabled="blocked !== null"
       :aria-describedby="blocked ? reasonId : undefined"
+      :title="compact ? (blocked ?? undefined) : undefined"
       @click="open"
     >{{ text.open }}</button>
-    <span v-if="blocked" :id="reasonId" class="detail">{{ blocked }}</span>
+    <span v-if="blocked" :id="reasonId" :class="compact ? 'visually-hidden' : 'detail'">{{ blocked }}</span>
     <span role="status" class="detail">{{ status }}</span>
     <span v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</span>
   </span>

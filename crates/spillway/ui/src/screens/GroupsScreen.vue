@@ -44,7 +44,7 @@ const workspaces = (projects: Project[]) =>
   </div>
   <section v-if="loose.length" aria-labelledby="groups-loose">
     <h2 id="groups-loose">{{ text.ungrouped }}</h2>
-    <ul>
+    <ul class="chips">
       <li v-for="project in loose" :key="project.id">
         <a :href="href('projects', project.id)">{{ project.id }}</a>
       </li>

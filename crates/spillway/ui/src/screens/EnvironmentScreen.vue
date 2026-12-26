@@ -8,6 +8,7 @@ import LoadGauge from "../components/LoadGauge.vue";
 import RepositoryTable from "../components/RepositoryTable.vue";
 import ResourceMeasures from "../components/ResourceMeasures.vue";
 import RunTable from "../components/RunTable.vue";
+import RolePills from "../components/RolePills.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import WorkspaceTable from "../components/WorkspaceTable.vue";
 import type { DataClient } from "../data/client";
@@ -16,7 +17,7 @@ import { dateTime } from "../format";
 import { useLoad } from "../load";
 import { feeders, hasRole } from "../model";
 import { href } from "../route";
-import { autoUpdate, checkName, role, text, updateState } from "../strings";
+import { autoUpdate, checkName, text, updateState } from "../strings";
 
 const props = defineProps<{
   client: DataClient;
@@ -46,6 +47,18 @@ const running = computed(() =>
   runs.value && runs.value.observed_at === null
     ? runs.value.items.filter((r) => r.state === "running").length
     : null,
+);
+const worktrees = useLoad(async () =>
+  dev.value ? props.client.listWorktrees(props.environment.name) : { items: [], observed_at: null },
+);
+const rows = computed(() =>
+  (props.environment.workspaces ?? []).map((workspace) => ({
+    environment: props.environment.name,
+    stale: props.environment.status !== "ok",
+    workspace,
+    worktree: worktrees.value?.items.find((t) => t.workspace === workspace.slug),
+    readAt: worktrees.value?.observed_at,
+  })),
 );
 const tabs = computed(() => [
   ...(dev.value ? (["workspaces", "repositories"] as const) : []),
@@ -84,8 +97,8 @@ const tabs = computed(() => [
     <time :datetime="environment.last_contact">{{ dateTime(environment.last_contact) }}</time>
   </p>
 
-  <div class="cards">
-    <section class="card" aria-labelledby="card-resources">
+  <div class="cards detail-cards">
+    <section class="card wide" aria-labelledby="card-resources">
       <h2 id="card-resources">{{ text.cards.resources }}</h2>
       <ResourceMeasures :client="client" :environment="environment" />
     </section>
@@ -112,9 +125,7 @@ const tabs = computed(() => [
 
     <section class="card" aria-labelledby="card-roles">
       <h2 id="card-roles">{{ text.cards.roles }}</h2>
-      <ul v-if="info?.roles" class="chips">
-        <li v-for="name in info.roles" :key="name" class="chip">{{ role[name] }}</li>
-      </ul>
+      <RolePills v-if="info?.roles" :roles="info.roles" />
       <p v-else class="detail">{{ text.noRole }}</p>
     </section>
 
@@ -204,7 +215,7 @@ const tabs = computed(() => [
         v-else
         :client="client"
         :caption="text.caption(environment.name)"
-        :rows="environment.workspaces.map((workspace) => ({ environment: environment.name, stale: environment.status !== 'ok', workspace }))"
+        :rows="rows"
       />
     </TabsContent>
     <TabsContent v-if="dev" value="repositories">
