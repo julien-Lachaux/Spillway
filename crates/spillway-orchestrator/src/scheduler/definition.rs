@@ -4,6 +4,7 @@
 
 use serde_json::{json, Value};
 use spillway_project::catalog;
+use spillway_project::definition::RULES_PATH;
 
 use super::Scheduler;
 use crate::environments::CallError;
@@ -16,6 +17,13 @@ pub(super) struct Definition {
     /// Why no task of the project can be assigned: the catalogue of this orchestrator is not
     /// known to be the project's.
     pub hold: Option<String>,
+    pub commit: Option<String>,
+    /// The rules file, and whether the answer says anything of it.
+    pub rules: Option<String>,
+    pub knows_rules: bool,
+    /// The rules file is there and cannot be given.
+    pub rules_omitted: bool,
+    pub items: Option<Vec<catalog::Item>>,
 }
 
 impl Definition {
@@ -31,20 +39,30 @@ pub(super) fn read(
     environment: &str,
     repository: &str,
     base: &str,
+    fetch: bool,
 ) -> Result<Definition, String> {
-    let args = json!({"project": repository, "base": base});
+    let mut args = json!({"project": repository, "base": base});
+    if fetch {
+        args["fetch"] = true.into();
+    }
     let answer = scheduler
         .call(environment, "project.definition", args)
         .map_err(|e| match e {
             CallError::Unreachable(why) => format!("no answer: {why}"),
             CallError::Refused(e) => format!("{}: {}", e.code, e.message),
         })?;
-    let hold = pin_hold(&answer, environment, spillway_common::version());
+    let known = Definition {
+        hold: pin_hold(&answer, environment, spillway_common::version()),
+        commit: answer["commit"].as_str().map(String::from),
+        rules: answer["rules"].as_str().map(String::from),
+        knows_rules: answer.get("rules").is_some(),
+        rules_omitted: answer["omitted"]
+            .as_array()
+            .is_some_and(|o| o.iter().any(|path| path == RULES_PATH)),
+        ..Definition::default()
+    };
     let Some(text) = answer["definition"].as_str() else {
-        return Ok(Definition {
-            hold,
-            ..Definition::default()
-        });
+        return Ok(known);
     };
     let table: toml::Table = text
         .parse()
@@ -54,15 +72,17 @@ pub(super) fn read(
         .as_str()
         .filter(|l| spillway_log::fields::language(l).is_ok())
         .map(String::from);
-    let agents = catalog::deduce(&value)
-        .into_iter()
+    let items = catalog::deduce(&value);
+    let agents = items
+        .iter()
         .filter(|item| item.active)
         .map(|item| item.key.to_string())
         .collect::<Vec<_>>();
     Ok(Definition {
         language,
         agents: Some(agents),
-        hold,
+        items: Some(items),
+        ..known
     })
 }
 

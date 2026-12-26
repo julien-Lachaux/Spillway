@@ -17,11 +17,14 @@ use crate::events;
 use crate::journal;
 use crate::moving;
 use crate::publication;
+use crate::rules;
 use crate::scheduler::{self, note};
 use crate::store::{Project, Store};
 use crate::task::{Card, Change, Progress, State, Task, FORMAT};
 
-const READS: [&str; 7] = [
+const READS: [&str; 9] = [
+    "rule.list",
+    "rule.runs",
     "provider.list",
     "event.list",
     "version",
@@ -30,7 +33,8 @@ const READS: [&str; 7] = [
     "task.show",
     "task.log",
 ];
-const MUTATIONS: [&str; 11] = [
+const MUTATIONS: [&str; 12] = [
+    "rule.enable",
     "project.export",
     "project.import",
     "project.release",
@@ -190,6 +194,23 @@ pub fn read(
                 .map_err(|e| Failure::runtime(format!("cannot read the events: {e}")))?;
             Ok(json!({ "events": events }))
         }
+        "rule.list" => {
+            request.allow_args(&["project"])?;
+            let project = optional(args, "project")?;
+            let projects = store.projects()?;
+            if project.is_some_and(|p| !projects.contains_key(p)) {
+                return Err(moving::not_assigned());
+            }
+            rules::list(store, &projects, project, jiff::Timestamp::now())
+        }
+        "rule.runs" => {
+            request.allow_args(&["project", "rule"])?;
+            let project = required(args, "project")?;
+            if !store.projects()?.contains_key(project) {
+                return Err(moving::not_assigned());
+            }
+            rules::runs(store, project, required(args, "rule")?)
+        }
         "provider.list" => {
             request.allow_args(&["test"])?;
             let test = match args.get("test") {
@@ -296,6 +317,7 @@ pub struct Context<'a> {
 pub fn mutate(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failure> {
     match request.command.as_str() {
         "project.assign" => assign(store, cx, request),
+        "rule.enable" => enable(store, cx, request),
         "task.create" => create(store, cx, request),
         "task.approve" => approve(store, cx, request),
         "task.stop" => stop(store, cx, request),
@@ -382,6 +404,27 @@ fn assign(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failu
         json!({"project": project, "environments": assigned.environments,
               "assigned_at": assigned.assigned_at}),
     )
+}
+
+fn enable(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failure> {
+    request.allow_args(&["project", "rule", "environment", "enabled"])?;
+    if request.actor != Actor::Operator {
+        return Err(Failure::new(
+            "not_permitted",
+            "rule.enable is for the operator",
+        ));
+    }
+    let args = &request.args;
+    let project = required(args, "project")?;
+    if store.projects()?.get(project).is_none_or(|p| p.exported) {
+        return Err(moving::not_assigned());
+    }
+    let enabled = args
+        .get("enabled")
+        .and_then(Value::as_bool)
+        .ok_or_else(|| Failure::invalid("`enabled` must be true or false"))?;
+    let (rule, environment) = (required(args, "rule")?, required(args, "environment")?);
+    rules::enable(store, project, rule, environment, enabled, cx.time)
 }
 
 pub(crate) fn card(value: Option<&Value>) -> Result<Option<Card>, Failure> {
@@ -499,6 +542,8 @@ fn create(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failu
         accepted: None,
         removal: None,
         test_log: Vec::new(),
+        rule: None,
+        report: Vec::new(),
     };
     store.save_task(&task)?;
     Ok(json!({ "task": task }))

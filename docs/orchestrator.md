@@ -41,7 +41,10 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | `task.pull-request` (operator) | `task`, `state` (`open`, `merged`, `closed`), `done?` (with `closed`: the task is done) | Yes |
 | `task.link` (operator) | `task`, `card` (`id`, `title`, `list`) | Yes |
 | `project.export`, `project.release` (operator) | `project` | Yes |
-| `project.import` (operator) | `project`, `tasks[]` | Yes |
+| `project.import` (operator) | `project`, `tasks[]`, `rules?` (what `project.export` gave) | Yes |
+| `rule.list` | `project?` | No |
+| `rule.runs` | `project`, `rule` | No |
+| `rule.enable` (operator) | `project`, `rule`, `environment`, `enabled` | Yes |
 | `provider.list` | `test?` | No |
 | `event.list` | `after?` | No |
 | `task.create` | `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | Yes |
@@ -141,6 +144,30 @@ that is behind. A review that is due waits too.
 
 Requests that change something are answered one at a time, and `task.stop` calls the
 environment. One `workspace.up` at a time: a long one delays the other tasks.
+
+## Rules
+
+A project can define reactions in [`.spillway/rules.toml`](spillway-project.md#rules): on a push,
+an opened pull request or a time of day, start an agent or a run. `serve` reads them from the base
+branch of the project. A rule starts nothing until the operator enables it, per environment:
+
+```bash
+echo '{"contract":1,"command":"rule.enable","actor":"operator","args":{"project":"demo-site",
+  "rule":"security","environment":"dev-server-1","enabled":true}}' | spillway-orchestrator rpc
+```
+
+- A rule that starts an agent is enabled on a `dev` environment of the project, one that starts a
+  run on a runner that such an environment uses. The command of a run must first be approved on
+  the environment that uses the runner (`spillway-env project approve`).
+- `serve` asks the forge every minute, through the deploy key of an environment: there is no
+  webhook and no token. What was there before a rule is enabled starts nothing.
+- On a workstation, rules only start while it is on. A scheduled time missed by more than 10
+  minutes is listed as `skipped`, not caught up.
+- A pull request from a fork is skipped.
+- The agents that only report (`project-lead`, `review-*`) end as `done` with their report in
+  `task.show` (`report`). The work of another agent waits for [publication](#publication).
+- `rule.list` gives each rule, where it is enabled and its last pass, or why the rules cannot be
+  read; `rule.runs` its last passes, with a `reason` for each one that failed or was skipped.
 
 ## Publication
 

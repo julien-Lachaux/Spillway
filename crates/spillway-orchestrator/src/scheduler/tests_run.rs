@@ -4,10 +4,12 @@
 //! Only `passed`, and `none` for a project that declares no test, let the work go on. A red run
 //! is a failure of the attempt. Anything else waits.
 
-use serde_json::{json, Value};
+use serde_json::json;
 use spillway_common::envelope::ErrorCode;
 
-use super::{after, ahead, clean, note, Ending, Scheduler, OPERATOR_SECONDS, RETRY_SECONDS};
+use super::{
+    after, ahead, clean, lines_of, note, Ending, Scheduler, OPERATOR_SECONDS, RETRY_SECONDS,
+};
 use crate::environments::CallError;
 use crate::error::Failure;
 use crate::store::Project;
@@ -92,13 +94,7 @@ pub(super) fn step(
             return keep(scheduler, &task, false, reason, RETRY_SECONDS, &why);
         }
     };
-    let log = status["lines"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .map(clean)
-        .collect();
+    let log = lines_of(&status);
     let commit = status["commit"].as_str().map(clean);
     let ending = Ending {
         outcome: "done",

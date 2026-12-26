@@ -83,7 +83,7 @@ fn start(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(),
             "the repository cannot be read".into(),
         );
     };
-    let definition = match definition::read(scheduler, &task.environment, &repo, &base) {
+    let definition = match definition::read(scheduler, &task.environment, &repo, &base, false) {
         Ok(definition) => definition,
         Err(why) => return later(scheduler, &task, RETRY_SECONDS, why),
     };

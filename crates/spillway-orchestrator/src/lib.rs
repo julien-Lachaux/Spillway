@@ -8,6 +8,7 @@ pub mod events;
 pub mod journal;
 mod moving;
 mod publication;
+pub mod rules;
 pub mod scheduler;
 pub mod store;
 pub mod task;

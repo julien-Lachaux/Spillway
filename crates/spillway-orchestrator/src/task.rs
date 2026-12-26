@@ -216,6 +216,21 @@ pub struct Task {
     /// The end of the output of the last red run.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub test_log: Vec<String>,
+    /// The rule that created the task.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule: Option<RuleOrigin>,
+    /// What an agent that changes nothing said at the end of its session.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub report: Vec<String>,
+}
+
+/// Which pass of which rule a task comes from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuleOrigin {
+    pub name: String,
+    pub pass: String,
+    /// The commit of the event: where the branch of the task starts.
+    pub commit: String,
 }
 
 /// One review: a session of each role in turn, on one commit.
@@ -255,6 +270,12 @@ pub struct Testing {
 }
 
 impl Task {
+    /// Started by a rule, for an agent that changes no file: what it says is the result. There is
+    /// nothing to test, review or publish.
+    pub fn only_reports(&self) -> bool {
+        self.rule.is_some() && spillway_project::catalog::reports_only(&self.agent)
+    }
+
     /// Move the task, or refuse with `invalid_state` and leave it as it was.
     pub fn apply(&mut self, change: Change) -> Result<(), Failure> {
         use State::{Done, Failed, Review, Running, Waiting};
@@ -327,6 +348,8 @@ pub(crate) fn sample() -> Task {
         accepted: None,
         removal: None,
         test_log: Vec::new(),
+        rule: None,
+        report: Vec::new(),
     }
 }
 

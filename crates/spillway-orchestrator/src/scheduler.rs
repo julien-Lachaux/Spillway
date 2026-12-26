@@ -21,6 +21,7 @@ use spillway_routing::{Lane, Level5, Matrix, PickRequest, Refusal};
 mod definition;
 mod removal;
 mod review;
+mod rules;
 mod tests_run;
 
 use crate::environments::{CallError, Environments};
@@ -41,6 +42,8 @@ const STOP_GRACE_SECONDS: i64 = 60;
 const MAX_LOG_ENTRIES: usize = 500;
 const MAX_MESSAGE_CHARS: usize = 500;
 const MAX_FILES: usize = 1000;
+/// Lines kept of what an agent that only reports said.
+const REPORT_TAIL: u32 = 200;
 /// Steps of a task, a fifth of the progress each.
 const STEPS: [&str; 5] = ["prepare", "work", "tests", "review", "publish"];
 
@@ -228,6 +231,11 @@ impl Scheduler<'_> {
                 first.get_or_insert(e);
             }
         }
+        for (name, project) in projects.iter().filter(|(_, p)| !p.exported) {
+            if let Err(e) = rules::step(self, name, project) {
+                first.get_or_insert(e);
+            }
+        }
         first.map_or(Ok(()), Err)
     }
 
@@ -349,11 +357,11 @@ impl Scheduler<'_> {
         let environment = chosen.environment.as_str();
         let branch = task.branch.clone().unwrap_or_else(|| branch_of(&task.id));
 
-        let up = self.call(
-            environment,
-            "workspace.up",
-            json!({"repo": chosen.repository.project, "branch": branch}),
-        );
+        let mut args = json!({"repo": chosen.repository.project, "branch": branch});
+        if let Some(rule) = &task.rule {
+            args["base"] = json!(rule.commit);
+        }
+        let up = self.call(environment, "workspace.up", args);
         let pin = Some((environment, branch.as_str()));
         let slug = match up {
             Ok(workspace) => workspace
@@ -452,7 +460,8 @@ impl Scheduler<'_> {
                 continue;
             };
             let base = repository.default_branch.as_deref().unwrap_or("main");
-            let Ok(definition) = definition::read(self, &environment, &repository.project, base)
+            let Ok(definition) =
+                definition::read(self, &environment, &repository.project, base, false)
             else {
                 continue;
             };
@@ -766,6 +775,26 @@ impl Scheduler<'_> {
             None
         };
         let count = |name: &str| session.get(name).and_then(Value::as_u64);
+        if outcome == "done" && task.only_reports() {
+            let tail = json!({"slug": slug, "tail": REPORT_TAIL});
+            let report = match self.call(&task.environment, "agent.logs", tail) {
+                Ok(logs) => lines_of(&logs),
+                Err(CallError::Unreachable(_)) => return self.unreachable(&task),
+                Err(CallError::Refused(_)) => Vec::new(),
+            };
+            let ending = Ending {
+                outcome,
+                exited: true,
+                tokens: (count("tokens_in"), count("tokens_out")),
+                result,
+                why: "the session is done: its report is the result".into(),
+                hold: false,
+                tests: None,
+                log: report,
+                commit: None,
+            };
+            return self.finish(&task, &project, ending);
+        }
         if outcome == "done" {
             let now = (self.now)().to_string();
             let testing = Testing {
@@ -837,7 +866,13 @@ impl Scheduler<'_> {
             }
             task.active = None;
             note(task, &now.to_string(), &ending.why);
-            if green {
+            if green && task.only_reports() {
+                task.result.clone_from(&ending.result);
+                task.report.clone_from(&ending.log);
+                task.progress = progress(STEPS.len());
+                task.apply(Change::Submit)?;
+                task.apply(Change::Finish)
+            } else if green {
                 task.result.clone_from(&ending.result);
                 task.progress = progress(3);
                 task.review = None;
@@ -900,7 +935,8 @@ fn failures(task: &Task) -> u32 {
 /// The agent of the next attempt: after a failure, the fixer.
 fn agent_of(task: &Task) -> String {
     match task.attempts.last() {
-        Some(last) if failed(last) => "fixer".into(),
+        // A fixer has nothing to fix in a report.
+        Some(last) if failed(last) && !task.only_reports() => "fixer".into(),
         _ => task.agent.clone(),
     }
 }
@@ -938,6 +974,17 @@ fn brief(task: &Task, branch: &str) -> String {
         }
     }
     brief
+}
+
+/// The `lines` of an answer, safe to keep and show.
+fn lines_of(answer: &Value) -> Vec<String> {
+    answer["lines"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(clean)
+        .collect()
 }
 
 /// A line an environment printed, safe to keep and show.

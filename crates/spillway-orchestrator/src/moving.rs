@@ -10,6 +10,7 @@ use crate::api::Context;
 use crate::environments::CallError;
 use crate::error::Failure;
 use crate::journal;
+use crate::rules::ProjectRules;
 use crate::scheduler::note;
 use crate::store::{is_file_id, Project, Store};
 use crate::task::{Change, State, Task, FORMAT};
@@ -31,7 +32,7 @@ fn project_of<'a>(request: &'a Request, more: &[&str]) -> Result<&'a str, Failur
         .ok_or_else(|| Failure::invalid("`project` is required"))
 }
 
-fn not_assigned() -> Failure {
+pub(crate) fn not_assigned() -> Failure {
     Failure::new(
         "project_not_assigned",
         "this orchestrator does not manage the project",
@@ -109,11 +110,13 @@ pub fn export(store: &Store, cx: &Context, request: &Request) -> Result<Value, F
         "max_attempts": settings.max_attempts,
         "session_timeout_seconds": settings.session_timeout_seconds,
         "tasks": tasks,
+        // What the operator enabled; the passes stay behind.
+        "rules": store.rules(project)?.enabled,
     }))
 }
 
 pub fn import(store: &Store, request: &Request) -> Result<Value, Failure> {
-    let project = project_of(request, &["tasks"])?;
+    let project = project_of(request, &["tasks", "rules"])?;
     if store.projects()?.get(project).is_some_and(|p| !p.exported) {
         return Err(Failure::new(
             "project_already_assigned",
@@ -149,6 +152,16 @@ pub fn import(store: &Store, request: &Request) -> Result<Value, Failure> {
         task.not_before = None;
         tasks.push(task);
     }
+    if let Some(rules) = request.args.get("rules").filter(|r| !r.is_null()) {
+        let enabled = serde_json::from_value(rules.clone())
+            .map_err(|_| Failure::invalid("`rules` is not in the expected format"))?;
+        // A new start: neither the passes nor the heads of an earlier stay count.
+        let state = ProjectRules {
+            enabled,
+            ..ProjectRules::default()
+        };
+        store.save_rules(project, &state)?;
+    }
     for task in &tasks {
         store.save_task(task)?;
     }
@@ -170,6 +183,7 @@ pub fn release(store: &Store, request: &Request) -> Result<Value, Failure> {
         store.remove_task(&task.id)?;
         released += 1;
     }
+    store.remove_rules(project)?;
     projects.remove(project);
     store.save_projects(&projects)?;
     Ok(json!({ "project": project, "released": released }))
