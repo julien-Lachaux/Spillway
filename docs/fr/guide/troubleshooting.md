@@ -1,0 +1,64 @@
+# Dépannage
+
+[English](../../en/guide/troubleshooting.md)
+
+Les messages les plus courants, et quoi faire. Le code entre parenthèses à la fin d'un message est le
+nom stable du refus : cherchez-le ici.
+
+## GitHub
+
+| Message | Quoi faire |
+| --- | --- |
+| `select 'Enable Device Flow' in the settings of the app` | Sur la page **General** de votre app, cochez **Enable Device Flow**, enregistrez, puis liez de nouveau. |
+| `this app gives tokens that never expire` | Dans les réglages de l'app, activez l'expiration des jetons utilisateur, puis liez de nouveau. |
+| `this is not a client id` | Copiez le **Client ID** de la page **General**, pas l'App ID. |
+| `GitHub no longer accepts the link`, `GitHub no longer renews the link` | Liez de nouveau votre compte. |
+| `the system keychain cannot be reached` | Déverrouillez le trousseau de votre session. Sous Linux, vérifiez que `secret-tool` est installé. |
+| `GitHub refuses the creation` | Il manque **Repository creation** à l'app, ou vous ne l'avez pas acceptée sur l'installation. Sinon, créez le dépôt sur GitHub et déployez-le. |
+| `the name may already be taken` | Choisissez un autre nom, ou liez le dépôt existant. |
+| `does not exist, is not visible to you, or the app has no access to it` | [Donnez accès à l'app](repository.md#donner-accès-à-lapp) sur ce dépôt. |
+| `your account has no administration right` | Adressez-vous à un administrateur du dépôt : une clé de déploiement demande ce droit. |
+
+## Déployer un projet
+
+| Message | Quoi faire |
+| --- | --- |
+| `cannot clone with your Git access` | L'adoption utilise votre propre accès SSH à github.com : vérifiez `ssh -T git@github.com`. |
+| `spillway-project init failed` | Lisez la fin du message. La release à épingler doit être publiée, et `spillway-project` dans le `PATH`. |
+| `the default branch is protected` | Le message donne le dossier du commit : poussez-le sur une branche, fusionnez sa pull request, puis réessayez. |
+| `the deploy key cannot write` | Supprimez la clé sur GitHub et ajoutez-la de nouveau avec **Allow write access**. |
+| `the first workspace does not start` | Le reste est fait. Corrigez la cause ci-dessous, puis réessayez cette étape. |
+
+## Un environnement
+
+| Message | Quoi faire |
+| --- | --- |
+| `unreachable` | Vérifiez que la machine est allumée, que le réseau privé fonctionne, et `ssh -o BatchMode=yes <adresse> true`. |
+| `incompatible` (`incompatible_contract`) | Le message dit quel côté est trop ancien : [mettez-le à jour](../install.md#mise-à-jour). |
+| `fingerprint_changed` | La clé de la machine a changé depuis votre confirmation. Si vous ne l'avez pas réinstallée, arrêtez-vous et cherchez pourquoi. |
+| `not_configured` | Il manque un réglage sur la machine : lancez-y `spillway-env environment check`. |
+| `limit_above_ceiling` | Root fixe le plafond sur la machine (`SPILLWAY_MAX_WORKSPACES_CEILING`). |
+
+Une machine réinstallée a une nouvelle clé d'hôte : retirez l'environnement, puis ajoutez-le de nouveau.
+
+## Un atelier
+
+| Code | Quoi faire |
+| --- | --- |
+| `command_not_approved` | [Approuvez les commandes](workspaces.md#commandes-à-approuver) sur cet environnement. |
+| `limit_reached` | Supprimez un atelier, arrêtés et en échec compris, ou relevez la limite. |
+| `hook_failed` | La commande du projet a échoué : lisez **Journaux**. |
+| `workspace_not_ready` | L'application n'a pas répondu à temps : lisez **Journaux**. |
+| `posture_violation` | Un conteneur prend plus que permis. Le message le nomme : voir [ce qui est refusé](../spillway-env.md#ce-que-les-conteneurs-dun-workspace-ne-peuvent-pas-prendre). |
+| `worktree_dirty` | Il reste du travail non commité : commitez-le dans l'atelier, puis supprimez de nouveau. |
+| `worktree_in_use` | La branche est déjà extraite ailleurs : utilisez cet atelier, ou une autre branche. |
+| `busy` | Un agent ou une autre commande y est à l'œuvre : attendez, ou arrêtez l'agent. |
+| `project_requires_newer` | Le projet épingle un Spillway plus récent : [mettez à jour `spillway-env`](../install.md#mise-à-jour) sur cette machine. |
+
+## Où chercher
+
+- **Vérifier la connexion**, sur la fiche d'un environnement, refait ses vérifications.
+- Sur l'environnement, `spillway-env environment check` dit ce qui ne va pas et
+  `spillway-env workspace logs <slug>` donne les journaux.
+- **Journal** liste ce que les agents ont fait.
+<!-- translates: 59d740b594796969cd9f546cd7bff01120e0a33d -->

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Check the built Linux binaries (check-binaries.sh), then write the checksums.txt
+# Check the binaries built here (check-binaries.sh), then write the checksums.txt
 # of every file of the release (assets.sh), all of them in <directory>.
 # usage: checksums.sh <tag> <directory>
 set -euo pipefail
