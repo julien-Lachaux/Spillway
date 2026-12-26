@@ -3,6 +3,14 @@ export function dateTime(value: string): string {
   return new Date(value).toLocaleString("fr-FR");
 }
 
+/** A length of time in seconds: "58 s", "1 min 08 s", "2 h 05 min". */
+export function duration(seconds: number): string {
+  const two = (n: number) => String(n).padStart(2, "0");
+  if (seconds < 60) return `${seconds} s`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ${two(seconds % 60)} s`;
+  return `${Math.floor(seconds / 3600)} h ${two(Math.floor((seconds % 3600) / 60))} min`;
+}
+
 /** A short time for a list: the time today, "hier" and the time, else the day and the time. */
 export function shortTime(value: string, now: Date = new Date()): string {
   const date = new Date(value);

@@ -4,7 +4,10 @@ import type {
   EnvironmentInfo,
   EnvironmentStatus,
   KeyState,
+  Day,
   Role,
+  RulePass,
+  RuleTrigger,
   RunState,
   Task,
   TaskState,
@@ -127,7 +130,7 @@ export const activityType: Record<Activity["type"], string> = {
 };
 
 export const text = {
-  sections: { overview: "Aperçu", environments: "Environnements", groups: "Groupes", projects: "Projets", workspaces: "Ateliers", runners: "Runners", orchestrator: "Orchestrateur", tasks: "Tâches", activity: "Activité", notifications: "Notifications", journal: "Journal", configuration: "Configuration" },
+  sections: { overview: "Aperçu", environments: "Environnements", groups: "Groupes", projects: "Projets", workspaces: "Ateliers", runners: "Runners", orchestrator: "Orchestrateur", tasks: "Tâches", activity: "Activité", notifications: "Notifications", journal: "Journal", rules: "Règles", configuration: "Configuration" },
   sectionsLabel: "Sections",
   skip: "Aller au contenu",
   loading: "Chargement…",
@@ -156,7 +159,7 @@ export const text = {
   dirtyUnknown: "État inconnu : compté comme modifié",
   ahead: (count: number) => `${count} commit${count > 1 ? "s" : ""} non poussé${count > 1 ? "s" : ""}`,
   noUpstream: "Sans branche distante",
-  projectColumns: ["Projet", "Groupe", "Dépôt GitHub", "Cloné sur", "Version minimale", "Ateliers"],
+  projectColumns: ["Projet", "Groupe", "Dépôt GitHub", "Cloné sur", "Version minimale", "Ateliers", "Règles"],
   noProject: "Aucun projet.",
   noClone: "Aucun clone connu",
   noGroup: "Aucun",
@@ -976,4 +979,191 @@ export const formText = {
   address: "Adresse SSH",
   addressHint:
     "Utilisateur et serveur, sous la forme utilisateur@serveur. L'authentification se fait par clé, jamais par mot de passe ; un port ou une clé se règlent dans ~/.ssh/config.",
+};
+
+/** The agents of the catalogue (`specs/spec-agent-catalogue.md`): name and mission. */
+export const agentText: Record<string, { name: string; mission: string }> = {
+  "dev-back": { name: "Développeur back", mission: "Écrit le code hors de l'interface." },
+  "dev-front": { name: "Développeur front", mission: "Écrit le code de l'interface." },
+  fixer: { name: "Correcteur", mission: "Corrige un run en échec ou une revue refusée." },
+  "lead-architect": { name: "Architecte", mission: "Fait les choix de conception et les contrats entre les parties." },
+  "project-lead": { name: "Chef de projet", mission: "Découpe le travail en tâches et rédige les consignes." },
+  "qa-back": { name: "Testeur back", mission: "Écrit les tests unitaires et d'intégration hors de l'interface." },
+  "qa-front": { name: "Testeur front", mission: "Écrit les tests de l'interface, bout en bout compris." },
+  "review-accessibility": { name: "Relecteur accessibilité", mission: "Relit l'accessibilité de l'interface." },
+  "review-code": { name: "Relecteur de code", mission: "Relit les changements d'une tâche." },
+  "review-pr": { name: "Relecteur de pull request", mission: "Relit une pull request dans son ensemble." },
+  "review-release": { name: "Relecteur de version", mission: "Fait la dernière relecture avant une version." },
+  "review-security": { name: "Relecteur sécurité", mission: "Cherche les risques de sécurité." },
+};
+export const agentName = (key: string): string => agentText[key]?.name ?? key;
+
+/** Why the catalogue has an agent active or not, by its stable sentence. */
+export const agentReason: Record<string, string> = {
+  always: "Actif dans tout projet",
+  "surfaces unknown": "Le projet ne déclare pas ses surfaces",
+  "surfaces includes ui": "Le projet a une interface",
+  "surfaces has no ui": "Le projet n'a pas d'interface",
+  "surfaces includes service, library or cli": "Le projet a un service, une bibliothèque ou une ligne de commande",
+  "surfaces has no service, library or cli": "Le projet n'a ni service, ni bibliothèque, ni ligne de commande",
+  "no test convention active": "Aucune convention de test active",
+  "project.remote is declared": "Le projet déclare son dépôt distant",
+  "project.remote is not declared": "Le projet ne déclare pas de dépôt distant",
+  "override: enabled": "Activé par la définition du projet",
+  "override: disabled": "Désactivé par la définition du projet",
+  "no definition": "Projet sans définition : rien n'est désactivé",
+};
+
+export const agentsText = {
+  title: "Agents",
+  lead: "Les agents se règlent dans le dépôt : agents.<nom>.enabled dans .spillway/project.toml. Une règle dit quand un agent démarre, elle ne l'active jamais.",
+  undefined: "Ce projet n'a pas de définition : aucun agent n'est désactivé.",
+  caption: (project: string) => `Agents de ${project}`,
+  columns: ["Agent", "Mission", "État", "Pourquoi", "Règles"],
+  active: "Actif",
+  inactive: "Désactivé",
+  file: (key: string) => `.claude/agents/spillway-${key}.md`,
+  noClone: "Agents inconnus : aucun clone joignable pour lire la définition du projet.",
+  failed: "Agents inconnus : la définition du projet n'a pas pu être lue.",
+};
+
+const dayName: Record<Day, string> = {
+  mon: "lundi",
+  tue: "mardi",
+  wed: "mercredi",
+  thu: "jeudi",
+  fri: "vendredi",
+  sat: "samedi",
+  sun: "dimanche",
+};
+
+export function ruleTrigger(trigger: RuleTrigger): string {
+  switch (trigger.event) {
+    case "push":
+      if (trigger.branches.length === 0) return "Push sur la branche par défaut";
+      if (trigger.branches.includes("*")) return "Push sur n'importe quelle branche";
+      return `Push sur ${trigger.branches.join(", ")}`;
+    case "pull-request":
+      return "Pull request ouverte";
+    case "schedule": {
+      const days = trigger.days.map((d) => dayName[d]).join(", ");
+      return `${days ? `Chaque ${days}` : "Tous les jours"} à ${trigger.at} (${trigger.timezone})`;
+    }
+  }
+}
+
+export const ruleEvent = (event: RulePass["event"]): string => {
+  switch (event.kind) {
+    case "push":
+      return `Push sur ${event.branch}`;
+    case "pull-request":
+      return `Pull request ${event.number}`;
+    case "schedule":
+      return "Heure prévue";
+  }
+};
+
+export const passResult: Record<NonNullable<RulePass["result"]>, string> = {
+  done: "Succès",
+  failed: "Échec",
+  skipped: "Non lancée",
+};
+export const passState = { queued: "En attente", running: "En cours" };
+
+/** Why a pass ended so, by the stable word of the orchestrator (`specs/spec-rules.md`). */
+export const passReason: Record<string, string> = {
+  to_publish: "Travail prêt, à publier",
+  agent_inactive: "Agent désactivé dans le projet",
+  rule_gone: "Règle retirée du projet",
+  disabled: "Règle désactivée avant son départ",
+  fork: "Pull request d'un fork",
+  missed: "Heure manquée : l'orchestrateur ne tournait pas",
+  no_commit: "Branche par défaut introuvable",
+  too_many: "Trop de passages en attente",
+  task_failed: "Tâche en échec",
+  task_gone: "Tâche introuvable",
+  unknown_level: "Niveau inconnu de la matrice",
+  environment: "L'environnement ne peut plus la porter",
+  not_approved: "Commande à approuver sur l'environnement",
+  refused: "Refusée par l'environnement",
+  exit_status: "La commande a échoué",
+  runner_unreachable: "Runner injoignable",
+  timeout: "Délai dépassé",
+  cancelled: "Annulée",
+  unreachable: "Environnement injoignable",
+  error: "Erreur",
+};
+
+export const rulesText = {
+  project: "Projet",
+  readOnlyTitle: "Définitions en lecture seule",
+  readOnlyDetail:
+    "Les règles sont écrites dans .spillway/rules.toml et versionnées avec le code. Ici, on choisit seulement les environnements où chacune est activée.",
+  noProject: "Les règles sont définies dans le dossier .spillway/ de chaque projet. Créez ou liez un projet pour en voir.",
+  toProjects: "Aller aux projets",
+  none: (project: string) => `Aucune règle pour ${project}`,
+  noneDetail: "Le dossier .spillway/ de ce projet ne définit aucune règle. Ajoutez-en dans le dépôt : elles apparaîtront ici.",
+  notRead: "Les règles de ce projet n'ont pas encore été lues.",
+  unmanagedTitle: "Aucun orchestrateur ne gère ce projet",
+  unmanagedDetail: "C'est l'orchestrateur qui lit les règles et les déclenche.",
+  unknownTitle: "Règles inconnues",
+  unknownDetail: (missing: string) => `Orchestrateur injoignable, ou trop ancien pour les règles : ${missing}.`,
+  errorTitle: "Les règles n'ont pas pu être relues",
+  errorDetail: (when: string | null) => (when ? `Celles affichées datent du ${when}.` : "Elles n'ont jamais été lues."),
+  problemsTitle: "Le fichier des règles a des problèmes",
+  workstationTitle: "Ces règles ne se déclenchent que poste allumé",
+  workstationDetail: (project: string) => `L'orchestrateur de ${project} tourne sur le poste.`,
+  changeOrchestrator: "Changer d'orchestrateur",
+  stoppedTitle: "Aucune règle ne peut se déclencher",
+  stoppedDetail: (project: string) => `L'orchestrateur de ${project} est arrêté.`,
+  startOrchestrator: "Démarrer l'orchestrateur",
+  missed: (at: string) => `Le passage de ${at} est manqué si le poste est éteint à cette heure-là.`,
+  inactive: "est désactivé dans ce projet : la règle ne démarre pas.",
+  inactiveLead: "L'agent",
+  definition: "Définition",
+  readOnly: "Lecture seule",
+  when: "Quand",
+  does: "Fait",
+  agent: "Agent",
+  run: "Run",
+  level: (level: number) => `niveau ${level}`,
+  instructions: "Consignes",
+  definedIn: "Définie dans",
+  file: ".spillway/rules.toml",
+  runsOn: "S'exécute sur",
+  dev: "Environnement dev",
+  devWhy: "Cette règle lance un agent : un runner n'a ni agent ni secret.",
+  runner: "Runner",
+  runnerWhy: "Lancée comme un run, dans la file du runner.",
+  next: "Prochain passage",
+  activation: "Activation par environnement",
+  noPlace: { dev: "Aucun environnement dev pour l'instant.", runner: "Aucun runner n'est rattaché à un environnement du projet." },
+  switchName: (rule: string, environment: string) => `${rule} sur ${environment}`,
+  on: "Activée",
+  off: "Désactivée",
+  applying: "Application…",
+  enabled: (rule: string, environment: string) => `« ${rule} » activée sur ${environment}.`,
+  disabled: (rule: string, environment: string) => `« ${rule} » désactivée sur ${environment}.`,
+  placeReason: {
+    unreachable: "Environnement injoignable.",
+    not_cloned: "Le projet n'est pas cloné ici.",
+    incompatible: "spillway-env trop ancien pour les règles.",
+  } as Record<string, string>,
+  orchestratorDown: "L'orchestrateur ne tourne pas.",
+  last: "Dernier passage",
+  never: "Jamais exécutée",
+  lastOn: (when: string, environment: string) => `${when} sur ${environment}`,
+  history: "Historique des passages",
+  historyOf: (rule: string) => `Historique des passages : ${rule}`,
+  historyColumns: ["Quand", "Environnement", "Événement", "Résultat", "Durée", "Note"],
+  historyFailed: "Historique inconnu : l'orchestrateur n'a pas répondu.",
+  openTask: "Voir la tâche",
+  openTaskOf: (when: string) => `Voir la tâche du passage du ${when}`,
+  manage: "Gérer les règles",
+  manageOf: (project: string) => `Gérer les règles de ${project}`,
+  listColumns: ["Règle", "Quand", "Lance", "Activée sur"],
+  caption: (project: string) => `Règles de ${project}`,
+  nowhere: "Nulle part",
+  agentOff: "Agent désactivé",
+  count: (active: number, total: number) => (total === 0 ? "Aucune" : `${active} active${active > 1 ? "s" : ""} sur ${total}`),
 };

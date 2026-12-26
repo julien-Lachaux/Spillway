@@ -9,8 +9,10 @@ import type {
   JournalLine,
   Orchestrator,
   ProjectGroup,
+  ProjectRules,
   Repository,
   Role,
+  Rule,
   TaskState,
   TrackedTask,
   Workspace,
@@ -251,3 +253,18 @@ export function cardId(value: string): string | null {
   if (found) return found[1]!;
   return /^[A-Za-z0-9]+$/.test(value) ? value : null;
 }
+
+/** The orchestrators name a project by its last part, without its group. */
+export const shortName = (project: string): string => project.slice(project.lastIndexOf("/") + 1);
+
+export const rulesOf = (all: ProjectRules[], project: string): ProjectRules | null =>
+  all.find((p) => p.project === project) ?? all.find((p) => p.project === shortName(project)) ?? null;
+
+export const isEnabled = (rule: Rule): boolean => rule.environments.some((e) => e.enabled);
+
+/** The definition of an agent, on the page of its project. */
+export const agentHref = (project: string, agent: string): string => href("projects", project, `agent-${agent}`);
+
+/** An argv as it is read: an argument that is not plain is quoted. Nothing runs this text. */
+export const commandText = (argv: string[]): string =>
+  argv.map((a) => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(a) ? a : JSON.stringify(a))).join(" ");

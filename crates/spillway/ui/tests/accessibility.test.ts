@@ -15,13 +15,13 @@ describe("keyboard", () => {
     await screen.findByRole("link", { name: "dev-server-1" });
     await user.tab();
     expect(document.activeElement?.textContent).toBe("Aller au contenu");
-    for (const section of screen.getAllByRole("link", { name: /^(Aperçu|Environnements|Groupes|Projets|Ateliers|Runners|Orchestrateur|Notifications.*|Journal|Configuration)$/ })) {
+    for (const section of screen.getAllByRole("link", { name: /^(Aperçu|Environnements|Groupes|Projets|Ateliers|Runners|Orchestrateur|Notifications.*|Journal|Règles|Configuration)$/ })) {
       await user.tab();
       expect(document.activeElement).toBe(section);
     }
   });
 
-  it.each(["#/overview", "#/environments", "#/environments/local", "#/projects", "#/projects/demo-api", "#/workspaces", "#/workspaces/local%2Fdemo-site-fix-login", "#/runners", "#/orchestrator", "#/tasks", "#/tasks/local%2Ft-1", "#/activity", "#/journal", "#/configuration", "#/groups", "#/notifications", "#/welcome", "#/link-github", "#/new-project"])(
+  it.each(["#/overview", "#/environments", "#/environments/local", "#/projects", "#/projects/demo-api", "#/workspaces", "#/workspaces/local%2Fdemo-site-fix-login", "#/runners", "#/orchestrator", "#/tasks", "#/tasks/local%2Ft-1", "#/activity", "#/journal", "#/rules", "#/configuration", "#/groups", "#/notifications", "#/welcome", "#/link-github", "#/new-project"])(
     "reaches every control of %s, in the order of the page",
     async (hash) => {
       const user = userEvent.setup();

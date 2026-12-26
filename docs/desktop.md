@@ -38,6 +38,10 @@ checks its list of commands, its permissions, its content security policy and it
 - "Aperçu" leads to a new workspace or task and shows each project's orchestrator. "Journal"
   filters by environment, project, agent, type and severity. A deploy key found revoked by a check
   appears in "À traiter".
+- "Règles" shows, for one project, what starts each rule, what it launches and where, with a switch
+  per environment and the history of its passes. Rules are written in the project
+  ([`.spillway/rules.toml`](spillway-project.md#rules)); only the switches change here. The name of
+  an agent leads to its row on the page of the project, which lists its agents and why each is on.
 - "Configuration" has one page per rubric. "Limites" sets the workspaces and runs an environment
   takes at once; "Seuils d'alerte" can give an environment thresholds of its own.
 - A workspace has the tabs "Informations" and "Journaux". The page of an environment or a project

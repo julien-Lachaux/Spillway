@@ -2,18 +2,22 @@
 import PageHeader from "../components/PageHeader.vue";
 import { computed } from "vue";
 
-import type { EnvironmentSnapshot } from "../data/types";
-import { unreadRepositories, type Project } from "../model";
+import type { Collected, EnvironmentSnapshot, ProjectRules } from "../data/types";
+import { isEnabled, rulesOf, unreadRepositories, type Project } from "../model";
 import { href } from "../route";
-import { listText, text } from "../strings";
+import { listText, rulesText, text } from "../strings";
 
-const props = defineProps<{ environments: EnvironmentSnapshot[]; projects: Project[] }>();
+const props = defineProps<{ environments: EnvironmentSnapshot[]; projects: Project[]; rules: Collected<ProjectRules> | null }>();
 
 const unread = computed(() => unreadRepositories(props.environments));
 const distinct = (values: (string | null)[]) => [...new Set(values.filter((v) => v !== null))].join(", ");
 const remote = (project: Project) =>
   distinct(project.clones.map((c) => c.repository.remote?.replace(/^github\//, "") ?? null));
 const pinned = (project: Project) => distinct(project.clones.map((c) => c.repository.min_version));
+const ruleCount = (project: Project) => {
+  const found = rulesOf(props.rules?.items ?? [], project.id);
+  return found && rulesText.count(found.rules.filter(isEnabled).length, found.rules.length);
+};
 const withoutCommand = (project: Project) =>
   project.clones.length > 0 && project.clones.every((c) => !c.repository.has_up_command);
 </script>
@@ -50,6 +54,10 @@ const withoutCommand = (project: Project) =>
           </td>
           <td class="mono">{{ pinned(project) || text.noPin }}</td>
           <td>{{ project.workspaces.length }}</td>
+          <td>
+            <a v-if="ruleCount(project)" :href="href('rules', project.id)" :aria-label="`${rulesText.manageOf(project.id)} : ${ruleCount(project)}`">{{ ruleCount(project) }}</a>
+            <template v-else>{{ text.unknown }}</template>
+          </td>
         </tr>
       </tbody>
     </table>

@@ -439,3 +439,79 @@ export interface GithubRepositories {
   /** `false`: the app is installed on no account. */
   installed: boolean;
 }
+
+/** What starts a rule (`.spillway/rules.toml`). */
+export type RuleTrigger =
+  | { event: "push"; branches: string[] }
+  | { event: "pull-request" }
+  | { event: "schedule"; at: string; days: Day[]; timezone: string };
+export type Day = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
+
+/** The one thing a rule launches. */
+export type RuleAction =
+  | { kind: "agent"; agent: string; level: number; instructions: string }
+  | { kind: "run"; argv: string[] };
+
+export interface RulePlace {
+  name: string;
+  enabled: boolean;
+  since: string | null;
+  /** Why it cannot be enabled there. */
+  reason: string | null;
+}
+
+/** One time a rule was started, or should have been. */
+export interface RulePass {
+  id: string;
+  environment: string;
+  event:
+    | { kind: "push"; branch: string; before: string | null }
+    | { kind: "pull-request"; number: number }
+    | { kind: "schedule"; at: string };
+  commit: string | null;
+  at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  state: "queued" | "running" | "ended";
+  result: "done" | "failed" | "skipped" | null;
+  duration_seconds: number | null;
+  /** A stable word for how it ended. */
+  reason: string | null;
+  note: string | null;
+  task: string | null;
+}
+
+export interface Rule {
+  project: string;
+  name: string;
+  title: string;
+  trigger: RuleTrigger;
+  action: RuleAction;
+  scheduled: boolean;
+  next_at: string | null;
+  /** The role of the environments it runs on. */
+  role: "dev" | "runner";
+  /** Whether the project has its agent active; `null` for a run. */
+  agent_active: boolean | null;
+  environments: RulePlace[];
+  last_pass: RulePass | null;
+}
+
+/** `rule.list` for one project of an orchestrator. */
+export interface ProjectRules {
+  orchestrator: string;
+  project: string;
+  checked_at: string | null;
+  /** Why the rules could not be read since. */
+  error: string | null;
+  problems: string[];
+  rules: Rule[];
+}
+
+export interface ProjectAgents {
+  /** The branch the definition was read on. */
+  base: string | null;
+  /** `false`: the project has no definition, nothing is turned off. */
+  defined: boolean;
+  agents: { key: string; kind: "agent"; active: boolean; reason: string }[];
+}

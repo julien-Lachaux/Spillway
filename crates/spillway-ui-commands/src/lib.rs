@@ -9,6 +9,7 @@ mod error;
 mod fleet;
 mod open;
 mod reads;
+mod rules;
 mod settings;
 mod setup;
 mod snapshots;

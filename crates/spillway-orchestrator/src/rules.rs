@@ -139,11 +139,11 @@ impl Pass {
         self.not_before = None;
     }
 
-    fn state(&self) -> &'static str {
+    fn state(&self) -> PassState {
         match (&self.result, &self.started_at) {
-            (Some(_), _) => "ended",
-            (None, Some(_)) => "running",
-            (None, None) => "queued",
+            (Some(_), _) => PassState::Ended,
+            (None, Some(_)) => PassState::Running,
+            (None, None) => PassState::Queued,
         }
     }
 
@@ -153,15 +153,80 @@ impl Pass {
         Some(took.as_secs().max(0))
     }
 
-    fn shown(&self) -> Value {
-        json!({
-            "id": self.id, "environment": self.environment, "event": self.event,
-            "commit": self.commit, "at": self.at, "started_at": self.started_at,
-            "finished_at": self.finished_at, "state": self.state(), "result": self.result,
-            "duration_seconds": self.duration(), "reason": self.reason, "note": self.note,
-            "task": self.task,
-        })
+    fn shown(&self) -> ShownPass {
+        ShownPass {
+            id: self.id.clone(),
+            environment: self.environment.clone(),
+            event: self.event.clone(),
+            commit: self.commit.clone(),
+            at: self.at.clone(),
+            started_at: self.started_at.clone(),
+            finished_at: self.finished_at.clone(),
+            state: self.state(),
+            result: self.result,
+            duration_seconds: self.duration(),
+            reason: self.reason.clone(),
+            note: self.note.clone(),
+            task: self.task.clone(),
+        }
     }
+}
+
+/// What `rule.list` says of one project.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Listed {
+    pub project: String,
+    pub checked_at: Option<String>,
+    pub error: Option<String>,
+    pub problems: Vec<String>,
+    pub rules: Vec<ShownRule>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShownRule {
+    pub project: String,
+    #[serde(flatten)]
+    pub rule: Rule,
+    pub scheduled: bool,
+    pub next_at: Option<String>,
+    pub role: Role,
+    pub agent_active: Option<bool>,
+    pub environments: Vec<ShownPlace>,
+    pub last_pass: Option<ShownPass>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShownPlace {
+    pub name: String,
+    pub enabled: bool,
+    pub since: Option<String>,
+    /// Why it cannot be enabled there.
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PassState {
+    Queued,
+    Running,
+    Ended,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShownPass {
+    pub id: String,
+    pub environment: String,
+    pub event: Event,
+    pub commit: Option<String>,
+    pub at: String,
+    pub started_at: Option<String>,
+    pub finished_at: Option<String>,
+    pub state: PassState,
+    pub result: Option<Ended>,
+    pub duration_seconds: Option<i64>,
+    pub reason: Option<String>,
+    pub note: Option<String>,
+    pub task: Option<String>,
 }
 
 /// The role of the environments a rule can be enabled on: a runner has neither agent nor secret,
@@ -215,7 +280,7 @@ impl ProjectRules {
         self.passes = kept;
     }
 
-    fn shown(&self, project: &str, known: &Known, now: Timestamp) -> Value {
+    fn shown(&self, project: &str, known: &Known, now: Timestamp) -> ShownRule {
         let rule = &known.rule;
         let role = role_of(rule);
         let enabled = self.enabled.get(&rule.name);
@@ -224,21 +289,25 @@ impl ProjectRules {
             .places
             .iter()
             .filter(|p| p.role == role)
-            .map(|p| {
-                json!({
-                    "name": p.name, "enabled": since(&p.name).is_some(),
-                    "since": since(&p.name), "reason": p.reason,
-                })
+            .map(|p| ShownPlace {
+                name: p.name.clone(),
+                enabled: since(&p.name).is_some(),
+                since: since(&p.name).cloned(),
+                reason: p.reason.clone(),
             })
             .collect();
         let last = self.passes.iter().rev().find(|p| p.rule == rule.name);
         let next = next_time(&rule.trigger, now).map(|t| t.to_string());
-        json!({
-            "project": project, "name": rule.name, "title": rule.title, "trigger": rule.trigger,
-            "action": rule.action, "scheduled": matches!(rule.trigger, Trigger::Schedule { .. }),
-            "next_at": next, "role": role, "agent_active": known.agent_active,
-            "environments": environments, "last_pass": last.map(Pass::shown),
-        })
+        ShownRule {
+            project: project.into(),
+            rule: rule.clone(),
+            scheduled: matches!(rule.trigger, Trigger::Schedule { .. }),
+            next_at: next,
+            role,
+            agent_active: known.agent_active,
+            environments,
+            last_pass: last.map(Pass::shown),
+        }
     }
 }
 
@@ -315,10 +384,13 @@ pub fn list(
             .iter()
             .map(|known| state.shown(name, known, now))
             .collect();
-        shown.push(json!({
-            "project": name, "checked_at": state.checked_at, "error": state.error,
-            "problems": state.problems, "rules": rules,
-        }));
+        shown.push(Listed {
+            project: name.clone(),
+            checked_at: state.checked_at,
+            error: state.error,
+            problems: state.problems,
+            rules,
+        });
     }
     Ok(json!({ "projects": shown }))
 }

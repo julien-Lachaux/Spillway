@@ -34,4 +34,5 @@ path = "src/main.rs"
 # The fake data of the view must be what the core computes.
 spillway-ui-data = { path = "../spillway-ui-data" }
 spillway-orchestrator = { path = "../spillway-orchestrator" }
+spillway-project = { path = "../spillway-project" }
 tempfile = "3"

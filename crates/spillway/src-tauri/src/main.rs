@@ -90,6 +90,10 @@ commands! {
     github_repositories(page: u32);
     key_check(environment: String, project: String);
     environment_limit(environment: String, key: String, value: u32);
+    rules();
+    rule_runs(orchestrator: String, project: String, rule: String);
+    rule_enable(orchestrator: String, project: String, rule: String, environment: String, enabled: bool);
+    project_agents(environment: String, project: String);
 }
 
 /// Whether the window may go to `url`: the embedded view only, never a remote page.

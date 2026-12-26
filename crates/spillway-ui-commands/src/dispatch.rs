@@ -12,7 +12,7 @@ use crate::settings::Welcome;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 44] = [
+pub const COMMANDS: [&str; 48] = [
     "list_environments",
     "attention",
     "projects",
@@ -57,6 +57,10 @@ pub const COMMANDS: [&str; 44] = [
     "github_repositories",
     "key_check",
     "environment_limit",
+    "rules",
+    "rule_runs",
+    "rule_enable",
+    "project_agents",
 ];
 
 #[derive(Deserialize)]
@@ -118,6 +122,24 @@ struct Probed {
 struct OfTask {
     orchestrator: String,
     task: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OfRule {
+    orchestrator: String,
+    project: String,
+    rule: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Enable {
+    orchestrator: String,
+    project: String,
+    rule: String,
+    environment: String,
+    enabled: bool,
 }
 
 #[derive(Deserialize)]
@@ -218,7 +240,7 @@ impl<F: Fleet> App<F> {
         match command {
             "list_environments" | "attention" | "projects" | "orchestrators" | "tasks"
             | "activity" | "journal" | "configuration" | "provider_test" | "github_status"
-            | "github_link_poll" | "github_unlink" | "deployments" => {
+            | "github_link_poll" | "github_unlink" | "deployments" | "rules" => {
                 let Nothing {} = arguments(args)?;
                 match command {
                     "list_environments" => result(self.list_environments()),
@@ -233,6 +255,7 @@ impl<F: Fleet> App<F> {
                     "github_link_poll" => result(self.github_link_poll()),
                     "github_unlink" => result(self.github_unlink()),
                     "deployments" => result(self.deployments()),
+                    "rules" => result(self.rules()),
                     _ => result(self.configuration()),
                 }
             }
@@ -295,6 +318,24 @@ impl<F: Fleet> App<F> {
             "environment_limit" => {
                 let a: Limit = arguments(args)?;
                 result(self.environment_limit(&a.environment, &a.key, a.value))
+            }
+            "rule_runs" => {
+                let a: OfRule = arguments(args)?;
+                result(self.rule_runs(&a.orchestrator, &a.project, &a.rule))
+            }
+            "rule_enable" => {
+                let a: Enable = arguments(args)?;
+                result(self.rule_enable(
+                    &a.orchestrator,
+                    &a.project,
+                    &a.rule,
+                    &a.environment,
+                    a.enabled,
+                ))
+            }
+            "project_agents" => {
+                let a: Cloned = arguments(args)?;
+                result(self.project_agents(&a.environment, &a.project))
             }
             "worktree_remove" => {
                 let a: OfWorktree = arguments(args)?;

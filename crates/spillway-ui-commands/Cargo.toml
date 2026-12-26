@@ -15,6 +15,7 @@ spillway = { path = "../spillway" }
 spillway-common = { path = "../spillway-common" }
 spillway-log = { path = "../spillway-log" }
 spillway-orchestrator = { path = "../spillway-orchestrator" }
+spillway-project = { path = "../spillway-project" }
 spillway-routing = { path = "../spillway-routing" }
 spillway-ui-data = { path = "../spillway-ui-data" }
 toml = "1"

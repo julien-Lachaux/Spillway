@@ -16,6 +16,7 @@ const paths: Record<Screen | "search", string> = {
   activity: "M3 12h4l3-7 4 14 3-7h4",
   notifications: "M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9M10 21a2 2 0 004 0",
   journal: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01",
+  rules: "M13 2L4 14h7l-1 8 9-12h-7z",
   configuration: "M4 6h10M18 6h2M4 12h2M10 12h10M4 18h12M14 6a2 2 0 104 0 2 2 0 00-4 0M6 12a2 2 0 104 0 2 2 0 00-4 0M16 18a2 2 0 104 0 2 2 0 00-4 0",
   search: "M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM16 16l4 4",
 };

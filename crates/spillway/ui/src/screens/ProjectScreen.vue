@@ -2,20 +2,24 @@
 import PageHeader from "../components/PageHeader.vue";
 import { computed } from "vue";
 
+import AgentTable from "../components/AgentTable.vue";
 import KeyCheck from "../components/KeyCheck.vue";
 import WorkspaceTable from "../components/WorkspaceTable.vue";
 import { dateTime } from "../format";
 import type { DataClient } from "../data/client";
-import type { Orchestrator } from "../data/types";
-import { atLeast, type Project } from "../model";
+import type { Collected, Orchestrator, ProjectRules } from "../data/types";
+import { agentHref, atLeast, commandText, isEnabled, rulesOf, type Project } from "../model";
 import { href } from "../route";
-import { projectText, text } from "../strings";
+import { agentName, projectText, rulesText, ruleTrigger, text } from "../strings";
 
 const props = defineProps<{
   client: DataClient;
   project: Project;
   /** `null`: they could not be read. */
   orchestrators: Orchestrator[] | null;
+  rules: Collected<ProjectRules> | null;
+  /** What a link asked for on this page. */
+  part: string | null;
   /** The client's own version, once known. */
   version: string | null;
 }>();
@@ -48,6 +52,8 @@ const place = computed(() => {
   if (!found) return projectText.noOrchestrator;
   return found.environment === "local" ? text.workstation : text.serviceOn(found.environment);
 });
+/** `null`: not known. */
+const rules = computed(() => rulesOf(props.rules?.items ?? [], props.project.id)?.rules ?? null);
 const rows = computed(() =>
   props.project.workspaces.map(({ environment, workspace }) => ({
     environment: environment.name,
@@ -146,5 +152,36 @@ const rows = computed(() =>
     <h2 id="project-workspaces">{{ text.sections.workspaces }}</h2>
     <p v-if="rows.length === 0" class="detail">{{ text.noWorkspace }}</p>
     <WorkspaceTable v-else :client="client" :caption="text.caption(project.id)" :rows="rows" show-environment />
+  </section>
+
+  <AgentTable :client="client" :project="project" :rules="rules ?? []" :part="part" />
+
+  <section aria-labelledby="project-rules">
+    <div class="section-head">
+      <h2 id="project-rules">{{ text.sections.rules }}</h2>
+      <a class="inline" :href="href('rules', project.id)">{{ rulesText.manage }}</a>
+    </div>
+    <p v-if="rules === null" class="detail">{{ rulesText.unknownTitle }}</p>
+    <p v-else-if="rules.length === 0" class="detail">{{ rulesText.none(project.id) }}</p>
+    <div v-else class="scroll" role="region" tabindex="0" :aria-label="rulesText.caption(project.id)">
+      <table class="rule-list">
+        <caption class="visually-hidden">{{ rulesText.caption(project.id) }}</caption>
+        <thead>
+          <tr><th v-for="column in rulesText.listColumns" :key="column" scope="col">{{ column }}</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="rule in rules" :key="rule.name">
+            <th scope="row">{{ rule.title }}</th>
+            <td>{{ ruleTrigger(rule.trigger) }}</td>
+            <td>
+              <a v-if="rule.action.kind === 'agent'" class="inline" :href="agentHref(project.id, rule.action.agent)">{{ agentName(rule.action.agent) }}</a>
+              <code v-else>{{ commandText(rule.action.argv) }}</code>
+              <span v-if="rule.agent_active === false" class="badge" data-severity="warning">{{ rulesText.agentOff }}</span>
+            </td>
+            <td>{{ isEnabled(rule) ? rule.environments.filter((e) => e.enabled).map((e) => e.name).join(", ") : rulesText.nowhere }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </section>
 </template>
