@@ -3544,9 +3544,16 @@ main > .actions {
   align-items: start;
 }
 
+/* It scrolls by itself: taller than the window, its last pages would only show at the end of the
+   article. The height leaves out the bars and the title above it; the padding, the focus outline. */
 .doc-nav {
   position: sticky;
   top: 0;
+  box-sizing: border-box;
+  max-height: calc(100vh - 170px);
+  margin: -4px;
+  padding: 4px;
+  overflow-y: auto;
 }
 
 .doc-nav input {
@@ -3655,6 +3662,10 @@ main > .actions {
 
   .doc-nav {
     position: static;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    overflow-y: visible;
   }
 }
 
