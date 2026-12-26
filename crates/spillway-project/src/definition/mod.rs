@@ -7,6 +7,7 @@
 
 mod agents;
 mod files;
+mod github;
 mod migrate;
 mod render;
 mod rules;
@@ -25,6 +26,7 @@ use serde_json::Value;
 
 pub use agents::{agent_settings, AgentSettings};
 pub use files::{DiskFiles, FileStatus, ProjectFiles};
+pub use github::{github_settings, GithubRule, GithubSettings, PullRequestRule};
 pub use migrate::{add_open_question, upgrade_tree, Upgraded, CURRENT_SCHEMA_VERSION};
 pub(crate) use render::hidden;
 pub use render::{render_for_model, render_human, render_json};
@@ -280,6 +282,7 @@ fn check_tree(tree: &Value, level: Level, context: &Context<'_>, report: &mut Re
         }
     }
     schema::check(tree, report);
+    github::check(tree, report);
     if level == Level::Final {
         semantic::check(tree, context, report);
     }

@@ -94,6 +94,8 @@ A "name" is 1 to 100 characters of `A-Z a-z 0-9 . _ -`, not starting with `.` or
 | `/agents/<key>` | `{ "enabled": bool, "overlay"?: path }` | Keys defined by `spec-agent-catalogue.md`. `isolation`, `image` and `roles` are not agent names. |
 | `/conventions/<key>` | same | Keys defined by the agent catalog spec. |
 | `/runs/...` | object | Optional; how runners prepare the project's runs (see below). |
+| `/github/default_branch` | branch name | Expected default branch on GitHub. Omitted: whatever GitHub has. See "Expected GitHub settings". |
+| `/github/rules` | list of rulesets | At most 50. Rulesets expected on GitHub, all active. |
 | `/open_questions` | list of `{ "field"?: pointer, "question": string }` | At most 50. Must be empty before final validation. |
 
 **Argv.** A command is a list of strings: the program, then one item per argument. The program
@@ -145,6 +147,44 @@ keys until the catalog spec names them:
 
 Every future dependency between fields goes in the schema's top-level `allOf` the same way,
 with a `description` that says the rule in one sentence (it ends up in the brief prompt).
+
+### Expected GitHub settings (`github`)
+
+Status: proposed on 2026-12-26, waiting for the operator's review.
+
+Optional. The rulesets and the default branch the project expects on GitHub. Spillway compares them
+with what GitHub has, shows each difference on the project page, and builds from them the JSON file
+that a person imports on GitHub (*New ruleset*, then *Import a ruleset*). **Spillway never changes a
+ruleset**: it has no permission to. It proposes no branch and no check of its own either.
+
+One `[[github.rules]]` table per ruleset:
+
+| Field | Notes |
+| --- | --- |
+| `name` | Mandatory, unique. Spillway finds the ruleset on GitHub by this exact name. |
+| `branches` or `tags` | Exactly one of them. Names or patterns, without `refs/`; `~DEFAULT_BRANCH` and `~ALL` as on GitHub. |
+| `except` | Names or patterns left out. |
+| `pull_request` | Table: `approvals` (0 to 10), `dismiss_stale_approvals`, `code_owners`, `last_push_approval`, `resolved_threads`, `merge_methods`. `{}` asks for a pull request without a review. Branches only. |
+| `checks`, `checks_up_to_date` | Names of the status checks that must pass; whether the branch must be up to date. |
+| `block_creation`, `block_update`, `block_deletion`, `block_force_push` | `true` to forbid it. |
+| `linear_history`, `signed_commits` | `true` to require it. |
+
+- **Omitted means off**, and is compared as such: a ruleset that is stricter on GitHub than in the
+  definition is a difference too.
+- A ruleset that requires nothing is refused, so that an entry never looks like a protection.
+- Codes: `github_rule_target`, `github_rule_empty`, `github_rule_duplicate`, `github_rule_pattern`
+  (`refs/` in a name), `github_rule_field_unused`. They apply to drafts too.
+- **Read on the default branch only, from GitHub**, never in a workspace: an agent cannot change
+  what is expected from its own branch, only through a pull request that a person reviews.
+- **Who may bypass a ruleset is not declared.** GitHub shows that list only to those who can edit the
+  ruleset, which Spillway cannot: it could never be verified. The interface says so.
+- **The app behind a check is not declared.** The imported ruleset accepts a check of that name from
+  any app that can report one on the repository. A project that wants to pin the app does it on
+  GitHub; Spillway does not report it as a difference.
+- Rule types of GitHub that this table does not name (merge queue, code scanning, deployments...)
+  are not declared. One found in a ruleset of the same name is a difference: never "compliant".
+- Added without a schema version change, as `workspace.limits`: a Spillway that predates the field
+  refuses it as unknown.
 
 ### `runs`
 
@@ -219,6 +259,24 @@ dev-back = { enabled = false }
 [conventions]
 unit-tests = { enabled = true }
 e2e-tests = { enabled = true }
+
+[github]
+default_branch = "develop"
+
+# One table per ruleset expected on GitHub.
+[[github.rules]]
+name = "Pull request before merge"
+branches = ["main", "develop"]
+pull_request = { approvals = 1 }
+checks = ["build", "unit tests"]
+block_deletion = true
+block_force_push = true
+
+[[github.rules]]
+name = "Version tags"
+tags = ["v*"]
+block_deletion = true
+block_force_push = true
 
 [[open_questions]]
 field = "/tests/e2e/tool"
@@ -322,7 +380,7 @@ Codes: `definition_missing`, `definition_ambiguous`, `definition_too_large`,
 (with the failing keyword in the message), `definition_undecided`, `open_questions_pending`,
 `project_name_mismatch`, `command_not_found`, `file_not_found`,
 `unknown_agent`, `unknown_convention`,
-`agent_image_missing`; warnings `command_unverified`, `secret_suspected`.
+`agent_image_missing`, `github_rule_*`; warnings `command_unverified`, `secret_suspected`.
 Codes are stable; messages may change.
 
 ## Migration rules
