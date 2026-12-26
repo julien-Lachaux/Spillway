@@ -390,7 +390,8 @@ itself is used.
 
 - `agent_mode` and `agent_mode_change` are [`spillway project mode`](../docs/en/projects.md#agent-mode):
   `github_not_linked`, `definition_missing`, `definition_refused`, `change_pending` (one at a time),
-  `git_failed` (clone, commit or push with the operator's Git access), and `pull_request_failed`
+  `git_failed` (clone or push with the operator's Git access), `git_commit_failed` (the commit on
+  this workstation, such as when Git has no identity), and `pull_request_failed`
   (the branch is pushed, the request is not opened).
 - `definition` is `read`, `missing` or `invalid`; `rulesets` is `read`, `not-in-plan` (a private
   repository on a plan without rulesets) or `refused`. Unless both are `read`, `rules` proves

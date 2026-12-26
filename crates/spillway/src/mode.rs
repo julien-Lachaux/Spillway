@@ -155,12 +155,18 @@ fn push(
         )
     })?;
     edit(folder, isolation, image)?;
+    commit(folder, branch, message)?;
+    tool("git", &["push", "--quiet", "origin", "HEAD"], Some(folder))
+        .map_err(|why| coded("git_failed", format!("cannot push: {why}")))
+}
+
+/// The changed definition, committed on `branch`. It stays on this workstation: a failure here is
+/// not one of reaching GitHub.
+fn commit(folder: &Path, branch: &str, message: &str) -> Result<(), Failure> {
     let git = |args: &[&str]| tool("git", args, Some(folder));
     git(&["switch", "--quiet", "--create", branch])
         .and_then(|()| git(&["commit", "--quiet", "-m", message, "--", DEFINITION_PATH]))
-        .map_err(|why| coded("git_failed", format!("cannot commit: {why}")))?;
-    git(&["push", "--quiet", "origin", "HEAD"])
-        .map_err(|why| coded("git_failed", format!("cannot push: {why}")))
+        .map_err(|why| coded("git_commit_failed", format!("cannot commit: {why}")))
 }
 
 /// Change the definition of the clone. A repository could hold a link there, which would have
@@ -300,6 +306,15 @@ mod tests {
         assert_eq!(decode("aMOp\nIQ==\n").unwrap(), "hé!".as_bytes());
         assert_eq!(decode("++//").unwrap(), [0xfb, 0xef, 0xff]);
         assert!(decode("a-b_").is_none());
+    }
+
+    #[test]
+    fn a_commit_that_fails_is_not_a_failure_to_reach_github() {
+        let clone = tempfile::tempdir().unwrap();
+        tool("git", &["init", "--quiet"], Some(clone.path())).unwrap();
+        // Nothing to commit: refused whatever the identity of whoever runs the tests.
+        let refused = commit(clone.path(), "spillway/agents-test", "chore: test").unwrap_err();
+        assert_eq!(refused.code, "git_commit_failed");
     }
 
     #[test]

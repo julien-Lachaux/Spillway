@@ -1959,7 +1959,7 @@ export const agentModeText = {
   byDefault: "(par défaut)",
   current: "(actuel)",
   requirement:
-    "Sandbox ou conteneur est exigé pour un dépôt non fiable, ou pour une tâche de niveau 5 sur une machine partagée.",
+    "Sandbox ou conteneur est recommandé pour un dépôt non fiable, ou pour une tâche de niveau 5 sur une machine partagée.",
   imageLabel: "Image des agents",
   imageHelp: "Épinglée par empreinte : registre/chemin[:étiquette]@sha256:<64 caractères hexadécimaux>.",
   imageDeclared: "Image déclarée par le projet :",
@@ -2060,6 +2060,8 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   definition_refused: () => "La définition du projet (.spillway/project.toml) est refusée.",
   pull_request_failed: () =>
     "La branche est poussée, mais sa pull request n'a pas pu être ouverte. Ouvrez-la sur GitHub, ou réessayez.",
+  git_commit_failed: () =>
+    "Git n'a pas pu enregistrer le changement sur ce poste : rien n'est envoyé à GitHub. Vérifiez votre nom et votre adresse dans Git (user.name, user.email), puis réessayez.",
   git_failed: () => "Git ne joint pas GitHub depuis ce poste. Vérifiez la connexion, puis réessayez.",
   app_not_installed: (account) => `Votre app GitHub n'est pas installée sur ${account ?? "ce compte"}.`,
   app_cannot_create: () =>

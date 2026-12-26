@@ -132,6 +132,20 @@ describe("the mode of the agents on the page of a project", () => {
     expect(page.queryByText("Conteneur")).toBeNull();
   });
 
+  it("does not blame GitHub for a commit that fails on this workstation", async () => {
+    const user = userEvent.setup();
+    const client = linked();
+    client.changeAgentMode = () => Promise.reject(new CommandFailure("git_commit_failed", "cannot commit: no identity"));
+    mount(client, "#/projects/demo-site");
+    const { dialog, submit } = await openDialog(user);
+    expect(dialog.textContent).toContain("Sandbox ou conteneur est recommandé");
+    await user.click(within(dialog).getByRole("radio", { name: /Standard/ }));
+    await user.click(submit);
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert.textContent).toContain("Git n'a pas pu enregistrer le changement sur ce poste");
+    expect(alert.textContent).not.toContain("joint pas GitHub");
+  });
+
   it("blocks the button and says why when GitHub cannot be read", async () => {
     mount(fakeClient(), "#/projects/demo-site");
     const button = await change();
