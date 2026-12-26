@@ -3406,6 +3406,7 @@ main > .actions {
 
 .summary dl {
   align-items: baseline;
+}
 
 /* What the core says, for a report: a long word breaks instead of widening the page. */
 .failure > .detail,
@@ -3533,6 +3534,7 @@ main > .actions {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
+}
 
 /* The documentation: its pages, and the one read. */
 .docs {
@@ -3667,6 +3669,7 @@ main > .actions {
   margin-left: auto;
 }
 
+.topbar .refresh ~ .help-button,
 .help-button + .bell {
   margin-left: 0;
 }

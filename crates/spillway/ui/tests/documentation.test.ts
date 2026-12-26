@@ -1,8 +1,11 @@
 import { screen as page, within } from "@testing-library/dom";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createApp, nextTick } from "vue";
 
+import FailureNote from "../src/components/FailureNote.vue";
 import { fakeClient } from "../src/data/client";
+import { helpKey } from "../src/documentation/help";
 import { inline, parse, slug, type Block, type Inline } from "../src/documentation/markdown";
 import {
   choose,
@@ -16,8 +19,10 @@ import {
   search,
   translate,
 } from "../src/documentation/pages";
-import { helpFor, helpForError } from "../src/documentation/topics";
-import { places, screens } from "../src/route";
+import { helpFor, helpForError, topicOf } from "../src/documentation/topics";
+import { CommandFailure, explain } from "../src/failure";
+import { followed, places, screens, type Route } from "../src/route";
+import { failureText } from "../src/strings";
 import { axeViolations } from "./axe";
 import { mount, unmountAll } from "./mount";
 
@@ -139,9 +144,9 @@ describe("the pages of docs/", () => {
 });
 
 describe("the page that helps", () => {
-  const configuration = ["github", "providers", "versions", "limits", "alerts", "shortcuts"];
+  const configuration = ["github", "providers", "approvals", "versions", "limits", "alerts", "notifications", "shortcuts"];
   const all = [
-    ...[...screens, ...places].flatMap((screen) => [{ screen, item: null }, { screen, item: "one" }]),
+    ...[...screens, ...places, ...followed].flatMap((screen) => [{ screen, item: null }, { screen, item: "one" }]),
     ...configuration.map((item) => ({ screen: "configuration" as const, item })),
     ...["1", "2", "3", "9"].map((item) => ({ screen: "welcome" as const, item })),
   ];
@@ -152,12 +157,32 @@ describe("the page that helps", () => {
     if (part !== null) expect(headingsOf(shown!).map((h) => h.id)).toContain(part);
   });
 
-  it("is found from the message or the code of an error", () => {
-    expect(helpForError("no room left (limit_reached)")?.part).toBe("a-workspace");
-    expect(helpForError("unreachable: connection timed out")?.part).toBe("an-environment");
-    expect(helpForError("sorry, the deploy key cannot write to it (failed)")?.part).toBe("deploying-a-project");
-    expect(helpForError("the line is busy today")).toBeNull();
-    expect(helpForError("anything else (failed)")).toBeNull();
+  it("is that of what the screen is for", () => {
+    const of = (screen: Route["screen"], item: string | null = null) => topicOf({ screen, item });
+    expect(of("groups", "shop")).toBe("guide/groups");
+    expect(of("approvals")).toBe("guide/workspaces#commands-to-approve");
+    expect(of("configuration", "approvals")).toBe("guide/workspaces#commands-to-approve");
+    expect(of("brief", "acme/demo")).toBe("guide/start#describe-the-project");
+    expect(of("projects", "demo")).toBe("guide/repository");
+  });
+
+  it("is found from the code of an error, or from the words of the core", () => {
+    expect(helpForError("limit_reached")?.part).toBe("a-workspace");
+    expect(helpForError("unreachable", "connection timed out")?.part).toBe("an-environment");
+    expect(helpForError("failed", "sorry, the deploy key cannot write to it")?.part).toBe("deploying-a-project");
+    expect(helpForError("git_key_refused")?.part).toBe("deploying-a-project");
+    expect(helpForError("app_not_installed")?.part).toBe("github");
+    expect(helpForError("failed", "the line is busy today")).toBeNull();
+    expect(helpForError("failed")).toBeNull();
+    expect(helpForError(null)).toBeNull();
+  });
+
+  it("knows the code of an error the view explains, and none that it does not", () => {
+    const { blocks } = pageOf("en", "guide/troubleshooting")!;
+    const words = blocks!.flatMap((b) => (b.kind === "table" ? b.rows.map(([known]) => known!) : [])).flat();
+    const codes = words.flatMap((w) => (w.kind === "code" && /^[a-z]+_[a-z_]+$/.test(w.text) ? [w.text] : []));
+    expect(codes.length).toBeGreaterThan(20);
+    expect(codes.filter((code) => !(code in failureText))).toEqual([]);
   });
 });
 
@@ -273,6 +298,32 @@ describe("the help panel", () => {
     await expect.poll(() => focused()?.textContent).toBe("Un environnement");
     await user.click(page.getByRole("button", { name: "Fermer l'aide" }));
     await expect.poll(focused).toBe(what);
+  });
+
+  it("explains a failure below its sentence, which is announced without the button", async () => {
+    const client = fakeClient();
+    client.checkEnvironment = () => Promise.reject(new CommandFailure("unreachable", "ended with status 255"));
+    mount(client, "#/environments/dev-server-1");
+    const user = userEvent.setup();
+    await user.click(await page.findByRole("button", { name: "Vérifier la connexion" }));
+    const said = await page.findByRole("alert");
+    expect(within(said).queryByRole("button")).toBeNull();
+    await user.click(within(said.parentElement!).getByRole("button", { name: "Que faire ?" }));
+    await expect.poll(() => focused()?.textContent).toBe("Un environnement");
+  });
+
+  it("offers no help in a dialog, which the panel would open under", async () => {
+    const drawn = (role?: string) => {
+      const root = document.body.appendChild(document.createElement("div"));
+      if (role) root.setAttribute("role", role);
+      const app = createApp(FailureNote, { failure: explain(new CommandFailure("busy")) });
+      app.provide(helpKey, () => undefined);
+      app.mount(root);
+      return nextTick().then(() => within(root).queryByRole("button", { name: "Que faire ?", hidden: true }));
+    };
+    expect(await drawn()).not.toBeNull();
+    expect(await drawn("dialog")).toBeNull();
+    expect(await drawn("alertdialog")).toBeNull();
   });
 
   it("helps during the first launch, without the way to the section", async () => {

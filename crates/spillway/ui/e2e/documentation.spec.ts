@@ -8,6 +8,8 @@ const shots = process.env.E2E_SHOTS;
 
 test("the guide is read, searched and followed without a network", async ({ page, context }) => {
   await open(page, "#/overview");
+  // Chromium asks for the icon of the tab at each change of address: the application has no tab.
+  await page.evaluate(() => document.querySelectorAll("link[rel~=icon]").forEach((icon) => icon.remove()));
   await context.setOffline(true);
   await page.keyboard.press("g");
   await page.keyboard.press("d");

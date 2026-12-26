@@ -7,9 +7,11 @@ import { plain } from "./markdown";
 const configuration: Record<string, string> = {
   github: "guide/github",
   providers: "model-routing",
+  approvals: "guide/workspaces#commands-to-approve",
   versions: "install",
   limits: "guide/environments#limits-and-alerts",
   alerts: "guide/environments#limits-and-alerts",
+  notifications: "desktop",
   shortcuts: "desktop",
 };
 const firstLaunch = ["guide/environments#add-a-machine", "guide/github", "guide/start#create-or-link-a-project"];
@@ -24,11 +26,17 @@ export function topicOf({ screen, item }: Pick<Route, "screen" | "item">): strin
     case "runners":
       return "guide/environments#roles";
     case "groups":
+    case "new-group":
       return "guide/groups";
     case "projects":
       return item === null ? "guide/start#create-or-link-a-project" : "guide/repository";
     case "new-project":
+    case "deployment":
       return "guide/start#create-or-link-a-project";
+    case "brief":
+      return "guide/start#describe-the-project";
+    case "approvals":
+      return "guide/workspaces#commands-to-approve";
     case "link-github":
       return "guide/github#link-your-account";
     case "workspaces":
@@ -46,7 +54,8 @@ export function topicOf({ screen, item }: Pick<Route, "screen" | "item">): strin
       return configuration[item ?? "github"] ?? "guide/github";
     case "welcome":
       return firstLaunch[Number(item ?? 1) - 1] ?? "guide/start";
-    default:
+    case "overview":
+    case "docs":
       return "guide/start";
   }
 }

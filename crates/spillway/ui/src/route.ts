@@ -25,7 +25,7 @@ export const sections = screens.filter((s): s is Section => s !== "tasks" && s !
  * what waits for the approval of the operator. */
 export const places = ["welcome", "add-environment", "link-github", "new-project", "new-group", "approvals"] as const;
 /** Reached from where they start, and from the list of the projects: never from the palette. */
-const followed = ["deployment", "brief"] as const;
+export const followed = ["deployment", "brief"] as const;
 export type Place = Screen | (typeof places)[number] | (typeof followed)[number];
 
 export interface Route {

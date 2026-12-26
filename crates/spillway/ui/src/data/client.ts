@@ -848,7 +848,7 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         const found = worktrees[name]?.find((t) => t.path === path);
         if (!found) throw new Error("unknown_worktree");
         if (found.main || found.workspace !== null) throw new Error("worktree_in_use");
-        if (found.dirty_files !== 0) throw new Error("worktree_dirty");
+        if (found.dirty_files !== 0) throw new CommandFailure("worktree_dirty");
         worktrees[name] = worktrees[name]!.filter((t) => t !== found);
       }),
     latestRelease: () => answer(() => all.latestRelease),
@@ -982,7 +982,7 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
     workspaceDown: (name, slug) =>
       act(name, (environment) => {
         const worktree = worktrees[name]?.find((t) => t.workspace === slug);
-        if (worktree && worktree.dirty_files !== 0) throw new Error("worktree_dirty");
+        if (worktree && worktree.dirty_files !== 0) throw new CommandFailure("worktree_dirty");
         const left = environment.workspaces?.filter((w) => w.slug !== slug);
         if (!left || left.length === environment.workspaces!.length) throw new Error("unknown_workspace");
         environment.workspaces = left;
