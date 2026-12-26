@@ -353,7 +353,8 @@ spillway-env workspace tests-show <slug> [--tail <n>]
 those files, from Git's objects: the caller names no path, no link is followed, an overlay
 declared outside `.spillway/` or above 32 KiB is listed in `omitted`. `lock` is `null` when the
 branch has no `.spillway/lock.toml`, else `{"version": …}`, the Spillway version it pins (`null`
-when the file does not give one).
+when the file does not give one). `rules` is the text of `.spillway/rules.toml`, `null` when there
+is none. `--fetch` updates the clone first.
 
 `workspace tests-start` (operator, orchestrator; the actor is declared, not verified) runs
 `tests.unit.command` then `tests.e2e.command` of the definition **at the base branch**, through
@@ -372,6 +373,23 @@ and the `outcome`:
 | `timeout`, `cancelled` | status 124 or 130 without that line |
 | `error` | `runq-remote` or the runner failed (refused request, any status without the runner's end line), or the run was lost |
 
+## Runs of the rules
+
+Used by the orchestrator for the [rules](orchestrator.md#rules) of a project:
+
+```bash
+spillway-env project refs <project>
+spillway-env rule start <project> <rule> --base <branch> --commit <sha> --id <id>
+spillway-env rule show <id> [--tail <n>]
+```
+
+`project refs` lists the branches and pull requests of the forge with their commit
+(`git ls-remote`, with the deploy key). `rule start` (operator, orchestrator) runs the `run` of the
+rule, read **at the base branch**, on the given commit through `runq-remote`, in the background and
+in a worktree of its own: it takes no workspace and leaves no branch. The same `id` again starts
+nothing more. `rule show` gives the `state`, `outcome`, `exit_code` and end of the output, as
+`tests-show`. A run is forgotten after 7 days.
+
 ## Approval of project commands
 
 ```bash
@@ -386,7 +404,9 @@ was compared is saved. If a command or a file changed since you read them, nothi
 (`command_not_approved`): read them again.
 
 A `workspace.up` or `workspace.down` command runs on an environment only if its exact argv, with
-the content of the files it covers, was approved there. Otherwise it never runs:
+the content of the files it covers, was approved there. The command of a rule (`rules.<name>`)
+follows the same rule, with the files as they are at the commit it runs on. Otherwise it never
+runs:
 
 - `up` fails with `command_not_approved` and leaves a `failed` workspace with its worktree.
   `details` holds `project`, `command`, `argv`, `files` and `fingerprint`, and the message gives

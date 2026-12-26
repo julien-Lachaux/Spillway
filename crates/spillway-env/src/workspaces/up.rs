@@ -634,8 +634,8 @@ pub async fn run_command(
     approval::check(
         context.store.dir(),
         &record.project,
-        &record.slug,
-        hook,
+        Some(&record.slug),
+        &hook,
         argv,
         &record.worktree,
         &definition.reads,

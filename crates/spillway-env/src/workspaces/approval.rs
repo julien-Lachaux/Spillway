@@ -13,6 +13,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use spillway_common::envelope::{ContractError, ErrorCode};
 use spillway_common::request::Actor;
+use spillway_project::definition::{MAX_BYTES, RULES_PATH};
 
 use super::coverage::{self, CoveredFile};
 use super::project;
@@ -25,12 +26,14 @@ const MAX_FILE_BYTES: u64 = 1 << 20;
 /// Fingerprints kept for one command of one project: branches may declare different ones.
 const MAX_KEPT: usize = 16;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Hook {
     Up,
     Down,
     TestsUnit,
     TestsE2e,
+    /// The run of the rule of this name.
+    Rule(String),
 }
 
 impl Hook {
@@ -43,12 +46,13 @@ impl Hook {
         }
     }
 
-    pub fn name(self) -> &'static str {
+    pub fn name(&self) -> String {
         match self {
-            Self::Up => "workspace.up",
-            Self::Down => "workspace.down",
-            Self::TestsUnit => "tests.unit",
-            Self::TestsE2e => "tests.e2e",
+            Self::Up => "workspace.up".into(),
+            Self::Down => "workspace.down".into(),
+            Self::TestsUnit => "tests.unit".into(),
+            Self::TestsE2e => "tests.e2e".into(),
+            Self::Rule(name) => format!("rules.{name}"),
         }
     }
 }
@@ -58,7 +62,7 @@ type Approved = BTreeMap<String, BTreeMap<String, Vec<String>>>;
 
 #[derive(Debug, Serialize)]
 pub struct Command {
-    pub command: &'static str,
+    pub command: String,
     pub argv: Vec<String>,
     /// The files whose content the approval covers too.
     pub files: Vec<CoveredFile>,
@@ -132,8 +136,8 @@ fn save(state: &Path, approved: &Approved) -> Result<(), ContractError> {
 pub fn check(
     state: &Path,
     project: &str,
-    slug: &str,
-    hook: Hook,
+    slug: Option<&str>,
+    hook: &Hook,
     argv: &[String],
     worktree: &Path,
     reads: &[String],
@@ -141,16 +145,17 @@ pub fn check(
     let files = coverage::files(worktree, argv, reads)?;
     let wanted = fingerprint(argv, &files);
     let approved = load(state)?;
-    let known = approved.get(project).and_then(|p| p.get(hook.name()));
+    let known = approved.get(project).and_then(|p| p.get(&hook.name()));
     if known.is_some_and(|list| list.contains(&wanted)) {
         return Ok(());
     }
+    let workspace = slug.map_or_else(String::new, |slug| format!("--workspace {slug} "));
     Err(ContractError::new(
         ErrorCode::CommandNotApproved,
         format!(
             "the {} command of {project} was never approved on this environment, or it or a file \
-             its approval covers has changed: the operator reviews it, then approves it, with `spillway-env project approve \
-             {project} --workspace {slug} --actor operator`",
+             its approval covers has changed: the operator reviews it, then approves it, with \
+             `spillway-env project approve {project} {workspace}--actor operator`",
             hook.name()
         ),
     )
@@ -176,6 +181,15 @@ pub fn forget_project(machine: &Machine, project: &str) -> Result<(), ContractEr
         save(store.dir(), &approved)?;
     }
     Ok(())
+}
+
+/// The runs of the rules of a worktree. Rules that cannot be read leave nothing to approve.
+fn rule_runs(worktree: &Path) -> Vec<(String, Vec<String>)> {
+    project::inside(worktree, RULES_PATH)
+        .and_then(|file| read_bounded(&file, MAX_BYTES as u64).ok())
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+        .map(|text| project::rule_runs(&text))
+        .unwrap_or_default()
 }
 
 /// `project.approve`: the commands of the clone's checkout, or of a workspace's worktree.
@@ -223,6 +237,9 @@ pub(super) fn approve(
         .unwrap_or_default()
         .into_iter()
         .map(|(name, argv)| (Hook::of_test(&name), Some(argv), &[][..]));
+    let runs = rule_runs(&folder)
+        .into_iter()
+        .map(|(name, argv)| (Hook::Rule(name), Some(argv), &[][..]));
     let reads = &definition.reads[..];
     let commands = [
         (Hook::Up, definition.up, reads),
@@ -230,6 +247,7 @@ pub(super) fn approve(
     ]
     .into_iter()
     .chain(tests)
+    .chain(runs)
     .filter_map(|(hook, argv, reads)| Some((hook, argv?, reads)))
     .map(|(hook, argv, reads)| {
         let files = coverage::files(&folder, &argv, reads)?;
@@ -265,7 +283,7 @@ pub(super) fn approve(
         let mut approved = load(context.store.dir())?;
         let entry = approved.entry(project.id.clone()).or_default();
         for command in &commands {
-            let list = entry.entry(command.command.to_string()).or_default();
+            let list = entry.entry(command.command.clone()).or_default();
             list.retain(|f| *f != command.fingerprint);
             list.push(command.fingerprint.clone());
             list.drain(..list.len().saturating_sub(MAX_KEPT));
@@ -348,20 +366,22 @@ mod tests {
         let state = dir.path();
         let up = argv(&["make", "up"]);
         let refused = |project: &str, hook, argv: &[String]| {
-            let error = check(state, project, "demo-x", hook, argv, state, &[]).unwrap_err();
+            let error = check(state, project, Some("demo-x"), &hook, argv, state, &[]).unwrap_err();
             assert_eq!(error.code, ErrorCode::CommandNotApproved);
             assert!(error.message.contains("project approve"), "{error}");
         };
         refused("demo", Hook::Up, &up);
         let list = BTreeMap::from([("workspace.up".to_string(), vec![fingerprint(&up, &[])])]);
         save(state, &Approved::from([("demo".to_string(), list)])).unwrap();
-        check(state, "demo", "demo-x", Hook::Up, &up, state, &[]).unwrap();
+        check(state, "demo", None, &Hook::Up, &up, state, &[]).unwrap();
         refused("demo", Hook::Down, &up);
+        // The same command, approved for something else.
+        refused("demo", Hook::Rule("nightly".into()), &up);
         refused("other", Hook::Up, &up);
         refused("demo", Hook::Up, &argv(&["make", "up", "-j"]));
 
         std::fs::write(file(state), "not json").unwrap();
-        let error = check(state, "demo", "demo-x", Hook::Up, &up, state, &[]).unwrap_err();
+        let error = check(state, "demo", None, &Hook::Up, &up, state, &[]).unwrap_err();
         assert_eq!(error.code, ErrorCode::Internal);
     }
 }

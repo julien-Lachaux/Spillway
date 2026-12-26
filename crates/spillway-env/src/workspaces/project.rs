@@ -216,6 +216,18 @@ pub fn test_commands(text: &str) -> Result<Vec<(String, Vec<String>)>, ContractE
     Ok(commands)
 }
 
+/// The rules of a rules file that start a run, with their argv. A file with an error has none.
+pub fn rule_runs(text: &str) -> Vec<(String, Vec<String>)> {
+    let (rules, _) = definition::read_rules(text, None);
+    rules
+        .into_iter()
+        .filter_map(|rule| match rule.action {
+            definition::Action::Run { argv } => Some((rule.name, argv)),
+            definition::Action::Agent { .. } => None,
+        })
+        .collect()
+}
+
 /// `<n>k`, `<n>m` or `<n>g`, in bytes.
 fn memory_bytes(text: &str) -> Option<u64> {
     let shift = match text.chars().last()? {

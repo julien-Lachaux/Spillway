@@ -60,8 +60,8 @@ Commands:
   identity setup --github-email <address> --gitlab-email <address>
                       configure Git to use it
   project approve <project> [--workspace <slug>] [--fingerprint <fingerprint>]
-                      operator only (--actor operator): show the project's up and down
-                      commands and their fingerprint; with it, approve them on this
+                      operator only (--actor operator): show the project's up, down, test
+                      and rule commands and their fingerprint; with it, approve them on this
                       environment
   workspace list [--project <project>]
   workspace show <slug>
@@ -80,8 +80,13 @@ Commands:
   agent show <slug>   state, outcome and tokens of the session
   agent stop <slug>   end the session and its processes (operator, orchestrator)
   agent logs <slug> [--tail <n>]
-  project definition <project> [--base <branch>]
-                      the definition and agent overlays of the base branch
+  project definition <project> [--base <branch>] [--fetch]
+                      the definition, agent overlays and rules of the base branch
+  project refs <project>
+                      branches and pull requests of the forge, read with the deploy key
+  rule start <project> <rule> --base <branch> --commit <commit> --id <id>
+                      run the command of a rule on the runner (operator, orchestrator)
+  rule show <id> [--tail <n>]
   workspace tests-start <slug> --base <branch>
                       run the declared tests on the runner (operator, orchestrator)
   workspace tests-show <slug> [--tail <n>]
@@ -129,6 +134,10 @@ pub enum Invocation {
     /// `tests supervise <slug>`, run by `workspace.tests-start`.
     SuperviseTests {
         slug: String,
+    },
+    /// `rule supervise <id>`, run by `rule.start`.
+    SuperviseRule {
+        id: String,
     },
     /// `agent supervise <slug>`, run by `agent.start`: the command line only.
     Supervise {
@@ -198,6 +207,9 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
     if let ["agent", "supervise", slug] = words[..] {
         return Ok(Invocation::Supervise { slug: slug.into() });
     }
+    if let ["rule", "supervise", id] = words[..] {
+        return Ok(Invocation::SuperviseRule { id: id.into() });
+    }
     if let ["tests", "supervise", slug] = words[..] {
         return Ok(Invocation::SuperviseTests { slug: slug.into() });
     }
@@ -213,6 +225,7 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
                 | "route"
                 | "agent"
                 | "provider"
+                | "rule"
                 | "run")
         )
     ) || words
