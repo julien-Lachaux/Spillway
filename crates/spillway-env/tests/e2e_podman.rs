@@ -93,7 +93,7 @@ impl Machine {
                 m.edge()
             ),
         );
-        m.write("root/etc/spillway/layout-version", "5\n");
+        m.write("root/etc/spillway/layout-version", "6\n");
         let folder = m.path("root/var/lib/spillway/operator");
         fs::create_dir_all(&folder).unwrap();
         for folder in [&folder, folder.parent().unwrap()] {

@@ -650,21 +650,24 @@
         "demo-api",
         "demo-lib",
         "demo-site"
-      ]
+      ],
+      "stopped": []
     },
     {
       "environment": "dev-server-1",
       "state": "running",
       "since": "2026-12-23T06:30:00Z",
       "version": "0.1.0",
-      "projects": []
+      "projects": [],
+      "stopped": []
     },
     {
       "environment": "dev-server-2",
       "state": "unknown",
       "since": null,
       "version": null,
-      "projects": []
+      "projects": [],
+      "stopped": []
     }
   ],
   "activity": [

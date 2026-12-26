@@ -5,6 +5,7 @@ pub mod approval;
 pub mod contract;
 pub mod envelope;
 pub mod environment;
+pub mod group;
 pub mod identity;
 pub mod operator;
 pub mod release;

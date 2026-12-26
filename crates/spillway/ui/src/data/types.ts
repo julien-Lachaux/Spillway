@@ -87,7 +87,7 @@ export interface History {
 }
 
 export interface Check {
-  id: "settings" | "engine" | "proxy" | "identity" | "runner" | "isolation" | "metrics" | "approvals";
+  id: "settings" | "engine" | "proxy" | "identity" | "runner" | "queue" | "isolation" | "metrics" | "approvals";
   ok: boolean;
   message: string;
 }
@@ -308,6 +308,8 @@ export interface Orchestrator {
   since: string | null;
   version: string | null;
   projects: string[];
+  /** Those of `projects` that were stopped, alone. */
+  stopped: string[];
 }
 
 export interface Activity {

@@ -7,6 +7,7 @@ use std::process::ExitCode;
 
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
+use spillway_common::envelope::ErrorCode;
 use spillway_common::environment::Role;
 use spillway_routing::plain;
 
@@ -25,11 +26,21 @@ Commands:
   assign <project> <env>...
               the orchestrator starts managing the project; its tasks run on the
               environments given, in this order
+  stop <project>
+              its waiting tasks are no longer given out and its rules no longer start;
+              the other projects go on
+  start <project>
+              the orchestrator works on it again
   status      the projects each orchestrator manages; changes nothing
 
 Options of status:
   --orchestrator <env>   only that one (default: every known environment)
   --json                 for tools
+
+Options of stop and start:
+  --orchestrator <env>   the environment the orchestrator runs on (default: local)
+  --stop-tasks           (stop) also stop the tasks at work: they wait again. Without it,
+                         a project with tasks at work is not stopped
 
 Options of assign:
   --orchestrator <env>   the environment the orchestrator runs on (default: local)
@@ -100,6 +111,10 @@ fn run(line: &Line, options: &Options) -> Result<String, Failure> {
     let words: Vec<&str> = line.words.iter().map(String::as_str).collect();
     let (project, names) = match words.as_slice() {
         ["assign", project, names @ ..] => (project, names),
+        [verb @ ("stop" | "start"), project] => {
+            options.allow(&[])?;
+            return stop_or_start(line, *verb == "stop", project);
+        }
         ["status"] => {
             options.allow(&[])?;
             line.allow(&["--orchestrator"], &[])?;
@@ -107,7 +122,8 @@ fn run(line: &Line, options: &Options) -> Result<String, Failure> {
         }
         _ => {
             return Err(usage(
-                "expected 'assign <project> <env>...' or 'status' (see --help)",
+                "expected 'assign <project> <env>...', 'stop <project>', 'start <project>' \
+                 or 'status' (see --help)",
             ))
         }
     };
@@ -156,6 +172,43 @@ fn run(line: &Line, options: &Options) -> Result<String, Failure> {
     ))
 }
 
+fn stop_or_start(line: &Line, stop: bool, project: &str) -> Result<String, Failure> {
+    let flags: &[&str] = if stop { &["--stop-tasks"] } else { &[] };
+    line.allow(&["--orchestrator"], flags)?;
+    operator_only(&actor())?;
+    let target = find(line.value("--orchestrator").unwrap_or(LOCAL))?;
+    let mut args = Map::new();
+    args.insert("project".into(), json!(project));
+    if line.flag("--stop-tasks") {
+        args.insert("stop_tasks".into(), json!(true));
+    }
+    let command = if stop {
+        "project.stop"
+    } else {
+        "project.start"
+    };
+    let answer = target
+        .orchestrator(command, args, &actor())
+        .map_err(|problem| {
+            let mut failure = of(&target.name, &problem);
+            if matches!(&problem, Problem::Refused(e) if e.code == ErrorCode::TasksRunning) {
+                failure
+                    .message
+                    .push_str("; --stop-tasks stops them, and they wait again");
+            }
+            failure
+        })?;
+    let project = plain(project);
+    if !stop {
+        return Ok(format!("{project}: started on {}\n", target.name));
+    }
+    let halted = answer["tasks"].as_array().map_or(0, Vec::len);
+    Ok(format!(
+        "{project}: stopped on {}, {halted} task(s) at work put back to waiting\n",
+        target.name
+    ))
+}
+
 /// What each orchestrator says it manages. Read only.
 fn status(line: &Line) -> Result<String, Failure> {
     let asked = line.value("--orchestrator");
@@ -183,6 +236,8 @@ fn status(line: &Line) -> Result<String, Failure> {
                     rows.push([name, state, "-", "-", "-"].map(String::from).into());
                 }
                 for p in projects {
+                    // A project can be stopped alone.
+                    let state = p.stopped_at.map_or(state, |_| "stopped");
                     rows.push(vec![
                         name.into(),
                         state.into(),
@@ -234,6 +289,8 @@ struct Managed {
     project: String,
     environments: Vec<String>,
     assigned_at: String,
+    #[serde(default)]
+    stopped_at: Option<String>,
 }
 
 fn ask_status(environment: &Environment) -> Result<Value, Problem> {
