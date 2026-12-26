@@ -4,6 +4,7 @@
 pub mod contract;
 pub mod envelope;
 pub mod environment;
+pub mod group;
 pub mod identity;
 pub mod release;
 pub mod repository;

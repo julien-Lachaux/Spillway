@@ -182,9 +182,9 @@
           "examples": ["container"]
         },
         "image": {
-          "description": "Container image of this project's agents when `isolation` is `container`, unless a role declares its own: `registry/path[:tag][@sha256:digest]`, registry included. The image comes from the project; Spillway only adds the agent and its settings.",
-          "$ref": "#/$defs/imageOrTbd",
-          "examples": ["docker.io/library/node:22"]
+          "description": "Container image of this project's agents when `isolation` is `container`, unless a role declares its own, pinned by digest: `registry/path[:tag]@sha256:digest`, registry included; a tag alone is refused. Never invent a digest: write \"to-be-decided\" when it is not known. The agent is started as a program of this image, without its entry point; it needs `/bin/sh`. The image comes from the project; Spillway only adds the agent and its settings.",
+          "$ref": "#/$defs/pinnedImageOrTbd",
+          "examples": ["docker.io/library/node:22@sha256:0000000000000000000000000000000000000000000000000000000000000000"]
         },
         "roles": {
           "description": "Images of the agent roles that need another one than `image`.",
@@ -199,13 +199,13 @@
             "additionalProperties": false,
             "properties": {
               "image": {
-                "description": "Container image of this role's agents.",
-                "$ref": "#/$defs/imageOrTbd",
-                "examples": ["docker.io/library/rust:1"]
+                "description": "Container image of this role's agents, pinned by digest like `image`.",
+                "$ref": "#/$defs/pinnedImageOrTbd",
+                "examples": ["docker.io/library/rust:1@sha256:0000000000000000000000000000000000000000000000000000000000000000"]
               }
             }
           },
-          "examples": [{ "dev-back": { "image": "docker.io/library/rust:1" } }]
+          "examples": [{ "dev-back": { "image": "docker.io/library/rust:1@sha256:0000000000000000000000000000000000000000000000000000000000000000" } }]
         }
       },
       "additionalProperties": { "$ref": "#/$defs/toggle" },
@@ -268,7 +268,7 @@
           "examples": ["main", "develop"]
         },
         "rules": {
-          "description": "Rulesets expected on GitHub, one entry per ruleset, all of them active. The project chooses its branches and its checks. Each entry names `branches` or `tags`, not both, and requires at least one thing.",
+          "description": "Rulesets expected on GitHub, one entry per ruleset, all of them active. The project chooses its branches. At least one entry sets `reviews`. Each entry names `branches` or `tags`, not both, and requires at least one thing.",
           "type": "array",
           "maxItems": 50,
           "items": { "$ref": "#/$defs/githubRule" }
@@ -445,22 +445,8 @@
             }
           }
         },
-        "checks": {
-          "description": "Status checks that must pass before the merge, by the exact name GitHub shows. The project's own CI provides them. Never invent a name.",
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 100,
-          "uniqueItems": true,
-          "items": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "pattern": "^[^\\u0000-\\u001f\\u007f]*$"
-          },
-          "examples": [["build", "unit tests"]]
-        },
-        "checks_up_to_date": {
-          "description": "The branch must be up to date with its base when the checks pass. Goes with `checks`.",
+        "reviews": {
+          "description": "The two reviews Spillway requires must pass before the merge: that of the pull request and the separate one of its security, reported on GitHub as the checks `spillway/review-code` and `spillway/review-security`. At least one ruleset sets it. The project's other checks (build, tests...) are not declared here.",
           "type": "boolean",
           "default": false,
           "examples": [true]
@@ -548,16 +534,6 @@
           "examples": [["cargo", "test", "--workspace"], ["pytest", "-q"], ["npx", "playwright", "test"]]
         }
       }
-    },
-    "imageOrTbd": {
-      "anyOf": [
-        {
-          "type": "string",
-          "maxLength": 512,
-          "pattern": "^(localhost|[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+|[A-Za-z0-9.-]+:[0-9]{1,5})(/[a-z0-9]+([._-]+[a-z0-9]+)*)+(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?(@sha256:[0-9a-f]{64})?$"
-        },
-        { "$ref": "#/$defs/tbd" }
-      ]
     },
     "pinnedImageOrTbd": {
       "anyOf": [

@@ -33,6 +33,13 @@ pub trait Tree {
     }
 }
 
+/// Whether no file has this name: absent, or a name that Windows forbids (such as `*`).
+fn cannot_exist(e: &io::Error) -> bool {
+    const ERROR_INVALID_NAME: i32 = 123;
+    e.kind() == io::ErrorKind::NotFound
+        || (cfg!(windows) && e.raw_os_error() == Some(ERROR_INVALID_NAME))
+}
+
 pub struct WorkTree {
     pub root: PathBuf,
 }
@@ -47,7 +54,7 @@ impl Tree for WorkTree {
             file.push(part);
             let meta = match fs::symlink_metadata(&file) {
                 Ok(m) => m,
-                Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Entry::Missing),
+                Err(e) if cannot_exist(&e) => return Ok(Entry::Missing),
                 Err(e) => return Err(io(e)),
             };
             let last = parts.peek().is_none();

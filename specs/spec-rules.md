@@ -15,7 +15,7 @@ A rule starts work without anyone asking: on an event, it launches one agent or 
 3. 2026-12-26: the Rules screen shows, for each rule, its event, what it launches, where that runs
    and its switch. The name of the agent is always a link to its definition on the project page.
 4. 2026-12-21: a rule that launches an agent stays on a `dev` environment, since a runner has
-   neither agent nor secret. A rule that is only a run may go to a runner.
+   neither agent nor secret. 2026-12-26: a rule that is only a run goes to a runner only.
 
 ## The file
 
@@ -61,7 +61,10 @@ The rules are read at the head of the **base branch**, never from the branch or 
 of the event: whoever pushes a branch cannot choose what runs. What is enabled is in the state of
 the orchestrator, outside the repository, and only the operator changes it (`rule.enable`,
 `not_permitted` otherwise). The actor is declared, not verified, as everywhere while agents share
-the account of the orchestrator (`spec-orchestrator.md`, Security).
+the account of the orchestrator (`spec-orchestrator.md`, Security). A separate operator account does
+not change that by itself: enabling has to go through it, as approvals will
+(`spec-hostile-agent.md`, Order). Until then, no rule is enabled on a machine where agents run
+unattended.
 
 The argv of a run also needs the operator's approval on the environment that asks for it
 (`spillway-env project approve`, name `rules.<rule>`), which also covers the files the argv names,
@@ -113,7 +116,7 @@ a branch whose pass still waits replaces its commit.
 
 | Command | Class | Arguments and result |
 | --- | --- | --- |
-| `rule.list` | R | `project?`: per project, `checked_at`, `error`, `problems` and the rules: trigger, action, `role` (`dev`, `runner`), `next_at`, `agent_active`, `environments[]` (`name`, `enabled`, `since`, `reason`), `last_pass` |
+| `rule.list` | R | `project?`: per project, `checked_at`, `error`, `problems` and the rules: trigger, action, `role` (`dev`, `runner`), `next_at`, `agent_active`, `environments[]` (`name`, `enabled`, `since`, `reason`), `last_pass`, `pass_count` (what `rule.runs` gives) |
 | `rule.runs` | R | `project`, `rule`: its passes, the last first, 50 finished ones kept |
 | `rule.enable` | O | `project`, `rule`, `environment`, `enabled`. Disabling always works and drops the passes that wait; what has started goes on. |
 

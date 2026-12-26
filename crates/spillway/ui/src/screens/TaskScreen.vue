@@ -276,7 +276,7 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
   align-items: start;
 }
 
-@media (max-width: 1000px) {
+@container content (max-width: 820px) {
   .columns {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -299,6 +299,7 @@ progress[data-task="failed"] {
 
 .columns > div {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   min-width: 0;
 }

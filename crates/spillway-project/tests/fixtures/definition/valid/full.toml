@@ -45,7 +45,7 @@ default_branch = "develop"
 name = "Pull request before merge"
 branches = ["main", "develop"]
 pull_request = { approvals = 1 }
-checks = ["build", "unit tests"]
+reviews = true
 block_deletion = true
 block_force_push = true
 

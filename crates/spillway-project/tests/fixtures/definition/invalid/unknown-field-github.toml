@@ -11,3 +11,8 @@ name = "Main"
 enforcement = "disabled"
 branches = ["main"]
 block_deletion = true
+
+[[github.rules]]
+name = "Reviews"
+branches = ["main"]
+reviews = true

@@ -106,7 +106,7 @@ const taskOf = (pass: RulePass) =>
       <span v-else class="detail">{{ rulesText.never }}</span>
     </p>
     <details v-if="rule.last_pass" @toggle="open = ($event.target as HTMLDetailsElement).open">
-      <summary>{{ rulesText.history }}<span class="visually-hidden"> : {{ rule.title }}</span></summary>
+      <summary>{{ rulesText.history }} ({{ rule.pass_count }})<span class="visually-hidden"> : {{ rule.title }}</span></summary>
       <p v-if="open && runs === undefined" role="status">{{ text.loading }}</p>
       <p v-else-if="runs === null" class="reason">{{ rulesText.historyFailed }}</p>
       <div v-else-if="runs" class="scroll" role="region" tabindex="0" :aria-label="rulesText.historyOf(rule.title)">

@@ -12,12 +12,20 @@ jiff = { version = "1", default-features = false, features = ["std"] }
 semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# The checksum of a program that is installed.
+sha2 = "0.11"
 spillway-common = { path = "../spillway-common" }
 # The journals, the follow-up table and the rules of the review.
 spillway-log = { path = "../spillway-log" }
+# The project definition, read and edited.
+spillway-project = { path = "../spillway-project" }
 spillway-routing = { path = "../spillway-routing" }
 # The list of environments.
 toml = "1"
+
+# Who can write a program that is about to be run.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["process"] }
 
 # Windows Credential Manager. Microsoft's bindings: declarations only, already locked.
 [target.'cfg(windows)'.dependencies]
@@ -34,5 +42,4 @@ path = "src/main.rs"
 # The fake data of the view must be what the core computes.
 spillway-ui-data = { path = "../spillway-ui-data" }
 spillway-orchestrator = { path = "../spillway-orchestrator" }
-spillway-project = { path = "../spillway-project" }
 tempfile = "3"

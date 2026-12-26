@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Create the draft release of a tag from the built files. The operator signs and publishes it
 # (sign.sh): nothing here holds a signing key.
-# usage: draft.sh <tag> <directory>
+# usage: draft.sh <tag> <directory> <notes-file>
 set -euo pipefail
 
 die() { echo "draft: $*" >&2; exit 1; }
 
-[ $# -eq 2 ] || die "usage: draft.sh <tag> <directory>"
+[ $# -eq 3 ] || die "usage: draft.sh <tag> <directory> <notes-file>"
 tag=$1
+[ -s "$3" ] || die "no release notes at $3"
+notes=$(realpath "$3")
 # shellcheck source=scripts/release/assets.sh
 . "$(dirname "${BASH_SOURCE[0]}")/assets.sh"
 cd "$2"
@@ -20,5 +22,5 @@ fi
 flags=(--draft --verify-tag)
 [[ $tag != *-* ]] || flags+=(--prerelease)
 gh release create "$tag" "${flags[@]}" --title "$tag" \
-  --notes "Spillway \`$tag\`: the five Linux x86_64 binaries (one version for all) and the desktop application for Windows x64 and ARM64. \`checksums.txt\`, which lists them all, is signed with minisign (\`checksums.txt.minisig\`)." \
+  --notes-file "$notes" \
   "${assets[@]}" checksums.txt

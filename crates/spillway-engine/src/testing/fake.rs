@@ -156,6 +156,7 @@ struct State {
     volumes: BTreeMap<VolumeName, BTreeMap<String, String>>,
     rogue_containers: Vec<ContainerInfo>,
     failures: VecDeque<(Op, Option<String>, EngineError)>,
+    says: Vec<(String, String)>,
     calls: Vec<FakeCall>,
     clock: i64,
     next_id: u64,
@@ -202,6 +203,7 @@ impl FakeEngine {
                 networks: BTreeMap::new(),
                 volumes: BTreeMap::new(),
                 rogue_containers: Vec::new(),
+                says: Vec::new(),
                 failures: VecDeque::new(),
                 calls: Vec::new(),
                 clock: 1_800_000_000,
@@ -253,6 +255,11 @@ impl FakeEngine {
         self.lock()
             .failures
             .push_back((op, target.map(str::to_string), error));
+    }
+
+    /// The containers of this name, already there or not, print this line.
+    pub fn say(&self, name: &str, line: &str) {
+        self.lock().says.push((name.into(), line.into()));
     }
 
     /// From now on, list this container whatever the selector: an engine whose filter lies.
@@ -728,6 +735,12 @@ impl ContainerEngine for FakeEngine {
                 text: clean_text(text, MAX_LOG_LINE_CHARS),
             })
             .collect();
+        let said = state.says.iter().filter(|(n, _)| n == entry.name.as_str());
+        lines.extend(said.map(|(_, text)| LogLine {
+            container: entry.name.clone(),
+            time: entry.created_at,
+            text: clean_text(text, MAX_LOG_LINE_CHARS),
+        }));
         lines.sort_by_key(|line| line.time);
         let excess = lines.len().saturating_sub(query.lines());
         lines.drain(..excess);
