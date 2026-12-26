@@ -75,7 +75,7 @@ const short = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, ""
               <CopyButton :value="workspace.url" />
             </span>
           </td>
-          <td v-if="showWorktree">
+          <td v-if="showWorktree" class="worktree">
             <WorkStatus v-if="worktree" :worktree="worktree" />
             <span v-if="worktree && readAt" class="detail stale">{{ text.readOn(dateTime(readAt)) }}</span>
           </td>

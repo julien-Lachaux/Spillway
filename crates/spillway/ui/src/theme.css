@@ -1650,6 +1650,17 @@ td.row-actions {
   white-space: nowrap;
 }
 
+/* A sentence in place of the buttons wraps. */
+td.row-actions .detail {
+  display: inline-block;
+  max-width: 14em;
+  white-space: normal;
+}
+
+td time {
+  white-space: nowrap;
+}
+
 .row-buttons {
   display: flex;
   align-items: flex-start;
@@ -1664,8 +1675,13 @@ td.row-actions {
   white-space: nowrap;
 }
 
+/* Wide enough for "2 fichiers non commités" on two lines at most. */
+td.worktree {
+  min-width: 9.5em;
+}
+
 .url-line .short {
-  max-width: 220px;
+  max-width: 150px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
