@@ -41,6 +41,7 @@ export const title = (page: Page) => page.getByRole("heading", { level: 1 });
 export async function loaded(page: Page): Promise<void> {
   await expect(title(page)).toBeVisible();
   await expect(page.getByText("Chargement…")).toHaveCount(0);
+  await expect(page.getByText("Vérification du lien…")).toHaveCount(0);
   await expect(page.locator(".tile-value", { hasText: "…" })).toHaveCount(0);
 }
 

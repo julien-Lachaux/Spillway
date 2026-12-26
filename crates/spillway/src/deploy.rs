@@ -581,7 +581,7 @@ pub fn deploy(
 pub struct Stepped {
     /// The same step again when the key is still to be added.
     pub next: Step,
-    /// The deploy key to add by hand.
+    /// The deploy key to add by hand. With the step `clone`, it is there but cannot write.
     pub key: Option<PreparedKey>,
     /// Once the last step is done.
     pub workspace: Option<Workspace>,
@@ -624,8 +624,15 @@ pub fn step(
             }
         }
         Step::Clone => {
-            clone_step(environment, full, actor, report)?;
-            stepped.next = Step::Workspace;
+            match clone_step(environment, full, actor, report) {
+                Ok(_) => stepped.next = Step::Workspace,
+                // To be added again: the operator needs to see it.
+                Err(why) if why.code == "key_read_only" => {
+                    report.note(&why.message);
+                    stepped.key = Some(prepare(environment, full, false, actor)?);
+                }
+                Err(why) => return Err(why),
+            }
         }
         Step::Workspace => {
             let project = cloned_project(environment, full, actor)?;

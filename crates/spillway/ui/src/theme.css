@@ -2611,7 +2611,6 @@ tr.is-stale > td a {
 .guided-step h1 {
   font-size: 22px;
   line-height: 1.25;
-  outline: none;
 }
 
 .guided-step .say {
@@ -2797,4 +2796,87 @@ tr.is-stale > td a {
   .guided-picture .hot {
     border-color: CanvasText;
   }
+}
+
+.checks {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.checks li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+
+.checks p {
+  margin: 0;
+}
+
+.checks .reason,
+.checks .reason + p {
+  margin: 2px 0 6px;
+}
+
+.checks .mark {
+  color: var(--color-muted);
+}
+
+.checks li[data-state="good"] .mark {
+  color: var(--color-ok);
+}
+
+.checks li[data-state="failed"] .mark {
+  color: var(--color-danger);
+}
+
+.form .actions,
+.unfinished .actions,
+main > .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.form .actions {
+  justify-content: flex-end;
+}
+
+.unfinished ul {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.unfinished li,
+.deployment .split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.choices .choice .detail {
+  display: block;
+}
+
+.stepper .detail {
+  display: block;
+}
+
+.form h2[tabindex="-1"] {
+  margin: 4px 0 8px;
+}
+
+.deployment + .actions {
+  margin-top: 12px;
 }

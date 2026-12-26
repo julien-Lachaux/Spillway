@@ -354,15 +354,25 @@ fn github_is_linked_and_a_project_created_without_the_token_leaving_the_keychain
         "a deployment that stopped is resumed, not started over"
     );
 
+    let clone = |write: bool| {
+        env(
+            &home,
+            "repo.clone",
+            json!({"project": "demo", "forge": "github.com", "dir": "/d",
+                   "remote": "github/octo/demo", "default_branch": "main",
+                   "key": {"fingerprint": "SHA256:deploy", "read": true, "write": write},
+                   "has_up_command": true, "min_version": null, "last_fetch": null}),
+        );
+    };
+
+    // A key added without write access is given again, and the step stays the next one.
+    clone(false);
+    let stepped = run("project_step", of.clone()).unwrap();
+    assert_eq!(stepped["next"], "clone");
+    assert_eq!(stepped["key"]["public_key"], "ssh-ed25519 AAAA");
+
     // Retried alone: nothing of the earlier steps is run again.
-    env(
-        &home,
-        "repo.clone",
-        json!({"project": "demo", "forge": "github.com", "dir": "/d",
-               "remote": "github/octo/demo", "default_branch": "main",
-               "key": {"fingerprint": "SHA256:deploy", "read": true, "write": true},
-               "has_up_command": true, "min_version": null, "last_fetch": null}),
-    );
+    clone(true);
     let (calls, sent) = (home.read("calls"), home.read("requests"));
     assert_eq!(
         run("project_step", of.clone()).unwrap()["next"],

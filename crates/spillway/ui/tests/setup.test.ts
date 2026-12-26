@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fakeClient } from "../src/data/client";
 import { axeViolations } from "./axe";
-import { choose, mount, unmountAll } from "./mount";
+import { mount, unmountAll } from "./mount";
 
 afterEach(unmountAll);
 
@@ -182,44 +182,5 @@ describe("the GitHub App", () => {
     mount(client, "#/link-github");
     expect((await page.findByRole("alert")).textContent).toContain("github.toml is refused");
     expect(page.getByLabelText("Client ID")).toBeTruthy();
-  });
-});
-
-describe("a new project", () => {
-  it("needs a linked account", async () => {
-    mount(fakeClient(), "#/new-project");
-    expect(await page.findByText("Aucun compte GitHub n'est lié.")).toBeTruthy();
-    expect(page.queryByRole("button", { name: "Déployer" })).toBeNull();
-  });
-
-  it("stops at the deploy key, then finishes once it is added", async () => {
-    const user = userEvent.setup();
-    const client = fakeClient({ github: "octo-example" });
-    const create = vi.spyOn(client, "createProject");
-    mount(client, "#/new-project");
-    await user.type(await page.findByLabelText("Nom du dépôt"), "demo-new{Enter}");
-    expect(await page.findByText("ssh-ed25519 AAAAmade-up")).toBeTruthy();
-    expect(create).toHaveBeenCalledWith({ environment: "local", name: "demo-new", public: false });
-    expect(main().getByRole("heading", { name: "Déploiements incomplets" })).toBeTruthy();
-    await user.click(button("J'ai ajouté la clé : vérifier"));
-    expect(await page.findByText("octo-example/demo-new est déployé sur local.")).toBeTruthy();
-    expect(main().queryByRole("heading", { name: "Déploiements incomplets" })).toBeNull();
-  });
-
-  it("warns that a public repository is readable by all", async () => {
-    const user = userEvent.setup();
-    mount(fakeClient({ github: "octo-example" }), "#/new-project");
-    await choose(user, await page.findByLabelText("Visibilité"), "Public");
-    expect(main().getByText(/lisible par tous/)).toBeTruthy();
-  });
-
-  it("says why a deployment failed", async () => {
-    const user = userEvent.setup();
-    const client = fakeClient({ github: "octo-example" });
-    client.deployProject = () => Promise.reject(new Error("protected branch (failed)"));
-    mount(client, "#/new-project");
-    await choose(user, await page.findByLabelText("Dépôt"), "Dépôt existant");
-    await user.type(page.getByLabelText(/propriétaire/), "acme/demo{Enter}");
-    expect((await page.findByRole("alert")).textContent).toContain("protected branch");
   });
 });

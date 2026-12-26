@@ -45,10 +45,7 @@ impl Trouble {
     /// The refusal, which names the program.
     pub fn of(&self, name: &str) -> Failure {
         let (code, message) = match self {
-            Self::Missing => (
-                "program_missing",
-                format!("{name} is not on this workstation"),
-            ),
+            Self::Missing => ("program_missing", missing(name)),
             Self::Unsafe(path) => (
                 "program_unsafe",
                 format!(
@@ -71,6 +68,15 @@ impl Trouble {
             ..failed(message)
         }
     }
+}
+
+fn missing(name: &str) -> String {
+    format!("{name} is not on this workstation")
+}
+
+/// Whether a local call failed because its program is not there.
+pub fn is_missing(why: &str, name: &str) -> bool {
+    why.contains(&missing(name))
 }
 
 /// Where the application puts the programs it installs: a folder of its own, so that it never
