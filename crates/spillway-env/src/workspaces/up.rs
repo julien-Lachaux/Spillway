@@ -274,11 +274,19 @@ async fn start(context: &Context<'_>, record: &mut Record) -> Result<(), Contrac
             None => How::Nothing,
         };
     // Replacing the containers of the workspace would take the agent's away.
-    if how == How::Containers && agent::is_busy(context, &record.slug).await? {
+    let earlier = how != How::Containers && application::was_started(context, &record.slug);
+    if (how == How::Containers || earlier) && agent::is_busy(context, &record.slug).await? {
         return Err(ContractError::new(
             ErrorCode::Busy,
             "an agent is at work in this workspace: its containers are not replaced meanwhile",
         ));
+    }
+    if earlier {
+        context
+            .events
+            .step("containers", "removing the containers of an earlier up");
+        let engine = context.engine_for_changes()?;
+        application::remove(context, engine.as_ref(), &record.slug).await?;
     }
     if how == How::Nothing {
         // An earlier definition may have had an application.

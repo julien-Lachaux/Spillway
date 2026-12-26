@@ -97,7 +97,7 @@ pub fn plan(application: Application<'_>) -> Result<ApplicationPlan, EngineError
     let labels = Labels::new(ObjectKind::Workspace, environment)?
         .with(LABEL_PROJECT, project)?
         .with(LABEL_WORKSPACE, workspace.slug())?;
-    let inside = NetworkName::new(object(workspace, "inside"))?;
+    let inside = inside(workspace)?;
     // The front looks for this one on the shared network too: the prefix is the workspace's, which
     // the audit lets nobody else take. The declared name is not in it.
     let app = object(workspace, "app");
@@ -184,6 +184,37 @@ pub fn plan(application: Application<'_>) -> Result<ApplicationPlan, EngineError
     })
 }
 
+fn inside(workspace: &WorkspaceNames) -> Result<NetworkName, EngineError> {
+    NetworkName::new(object(workspace, "inside"))
+}
+
+/// Remove the containers of the workspace and the application's network. Its volumes stay.
+pub async fn remove(
+    engine: &dyn ContainerEngine,
+    scope: &Scope,
+    workspace: &WorkspaceNames,
+) -> Result<(), EngineError> {
+    clear(engine, scope, &inside(workspace)?).await
+}
+
+async fn clear(
+    engine: &dyn ContainerEngine,
+    scope: &Scope,
+    network: &NetworkName,
+) -> Result<(), EngineError> {
+    let opts = RemoveOpts {
+        force: true,
+        anonymous_volumes: true,
+    };
+    for container in workspace::containers(engine, scope).await? {
+        engine.remove(&container.id, opts).await?;
+    }
+    match engine.remove_network(network).await {
+        Ok(_) | Err(EngineError::NotFound(_)) => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
 /// Replace the application: the containers of the workspace are removed, its volumes stay. The
 /// images must already be on the environment: no registry is contacted. After an error, what was
 /// started stays, for its logs to be read.
@@ -195,18 +226,9 @@ pub async fn start(
     for spec in plan.containers.iter().chain([&plan.front]) {
         engine.ensure_image(&spec.image, PullPolicy::Never).await?;
     }
-    let opts = RemoveOpts {
-        force: true,
-        anonymous_volumes: true,
-    };
-    for container in workspace::containers(engine, scope).await? {
-        engine.remove(&container.id, opts).await?;
-    }
-    // One that exists is taken as it is by `ensure_network`, and may have a route to the outside.
-    match engine.remove_network(&plan.network.name).await {
-        Ok(_) | Err(EngineError::NotFound(_)) => {}
-        Err(error) => return Err(error),
-    }
+    // The network too: one that exists is taken as it is by `ensure_network`, and may have a route
+    // to the outside.
+    clear(engine, scope, &plan.network.name).await?;
     engine.ensure_network(&plan.network).await?;
     for volume in &plan.volumes {
         engine.ensure_volume(volume).await?;

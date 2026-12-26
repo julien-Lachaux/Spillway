@@ -38,6 +38,30 @@ pub fn forget(context: &Context<'_>, slug: &str) -> Result<(), ContractError> {
     }
 }
 
+/// Whether an earlier `up` created the application of the workspace, while its project was an
+/// isolated one.
+pub fn was_started(context: &Context<'_>, slug: &str) -> bool {
+    front_dir(context, slug).symlink_metadata().is_ok()
+}
+
+/// Remove what [`start`] created, but the volumes: the names are free again for the project's own
+/// command.
+pub async fn remove(
+    context: &Context<'_>,
+    engine: &dyn ContainerEngine,
+    slug: &str,
+) -> Result<(), ContractError> {
+    let workspace = WorkspaceNames::new(slug).map_err(engine_error)?;
+    let scope = {
+        let _environment = context.store.lock_environment()?;
+        context.scope(slug, &context.store.load_all()?)?
+    };
+    application::remove(engine, &scope, &workspace)
+        .await
+        .map_err(engine_error)?;
+    forget(context, slug)
+}
+
 fn refused(why: impl Into<String>) -> ContractError {
     ContractError::new(ErrorCode::HookFailed, why)
 }

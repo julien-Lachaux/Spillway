@@ -416,10 +416,13 @@ capabilities = ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]
 - **Files.** The root file system is read-only. Give a volume or a `tmpfs` to each folder that is
   written to. Volumes are kept by the next `workspace up` and removed by `workspace down`.
 - **Limits.** Each container has the environment's (`SPILLWAY_WORKSPACE_CONTAINER_*`).
-  `[workspace.limits]` can lower them, not raise them.
+  `[workspace.limits]` can lower them, not raise them. They are not shared out: a workspace that
+  declares 8 containers, the most there can be, can use 8 times as much. Count with it when you set them.
 - **Start.** The one that serves starts last, without waiting for the others to be ready: it has to
   try again until they are. A container that stops is not started again.
 - `workspace up` answers `busy` while an agent works in the workspace.
+- **Back to `shared`.** The next `workspace up` removes these containers, then runs the project's command.
+  The volumes stay until `workspace down`.
 
 These containers get `SPILLWAY_WORKSPACE_SLUG`, `SPILLWAY_WORKSPACE_HOST` and `SPILLWAY_WORKSPACE_URL`.
 No approval is asked for: nothing of the project runs on the environment.

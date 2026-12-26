@@ -2649,6 +2649,36 @@ fn an_isolated_workspace_runs_the_containers_it_declares() {
 }
 
 #[test]
+fn a_project_that_is_no_longer_isolated_gets_the_names_of_its_containers_back() {
+    let m = Machine::with_application(&application("port = 3000"));
+    data(&m.up("feat"));
+    assert_eq!(m.containers(), 3);
+
+    // The base branch and the worktree both say so: the project's command is approved again.
+    m.write("home/spillway/demo/repo/.spillway/project.toml", DEFINITION);
+    m.commit(&m.repo("demo"));
+    data(&m.approve(&[]));
+    let tree = m.worktree("demo-feat");
+    fs::write(tree.join(".spillway/project.toml"), DEFINITION).unwrap();
+    m.write("engine/log", "");
+    let done = m.up("feat");
+    let log = m.read("engine/log");
+    for name in [
+        "ws-demo-feat-web",
+        "ws-demo-feat_app",
+        "ws-demo-feat_app_db",
+    ] {
+        assert!(log.contains(&format!("rm {}\n", id_of(name))), "{log}");
+    }
+    assert!(!log.contains("volume rm"), "{log}");
+    assert_ne!(m.read("received"), "");
+    data(&done);
+    assert!(!m
+        .path("home/.local/state/spillway/fronts/demo-feat")
+        .exists());
+}
+
+#[test]
 fn an_application_that_cannot_be_created_fails_the_workspace() {
     let m = Machine::with_application(&application(""));
     let error = failure(&m.up("feat"), "hook_failed");
