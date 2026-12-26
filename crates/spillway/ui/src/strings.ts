@@ -1460,7 +1460,13 @@ export const approvalText = {
   ruleTitle: (rule: string, environment: string) => `Activer « ${rule} » sur ${environment} ?`,
   ruleLead: "Sur un environnement distant, seul le compte opérateur active une règle : elle lancera du travail sans vous.",
   ruleEnable: "Activer",
-  settingsAbout: "Approuver une commande ou activer une règle utilise votre clé opérateur, distincte du compte des agents.",
+  levelTitle: (title: string, level: number) => `Valider le niveau ${level} pour « ${title} » ?`,
+  levelLead: (repository: string) =>
+    `Sur un environnement distant, seul le compte opérateur valide un niveau. Votre accord vaut pour cette tâche seulement, dans le dépôt ${repository}.`,
+  levelApprove: "Valider",
+  helpLevel: "Demandée pour cette validation, puis oubliée.",
+  settingsAbout:
+    "Approuver une commande, activer une règle ou valider un niveau à distance utilise votre clé opérateur, distincte du compte des agents.",
   agent: "Utiliser ssh-agent",
   agentOn: "La clé chargée avec ssh-add sert directement.",
   agentOff: "Désactivé : la phrase secrète est demandée une fois par lot d'approbations.",
@@ -1565,6 +1571,12 @@ export const levelText = {
     `Je valide maintenant les modèles du niveau ${top} ci-dessous pour cette tâche seulement, tentatives et relectures comprises. Sinon, elle attend ma validation.`,
   approvalRefused: "La tâche est créée, mais la validation a été refusée. La tâche attend toujours votre validation.",
   openCreated: "Voir la tâche",
+  createdWaits: "La tâche est créée ; sans votre validation, elle attend.",
+  remote: (repository: string) =>
+    `L'orchestrateur est distant : seul le compte opérateur valide, pour le dépôt ${repository}.`,
+  noRepository:
+    "Validation impossible d'ici : le dépôt de ce projet est inconnu, ou diffère d'un environnement à l'autre.",
+  recorded: "Validation enregistrée. L'orchestrateur la prend en compte en moins d'une minute.",
   byDefault: {
     project: (top: number) => `Ce projet utilise le niveau ${top} par défaut : il remplace le niveau choisi.`,
     role: (top: number) => `Ce rôle d'agent utilise le niveau ${top} par défaut : il remplace le niveau choisi.`,

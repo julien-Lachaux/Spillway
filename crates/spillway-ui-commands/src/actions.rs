@@ -569,8 +569,25 @@ impl<F: Fleet> App<F> {
     /// An approval is only ever asked for the highest level: that is the one approved, also for
     /// a task of a lower level that failures moved up. Without a matrix on this workstation, the
     /// level of the task.
-    pub(crate) fn task_approve(&self, orchestrator: &str, task: &str) -> Result<(), CommandError> {
+    ///
+    /// On a remote orchestrator only the operator account approves, for the `repository` the
+    /// operator was shown: that account cannot read the tasks, so it is told which one.
+    pub(crate) fn task_approve(
+        &self,
+        orchestrator: &str,
+        task: &str,
+        repository: Option<String>,
+        passphrase: Option<String>,
+    ) -> Result<(), CommandError> {
         self.usable_orchestrator(orchestrator)?;
+        let operator = if self.is_remote(orchestrator)? {
+            let repository = repository.ok_or_else(|| {
+                CommandError::new("invalid_request", "the repository of the task is needed")
+            })?;
+            Some((repository, self.operator_key(passphrase)?))
+        } else {
+            None
+        };
         let shown = self.task_command(orchestrator, "task.show", json!({ "task": task }))?;
         let level = shown
             .get("task")
@@ -582,8 +599,21 @@ impl<F: Fleet> App<F> {
             Ok(matrix) if waits => u64::from(matrix.top_level()),
             _ => level,
         };
-        let args = json!({ "task": task, "level": level, "by": "operator" });
-        self.task_action(orchestrator, "task.approve", args)
+        let mut args = json!({ "task": task, "level": level, "by": "operator" });
+        let Some((repository, (key, unlock))) = operator else {
+            return self.task_action(orchestrator, "task.approve", args);
+        };
+        args["repo"] = json!(repository);
+        let Value::Object(args) = args else {
+            return Err(CommandError::answer());
+        };
+        let program = Program::Orchestrator;
+        let done =
+            self.fleet
+                .operator_call(orchestrator, &key, &unlock, program, "task.approve", args);
+        self.changed();
+        done?;
+        Ok(())
     }
 
     pub(crate) fn task_lower_level(

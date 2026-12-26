@@ -38,7 +38,7 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | `task.show`, `task.log` | `task` | Non |
 | `configuration.import` (opérateur) | `matrix` (le texte de `routing.toml`), `environments[]?` (`name`, `address`, `fingerprint`, `host_key`), `shared_agents?` | Oui |
 | `project.assign` (opérateur) | `project`, `environments[]`, `max_attempts?` (1 à 100, 6 par défaut), `session_timeout_seconds?` (60 à 86400, 7200 par défaut) | Oui |
-| `task.approve` (opérateur) | `task`, `level`, `by`, `reason?` | Oui |
+| `task.approve` (opérateur) | `task`, `level`, `by`, `reason?` ; et `repo` [sur un environnement distant](#approuver-le-niveau-le-plus-haut) | Oui |
 | `task.lower-level` (opérateur) | `task`, `level` | Oui |
 | `task.stop`, `task.retry` | `task` | Oui |
 | `task.review` (opérateur) | `task` | Oui |
@@ -184,7 +184,7 @@ Toutes les 5 secondes, la tâche la plus ancienne d'abord :
 
 | Attend | Sens |
 | --- | --- |
-| `approval` | le niveau le plus haut : `task.approve`, ou `task.lower-level` |
+| `approval` | le niveau le plus haut : [`task.approve`](#approuver-le-niveau-le-plus-haut), ou `task.lower-level` |
 | `no_environment`, `limit`, `no_model` | regardé de nouveau après 30 secondes |
 | `operator` | quelque chose a été refusé (voir le journal de la tâche), réessayé après 5 minutes |
 | `environment_unreachable` | tourne toujours là-bas ; jamais relancée ailleurs |
@@ -207,6 +207,31 @@ attend aussi.
 
 Les requêtes qui changent quelque chose sont traitées une à la fois, et `task.stop` appelle l'environnement. Un seul
 `workspace.up` à la fois : s'il est long, il retarde les autres tâches.
+
+## Approuver le niveau le plus haut
+
+Une approbation vaut pour une tâche d'un dépôt, et sert à toutes les tentatives suivantes de cette tâche.
+
+**Sur un environnement distant, seul le compte opérateur approuve** : envoyez la requête à la machine de l'orchestrateur
+sous ce compte, avec le dépôt de la tâche (`owner/repo`). Le compte des agents reçoit `not_permitted`.
+
+```bash
+echo '{"contract":1,"command":"task.approve","actor":"operator","args":{"task":"<task-id>",
+  "repo":"acme/demo-site","level":5,"by":"operator"}}' | ssh dev-operator spillway-orchestrator rpc
+```
+
+- L'approbation est dans `/var/lib/spillway/operator/levels.json`, admis aux mêmes conditions que les
+  [approbations de commandes](spillway-env.md#approbation-des-commandes-du-projet). S'il ne peut pas l'être, rien n'est
+  approuvé et le journal de la tâche dit pourquoi. `serve` la recopie dans le journal des tentatives quand une tentative
+  s'en sert ; celle qui n'est que dans ce journal, ou enregistrée avec `spillway-log approve`, n'y compte pas.
+- Le compte opérateur ne peut pas lire les tâches, donc ni la tâche, ni le dépôt, ni le niveau ne sont vérifiés, et la
+  réponse le dit (`note`). `serve` regarde de nouveau en moins d'une minute : une tâche qui attend encore n'est pas celle
+  qui a été approuvée.
+- La dernière approbation d'une tâche remplace la précédente. Les 300 plus récentes sont gardées.
+- Les tâches approuvées avant cette version sont à approuver de nouveau.
+
+Sur un environnement local il n'y a qu'un compte et l'acteur est déclaré : l'approbation est dans le journal des
+tentatives, et `repo` ne se donne pas.
 
 ## Règles
 
@@ -305,7 +330,7 @@ supprime ensuite le workspace, sans `force`.
 remises en attente), importe ses tâches une à une sur le nouvel orchestrateur, l'y attribue et libère l'ancien. Un échec
 avant la libération le rend à l'ancien. Un projet qui travaille sur `local` ne se déplace pas, car `local` est une autre
 machine pour le nouvel orchestrateur, et celui-ci doit connaître ses environnements (`configure`). Les approbations
-restent dans le journal de l'ancienne machine : une tâche du niveau le plus haut a de nouveau besoin de `task.approve`.
+restent sur l'ancienne machine : une tâche du niveau le plus haut a de nouveau besoin de `task.approve`.
 Ses règles sont désactivées sur le nouveau, quoi que dise l'ancien : `task move` liste celles à activer de nouveau. Les
 événements du journal restent là où ils ont été écrits.
 
@@ -321,4 +346,4 @@ fichier JSON par tâche. Les consignes peuvent contenir du code privé : le doss
 ou `failed` est retirée 90 jours après sa dernière entrée de journal ; une tâche `done` dont le workspace reste à
 supprimer est gardée. Au démarrage, `serve` reprend d'après les fichiers : une tâche en cours dont la session a disparu
 est une tentative en échec (`interrupted`).
-<!-- translates: f16b1885d510dde446c8fa9966b2f83593749229 -->
+<!-- translates: f1faa18d00e31523c625f1494ecb939140969104 -->

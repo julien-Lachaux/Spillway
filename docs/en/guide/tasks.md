@@ -32,7 +32,7 @@ After two failures (red tests, refused review), the task moves up a level. It ne
 
 | The task waits for | What to do |
 | --- | --- |
-| validation de l'opérateur | approve the highest level with **Valider le niveau 5** |
+| validation de l'opérateur | approve the highest level with **Valider le niveau 5**; a remote orchestrator asks for your operator key |
 | aucun environnement, limite atteinte | free a place, or raise the limit |
 | aucun modèle | wait for the quotas, or complete the matrix |
 | une décision de l'opérateur | read the log of the task: something was refused |

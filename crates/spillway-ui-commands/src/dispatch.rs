@@ -193,6 +193,15 @@ struct OfTask {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct ApproveTask {
+    orchestrator: String,
+    task: String,
+    repository: Option<String>,
+    passphrase: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Publish {
     orchestrator: String,
     task: String,
@@ -792,7 +801,6 @@ impl<F: Fleet> App<F> {
             }
             "task_stop"
             | "task_retry"
-            | "task_approve"
             | "task_review"
             | "task_publication_recap"
             | "task_publication"
@@ -810,9 +818,12 @@ impl<F: Fleet> App<F> {
                     "task_sync" => result(self.task_sync(&a.orchestrator, &a.task)),
                     "task_done" => result(self.task_done(&a.orchestrator, &a.task)),
                     "task_stop" => result(self.task_stop(&a.orchestrator, &a.task)),
-                    "task_retry" => result(self.task_retry(&a.orchestrator, &a.task)),
-                    _ => result(self.task_approve(&a.orchestrator, &a.task)),
+                    _ => result(self.task_retry(&a.orchestrator, &a.task)),
                 }
+            }
+            "task_approve" => {
+                let a: ApproveTask = arguments(args)?;
+                result(self.task_approve(&a.orchestrator, &a.task, a.repository, a.passphrase))
             }
             "task_lower_level" => {
                 let a: Lowered = arguments(args)?;

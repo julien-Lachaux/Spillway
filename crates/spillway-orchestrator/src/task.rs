@@ -189,7 +189,8 @@ pub struct Task {
     /// Raised at each change: the scheduler changes only the task it looked at.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub revision: u64,
-    /// The approval of the operator, in the journal.
+    /// The approval of the operator, in the journal. Not used where the operator account approves:
+    /// see `approval`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approval: Option<String>,
     /// The session that runs.

@@ -2,16 +2,18 @@
 import { computed, nextTick, reactive, ref, useId, watch } from "vue";
 
 import DialogAction from "../components/DialogAction.vue";
+import LevelApproval from "../components/LevelApproval.vue";
 import LevelModels from "../components/LevelModels.vue";
 import SelectBox from "../components/SelectBox.vue";
 import { usePerform } from "../actions";
+import { useSshAgent } from "../approvals";
 import FailureNote from "../components/FailureNote.vue";
 import { explain, type Explained } from "../failure";
 import type { DataClient } from "../data/client";
 import values from "../data/task-values.json";
 import type { Orchestrator } from "../data/types";
 import { topByDefault, topOf, useMatrix } from "../matrix";
-import { cardId, type Project } from "../model";
+import { cardId, repositoryOf, type Project } from "../model";
 import { href } from "../route";
 import { formText, levelName, levelText, taskType, text } from "../strings";
 
@@ -74,6 +76,15 @@ const byDefault = computed(() =>
 const picked = computed(() => (byDefault.value ? top.value : form.level));
 /** A level that waits for the operator, who may validate it with the creation. */
 const askable = computed(() => !byDefault.value && form.level >= top.value);
+const remote = computed(() => target.value !== undefined && target.value.orchestrator !== "local");
+/** What the operator account is told on a remote orchestrator. */
+const repository = computed(() =>
+  repositoryOf(target.value?.project ?? "", props.projects.flatMap((p) => p.clones.map((c) => c.repository))),
+);
+const sshAgent = useSshAgent();
+/** The task that was just created and whose validation needs the operator key. */
+const asking = ref<{ orchestrator: string; id: string; title: string; repository: string; level: number } | null>(null);
+const link = (orchestrator: string, task: string) => href("tasks", `${orchestrator}/${task}`);
 // A validation is for what was on screen when it was ticked.
 watch(
   () => [form.target, form.level, form.agent],
@@ -88,7 +99,7 @@ const perform = usePerform();
 
 async function create(): Promise<void> {
   const to = target.value;
-  if (!to || busy.value || refused.value) return;
+  if (!to || busy.value || refused.value || asking.value) return;
   const card = form.card.trim();
   const found = card ? cardId(card) : null;
   if (card && !found) {
@@ -96,6 +107,7 @@ async function create(): Promise<void> {
     return;
   }
   const approve = askable.value && form.approveNow;
+  const named = remote.value ? repository.value : null;
   busy.value = true;
   failure.value = null;
   try {
@@ -114,23 +126,37 @@ async function create(): Promise<void> {
         ...(found ? { card: { id: found, title: form.title.trim(), list: form.list.trim() } } : {}),
       });
     }, text.taskCreated);
-    const link = href("tasks", `${to.orchestrator}/${task}`);
+    const created = link(to.orchestrator, task);
+    if (approve && named && !sshAgent.value) {
+      asking.value = { orchestrator: to.orchestrator, id: task, title: form.title.trim(), repository: named, level: top.value };
+      return;
+    }
     if (approve) {
       try {
-        await perform(() => props.client.approveTask(to.orchestrator, task), text.approved);
+        await perform(
+          () => props.client.approveTask(to.orchestrator, task, named ? { repository: named } : undefined),
+          named ? levelText.recorded : text.approved,
+        );
       } catch (error) {
-        refused.value = { link, why: explain(error) };
+        refused.value = { link: created, why: explain(error) };
         await nextTick();
         createdLink.value?.focus();
         return;
       }
     }
-    location.hash = link;
+    location.hash = created;
   } catch (error) {
     failure.value = explain(error);
   } finally {
     busy.value = false;
   }
+}
+
+/** Validated or not, the task exists: its page says where it is. */
+function leave(): void {
+  const { orchestrator, id } = asking.value!;
+  asking.value = null;
+  location.hash = link(orchestrator, id);
 }
 </script>
 
@@ -187,7 +213,8 @@ async function create(): Promise<void> {
     <div v-if="target" class="level-box">
       <p v-if="byDefault">{{ levelText.byDefault[byDefault](top) }}</p>
       <p v-else-if="picked >= top">{{ levelText.topWaits(top) }}</p>
-      <label v-if="askable" class="check">
+      <p v-if="askable && remote && !repository" class="detail">{{ levelText.noRepository }}</p>
+      <label v-else-if="askable" class="check">
         <input v-model="form.approveNow" type="checkbox" />
         <span>{{ levelText.approveNow(top) }}</span>
       </label>
@@ -237,4 +264,14 @@ async function create(): Promise<void> {
     </template>
     <p v-if="failure"><FailureNote :failure="failure" /></p>
   </form>
+  <LevelApproval
+    v-if="asking"
+    :client="client"
+    :orchestrator="asking.orchestrator"
+    :task="asking"
+    :level="asking.level"
+    :repository="asking.repository"
+    created
+    @close="leave"
+  />
 </template>

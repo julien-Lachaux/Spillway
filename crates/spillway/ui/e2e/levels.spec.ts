@@ -40,3 +40,29 @@ test("a level 5 task is validated with its creation, by keyboard", async ({ page
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("A title");
   await expect(page.getByRole("button", { name: "Valider le niveau 5" })).toHaveCount(0);
 });
+
+test("on a remote orchestrator, the operator key is asked for, by keyboard", async ({ page }) => {
+  await open(page, "#/orchestrator/projects");
+  await page.getByRole("button", { name: "Service sur dev-server-1 : déplacer demo-api" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Basculer" }).click();
+  await expect(page.getByText("Orchestrateur de demo-api : service sur dev-server-1.")).toBeAttached();
+  await page.evaluate(() => (location.hash = "#/tasks/dev-server-1%2Ft-4"));
+
+  const button = page.getByRole("button", { name: "Valider le niveau 5" });
+  await button.focus();
+  await page.keyboard.press("Enter");
+  const field = page.getByLabel("Phrase secrète de la clé opérateur");
+  await expect(field).toBeFocused();
+  await expect(page.getByRole("dialog")).toContainText("dans le dépôt acme/demo-api");
+  expect(await axeViolations(page)).toEqual([]);
+  await field.fill("wrong");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText("n'ouvre pas la clé opérateur");
+  await expect(field).toBeFocused();
+  await field.fill("made up");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/^Validation enregistrée/)).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // Recorded, and not read by the orchestrator yet: the button is still there, and has the focus.
+  await expect(button).toBeFocused();
+});

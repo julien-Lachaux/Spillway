@@ -12,7 +12,8 @@ test("each method invokes its command with the names of the contract", async () 
 
   await client.listEnvironments();
   await client.workspaceDown("dev-1", "a-slug");
-  await client.approveTask("dev-1", "t1");
+  await client.approveTask("local", "t1");
+  await client.approveTask("dev-1", "t1", { repository: "acme/demo", passphrase: "x" });
   await client.markRead(["x"]);
   await client.markRead(["x"], false);
   await client.notices();
@@ -24,7 +25,8 @@ test("each method invokes its command with the names of the contract", async () 
   expect(invoke.mock.calls).toEqual([
     ["list_environments", {}],
     ["workspace_down", { environment: "dev-1", slug: "a-slug" }],
-    ["task_approve", { orchestrator: "dev-1", task: "t1" }],
+    ["task_approve", { orchestrator: "local", task: "t1" }],
+    ["task_approve", { orchestrator: "dev-1", task: "t1", repository: "acme/demo", passphrase: "x" }],
     ["mark_read", { ids: ["x"], read: true }],
     ["mark_read", { ids: ["x"], read: false }],
     ["notices", {}],
