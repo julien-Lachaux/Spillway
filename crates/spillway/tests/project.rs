@@ -736,8 +736,8 @@ fn base64(text: &str) -> String {
 fn the_mode_of_the_agents_changes_by_a_pull_request() {
     let home = with_definition(DEFINITION, &base64(DEFINITION));
     let show = ["project", "mode", "acme/demo"];
-    assert_eq!(ok(&home.run(&show)), "shared\n");
-    let same = home.run(&["project", "mode", "acme/demo", "shared"]);
+    assert_eq!(ok(&home.run(&show)), "standard\n");
+    let same = home.run(&["project", "mode", "acme/demo", "standard"]);
     assert_eq!(same.status.code(), Some(0));
     home.api(
         "POST api.github.com/repos/acme/demo/pulls",
@@ -785,7 +785,7 @@ fn a_mode_that_cannot_be_asked_for_leaves_no_clone() {
     let o = home.run(&["project", "mode", "acme/demo", "sandbox"]);
     assert_eq!(o.status.code(), Some(2));
     home.write("refused", "");
-    let shared = ["project", "mode", "acme/demo", "shared"];
+    let shared = ["project", "mode", "acme/demo", "standard"];
     fails(&home.run(&shared), "cannot push: no access");
     let clones = home.path(".local/state/spillway/client/mode");
     assert_eq!(fs::read_dir(clones).unwrap().count(), 0);

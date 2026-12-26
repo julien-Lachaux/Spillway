@@ -14,15 +14,15 @@ const MAX_ENTRIES: usize = 1000;
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct IsolationModes {
     pub container: usize,
-    pub shared: usize,
-    /// Definitions that cannot be read, counted in `shared`, the mode without protection.
+    pub standard: usize,
+    /// Definitions that cannot be read, counted in `standard`, the mode without protection.
     pub unreadable: usize,
 }
 
 impl IsolationModes {
-    /// A `shared` agent owns every worktree, those of `container` projects included.
+    /// A `standard` agent owns every worktree, those of `container` projects included.
     pub fn mixed(&self) -> bool {
-        self.container > 0 && self.shared > 0
+        self.container > 0 && self.standard > 0
     }
 
     /// Whether `environment.check` passes.
@@ -33,10 +33,10 @@ impl IsolationModes {
     pub fn message(&self) -> String {
         let mut text = if self.mixed() {
             format!(
-                "projects mix agent isolation modes ({} container, {} shared): the \
-                 shared agents can reach every worktree, which cancels the protection of the \
+                "projects mix agent isolation modes ({} container, {} standard): the \
+                 standard agents can reach every worktree, which cancels the protection of the \
                  others",
-                self.container, self.shared
+                self.container, self.standard
             )
         } else if self.container > 0 {
             format!(
@@ -44,11 +44,14 @@ impl IsolationModes {
                 self.container
             )
         } else {
-            format!("no project isolates its agents ({} shared)", self.shared)
+            format!(
+                "no project isolates its agents ({} standard)",
+                self.standard
+            )
         };
         if self.unreadable > 0 {
             text.push_str(&format!(
-                "; {} project definitions cannot be read, counted as shared",
+                "; {} project definitions cannot be read, counted as standard",
                 self.unreadable
             ));
         }
@@ -61,9 +64,9 @@ pub fn isolation_modes(root: &Path) -> IsolationModes {
     for repo in repos(root) {
         match uses_containers(&repo) {
             Some(true) => modes.container += 1,
-            Some(false) => modes.shared += 1,
+            Some(false) => modes.standard += 1,
             None => {
-                modes.shared += 1;
+                modes.standard += 1;
                 modes.unreadable += 1;
             }
         }
@@ -110,7 +113,7 @@ fn uses_containers(repo: &Path) -> Option<bool> {
     asks_for_containers(std::str::from_utf8(&bytes).ok()?)
 }
 
-/// `agents.isolation` of the text of a definition, `shared` when it says nothing. `None`: it
+/// `agents.isolation` of the text of a definition, `standard` when it says nothing. `None`: it
 /// cannot be understood.
 pub fn asks_for_containers(definition: &str) -> Option<bool> {
     let definition: toml::Table = definition.parse().ok()?;
@@ -119,7 +122,7 @@ pub fn asks_for_containers(definition: &str) -> Option<bool> {
         None => None,
     };
     match isolation.map(toml::Value::as_str) {
-        None | Some(Some("shared")) => Some(false),
+        None | Some(Some("standard")) => Some(false),
         Some(Some("container")) => Some(true),
         Some(_) => None,
     }
@@ -153,17 +156,17 @@ mod tests {
         std::fs::create_dir(root.join("not-a-project")).unwrap();
         std::fs::write(root.join("file"), "").unwrap();
         let modes = isolation_modes(root);
-        assert_eq!((modes.container, modes.shared), (2, 0));
+        assert_eq!((modes.container, modes.standard), (2, 0));
         assert!(!modes.mixed());
         assert!(modes.ok());
         assert!(modes.message().contains("in containers (2)"));
 
         project(root, "three", None);
         let modes = isolation_modes(root);
-        assert_eq!((modes.container, modes.shared), (2, 1));
+        assert_eq!((modes.container, modes.standard), (2, 1));
         assert!(modes.mixed());
         assert!(!modes.ok());
-        assert!(modes.message().contains("2 container, 1 shared"));
+        assert!(modes.message().contains("2 container, 1 standard"));
     }
 
     #[test]
@@ -180,7 +183,10 @@ mod tests {
         }
         project(dir.path(), "f", Some("[agents]\nreviewer = {}"));
         let modes = isolation_modes(dir.path());
-        assert_eq!((modes.container, modes.shared, modes.unreadable), (0, 6, 5));
+        assert_eq!(
+            (modes.container, modes.standard, modes.unreadable),
+            (0, 6, 5)
+        );
         assert!(modes.message().contains("5 project definitions"));
     }
 }

@@ -94,10 +94,10 @@ mod tests {
     }
 
     #[test]
-    fn shared_is_the_default() {
+    fn standard_is_the_default() {
         assert_eq!(settings("").unwrap(), AgentSettings::default());
         assert!(
-            !settings("[agents]\nisolation = \"shared\"\n")
+            !settings("[agents]\nisolation = \"standard\"\n")
                 .unwrap()
                 .container
         );
@@ -107,6 +107,8 @@ mod tests {
     fn hostile_or_incomplete_settings_are_refused() {
         for bad in [
             "isolation = \"maybe\"",
+            // The former name of `standard`.
+            "isolation = \"shared\"",
             "isolation = { enabled = true }",
             "image = \"alpine\"",
             // A tag alone: what it names can change.

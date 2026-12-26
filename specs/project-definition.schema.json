@@ -186,9 +186,9 @@
       },
       "properties": {
         "isolation": {
-          "description": "`shared` (default): agents run under the environment's shared agent account. `container`: one container per agent, with only its workspace's worktree mounted.",
-          "enum": ["shared", "container"],
-          "default": "shared",
+          "description": "`standard` (default): agents run under the environment's shared agent account. `container`: one container per agent, with only its workspace's worktree mounted.",
+          "enum": ["standard", "container"],
+          "default": "standard",
           "examples": ["container"]
         },
         "image": {

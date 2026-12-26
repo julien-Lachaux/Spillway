@@ -190,7 +190,7 @@ async fn run_down(
     record: &mut Record,
     definition: Result<Definition, ContractError>,
 ) {
-    // Not known is not "shared": the files may be an isolated agent's.
+    // Not known is not "standard": the files may be an isolated agent's.
     let why = match agent::isolation(context, record).await {
         Ok(None) => None,
         // Nor did its `up` run.

@@ -92,10 +92,10 @@ The mode is chosen **per project**:
 **Only once its escape suite passes may Spillway claim that a mode keeps an agent in its
 workspace.** Until then, the documentation keeps saying it does not.
 
-The definition has `agents.isolation = "shared" | "container"` today: `shared` is the standard mode.
-Adding `sandbox`, and renaming `shared` or not, belongs to the sandbox card, with a schema
-migration if a value changes. A project that asks for a mode Spillway cannot provide gets no
-agent, as `container` does today.
+The definition has `agents.isolation = "standard" | "container"` today. `standard` was named `shared`
+until 2026-12-26 (operator's decision). It is renamed in schema version 1, which no release has published:
+a definition that says `shared` is refused until it is edited. `sandbox` comes with that mode. A project
+that asks for a mode Spillway cannot provide gets no agent.
 
 ### Order
 

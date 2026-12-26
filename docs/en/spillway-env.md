@@ -293,7 +293,7 @@ Over RPC, `agent.start` takes `slug`, `role`, `provider`, `model`, `brief` (64 K
 `agent.start` and `agent.stop` are refused to an actor other than `operator` or `orchestrator`.
 
 **Isolation.** Agents run directly on the environment, under the shared agent account
-(`agents.isolation = "shared"`, the default), or each in a [container of its
+(`agents.isolation = "standard"`, the default), or each in a [container of its
 own](#agents-in-containers) (`"container"`). The definition is read at the default base branch (as last
 fetched) and in the workspace's worktree: either one is enough to ask for containers. When one of them
 cannot be read, `agent start` answers `not_configured`; it never falls back to the environment. The
@@ -425,7 +425,7 @@ capabilities = ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]
 - **Start.** The one that serves starts last, without waiting for the others to be ready: it has to
   try again until they are. A container that stops is not started again.
 - `workspace up` answers `busy` while an agent works in the workspace.
-- **Back to `shared`.** The next `workspace up` removes these containers, then runs the project's command.
+- **Back to `standard`.** The next `workspace up` removes these containers, then runs the project's command.
   The volumes stay until `workspace down`.
 
 These containers get `SPILLWAY_WORKSPACE_SLUG`, `SPILLWAY_WORKSPACE_HOST` and `SPILLWAY_WORKSPACE_URL`.

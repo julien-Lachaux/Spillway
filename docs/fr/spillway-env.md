@@ -271,7 +271,7 @@ au plus). Il ne prend ni argv ni variable d'environnement. `agent.start` et `age
 `operator` ou `orchestrator`.
 
 **Isolation.** Les agents tournent directement sur l'environnement, sous le compte partagé des agents
-(`agents.isolation = "shared"`, le défaut), ou chacun dans [son propre conteneur](#agents-en-conteneur) (`"container"`). La
+(`agents.isolation = "standard"`, le défaut), ou chacun dans [son propre conteneur](#agents-en-conteneur) (`"container"`). La
 définition est lue sur la branche de base par défaut (telle que récupérée en dernier) et dans le worktree du workspace : il
 suffit que l'une des deux demande des conteneurs. Quand l'une d'elles ne peut pas être lue, `agent start` répond
 `not_configured` ; il ne se rabat jamais sur l'environnement. La vérification `isolation` d'`environment check` échoue quand des
@@ -397,7 +397,7 @@ capabilities = ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]
 - **Démarrage.** Celui qui sert l'URL démarre en dernier, sans attendre que les autres soient prêts : il doit
   réessayer jusqu'à ce qu'ils le soient. Un conteneur qui s'arrête n'est pas redémarré.
 - `workspace up` répond `busy` pendant qu'un agent travaille dans l'atelier.
-- **Retour à `shared`.** Le `workspace up` suivant supprime ces conteneurs, puis lance la commande du projet. Les
+- **Retour à `standard`.** Le `workspace up` suivant supprime ces conteneurs, puis lance la commande du projet. Les
   volumes restent jusqu'à `workspace down`.
 
 Ces conteneurs reçoivent `SPILLWAY_WORKSPACE_SLUG`, `SPILLWAY_WORKSPACE_HOST` et `SPILLWAY_WORKSPACE_URL`.
@@ -768,4 +768,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`.
-<!-- translates: ed246f0c70804c55eedd37e4a6ecb4480712bfd4 -->
+<!-- translates: 524d2758f71a14a3fc8d57c9b77775029c062311 -->

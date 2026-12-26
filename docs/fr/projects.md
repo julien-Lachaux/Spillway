@@ -118,7 +118,7 @@ Sur un autre environnement, la même commande `deploy` saute l'adoption.
 ```bash
 spillway project mode acme/demo                              # shared or container
 spillway project mode acme/demo container --image registry.example.com/agent:1@sha256:<digest>
-spillway project mode acme/demo shared
+spillway project mode acme/demo standard
 ```
 
 Le mode est `agents.isolation` dans `.spillway/project.toml`
@@ -126,7 +126,7 @@ Le mode est `agents.isolation` dans `.spillway/project.toml`
 défaut : elle ouvre une pull request, et le mode change une fois celle-ci fusionnée. La branche est faite
 dans un clone temporaire et poussée avec votre propre accès Git. `--image` est l'image par défaut des
 agents, toujours épinglée par empreinte ; elle peut être omise quand la définition en a une, et y reste
-quand on revient à `shared`. Une seule pull request de ce type peut être ouverte à la fois.
+quand on revient à `standard`. Une seule pull request de ce type peut être ouverte à la fois.
 
 En mode `container`, l'environnement ne lance pas les commandes `workspace.up` et `down` du projet. La
 commande demande une version de `spillway-env` qui fournit ce mode sur chaque environnement du projet.
@@ -139,4 +139,4 @@ spillway project key acme/demo --env dev-server-1 --rotate   # new key, to add b
 ```
 
 Après une rotation, supprimez l'ancienne clé sur GitHub (son empreinte est affichée).
-<!-- translates: 8d4ce5a5a1f546fa34712578a83b16af0810fea5 -->
+<!-- translates: 588430a125e4f92a85dc021a24bede9636027d44 -->

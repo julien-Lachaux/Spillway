@@ -1758,10 +1758,10 @@ fn no_agent_runs_on_the_environment_for_a_project_that_asks_for_containers() {
     fs::write(&in_worktree, format!("{DEFINITION}{CONTAINERS}")).unwrap();
     no_agent(&m, "[providers.fake.container]");
 
-    // `shared`, said aloud.
+    // `standard`, said aloud.
     fs::write(
         &in_worktree,
-        format!("{DEFINITION}[agents]\nisolation = \"shared\"\n"),
+        format!("{DEFINITION}[agents]\nisolation = \"standard\"\n"),
     )
     .unwrap();
     data(&m.rpc("agent.start", start_args()));
@@ -2921,7 +2921,7 @@ fn the_application_is_not_replaced_under_a_working_agent() {
 #[test]
 fn a_project_that_is_not_isolated_keeps_its_command() {
     let m = Machine::new();
-    let containers = application("port = 3000").replace("\"container\"", "\"shared\"");
+    let containers = application("port = 3000").replace("\"container\"", "\"standard\"");
     let containers = containers
         .split_once("[workspace.containers.site]")
         .unwrap()
