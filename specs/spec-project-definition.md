@@ -95,6 +95,7 @@ A "name" is 1 to 100 characters of `A-Z a-z 0-9 . _ -`, not starting with `.` or
 | `/conventions/<key>` | same | Keys defined by the agent catalog spec. |
 | `/runs/...` | object | Optional; how runners prepare the project's runs (see below). |
 | `/github/default_branch` | branch name | Expected default branch on GitHub. Omitted: whatever GitHub has. See "Expected GitHub settings". |
+| `/github/reviews` | `{ "code"?: name, "security"?: name }` | Checks of the two reviews Spillway requires, as GitHub shows them. |
 | `/github/rules` | list of rulesets | At most 50. Rulesets expected on GitHub, all active. |
 | `/open_questions` | list of `{ "field"?: pointer, "question": string }` | At most 50. Must be empty before final validation. |
 
@@ -173,24 +174,27 @@ One `[[github.rules]]` table per ruleset:
 - **Omitted means off**, and is compared as such: a ruleset that is stricter on GitHub than in the
   definition is a difference too.
 - A ruleset that requires nothing is refused, so that an entry never looks like a protection.
-- Codes: `github_reviews_missing`, `github_rule_target`, `github_rule_empty`,
-  `github_rule_duplicate`, `github_rule_pattern`
+- Codes: `github_reviews_missing`, `github_reviews_same`, `github_rule_target`,
+  `github_rule_empty`, `github_rule_duplicate`, `github_rule_pattern`
   (`refs/` in a name), `github_rule_field_unused`,
   `github_rule_conflict` (a linear history with merge commits only). They apply to drafts too.
 - **Read on the default branch only, from GitHub**, never in a workspace: an agent cannot change
   what is expected from its own branch, only through a pull request that a person reviews.
 - **Who may bypass a ruleset is not declared.** GitHub shows that list only to those who can edit the
   ruleset, which Spillway cannot: it could never be verified. The interface says so.
-- **Spillway requires two checks, and only two**: the review of the pull request
-  (`spillway/review-code`) and the separate review of its security (`spillway/review-security`). A
-  definition with rulesets and none that sets `reviews` is refused (`github_reviews_missing`).
+- **Spillway requires two checks, and only two**: the review of the pull request and the separate
+  review of its security. A definition with rulesets and none that sets `reviews` is refused
+  (`github_reviews_missing`).
+- **The project names its two checks** in `[github.reviews]`, `code` and `security`, exactly as
+  GitHub shows them. Omitted: `spillway/review-code` and `spillway/review-security`. The same name
+  twice is refused (`github_reviews_same`): the security review is a separate one.
 - **Every other check is the project's own** (build, tests, lint...): it is not declared here, it is
   not in the file to import, and one that GitHub requires besides is shown without being compared.
   Neither is the requirement of an up-to-date branch, which goes with these checks.
 - **The app behind the two checks is not declared.** Whoever can report a check on the repository can
   report one of that name. A project that wants to pin the app does it on GitHub; Spillway does not
   report it as a difference.
-- **The project's own CI runs the two reviews and reports them** under these exact names (decided on
+- **The project's own CI runs the two reviews and reports them** under these names (decided on
   2026-12-26). Spillway publishes nothing on GitHub and asks for no permission to. Without a report,
   GitHub blocks every merge the ruleset covers.
 - Rule types of GitHub that this table does not name (merge queue, code scanning, deployments...)
@@ -274,6 +278,11 @@ e2e-tests = { enabled = true }
 
 [github]
 default_branch = "develop"
+
+# The two checks of the project's CI that report the reviews.
+[github.reviews]
+code = "Code review"
+security = "Security review"
 
 # One table per ruleset expected on GitHub.
 [[github.rules]]
@@ -392,7 +401,7 @@ Codes: `definition_missing`, `definition_ambiguous`, `definition_too_large`,
 (with the failing keyword in the message), `definition_undecided`, `open_questions_pending`,
 `project_name_mismatch`, `command_not_found`, `file_not_found`,
 `unknown_agent`, `unknown_convention`,
-`agent_image_missing`, `github_reviews_missing`, `github_rule_*`;
+`agent_image_missing`, `github_reviews_*`, `github_rule_*`;
 warnings `command_unverified`, `secret_suspected`.
 Codes are stable; messages may change.
 

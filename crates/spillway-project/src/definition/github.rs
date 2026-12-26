@@ -8,16 +8,39 @@ use serde_json::Value;
 
 use super::{validate_toml, Level, Problem, Report, Severity, DEFINITION_PATH};
 
-/// The status checks of the two reviews every project requires, by their name on GitHub: that of the
-/// pull request, then the separate one of its security. Every other check is the project's own.
-pub const REVIEW_CHECKS: [&str; 2] = ["spillway/review-code", "spillway/review-security"];
-
 /// The `github` table. Empty when the project expects nothing.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct GithubSettings {
     pub default_branch: Option<String>,
+    pub reviews: ReviewChecks,
     pub rules: Vec<GithubRule>,
+}
+
+/// The status checks of the two reviews every project requires, by their name on GitHub. The CI of
+/// the project reports them; every other check is the project's own business.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct ReviewChecks {
+    /// The review of the pull request.
+    pub code: String,
+    /// The separate review of its security.
+    pub security: String,
+}
+
+impl ReviewChecks {
+    pub fn names(&self) -> [&str; 2] {
+        [&self.code, &self.security]
+    }
+}
+
+impl Default for ReviewChecks {
+    fn default() -> Self {
+        Self {
+            code: "spillway/review-code".into(),
+            security: "spillway/review-security".into(),
+        }
+    }
 }
 
 /// One ruleset, expected active.
@@ -30,7 +53,7 @@ pub struct GithubRule {
     pub tags: Vec<String>,
     pub except: Vec<String>,
     pub pull_request: Option<PullRequestRule>,
-    /// `REVIEW_CHECKS` must pass before the merge.
+    /// The two `ReviewChecks` must pass before the merge.
     pub reviews: bool,
     pub block_creation: bool,
     pub block_update: bool,
@@ -84,6 +107,15 @@ pub fn github_settings(text: &str) -> Result<GithubSettings, Vec<Problem>> {
 /// wrong type is skipped, the schema reports it.
 pub(super) fn check(tree: &Value, report: &mut Report<'_>) {
     let mut names = BTreeSet::new();
+    let reviews = ReviewChecks::deserialize(&tree["github"]["reviews"]);
+    if reviews.is_ok_and(|both| both.code == both.security) {
+        report.error(
+            &["github".into(), "reviews".into()],
+            "github_reviews_same",
+            "the review of the pull request and the security review are the same check",
+            "name two checks: the security review is a separate one",
+        );
+    }
     let rules = tree["github"]["rules"].as_array();
     let required = |rule: &Value| rule["reviews"] == true;
     if rules.is_some_and(|all| !all.is_empty() && !all.iter().any(required)) {
@@ -311,6 +343,32 @@ mod tests {
         // The default branch alone, or an empty list, expects no ruleset.
         for none in ["default_branch = \"main\"", "rules = []"] {
             assert!(settings(&format!("[github]\n{none}\n")).is_ok());
+        }
+    }
+
+    #[test]
+    fn the_checks_of_the_two_reviews_are_named_by_the_project() {
+        let names = |text: &str| settings(text).map(|read| read.reviews);
+        let read = names("[github.reviews]\ncode = \"AI review\"\nsecurity = \"ci / audit\"\n");
+        assert_eq!(read.unwrap().names(), ["AI review", "ci / audit"]);
+        // One name alone keeps the other's default.
+        let read = names("[github.reviews]\nsecurity = \"audit\"\n");
+        assert_eq!(read.unwrap().names(), ["spillway/review-code", "audit"]);
+        for same in [
+            "code = \"a\"\nsecurity = \"a\"",
+            "code = \"spillway/review-security\"",
+        ] {
+            assert_eq!(
+                names(&format!("[github.reviews]\n{same}\n")),
+                Err(vec!["github_reviews_same".to_string()])
+            );
+        }
+        for bad in ["code = \"\"", "code = \"a\\nb\"", "tests = \"unit\""] {
+            assert_eq!(
+                names(&format!("[github.reviews]\n{bad}\n")),
+                Err(vec!["schema_violation".to_string()]),
+                "{bad}"
+            );
         }
     }
 
