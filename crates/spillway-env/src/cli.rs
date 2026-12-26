@@ -81,6 +81,7 @@ Commands:
   agent stop <slug>   end the session and its processes (operator, orchestrator)
   agent logs <slug> [--tail <n>]
   project definition <project> [--base <branch>] [--fetch]
+  project run-settings <project> [--base <branch>]
                       the definition, agent overlays and rules of the base branch
   project refs <project>
                       branches and pull requests of the forge, read with the deploy key

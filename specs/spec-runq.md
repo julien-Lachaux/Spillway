@@ -139,6 +139,14 @@ lock. The guards close the log descriptor.
 - `projects/<project>/prepare` (optional, executable): run in the working directory before the
   command (e.g. install dependencies).
 
+`runq declare <project>` does the same, and stores the settings of the project's definition in
+`projects/<project>/declared`. It reads them on its input, one per line, the value in base64, then
+`GO`: `E <NAME=value>` (50 at most), `P <argument>` of the preparation command (64 at most, in
+order), `T <content>` of the `.env` (one). 1 MiB in all. Everything is checked before the first write,
+and the file is moved in place: a run reads the former settings or the new ones. The values are data:
+no shell evaluates them. The three files above are written by hand on the runner and stay stronger.
+`spillway-env project run-settings` prints this input.
+
 `work/<project>` is the single working directory, created by the first run and reused. It is an
 **independent git repo that reads the bare repo's objects through `alternates` without sharing its
 configuration**. With a `git worktree` of the bare repo, husky's `core.hooksPath` (set on every
@@ -228,8 +236,9 @@ command are not in the group and stay up between runs, on purpose.
 - **Project settings.** The prototype keeps them on the runner (`project.conf`, `dotenv`,
   `prepare`). Decided 2026-12-21: they belong to the project definition's `runs` section
   (`prepare`, `env`, `env_template`, `project_name`; `specs/spec-project-definition.md`),
-  versioned with the project. Future work: read them from the submitted commit instead of the
-  runner-side files.
+  versioned with the project. Since 2026-12-26 `runq declare` receives them, read at the project's
+  default branch (see "Working directory and project settings"). Future work: read them from the
+  submitted commit, so that a branch that changes them is tested with its own.
 
 ## Open questions (not decided here)
 
@@ -265,6 +274,7 @@ added on 2026-12-18 with the base. None is dropped. S1-S3 were added on
 | (new) reading the queue starts no program per ticket | 1 | S4 |
 | (new) former names: environment, config file, `project.conf`; settings helper missing | 4 | N1-N4 |
 | (new) a command's status told apart from a refusal (2026-12-23) | 2 | E1, E2 |
+| (new) settings of the project's definition (2026-12-26) | 4 | D1-D4 |
 | (new) installed by `bootstrap.sh`: client's name, state folder from the settings, file modes (2026-12-26) | 3 | C1-C3 |
 
 Adaptations: tests no longer share state, so P17-P19 and P26 push their commit first (the
@@ -274,11 +284,14 @@ column instead of a line count over the whole suite.
 
 ## Done when
 
-- `bats scripts/<area>/tests/runq.bats`: 49 tests pass.
+- `bats scripts/<area>/tests/runq.bats`: 53 tests pass.
 - `shellcheck -S warning` clean on `runq/server/runq`, `runq/server/runq-gate`,
   `runq/client/runq-remote`, `tests/runq-fake-ssh`, `tests/runq.bats`.
 
 ## Out of scope (later tasks)
 
-- `spillway-env`: `runq init` on the first workspace of a project, `git config runq.project`.
+- Declaring a project from its first workspace: `spillway-env project run-settings` and `runq declare`
+  exist, and `workspace up` sets `git config runq.project`. Who carries the settings to the runner is
+  open: a bounded request accepted by `runq-gate`, or a separate administration access (operator
+  decision). Until then the operator does, as root.
 - `SPILLWAY_MAX_RUNS`, `cancel` ownership.

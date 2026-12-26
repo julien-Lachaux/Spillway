@@ -9,7 +9,7 @@ mod executable;
 use executable::write_executable;
 use std::fs;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use serde_json::{json, Value};
@@ -2241,4 +2241,139 @@ fn the_rules_and_the_refs_of_the_forge_are_read() {
     let read = data(&m.rpc("project.definition", args));
     assert_eq!(read["rules"], json!(null));
     assert_eq!(read["omitted"], json!([".spillway/rules.toml"]));
+}
+
+const RUNS: &str =
+    "\n[runs]\nprepare = [\"sh\", \"-c\", \"echo \\\"$1\\\" > prepared\", \"x\", \"two  words\"]\n\
+                    env_template = \".env.test\"\nenv = { MODE = \"a b; $HOME\" }\n";
+
+#[test]
+fn the_settings_of_the_runs_are_read_at_the_base_branch_and_accepted_by_the_queue() {
+    let m = Machine::new();
+    m.write(
+        "home/spillway/demo/repo/.spillway/project.toml",
+        &format!("{DEFINITION}{RUNS}"),
+    );
+    m.write("home/spillway/demo/repo/.env.test", "KEY=placeholder\n");
+    m.commit(&m.repo("demo"));
+    // What the clone holds without a commit does not count.
+    m.write("home/spillway/demo/repo/.env.test", "KEY=other\n");
+    let read = data(&m.rpc("project.run-settings", json!({"project": "demo"})));
+    assert_eq!(read["runner_project"], "demo");
+    assert_eq!(read["env"], json!({"MODE": "a b; $HOME"}));
+    assert_eq!(read["prepare"][4], "two  words");
+    assert_eq!(
+        read["env_template"],
+        json!({"path": ".env.test", "content": "KEY=placeholder\n"})
+    );
+
+    // The text form is the input of the runner's own program.
+    let output = m.cli(&["project", "run-settings", "demo"]);
+    assert_eq!(stdout(&output), read["input"].as_str().unwrap());
+    m.write("input", &stdout(&output));
+    let server =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/vps-dev-setup/runq/server/runq");
+    let runq = |args: &[&str], input: &str| {
+        Command::new(&server)
+            .args(args)
+            .env("SPILLWAY_RUNQ_HOME", m.path("runq"))
+            .env("SPILLWAY_LIMITS_FILE", "/dev/null")
+            .env("HOME", m.path("home"))
+            .stdin(fs::File::open(input).unwrap())
+            .output()
+            .unwrap()
+    };
+    let declared = runq(&["declare", "demo"], &m.text("input"));
+    assert!(declared.status.success(), "{declared:?}");
+    let repo = m.repo("demo");
+    let head = m.git(&repo, &["rev-parse", "HEAD"]);
+    let bare = m.text("runq/repos/demo.git");
+    m.git(&repo, &["push", "--quiet", &bare, "HEAD:refs/runq/seed"]);
+    let command = "cat .env prepared; echo \"$MODE\"";
+    let run = runq(
+        &[
+            "run",
+            "--project",
+            "demo",
+            "--sha",
+            head.trim(),
+            "--",
+            "sh",
+            "-c",
+            command,
+        ],
+        "/dev/null",
+    );
+    assert_eq!(
+        stdout(&run),
+        "KEY=placeholder\ntwo  words\na b; $HOME\n",
+        "{run:?}"
+    );
+}
+
+#[test]
+fn settings_of_runs_that_cannot_be_used_are_refused() {
+    let m = Machine::new();
+    let refused = |runs: &str, code: &str| {
+        m.write(
+            "home/spillway/demo/repo/.spillway/project.toml",
+            &format!("{DEFINITION}\n[runs]\n{runs}\n"),
+        );
+        m.commit(&m.repo("demo"));
+        failure(
+            &m.rpc("project.run-settings", json!({"project": "demo"})),
+            code,
+        )
+    };
+    refused("env_template = \"missing\"", "invalid_request");
+    refused("prepare = \"to-be-decided\"", "hook_failed");
+    let named = refused("project_name = \"Demo.Site\"", "not_configured");
+    assert!(named["message"].as_str().unwrap().contains("project_name"));
+}
+
+#[test]
+fn the_first_workspace_names_the_project_for_the_runner() {
+    let m = Machine::new();
+    let name = || {
+        let config = m.read("home/spillway/demo/repo/.git/config");
+        let line = config.lines().find(|l| l.contains("project = "));
+        line.map(|l| l.trim().to_string())
+    };
+    data(&m.up("feat"));
+    assert_eq!(name(), None, "no runner here");
+    assert!(m.read("received").contains("SPILLWAY_RUNNER=\n"));
+
+    let conf = m.read("root/etc/spillway/environment.conf");
+    m.write(
+        "root/etc/spillway/environment.conf",
+        &format!("{conf}SPILLWAY_RUNNER=runner-1\n"),
+    );
+    data(&m.up("feat"));
+    assert_eq!(name().as_deref(), Some("project = demo"));
+    assert!(m.read("received").contains("SPILLWAY_RUNNER=runner-1\n"));
+
+    // A name given by hand stays, unless the definition declares one.
+    let repo = m.repo("demo");
+    m.git(&repo, &["config", "runq.project", "by-hand"]);
+    data(&m.up("feat"));
+    assert_eq!(name().as_deref(), Some("project = by-hand"));
+    m.write(
+        "home/spillway/demo/repo/.spillway/project.toml",
+        &format!("{DEFINITION}\n[runs]\nproject_name = \"site\"\n"),
+    );
+    m.commit(&repo);
+    data(&m.up("feat"));
+    assert_eq!(name().as_deref(), Some("project = site"));
+
+    // A name the queue refuses is a warning: the workspace starts.
+    m.write(
+        "home/spillway/demo/repo/.spillway/project.toml",
+        &format!("{DEFINITION}\n[runs]\nproject_name = \"Site\"\n"),
+    );
+    m.commit(&repo);
+    let output = m.up("feat");
+    data(&output);
+    assert!(lines(&output)
+        .iter()
+        .any(|e| e["event"] == "warning" && e["code"] == "runner_project_unnamed"));
 }

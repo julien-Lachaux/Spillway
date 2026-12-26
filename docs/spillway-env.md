@@ -166,12 +166,23 @@ arguments have the same names (`repo`, `branch`, `base`, `slug`, `force`, `proje
 `.spillway/project.toml` (an argv list, run from the worktree without a shell), audits the
 containers, writes the route and waits for the URL. Calling it again runs the command again.
 The command receives `SPILLWAY_WORKSPACE_SLUG|NAME|HOST|URL`, `SPILLWAY_ENV_NAME`,
-`SPILLWAY_EDGE_NETWORK` and `SPILLWAY_CONTAINER_CPUS|MEMORY|PIDS|CAPABILITIES`, plus a
+`SPILLWAY_EDGE_NETWORK`, `SPILLWAY_RUNNER` (empty without a runner) and
+`SPILLWAY_CONTAINER_CPUS|MEMORY|PIDS|CAPABILITIES`, plus a
 minimal environment (`HOME`, `PATH` of the system, the user session): nothing else of the
 caller's. Its time limit is the project's `timeout_seconds`, else
 `SPILLWAY_HOOK_TIMEOUT_SECONDS` (300), and never more than
 `SPILLWAY_HOOK_TIMEOUT_MAX_SECONDS` (1800). Without a `workspace.up`, the workspace is a
 worktree only and has no URL.
+
+On an environment with a runner (`SPILLWAY_RUNNER`), `up` also gives `runq-remote` the name of the
+project there: `git config runq.project` in the clone, which every worktree shares. It is
+`runs.project_name` of the definition at the default branch, else the name of the project. A name
+already set by hand is only replaced by a declared one. A name the run queue does not accept is a
+warning (`runner_project_unnamed`), and the workspace starts.
+
+A project whose hooks choose between a local run and the runner reads `SPILLWAY_RUNNER` in its `up`
+command and writes what its own tools need, for example a line in its `.env`. Spillway writes no
+file of the project.
 
 A worktree whose `.spillway/lock.toml` pins a newer Spillway than this `spillway-env` is refused
 (`project_requires_newer`) by `up`, `agent start`, `workspace.tests-start` and
@@ -344,6 +355,7 @@ unless `--test`, which runs its `test` command).
 
 ```bash
 spillway-env project definition <project> [--base <branch>]
+spillway-env project run-settings <project> [--base <branch>]
 spillway-env workspace tests-start <slug> --base <branch>
 spillway-env workspace tests-show <slug> [--tail <n>]
 ```
@@ -355,6 +367,11 @@ declared outside `.spillway/` or above 32 KiB is listed in `omitted`. `lock` is 
 branch has no `.spillway/lock.toml`, else `{"version": …}`, the Spillway version it pins (`null`
 when the file does not give one). `rules` is the text of `.spillway/rules.toml`, `null` when there
 is none. `--fetch` updates the clone first.
+
+`project run-settings` gives how a runner prepares the runs of the project, from the `runs` section
+of the definition there: `runner_project` (its name on the runner), `prepare`, `env` and
+`env_template` (`path` and `content`, 64 KiB at most). Without `--json` it prints `input`, what `runq
+declare` reads on the runner ([declare a project](../scripts/vps-dev-setup/README.md#run-queue-declare-a-project)).
 
 `workspace tests-start` (operator, orchestrator; the actor is declared, not verified) runs
 `tests.unit.command` then `tests.e2e.command` of the definition **at the base branch**, through

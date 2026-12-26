@@ -136,6 +136,26 @@ impl<'a> Git<'a> {
         }
     }
 
+    /// A setting of the clone, shared by its worktrees.
+    pub async fn config(&self, repo: &Path, key: &str) -> Result<Option<String>, ContractError> {
+        self.line(repo, &["config", "--local", "--get", key]).await
+    }
+
+    /// `key` and `value` are ours or checked by the caller: neither can be an option.
+    pub async fn set_config(
+        &self,
+        repo: &Path,
+        key: &str,
+        value: &str,
+    ) -> Result<(), ContractError> {
+        let args = ["config", "--local", "--replace-all", key, value];
+        let done = self.local(repo, &args).await?;
+        match done.code {
+            Some(0) => Ok(()),
+            _ => Err(failure(format!("git config: {}", done.stderr))),
+        }
+    }
+
     /// Fetch `origin` when there is one. `Ok(false)`: it did not work.
     pub async fn fetch(&self, dir: &Path) -> Result<bool, ContractError> {
         if self

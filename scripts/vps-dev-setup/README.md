@@ -568,12 +568,8 @@ needs `runq/server/`. It then:
   tool. To write your own `env.sh`, remove its first line: the script then leaves it alone;
 - writes the keys of the clients.
 
-Runs that start containers also need `podman-setup.sh`. Then declare each project, as root (the
-command changes to the account of the runs by itself):
-
-```bash
-/usr/local/lib/spillway/runq/runq init <project>
-```
+Runs that start containers also need `podman-setup.sh`. Then [declare each
+project](#run-queue-declare-a-project).
 
 **Clients.** Each environment that sends runs has one file, `/etc/spillway/runner-clients/<name>.pub`,
 owned by root, with its bare `ssh-ed25519` public key. `<name>` is the name of that environment, and is
@@ -595,6 +591,61 @@ It rewrites the key file of the runs' account and nothing else. The restrictions
 written by the script; a file that already holds options is refused. So is a key found twice, or one
 that also opens a shell. If the installed file holds a key that no source has, the script stops and
 prints it: move it to a source file, or pass `SPILLWAY_DROP_UNKNOWN_KEYS=yes` to remove it.
+
+### Run queue: declare a project
+
+The project says how its runs are prepared in its definition, `.spillway/project.toml`
+([specs/spec-project-definition.md](../../specs/spec-project-definition.md#runs)):
+
+```toml
+[runs]
+prepare = ["npm", "ci"]             # before each run, in the working directory
+env = { TEST_MAX_WORKERS = "2" }    # variables of every run
+env_template = ".env.test.example"  # copied to .env before each run
+# project_name = "shop-site"        # its name on the runner, when it differs
+```
+
+No secret in it, and no address of a development database: a run executes the code of any branch.
+Two projects of the same name in two groups need a `project_name`, or they would share one folder on
+the runner. It is also needed when the name has an upper-case letter or a dot.
+
+**Declare it, or apply changed settings.** From the operator's workstation. The settings are those of
+the default branch, so a change counts once it is merged:
+
+```bash
+ssh dev-server-1 spillway-env project run-settings <project> --json   # read them
+ssh dev-server-1 spillway-env project run-settings <project> > settings
+scp settings runner-1-operator:
+```
+
+then as root on the runner (the program changes to the account of the runs by itself):
+
+```bash
+/usr/local/lib/spillway/runq/runq declare <name on the runner> < /home/spillway-operator/settings
+```
+
+The new settings replace those declared before. They apply from the next run that starts. The key of
+the runs cannot do this: `runq-gate` refuses it. `runq init <project>` still creates a project without
+settings.
+
+On the dev environment there is nothing to set: `spillway-env workspace up` gives the project its name
+for `runq-remote`.
+
+**Settings of this runner only.** Files written by hand in `/var/lib/spillway/runq/projects/<project>/`
+are stronger than the declared ones, and a new declaration leaves them alone: `project.conf` (variables),
+`dotenv` (the `.env`), `prepare` (a program).
+
+**Start again from a clean folder.** The working directory is reused from one run to the next, with the
+files Git ignores (dependencies, caches, `.env`). To remove them, as root:
+
+```bash
+/usr/local/lib/spillway/runq/runq clean <project>
+```
+
+It waits for its turn in the queue. Use it after removing `env_template`, or when a run fails for no
+reason in its code.
+
+**Projects share the runner.** One run at a time, all projects together, in the order they arrive.
 
 ### Run queue: link an environment to a runner
 
@@ -625,7 +676,7 @@ its side, and one file added on the runner.
    `bootstrap.sh keys` (see [Install a runner](#run-queue-install-a-runner)). Never add it to an
    `authorized_keys` file yourself: without its restrictions it would open a shell.
 4. From the client, check the link. `SPILLWAY_RUNQ_PROJECT` is a project already initialised on the runner
-   (`runq init`); without it the push check is skipped, and without a runner all seven are:
+   (`runq declare`); without it the push check is skipped, and without a runner all seven are:
 
    ```bash
    SPILLWAY_RUNQ_PROJECT=<project> verify/verify-access.sh
