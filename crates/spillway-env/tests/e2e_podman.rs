@@ -946,3 +946,80 @@ fn an_isolated_workspace_serves_from_containers_without_a_way_out_on_real_podman
     }
     m.nothing_refused();
 }
+
+/// The command of a project that is not isolated: one container, with the name that the front of
+/// an isolated one has.
+const ONE_CONTAINER: &str = r#"
+$RUN --name $N-web --cap-drop=all --security-opt=no-new-privileges --read-only \
+  --cpus "$SPILLWAY_CONTAINER_CPUS" --memory "$SPILLWAY_CONTAINER_MEMORY" \
+  --memory-swap "$SPILLWAY_CONTAINER_MEMORY" --pids-limit "$SPILLWAY_CONTAINER_PIDS" \
+  --network $SPILLWAY_EDGE_NETWORK:alias=$N-web $IMAGE sh -c "$IDLE"
+"#;
+
+#[test]
+#[ignore = "needs rootless Podman: set SPILLWAY_E2E_ENGINE=podman"]
+fn an_isolated_workspace_goes_back_to_the_command_of_its_project_on_real_podman() {
+    let m = Machine::new("i");
+    m.project(ONE_CONTAINER);
+    let repo = m.repo();
+    let file = ".spillway/project.toml";
+    let shared = fs::read_to_string(format!("{repo}/{file}")).unwrap();
+    let digest = podman(&[
+        "image",
+        "inspect",
+        "--format",
+        "{{index .RepoDigests 0}}",
+        &image(),
+    ]);
+    let isolated = format!(
+        "schema_version = 1\nlanguages = [\"C\"]\n[project]\nname = \"{}\"\n\
+         [agents]\nisolation = \"container\"\nimage = \"{digest}\"\n\
+         [workspace.containers.site]\nimage = \"{digest}\"\nport = 3000\n\
+         command = [\"sleep\", \"600\"]\nvolumes = {{ data = \"/data\" }}\n",
+        m.project
+    );
+    let commit = |definition: &str| {
+        fs::write(format!("{repo}/{file}"), definition).unwrap();
+        m.git(&repo, &["commit", "--quiet", "--all", "-m", "mode"]);
+        m.git(&repo, &["push", "--quiet"]);
+    };
+    commit(&isolated);
+    // Of each workspace, and the one beside must not notice.
+    let (slug, beside) = (m.slug("feat"), m.slug("beside"));
+    data(&m.up("feat"));
+    data(&m.up("beside"));
+    let of = |slug: &str| {
+        let prefix = format!("ws-{slug}");
+        let mut names = m.containers();
+        names.retain(|n| n.starts_with(&prefix));
+        names
+    };
+    let made = |slug: &str| {
+        let mut names = [format!("ws-{slug}-web"), format!("ws-{slug}_app")];
+        names.sort();
+        names
+    };
+    assert_eq!(of(&slug), made(&slug));
+
+    commit(&shared);
+    let worktree = m.text(&format!("home/spillway/{}/worktrees/{slug}", m.project));
+    fs::write(format!("{worktree}/{file}"), &shared).unwrap();
+    let shown = data(&m.up("feat"));
+    assert_eq!(shown["state"], "running", "{shown}");
+    let web = format!("ws-{slug}-web");
+    assert_eq!(of(&slug), std::slice::from_ref(&web));
+    let command = ["container", "inspect", "--format", "{{.Config.Cmd}}", &web];
+    assert!(podman(&command).contains("sleep 600 & wait"));
+    // Its network is gone, its volume is kept.
+    assert!(!m.networks().contains(&format!("ws-{slug}_inside")));
+    assert!(m.volumes().contains(&format!("ws-{slug}_data_data")));
+    assert_eq!(of(&beside), made(&beside));
+    assert_eq!(m.state(&format!("ws-{beside}_app")), "running");
+
+    for slug in [&slug, &beside] {
+        data(&m.rpc("workspace.down", json!({"slug": slug, "force": true})));
+    }
+    assert_eq!(m.containers(), Vec::<String>::new());
+    assert_eq!(m.volumes(), Vec::<String>::new());
+    m.nothing_refused();
+}
