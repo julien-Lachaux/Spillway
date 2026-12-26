@@ -10,6 +10,7 @@ mod calls;
 mod cli;
 mod command;
 mod command_line;
+mod egress;
 mod engine;
 mod environment;
 mod identity;
@@ -105,6 +106,10 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
             return Ok(Output::Text(
                 Answer::Version(VersionInfo::current()).to_text(),
             ));
+        }
+        // In a gateway container: there is no machine to look at.
+        Invocation::Egress { list } => {
+            return egress::run(&list).map(|()| Output::Text(String::new()));
         }
         Invocation::Rpc
         | Invocation::Setup(_)

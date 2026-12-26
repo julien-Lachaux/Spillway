@@ -147,6 +147,10 @@ pub enum Invocation {
     SelfUpdate {
         agent_user: String,
     },
+    /// `egress <list>`, run by a gateway container: the command line only.
+    Egress {
+        list: String,
+    },
     Run(Request),
 }
 
@@ -203,6 +207,9 @@ pub fn parse(args: &[OsString], model: Option<&str>) -> Result<Invocation, Contr
         return Ok(Invocation::SelfUpdate {
             agent_user: agent_user.into(),
         });
+    }
+    if let ["egress", list] = words[..] {
+        return Ok(Invocation::Egress { list: list.into() });
     }
     if let ["agent", "supervise", slug] = words[..] {
         return Ok(Invocation::Supervise { slug: slug.into() });
