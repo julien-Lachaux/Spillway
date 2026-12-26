@@ -134,6 +134,10 @@ the file `sshd` reads for the agent account (`/etc/ssh/authorized_keys/<agent ac
 restrict,from="100.64.0.0/10,fd7a:115c:a1e0::/48",command="/usr/local/bin/spillway-env gate orchestrator demo-site" ssh-ed25519 AAAA...
 ```
 
+Where a project is in a group, write `<group>/<project>` instead of `<project>`. A short name covers
+the only project of that name on the environment, or the one outside a group: if that one is
+removed, the same line would cover its namesake in a group.
+
 `from` holds the addresses of Tailscale; put the address of the orchestrator alone to be stricter.
 With this line the key opens no shell and forwards nothing: see
 [the gate](spillway-env.md#key-of-a-remote-orchestrator). `bootstrap.sh` does not know this line

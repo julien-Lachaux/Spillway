@@ -290,7 +290,7 @@ fn configure(
     Ok(format!(
         "{}: configured. Environments: {known}. Projects: {}\n\
          Its key, to authorize on each of them, for the agent account, in the file of root that \
-         sshd reads:\n\
+         sshd reads. Where a project is in a group, write <group>/<project>:\n\
          restrict,from=\"{TAILNET}\",command=\"{GATE} {}\" {key}\n",
         target.name,
         projects.join(", "),
