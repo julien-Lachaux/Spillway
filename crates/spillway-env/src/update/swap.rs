@@ -1,6 +1,6 @@
 //! Replacing the installed binaries: each in one rename, all of them or none.
 
-use std::fs;
+use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -61,10 +61,23 @@ async fn answers(
 
 fn executable(from: &Path, to: &Path) -> io::Result<()> {
     let _ = fs::remove_file(to);
-    fs::copy(from, to)?;
+    let mut file = File::create_new(to)?;
+    let locked = file.lock().is_ok();
+    io::copy(&mut File::open(from)?, &mut file)?;
     #[cfg(unix)]
-    fs::set_permissions(to, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+    file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+    drop(file);
+    if locked {
+        wait_until_closed(to)?;
+    }
     Ok(())
+}
+
+/// Wait until nothing holds the descriptor through which `file` was written and locked. A program
+/// that another thread starts at that time inherits a copy until its `exec`, and Linux refuses to
+/// run a file open for writing ("Text file busy"). The lock lasts as long as the last copy.
+fn wait_until_closed(file: &Path) -> io::Result<()> {
+    File::open(file)?.lock_shared()
 }
 
 /// Install in `folder` the `names` downloaded in `work`. The previous files are kept as `<name>.previous`;
@@ -136,6 +149,26 @@ mod tests {
     fn script(file: &Path, body: &str) {
         fs::write(file, format!("#!/bin/sh\n{body}\n")).unwrap();
         fs::set_permissions(file, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    }
+
+    #[test]
+    fn a_new_file_is_ready_once_every_copy_of_its_descriptor_is_closed() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("program");
+        let file = File::create_new(&path).unwrap();
+        file.lock().unwrap();
+        // What a program being started holds.
+        let copy = file.try_clone().unwrap();
+        drop(file);
+        let (closing, closed) = std::sync::mpsc::channel();
+        let holder = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            closing.send(()).unwrap();
+            drop(copy);
+        });
+        wait_until_closed(&path).unwrap();
+        closed.try_recv().expect("it did not wait");
+        holder.join().unwrap();
     }
 
     #[tokio::test]
