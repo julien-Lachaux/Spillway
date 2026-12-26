@@ -1,5 +1,7 @@
 # Glossary
 
+[Français](../fr/glossary.md)
+
 Spillway organises work in three levels: **environment → project → workspace**.
 
 | Term | Meaning | In code |
@@ -16,7 +18,7 @@ at `https://ticket-47.dev.example.com`.
 - The word "host" is not used for the machine. The binary that runs on each environment is
   `spillway-env` (formerly planned as `spillway-host`): `spillway-env setup`,
   `spillway-env workspace up|down|list|stats`. The interim Bash tooling
-  ([scripts/vps-dev-setup/](../scripts/vps-dev-setup/README.md)) has the same program name, with
+  ([scripts/vps-dev-setup/](../../scripts/vps-dev-setup/README.md)) has the same program name, with
   `workspace ls` for `list`.
 - "Workspace" replaced "space" on 2026-12-19, to avoid confusion with the spaces of other
   tools (such as herdr) used alongside Spillway.

@@ -336,6 +336,14 @@ removal of one agent. No command starts an agent yet.
 - **Network.** The agent's network has no route to the outside and resolves no outside name. The gateway
   is on it as `gateway:3128`, and on a second network that has a route. It runs `spillway-env egress`
   with the operator's list of domain names. The agent starts only once the gateway listens.
+- **What the gateway lets through.** `CONNECT <name>:443` for a listed name, nothing else (no plain HTTP,
+  no address in place of a name). It resolves the name itself, once, refuses it if any of its addresses is
+  not public (private, local, link-local, shared `100.64.0.0/10`, or one that embeds such an address) and
+  connects to the addresses it checked. The TLS client must then name that same server, so an address
+  shared by several sites does not open the others. Each refusal is a line of its log. Known limit:
+  nothing is decrypted, so on a shared front end that ignores the TLS name, a request inside the
+  connection can still ask for another site of that front end. Client hellos encrypted with ECH only show
+  their public name, and are judged on it.
 - **SELinux.** The Podman adapter relabels a bind source (`relabel=shared`) when the account owns it: a
   container could not read a home folder otherwise. What belongs to root is left as it is. Confinement
   is never turned off.

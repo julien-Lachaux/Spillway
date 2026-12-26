@@ -1,5 +1,7 @@
 # `spillway-env` (Rust): command line and RPC
 
+[Français](../fr/spillway-env.md)
+
 One binary per environment, run under the agent account, never as root (except `setup`,
 `install` and `self-update` on a remote environment). It never asks a question. Results go to stdout, messages to stderr.
 
@@ -15,7 +17,7 @@ Implemented today: `version`, `environment info|check|stats|history`,
 On a [local environment](#local-environment): `setup`, and the requests are applied at once.
 On a remote one, root runs [`setup`](#settings).
 The other commands of the contract answer `unknown_command`. The Bash tool of
-[scripts/vps-dev-setup/](../scripts/vps-dev-setup/README.md) stays the reference until this
+[scripts/vps-dev-setup/](../../scripts/vps-dev-setup/README.md) stays the reference until this
 binary is delivered. Calls that change something are recorded in the
 [call journal](#call-journal).
 
@@ -119,7 +121,7 @@ spillway-env repo remove shop/demo-site      # the answer names the key to delet
 ```
 
 `prepare --rotate` replaces a revoked key. A project is `<project>` or `<group>/<project>`
-([layout](../specs/spec-spillway-layout.md)); a bare name must be unique. A project with
+([layout](../../specs/spec-spillway-layout.md)); a bare name must be unique. A project with
 workspaces is neither moved nor removed. `remove` also refuses uncommitted changes, commits
 missing from the remote and stashes, unless `--force`; documents in `briefs/` stay.
 
@@ -188,12 +190,12 @@ project command: under it, `up`, `down`, `agent start` and `workspace tests-star
 ### What a workspace's containers may not take
 
 **Only the Rust binary does this.** The Bash `spillway-env` of
-[scripts/vps-dev-setup/](../scripts/vps-dev-setup/README.md), still used on existing
+[scripts/vps-dev-setup/](../../scripts/vps-dev-setup/README.md), still used on existing
 environments, applies none of these rules: nothing is refused or warned about there, and they
 have not been ported to it.
 
 After the command, `up` checks every container of the workspace against section 9 of
-[the container engine spec](../specs/spec-container-engine.md). Two rules are about its
+[the container engine spec](../../specs/spec-container-engine.md). Two rules are about its
 neighbours. A violation fails the workspace (`posture_violation`), stops its containers and
 removes its route; the message names the container and the reason.
 
@@ -455,7 +457,7 @@ of `identity export --human`. The actor is declared, not verified, and the appro
 `~/.local/state/spillway/approvals.json`, which the agent account can write: this stops an
 unreviewed change from running, not an agent that sets out to forge an approval. They are to move
 to the operator account, which agents cannot use
-([spec](../specs/spec-hostile-agent.md#step-1-take-the-trust-out-of-the-agent-account)). Until
+([spec](../../specs/spec-hostile-agent.md#step-1-take-the-trust-out-of-the-agent-account)). Until
 then, do not leave the orchestrator running unattended.
 
 ## CPU and memory history
@@ -498,10 +500,8 @@ spillway-env run list [--project <project>] [--limit <n>] [--json]
 spillway-env run output <id> [--tail <n>] [--json]
 ```
 
-Both only read the state of the [run queue](../specs/spec-runq.md), on an environment with the
-`runner` role (any other answers `invalid_request`). Its folder is `SPILLWAY_RUNQ_HOME` in the
-settings, `~/runq` without it. A missing or unreadable queue is an error (`not_configured` when it
-is not installed), never an empty list.
+Both only read the state of the [run queue](../../specs/spec-runq.md) in `~/runq`, on an
+environment with the `runner` role (any other answers `invalid_request`).
 
 `run.list` (arguments `project` and `limit`, 50 by default and 500 at most) gives `runs`, the
 last to arrive first:
@@ -514,7 +514,7 @@ last to arrive first:
 | `state` | `waiting`, `running`, `done` (status 0), `failed` (any other), `cancelled`, `timeout`, `disconnected` |
 | `exit_code` | `null` until the run ends; 124 for `timeout`, 130 for `cancelled` and `disconnected` |
 | `started_at`, `finished_at` | UTC; `null` when not reached |
-| `source` | the name the runner gave to the client that sent the run. On a runner installed by hand, its address; `local` for a run started on the runner itself |
+| `source` | where the request came from: the address of the client, or `local`. Not the name of an environment, which the queue does not know |
 
 A run cancelled before it started leaves no trace. The history is read over its last 4 MiB.
 
@@ -624,16 +624,12 @@ Refusals, with their reason:
   allowed while runs are queued;
 - a version that is not newer, or a pre-release (`update_refused`);
 - roles: none left, `sensei`, removing `dev` while workspaces exist, removing `runner` while
-  its queue is not empty or cannot be read, or a keys file of the account of the runs or of the
-  agents (`/etc/ssh/authorized_keys/<account>`, managed by root, or `~/.ssh/authorized_keys`)
-  holds a `runq-gate` key (a `dev` environment is attached);
+  its queue is not empty or a keys file of the agent account (`/etc/ssh/authorized_keys/<account>`,
+  managed by root, or `~/.ssh/authorized_keys`) holds a `runq-gate` key (a `dev` environment is
+  attached);
 - a runner: an environment cannot check the role of another, so only `null`, the runner
   already attached, or itself (with the `runner` role) is accepted. To attach another one,
   root runs `runq-client-setup.sh` for the key and edits `SPILLWAY_RUNNER`.
-
-Adding the `runner` role only declares it: `environment check` fails its `queue` check until root
-runs [`bootstrap.sh`](../scripts/vps-dev-setup/README.md#run-queue-install-a-runner), which creates
-the account of the runs and the queue.
 
 Adding the `orchestrator` role installs `spillway-orchestrator` at the version in place;
 removing it deletes the binary.
@@ -719,8 +715,6 @@ do not replace them.
 | `SPILLWAY_MAX_RUNS`, `..._CEILING` | 1, 4 | parallel runs (`runner` role) |
 | `SPILLWAY_AUTO_UPDATE` | `patch` | `off`, `patch` or `minor` |
 | `SPILLWAY_ROLES` | not declared | `dev`, `runner`, `orchestrator`, `sensei`, comma-separated |
-| `SPILLWAY_RUNNER_USER` | none | account of the runs (`runner` role), written by `bootstrap.sh` |
-| `SPILLWAY_RUNQ_HOME` | `~/runq` | folder of the run queue (`runner` role), written by `bootstrap.sh` |
 | `SPILLWAY_HOOK_TIMEOUT_SECONDS` | 300 | time limit of a project command that asks for none, 1 to 86400 |
 | `SPILLWAY_HOOK_TIMEOUT_MAX_SECONDS` | 1800 | most a project command gets, 1 to 86400 |
 | `SPILLWAY_RUNNER` | none | runner a `dev` environment offloads its runs to |
@@ -742,5 +736,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 ```
 
 While no role is declared, `environment info` answers `roles: null` and `environment check`
-runs the `proxy` and `isolation` checks. The `queue` check runs where the `runner` role is
-declared.
+runs the `proxy` and `isolation` checks.
