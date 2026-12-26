@@ -71,7 +71,7 @@ pub fn isolation_modes(root: &Path) -> IsolationModes {
     modes
 }
 
-fn folders(dir: &Path) -> Vec<PathBuf> {
+pub fn folders(dir: &Path) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -87,7 +87,11 @@ pub fn repos(root: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     for folder in folders(root) {
         if folder.join(".spillway-group").is_file() {
-            found.extend(folders(&folder).into_iter().map(|p| p.join("repo")));
+            // The shared context may hold a folder of that name: it is not a project.
+            let projects = folders(&folder)
+                .into_iter()
+                .filter(|p| !p.ends_with("context"));
+            found.extend(projects.map(|p| p.join("repo")));
         } else {
             found.push(folder.join("repo"));
         }
@@ -145,6 +149,7 @@ mod tests {
         project(root, "one", Some(CONTAINER));
         project(root, "group/two", Some(CONTAINER));
         std::fs::write(root.join("group/.spillway-group"), "").unwrap();
+        project(root, "group/context", Some(CONTAINER));
         std::fs::create_dir(root.join("not-a-project")).unwrap();
         std::fs::write(root.join("file"), "").unwrap();
         let modes = isolation_modes(root);

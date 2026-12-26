@@ -1,8 +1,9 @@
-//! The `repo.*` commands: one deploy key per repository and environment, added on the forge by
+//! The `repo.*` commands, and `group.*` in [`group`]: one deploy key per repository and environment, added on the forge by
 //! hand. No call to a forge's API and no token.
 
 pub mod files;
 mod git;
+pub(crate) mod group;
 pub(crate) mod layout;
 mod ssh;
 mod url;
@@ -73,6 +74,8 @@ pub async fn run(
         "repo.check" => &["project"],
         "repo.remove" => &["project", "force"],
         "repo.move" => &["project", "group"],
+        "group.set" => &["name", "description", "context"],
+        "group.sync" => &["name", "context"],
         _ => &[],
     })?;
     let context = Context {
@@ -83,7 +86,7 @@ pub async fn run(
     };
     // Held until the command ends.
     let _lock = match command {
-        "repo.list" | "repo.check" => {
+        "repo.list" | "repo.check" | "group.list" => {
             if let Err(error) = layout::check_layout(machine, settings) {
                 crate::log(&format!("warning: {error}"));
             }
@@ -164,6 +167,7 @@ pub async fn run(
                 context.describe(&moved, &source, None).await,
             ))
         }
+        command if command.starts_with("group.") => group::run(&context, request).await,
         other => Err(ContractError::new(
             ErrorCode::Internal,
             format!("{other} has no implementation"),
@@ -192,7 +196,10 @@ fn flag(request: &Request, name: &str) -> Result<bool, ContractError> {
 impl Context<'_> {
     /// The repository a clone comes from, read from its origin.
     async fn source(&self, project: &Project) -> Option<Source> {
-        let clone = project.clone_folder(&self.root);
+        self.origin(&project.clone_folder(&self.root)).await
+    }
+
+    async fn origin(&self, clone: &Path) -> Option<Source> {
         // Without its own `.git`, Git would answer for a repository above.
         if !is_real_folder(&clone.join(".git")) {
             return None;
@@ -200,7 +207,7 @@ impl Context<'_> {
         // The stored value: `remote get-url` would apply the rewrites of the configuration.
         let url = self
             .git
-            .line(&clone, &["config", "--local", "--get", "remote.origin.url"])
+            .line(clone, &["config", "--local", "--get", "remote.origin.url"])
             .await?;
         Source::from_remote_url(&url)
     }
@@ -501,7 +508,8 @@ impl Context<'_> {
             let _ = fs::remove_dir(empty);
         }
         // `repo-add --group` could clone one repository twice: the other clone keeps the key.
-        if self.cloned(source).await.is_none() {
+        // So does a group that has it as its shared context.
+        if self.cloned(source).await.is_none() && !self.is_context(source) {
             self.ssh.remove(&source.alias())?;
         }
         Ok(RemovedRepository {

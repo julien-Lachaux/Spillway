@@ -67,6 +67,11 @@ impl Source {
         format!("git@{}:{}.git", self.alias(), self.path)
     }
 
+    /// Without a user or a token.
+    pub fn web_url(&self) -> String {
+        format!("https://{}/{}", self.forge.host(), self.path)
+    }
+
     /// The page of the forge where a deploy key is added.
     pub fn deploy_key_page(&self) -> String {
         let (host, path) = (self.forge.host(), &self.path);
