@@ -43,7 +43,10 @@ for (const [name, hash] of screens.filter(([name]) => dialogs.includes(name))) {
     await open(page, hash);
     const dialog = page.getByRole("dialog");
     const controls = dialog.locator("a[href], button, input:not(:disabled), textarea");
-    const count = await controls.count();
+    // The radio buttons of one choice are one stop: the arrows move inside it.
+    const count = await controls.evaluateAll(
+      (all) => new Set(all.map((c, i) => ((c as HTMLInputElement).type === "radio" ? (c as HTMLInputElement).name : i))).size,
+    );
     const reached = new Set<string>();
     for (let stop = 0; stop <= count; stop++) {
       await page.keyboard.press("Tab");

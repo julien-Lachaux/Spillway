@@ -15,7 +15,7 @@ use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 65] = [
+pub const COMMANDS: [&str; 68] = [
     "list_environments",
     "attention",
     "projects",
@@ -81,6 +81,9 @@ pub const COMMANDS: [&str; 65] = [
     "project_agents",
     "approvals",
     "approve",
+    "groups",
+    "group_save",
+    "group_sync",
 ];
 
 #[derive(Deserialize)]
@@ -288,6 +291,23 @@ struct Deploy {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct SaveGroup {
+    name: String,
+    description: String,
+    context: Option<String>,
+    create: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SyncGroup {
+    environment: String,
+    group: String,
+    context: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Listing {
     page: u32,
 }
@@ -352,7 +372,8 @@ impl<F: Fleet> App<F> {
             | "project_tool_install"
             | "deployments"
             | "rules"
-            | "approvals" => {
+            | "approvals"
+            | "groups" => {
                 let Nothing {} = arguments(args)?;
                 match command {
                     "list_environments" => result(self.list_environments()),
@@ -376,6 +397,7 @@ impl<F: Fleet> App<F> {
                     "deployments" => result(self.deployments()),
                     "rules" => result(self.rules()),
                     "approvals" => result(self.approvals()),
+                    "groups" => result(self.groups()),
                     _ => result(self.configuration()),
                 }
             }
@@ -506,6 +528,15 @@ impl<F: Fleet> App<F> {
             "project_agents" => {
                 let a: Cloned = arguments(args)?;
                 result(self.project_agents(&a.environment, &a.project))
+            }
+            "group_save" => {
+                let a: SaveGroup = arguments(args)?;
+                let context = a.context.as_deref();
+                result(self.group_save(&a.name, &a.description, context, a.create))
+            }
+            "group_sync" => {
+                let a: SyncGroup = arguments(args)?;
+                result(self.group_sync(&a.environment, &a.group, &a.context))
             }
             "worktree_remove" => {
                 let a: OfWorktree = arguments(args)?;

@@ -386,5 +386,129 @@
       ],
       "workspaces": []
     }
+  ],
+  "groups": [
+    {
+      "name": "site",
+      "values": [
+        {
+          "description": "Site public et son API",
+          "context": "github/acme/site-context",
+          "environments": [
+            "local"
+          ]
+        },
+        {
+          "description": "Site public et son API",
+          "context": "github/acme/other-context",
+          "environments": [
+            "dev-server-1"
+          ]
+        }
+      ],
+      "places": [
+        {
+          "environment": "local",
+          "state": "different",
+          "context": {
+            "remote": "github/acme/site-context",
+            "dir": "/home/agent/spillway/site/context",
+            "cloned": false,
+            "commit": null,
+            "last_fetch": null,
+            "key": {
+              "fingerprint": null
+            }
+          }
+        },
+        {
+          "environment": "dev-server-1",
+          "state": "different",
+          "context": {
+            "remote": "github/acme/other-context",
+            "dir": "/home/agent/spillway/site/context",
+            "cloned": false,
+            "commit": null,
+            "last_fetch": null,
+            "key": {
+              "fingerprint": null
+            }
+          }
+        },
+        {
+          "environment": "dev-server-2",
+          "state": "missing",
+          "context": null
+        },
+        {
+          "environment": "dev-server-3",
+          "state": "unknown",
+          "context": null
+        },
+        {
+          "environment": "dev-server-4",
+          "state": "unknown",
+          "context": null
+        }
+      ]
+    },
+    {
+      "name": "tools",
+      "values": [
+        {
+          "description": "Outils internes et leur bibliothèque",
+          "context": "github/acme/tools-context",
+          "environments": [
+            "local",
+            "dev-server-1"
+          ]
+        }
+      ],
+      "places": [
+        {
+          "environment": "local",
+          "state": "same",
+          "context": {
+            "remote": "github/acme/tools-context",
+            "dir": "/home/agent/spillway/tools/context",
+            "cloned": true,
+            "commit": "4f1c2d3e5a6b7c8d9e0f1a2b3c4d5e6f70819203",
+            "last_fetch": "2026-12-23T07:30:00Z",
+            "key": {
+              "fingerprint": "SHA256:made-up-tools-key"
+            }
+          }
+        },
+        {
+          "environment": "dev-server-1",
+          "state": "same",
+          "context": {
+            "remote": "github/acme/tools-context",
+            "dir": "/home/agent/spillway/tools/context",
+            "cloned": false,
+            "commit": null,
+            "last_fetch": null,
+            "key": {
+              "fingerprint": null
+            }
+          }
+        },
+        {
+          "environment": "dev-server-2",
+          "state": "missing",
+          "context": null
+        },
+        {
+          "environment": "dev-server-3",
+          "state": "unknown",
+          "context": null
+        },
+        {
+          "environment": "dev-server-4",
+          "state": "unknown",
+          "context": null
+        }
+      ]
+    }
   ]
 }

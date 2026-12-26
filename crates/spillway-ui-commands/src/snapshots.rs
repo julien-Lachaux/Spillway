@@ -8,6 +8,8 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 use spillway::client::{Problem, UNREACHABLE};
 use spillway::transport::Program;
+use spillway_common::envelope::ErrorCode;
+use spillway_common::group::Group;
 use spillway_routing::plain;
 use spillway_ui_data::{Kind, Snapshot, Status, Store};
 
@@ -31,6 +33,8 @@ fn empty(member: &Member, status: Status, reason: Option<String>) -> Snapshot {
         stats: None,
         checks: None,
         repositories: None,
+        groups: None,
+        groups_unsupported: false,
         revoked_keys: Vec::new(),
         workspaces: None,
         approvals: None,
@@ -81,6 +85,13 @@ fn read(fleet: &impl Fleet, member: &Member) -> Snapshot {
             snapshot.stats = asked.extra("environment.stats", None);
             snapshot.checks = asked.extra("environment.check", Some("checks"));
             snapshot.repositories = asked.extra("repo.list", Some("repositories"));
+            snapshot.groups = asked.put(false, || {
+                let answer =
+                    ask::<Vec<Group>>(fleet, name, "group.list", Map::new(), Some("groups"));
+                snapshot.groups_unsupported = matches!(&answer,
+                    Err(Problem::Refused(e)) if e.code == ErrorCode::UnknownCommand);
+                answer
+            });
             snapshot.approvals = asked.put(false, || approvals::pending(fleet, name));
             if let Some(problem) = asked.failed {
                 blame(&mut snapshot, problem);
@@ -191,6 +202,7 @@ fn settle(store: &Store, snapshot: &mut Snapshot, at: i64) -> Result<(), Command
         snapshot.workspaces.as_ref(),
         at,
     )?;
+    keep(store, name, Kind::Groups, snapshot.groups.as_ref(), at)?;
     let answered = snapshot.info.is_some() || snapshot.workspaces.is_some();
     let mut latest = answered.then_some(at);
     // An environment that answers shows nothing old: what it did not say stays unknown.
@@ -212,6 +224,7 @@ fn settle(store: &Store, snapshot: &mut Snapshot, at: i64) -> Result<(), Command
             &mut snapshot.workspaces,
             &mut latest,
         )?;
+        recall(store, name, Kind::Groups, &mut snapshot.groups, &mut latest)?;
         if snapshot.version.is_none() {
             snapshot.version = snapshot.info.as_ref().map(|i| i.version.clone());
         }

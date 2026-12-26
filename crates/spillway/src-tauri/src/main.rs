@@ -112,6 +112,9 @@ commands! {
     project_agents(environment: String, project: String);
     approvals();
     approve(commands: Vec<Value>, passphrase: Option<String>);
+    groups();
+    group_save(name: String, description: String, context: Option<String>, create: bool);
+    group_sync(environment: String, group: String, context: String);
 }
 
 /// Whether the window may go to `url`: the embedded view only, never a remote page.

@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 use spillway_common::environment::{Check, EnvironmentInfo, EnvironmentStats, Role};
+use spillway_common::group::Group;
 use spillway_common::repository::Repository;
 use spillway_common::workspace::Workspace;
 
@@ -37,6 +38,12 @@ pub struct Snapshot {
     pub stats: Option<EnvironmentStats>,
     pub checks: Option<Vec<Check>>,
     pub repositories: Option<Vec<Repository>>,
+    /// `None`: not read.
+    #[serde(default)]
+    pub groups: Option<Vec<Group>>,
+    /// It answered that its `spillway-env` does not know the groups.
+    #[serde(default)]
+    pub groups_unsupported: bool,
     /// Projects whose deploy key was refused when last checked, and has not changed since.
     #[serde(default)]
     pub revoked_keys: Vec<String>,
