@@ -129,7 +129,7 @@ onMounted(run);
 </script>
 
 <template>
-  <ul class="checks">
+  <ul class="preflight">
     <li v-for="(check, index) in CHECKS" :key="check" :data-state="stateOf(index)">
       <span class="mark" aria-hidden="true">
         <span v-if="stateOf(index) === 'running'" class="spinner"></span>
