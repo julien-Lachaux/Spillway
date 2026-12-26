@@ -1210,3 +1210,12 @@ export const workspaceRunText = {
   unknown: (names: string) => `Runs inconnus sur ${names} : le runner ne répond pas.`,
   latestOnly: "Seuls les derniers runs de chaque runner sont lus.",
 };
+/** The state of a container, as `workspace.stats` names it; one not known is shown as it is. */
+const containerStates: Record<string, string> = {
+  created: "Créé",
+  running: "En marche",
+  exited: "Arrêté",
+  unknown: "Inconnu",
+};
+export const containerStateText = (state: string) =>
+  Object.hasOwn(containerStates, state) ? containerStates[state] : state;

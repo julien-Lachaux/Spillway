@@ -23,6 +23,9 @@ describe("the workspace screen", () => {
     const screen = mount(fakeClient(), hash);
     const web = (await screen.findByRole("rowheader", { name: "ws-demo-site-fix-login-web" })).closest("tr")!;
     expect(web.textContent).toContain("50 Mo");
+    expect(web.textContent).toContain("En marche");
+    const db = screen.getByRole("rowheader", { name: "ws-demo-site-fix-login-db" }).closest("tr")!;
+    expect(db.textContent).toContain("Arrêté");
     expect(web.textContent).toContain("1 CPU, 512m, 256 processus (environnement)");
     await user.click(screen.getByRole("tab", { name: "Journaux" }));
     const log = await screen.findByRole("log", { name: "Journaux de l'atelier" });

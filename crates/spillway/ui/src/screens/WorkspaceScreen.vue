@@ -18,7 +18,7 @@ import { dateTime } from "../format";
 import { useLoad } from "../load";
 import { executionEnvironment } from "../model";
 import { href } from "../route";
-import { text, workspaceState, workspaceText } from "../strings";
+import { containerStateText, text, workspaceState, workspaceText } from "../strings";
 import { webLink } from "../url";
 
 const props = defineProps<{
@@ -76,6 +76,7 @@ const lines = computed(() =>
     <template #subtitle>{{ text.projectOn(workspace.project, environment.name) }}</template>
     <template v-if="environment.status === 'ok'" #actions>
       <OpenButton
+        class="workspace-open"
         :client="client"
         :environment="environment.name"
         :workspace="workspace"
@@ -130,7 +131,7 @@ const lines = computed(() =>
         <dd><RouteProbe :client="client" :environment="environment.name" :host="host" /></dd>
       </template>
       <dt>{{ text.worktree }}</dt>
-      <dd>
+      <dd class="workspace-worktree">
         <span class="mono">{{ workspace.worktree }}</span>
         <template v-if="worktree">
           <WorkStatus :worktree="worktree" />
@@ -162,7 +163,7 @@ const lines = computed(() =>
         <tbody>
           <tr v-for="container in containers" :key="container.name">
             <th scope="row">{{ container.name }}</th>
-            <td>{{ container.state }}</td>
+            <td>{{ containerStateText(container.state) }}</td>
             <td>{{ container.cpu_percent === null ? "—" : `${container.cpu_percent} %` }}</td>
             <td>
               {{ container.mem_bytes === null ? "—" : text.megabytes(container.mem_bytes) }}
@@ -188,7 +189,7 @@ const lines = computed(() =>
     <p v-else-if="logs.length === 0" class="detail">{{ text.noLog }}</p>
     <!-- Output of the project's containers: plain text only, never markup. -->
     <template v-else>
-      <p>
+      <p class="log-filter">
         <label :for="sourceId">{{ text.logSource }}</label>
         <SelectBox
           :id="sourceId"
