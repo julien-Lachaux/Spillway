@@ -145,7 +145,8 @@ export function orchestratorProjects(orchestrators: Orchestrator[], tasks: Track
 
 export type Level = "ok" | "info" | "warning" | "danger";
 
-export const levelGlyph: Record<Level, string> = { ok: "●", info: "·", warning: "▲", danger: "×" };
+/** A warning and an error are drawn (`.glyph` in theme.css), not written. */
+export const levelGlyph: Record<Level, string> = { ok: "●", info: "·", warning: "", danger: "" };
 
 /** How an attempt of the journal reads: how it ended, else information. */
 export function journalLevel(entry: JournalEntry): Level {

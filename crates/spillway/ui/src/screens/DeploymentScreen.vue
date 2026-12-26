@@ -16,6 +16,7 @@ import type { Deployment, DeploymentStep } from "../data/types";
 import { CommandFailure, explain, type Explained } from "../failure";
 import { href } from "../route";
 import { checksText, deployText, ownKeyText, text } from "../strings";
+import StateSign from "../components/StateSign.vue";
 
 const props = defineProps<{ client: DataClient; environment: string; repository: string }>();
 
@@ -217,7 +218,8 @@ onMounted(async () => {
       <li v-for="(step, index) in STEPS" :key="step" :data-state="stateOf(step)" :aria-current="index === count ? 'step' : undefined">
         <span class="number" aria-hidden="true">
           <span v-if="stateOf(step) === 'running'" class="spinner"></span>
-          <template v-else>{{ stateOf(step) === "done" ? "✓" : stateOf(step) === "failed" ? "✕" : index + 1 }}</template>
+          <StateSign v-else-if="stateOf(step) === 'failed'" level="danger" />
+          <template v-else>{{ stateOf(step) === "done" ? "✓" : index + 1 }}</template>
         </span>
         <span>
           <strong>{{ deployText.step[step].name }}</strong>

@@ -360,8 +360,7 @@ details[open] > summary:not(.ghost)::before {
 }
 
 .badge:is([data-status="incompatible"], [data-status="unconfirmed"], [data-severity="warning"], [data-task="review"])::before {
-  content: "▲";
-  content: "▲" / "";
+  content: "";
 }
 
 .badge:is(
@@ -374,11 +373,76 @@ details[open] > summary:not(.ghost)::before {
     [data-run="disconnected"],
     [data-task="failed"]
   )::before {
-  content: "×";
-  content: "×" / "";
-  /* This glyph fills half of its box: drawn larger, it is seen as large as the others. */
-  font-size: 22px;
-  line-height: 14px;
+  content: "";
+}
+
+/* A warning and an error: a full disc with a cut-out "!" or bar, so that the shape tells them
+   apart. The picture is a mask, filled with the colour of the text. */
+.sign,
+.glyph:is([data-level="warning"], [data-level="danger"]),
+.badge:is([data-status="incompatible"], [data-status="unconfirmed"], [data-severity="warning"], [data-task="review"])::before,
+.badge:is(
+    [data-status="stale"],
+    [data-status="error"],
+    [data-state="failed"],
+    [data-severity="danger"],
+    [data-run="failed"],
+    [data-run="timeout"],
+    [data-run="disconnected"],
+    [data-task="failed"]
+  )::before {
+  display: inline-block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  mask: url("./assets/sign-danger.svg") center / 100% no-repeat;
+  vertical-align: -2px;
+}
+
+:is(.sign, .glyph)[data-level="warning"],
+.badge:is([data-status="incompatible"], [data-status="unconfirmed"], [data-severity="warning"], [data-task="review"])::before {
+  mask-image: url("./assets/sign-warning.svg");
+}
+
+.sign[data-level="warning"] {
+  color: var(--color-warning);
+}
+
+.sign[data-level="danger"] {
+  color: var(--color-danger);
+}
+
+.ruleset-state .sign {
+  color: inherit;
+}
+
+/* Beside the first line of a text, not above its middle. */
+.guided-status > .sign,
+.glyph:is([data-level="warning"], [data-level="danger"]) {
+  margin-top: 3px;
+}
+
+/* A background follows the forced palette only when it is asked for by name. */
+@media (forced-colors: active) {
+  .sign,
+  .glyph:is([data-level="warning"], [data-level="danger"]),
+  .badge:is(
+      [data-status="incompatible"],
+      [data-status="unconfirmed"],
+      [data-severity="warning"],
+      [data-task="review"],
+      [data-status="stale"],
+      [data-status="error"],
+      [data-state="failed"],
+      [data-severity="danger"],
+      [data-run="failed"],
+      [data-run="timeout"],
+      [data-run="disconnected"],
+      [data-task="failed"]
+    )::before {
+    background: CanvasText;
+  }
 }
 
 .detail {
@@ -2241,9 +2305,6 @@ a.btn.ghost:is(:hover, :focus-visible) {
 
 .glyph[data-level="danger"] {
   color: var(--color-danger);
-  /* As in a state: this glyph fills half of its box. */
-  font-size: 22px;
-  line-height: 19px;
 }
 
 /* Configuration. */

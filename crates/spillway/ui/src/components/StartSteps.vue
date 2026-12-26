@@ -4,6 +4,7 @@ import { computed, ref, useId, watch } from "vue";
 
 import type { StartStep, Workspace } from "../data/types";
 import { startText } from "../strings";
+import StateSign from "./StateSign.vue";
 
 const props = defineProps<{
   workspace: Workspace;
@@ -58,7 +59,10 @@ watch(
     <p v-if="at < 0" class="detail">{{ startText.unknownStep }}</p>
     <ol v-else class="stepper" :aria-labelledby="id">
       <li v-for="(step, index) in steps" :key="step" :data-state="stateOf(index)" :aria-current="starting && index === at ? 'step' : undefined">
-        <span class="number" aria-hidden="true">{{ stateOf(index) === "done" ? "✓" : stateOf(index) === "failed" ? "✕" : index + 1 }}</span>
+        <span class="number" aria-hidden="true">
+          <StateSign v-if="stateOf(index) === 'failed'" level="danger" />
+          <template v-else>{{ stateOf(index) === "done" ? "✓" : index + 1 }}</template>
+        </span>
         <span>{{ startText.steps[step] }}</span>
         <span class="state" :class="{ reason: stateOf(index) === 'failed' }">{{ startText.state[stateOf(index)] }}</span>
       </li>

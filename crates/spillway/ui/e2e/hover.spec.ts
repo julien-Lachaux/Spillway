@@ -11,6 +11,7 @@ const tint = (share: number) => new RegExp(`[/,] ${share}\\)$`);
 const TEXT = "rgb(217, 223, 232)";
 const NEON = "rgb(255, 208, 232)";
 const GREEN = "rgb(25, 227, 145)";
+const AMBER = "rgb(227, 160, 25)";
 const RED = "rgb(242, 81, 49)";
 const CLEAR = "rgba(0, 0, 0, 0)";
 /** The widest layer of the halo of a framed control. */
@@ -150,6 +151,33 @@ test("the bell has no frame, and hovering it lights nothing more", async ({ page
   await bell.hover();
   await expect(bell).toHaveCSS("box-shadow", "none");
   await expect(bell).toHaveCSS("border-top-width", "0px");
+});
+
+test("a warning and an error are drawn, each with its own shape, forced colours included", async ({ page, request }) => {
+  await open(page, "#/environments");
+  const drawn = (selector: string, pseudo?: string) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((e, p) => {
+        const { maskImage, backgroundColor, width } = getComputedStyle(e, p);
+        return { picture: maskImage.slice(5, -2), backgroundColor, width };
+      }, pseudo);
+  const warning = await drawn('.badge[data-status="incompatible"]', "::before");
+  const danger = await drawn('.badge[data-status="stale"]', "::before");
+  expect([warning.width, danger.width]).toEqual(["14px", "14px"]);
+  expect([warning.backgroundColor, danger.backgroundColor]).toEqual([AMBER, RED]);
+  expect(warning.picture).not.toBe(danger.picture);
+  for (const { picture } of [warning, danger]) expect((await request.get(picture)).headers()["content-type"]).toContain("svg");
+
+  await open(page, "#/notifications");
+  expect((await drawn('.glyph[data-level="danger"]')).picture).toBe(danger.picture);
+  expect((await drawn('.glyph[data-level="warning"]')).picture).toBe(warning.picture);
+
+  // A background loses its colour there, and the sign would go with it.
+  await page.emulateMedia({ forcedColors: "active" });
+  const [sign, ground] = await page.locator('.glyph[data-level="danger"]').first().evaluate((e) => [getComputedStyle(e).backgroundColor, getComputedStyle(document.body).backgroundColor]);
+  expect(sign).not.toBe(ground);
 });
 
 test("a row under the pointer is tinted", async ({ page }) => {

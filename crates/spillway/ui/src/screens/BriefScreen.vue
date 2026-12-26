@@ -14,6 +14,7 @@ import type { BriefContent, BriefReading } from "../data/types";
 import { explain, type Explained } from "../failure";
 import { href, replace } from "../route";
 import { briefProblem, briefText as say, guidedText, projectFormText, text } from "../strings";
+import StateSign from "../components/StateSign.vue";
 
 const props = defineProps<{ client: DataClient; repository: string }>();
 const emit = defineEmits<{ leave: [] }>();
@@ -261,7 +262,7 @@ onMounted(() =>
             <p v-if="refused" :id="`${id}-refused`" role="alert" class="reason">{{ refused }}</p>
             <div role="status">
               <p v-if="suspicious.length" :id="`${id}-secret`" class="guided-status" data-state="failed">
-                <span class="reason" aria-hidden="true">✕</span> {{ say.suspicious(suspicious) }}
+                <StateSign level="warning" /> {{ say.suspicious(suspicious) }}
               </p>
             </div>
             <p class="actions">
