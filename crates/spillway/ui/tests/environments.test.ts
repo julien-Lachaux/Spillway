@@ -31,7 +31,7 @@ describe("the environments screen", () => {
     ["dev-server-2", "Injoignable", "1 / 4"],
     ["dev-server-3", "Incompatible", "Incompatible (contrat)"],
     ["dev-server-4", "Injoignable", "Inconnu"],
-    ["agent@dev-server-5", "Non confirmé", "spillway env add"],
+    ["agent@dev-server-5", "Non confirmé", "Ajouter un environnement"],
   ])("shows the state of %s", async (name, status, detail) => {
     const found = await row(name);
     expect(found.textContent).toContain(status);
@@ -68,7 +68,8 @@ describe("the environment screen", () => {
     const screen = await detail("dev-server-1");
     const tab = screen.getByRole("tab", { name: "Ateliers" });
     expect(screen.getByRole("tabpanel").textContent).toContain("demo-site-feat-search");
-    expect(screen.getByRole("tabpanel").textContent).toContain("workspace.up ended with status 1");
+    expect(screen.getByRole("tabpanel").textContent).toContain("Une commande du projet a échoué");
+    expect(document.body.textContent).not.toContain("ended with status");
     tab.focus();
     await user.keyboard("{ArrowRight}");
     expect(screen.getByRole("tab", { name: "Répertoires" }).getAttribute("aria-selected")).toBe("true");

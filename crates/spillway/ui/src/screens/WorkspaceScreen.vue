@@ -8,10 +8,12 @@ import OpenButton from "../components/OpenButton.vue";
 import RestartButton from "../components/RestartButton.vue";
 import RouteProbe from "../components/RouteProbe.vue";
 import SelectBox from "../components/SelectBox.vue";
+import TechnicalDetail from "../components/TechnicalDetail.vue";
 import WorkStatus from "../components/WorkStatus.vue";
 import type { DataClient } from "../data/client";
 import type { Collected, EnvironmentSnapshot, TrackedTask, Workspace } from "../data/types";
 import { computed, ref, useId } from "vue";
+import { environmentReason, workspaceReason } from "../failure";
 import { dateTime } from "../format";
 import { useLoad } from "../load";
 import { executionEnvironment } from "../model";
@@ -83,17 +85,23 @@ const lines = computed(() =>
       />
     </template>
   </PageHeader>
-  <p v-if="environment.status === 'error' || environment.status === 'unconfirmed'" class="reason">{{ environment.reason }}</p>
+  <p v-if="environment.status === 'error' || environment.status === 'unconfirmed'" class="reason">{{ environmentReason(environment) }}</p>
   <div v-if="waiting.length" class="banner split" data-severity="warning">
     <p><strong>{{ approvalText.waitingTitle(waiting.join(", ")) }}</strong> {{ approvalText.waitingDetail }}</p>
     <a class="btn" :href="href('approvals')">{{ approvalText.review }}</a>
   </div>
   <div v-if="workspace.state === 'failed'" class="banner">
     <p><strong>{{ text.failedTitle }}</strong></p>
-    <p v-if="workspace.error">{{ workspace.error.message }}</p>
+    <template v-if="workspace.error">
+      <p>{{ workspaceReason(workspace.error.code) }}</p>
+      <p><TechnicalDetail :words="workspace.error.message" /></p>
+    </template>
     <p class="detail">{{ text.failedWhatNext }}</p>
   </div>
-  <p v-else-if="workspace.error" class="reason">{{ workspace.error.message }}</p>
+  <template v-else-if="workspace.error">
+    <p class="reason">{{ workspaceReason(workspace.error.code) }}</p>
+    <p><TechnicalDetail :words="workspace.error.message" /></p>
+  </template>
   <TabsRoot :default-value="tab" activation-mode="automatic">
   <TabsList class="tabs" :aria-label="text.tabsLabel(workspace.slug)">
     <TabsTrigger value="information">{{ text.information }}</TabsTrigger>

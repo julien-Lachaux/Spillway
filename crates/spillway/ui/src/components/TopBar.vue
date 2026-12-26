@@ -4,6 +4,8 @@ import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from "reka
 import { computed, ref, watch } from "vue";
 
 import { usePerform } from "../actions";
+import FailureNote from "./FailureNote.vue";
+import { explain, type Explained } from "../failure";
 import type { DataClient } from "../data/client";
 import { shortTime } from "../format";
 import type { News } from "../news";
@@ -58,13 +60,13 @@ function closed(event: Event): void {
 const goBack = () => history.back();
 
 const perform = usePerform();
-const failure = ref<string | null>(null);
+const failure = ref<Explained | null>(null);
 async function markAll(): Promise<void> {
   failure.value = null;
   try {
     await perform(() => props.client.markRead(unread.value.map((i) => i.id)), text.markedAllRead);
   } catch (error) {
-    failure.value = error instanceof Error ? error.message : String(error);
+    failure.value = explain(error);
   }
 }
 </script>
@@ -107,7 +109,7 @@ async function markAll(): Promise<void> {
             <span class="detail">{{ text.bellUnread(unread.length) }}</span>
             <button v-if="unread.length" type="button" class="ghost" @click="markAll">{{ text.markAllRead }}</button>
           </div>
-          <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
+          <p v-if="failure"><FailureNote :failure="failure" /></p>
           <p v-if="shown.length === 0" class="detail">{{ text.noUnread }}</p>
           <IssueList v-else :client="client" :news="shown" compact />
           <p class="popover-foot"><a :href="href('notifications')">{{ text.allOfThem }}</a></p>

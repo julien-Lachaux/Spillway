@@ -67,6 +67,9 @@
     "allow-rule-enable",
     "allow-project-agents",
     "allow-approvals",
-    "allow-approve"
+    "allow-approve",
+    "allow-groups",
+    "allow-group-save",
+    "allow-group-sync"
   ]
 }
