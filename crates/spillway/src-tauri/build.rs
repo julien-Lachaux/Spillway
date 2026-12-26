@@ -23,6 +23,7 @@ const COMMANDS: &[&str] = &[
     "task_approve",
     "task_create",
     "project_move",
+    "project_regroup",
     "provider_test",
     "mark_read",
     "history",

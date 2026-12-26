@@ -12,7 +12,7 @@ use spillway::transport::Program;
 use spillway_common::environment::{Check, EnvironmentInfo, Kind as EnvironmentKind};
 use spillway_common::repository::Repository;
 use spillway_common::workspace::{Route, Workspace};
-use spillway_ui_data::{Kind, Overrides, Thresholds};
+use spillway_ui_data::{projects, Kind, Overrides, Thresholds};
 
 use crate::app::{lock, now, App};
 use crate::reads::Configuration;
@@ -182,6 +182,77 @@ impl<F: Fleet> App<F> {
         };
         self.remember_key(environment, project, &state, repository.key.fingerprint)?;
         Ok(KeyCheck { state })
+    }
+
+    /// `repo.move` on every environment that has the project, all of them answering: its identifier
+    /// is the same everywhere. `group`: `None` for no group.
+    pub(crate) fn project_regroup(
+        &self,
+        project: &str,
+        group: Option<&str>,
+    ) -> Result<(), CommandError> {
+        let refuse = |code: &str, message: &str, subject: Option<&str>| CommandError {
+            subject: subject.map(String::from),
+            ..CommandError::new(code, message)
+        };
+        // What was collected before may be old.
+        self.changed();
+        let found = projects(&self.environments()?)
+            .into_iter()
+            .find(|p| p.id == project && !p.clones.is_empty())
+            .ok_or_else(|| refuse("invalid_request", "no environment has this project", None))?;
+        if found.group.as_deref() == group {
+            return Ok(());
+        }
+        for clone in &found.clones {
+            self.usable(&clone.environment)?;
+        }
+        if !found.workspaces.is_empty() {
+            return Err(refuse("repo_in_use", "the project has workspaces", None));
+        }
+        // It knows the project by its identifier, which is about to change.
+        let managing = self
+            .orchestrators()?
+            .into_iter()
+            .find(|o| o.projects.iter().any(|p| p == project));
+        if let Some(managing) = managing {
+            return Err(refuse(
+                "project_managed",
+                "an orchestrator manages the project",
+                Some(&managing.environment),
+            ));
+        }
+        let name = project.rsplit('/').next().unwrap_or(project);
+        let moved = group.map_or(name.to_string(), |group| format!("{group}/{name}"));
+        let ask_move = |environment: &str, project: &str, group: Option<&str>| {
+            let args = Map::from_iter([
+                ("project".to_string(), Value::from(project)),
+                ("group".to_string(), Value::from(group)),
+            ]);
+            self.fleet
+                .call(environment, Program::Env, "repo.move", args)
+        };
+        let mut done: Vec<&str> = Vec::new();
+        for clone in &found.clones {
+            if let Err(why) = ask_move(&clone.environment, project, group) {
+                // The same project under two names would be two projects.
+                let stuck = done
+                    .iter()
+                    .rfind(|on| ask_move(on, &moved, found.group.as_deref()).is_err());
+                self.changed();
+                return Err(match stuck {
+                    Some(on) => refuse(
+                        "half_moved",
+                        &format!("moved on {on}, not on {}", clone.environment),
+                        Some(on),
+                    ),
+                    None => why.into(),
+                });
+            }
+            done.push(&clone.environment);
+        }
+        self.changed();
+        Ok(())
     }
 
     /// As `spillway env rm`: the client stops managing it, nothing is erased on the machine,

@@ -15,7 +15,7 @@ use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 61] = [
+pub const COMMANDS: [&str; 62] = [
     "list_environments",
     "attention",
     "projects",
@@ -38,6 +38,7 @@ pub const COMMANDS: [&str; 61] = [
     "task_approve",
     "task_create",
     "project_move",
+    "project_regroup",
     "provider_test",
     "mark_read",
     "history",
@@ -238,6 +239,14 @@ struct Deploy {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Regroup {
+    project: String,
+    /// `null`: no group.
+    group: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct OfRepository {
     repository: String,
 }
@@ -395,6 +404,10 @@ impl<F: Fleet> App<F> {
                     "project_step" => result(self.project_step(&a.environment, &a.repository)),
                     _ => result(self.project_abandon(&a.environment, &a.repository)),
                 }
+            }
+            "project_regroup" => {
+                let a: Regroup = arguments(args)?;
+                result(self.project_regroup(&a.project, a.group.as_deref()))
             }
             "github_settings" => {
                 let a: OfRepository = arguments(args)?;

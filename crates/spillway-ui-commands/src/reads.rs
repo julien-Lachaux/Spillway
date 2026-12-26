@@ -37,12 +37,12 @@ pub(crate) type Tasks = Collected<TrackedTask>;
 
 #[derive(Debug, Serialize)]
 pub(crate) struct Orchestrator {
-    environment: String,
+    pub(crate) environment: String,
     /// `running`, `stopped`, or `unknown` when it does not answer.
     state: String,
     since: Option<String>,
     version: Option<String>,
-    projects: Vec<String>,
+    pub(crate) projects: Vec<String>,
 }
 
 /// An entry of `event.list`. The command does not exist yet: this shape is provisional.

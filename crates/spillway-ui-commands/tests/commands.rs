@@ -1055,3 +1055,71 @@ fn a_page_of_github_is_opened_by_its_name_only() {
     }
     assert_eq!(s.fleet.world().opened.len(), opened.len());
 }
+
+#[test]
+fn a_project_changes_group_everywhere_or_nowhere() {
+    let s = setup();
+    let clone = json!({
+        "project": "demo", "forge": "github.com", "dir": "/r", "remote": "github/acme/demo",
+        "default_branch": "main", "key": {"fingerprint": null}, "has_up_command": true,
+        "min_version": null, "last_fetch": null,
+    });
+    for name in ["local", "dev-1"] {
+        s.fleet
+            .answer(name, "repo.list", json!({"repositories": [clone]}));
+        s.fleet
+            .answer(name, "workspace.list", json!({"workspaces": []}));
+        s.fleet.answer(name, "status", json!({"projects": []}));
+    }
+    let to = |group: Value| json!({"project": "demo", "group": group});
+    s.fleet.answer("local", "repo.move", json!({}));
+    s.fleet.answer("dev-1", "repo.move", json!({}));
+    s.run("project_regroup", to(json!("shop")));
+    let sent = s.fleet.sent("repo.move");
+    assert_eq!(sent.len(), 2);
+    assert!(sent.iter().all(|(_, args)| *args == to(json!("shop"))));
+    // Already there, or unknown: nothing is sent.
+    s.run("project_regroup", to(Value::Null));
+    let unknown = json!({"project": "other", "group": "shop"});
+    assert_eq!(s.code("project_regroup", unknown), "invalid_request");
+    assert_eq!(s.fleet.sent("repo.move").len(), 2);
+
+    // The second environment refuses: the first is moved back.
+    let before = s.fleet.sent("repo.move").len();
+    let last = sent[1].0.clone();
+    let key = (last.clone(), "repo.move".to_string());
+    s.fleet.world().answers.remove(&key);
+    assert_eq!(
+        s.code("project_regroup", to(json!("shop"))),
+        "unknown_command"
+    );
+    let sent = s.fleet.sent("repo.move");
+    let back = json!({"project": "shop/demo", "group": null});
+    assert_eq!(sent[before + 2], (sent[before].0.clone(), back));
+    s.fleet.answer(&last, "repo.move", json!({}));
+
+    let count = s.fleet.sent("repo.move").len();
+    s.fleet.answer(
+        "dev-1",
+        "status",
+        json!({"state": "running", "projects": [{"project": "demo"}]}),
+    );
+    let managed = s
+        .app
+        .dispatch("project_regroup", to(json!("shop")))
+        .unwrap_err();
+    assert_eq!(managed.code, "project_managed");
+    assert_eq!(managed.subject.as_deref(), Some("dev-1"));
+    s.fleet.answer("dev-1", "status", json!({"projects": []}));
+    let mut workspace = sample()["workspaces"][0].clone();
+    workspace["project"] = json!("demo");
+    s.fleet.answer(
+        "dev-1",
+        "workspace.list",
+        json!({"workspaces": [workspace]}),
+    );
+    assert_eq!(s.code("project_regroup", to(json!("shop"))), "repo_in_use");
+    s.fleet.silence("dev-1");
+    assert_ne!(s.code("project_regroup", to(json!("shop"))), "repo_in_use");
+    assert_eq!(s.fleet.sent("repo.move").len(), count);
+}

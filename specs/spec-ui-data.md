@@ -138,7 +138,7 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `provider_test` | | as `configuration` | `provider.list` with `test: true` |
 | `rules` | | `{items, missing}`: the rules of each project with their switches, and the orchestrators that did not give theirs | orchestrator `rule.list` |
 | `rule_runs` | `orchestrator`, `project`, `rule` | passes, newest first | orchestrator `rule.runs` |
-| `project_agents` | `environment`, `project` | `{base, defined, agents}`: each agent of the catalogue, active or not and why | `project.definition`, `spillway-project` catalogue |
+| `project_agents` | `environment`, `project` | `{base, defined, isolated, agents}`: each agent of the catalogue, active or not and why; `isolated`: their sessions run in a container (`agents.isolation`) | `project.definition`, `spillway-project` catalogue |
 | `key_check` | `environment`, `project` | `{state}`: `active`, `revoked` or `unknown` | `repo.check`, on request |
 
 ### Actions
@@ -162,6 +162,7 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `task_create` | `orchestrator`, `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | `task.create`; answers with the task's id |
 | `rule_enable` | `orchestrator`, `project`, `rule`, `environment`, `enabled` | `rule.enable` |
 | `project_move` | `project`, `from`, `to` | as `spillway task move`: `project.export`, `project.import`, `project.assign`, `project.release` |
+| `project_regroup` | `project`, `group` (`null`: none) | `repo.move` on every environment that has a clone, moved back when one refuses |
 | `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `environment_thresholds?`, `shortcuts?`, `welcome?` | client settings; what is not given is kept |
 | `mark_read` | `ids` | the database |
 
@@ -233,6 +234,40 @@ long press. The actor is `operator`.
   (`revoked-keys` in `last_state`) and raises `key-revoked` while the clone keeps that key. A later
   check that accepts it ends it. The client does not check keys on its own, so the alert is only as
   fresh as the last check.
+
+- **Change of group**: the identifier of a project holds its group, so it changes everywhere or
+  nowhere. `project_regroup` is refused unless every environment with a clone answers, while the
+  project has workspaces (`repo_in_use`), and while an orchestrator manages it (`project_managed`):
+  the orchestrator knows it by its old identifier. When an environment cannot be moved back,
+  `half_moved` names it. Commands that were approved are to be approved again.
+
+### GitHub settings of a repository
+
+| Command | Arguments | Result |
+| --- | --- | --- |
+| `github_settings` | `repository` | read on GitHub now, and kept: `{observed_at, access, private, default_branch: {expected, actual}, definition, rulesets, declared, rules}` |
+| `github_known` | | the last reading of each repository, by `owner/repo`; GitHub is not asked |
+| `github_rule_files` | `repository`, `rules` (names) | names of the files written in the folder of downloads, one per ruleset, to import on GitHub; no file is replaced |
+| `github_repository_open` | `repository`, `page`: `settings`, `rules`, `access`, or `rule` with its number in `rule` | nothing; opens that page of GitHub in the browser |
+
+- `definition` is `read`, `missing` or `invalid`; `rulesets` is `read`, `not-in-plan` (a private
+  repository on a plan without rulesets) or `refused`. Unless both are `read`, `rules` proves
+  nothing and the view never shows it as compliant. `access`: the app is installed on it.
+- What is expected comes from the definition on the **default branch on GitHub**, never from a
+  workspace: an agent cannot change what it is checked against.
+- A rule is `{name, state, target, covers, id, inherited, points}`. `state` is `ok`, `gap` (active
+  but different), `off` (not enforced), `missing` or `extra` (not expected). A point is
+  `{field, expected, actual, same}`, in the words of the definition; what the definition has no word
+  for is under `others`, and is a difference. Neither order nor repetition is one.
+- Who may bypass a ruleset is not visible to the app: the view says so instead of concluding.
+- `off`, `missing` and `gap` raise `github-rules` in `attention`, for the project, from the last
+  reading: `danger` when one protects nothing, else `warning`. The occurrence lasts until all are
+  corrected.
+- The page of a project reads GitHub when it opens and on request. The overview and the list use the
+  last reading.
+- Nothing here writes to GitHub: corrections are made there, by the operator.
+- Refusals: `github_not_linked`, `no_access` (GitHub hides the repository from the app),
+  `invalid_request`, and `failed` when GitHub does not answer. A failure keeps the last reading.
 
 ### Configuration
 
