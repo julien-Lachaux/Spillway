@@ -10,9 +10,9 @@ import {
   DialogRoot,
   DialogTitle,
 } from "reka-ui";
-import { nextTick, onUnmounted, ref, useId, useTemplateRef } from "vue";
+import { nextTick, onUnmounted, ref, shallowRef, useId, useTemplateRef } from "vue";
 
-import { codeOf, explain } from "../approvals";
+import { CommandFailure, explain, type Explained } from "../failure";
 import { approvalText, text } from "../strings";
 
 const props = defineProps<{
@@ -31,7 +31,7 @@ const id = useId();
 const field = useTemplateRef<HTMLInputElement>("field");
 const passphrase = ref("");
 const busy = ref(false);
-const failure = ref<string | null>(null);
+const failure = shallowRef<Explained | null>(null);
 /** The field itself is wrong, or missing. */
 const wrong = ref(false);
 
@@ -50,7 +50,7 @@ async function submit(): Promise<void> {
   failure.value = null;
   wrong.value = props.unlock === "passphrase" && passphrase.value === "";
   if (wrong.value) {
-    failure.value = approvalText.passphraseMissing;
+    failure.value = { text: approvalText.passphraseMissing, detail: null };
     field.value?.focus();
     return;
   }
@@ -62,7 +62,7 @@ async function submit(): Promise<void> {
     emit("close");
   } catch (error) {
     failure.value = explain(error);
-    wrong.value = codeOf(error) === "passphrase_refused";
+    wrong.value = error instanceof CommandFailure && error.code === "passphrase_refused";
     await nextTick();
     field.value?.focus();
   } finally {
@@ -101,7 +101,9 @@ async function submit(): Promise<void> {
           <div v-else-if="unlock === 'agent'" class="banner" data-severity="info">
             <p><strong>{{ approvalText.agentTitle }}</strong> {{ approvalText.agentDetail }}</p>
           </div>
-          <p v-if="failure" :id="`${id}-failure`" role="alert" class="reason">{{ failure }}</p>
+          <p v-if="failure" :id="`${id}-failure`" role="alert" class="reason">
+            {{ failure.text }} <code v-if="failure.detail">{{ failure.detail }}</code>
+          </p>
           <p role="status" class="detail">{{ busy ? approvalText.sending : "" }}</p>
           <p class="dialog-actions">
             <DialogClose type="button" :aria-disabled="busy">{{ text.cancel }}</DialogClose>

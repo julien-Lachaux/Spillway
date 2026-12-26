@@ -2,8 +2,8 @@ import { screen as page, within } from "@testing-library/dom";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { codeOf, explain } from "../src/approvals";
 import { fakeClient, type DataClient } from "../src/data/client";
+import { CommandFailure } from "../src/failure";
 import fake from "../src/data/fake.json";
 import type { Orchestrator, ProjectRules, ToApprove } from "../src/data/types";
 import { axeViolations } from "./axe";
@@ -91,12 +91,14 @@ describe("the commands to approve", () => {
     const client = fakeClient();
     const approve = vi.spyOn(client, "approve");
     const screen = await open(client);
+    expect(screen.getByText("Sur ce poste, un accord n'arrête pas un agent")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Approuver seule workspace.up de demo-lib sur local" }));
     const dialog = within(await page.findByRole("dialog"));
     expect(dialog.queryByLabelText(/Phrase secrète/)).toBeNull();
     await user.click(dialog.getByRole("button", { name: "Approuver" }));
     await vi.waitFor(() => expect(screen.queryByRole("region", { name: "workspace.up · demo-lib" })).toBeNull());
     expect(await screen.findByRole("region", { name: down })).toBeTruthy();
+    expect(screen.queryByText("Sur ce poste, un accord n'arrête pas un agent")).toBeNull();
     expect(approve.mock.calls[0]).toEqual([[expect.objectContaining({ command: "workspace.up" })], undefined]);
   });
 
@@ -129,7 +131,7 @@ describe("the commands to approve", () => {
 
   it("approves nothing when something changed, and reads it again", async () => {
     const user = userEvent.setup();
-    const client: DataClient = { ...fakeClient(), approve: async () => Promise.reject(new Error("it changed (review_changed)")) };
+    const client: DataClient = { ...fakeClient(), approve: async () => Promise.reject(new CommandFailure("review_changed", "it changed")) };
     const read = vi.spyOn(client, "approvals");
     const screen = await open(client);
     const before = read.mock.calls.length;
@@ -228,10 +230,4 @@ describe("a rule of a remote orchestrator", () => {
     await vi.waitFor(() => expect(screen.getByRole("switch", { name }).getAttribute("aria-checked")).toBe("false"));
     expect(enable.mock.calls.map((c) => c.slice(4))).toEqual([[true, "made up"], [false, undefined]]);
   });
-});
-
-it("words the codes it knows, and leaves the others", () => {
-  expect(codeOf(new Error("passphrase_refused"))).toBe("passphrase_refused");
-  expect(codeOf(new Error("some words (operator_key)"))).toBe("operator_key");
-  expect(explain(new Error("no route (unreachable)"))).toBe("no route (unreachable)");
 });

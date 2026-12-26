@@ -49,7 +49,7 @@ impl Machine {
             0,
             "SPILLWAY_ENV_NAME=e2e\nSPILLWAY_DEV_DOMAIN=dev.example.com\n",
         );
-        m.file("root/etc/spillway/layout-version", 0, "5\n");
+        m.file("root/etc/spillway/layout-version", 0, "6\n");
         for folder in ["", "/demo", "/demo/repo", "/demo/repo/.spillway"] {
             m.folder(&format!("agent/spillway{folder}"), AGENT, 0o755);
         }

@@ -8,11 +8,8 @@ mod agent;
 pub(crate) mod approval;
 pub mod args;
 mod changes;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "called once agents start in containers")
-)]
 mod commit;
+mod contained;
 mod coverage;
 mod declared;
 mod down;
@@ -24,6 +21,7 @@ mod provider;
 mod read;
 pub(crate) mod route;
 mod rule_run;
+mod run_settings;
 mod session;
 pub(crate) mod store;
 mod tests_run;
@@ -48,7 +46,7 @@ use crate::repo::layout;
 use crate::settings::{self, Settings};
 use store::{Store, Stored};
 
-pub const COMMANDS: [&str; 24] = [
+pub const COMMANDS: [&str; 25] = [
     "project.review",
     "project.approve",
     "workspace.list",
@@ -68,6 +66,7 @@ pub const COMMANDS: [&str; 24] = [
     "workspace.changes",
     "provider.check",
     "project.definition",
+    "project.run-settings",
     "workspace.tests-start",
     "workspace.tests-show",
     "project.refs",
@@ -114,6 +113,7 @@ pub enum Output {
     },
     Agent(Box<agent::AgentStatus>),
     Definition(Box<declared::ProjectDefinition>),
+    RunSettings(Box<run_settings::RunSettings>),
     Tests(Box<tests_run::TestsStatus>),
     Refs(rule_run::Refs),
     Rule(Box<rule_run::RuleStatus>),
@@ -304,8 +304,8 @@ pub async fn run(
         "route.remove" => worktree::remove_route(&context, args.required("address")?),
         "agent.start" => agent::start(&context, request, args.required("slug")?).await,
         "agent.show" => agent::show(&context, args.required("slug")?),
-        "agent.stop" => agent::stop(&context, request, args.required("slug")?),
-        "agent.logs" => agent::logs(&context, args.required("slug")?, args.tail()?),
+        "agent.stop" => agent::stop(&context, request, args.required("slug")?).await,
+        "agent.logs" => agent::logs(&context, args.required("slug")?, args.tail()?).await,
         "workspace.changes" => {
             changes::run(&context, args.required("slug")?, args.required("base")?).await
         }
@@ -318,6 +318,9 @@ pub async fn run(
                 fetch,
             )
             .await
+        }
+        "project.run-settings" => {
+            run_settings::show(&context, args.required("project")?, args.text("base")?).await
         }
         "workspace.tests-start" => {
             let slug = args.required("slug")?;

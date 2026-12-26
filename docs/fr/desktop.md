@@ -56,25 +56,47 @@ sa version.
 - Le premier lancement est un assistant en trois étapes sur toute la fenêtre (environnement, GitHub, projet).
   Il s'ouvre tant que rien n'est en place, jusqu'à « Terminer ». Chaque étape peut être passée et reprise.
 
+## Fraîcheur des données
+
+La fenêtre relit tout chaque minute tant qu'elle est visible, et dès qu'elle le redevient après plus d'une
+minute. Ce qui est affiché reste jusqu'à la réponse. L'heure de la dernière lecture est en haut, avec un bouton
+« Actualiser » pour relire tout de suite. Les réglages ne sont pas relus : un changement fait dans leurs fichiers
+hors de l'application apparaît après l'action suivante, ou au prochain démarrage.
+
 ## Mettre en place depuis la fenêtre
 
 L'application ajoute un environnement, lie et délie GitHub, et crée ou déploie un projet, comme le fait la
 ligne de commande ([spec](../../specs/spec-ui-data.md#setting-up-environment-github-link-project)).
 
+- **Ajouter un environnement** prend l'adresse et les rôles de la machine, essaie la connexion, montre où mène
+  vraiment l'adresse et l'empreinte de la clé d'hôte, puis ajoute la machine une fois que vous avez confirmé.
+  Les rôles remplacent ceux de la machine.
 - **Votre GitHub App**, au premier lancement, sur la page de liaison et dans **Configuration > GitHub**, ouvre
   le formulaire de GitHub déjà rempli et enregistre le client id de
   [votre app](projects.md#votre-github-app-une-fois). La liaison est proposée une fois qu'il y en a une.
 - **Configuration > GitHub** montre le compte lié et permet de le délier. Cela n'efface que les jetons de ce
   poste ; la page dit comment révoquer l'accès sur GitHub.
-- **Ajouter un projet**, avec un dépôt existant, liste ceux auxquels la GitHub App a accès et dit si chacun a
+- **Créer un projet** et **Lier un dépôt existant** demandent quoi et où, puis vérifient tout ce dont le
+  déploiement a besoin avant de créer quoi que ce soit : les programmes de ce poste, la release à épingler, votre
+  accès Git à GitHub, les permissions de votre app et la place sur l'environnement. Ce qui manque est accompagné
+  de ce qui le répare. La liste des dépôts contient ceux auxquels la GitHub App a accès, et dit si chacun a
   `.spillway/`. La page d'un projet sur GitHub y mène aussi.
-- Un déploiement montre l'état de chaque étape. Une étape en échec se relance seule. Un déploiement interrompu
+- Un déploiement montre l'état de chaque étape. La clé de déploiement est la seule faite à la main :
+  l'application la copie, ouvre la page de GitHub et voit quand elle est ajoutée. Une étape en échec se relance seule. Un déploiement interrompu
   est listé pour être repris ou abandonné ; l'abandonner le retire seulement de la liste, et ne défait rien sur
   GitHub ni sur l'environnement. Restez sur la page pendant qu'il tourne : la quitter laisse finir l'étape en
   cours et n'en commence pas d'autre.
 
 Elle lance `ssh` et `ssh-keygen` pour un environnement, `curl` et le trousseau du système pour GitHub, `git` et
-`spillway-project` pour adopter Spillway : ils doivent être dans le `PATH` de l'application.
+`spillway-project` pour adopter Spillway. Les programmes du système doivent être dans le `PATH` de l'application.
+Ceux de Spillway sont cherchés à côté de l'application, puis dans son propre dossier
+(`~/.local/share/spillway/bin`, `%LOCALAPPDATA%\spillway\bin` sous Windows), dans `~/.local/bin`, et dans le
+`PATH`. Un programme qu'un autre compte aurait pu écrire n'est pas lancé, et `spillway-project` doit être à la
+version de l'application : quand il manque, l'application propose de l'installer dans son propre dossier, depuis
+la release de sa version, après contrôle des sommes.
+
+Ce qui échoue est gardé dans `errors.log`, à côté de la base de l'interface : la commande, son code et son
+message, jamais ses arguments.
 
 ## Approuver des commandes
 
@@ -110,7 +132,7 @@ est chargée, tout programme de votre compte peut l'utiliser, y compris un agent
 agents de ce poste sous un autre compte.
 
 Sur le poste, qui n'a qu'un compte, aucune clé n'est demandée : une approbation y est un rappel de relire, pas
-une protection contre un agent du même compte.
+une protection contre un agent du même compte. L'écran le dit dès qu'une commande du poste attend.
 
 ## Depuis une release
 
@@ -215,4 +237,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 88e95b35fd06bef9d788eb10d8ea704d7606dee6 -->
+<!-- translates: 4ecc5094c7b28e01fa6b303d7df36f309455982c -->

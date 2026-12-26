@@ -9,6 +9,9 @@ pub struct CommandError {
     /// A code of the contract, or one of the client's own.
     pub code: String,
     pub message: String,
+    /// What the operator must act on: a program, an account, a repository.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
 }
 
 impl CommandError {
@@ -17,6 +20,7 @@ impl CommandError {
         Self {
             code: code.into(),
             message: plain(message.as_ref()),
+            subject: None,
         }
     }
 

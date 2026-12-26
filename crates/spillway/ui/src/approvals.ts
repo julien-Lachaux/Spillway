@@ -46,15 +46,3 @@ export function useSshAgent(): ComputedRef<boolean> {
   const chosen = inject(sshAgentKey, undefined);
   return computed(() => chosen?.value ?? false);
 }
-
-/** The code an action failed with: alone, or in brackets after a message. */
-export function codeOf(error: unknown): string {
-  const said = error instanceof Error ? error.message : String(error);
-  return /(?:^|\()([a-z_]+)\)?$/.exec(said)?.[1] ?? "";
-}
-
-/** In words when the code is one of those of the operator key. */
-export function explain(error: unknown): string {
-  const said = error instanceof Error ? error.message : String(error);
-  return approvalText.failures[codeOf(error)]?.(said) ?? said;
-}

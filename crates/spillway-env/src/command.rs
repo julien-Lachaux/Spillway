@@ -13,7 +13,7 @@ use crate::settings::{Settings, Source};
 use crate::workspaces::{self, Events};
 use crate::{engine, environment, identity, journal, local, metrics, repo, requests, runs};
 
-const KNOWN: [&str; 22] = [
+const KNOWN: [&str; 25] = [
     "version",
     "environment.info",
     "environment.check",
@@ -29,6 +29,9 @@ const KNOWN: [&str; 22] = [
     "repo.check",
     "repo.remove",
     "repo.move",
+    "group.list",
+    "group.set",
+    "group.sync",
     "identity.show",
     "identity.export",
     "identity.status",
@@ -93,7 +96,9 @@ pub async fn run(
         return request_change(machine, &load_settings(machine), request).await;
     }
     match command.split_once('.') {
-        Some(("repo", _)) => return repo::run(machine, &load_settings(machine), request).await,
+        Some(("repo" | "group", _)) => {
+            return repo::run(machine, &load_settings(machine), request).await
+        }
         Some(("identity", _)) => {
             return identity::run(machine, &load_settings(machine), request).await
         }

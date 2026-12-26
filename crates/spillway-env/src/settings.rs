@@ -4,12 +4,12 @@
 
 use std::collections::BTreeMap;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use spillway_common::contract::is_dns_label;
 use spillway_common::environment::{AutoUpdate, Kind, Role};
 use spillway_common::operator::{is_account_name, may_exist};
-use spillway_engine::NetworkName;
+use spillway_engine::{ImageRef, NetworkName};
 
 use crate::machine::{read_bounded, Machine};
 
@@ -31,6 +31,11 @@ pub const MAX_RUNS_CEILING: &str = "SPILLWAY_MAX_RUNS_CEILING";
 pub const AUTO_UPDATE: &str = "SPILLWAY_AUTO_UPDATE";
 pub const ROLES: &str = "SPILLWAY_ROLES";
 pub const RUNNER: &str = "SPILLWAY_RUNNER";
+/// The Unix account of the runs, apart from the agents'. Set with the `runner` role by
+/// `bootstrap.sh`, as the next one.
+pub const RUNNER_USER: &str = "SPILLWAY_RUNNER_USER";
+/// The state of the run queue; `~/runq` when it was installed by hand.
+pub const RUNQ_HOME: &str = "SPILLWAY_RUNQ_HOME";
 pub const ROOT: &str = "SPILLWAY_ROOT";
 pub const EDGE_NETWORK: &str = "SPILLWAY_EDGE_NETWORK";
 /// Local environments only: the loopback port of the proxy. A rootless proxy cannot take 80.
@@ -40,6 +45,12 @@ pub const METRICS_RETENTION_DAYS: &str = "SPILLWAY_METRICS_RETENTION_DAYS";
 /// Time limit of a project command whose project asks for none, and the most one may get.
 pub const HOOK_TIMEOUT: &str = "SPILLWAY_HOOK_TIMEOUT_SECONDS";
 pub const HOOK_TIMEOUT_MAX: &str = "SPILLWAY_HOOK_TIMEOUT_MAX_SECONDS";
+
+/// The container of an isolated agent: its limits, and the image its gateway runs in.
+pub const AGENT_CPUS: &str = "SPILLWAY_AGENT_CONTAINER_CPUS";
+pub const AGENT_MEMORY: &str = "SPILLWAY_AGENT_CONTAINER_MEMORY";
+pub const AGENT_PIDS: &str = "SPILLWAY_AGENT_CONTAINER_PIDS";
+pub const GATEWAY_IMAGE: &str = "SPILLWAY_GATEWAY_IMAGE";
 
 struct Key {
     name: &'static str,
@@ -71,6 +82,8 @@ const KEYS: &[Key] = &[
     }),
     key(ROLES, None, |v| parse_roles(v).is_some()),
     key(RUNNER, None, is_dns_label),
+    key(RUNNER_USER, None, is_account_name),
+    key(RUNQ_HOME, None, is_root_path),
     key(METRICS_RETENTION_DAYS, None, |v| {
         v.parse().is_ok_and(|days: u32| (1..=365).contains(&days))
     }),
@@ -96,6 +109,12 @@ const KEYS: &[Key] = &[
         Some("WORKSPACE_CONTAINER_PIDS"),
         |v| is_count(v) && v.parse() != Ok(0u32),
     ),
+    key(AGENT_CPUS, None, is_cpus),
+    key(AGENT_MEMORY, None, is_memory),
+    key(AGENT_PIDS, None, |v| is_count(v) && v.parse() != Ok(0u32)),
+    key(GATEWAY_IMAGE, None, |v| {
+        ImageRef::new(v).is_ok_and(|image| image.is_pinned())
+    }),
 ];
 
 /// Whether the file could be read.
@@ -294,6 +313,19 @@ impl Settings {
             Some(root) => Some(PathBuf::from(root)),
             None => machine.in_home("spillway"),
         }
+    }
+
+    /// The state of the run queue of this runner, for the account whose home folder is given.
+    pub fn queue(&self, machine: &Machine, home: &Path) -> PathBuf {
+        match self.get(RUNQ_HOME) {
+            Some(queue) => machine.path(queue.trim_start_matches('/')),
+            None => home.join("runq"),
+        }
+    }
+
+    /// Whether the role is declared: unlike [`Self::may_have_role`], no role is not enough.
+    pub fn declares(&self, role: Role) -> bool {
+        self.roles().is_some_and(|roles| roles.contains(&role))
     }
 
     /// What to print on stderr before a command that uses the settings.

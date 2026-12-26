@@ -106,8 +106,9 @@ without NUL.
 **Workspace commands.** `spillway-env` runs `up` and `down` as specified in its contract:
 without a shell, from the worktree, with `SPILLWAY_WORKSPACE_SLUG`, `SPILLWAY_WORKSPACE_NAME`,
 `SPILLWAY_WORKSPACE_HOST`, `SPILLWAY_WORKSPACE_URL`, `SPILLWAY_ENV_NAME`,
-`SPILLWAY_EDGE_NETWORK`, `SPILLWAY_CONTAINER_CPUS`, `SPILLWAY_CONTAINER_MEMORY`,
-`SPILLWAY_CONTAINER_PIDS`, `SPILLWAY_CONTAINER_CAPABILITIES`, and a time limit (`timeout_seconds` capped by the environment). The
+`SPILLWAY_EDGE_NETWORK`, `SPILLWAY_RUNNER`, `SPILLWAY_CONTAINER_CPUS`, `SPILLWAY_CONTAINER_MEMORY`,
+`SPILLWAY_CONTAINER_PIDS`, `SPILLWAY_CONTAINER_CAPABILITIES`, `SPILLWAY_GROUP_CONTEXT` (when the
+project's group has a cloned [shared context](spec-groups.md)), and a time limit (`timeout_seconds` capped by the environment). The
 definition only declares them; this spec does not change how they run.
 
 **What their approval covers** (operator decision, 2026-12-26). The operator approves each command
@@ -155,9 +156,9 @@ runner-side configuration. The runq spec reads it; it may add fields through a s
 
 | Field | Notes |
 | --- | --- |
-| `/runs/project_name` | Name of the project on the runner side, when it differs. |
-| `/runs/prepare` | Argv run once in the run's container before the runs (`["npm", "ci"]`). |
-| `/runs/env` | Non-secret variables for every run; names `^[A-Z_][A-Z0-9_]*$`, `SPILLWAY_` prefix reserved, at most 50. |
+| `/runs/project_name` | Name of the project on the runner side, when it differs. The run queue takes `[a-z0-9][a-z0-9_-]{0,63}`. |
+| `/runs/prepare` | Argv run in the working directory before each run (`["npm", "ci"]`). |
+| `/runs/env` | Non-secret variables for every run; names `^[A-Z_][A-Z0-9_]*$`, `SPILLWAY_` prefix reserved, at most 50. A runner also refuses the names Bash keeps for itself (`BASH*`, `IFS`, `UID`...) and `RUNQ_*`. |
 | `/runs/env_template` | Relative path of a `.env` template for tests: names and placeholder values only. |
 | `/runs/image` | Image of the run that executes the end-to-end tests, pinned by digest (`registry/path[:tag]@sha256:digest`; a tag alone is refused), or `"to-be-decided"` in a draft. Optional; a runner refuses an e2e run without it (`spec-runner-e2e.md`). |
 

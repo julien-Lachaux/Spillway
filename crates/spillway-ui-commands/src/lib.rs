@@ -7,6 +7,7 @@ mod app;
 mod approvals;
 mod dispatch;
 mod error;
+mod errors;
 mod fleet;
 mod open;
 mod reads;

@@ -2,12 +2,13 @@
 import { computed, ref, shallowRef } from "vue";
 
 import { usePerform } from "../actions";
-import { explain, useSshAgent } from "../approvals";
+import { useSshAgent } from "../approvals";
 import ApprovalCard from "../components/ApprovalCard.vue";
 import OperatorDialog from "../components/OperatorDialog.vue";
 import PageHeader from "../components/PageHeader.vue";
 import type { DataClient } from "../data/client";
 import type { ApprovalResult, ToApprove } from "../data/types";
+import { CommandFailure, explain } from "../failure";
 import { useLoad } from "../load";
 import { approvalText, text } from "../strings";
 
@@ -17,7 +18,8 @@ const perform = usePerform();
 const sshAgent = useSshAgent();
 /** One more after each batch: what waits is read again. */
 const round = ref(0);
-const found = useLoad(() => (round.value, props.client.approvals()));
+/** Not replaced by the readings the app makes by itself: what is approved is what was being read. */
+const found = useLoad(() => (round.value, props.client.approvals()), { onlyWhenAsked: true });
 /** What the open dialog is about: exactly what was on the screen when it opened. */
 const batch = shallowRef<ToApprove[] | null>(null);
 const failed = shallowRef<ApprovalResult["failed"]>([]);
@@ -62,7 +64,9 @@ function close(): void {
   <div v-if="failed.length" role="alert" class="banner">
     <p><strong>{{ approvalText.failedTitle }}</strong></p>
     <ul>
-      <li v-for="one in failed" :key="one.environment">{{ one.environment }} : {{ explain(new Error(`${one.message} (${one.code})`)) }}</li>
+      <li v-for="one in failed" :key="one.environment">
+        {{ one.environment }} : {{ explain(new CommandFailure(one.code, one.message)).text }} <code>{{ one.message }}</code>
+      </li>
     </ul>
   </div>
   <p v-if="found === undefined" role="status">{{ approvalText.reading }}</p>
@@ -85,6 +89,9 @@ function close(): void {
     <div v-if="!found.items.length" class="card">
       <p><strong>{{ approvalText.none }}</strong></p>
       <p class="detail">{{ found.missing.length ? approvalText.noneAnswered : approvalText.noneDetail }}</p>
+    </div>
+    <div v-if="found.items.some((i) => i.environment === 'local')" class="banner" data-severity="warning">
+      <p><strong>{{ approvalText.localTitle }}</strong> {{ approvalText.localDetail }}</p>
     </div>
     <ApprovalCard
       v-for="item in found.items"

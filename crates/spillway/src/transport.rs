@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use spillway_routing::plain;
 
 use crate::environments::key_alias;
+use crate::programs;
 
 /// Time to open the connection before the environment is declared unreachable.
 const CONNECT_SECONDS: u32 = 10;
@@ -122,7 +123,9 @@ impl Verb {
 fn command(target: &Target, program: Program, verb: Verb) -> Result<Command, String> {
     match target {
         Target::Local => {
-            let mut command = Command::new(program.name());
+            let path = programs::find(program.name())
+                .map_err(|trouble| trouble.of(program.name()).message)?;
+            let mut command = Command::new(path);
             command.arg(verb.name());
             Ok(command)
         }
@@ -190,6 +193,8 @@ pub struct Ended {
     pub last: Option<String>,
     /// The last line of the standard error, cleaned.
     pub said: String,
+    /// All of the standard error, bounded but not cleaned: to recognise a cause, never to show.
+    pub errors: String,
 }
 
 fn limit_of(given: Duration) -> Duration {
@@ -266,16 +271,19 @@ pub(crate) fn run(
     let (errors, said) = mpsc::channel();
     thread::spawn(move || {
         let mut last = String::new();
+        let mut all = String::new();
         for line in BufReader::new(stderr.take(64 * 1024)).split(b'\n') {
             let Ok(line) = line else { break };
             let line = String::from_utf8_lossy(&line);
             // ssh ends its own messages with CR LF.
             let line = line.trim_end();
+            all.push_str(line);
+            all.push('\n');
             if !line.is_empty() {
                 last = line.chars().take(MAX_ERROR_CHARS).collect();
             }
         }
-        let _ = errors.send(last);
+        let _ = errors.send((last, all));
     });
     let mut last = None;
     let mut total = 0;
@@ -314,13 +322,14 @@ pub(crate) fn run(
             }
         }
     };
-    let said = said
+    let (said, errors) = said
         .recv_timeout(Duration::from_secs(1))
         .unwrap_or_default();
     Ok(Ended {
         status: status.code(),
         last,
         said: plain(&said),
+        errors,
     })
 }
 

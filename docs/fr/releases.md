@@ -87,8 +87,9 @@ au moment de sa publication, pas aux brouillons.
 
 ## À chaque release
 
-1. Fixez `version` dans le `Cargo.toml` racine (et `Cargo.lock`), et amenez ce commit sur `main`. La compilation
-   refuse une étiquette que les binaires ne répondent pas.
+1. Fixez `version` dans le `Cargo.toml` racine (et `Cargo.lock`), écrivez les notes de version dans
+   `docs/release-notes/vX.Y.Z.md`, limites connues comprises, et amenez ce commit sur `main`. La compilation
+   refuse une étiquette que les binaires ne répondent pas, ou qui n'a pas de notes.
 2. Étiquetez le commit de `main` et poussez l'étiquette :
 
    ```bash
@@ -165,4 +166,4 @@ Il y a une seule clé, et aucune rotation automatique.
 
 Une clé **perdue** ne change rien aux releases déjà publiées. Une clé **exposée** : faites d'abord l'étape 2,
 partout, puis vérifiez les releases publiées et leurs fichiers, et retirez ceux que vous n'avez pas signés.
-<!-- translates: c1f109f4188391471a8a73e7b8be07f3c8081d14 -->
+<!-- translates: 0a6b24a55472b0df4905dc8b9e887808015ce01c -->
