@@ -22,12 +22,23 @@ fn seconds(duration: Duration) -> String {
     duration.as_secs().saturating_add(more).to_string()
 }
 
+/// A bind source once checked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Source {
+    /// Its real path.
+    pub path: String,
+    /// Give it the SELinux label that containers may use: with SELinux enforcing, they can read
+    /// nothing of a home folder otherwise. Shared (`z`), not private: several containers of a
+    /// workspace mount its worktree. Podman ignores it without SELinux.
+    pub relabel: bool,
+}
+
 /// `podman create`. What the user's own `containers.conf` could change (host environment,
 /// proxy variables, namespaces, privileged mode) is stated on the command line.
-/// `resolve_bind` checks a bind source and gives its real path.
+/// `resolve_bind` checks a bind source and says how to mount it.
 pub(super) fn create(
     spec: &ContainerSpec,
-    resolve_bind: impl Fn(&str) -> Result<String, EngineError>,
+    resolve_bind: impl Fn(&str) -> Result<Source, EngineError>,
 ) -> Result<Vec<String>, EngineError> {
     let mut args = strings([
         "create",
@@ -46,6 +57,9 @@ pub(super) fn create(
         "--image-volume=ignore",
         // No writable /tmp or /run besides the mounts of the spec.
         "--read-only-tmpfs=false",
+        // A container that prints without end must not fill the disk, nor the system's journal.
+        "--log-driver=k8s-file",
+        "--log-opt=max-size=16mb",
     ]);
     args.push(format!("--read-only={}", spec.security.read_only_rootfs));
     push(&mut args, "--name", spec.name.as_str());
@@ -78,8 +92,9 @@ pub(super) fn create(
                 target,
                 read_only,
             } => {
-                let source = resolve_bind(source)?;
-                format!("type=bind,src={source},dst={target},ro={read_only}")
+                let Source { path, relabel } = resolve_bind(source)?;
+                let label = if relabel { ",relabel=shared" } else { "" };
+                format!("type=bind,src={path},dst={target},ro={read_only}{label}")
             }
             Mount::Volume {
                 name,
@@ -106,6 +121,9 @@ pub(super) fn create(
             value = format!("{value}:{}", aliases.join(","));
         }
         push(&mut args, "--network", value);
+    }
+    if spec.skip_entrypoint {
+        args.push("--entrypoint=".into());
     }
     // Everything after the image goes to the container, even if it looks like an option.
     args.push(spec.image.to_string());
@@ -215,8 +233,11 @@ mod tests {
         )
     }
 
-    fn as_is(source: &str) -> Result<String, EngineError> {
-        Ok(source.to_string())
+    fn as_is(source: &str) -> Result<Source, EngineError> {
+        Ok(Source {
+            path: source.to_string(),
+            relabel: source.starts_with("/home/"),
+        })
     }
 
     fn has(args: &[String], flag: &str, value: &str) -> bool {
@@ -236,6 +257,7 @@ mod tests {
             "--read-only-tmpfs=false",
             "--pull=never",
             "--pid=private",
+            "--log-opt=max-size=16mb",
         ] {
             assert!(args.iter().any(|a| a == flag), "{flag}");
         }
@@ -285,7 +307,7 @@ mod tests {
                 aliases: vec![],
             },
         ];
-        let args = create(&s, |source| Ok(format!("/real{source}"))).unwrap();
+        let args = create(&s, |source| as_is(&format!("/real{source}"))).unwrap();
         for (flag, value) in [
             ("--env", "KEY=v=1\n2"),
             ("--workdir", "/app"),
@@ -321,6 +343,44 @@ mod tests {
         }];
         let refuse = |_: &str| Err(EngineError::InvalidSpec("no".into()));
         assert!(create(&s, refuse).is_err());
+    }
+
+    #[test]
+    fn only_what_the_adapter_says_is_relabelled() {
+        let mut s = spec();
+        s.mounts = ["/home/a/tree", "/usr/lib/agent"]
+            .map(|source| Mount::Bind {
+                source: source.into(),
+                target: format!("/in{source}"),
+                read_only: true,
+            })
+            .to_vec();
+        let args = create(&s, as_is).unwrap();
+        assert!(has(
+            &args,
+            "--mount",
+            "type=bind,src=/home/a/tree,dst=/in/home/a/tree,ro=true,relabel=shared"
+        ));
+        assert!(has(
+            &args,
+            "--mount",
+            "type=bind,src=/usr/lib/agent,dst=/in/usr/lib/agent,ro=true"
+        ));
+    }
+
+    #[test]
+    fn the_entry_point_of_the_image_is_left_out_on_request() {
+        let mut s = spec();
+        assert!(!create(&s, as_is).unwrap().contains(&"--entrypoint=".into()));
+        s.skip_entrypoint = true;
+        assert!(s.validate().is_err(), "nothing to run");
+        s.argv = vec!["/program".into(), "a".into()];
+        s.validate().unwrap();
+        let args = create(&s, as_is).unwrap();
+        assert_eq!(
+            args[args.len() - 4..],
+            ["--entrypoint=", "localhost/app:1", "/program", "a"]
+        );
     }
 
     #[test]

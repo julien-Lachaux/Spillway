@@ -1,5 +1,7 @@
 # Releases
 
+[Français](../fr/releases.md)
+
 A release covers Linux and Windows, each on x86_64 and ARM64. It holds `checksums.txt` and
 `checksums.txt.minisig`, a [minisign](https://jedisct1.github.io/minisign/) signature of the
 checksums, and these files:

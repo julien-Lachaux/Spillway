@@ -322,12 +322,32 @@ group, the group's shared context mounted read-only. What this card needs from t
 `create` with bind mounts and `read_only`, labels `io.spillway.kind=agent`, resource limits,
 its own network (not `edge`), and no engine socket inside. Everything else is that card's.
 
-Built so far (`spillway_engine::agent`): the plan and the start of one agent. Container and network
-`agent-<slug>`, both labelled for the workspace (so `workspace.down` removes them and the audit
-covers the container). Mounts: the worktree at `/workspace` (read-write), its `.git` file read-only
-over it (Git on the environment follows that file), `/tmp` and `HOME` in memory. A folder that is
-not a linked worktree is refused. The image must already be on the environment. No command starts
-an agent yet.
+Built so far (`spillway_engine::agent`, `spillway_engine::gateway`): the plan, the start and the
+removal of one agent. No command starts an agent yet.
+
+- **Objects.** Container and network `agent-<slug>`, and the gateway `agent-<slug>_gateway` (container
+  and network), all labelled for the workspace, so `workspace.down` removes them and the audit covers
+  the containers. What an earlier agent left is removed before a start.
+- **Mounts.** The worktree at `/workspace` (read-write), its `.git` file read-only over it (Git on the
+  environment follows that file; the folder it names is not mounted), the inputs of the agent (program,
+  brief) read-only, `/tmp` and `HOME` in memory. A folder that is not a linked worktree is refused.
+- **Image.** Pinned by digest, or refused; already on the environment: no registry is contacted. Its
+  entry point is not used (`ContainerSpec::skip_entrypoint`).
+- **Network.** The agent's network has no route to the outside and resolves no outside name. The gateway
+  is on it as `gateway:3128`, and on a second network that has a route. It runs `spillway-env egress`
+  with the operator's list of domain names. The agent starts only once the gateway listens.
+- **What the gateway lets through.** `CONNECT <name>:443` for a listed name, nothing else (no plain HTTP,
+  no address in place of a name). It resolves the name itself, once, refuses it if any of its addresses is
+  not public (private, local, link-local, shared `100.64.0.0/10`, or one that embeds such an address) and
+  connects to the addresses it checked. The TLS client must then name that same server, so an address
+  shared by several sites does not open the others. Each refusal is a line of its log. Known limit:
+  nothing is decrypted, so on a shared front end that ignores the TLS name, a request inside the
+  connection can still ask for another site of that front end. Client hellos encrypted with ECH only show
+  their public name, and are judged on it.
+- **SELinux.** The Podman adapter relabels a bind source (`relabel=shared`) when the account owns it: a
+  container could not read a home folder otherwise. What belongs to root is left as it is. Confinement
+  is never turned off.
+- **Logs.** The Podman adapter bounds the log of every container it creates (16 MB).
 
 ### 7.3 Runner runs (reference: runq, not specified yet)
 
@@ -452,8 +472,8 @@ Each criterion is a test of the conformance suite (section 10), run against ever
 6. **Engines without a named network with aliases** (Kubernetes: services and ingress): whether
    the edge network and `ws-<slug>-web` stay part of the trait or become an adapter-level
    "expose workspace" operation.
-7. **Image policy** for runs and agents: who declares images, pinning by digest (as the proxy),
-   and where pulls are allowed.
+7. **Image policy** for runs and agents: where pulls are allowed. Closed for the rest: the project
+   declares them (`runs.image`, `agents.image`), pinned by digest only (2026-12-24, 2026-12-26).
 8. **Orphan sweep**: whether `spillway-env` offers an operator command to list and remove
    engine objects that no stored workspace owns (the orphaned volumes of section 3), beside
    `route.remove`.

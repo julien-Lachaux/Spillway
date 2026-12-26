@@ -1,8 +1,10 @@
 # `spillway-log`: the attempt journal
 
+[Français](../fr/spillway-log.md)
+
 `spillway-log` records each attempt of an agent at a task: which model, at which level, how it
 ended and what the reviews said. The figures that correct the model matrix are computed from it
-(see [the routing spec](../specs/spec-model-routing.md)); `spillway routing review` proposes them
+(see [the routing spec](../../specs/spec-model-routing.md)); `spillway routing review` proposes them
 ([weekly review](model-routing.md#weekly-review)). Every machine writes its own journal.
 
 It records metadata only. Never put a prompt, code, a key or a private address in a value.

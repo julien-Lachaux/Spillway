@@ -108,7 +108,7 @@ agent, as `container` does today.
 
 - **Built: the approval covers the scripts.** A command's fingerprint includes the content of the
   worktree files its argv names, and of those the project lists in `workspace.reads`. A modified
-  script asks for a new approval (`docs/spillway-env.md`). A `workspace.down` that is not approved
+  script asks for a new approval (`docs/en/spillway-env.md`). A `workspace.down` that is not approved
   is not run, and the workspace is removed without it, with a warning.
 - **Built: a container writes only inside its workspace.** Any other writable mount fails the
   workspace instead of warning (`spec-container-engine.md`, section 7.1).
@@ -146,7 +146,8 @@ agent, as `container` does today.
 
 ### Step 2: the agent in a container (container mode)
 
-Described, not to be built now.
+Being built since 2026-12-26: `spec-container-engine.md`, section 7.2, says what exists. A project that
+asks for this mode gets no agent until it is complete.
 
 - Created through the engine trait, which cannot express a privileged container, the
   environment's network or an engine socket. Read-only root, all capabilities dropped,
@@ -158,7 +159,9 @@ Described, not to be built now.
   it needs is **its own clone** (or read-only objects): a shared `.git` folder would let it write
   hooks and configuration that run on the environment.
 - **Commits are made outside the container**, and the clone's `.git` folder is never mounted. Git on
-  the environment never runs in the worktree with the folder's configuration or hooks.
+  the environment never runs in the worktree with the folder's configuration or hooks. It is told where
+  the Git data is, does not enter a repository that the agent left in the worktree (it is left out of the
+  commit), and makes no commit for a project with submodules: Git would run in their folders.
 - With SELinux enforcing, a container cannot read a mounted folder that is not relabelled: the
   engine adapter has to handle it, without turning confinement off, and it must be tried there.
 - Network: an egress proxy with a list of allowed **domain names**, kept by the operator, one per

@@ -156,7 +156,7 @@ impl PodmanEngine {
 
 /// Resolve the symbolic links of a bind source, then check it again: the link may lead to the
 /// engine's socket. The resolved path is the one given to the engine.
-fn resolve_bind(source: &str, socket: Option<&Path>) -> Result<String, EngineError> {
+fn resolve_bind(source: &str, socket: Option<&Path>) -> Result<args::Source, EngineError> {
     let refuse = |why: &str| EngineError::InvalidSpec(format!("bind source: {why}"));
     let resolved =
         std::fs::canonicalize(source).map_err(|_| refuse("not found or not readable"))?;
@@ -168,7 +168,24 @@ fn resolve_bind(source: &str, socket: Option<&Path>) -> Result<String, EngineErr
     if parse::exposes_socket(&resolved, socket) {
         return Err(refuse("gives access to the engine socket"));
     }
-    Ok(text)
+    Ok(args::Source {
+        relabel: owned(&resolved),
+        path: text,
+    })
+}
+
+/// Whether this account owns `path`. Only an owner can relabel; what belongs to root, in `/usr` for
+/// instance, has a label that containers can read already.
+#[cfg(unix)]
+fn owned(path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let owner = |path: &Path| std::fs::metadata(path).map(|m| m.uid());
+    matches!((owner(path), owner(Path::new("/proc/self"))), (Ok(a), Ok(b)) if a == b)
+}
+
+#[cfg(not(unix))]
+fn owned(_path: &Path) -> bool {
+    false
 }
 
 #[async_trait]

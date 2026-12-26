@@ -1,9 +1,11 @@
 # The weekly review on the workstation
 
+[Français](../fr/weekly-review.md)
+
 `spillway routing review` makes one report of proposed changes to the model matrix from the
 attempt journals of all environments. It runs on the workstation, calls no model and never
 writes the matrix. The rules of the proposals are in
-[the spec](../specs/spec-model-routing.md), section "Weekly review".
+[the spec](../../specs/spec-model-routing.md), section "Weekly review".
 
 ## Which environments are read
 
