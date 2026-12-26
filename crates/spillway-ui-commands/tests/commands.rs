@@ -1146,6 +1146,9 @@ fn what_ended_is_notified_and_marked() {
     assert_eq!(read(&setup), true);
     setup.run("mark_read", json!({"ids": ids, "read": false}));
     assert_eq!(read(&setup), false);
+    // The marks are read again, not what has ended.
+    let asked = |command: &str| setup.fleet.sent(command).len();
+    assert_eq!((asked("event.list"), asked("run.list")), (2, 1));
 }
 
 #[test]

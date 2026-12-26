@@ -69,6 +69,13 @@ impl Line {
     }
 }
 
+/// What runners and orchestrators say has ended.
+pub(crate) struct Ended {
+    runs: Vec<EndedRun>,
+    tasks: Vec<EndedTask>,
+    missing: Vec<String>,
+}
+
 /// `f` of each item at the same time, in the order of the items.
 fn together<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<Option<R>> {
     thread::scope(|scope| {
@@ -241,16 +248,15 @@ impl<F: Fleet> App<F> {
         Some(ended.collect())
     }
 
-    /// What has ended since each environment was first read. A silent runner still gives the runs
-    /// it said last.
-    pub(crate) fn notices(&self) -> Result<Collected<Notice>, CommandError> {
-        let environments = self.environments()?;
+    /// What has ended, as the runners and the orchestrators say. A silent runner still gives the
+    /// runs it said last.
+    fn collect_ended(&self, environments: &[Snapshot]) -> Ended {
         let runners: Vec<(&str, bool)> = environments
             .iter()
             .filter(|s| s.has_role(Role::Runner))
             .filter_map(|s| Some((s.name.as_deref()?, s.status == Status::Ok)))
             .collect();
-        let orchestrators: Vec<(&str, bool)> = hosts(&environments)
+        let orchestrators: Vec<(&str, bool)> = hosts(environments)
             .map(|(name, s): (&str, &Snapshot)| (name, s.status == Status::Ok))
             .collect();
         let (runs, tasks) = thread::scope(|scope| {
@@ -294,6 +300,18 @@ impl<F: Fleet> App<F> {
                 None => drop(missing.insert((*name).to_string())),
             }
         }
+        Ended {
+            runs: ended_runs,
+            tasks: ended_tasks,
+            missing: missing.into_iter().collect(),
+        }
+    }
+
+    /// The notifications about it, since each environment was first read. The read marks are
+    /// always the current ones.
+    pub(crate) fn notices(&self) -> Result<Collected<Notice>, CommandError> {
+        let environments = self.environments()?;
+        let ended = self.ended.get(|| Ok(self.collect_ended(&environments)))?;
         let store = lock(&self.store);
         let mut since = BTreeMap::new();
         for name in environments.iter().filter_map(|s| s.name.as_deref()) {
@@ -302,11 +320,11 @@ impl<F: Fleet> App<F> {
             }
         }
         let at = jiff::Timestamp::from_second(now()).map_err(|_| CommandError::answer())?;
-        let mut items = notices(&ended_runs, &ended_tasks, &store.events()?, &since, at);
+        let mut items = notices(&ended.runs, &ended.tasks, &store.events()?, &since, at);
         set_notices_read(&mut items, &store)?;
         Ok(Collected {
             items,
-            missing: missing.into_iter().collect(),
+            missing: ended.missing.clone(),
         })
     }
 }
