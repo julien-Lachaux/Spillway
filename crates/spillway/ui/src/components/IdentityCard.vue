@@ -84,7 +84,7 @@ const placeholder = (forge: (typeof FORGES)[number]) =>
       <template v-for="[label, set] in rows" :key="label">
         <dt>{{ label }}</dt>
         <dd>
-          <span class="badge" :data-severity="set ? 'ok' : undefined">{{ set ? envSettingsText.defined : envSettingsText.undefined }}</span>
+          <span class="badge" :data-severity="set ? 'ok' : 'none'">{{ set ? envSettingsText.defined : envSettingsText.undefined }}</span>
         </dd>
       </template>
       <dt>{{ envSettingsText.configOnly }}</dt>

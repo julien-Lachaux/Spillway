@@ -162,7 +162,7 @@ async function openRequest(): Promise<void> {
   <div v-if="pending" class="banner" data-severity="info">
     <div>
       <p>
-        <strong>{{ words.pending(pending.number) }}</strong><br />
+        <strong>{{ words.pending(pending.number) }}</strong>
         {{ pending.title }}<br />
         <code>{{ pending.url }}</code>
       </p>

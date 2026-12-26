@@ -68,8 +68,8 @@ sa version.
   l'application et se lisent sans réseau. Les autres pages s'ouvrent dans le navigateur, sur le site de
   documentation. « Aide » ouvre à côté de l'écran la page qui en parle, et Échap la ferme ; « Que faire ? »
   après une erreur ouvre la page qui l'explique.
-- « Versions » montre aussi la licence des polices incluses (IBM Plex, SIL OFL 1.1), que l'exécutable
-  embarque.
+- « Versions » montre aussi la licence des polices incluses (IBM Plex et Rubik, SIL OFL 1.1), que
+  l'exécutable embarque.
 - Le premier lancement est un assistant en trois étapes sur toute la fenêtre (environnement, GitHub, projet).
   Il s'ouvre tant que rien n'est en place, jusqu'à « Terminer ». Chaque étape peut être passée et reprise.
 
@@ -326,4 +326,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: d0371dff581003c83ec637d58575dfbd6b8c5caf -->
+<!-- translates: a399a3caa4f952fc10357333be3bf010bd215cfb -->

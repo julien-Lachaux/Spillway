@@ -82,7 +82,7 @@ const last = (list: Run[]) =>
             </span>
           </td>
           <td>
-            <a class="btn" :href="href('environments', runner.name, 'queue')" :aria-label="runnerText.queueName(runner.name)">{{ runnerText.queue }}</a>
+            <a class="btn ghost" :href="href('environments', runner.name, 'queue')" :aria-label="runnerText.queueName(runner.name)">{{ runnerText.queue }}</a>
           </td>
         </tr>
       </tbody>

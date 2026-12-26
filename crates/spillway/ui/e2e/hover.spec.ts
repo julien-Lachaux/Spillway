@@ -134,6 +134,11 @@ for (const [state, reach] of states) {
       await expect(picture.locator(".icon")).toHaveCSS("color", colour);
       await expect(picture.locator(".icon")).toHaveCSS("filter", /drop-shadow/);
     }
+    await page.getByRole("button", { name: "Aide de cet écran", exact: true }).click();
+    const shut = page.getByRole("complementary", { name: "Aide de cet écran" }).locator("header .picture");
+    await reach(page, shut);
+    await expect(shut).toHaveCSS("box-shadow", "none");
+    await expect(shut.locator(".icon")).toHaveCSS("color", NEON);
   });
 }
 

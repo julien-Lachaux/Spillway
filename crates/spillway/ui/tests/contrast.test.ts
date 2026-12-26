@@ -110,8 +110,12 @@ describe("WCAG AA contrast", () => {
   }
 
   it("keeps a gauge fill visible on its track", () => {
-    for (const fill of ["accent", "warning"]) {
+    for (const fill of ["accent", "ok", "warning", "danger"]) {
       expect(ratio(token(fill), token("track"))).toBeGreaterThanOrEqual(3);
     }
+  });
+
+  it("keeps the knob of a switch visible on its fill", () => {
+    expect(ratio(token("accent-ink"), token("accent"))).toBeGreaterThanOrEqual(3);
   });
 });

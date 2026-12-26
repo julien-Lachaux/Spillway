@@ -57,7 +57,7 @@ const taskOf = (pass: RulePass) =>
       {{ rulesText.inactive }}
     </p>
     <p v-if="missable" class="notice"><span aria-hidden="true">▲ </span>{{ rulesText.missed(missable) }}</p>
-    <h3>{{ rulesText.definition }} <span class="chip">{{ rulesText.readOnly }}</span></h3>
+    <h3>{{ rulesText.definition }} <span class="tag">{{ rulesText.readOnly }}</span></h3>
     <dl>
       <dt>{{ rulesText.when }}</dt>
       <dd>{{ ruleTrigger(rule.trigger) }}</dd>

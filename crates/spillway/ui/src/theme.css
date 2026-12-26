@@ -216,8 +216,8 @@ button:disabled {
 
 .sub-nav a {
   display: block;
-  padding: 0.35rem 0.6rem;
-  border-radius: 0.4rem;
+  padding: 6px 10px;
+  border-radius: 6px;
   color: var(--color-muted);
   background-image: none;
 }
@@ -238,6 +238,7 @@ summary:not(.ghost) {
   padding: 0 0.25rem;
   border: 1px solid transparent;
   border-radius: 0.3rem;
+  color: var(--color-accent);
   list-style: none;
   cursor: pointer;
 }
@@ -343,7 +344,7 @@ details[open] > summary:not(.ghost)::before {
   border-radius: 50%;
 }
 
-.badge:is([data-run="waiting"], [data-task="waiting"])::before {
+.badge:is([data-run="waiting"], [data-task="waiting"], [data-severity="none"])::before {
   content: "○";
   content: "○" / "";
 }
@@ -392,8 +393,13 @@ tbody th .detail {
 }
 
 .detail.error,
+.detail.critical,
 .reason {
   color: var(--color-danger);
+}
+
+.detail.critical {
+  font-weight: 600;
 }
 
 /* The frame of a table. Positioned: hidden texts inside a wide table would otherwise widen the
@@ -751,6 +757,14 @@ kbd {
   white-space: nowrap;
 }
 
+.crumbs a {
+  color: inherit;
+}
+
+.crumbs a:is(:hover, :focus-visible) {
+  color: var(--color-accent);
+}
+
 .crumbs li::after {
   content: "›" / "";
   margin-left: 6px;
@@ -903,8 +917,24 @@ kbd {
   background: var(--color-warning-bg);
 }
 
+.banner[data-severity="info"] {
+  border-color: var(--color-info);
+  background: var(--color-info-bg);
+}
+
+.banner[data-severity="ok"] {
+  border-color: var(--color-ok);
+  background: var(--color-ok-bg);
+}
+
 .banner p {
   margin: 0;
+}
+
+/* What a banner is about, on a line of its own. */
+.banner :is(p, div) > strong:first-child {
+  display: block;
+  margin-bottom: 2px;
 }
 
 .popover {
@@ -987,6 +1017,12 @@ main section > h2 {
   margin-bottom: 8px;
 }
 
+/* The title of a part of a screen has a line under it. A card has its frame, a rubric is alone. */
+main section:not(.card, .banner, .publish, .pane > *) > h2 {
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--color-divider);
+}
+
 /* A grid short of room takes fewer columns, so that each block gets more width. */
 .tiles,
 .cards {
@@ -1059,6 +1095,12 @@ main section > h2 {
   font-variant-numeric: tabular-nums;
 }
 
+.tile-value small {
+  color: var(--color-muted);
+  font-size: 16px;
+  font-weight: 400;
+}
+
 .mono,
 code {
   font-family: var(--font-mono);
@@ -1083,6 +1125,18 @@ code {
   white-space: nowrap;
 }
 
+/* A mark that is neither a role nor a state. */
+.tag {
+  padding: 0 6px;
+  border: 1px solid var(--color-line);
+  border-radius: 4px;
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
 .chip svg {
   width: 12px;
   height: 12px;
@@ -1098,8 +1152,15 @@ code {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-brand) 45%, transparent);
 }
 
+/* The two closed shapes are filled. */
+.chip:is([data-role="sensei"], [data-role="runner"]) svg {
+  fill: currentColor;
+  stroke: none;
+  color: var(--color-muted);
+}
+
 .chip[data-role="sensei"] svg {
-  stroke: var(--color-accent);
+  color: var(--color-accent);
 }
 
 @media (forced-colors: active) {
@@ -1271,6 +1332,12 @@ code {
   gap: 1rem;
 }
 
+/* The count of what is left, level with the words of the fields. */
+.filters > p[role="status"] {
+  margin-top: 0;
+  line-height: 28px;
+}
+
 .filters label {
   display: block;
   color: var(--color-muted);
@@ -1286,6 +1353,7 @@ code {
   min-width: 0;
   max-width: 100%;
   padding: 0.3rem 0.5rem;
+  border-color: var(--color-border);
   border-radius: 6px;
   background: var(--color-chrome);
   text-align: left;
@@ -1426,9 +1494,13 @@ code {
   font-size: 0.85rem;
 }
 
-.detail.stale,
-.detail.work {
+.detail.stale {
   color: var(--color-warning);
+}
+
+td .badge.work {
+  display: flex;
+  white-space: normal;
 }
 
 .clone {
@@ -1443,8 +1515,25 @@ code {
   border: 1px solid var(--color-divider);
   border-radius: 0.5rem;
   background: var(--color-chrome);
+  font: 12px/1.55 var(--font-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* A text of the operator, with its line breaks. */
+.prose {
+  max-height: 24rem;
+  margin: 0;
+  overflow: auto;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Over the pinned cells of a table and the guided steps, under the help. */
+.overlay,
+.dialog {
+  z-index: 25;
 }
 
 .overlay {
@@ -1467,6 +1556,7 @@ code {
   background: var(--color-surface);
   border: 1px solid var(--color-line);
   border-radius: 10px;
+  box-shadow: var(--shadow-float);
 }
 
 /* A deletion's button fills while it is held. */
@@ -1503,8 +1593,12 @@ code {
   width: min(580px, calc(100vw - 32px));
 }
 
-.form-dialog h1 {
-  margin-bottom: 10px;
+/* The title of a form, with a line across the dialog. */
+.form-dialog > :is(h1, h2) {
+  margin: 0 -18px 12px;
+  padding: 0 18px 10px;
+  border-bottom: 1px solid var(--color-divider);
+  font-size: 15px;
 }
 
 .form-dialog .form {
@@ -1558,6 +1652,7 @@ code {
 }
 
 input[type="text"],
+input[type="email"],
 input[type="password"],
 input[type="number"],
 textarea {
@@ -1578,7 +1673,7 @@ textarea:focus-visible {
 }
 
 /* The halo and the pink border are the focus indicator, as for a drop-down. */
-:is(input[type="text"], input[type="password"], input[type="number"], textarea):focus-visible {
+:is(input[type="text"], input[type="email"], input[type="password"], input[type="number"], textarea):focus-visible {
   border-color: var(--color-brand);
   box-shadow: var(--neon);
   outline-color: transparent;
@@ -1689,6 +1784,11 @@ input.key {
   .column > main {
     overflow: visible;
   }
+
+  /* The bar of the logotype leaves with the page. */
+  .help-panel.help-panel {
+    top: 0;
+  }
 }
 
 .form label.check,
@@ -1750,6 +1850,7 @@ input.key {
   border: 1px solid var(--color-line);
   border-radius: 8px;
   background: var(--color-raised);
+  box-shadow: var(--shadow-float);
 }
 
 .row-menu-items .action {
@@ -1805,9 +1906,9 @@ td time {
   white-space: nowrap;
 }
 
-/* Wide enough for "2 fichiers non commités" on two lines at most. */
+/* Wide enough for "2 fichiers non commités" on one line. */
 td.worktree {
-  min-width: 9.5em;
+  min-width: 11.8em;
 }
 
 .url-line .short {
@@ -1984,12 +2085,12 @@ td.worktree {
   margin-top: auto;
 }
 
-/* The head of a section: its title, the way to its whole screen at the right, a line under both. */
+/* The head of a section: its title, what is said of it, its action at the right, a line under all. */
 .section-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  gap: 4px 10px;
   margin-bottom: 8px;
   padding-bottom: 6px;
   border-bottom: 1px solid var(--color-divider);
@@ -1997,6 +2098,10 @@ td.worktree {
 
 .section-head h2 {
   font-size: 14px;
+}
+
+.section-head > :is(a, button, .action) {
+  margin-left: auto;
 }
 
 /* Quieter, not faded: the text keeps its contrast. */
@@ -2263,6 +2368,13 @@ td kbd + .detail {
 
 .wizard h1 {
   width: fit-content;
+  font: 600 22px/1.1 var(--font-display);
+}
+
+/* 40 px of drawing: the file has its own margin around it. */
+.wizard .symbol {
+  height: 44px;
+  margin: -2px -5px;
 }
 
 /* Status bar: one line. */
@@ -2320,6 +2432,17 @@ tr.is-stale > td a {
   color: var(--color-muted);
 }
 /* === Detail screens, lists and creation forms === */
+.detail-cards h2 {
+  color: var(--color-muted);
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.checks li + li {
+  margin-top: 8px;
+}
+
 .card-head h2 {
   margin: 0;
 }
@@ -2363,10 +2486,15 @@ tr.is-stale > td a {
 }
 
 .load .big {
+  margin: 0;
+}
+
+.load .big .mono {
   font-size: 22px;
 }
 
 .load .big .full {
+  margin-left: 6px;
   color: var(--color-warning);
   font-size: 12px;
 }
@@ -2389,21 +2517,9 @@ tr.is-stale > td a {
   color: var(--color-faint);
 }
 
-.section-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.75rem;
-}
-
 .dialog ul.gone {
   margin: 0;
   padding-left: 18px;
-}
-
-.banner[data-severity="info"] {
-  border-color: var(--color-info);
-  background: var(--color-info-bg);
 }
 
 .kv dl,
@@ -2446,6 +2562,34 @@ tr.is-stale > td a {
   background: var(--color-accent-bg);
   color: var(--color-accent);
   font-weight: 600;
+}
+
+/* A choice of two, in one frame. */
+.segments.joined {
+  gap: 0;
+}
+
+.segments.joined button {
+  min-height: 24px;
+  padding: 0 9px;
+  border-radius: 0;
+}
+
+.segments.joined button:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.segments.joined button:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+.segments.joined button + button {
+  margin-left: -1px;
+}
+
+/* Over its neighbour: its frame and its halo are whole. */
+.segments.joined button:is([aria-pressed="true"], :hover, :focus-visible) {
+  position: relative;
 }
 
 .tabs button[aria-pressed="true"] {
@@ -2508,13 +2652,35 @@ tr.is-stale > td a {
 }
 
 .stepper li[aria-current="step"] .number {
-  border-color: var(--color-brand);
+  border-color: var(--color-info);
+  color: var(--color-info);
 }
 
-.deployment progress {
+/* Drawn as the gauges are, in the colour of `--fill`. */
+progress {
+  display: block;
   width: 100%;
   height: 6px;
-  accent-color: var(--color-accent);
+  overflow: hidden;
+  border: 0;
+  border-radius: 3px;
+  background: var(--color-track);
+  appearance: none;
+}
+
+progress::-webkit-progress-bar {
+  background: var(--color-track);
+}
+
+progress::-webkit-progress-value {
+  background: var(--fill, var(--color-accent));
+}
+
+/* High contrast drops the backgrounds: the bar of the system stays. */
+@media (forced-colors: active) {
+  progress {
+    appearance: auto;
+  }
 }
 
 .form .two {
@@ -2658,12 +2824,12 @@ tr.is-stale > td a {
 
 .switch.switch[aria-checked="true"] {
   border-color: var(--color-brand);
-  background: var(--color-accent-bg);
+  background: var(--color-accent);
 }
 
 .switch[aria-checked="true"]::after {
   left: 18px;
-  background: var(--color-accent);
+  background: var(--color-accent-ink);
 }
 
 .switch[aria-disabled="true"] {
@@ -3260,10 +3426,6 @@ main > .actions {
   color: var(--color-danger);
 }
 
-.section-head .detail + button {
-  margin-left: auto;
-}
-
 .rulesets {
   gap: 0;
   padding: 0;
@@ -3620,7 +3782,7 @@ main > .actions {
 }
 
 .doc :is(h2, h3, h4):focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--glow);
   outline-offset: 2px;
 }
 
@@ -3691,7 +3853,8 @@ main > .actions {
 
 .help-panel {
   position: fixed;
-  top: 0;
+  /* Under the bar of the logotype. */
+  top: 44px;
   right: 0;
   /* Above the status bar. */
   bottom: 26px;
@@ -3702,9 +3865,12 @@ main > .actions {
   width: min(420px, 100vw);
   border-left: 1px solid var(--color-line);
   background: var(--color-surface);
+  box-shadow: -14px 0 40px color-mix(in srgb, var(--color-chrome) 60%, transparent);
 }
 
+/* The first launch has neither bar. */
 .wizard ~ .help-panel {
+  top: 0;
   bottom: 0;
 }
 
@@ -3719,6 +3885,10 @@ main > .actions {
 
 .help-panel header strong {
   flex: 1;
+}
+
+.help-panel .picture {
+  width: 24px;
 }
 
 .help-body {

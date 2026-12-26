@@ -18,6 +18,8 @@
   --color-brand: #e3197e;
   /* The light pink, for what is read: links, labels, gauges and curves. */
   --color-accent: #f472b6;
+  /* Over what is filled with it: the knob of a switch that is on. */
+  --color-accent-ink: #1a0610;
   /* The lit core of the neon (brand-hot). */
   --color-neon: #ffd0e8;
   /* What is selected, and the primary button, at rest then under the pointer. */
@@ -52,6 +54,8 @@
   /* Bundled with the application (main.ts): nothing is loaded from elsewhere. */
   --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  /* The letters of the logotype, for the name of the product alone (display). */
+  --font-display: "Rubik", var(--font-ui);
 
   /* What lights up does so in its own colour: pink, unless told otherwise below. `--glow` is the
      halo, `--glow-core` the picture inside it. */

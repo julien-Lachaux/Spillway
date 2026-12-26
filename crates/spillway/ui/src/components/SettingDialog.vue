@@ -69,11 +69,11 @@ async function send(): Promise<void> {
 <template>
   <span class="action">
     <template v-if="blocked">
-      <button type="button" aria-disabled="true" :aria-label="name" :aria-describedby="reasonId">{{ label }}</button>
+      <button type="button" class="ghost" aria-disabled="true" :aria-label="name" :aria-describedby="reasonId">{{ label }}</button>
       <span :id="reasonId" class="detail">{{ blocked }}</span>
     </template>
     <DialogRoot v-else :open="open" @update:open="toggle">
-      <DialogTrigger type="button" :aria-label="name">{{ label }}</DialogTrigger>
+      <DialogTrigger type="button" class="ghost" :aria-label="name">{{ label }}</DialogTrigger>
       <DialogPortal>
         <DialogOverlay class="overlay" />
         <DialogContent class="dialog form-dialog">

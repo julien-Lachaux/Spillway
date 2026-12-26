@@ -2,6 +2,7 @@
 // The first launch: three steps over the whole window, outside the shell.
 import { computed, nextTick, onMounted, ref, useId, useTemplateRef, watch } from "vue";
 
+import symbol from "../assets/symbol-on-dark.svg";
 import SectionIcon from "../components/SectionIcon.vue";
 import GithubApp from "../components/GithubApp.vue";
 import StatusBadge from "../components/StatusBadge.vue";
@@ -105,6 +106,8 @@ async function finish(skipped: WelcomeStep[]): Promise<void> {
   <main class="wizard">
     <div class="wizard-inner">
       <div class="title-line">
+        <!-- The title names the product. -->
+        <img class="symbol" :src="symbol" alt="" />
         <h1 ref="title" tabindex="-1">{{ wizardText.title }}</h1>
         <button id="help-button" type="button" class="ghost help-button" :aria-label="text.helpName" :aria-expanded="help" :aria-controls="help ? 'help-panel' : undefined" @click="emit('help')">
           <SectionIcon screen="docs" />{{ text.help }}

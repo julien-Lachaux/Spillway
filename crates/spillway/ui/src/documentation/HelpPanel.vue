@@ -23,7 +23,9 @@ const said = computed(() => documentationText[language.value]);
     <header>
       <strong>{{ said.help }}</strong>
       <button v-if="full" type="button" class="ghost" @click="emit('section')">{{ said.full }}</button>
-      <button type="button" class="ghost" :aria-label="said.close" @click="emit('close')"><span aria-hidden="true">✕</span></button>
+      <button type="button" class="picture" :aria-label="said.close" @click="emit('close')">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
     </header>
     <div class="help-body">
       <DocumentationPage prefix="help" :client="client" :place="place" :version="version" @go="(to) => emit('go', to)" />

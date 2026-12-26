@@ -180,7 +180,7 @@ const lines = computed(() =>
         <tbody>
           <tr v-for="container in containers" :key="container.name">
             <th scope="row">{{ container.name }}</th>
-            <td>{{ containerStateText(container.state) }}</td>
+            <td><span class="badge" :data-state="container.state === 'running' ? 'running' : 'stopped'">{{ containerStateText(container.state) }}</span></td>
             <td>{{ container.cpu_percent === null ? "—" : `${container.cpu_percent} %` }}</td>
             <td>
               {{ container.mem_bytes === null ? "—" : text.megabytes(container.mem_bytes) }}

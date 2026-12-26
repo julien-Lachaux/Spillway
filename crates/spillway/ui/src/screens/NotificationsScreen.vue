@@ -30,8 +30,8 @@ async function markAll(): Promise<void> {
 <template>
   <PageHeader :subtitle="text.notificationsAbout">
     <template #actions>
-      <a class="btn" :href="href('configuration', 'notifications')" :aria-label="alertsText.settingsAbout">{{ alertsText.settings }}</a>
       <button v-if="unread.length" type="button" @click="markAll">{{ text.markAllRead }}</button>
+      <a class="btn ghost" :href="href('configuration', 'notifications')" :aria-label="alertsText.settingsAbout">{{ alertsText.settings }}</a>
     </template>
   </PageHeader>
   <div class="tabs switches" role="group" :aria-label="text.notificationFilter">

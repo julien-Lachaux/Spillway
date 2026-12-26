@@ -308,10 +308,4 @@ function stateOf(index: number): "good" | "failed" | "waiting" | "running" {
   align-items: center;
   gap: 8px;
 }
-
-.banner[data-severity="ok"] {
-  border-color: color-mix(in oklab, var(--color-ok) 40%, transparent);
-  border-left-color: var(--color-ok);
-  background: color-mix(in oklab, var(--color-ok) 6%, var(--color-surface));
-}
 </style>

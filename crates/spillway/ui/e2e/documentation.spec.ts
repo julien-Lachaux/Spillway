@@ -40,6 +40,9 @@ test("the help panel opens beside the screen, which stays usable, and gives the 
   const [side, main] = [(await panel(page).boundingBox())!, (await page.getByRole("main").boundingBox())!];
   expect(side.width).toBe(420);
   expect(main.x + main.width).toBeLessThanOrEqual(side.x + 1);
+  // Under the bar of the logotype, which it leaves in view.
+  const bar = (await page.getByRole("region", { name: "Spillway", exact: true }).boundingBox())!;
+  expect(side.y).toBeCloseTo(bar.y + bar.height, 0);
   expect(await axeViolations(page)).toEqual([]);
   if (shots) await page.screenshot({ path: `${shots}/${info.project.name}/help-panel.png` });
 
