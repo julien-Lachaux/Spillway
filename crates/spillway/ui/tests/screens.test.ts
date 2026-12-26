@@ -42,8 +42,8 @@ describe("the orchestrator, tasks, activity and journal screens", () => {
 
   it("raises the tasks that wait for the operator", async () => {
     const screen = mount(fakeClient(), "#/overview");
-    const section = await screen.findByRole("region", { name: "À traiter" });
-    const link = within(section).getByRole("link", { name: "Voir : Validation attendue : Rewrite the billing rules" });
+    const section = await screen.findByRole("region", { name: /^À traiter/ });
+    const link = within(section).getByRole("link", { name: "Voir la tâche : Validation attendue : Rewrite the billing rules" });
     expect(link.getAttribute("href")).toBe("#/tasks/local%2Ft-4");
   });
 

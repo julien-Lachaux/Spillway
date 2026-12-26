@@ -105,8 +105,9 @@ describe("the actions", () => {
 
   it("marks a notification as read, and keeps the focus on it", async () => {
     const user = userEvent.setup();
-    const screen = mount(fakeClient(), "#/overview");
+    const screen = mount(fakeClient(), "#/notifications");
     const name = "Environnement dev-server-2 injoignable";
+    await user.click(await screen.findByRole("button", { name: /^Toutes/ }));
     await user.click(await screen.findByRole("button", { name: `Marquer comme lu : ${name}` }));
     const read = await screen.findByRole("button", { name: `Lu : ${name}` });
     expect(read.getAttribute("aria-disabled")).toBe("true");

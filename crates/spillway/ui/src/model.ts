@@ -16,7 +16,7 @@ import type {
   Workspace,
 } from "./data/types";
 import { href } from "./route";
-import { text } from "./strings";
+import { overviewText, text } from "./strings";
 
 /** Default resource alert thresholds (2026-12-19): client configuration. */
 export const thresholds = { cpu: 85, memory: 85 };
@@ -170,6 +170,38 @@ export function describe(issue: Issue) {
         detail: text.issue.keyRevokedDetail(name),
         href: href("projects", issue.project),
       };
+  }
+}
+
+/** Where the one button of an issue leads on the overview, named after what it shows. */
+export function issueTarget(issue: Issue): { label: string; href: string } | null {
+  const name = issue.environment;
+  const to = (label: keyof typeof overviewText.see, ...where: Parameters<typeof href>) => ({
+    label: overviewText.see[label],
+    href: href(...where),
+  });
+  const environment = issue.named ? to("environment", "environments", name) : null;
+  switch (issue.type) {
+    case "status":
+      return issue.status === "incompatible" ? to("versions", "configuration", "versions") : environment;
+    case "update":
+      return to("versions", "configuration", "versions");
+    case "limit":
+      return to("workspaces", "workspaces");
+    case "workspace-failed":
+    case "workspace-containers":
+      return issue.named ? to("workspace", "workspaces", `${name}/${issue.slug}`) : null;
+    case "task-failed":
+    case "task-approval":
+    case "task-review":
+      return to("task", "tasks", `${name}/${issue.task}`);
+    case "key-revoked":
+      return to("project", "projects", issue.project);
+    case "cpu":
+    case "memory":
+    case "check":
+    case "warning":
+      return environment;
   }
 }
 

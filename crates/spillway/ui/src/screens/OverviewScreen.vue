@@ -2,7 +2,6 @@
 import PageHeader from "../components/PageHeader.vue";
 import { computed } from "vue";
 
-import IssueList from "../components/IssueList.vue";
 import LoadGauge from "../components/LoadGauge.vue";
 import ResourceMeasures from "../components/ResourceMeasures.vue";
 import RolePills from "../components/RolePills.vue";
@@ -16,11 +15,18 @@ import type {
   Run,
   TrackedTask,
 } from "../data/types";
-import { dateTime } from "../format";
+import { dateTime, shortTime } from "../format";
 import { useLoad } from "../load";
-import { environmentName, hasRole, orchestratorProjects, workspaceLoad } from "../model";
+import {
+  describe,
+  environmentName,
+  hasRole,
+  issueTarget,
+  orchestratorProjects,
+  workspaceLoad,
+} from "../model";
 import { href } from "../route";
-import { text } from "../strings";
+import { overviewText, text } from "../strings";
 
 const props = defineProps<{
   client: DataClient;
@@ -34,10 +40,25 @@ const props = defineProps<{
 const projects = computed(() =>
   orchestratorProjects(props.orchestrators ?? [], props.tasks.items),
 );
+const states = ["running", "waiting", "review", "failed"] as const;
+/** What a project has, leaving out what it has none of. */
+const tally = (project: (typeof projects.value)[number]) =>
+  states
+    .filter((state) => project.count(state))
+    .map((state) => `${project.count(state)} ${overviewText.projectTasks[state]}`)
+    .join(" · ");
 
-const waiting = computed(() => props.issues);
+const waiting = computed(() =>
+  props.issues.map((i) => ({ ...i, ...describe(i), target: issueTarget(i) })),
+);
 const critical = computed(() => props.issues.filter((i) => i.severity === "danger").length);
 const load = computed(() => workspaceLoad(props.environments));
+const loadPercent = computed(() =>
+  load.value.limit > 0 ? Math.min(100, (load.value.used / load.value.limit) * 100) : 0,
+);
+const taskCount = (state: string) => props.tasks.items.filter((t) => t.task.state === state).length;
+/** No task was read from any orchestrator: what they do is not known to be nothing. */
+const tasksUnknown = computed(() => !!props.tasks.missing.length && !props.tasks.items.length);
 
 /** Runs of each runner that answers, by environment name. */
 const runs = useLoad(async () => {
@@ -70,16 +91,26 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
       <a class="btn" :href="href('tasks', 'new')">{{ text.newTask }}</a>
     </template>
   </PageHeader>
-  <ul class="tiles" :aria-label="text.indicators">
+  <ul class="tiles kpis" :aria-label="text.indicators">
     <li class="tile">
       <span class="detail">{{ text.attention }}</span>
       <span class="tile-value">{{ waiting.length }}</span>
-      <span class="detail">{{ text.critical(critical) }}</span>
+      <span class="detail">{{ waiting.length ? text.critical(critical) : overviewText.nothingWaiting }}</span>
     </li>
     <li class="tile">
       <a class="detail" :href="href('workspaces')">{{ text.workspacesTile }}</a>
       <span class="tile-value">{{ load.used }} / {{ load.limit }}</span>
       <span class="detail">{{ text.devEnvironments(load.count) }}</span>
+      <svg class="gauge wide" :data-full="load.used >= load.limit" viewBox="0 0 100 6" preserveAspectRatio="none" role="img" :aria-label="text.workspacesGauge(load.used, load.limit)">
+        <rect class="gauge-track" width="100" height="6" />
+        <rect class="gauge-fill" :width="loadPercent" height="6" />
+      </svg>
+    </li>
+    <li class="tile">
+      <a class="detail" :href="href('orchestrator')">{{ overviewText.tasksTile }}</a>
+      <span class="tile-value">{{ tasksUnknown ? text.runsUnknown : taskCount("running") }}</span>
+      <span v-if="!tasksUnknown" class="detail">{{ overviewText.tasksDetail(taskCount("waiting"), taskCount("review")) }}</span>
+      <span v-if="tasks.missing.length" class="detail">{{ overviewText.unanswered(tasks.missing.length) }}</span>
     </li>
     <li class="tile">
       <a class="detail" :href="href('runners')">{{ text.runs }}</a>
@@ -97,17 +128,25 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
   </ul>
 
   <section aria-labelledby="overview-environments">
-    <h2 id="overview-environments">{{ text.sections.environments }}</h2>
+    <div class="section-head">
+      <h2 id="overview-environments">{{ text.sections.environments }}</h2>
+      <a class="btn ghost" :href="href('environments')">{{ overviewText.allEnvironments }}</a>
+    </div>
     <ul class="cards">
-      <li v-for="environment in environments" :key="environmentName(environment)" class="card">
+      <li v-for="environment in environments" :key="environmentName(environment)" class="card" :class="{ 'is-stale': environment.status === 'stale' }">
         <div class="card-head">
-          <h3>
-            <a v-if="environment.name !== null" :href="href('environments', environment.name)">{{ environment.name }}</a>
-            <template v-else>{{ environment.address }}</template>
-          </h3>
+          <div>
+            <h3>
+              <a v-if="environment.name !== null" :href="href('environments', environment.name)">{{ environment.name }}</a>
+              <template v-else>{{ environment.address }}</template>
+            </h3>
+            <p v-if="environment.version" class="detail mono">spillway-env {{ environment.version }}</p>
+            <span v-if="environment.status === 'stale' && environment.last_contact" class="stale-tag">
+              {{ overviewText.staleAt(shortTime(environment.last_contact)) }}
+            </span>
+          </div>
           <StatusBadge :status="environment.status" />
         </div>
-        <p v-if="environment.version" class="detail mono">spillway-env {{ environment.version }}</p>
         <RolePills v-if="environment.info?.roles" :roles="environment.info.roles" />
         <LoadGauge
           v-if="environment.info && environment.workspaces && hasRole(environment, 'dev')"
@@ -126,7 +165,11 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
           :used="count(runsOf(environment)!, 'running')"
           :limit="environment.info.limits.max_runs"
           :description="text.runsGauge(count(runsOf(environment)!, 'running'), environment.info.limits.max_runs)"
-        />
+        >
+          <span v-if="count(runsOf(environment)!, 'waiting')" class="detail">
+            {{ overviewText.waitingRuns(count(runsOf(environment)!, "waiting")) }}
+          </span>
+        </LoadGauge>
         <ResourceMeasures :client="client" :environment="environment" />
         <p v-if="environment.status !== 'ok' && environment.last_contact" class="detail">
           {{ text.lastContact }} :
@@ -137,8 +180,10 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
   </section>
 
   <section aria-labelledby="overview-orchestrator">
-    <h2 id="overview-orchestrator">{{ text.sections.orchestrator }}</h2>
-    <p><a :href="href('orchestrator')">{{ text.openOrchestrator }}</a></p>
+    <div class="section-head">
+      <h2 id="overview-orchestrator">{{ text.sections.orchestrator }}</h2>
+      <a class="btn ghost" :href="href('orchestrator')">{{ text.openOrchestrator }}</a>
+    </div>
     <p v-if="orchestrators === null" class="reason">{{ text.unknown }}</p>
     <p v-else-if="projects.length === 0" class="detail">{{ text.noOrchestrator }}</p>
     <ul v-else class="cards">
@@ -152,17 +197,31 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
         <p class="detail">
           {{ project.orchestrator.environment === "local" ? text.workstation : text.serviceOn(project.orchestrator.environment) }}
         </p>
-        <p class="detail">
-          {{ project.total ? text.projectTasks(project.count("running"), project.count("waiting"), project.count("review"), project.count("failed")) : text.noProjectTask }}
-        </p>
+        <p v-if="tally(project)">{{ tally(project) }}</p>
+        <p v-else class="detail">{{ text.noProjectTask }}</p>
       </li>
     </ul>
     <p v-if="tasks.missing.length" class="reason">{{ text.missing(tasks.missing.join(", ")) }}</p>
   </section>
 
   <section aria-labelledby="overview-attention">
-    <h2 id="overview-attention">{{ text.attention }}</h2>
+    <div class="section-head">
+      <h2 id="overview-attention">
+        {{ text.attention }}
+        <span v-if="waiting.length" class="detail">{{ overviewText.attentionCount(waiting.length) }}</span>
+      </h2>
+    </div>
     <p v-if="waiting.length === 0" class="detail">{{ text.nothingToDo }}</p>
-    <IssueList v-else :client="client" :issues="waiting" />
+    <ul v-else class="todo">
+      <li v-for="issue in waiting" :key="issue.id">
+        <span class="rail" :data-severity="issue.severity" aria-hidden="true"></span>
+        <div>
+          <span class="visually-hidden">{{ text.severity[issue.severity] }} : </span>
+          <strong>{{ issue.title }}</strong>
+          <span class="detail">{{ issue.detail }}</span>
+        </div>
+        <a v-if="issue.target" class="btn" :href="issue.target.href" :aria-label="overviewText.seeAbout(issue.target.label, issue.title)">{{ issue.target.label }}</a>
+      </li>
+    </ul>
   </section>
 </template>

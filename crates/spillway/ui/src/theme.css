@@ -1817,3 +1817,124 @@ td.worktree {
     filter: none !important;
   }
 }
+
+/* Overview. */
+.kpis {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 1000px) {
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 40rem) {
+  .kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.tile a.detail {
+  color: var(--color-muted);
+}
+
+.gauge.wide {
+  width: 100%;
+  margin-top: auto;
+}
+
+/* The head of a section: its title, the way to its whole screen at the right, a line under both. */
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.section-head h2 {
+  font-size: 14px;
+}
+
+/* Quieter, not faded: the text keeps its contrast. */
+.card.is-stale {
+  border-style: dashed;
+  color: var(--color-muted);
+}
+
+.stale-tag {
+  display: inline-block;
+  padding: 0 5px;
+  border: 1px dashed var(--color-warning);
+  border-radius: 4px;
+  color: var(--color-warning);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* What waits: a rail of the colour of its severity, and one button that names where it leads. */
+.todo {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.todo li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.todo li:last-child {
+  border-bottom: 0;
+}
+
+.todo li > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.todo strong,
+.todo .detail {
+  display: block;
+}
+
+.rail {
+  flex: none;
+  align-self: stretch;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--color-warning);
+}
+
+.rail[data-severity="danger"] {
+  background: var(--color-danger);
+}
+
+@media (forced-colors: active) {
+  .rail {
+    background: CanvasText;
+  }
+}
+
+a.btn.ghost {
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--color-muted);
+}
+
+a.btn.ghost:is(:hover, :focus-visible) {
+  color: var(--color-accent);
+}
+
+/* Narrower in a card, so that the mark of a threshold stays beside its value. */
+.kpis ~ section .card .curve {
+  width: 90px;
+  height: auto;
+}

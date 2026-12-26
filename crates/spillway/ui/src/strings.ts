@@ -453,8 +453,6 @@ export const text = {
   noEventMatches: "Aucun événement ne correspond à ces filtres.",
   openTask: (title: string) => `Ouvrir la tâche ${title}`,
   openOrchestrator: "Ouvrir l'orchestrateur",
-  projectTasks: (running: number, waiting: number, review: number, failed: number) =>
-    `${running} en cours · ${waiting} en attente · ${review} en revue · ${failed} en échec`,
   noProjectTask: "Aucune tâche",
   noJournal: "Le journal est vide.",
   journalEvent: { start: "Début", finish: "Fin", review: "Revue", approve: "Validation" },
@@ -748,4 +746,27 @@ export const text = {
     warning: (name: string) => `Avertissement de ${name}`,
     update: (name: string, version: string) => `Mise à jour ${version} non faite sur ${name}`,
   },
+};
+
+/** The overview. */
+export const overviewText = {
+  nothingWaiting: "Rien en attente",
+  tasksTile: "Tâches",
+  tasksDetail: (waiting: number, review: number) =>
+    `en cours · ${waiting} en attente · ${review} en revue`,
+  allEnvironments: "Tous les environnements",
+  unanswered: (count: number) => `${count} environnement${count > 1 ? "s" : ""} sans réponse`,
+  staleAt: (when: string) => `périmé · ${when}`,
+  waitingRuns: (count: number) => `+${count} en attente`,
+  projectTasks: { running: "en cours", waiting: "en attente", review: "en revue", failed: "en échec" },
+  attentionCount: (count: number) => `(${count})`,
+  see: {
+    environment: "Voir l'environnement",
+    versions: "Voir les versions",
+    workspaces: "Voir les ateliers",
+    workspace: "Voir l'atelier",
+    task: "Voir la tâche",
+    project: "Voir le projet",
+  },
+  seeAbout: (label: string, title: string) => `${label} : ${title}`,
 };
