@@ -102,8 +102,10 @@ test("runs the actions that need no confirmation", async ({ page }) => {
   const name = "Environnement dev-server-2 injoignable";
   await page.getByRole("button", { name: /^Toutes/ }).click();
   await button(page, `Marquer lue : ${name}`).click();
-  await expect(button(page, `Lu : ${name}`)).toBeFocused();
-  await expect(button(page, `Lu : ${name}`)).toHaveAttribute("aria-disabled", "true");
+  await expect(button(page, `Marquer non lue : ${name}`)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(button(page, `Marquer lue : ${name}`)).toBeFocused();
+  await expect(page.getByRole("listitem").filter({ hasText: "PR #8 fusionnée" })).toBeVisible();
 });
 
 test.describe("a silent environment", () => {

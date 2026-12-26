@@ -3015,6 +3015,7 @@ version = "0.1.0"
 dependencies = [
  "jiff",
  "rusqlite",
+ "semver",
  "serde",
  "serde_json",
  "spillway-common",

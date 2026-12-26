@@ -49,6 +49,7 @@ macro_rules! commands {
 commands! {
     list_environments();
     attention();
+    notices();
     projects();
     orchestrators();
     tasks();
@@ -73,7 +74,7 @@ commands! {
     project_stop(orchestrator: String, project: String, stop_tasks: bool);
     project_start(orchestrator: String, project: String);
     provider_test();
-    mark_read(ids: Vec<String>);
+    mark_read(ids: Vec<String>, read: Option<bool>);
     history(environment: String, from: String, to: String, step: u64);
     list_runs(environment: String);
     list_worktrees(environment: String);
@@ -115,6 +116,9 @@ commands! {
     github_repository_open(repository: String, page: String, rule: Option<u64>);
     approvals();
     approve(commands: Vec<Value>, passphrase: Option<String>);
+    groups();
+    group_save(name: String, description: String, context: Option<String>, create: bool);
+    group_sync(environment: String, group: String, context: String);
 }
 
 /// Whether the window may go to `url`: the embedded view only, never a remote page.

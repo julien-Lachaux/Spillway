@@ -11,9 +11,9 @@ import { choose, mount, unmountAll } from "./mount";
 afterEach(unmountAll);
 
 const lines: JournalLine[] = [
-  { environment: "local", entry: { event: "start", id: "a", at: "2026-12-23T08:00:00Z", task: "t-1", project: "demo-site", level: 2, model: "m", agent: "dev-front" } },
-  { environment: "local", entry: { event: "finish", id: "a", at: "2026-12-23T09:00:00Z", outcome: "quota", attempts: 1 } },
-  { environment: "dev-server-1", entry: { event: "finish", id: "a", at: "2026-12-23T09:00:00Z", outcome: "done", attempts: 1 } },
+  { environment: "local", at: "2026-12-23T08:00:00Z", entry: { event: "start", id: "a", at: "2026-12-23T08:00:00Z", task: "t-1", project: "demo-site", level: 2, model: "m", agent: "dev-front" } },
+  { environment: "local", at: "2026-12-23T09:00:00Z", entry: { event: "finish", id: "a", at: "2026-12-23T09:00:00Z", outcome: "quota", attempts: 1 } },
+  { environment: "dev-server-1", at: "2026-12-23T09:00:00Z", entry: { event: "finish", id: "a", at: "2026-12-23T09:00:00Z", outcome: "done", attempts: 1 } },
 ];
 
 describe("the overview", () => {

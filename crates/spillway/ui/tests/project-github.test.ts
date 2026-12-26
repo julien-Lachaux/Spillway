@@ -282,7 +282,7 @@ describe("the summary of a project", () => {
 
   it("is told of a refused key in the list", async () => {
     const client = linked();
-    const issue = { id: "k", severity: "warning", environment: "dev-server-1", named: true, read: false, type: "key-revoked", project: "demo-api" } as const;
+    const issue = { id: "k", severity: "warning", environment: "dev-server-1", named: true, since: "2026-12-26T08:00:00Z", read: false, type: "key-revoked", project: "demo-api" } as const;
     client.attention = () => Promise.resolve([issue]);
     mount(client, "#/projects");
     await page.findByText("Clé révoquée sur dev-server-1");

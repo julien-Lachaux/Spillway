@@ -11,6 +11,8 @@ mod errors;
 mod fleet;
 mod github_repository;
 mod github_rules;
+mod groups;
+mod news;
 mod open;
 mod reads;
 mod rules;

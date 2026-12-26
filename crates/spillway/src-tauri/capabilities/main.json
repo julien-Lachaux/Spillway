@@ -7,6 +7,7 @@
   "permissions": [
     "allow-list-environments",
     "allow-attention",
+    "allow-notices",
     "allow-projects",
     "allow-orchestrators",
     "allow-tasks",
@@ -72,6 +73,9 @@
     "allow-github-rule-files",
     "allow-github-repository-open",
     "allow-approvals",
-    "allow-approve"
+    "allow-approve",
+    "allow-groups",
+    "allow-group-save",
+    "allow-group-sync"
   ]
 }

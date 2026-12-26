@@ -28,6 +28,15 @@ const STEPS: &[&str] = &[
     ) STRICT;
 ",
     "
+    CREATE TABLE event (
+        id          INTEGER PRIMARY KEY,
+        at          TEXT NOT NULL,
+        recorded_at INTEGER NOT NULL,
+        environment TEXT NOT NULL,
+        fact        TEXT NOT NULL
+    ) STRICT;
+",
+    "
     CREATE TABLE github_settings (
         repository  TEXT NOT NULL PRIMARY KEY,
         observed_at INTEGER NOT NULL,
