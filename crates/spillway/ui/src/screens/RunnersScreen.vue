@@ -9,7 +9,7 @@ import { dateTime } from "../format";
 import { useLoad } from "../load";
 import { feeders, hasRole } from "../model";
 import { href } from "../route";
-import { runState, text } from "../strings";
+import { runnerText, runState, text } from "../strings";
 
 const props = defineProps<{ client: DataClient; environments: EnvironmentSnapshot[] }>();
 
@@ -43,14 +43,22 @@ const last = (list: Run[]) =>
     <table>
       <caption class="visually-hidden">{{ text.sections.runners }}</caption>
       <thead>
-        <tr><th v-for="column in text.runnerColumns" :key="column" scope="col">{{ column }}</th></tr>
+        <tr>
+          <th v-for="column in text.runnerColumns" :key="column" scope="col">{{ column }}</th>
+          <th scope="col"><span class="visually-hidden">{{ text.actionsColumn }}</span></th>
+        </tr>
       </thead>
       <tbody>
         <tr v-for="runner in runners" :key="runner.name">
           <th scope="row"><a :href="href('environments', runner.name)">{{ runner.name }}</a></th>
           <td><StatusBadge :status="runner.status" /></td>
           <template v-if="runs?.get(runner.name)">
-            <td>{{ count(runs.get(runner.name)!.items, "running") }} / {{ runner.info?.limits.max_runs ?? "?" }}</td>
+            <td>
+              {{ count(runs.get(runner.name)!.items, "running") }} / {{ runner.info?.limits.max_runs ?? "?" }}
+              <span v-for="run in runs.get(runner.name)!.items.filter((r) => r.state === 'running')" :key="run.id" class="detail">
+                {{ runnerText.runningRun(run.task, run.project) }}
+              </span>
+            </td>
             <td>{{ count(runs.get(runner.name)!.items, "waiting") }}</td>
           </template>
           <template v-else>
@@ -73,8 +81,12 @@ const last = (list: Run[]) =>
               {{ text.readOn(dateTime(runs.get(runner.name)!.observed_at!)) }}
             </span>
           </td>
+          <td>
+            <a class="btn" :href="href('environments', runner.name, 'queue')" :aria-label="runnerText.queueName(runner.name)">{{ runnerText.queue }}</a>
+          </td>
         </tr>
       </tbody>
     </table>
   </div>
+  <p v-if="runners.length" class="detail">{{ runnerText.closing }}</p>
 </template>

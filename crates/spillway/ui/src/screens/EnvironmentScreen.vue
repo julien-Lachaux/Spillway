@@ -34,6 +34,8 @@ const props = defineProps<{
   environment: EnvironmentSnapshot & { name: string };
   /** Those of every orchestrator that answers: some go from view with their orchestrator. */
   tasks: TrackedTask[];
+  /** The tab to open on. */
+  part: string | null;
 }>();
 
 async function remove(): Promise<void> {
@@ -328,7 +330,7 @@ const tabs = computed(() => [
     </section>
   </div>
 
-  <TabsRoot v-if="tabs.length" :default-value="tabs[0]![0]" activation-mode="automatic">
+  <TabsRoot v-if="tabs.length" :default-value="tabs.find(([tab]) => tab === part)?.[0] ?? tabs[0]![0]" activation-mode="automatic">
     <TabsList class="tabs" :aria-label="text.tabsLabel(environment.name)">
       <TabsTrigger v-for="[tab, count] in tabs" :key="tab" :value="tab">
         {{ text.tabs[tab] }}<span v-if="count !== undefined" class="tab-count" aria-hidden="true">{{ count }}</span>

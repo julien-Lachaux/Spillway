@@ -829,3 +829,10 @@ export const listText = {
   slotFootnote: (full: string) =>
     `Un atelier arrêté ou en échec occupe un emplacement tant qu'il n'est pas supprimé. ${full} : limite atteinte.`,
 };
+
+export const runnerText = {
+  queue: "Voir la file",
+  queueName: (runner: string) => `Voir la file de ${runner}`,
+  runningRun: (task: string, project: string) => `${task} · ${project}`,
+  closing: "La file complète de chaque runner est dans l'onglet File de sa fiche.",
+};

@@ -490,7 +490,8 @@ watch(route, async () => {
       <EnvironmentsScreen v-else-if="route.item === null" :environments="environments" />
       <EnvironmentScreen
         v-else-if="environment"
-        :key="environment.name"
+        :key="`${environment.name}/${route.part}`"
+        :part="route.part"
         :client="client"
         :environments="environments"
         :environment="environment"
