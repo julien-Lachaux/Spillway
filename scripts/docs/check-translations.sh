@@ -2,6 +2,7 @@
 # Check that every documentation page exists in English and in French, and that the French page
 # translates the current English one: its last line holds the fingerprint of that English page.
 # README.md and README.fr.md, beside the docs directory, are checked the same way.
+# Anything outside en/ and fr/ is left alone: docs/release-notes/ is the text of the releases.
 # usage: check-translations.sh [--stamp <page>...] [docs-directory]
 #   --stamp <page>...   write the fingerprint, once the French page is up to date ("install.md",
 #                       "guide/start.md", or "../README.md" for the one of the repository);

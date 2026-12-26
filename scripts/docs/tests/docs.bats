@@ -29,6 +29,15 @@ check() { run "$scripts/check-translations.sh" "$docs"; }
   [ "$status" -eq 0 ]
 }
 
+@test "release notes stay in one language, outside en/ and fr/" {
+  mkdir "$docs/release-notes"
+  echo '# v0.1.0' >"$docs/release-notes/v0.1.0.md"
+  check
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ $output != *release-notes* ]]
+}
+
 @test "a page missing in a language is named" {
   rm "$docs/fr/install.md" "$docs/en/guide/start.md"
   check
