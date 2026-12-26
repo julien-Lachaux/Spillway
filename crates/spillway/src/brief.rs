@@ -406,12 +406,17 @@ impl Draft {
         }
         let name = self.repository.rsplit('/').next().unwrap_or_default();
         let remote = format!("github/{}", self.repository);
-        let read = brief::read_answer("answer", self.content.answer.as_bytes())
-            .and_then(|text| brief::identify(&text, name, &remote))
-            .and_then(|text| match brief::secrets_in(&text) {
-                secrets if secrets.is_empty() => Ok(text),
-                secrets => Err(secrets),
-            });
+        let clean = |secrets: Vec<Problem>| match secrets.is_empty() {
+            true => Ok(()),
+            false => Err(secrets),
+        };
+        let answer = &self.content.answer;
+        // Searched before the name and the address are replaced: what is kept is the answer as it
+        // was pasted. Then value by value, once the escapes of JSON are read.
+        let read = clean(secrets_of_answer(answer))
+            .and_then(|()| brief::read_answer("answer", answer.as_bytes()))
+            .and_then(|text| clean(brief::secrets_in(&text)).map(|()| text))
+            .and_then(|text| brief::identify(&text, name, &remote));
         Some(read)
     }
 
@@ -427,13 +432,39 @@ impl Draft {
             .collect()
     }
 
+    /// The decisions put in `text`. One that would not be kept is refused, so that what is shown is
+    /// what is kept.
+    fn settle(&self, text: &str, points: &[Point]) -> Result<Settled, Vec<Refused>> {
+        let taken = self.taken(points);
+        let settled = brief::settle(text, &taken);
+        let mut refused: Vec<_> = taken
+            .iter()
+            .filter(|(_, value)| unkept(value))
+            .map(|(key, value)| Refused {
+                key: key.clone(),
+                why: if value.len() > MAX_BYTES {
+                    Why::NotValid
+                } else {
+                    Why::SecretSuspected
+                },
+            })
+            .collect();
+        if refused.is_empty() {
+            return settled;
+        }
+        let known: Vec<_> = refused.iter().map(|r| r.key.clone()).collect();
+        let others = settled.err().unwrap_or_default().into_iter();
+        refused.extend(others.filter(|r| !known.contains(&r.key)));
+        Err(refused)
+    }
+
     fn settled(&self) -> Result<Settled, Failure> {
         let text = self
             .definition()
             .ok_or_else(|| coded("brief_unfinished", "the answer of the model is missing"))?
             .map_err(|problems| mode::refused(&problems))?;
         let points = brief::points(&tree(&text));
-        brief::settle(&text, &self.taken(&points)).map_err(|refused| {
+        self.settle(&text, &points).map_err(|refused| {
             let keys: Vec<_> = refused.iter().map(|r| r.key.as_str()).collect();
             coded(
                 "brief_unfinished",
@@ -467,7 +498,7 @@ impl Draft {
         };
         let before = text.as_deref().map(tree).unwrap_or_default();
         let points = brief::points(&before);
-        let settled = brief::settle(text.as_deref().unwrap_or_default(), &self.taken(&points));
+        let settled = self.settle(text.as_deref().unwrap_or_default(), &points);
         let (after, refused) = match (&text, settled) {
             (None, _) => (Value::Null, Vec::new()),
             (_, Ok(settled)) => (tree(&settled.definition), Vec::new()),
@@ -522,25 +553,36 @@ impl Draft {
         if !reading.suspicious.is_empty() {
             content.idea.clear();
         }
-        // The answer that gives a definition was searched, value by value.
-        let bad = |text: &str| text.len() > MAX_BYTES || !suspicious_lines(text).is_empty();
         let secret = reading
             .problems
             .iter()
             .any(|p| p.code == "secret_suspected");
-        if secret || (!reading.defined && bad(&content.answer)) {
+        let answer = &content.answer;
+        if secret || answer.len() > MAX_BYTES || !secrets_of_answer(answer).is_empty() {
             content.answer.clear();
         }
-        // So were the decisions that give one.
-        if !reading.defined || !reading.refused.is_empty() {
-            content.decisions.retain(|key, d| {
-                let refused = |r: &Refused| r.key == *key && r.why == Why::SecretSuspected;
-                !bad(&d.value) && !reading.refused.iter().any(refused)
-            });
-        }
-        content.decisions.retain(|_, d| d.value.len() <= MAX_BYTES);
+        // All of them: also those set aside, and those another answer left without a point, whose
+        // key holds the words of a question.
+        content.decisions.retain(|key, d| {
+            let refused = |r: &Refused| r.key == *key && r.why == Why::SecretSuspected;
+            let open = reading.points.iter().any(|p| p.key == *key);
+            !unkept(&d.value) && (open || !unkept(key)) && !reading.refused.iter().any(refused)
+        });
         *content == before
     }
+}
+
+/// Too large for a decision, or seems to hold a secret.
+fn unkept(text: &str) -> bool {
+    text.len() > MAX_BYTES || !suspicious_lines(text).is_empty()
+}
+
+/// Nothing is searched in what is too large: it is refused, and not kept either.
+fn secrets_of_answer(answer: &str) -> Vec<Problem> {
+    if answer.len() > MAX_BYTES {
+        return Vec::new();
+    }
+    brief::secrets_in_answer(answer)
 }
 
 /// The tree of a definition that was checked.
@@ -663,5 +705,79 @@ mod tests {
             assert!(!all);
             assert!(reading.refused.iter().any(|r| r.key == key));
         }
+    }
+
+    const SECRET: &str = concat!("ghp", "_0123456789abcdefghijABCDEFGHIJ012345");
+
+    /// Saved as `save` does: nothing of the secret is left, and the person is told.
+    fn left_out(mut draft: Draft) -> (Draft, Reading) {
+        let reading = draft.reading();
+        assert!(!draft.forget_secrets(&reading));
+        let text = serde_json::to_string(&draft).unwrap();
+        assert!(!text.contains(SECRET), "{text}");
+        (draft, reading)
+    }
+
+    #[test]
+    fn a_secret_in_a_decision_set_aside_is_not_kept() {
+        let mut draft = draft("An app.", ANSWER);
+        decide(&mut draft, "?Offline?", SECRET);
+        draft.content.decisions.get_mut("?Offline?").unwrap().later = true;
+        let (draft, reading) = left_out(draft);
+        assert!(reading.defined && draft.content.decisions.is_empty());
+        assert_eq!(draft.content.answer, ANSWER);
+    }
+
+    #[test]
+    fn a_secret_in_a_decision_without_a_point_is_not_kept() {
+        let mut draft = draft("An app.", ANSWER);
+        decide(&mut draft, "?Of another answer?", SECRET);
+        decide(&mut draft, &format!("?Is {SECRET} right?"), "Yes.");
+        decide(&mut draft, "?Offline?", "Yes.");
+        let (draft, reading) = left_out(draft);
+        assert!(reading.defined);
+        assert_eq!(draft.content.decisions.len(), 1);
+    }
+
+    #[test]
+    fn a_secret_as_the_name_in_the_answer_is_not_kept() {
+        let escaped = SECRET.replacen('g', "\\u0067", 1);
+        for name in [SECRET, &escaped] {
+            let (draft, reading) = left_out(draft("An app.", &ANSWER.replace("other", name)));
+            assert_eq!(reading.problems[0].code, "secret_suspected");
+            assert!(!reading.defined && draft.content.answer.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_secret_as_the_address_in_the_answer_is_not_kept() {
+        let remote = format!(r#""other", "remote": "github/{SECRET}/demo""#);
+        let (draft, reading) = left_out(draft("An app.", &ANSWER.replace(r#""other""#, &remote)));
+        assert_eq!(reading.problems[0].code, "secret_suspected");
+        assert!(!reading.defined && draft.content.answer.is_empty());
+    }
+
+    #[test]
+    fn a_secret_around_the_json_or_beside_a_definition_is_not_kept() {
+        let around = format!("I used {SECRET}:\n```json\n{ANSWER}\n```");
+        let (_, reading) = left_out(draft("An app.", &around));
+        assert_eq!(reading.problems[0].line, Some(1));
+        // The definition comes from GitHub: the answer is of no use, but it was sent.
+        let mut existing = draft("", &around);
+        existing.place = Place::Existing {
+            definition: Some(
+                "schema_version = 1\nlanguages = [\"C\"]\n[project]\nname = \"demo\"\n".into(),
+            ),
+        };
+        assert!(left_out(existing).1.defined);
+    }
+
+    #[test]
+    fn a_compact_answer_is_not_taken_for_a_secret() {
+        let tree: Value = serde_json::from_str(ANSWER).unwrap();
+        let mut draft = draft("An app.", &tree.to_string());
+        let reading = draft.reading();
+        assert!(reading.defined, "{:?}", reading.problems);
+        assert!(draft.forget_secrets(&reading));
     }
 }

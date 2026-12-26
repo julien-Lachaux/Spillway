@@ -497,8 +497,10 @@ impl<F: Fleet> App<F> {
             &Actor::Operator,
             &mut notes,
         )?;
-        brief::created(&full, described)?;
+        // First: whatever fails next, the repository has a deployment to go on with. Creating
+        // again then only finishes this.
         let deployment = deploy::begin(&environment.name, &full)?;
+        brief::created(&full, described)?;
         Ok(Ready::new(deployment, notes))
     }
 

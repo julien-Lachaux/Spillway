@@ -125,7 +125,14 @@ fn content(step: u8, idea: &str, answer: &str, decisions: Value) -> Value {
         "step": step, "copied": true, "idea": idea, "answer": answer, "decisions": decisions}})
 }
 
+/// One test, since each home sets the variables of the process.
 #[test]
+fn briefs() {
+    a_project_is_described_before_it_exists_then_completed_by_a_pull_request();
+    a_secret_is_written_nowhere();
+    a_failure_after_the_creation_leaves_a_deployment();
+}
+
 fn a_project_is_described_before_it_exists_then_completed_by_a_pull_request() {
     let home = Home::new();
     fakes(&home);
@@ -344,4 +351,61 @@ fn a_project_is_described_before_it_exists_then_completed_by_a_pull_request() {
     assert!(!home.path("marker").exists());
     let all = drafts() + &home.read("asked") + &home.read("state/errors.log");
     assert!(!all.contains(SECRET));
+}
+
+/// Whatever way it is typed, a secret is not in the file of the briefs.
+fn a_secret_is_written_nowhere() {
+    let home = Home::new();
+    fakes(&home);
+    let app = home.app();
+    let start = json!({"repository": REPOSITORY, "environment": "local", "public": true});
+    app.dispatch("brief_start", start).unwrap();
+    let decided = |key: &str, later: bool| json!({key: {"value": SECRET, "later": later}});
+    let remote = format!("model-name\",\"remote\":\"github/{SECRET}/demo");
+    for (case, answer, decisions) in [
+        ("set aside", answer(), decided("/workspace/up", true)),
+        ("without a point", answer(), decided("?Gone?", false)),
+        ("name", answer().replace("model-name", SECRET), json!({})),
+        (
+            "address",
+            answer().replace("model-name", &remote),
+            json!({}),
+        ),
+    ] {
+        let content = content(5, IDEA, &answer, decisions);
+        let reading = app.dispatch("brief_save", content).unwrap();
+        assert_eq!(reading["kept"], false, "{case}");
+        let written = home.read("state/spillway/client/briefs.json");
+        assert!(!written.contains(SECRET), "{case}");
+    }
+}
+
+/// The repository is created but its brief cannot be written: the deployment is there to go on.
+fn a_failure_after_the_creation_leaves_a_deployment() {
+    let home = Home::new();
+    fakes(&home);
+    let app = home.app();
+    let start = json!({"repository": REPOSITORY, "environment": "local", "public": true});
+    app.dispatch("brief_start", start).unwrap();
+    app.dispatch("brief_save", content(5, IDEA, &answer(), json!({})))
+        .unwrap();
+    api(&home, "POST api.github.com/user/repos", 201, json!({}));
+    let lock = home.path("state/spillway/client/briefs.lock");
+    std::fs::remove_file(&lock).unwrap();
+    std::fs::create_dir(&lock).unwrap();
+    let new = json!({"environment": "local", "name": "demo", "owner": "octo", "public": true,
+        "brief": true});
+    assert_eq!(refused(&app, "project_create", new.clone()).0, "failed");
+    let deployments = home.read("state/spillway/client/deployments.json");
+    assert!(deployments.contains(REPOSITORY), "{deployments}");
+
+    // Asked again: nothing is created twice, and the brief is ready.
+    std::fs::remove_dir(&lock).unwrap();
+    assert_eq!(
+        app.dispatch("project_create", new).unwrap()["next"],
+        "adopt"
+    );
+    let creation = "POST_api.github.com_user_repos";
+    assert_eq!(home.read("calls").matches(creation).count(), 1);
+    assert_eq!(app.dispatch("briefs", json!({})).unwrap(), json!([]));
 }

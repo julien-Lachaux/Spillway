@@ -12,8 +12,8 @@ mod toml;
 pub use answer::{correction, read_answer};
 pub use prompt::prompt;
 pub use settle::{
-    commands, identify, points, read_draft, secrets_in, settle, with_answers, Kind, Point, Refused,
-    Settled, Why,
+    commands, identify, points, read_draft, secrets_in, secrets_in_answer, settle, with_answers,
+    Kind, Point, Refused, Settled, Why,
 };
 pub use toml::to_toml;
 

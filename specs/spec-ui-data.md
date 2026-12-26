@@ -670,7 +670,9 @@ of the idea), `prompt` (to copy, with the idea), `problems` and `correction` (of
 - **On the workstation only.** Briefs are in `briefs.json`, in the state folder of the client,
   readable by its account alone. Nothing is sent before the repository is created or the pull
   request opened. The brief is erased once its files are pushed.
-- **Secrets.** A text with a line that seems to hold a secret is not written, not even there: `kept` is
+- **Secrets.** All that was typed is searched as it was typed, before it is written: the idea, the whole
+  answer (also around its JSON, and the name and address that are replaced), every decision, even set
+  aside or left without a point. A text that seems to hold a secret is not written, not even there: `kept` is
   `false`, and the view says so when it is left. A definition with such a value is refused.
 - **The answer of the model** is data: bounded, validated by the schema, shown as text, never run. Every
   command it declares is listed before the end, and its first run asks for an approval.

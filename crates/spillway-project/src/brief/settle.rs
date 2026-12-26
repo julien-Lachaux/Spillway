@@ -8,7 +8,8 @@ use serde_json::Value;
 use toml_edit::{Array, DocumentMut, Item};
 
 use crate::definition::{
-    suspicious_lines, validate_toml, Level, Problem, Severity, DEFINITION_PATH, TO_BE_DECIDED,
+    file_problem, suspicious_lines, validate_toml, Level, Problem, Severity, DEFINITION_PATH,
+    TO_BE_DECIDED,
 };
 
 /// The title of the answers, at the end of the starting prompt.
@@ -85,6 +86,28 @@ pub fn secrets_in(text: &str) -> Vec<Problem> {
     let mut problems = validate_toml(DEFINITION_PATH, text, Level::Final);
     problems.retain(|p| p.code == "secret_suspected");
     problems
+}
+
+/// The lines of an answer, as it was pasted, that seem to hold a secret: also around the JSON, and
+/// in the values that are replaced later.
+pub fn secrets_in_answer(answer: &str) -> Vec<Problem> {
+    // Compact JSON has no space between its values: it would read as one long random word.
+    let words = answer
+        .replace("\":", "\" ")
+        .replace(['{', '}', '[', ']', ','], " ");
+    suspicious_lines(&words)
+        .into_iter()
+        .map(|line| {
+            let mut problem = file_problem(
+                "answer",
+                "secret_suspected",
+                &format!("line {line} looks like a secret"),
+                "remove it, and take it out of what the model was given",
+            );
+            problem.line = Some(line);
+            problem
+        })
+        .collect()
 }
 
 /// What `tree` leaves open: the fields by their name, then the questions.
