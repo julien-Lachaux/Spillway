@@ -30,7 +30,7 @@ async function markAll(): Promise<void> {
       <button v-if="unread.length" type="button" @click="markAll">{{ text.markAllRead }}</button>
     </template>
   </PageHeader>
-  <div class="filters" role="group" :aria-label="text.notificationFilter">
+  <div class="tabs switches" role="group" :aria-label="text.notificationFilter">
     <button type="button" :aria-pressed="!all" @click="all = false">{{ text.unread(unread.length) }}</button>
     <button type="button" :aria-pressed="all" @click="all = true">{{ text.allNotifications(issues.length) }}</button>
   </div>
@@ -38,5 +38,5 @@ async function markAll(): Promise<void> {
   <p v-if="(all ? issues : unread).length === 0" class="detail">
     {{ all ? text.noNotification : text.noUnread }}
   </p>
-  <IssueList v-else :client="client" :issues="all ? issues : unread" />
+  <IssueList v-else :client="client" :issues="all ? issues : unread" page />
 </template>

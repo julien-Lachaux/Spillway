@@ -842,3 +842,11 @@ export const orchestratorText = {
   moveTo: (place: string, project: string) => `${place} : déplacer ${project}`,
   one: "Un seul orchestrateur peut être actif par projet : en passer un en marche arrête l'autre. Le choix de l'environnement d'exécution de chaque tâche est indépendant.",
 };
+
+export const notificationText = {
+  open: "Ouvrir",
+  openAbout: (title: string) => `Ouvrir : ${title}`,
+  markRead: "Marquer lue",
+  markReadAbout: (title: string) => `Marquer lue : ${title}`,
+  unread: "Non lue. ",
+};
