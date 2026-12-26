@@ -29,6 +29,31 @@ pub struct Provider {
     pub command: Vec<String>,
     /// The argv that exits 0 when the provider answers.
     pub test: Option<Vec<String>>,
+    /// How its agents run in a container. Without it, an isolated project cannot use it.
+    pub container: Option<Contained>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Contained {
+    /// The file or the folder of the program, on the environment. The container sees it at
+    /// `/agent`, read-only.
+    pub program: PathBuf,
+    /// The argv in the container. A whole argument `{model}` or `{role}` is replaced.
+    pub command: Vec<String>,
+    /// The variable that gives the agent the content of `key_file`.
+    pub key: Option<String>,
+    pub key_file: Option<PathBuf>,
+}
+
+/// The argv of a session, its placeholders replaced.
+pub fn arguments(command: &[String], model: &str, role: &str) -> Vec<String> {
+    let replaced = |argument: &String| match argument.as_str() {
+        "{model}" => model.into(),
+        "{role}" => role.into(),
+        other => other.into(),
+    };
+    command.iter().map(replaced).collect()
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -70,6 +95,28 @@ pub fn load(machine: &Machine, kind: Kind) -> Result<BTreeMap<String, Provider>,
         .any(|p| empty(&p.command) || p.test.as_ref().is_some_and(empty))
     {
         return Err(invalid_file(&path, "a command has no program"));
+    }
+    for contained in file.providers.values().filter_map(|p| p.container.as_ref()) {
+        if empty(&contained.command) {
+            return Err(invalid_file(&path, "a command has no program"));
+        }
+        let name = |key: &String| {
+            key.starts_with(|c: char| c.is_ascii_uppercase())
+                && key
+                    .chars()
+                    .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+        };
+        let whole = match (&contained.key, &contained.key_file) {
+            (None, None) => true,
+            (Some(key), Some(file)) => name(key) && file.is_absolute(),
+            _ => false,
+        };
+        if !whole {
+            return Err(invalid_file(
+                &path,
+                "`key` is the name of a variable and `key_file` an absolute path, together",
+            ));
+        }
     }
     Ok(file.providers)
 }

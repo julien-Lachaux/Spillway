@@ -11,7 +11,11 @@
 //! wrapper given to Spillway refuses to change anything else. Spillway's own settings, state,
 //! routes and repositories are in a temporary folder, the proxy is not contacted, and the edge
 //! network is a throwaway one. The image (`SPILLWAY_E2E_IMAGE`, default
-//! `docker.io/library/alpine:3.22`) must already be present: nothing is pulled.
+//! `docker.io/library/alpine:3.22`) must already be present: nothing is pulled. The test of an
+//! isolated agent also needs the image of the gateway, which it names when it is not there.
+//!
+//! `SPILLWAY_E2E_DIR`: where the temporary folder is made, to try the SELinux labels of a home
+//! folder. `SPILLWAY_E2E_ONLINE=1`: also reach an allowed domain name of the Internet.
 #![cfg(all(unix, debug_assertions))]
 
 use std::fs;
@@ -71,7 +75,10 @@ impl Machine {
             .unwrap()
             .as_nanos();
         let m = Self {
-            dir: tempfile::tempdir().unwrap(),
+            dir: match std::env::var_os("SPILLWAY_E2E_DIR") {
+                Some(dir) => tempfile::tempdir_in(dir).unwrap(),
+                None => tempfile::tempdir().unwrap(),
+            },
             project: format!("e2e{tag}{:x}", nanos & 0xffff_ffff_ffff),
         };
         for folder in ["root", "home", "programs"] {
@@ -100,7 +107,10 @@ impl Machine {
 
     /// Whether an object of the engine is one of this test's.
     fn ours(&self, name: &str) -> bool {
-        name == self.edge() || name.starts_with(&format!("ws-{}-", self.project))
+        name == self.edge()
+            || ["ws", "agent"]
+                .iter()
+                .any(|kind| name.starts_with(&format!("{kind}-{}-", self.project)))
     }
 
     /// Stands for Podman: gives it back the account's own folders, and refuses to change an
@@ -120,7 +130,7 @@ impl Machine {
             &format!(
                 r#"{restore}
 refuse() {{ echo "$*" >> '{refused}'; echo "Error: e2e guard" >&2; exit 125; }}
-ours() {{ case "$1" in ws-{project}-*|{edge}) ;; *) return 1 ;; esac; }}
+ours() {{ case "$1" in ws-{project}-*|agent-{project}-*|{edge}) ;; *) return 1 ;; esac; }}
 for last; do :; done
 case "$1 $2" in
   "rm "*|"stop "*|"start "*|"kill "*)
@@ -657,5 +667,147 @@ fn a_workspace_cannot_reach_into_another_on_real_podman() {
     assert!(message.contains(&name("alias")), "{message}");
     assert_eq!(m.state(&name("alias")), "exited");
     data(&m.up("victim"));
+    m.nothing_refused();
+}
+
+/// What an agent finds in its container, one `name=value` a line, then its work.
+const AGENT: &str = r#"#!/bin/sh
+echo "args=$1,$2"
+echo "brief=$(cat)"
+echo "key=$DEMO_KEY"
+echo "user=$(id -u)"
+echo "files=$(ls /workspace)"
+try() { name=$1; shift; if "$@" 2>/dev/null >&2; then echo "$name=yes"; else echo "$name=no"; fi; }
+try writes-root touch /escape
+try writes-program sh -c 'echo x >> /agent'
+try writes-git-file sh -c 'echo x >> /workspace/.git'
+try moves-git-file mv /workspace/.git /workspace/git
+try mounts mount -t tmpfs none /mnt
+try sees-clone ls "$(sed 's/^gitdir: //' /workspace/.git)"
+try sees-socket ls /run/user /run/podman /var/run/docker.sock
+try has-route sh -c 'ip route | grep -q default'
+try resolves nslookup example.com
+try reaches nc -w 2 1.1.1.1 443
+ask() { printf 'CONNECT %s HTTP/1.1\r\n\r\n' "$1" | nc -w 5 gateway 3128 | head -n 1 | tr -d '\r'; }
+echo "refused-domain=$(ask example.net:443)"
+echo "refused-address=$(ask 169.254.169.254:443)"
+echo "allowed-domain=$(ask example.com:443)"
+echo work > /workspace/made
+ln -s /etc/passwd /workspace/link
+mkdir -p /workspace/nested/.git
+printf '{"tokens_in":5,"commit_message":"feat: from a container"}' > "$SPILLWAY_AGENT_REPORT"
+"#;
+
+#[test]
+#[ignore = "needs rootless Podman: set SPILLWAY_E2E_ENGINE=podman"]
+fn an_isolated_agent_works_in_its_container_only_on_real_podman() {
+    let m = Machine::new("e");
+    m.project("exit 1");
+    let repo = m.repo();
+    let digest = podman(&[
+        "image",
+        "inspect",
+        "--format",
+        "{{index .RepoDigests 0}}",
+        &image(),
+    ]);
+    let definition = format!(
+        "schema_version = 1\nlanguages = [\"C\"]\n[project]\nname = \"{}\"\n\
+         [agents]\nisolation = \"container\"\nimage = \"{digest}\"\n",
+        m.project
+    );
+    fs::write(format!("{repo}/.spillway/project.toml"), definition).unwrap();
+    m.git(&repo, &["config", "user.name", "env"]);
+    m.git(&repo, &["config", "user.email", "env@example.com"]);
+    m.git(&repo, &["commit", "--quiet", "--all", "-m", "isolated"]);
+    m.git(&repo, &["push", "--quiet"]);
+    m.write("program/agent", AGENT);
+    fs::set_permissions(m.path("program/agent"), fs::Permissions::from_mode(0o755)).unwrap();
+    m.write("key", "a-key\n");
+    m.write(
+        "root/etc/spillway/providers.toml",
+        &format!(
+            "[providers.demo]\ncommand = [\"none\"]\n[providers.demo.container]\n\
+             program = \"{}\"\ncommand = [\"/agent\", \"{{model}}\", \"{{role}}\"]\n\
+             key = \"DEMO_KEY\"\nkey_file = \"{}\"\n",
+            m.text("program/agent"),
+            m.text("key")
+        ),
+    );
+    m.write(
+        "root/etc/spillway/egress.toml",
+        "domains = [\"example.com\"]\n",
+    );
+    let slug = m.slug("feat");
+    data(&m.up("feat"));
+
+    let started = Instant::now();
+    data(&m.rpc(
+        "agent.start",
+        json!({"slug": slug, "role": "dev-back", "provider": "demo", "model": "model-a",
+               "brief": "the brief", "attempt": 1, "timeout_seconds": 60}),
+    ));
+    let asked = json!({ "slug": slug });
+    let done = loop {
+        let shown = data(&m.rpc("agent.show", asked.clone()));
+        if shown["state"] == "exited" {
+            break shown;
+        }
+        assert!(started.elapsed() < Duration::from_secs(90), "{shown}");
+        std::thread::sleep(Duration::from_millis(200));
+    };
+    println!("agent: {:.1}s", started.elapsed().as_secs_f32());
+    let logs = data(&m.rpc("agent.logs", asked.clone()));
+    let lines: Vec<&str> = logs["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l.as_str().unwrap())
+        .collect();
+    println!("{}", lines.join("\n"));
+    assert_eq!(
+        (&done["outcome"], &done["tokens_in"]),
+        (&json!("done"), &json!(5)),
+        "{done}"
+    );
+    for expected in [
+        "args=model-a,dev-back",
+        "brief=the brief",
+        "key=a-key",
+        "user=0",
+        "writes-root=no",
+        "writes-program=no",
+        "writes-git-file=no",
+        "moves-git-file=no",
+        "mounts=no",
+        "sees-clone=no",
+        "sees-socket=no",
+        "has-route=no",
+        "resolves=no",
+        "reaches=no",
+        "refused-domain=HTTP/1.1 403 Forbidden",
+        "refused-address=HTTP/1.1 403 Forbidden",
+    ] {
+        assert!(lines.contains(&expected), "{expected} is missing");
+    }
+    if std::env::var("SPILLWAY_E2E_ONLINE").as_deref() == Ok("1") {
+        assert!(lines.contains(&"allowed-domain=HTTP/1.1 200 Connection established"));
+    }
+
+    // Committed from the outside, with nothing followed out of the worktree.
+    let worktree = m.text(&format!("home/spillway/{}/worktrees/{slug}", m.project));
+    assert_eq!(
+        m.git(&worktree, &["log", "-1", "--format=%an|%s"]),
+        "Jane Doe via Spillway Agent (model-a)|feat: from a container\n"
+    );
+    assert_eq!(
+        m.git(&worktree, &["show", "--name-only", "--format="]),
+        "link\nmade\n"
+    );
+    let link = m.git(&worktree, &["cat-file", "blob", "HEAD:link"]);
+    assert_eq!(link, "/etc/passwd");
+    assert_eq!(m.containers(), Vec::<String>::new());
+    assert_eq!(m.networks(), Vec::<String>::new());
+    data(&m.rpc("workspace.down", json!({"slug": slug, "force": true})));
     m.nothing_refused();
 }

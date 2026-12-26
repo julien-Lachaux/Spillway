@@ -52,7 +52,7 @@ contract number does not move):
 
 | Command | Class | Behaviour |
 | --- | --- | --- |
-| `agent.start` | M | `slug`, `role`, `provider`, `model`, `brief` (text, 64 KiB at most), `attempt`, `timeout_seconds`. Starts a detached session in the workspace's worktree. `busy` if one is alive there. `not_configured` while containers for agents are not available and the project's definition (at the default base branch or in the worktree) asks for `agents.isolation = "container"` or cannot be read: never a fallback to the environment. |
+| `agent.start` | M | `slug`, `role`, `provider`, `model`, `brief` (text, 64 KiB at most), `attempt`, `timeout_seconds`. Starts a detached session in the workspace's worktree. `busy` if one is alive there. `not_configured` when the project's definition (at the default base branch or in the worktree) cannot be read, or asks for `agents.isolation = "container"` on an environment that lacks what containers need: never a fallback to the environment. |
 | `agent.show` | R | `state` (`running`, `exited`), `exit_code`, `started_at`, `finished_at`, `tokens_in`, `tokens_out` (null when unknown), `outcome` (`done`, `gave-up`, `quota`, `error`). |
 | `agent.stop` | M | `slug`. Stops the session's process group. |
 | `agent.logs` | R | `slug`, `tail?`: raw lines, untrusted. |

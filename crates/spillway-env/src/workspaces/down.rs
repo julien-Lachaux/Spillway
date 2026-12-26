@@ -41,7 +41,7 @@ pub async fn run(context: &Context<'_>, slug: &str, force: bool) -> Result<Outpu
     let _lock = context.store.lock_workspace(slug)?;
     let mut record = context.store.load(slug)?;
     // Forced or not: nothing is removed under a working agent.
-    if agent::is_busy(context, slug)? {
+    if agent::is_busy(context, slug).await? {
         return Err(ContractError::new(
             ErrorCode::Busy,
             "an agent is at work in this workspace: `agent stop` it first",
@@ -186,6 +186,25 @@ async fn run_down(
     record: &mut Record,
     definition: Result<Definition, ContractError>,
 ) {
+    // Not known is not "shared": the files may be an isolated agent's.
+    let why = match agent::isolation(context, record).await {
+        Ok(None) => None,
+        // Nor did its `up` run.
+        Ok(Some(_)) => Some("the project isolates its agents".to_string()),
+        Err(error) => Some(error.message),
+    };
+    if let Some(why) = why {
+        if !matches!(&definition, Ok(d) if d.down.is_none()) {
+            context.events.warning(
+                "isolated_project",
+                &format!(
+                    "the workspace.down command was not run on the environment: {why}. Removing \
+                     the leftovers without it: what it cleans up elsewhere may remain"
+                ),
+            );
+        }
+        return;
+    }
     let result = match definition {
         Ok(definition) => match definition.down.clone() {
             Some(argv) => {
