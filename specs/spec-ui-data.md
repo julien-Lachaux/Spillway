@@ -112,7 +112,7 @@ They are built in `crates/spillway-ui-commands`, without Tauri: `App::dispatch(n
 one command over the client's own list and transport (`spillway` library). The view's
 `tauriClient` (`src/data/tauri.ts`) invokes them over an injectable `invoke`; outside the
 application it keeps the fake client. The Tauri shell (`crates/spillway/src-tauri`,
-`docs/desktop.md`) opens one `App`, declares each name of `COMMANDS` with
+`docs/en/desktop.md`) opens one `App`, declares each name of `COMMANDS` with
 `rename_all = "snake_case"`, forwards to `dispatch` off the main thread, and returns the
 `{code, message}` of a failure as the error.
 
@@ -133,7 +133,7 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `orchestrators` | | processes and per-project place | orchestrator `status` |
 | `list_tasks` | | tasks | orchestrator `task.list`, `task.show` |
 | `activity` | | events, newest first | orchestrator `event.list` |
-| `journal` | | attempt events | `journal.export` of each environment |
+| `journal` | | `{items, missing, unreadable: [{environment, lines}]}`: attempt events, and how many lines the environment or this client could not read | `journal.export` of each environment |
 | `configuration` | | thresholds, shortcuts, providers, `welcome`, `version` (the client's) | client settings, `provider.list` |
 | `provider_test` | | as `configuration` | `provider.list` with `test: true` |
 | `rules` | | `{items, missing}`: the rules of each project with their switches, and the orchestrators that did not give theirs | orchestrator `rule.list` |
@@ -162,6 +162,8 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `task_create` | `orchestrator`, `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | `task.create`; answers with the task's id |
 | `rule_enable` | `orchestrator`, `project`, `rule`, `environment`, `enabled` | `rule.enable` |
 | `project_move` | `project`, `from`, `to` | as `spillway task move`: `project.export`, `project.import`, `project.assign`, `project.release` |
+| `project_stop` | `orchestrator`, `project`, `stop_tasks` | `project.stop`; `stop_tasks` is what the operator agreed to |
+| `project_start` | `orchestrator`, `project` | `project.start` |
 | `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `environment_thresholds?`, `shortcuts?`, `welcome?` | client settings; what is not given is kept |
 | `mark_read` | `ids` | the database |
 

@@ -14,7 +14,7 @@ use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 58] = [
+pub const COMMANDS: [&str; 60] = [
     "list_environments",
     "attention",
     "projects",
@@ -37,6 +37,8 @@ pub const COMMANDS: [&str; 58] = [
     "task_approve",
     "task_create",
     "project_move",
+    "project_stop",
+    "project_start",
     "provider_test",
     "mark_read",
     "history",
@@ -187,6 +189,21 @@ struct Move {
     project: String,
     from: String,
     to: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Stop {
+    orchestrator: String,
+    project: String,
+    stop_tasks: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Managed {
+    orchestrator: String,
+    project: String,
 }
 
 #[derive(Deserialize)]
@@ -414,6 +431,14 @@ impl<F: Fleet> App<F> {
             "environment_limit" => {
                 let a: Limit = arguments(args)?;
                 result(self.environment_limit(&a.environment, &a.key, a.value))
+            }
+            "project_stop" => {
+                let a: Stop = arguments(args)?;
+                result(self.project_stop(&a.orchestrator, &a.project, a.stop_tasks))
+            }
+            "project_start" => {
+                let a: Managed = arguments(args)?;
+                result(self.project_start(&a.orchestrator, &a.project))
             }
             "rule_runs" => {
                 let a: OfRule = arguments(args)?;
