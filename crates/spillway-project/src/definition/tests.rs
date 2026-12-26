@@ -647,6 +647,17 @@ fn the_test_image_is_pinned_by_digest() {
         let problems = validate_toml(FILE, &with_image(image), Level::Draft);
         assert_eq!(codes(&problems), ["schema_violation"], "{image}");
         assert_eq!(problems[0].pointer, "/runs/image");
+        assert_eq!(
+            problems[0].message,
+            "must be pinned by digest, as `registry/path[:tag]@sha256:digest`; a tag alone is \
+             refused (rule: pattern)"
+        );
+        assert!(
+            problems[0]
+                .hint
+                .contains("e.g. \"docker.io/library/node:22@sha256:"),
+            "{problems:?}"
+        );
         assert!(
             problems[0].hint.contains("pinned by digest"),
             "{problems:?}"

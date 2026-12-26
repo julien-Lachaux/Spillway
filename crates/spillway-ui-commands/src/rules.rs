@@ -81,11 +81,23 @@ impl<F: Fleet> App<F> {
         rule: &str,
         environment: &str,
         enabled: bool,
+        passphrase: Option<String>,
     ) -> Result<(), CommandError> {
         self.usable_orchestrator(orchestrator)?;
         let args = json!({
             "project": project, "rule": rule, "environment": environment, "enabled": enabled,
         });
+        // Turning a rule off is always possible, without the key.
+        if enabled && self.is_remote(orchestrator)? {
+            let Value::Object(args) = args else {
+                return Err(CommandError::answer());
+            };
+            let (key, unlock) = self.operator_key(passphrase)?;
+            let program = Program::Orchestrator;
+            self.fleet
+                .operator_call(orchestrator, &key, &unlock, program, "rule.enable", args)?;
+            return Ok(());
+        }
         self.task_command(orchestrator, "rule.enable", args)?;
         Ok(())
     }

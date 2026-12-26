@@ -5,9 +5,12 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use spillway::environments;
+use spillway::programs;
 use spillway::transport::Program;
 use spillway_ui_data::{default_path, CurveCache, Snapshot, Store};
 
+use crate::approvals::Shown;
+use crate::errors::ErrorLog;
 use crate::reads::Tasks;
 use crate::setup::Ongoing;
 use crate::{snapshots, CommandError, Fleet, SshFleet};
@@ -63,11 +66,14 @@ pub struct App<F: Fleet = SshFleet> {
     pub(crate) snapshots: Shared<Vec<Snapshot>>,
     pub(crate) tasks: Shared<Tasks>,
     pub(crate) ongoing: Ongoing,
+    pub(crate) reviewed: Mutex<Vec<Shown>>,
+    pub(crate) errors: ErrorLog,
 }
 
 impl App<SshFleet> {
     /// With the list, the settings and the database of this account.
     pub fn open() -> Result<Self, CommandError> {
+        programs::this_is_the_application();
         let config = environments::folder().map_err(|e| CommandError::new("local_data", e))?;
         let database = default_path(&|name| std::env::var_os(name))?;
         Self::new(SshFleet, &database, &config)
@@ -84,6 +90,8 @@ impl<F: Fleet> App<F> {
             snapshots: Shared::new(),
             tasks: Shared::new(),
             ongoing: Ongoing::default(),
+            reviewed: Mutex::default(),
+            errors: ErrorLog::beside(database),
         })
     }
 

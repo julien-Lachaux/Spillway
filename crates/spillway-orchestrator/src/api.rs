@@ -33,8 +33,10 @@ const READS: [&str; 9] = [
     "task.show",
     "task.log",
 ];
-const MUTATIONS: [&str; 12] = [
+const MUTATIONS: [&str; 14] = [
     "rule.enable",
+    "project.stop",
+    "project.start",
     "project.export",
     "project.import",
     "project.release",
@@ -96,8 +98,14 @@ fn optional<'a>(args: &'a Map<String, Value>, name: &str) -> Result<Option<&'a s
     }
 }
 
-fn required<'a>(args: &'a Map<String, Value>, name: &str) -> Result<&'a str, Failure> {
+pub(crate) fn required<'a>(args: &'a Map<String, Value>, name: &str) -> Result<&'a str, Failure> {
     optional(args, name)?.ok_or_else(|| Failure::invalid(format!("`{name}` is required")))
+}
+
+pub(crate) fn flag(args: &Map<String, Value>, name: &str) -> Result<bool, Failure> {
+    args.get(name)
+        .and_then(Value::as_bool)
+        .ok_or_else(|| Failure::invalid(format!("`{name}` must be true or false")))
 }
 
 /// One line of text that can be shown as it is.
@@ -280,7 +288,8 @@ fn status(store: &Store, environments: &dyn Environments) -> Result<Value, Failu
         .projects()?
         .into_iter()
         .map(|(name, p)| {
-            json!({"project": name, "environments": p.environments, "assigned_at": p.assigned_at})
+            json!({"project": name, "environments": p.environments, "assigned_at": p.assigned_at,
+                   "stopped_at": p.stopped_at})
         })
         .collect();
     let (tasks, _) = store.tasks_and_failure()?;
@@ -322,6 +331,8 @@ pub fn mutate(store: &Store, cx: &Context, request: &Request) -> Result<Value, F
         "task.approve" => approve(store, cx, request),
         "task.stop" => stop(store, cx, request),
         "task.retry" => retry(store, cx, request),
+        "project.stop" => moving::stop(store, cx, request),
+        "project.start" => moving::start(store, request),
         "project.export" => moving::export(store, cx, request),
         "project.import" => moving::import(store, request),
         "project.release" => moving::release(store, request),
@@ -391,12 +402,16 @@ fn assign(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failu
             "this orchestrator already manages the project",
         ));
     }
+    // Taken back, it is what it was: the rules the operator enabled still count.
+    let taken_back = projects.get(project).map(|p| p.assigned_at.clone());
     let assigned = Project {
         environments,
-        assigned_at: cx.now.into(),
+        assigned_at: taken_back.unwrap_or_else(|| cx.now.into()),
         max_attempts,
         session_timeout_seconds,
         exported: false,
+        // Taken back as it was: a move that failed does not start a stopped project.
+        stopped_at: projects.get(project).and_then(|p| p.stopped_at.clone()),
     };
     projects.insert(project.into(), assigned.clone());
     store.save_projects(&projects)?;
@@ -419,10 +434,7 @@ fn enable(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failu
     if store.projects()?.get(project).is_none_or(|p| p.exported) {
         return Err(moving::not_assigned());
     }
-    let enabled = args
-        .get("enabled")
-        .and_then(Value::as_bool)
-        .ok_or_else(|| Failure::invalid("`enabled` must be true or false"))?;
+    let enabled = flag(args, "enabled")?;
     let (rule, environment) = (required(args, "rule")?, required(args, "environment")?);
     rules::enable(store, project, rule, environment, enabled, cx.time)
 }

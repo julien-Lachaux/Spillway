@@ -54,7 +54,10 @@ body {
   color: var(--color-text);
 }
 
+/* The content area: grids follow the room it has, never the width of the window, so that a panel
+   beside it reorganises them too. */
 main {
+  container: content / inline-size;
   padding: 18px 22px 32px;
 }
 
@@ -122,6 +125,7 @@ a:focus-visible,
 button:focus-visible,
 [tabindex="0"]:focus-visible,
 h1:focus-visible,
+h2:focus-visible,
 [role="tab"]:focus-visible,
 [role="tabpanel"]:focus-visible {
   outline: 2px solid var(--color-accent);
@@ -252,7 +256,26 @@ summary:not(.ghost) {
   padding: 0 0.25rem;
   border: 1px solid transparent;
   border-radius: 0.3rem;
+  list-style: none;
   cursor: pointer;
+}
+
+/* Its own marker: the one of the engine is a glyph the bundled fonts do not have. */
+summary:not(.ghost)::-webkit-details-marker {
+  display: none;
+}
+
+summary:not(.ghost)::before {
+  content: "›";
+  content: "›" / "";
+  display: inline-block;
+  width: 0.6em;
+  margin-right: 0.4em;
+  text-align: center;
+}
+
+details[open] > summary:not(.ghost)::before {
+  rotate: 90deg;
 }
 
 .skip {
@@ -315,9 +338,17 @@ summary:not(.ghost) {
   content: "●" / "";
 }
 
+/* A half-filled disc, drawn with borders: the bundled fonts have no glyph for it, and borders
+   stay under forced colours. */
 .badge:is([data-state="starting"], [data-run="running"], [data-task="running"])::before {
-  content: "◐";
-  content: "◐" / "";
+  content: "";
+  display: inline-block;
+  box-sizing: border-box;
+  width: 0.75em;
+  height: 0.75em;
+  border: solid currentColor;
+  border-width: 1px 1px 1px 0.375em;
+  border-radius: 50%;
 }
 
 .badge:is([data-run="waiting"], [data-task="waiting"])::before {
@@ -350,8 +381,8 @@ summary:not(.ghost) {
     [data-run="disconnected"],
     [data-task="failed"]
   )::before {
-  content: "✕";
-  content: "✕" / "";
+  content: "×";
+  content: "×" / "";
 }
 
 .detail {
@@ -668,6 +699,28 @@ kbd {
   white-space: nowrap;
 }
 
+.refresh {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.refresh button {
+  min-height: 24px;
+}
+
+.refresh + .bell {
+  margin-left: 0;
+}
+
+@media (max-width: 40rem) {
+  .refresh > .detail {
+    display: none;
+  }
+}
+
 .crumbs {
   min-width: 0;
 }
@@ -900,10 +953,11 @@ main section > h2 {
   margin-bottom: 8px;
 }
 
+/* A grid short of room takes fewer columns, so that each block gets more width. */
 .tiles,
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
   gap: 12px;
 }
 
@@ -926,6 +980,7 @@ main section > h2 {
 
 .card-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
   gap: 0.5rem;
@@ -1115,11 +1170,6 @@ code {
     display: flex;
     flex-wrap: wrap;
   }
-
-  .tiles,
-  .cards {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 .status-line {
@@ -1159,6 +1209,7 @@ code {
 
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.25rem;
   margin-top: 1.5rem;
   border-bottom: 1px solid var(--color-divider);
@@ -1432,6 +1483,13 @@ code {
   gap: 0.5rem;
 }
 
+/* The footer of a form, across the dialog. */
+.form-dialog .dialog-actions {
+  margin: 12px -18px -14px;
+  padding: 10px 18px;
+  border-top: 1px solid var(--color-divider);
+}
+
 .statusbar {
   display: flex;
   flex: none;
@@ -1587,8 +1645,16 @@ input.key {
   }
 }
 
-.form label.check {
+.form label.check,
+.dialog label.check {
   color: var(--color-text);
+}
+
+.dialog label.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 12px;
 }
 
 .actions {
@@ -1614,6 +1680,11 @@ input.key {
 
 .row-menu summary::-webkit-details-marker {
   display: none;
+}
+
+/* Three dots: short strokes with round ends, wider to be seen. */
+.row-menu summary .icon {
+  stroke-width: 2.6;
 }
 
 .row-menu summary:focus-visible {
@@ -1708,7 +1779,14 @@ td.worktree {
   margin-top: 0;
 }
 
-@media (min-width: 1100px) {
+/* The wide card takes a whole row, or two columns of three: a span of two in a grid of one column
+   would add a column outside it. */
+.detail-cards > .wide {
+  grid-column: 1 / -1;
+}
+
+/* Three columns of 310px and their gaps. */
+@container content (min-width: 954px) {
   .detail-cards > .wide {
     grid-column: span 2;
   }
@@ -1820,19 +1898,7 @@ td.worktree {
 
 /* Overview. */
 .kpis {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-@media (max-width: 1000px) {
-  .kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 40rem) {
-  .kpis {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
 }
 
 .tile a.detail {
@@ -2131,8 +2197,17 @@ td kbd + .detail {
   display: flex;
   flex: 0 1 auto;
   gap: 14px;
+  align-self: stretch;
   min-width: 0;
-  overflow: hidden;
+  overflow: auto hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+
+/* Inside its own frame: the bar cuts what would go past it. */
+.statusbar > .envs:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
 }
 
 .env {
@@ -2150,6 +2225,10 @@ td kbd + .detail {
   max-width: 16ch;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.envs:focus-visible .env-name {
+  max-width: none;
 }
 
 .statusbar > .client-version {
@@ -2175,7 +2254,7 @@ tr.is-stale > td a {
 /* The two measures of the wide card, side by side, the value large. */
 .resources {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   gap: 6px 18px;
 }
 
@@ -2355,7 +2434,7 @@ tr.is-stale > td a {
 
 .form .two {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 0 0.75rem;
 }
 
@@ -2517,6 +2596,456 @@ tr.is-stale > td a {
 
 .agents tr.asked {
   background: var(--color-accent-bg);
+}
+
+/* A command to approve: what changed in the files it covers. */
+.approval {
+  margin-bottom: 12px;
+}
+
+.approval-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.approval dd > .detail,
+.approval-files .detail,
+.approval-files .badge {
+  margin-left: 0.5em;
+}
+
+.approval-files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.diff {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.diff .added {
+  color: var(--color-ok);
+}
+
+.diff .removed {
+  color: var(--color-danger);
+}
+
+.diff .skipped {
+  color: var(--color-muted);
+}
+
+/* Guided steps: something done by hand elsewhere, over the whole window. */
+.guided {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  overflow: auto;
+  padding: 26px 24px;
+  background: var(--color-bg);
+  container-type: inline-size;
+}
+
+.guided-inner {
+  width: min(1140px, 100%);
+  margin: auto 0;
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 28px 36px;
+  align-items: start;
+}
+
+.guided-top {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.guided-top p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.guided-rail {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-left: 1px solid var(--color-line);
+}
+
+.guided-rail li {
+  position: relative;
+  padding: 8px 0 8px 16px;
+  color: var(--color-muted);
+}
+
+.guided-rail small {
+  display: block;
+  font-size: inherit;
+  font-weight: 400;
+  color: var(--color-faint);
+}
+
+.guided-rail li[aria-current] {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.guided-rail li[aria-current]::before {
+  content: "";
+  position: absolute;
+  left: -2px;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--color-neon);
+  box-shadow: var(--neon);
+}
+
+.guided-rail .ok,
+.guided-status .ok {
+  color: var(--color-ok);
+}
+
+.guided-step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px;
+  align-items: start;
+}
+
+.guided-step:has(> .guided-picture) {
+  grid-template-columns: minmax(0, 1fr) 350px;
+}
+
+.guided-step h1 {
+  font-size: 22px;
+  line-height: 1.25;
+}
+
+.guided-step .say {
+  max-width: 60ch;
+  margin: 8px 0 16px;
+  font-size: 15px;
+}
+
+.guided-copy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-chrome);
+}
+
+.guided-copy code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.guided-copy code.large {
+  font-size: 22px;
+  letter-spacing: 0.12em;
+  text-align: center;
+}
+
+.guided-todo {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 16px;
+  padding-left: 20px;
+  font-size: 14px;
+}
+
+.guided button.large {
+  min-height: 36px;
+  padding: 0 18px;
+  font-size: 14px;
+}
+
+.guided .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.guided-status {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin-top: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.guided-status > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.guided-status[data-state="checked"] {
+  border-color: color-mix(in oklab, var(--color-ok) 45%, transparent);
+}
+
+.guided-status[data-state="failed"] {
+  border-color: color-mix(in oklab, var(--color-danger) 45%, transparent);
+}
+
+.spinner {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-top: 3px;
+  border: 2px solid var(--color-info);
+  border-right-color: transparent;
+  border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .spinner {
+    animation: spinner 0.9s linear infinite;
+  }
+}
+
+@keyframes spinner {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.guided-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin: 22px 0 0;
+}
+
+.guided-picture {
+  margin: 0;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--color-chrome);
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.guided-picture .address {
+  padding: 7px 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--color-raised);
+  font-family: var(--font-mono);
+}
+
+.guided-picture .page {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+
+.guided-picture i {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--color-track);
+}
+
+.guided-picture .f,
+.guided-picture .hot {
+  padding: 6px 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  color: var(--color-text);
+}
+
+.guided-picture .hot {
+  justify-self: start;
+  max-width: 100%;
+  box-sizing: border-box;
+  border: 2px solid var(--color-accent);
+  box-shadow: 0 0 10px color-mix(in oklab, var(--color-accent) 40%, transparent);
+  font-weight: 600;
+}
+
+.guided-picture .hot.wide {
+  justify-self: stretch;
+}
+
+.guided-picture figcaption {
+  padding: 0 16px 12px;
+  color: var(--color-faint);
+}
+
+@container (max-width: 940px) {
+  .guided-inner,
+  .guided-step:has(> .guided-picture) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .guided-picture {
+    max-width: 380px;
+  }
+}
+
+@media (forced-colors: active) {
+  .guided-rail li[aria-current]::before {
+    background: CanvasText;
+  }
+
+  .guided-picture .hot {
+    border-color: CanvasText;
+  }
+}
+
+.preflight {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.preflight li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+
+.preflight p {
+  margin: 0;
+}
+
+.preflight .reason,
+.preflight .reason + p {
+  margin: 2px 0 6px;
+}
+
+.preflight .mark {
+  color: var(--color-muted);
+}
+
+.preflight li[data-state="good"] .mark {
+  color: var(--color-ok);
+}
+
+.preflight li[data-state="failed"] .mark {
+  color: var(--color-danger);
+}
+
+.form .actions,
+.unfinished .actions,
+main > .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.form .actions {
+  justify-content: flex-end;
+}
+
+.unfinished ul {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.unfinished li,
+.deployment .split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.choices .choice .detail {
+  display: block;
+}
+
+.form fieldset label.check {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.stepper .detail {
+  display: block;
+}
+
+.form h2[tabindex="-1"] {
+  margin: 4px 0 8px;
+}
+
+.deployment + .actions {
+  margin-top: 12px;
+}
+
+/* No text leaves its block: what stays on one line elsewhere wraps inside a card. A table in a
+   frame of its own scrolls there instead. */
+.card :is(.badge, .chip, .stale-tag) {
+  max-width: 100%;
+  white-space: normal;
+}
+
+.card > table {
+  overflow-wrap: anywhere;
+}
+
+.card > table thead th {
+  white-space: normal;
+}
+
+/* Little room: a label goes above its value, and a button below its text. */
+@container content (max-width: 480px) {
+  .card dl,
+  .card.kv dl,
+  .pairs {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 2px;
+  }
+
+  .card dd,
+  .pairs dd {
+    margin-bottom: 6px;
+  }
+
+  .todo li,
+  .issues li {
+    flex-wrap: wrap;
+  }
+
+  /* The whole line beside the rail. */
+  .todo li > div {
+    flex-basis: calc(100% - 15px);
+  }
 }
 
 /* The workspace page: texts that follow each other keep a space between them. */

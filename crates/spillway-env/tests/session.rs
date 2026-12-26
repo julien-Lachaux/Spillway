@@ -31,7 +31,7 @@ impl Machine {
             "root/etc/spillway/environment.conf",
             "SPILLWAY_ENV_NAME=dev-server-1\nSPILLWAY_DEV_DOMAIN=dev.example.com\n",
         );
-        m.write("root/etc/spillway/layout-version", "5\n");
+        m.write("root/etc/spillway/layout-version", "6\n");
         m.program("git", "exec /usr/bin/git \"$@\"");
         m.program("claude-trust", "exit 0");
         // An engine that holds nothing.

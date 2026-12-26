@@ -1,3 +1,5 @@
+//! `project.stop` and `start`: the work on one project, the others going on.
+//!
 //! `project.export`, `import` and `release`: moving a project to another orchestrator. The client
 //! drives it: export here, import and assign there, release here. Until the release, assigning the
 //! project here again takes it back.
@@ -64,7 +66,12 @@ pub fn halt(cx: &Context, mut task: Task) -> Result<Task, Failure> {
         task.apply(Change::Requeue)?;
     }
     task.active = None;
-    task.reviewing = None;
+    // A reviewer that is stopped gives no verdict.
+    if task.reviewing.take().is_some_and(|r| r.model.is_some()) {
+        if let Some(review) = &mut task.review {
+            review.state = "no_verdict".into();
+        }
+    }
     let attempts = task.attempts.len() as u64;
     let open = task.attempts.last_mut().filter(|a| a.outcome.is_none());
     if let Some(attempt) = open {
@@ -83,6 +90,70 @@ pub fn halt(cx: &Context, mut task: Task) -> Result<Task, Failure> {
         }
     }
     Ok(task)
+}
+
+/// Whether something runs for the task: a session, its tests or a reviewer.
+fn is_at_work(task: &Task) -> bool {
+    task.state == State::Running
+        || task.active.as_ref().is_some_and(|a| a.testing.is_some())
+        || task.reviewing.as_ref().is_some_and(|r| r.model.is_some())
+}
+
+/// Give out no more task of the project and start none of its rules, until `project.start`. What
+/// is at work is only stopped with `stop_tasks`: those tasks then wait.
+pub fn stop(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failure> {
+    let project = project_of(request, &["stop_tasks"])?;
+    let stop_tasks = match request.args.get("stop_tasks") {
+        None | Some(Value::Null) => false,
+        Some(value) => value
+            .as_bool()
+            .ok_or_else(|| Failure::invalid("`stop_tasks` must be true or false"))?,
+    };
+    let mut projects = store.projects()?;
+    let settings = projects
+        .get_mut(project)
+        .filter(|p| !p.exported)
+        .ok_or_else(not_assigned)?;
+    if let Some(since) = &settings.stopped_at {
+        return Ok(json!({ "project": project, "stopped_at": since, "tasks": [] }));
+    }
+    let at_work: Vec<Task> = store
+        .tasks()?
+        .into_iter()
+        .filter(|t| t.project == project && is_at_work(t))
+        .collect();
+    let ids: Vec<String> = at_work.iter().map(|t| t.id.clone()).collect();
+    if !ids.is_empty() && !stop_tasks {
+        let mut failure = Failure::new(
+            "tasks_running",
+            format!("{} task(s) of the project are at work", ids.len()),
+        );
+        failure.details.insert("tasks".into(), json!(ids));
+        return Err(failure);
+    }
+    for task in at_work {
+        let mut task = halt(cx, task)?;
+        note(&mut task, cx.now, "stopped with the project");
+        task.revision += 1;
+        store.save_task(&task)?;
+    }
+    // Last: if a session could not be stopped, the project goes on. The writer's lock is held.
+    settings.stopped_at = Some(cx.now.into());
+    store.save_projects(&projects)?;
+    Ok(json!({ "project": project, "stopped_at": cx.now, "tasks": ids }))
+}
+
+pub fn start(store: &Store, request: &Request) -> Result<Value, Failure> {
+    let project = project_of(request, &[])?;
+    let mut projects = store.projects()?;
+    let settings = projects
+        .get_mut(project)
+        .filter(|p| !p.exported)
+        .ok_or_else(not_assigned)?;
+    if settings.stopped_at.take().is_some() {
+        store.save_projects(&projects)?;
+    }
+    Ok(json!({ "project": project, "stopped_at": null }))
 }
 
 pub fn export(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failure> {
@@ -110,7 +181,7 @@ pub fn export(store: &Store, cx: &Context, request: &Request) -> Result<Value, F
         "max_attempts": settings.max_attempts,
         "session_timeout_seconds": settings.session_timeout_seconds,
         "tasks": tasks,
-        // What the operator enabled; the passes stay behind.
+        // What the operator enabled, to enable again there; the passes stay behind.
         "rules": store.rules(project)?.enabled,
     }))
 }
@@ -152,16 +223,9 @@ pub fn import(store: &Store, request: &Request) -> Result<Value, Failure> {
         task.not_before = None;
         tasks.push(task);
     }
-    if let Some(rules) = request.args.get("rules").filter(|r| !r.is_null()) {
-        let enabled = serde_json::from_value(rules.clone())
-            .map_err(|_| Failure::invalid("`rules` is not in the expected format"))?;
-        // A new start: neither the passes nor the heads of an earlier stay count.
-        let state = ProjectRules {
-            enabled,
-            ..ProjectRules::default()
-        };
-        store.save_rules(project, &state)?;
-    }
+    // A new start: nothing of an earlier stay counts. `rules`, which older clients send, enables
+    // nothing: where it comes from does not decide what runs here.
+    store.save_rules(project, &ProjectRules::default())?;
     for task in &tasks {
         store.save_task(task)?;
     }
