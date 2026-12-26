@@ -5,6 +5,7 @@
 mod actions;
 mod app;
 mod dispatch;
+mod documentation;
 mod error;
 mod fleet;
 mod open;

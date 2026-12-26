@@ -33,7 +33,7 @@ checks its list of commands, its permissions, its content security policy and it
 - The bell lists the latest unread notifications. The status bar sums up each environment and the
   tasks, and ends with the client's version.
 - Keys: `Ctrl K` or `/` for the palette, `g` then a letter for a section, `n` for a new workspace,
-  `t` for a new task, `?` for the list of keys, where all but `Ctrl K` can be changed. The arrows
+  `t` for a new task, `h` for the help of the screen, `?` for the list of keys, where all but `Ctrl K` can be changed. The arrows
   move inside a row's "⋯".
 - "Orchestrateur" has the tabs "Tâches", "Projets" (move a project) and "Processus". A task's page
   links its card, its pull request and the workspace where the work can be tried.
@@ -48,6 +48,10 @@ checks its list of commands, its permissions, its content security policy and it
   takes at once; "Seuils d'alerte" can give an environment thresholds of its own.
 - A workspace has the tabs "Informations" and "Journaux". The page of an environment or a project
   checks a deploy key on request; the rotation command is shown, not run.
+- "Documentation" holds the guide and the glossary, in English and French: they are part of the
+  application and read without a network. The other pages open in the browser, on the documentation
+  site. "Aide" opens the page about the screen beside it, and Escape closes it; "Que faire ?" after
+  an error opens the page that explains it.
 - "Versions" also shows the licence of the bundled fonts (IBM Plex, SIL OFL 1.1), which the
   executable carries.
 - The first launch is a three-step wizard over the whole window (environment, GitHub, project). It

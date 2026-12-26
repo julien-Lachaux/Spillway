@@ -12,7 +12,7 @@ use crate::settings::Welcome;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 51] = [
+pub const COMMANDS: [&str; 52] = [
     "list_environments",
     "attention",
     "projects",
@@ -64,6 +64,7 @@ pub const COMMANDS: [&str; 51] = [
     "rule_runs",
     "rule_enable",
     "project_agents",
+    "documentation_open",
 ];
 
 #[derive(Deserialize)]
@@ -229,6 +230,14 @@ struct Page {
     page: u32,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OfDocumentation {
+    language: String,
+    page: String,
+    part: Option<String>,
+}
+
 fn arguments<T: DeserializeOwned>(value: Value) -> Result<T, CommandError> {
     serde_json::from_value(value).map_err(|e| CommandError::new("invalid_request", e.to_string()))
 }
@@ -277,6 +286,10 @@ impl<F: Fleet> App<F> {
             "github_app_save" => {
                 let a: SaveApp = arguments(args)?;
                 result(self.github_app_save(&a.client_id))
+            }
+            "documentation_open" => {
+                let a: OfDocumentation = arguments(args)?;
+                result(self.documentation_open(&a.language, &a.page, a.part.as_deref()))
             }
             "project_create" => {
                 let a: Create = arguments(args)?;

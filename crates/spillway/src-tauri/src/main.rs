@@ -97,6 +97,7 @@ commands! {
     rule_runs(orchestrator: String, project: String, rule: String);
     rule_enable(orchestrator: String, project: String, rule: String, environment: String, enabled: bool);
     project_agents(environment: String, project: String);
+    documentation_open(language: String, page: String, part: Option<String>);
 }
 
 /// Whether the window may go to `url`: the embedded view only, never a remote page.

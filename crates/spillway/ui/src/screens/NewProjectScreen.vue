@@ -10,6 +10,7 @@ import type { DataClient } from "../data/client";
 import type { Deployment, DeploymentReady, DeploymentStep, EnvironmentSnapshot } from "../data/types";
 import { hasRole } from "../model";
 import { href } from "../route";
+import ErrorHelp from "../documentation/ErrorHelp.vue";
 import { deployText, text } from "../strings";
 
 const props = defineProps<{
@@ -189,7 +190,7 @@ onMounted(async () => {
   <p v-else>{{ text.githubLinked(login) }}</p>
 
   <p role="status">{{ status }}</p>
-  <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
+  <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }} <ErrorHelp :error="failure" /></p>
 
   <section v-if="shown" class="card deployment" :aria-labelledby="`${id}-shown`">
     <h2 :id="`${id}-shown`">{{ deployText.title(shown.repository, shown.environment) }}</h2>

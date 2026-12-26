@@ -15,6 +15,7 @@ export const screens = [
   "journal",
   "rules",
   "configuration",
+  "docs",
 ] as const;
 export type Screen = (typeof screens)[number];
 /** The sections of the sidebar. Tasks are a tab of the orchestrator; activity is in the palette. */

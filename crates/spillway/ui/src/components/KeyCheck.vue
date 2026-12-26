@@ -3,6 +3,7 @@ import { ref } from "vue";
 
 import type { DataClient } from "../data/client";
 import type { KeyState, Repository } from "../data/types";
+import ErrorHelp from "../documentation/ErrorHelp.vue";
 import { keyState, text } from "../strings";
 
 // The state of a deploy key is asked on demand: the check reaches GitHub from the environment.
@@ -36,6 +37,6 @@ async function check(): Promise<void> {
       <template v-else-if="found">{{ keyState[found] }}</template>
     </span>
     <span v-if="found === 'revoked'" class="reason">{{ text.rotateKey(repository.remote.replace("github/", ""), environment) }}</span>
-    <span v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</span>
+    <span v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }} <ErrorHelp :error="failure" /></span>
   </span>
 </template>

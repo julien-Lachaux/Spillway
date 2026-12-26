@@ -67,6 +67,7 @@ export function tauriClient(invoke: Invoke): DataClient {
     githubApp: () => call("github_app"),
     saveGithubApp: (clientId) => call("github_app_save", { client_id: clientId }),
     openNewGithubApp: () => call("github_app_open"),
+    openDocumentation: (language, page, part) => call("documentation_open", { language, page, part }),
     startGithubLink: () => call("github_link_start"),
     pollGithubLink: () => login(call("github_link_poll")),
     unlinkGithub: () => call("github_unlink"),

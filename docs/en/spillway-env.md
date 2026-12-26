@@ -127,7 +127,7 @@ missing from the remote and stashes, unless `--force`; documents in `briefs/` st
 
 The keys (`~/.ssh/repos/`), aliases (`~/.ssh/config.d/`) and pinned forge host keys are those
 of `repo-add`. Commands that change something are refused while a migration runs or when the
-machine is not at layout version 4.
+machine is not at the expected layout version.
 
 RPC arguments: `url`, `rotate`, `project`, `force`, `group` (`null` for the root).
 
@@ -264,8 +264,8 @@ which can change folder. Refusals are recorded in the
 [call journal](#call-journal).
 
 Like the `repo` commands that change something, `up`, `down`, `worktree remove` and
-`route remove` are refused while a migration runs or when the machine is not at layout version
-4. While `up` creates a worktree, the `repo` commands that change something answer `busy`.
+`route remove` are refused while a migration runs or when the machine is not at the expected
+layout version. While `up` creates a worktree, the `repo` commands that change something answer `busy`.
 
 `down` removes only what is the workspace's. A container that bears its name (`ws-<slug>…`)
 but is labelled as shared infrastructure or for another workspace is left in place, and can make
