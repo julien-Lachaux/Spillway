@@ -275,8 +275,9 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
 .columns {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: 1rem;
+  gap: 12px;
   align-items: start;
+  margin-top: 12px;
 }
 
 @container content (max-width: 820px) {
@@ -305,6 +306,11 @@ progress[data-task="failed"] {
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   min-width: 0;
+}
+
+/* The gap of the grid is the space between cards: not the margin of a section on top of it. */
+.columns > div > section {
+  margin-top: 0;
 }
 
 .checklist {
