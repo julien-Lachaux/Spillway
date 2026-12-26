@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use crate::{
-    ContainerId, ContainerSpec, DnsLabel, EngineError, ImageRef, LogQuery, Mount, NetworkName,
-    NetworkSpec, RemoveOpts, Selector, VolumeSpec,
+    ContainerId, ContainerSpec, DnsLabel, EngineError, GroupSpec, ImageRef, LogQuery, Mount,
+    NetworkName, NetworkSpec, RemoveOpts, Selector, VolumeSpec,
 };
 
 pub(super) fn strings<const N: usize>(args: [&str; N]) -> Vec<String> {
@@ -22,12 +22,23 @@ fn seconds(duration: Duration) -> String {
     duration.as_secs().saturating_add(more).to_string()
 }
 
+/// A bind source once checked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Source {
+    /// Its real path.
+    pub path: String,
+    /// Give it the SELinux label that containers may use: with SELinux enforcing, they can read
+    /// nothing of a home folder otherwise. Shared (`z`), not private: several containers of a
+    /// workspace mount its worktree. Podman ignores it without SELinux.
+    pub relabel: bool,
+}
+
 /// `podman create`. What the user's own `containers.conf` could change (host environment,
 /// proxy variables, namespaces, privileged mode) is stated on the command line.
-/// `resolve_bind` checks a bind source and gives its real path.
+/// `resolve_bind` checks a bind source and says how to mount it.
 pub(super) fn create(
     spec: &ContainerSpec,
-    resolve_bind: impl Fn(&str) -> Result<String, EngineError>,
+    resolve_bind: impl Fn(&str) -> Result<Source, EngineError>,
 ) -> Result<Vec<String>, EngineError> {
     let mut args = strings([
         "create",
@@ -46,6 +57,9 @@ pub(super) fn create(
         "--image-volume=ignore",
         // No writable /tmp or /run besides the mounts of the spec.
         "--read-only-tmpfs=false",
+        // A container that prints without end must not fill the disk, nor the system's journal.
+        "--log-driver=k8s-file",
+        "--log-opt=max-size=16mb",
     ]);
     args.push(format!("--read-only={}", spec.security.read_only_rootfs));
     push(&mut args, "--name", spec.name.as_str());
@@ -59,6 +73,13 @@ pub(super) fn create(
     push(&mut args, "--memory-swap", memory);
     push(&mut args, "--pids-limit", spec.resources.pids().to_string());
     push(&mut args, "--stop-timeout", seconds(spec.stop_timeout));
+    if let Some(group) = &spec.group {
+        push(&mut args, "--pod", group.as_str());
+        // Podman puts the process that watches a container (`conmon`) beside it, in the pod's
+        // control group: at the ceiling the kernel kills it first, and the logs and the state of
+        // the container are lost. This leaves it where `start` runs: see `start_in_scope`.
+        args.push("--cgroups=no-conmon".into());
+    }
     for cap in &spec.security.cap_add {
         push(&mut args, "--cap-add", cap.as_str());
     }
@@ -78,8 +99,9 @@ pub(super) fn create(
                 target,
                 read_only,
             } => {
-                let source = resolve_bind(source)?;
-                format!("type=bind,src={source},dst={target},ro={read_only}")
+                let Source { path, relabel } = resolve_bind(source)?;
+                let label = if relabel { ",relabel=shared" } else { "" };
+                format!("type=bind,src={path},dst={target},ro={read_only}{label}")
             }
             Mount::Volume {
                 name,
@@ -107,10 +129,28 @@ pub(super) fn create(
         }
         push(&mut args, "--network", value);
     }
+    if spec.skip_entrypoint {
+        args.push("--entrypoint=".into());
+    }
     // Everything after the image goes to the container, even if it looks like an option.
     args.push(spec.image.to_string());
     args.extend(spec.argv.iter().cloned());
     Ok(args)
+}
+
+/// The name of the pod of a container, if it is in one.
+pub(super) fn pod_of(id: &ContainerId) -> Vec<String> {
+    strings(["container", "inspect", "--format={{.Pod}}", id.as_str()])
+}
+
+/// `podman start` for a container made with `--cgroups=no-conmon`, in a scope of its own of the
+/// user's systemd: its `conmon` stays there. In the control group of the caller, it would end
+/// with the service or the session that called.
+pub(super) fn start_in_scope(program: &str, id: &ContainerId) -> Vec<String> {
+    let mut args = strings(["--user", "--scope", "--quiet", "--collect"]);
+    args.push(format!("--description=Spillway: watches container {id}"));
+    args.extend(strings(["--", program, "start", id.as_str()]));
+    args
 }
 
 pub(super) fn stop(id: &ContainerId, grace: Duration) -> Vec<String> {
@@ -179,6 +219,21 @@ pub(super) fn network_create(spec: &NetworkSpec) -> Vec<String> {
     args
 }
 
+/// A pod used for its control group only: no container of its own, and nothing shared, so its
+/// containers keep their networks and namespaces.
+pub(super) fn group_create(spec: &GroupSpec) -> Vec<String> {
+    let mut args = strings(["pod", "create", "--infra=false", "--share=none"]);
+    let memory = spec.memory_bytes().to_string();
+    push(&mut args, "--cpus", format!("{:.3}", spec.cpus()));
+    push(&mut args, "--memory", memory.as_str());
+    push(&mut args, "--memory-swap", memory);
+    for (key, value) in spec.labels.as_map() {
+        push(&mut args, "--label", format!("{key}={value}"));
+    }
+    push(&mut args, "--name", spec.name.as_str());
+    args
+}
+
 pub(super) fn volume_create(spec: &VolumeSpec) -> Vec<String> {
     let mut args = strings(["volume", "create"]);
     for (key, value) in spec.labels.as_map() {
@@ -215,12 +270,42 @@ mod tests {
         )
     }
 
-    fn as_is(source: &str) -> Result<String, EngineError> {
-        Ok(source.to_string())
+    fn as_is(source: &str) -> Result<Source, EngineError> {
+        Ok(Source {
+            path: source.to_string(),
+            relabel: source.starts_with("/home/"),
+        })
     }
 
     fn has(args: &[String], flag: &str, value: &str) -> bool {
         args.windows(2).any(|w| w[0] == flag && w[1] == value)
+    }
+
+    #[test]
+    fn a_group_shares_limits_and_nothing_else() {
+        let name = crate::GroupName::new("ws-demo_limits").unwrap();
+        let labels = Labels::new(ObjectKind::Workspace, "dev").unwrap();
+        let group = GroupSpec::new(name.clone(), labels, 1.5, 256 << 20).unwrap();
+        let args = group_create(&group);
+        assert_eq!(
+            args[..4],
+            ["pod", "create", "--infra=false", "--share=none"]
+        );
+        for (flag, value) in [
+            ("--cpus", "1.500"),
+            ("--memory", "268435456"),
+            ("--memory-swap", "268435456"),
+            ("--name", "ws-demo_limits"),
+        ] {
+            assert!(has(&args, flag, value), "{flag} {value}: {args:?}");
+        }
+        let mut s = spec();
+        s.group = Some(name);
+        let args = create(&s, |_| unreachable!()).unwrap();
+        assert!(has(&args, "--pod", "ws-demo_limits"));
+        assert!(args.contains(&"--cgroups=no-conmon".to_string()));
+        // Its own limits stay.
+        assert!(has(&args, "--memory", "67108864"));
     }
 
     #[test]
@@ -236,6 +321,7 @@ mod tests {
             "--read-only-tmpfs=false",
             "--pull=never",
             "--pid=private",
+            "--log-opt=max-size=16mb",
         ] {
             assert!(args.iter().any(|a| a == flag), "{flag}");
         }
@@ -285,7 +371,7 @@ mod tests {
                 aliases: vec![],
             },
         ];
-        let args = create(&s, |source| Ok(format!("/real{source}"))).unwrap();
+        let args = create(&s, |source| as_is(&format!("/real{source}"))).unwrap();
         for (flag, value) in [
             ("--env", "KEY=v=1\n2"),
             ("--workdir", "/app"),
@@ -321,6 +407,44 @@ mod tests {
         }];
         let refuse = |_: &str| Err(EngineError::InvalidSpec("no".into()));
         assert!(create(&s, refuse).is_err());
+    }
+
+    #[test]
+    fn only_what_the_adapter_says_is_relabelled() {
+        let mut s = spec();
+        s.mounts = ["/home/a/tree", "/usr/lib/agent"]
+            .map(|source| Mount::Bind {
+                source: source.into(),
+                target: format!("/in{source}"),
+                read_only: true,
+            })
+            .to_vec();
+        let args = create(&s, as_is).unwrap();
+        assert!(has(
+            &args,
+            "--mount",
+            "type=bind,src=/home/a/tree,dst=/in/home/a/tree,ro=true,relabel=shared"
+        ));
+        assert!(has(
+            &args,
+            "--mount",
+            "type=bind,src=/usr/lib/agent,dst=/in/usr/lib/agent,ro=true"
+        ));
+    }
+
+    #[test]
+    fn the_entry_point_of_the_image_is_left_out_on_request() {
+        let mut s = spec();
+        assert!(!create(&s, as_is).unwrap().contains(&"--entrypoint=".into()));
+        s.skip_entrypoint = true;
+        assert!(s.validate().is_err(), "nothing to run");
+        s.argv = vec!["/program".into(), "a".into()];
+        s.validate().unwrap();
+        let args = create(&s, as_is).unwrap();
+        assert_eq!(
+            args[args.len() - 4..],
+            ["--entrypoint=", "localhost/app:1", "/program", "a"]
+        );
     }
 
     #[test]

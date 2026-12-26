@@ -80,7 +80,9 @@ pub fn check_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// `user@server`. A port or a key belongs in `~/.ssh/config`.
+/// `server` or `user@server`, `server` being a machine or a `Host` of `~/.ssh/config`, where the
+/// user, a port or a key can be set. It is an argument of `ssh`, never given to a shell; what
+/// could pass for an option is refused.
 pub fn check_address(address: &str) -> Result<(), String> {
     let part = |s: &str| {
         !s.is_empty()
@@ -89,16 +91,27 @@ pub fn check_address(address: &str) -> Result<(), String> {
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
     };
     let good = address.len() <= MAX_ADDRESS_CHARS
-        && address
-            .split_once('@')
-            .is_some_and(|(user, server)| part(user) && part(server));
+        && match address.split_once('@') {
+            Some((user, server)) => part(user) && part(server),
+            None => part(address),
+        };
     if good {
         Ok(())
     } else {
         Err(format!(
-            "refused address '{}': expected user@server",
+            "refused address '{}': expected server or user@server",
             short(address)
         ))
+    }
+}
+
+/// The roles that can be asked of a remote environment: `sensei` is this workstation's.
+pub fn check_roles(roles: &[&str]) -> Result<(), String> {
+    let known = |r: &&str| matches!(*r, "dev" | "runner" | "orchestrator");
+    if !roles.is_empty() && roles.iter().all(known) {
+        Ok(())
+    } else {
+        Err("roles are dev, runner and orchestrator, one at least".into())
     }
 }
 
@@ -244,11 +257,34 @@ mod tests {
         for bad in ["", "local", "-a", "A", "a b", "a/b", "..", &"a".repeat(64)] {
             assert!(check_name(bad).is_err(), "{bad:?}");
         }
-        assert!(check_address("agent@dev-server-1.example.com").is_ok());
+        for good in ["agent@dev-server-1.example.com", "dev-server-1", "dev_1"] {
+            assert!(check_address(good).is_ok(), "{good}");
+        }
         for bad in [
-            "dev", "@h", "u@", "-u@h", "u@-h", "u@h x", "u@h:22", "a@b@c", "u@$(id)",
+            "",
+            "-oProxyCommand=id",
+            "--",
+            "h x",
+            "h:22",
+            "ssh://h",
+            "@h",
+            "u@",
+            "-u@h",
+            "u@-h",
+            "u@h x",
+            "u@h:22",
+            "a@b@c",
+            "u@$(id)",
         ] {
             assert!(check_address(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn roles_are_those_of_a_remote_environment() {
+        assert!(check_roles(&["dev", "runner", "orchestrator"]).is_ok());
+        for bad in [&[][..], &["sensei"], &["dev", "root"], &[""]] {
+            assert!(check_roles(bad).is_err(), "{bad:?}");
         }
     }
 

@@ -10,10 +10,10 @@ use async_trait::async_trait;
 use crate::{
     clean_text, satisfies, Capabilities, ContainerEngine, ContainerId, ContainerInfo,
     ContainerName, ContainerPosture, ContainerSpec, ContainerState, ContainerStats, DnsLabel,
-    EngineCheck, EngineError, EngineKind, ExitOutcome, ImageId, ImageRef, Isolation, LabelSupport,
-    LimitSupport, LogLine, LogQuery, Mount, NetworkInfo, NetworkName, NetworkSpec, ObservedLimits,
-    ObservedMount, PullPolicy, RemoveOpts, Removed, Selector, Timestamp, VolumeInfo, VolumeName,
-    VolumeSpec, MAX_LOG_LINE_CHARS,
+    EngineCheck, EngineError, EngineKind, ExitOutcome, GroupName, GroupSpec, ImageId, ImageRef,
+    Isolation, LabelSupport, LimitSupport, LogLine, LogQuery, Mount, NetworkInfo, NetworkName,
+    NetworkSpec, ObservedLimits, ObservedMount, PullPolicy, RemoveOpts, Removed, Selector,
+    Timestamp, VolumeInfo, VolumeName, VolumeSpec, MAX_LOG_LINE_CHARS,
 };
 
 pub const FAKE_KIND: EngineKind = EngineKind::new("fake");
@@ -41,6 +41,8 @@ pub enum Op {
     EnsureVolume,
     ListVolumes,
     RemoveVolume,
+    CreateGroup,
+    RemoveGroup,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -154,8 +156,10 @@ struct State {
     containers: Vec<Entry>,
     networks: BTreeMap<NetworkName, BTreeMap<String, String>>,
     volumes: BTreeMap<VolumeName, BTreeMap<String, String>>,
+    groups: BTreeMap<GroupName, GroupSpec>,
     rogue_containers: Vec<ContainerInfo>,
     failures: VecDeque<(Op, Option<String>, EngineError)>,
+    says: Vec<(String, String)>,
     calls: Vec<FakeCall>,
     clock: i64,
     next_id: u64,
@@ -201,7 +205,9 @@ impl FakeEngine {
                 containers: Vec::new(),
                 networks: BTreeMap::new(),
                 volumes: BTreeMap::new(),
+                groups: BTreeMap::new(),
                 rogue_containers: Vec::new(),
+                says: Vec::new(),
                 failures: VecDeque::new(),
                 calls: Vec::new(),
                 clock: 1_800_000_000,
@@ -255,6 +261,11 @@ impl FakeEngine {
             .push_back((op, target.map(str::to_string), error));
     }
 
+    /// The containers of this name, already there or not, print this line.
+    pub fn say(&self, name: &str, line: &str) {
+        self.lock().says.push((name.into(), line.into()));
+    }
+
     /// From now on, list this container whatever the selector: an engine whose filter lies.
     pub fn list_rogue_container(&self, info: ContainerInfo) {
         self.lock().rogue_containers.push(info);
@@ -274,6 +285,11 @@ impl FakeEngine {
 
     pub fn calls(&self) -> Vec<FakeCall> {
         self.lock().calls.clone()
+    }
+
+    /// The groups that exist.
+    pub fn groups(&self) -> Vec<GroupSpec> {
+        self.lock().groups.values().cloned().collect()
     }
 
     /// Names of every object, sorted: containers, networks, volumes.
@@ -574,6 +590,13 @@ impl ContainerEngine for FakeEngine {
                 missing.network
             )));
         }
+        if let Some(missing) = spec
+            .group
+            .as_ref()
+            .filter(|g| !state.groups.contains_key(g))
+        {
+            return Err(EngineError::NotFound(format!("group {missing}")));
+        }
         let volumes: Vec<_> = spec
             .mounts
             .iter()
@@ -728,6 +751,12 @@ impl ContainerEngine for FakeEngine {
                 text: clean_text(text, MAX_LOG_LINE_CHARS),
             })
             .collect();
+        let said = state.says.iter().filter(|(n, _)| n == entry.name.as_str());
+        lines.extend(said.map(|(_, text)| LogLine {
+            container: entry.name.clone(),
+            time: entry.created_at,
+            text: clean_text(text, MAX_LOG_LINE_CHARS),
+        }));
         lines.sort_by_key(|line| line.time);
         let excess = lines.len().saturating_sub(query.lines());
         lines.drain(..excess);
@@ -788,6 +817,31 @@ impl ContainerEngine for FakeEngine {
             return Err(EngineError::Conflict("the network is in use".into()));
         }
         Ok(match state.networks.remove(name) {
+            Some(_) => Removed::Removed,
+            None => Removed::NotFound,
+        })
+    }
+
+    async fn create_group(&self, spec: &GroupSpec) -> Result<(), EngineError> {
+        let mut state = self.enter(Op::CreateGroup, spec.name.as_str())?;
+        if state.groups.contains_key(&spec.name) {
+            return Err(EngineError::Conflict("the group exists".into()));
+        }
+        state.groups.insert(spec.name.clone(), spec.clone());
+        Ok(())
+    }
+
+    async fn remove_group(&self, name: &GroupName) -> Result<Removed, EngineError> {
+        let mut state = self.enter(Op::RemoveGroup, name.as_str())?;
+        let used = |c: &Entry| {
+            c.spec
+                .as_ref()
+                .is_some_and(|s| s.group.as_ref() == Some(name))
+        };
+        if state.containers.iter().any(used) {
+            return Err(EngineError::Conflict("the group is in use".into()));
+        }
+        Ok(match state.groups.remove(name) {
             Some(_) => Removed::Removed,
             None => Removed::NotFound,
         })

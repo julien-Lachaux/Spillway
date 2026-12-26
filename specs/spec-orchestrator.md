@@ -52,7 +52,7 @@ contract number does not move):
 
 | Command | Class | Behaviour |
 | --- | --- | --- |
-| `agent.start` | M | `slug`, `role`, `provider`, `model`, `brief` (text, 64 KiB at most), `attempt`, `timeout_seconds`. Starts a detached session in the workspace's worktree. `busy` if one is alive there. `not_configured` while containers for agents are not available and the project's definition (at the default base branch or in the worktree) asks for `agents.isolation = "container"` or cannot be read: never a fallback to the environment. |
+| `agent.start` | M | `slug`, `role`, `provider`, `model`, `brief` (text, 64 KiB at most), `attempt`, `timeout_seconds`. Starts a detached session in the workspace's worktree. `busy` if one is alive there. `not_configured` when the project's definition (at the default base branch or in the worktree) cannot be read, or asks for `agents.isolation = "container"` on an environment that lacks what containers need: never a fallback to the environment. |
 | `agent.show` | R | `state` (`running`, `exited`), `exit_code`, `started_at`, `finished_at`, `tokens_in`, `tokens_out` (null when unknown), `outcome` (`done`, `gave-up`, `quota`, `error`). |
 | `agent.stop` | M | `slug`. Stops the session's process group. |
 | `agent.logs` | R | `slug`, `tail?`: raw lines, untrusted. |
@@ -201,6 +201,8 @@ is not copied by the orchestrator: the managed agent definition tells the agent 
 | --- | --- | --- |
 | `version`, `status` | R | version and contract; state, since when, projects, counts per task state |
 | `project.assign` | O | `project`, `environments[]`: starts managing it |
+| `project.stop` | O | `project`, `stop_tasks?`: its waiting tasks are no longer given out, its rules no longer start. Refused with `tasks_running` (their ids in `details.tasks`) while tasks are at work, unless `stop_tasks`: they are stopped and wait again. |
+| `project.start` | O | `project`: works on it again |
 | `project.export`, `project.import`, `project.release` | O | used to move a project |
 | `task.create` | M | `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` |
 | `task.list`, `task.show`, `task.log` | R | filters by project and state |
@@ -220,6 +222,14 @@ polls them and computes its notifications.
 
 Defaults (orchestrator of a new project, default environment) are settings of the client on the
 workstation, not of the orchestrator.
+
+### Stopping one project
+
+`project.stop` stops the work on one project while the others go on (operator, mockup V3). The
+project stays assigned, so that no other orchestrator takes it. `status` gives `stopped_at` for
+each project. Stopping is all or nothing: if a session cannot be stopped, the project is not.
+A task or an approval can still be recorded; nothing starts before `project.start`. Moving a
+stopped project starts it on the new orchestrator; a move that fails leaves it stopped.
 
 ### Moving a project between workstation and service
 
@@ -283,7 +293,7 @@ is processed; a session that is gone gives a failed attempt `interrupted` (outco
 
 Codes, besides those of the envelope: `unknown_task`, `invalid_state`, `agent_inactive`,
 `unknown_level`, `approval_required`, `no_model`, `too_many_attempts`, `journal_unavailable`,
-`project_not_assigned`, `project_already_assigned`.
+`project_not_assigned`, `project_already_assigned`, `tasks_running`.
 
 ## Tests expected
 

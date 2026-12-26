@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 
+import ApprovalSettings from "../components/ApprovalSettings.vue";
 import FontLicences from "../components/FontLicences.vue";
 import GithubSettings from "../components/GithubSettings.vue";
 import KeyEditor from "../components/KeyEditor.vue";
@@ -44,7 +45,7 @@ async function toggle(event: Event): Promise<void> {
   }
 }
 
-const items = ["github", "providers", "orchestrator", "versions", "limits", "alerts", "shortcuts"] as const;
+const items = ["github", "providers", "orchestrator", "approvals", "versions", "limits", "alerts", "shortcuts"] as const;
 const shown = computed(() => items.find((i) => i === props.item) ?? "github");
 </script>
 
@@ -71,6 +72,11 @@ const shown = computed(() => items.find((i) => i === props.item) ?? "github");
       <section v-if="shown === 'orchestrator'" aria-labelledby="configuration-orchestrator">
         <h2 id="configuration-orchestrator" tabindex="-1">{{ configurationText.defaultsTitle }}</h2>
         <OrchestratorDefaults :configuration="configuration" :environments="environments" :save="save" />
+      </section>
+
+      <section v-if="shown === 'approvals'" aria-labelledby="configuration-approvals">
+        <h2 id="configuration-approvals" tabindex="-1">{{ text.rubrics.approvals }}</h2>
+        <ApprovalSettings :ssh-agent="configuration.ssh_agent" :save="save" />
       </section>
 
       <section v-if="shown === 'versions'" aria-labelledby="configuration-versions">

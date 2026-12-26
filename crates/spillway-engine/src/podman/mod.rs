@@ -18,8 +18,9 @@ use tokio::sync::OnceCell;
 use crate::{
     satisfies, Capabilities, CapabilityName, ContainerEngine, ContainerId, ContainerInfo,
     ContainerPosture, ContainerSpec, ContainerStats, DnsLabel, EngineCheck, EngineError,
-    EngineKind, ExitOutcome, ImageId, ImageRef, LogLine, LogQuery, NetworkInfo, NetworkName,
-    NetworkSpec, PullPolicy, RemoveOpts, Removed, Selector, VolumeInfo, VolumeName, VolumeSpec,
+    EngineKind, ExitOutcome, GroupName, GroupSpec, ImageId, ImageRef, LogLine, LogQuery,
+    NetworkInfo, NetworkName, NetworkSpec, PullPolicy, RemoveOpts, Removed, Selector, VolumeInfo,
+    VolumeName, VolumeSpec,
 };
 use exec::{Exec, ProcessExec};
 pub use unit::{proxy_unit, unit_path, ProxyUnit, UnitFile};
@@ -37,6 +38,8 @@ const STATS_BATCH: usize = 100;
 pub struct PodmanConfig {
     /// Absolute path of the CLI: it is never looked up in `PATH`.
     pub program: PathBuf,
+    /// Absolute path of `systemd-run`, for the containers of a group.
+    pub scope_program: PathBuf,
     /// The network shared with the proxy, looked at by `check`.
     pub edge_network: NetworkName,
     /// Time limit of a call, on top of the time the operation itself was given.
@@ -49,6 +52,7 @@ impl PodmanConfig {
     pub fn new(edge_network: NetworkName) -> Self {
         Self {
             program: PathBuf::from("/usr/bin/podman"),
+            scope_program: PathBuf::from("/usr/bin/systemd-run"),
             edge_network,
             call_timeout: Duration::from_secs(60),
             pull_timeout: Duration::from_secs(600),
@@ -71,15 +75,26 @@ struct Facts {
     storage: parse::Storage,
 }
 
+fn answer(output: exec::Output) -> Result<Vec<u8>, EngineError> {
+    if output.success {
+        Ok(output.stdout)
+    } else {
+        Err(parse::error(&output.stderr))
+    }
+}
+
 impl PodmanEngine {
     /// Does not contact the engine; use [`ContainerEngine::check`] for that.
     pub fn new(config: PodmanConfig) -> Result<Self, EngineError> {
-        if !config.program.is_absolute() {
+        if !config.program.is_absolute() || !config.scope_program.is_absolute() {
             return Err(EngineError::InvalidSpec(
                 "the path of the engine CLI must be absolute".into(),
             ));
         }
-        let exec = Box::new(ProcessExec::new(config.program.clone()));
+        let exec = Box::new(ProcessExec::new(
+            config.program.clone(),
+            config.scope_program.clone(),
+        ));
         Ok(Self::with_exec(config, exec))
     }
 
@@ -100,12 +115,7 @@ impl PodmanEngine {
         args: Vec<String>,
         limit: Option<Duration>,
     ) -> Result<Vec<u8>, EngineError> {
-        let output = self.exec.run(&args, limit).await?;
-        if output.success {
-            Ok(output.stdout)
-        } else {
-            Err(parse::error(&output.stderr))
-        }
+        answer(self.exec.run(&args, limit).await?)
     }
 
     async fn read_facts(&self) -> Result<Facts, EngineError> {
@@ -156,7 +166,7 @@ impl PodmanEngine {
 
 /// Resolve the symbolic links of a bind source, then check it again: the link may lead to the
 /// engine's socket. The resolved path is the one given to the engine.
-fn resolve_bind(source: &str, socket: Option<&Path>) -> Result<String, EngineError> {
+fn resolve_bind(source: &str, socket: Option<&Path>) -> Result<args::Source, EngineError> {
     let refuse = |why: &str| EngineError::InvalidSpec(format!("bind source: {why}"));
     let resolved =
         std::fs::canonicalize(source).map_err(|_| refuse("not found or not readable"))?;
@@ -168,7 +178,24 @@ fn resolve_bind(source: &str, socket: Option<&Path>) -> Result<String, EngineErr
     if parse::exposes_socket(&resolved, socket) {
         return Err(refuse("gives access to the engine socket"));
     }
-    Ok(text)
+    Ok(args::Source {
+        relabel: owned(&resolved),
+        path: text,
+    })
+}
+
+/// Whether this account owns `path`. Only an owner can relabel; what belongs to root, in `/usr` for
+/// instance, has a label that containers can read already.
+#[cfg(unix)]
+fn owned(path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let owner = |path: &Path| std::fs::metadata(path).map(|m| m.uid());
+    matches!((owner(path), owner(Path::new("/proc/self"))), (Ok(a), Ok(b)) if a == b)
+}
+
+#[cfg(not(unix))]
+fn owned(_path: &Path) -> bool {
+    false
 }
 
 #[async_trait]
@@ -276,7 +303,23 @@ impl ContainerEngine for PodmanEngine {
     }
 
     async fn start(&self, id: &ContainerId) -> Result<(), EngineError> {
-        self.require(&[CapabilityName::Rootless]).await?;
+        let facts = self.require(&[CapabilityName::Rootless]).await?;
+        // Without systemd, there is no scope to make: `conmon` stays with the caller.
+        let manager = facts.capabilities.details.get("cgroup_manager");
+        if manager.is_some_and(|m| m == "systemd") {
+            let pod = self.call(args::pod_of(id)).await?;
+            if !pod.trim_ascii().is_empty() {
+                let program = self.config.program.to_string_lossy();
+                let args = args::start_in_scope(&program, id);
+                let limit = self.config.call_timeout;
+                let output = self.exec.run_scope(&args, limit).await?;
+                if let Some(error) = parse::no_scope(&output.stderr).filter(|_| !output.success) {
+                    return Err(error);
+                }
+                answer(output)?;
+                return Ok(());
+            }
+        }
         self.call(args::strings(["start", id.as_str()])).await?;
         Ok(())
     }
@@ -410,6 +453,22 @@ impl ContainerEngine for PodmanEngine {
 
     async fn remove_network(&self, name: &NetworkName) -> Result<Removed, EngineError> {
         self.call_remove(args::strings(["network", "rm", name.as_str()]))
+            .await
+    }
+
+    async fn create_group(&self, spec: &GroupSpec) -> Result<(), EngineError> {
+        self.require(&[
+            CapabilityName::Rootless,
+            CapabilityName::CpuLimit,
+            CapabilityName::MemoryLimit,
+        ])
+        .await?;
+        self.call(args::group_create(spec)).await?;
+        Ok(())
+    }
+
+    async fn remove_group(&self, name: &GroupName) -> Result<Removed, EngineError> {
+        self.call_remove(args::strings(["pod", "rm", name.as_str()]))
             .await
     }
 

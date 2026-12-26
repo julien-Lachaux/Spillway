@@ -1,14 +1,19 @@
 import type { DataClient } from "./client";
-import type { KeyState } from "./types";
+import { CommandFailure } from "../failure";
+import type { KeyState, Passed } from "./types";
 
 /** `invoke` of Tauri, or anything that runs a command of the core by its name. */
 export type Invoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
 
 /** What a command fails with (`spillway-ui-commands`). */
 function failure(error: unknown): Error {
-  const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
+  const { code, message, subject } = (error ?? {}) as Record<string, unknown>;
   if (typeof code !== "string") return new Error(String(error));
-  return new Error(typeof message === "string" && message ? `${message} (${code})` : code);
+  return new CommandFailure(
+    code,
+    typeof message === "string" ? message : "",
+    typeof subject === "string" ? subject : null,
+  );
 }
 
 /**
@@ -40,6 +45,9 @@ export function tauriClient(invoke: Invoke): DataClient {
     modelMatrix: () => call("model_matrix"),
     createTask: ({ type, ...task }) => call("task_create", { ...task, task_type: type }),
     moveProject: (project, from, to) => call("project_move", { project, from, to }),
+    stopProject: (orchestrator, project, stopTasks) =>
+      call("project_stop", { orchestrator, project, stop_tasks: stopTasks }),
+    startProject: (orchestrator, project) => call("project_start", { orchestrator, project }),
     startWorkspace: (workspace) => call("workspace_up", { ...workspace }),
     openWorkspace: (environment, slug) => call("workspace_open", { environment, slug }),
     removeWorktree: (environment, path) => call("worktree_remove", { environment, path }),
@@ -48,6 +56,13 @@ export function tauriClient(invoke: Invoke): DataClient {
       ((await call("environment_update", { environment, version })) as { pending: boolean }).pending,
     requestLimit: async (environment, key, value) =>
       ((await call("environment_limit", { environment, key, value })) as { pending: boolean }).pending,
+    requestRoles: async (environment, roles) =>
+      ((await call("environment_roles", { environment, roles })) as { pending: boolean }).pending,
+    requestRunner: async (environment, runner) =>
+      ((await call("environment_runner", { environment, runner })) as { pending: boolean }).pending,
+    identityStatus: (environment) => call("identity_status", { environment }),
+    setUpIdentity: (environment, github, gitlab) =>
+      call("identity_setup", { environment, github, gitlab }),
     checkKey: async (environment, project) =>
       ((await call("key_check", { environment, project })) as { state: KeyState }).state,
     removeRoute: (environment, address) => call("route_remove", { environment, address }),
@@ -60,8 +75,10 @@ export function tauriClient(invoke: Invoke): DataClient {
     approveTask: (orchestrator, task) => call("task_approve", { orchestrator, task }),
     rules: () => call("rules"),
     ruleRuns: (orchestrator, project, rule) => call("rule_runs", { orchestrator, project, rule }),
-    enableRule: (orchestrator, project, rule, environment, enabled) =>
-      call("rule_enable", { orchestrator, project, rule, environment, enabled }),
+    enableRule: (orchestrator, project, rule, environment, enabled, passphrase) =>
+      call("rule_enable", { orchestrator, project, rule, environment, enabled, passphrase }),
+    approvals: () => call("approvals"),
+    approve: (commands, passphrase) => call("approve", { commands, passphrase }),
     projectAgents: (environment, project) => call("project_agents", { environment, project }),
     markRead: (ids) => call("mark_read", { ids }),
     probeEnvironment: (name, address) => call("environment_probe", { name, address }),
@@ -75,6 +92,15 @@ export function tauriClient(invoke: Invoke): DataClient {
     pollGithubLink: () => login(call("github_link_poll")),
     unlinkGithub: () => call("github_unlink"),
     githubRepositories: (page) => call("github_repositories", { page }),
+    githubOwners: () => call("github_owners"),
+    openGithubPage: (page, repository) =>
+      call("github_page", repository === undefined ? { page } : { page, repository }),
+    trustGithub: () => call("github_trust"),
+    workstationKey: async () =>
+      ((await call("workstation_key")) as { public_key: string | null }).public_key,
+    checkProject: async (check, environment, wanted) =>
+      ((await call("project_check", { check, environment, ...wanted })) as { passed: Passed }).passed,
+    installProjectTool: () => call("project_tool_install"),
     deployments: () => call("deployments"),
     createProject: (repository) => call("project_create", { ...repository }),
     deployProject: (environment, repository) =>

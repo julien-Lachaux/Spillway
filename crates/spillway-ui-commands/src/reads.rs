@@ -46,6 +46,8 @@ pub(crate) struct Orchestrator {
     since: Option<String>,
     version: Option<String>,
     projects: Vec<String>,
+    /// Those of `projects` the operator stopped, alone.
+    stopped: Vec<String>,
 }
 
 /// An entry of `event.list`. The command does not exist yet: this shape is provisional.
@@ -124,6 +126,8 @@ pub(crate) struct Configuration {
     unanswered: Vec<String>,
     welcome: settings::Welcome,
     defaults: settings::Defaults,
+    /// The operator key comes from `ssh-agent`: no passphrase is asked.
+    ssh_agent: bool,
     /// The client's: every Spillway binary of a release shares it.
     version: &'static str,
 }
@@ -132,6 +136,21 @@ pub(crate) struct Configuration {
 pub(crate) struct JournalLine {
     environment: String,
     entry: spillway_log::event::Event,
+}
+
+/// The lines of an environment's journal that could not be read.
+#[derive(Debug, Serialize)]
+pub(crate) struct Unreadable {
+    environment: String,
+    lines: u64,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct Journal {
+    #[serde(flatten)]
+    collected: Collected<JournalLine>,
+    /// Never left out in silence: the journal is not what it seems.
+    unreadable: Vec<Unreadable>,
 }
 
 /// An entry of `run.list`, which the contract crate does not type yet.
@@ -317,6 +336,7 @@ impl<F: Fleet> App<F> {
                 since: None,
                 version: None,
                 projects: Vec::new(),
+                stopped: Vec::new(),
             };
             if let Some((version, status)) = answer {
                 let text = |key: &str| status.get(key).and_then(Value::as_str).map(String::from);
@@ -325,11 +345,15 @@ impl<F: Fleet> App<F> {
                 if let Some(state @ ("running" | "stopped")) = text("state").as_deref() {
                     found.state = state.into();
                 }
-                found.projects = list(status.clone(), "projects")
-                    .unwrap_or_default()
-                    .iter()
-                    .filter_map(|p| Some(p.get("project")?.as_str()?.to_string()))
-                    .collect();
+                for project in list(status.clone(), "projects").unwrap_or_default() {
+                    let Some(name) = project.get("project").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    found.projects.push(name.into());
+                    if project.get("stopped_at").is_some_and(Value::is_string) {
+                        found.stopped.push(name.into());
+                    }
+                }
             }
             found
         });
@@ -367,38 +391,48 @@ impl<F: Fleet> App<F> {
         Ok(all)
     }
 
-    pub(crate) fn journal(&self) -> Result<Collected<JournalLine>, CommandError> {
+    pub(crate) fn journal(&self) -> Result<Journal, CommandError> {
         let environments = self.environments()?;
         let mut all = Collected {
             items: Vec::new(),
             missing: Vec::new(),
         };
+        let mut unreadable = Vec::new();
         for snapshot in environments.iter() {
             let Some(name) = snapshot.name.as_deref() else {
                 continue;
             };
-            let events = (snapshot.status == Status::Ok)
+            let answer = (snapshot.status == Status::Ok)
                 .then(|| {
                     let data = self
                         .fleet
                         .call(name, Program::Env, "journal.export", Map::new())
                         .ok()?;
-                    list(data, "events")
+                    // Those the environment could not read itself.
+                    let skipped = data.get("skipped").and_then(Value::as_u64).unwrap_or(0);
+                    Some((list(data, "events")?, skipped))
                 })
                 .flatten();
-            let Some(events) = events else {
+            let Some((events, mut lines)) = answer else {
                 all.missing.push(name.into());
                 continue;
             };
             // Read as a journal line is: same format, same rules.
-            all.items.extend(events.iter().filter_map(|value| {
-                let entry =
-                    spillway_log::event::Event::from_line(value.to_string().as_bytes()).ok()?;
-                Some(JournalLine {
+            for value in &events {
+                match spillway_log::event::Event::from_line(value.to_string().as_bytes()) {
+                    Ok(entry) => all.items.push(JournalLine {
+                        environment: name.into(),
+                        entry,
+                    }),
+                    Err(_) => lines = lines.saturating_add(1),
+                }
+            }
+            if lines > 0 {
+                unreadable.push(Unreadable {
                     environment: name.into(),
-                    entry,
-                })
-            }));
+                    lines,
+                });
+            }
         }
         all.items.sort_by_cached_key(|line| {
             std::cmp::Reverse(
@@ -407,7 +441,10 @@ impl<F: Fleet> App<F> {
                     .and_then(|v| v.get("at")?.as_str().map(String::from)),
             )
         });
-        Ok(all)
+        Ok(Journal {
+            collected: all,
+            unreadable,
+        })
     }
 
     pub(crate) fn configuration(&self) -> Result<Configuration, CommandError> {
@@ -506,6 +543,7 @@ impl<F: Fleet> App<F> {
             unanswered: unanswered.into_iter().collect(),
             welcome: settings.welcome,
             defaults: settings.defaults,
+            ssh_agent: settings.approvals.ssh_agent,
             version: env!("CARGO_PKG_VERSION"),
         })
     }

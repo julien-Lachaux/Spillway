@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use crate::{
-    CapabilityName, ContainerName, DnsLabel, EngineError, ImageRef, Labels, NetworkName, Timestamp,
-    VolumeName,
+    CapabilityName, ContainerName, DnsLabel, EngineError, GroupName, ImageRef, Labels, NetworkName,
+    Timestamp, VolumeName,
 };
 
 /// Most log lines one query returns (the `workspace.logs` contract's maximum).
@@ -170,6 +170,8 @@ pub struct ContainerSpec {
     /// Arguments given to the image's entry point; empty: the image's own command. An argument
     /// list, never a shell string.
     pub argv: Vec<String>,
+    /// Run `argv` itself: the image's entry point is not used.
+    pub skip_entrypoint: bool,
     /// The whole environment Spillway adds. Nothing is inherited from the calling process.
     pub env: BTreeMap<String, String>,
     pub workdir: Option<String>,
@@ -178,6 +180,8 @@ pub struct ContainerSpec {
     pub networks: Vec<NetworkAttachment>,
     pub labels: Labels,
     pub resources: ResourceLimits,
+    /// Counted against the limits of this group too, which must exist.
+    pub group: Option<GroupName>,
     pub security: Security,
     pub stop_timeout: Duration,
 }
@@ -195,12 +199,14 @@ impl ContainerSpec {
             name,
             image,
             argv: Vec::new(),
+            skip_entrypoint: false,
             env: BTreeMap::new(),
             workdir: None,
             mounts: Vec::new(),
             networks: Vec::new(),
             labels,
             resources,
+            group: None,
             security: Security::default(),
             stop_timeout: Duration::from_secs(10),
         }
@@ -227,6 +233,9 @@ impl ContainerSpec {
     pub fn validate(&self) -> Result<(), EngineError> {
         if self.argv.iter().any(|a| a.contains('\0')) {
             return Err(bad("argv: NUL byte"));
+        }
+        if self.skip_entrypoint && self.argv.first().is_none_or(String::is_empty) {
+            return Err(bad("argv: a program is required without the entry point"));
         }
         for (key, value) in &self.env {
             let key_ok = key.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
@@ -327,6 +336,42 @@ pub(crate) fn check_bind_source(source: &str) -> Result<(), EngineError> {
         ));
     }
     Ok(())
+}
+
+/// Limits that several containers share, whatever each one is allowed. It shares nothing else
+/// between them: no network, no namespace.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GroupSpec {
+    pub name: GroupName,
+    pub labels: Labels,
+    cpus: f64,
+    memory_bytes: u64,
+}
+
+impl GroupSpec {
+    /// The values a container may have ([`ResourceLimits::new`]).
+    pub fn new(
+        name: GroupName,
+        labels: Labels,
+        cpus: f64,
+        memory_bytes: u64,
+    ) -> Result<Self, EngineError> {
+        ResourceLimits::new(cpus, memory_bytes, 1)?;
+        Ok(Self {
+            name,
+            labels,
+            cpus,
+            memory_bytes,
+        })
+    }
+
+    pub fn cpus(&self) -> f64 {
+        self.cpus
+    }
+
+    pub fn memory_bytes(&self) -> u64 {
+        self.memory_bytes
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -4,28 +4,36 @@ import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
 import { computed, nextTick, shallowRef, watch } from "vue";
 
 import ActionButton from "../components/ActionButton.vue";
+import IdentityCard from "../components/IdentityCard.vue";
 import Leftovers from "../components/Leftovers.vue";
 import LoadGauge from "../components/LoadGauge.vue";
 import RepositoryTable from "../components/RepositoryTable.vue";
 import ResourceMeasures from "../components/ResourceMeasures.vue";
 import RunTable from "../components/RunTable.vue";
 import RolePills from "../components/RolePills.vue";
+import RolesDialog from "../components/RolesDialog.vue";
+import RunnerDialog from "../components/RunnerDialog.vue";
 import StatusBadge from "../components/StatusBadge.vue";
+import TechnicalDetail from "../components/TechnicalDetail.vue";
 import WorkspaceTable from "../components/WorkspaceTable.vue";
 import type { DataClient } from "../data/client";
-import type { EnvironmentSnapshot, Reading, Route, TrackedTask, Worktree } from "../data/types";
+import type { EnvironmentSnapshot, Orchestrator, Reading, Route, TrackedTask, Worktree } from "../data/types";
+import { environmentReason } from "../failure";
 import { dateTime } from "../format";
 import { useLoad } from "../load";
 import { feeders, hasRole } from "../model";
 import { href } from "../route";
 import {
   autoUpdate,
+  checkFailure,
   checkName,
   detailText,
   environmentStatus,
+  envSettingsText,
   roleHelp,
   text,
   updateState,
+  warningText,
 } from "../strings";
 
 const props = defineProps<{
@@ -34,6 +42,7 @@ const props = defineProps<{
   environment: EnvironmentSnapshot & { name: string };
   /** Those of every orchestrator that answers: some go from view with their orchestrator. */
   tasks: TrackedTask[];
+  orchestrators: Orchestrator[];
   /** The tab to open on. */
   part: string | null;
 }>();
@@ -110,6 +119,16 @@ const leftovers = computed(() => {
   };
 });
 
+const senders = computed(() =>
+  feeders(props.environments, props.environment.name).flatMap((e) =>
+    e.name !== null && e.name !== props.environment.name ? [e.name] : [],
+  ),
+);
+/** Nothing is asked of an environment that does not answer. */
+const blocked = computed(() =>
+  props.environment.status === "ok" ? undefined : envSettingsText.notAnswering(props.environment.name),
+);
+
 const loadTitle = computed(() => {
   if (dev.value && !runner.value) return text.workspacesLabel;
   if (runner.value && !dev.value) return text.runs;
@@ -171,7 +190,6 @@ const tabs = computed(() => [
     </template>
     <template #actions>
       <ActionButton
-        v-if="environment.status === 'ok'"
         :label="text.runChecks"
         :done="text.checked"
         :action="() => client.checkEnvironment(environment.name)"
@@ -187,7 +205,10 @@ const tabs = computed(() => [
     </template>
   </PageHeader>
   <!-- An unreachable or incompatible environment says why in the banner above. -->
-  <p v-if="environment.reason && environment.status !== 'stale' && environment.status !== 'incompatible'" class="reason">{{ environment.reason }}</p>
+  <p v-if="environment.reason && environment.status !== 'stale' && environment.status !== 'incompatible'" >
+    <span class="reason">{{ environmentReason(environment) }}</span>&#32;
+    <TechnicalDetail :words="environment.reason" />
+  </p>
   <p v-if="environment.status !== 'ok' && environment.last_contact" class="detail">
     {{ text.lastKnown }}
     <time :datetime="environment.last_contact">{{ dateTime(environment.last_contact) }}</time>
@@ -210,11 +231,13 @@ const tabs = computed(() => [
         <a :href="href('configuration', 'limits')">{{ detailText.limitsLink }}</a>
       </div>
       <template v-if="dev && info && environment.workspaces">
+        <p v-if="runner" class="detail">{{ text.workspacesLabel }}</p>
         <p class="big">
           <span class="mono">{{ environment.workspaces.length }} / {{ info.limits.max_workspaces }}</span>
           <span v-if="environment.workspaces.length >= info.limits.max_workspaces" class="full"> {{ detailText.full }}</span>
         </p>
         <LoadGauge
+          bare
           :label="text.workspacesLabel"
           :used="environment.workspaces.length"
           :limit="info.limits.max_workspaces"
@@ -225,11 +248,13 @@ const tabs = computed(() => [
         </p>
       </template>
       <template v-if="runner && running !== null && info?.limits.max_runs">
+        <p v-if="dev" class="detail">{{ text.runs }}</p>
         <p class="big">
           <span class="mono">{{ running }} / {{ info.limits.max_runs }}</span>
           <span v-if="running >= info.limits.max_runs" class="full"> {{ detailText.full }}</span>
         </p>
         <LoadGauge
+          bare
           :label="text.runs"
           :used="running"
           :limit="info.limits.max_runs"
@@ -243,7 +268,18 @@ const tabs = computed(() => [
     </section>
 
     <section class="card" aria-labelledby="card-roles">
-      <h2 id="card-roles">{{ text.cards.roles }}</h2>
+      <div class="card-head">
+        <h2 id="card-roles">{{ text.cards.roles }}</h2>
+        <RolesDialog
+          v-if="info?.roles"
+          :client="client"
+          :environment="environment"
+          :blocked="blocked"
+          :queue="runs?.observed_at === null ? runs.items : null"
+          :senders="senders"
+          :orchestrator="orchestrators.find((o) => o.environment === environment.name)"
+        />
+      </div>
       <template v-if="info?.roles">
         <RolePills :roles="info.roles" />
         <ul class="role-help">
@@ -254,7 +290,16 @@ const tabs = computed(() => [
     </section>
 
     <section v-if="info" class="card" aria-labelledby="card-runs">
-      <h2 id="card-runs">{{ runsCard }}</h2>
+      <div class="card-head">
+        <h2 id="card-runs">{{ runsCard }}</h2>
+        <RunnerDialog
+          v-if="dev"
+          :client="client"
+          :environments="environments"
+          :environment="environment"
+          :blocked="blocked"
+        />
+      </div>
       <dl v-if="dev">
         <dt>{{ text.sendsTo }}</dt>
         <dd>
@@ -264,7 +309,7 @@ const tabs = computed(() => [
       </dl>
       <template v-if="runner">
         <p class="detail">{{ text.mayReceive }}</p>
-        <ul v-if="feeders(environments, environment.name).length">
+        <ul v-if="feeders(environments, environment.name).length" class="feeders">
           <li v-for="other in feeders(environments, environment.name)" :key="other.name ?? ''">
             <a :href="href('environments', other.name!)">{{ other.name }}</a>
             <span class="badge" :data-status="other.status">{{ environmentStatus[other.status] }}</span>
@@ -288,8 +333,10 @@ const tabs = computed(() => [
           <dd>{{ info.update.version }} : {{ updateState[info.update.state] }}</dd>
         </template>
       </dl>
-      <p v-for="warning in info?.warnings ?? []" :key="warning.code" class="reason">{{ warning.message }}</p>
+      <p v-for="warning in info?.warnings ?? []" :key="warning.code" class="reason">{{ warningText[warning.code] ?? warning.message }}</p>
     </section>
+
+    <IdentityCard :client="client" :environment="environment" :blocked="blocked" />
 
     <section class="card" aria-labelledby="card-checks">
       <h2 id="card-checks">{{ text.cards.checks }}</h2>
@@ -297,7 +344,8 @@ const tabs = computed(() => [
         <li v-for="check in environment.checks" :key="check.id">
           <span class="badge" :data-severity="check.ok ? 'ok' : 'warning'">{{ check.ok ? text.checkOk : text.checkFailed }}</span>
           <strong>{{ checkName[check.id] }}</strong>
-          <span class="detail">{{ check.message }}</span>
+          <span v-if="!check.ok">{{ checkFailure[check.id] }}</span>
+          <span class="detail"><code lang="en">{{ check.message }}</code></span>
         </li>
       </ul>
       <p v-else class="detail">{{ text.noChecks }}</p>

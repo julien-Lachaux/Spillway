@@ -4,51 +4,61 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::machine::read_bounded;
+use crate::machine::{read_bounded, Machine};
 
 const MAX_DEFINITION_BYTES: u64 = 64 * 1024;
 /// Entries looked at in one folder.
 const MAX_ENTRIES: usize = 1000;
 
-/// How the agents of the projects run (`agents.isolation` of the project definitions).
+/// How a project has its agents run: `agents.isolation` of its definition.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    /// Under the account of the agents, like any program of it.
+    Standard,
+    Sandbox,
+    Container,
+}
+
+/// How many projects have each mode.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct IsolationModes {
+    pub sandbox: usize,
     pub container: usize,
-    pub shared: usize,
-    /// Definitions that cannot be read, counted in `shared`, the mode without protection.
+    pub standard: usize,
+    /// Definitions that cannot be read, counted in `standard`, the mode without protection.
     pub unreadable: usize,
 }
 
 impl IsolationModes {
-    /// A `shared` agent owns every worktree, those of `container` projects included.
+    /// A `standard` agent owns every worktree, those of the isolated projects included.
     pub fn mixed(&self) -> bool {
-        self.container > 0 && self.shared > 0
-    }
-
-    /// Whether `environment.check` passes: agents that ask for a container cannot start yet.
-    pub fn ok(&self) -> bool {
-        self.container == 0
+        self.sandbox + self.container > 0 && self.standard > 0
     }
 
     pub fn message(&self) -> String {
+        let isolated: Vec<String> = [(self.sandbox, "sandbox"), (self.container, "container")]
+            .into_iter()
+            .filter(|(count, _)| *count > 0)
+            .map(|(count, mode)| format!("{count} {mode}"))
+            .collect();
+        let isolated = isolated.join(", ");
         let mut text = if self.mixed() {
             format!(
-                "projects mix agent isolation modes ({} container, {} shared): containers are \
-                 not available yet, and the shared agents can reach every worktree",
-                self.container, self.shared
+                "projects mix agent isolation modes ({isolated}, {} standard): the standard \
+                 agents can reach every worktree, which cancels the protection of the others",
+                self.standard
             )
-        } else if self.container > 0 {
-            format!(
-                "projects ask for containers for their agents ({}): containers are not \
-                 available yet, so these agents cannot start",
-                self.container
-            )
+        } else if !isolated.is_empty() {
+            format!("every project isolates its agents ({isolated})")
         } else {
-            format!("no project isolates its agents ({} shared)", self.shared)
+            format!(
+                "no project isolates its agents ({} standard)",
+                self.standard
+            )
         };
         if self.unreadable > 0 {
             text.push_str(&format!(
-                "; {} project definitions cannot be read, counted as shared",
+                "; {} project definitions cannot be read, counted as standard",
                 self.unreadable
             ));
         }
@@ -59,11 +69,12 @@ impl IsolationModes {
 pub fn isolation_modes(root: &Path) -> IsolationModes {
     let mut modes = IsolationModes::default();
     for repo in repos(root) {
-        match uses_containers(&repo) {
-            Some(true) => modes.container += 1,
-            Some(false) => modes.shared += 1,
+        match mode_of(&repo) {
+            Some(Mode::Standard) => modes.standard += 1,
+            Some(Mode::Sandbox) => modes.sandbox += 1,
+            Some(Mode::Container) => modes.container += 1,
             None => {
-                modes.shared += 1;
+                modes.standard += 1;
                 modes.unreadable += 1;
             }
         }
@@ -71,7 +82,7 @@ pub fn isolation_modes(root: &Path) -> IsolationModes {
     modes
 }
 
-fn folders(dir: &Path) -> Vec<PathBuf> {
+pub fn folders(dir: &Path) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -82,12 +93,79 @@ fn folders(dir: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+/// Folders of the account that programs are not in, or that hold keys, tokens and what other
+/// programs remember.
+const PRIVATE: [&str; 12] = [
+    ".aws",
+    ".azure",
+    ".config",
+    ".docker",
+    ".gnupg",
+    ".kube",
+    ".local/share/containers",
+    ".local/share/keyrings",
+    ".local/state",
+    ".mozilla",
+    ".password-store",
+    ".ssh",
+];
+/// Refused with whatever holds them, beside [`PRIVATE`]: folders of many programs, and keys kept
+/// beside a program.
+const HELD: [&str; 6] = [
+    ".cache",
+    ".cargo/credentials",
+    ".cargo/credentials.toml",
+    ".gem/credentials",
+    ".local/bin",
+    ".local/share",
+];
+const SYSTEM: [&str; 6] = ["/boot", "/dev", "/etc", "/proc", "/run", "/sys"];
+const SYSTEM_HELD: [&str; 5] = ["/opt", "/usr/bin", "/usr/lib", "/usr/local/bin", "/var/lib"];
+
+/// `path`, the links of its folders followed even when it is not there.
+fn canonical(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) => canonical(parent).join(name),
+        _ => path.to_path_buf(),
+    })
+}
+
+/// Whether a folder, its links followed, holds more than the programs an agent may read: a folder of
+/// the system or of the account, or something private. `root` is the folder of the projects.
+pub fn holds_more(machine: &Machine, root: &Path, folder: &Path) -> bool {
+    let in_home = |names: &[&str]| -> Vec<PathBuf> {
+        let paths = names.iter().filter_map(|name| machine.in_home(name));
+        paths.map(|path| canonical(&path)).collect()
+    };
+    let mut private = in_home(&PRIVATE);
+    private.push(canonical(root));
+    private.extend(SYSTEM.map(|path| canonical(Path::new(path))));
+    let mut held = in_home(&HELD);
+    held.extend(SYSTEM_HELD.map(|path| canonical(Path::new(path))));
+    // The homes are there on some systems.
+    let in_var = folder.starts_with("/var")
+        && !machine
+            .home
+            .as_deref()
+            .is_some_and(|home| folder.starts_with(canonical(home)));
+    in_var
+        || private.iter().any(|path| folder.starts_with(path))
+        || private
+            .iter()
+            .chain(&held)
+            .any(|path| path.starts_with(folder))
+}
+
 /// The clones, at the root and one level down in the groups.
 pub fn repos(root: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     for folder in folders(root) {
         if folder.join(".spillway-group").is_file() {
-            found.extend(folders(&folder).into_iter().map(|p| p.join("repo")));
+            // The shared context may hold a folder of that name: it is not a project.
+            let projects = folders(&folder)
+                .into_iter()
+                .filter(|p| !p.ends_with("context"));
+            found.extend(projects.map(|p| p.join("repo")));
         } else {
             found.push(folder.join("repo"));
         }
@@ -97,26 +175,27 @@ pub fn repos(root: &Path) -> Vec<PathBuf> {
 }
 
 /// `None`: the definition is there but cannot be understood. The file is untrusted.
-fn uses_containers(repo: &Path) -> Option<bool> {
+fn mode_of(repo: &Path) -> Option<Mode> {
     let bytes = match read_bounded(&repo.join(".spillway/project.toml"), MAX_DEFINITION_BYTES) {
         Ok(bytes) => bytes,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(false),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(Mode::Standard),
         Err(_) => return None,
     };
-    asks_for_containers(std::str::from_utf8(&bytes).ok()?)
+    mode(std::str::from_utf8(&bytes).ok()?)
 }
 
-/// `agents.isolation` of the text of a definition, `shared` when it says nothing. `None`: it
+/// `agents.isolation` of the text of a definition, `standard` when it says nothing. `None`: it
 /// cannot be understood.
-pub fn asks_for_containers(definition: &str) -> Option<bool> {
+pub fn mode(definition: &str) -> Option<Mode> {
     let definition: toml::Table = definition.parse().ok()?;
     let isolation = match definition.get("agents") {
         Some(agents) => agents.as_table()?.get("isolation"),
         None => None,
     };
     match isolation.map(toml::Value::as_str) {
-        None | Some(Some("shared")) => Some(false),
-        Some(Some("container")) => Some(true),
+        None | Some(Some("standard")) => Some(Mode::Standard),
+        Some(Some("sandbox")) => Some(Mode::Sandbox),
+        Some(Some("container")) => Some(Mode::Container),
         Some(_) => None,
     }
 }
@@ -133,6 +212,62 @@ mod tests {
         }
     }
 
+    #[test]
+    fn folders_of_programs_are_told_from_private_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        // The home is behind a link, as on some systems.
+        let real = dir.path().canonicalize().unwrap();
+        std::fs::create_dir_all(real.join("real/me/.cargo/bin")).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(real.join("real"), real.join("home")).unwrap();
+        let machine = Machine {
+            root: "/".into(),
+            home: Some(real.join("home/me")),
+            programs: None,
+            uid: None,
+            session: None,
+        };
+        let holds = |folder: PathBuf| holds_more(&machine, Path::new("/srv/projects"), &folder);
+        for private in [
+            "",
+            ".aws",
+            ".cache",
+            ".cargo",
+            ".config/gh",
+            ".gnupg",
+            ".gnupg/private-keys-v1.d",
+            ".local/share/containers",
+            ".local/share/containers/storage",
+            ".local/state/spillway",
+            ".ssh",
+        ] {
+            assert!(holds(real.join("real/me").join(private)), "{private}");
+        }
+        for programs in [
+            ".cargo/bin",
+            ".rustup",
+            ".local/share/claude",
+            ".cache/browsers",
+        ] {
+            assert!(!holds(real.join("real/me").join(programs)), "{programs}");
+        }
+        for system in [
+            "/", "/dev", "/dev/shm", "/sys", "/sys/fs", "/var", "/var/log", "/srv",
+        ] {
+            assert!(holds(system.into()), "{system}");
+        }
+        for programs in ["/opt/node-22", "/srv/tools"] {
+            assert!(!holds(programs.into()), "{programs}");
+        }
+        let elsewhere = Machine {
+            home: Some("/var/home/me".into()),
+            ..machine
+        };
+        let holds = |folder: &str| holds_more(&elsewhere, Path::new("/srv"), Path::new(folder));
+        assert!(!holds("/var/home/me/.cargo/bin"));
+        assert!(holds("/var/home/other/tools") && holds("/var/home/me/.ssh"));
+    }
+
     const CONTAINER: &str = "[agents]\nisolation = \"container\"\n";
 
     #[test]
@@ -145,20 +280,24 @@ mod tests {
         project(root, "one", Some(CONTAINER));
         project(root, "group/two", Some(CONTAINER));
         std::fs::write(root.join("group/.spillway-group"), "").unwrap();
+        project(root, "group/context", Some(CONTAINER));
         std::fs::create_dir(root.join("not-a-project")).unwrap();
         std::fs::write(root.join("file"), "").unwrap();
         let modes = isolation_modes(root);
-        assert_eq!((modes.container, modes.shared), (2, 0));
+        assert_eq!((modes.container, modes.standard), (2, 0));
         assert!(!modes.mixed());
-        assert!(!modes.ok());
-        assert!(modes.message().contains("cannot start"));
+        assert!(modes.message().contains("(2 container)"));
 
         project(root, "three", None);
         let modes = isolation_modes(root);
-        assert_eq!((modes.container, modes.shared), (2, 1));
+        assert_eq!((modes.container, modes.standard), (2, 1));
         assert!(modes.mixed());
-        assert!(!modes.ok());
-        assert!(modes.message().contains("2 container, 1 shared"));
+        assert!(modes.message().contains("2 container, 1 standard"));
+
+        project(root, "three", Some("[agents]\nisolation = \"sandbox\"\n"));
+        let modes = isolation_modes(root);
+        assert!(!modes.mixed());
+        assert!(modes.message().contains("(1 sandbox, 2 container)"));
     }
 
     #[test]
@@ -175,7 +314,10 @@ mod tests {
         }
         project(dir.path(), "f", Some("[agents]\nreviewer = {}"));
         let modes = isolation_modes(dir.path());
-        assert_eq!((modes.container, modes.shared, modes.unreadable), (0, 6, 5));
+        assert_eq!(
+            (modes.container, modes.standard, modes.unreadable),
+            (0, 6, 5)
+        );
         assert!(modes.message().contains("5 project definitions"));
     }
 }
