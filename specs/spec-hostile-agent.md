@@ -230,6 +230,10 @@ environment, each attempt ending in a refusal and a journal entry.
 - Reach the private network, another workspace's application, a destination not allowed.
 - Leave a process or a file behind after `workspace.down`.
 
+For container mode it is in `crates/spillway-env/tests/e2e_podman.rs` (the tests of an isolated
+agent): files, engine, network, neighbour, traps left in the worktree, process that goes on. What
+goes through the broker is not in it: an isolated agent has no access to the broker.
+
 Unit tests cover the broker's permission table (every command times every role, refused by
 default). The suite runs against each engine adapter.
 
