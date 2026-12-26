@@ -59,6 +59,9 @@ export function tauriClient(invoke: Invoke): DataClient {
     enableRule: (orchestrator, project, rule, environment, enabled) =>
       call("rule_enable", { orchestrator, project, rule, environment, enabled }),
     projectAgents: (environment, project) => call("project_agents", { environment, project }),
+    groups: () => call("groups"),
+    saveGroup: (values) => call("group_save", { ...values }),
+    syncGroup: (environment, group, context) => call("group_sync", { environment, group, context }),
     markRead: (ids) => call("mark_read", { ids }),
     probeEnvironment: (name, address) => call("environment_probe", { name, address }),
     addEnvironment: (name, address, fingerprint) =>

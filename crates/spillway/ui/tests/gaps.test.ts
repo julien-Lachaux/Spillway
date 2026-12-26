@@ -25,7 +25,7 @@ describe("the new screens", () => {
 
   it("gathers the projects of a group, and lists the others", async () => {
     mount(fakeClient(), "#/groups");
-    const row = (await page.findByRole("rowheader", { name: "tools" })).closest("tr")!;
+    const row = (await page.findByRole("rowheader", { name: /^tools/ })).closest("tr")!;
     expect(within(row).getByRole("link", { name: "tools/demo-cli" })).toBeTruthy();
     expect(main().getByRole("link", { name: "demo-api" })).toBeTruthy();
   });

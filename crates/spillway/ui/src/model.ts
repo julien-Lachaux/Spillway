@@ -4,9 +4,11 @@ import type { InjectionKey, Ref } from "vue";
 
 import type {
   EnvironmentSnapshot,
+  GroupValue,
   Issue,
   JournalEntry,
   JournalLine,
+  KnownGroup,
   Orchestrator,
   ProjectGroup,
   ProjectRules,
@@ -268,3 +270,19 @@ export const agentHref = (project: string, agent: string): string => href("proje
 /** An argv as it is read: an argument that is not plain is quoted. Nothing runs this text. */
 export const commandText = (argv: string[]): string =>
   argv.map((a) => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(a) ? a : JSON.stringify(a))).join(" ");
+
+/** A repository as GitHub names it; another forge keeps its name in front. */
+export const repositoryName = (remote: string) => remote.replace(/^github\//, "");
+
+/** `owner/repo`, or `<forge>/<owner>/…/<repo>`: the environment has the last word. */
+export function isRepository(value: string): boolean {
+  const parts = value.split("/");
+  const plain = parts.every((p) => /^[\w.-]+$/.test(p) && !p.includes("..") && p !== ".");
+  return plain && (parts.length === 2 || (parts.length > 2 && ["github", "gitlab"].includes(parts[0]!)));
+}
+
+/** The name of a new group; one that exists may have any name its environment took. */
+export const isGroupName = (name: string, exists: boolean) => exists || /^[a-z0-9][a-z0-9-]{0,99}$/.test(name);
+
+/** What a group is, when no environment contradicts it. */
+export const agreed = (group: KnownGroup): GroupValue | null => (group.values.length === 1 ? group.values[0]! : null);

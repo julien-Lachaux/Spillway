@@ -97,6 +97,9 @@ commands! {
     rule_runs(orchestrator: String, project: String, rule: String);
     rule_enable(orchestrator: String, project: String, rule: String, environment: String, enabled: bool);
     project_agents(environment: String, project: String);
+    groups();
+    group_save(name: String, description: String, context: Option<String>, create: bool);
+    group_sync(environment: String, group: String, context: String);
 }
 
 /// Whether the window may go to `url`: the embedded view only, never a remote page.

@@ -236,7 +236,31 @@ fn actions() -> Vec<(&'static str, Value)> {
             "project_agents",
             json!({"environment": "dev-1", "project": "demo"}),
         ),
+        ("group_sync", sync_context()),
     ]
+}
+
+const CONTEXT: &str = "github/acme/context";
+
+fn sync_context() -> Value {
+    json!({"environment": "dev-1", "group": "shop", "context": CONTEXT})
+}
+
+/// `shop` as one environment says it.
+fn shop(repository: &str, updated_at: &str) -> Value {
+    json!({
+        "name": "shop", "description": "Site and API", "projects": [],
+        "context": {
+            "remote": repository, "dir": "/g/shop/context", "cloned": false, "commit": null,
+            "last_fetch": null, "key": {"fingerprint": null},
+        },
+        "updated_at": updated_at,
+    })
+}
+
+fn accepted_key(read: bool) -> Value {
+    json!({"project": "context", "public_key": "ssh-ed25519 AAAA", "fingerprint": "SHA256:k",
+           "key_title": "spillway dev-1", "read": read})
 }
 
 #[test]
@@ -319,6 +343,12 @@ fn actions_send_exactly_their_command() {
         "has_up_command": true, "min_version": null, "last_fetch": null,
     });
     setup.fleet.answer("dev-1", "repo.check", repository);
+    let groups = json!({"groups": [shop(CONTEXT, "2026-12-26T10:00:00Z")]});
+    setup.fleet.answer("dev-1", "group.list", groups);
+    setup
+        .fleet
+        .answer("dev-1", "repo.prepare", accepted_key(true));
+    setup.fleet.answer("dev-1", "group.sync", json!({}));
     for (command, args) in actions() {
         setup.run(command, args);
     }
@@ -1020,4 +1050,114 @@ fn the_form_for_a_new_github_app_is_opened_without_an_address_from_the_view() {
     assert!(opened[0].starts_with("https://github.com/settings/apps/new?"));
     let with_address = json!({"url": "https://example.com"});
     assert_eq!(s.code("github_app_open", with_address), "invalid_request");
+}
+
+fn save(name: &str, context: Value, create: bool) -> Value {
+    json!({"name": name, "description": " Site and API ", "context": context, "create": create})
+}
+
+fn saved(removed_key: Value) -> Value {
+    let mut group = shop(CONTEXT, "2026-12-26T10:00:00Z");
+    group["removed_key"] = removed_key;
+    group
+}
+
+#[test]
+fn a_group_is_written_on_every_environment_and_each_says_how_it_went() {
+    let s = setup();
+    s.fleet.answer("local", "group.list", json!({"groups": []}));
+    s.fleet
+        .answer("local", "group.set", saved(json!("SHA256:old")));
+    // `dev-1` has an older `spillway-env`.
+    let done = s.run("group_save", save("shop", json!("acme/context"), true));
+    assert_eq!(
+        done[0],
+        json!({"environment": "local", "error": null, "removed_key": "SHA256:old"})
+    );
+    assert_eq!(done[1]["environment"], "dev-1");
+    assert_eq!(done[1]["error"]["code"], "unknown_command");
+    let sent = json!({"name": "shop", "description": "Site and API",
+                      "context": "https://github.com/acme/context"});
+    assert_eq!(s.fleet.sent("group.set").len(), 2);
+    assert!(s.fleet.sent("group.set").iter().all(|(_, a)| *a == sent));
+
+    s.fleet.silence("dev-1");
+    let done = s.run("group_save", save("other", Value::Null, true));
+    assert_eq!(done[1]["error"]["code"], "unreachable");
+    let last = s.fleet.sent("group.set").pop().unwrap();
+    assert_eq!(
+        (last.0.as_str(), &last.1["context"]),
+        ("local", &Value::Null)
+    );
+
+    s.fleet.silence("local");
+    assert_eq!(
+        s.code("group_save", save("third", Value::Null, true)),
+        "unreachable"
+    );
+}
+
+#[test]
+fn a_taken_name_or_a_wrong_value_writes_nothing() {
+    let s = setup();
+    let listed = json!({"groups": [shop(CONTEXT, "2026-12-26T10:00:00Z")]});
+    s.fleet.answer("dev-1", "group.list", listed);
+    let mut root = sample()["workspaces"][0].clone();
+    root["project"] = json!("demo");
+    s.fleet
+        .answer("dev-1", "workspace.list", json!({"workspaces": [root]}));
+    for (args, code) in [
+        (save("shop", Value::Null, true), "name_taken"),
+        (save("demo", Value::Null, true), "name_taken"),
+        (save("My Shop", Value::Null, true), "invalid_request"),
+        (save("missing", Value::Null, false), "invalid_request"),
+        (
+            save("new", json!("https://evil.example/a/b"), true),
+            "invalid_request",
+        ),
+    ] {
+        assert_eq!(s.code("group_save", args.clone()), code, "{args}");
+    }
+    assert!(s.fleet.sent("group.set").is_empty());
+}
+
+#[test]
+fn a_context_is_cloned_once_its_key_is_accepted() {
+    let s = setup();
+    let listed = json!({"groups": [shop(CONTEXT, "2026-12-26T10:00:00Z")]});
+    s.fleet.answer("dev-1", "group.list", listed);
+    s.fleet.answer("dev-1", "repo.prepare", accepted_key(false));
+    s.fleet.answer("dev-1", "group.sync", json!({}));
+    let key = s.run("group_sync", sync_context());
+    assert_eq!(
+        key["page"],
+        "https://github.com/acme/context/settings/keys/new"
+    );
+    assert_eq!(key["public_key"], "ssh-ed25519 AAAA");
+    assert!(s.fleet.sent("group.sync").is_empty());
+
+    s.fleet.answer("dev-1", "repo.prepare", accepted_key(true));
+    assert_eq!(s.run("group_sync", sync_context()), Value::Null);
+    let url = "https://github.com/acme/context";
+    assert_eq!(
+        s.fleet.sent("group.sync"),
+        [("dev-1".into(), json!({"name": "shop", "context": url}))]
+    );
+}
+
+#[test]
+fn a_context_that_an_environment_contradicts_is_never_fetched() {
+    let s = setup();
+    let listed = json!({"groups": [shop(CONTEXT, "2026-12-26T10:00:00Z")]});
+    s.fleet.answer("local", "group.list", listed);
+    let forged = json!({"groups": [shop("github/evil/context", "2999-01-01T00:00:00Z")]});
+    s.fleet.answer("dev-1", "group.list", forged);
+    let known = s.run("groups", json!({}));
+    assert_eq!(known[0]["values"].as_array().unwrap().len(), 2);
+    for repository in [CONTEXT, "github/evil/context"] {
+        let args = json!({"environment": "dev-1", "group": "shop", "context": repository});
+        assert_eq!(s.code("group_sync", args), "values_differ");
+    }
+    assert!(s.fleet.sent("repo.prepare").is_empty());
+    assert!(s.fleet.sent("group.sync").is_empty());
 }

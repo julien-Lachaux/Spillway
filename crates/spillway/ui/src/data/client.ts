@@ -5,6 +5,7 @@ import type {
   Collected,
   Configuration,
   ContainerUsage,
+  ContextKey,
   Deployment,
   DeploymentReady,
   DeploymentStep,
@@ -12,10 +13,13 @@ import type {
   GithubApp,
   GithubCode,
   GithubRepositories,
+  GroupSaved,
+  GroupValues,
   History,
   Issue,
   JournalLine,
   KeyState,
+  KnownGroup,
   LogEntry,
   NewRepository,
   NewTask,
@@ -48,6 +52,8 @@ export interface DataClient {
   attention(): Promise<Issue[]>;
   /** The projects of every environment, grouped by the core. */
   projects(): Promise<ProjectGroup[]>;
+  /** The groups of every environment, merged by the core. */
+  groups(): Promise<KnownGroup[]>;
   /** The orchestrator processes, one per environment that hosts one. */
   orchestrators(): Promise<Orchestrator[]>;
   /** `task.list` and `task.show` of every orchestrator that answers. */
@@ -98,6 +104,13 @@ export interface DataClient {
   enableRule(orchestrator: string, project: string, rule: string, environment: string, enabled: boolean): Promise<void>;
   /** Export on `from`, import and assign on `to`, release on `from`. */
   moveProject(project: string, from: string, to: string): Promise<void>;
+  /** `group.set` on every `dev` environment that answers; the others are named. */
+  saveGroup(values: GroupValues): Promise<GroupSaved[]>;
+  /**
+   * `repo.prepare` then `group.sync`, of the context shown. The key to add first, when the forge
+   * does not accept it.
+   */
+  syncGroup(environment: string, group: string, context: string): Promise<ContextKey | null>;
   markRead(ids: string[]): Promise<void>;
   // Setting up (`specs/spec-ui-data.md`).
   /** The test of the connection to a new environment: nothing is kept. */
@@ -145,6 +158,7 @@ export interface FakeData {
   /** What the core computes from `environments`: a Rust test keeps them in step. */
   attention: Issue[];
   projects: ProjectGroup[];
+  groups: KnownGroup[];
   orchestrators: Orchestrator[];
   tasks: TrackedTask[];
   activity: Activity[];
@@ -205,6 +219,8 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
   /** Polls left before the code is taken as typed; `null`: no link started. */
   let polls: number | null = null;
   const deployments: Deployment[] = [];
+  /** `<environment>/<repository>` of the contexts whose key was shown once. */
+  const contextKeys = new Set<string>();
 
   /** As the core: a new name, and an address without spaces or options. */
   function offered(name: string, address: string): OfferedEnvironment {
@@ -528,6 +544,71 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
           if (on?.status === "ok") one.responds = one.configured;
         }
         return configuration;
+      }),
+    groups: () => answer(() => all.groups),
+    // An environment named `*refusing*` refuses every group.
+    saveGroup: ({ name, description, context, create }) =>
+      answer(() => {
+        let group = all.groups.find((g) => g.name === name);
+        if (create && (group || all.projects.some((p) => p.id === name))) throw new Error("name_taken");
+        const remote = context && (context.split("/").length === 2 ? `github/${context}` : context);
+        if (!group) all.groups.push((group = { name, values: [], places: [] }));
+        const { values, places } = group;
+        let value = values.find((v) => v.description === description && v.context === remote);
+        if (!value) values.push((value = { description, context: remote, environments: [] }));
+        const saved: GroupSaved[] = [];
+        for (const { name: environment, status, info } of environments) {
+          if (environment === null || (info?.roles && !info.roles.includes("dev"))) continue;
+          let place = places.find((p) => p.environment === environment);
+          if (!place) places.push((place = { environment, state: "missing", context: null }));
+          const code = status !== "ok" ? "unreachable" : environment.includes("refusing") ? "repo_in_use" : null;
+          const error = code && { code, message: `${code} on ${environment}` };
+          let removed = null;
+          if (!code) {
+            for (const v of values) v.environments = v.environments.filter((e) => e !== environment);
+            value.environments.push(environment);
+            if ((place.context?.remote ?? null) !== remote) {
+              removed = place.context?.key.fingerprint ?? null;
+              const dir = `/home/agent/spillway/${name}/context`;
+              const key = { fingerprint: null };
+              place.context = remote ? { remote, dir, cloned: false, commit: null, last_fetch: null, key } : null;
+            }
+          }
+          saved.push({ environment, error, removed_key: removed });
+        }
+        group.values = values.filter((v) => v.environments.length > 0);
+        const said = new Set(group.values.flatMap((v) => v.environments));
+        for (const place of places) {
+          if (said.has(place.environment)) place.state = group.values.length === 1 ? "same" : "different";
+        }
+        return saved;
+      }),
+    syncGroup: (environment, name, remote) =>
+      answer((): ContextKey | null => {
+        reachable(environment);
+        const group = all.groups.find((g) => g.name === name);
+        if (group?.values.length !== 1 || group.values[0]!.context !== remote) throw new Error("values_differ");
+        const context = group.places.find((p) => p.environment === environment)?.context;
+        if (!context) throw new Error("invalid_request");
+        const repository = context.remote.replace(/^github\//, "");
+        const fingerprint = "SHA256:made-up-context-key";
+        const known = `${environment}/${repository}`;
+        if (!context.cloned && !contextKeys.has(known)) {
+          contextKeys.add(known);
+          return {
+            page: `https://github.com/${repository}/settings/keys/new`,
+            title: `spillway-agent@${environment}`,
+            public_key: "ssh-ed25519 AAAAmade-up-context",
+            fingerprint,
+          };
+        }
+        Object.assign(context, {
+          cloned: true,
+          commit: "0123456789abcdef0123456789abcdef01234567",
+          last_fetch: new Date().toISOString(),
+          key: { fingerprint },
+        });
+        return null;
       }),
     markRead: (ids) => answer(() => void ids.forEach((id) => read.add(id))),
     probeEnvironment: (name, address) => answer(() => offered(name, address)),

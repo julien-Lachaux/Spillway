@@ -90,6 +90,42 @@
           "last_fetch": null
         }
       ],
+      "groups": [
+        {
+          "name": "site",
+          "description": "Site public et son API",
+          "context": {
+            "remote": "github/acme/site-context",
+            "dir": "/home/agent/spillway/site/context",
+            "cloned": false,
+            "commit": null,
+            "last_fetch": null,
+            "key": {
+              "fingerprint": null
+            }
+          },
+          "projects": [],
+          "updated_at": "2026-12-22T09:00:00Z"
+        },
+        {
+          "name": "tools",
+          "description": "Outils internes et leur bibliothèque",
+          "context": {
+            "remote": "github/acme/tools-context",
+            "dir": "/home/agent/spillway/tools/context",
+            "cloned": true,
+            "commit": "4f1c2d3e5a6b7c8d9e0f1a2b3c4d5e6f70819203",
+            "last_fetch": "2026-12-23T07:30:00Z",
+            "key": {
+              "fingerprint": "SHA256:made-up-tools-key"
+            }
+          },
+          "projects": [
+            "tools/demo-cli"
+          ],
+          "updated_at": "2026-12-22T09:00:00Z"
+        }
+      ],
       "workspaces": [
         {
           "slug": "demo-site-fix-login",
@@ -206,6 +242,40 @@
           "has_up_command": true,
           "min_version": "0.1.0",
           "last_fetch": "2026-12-23T07:00:00Z"
+        }
+      ],
+      "groups": [
+        {
+          "name": "site",
+          "description": "Site public et son API",
+          "context": {
+            "remote": "github/acme/other-context",
+            "dir": "/home/agent/spillway/site/context",
+            "cloned": false,
+            "commit": null,
+            "last_fetch": null,
+            "key": {
+              "fingerprint": null
+            }
+          },
+          "projects": [],
+          "updated_at": "2026-12-23T06:00:00Z"
+        },
+        {
+          "name": "tools",
+          "description": "Outils internes et leur bibliothèque",
+          "context": {
+            "remote": "github/acme/tools-context",
+            "dir": "/home/agent/spillway/tools/context",
+            "cloned": false,
+            "commit": null,
+            "last_fetch": null,
+            "key": {
+              "fingerprint": null
+            }
+          },
+          "projects": [],
+          "updated_at": "2026-12-22T09:00:00Z"
         }
       ],
       "workspaces": [
@@ -326,6 +396,7 @@
           "last_fetch": "2026-12-22T17:00:00Z"
         }
       ],
+      "groups": [],
       "workspaces": [
         {
           "slug": "demo-api-feat-tokens",
@@ -357,6 +428,7 @@
       "stats": null,
       "checks": null,
       "repositories": null,
+      "groups": null,
       "workspaces": null
     },
     {
@@ -371,6 +443,7 @@
       "stats": null,
       "checks": null,
       "repositories": null,
+      "groups": null,
       "workspaces": null
     },
     {
@@ -384,6 +457,7 @@
       "stats": null,
       "checks": null,
       "repositories": null,
+      "groups": null,
       "workspaces": null
     }
   ],

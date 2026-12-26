@@ -20,8 +20,8 @@ export type Screen = (typeof screens)[number];
 /** The sections of the sidebar. Tasks are a tab of the orchestrator; activity is in the palette. */
 export type Section = Exclude<Screen, "tasks" | "activity">;
 export const sections = screens.filter((s): s is Section => s !== "tasks" && s !== "activity");
-/** Screens outside the sections: the first launch, and the three things it asks for. */
-export const places = ["welcome", "add-environment", "link-github", "new-project"] as const;
+/** Screens outside the sections: the first launch, the three things it asks for, and a new group. */
+export const places = ["welcome", "add-environment", "link-github", "new-project", "new-group"] as const;
 export type Place = Screen | (typeof places)[number];
 
 export interface Route {

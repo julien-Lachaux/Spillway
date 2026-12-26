@@ -9,6 +9,7 @@ use serde_json::{Map, Value};
 use spillway::client::Problem;
 use spillway::transport::Program;
 use spillway_common::environment::{Check, EnvironmentInfo, EnvironmentStats};
+use spillway_common::group::Group;
 use spillway_common::repository::Repository;
 use spillway_common::workspace::Workspace;
 use spillway_routing::plain;
@@ -32,6 +33,7 @@ fn empty(member: &Member, status: Status, reason: Option<String>) -> Snapshot {
         stats: None,
         checks: None,
         repositories: None,
+        groups: None,
         revoked_keys: Vec::new(),
         workspaces: None,
     }
@@ -89,6 +91,7 @@ fn read(fleet: &impl Fleet, member: &Member) -> Snapshot {
             ask::<Vec<Check>>(fleet, name, "environment.check", none(), Some("checks")).ok();
         snapshot.repositories =
             ask::<Vec<Repository>>(fleet, name, "repo.list", none(), Some("repositories")).ok();
+        snapshot.groups = ask::<Vec<Group>>(fleet, name, "group.list", none(), Some("groups")).ok();
     }
     if let Some(problem) = failed {
         snapshot.status = status_of(&problem);
@@ -151,6 +154,7 @@ fn settle(store: &Store, snapshot: &mut Snapshot, at: i64) -> Result<(), Command
         snapshot.workspaces.as_ref(),
         at,
     )?;
+    keep(store, name, Kind::Groups, snapshot.groups.as_ref(), at)?;
     let answered = snapshot.info.is_some() || snapshot.workspaces.is_some();
     let mut latest = answered.then_some(at);
     // An environment that answers shows nothing old: what it did not say stays unknown.
@@ -172,6 +176,7 @@ fn settle(store: &Store, snapshot: &mut Snapshot, at: i64) -> Result<(), Command
             &mut snapshot.workspaces,
             &mut latest,
         )?;
+        recall(store, name, Kind::Groups, &mut snapshot.groups, &mut latest)?;
         if snapshot.version.is_none() {
             snapshot.version = snapshot.info.as_ref().map(|i| i.version.clone());
         }

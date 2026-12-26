@@ -52,6 +52,9 @@ const COMMANDS: &[&str] = &[
     "rule_runs",
     "rule_enable",
     "project_agents",
+    "groups",
+    "group_save",
+    "group_sync",
 ];
 
 fn main() {

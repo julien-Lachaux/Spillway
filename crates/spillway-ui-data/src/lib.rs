@@ -7,6 +7,7 @@
 mod attention;
 mod curves;
 mod error;
+mod groups;
 mod migrations;
 mod name;
 mod projects;
@@ -21,6 +22,7 @@ pub use attention::{
 };
 pub use curves::{step_for, CurveCache, Range};
 pub use error::Error;
+pub use groups::{groups, GroupValue, KnownGroup, Place, PlaceState};
 pub use projects::{projects, Project};
 pub use purge::{Purged, READ_MARK_DAYS};
 pub use reading::{reading, Reading};
