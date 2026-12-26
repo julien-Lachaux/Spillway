@@ -103,9 +103,9 @@ dernière partie.
 
 ## Ce que fait `serve`
 
-**Pas encore sans surveillance** (décision de l'opérateur, 2026-12-26) : tant que les approbations n'appartiennent pas
-au compte opérateur ([spec](../../specs/spec-hostile-agent.md#order)), un agent peut en fabriquer une. Restez présent
-pendant que `serve` fait tourner des tâches.
+**Pas encore sans surveillance** (décision de l'opérateur, 2026-12-26) : l'étape 1 de la
+[spec](../../specs/spec-hostile-agent.md#order) vient d'abord. Restez présent pendant que `serve` fait tourner
+des tâches.
 
 Toutes les 5 secondes, la tâche la plus ancienne d'abord :
 
@@ -224,4 +224,4 @@ fichier JSON par tâche. Les consignes peuvent contenir du code privé : le doss
 ou `failed` est retirée 90 jours après sa dernière entrée de journal ; une tâche `done` dont le workspace reste à
 supprimer est gardée. Au démarrage, `serve` reprend d'après les fichiers : une tâche en cours dont la session a disparu
 est une tentative en échec (`interrupted`).
-<!-- translates: b4d5ba0ded07b2345b58cd9d163a138530a9555c -->
+<!-- translates: 4c27a3590e9eff6d1a385ae8aab5e369771e2dd5 -->
