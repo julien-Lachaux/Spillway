@@ -109,7 +109,9 @@ dans `project ls`. Si le projet déclare des commandes, l'environnement vous dem
 d'abord, sur cet environnement :
 `spillway-env project approve <project> --actor operator` les affiche avec leur empreinte, et la même
 commande avec `--fingerprint <fingerprint>` les approuve, avec le contenu des scripts qu'elles lancent
-([ce que couvre une approbation](spillway-env.md#approbation-des-commandes-du-projet)).
+([ce que couvre une approbation](spillway-env.md#approbation-des-commandes-du-projet)). Sur un environnement
+distant, le compte opérateur approuve une copie que remet le compte des agents (`project review`, puis
+`project approve --from`) : la même section donne les commandes.
 
 Sur un autre environnement, la même commande `deploy` saute l'adoption.
 
@@ -139,4 +141,4 @@ spillway project key acme/demo --env dev-server-1 --rotate   # new key, to add b
 ```
 
 Après une rotation, supprimez l'ancienne clé sur GitHub (son empreinte est affichée).
-<!-- translates: 8d4ce5a5a1f546fa34712578a83b16af0810fea5 -->
+<!-- translates: 11b6ea13bfab861981e66aa1a13fd444e7cf716d -->

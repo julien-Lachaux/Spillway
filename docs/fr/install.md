@@ -19,8 +19,13 @@ Chaque environnement reçoit les binaires de ses rôles :
 | `runner` | `spillway-project` |
 | `orchestrator` | `spillway-orchestrator` |
 
-Les rôles sont ceux des réglages de l'environnement. `--roles` ne sert qu'à un environnement qui n'en
-déclare encore aucun.
+Les rôles sont ceux des réglages de l'environnement. `--roles` sert à la première installation, quand
+ils n'en déclarent encore aucun : une fois les binaires en place, `install` y écrit les rôles, et
+`spillway-env setup` les garde. Pour les changer ensuite, voir la fin de
+la [première installation](#première-installation).
+
+Sur un environnement distant, `install` ne crée pas le fichier de réglages (`bootstrap.sh` s'en
+charge). Sans ce fichier, il dit que les rôles restent à déclarer.
 
 ## Première installation
 
@@ -31,7 +36,7 @@ ci-dessous appartienne à root.
 
 ```bash
 VERSION=x.y.z                      # an exact version, never "latest"
-ROLES=dev                          # on a workstation: sensei,dev
+ROLES=dev                          # or dev,orchestrator; on a workstation: sensei,dev
 base=https://github.com/julien-Lachaux/Spillway/releases/download/v$VERSION
 cd "$(mktemp -d)"
 file=spillway-env                  # on ARM64: spillway-env-aarch64-unknown-linux-gnu
@@ -41,10 +46,9 @@ grep " $file\$" checksums.txt | sha256sum --check --strict &&
   "./$file" install --version "$VERSION" --roles "$ROLES"
 ```
 
-`--roles` choisit seulement les binaires : il ne déclare pas les rôles. [`setup`](spillway-env.md), à lancer
-ensuite, déclare `sensei,dev` sur un poste et `dev` sur un environnement distant. Pour d'autres rôles,
-changez-les après `setup` : `spillway env set-roles <name> dev,orchestrator` depuis le poste, ou
-`spillway-env environment request-roles` sur un poste lui-même.
+`install` déclare ces rôles, et [`setup`](spillway-env.md), à lancer ensuite, les garde. Pour les changer
+plus tard : `spillway env set-roles <name> dev,orchestrator` depuis le poste, ou `spillway-env
+environment request-roles` sur un poste lui-même.
 
 ## Mise à jour
 
@@ -104,4 +108,4 @@ si un binaire ne répond pas. Il n'installe rien tant que la clé publique des r
 [les demandes et le service de mise à jour](spillway-env.md#demandes-et-service-de-mise-à-jour).
 
 Pour la CI d'un projet, voir [spillway-project](spillway-project.md#ci).
-<!-- translates: 2498b87ebd4cd9d397560e5b7f3b734f6343e185 -->
+<!-- translates: 34afc5368b12b3ff5ced942fc5c40d2818d811b1 -->

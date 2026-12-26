@@ -4,6 +4,7 @@
 import { nextTick, reactive, ref, useId, useTemplateRef, watch } from "vue";
 
 import { usePerform } from "../actions";
+import DialogAction from "../components/DialogAction.vue";
 import type { DataClient } from "../data/client";
 import type { OfferedEnvironment, Role } from "../data/types";
 import { CommandFailure, explain, type Explained } from "../failure";
@@ -146,7 +147,7 @@ async function add(): Promise<void> {
 </script>
 
 <template>
-  <form v-if="step === 'form'" class="form" novalidate @submit.prevent="test">
+  <form v-if="step === 'form'" :id="`${id}-test`" class="form" novalidate @submit.prevent="test">
     <p class="detail">{{ say.environmentLead }}</p>
     <!-- This computer is always there: only a server can be added. -->
     <fieldset class="choices">
@@ -198,10 +199,12 @@ async function add(): Promise<void> {
       <div role="alert"><p><strong>{{ failure.text }}</strong></p></div>
       <p v-if="failure.detail" class="detail"><code>{{ failure.detail }}</code></p>
     </div>
-    <p class="actions"><button type="submit" class="primary" :aria-disabled="busy">{{ text.testConnection }}</button></p>
+    <DialogAction>
+      <button type="submit" class="primary" :form="`${id}-test`" :aria-disabled="busy">{{ text.testConnection }}</button>
+    </DialogAction>
   </form>
 
-  <form v-else-if="step === 'confirm' && offered" class="form" @submit.prevent="add">
+  <form v-else-if="step === 'confirm' && offered" :id="`${id}-add`" class="form" @submit.prevent="add">
     <h2 ref="heading" tabindex="-1">{{ say.confirmTitle }}</h2>
     <dl>
       <dt>{{ say.name }}</dt>
@@ -224,10 +227,10 @@ async function add(): Promise<void> {
       <input v-model="confirmed" type="checkbox" />
       {{ text.confirmFingerprint }}
     </label>
-    <p class="actions">
+    <DialogAction>
       <button type="button" :aria-disabled="busy" @click="back">{{ say.back }}</button>
-      <button type="submit" class="primary" :aria-disabled="busy || !confirmed">{{ offered.blocked ? text.addAnyway : text.add }}</button>
-    </p>
+      <button type="submit" class="primary" :form="`${id}-add`" :aria-disabled="busy || !confirmed">{{ offered.blocked ? text.addAnyway : text.add }}</button>
+    </DialogAction>
   </form>
 
   <template v-else-if="step === 'roles'">

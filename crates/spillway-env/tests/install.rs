@@ -236,6 +236,72 @@ fn root_installs_the_declared_roles_of_a_remote_environment() {
     assert_eq!(done["unneeded"][0], "spillway-orchestrator");
 }
 
+const REMOTE_SETTINGS: &str = "root/etc/spillway/environment.conf";
+const LOCAL_SETTINGS: &str = "home/.config/spillway/environment.conf";
+
+#[test]
+fn the_roles_of_a_first_install_are_those_of_the_environment_after_setup() {
+    let m = Machine::new();
+    m.publish("1.0.0");
+    m.publish("1.1.0");
+    m.write(REMOTE_SETTINGS, "# mine\nSPILLWAY_ENV_NAME=dev-server-1\n");
+    let done = m.ok(0, "install --version 1.0.0 --roles dev,orchestrator");
+    assert_eq!(done["roles_declared"], true);
+    let text = "# mine\nSPILLWAY_ENV_NAME=dev-server-1\nSPILLWAY_ROLES=dev,orchestrator\n";
+    assert_eq!(m.read(REMOTE_SETTINGS), text);
+    let mode = fs::metadata(m.path(REMOTE_SETTINGS)).unwrap().permissions();
+    assert_eq!(mode.mode() & 0o777, 0o644);
+
+    assert_eq!(m.ok(0, "setup")["roles"], "dev,orchestrator");
+    assert_eq!(m.read(REMOTE_SETTINGS), text);
+    // The roles may be repeated, in any order, and are not needed any more.
+    m.ok(0, "install --version 1.0.0 --roles orchestrator,dev");
+    m.ok(0, "install --version 1.1.0");
+    assert!(m
+        .read(&format!("{SYSTEM_BIN}/spillway-orchestrator"))
+        .contains("1.1.0"));
+    let (code, _) = m.refused(0, "install --version 1.1.0 --roles dev");
+    assert_eq!(code, "invalid_request");
+    assert_eq!(m.read(REMOTE_SETTINGS), text);
+}
+
+#[test]
+fn a_workstation_declares_the_roles_of_its_first_install() {
+    let m = Machine::new();
+    m.publish("1.0.0");
+    let (_, message) = m.refused(USER, "install --version 9.9.9 --roles sensei,dev");
+    assert!(message.contains("checksums"), "{message}");
+    assert_eq!(m.read(LOCAL_SETTINGS), "", "a failed install declares none");
+
+    m.ok(USER, "install --version 1.0.0 --roles sensei,dev");
+    assert_eq!(m.read(LOCAL_SETTINGS), "SPILLWAY_ROLES=sensei,dev\n");
+    let mode = fs::metadata(m.path(LOCAL_SETTINGS)).unwrap().permissions();
+    assert_eq!(mode.mode() & 0o777, 0o600);
+}
+
+#[test]
+fn root_without_a_settings_file_is_told_that_the_roles_are_not_declared() {
+    let m = Machine::new();
+    m.publish("1.0.0");
+    let done = m.ok(0, "install --version 1.0.0 --roles dev,orchestrator");
+    assert_eq!(done["roles_declared"], false);
+    assert!(!m.path(REMOTE_SETTINGS).exists());
+    let o = m.run(0, "install --version 1.0.0 --roles dev,orchestrator");
+    let text = String::from_utf8_lossy(&o.stdout);
+    assert!(text.contains("SPILLWAY_ROLES=dev,orchestrator"), "{text}");
+}
+
+#[test]
+fn a_remote_environment_is_never_the_sensei() {
+    let m = Machine::new();
+    m.publish("1.0.0");
+    m.write(REMOTE_SETTINGS, "SPILLWAY_ENV_NAME=dev-server-1\n");
+    let (code, message) = m.refused(0, "install --version 1.0.0 --roles sensei,dev");
+    assert_eq!(code, "invalid_request", "{message}");
+    assert!(m.files(SYSTEM_BIN).is_empty());
+    assert!(!m.read(REMOTE_SETTINGS).contains("ROLES"));
+}
+
 #[test]
 fn a_wrong_checksum_installs_nothing_and_keeps_what_was_there() {
     let m = Machine::new();

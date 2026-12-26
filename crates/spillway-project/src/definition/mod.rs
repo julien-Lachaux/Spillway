@@ -6,6 +6,7 @@
 //! rejected value in a message.
 
 mod agents;
+mod containers;
 mod files;
 mod github;
 mod isolation;
@@ -26,6 +27,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 pub use agents::{agent_settings, AgentSettings};
+pub use containers::{workspace_containers, WorkspaceContainer, WorktreeAccess};
 pub use files::{DiskFiles, FileStatus, ProjectFiles};
 pub use github::{github_settings, GithubRule, GithubSettings, PullRequestRule, ReviewChecks};
 pub use isolation::{set_isolation, ISOLATIONS};

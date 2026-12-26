@@ -82,7 +82,7 @@ function clear(): void {
           <tr v-for="{ orchestrator, task, runsOn } in shown" :key="`${orchestrator}/${task.id}`">
             <th scope="row">
               <a :href="href('tasks', `${orchestrator}/${task.id}`)">{{ task.title }}</a>
-              <span class="detail mono">{{ text.branchLevel(task.branch, task.level) }}</span>
+              <span class="detail mono">{{ text.branchLevel(task.branch, task.level, task.state === 'waiting') }}</span>
             </th>
             <td>{{ task.project }}</td>
             <td>
