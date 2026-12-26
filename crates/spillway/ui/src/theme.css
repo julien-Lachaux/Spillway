@@ -2246,8 +2246,9 @@ tr.is-stale > td a {
 }
 
 .banner[data-severity="info"] {
-  border-color: color-mix(in oklab, var(--color-muted) 40%, transparent);
-  border-left-color: var(--color-muted);
+  border-color: color-mix(in oklab, var(--color-info) 40%, transparent);
+  border-left-color: var(--color-info);
+  background: color-mix(in oklab, var(--color-info) 6%, var(--color-surface));
 }
 
 .kv dl,
@@ -2419,8 +2420,35 @@ tr.is-stale > td a {
   color: var(--color-warning);
 }
 
+.rule-list {
+  margin: 0;
+  padding: 4px 14px;
+  list-style: none;
+}
+
+.rule-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 0;
+}
+
+.rule-list li + li {
+  border-top: 1px solid var(--color-line);
+}
+
+.rule-list p {
+  margin: 2px 0 0;
+}
+
 .rule-list a + .badge {
   margin-left: 10px;
+}
+
+.rule-list .chips {
+  align-items: center;
 }
 
 .rule-places {
