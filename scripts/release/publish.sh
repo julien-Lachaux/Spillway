@@ -2,7 +2,7 @@
 # On the operator's workstation: publish the signed draft release of a tag, after checking its
 # files and its signature again. Publishing cannot be undone: releases are immutable, so a missing
 # or wrong signature could not be added or replaced afterwards.
-# Run from a clone of Spillway, with `gh` logged in. See docs/releases.md.
+# Run from a clone of Spillway, with `gh` logged in. See docs/en/releases.md.
 # usage: publish.sh <tag> <public-key>
 set -euo pipefail
 

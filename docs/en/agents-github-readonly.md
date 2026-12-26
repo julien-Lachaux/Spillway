@@ -1,5 +1,7 @@
 # Read-only GitHub access for agents
 
+[Français](../fr/agents-github-readonly.md)
+
 Agents read GitHub (pull requests, runs, `git fetch`) with a **read-only fine-grained token**.
 GitHub itself refuses their writes. Only the operator's own session writes to GitHub.
 

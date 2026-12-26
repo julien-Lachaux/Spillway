@@ -1,8 +1,10 @@
 # The desktop application
 
+[Français](../fr/desktop.md)
+
 The Tauri 2 shell (`crates/spillway/src-tauri`, package `spillway-desktop`) is one window that shows
 the view (`crates/spillway/ui`) and runs the commands of `spillway-ui-commands`
-([spec](../specs/spec-ui-data.md)). [Releases](releases.md) ship it for Linux and Windows, on
+([spec](../../specs/spec-ui-data.md)). [Releases](releases.md) ship it for Linux and Windows, on
 x86_64 and ARM64; it can also be built from the sources.
 
 It is its own Cargo workspace with its own `Cargo.lock`: it needs the system webview, which the
@@ -54,7 +56,7 @@ checks its list of commands, its permissions, its content security policy and it
 ## Setting up from the window
 
 The application adds an environment, links and unlinks GitHub, and creates or deploys a project, as
-the command line does ([spec](../specs/spec-ui-data.md#setting-up-environment-github-link-project)).
+the command line does ([spec](../../specs/spec-ui-data.md#setting-up-environment-github-link-project)).
 
 - **Votre GitHub App**, in the first launch, the linking page and **Configuration > GitHub**, opens
   GitHub's form already filled in and saves the client id of [your app](projects.md#your-github-app-once).

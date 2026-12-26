@@ -5,6 +5,7 @@
 //! [`Capabilities`], never on the engine kind.
 //!
 //! - [`agent`]: the container of a containerised agent.
+//! - [`gateway`]: the only way out of an isolated container.
 //! - [`instance`]: the application a runner starts for a project's end-to-end tests.
 //! - [`posture`]: the security audit of containers that a project command started.
 //! - [`workspace`]: which objects belong to a workspace, their audit, cleanup, stats, logs.
@@ -15,6 +16,7 @@ pub mod agent;
 mod capabilities;
 mod engine;
 mod error;
+pub mod gateway;
 pub mod instance;
 mod labels;
 mod names;

@@ -1,5 +1,7 @@
 # Environments and workspaces from the workstation
 
+[Français](../fr/environments.md)
+
 `spillway env` and `spillway workspace` send the same commands to every environment: a direct
 call of `spillway-env` for `local` (this workstation, always listed), SSH for the others. The
 commands of the environment are those of [its contract](spillway-env.md).
