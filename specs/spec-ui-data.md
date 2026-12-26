@@ -134,8 +134,11 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `list_tasks` | | tasks | orchestrator `task.list`, `task.show` |
 | `activity` | | events, newest first | orchestrator `event.list` |
 | `journal` | | attempt events | `journal.export` of each environment |
-| `configuration` | | thresholds, shortcuts, providers, `welcome`, `version` (the client's) | client settings, `provider.list` |
-| `provider_test` | | as `configuration` | `provider.list` with `test: true` |
+| `configuration` | | thresholds, shortcuts, providers, `welcome`, `defaults`, `version` (the client's) | client settings, `provider.list` |
+| `provider_test` | `provider?` | as `configuration` | `provider.list` with `test: true` |
+| `model_matrix` | | `{levels, models, problem}`, the models in the order of the pick | the workstation's `routing.toml` |
+| `latest_release` | | `{latest}`, `null` when none is published | the public list of releases |
+| `environment_update` | `environment`, `version` | `{pending}`; refused unless `version` is stable and newer | `environment.request-update` |
 | `rules` | | `{items, missing}`: the rules of each project with their switches, and the orchestrators that did not give theirs | orchestrator `rule.list` |
 | `rule_runs` | `orchestrator`, `project`, `rule` | passes, newest first | orchestrator `rule.runs` |
 | `project_agents` | `environment`, `project` | `{base, defined, agents}`: each agent of the catalogue, active or not and why | `project.definition`, `spillway-project` catalogue |
@@ -162,7 +165,7 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `task_create` | `orchestrator`, `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | `task.create`; answers with the task's id |
 | `rule_enable` | `orchestrator`, `project`, `rule`, `environment`, `enabled` | `rule.enable` |
 | `project_move` | `project`, `from`, `to` | as `spillway task move`: `project.export`, `project.import`, `project.assign`, `project.release` |
-| `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `environment_thresholds?`, `shortcuts?`, `welcome?` | client settings; what is not given is kept |
+| `save_configuration` | `shortcuts_enabled?`, `thresholds?`, `environment_thresholds?`, `shortcuts?`, `welcome?`, `defaults?` | client settings; what is not given is kept |
 | `mark_read` | `ids` | the database |
 
 An action that removes or stops something is confirmed in the view first; a deletion also needs a

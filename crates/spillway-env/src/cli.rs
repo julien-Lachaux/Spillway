@@ -92,7 +92,7 @@ Commands:
   workspace tests-show <slug> [--tail <n>]
   workspace changes <slug> --base <ref>
                       head commit, clean or not, files changed since the base
-  provider check [--test]
+  provider check [--test] [--provider <name>]
                       providers of agents configured here; --test runs their test
   journal export [--since YYYY-MM-DD]
                       events of the attempt journal (read-only)

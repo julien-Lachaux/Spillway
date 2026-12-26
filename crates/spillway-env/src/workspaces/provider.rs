@@ -29,6 +29,22 @@ pub struct Provider {
     pub command: Vec<String>,
     /// The argv that exits 0 when the provider answers.
     pub test: Option<Vec<String>>,
+    /// The quota of the subscription or free access, in the operator's words: shown, never read.
+    pub quota: Option<String>,
+    /// The operator's remark about this provider: shown, never read.
+    pub note: Option<String>,
+}
+
+const MAX_SHOWN_CHARS: usize = 200;
+
+/// One line of bounded length: a display text never blocks the file it is in.
+fn shown(text: &str) -> Option<String> {
+    let line: String = text
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_SHOWN_CHARS)
+        .collect();
+    Some(line.trim().to_string()).filter(|l| !l.is_empty())
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -93,14 +109,24 @@ pub struct ProviderState {
     pub configured: bool,
     /// `null`: not tested.
     pub responds: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quota: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
-pub async fn check(context: &Context<'_>, test: bool) -> Result<Output, ContractError> {
+/// `only`: with `test`, the one provider whose test command runs.
+pub async fn check(
+    context: &Context<'_>,
+    test: bool,
+    only: Option<&str>,
+) -> Result<Output, ContractError> {
     let mut providers = Vec::new();
     for (name, provider) in load(context.machine, context.settings.kind)? {
         let configured = program(context.machine, &provider.command[0]).is_some();
         let mut responds = None;
-        if let Some(argv) = provider.test.as_ref().filter(|_| test) {
+        let asked = test && only.is_none_or(|only| only == name);
+        if let Some(argv) = provider.test.as_ref().filter(|_| asked) {
             let args: Vec<&str> = argv[1..].iter().map(String::as_str).collect();
             responds = Some(match program(context.machine, &argv[0]) {
                 Some(path) => process::run(context.machine, &path, &args, TEST_LIMIT)
@@ -113,7 +139,24 @@ pub async fn check(context: &Context<'_>, test: bool) -> Result<Output, Contract
             provider: name,
             configured,
             responds,
+            quota: provider.quota.as_deref().and_then(shown),
+            note: provider.note.as_deref().and_then(shown),
         });
     }
     Ok(Output::Providers { providers })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_shown_text_is_one_bounded_line() {
+        assert_eq!(shown("  40 a minute\u{1b}\n"), Some("40 a minute".into()));
+        assert_eq!(shown("\n  "), None);
+        assert_eq!(
+            shown(&"é".repeat(300)).map(|q| q.chars().count()),
+            Some(200)
+        );
+    }
 }

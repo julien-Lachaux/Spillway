@@ -77,6 +77,14 @@ fn standing(version: &str, latest: Option<&Version>) -> Standing {
     }
 }
 
+/// Whether `wanted` is a stable release newer than `installed`: the only version an update may
+/// be asked to.
+pub fn is_update(installed: &str, wanted: &str) -> bool {
+    Version::parse(wanted).is_ok_and(|w| {
+        w.pre.is_empty() && standing(installed, Some(&w)) == Standing::UpdateAvailable
+    })
+}
+
 /// The client, then the programs of every environment, read at the same time; the order is kept.
 pub fn installed(
     environments: &[Environment],
@@ -191,6 +199,15 @@ mod tests {
         assert!(latest_from(&Page(Ok("{}"))).is_err());
         let e = latest_from(&Page(Err("offline\u{1b}"))).unwrap_err();
         assert!(e.contains("offline") && !e.contains('\u{1b}'), "{e}");
+    }
+
+    #[test]
+    fn only_a_newer_stable_release_is_an_update() {
+        assert!(is_update("0.9.0", "0.10.0"));
+        for wanted in ["0.9.0", "0.8.0", "0.10.0-rc.1", "latest", ""] {
+            assert!(!is_update("0.9.0", wanted), "{wanted}");
+        }
+        assert!(!is_update("unreadable", "1.0.0"));
     }
 
     #[test]

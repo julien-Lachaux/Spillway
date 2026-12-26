@@ -49,7 +49,7 @@ const SHAPES: [Shape; 23] = [
     ("agent.stop", &["slug"], &[], &[]),
     ("agent.logs", &["slug"], &["tail"], &[]),
     ("workspace.changes", &["slug"], &["base"], &[]),
-    ("provider.check", &[], &[], &["test"]),
+    ("provider.check", &[], &["provider"], &["test"]),
     ("project.definition", &["project"], &["base"], &["fetch"]),
     ("workspace.tests-start", &["slug"], &["base"], &[]),
     ("workspace.tests-show", &["slug"], &["tail"], &[]),

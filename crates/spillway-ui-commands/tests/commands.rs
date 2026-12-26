@@ -48,6 +48,10 @@ impl Fake {
 }
 
 impl Fleet for Fake {
+    fn latest_release(&self) -> Result<Option<String>, String> {
+        Ok(Some("999.0.0".into()))
+    }
+
     fn open_url(&self, url: &str) -> Result<(), String> {
         self.world().opened.push(url.into());
         Ok(())
@@ -1020,4 +1024,78 @@ fn the_form_for_a_new_github_app_is_opened_without_an_address_from_the_view() {
     assert!(opened[0].starts_with("https://github.com/settings/apps/new?"));
     let with_address = json!({"url": "https://example.com"});
     assert_eq!(s.code("github_app_open", with_address), "invalid_request");
+}
+
+#[test]
+fn an_update_is_asked_only_to_a_newer_stable_version() {
+    let s = setup();
+    assert_eq!(
+        s.run("latest_release", json!({})),
+        json!({"latest": "999.0.0"})
+    );
+    let installed = VersionInfo::current().version;
+    for version in [installed.as_str(), "0.0.1", "999.0.0-rc.1", "newest"] {
+        let args = json!({"environment": "dev-1", "version": version});
+        assert_eq!(s.code("environment_update", args), "update_refused");
+    }
+    assert!(s.fleet.sent("environment.request-update").is_empty());
+
+    let pending = json!({"request": {"state": "pending"}});
+    s.fleet
+        .answer("dev-1", "environment.request-update", pending);
+    let args = json!({"environment": "dev-1", "version": "999.0.0"});
+    assert_eq!(
+        s.run("environment_update", args.clone()),
+        json!({"pending": true})
+    );
+    assert_eq!(
+        s.fleet.sent("environment.request-update"),
+        [("dev-1".into(), json!({"version": "999.0.0"}))]
+    );
+    s.fleet.silence("dev-1");
+    assert_eq!(s.code("environment_update", args), "unreachable");
+}
+
+#[test]
+fn the_defaults_are_kept_and_forget_an_environment_that_leaves() {
+    let mut s = setup();
+    assert!(!s.folder.path().join("ui.toml").exists());
+    let chosen = json!({"orchestrator": "dev-1", "execution": "dev-1"});
+    s.run("save_configuration", json!({"defaults": chosen}));
+    s.restart();
+    assert_eq!(s.run("configuration", json!({}))["defaults"], chosen);
+    let long = json!({"defaults": {"orchestrator": "a".repeat(65)}});
+    assert_eq!(s.code("save_configuration", long), "invalid_request");
+}
+
+#[test]
+fn one_provider_can_be_tested_and_the_matrix_is_read_in_the_order_of_the_pick() {
+    let s = setup();
+    s.fleet
+        .answer("dev-1", "provider.list", json!({"providers": []}));
+    s.run("provider_test", json!({"provider": "example"}));
+    assert!(s
+        .fleet
+        .sent("provider.list")
+        .iter()
+        .any(|(_, a)| *a == json!({"test": true, "provider": "example"})));
+
+    let none = json!({"levels": [], "models": [], "problem": null});
+    assert_eq!(s.run("model_matrix", json!({})), none);
+    let file = s.folder.path().join("routing.toml");
+    std::fs::write(&file, "format = 9").unwrap();
+    assert!(s.run("model_matrix", json!({}))["problem"].is_string());
+    let model = |id: &str, access: &str| {
+        format!("[[models]]\nid = \"{id}\"\nprovider = \"p\"\naccess = \"{access}\"\nlevel = 1\nvalidation = true\n")
+    };
+    let text = format!(
+        "format = 1\n[[levels]]\nnumber = 1\nmeaning = \"trivial\"\n{}{}",
+        model("paid@1", "subscription"),
+        model("free@1", "free")
+    );
+    std::fs::write(&file, text).unwrap();
+    let matrix = s.run("model_matrix", json!({}));
+    assert_eq!(matrix["problem"], json!(null));
+    assert_eq!(matrix["models"][0]["id"], "free@1");
+    assert_eq!(matrix["models"][1]["id"], "paid@1");
 }

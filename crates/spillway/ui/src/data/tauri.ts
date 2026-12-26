@@ -36,12 +36,16 @@ export function tauriClient(invoke: Invoke): DataClient {
     journal: () => call("journal"),
     configuration: () => call("configuration"),
     saveConfiguration: (change) => call("save_configuration", { ...change }),
-    testProviders: () => call("provider_test"),
+    testProviders: (provider) => call("provider_test", { provider: provider ?? null }),
+    modelMatrix: () => call("model_matrix"),
     createTask: ({ type, ...task }) => call("task_create", { ...task, task_type: type }),
     moveProject: (project, from, to) => call("project_move", { project, from, to }),
     startWorkspace: (workspace) => call("workspace_up", { ...workspace }),
     openWorkspace: (environment, slug) => call("workspace_open", { environment, slug }),
     removeWorktree: (environment, path) => call("worktree_remove", { environment, path }),
+    latestRelease: async () => ((await call("latest_release")) as { latest: string | null }).latest,
+    requestUpdate: async (environment, version) =>
+      ((await call("environment_update", { environment, version })) as { pending: boolean }).pending,
     requestLimit: async (environment, key, value) =>
       ((await call("environment_limit", { environment, key, value })) as { pending: boolean }).pending,
     checkKey: async (environment, project) =>

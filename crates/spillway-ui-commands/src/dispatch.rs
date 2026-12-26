@@ -8,11 +8,11 @@ use serde_json::Value;
 use spillway_ui_data::{Overrides, Thresholds};
 
 use crate::actions::NewTask;
-use crate::settings::Welcome;
+use crate::settings::{Defaults, Welcome};
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 51] = [
+pub const COMMANDS: [&str; 54] = [
     "list_environments",
     "attention",
     "projects",
@@ -64,6 +64,9 @@ pub const COMMANDS: [&str; 51] = [
     "rule_runs",
     "rule_enable",
     "project_agents",
+    "latest_release",
+    "environment_update",
+    "model_matrix",
 ];
 
 #[derive(Deserialize)]
@@ -170,6 +173,20 @@ struct Save {
     environment_thresholds: Option<Overrides>,
     shortcuts: Option<BTreeMap<String, String>>,
     welcome: Option<Welcome>,
+    defaults: Option<Defaults>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Tested {
+    provider: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Update {
+    environment: String,
+    version: String,
 }
 
 #[derive(Deserialize)]
@@ -242,9 +259,9 @@ impl<F: Fleet> App<F> {
     pub fn dispatch(&self, command: &str, args: Value) -> Result<Value, CommandError> {
         match command {
             "list_environments" | "attention" | "projects" | "orchestrators" | "tasks"
-            | "activity" | "journal" | "configuration" | "provider_test" | "github_status"
+            | "activity" | "journal" | "configuration" | "model_matrix" | "github_status"
             | "github_app" | "github_app_open" | "github_link_start" | "github_link_poll"
-            | "github_unlink" | "deployments" | "rules" => {
+            | "github_unlink" | "deployments" | "rules" | "latest_release" => {
                 let Nothing {} = arguments(args)?;
                 match command {
                     "list_environments" => result(self.list_environments()),
@@ -254,7 +271,7 @@ impl<F: Fleet> App<F> {
                     "tasks" => result(self.tasks()),
                     "activity" => result(self.activity()),
                     "journal" => result(self.journal()),
-                    "provider_test" => result(self.provider_test()),
+                    "model_matrix" => result(self.model_matrix()),
                     "github_status" => result(self.github_status()),
                     "github_app" => result(self.github_app()),
                     "github_app_open" => result(self.github_app_open()),
@@ -263,6 +280,7 @@ impl<F: Fleet> App<F> {
                     "github_unlink" => result(self.github_unlink()),
                     "deployments" => result(self.deployments()),
                     "rules" => result(self.rules()),
+                    "latest_release" => result(self.latest_release()),
                     _ => result(self.configuration()),
                 }
             }
@@ -303,6 +321,7 @@ impl<F: Fleet> App<F> {
                     a.environment_thresholds,
                     a.shortcuts,
                     a.welcome,
+                    a.defaults,
                 ))
             }
             "task_create" => {
@@ -325,6 +344,14 @@ impl<F: Fleet> App<F> {
             "environment_limit" => {
                 let a: Limit = arguments(args)?;
                 result(self.environment_limit(&a.environment, &a.key, a.value))
+            }
+            "provider_test" => {
+                let a: Tested = arguments(args)?;
+                result(self.provider_test(a.provider.as_deref()))
+            }
+            "environment_update" => {
+                let a: Update = arguments(args)?;
+                result(self.environment_update(&a.environment, &a.version))
             }
             "rule_runs" => {
                 let a: OfRule = arguments(args)?;

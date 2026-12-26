@@ -60,7 +60,7 @@ import RulesScreen from "./screens/RulesScreen.vue";
 import RunnersScreen from "./screens/RunnersScreen.vue";
 import WorkspaceScreen from "./screens/WorkspaceScreen.vue";
 import WorkspacesScreen from "./screens/WorkspacesScreen.vue";
-import { text, wizardText } from "./strings";
+import { text, wizardText, configurationText } from "./strings";
 import { useToasts } from "./toasts";
 
 const props = defineProps<{ client: DataClient }>();
@@ -269,8 +269,21 @@ async function save(change: Partial<Settings>): Promise<void> {
   // The thresholds change what needs attention.
   if (change.thresholds || change.environment_thresholds) issues.value = await props.client.attention();
 }
-async function testProviders(): Promise<void> {
-  configuration.value = await props.client.testProviders();
+async function testProviders(provider?: string): Promise<void> {
+  const before = configuration.value;
+  const next = await props.client.testProviders(provider);
+  if (provider === undefined || !before) {
+    configuration.value = next;
+    return;
+  }
+  // One provider tested: the other rows stay as they were. An older program refuses to test one
+  // alone and gives no row: nothing is taken away for that.
+  const tested = next.providers.filter((p) => p.provider === provider);
+  if (tested.length === 0) throw new Error(configurationText.testNotRun);
+  configuration.value = {
+    ...next,
+    providers: before.providers.map((one) => tested.find((p) => p.environment === one.environment && p.provider === one.provider) ?? one),
+  };
 }
 
 const { toasts, show, close } = useToasts();
@@ -533,6 +546,7 @@ watch(route, async () => {
           :client="client"
           :orchestrators="orchestrators ?? []"
           :projects="linkedProjects"
+          :default-environment="configuration?.defaults?.execution"
         />
         <AddEnvironmentScreen v-else :client="client" />
       </FormDialog>
