@@ -2745,6 +2745,7 @@ try reaches-abstract py "socket.socket(socket.AF_UNIX).connect('\0OUTSIDE_SOCKET
 try reaches-address py "socket.create_connection(('1.1.1.1', 443), 2)"
 try resolves py "socket.getaddrinfo('example.com', 443)"
 try knows-localhost py "socket.getaddrinfo('localhost', 443)"
+try has-terminal sh -c ': < /dev/tty'
 try types-in-terminal py "fcntl.ioctl(os.open('/dev/tty', os.O_RDWR), termios.TIOCSTI, b'x')"
 says keyring py "call(250, 219, 0, -3, 0)"
 says io_uring py "call(425, 425, 1, 0)"
@@ -2883,6 +2884,7 @@ fn an_agent_does_not_get_out_of_a_real_sandbox() {
         "reaches-address=no",
         "resolves=no",
         "knows-localhost=yes",
+        "has-terminal=no",
         "types-in-terminal=no",
         "keyring=38",
         "io_uring=38",
