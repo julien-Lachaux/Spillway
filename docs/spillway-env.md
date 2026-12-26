@@ -283,7 +283,7 @@ spillway-env agent start <slug> --role <role> --provider <name> --model <model> 
 spillway-env agent show|stop <slug>
 spillway-env agent logs <slug> [--tail <n>]
 spillway-env workspace changes <slug> --base <ref>
-spillway-env provider check [--test] [--provider <name>]
+spillway-env provider check [--test]
 ```
 
 Over RPC, `agent.start` takes `slug`, `role`, `provider`, `model`, `brief` (64 KiB at most),
@@ -306,12 +306,7 @@ local one):
 [providers.example]
 command = ["/usr/local/bin/example-agent", "{model}", "{role}"]
 test = ["/usr/local/bin/example-agent", "--version"]   # optional
-quota = "40 requests a minute"   # optional, shown as written in the desktop app
-note = "Prompts are recorded"    # optional, shown as written in the desktop app
 ```
-
-`quota` and `note` are one line of 200 characters at most; no secret belongs there. A
-`spillway-env` without these keys refuses a file that has them: update it first.
 
 The program is an absolute path or a name of `/usr/local/bin`, `/usr/bin` or `/bin`; there is no
 shell. A whole argument `{model}` or `{role}` is replaced. The program gets:

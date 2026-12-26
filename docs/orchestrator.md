@@ -45,7 +45,7 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | `rule.list` | `project?` | No |
 | `rule.runs` | `project`, `rule` | No |
 | `rule.enable` (operator) | `project`, `rule`, `environment`, `enabled` | Yes |
-| `provider.list` | `test?`, `provider?` | No |
+| `provider.list` | `test?` | No |
 | `event.list` | `after?` | No |
 | `task.create` | `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | Yes |
 
