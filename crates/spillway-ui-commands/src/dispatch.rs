@@ -15,9 +15,10 @@ use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 62] = [
+pub const COMMANDS: [&str; 66] = [
     "list_environments",
     "attention",
+    "notices",
     "projects",
     "orchestrators",
     "tasks",
@@ -78,6 +79,9 @@ pub const COMMANDS: [&str; 62] = [
     "project_agents",
     "approvals",
     "approve",
+    "groups",
+    "group_save",
+    "group_sync",
 ];
 
 #[derive(Deserialize)]
@@ -222,6 +226,8 @@ struct Managed {
 #[serde(deny_unknown_fields)]
 struct Marks {
     ids: Vec<String>,
+    /// `false` takes the marks off; absent, they are put on.
+    read: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -266,6 +272,23 @@ struct Create {
 struct Deploy {
     environment: String,
     repository: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SaveGroup {
+    name: String,
+    description: String,
+    context: Option<String>,
+    create: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SyncGroup {
+    environment: String,
+    group: String,
+    context: String,
 }
 
 #[derive(Deserialize)]
@@ -315,6 +338,7 @@ impl<F: Fleet> App<F> {
         match command {
             "list_environments"
             | "attention"
+            | "notices"
             | "projects"
             | "orchestrators"
             | "tasks"
@@ -334,11 +358,13 @@ impl<F: Fleet> App<F> {
             | "project_tool_install"
             | "deployments"
             | "rules"
-            | "approvals" => {
+            | "approvals"
+            | "groups" => {
                 let Nothing {} = arguments(args)?;
                 match command {
                     "list_environments" => result(self.list_environments()),
                     "attention" => result(self.attention()),
+                    "notices" => result(self.notices()),
                     "projects" => result(self.projects()),
                     "orchestrators" => result(self.orchestrators()),
                     "tasks" => result(self.tasks()),
@@ -358,6 +384,7 @@ impl<F: Fleet> App<F> {
                     "deployments" => result(self.deployments()),
                     "rules" => result(self.rules()),
                     "approvals" => result(self.approvals()),
+                    "groups" => result(self.groups()),
                     _ => result(self.configuration()),
                 }
             }
@@ -478,6 +505,15 @@ impl<F: Fleet> App<F> {
                 let a: Cloned = arguments(args)?;
                 result(self.project_agents(&a.environment, &a.project))
             }
+            "group_save" => {
+                let a: SaveGroup = arguments(args)?;
+                let context = a.context.as_deref();
+                result(self.group_save(&a.name, &a.description, context, a.create))
+            }
+            "group_sync" => {
+                let a: SyncGroup = arguments(args)?;
+                result(self.group_sync(&a.environment, &a.group, &a.context))
+            }
             "worktree_remove" => {
                 let a: OfWorktree = arguments(args)?;
                 result(self.worktree_remove(&a.environment, &a.path))
@@ -520,7 +556,7 @@ impl<F: Fleet> App<F> {
             }
             "mark_read" => {
                 let a: Marks = arguments(args)?;
-                result(self.mark_read(&a.ids))
+                result(self.mark_read(&a.ids, a.read.unwrap_or(true)))
             }
             "history" => {
                 let a: Period = arguments(args)?;

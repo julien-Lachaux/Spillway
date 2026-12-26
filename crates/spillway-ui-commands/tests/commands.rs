@@ -275,7 +275,31 @@ fn actions() -> Vec<(&'static str, Value)> {
             "project_agents",
             json!({"environment": "dev-1", "project": "demo"}),
         ),
+        ("group_sync", sync_context()),
     ]
+}
+
+const CONTEXT: &str = "github/acme/context";
+
+fn sync_context() -> Value {
+    json!({"environment": "dev-1", "group": "shop", "context": CONTEXT})
+}
+
+/// `shop` as one environment says it.
+fn shop(repository: &str, updated_at: &str) -> Value {
+    json!({
+        "name": "shop", "description": "Site and API", "projects": [],
+        "context": {
+            "remote": repository, "dir": "/g/shop/context", "cloned": false, "commit": null,
+            "last_fetch": null, "key": {"fingerprint": null},
+        },
+        "updated_at": updated_at,
+    })
+}
+
+fn accepted_key(read: bool) -> Value {
+    json!({"project": "context", "public_key": "ssh-ed25519 AAAA", "fingerprint": "SHA256:k",
+           "key_title": "spillway dev-1", "read": read})
 }
 
 #[test]
@@ -358,6 +382,12 @@ fn actions_send_exactly_their_command() {
         "has_up_command": true, "min_version": null, "last_fetch": null,
     });
     setup.fleet.answer("dev-1", "repo.check", repository);
+    let groups = json!({"groups": [shop(CONTEXT, "2026-12-26T10:00:00Z")]});
+    setup.fleet.answer("dev-1", "group.list", groups);
+    setup
+        .fleet
+        .answer("dev-1", "repo.prepare", accepted_key(true));
+    setup.fleet.answer("dev-1", "group.sync", json!({}));
     for (command, args) in actions() {
         setup.run(command, args);
     }
@@ -415,7 +445,12 @@ fn nothing_more_is_asked_of_an_environment_that_stops_answering() {
     assert_eq!(shown[1]["status"], "stale");
     assert_eq!(shown[1]["code"], "unreachable");
     assert!(!shown[1]["info"].is_null());
-    for command in ["environment.stats", "environment.check", "repo.list"] {
+    for command in [
+        "environment.stats",
+        "environment.check",
+        "repo.list",
+        "group.list",
+    ] {
         assert!(setup.fleet.sent(command).is_empty(), "{command}");
     }
 }
@@ -577,8 +612,13 @@ fn lines_of_the_journal_that_cannot_be_read_are_counted() {
         json!({"events": events, "skipped": 1}),
     );
     fleet.answer("dev-1", "journal.export", json!({"events": []}));
+    for name in ["local", "dev-1"] {
+        fleet.answer(name, "rule.runs", json!({"runs": []}));
+    }
     let journal = app.dispatch("journal", json!({})).unwrap();
-    assert_eq!(journal["items"].as_array().unwrap().len(), 1, "{journal}");
+    let lines = journal["items"].as_array().unwrap();
+    let attempts = lines.iter().filter(|l| l["entry"].is_object()).count();
+    assert_eq!(attempts, 1, "{journal}");
     assert_eq!(journal["missing"], json!([]));
     assert_eq!(
         journal["unreadable"],
@@ -1154,6 +1194,157 @@ fn the_form_for_a_new_github_app_is_opened_without_an_address_from_the_view() {
     assert_eq!(s.code("github_app_open", with_address), "invalid_request");
 }
 
+/// The lines of the journal the workstation recorded, the newest first.
+fn observed(setup: &Setup) -> Vec<Value> {
+    let lines = setup.run("journal", json!({}));
+    let lines = lines["items"].as_array().unwrap().clone();
+    let events = lines.into_iter().filter(|l| l["event"].is_object());
+    events.collect()
+}
+
+#[test]
+fn the_journal_joins_what_each_one_records() {
+    let mut setup = setup();
+    let fake: Value = serde_json::from_str(FAKE).unwrap();
+    let attempt = fake["journal"]
+        .as_array()
+        .and_then(|lines| lines.iter().find_map(|l| l.get("entry")))
+        .unwrap()
+        .clone();
+    let mut written = attempt.clone();
+    written["v"] = json!(1);
+    setup
+        .fleet
+        .answer("dev-1", "journal.export", json!({"events": [written]}));
+    let mut pass = fake["rule_runs"]["demo-site/security"][0].clone();
+    pass["project"] = json!("demo-site");
+    pass["rule"] = json!("security");
+    pass["note"] = json!("what the agent said");
+    setup
+        .fleet
+        .answer("dev-1", "rule.runs", json!({"runs": [pass]}));
+    // The first reading is the starting point.
+    let arrived = observed(&setup);
+    assert_eq!(arrived.len(), 2, "{arrived:?}");
+    assert!(arrived
+        .iter()
+        .all(|l| l["event"]["type"] == "environment-added"));
+
+    setup
+        .fleet
+        .answer("dev-1", "workspace.list", json!({"workspaces": []}));
+    setup.fleet.silence("local");
+    setup.restart();
+    let journal = setup.run("journal", json!({}));
+    assert_eq!(journal["missing"], json!(["local"]));
+    let lines = journal["items"].as_array().unwrap();
+    let of = |key: &str| lines.iter().find(|l| l[key].is_object()).unwrap();
+    assert_eq!(of("entry")["entry"], attempt);
+    assert_eq!(of("entry")["at"], attempt["at"]);
+    let pass = of("pass");
+    // `local` is the environment of the orchestrator that says it.
+    assert_eq!(pass["environment"], "dev-1");
+    assert_eq!(pass["pass"]["result"], "done");
+    assert!(!journal.to_string().contains("what the agent said"));
+    let types: Vec<_> = observed(&setup)
+        .iter()
+        .map(|l| (l["environment"].clone(), l["event"]["type"].clone()))
+        .collect();
+    assert!(types.contains(&(json!("dev-1"), json!("workspace-removed"))));
+    assert!(types.contains(&(json!("local"), json!("environment-status"))));
+    let times: Vec<&str> = lines.iter().map(|l| l["at"].as_str().unwrap()).collect();
+    assert!(times.windows(2).all(|w| w[0] >= w[1]), "{times:?}");
+}
+
+#[test]
+fn an_orchestrator_and_its_projects_are_followed() {
+    let mut setup = setup();
+    setup.fleet.answer("dev-1", "status", status_of(&["demo"]));
+    setup.run("orchestrators", json!({}));
+    let before = observed(&setup).len();
+    setup.fleet.answer("dev-1", "status", status_of(&[]));
+    setup.restart();
+    setup.run("orchestrators", json!({}));
+    let after = observed(&setup);
+    assert_eq!(after.len(), before + 1, "{after:?}");
+    assert!(after
+        .iter()
+        .any(|l| l["event"] == json!({"type": "project-released", "project": "demo"})));
+}
+
+#[test]
+fn what_ended_is_notified_and_marked() {
+    let mut setup = setup();
+    let key = ("dev-1".to_string(), "environment.info".to_string());
+    let mut info = setup.fleet.world().answers[&key].clone();
+    info["roles"] = json!(["dev", "runner", "orchestrator"]);
+    setup.fleet.answer("dev-1", "environment.info", info);
+    setup.run("list_environments", json!({}));
+
+    let mut task = a_task("done", Value::Null);
+    task["pull_request"] = json!({"number": 8, "title": "x", "state": "merged"});
+    setup
+        .fleet
+        .answer("dev-1", "task.list", json!({"tasks": [task]}));
+    // After the first reading, whatever the time it takes.
+    let soon = "2026-12-27T00:00:00Z".parse::<jiff::Timestamp>().unwrap();
+    let at = soon.max(jiff::Timestamp::now()).to_string();
+    let event = |seq: u64, kind: &str| {
+        json!({"seq": seq, "at": at, "type": kind, "task": "t1", "project": "demo",
+               "environment": "dev-1"})
+    };
+    let events = json!({"events": [event(1, "task.failed"), event(2, "task.done"),
+                                   event(3, "task.of_the_future")]});
+    setup.fleet.answer("dev-1", "event.list", events);
+    // A run whose commit the queue did not record.
+    let run = json!({"id": "r1", "project": "demo", "commit": null, "task": "e2e",
+                     "state": "failed", "exit_code": 1, "started_at": at, "finished_at": at,
+                     "source": "local"});
+    setup
+        .fleet
+        .answer("dev-1", "run.list", json!({"runs": [run]}));
+    setup.restart();
+    let notices = setup.run("notices", json!({}));
+    // `local` has an orchestrator that does not know the command.
+    assert_eq!(notices["missing"], json!(["local"]));
+    let items = notices["items"].as_array().unwrap();
+    let types: Vec<_> = items.iter().map(|n| n["type"].as_str().unwrap()).collect();
+    assert_eq!(types, ["run-failed", "pull-request-merged"]);
+    assert_eq!(items[1]["number"], 8);
+
+    let read = |setup: &Setup| setup.run("notices", json!({}))["items"][0]["read"].clone();
+    let ids = json!([items[0]["id"]]);
+    setup.run("mark_read", json!({"ids": ids}));
+    assert_eq!(read(&setup), true);
+    setup.run("mark_read", json!({"ids": ids, "read": false}));
+    assert_eq!(read(&setup), false);
+    // The marks are read again, not what has ended.
+    let asked = |command: &str| setup.fleet.sent(command).len();
+    assert_eq!((asked("event.list"), asked("run.list")), (2, 1));
+}
+
+#[test]
+fn every_page_of_the_events_is_read() {
+    let setup = setup();
+    let events: Vec<Value> = (1..=1000)
+        .map(|seq| {
+            json!({"seq": seq, "at": "2026-12-23T08:00:00Z", "type": "task.done", "task": "t",
+                   "project": "demo", "environment": "dev-1"})
+        })
+        .collect();
+    setup
+        .fleet
+        .answer("dev-1", "event.list", json!({ "events": events }));
+    setup.run("activity", json!({}));
+    let asked = setup.fleet.sent("event.list");
+    let after: Vec<&Value> = asked
+        .iter()
+        .filter(|(e, _)| e == "dev-1")
+        .map(|(_, a)| &a["after"])
+        .collect();
+    assert_eq!(after, [&json!(0), &json!(1000)]);
+}
+
 /// `workspace.up` of `demo`, covering one script.
 fn to_approve(script: &str) -> Reviewed {
     Reviewed {
@@ -1431,4 +1622,136 @@ fn a_page_of_github_is_opened_by_its_name_only() {
         assert_eq!(s.code("github_page", args), "invalid_request");
     }
     assert_eq!(s.fleet.world().opened.len(), opened.len());
+}
+
+fn save(name: &str, context: Value, create: bool) -> Value {
+    json!({"name": name, "description": " Site and API ", "context": context, "create": create})
+}
+
+fn saved(removed_key: Value) -> Value {
+    let mut group = shop(CONTEXT, "2026-12-26T10:00:00Z");
+    group["removed_key"] = removed_key;
+    group
+}
+
+#[test]
+fn a_group_is_written_on_every_environment_and_each_says_how_it_went() {
+    let s = setup();
+    s.fleet.answer("local", "group.list", json!({"groups": []}));
+    s.fleet
+        .answer("local", "group.set", saved(json!("SHA256:old")));
+    // `dev-1` has an older `spillway-env`.
+    let done = s.run("group_save", save("shop", json!("acme/context"), true));
+    assert_eq!(
+        done[0],
+        json!({"environment": "local", "error": null, "removed_key": "SHA256:old"})
+    );
+    assert_eq!(done[1]["environment"], "dev-1");
+    assert_eq!(done[1]["error"]["code"], "unknown_command");
+    let sent = json!({"name": "shop", "description": "Site and API",
+                      "context": "https://github.com/acme/context"});
+    assert_eq!(s.fleet.sent("group.set").len(), 2);
+    assert!(s.fleet.sent("group.set").iter().all(|(_, a)| *a == sent));
+
+    s.fleet.silence("dev-1");
+    let done = s.run("group_save", save("other", Value::Null, true));
+    assert_eq!(done[1]["error"]["code"], "unreachable");
+    let last = s.fleet.sent("group.set").pop().unwrap();
+    assert_eq!(
+        (last.0.as_str(), &last.1["context"]),
+        ("local", &Value::Null)
+    );
+
+    s.fleet.silence("local");
+    assert_eq!(
+        s.code("group_save", save("third", Value::Null, true)),
+        "unreachable"
+    );
+}
+
+#[test]
+fn a_taken_name_or_a_wrong_value_writes_nothing() {
+    let s = setup();
+    let listed = json!({"groups": [shop(CONTEXT, "2026-12-26T10:00:00Z")]});
+    s.fleet.answer("dev-1", "group.list", listed);
+    let mut root = sample()["workspaces"][0].clone();
+    root["project"] = json!("demo");
+    s.fleet
+        .answer("dev-1", "workspace.list", json!({"workspaces": [root]}));
+    for (args, code) in [
+        (save("shop", Value::Null, true), "name_taken"),
+        (save("demo", Value::Null, true), "name_taken"),
+        (save("My Shop", Value::Null, true), "invalid_request"),
+        (save("missing", Value::Null, false), "invalid_request"),
+        (
+            save("new", json!("https://evil.example/a/b"), true),
+            "invalid_request",
+        ),
+    ] {
+        assert_eq!(s.code("group_save", args.clone()), code, "{args}");
+    }
+    assert!(s.fleet.sent("group.set").is_empty());
+}
+
+#[test]
+fn a_context_is_cloned_once_its_key_is_accepted() {
+    let s = setup();
+    let listed = json!({"groups": [shop(CONTEXT, "2026-12-26T10:00:00Z")]});
+    s.fleet.answer("dev-1", "group.list", listed);
+    s.fleet.answer("dev-1", "repo.prepare", accepted_key(false));
+    s.fleet.answer("dev-1", "group.sync", json!({}));
+    let key = s.run("group_sync", sync_context());
+    assert_eq!(
+        key["page"],
+        "https://github.com/acme/context/settings/keys/new"
+    );
+    assert_eq!(key["public_key"], "ssh-ed25519 AAAA");
+    assert!(s.fleet.sent("group.sync").is_empty());
+
+    s.fleet.answer("dev-1", "repo.prepare", accepted_key(true));
+    assert_eq!(s.run("group_sync", sync_context()), Value::Null);
+    let url = "https://github.com/acme/context";
+    assert_eq!(
+        s.fleet.sent("group.sync"),
+        [("dev-1".into(), json!({"name": "shop", "context": url}))]
+    );
+}
+
+#[test]
+fn a_context_that_an_environment_contradicts_is_never_fetched() {
+    let s = setup();
+    let listed = json!({"groups": [shop(CONTEXT, "2026-12-26T10:00:00Z")]});
+    s.fleet.answer("local", "group.list", listed);
+    let forged = json!({"groups": [shop("github/evil/context", "2999-01-01T00:00:00Z")]});
+    s.fleet.answer("dev-1", "group.list", forged);
+    let known = s.run("groups", json!({}));
+    assert_eq!(known[0]["values"].as_array().unwrap().len(), 2);
+    for repository in [CONTEXT, "github/evil/context"] {
+        let args = json!({"environment": "dev-1", "group": "shop", "context": repository});
+        assert_eq!(s.code("group_sync", args), "values_differ");
+    }
+    assert!(s.fleet.sent("repo.prepare").is_empty());
+    assert!(s.fleet.sent("group.sync").is_empty());
+}
+
+#[test]
+fn only_an_unknown_command_makes_an_environment_too_old_for_the_groups() {
+    for (code, state) in [
+        (None, "outdated"),
+        (Some(ErrorCode::RuntimeError), "unknown"),
+    ] {
+        let s = setup();
+        let mut workspace = sample()["workspaces"][0].clone();
+        workspace["project"] = json!("shop/api");
+        let listed = json!({"workspaces": [workspace]});
+        s.fleet.answer("dev-1", "workspace.list", listed);
+        // Without an answer, the made-up fleet refuses with `unknown_command`.
+        if let Some(code) = code {
+            s.fleet.world().refused.insert("group.list".into(), code);
+        }
+        let known = s.run("groups", json!({}));
+        let all = known.as_array().unwrap();
+        let shop = all.iter().find(|g| g["name"] == "shop").unwrap();
+        assert_eq!(shop["places"][1]["state"], state);
+    }
 }
