@@ -486,16 +486,7 @@ export const text = {
   resetKeys: "Rétablir les touches par défaut",
   keysReset: "Touches par défaut rétablies.",
   welcome: "Premiers pas",
-  welcomeAbout: "Trois étapes, à faire ici ou en ligne de commande sur ce poste. Chacune peut être passée et reprise plus tard.",
   skipStep: "Passer cette étape",
-  skipStepName: (step: string) => `Passer cette étape : ${step}`,
-  resumeStep: "Reprendre cette étape",
-  resumeStepName: (step: string) => `Reprendre cette étape : ${step}`,
-  stepSkipped: "Passée",
-  stepPassedSaid: (step: string) => `Étape passée : ${step}.`,
-  stepResumedSaid: (step: string) => `Étape reprise : ${step}.`,
-  finishWelcome: "Terminer : ne plus ouvrir au démarrage",
-  welcomeClosed: "Cet écran ne s'ouvre plus au démarrage.",
   needsEnvironment: "Il manque un environnement joignable avec le rôle dev.",
   needsGithub: "Aucun compte GitHub n'est lié.",
   addEnvironment: "Ajouter un environnement",
@@ -598,14 +589,6 @@ export const text = {
     done: "déployé",
   },
   resume: (repository: string, environment: string) => `Reprendre ${repository} sur ${environment}`,
-  welcomeSteps: {
-    environment: { title: "Ajouter un environnement", detail: "Ce poste est déjà là. Un serveur distant s'ajoute après confirmation de sa clé d'hôte.", command: "spillway env add <nom> <utilisateur@serveur>" },
-    github: { title: "Lier un compte GitHub", detail: "Le jeton reste sur ce poste.", command: "spillway github link" },
-    project: { title: "Ajouter un premier projet", detail: "Un dépôt existant, ou un nouveau avec « spillway project create ».", command: "spillway project deploy <propriétaire/dépôt> --env <env>" },
-  },
-  stepDone: "Fait",
-  stepToDo: "À faire",
-  toOverview: "Voir l'aperçu",
   firstSteps: "Aucun projet pour l'instant.",
   search: "Rechercher…",
   searchKeys: "Ctrl K",
@@ -818,4 +801,37 @@ export const settingsText = {
     ["Échap", "Fermer la fenêtre, le panneau ou la palette"],
     ["Tab / Maj Tab", "Naviguer entre les éléments"],
   ] as [string, string][],
+};
+
+/** The first launch. */
+export const wizardText = {
+  title: "Bienvenue dans Spillway",
+  about: "Trois étapes pour être prêt. Chacune peut être passée et reprise plus tard.",
+  progress: "Progression",
+  step: (number: number) => `Étape ${number}`,
+  done: "faite",
+  skipped: "passée",
+  previous: "← Précédent",
+  next: "Continuer",
+  finish: "Terminer",
+  finishWithout: "Terminer sans projet",
+  steps: {
+    environment: {
+      short: "Environnement",
+      title: "Ajoutez un environnement",
+      detail:
+        "Un environnement est une machine qui porte des ateliers. Ce poste est déjà là ; un serveur distant s'ajoute quand vous voulez.",
+    },
+    github: {
+      short: "GitHub",
+      title: "Liez votre compte GitHub",
+      detail:
+        "Le lien sert à créer des dépôts et à enregistrer les clés de déploiement. Le jeton reste sur ce poste.",
+    },
+    project: {
+      short: "Projet",
+      title: "Créez ou liez un premier projet",
+      detail: "Un projet est un dépôt GitHub. Vous pourrez en ajouter d'autres plus tard.",
+    },
+  },
 };

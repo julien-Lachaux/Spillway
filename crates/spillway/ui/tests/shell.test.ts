@@ -242,14 +242,17 @@ describe("messages", () => {
 });
 
 describe("the first launch", () => {
-  const step = (title: string) =>
-    within(main().getByRole("heading", { level: 2, name: title }).closest("li")!);
+  const title = "Bienvenue dans Spillway";
+  const step = (name: string) => page.findByRole("heading", { level: 2, name });
+  const bar = () => page.queryByRole("contentinfo", { name: "État des environnements" });
 
-  it("opens on a workstation where nothing is set up", async () => {
+  it("opens on a workstation where nothing is set up, over the whole window", async () => {
     mount(fresh(), "#/overview");
-    expect(await arrived("Premiers pas")).toBeTruthy();
+    expect(await arrived(title)).toBeTruthy();
     expect(location.hash).toBe("#/welcome");
-    expect(back()).toBeNull();
+    expect(page.queryByRole("navigation", { name: "Sections" })).toBeNull();
+    expect(bar()).toBeNull();
+    expect(focused()).toBe(await heading(title));
   });
 
   it.each([
@@ -278,52 +281,55 @@ describe("the first launch", () => {
     expect(await page.findByRole("link", { name: "Premiers pas" })).toBeTruthy();
   });
 
-  it("skips a step, resumes it, and is not opened again once finished", async () => {
+  it("goes through the steps, skipping and going back, and is not opened again once finished", async () => {
     const user = userEvent.setup();
     const client = fresh();
     const save = vi.spyOn(client, "saveConfiguration");
     mount(client, "#/welcome");
-    await arrived("Premiers pas");
-    await user.click(button("Passer cette étape : Lier un compte GitHub"));
-    expect(await step("Lier un compte GitHub").findByText("Passée")).toBeTruthy();
-    expect(step("Lier un compte GitHub").queryByRole("link")).toBeNull();
-    const resume = button("Reprendre cette étape : Lier un compte GitHub");
-    expect(focused()).toBe(resume);
+    await arrived(title);
+    await user.click(button("Continuer"));
+    const second = await step("Liez votre compte GitHub");
+    await expect.poll(focused).toBe(second);
+    expect(location.hash).toBe("#/welcome/2");
+    expect(save).not.toHaveBeenCalled();
     expect(await axeViolations()).toEqual([]);
-    await user.keyboard("{Enter}");
-    expect(await step("Lier un compte GitHub").findByRole("link")).toBeTruthy();
-    expect(save).toHaveBeenLastCalledWith({ welcome: { closed: false, skipped: [] } });
 
-    await user.click(button("Terminer : ne plus ouvrir au démarrage"));
+    await user.click(button("Passer cette étape"));
+    await step("Créez ou liez un premier projet");
+    expect(save).toHaveBeenLastCalledWith({ welcome: { closed: false, skipped: ["github"] } });
+    expect(main().getByText(/Étape 2 · passée/)).toBeTruthy();
+    await user.click(button("← Précédent"));
+    expect(await step("Liez votre compte GitHub")).toBeTruthy();
+    await user.click(button("Continuer"));
+    await step("Créez ou liez un premier projet");
+
+    await user.click(button("Terminer sans projet"));
     await arrived("Aperçu");
-    expect(save).toHaveBeenLastCalledWith({ welcome: { closed: true, skipped: [] } });
+    expect(save).toHaveBeenLastCalledWith({ welcome: { closed: true, skipped: ["github", "project"] } });
   });
 
   it("says why a first project cannot be added yet", async () => {
-    mount(fresh(), "#/welcome");
-    await arrived("Premiers pas");
-    const project = step("Ajouter un premier projet");
-    const add = await project.findByRole("button", { name: "Ajouter un projet" });
+    mount(fresh(), "#/welcome/3");
+    await arrived(title);
+    const add = await page.findByRole("button", { name: "Ajouter un projet" });
     expect(add.getAttribute("aria-disabled")).toBe("true");
     const reason = () =>
       document.getElementById(add.getAttribute("aria-describedby")!)!.textContent!.trim();
     await expect.poll(reason).toBe("Aucun compte GitHub n'est lié.");
-    expect(project.queryByRole("link")).toBeNull();
+    expect(main().queryByRole("link", { name: "Ajouter un projet" })).toBeNull();
   });
 
   it("asks for an environment as well when none can take a project", async () => {
     const [local] = (fake as unknown as FakeData).environments.filter((e) => e.name === "local");
-    mount(fresh({ environments: [{ ...local!, status: "stale" }] }), "#/welcome");
-    await arrived("Premiers pas");
+    mount(fresh({ environments: [{ ...local!, status: "stale" }] }), "#/welcome/3");
+    await arrived(title);
     expect(await main().findByText(/Il manque un environnement joignable/)).toBeTruthy();
   });
 
   it("offers the project once GitHub is linked", async () => {
-    mount(fresh({ github: "octo-example" }), "#/welcome");
-    await arrived("Premiers pas");
-    expect(
-      await step("Ajouter un premier projet").findByRole("link", { name: "Ajouter un projet" }),
-    ).toBeTruthy();
-    expect(step("Lier un compte GitHub").getByText("Fait")).toBeTruthy();
+    mount(fresh({ github: "octo-example" }), "#/welcome/3");
+    await arrived(title);
+    expect(await main().findByRole("link", { name: "Ajouter un projet" })).toBeTruthy();
+    expect(main().getByText(/Étape 2 · faite/)).toBeTruthy();
   });
 });

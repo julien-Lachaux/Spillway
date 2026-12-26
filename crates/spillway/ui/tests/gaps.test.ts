@@ -41,15 +41,13 @@ describe("the new screens", () => {
     expect(main().getAllByRole("button", { name: /^Lu : / }).length).toBeGreaterThan(1);
   });
 
-  it("names the steps of a first launch with their commands", async () => {
+  it("shows the first launch one step at a time, without the command line", async () => {
     mount(fakeClient(), "#/welcome");
-    await title("Premiers pas");
-    expect(await page.findByText("spillway github link")).toBeTruthy();
-    // Nothing tells the view whether GitHub is linked.
-    const github = page.getByRole("heading", { name: "Lier un compte GitHub" }).closest("li")!;
-    expect(within(github).queryByText("Fait")).toBeNull();
-    expect(within(github).queryByText("À faire")).toBeNull();
+    await title("Bienvenue dans Spillway");
+    expect((await page.findByRole("heading", { level: 2 })).textContent).toBe("Ajoutez un environnement");
+    expect(page.queryByText(/spillway github link/)).toBeNull();
   });
+
 });
 
 describe("a notification that cannot be marked as read", () => {

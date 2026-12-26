@@ -86,16 +86,12 @@ test("a message stays over the next screen, then leaves", async ({ page }) => {
   await expect(said).toHaveCount(0, { timeout: 10_000 });
 });
 
-test("a step of the first launch is skipped, resumed, and the launch finished", async ({ page }) => {
+test("the first launch is walked through with the keyboard, then finished", async ({ page }) => {
   await open(page, "#/welcome");
-  const skip = page.getByRole("button", { name: "Passer cette étape : Lier un compte GitHub" });
-  await skip.press("Enter");
-  const resume = page.getByRole("button", { name: "Reprendre cette étape : Lier un compte GitHub" });
-  await expect(resume).toBeFocused();
-  await expect(page.getByText("Passée", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Continuer" }).press("Enter");
+  await expect(page.getByRole("heading", { level: 2, name: "Liez votre compte GitHub" })).toBeFocused();
   expect(await axeViolations(page)).toEqual([]);
-  await resume.press("Enter");
-  await expect(skip).toBeFocused();
-  await page.getByRole("button", { name: "Terminer : ne plus ouvrir au démarrage" }).press("Enter");
+  await page.getByRole("button", { name: "Passer cette étape" }).press("Enter");
+  await page.getByRole("button", { name: "Terminer" }).press("Enter");
   await expect(title(page)).toHaveText("Aperçu");
 });

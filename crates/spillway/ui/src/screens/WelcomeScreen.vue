@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, useId } from "vue";
+// The first launch: three steps over the whole window, outside the shell.
+import { computed, nextTick, onMounted, ref, useId, useTemplateRef, watch } from "vue";
 
-import CopyButton from "../components/CopyButton.vue";
+import StatusBadge from "../components/StatusBadge.vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, Settings, Welcome, WelcomeStep } from "../data/types";
-import { hasRole } from "../model";
-import { href } from "../route";
-import { text } from "../strings";
+import { environmentName, hasRole } from "../model";
+import { href, replace } from "../route";
+import { text, wizardText } from "../strings";
 
 const props = defineProps<{
   client: DataClient;
@@ -14,12 +15,15 @@ const props = defineProps<{
   projects: number;
   welcome: Welcome;
   save: (change: Partial<Settings>) => Promise<void>;
+  /** The step of the address: leaving for one of its screens comes back to it. */
+  step: string | null;
 }>();
 
 /** The linked account; `undefined`: being read; `null`: none. */
 const login = ref<string | null | undefined>(undefined);
 const unread = ref<string | null>(null);
 onMounted(async () => {
+  title.value?.focus();
   try {
     login.value = await props.client.githubStatus();
   } catch (error) {
@@ -39,45 +43,38 @@ const blocked = computed(() => {
   return reasons.join(" ");
 });
 
-/** `null`: the view cannot tell yet whether it is done. */
-const steps = computed(() => [
-  {
-    id: "environment" as const,
-    done: props.environments.length > 1,
-    place: "add-environment" as const,
-    link: text.addEnvironment,
-    blocked: "",
-  },
-  {
-    id: "github" as const,
-    done: login.value === undefined ? null : login.value !== null,
-    place: "link-github" as const,
-    link: text.linkGithub,
-    blocked: "",
-  },
-  {
-    id: "project" as const,
-    done: props.projects > 0,
-    place: "new-project" as const,
-    link: text.newProject,
-    blocked: blocked.value,
-  },
-]);
+const ids: WelcomeStep[] = ["environment", "github", "project"];
+const at = computed(() => (props.step === "2" ? 1 : props.step === "3" ? 2 : 0));
+const current = computed(() => ids[at.value]!);
+const done = computed<Record<WelcomeStep, boolean>>(() => ({
+  environment: props.environments.length > 1,
+  github: !!login.value,
+  project: props.projects > 0,
+}));
+const note = (step: WelcomeStep) =>
+  done.value[step] ? wizardText.done : props.welcome.skipped.includes(step) ? wizardText.skipped : "";
 
-const skipped = (step: WelcomeStep) => props.welcome.skipped.includes(step);
+const title = useTemplateRef("title");
+const heading = useTemplateRef("heading");
+const headingId = useId();
 const reasonId = useId();
 const busy = ref(false);
-const status = ref("");
 const failure = ref(false);
 
-async function keep(welcome: Welcome, said: string): Promise<boolean> {
+// The buttons of a step leave with it: the next one is announced by its title.
+watch(at, async () => {
+  await nextTick();
+  heading.value?.focus();
+});
+
+const go = (index: number) => replace(href("welcome", String(index + 1)));
+
+async function keep(welcome: Welcome): Promise<boolean> {
   if (busy.value) return false;
   busy.value = true;
   failure.value = false;
-  status.value = "";
   try {
     await props.save({ welcome });
-    status.value = said;
     return true;
   } catch {
     failure.value = true;
@@ -87,61 +84,78 @@ async function keep(welcome: Welcome, said: string): Promise<boolean> {
   }
 }
 
-function toggle(step: WelcomeStep): Promise<boolean> {
-  const title = text.welcomeSteps[step].title;
-  const was = skipped(step);
-  const others = props.welcome.skipped.filter((s) => s !== step);
-  return keep(
-    { closed: props.welcome.closed, skipped: was ? others : [...others, step] },
-    was ? text.stepResumedSaid(title) : text.stepPassedSaid(title),
-  );
+/** The skipped steps, with this one if it is not done. */
+const passing = () =>
+  done.value[current.value] || props.welcome.skipped.includes(current.value)
+    ? [...props.welcome.skipped]
+    : [...props.welcome.skipped, current.value];
+
+async function skip(): Promise<void> {
+  const next = at.value + 1;
+  if (await keep({ closed: props.welcome.closed, skipped: passing() })) go(next);
 }
 
-async function finish(): Promise<void> {
-  const welcome = { closed: true, skipped: [...props.welcome.skipped] };
-  if (await keep(welcome, text.welcomeClosed)) location.hash = href("overview");
+async function finish(skipped: WelcomeStep[]): Promise<void> {
+  if (await keep({ closed: true, skipped })) location.hash = href("overview");
 }
 </script>
 
 <template>
-  <p>{{ text.welcomeAbout }}</p>
-  <ol class="cards steps">
-    <li v-for="step in steps" :key="step.id" class="card">
-      <h2>{{ text.welcomeSteps[step.id].title }}</h2>
-      <p v-if="step.done" class="detail">{{ text.stepDone }}</p>
-      <p v-else-if="skipped(step.id)" class="detail">{{ text.stepSkipped }}</p>
-      <p v-else-if="step.done === false" class="detail">{{ text.stepToDo }}</p>
-      <template v-if="step.done || !skipped(step.id)">
-        <p>{{ text.welcomeSteps[step.id].detail }}</p>
-        <p v-if="step.blocked && !step.done">
-          <button type="button" aria-disabled="true" :aria-describedby="reasonId">{{ step.link }}</button>
-          <span :id="reasonId" class="detail"> {{ step.blocked }}</span>
-        </p>
-        <p v-else><a :href="href(step.place)">{{ step.link }}</a></p>
-        <p>
-          <code>{{ text.welcomeSteps[step.id].command }}</code>
-          <CopyButton :value="text.welcomeSteps[step.id].command" />
-        </p>
-      </template>
-      <!-- One button for both, so that the focus stays on it. -->
-      <p v-if="!step.done">
-        <button
-          type="button"
-          class="ghost"
-          :aria-label="
-            (skipped(step.id) ? text.resumeStepName : text.skipStepName)(text.welcomeSteps[step.id].title)
-          "
-          @click="toggle(step.id)"
-        >
-          {{ skipped(step.id) ? text.resumeStep : text.skipStep }}
-        </button>
-      </p>
-    </li>
-  </ol>
-  <p role="status" class="detail">{{ status }}</p>
-  <p v-if="failure" role="alert" class="reason">{{ text.saveFailed }}</p>
-  <p class="actions">
-    <button v-if="!welcome.closed" type="button" class="primary" @click="finish">{{ text.finishWelcome }}</button>
-    <a :href="href('overview')">{{ text.toOverview }}</a>
-  </p>
+  <main class="wizard">
+    <div class="wizard-inner">
+      <h1 ref="title" tabindex="-1">{{ wizardText.title }}</h1>
+      <p class="detail">{{ wizardText.about }}</p>
+      <ol class="progress" :aria-label="wizardText.progress">
+        <li v-for="(id, index) in ids" :key="id" :class="{ current: index === at, done: done[id] }" :aria-current="index === at ? 'step' : undefined">
+          <span class="detail">{{ wizardText.step(index + 1) }}{{ note(id) ? ` · ${note(id)}` : "" }}</span>
+          <span>{{ wizardText.steps[id].short }}</span>
+        </li>
+      </ol>
+
+      <section class="card" :aria-labelledby="headingId">
+        <h2 :id="headingId" ref="heading" tabindex="-1">{{ wizardText.steps[current].title }}</h2>
+        <p class="detail">{{ wizardText.steps[current].detail }}</p>
+
+        <template v-if="current === 'environment'">
+          <ul class="known">
+            <li v-for="environment in environments" :key="environmentName(environment)">
+              <strong>{{ environmentName(environment) }}</strong>
+              <StatusBadge :status="environment.status" />
+            </li>
+          </ul>
+          <p><a class="btn" :href="href('add-environment')">{{ text.addEnvironment }}</a></p>
+        </template>
+
+        <template v-else-if="current === 'github'">
+          <p v-if="login === undefined" role="status">{{ text.githubChecking }}</p>
+          <p v-else-if="login">{{ text.githubLinked(login) }}</p>
+          <p v-else><a class="btn" :href="href('link-github')">{{ text.linkGithub }}</a></p>
+          <p v-if="unread" role="alert" class="reason">{{ unread }}</p>
+        </template>
+
+        <template v-else>
+          <p v-if="blocked && !done.project">
+            <button type="button" aria-disabled="true" :aria-describedby="reasonId">{{ text.newProject }}</button>
+            <span :id="reasonId" class="detail"> {{ blocked }}</span>
+          </p>
+          <p v-else><a class="btn" :href="href('new-project')">{{ text.newProject }}</a></p>
+        </template>
+      </section>
+
+      <p v-if="failure" role="alert" class="reason">{{ text.saveFailed }}</p>
+      <div class="wizard-foot">
+        <button v-if="at > 0" type="button" class="ghost" @click="go(at - 1)">{{ wizardText.previous }}</button>
+        <div class="actions">
+          <template v-if="at < 2">
+            <button v-if="!done[current]" type="button" class="ghost" @click="skip">{{ text.skipStep }}</button>
+            <button type="button" class="primary" @click="go(at + 1)">{{ wizardText.next }}</button>
+          </template>
+          <template v-else>
+            <button v-if="!done.project" type="button" class="ghost" @click="finish(passing())">{{ wizardText.finishWithout }}</button>
+            <button type="button" class="primary" @click="finish([...welcome.skipped])">{{ wizardText.finish }}</button>
+          </template>
+        </div>
+      </div>
+    </div>
+  </main>
 </template>

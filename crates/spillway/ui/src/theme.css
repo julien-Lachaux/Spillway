@@ -2047,3 +2047,77 @@ a.btn.ghost:is(:hover, :focus-visible) {
 td kbd + .detail {
   display: inline;
 }
+
+/* First launch: the whole window, without the shell. */
+.wizard {
+  box-sizing: border-box;
+  flex: 1;
+  min-height: 0;
+  padding: 34px 24px;
+  overflow: auto;
+}
+
+.wizard-inner {
+  max-width: 700px;
+  margin: 0 auto;
+}
+
+.progress {
+  display: flex;
+  gap: 10px;
+  margin: 14px 0 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.progress li {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding-top: 6px;
+  border-top: 3px solid var(--color-line);
+  color: var(--color-faint);
+}
+
+.progress li.done {
+  border-color: var(--color-ok);
+  color: var(--color-muted);
+}
+
+.progress li.current {
+  border-color: var(--color-accent);
+  color: var(--color-text);
+}
+
+.wizard h2 {
+  font-size: 15px;
+}
+
+.known {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.known li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 3px 0;
+}
+
+.wizard-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.wizard-foot .actions {
+  margin-left: auto;
+}
+
+.wizard h1 {
+  width: fit-content;
+}

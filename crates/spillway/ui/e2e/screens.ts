@@ -29,7 +29,7 @@ export const screens: [string, string, string, string][] = [
   ["task-unknown", "#/tasks/local%2Fnothing", "Tâches", "Cette tâche n'est pas connue."],
   ["groups", "#/groups", "Groupes", "tools/demo-cli"],
   ["new-task", "#/tasks/new", "Nouvelle tâche", "Consignes"],
-  ["welcome", "#/welcome", "Premiers pas", "spillway github link"],
+  ["welcome", "#/welcome", "Bienvenue dans Spillway", "Ajoutez un environnement"],
   ["add-environment", "#/add-environment", "Ajouter un environnement", "Connexion SSH par clé seulement"],
   ["link-github", "#/link-github", "Lier un compte GitHub", "Le jeton reste dans le trousseau"],
   ["new-project", "#/new-project", "Ajouter un projet", "Aucun compte GitHub n'est lié."],
