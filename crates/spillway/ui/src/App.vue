@@ -560,7 +560,7 @@ watch(route, async () => {
       </div>
       <div v-if="failed" role="alert">
         <p>{{ text.loadFailed }}</p>
-        <button type="button" @click="load">{{ text.retry }}</button>
+        <button type="button" @click="load()">{{ text.retry }}</button>
       </div>
       <p v-else-if="environments === null" role="status">{{ text.loading }}</p>
       <p v-else-if="environments.length === 0">{{ text.none }}</p>
@@ -685,6 +685,8 @@ watch(route, async () => {
         :configuration="configuration"
         :environments="environments"
         :orchestrators="orchestrators"
+        :running="tasks.items.filter((t) => t.task.state === 'running').length"
+        :waiting="issues.length"
         :save="save"
         :test="testProviders"
         :item="route.item"

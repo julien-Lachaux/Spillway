@@ -949,6 +949,19 @@
         "responds": false
       }
     ],
+    "notifications": {
+      "task_done": true,
+      "task_failed": true,
+      "review": true,
+      "approval": true,
+      "run_failed": true,
+      "threshold": true,
+      "unreachable": true,
+      "pull_request_merged": false,
+      "update": false,
+      "tray": true,
+      "background": true
+    },
     "ssh_agent": false
   },
   "worktrees": {
