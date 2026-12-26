@@ -343,7 +343,7 @@ const tabs = computed(() => [
       <ul v-if="environment.checks" class="checks">
         <li v-for="check in environment.checks" :key="check.id">
           <span class="badge" :data-severity="check.ok ? 'ok' : 'warning'">{{ check.ok ? text.checkOk : text.checkFailed }}</span>
-          <strong>{{ checkName[check.id] }}</strong>
+          <strong>{{ checkName[check.id] }}</strong>{{ " " }}
           <span v-if="!check.ok">{{ checkFailure[check.id] }}</span>
           <span class="detail"><code lang="en">{{ check.message }}</code></span>
         </li>

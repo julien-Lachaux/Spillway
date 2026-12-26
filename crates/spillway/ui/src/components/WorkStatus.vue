@@ -18,6 +18,6 @@ const work = computed(() => {
 </script>
 
 <template>
-  <span v-if="work.length === 0" class="detail">{{ text.clean }}</span>
-  <span v-for="item in work" v-else :key="item" class="detail work">{{ item }}</span>
+  <span v-if="work.length === 0" class="badge work" data-severity="ok">{{ text.clean }}</span>
+  <span v-for="item in work" v-else :key="item" class="badge work" data-severity="warning">{{ item }}</span>
 </template>

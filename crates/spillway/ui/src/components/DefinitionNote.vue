@@ -19,7 +19,7 @@ onMounted(async () => {
 <template>
   <div v-if="status && !status.pending && (!status.defined || status.left)" class="banner split" data-severity="warning">
     <p>
-      <strong>{{ status.defined ? say.left(status.left) : say.toWrite }}</strong><br />
+      <strong>{{ status.defined ? say.left(status.left) : say.toWrite }}</strong>
       {{ status.defined ? say.draftDetail : say.toWriteDetail }}
     </p>
     <a class="btn primary" :href="href('brief', repository)">{{ status.defined ? say.complete : say.describe }}</a>

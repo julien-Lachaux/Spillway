@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { axeViolations, expect, open, test, title } from "./fixtures";
 
@@ -40,6 +40,9 @@ test("the help panel opens beside the screen, which stays usable, and gives the 
   const [side, main] = [(await panel(page).boundingBox())!, (await page.getByRole("main").boundingBox())!];
   expect(side.width).toBe(420);
   expect(main.x + main.width).toBeLessThanOrEqual(side.x + 1);
+  // Under the bar of the logotype, which it leaves in view.
+  const bar = (await page.getByRole("region", { name: "Spillway", exact: true }).boundingBox())!;
+  expect(side.y).toBeCloseTo(bar.y + bar.height, 0);
   expect(await axeViolations(page)).toEqual([]);
   if (shots) await page.screenshot({ path: `${shots}/${info.project.name}/help-panel.png` });
 
@@ -79,6 +82,31 @@ for (const [width, height] of [[900, 800], [640, 400], [320, 500]] as const) {
     await expect(button(page)).toBeFocused();
   });
 }
+
+test("a dialog and the guided steps open over the help", async ({ page }) => {
+  // Read from the styles: the page under a dialog ignores the pointer, so the panel is never
+  // "the element at this point", even when it hides the dialog.
+  const layer = (of: Locator) => of.evaluate((e) => Number(getComputedStyle(e).zIndex));
+  await open(page, "#/workspaces");
+  await button(page).click();
+  const help = page.locator(".help-panel");
+  await expect(help).toBeVisible();
+  const under = await layer(help);
+  await page.getByRole("link", { name: "Nouvel atelier" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(help).toBeVisible();
+  expect(await layer(page.locator(".overlay"))).toBeGreaterThan(under);
+  const dialog = await layer(page.getByRole("dialog"));
+  expect(dialog).toBeGreaterThan(under);
+
+  // The help stays open from one screen to the next.
+  await open(page, "#/link-github");
+  await expect(help).toBeVisible();
+  await page.getByRole("button", { name: "Reprendre la configuration" }).press("Enter");
+  const guide = await layer(page.locator(".guided"));
+  expect(guide).toBeGreaterThan(under);
+  expect(guide).toBeLessThan(dialog);
+});
 
 test("an error leads to what to do, and the panel to the section", async ({ page }) => {
   await open(page, "#/environments/dev-server-2");

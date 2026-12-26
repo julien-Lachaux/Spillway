@@ -67,8 +67,8 @@ checks its list of commands, its permissions, its content security policy and it
   application and read without a network. The other pages open in the browser, on the documentation
   site. "Aide" opens the page about the screen beside it, and Escape closes it; "Que faire ?" after
   an error opens the page that explains it.
-- "Versions" also shows the licence of the bundled fonts (IBM Plex, SIL OFL 1.1), which the
-  executable carries.
+- "Versions" also shows the licence of the bundled fonts (IBM Plex and Rubik, SIL OFL 1.1), which
+  the executable carries.
 - The first launch is a three-step wizard over the whole window (environment, GitHub, project). It
   opens while nothing is set up, until "Terminer". Each step can be skipped and resumed.
 

@@ -155,7 +155,7 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
     <div>
       <section class="card" aria-labelledby="task-instructions">
         <h2 id="task-instructions">{{ text.instructions }}</h2>
-        <pre class="log" tabindex="0" role="group" aria-labelledby="task-instructions">{{ task.instructions }}</pre>
+        <pre class="prose" tabindex="0" role="group" aria-labelledby="task-instructions">{{ task.instructions }}</pre>
       </section>
 
       <section class="card" aria-labelledby="task-progress">
@@ -341,18 +341,16 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
 }
 
 progress {
-  width: 100%;
-  height: 6px;
-  accent-color: var(--color-ok);
+  --fill: var(--color-ok);
 }
 
 progress[data-task="running"],
 progress[data-task="waiting"] {
-  accent-color: var(--color-accent);
+  --fill: var(--color-accent);
 }
 
 progress[data-task="failed"] {
-  accent-color: var(--color-danger);
+  --fill: var(--color-danger);
 }
 
 .columns > div {

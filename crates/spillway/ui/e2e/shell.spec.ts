@@ -55,6 +55,30 @@ test("the logotype is above every screen, and leaves the first launch alone", as
   await expect(logo).toHaveCount(0);
 });
 
+test("the first launch opens with the symbol and the font of the brand", async ({ page }) => {
+  await open(page, "#/welcome");
+  const symbol = page.locator(".wizard .symbol");
+  await expect(symbol).toBeVisible();
+  expect(await symbol.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBeGreaterThan(0);
+  // Decorative: the title beside it says the name.
+  await expect(symbol).toHaveAttribute("alt", "");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("font-family", /^"?Rubik/);
+  await page.evaluate(() => document.fonts.ready);
+  expect(await page.evaluate(() => [...document.fonts].some((f) => /Rubik/.test(f.family) && f.status === "loaded"))).toBe(true);
+});
+
+test("a dialog covers the cells of a table that stay in place", async ({ page }) => {
+  await open(page, "#/workspaces");
+  const cell = page.getByRole("row", { name: /fix\/login/ }).getByRole("button").last();
+  const { x, y, width, height } = (await cell.boundingBox())!;
+  const onTop = () =>
+    page.evaluate(([left, top]) => !!document.elementFromPoint(left, top)?.closest("table"), [x + width / 2, y + height / 2] as const);
+  expect(await onTop()).toBe(true);
+  await page.getByRole("link", { name: "Nouvel atelier" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  expect(await onTop()).toBe(false);
+});
+
 test("the rail lights up, unless reduced motion is asked", async ({ page }) => {
   const animation = () =>
     page

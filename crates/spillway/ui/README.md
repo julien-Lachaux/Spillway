@@ -48,8 +48,9 @@ fonts are the tokens of `src/tokens.css`, the only place where a colour is writt
 elements are in `src/theme.css`. A change of the design system is made in the first file alone. The
 pink that is drawn (`--color-brand`: borders, focus, halos) is not the one that is read
 (`--color-accent`). The logos of `src/assets` are the final files of the brand: use them as they are. The
-text is 13 px IBM Plex Sans and Mono (SIL Open Font License 1.1), bundled from the `@fontsource`
-packages: nothing is loaded from elsewhere. The licence of each is part of the built application,
+text is 13 px IBM Plex Sans and Mono; Rubik, the brand's own, is only for the title of the first launch.
+All three (SIL Open Font License 1.1) are bundled from the `@fontsource` packages: nothing is loaded
+from elsewhere. The licence of each is part of the built application,
 which shows it under Configuration, Versions (`src/components/FontLicences.vue`).
 
 Hover and focus effects are the prototype's, set by element in `src/theme.css`: a framed control has

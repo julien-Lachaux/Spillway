@@ -53,7 +53,7 @@ async function open(): Promise<void> {
   <article v-if="page" class="doc" :lang="language" :aria-labelledby="prefix">
     <h2 :id="prefix" class="doc-title" tabindex="-1">{{ page.title }}</h2>
     <div class="doc-meta">
-      <div class="segments" role="group" :aria-label="said.language">
+      <div class="segments joined" role="group" :aria-label="said.language">
         <button v-for="one in languages" :key="one" type="button" :lang="one" :aria-pressed="language === one" @click="choose(one)">{{ documentationText[one].name }}</button>
       </div>
       <span v-if="page.blocks">{{ said.offline }}<template v-if="version"> · {{ said.version(version) }}</template></span>
