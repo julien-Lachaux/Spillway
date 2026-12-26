@@ -2006,3 +2006,48 @@ td.worktree {
   height: 6px;
   accent-color: var(--color-accent);
 }
+
+.form .two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0 0.75rem;
+}
+
+.form .field {
+  display: grid;
+  gap: 0.35rem;
+  align-content: start;
+  min-width: 0;
+}
+
+.form .field p {
+  margin: 0;
+}
+
+.choices {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.form label.choice {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--color-divider);
+  border-radius: 6px;
+  color: var(--color-text);
+}
+
+.form label.choice:has(:checked) {
+  border-color: var(--color-accent);
+  background: var(--color-accent-bg);
+}
+
+.form label.choice:has(:disabled) {
+  color: var(--color-muted);
+}

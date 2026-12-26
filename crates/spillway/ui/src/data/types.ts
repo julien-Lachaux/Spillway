@@ -376,6 +376,8 @@ export interface NewTask {
   agent: string;
   language?: string;
   environment?: string;
+  /** The Trello card the task is linked to. */
+  card?: { id: string; title: string; list: string };
 }
 
 /** What a machine presents before it is added. */

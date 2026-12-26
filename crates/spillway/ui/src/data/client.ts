@@ -436,6 +436,7 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
           id,
           language: null,
           environment: "automatic",
+          card: null,
           ...given,
           lane: "agent",
           state: "waiting",
@@ -452,7 +453,6 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
           result: null,
           attempts: [],
           pull_request: null,
-          card: null,
           review: null,
         };
         all.tasks.push({ orchestrator: on, task });

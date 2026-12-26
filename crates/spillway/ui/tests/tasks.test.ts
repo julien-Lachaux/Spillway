@@ -1,6 +1,6 @@
 import { within } from "@testing-library/dom";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fakeClient } from "../src/data/client";
 import type { TrackedTask } from "../src/data/types";
@@ -76,5 +76,30 @@ describe("the orchestrator", () => {
     await user.click(screen.getByRole("tab", { name: "Processus (3)" }));
     expect(screen.getByRole("columnheader", { name: "Emplacement" })).toBeTruthy();
     expect(await axeViolations()).toEqual([]);
+  });
+});
+
+describe("a new task", () => {
+  it("is linked to the Trello card whose address is given", async () => {
+    const user = userEvent.setup();
+    const client = fakeClient();
+    const create = vi.spyOn(client, "createTask");
+    const screen = mount(client, "#/tasks/new");
+    const body = within(document.body);
+    await user.type(await body.findByLabelText("Titre"), "Add a footer");
+    await user.type(body.getByLabelText("Consignes"), "Made-up.");
+    const card = body.getByLabelText(/^Carte Trello/);
+    await user.type(card, "https://example.com/c/x");
+    await user.type(body.getByLabelText("Liste de la carte"), "To do");
+    await user.click(body.getByRole("button", { name: "Créer la tâche" }));
+    expect((await body.findByRole("alert")).textContent).toContain("Adresse de carte Trello attendue");
+    expect(create).not.toHaveBeenCalled();
+    await user.clear(card);
+    await user.type(card, "https://trello.com/c/Ab12/a-card");
+    await user.clear(body.getByLabelText("Liste de la carte"));
+    await user.type(body.getByLabelText("Liste de la carte"), "To do");
+    await user.click(body.getByRole("button", { name: "Créer la tâche" }));
+    await screen.findByRole("heading", { level: 1, name: "Add a footer" });
+    expect(create.mock.calls[0]![0].card).toEqual({ id: "Ab12", title: "Add a footer", list: "To do" });
   });
 });

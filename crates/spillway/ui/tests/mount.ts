@@ -22,7 +22,7 @@ export function unmountAll(): void {
 }
 
 /** Opens a drop-down and clicks the option of that name, as a user does. */
-export async function choose(user: ReturnType<typeof userEvent.setup>, field: HTMLElement, name: string): Promise<void> {
+export async function choose(user: ReturnType<typeof userEvent.setup>, field: HTMLElement, name: string | RegExp): Promise<void> {
   await user.click(field);
   await user.click(await screen.findByRole("option", { name }));
 }

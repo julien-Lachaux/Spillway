@@ -5,7 +5,7 @@ import { usePerform } from "../actions";
 import type { DataClient } from "../data/client";
 import type { OfferedEnvironment } from "../data/types";
 import { href } from "../route";
-import { text } from "../strings";
+import { formText, text } from "../strings";
 
 const props = defineProps<{ client: DataClient }>();
 
@@ -81,12 +81,27 @@ async function add(): Promise<void> {
 
 <template>
   <form class="form" @submit.prevent="test">
-    <label :for="`${id}-name`">{{ text.environmentName }}</label>
-    <input :id="`${id}-name`" v-model.trim="form.name" type="text" required maxlength="63" autocomplete="off" spellcheck="false" />
+    <p class="detail">{{ formText.environmentLead }}</p>
+    <!-- This computer is always there: only a server can be added. -->
+    <fieldset class="choices">
+      <legend class="visually-hidden">{{ formText.kind }}</legend>
+      <label class="choice">
+        <input type="radio" :name="`${id}-kind`" disabled />
+        <span><strong>{{ formText.localChoice }}</strong><span class="detail">{{ formText.localExists }}</span></span>
+      </label>
+      <label class="choice">
+        <input type="radio" :name="`${id}-kind`" checked />
+        <span><strong>{{ formText.sshChoice }}</strong><span class="detail">{{ formText.sshAbout }}</span></span>
+      </label>
+    </fieldset>
 
-    <label :for="`${id}-address`">{{ text.environmentAddress }}</label>
+    <label :for="`${id}-name`">{{ formText.name }}</label>
+    <input :id="`${id}-name`" v-model.trim="form.name" type="text" required maxlength="63" autocomplete="off" spellcheck="false" :aria-describedby="`${id}-name-hint`" />
+    <p :id="`${id}-name-hint`" class="detail">{{ formText.nameHint }}</p>
+
+    <label :for="`${id}-address`">{{ formText.address }}</label>
     <input :id="`${id}-address`" v-model.trim="form.address" type="text" required maxlength="255" autocomplete="off" spellcheck="false" :aria-describedby="`${id}-key`" />
-    <p :id="`${id}-key`" class="detail">{{ text.keyOnly }}</p>
+    <p :id="`${id}-key`" class="detail">{{ formText.addressHint }}</p>
 
     <p><button type="submit" :aria-disabled="busy">{{ text.testConnection }}</button></p>
   </form>

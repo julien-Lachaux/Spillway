@@ -212,3 +212,10 @@ export function atLeast(version: string, minimum: string): boolean | null {
   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i]! > b[i]!;
   return true;
 }
+
+/** The id of a Trello card, from its address or given alone; `null`: it is neither. */
+export function cardId(value: string): string | null {
+  const found = /^https:\/\/trello\.com\/c\/([A-Za-z0-9]+)(?:\/[^\s?#]*)?$/.exec(value);
+  if (found) return found[1]!;
+  return /^[A-Za-z0-9]+$/.test(value) ? value : null;
+}

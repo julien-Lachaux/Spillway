@@ -509,9 +509,6 @@ export const text = {
   addEnvironment: "Ajouter un environnement",
   linkGithub: "Lier un compte GitHub",
   newProject: "Ajouter un projet",
-  environmentName: "Nom (minuscules, chiffres et tirets)",
-  environmentAddress: "Adresse (utilisateur@serveur)",
-  keyOnly: "Connexion SSH par clé seulement. Un port ou une clé se règlent dans ~/.ssh/config.",
   testConnection: "Tester la connexion",
   connecting: "Connexion en cours…",
   connected: (version: string) => `Connexion réussie, version ${version}. Rien n'est encore ajouté.`,
@@ -864,4 +861,32 @@ export const deployText = {
   },
   slots: (environment: string, used: number | null, limit: number | null) =>
     used === null || limit === null ? environment : `${environment} · ${used}/${limit} ateliers`,
+};
+
+export const formText = {
+  workspaceLead: "Un atelier = un worktree, l'application en conteneurs et une route, pour une branche.",
+  taskLead: "Une tâche confie un travail à un agent, sur une branche et un atelier dédiés.",
+  environmentLead: "Un environnement porte des ateliers : ce poste, ou un serveur distant joint en SSH.",
+  slots: (environment: string, used: number | null, limit: number | null) =>
+    used === null || limit === null ? environment : `${environment} · ${used}/${limit} ateliers`,
+  branchHint: "Le worktree et la route portent le nom de la branche.",
+  branchPlaceholder: "feat/ma-fonctionnalite",
+  titlePlaceholder: "Ex. : Validation du formulaire d'inscription",
+  instructionsPlaceholder: "Décrivez le résultat attendu, les contraintes, les tests à écrire.",
+  environmentHint: "Indépendant de l'endroit où tourne l'orchestrateur.",
+  card: "Carte Trello (facultatif)",
+  cardPlaceholder: "https://trello.com/c/…",
+  cardHint: "Lie la tâche à sa carte : le lien apparaît dans la file.",
+  cardList: "Liste de la carte",
+  cardInvalid: "Adresse de carte Trello attendue : https://trello.com/c/…",
+  kind: "Type d'environnement",
+  localChoice: "Ce poste (local)",
+  localExists: "L'environnement local existe déjà.",
+  sshChoice: "Serveur distant (SSH)",
+  sshAbout: "Ateliers en HTTPS sur un domaine.",
+  name: "Nom de l'environnement",
+  nameHint: "Lettres minuscules, chiffres et tirets.",
+  address: "Adresse SSH",
+  addressHint:
+    "Utilisateur et serveur, sous la forme utilisateur@serveur. L'authentification se fait par clé, jamais par mot de passe ; un port ou une clé se règlent dans ~/.ssh/config.",
 };

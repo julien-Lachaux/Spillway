@@ -149,7 +149,7 @@ describe("a new workspace", () => {
   it("is created from a clone, then shown", async () => {
     const user = userEvent.setup();
     await open("#/workspaces/new");
-    await choose(user, page.getByRole("combobox", { name: "Environnement" }), "local");
+    await choose(user, page.getByRole("combobox", { name: "Environnement" }), /^local · /);
     await user.type(page.getByRole("textbox", { name: "Branche" }), "feat/new");
     await user.click(page.getByRole("button", { name: "Créer l'atelier" }));
     await expect

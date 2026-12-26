@@ -38,6 +38,17 @@ pub(crate) struct NewTask {
     language: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     environment: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    card: Option<Card>,
+}
+
+/// The Trello card a new task is linked to.
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Card {
+    id: String,
+    title: String,
+    list: String,
 }
 
 #[derive(Debug, Serialize)]
