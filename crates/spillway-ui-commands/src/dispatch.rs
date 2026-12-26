@@ -15,9 +15,10 @@ use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 68] = [
+pub const COMMANDS: [&str; 69] = [
     "list_environments",
     "attention",
+    "notices",
     "projects",
     "orchestrators",
     "tasks",
@@ -243,6 +244,8 @@ struct Managed {
 #[serde(deny_unknown_fields)]
 struct Marks {
     ids: Vec<String>,
+    /// `false` takes the marks off; absent, they are put on.
+    read: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -353,6 +356,7 @@ impl<F: Fleet> App<F> {
         match command {
             "list_environments"
             | "attention"
+            | "notices"
             | "projects"
             | "orchestrators"
             | "tasks"
@@ -378,6 +382,7 @@ impl<F: Fleet> App<F> {
                 match command {
                     "list_environments" => result(self.list_environments()),
                     "attention" => result(self.attention()),
+                    "notices" => result(self.notices()),
                     "projects" => result(self.projects()),
                     "orchestrators" => result(self.orchestrators()),
                     "tasks" => result(self.tasks()),
@@ -581,7 +586,7 @@ impl<F: Fleet> App<F> {
             }
             "mark_read" => {
                 let a: Marks = arguments(args)?;
-                result(self.mark_read(&a.ids))
+                result(self.mark_read(&a.ids, a.read.unwrap_or(true)))
             }
             "history" => {
                 let a: Period = arguments(args)?;
