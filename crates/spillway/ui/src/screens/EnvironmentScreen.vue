@@ -68,7 +68,8 @@ const tabs = computed(() => [
       :action="remove"
     />
   </p>
-  <p v-if="environment.reason" class="reason">{{ environment.reason }}</p>
+  <!-- An unreachable or incompatible environment says why in the banner above. -->
+  <p v-if="environment.reason && environment.status !== 'stale' && environment.status !== 'incompatible'" class="reason">{{ environment.reason }}</p>
   <p v-if="environment.status !== 'ok' && environment.last_contact" class="detail">
     {{ text.lastKnown }}
     <time :datetime="environment.last_contact">{{ dateTime(environment.last_contact) }}</time>

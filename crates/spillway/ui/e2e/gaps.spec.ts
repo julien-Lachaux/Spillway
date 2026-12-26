@@ -69,7 +69,7 @@ test("the status bar never hides the focused control", async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 500 });
   await open(page, "#/configuration");
   const bar = page.getByRole("contentinfo", { name: "État des environnements" });
-  await expect(bar).toContainText("dev-server-2 : injoignable");
+  await expect(bar).toContainText("dev-server-2 injoignable");
   for (let stop = 0; stop < 40; stop++) {
     await page.keyboard.press("Tab");
     const hidden = () => page.evaluate(() => {

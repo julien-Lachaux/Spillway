@@ -1,12 +1,12 @@
 // The keys of the interface: `g` then a letter goes to a section; a few actions have one key.
 // The operator may choose others. Letters of the validated prototype where it has the section.
-import { screens, type Screen } from "./route";
+import { sections, type Section } from "./route";
 
 /** The actions with a key of their own, outside `g`. */
 export type OwnAction = "palette" | "workspace-new" | "task-new" | "help";
-export type Action = `go:${Screen}` | OwnAction;
+export type Action = `go:${Section}` | OwnAction;
 
-const letters: Record<Screen, string> = {
+const letters: Record<Section, string> = {
   overview: "a",
   environments: "e",
   groups: "r",
@@ -14,15 +14,13 @@ const letters: Record<Screen, string> = {
   workspaces: "s",
   runners: "u",
   orchestrator: "o",
-  tasks: "t",
-  activity: "n",
-  notifications: "i",
+  notifications: "n",
   journal: "j",
   configuration: "c",
 };
 
 export const actions: Action[] = [
-  ...screens.map((screen): Action => `go:${screen}`),
+  ...sections.map((screen): Action => `go:${screen}`),
   "palette",
   "workspace-new",
   "task-new",
@@ -30,7 +28,7 @@ export const actions: Action[] = [
 ];
 
 export const defaultKeys = Object.fromEntries([
-  ...screens.map((screen) => [`go:${screen}`, letters[screen]]),
+  ...sections.map((screen) => [`go:${screen}`, letters[screen]]),
   ["palette", "/"],
   ["workspace-new", "n"],
   ["task-new", "t"],

@@ -44,7 +44,8 @@ describe("back and breadcrumb", () => {
     await heading("dev-server-1");
     const crumbs = within(page.getByRole("navigation", { name: "Fil d'Ariane" }));
     expect(crumbs.getByRole("link", { name: "Environnements" })).toBeTruthy();
-    expect(crumbs.getByText("dev-server-1").getAttribute("aria-current")).toBe("page");
+    // The title below names the screen: the crumbs stop at its parent.
+    expect(crumbs.queryByText("dev-server-1")).toBeNull();
 
     await user.click(back()!);
     await heading("Environnements");
@@ -132,8 +133,8 @@ describe("keys", () => {
 
   it("leaves to the operator a key given away before its action existed", () => {
     expect(keysOf({ "task-new": "n" })).toMatchObject({ "task-new": "n", "workspace-new": "" });
-    expect(keysOf({ "go:tasks": "n" })["workspace-new"]).toBe(defaultKeys["workspace-new"]);
-    expect(keysOf({ "go:overview": "t", "go:tasks": "z" })["go:overview"]).toBe("t");
+    expect(keysOf({ "go:journal": "n" })["workspace-new"]).toBe(defaultKeys["workspace-new"]);
+    expect(keysOf({ "go:overview": "t", "go:journal": "z" })["go:overview"]).toBe("t");
   });
 
   it("moves between the entries of a row menu with the arrows", async () => {

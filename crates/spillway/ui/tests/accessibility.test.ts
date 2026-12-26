@@ -14,7 +14,7 @@ describe("keyboard", () => {
     await screen.findByRole("link", { name: "dev-server-1" });
     await user.tab();
     expect(document.activeElement?.textContent).toBe("Aller au contenu");
-    for (const section of screen.getAllByRole("link", { name: /^(Aperçu|Environnements|Groupes|Projets|Ateliers|Runners|Orchestrateur|Tâches|Activité|Notifications.*|Journal|Configuration)$/ })) {
+    for (const section of screen.getAllByRole("link", { name: /^(Aperçu|Environnements|Groupes|Projets|Ateliers|Runners|Orchestrateur|Notifications.*|Journal|Configuration)$/ })) {
       await user.tab();
       expect(document.activeElement).toBe(section);
     }

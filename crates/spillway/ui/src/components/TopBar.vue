@@ -3,6 +3,7 @@
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from "reka-ui";
 import { computed, ref, watch } from "vue";
 
+import { usePerform } from "../actions";
 import type { DataClient } from "../data/client";
 import type { Issue } from "../data/types";
 import { href } from "../route";
@@ -19,7 +20,6 @@ const props = defineProps<{
   back: boolean;
   /** The screen this one belongs to, when it is not a section itself. */
   parent: { label: string; href: string } | null;
-  title: string;
 }>();
 
 const unread = computed(() => props.issues.filter((i) => !i.read));
@@ -47,6 +47,17 @@ function closed(event: Event): void {
 }
 
 const goBack = () => history.back();
+
+const perform = usePerform();
+const failure = ref<string | null>(null);
+async function markAll(): Promise<void> {
+  failure.value = null;
+  try {
+    await perform(() => props.client.markRead(unread.value.map((i) => i.id)), text.markedAllRead);
+  } catch (error) {
+    failure.value = error instanceof Error ? error.message : String(error);
+  }
+}
 </script>
 
 <template>
@@ -57,7 +68,6 @@ const goBack = () => history.back();
     <nav v-if="parent" class="crumbs" :aria-label="text.breadcrumb">
       <ol>
         <li><a :href="parent.href">{{ parent.label }}</a></li>
-        <li aria-current="page">{{ title }}</li>
       </ol>
     </nav>
     <PopoverRoot v-model:open="open">
@@ -76,10 +86,15 @@ const goBack = () => history.back();
           @click="follow"
           @close-auto-focus="closed"
         >
-          <h2>{{ text.bellTitle }}</h2>
+          <div class="popover-head">
+            <h2>{{ text.bellTitle }}</h2>
+            <span class="detail">{{ text.bellUnread(unread.length) }}</span>
+            <button v-if="unread.length" type="button" class="ghost" @click="markAll">{{ text.markAllShort }}</button>
+          </div>
+          <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
           <p v-if="shown.length === 0" class="detail">{{ text.noUnread }}</p>
-          <IssueList v-else :client="client" :issues="shown" />
-          <p><a :href="href('notifications')">{{ text.allOfThem }}</a></p>
+          <IssueList v-else :client="client" :issues="shown" compact />
+          <p class="popover-foot"><a :href="href('notifications')">{{ text.allOfThem }}</a></p>
         </PopoverContent>
       </PopoverPortal>
     </PopoverRoot>

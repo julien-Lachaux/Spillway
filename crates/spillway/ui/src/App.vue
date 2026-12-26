@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, provide, ref, shallowRef, useTemplateRef
 
 import { performKey } from "./actions";
 import CommandPalette, { type Entry } from "./components/CommandPalette.vue";
+import EnvironmentBanner from "./components/EnvironmentBanner.vue";
 import SectionIcon from "./components/SectionIcon.vue";
 import StatusBar from "./components/StatusBar.vue";
 import ToastItem from "./components/ToastItem.vue";
@@ -24,6 +25,7 @@ import {
   places,
   replace,
   screens,
+  sections,
   useHistory,
   useRoute,
   type Place,
@@ -44,7 +46,7 @@ import NewTaskScreen from "./screens/NewTaskScreen.vue";
 import NewWorkspaceScreen from "./screens/NewWorkspaceScreen.vue";
 import NotificationsScreen from "./screens/NotificationsScreen.vue";
 import WelcomeScreen from "./screens/WelcomeScreen.vue";
-import { keysOf } from "./keys";
+import { keysOf, type Action } from "./keys";
 import EnvironmentScreen from "./screens/EnvironmentScreen.vue";
 import EnvironmentsScreen from "./screens/EnvironmentsScreen.vue";
 import { environmentName, linked, ownThresholdsKey, thresholds, thresholdsKey } from "./model";
@@ -136,7 +138,9 @@ const parent = computed(() => {
     ? placeParents[screen as keyof typeof placeParents]
     : item === null || screen === "configuration" || screen === "orchestrator"
       ? null
-      : (screen as Screen);
+      : screen === "tasks"
+        ? "orchestrator"
+        : (screen as Screen);
   return section && { label: text.sections[section], href: href(section) };
 });
 const newTask = computed(() => route.value.screen === "tasks" && route.value.item === "new");
@@ -146,11 +150,23 @@ const newWorkspace = computed(
 );
 const unread = computed(() => issues.value.filter((i) => !i.read).length);
 const keys = computed(() => keysOf(configuration.value?.shortcuts ?? {}));
+/** The section of the sidebar the screen belongs to. */
+const current = computed(() => (route.value.screen === "tasks" ? "orchestrator" : route.value.screen));
+/** The keys of a section, shown beside it while the shortcuts are on. */
+const hint = (action: Action) => {
+  const key = keys.value[action];
+  if (!configuration.value?.shortcuts_enabled || !key) return undefined;
+  return action.startsWith("go:") ? `g ${key}` : key;
+};
 /** What the palette reaches. */
 const entries = computed<Entry[]>(() => [
-  ...screens.map((s) => ({ label: text.goEntry(text.sections[s]), href: href(s) })),
-  { label: text.newTask, href: href("tasks", "new") },
-  { label: text.newWorkspace, href: href("workspaces", "new") },
+  ...screens.map((s) => ({
+    label: text.goEntry(text.sections[s]),
+    href: href(s),
+    keys: (sections as string[]).includes(s) ? hint(`go:${s}` as Action) : undefined,
+  })),
+  { label: text.newTask, href: href("tasks", "new"), keys: hint("task-new") },
+  { label: text.newWorkspace, href: href("workspaces", "new"), keys: hint("workspace-new") },
   ...places.map((p) => ({ label: placeTitles[p], href: href(p) })),
   { label: text.shortcutsTitle, href: href("configuration", SHORTCUTS) },
   ...(environments.value ?? []).flatMap((e) =>
@@ -168,6 +184,18 @@ const entries = computed<Entry[]>(() => [
     href: href("tasks", `${t.orchestrator}/${t.task.id}`),
   })),
 ]);
+/** The environments the screen is about that do not answer, or speak another contract. */
+const troubled = computed(() => {
+  const all = environments.value ?? [];
+  const { screen, item } = route.value;
+  const name =
+    environment.value?.name ??
+    workspace.value?.environment.name ??
+    task.value?.orchestrator ??
+    null;
+  const shown = screen === "environments" && item === null ? all : all.filter((e) => e.name === name);
+  return shown.filter((e) => e.status === "stale" || e.status === "incompatible");
+});
 const content = useTemplateRef("content");
 const heading = useTemplateRef("heading");
 
@@ -268,6 +296,8 @@ useShortcuts({
 watch(title, (value) => (document.title = `${value} · Spillway`), { immediate: true });
 watch(route, async () => {
   await nextTick();
+  // A new screen starts at its top.
+  if (content.value) content.value.scrollTop = 0;
   arrive();
 });
 </script>
@@ -277,15 +307,16 @@ watch(route, async () => {
   <div class="shell">
     <nav class="sidebar" :aria-label="text.sectionsLabel">
       <ul>
-        <li v-for="screen in screens" :key="screen">
+        <li v-for="screen in sections" :key="screen" :class="{ separated: screen === 'notifications' }">
           <!-- The title names the icon once the sidebar is too narrow for its words. -->
-          <a :href="href(screen)" :title="text.sections[screen]" :aria-current="route.screen === screen ? 'page' : undefined">
-            <SectionIcon :screen="screen" />
-            <span class="label">{{ text.sections[screen] }}</span>
-            <span v-if="screen === 'notifications' && unread" class="count">
-              <span aria-hidden="true">{{ unread }}</span>
-              <span class="visually-hidden">{{ text.unreadBadge(unread) }}</span>
+          <a :href="href(screen)" :title="text.sections[screen]" :aria-current="current === screen ? 'page' : undefined">
+            <span class="nav-icon" :class="{ lit: screen === 'notifications' && unread }">
+              <SectionIcon :screen="screen" />
+              <span v-if="screen === 'notifications' && unread" class="bell-count" aria-hidden="true">{{ unread }}</span>
             </span>
+            <span class="label">{{ text.sections[screen] }}</span>
+            <span v-if="screen === 'notifications' && unread" class="visually-hidden">{{ text.unreadBadge(unread) }}</span>
+            <kbd v-if="hint(`go:${screen}`)" aria-hidden="true">{{ hint(`go:${screen}`) }}</kbd>
           </a>
         </li>
       </ul>
@@ -295,8 +326,9 @@ watch(route, async () => {
       </button>
     </nav>
     <div class="column">
-    <TopBar :client="client" :issues="issues" :back="depth > 0" :parent="parent" :title="title" />
+    <TopBar :client="client" :issues="issues" :back="depth > 0" :parent="parent" />
     <main id="content" ref="content" tabindex="-1">
+      <EnvironmentBanner v-for="one in troubled" :key="environmentName(one)" :environment="one" />
       <h1 ref="heading" tabindex="-1">{{ title }}</h1>
       <div class="toasts">
         <div role="status" aria-atomic="false">
@@ -434,6 +466,7 @@ watch(route, async () => {
   </div>
   <StatusBar
     v-if="environments"
+    :client="client"
     :environments="environments"
     :tasks="tasks.items"
     :version="configuration?.version ?? null"

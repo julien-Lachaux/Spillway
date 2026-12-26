@@ -422,26 +422,38 @@ tbody tr:hover :is(td, th) {
   white-space: nowrap;
 }
 
+/* The window: the sidebar, the screen which scrolls on its own, the status bar below. */
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
 .shell {
   display: flex;
-  /* The status bar stays at the bottom of the window. */
-  min-height: calc(100vh - 2rem);
+  flex: 1;
+  min-height: 0;
 }
 
 .icon {
-  width: 1rem;
-  height: 1rem;
+  width: 16px;
+  height: 16px;
   flex: none;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.8;
+  stroke-width: 1.7;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
 .sidebar {
+  box-sizing: border-box;
+  display: flex;
   flex: none;
-  padding: 1rem 0.75rem;
+  flex-direction: column;
+  width: 228px;
+  padding: 14px 12px 14px 0;
+  overflow-y: auto;
   border-right: 1px solid var(--color-divider);
   background: var(--color-surface);
 }
@@ -461,11 +473,12 @@ tbody tr:hover :is(td, th) {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.45rem 0.75rem;
+  gap: 10px;
+  min-height: 38px;
+  padding: 0 11px 0 17px;
   border: 0;
   border-left: 3px solid transparent;
-  border-radius: 0 0.4rem 0.4rem 0;
+  border-radius: 0 6px 6px 0;
   background: none;
   color: var(--color-muted);
 }
@@ -532,6 +545,54 @@ tbody tr:hover :is(td, th) {
     0 0 18px 4px color-mix(in oklab, var(--color-accent) 45%, transparent);
 }
 
+.sidebar .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.sidebar kbd {
+  margin-left: auto;
+}
+
+/* Sets apart what reports from what is managed. */
+.sidebar .separated {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-divider);
+}
+
+.sidebar .search {
+  margin-top: auto;
+}
+
+/* The indent stands for an icon, shown once the sidebar is narrow. */
+.sidebar .search .icon {
+  visibility: hidden;
+}
+
+kbd {
+  padding: 0 5px;
+  border: 1px solid var(--color-line);
+  border-radius: 4px;
+  background: var(--color-bg);
+  color: var(--color-faint);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.nav-icon {
+  position: relative;
+  display: inline-flex;
+}
+
+.nav-icon .bell-count {
+  top: -7px;
+  right: -8px;
+}
+
+.sidebar .nav-icon.lit .icon,
 .sidebar a[aria-current="page"] .icon {
   color: var(--color-neon);
   filter: var(--neon-picture);
@@ -578,43 +639,63 @@ tbody tr:hover :is(td, th) {
 }
 
 .column {
+  display: flex;
   flex: 1;
+  flex-direction: column;
   min-width: 0;
+}
+
+.column > main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
 }
 
 .topbar {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 1rem;
-  padding: 0.5rem 1.5rem 0;
+  gap: 10px;
+  box-sizing: border-box;
+  height: 40px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--color-divider);
 }
 
 .topbar > button {
+  min-height: 24px;
   white-space: nowrap;
+}
+
+.crumbs {
+  min-width: 0;
 }
 
 .crumbs ol {
   display: flex;
-  flex-wrap: wrap;
   margin: 0;
   padding: 0;
+  overflow: hidden;
   list-style: none;
   color: var(--color-muted);
-  font-size: 0.9rem;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
-.crumbs li + li::before {
+.crumbs li::after {
   content: "›" / "";
-  margin: 0 0.5rem;
+  margin-left: 6px;
 }
 
 .bell {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
   margin-left: auto;
-  padding: 0.35rem 0.5rem;
+  padding: 0;
   border: 0;
   background: none;
   color: var(--color-muted);
@@ -625,8 +706,8 @@ tbody tr:hover :is(td, th) {
 }
 
 .bell .icon {
-  width: 1.25rem;
-  height: 1.25rem;
+  width: 20px;
+  height: 20px;
 }
 
 .bell.lit .icon {
@@ -635,15 +716,77 @@ tbody tr:hover :is(td, th) {
 }
 
 .bell-count {
+  position: absolute;
+  top: 0;
+  right: 1px;
   color: var(--color-accent);
   text-shadow: 0 0 6px color-mix(in oklab, var(--color-accent) 70%, transparent);
-  font-size: 0.8rem;
+  font-size: 11px;
   font-weight: 700;
+  line-height: 1;
+}
+
+.popover-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.popover-head button {
+  margin-left: auto;
+}
+
+.popover-foot {
+  margin-bottom: 0;
+  text-align: right;
+}
+
+.issues.compact li {
+  gap: 8px;
+  padding: 8px 0;
+}
+
+.unread-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-top: 6px;
+  border-radius: 50%;
+}
+
+.unread-dot[data-unread="true"] {
+  background: var(--color-accent);
+  box-shadow: 0 0 6px color-mix(in oklab, var(--color-accent) 80%, transparent);
+}
+
+@media (forced-colors: active) {
+  .unread-dot[data-unread="true"] {
+    background: CanvasText;
+  }
+}
+
+.banner {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in oklab, var(--color-danger) 45%, transparent);
+  border-left: 3px solid var(--color-danger);
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--color-danger) 7%, var(--color-surface));
+}
+
+.banner[data-severity="warning"] {
+  border-color: color-mix(in oklab, var(--color-warning) 40%, transparent);
+  border-left-color: var(--color-warning);
+  background: color-mix(in oklab, var(--color-warning) 6%, var(--color-surface));
+}
+
+.banner p {
+  margin: 0;
 }
 
 .popover {
   box-sizing: border-box;
-  width: min(30rem, calc(100vw - 1rem));
+  width: min(440px, calc(100vw - 16px));
   max-height: min(30rem, var(--reka-popover-content-available-height));
   overflow-y: auto;
   padding: 0.75rem 1rem;
@@ -655,8 +798,8 @@ tbody tr:hover :is(td, th) {
 .toasts {
   position: fixed;
   right: 0.75rem;
-  /* Above a status bar of two lines. */
-  bottom: 4.5rem;
+  /* Above the status bar. */
+  bottom: 36px;
   z-index: 40;
   display: flex;
   flex-direction: column;
@@ -873,6 +1016,20 @@ code {
 @media (max-width: 40rem) {
   .shell {
     flex-direction: column;
+  }
+
+  .sidebar {
+    width: auto;
+  }
+
+  .sidebar .search {
+    margin-top: 0;
+  }
+
+  .sidebar .separated {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
   }
 
   .sidebar ul {
@@ -1183,38 +1340,20 @@ code {
   gap: 0.5rem;
 }
 
-.count {
-  margin-left: auto;
-  padding: 0 0.45rem;
-  border: 1px solid currentColor;
-  border-radius: 1rem;
-  font-size: 0.8rem;
-}
-
-.search {
-  justify-content: flex-start;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  margin-top: 1rem;
-  padding: 0.45rem 0.75rem;
-}
-
 .statusbar {
-  position: sticky;
-  bottom: 0;
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem 1.25rem;
+  gap: 0 18px;
   box-sizing: border-box;
-  min-height: 2rem;
-  padding: 0.35rem 0.75rem;
+  min-height: 26px;
+  padding: 2px 12px;
   border-top: 1px solid var(--color-divider);
   background: var(--color-chrome);
   color: var(--color-muted);
-  font-size: 0.85rem;
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .dot {
@@ -1232,11 +1371,6 @@ code {
 .dot[data-status="stale"],
 .dot[data-status="error"] {
   background: var(--color-danger);
-}
-
-/* A control that takes the focus is not left under the status bar; StatusBar.vue does the rest. */
-html {
-  scroll-padding-bottom: 5rem;
 }
 
 input[type="text"],
@@ -1293,28 +1427,43 @@ input.key {
 }
 
 .palette {
-  top: 15vh;
+  top: 70px;
+  width: min(560px, calc(100vw - 32px));
+  padding: 0;
   transform: translateX(-50%);
 }
 
 .palette input {
   box-sizing: border-box;
   width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--color-divider);
+  border-radius: 10px 10px 0 0;
+  background: transparent;
+  font-size: 14px;
 }
 
 .palette ul {
-  max-height: 50vh;
-  margin: 0.5rem 0;
+  max-height: min(340px, 50vh);
+  margin: 0;
   /* Room for the halo, which the scroll would cut. */
-  padding: 0.4rem;
+  padding: 8px;
   overflow-y: auto;
   list-style: none;
 }
 
 .palette li {
-  padding: 0.35rem 0.5rem;
-  border-radius: 0.3rem;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 6px;
   cursor: pointer;
+}
+
+.palette li kbd {
+  margin-left: auto;
 }
 
 .palette li[aria-selected="true"] {
@@ -1325,14 +1474,24 @@ input.key {
   box-shadow: var(--neon);
 }
 
+.palette p {
+  margin: 0;
+  padding: 0 16px 8px;
+}
+
 .prefix {
   margin-right: 0.4rem;
 }
 
-/* On a narrow or short window the bar would take too much room: it ends the page instead. */
+/* On a very narrow or short window the screen is too small to scroll on its own: the page does. */
 @media (max-width: 40rem), (max-height: 30rem) {
-  .statusbar {
-    position: static;
+  #app {
+    height: auto;
+    min-height: 100vh;
+  }
+
+  .column > main {
+    overflow: visible;
   }
 }
 
@@ -1403,17 +1562,18 @@ td.url {
 /* A narrow window keeps the icons; their words stay for who reads the page. */
 @media (max-width: 1000px) {
   .sidebar {
-    padding: 1rem 0.35rem;
+    width: 52px;
+    padding: 10px 6px 10px 0;
   }
 
   .sidebar a,
-  .search {
+  .sidebar .search {
     justify-content: center;
-    padding-inline: 0.6rem;
+    padding: 0;
   }
 
   .sidebar .label,
-  .search kbd {
+  .sidebar kbd {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1422,17 +1582,23 @@ td.url {
     white-space: nowrap;
   }
 
-  .sidebar .icon {
-    width: 1.25rem;
-    height: 1.25rem;
+  .sidebar .search .icon {
+    visibility: visible;
   }
 
-  .sidebar .count {
-    position: absolute;
-    top: 0;
-    right: 0;
-    padding: 0 0.3rem;
-    font-size: 0.7rem;
+  main {
+    padding: 14px 14px 28px;
+  }
+}
+
+@media (max-width: 1000px) and (max-width: 40rem) {
+  .sidebar {
+    width: auto;
+  }
+
+  .sidebar a,
+  .sidebar .search {
+    padding: 0 10px;
   }
 }
 

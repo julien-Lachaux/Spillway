@@ -51,7 +51,7 @@ const lines = computed(() =>
 
 <template>
   <p><a :href="href('workspaces')">{{ text.allWorkspaces }}</a></p>
-  <p v-if="environment.status !== 'ok'" class="reason">{{ environment.reason }}</p>
+  <p v-if="environment.status === 'error' || environment.status === 'unconfirmed'" class="reason">{{ environment.reason }}</p>
   <div v-if="workspace.state === 'failed'" class="reason">
     <p><strong>{{ text.failedTitle }}</strong></p>
     <p v-if="workspace.error">{{ workspace.error.message }}</p>

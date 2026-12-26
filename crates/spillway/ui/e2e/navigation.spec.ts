@@ -10,9 +10,7 @@ const sections: [string, string, string][] = [
   ["s", "workspaces", "Ateliers"],
   ["u", "runners", "Runners"],
   ["o", "orchestrator", "Orchestrateur"],
-  ["t", "tasks", "Tâches"],
-  ["n", "activity", "Activité"],
-  ["i", "notifications", "Notifications"],
+  ["n", "notifications", "Notifications"],
   ["j", "journal", "Journal"],
   ["c", "configuration", "Configuration"],
 ];

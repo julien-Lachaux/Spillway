@@ -21,12 +21,16 @@ checks its list of commands, its permissions, its content security policy and it
 
 ## Finding your way
 
+- The sidebar lists the sections, each with its keys; it keeps only the icons in a narrow window.
+  Tasks are a tab of "Orchestrateur"; "Activité" is reached from the palette.
 - "← Retour" goes back one screen; detail screens show the section they belong to.
-- The bell lists the latest unread notifications. The status bar ends with the client's version.
+- A screen about an environment that does not answer, or speaks another contract, says so above
+  its content, with what to do.
+- The bell lists the latest unread notifications. The status bar sums up each environment and the
+  tasks, and ends with the client's version.
 - Keys: `Ctrl K` or `/` for the palette, `g` then a letter for a section, `n` for a new workspace,
   `t` for a new task, `?` for the list of keys, where all but `Ctrl K` can be changed. The arrows
   move inside a row's "⋯".
-- A narrow window keeps only the icons of the sidebar.
 - "Orchestrateur" has the tabs "Tâches", "Projets" (move a project) and "Processus". A task's page
   links its card, its pull request and the workspace where the work can be tried.
 - "Aperçu" leads to a new workspace or task and shows each project's orchestrator. "Journal"

@@ -3,7 +3,8 @@
 View of the future desktop application of `spillway`: Vue 3 + TypeScript (no
 JavaScript sources), Vite, Vitest, Reka UI for the accessible primitives. The interface is in
 French, with **fake data** in a browser. Screens: overview, environments, groups, projects,
-workspaces, runners, orchestrator, tasks, activity, notifications, journal and configuration, plus
+workspaces, runners, orchestrator, notifications, journal and configuration, plus tasks and activity
+(outside the sidebar),
 the form of a new task and the first launch (`#/welcome`). A command palette (Ctrl K), a status
 bar and a top bar (back, breadcrumb, notification bell) are on every screen. `g` then a letter goes
 to a section; `/` opens the palette, `n` a new workspace, `t` a new task and `?` the list of keys.

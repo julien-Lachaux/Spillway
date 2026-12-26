@@ -22,6 +22,12 @@ test("a narrow window does not scroll sideways", async ({ page }, info) => {
     // Wide tables scroll inside their own region, never the page.
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow, name).toBeLessThanOrEqual(0);
+    // Nor the screen, which scrolls on its own.
+    const within = await page.evaluate(() => {
+      const main = document.querySelector("main")!;
+      return main.scrollWidth - main.clientWidth;
+    });
+    expect(within, name).toBeLessThanOrEqual(0);
     if (shots) await page.screenshot({ path: `${shots}/${info.project.name}/narrow-${name}.png`, fullPage: true });
   }
 });

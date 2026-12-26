@@ -7,6 +7,8 @@ import { text } from "../strings";
 export interface Entry {
   label: string;
   href: string;
+  /** The keys that do the same. */
+  keys?: string;
 }
 
 const props = defineProps<{ entries: Entry[] }>();
@@ -85,7 +87,8 @@ function closed(event: Event): void {
             @mousemove="active = index"
             @click="run(entry)"
           >
-            {{ entry.label }}
+            <span>{{ entry.label }}</span>
+            <kbd v-if="entry.keys" aria-hidden="true">{{ entry.keys }}</kbd>
           </li>
         </ul>
         <p role="status" class="detail">{{ text.results(found.length) }}</p>

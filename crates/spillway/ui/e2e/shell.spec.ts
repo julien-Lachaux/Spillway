@@ -5,7 +5,7 @@ test("goes back, by the button and by the browser, and says where the screen sit
   const back = page.getByRole("button", { name: "Retour à l'écran précédent" });
   await expect(back).toHaveCount(0);
   await page.getByRole("main").getByRole("link", { name: "dev-server-1" }).click();
-  await expect(page.getByRole("navigation", { name: "Fil d'Ariane" })).toContainText("dev-server-1");
+  await expect(page.getByRole("navigation", { name: "Fil d'Ariane" })).toContainText("Environnements");
   await back.press("Enter");
   await expect(title(page)).toHaveText("Environnements");
   await expect(back).toHaveCount(0);
