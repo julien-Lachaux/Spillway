@@ -150,6 +150,7 @@ fn learn(folder: &Path, name: &str, address: &str) -> Result<(Aside, Offered), F
             file: aside.0.clone(),
             learn: true,
         },
+        key: None,
     };
     let version = version_of(name, &target)?;
     let fingerprint = fingerprint(&aside.0)

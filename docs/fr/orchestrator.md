@@ -36,6 +36,7 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | `version`, `status` | aucun | Non |
 | `task.list` | `project?`, `state?`, `full?` (tâches entières, les 50 dernières entrées du journal) | Non |
 | `task.show`, `task.log` | `task` | Non |
+| `configuration.import` (opérateur) | `matrix` (le texte de `routing.toml`), `environments[]?` (`name`, `address`, `fingerprint`, `host_key`), `shared_agents?` | Oui |
 | `project.assign` (opérateur) | `project`, `environments[]`, `max_attempts?` (1 à 100, 6 par défaut), `session_timeout_seconds?` (60 à 86400, 7200 par défaut) | Oui |
 | `task.approve` (opérateur) | `task`, `level`, `by`, `reason?` | Oui |
 | `task.stop`, `task.retry` | `task` | Oui |
@@ -67,6 +68,7 @@ spillway orchestrator assign <project> <env>... [--orchestrator <env>] \
     [--max-attempts <n>] [--session-timeout <seconds>]
 spillway orchestrator stop <project> [--stop-tasks] [--orchestrator <env>]
 spillway orchestrator start <project> [--orchestrator <env>]
+spillway orchestrator configure <orchestrator> [<env>...] [--projects <a,b>] [--shared-agents]
 spillway orchestrator status [--orchestrator <env>] [--json]
 spillway task link <task-id> --card <id> --title <title> --list <list> [--orchestrator <env>]
 spillway task done <task-id> [--orchestrator <env>]
@@ -83,6 +85,7 @@ spillway task done <task-id> [--orchestrator <env>]
   refusée, sauf avec `--stop-tasks` : elles sont arrêtées et se remettent en attente, et la tentative interrompue
   compte. Le projet reste attribué, et `start` le reprend. Un push fait entre-temps est vu à ce moment-là, comme après
   un arrêt de `serve`.
+- `configure` prépare un [orchestrateur distant](#un-orchestrateur-distant).
 - `status` liste, pour chaque environnement connu, les projets que gère son orchestrateur, leurs environnements et
   depuis quand. Il ne change rien. Un environnement qui ne peut pas être interrogé est listé `unreachable` (ou
   `incompatible`, `error`) et la commande réussit, sauf si c'est celui nommé avec `--orchestrator`. Celui qui ne répond
@@ -96,11 +99,58 @@ spillway task done <task-id> [--orchestrator <env>]
 
 Les environnements d'un projet sont joints par leur nom : `local` lance `spillway-env` sur cette machine, tout autre nom
 est lu dans `environments.toml`, à côté de la matrice, avec sa clé d'hôte confirmée (le fichier qu'écrit
-`spillway env add`). Un orchestrateur distant a besoin de ce fichier et de `known_hosts.d/`, et d'une clé SSH que chaque
-environnement restreint à `spillway-env`.
+`spillway env add`). Un orchestrateur refuse un projet dont il ne connaît pas les environnements (`not_configured`).
 
 Un projet porte le même nom que dans la matrice ; il correspond au dépôt `[<group>/]<project>` d'un environnement par sa
 dernière partie.
+
+### Un orchestrateur distant
+
+`serve` y tourne comme sur le poste, avec sa propre configuration, envoyée par :
+
+```bash
+spillway orchestrator configure orch-server-1 dev-server-1 dev-server-2 --projects demo-site
+```
+
+- La commande concerne les projets que cet orchestrateur gère maintenant et ceux de `--projects`.
+- Elle copie la matrice, sans vos autres projets et sans ses commentaires, et les environnements nommés, avec les clés
+  d'hôte que vous avez confirmées. Rien d'autre : aucun accès à GitHub, aucun autre projet ni environnement, aucune de
+  vos clés. `local` est refusé : là-bas, ce serait l'autre machine.
+- Relancez-la après chaque changement de la matrice. Sans environnement, ceux qu'il a sont gardés ; avec au moins un,
+  ils remplacent la liste. Un environnement où travaille un projet de cet orchestrateur ne peut pas être retiré.
+- Une machine qui a aussi le rôle `dev` est refusée : ses agents pourraient lire la clé et s'en servir sur tous les
+  environnements qui l'autorisent. Préférez une machine sans agents ; `--shared-agents` accepte le risque.
+- Avant d'y déplacer un autre projet, relancez la commande avec ce projet et changez le fichier ci-dessous : d'ici là,
+  les environnements refusent ce qui est demandé pour lui, et ses tâches attendent.
+- Elle ne remplace jamais une matrice ou une liste écrite sur cette machine à la main ou par `spillway env`.
+- L'orchestrateur fabrique sa propre clé SSH, `orchestrator_key`, à côté de sa matrice. La partie privée ne quitte
+  jamais la machine, et `configure` affiche la partie publique. Pour changer de clé, supprimez ce fichier là-bas,
+  relancez `configure`, puis changez son fichier sur chaque environnement.
+
+`configure` affiche la clé publique et les projets auxquels elle sert. En root, sur chaque environnement nommé,
+écrivez-les dans `/etc/spillway/orchestrator-clients/<orchestrateur>.pub` :
+
+```text
+# projects: demo-site
+ssh-ed25519 AAAA...
+```
+
+puis lancez `bootstrap.sh keys`. Le script écrit la ligne restreinte pour le compte des agents et laisse les autres clés
+telles quelles : la clé n'ouvre aucun shell et ne redirige rien, voir
+[le filtre](spillway-env.md#clé-dun-orchestrateur-distant). Ne collez jamais la clé elle-même dans un fichier
+`authorized_keys` : seule, elle ouvre un shell.
+
+- `# from: 100.64.0.10`, avant la clé, restreint les adresses d'où elle peut venir (par défaut : le tailnet).
+- Si un projet est dans un groupe, écrivez `<group>/<project>`. Un nom court désigne le seul projet de ce nom sur
+  l'environnement, ou celui qui est hors d'un groupe : si celui-là est supprimé, la même ligne désignerait son homonyme
+  dans un groupe.
+- Pour révoquer la clé, supprimez le fichier et relancez `bootstrap.sh keys`. Si cela se termine par une erreur, la clé
+  donne toujours accès.
+
+La clé peut quand même démarrer des agents et lancer des commandes approuvées pour ses projets : révoquez-la dès que
+vous avez un doute sur la machine de l'orchestrateur. Les projets limitent ce que la clé peut demander, pas ce qu'un
+agent qu'elle démarre peut atteindre : tant que les agents ne sont pas isolés, ceux d'un environnement partagent un même
+compte.
 
 ## Ce que fait `serve`
 
@@ -245,9 +295,11 @@ supprime ensuite le workspace, sans `force`.
 
 `spillway task move <project> --from <env> --to <env>` exporte le projet (ses sessions sont arrêtées et leurs tâches
 remises en attente), importe ses tâches une à une sur le nouvel orchestrateur, l'y attribue et libère l'ancien. Un échec
-avant la libération le rend à l'ancien. Les approbations restent dans le journal de l'ancienne machine : une tâche du
-niveau le plus haut a de nouveau besoin de `task.approve`. Ses règles sont désactivées sur le nouveau, quoi que dise
-l'ancien : `task move` liste celles à activer de nouveau. Les événements du journal restent là où ils ont été écrits.
+avant la libération le rend à l'ancien. Un projet qui travaille sur `local` ne se déplace pas, car `local` est une autre
+machine pour le nouvel orchestrateur, et celui-ci doit connaître ses environnements (`configure`). Les approbations
+restent dans le journal de l'ancienne machine : une tâche du niveau le plus haut a de nouveau besoin de `task.approve`.
+Ses règles sont désactivées sur le nouveau, quoi que dise l'ancien : `task move` liste celles à activer de nouveau. Les
+événements du journal restent là où ils ont été écrits.
 
 `provider.list` interroge chaque environnement de développement des projets gérés (`test: true` lance les commandes
 d'essai des fournisseurs). `event.list` donne au plus 1000 événements après le numéro `after` : `task.done`,
@@ -261,4 +313,4 @@ fichier JSON par tâche. Les consignes peuvent contenir du code privé : le doss
 ou `failed` est retirée 90 jours après sa dernière entrée de journal ; une tâche `done` dont le workspace reste à
 supprimer est gardée. Au démarrage, `serve` reprend d'après les fichiers : une tâche en cours dont la session a disparu
 est une tentative en échec (`interrupted`).
-<!-- translates: 634451b4db5cd275b0392cc89f697c6b4f3fcf76 -->
+<!-- translates: 9e478a4f899b5797ff579f96f98f6381f6e46266 -->

@@ -169,12 +169,38 @@ arguments have the same names (`repo`, `branch`, `base`, `slug`, `force`, `proje
 `.spillway/project.toml` (an argv list, run from the worktree without a shell), audits the
 containers, writes the route and waits for the URL. Calling it again runs the command again.
 The command receives `SPILLWAY_WORKSPACE_SLUG|NAME|HOST|URL`, `SPILLWAY_ENV_NAME`,
-`SPILLWAY_EDGE_NETWORK` and `SPILLWAY_CONTAINER_CPUS|MEMORY|PIDS|CAPABILITIES`, plus a
+`SPILLWAY_EDGE_NETWORK`, `SPILLWAY_RUNNER` (empty without a runner) and
+`SPILLWAY_CONTAINER_CPUS|MEMORY|PIDS|CAPABILITIES`, plus a
 minimal environment (`HOME`, `PATH` of the system, the user session): nothing else of the
 caller's. Its time limit is the project's `timeout_seconds`, else
 `SPILLWAY_HOOK_TIMEOUT_SECONDS` (300), and never more than
 `SPILLWAY_HOOK_TIMEOUT_MAX_SECONDS` (1800). Without a `workspace.up`, the workspace is a
 worktree only and has no URL.
+
+The workspace object of `up`, `show` and `list` says where a start is in its `step` field:
+`worktree`, `containers` (the project's command or declared containers, then their audit) or `route`
+(the route and the wait for the URL). It is set while the state is `starting`, keeps the step a start
+stopped at once it is `failed`, and is `null` otherwise. A project with neither `workspace.up` nor
+`workspace.containers` has the `worktree` step only. An older `spillway-env` does not send the field, and a client ignores a
+step it does not know.
+
+On an environment with a runner (`SPILLWAY_RUNNER`), `up` also prepares the project's runs. A failure
+there is a warning, and the workspace starts:
+
+- It gives `runq-remote` the name of the project on the runner: `git config runq.project` in the clone,
+  which every worktree shares. It is `runs.project_name` of the definition at the default branch, else
+  the name of the project. A name already set by hand is only replaced by a declared one. A name the
+  run queue does not accept, or that another project of the environment has too, gives the warning
+  `runner_project_unnamed`.
+- It creates the project on the runner and sends the settings of its runs, those `project run-settings`
+  shows ([declare a project](../../scripts/vps-dev-setup/README.md#run-queue-declare-a-project)). When
+  they do not get there within 20 s, the warning is `runner_project_undeclared` and the runner keeps
+  those it has. It is the same when the runner keeps this name for another repository: declare
+  `runs.project_name`.
+
+A project whose hooks choose between a local run and the runner reads `SPILLWAY_RUNNER` in its `up`
+command and writes what its own tools need, for example a line in its `.env`. Spillway writes no file
+of the project.
 
 A worktree whose `.spillway/lock.toml` pins a newer Spillway than this `spillway-env` is refused
 (`project_requires_newer`) by `up`, `agent start`, `workspace.tests-start` and
@@ -294,12 +320,12 @@ Over RPC, `agent.start` takes `slug`, `role`, `provider`, `model`, `brief` (64 K
 `agent.start` and `agent.stop` are refused to an actor other than `operator` or `orchestrator`.
 
 **Isolation.** Agents run directly on the environment, under the shared agent account
-(`agents.isolation = "standard"`, the default), or each in a [container of its
-own](#agents-in-containers) (`"container"`). The definition is read at the default base branch (as last
-fetched) and in the workspace's worktree: either one is enough to ask for containers. When one of them
+(`agents.isolation = "standard"`, the default), or each in a [sandbox](#agents-in-a-sandbox)
+(`"sandbox"`) or a [container of its own](#agents-in-containers) (`"container"`). The definition is read at the default base branch (as last
+fetched) and in the workspace's worktree: either one is enough to ask for isolation, and the base branch's mode wins. When one of them
 cannot be read, `agent start` answers `not_configured`; it never falls back to the environment. The
-`isolation` check of `environment check` fails while projects mix both modes: an agent of the shared
-account can reach every worktree.
+`isolation` check of `environment check` fails while `standard` projects are beside isolated ones: an
+agent of the shared account can reach every worktree.
 
 **Providers** are configured by the operator in `providers.toml`, beside the settings file
 (`/etc/spillway/providers.toml`, root's, on a remote environment; `~/.config/spillway/` on a
@@ -390,6 +416,56 @@ stay in the worktree, for the next attempt. Repositories it created are left out
 - A listed domain is a way out for whatever the agent can read. Keep the list short.
 - Filters of the environment's own Git configuration, such as LFS, run on files the agent wrote.
 
+### Agents in a sandbox
+
+For a project whose definition has `agents.isolation = "sandbox"`. The agent runs the programs installed
+on the environment, without an image, and sees the same files and the same way out as [in a
+container](#agents-in-containers): `/workspace`, `/agent`, the listed domain names only, its work committed
+for it. The environment's `/usr` is read-only; the home folders, `/run` and the settings do not exist for it.
+Linux only. On WSL 2 it has not been tried yet: whether an agent can start a Windows program, which would run
+outside the sandbox, is not known. Until then, turn that off there: `enabled=false` under `[interop]` in `/etc/wsl.conf`.
+
+The operator prepares the environment once. Until then `agent start` answers `not_configured`, saying what
+is missing, and `environment check` says it too as soon as a project asks for this mode:
+
+1. **bubblewrap** 0.8 or later (package `bubblewrap`), and a session of the service manager for the agent
+   account (`loginctl enable-linger`), which applies the limits (`SPILLWAY_AGENT_CONTAINER_*`).
+2. **On Ubuntu 24.04**, AppArmor forbids it by default. Ubuntu 26.04 already allows it: add nothing there.
+   On 24.04, allow this program only, as root, in
+   `/etc/apparmor.d/bwrap`, then run `apparmor_parser -r /etc/apparmor.d/bwrap`:
+
+   ```
+   abi <abi/4.0>,
+   include <tunables/global>
+   profile bwrap /usr/bin/bwrap flags=(unconfined) {
+     userns,
+   }
+   ```
+
+   Do not turn the restriction off for the whole system.
+3. **Provider and domain names**: `[providers.<name>.container]` and `egress.toml`, as
+   [for containers](#agents-in-containers). No image is needed.
+4. **Tools installed outside `/usr`**: list their folders in `sandbox.toml`, beside the settings file
+   (root's on a remote environment). Every sandbox of the environment sees them, read-only, at the same
+   path. A project cannot add one.
+
+   ```toml
+   folders = ["/opt/node-22", "/home/agent-account/.rustup"]
+   path = ["/opt/node-22/bin"]                                  # before the system's, in PATH
+   env = { RUSTUP_HOME = "/home/agent-account/.rustup" }
+   ```
+
+   A folder that holds more than programs is refused: a home folder, `/etc`, `/opt`, `~/.config`,
+   `~/.cargo` (its `bin` is accepted). So is a folder that is missing.
+
+**Limits**, beside [those of containers](#agents-in-containers):
+
+- The agent can read all of `/usr`: put no secret there. Two projects share the versions of its tools.
+- It talks to the environment's kernel directly: keep it up to date.
+- `/tmp` and the home folder are in memory, 256 MiB each, and count in the limit of the agent.
+- Only the 64-bit programs of the environment run.
+- The applications of the project are containers, and need the container engine.
+
 ### Application of an isolated project
 
 `workspace up` creates the containers that the worktree declares:
@@ -436,6 +512,7 @@ No approval is asked for: nothing of the project runs on the environment.
 
 ```bash
 spillway-env project definition <project> [--base <branch>]
+spillway-env project run-settings <project> [--base <branch>]
 spillway-env workspace tests-start <slug> --base <branch>
 spillway-env workspace tests-show <slug> [--tail <n>]
 ```
@@ -447,6 +524,12 @@ declared outside `.spillway/` or above 32 KiB is listed in `omitted`. `lock` is 
 branch has no `.spillway/lock.toml`, else `{"version": …}`, the Spillway version it pins (`null`
 when the file does not give one). `rules` is the text of `.spillway/rules.toml`, `null` when there
 is none. `--fetch` updates the clone first.
+
+`project run-settings` gives how a runner prepares the runs of the project, from the `runs` section of
+the definition there: `runner_project` (its name on the runner), `repository`
+(which one it is, from the `origin` of the clone, `null` when that is a local path), `prepare`, `env` and `env_template`
+(`path` and `content`, 64 KiB at most). Without `--json` it prints `input`, what `runq-remote declare`
+sends to the runner.
 
 `workspace tests-start` (operator, orchestrator; the actor is declared, not verified) runs
 `tests.unit.command` then `tests.e2e.command` of the definition **at the base branch**, through
@@ -788,6 +871,18 @@ publishing: see [releases](releases.md). The same file makes
   newest of the same minor version, `minor` of the same major, `off` nothing. A release that
   failed is not retried by itself.
 
+## Key of a remote orchestrator
+
+`spillway-env gate orchestrator <project>...` is the forced command of the SSH key of a
+[remote orchestrator](orchestrator.md#a-remote-orchestrator). It reads the command line the client
+asked for (`SSH_ORIGINAL_COMMAND`) and never runs it: only `spillway-env version` and
+`spillway-env rpc`, exactly, are answered. An `rpc` request must have the actor `orchestrator` and
+one of the commands the scheduler uses: workspaces, sessions, tests and rules, never an approval, a
+repository, a role or a limit. It must also be about one of the projects named: `<project>`, if only one
+here has this name, or `<group>/<project>`. `repo.list` and `workspace.list` leave the others out.
+Without a project, the line opens nothing. Anything else is `not_permitted`. The other keys of the account are not
+concerned.
+
 ## RPC form
 
 `spillway-env rpc` reads one JSON request on stdin (64 KiB at most, 512 KiB for `agent.start`), up to its end. Over SSH
@@ -849,7 +944,7 @@ do not replace them.
 | `SPILLWAY_ROOT` | `~/spillway` | folder of the projects |
 | `SPILLWAY_EDGE_NETWORK` | `edge` | network shared with the proxy |
 | `SPILLWAY_PROXY_PORT` | 8880 | local only: port of the proxy, in the URLs |
-| `SPILLWAY_AGENT_CONTAINER_CPUS`, `..._MEMORY`, `..._PIDS` | 2, `4g`, 512 | limits of the container of an isolated agent |
+| `SPILLWAY_AGENT_CONTAINER_CPUS`, `..._MEMORY`, `..._PIDS` | 2, `4g`, 512 | limits of the container or the sandbox of an isolated agent |
 | `SPILLWAY_WORKSPACE_CPUS`, `SPILLWAY_WORKSPACE_MEMORY` | 2, `2g` | ceiling of all the containers of an isolated workspace together |
 | `SPILLWAY_GATEWAY_IMAGE` | a `distroless/cc` image | image of the gateway of isolated agents, pinned by digest; the message of `agent start` names the default one |
 | `SPILLWAY_METRICS_RETENTION_DAYS` | 30 | days of CPU and memory history, 1 to 365 |

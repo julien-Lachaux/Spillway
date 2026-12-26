@@ -83,7 +83,7 @@ fn labels(agent: &Agent<'_>) -> Result<Labels, EngineError> {
 /// The worktree in [`WORKTREE_DIR`]. Refuses one that would give the container more than the
 /// worktree: a link, or a `.git` that is not the plain file of a linked worktree (a clone would
 /// expose every branch and the hooks that run on the environment).
-pub(crate) fn worktree_mounts(worktree: &Path, read_only: bool) -> Result<Vec<Mount>, EngineError> {
+pub fn worktree_mounts(worktree: &Path, read_only: bool) -> Result<Vec<Mount>, EngineError> {
     let is = |path: &Path, wanted: fn(&std::fs::Metadata) -> bool| {
         path.symlink_metadata().is_ok_and(|m| wanted(&m))
     };
@@ -140,7 +140,7 @@ pub fn plan(agent: Agent<'_>) -> Result<AgentPlan, EngineError> {
     container.skip_entrypoint = true;
     container.env = agent.env;
     container.env.insert("HOME".into(), HOME_DIR.into());
-    for (key, value) in gateway::variables() {
+    for (key, value) in gateway::variables(gateway::ALIAS) {
         container.env.insert(key.into(), value);
     }
     container.workdir = Some(WORKTREE_DIR.into());

@@ -89,7 +89,7 @@ A "name" is 1 to 100 characters of `A-Z a-z 0-9 . _ -`, not starting with `.` or
 | `/tests/unit` | test tool | `{ "tool": <free name or TBD>, "command": <argv or TBD> }` |
 | `/tests/e2e` | test tool | Same shape; run against a started workspace. |
 | `/container/requires` | list of capability names | Engine capabilities the project needs (`network-aliases`, `memory-limit`…, list in `specs/spec-container-engine.md` section 5). The engine is chosen per environment, never by the project; compatibility is judged on capabilities, never on the engine kind (decisions of 2026-12-21). Absent: any engine. |
-| `/agents/isolation` | `standard` or `container` | Default `standard`: agents run under the shared agent account. `container`: one container per agent, only its workspace's worktree mounted (`spec-spillway-env`, section 6; decision of 2026-12-22). |
+| `/agents/isolation` | `standard`, `sandbox` or `container` | Default `standard`: agents run under the shared agent account. `sandbox`: the environment's own programs, confined to the workspace's worktree (`spec-sandbox-mode.md`; the images are ignored, warning `agent_image_unused`). `container`: one container per agent, only its workspace's worktree mounted (`spec-spillway-env`, section 6; decision of 2026-12-22). |
 | `/agents/image` | image reference pinned by digest, or TBD | Image of the agents in containers, registry included; a tag alone is refused (decision of 2026-12-26). Final validation: `agent_image_missing` when `isolation` is `container` and no image is declared at all. |
 | `/agents/roles/<role>` | `{ "image": image reference pinned by digest, or TBD }` | Image of one role, instead of `/agents/image`. A role still to be decided does not fall back to the default. |
 | `/agents/<key>` | `{ "enabled": bool, "overlay"?: path }` | Keys defined by `spec-agent-catalogue.md`. `isolation`, `image` and `roles` are not agent names. |
@@ -132,7 +132,7 @@ only: the environment's quotas (workspaces, runs) stay per environment, and ther
 project.
 
 **Declared containers** (spec of 2026-12-26, for isolated projects only). When
-`agents.isolation` is `container`, an agent wrote what the workspace runs, so `up` and `down` are
+`agents.isolation` is `sandbox` or `container`, an agent wrote what the workspace runs, so `up` and `down` are
 not run on the environment. The project declares its containers instead, and `spillway-env` creates
 them itself: what the schema does not express (a mount of the environment, a device, a privilege,
 the environment's network, a restart policy) cannot be asked for. Each entry of
@@ -419,7 +419,8 @@ Codes: `definition_missing`, `definition_ambiguous`, `definition_too_large`,
 `project_name_mismatch`, `command_not_found`, `file_not_found`,
 `unknown_agent`, `unknown_convention`,
 `agent_image_missing`, `workspace_port`, `github_reviews_*`, `github_rule_*`; warnings
-`command_unverified`, `secret_suspected`, `workspace_containers_unused`, `workspace_up_unused`.
+`command_unverified`, `agent_image_unused`, `secret_suspected`, `workspace_containers_unused`,
+`workspace_up_unused`.
 Codes are stable; messages may change.
 
 ## Migration rules

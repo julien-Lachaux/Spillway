@@ -207,6 +207,7 @@
             "worktree": "/home/agent/spillway/demo-api/worktrees/demo-api-chore-cleanup",
             "url": "https://demo-api-chore-cleanup.dev.example.com",
             "state": "removing",
+            "step": null,
             "error": null,
             "containers": {
               "running": 0,
@@ -226,6 +227,7 @@
             "worktree": "/home/agent/spillway/demo-api/worktrees/demo-api-feat-tokens",
             "url": "https://demo-api-feat-tokens.dev.example.com",
             "state": "running",
+            "step": null,
             "error": null,
             "containers": {
               "running": 2,
@@ -269,6 +271,7 @@
             "worktree": "/home/agent/spillway/demo-lib/worktrees/demo-lib-docs-readme",
             "url": null,
             "state": "stopped",
+            "step": null,
             "error": null,
             "containers": {
               "running": 0,
@@ -328,6 +331,7 @@
             "worktree": "/home/agent/spillway/demo-site/worktrees/demo-site-fix-login",
             "url": "https://demo-site-fix-login.dev.example.com",
             "state": "running",
+            "step": null,
             "error": null,
             "containers": {
               "running": 3,
@@ -347,6 +351,7 @@
             "worktree": "/home/agent/spillway/demo-site/worktrees/demo-site-feat-search",
             "url": "https://demo-site-feat-search.dev.example.com",
             "state": "starting",
+            "step": "containers",
             "error": null,
             "containers": {
               "running": 1,
@@ -366,6 +371,7 @@
             "worktree": "/home/agent/spillway/demo-site/worktrees/demo-site-feat-export",
             "url": "https://demo-site-feat-export.dev.example.com",
             "state": "failed",
+            "step": "containers",
             "error": {
               "code": "hook_failed",
               "message": "workspace.up ended with status 1"
