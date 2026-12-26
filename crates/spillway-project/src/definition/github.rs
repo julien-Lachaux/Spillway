@@ -144,6 +144,18 @@ pub(super) fn check(tree: &Value, report: &mut Report<'_>) {
                 );
             }
         }
+        let merges = read.pull_request.iter().flat_map(|p| &p.merge_methods);
+        if read.linear_history
+            && read.pull_request.is_some()
+            && merges.clone().all(|method| method == "merge")
+        {
+            report.error(
+                &at("linear_history"),
+                "github_rule_conflict",
+                "nothing could be merged: only merge commits are accepted, and they are forbidden",
+                "add squash or rebase to pull_request.merge_methods, or remove linear_history",
+            );
+        }
         let requires_something = read.pull_request.is_some()
             || !read.checks.is_empty()
             || read.block_creation
@@ -235,6 +247,11 @@ mod tests {
                 "branches = [\"main\"]\nblock_deletion = true\nchecks_up_to_date = true",
                 "github_rule_field_unused",
             ),
+            (
+                "branches = [\"main\"]\nlinear_history = true\n\
+                 pull_request = { merge_methods = [\"merge\"] }",
+                "github_rule_conflict",
+            ),
             ("branches = []\nblock_deletion = true", "schema_violation"),
             (
                 "branches = [\"~OTHER\"]\nblock_deletion = true",
@@ -261,6 +278,21 @@ mod tests {
             settings(&twice.repeat(2)),
             Err(vec!["github_rule_duplicate".to_string()])
         );
+    }
+
+    #[test]
+    fn the_default_branch_is_one_branch() {
+        for (name, accepted) in [
+            ("main", true),
+            ("équipe/principale", true),
+            ("-x", false),
+            ("release/*", false),
+            ("a b", false),
+            ("~ALL", false),
+        ] {
+            let read = settings(&format!("[github]\ndefault_branch = \"{name}\"\n"));
+            assert_eq!(read.is_ok(), accepted, "{name}");
+        }
     }
 
     #[test]
