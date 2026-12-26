@@ -104,7 +104,7 @@ The groups of every environment ([spec](spec-groups.md)), from `group.list` and 
 `environments`; a marker that says nothing has none. One entry is the value of the group; with
 several, none is current, whatever `updated_at` says. `places` gives, for each `dev` environment, its
 `state` (`same`, `different`, `missing`, `outdated` when its `spillway-env` does not know the groups,
-`unknown` when it never answered) and its shared context.
+`unknown` when they could not be read) and its shared context.
 
 ### Last known runs and worktrees
 

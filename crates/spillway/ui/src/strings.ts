@@ -977,7 +977,7 @@ export const groupText = {
     different: "",
     missing: "Enregistrez à nouveau le groupe pour l'y appliquer.",
     outdated: "Mettez Spillway à jour sur cet environnement.",
-    unknown: "Cet environnement n'a pas encore répondu.",
+    unknown: "L'état du groupe n'a pas pu être lu sur cet environnement.",
   },
   differ: "Différent selon les environnements",
   differLead: "Les environnements ne disent pas la même chose de ce groupe. Rien n'est synchronisé tant que vous n'avez pas choisi la bonne version. Si vous n'êtes pas à l'origine de cet écart, vérifiez qui a changé le fichier du groupe.",

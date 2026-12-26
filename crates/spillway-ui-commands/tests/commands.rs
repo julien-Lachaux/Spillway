@@ -1161,3 +1161,25 @@ fn a_context_that_an_environment_contradicts_is_never_fetched() {
     assert!(s.fleet.sent("repo.prepare").is_empty());
     assert!(s.fleet.sent("group.sync").is_empty());
 }
+
+#[test]
+fn only_an_unknown_command_makes_an_environment_too_old_for_the_groups() {
+    for (code, state) in [
+        (None, "outdated"),
+        (Some(ErrorCode::RuntimeError), "unknown"),
+    ] {
+        let s = setup();
+        let mut workspace = sample()["workspaces"][0].clone();
+        workspace["project"] = json!("shop/api");
+        let listed = json!({"workspaces": [workspace]});
+        s.fleet.answer("dev-1", "workspace.list", listed);
+        // Without an answer, the made-up fleet refuses with `unknown_command`.
+        if let Some(code) = code {
+            s.fleet.world().refused.insert("group.list".into(), code);
+        }
+        let known = s.run("groups", json!({}));
+        let all = known.as_array().unwrap();
+        let shop = all.iter().find(|g| g["name"] == "shop").unwrap();
+        assert_eq!(shop["places"][1]["state"], state);
+    }
+}

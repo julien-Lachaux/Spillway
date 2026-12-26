@@ -9,7 +9,7 @@ use spillway_common::environment::Role;
 use spillway_common::group::{Group, SharedContext};
 
 use crate::projects::projects;
-use crate::snapshot::{Snapshot, Status};
+use crate::snapshot::Snapshot;
 
 /// What at least one environment says of a group.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -29,9 +29,9 @@ pub enum PlaceState {
     Different,
     /// It has no such group, or an empty marker.
     Missing,
-    /// It answers, but its `spillway-env` does not know the groups.
+    /// Its `spillway-env` does not know the groups.
     Outdated,
-    /// It never said.
+    /// Its groups could not be read, now or before.
     Unknown,
 }
 
@@ -115,12 +115,12 @@ fn known(name: String, holders: &[(&str, &Snapshot)]) -> KnownGroup {
     let agreed = values.len() == 1;
     let place = |(environment, snapshot): &(&str, &Snapshot)| {
         let group = said.get(environment);
-        let state = match (group, &snapshot.groups, snapshot.status) {
+        let state = match (group, &snapshot.groups, snapshot.groups_unsupported) {
             (Some(_), ..) if agreed => PlaceState::Same,
             (Some(_), ..) => PlaceState::Different,
             (None, Some(_), _) => PlaceState::Missing,
-            (None, None, Status::Ok) => PlaceState::Outdated,
-            (None, None, _) => PlaceState::Unknown,
+            (None, None, true) => PlaceState::Outdated,
+            (None, None, false) => PlaceState::Unknown,
         };
         Place {
             environment: environment.to_string(),
@@ -166,12 +166,15 @@ mod tests {
 
     #[test]
     fn environments_that_agree_give_the_values_and_the_others_are_behind() {
+        let mut old = environment("old", "ok", json!(null));
+        old.groups_unsupported = true;
         let all = [
             environment("a", "ok", group("Shop", Some("github/acme/context"), AT)),
             environment("b", "stale", group("Shop", Some("github/Acme/Context"), AT)),
             environment("empty", "ok", group("", None, None)),
             environment("none", "ok", json!([])),
-            environment("old", "ok", json!(null)),
+            old,
+            environment("failing", "ok", json!(null)),
             environment("gone", "stale", json!(null)),
         ];
         let found = groups(&all);
@@ -180,7 +183,7 @@ mod tests {
         assert_eq!(value.context.as_deref(), Some("github/acme/context"));
         assert_eq!(value.environments, ["a", "b"]);
         use PlaceState::*;
-        let expected = [Same, Same, Missing, Missing, Outdated, Unknown];
+        let expected = [Same, Same, Missing, Missing, Outdated, Unknown, Unknown];
         assert_eq!(states(&found[0]), expected);
     }
 

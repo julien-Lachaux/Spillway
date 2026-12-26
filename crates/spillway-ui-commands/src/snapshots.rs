@@ -8,6 +8,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 use spillway::client::Problem;
 use spillway::transport::Program;
+use spillway_common::envelope::ErrorCode;
 use spillway_common::environment::{Check, EnvironmentInfo, EnvironmentStats};
 use spillway_common::group::Group;
 use spillway_common::repository::Repository;
@@ -34,6 +35,7 @@ fn empty(member: &Member, status: Status, reason: Option<String>) -> Snapshot {
         checks: None,
         repositories: None,
         groups: None,
+        groups_unsupported: false,
         revoked_keys: Vec::new(),
         workspaces: None,
     }
@@ -91,7 +93,13 @@ fn read(fleet: &impl Fleet, member: &Member) -> Snapshot {
             ask::<Vec<Check>>(fleet, name, "environment.check", none(), Some("checks")).ok();
         snapshot.repositories =
             ask::<Vec<Repository>>(fleet, name, "repo.list", none(), Some("repositories")).ok();
-        snapshot.groups = ask::<Vec<Group>>(fleet, name, "group.list", none(), Some("groups")).ok();
+        match ask::<Vec<Group>>(fleet, name, "group.list", none(), Some("groups")) {
+            Ok(groups) => snapshot.groups = Some(groups),
+            Err(Problem::Refused(e)) => {
+                snapshot.groups_unsupported = e.code == ErrorCode::UnknownCommand;
+            }
+            Err(_) => {}
+        }
     }
     if let Some(problem) = failed {
         snapshot.status = status_of(&problem);

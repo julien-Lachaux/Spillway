@@ -35,9 +35,12 @@ pub struct Snapshot {
     pub stats: Option<EnvironmentStats>,
     pub checks: Option<Vec<Check>>,
     pub repositories: Option<Vec<Repository>>,
-    /// `None`: not read, or its `spillway-env` does not know the groups.
+    /// `None`: not read.
     #[serde(default)]
     pub groups: Option<Vec<Group>>,
+    /// It answered that its `spillway-env` does not know the groups.
+    #[serde(default)]
+    pub groups_unsupported: bool,
     /// Projects whose deploy key was refused when last checked, and has not changed since.
     #[serde(default)]
     pub revoked_keys: Vec<String>,
