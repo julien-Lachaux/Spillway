@@ -875,7 +875,9 @@ impl Scheduler<'_> {
         let Some(attempt) = seen.attempts.last() else {
             return Ok(());
         };
-        let id = attempt.journal_id.clone();
+        // Tested again for another review: the journal already has the end of this attempt.
+        let recorded = attempt.outcome.is_some();
+        let id = attempt.journal_id.clone().filter(|_| !recorded);
         let model = attempt.model.clone();
         let outcome = ending.outcome;
         let tests = ending.tests;
@@ -1031,7 +1033,7 @@ fn clean(line: impl AsRef<str>) -> String {
 }
 
 /// `workspace.changes`, bounded.
-fn result_of(changes: &Value) -> Outcome {
+pub(crate) fn result_of(changes: &Value) -> Outcome {
     let files = changes
         .get("files")
         .and_then(Value::as_array)
