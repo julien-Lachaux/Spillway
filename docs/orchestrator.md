@@ -120,30 +120,34 @@ spillway orchestrator configure orch-server-1 dev-server-1 dev-server-2 --projec
 - A machine that also has the role `dev` is refused: its agents could read the key and use it on
   every environment that authorizes it. Prefer a machine without agents; `--shared-agents` accepts
   the risk.
-- Before moving another project there, run it again with that project, and replace the line below:
+- Before moving another project there, run it again with that project, and change the file below:
   until then the environments refuse what is asked for it, and its tasks wait.
 - It never replaces a matrix or a list written on that machine by hand or by `spillway env`.
 - The orchestrator makes its own SSH key, `orchestrator_key`, next to its matrix. The private part
   never leaves the machine, and `configure` prints the public part. To change the key, delete the
-  file there, run `configure` again, and replace the line below on each environment.
+  file there, run `configure` again, and change its file on each environment.
 
-`configure` prints the line that authorizes this key. As root, on each environment named, add it to
-the file `sshd` reads for the agent account (`/etc/ssh/authorized_keys/<agent account>`):
+`configure` prints the public key and the projects it is for. As root, on each environment named,
+write them to `/etc/spillway/orchestrator-clients/<orchestrator>.pub`:
 
 ```text
-restrict,from="100.64.0.0/10,fd7a:115c:a1e0::/48",command="/usr/local/bin/spillway-env gate orchestrator demo-site" ssh-ed25519 AAAA...
+# projects: demo-site
+ssh-ed25519 AAAA...
 ```
 
-Where a project is in a group, write `<group>/<project>` instead of `<project>`. A short name covers
-the only project of that name on the environment, or the one outside a group: if that one is
-removed, the same line would cover its namesake in a group.
+then run `bootstrap.sh keys`. It writes the restricted line for the agent account and leaves the
+other keys as they are: the key opens no shell and forwards nothing, see
+[the gate](spillway-env.md#key-of-a-remote-orchestrator). Never paste the key itself in an
+`authorized_keys` file: alone, it opens a shell.
 
-`from` holds the addresses of Tailscale; put the address of the orchestrator alone to be stricter.
-With this line the key opens no shell and forwards nothing: see
-[the gate](spillway-env.md#key-of-a-remote-orchestrator). `bootstrap.sh` does not know this line
-yet: it writes that file again from its own source, so add the line again after running it.
+- `# from: 100.64.0.10`, before the key, narrows the addresses it may come from (default: the
+  tailnet).
+- Where a project is in a group, write `<group>/<project>`. A short name covers the only project of
+  that name on the environment, or the one outside a group: if that one is removed, the same line
+  would cover its namesake in a group.
+- To revoke the key, delete the file and run `bootstrap.sh keys` again.
 
-The key can still start agents and run approved commands for its projects: remove the line as soon
+The key can still start agents and run approved commands for its projects: revoke it as soon
 as the orchestrator's machine is in doubt. The projects bound what the key can ask, not what an
 agent it starts can reach: until agents are isolated, those of an environment share one account.
 

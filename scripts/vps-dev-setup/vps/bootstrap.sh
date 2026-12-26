@@ -3,8 +3,9 @@
 # roles of the environment need (specs/spec-bootstrap-roles.md).
 #
 #   bootstrap.sh         everything
-#   bootstrap.sh keys    only rewrite the keys of the run queue clients (runner role), from
-#                        /etc/spillway/runner-clients/<client>.pub
+#   bootstrap.sh keys    only rewrite the restricted keys: of the run queue clients (runner role),
+#                        from /etc/spillway/runner-clients/<client>.pub, and of the remote
+#                        orchestrators (dev role), from /etc/spillway/orchestrator-clients/<name>.pub
 #
 # SPILLWAY_ROLES (dev by default) names the roles: dev, runner, orchestrator, comma-separated. It
 # is recorded in environment.conf, which then wins; a role is never removed here.
@@ -82,6 +83,9 @@ SPILLWAY_POLKIT_DIR=/etc/polkit-1/rules.d
 CONF=/etc/spillway/environment.conf
 # Run queue clients, one file each, written by root.
 CLIENTS_DIR=/etc/spillway/runner-clients
+# Remote orchestrators that work on this environment, one file each, written by root.
+ORCHESTRATORS_DIR=/etc/spillway/orchestrator-clients
+ENV_GATE="/usr/local/bin/spillway-env gate orchestrator"
 # The programs of the run queue belong to root: a run cannot change the gate of the next connection.
 RUNQ_LIB=/usr/local/lib/spillway/runq
 RUNQ_HOME=/var/lib/spillway/runq
@@ -229,8 +233,15 @@ tailnet_only() {
 
 # runner_keys <folder> -> the authorized keys of the run queue clients, one <client>.pub file
 # each. The forced command is built from the name of the file alone. 1 at the first invalid file.
-runner_keys() {
-  local LC_ALL=C dir=$1 file name line number from count seen=" "
+runner_keys() { restricted_keys runner "$1"; }
+
+# orchestrator_keys <folder> -> the same for the remote orchestrators. The forced command names the
+# projects of the line '# projects:', the only content of a file that enters it.
+orchestrator_keys() { restricted_keys orchestrator "$1"; }
+
+restricted_keys() {
+  local LC_ALL=C kind=$1 dir=$2 file name line number from count head projects command seen=" "
+  local project='[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)?'
   refuse() { echo "$file${number:+, line $number}: $1" >&2; }
   for file in "$dir"/*.pub; do
     [[ -e "$file" || -L "$file" ]] || continue
@@ -240,20 +251,32 @@ runner_keys() {
       || { refuse "the name of a client has lowercase letters, digits and dashes, 63 at most"; return 1; }
     [[ -f "$file" && ! -L "$file" && -O "$file" ]] && (( (8#$(stat -c %a "$file") & 8#022) == 0 )) \
       || { refuse "must be a plain file of root's that nobody else can write"; return 1; }
-    from=$TAILNET_SOURCES number=0 count=0
+    from=$TAILNET_SOURCES number=0 count=0 head=0 projects=""
     while IFS= read -r line || [[ -n "$line" ]]; do
       number=$((number + 1))
       if [[ "$line" =~ ^#[[:space:]]*from[[:space:]]*:(.*)$ ]]; then
         # Elsewhere it would be taken for a comment, and the key left open to the whole tailnet.
-        (( number == 1 )) || { refuse "'# from:' must be the first line"; return 1; }
+        (( number == ++head )) || { refuse "'# from:' must be the first line"; return 1; }
         from=$(tailnet_only "${BASH_REMATCH[1]}") \
           || { refuse "'# from:' takes addresses or ranges inside $TAILNET_SOURCES"; return 1; }
+      elif [[ "$kind" == orchestrator && "$line" =~ ^#[[:space:]]*projects[[:space:]]*:(.*)$ ]]; then
+        (( number == ++head )) && [[ -z "$projects" ]] \
+          || { refuse "'# projects:' must come first, once"; return 1; }
+        projects=$(xargs -r <<< "${BASH_REMATCH[1]//[\\\'\"]/!}")
+        [[ "$projects" =~ ^$project(\ $project)*$ ]] \
+          || { refuse "'# projects:' takes <project> or <group>/<project>, separated by spaces"; return 1; }
       elif [[ "$line" =~ ^ssh-ed25519\ (AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+/]{43})(\ .*)?$ ]]; then
         [[ "$seen" != *" ${BASH_REMATCH[1]} "* ]] || { refuse "this key is already there"; return 1; }
         seen+="${BASH_REMATCH[1]} "
         count=$((count + 1))
-        printf 'restrict,command="%s/runq-gate %s",from="%s" ssh-ed25519 %s runq %s\n' \
-          "$RUNQ_LIB" "$name" "$from" "${BASH_REMATCH[1]}" "$name"
+        if [[ "$kind" == runner ]]; then
+          command="$RUNQ_LIB/runq-gate $name"
+        else
+          [[ -n "$projects" ]] || { refuse "'# projects:' must come before the key"; return 1; }
+          command="$ENV_GATE $projects"
+        fi
+        printf 'restrict,command="%s",from="%s" ssh-ed25519 %s %s %s\n' \
+          "$command" "$from" "${BASH_REMATCH[1]}" "$([[ "$kind" == runner ]] && echo runq || echo orchestrator)" "$name"
       elif [[ ! "$line" =~ ^(#.*|[[:space:]]*)$ ]]; then
         refuse "expected a bare ssh-ed25519 public key, without options"; return 1
       fi
@@ -263,8 +286,13 @@ runner_keys() {
   done
 }
 
+# not_orchestrators <file> -> its lines, without those this script wrote for a remote orchestrator
+not_orchestrators() {
+  grep -vE "^restrict,command=\"$ENV_GATE [A-Za-z0-9 ./_-]+\",from=\"[0-9a-fA-F:./,]+\" ssh-ed25519 [A-Za-z0-9+/]+ orchestrator [a-z0-9-]+$" "$1" || [[ $? -eq 1 ]]
+}
+
 # unknown_keys <installed file> <new file> -> the installed lines whose key is not in the new file.
-# Those this script wrote for a run queue client are not unknown: their client was removed.
+# Those this script wrote for a run queue client or an orchestrator are not unknown: it was removed.
 unknown_keys() {
   local line known key
   [[ -e "$1" ]] || return 0
@@ -274,7 +302,7 @@ unknown_keys() {
     [[ ! "$line" =~ ^restrict,command=\"$RUNQ_LIB/runq-gate\ [a-z0-9-]+\",from=\"[0-9a-fA-F:./,]+\"\ ssh-ed25519\ [A-Za-z0-9+/]+\ runq\ [a-z0-9-]+$ ]] || continue
     key=$(key_blobs /dev/stdin <<< "$line")
     [[ -n "$key" && "$known" == *" $key "* ]] || printf '%s\n' "$line"
-  done < "$1"
+  done < <(not_orchestrators "$1")
 }
 
 # key_blobs <file> -> the key of each line, without its options and comment
@@ -288,7 +316,7 @@ refuse_unknown_keys() {
   unknown=$(unknown_keys "$1" "$2")
   [[ -n "$unknown" && "$SPILLWAY_DROP_UNKNOWN_KEYS" != yes ]] || return 0
   { echo "$1 holds keys that no source file has:"; printf '%s\n' "$unknown"
-    echo "A run queue client goes in $CLIENTS_DIR/<client>.pub, a key that opens a shell in SPILLWAY_PUBKEY_FILE."
+    echo "A run queue client goes in $CLIENTS_DIR/<client>.pub, a remote orchestrator in $ORCHESTRATORS_DIR/<name>.pub, a key that opens a shell in SPILLWAY_PUBKEY_FILE."
     echo "SPILLWAY_DROP_UNKNOWN_KEYS=yes removes them instead."; } >&2
   return 1
 }
@@ -536,11 +564,39 @@ write_runner_keys() {
   echo "Run queue clients: $(sed -E 's/.* //' "$WORK/runner" | sort -u | tr '\n' ' ')"
 }
 
+# prepare_orchestrator_keys <file of shell keys>...: their keys in $WORK/orchestrators, or stop
+prepare_orchestrator_keys() {
+  local file
+  orchestrator_keys "$ORCHESTRATORS_DIR" > "$WORK/orchestrators" || die "invalid orchestrator, keys unchanged"
+  [[ ! -s "$WORK/orchestrators" ]] || ssh-keygen -l -f "$WORK/orchestrators" >/dev/null || die "invalid orchestrator key, keys unchanged"
+  for file in "$@"; do
+    [[ ! -e "$file" ]] || separate_keys "$file" "$WORK/orchestrators" \
+      || die "an orchestrator has a key that also opens a shell ($file), keys unchanged"
+  done
+}
+
 if [[ "$ONLY_KEYS" == yes ]]; then
-  has_role runner && [[ -n "$(recorded "$CONF" SPILLWAY_RUNNER_USER)" && -x "$RUNQ_LIB/runq-gate" ]] \
+  operator_keys="$KEYS_DIR/$(o=$(recorded_operator "$CONF"); echo "${o:-$OPERATOR_USER}")"
+  runner=no
+  if has_role runner && [[ -n "$(recorded "$CONF" SPILLWAY_RUNNER_USER)" && -x "$RUNQ_LIB/runq-gate" ]]; then runner=yes; fi
+  [[ "$runner" == yes ]] || has_role dev \
     || die "no run queue here: run bootstrap.sh with SPILLWAY_ROLES=runner first"
-  prepare_runner_keys "$KEYS_DIR/$AGENT_USER" "$KEYS_DIR/$(o=$(recorded_operator "$CONF"); echo "${o:-$OPERATOR_USER}")"
-  write_runner_keys
+  # Everything is checked before the first change.
+  : > "$WORK/orchestrators"
+  if has_role dev; then
+    [[ -f "$KEYS_DIR/$AGENT_USER" ]] || die "no keys of $AGENT_USER here: run bootstrap.sh first"
+    # The keys that open a shell stay as they are: their source file is not kept on this machine.
+    not_orchestrators "$KEYS_DIR/$AGENT_USER" > "$WORK/agent"
+    prepare_orchestrator_keys "$WORK/agent" "$operator_keys"
+  fi
+  if [[ "$runner" == yes ]]; then
+    prepare_runner_keys "$KEYS_DIR/$AGENT_USER" "$operator_keys" "$WORK/orchestrators"
+    write_runner_keys
+  fi
+  if has_role dev; then
+    cat "$WORK/agent" "$WORK/orchestrators" | put_file "$KEYS_DIR/$AGENT_USER" 644
+    echo "Remote orchestrators: $(sed -E 's/.* //' "$WORK/orchestrators" | sort -u | tr '\n' ' ')"
+  fi
   exit 0
 fi
 # An account already recorded is kept unless another is asked for.
@@ -561,6 +617,8 @@ separate_keys "$SPILLWAY_PUBKEY_FILE" "$SPILLWAY_OPERATOR_PUBKEY_FILE" \
   || die "the operator and the agent user need different keys: agents may run where the agent key is"
 bare_keys "$SPILLWAY_PUBKEY_FILE" || die "nothing changed"
 refuse_unknown_keys "$KEYS_DIR/$AGENT_USER" "$SPILLWAY_PUBKEY_FILE" || die "nothing changed"
+: > "$WORK/orchestrators"
+if has_role dev; then prepare_orchestrator_keys "$SPILLWAY_PUBKEY_FILE" "$SPILLWAY_OPERATOR_PUBKEY_FILE"; fi
 if has_role runner; then
   # In the archive, or already installed by spillway-update.
   RUNQ_SRC="$(dirname "${BASH_SOURCE[0]}")/../runq/server"
@@ -570,7 +628,7 @@ if has_role runner; then
   if id "$RUNNER_USER" &>/dev/null && (( $(id -u "$RUNNER_USER") < 1000 )); then
     die "$RUNNER_USER is a system account: choose another SPILLWAY_RUNNER_USER"
   fi
-  prepare_runner_keys "$SPILLWAY_PUBKEY_FILE" "$SPILLWAY_OPERATOR_PUBKEY_FILE"
+  prepare_runner_keys "$SPILLWAY_PUBKEY_FILE" "$SPILLWAY_OPERATOR_PUBKEY_FILE" "$WORK/orchestrators"
 fi
 
 # --- Packages and automatic security updates -------------------------------
@@ -645,13 +703,13 @@ sysctl -q --system
 # --- Authorized keys (root-owned, Tailnet-only) ----------------------------
 log "Authorized keys"
 install -d -m 755 -o root -g root "$KEYS_DIR"
-install_keys() { # <user> <group> <mode> <public-key-file> [<more options>]
-  authorized_keys "$4" "${5:-}" > "$KEYS_DIR/$1.tmp"
+install_keys() { # <user> <group> <mode> <public-key-file> [<more options> [<restricted lines>]]
+  { authorized_keys "$4" "${5:-}"; [[ -z "${6:-}" ]] || cat "$6"; } > "$KEYS_DIR/$1.tmp"
   chown "root:$2" "$KEYS_DIR/$1.tmp"
   chmod "$3" "$KEYS_DIR/$1.tmp"
   mv "$KEYS_DIR/$1.tmp" "$KEYS_DIR/$1"
 }
-install_keys "$AGENT_USER" root 644 "$SPILLWAY_PUBKEY_FILE"
+install_keys "$AGENT_USER" root 644 "$SPILLWAY_PUBKEY_FILE" "" "$WORK/orchestrators"
 # Readable by sshd running as the operator, by nobody else.
 install_keys "$OPERATOR_USER" "$(id -gn "$OPERATOR_USER")" 640 "$SPILLWAY_OPERATOR_PUBKEY_FILE" no-port-forwarding
 

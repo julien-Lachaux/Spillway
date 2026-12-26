@@ -596,6 +596,12 @@ written by the script; a file that already holds options is refused. So is a key
 that also opens a shell. If the installed file holds a key that no source has, the script stops and
 prints it: move it to a source file, or pass `SPILLWAY_DROP_UNKNOWN_KEYS=yes` to remove it.
 
+### Keys of a remote orchestrator
+
+On an environment with the role `dev`, `/etc/spillway/orchestrator-clients/<name>.pub` authorizes a
+[remote orchestrator](../../docs/orchestrator.md#a-remote-orchestrator), for the projects of its first
+line only. The rules of the files, and `bootstrap.sh keys`, are those of the run queue clients.
+
 ### Run queue: link an environment to a runner
 
 Heavy runs (hooks, tests, typecheck) go to a runner through `runq-remote`

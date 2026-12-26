@@ -371,6 +371,62 @@ restrict,command=\"/usr/local/lib/spillway/runq/runq-gate dev-2\",from=\"100.64.
   refuse_unknown_keys "$BATS_TEST_TMPDIR/missing" "$new"
 }
 
+# orchestrator <name> <leading lines>: a remote orchestrator with a new key
+orchestrator() {
+  client "$1"
+  mkdir -p "$BATS_TEST_TMPDIR/orchestrators"
+  { printf '%s\n' "$2"; cat "$BATS_TEST_TMPDIR/$1.pub"; } > "$BATS_TEST_TMPDIR/orchestrators/$1.pub"
+  chmod 644 "$BATS_TEST_TMPDIR/orchestrators/$1.pub"
+}
+
+@test "orchestrators: one restricted line per key, for the projects of its file" {
+  load_helpers
+  local dir="$BATS_TEST_TMPDIR/orchestrators"
+  orchestrator orch-1 '# projects: demo-site  shop/api'
+  orchestrator orch-2 $'# from: 100.64.0.10\n# projects: blog'
+  orchestrator_keys "$dir" > "$BATS_TEST_TMPDIR/keys"
+  [ "$(cat "$BATS_TEST_TMPDIR/keys")" = "restrict,command=\"/usr/local/bin/spillway-env gate orchestrator demo-site shop/api\",from=\"100.64.0.0/10,fd7a:115c:a1e0::/48\" ssh-ed25519 $(blob orch-1) orchestrator orch-1
+restrict,command=\"/usr/local/bin/spillway-env gate orchestrator blog\",from=\"100.64.0.10\" ssh-ed25519 $(blob orch-2) orchestrator orch-2" ]
+  [ "$(ssh-keygen -l -f "$BATS_TEST_TMPDIR/keys" | wc -l)" -eq 2 ]
+}
+
+@test "orchestrators: the projects are plain names, given once, before the key" {
+  load_helpers
+  local dir="$BATS_TEST_TMPDIR/orchestrators" bad
+  for bad in '' '# projects:' '# projects: a"b' "# projects: a'b" '# projects: a;id' '# projects: $(id)' '# projects: a`id`' \
+      '# projects: a\ b' '# projects: a,b' '# projects: -x' '# projects: ../x' '# projects: a/b/c' '# projects: *' \
+      $'# projects: a\n# projects: b' $'# note\n# projects: a' $'# projects: a\n# from: 0.0.0.0/0'; do
+    orchestrator orch-1 "$bad"
+    run orchestrator_keys "$dir"
+    [ "$status" -ne 0 ] || { echo "accepted: $bad: $output"; return 1; }
+    [[ "$output" != *restrict* ]]
+  done
+  # For a run queue client, it is a comment.
+  client dev-1 '# projects: a"b'
+  run runner_keys "$BATS_TEST_TMPDIR/clients"
+  [ "$status" -eq 0 ]; [[ "$output" == *'runq-gate dev-1"'* ]]
+}
+
+@test "orchestrators: their lines come and go, the keys that open a shell stay" {
+  load_helpers
+  local dir="$BATS_TEST_TMPDIR/orchestrators" installed="$BATS_TEST_TMPDIR/installed" by_hand
+  orchestrator orch-1 '# projects: demo'
+  client shell
+  { authorized_keys "$BATS_TEST_TMPDIR/shell.pub"; orchestrator_keys "$dir"; } > "$installed"
+  [ "$(not_orchestrators "$installed")" = "$(authorized_keys "$BATS_TEST_TMPDIR/shell.pub")" ]
+  # Its file is gone: not an unknown key.
+  refuse_unknown_keys "$installed" "$BATS_TEST_TMPDIR/shell.pub"
+  # Added by hand with other options: kept by one, reported by the other.
+  by_hand="command=\"$ENV_GATE demo\" ssh-ed25519 $(blob orch-1) orchestrator orch-1"
+  echo "$by_hand" >> "$installed"
+  not_orchestrators "$installed" | grep -qxF "$by_hand"
+  run refuse_unknown_keys "$installed" "$BATS_TEST_TMPDIR/shell.pub"
+  [ "$status" -ne 0 ]
+  # A file with nothing else is not an error.
+  orchestrator_keys "$dir" > "$installed"
+  run not_orchestrators "$installed"; [ "$status" -eq 0 ]; [ -z "$output" ]
+}
+
 @test "keys: a key that opens a shell must be bare" {
   load_helpers
   client dev-1
