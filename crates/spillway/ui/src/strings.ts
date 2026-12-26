@@ -747,6 +747,10 @@ export const overviewText = {
 /** The journal. */
 const attemptCount = (count: number) => `${count} tentative${count > 1 ? "s" : ""}`;
 export const journalText = {
+  unreadableTitle: "Des lignes du journal sont illisibles.",
+  unreadable: (environment: string, lines: number) => `${environment} : ${lines} ligne${lines > 1 ? "s" : ""}`,
+  unreadableWhy: "Elles ne sont pas affichées : elles viennent d'une version plus récente de Spillway, ou le fichier est abîmé.",
+  nothingRead: "Aucun événement n'a pu être lu.",
   openEnvironment: (name: string) => `Ouvrir l'environnement ${name}`,
   start: (task: string, model: string, level: number) =>
     `Tâche « ${task} » démarrée avec ${model}, niveau ${level}`,

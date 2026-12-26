@@ -72,7 +72,16 @@ const glyphs: Record<Level, string> = { ok: "●", info: "·", warning: "▲", d
   <p v-else-if="all === null" class="reason">{{ text.unknown }}</p>
   <template v-else>
     <p v-if="all.missing.length" class="reason">{{ text.missing(all.missing.join(", ")) }}</p>
-    <p v-if="lines.length === 0" class="detail">{{ text.noJournal }}</p>
+    <div v-if="all.unreadable.length" class="banner" data-severity="warning">
+      <p>
+        <strong>{{ journalText.unreadableTitle }}</strong>
+        {{ all.unreadable.map((u) => journalText.unreadable(u.environment, u.lines)).join(", ") }}.
+        {{ journalText.unreadableWhy }}
+      </p>
+    </div>
+    <p v-if="lines.length === 0" class="detail">
+      {{ all.missing.length || all.unreadable.length ? journalText.nothingRead : text.noJournal }}
+    </p>
     <template v-else>
       <div class="filters">
         <p v-for="choice in choices" :key="choice.key">

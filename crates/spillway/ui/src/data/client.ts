@@ -14,6 +14,7 @@ import type {
   GithubRepositories,
   History,
   Issue,
+  Journal,
   JournalLine,
   KeyState,
   LogEntry,
@@ -55,7 +56,7 @@ export interface DataClient {
   /** `event.list`, newest first. */
   activity(): Promise<Collected<Activity>>;
   /** `journal.export` of every environment that answers, newest first. */
-  journal(): Promise<Collected<JournalLine>>;
+  journal(): Promise<Journal>;
   configuration(): Promise<Configuration>;
   /** `rule.list` of every orchestrator that answers. */
   rules(): Promise<Collected<ProjectRules>>;
@@ -602,7 +603,7 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
     tasks: () => answer(() => collected(all.tasks, (t) => t.orchestrator)),
     // The events were read before an environment fell silent: all are kept.
     activity: () => answer(() => ({ items: all.activity, missing: [] })),
-    journal: () => answer(() => collected(all.journal, (l) => l.environment)),
+    journal: () => answer(() => ({ ...collected(all.journal, (l) => l.environment), unreadable: [] })),
     configuration: () => answer(() => configuration),
     saveConfiguration: (change) => answer(() => (configuration = { ...configuration, ...change })),
     listEnvironments: () => answer(() => environments),

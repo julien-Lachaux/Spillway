@@ -488,6 +488,30 @@ fn a_task_that_cannot_be_read_does_not_hide_the_others() {
 }
 
 #[test]
+fn lines_of_the_journal_that_cannot_be_read_are_counted() {
+    let Setup { fleet, app, .. } = setup();
+    let approval = |id: &str| {
+        json!({"v": 1, "event": "approve", "id": id, "at": "2026-12-20T10:00:00Z",
+               "task": "t-1", "level": 5, "by": "operator"})
+    };
+    // One line the environment could not read, two this client does not know.
+    let events = json!([approval("a"), {"event": "from-later"}, "not a line"]);
+    fleet.answer(
+        "local",
+        "journal.export",
+        json!({"events": events, "skipped": 1}),
+    );
+    fleet.answer("dev-1", "journal.export", json!({"events": []}));
+    let journal = app.dispatch("journal", json!({})).unwrap();
+    assert_eq!(journal["items"].as_array().unwrap().len(), 1, "{journal}");
+    assert_eq!(journal["missing"], json!([]));
+    assert_eq!(
+        journal["unreadable"],
+        json!([{"environment": "local", "lines": 3}])
+    );
+}
+
+#[test]
 fn history_asks_only_what_is_missing_and_checks_it() {
     let setup = setup();
     let answer = json!({

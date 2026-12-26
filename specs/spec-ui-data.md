@@ -133,7 +133,7 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `orchestrators` | | processes and per-project place | orchestrator `status` |
 | `list_tasks` | | tasks | orchestrator `task.list`, `task.show` |
 | `activity` | | events, newest first | orchestrator `event.list` |
-| `journal` | | attempt events | `journal.export` of each environment |
+| `journal` | | `{items, missing, unreadable: [{environment, lines}]}`: attempt events, and how many lines the environment or this client could not read | `journal.export` of each environment |
 | `configuration` | | thresholds, shortcuts, providers, `welcome`, `version` (the client's) | client settings, `provider.list` |
 | `provider_test` | | as `configuration` | `provider.list` with `test: true` |
 | `rules` | | `{items, missing}`: the rules of each project with their switches, and the orchestrators that did not give theirs | orchestrator `rule.list` |
