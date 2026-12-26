@@ -135,7 +135,12 @@ project; if none is left, the task waits for the operator with the message, and 
 A review waits in the same way. The rule comes in addition to the one on environments that are
 `orchestrator` and `dev`.
 
-`environment check` (`isolation`) fails while an untrusted project is in the standard mode.
+`environment check` (`isolation`) fails while an untrusted project is in the standard mode, and names
+those listed that are not on the environment. Its `settings` entry fails on a `SPILLWAY_` name that
+nothing reads: a misspelt setting would protect nothing.
+
+`top_level` is sent only to an environment that gives `isolation_required`: an older `spillway-env`
+refuses an argument it does not know.
 
 Not covered: an agent somebody runs in a terminal without `spillway-env`; `workspace.up`, tests and
 rules, which run commands the operator approved; a standard project beside an isolated one, still a

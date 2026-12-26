@@ -337,7 +337,9 @@ agent of the shared account can reach every worktree.
 
 To go on, put the project in a sandbox or a container ([`spillway project mode`](projects.md#agent-mode))
 and merge the pull request. `repo list --json` gives the rule per project (`isolation_required`: `never`,
-`top_level`, `always`), and the `isolation` check fails while an untrusted project is `standard`.
+`top_level`, `always`), and the `isolation` check fails while an untrusted project is `standard`. It also
+names the listed projects that are not on the environment. The `settings` check fails on a misspelt
+`SPILLWAY_` name.
 
 **Providers** are configured by the operator in `providers.toml`, beside the settings file
 (`/etc/spillway/providers.toml`, root's, on a remote environment; `~/.config/spillway/` on a

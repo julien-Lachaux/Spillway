@@ -724,7 +724,8 @@ impl Scheduler<'_> {
             "model": chosen.model, "brief": brief(&running, &branch),
             "attempt": number, "timeout_seconds": session_timeout(project),
         });
-        if chosen.top_level {
+        // One that does not tell the rule does not know the argument, and refuses it.
+        if chosen.top_level && chosen.repository.isolation_required.is_some() {
             args["top_level"] = true.into();
         }
         let answer = self.call(&chosen.environment, "agent.start", args);

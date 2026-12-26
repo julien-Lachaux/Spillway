@@ -245,6 +245,14 @@ async fn check_isolation(machine: &Machine, settings: &Settings, root: &Path) ->
         ));
     }
     let ok = faults.is_empty() && !modes.mixed();
+    // Not a fault: a project is best marked before it is cloned.
+    let absent = projects::untrusted_and_absent(settings, root);
+    if !absent.is_empty() {
+        faults.push(format!(
+            "marked untrusted but not on this environment: {}",
+            absent.join(", ")
+        ));
+    }
     faults.push(modes.message());
     entry(CheckId::Isolation, ok, faults.join("; "))
 }
@@ -262,6 +270,12 @@ fn check_settings(settings: &Settings) -> Check {
     let mut faults = settings.problems.clone();
     if !missing.is_empty() {
         faults.push(format!("not set: {}", missing.join(", ")));
+    }
+    if !settings.unknown.is_empty() {
+        faults.push(format!(
+            "names this version does not know, without effect: {}",
+            settings.unknown.join(", ")
+        ));
     }
     let mut message = if faults.is_empty() {
         format!("{file} is complete")

@@ -310,7 +310,9 @@ projets `standard` côtoient des projets isolés : un agent du compte partagé p
 
 Pour continuer, mettez le projet dans un sandbox ou un conteneur ([`spillway project mode`](projects.md#mode-des-agents)) et
 fusionnez la pull request. `repo list --json` donne la règle de chaque projet (`isolation_required` : `never`, `top_level`,
-`always`), et la vérification `isolation` échoue tant qu'un projet qui n'est pas de confiance est en `standard`.
+`always`), et la vérification `isolation` échoue tant qu'un projet qui n'est pas de confiance est en `standard`. Elle nomme
+aussi les projets listés qui ne sont pas sur l'environnement. La vérification `settings` échoue sur un nom en `SPILLWAY_` mal
+orthographié.
 
 **Les fournisseurs** sont configurés par l'opérateur dans `providers.toml`, à côté du fichier de réglages
 (`/etc/spillway/providers.toml`, à root, sur un environnement distant ; `~/.config/spillway/` sur un environnement local) :
@@ -912,4 +914,4 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
 `isolation`.
-<!-- translates: d0d975e19e294789b5b205bac7d3e33cb8d2ddd1 -->
+<!-- translates: e698aed9e12ca470a4bc323bb6a1409b1d6a47a6 -->

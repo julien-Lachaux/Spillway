@@ -606,6 +606,31 @@ fn an_untrusted_project_in_the_standard_mode_fails_the_isolation_check() {
 }
 
 #[test]
+fn a_misspelt_setting_or_untrusted_project_is_reported() {
+    let m = Machine::new();
+    let settings = |line: &str| {
+        m.write(
+            &format!("root/{SETTINGS_FILE}"),
+            &format!("{SETTINGS}{line}\n"),
+        );
+        data(&m.call("environment.check"))
+    };
+    let report = settings("SPILLWAY_UNTRUSTED_PROJECT=demo");
+    assert_eq!(failed(&report), ["settings"]);
+    let message = check(&report, "settings").unwrap()["message"].to_string();
+    assert!(message.contains("SPILLWAY_UNTRUSTED_PROJECT"), "{message}");
+
+    // Told, without a failure: the project may be about to be cloned.
+    let report = settings("SPILLWAY_UNTRUSTED_PROJECTS=dmeo");
+    assert_eq!(failed(&report), Vec::<String>::new());
+    let message = check(&report, "isolation").unwrap()["message"].to_string();
+    assert!(
+        message.contains("not on this environment: dmeo"),
+        "{message}"
+    );
+}
+
+#[test]
 fn an_environment_of_isolated_projects_passes_the_isolation_check() {
     let m = Machine::new();
     m.write(

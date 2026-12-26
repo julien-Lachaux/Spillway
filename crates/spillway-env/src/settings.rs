@@ -127,6 +127,17 @@ const KEYS: &[Key] = &[
     }),
 ];
 
+/// Settings of the same file that only the setup scripts read.
+const OF_THE_SCRIPTS: [&str; 7] = [
+    "SPILLWAY_HTTPS_REDIRECT",
+    "SPILLWAY_RUNQ_RUNNER_HOST",
+    "SPILLWAY_RUNQ_RUNNER_HOSTKEY",
+    "SPILLWAY_RUNQ_RUNNER_USER",
+    "SPILLWAY_TS_TAG_DEV",
+    "SPILLWAY_TS_TAG_ORCHESTRATOR",
+    "SPILLWAY_TS_TAG_RUNNER",
+];
+
 /// Whether the file could be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
@@ -147,6 +158,9 @@ pub struct Settings {
     pub problems: Vec<String>,
     /// Old names in use, with the new ones.
     pub deprecated: Vec<(&'static str, &'static str)>,
+    /// Names of Spillway's that nothing reads: a typing mistake, or a later version's. Only
+    /// `environment.check` says so.
+    pub unknown: Vec<String>,
 }
 
 impl Settings {
@@ -184,6 +198,7 @@ impl Settings {
             invalid: Vec::new(),
             problems: Vec::new(),
             deprecated: Vec::new(),
+            unknown: Vec::new(),
         }
     }
 
@@ -204,6 +219,13 @@ impl Settings {
                 _ => problems.push(format!("line {} is not KEY=VALUE", at + 1)),
             }
         }
+        settings.unknown = lines
+            .keys()
+            .filter(|name| name.starts_with("SPILLWAY_"))
+            .filter(|name| !OF_THE_SCRIPTS.contains(name) && KEYS.iter().all(|k| k.name != **name))
+            .take(MAX_PROBLEMS)
+            .map(|name| (*name).to_string())
+            .collect();
         for key in KEYS {
             let old = key.old.and_then(|old| Some((old, *lines.get(old)?)));
             if let Some((old, _)) = old {
@@ -304,6 +326,12 @@ impl Settings {
             || self
                 .get(UNTRUSTED_PROJECTS)
                 .is_some_and(|list| names(list).any(|name| name.eq_ignore_ascii_case(project)))
+    }
+
+    /// The projects of the list, as written; none when it cannot be read.
+    pub fn untrusted(&self) -> Vec<&str> {
+        self.get(UNTRUSTED_PROJECTS)
+            .map_or_else(Vec::new, |list| names(list).collect())
     }
 
     /// `None` when the value is invalid: what the updater does then is not known here.
@@ -495,7 +523,6 @@ fn parse_auto_update(value: &str) -> Option<AutoUpdate> {
     AutoUpdate::ALL.into_iter().find(|m| m.as_str() == value)
 }
 
-/// `dev,runner`: at least one role, each named once.
 /// The folder of a project, without its group.
 fn is_project_name(name: &str) -> bool {
     let plain = |c: char| c.is_ascii_alphanumeric() || "._-".contains(c);
@@ -506,6 +533,7 @@ fn names(list: &str) -> impl Iterator<Item = &str> {
     list.split(',').map(str::trim)
 }
 
+/// `dev,runner`: at least one role, each named once.
 fn parse_roles(value: &str) -> Option<Vec<Role>> {
     let mut roles = Vec::new();
     for name in value.split(',') {
@@ -540,6 +568,10 @@ mod tests {
         assert_eq!(s.auto_update(), Some(AutoUpdate::Off));
         assert!(s.missing(&[ENV_NAME, DEV_DOMAIN, OPERATOR]).is_empty());
         assert_eq!(s.log_lines(), Vec::<String>::new());
+        assert_eq!(s.unknown, ["SPILLWAY_LATER"]);
+        // Neither the setup scripts' settings nor another program's.
+        let s = parse("SPILLWAY_HTTPS_REDIRECT=on\nSPILLWAY_TS_TAG_DEV=tag:dev\nOTHER=x\n");
+        assert_eq!(s.unknown, Vec::<String>::new());
     }
 
     #[test]

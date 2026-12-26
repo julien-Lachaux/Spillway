@@ -209,7 +209,8 @@ fn start(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(),
         "slug": slug, "role": role, "provider": provider, "model": model, "brief": brief,
         "attempt": author.number, "timeout_seconds": session_timeout(project),
     });
-    if top_level {
+    // As for the author: an environment that does not tell the rule refuses the argument.
+    if top_level && required.is_some() {
         args["top_level"] = true.into();
     }
     let answer = scheduler.call(&task.environment, "agent.start", args);

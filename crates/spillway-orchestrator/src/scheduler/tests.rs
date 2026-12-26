@@ -625,6 +625,44 @@ fn a_top_level_task_goes_where_it_shares_nothing_or_is_isolated() {
     }
 }
 
+/// `spillway-env` refuses an argument it does not know.
+#[test]
+fn the_top_level_is_told_only_to_an_environment_that_knows_the_rule() {
+    for (isolation, told) in [(Some("top_level"), json!(true)), (None, Value::Null)] {
+        let world = || {
+            let w = World::new();
+            w.fake.change("one", |m| {
+                m.isolation = isolation;
+                m.definition = Some(SANDBOXED.into());
+            });
+            w
+        };
+        // The author.
+        let w = world();
+        let id = w.add(1, 2);
+        let approve = json!({"task": id, "level": 2, "by": "Jane Doe"});
+        w.request("task.approve", approve).unwrap();
+        w.tick();
+        let starts = w.fake.called("agent.start");
+        assert_eq!((starts.len(), starts[0].0.as_str()), (1, "one"));
+        assert_eq!(starts[0].1["top_level"], told, "{isolation:?}");
+        // The reviewer of an attempt made at the top level.
+        let w = world();
+        let id = w.add(1, 1);
+        w.tick();
+        let mut task = w.task(&id);
+        task.attempts[0].level = 2;
+        w.store.save_task(&task).unwrap();
+        let slug = task.workspace.unwrap();
+        w.fake.end("one", &slug, "done", Some(0));
+        w.tick();
+        w.tick();
+        let starts = w.fake.called("agent.start");
+        assert_eq!(starts[1].1["role"], "review-code");
+        assert_eq!(starts[1].1["top_level"], told, "{isolation:?}");
+    }
+}
+
 #[test]
 fn a_review_waits_too_when_the_project_becomes_untrusted() {
     let w = World::new();

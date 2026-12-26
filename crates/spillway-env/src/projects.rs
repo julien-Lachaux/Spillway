@@ -196,11 +196,30 @@ pub fn untrusted_without_isolation(settings: &Settings, root: &Path) -> Vec<Stri
     let mut found: Vec<String> = repos(root)
         .iter()
         .filter(|repo| !matches!(mode_of(repo), Some(Mode::Sandbox | Mode::Container)))
-        .filter_map(|repo| Some(repo.parent()?.file_name()?.to_str()?.to_string()))
+        .filter_map(|repo| name_of(repo))
         .filter(|name| settings.is_untrusted(name))
         .collect();
     found.sort();
     found
+}
+
+/// The projects marked untrusted that are not there: to clone, or misspelt.
+pub fn untrusted_and_absent(settings: &Settings, root: &Path) -> Vec<String> {
+    let there: Vec<String> = repos(root)
+        .iter()
+        .filter_map(|repo| name_of(repo))
+        .collect();
+    settings
+        .untrusted()
+        .into_iter()
+        .filter(|name| !there.iter().any(|n| n.eq_ignore_ascii_case(name)))
+        .map(String::from)
+        .collect()
+}
+
+/// The name of a project, without its group, from its clone.
+fn name_of(repo: &Path) -> Option<String> {
+    Some(repo.parent()?.file_name()?.to_str()?.to_string())
 }
 
 /// `None`: the definition is there but cannot be understood. The file is untrusted.
@@ -337,6 +356,7 @@ mod tests {
             "SPILLWAY_UNTRUSTED_PROJECTS=demo,two,absent\n",
         );
         assert_eq!(untrusted_without_isolation(&all, root), ["demo"]);
+        assert_eq!(untrusted_and_absent(&all, root), ["absent"]);
     }
 
     #[test]
