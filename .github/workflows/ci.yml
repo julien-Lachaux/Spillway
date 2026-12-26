@@ -155,7 +155,7 @@ jobs:
           for _ in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/bus" ] && break; sleep 0.2; done
           try() { cargo test --locked -p spillway-env --test "$1" real_sandbox -- --ignored --nocapture --test-threads=1; }
           if try cli > restricted.log 2>&1; then echo "expected AppArmor to refuse it" >&2; exit 1; fi
-          grep AppArmor restricted.log
+          grep AppArmor restricted.log || { cat restricted.log; exit 1; }
           printf '%s\n' 'abi <abi/4.0>,' 'include <tunables/global>' \
             'profile bwrap /usr/bin/bwrap flags=(unconfined) {' '  userns,' '}' |
             sudo tee /etc/apparmor.d/bwrap > /dev/null
