@@ -29,6 +29,32 @@ test("under 1000 px the sidebar keeps its icons, and their names", async ({ page
   expect((await menu.boundingBox())!.width).toBeGreaterThan(120);
 });
 
+test("the button of the top bar folds the sidebar, and a narrow window does without it", async ({ page }) => {
+  await open(page, "#/overview");
+  const menu = page.getByRole("navigation", { name: "Sections" });
+  await page.getByRole("button", { name: "Replier le menu" }).press("Enter");
+  const unfold = page.getByRole("button", { name: "Déplier le menu" });
+  await expect(unfold).toBeFocused();
+  await expect(menu).toHaveCSS("width", "60px");
+  expect(await menu.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  expect(await axeViolations(page)).toEqual([]);
+  await menu.getByRole("link", { name: "Projets" }).click();
+  await expect(title(page)).toHaveText("Projets");
+  await page.setViewportSize({ width: 900, height: 700 });
+  await expect(unfold).toBeHidden();
+  await expect(menu).toHaveCSS("width", "52px");
+});
+
+test("the logotype is above every screen, and leaves the first launch alone", async ({ page }) => {
+  await open(page, "#/overview");
+  const logo = page.getByRole("region", { name: "Spillway" }).locator("img");
+  await expect(logo).toBeVisible();
+  // Drawn, not only asked for: the picture is served by the view itself.
+  expect(await logo.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBeGreaterThan(0);
+  await open(page, "#/welcome");
+  await expect(logo).toHaveCount(0);
+});
+
 test("the rail lights up, unless reduced motion is asked", async ({ page }) => {
   const animation = () =>
     page

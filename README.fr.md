@@ -1,5 +1,10 @@
 # Spillway
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="crates/spillway/ui/src/assets/logotype-on-dark.svg">
+  <img src="crates/spillway/ui/src/assets/logotype-on-light.svg" alt="" width="324" height="96">
+</picture>
+
 [English](README.md)
 
 Un système réutilisable de développement multi-agents, écrit en Rust (cinq binaires : `spillway`,
@@ -55,4 +60,4 @@ depuis `main` une fois Pages activé pour le dépôt.
   environnement de développement distant (SSH par Tailscale uniquement, Podman sans root, Traefik avec un
   certificat générique, un workspace par branche). Outillage Bash provisoire ; le `spillway-env` en Rust
   remplacera le `spillway-env` en Bash sous le même nom.
-<!-- translates: 9c60a4a69df848d5e14f19b8ec602f4ccc9c06ba -->
+<!-- translates: 299dbc12ad474b0e72918633b33c0726efa7ec5e -->

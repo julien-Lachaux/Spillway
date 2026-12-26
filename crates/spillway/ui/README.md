@@ -35,13 +35,18 @@ the window: a grid short of room takes fewer columns (`repeat(auto-fit, minmax(m
 and `@container content` queries), and no text leaves its block. Window media queries are for the
 shell only (sidebar, height of the page).
 
-Colours and sizes are those of the validated prototype; colours are tokens of `src/theme.css`. The
+Colours and sizes are those of the validated prototype and of its design system. Colours, halos and
+fonts are the tokens of `src/tokens.css`, the only place where a colour is written; the rules of the
+elements are in `src/theme.css`. A change of the design system is made in the first file alone. The
+pink that is drawn (`--color-brand`: borders, focus, halos) is not the one that is read
+(`--color-accent`). The logos of `src/assets` are the final files of the brand: use them as they are. The
 text is 13 px IBM Plex Sans and Mono (SIL Open Font License 1.1), bundled from the `@fontsource`
 packages: nothing is loaded from elsewhere. The licence of each is part of the built application,
 which shows it under Configuration, Versions (`src/components/FontLicences.vue`).
 
 Hover and focus effects are the prototype's, set by element in `src/theme.css`: a framed control has
-a halo, a link an underline, a text button (class `ghost`) turns pink, a navigation entry shows its
+a halo of its own colour (`--glow`: red for a deletion), a button that is a picture alone (class `picture`)
+has no frame and its picture lights up, a link an underline, a text button (class `ghost`) turns pink, a navigation entry shows its
 rail, an entry of a screen's sub-menu turns pink. A state is a glyph and a label in its colour, without
 a frame. A new control takes one of these; `primary` and `danger` mark the two other frames. Drop-downs
 keep their former style until the prototype's are settled.
@@ -84,7 +89,7 @@ published less than 7 days ago is not picked.
 | `tests/<screen>.test.ts` | each screen: what it shows for reachable, old, unknown and missing data |
 | `tests/tauri.test.ts` | the commands the Tauri client invokes, and their failures |
 | `tests/accessibility.test.ts` | keyboard order of every screen |
-| `tests/contrast.test.ts` | WCAG AA ratios of the colour tokens of `src/theme.css` |
+| `tests/contrast.test.ts` | WCAG AA ratios of the colour tokens of `src/tokens.css`, and no colour written elsewhere |
 
 In jsdom, each screen is also checked with the axe rules that need no browser.
 

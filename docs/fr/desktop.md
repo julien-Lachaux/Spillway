@@ -25,7 +25,8 @@ sa version.
 ## Se repérer
 
 - La barre latérale liste les sections, chacune avec ses touches ; elle ne garde que les icônes dans une
-  fenêtre étroite. Les tâches sont un onglet d'« Orchestrateur » ; « Activité » s'atteint par la palette.
+  fenêtre étroite, ou quand vous la repliez avec le bouton à gauche de la barre du haut, jusqu'à la fin de
+  l'application. Les tâches sont un onglet d'« Orchestrateur » ; « Activité » s'atteint par la palette.
 - « ← Retour » revient d'un écran ; les écrans de détail indiquent la section à laquelle ils appartiennent.
 - Un nouvel atelier, une nouvelle tâche et un nouvel environnement sont des dialogues par-dessus leur liste ;
   « Annuler » ou Échap revient en arrière.
@@ -321,4 +322,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 417ef09e530ed862a2d5a7cf9841b9c68862b53e -->
+<!-- translates: dd7fd82dc0b72fd8e5afdf9dac9517eb2d845fd3 -->
