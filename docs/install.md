@@ -30,10 +30,11 @@ account](../scripts/vps-dev-setup/README.md#operator-account)), so that the fold
 VERSION=x.y.z                      # an exact version, never "latest"
 base=https://github.com/julien-Lachaux/Spillway/releases/download/v$VERSION
 cd "$(mktemp -d)"
-curl --fail --location -O "$base/spillway-env" -O "$base/checksums.txt"
-grep ' spillway-env$' checksums.txt | sha256sum --check --strict &&
-  chmod +x spillway-env &&
-  ./spillway-env install --version "$VERSION" --roles dev
+file=spillway-env                  # on ARM64: spillway-env-aarch64-unknown-linux-gnu
+curl --fail --location -O "$base/$file" -O "$base/checksums.txt"
+grep " $file\$" checksums.txt | sha256sum --check --strict &&
+  chmod +x "$file" &&
+  "./$file" install --version "$VERSION" --roles dev
 ```
 
 ## Update

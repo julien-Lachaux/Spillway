@@ -20,5 +20,5 @@ fi
 flags=(--draft --verify-tag)
 [[ $tag != *-* ]] || flags+=(--prerelease)
 gh release create "$tag" "${flags[@]}" --title "$tag" \
-  --notes "Spillway \`$tag\`: the five Linux x86_64 binaries (one version for all) and the desktop application for Windows x64 and ARM64. \`checksums.txt\`, which lists them all, is signed with minisign (\`checksums.txt.minisig\`)." \
+  --notes "Spillway \`$tag\`, for Linux and Windows, on x86_64 and ARM64: the five binaries for Linux, \`spillway\` and \`spillway-project\` for Windows, and the desktop application for both. Files without a system in their name are for Linux x86_64. \`checksums.txt\`, which lists them all, is signed with minisign (\`checksums.txt.minisig\`)." \
   "${assets[@]}" checksums.txt
