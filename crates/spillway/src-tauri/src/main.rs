@@ -98,6 +98,10 @@ commands! {
     rule_runs(orchestrator: String, project: String, rule: String);
     rule_enable(orchestrator: String, project: String, rule: String, environment: String, enabled: bool);
     project_agents(environment: String, project: String);
+    github_settings(repository: String);
+    github_known();
+    github_rule_files(repository: String, rules: Vec<String>);
+    github_repository_open(repository: String, page: String, rule: Option<u64>);
 }
 
 /// Whether the window may go to `url`: the embedded view only, never a remote page.

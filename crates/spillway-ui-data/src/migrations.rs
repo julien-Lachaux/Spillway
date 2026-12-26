@@ -27,6 +27,13 @@ const STEPS: &[&str] = &[
         since TEXT NOT NULL
     ) STRICT;
 ",
+    "
+    CREATE TABLE github_settings (
+        repository  TEXT NOT NULL PRIMARY KEY,
+        observed_at INTEGER NOT NULL,
+        body        TEXT NOT NULL
+    ) STRICT;
+",
 ];
 
 pub fn apply(connection: &mut Connection) -> Result<(), Error> {
@@ -90,9 +97,10 @@ mod tests {
         apply_steps(&mut db, STEPS).unwrap();
         db.execute("INSERT INTO read_notification VALUES ('a', 1)", [])
             .unwrap();
-        let next = [STEPS[0], "ALTER TABLE read_notification ADD extra TEXT"];
+        let mut next = STEPS.to_vec();
+        next.push("ALTER TABLE read_notification ADD extra TEXT");
         apply_steps(&mut db, &next).unwrap();
-        assert_eq!(version(&db), 2);
+        assert_eq!(version(&db), next.len() as i64);
         assert_eq!(
             number(&db, "SELECT count(*) FROM read_notification").unwrap(),
             1

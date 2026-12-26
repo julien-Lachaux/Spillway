@@ -53,6 +53,10 @@ const COMMANDS: &[&str] = &[
     "rule_runs",
     "rule_enable",
     "project_agents",
+    "github_settings",
+    "github_known",
+    "github_rule_files",
+    "github_repository_open",
 ];
 
 fn main() {

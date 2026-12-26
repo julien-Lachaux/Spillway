@@ -348,17 +348,28 @@ impl Answer {
     }
 }
 
-/// One call. The whole request, token included, is a configuration read by `curl` on its input.
 fn call(url: &str, token: Option<&Token>, body: Option<&Value>) -> Result<Answer, String> {
-    let mut config = format!(
-        "url = {}\nheader = \"Accept: {}\"\n",
-        quoted(url),
-        if url.starts_with(API) {
-            "application/vnd.github+json"
-        } else {
-            "application/json"
-        }
-    );
+    let accept = if url.starts_with(API) {
+        "application/vnd.github+json"
+    } else {
+        "application/json"
+    };
+    let (status, text) = send(url, accept, token, body)?;
+    Ok(Answer {
+        status,
+        body: serde_json::from_str(&text).unwrap_or(Value::Null),
+    })
+}
+
+/// One call: its status and the text it answers. The whole request, token included, is a
+/// configuration read by `curl` on its input.
+fn send(
+    url: &str,
+    accept: &str,
+    token: Option<&Token>,
+    body: Option<&Value>,
+) -> Result<(u16, String), String> {
+    let mut config = format!("url = {}\nheader = \"Accept: {accept}\"\n", quoted(url));
     if let Some(token) = token {
         config += &format!("header = \"Authorization: Bearer {}\"\n", token.0);
     }
@@ -394,14 +405,74 @@ fn call(url: &str, token: Option<&Token>, body: Option<&Value>) -> Result<Answer
     }
     let text = String::from_utf8(output.stdout).map_err(|_| unreadable())?;
     let (body, status) = text.rsplit_once('\n').ok_or_else(unreadable)?;
-    Ok(Answer {
-        status: status.trim().parse().map_err(|_| unreadable())?,
-        body: serde_json::from_str(body).unwrap_or(Value::Null),
-    })
+    let status = status.trim().parse().map_err(|_| unreadable())?;
+    Ok((status, body.to_string()))
 }
 
 pub fn get(token: &Token, path: &str) -> Result<Answer, String> {
     call(&format!("{API}{path}"), Some(token), None)
+}
+
+/// The text of a file on the default branch of `repository`; `None` when it is not there.
+pub fn file(token: &Token, repository: &str, path: &str) -> Result<Option<String>, String> {
+    let url = format!("{API}/repos/{repository}/contents/{path}");
+    let accept = "application/vnd.github.raw+json";
+    match send(&url, accept, Some(token), None)? {
+        (200, text) => Ok(Some(text)),
+        (404, _) => Ok(None),
+        (status, text) => Err(Answer {
+            status,
+            body: serde_json::from_str(&text).unwrap_or(Value::Null),
+        }
+        .why()),
+    }
+}
+
+/// The rulesets of `repository`, the disabled ones and those of its organisation included.
+pub enum Rulesets {
+    /// Each one as GitHub details it.
+    Read(Vec<Value>),
+    /// The plan of the account has none for a private repository.
+    NotInPlan,
+    /// GitHub does not show them.
+    Refused(String),
+}
+
+pub fn rulesets(token: &Token, repository: &str) -> Result<Rulesets, String> {
+    let path = format!("/repos/{repository}/rulesets");
+    let mut all = Vec::new();
+    for page in 1..=MAX_PAGES {
+        let answer = get(token, &format!("{path}?per_page={PER_PAGE}&page={page}"))?;
+        let listed = match answer.status {
+            200 => answer
+                .body
+                .as_array()
+                .ok_or("GitHub's answer is not understood")?,
+            403 if answer.body["message"]
+                .as_str()
+                .is_some_and(|m| m.starts_with("Upgrade to")) =>
+            {
+                return Ok(Rulesets::NotInPlan)
+            }
+            403 | 404 => return Ok(Rulesets::Refused(answer.why())),
+            _ => return Err(answer.why()),
+        };
+        for one in listed {
+            let id = one["id"]
+                .as_u64()
+                .ok_or("GitHub's answer is not understood")?;
+            // The list does not say what each one requires.
+            let detail = get(token, &format!("{path}/{id}"))?;
+            if detail.status != 200 {
+                return Err(detail.why());
+            }
+            all.push(detail.body);
+        }
+        if listed.len() < PER_PAGE {
+            return Ok(Rulesets::Read(all));
+        }
+    }
+    Err("GitHub lists more than Spillway reads".into())
 }
 
 /// Create a repository for the account, or for `org`.

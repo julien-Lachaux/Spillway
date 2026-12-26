@@ -9,8 +9,8 @@ use spillway_common::environment::{History, Role};
 use spillway_common::workspace::{ContainerUsage, LogEntry, Route, Worktree};
 use spillway_orchestrator::task::Task;
 use spillway_ui_data::{
-    attention_with, projects, reading, set_read, Issue, Kind, Project, Range, Reading, Snapshot,
-    Status, Tracked,
+    attention_github, attention_with, projects, reading, set_read, Issue, Kind, Project, Range,
+    Reading, Severity, Snapshot, Status, Tracked,
 };
 
 use crate::app::{lock, now, App};
@@ -163,8 +163,11 @@ impl<F: Fleet> App<F> {
         let kept = settings::load(&self.config)?;
         let at = jiff::Timestamp::from_second(now()).map_err(|_| CommandError::answer())?;
 
+        let to_fix = self.rules_to_fix()?;
+
         let mut store = lock(&self.store);
         let mut onsets = store.onsets()?;
+        let before = onsets.clone();
         // An orchestrator that did not answer keeps what it had raised, like a silent
         // environment: it is not a new notification when it comes back.
         let held: Vec<_> = onsets
@@ -186,6 +189,13 @@ impl<F: Fleet> App<F> {
             &at.to_string(),
         );
         onsets.extend(held);
+        issues.extend(attention_github(
+            &to_fix,
+            &before,
+            &mut onsets,
+            &at.to_string(),
+        ));
+        issues.sort_by_key(|issue| issue.severity != Severity::Danger);
         store.save_onsets(&onsets)?;
         set_read(&mut issues, &store)?;
         Ok(issues)

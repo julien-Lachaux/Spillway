@@ -56,6 +56,10 @@
     "allow-rules",
     "allow-rule-runs",
     "allow-rule-enable",
-    "allow-project-agents"
+    "allow-project-agents",
+    "allow-github-settings",
+    "allow-github-known",
+    "allow-github-rule-files",
+    "allow-github-repository-open"
   ]
 }

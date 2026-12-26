@@ -3,12 +3,12 @@
 
 use std::collections::BTreeSet;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use spillway_project::definition::{GithubRule, PullRequestRule};
 use spillway_routing::plain;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum State {
     /// Active, and the same as expected.
@@ -23,15 +23,15 @@ pub(crate) enum State {
 }
 
 /// One thing that is compared, both sides in the same words. `null`: the ruleset is not there.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Point {
-    pub field: &'static str,
+    pub field: String,
     pub expected: Value,
     pub actual: Value,
     pub same: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Compared {
     pub name: String,
     pub state: State,
@@ -251,7 +251,7 @@ fn points(
             let (expected, actual) = (of(&expected, index), of(&actual, index));
             Point {
                 same: expected == actual,
-                field,
+                field: field.into(),
                 expected,
                 actual,
             }
@@ -458,7 +458,7 @@ mod tests {
 
     fn differing(compared: &Compared) -> Vec<&str> {
         let points = compared.points.iter().filter(|p| !p.same);
-        points.map(|p| p.field).collect()
+        points.map(|p| p.field.as_str()).collect()
     }
 
     #[test]

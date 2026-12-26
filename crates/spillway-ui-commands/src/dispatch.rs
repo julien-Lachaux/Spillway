@@ -8,12 +8,13 @@ use serde_json::Value;
 use spillway_ui_data::{Overrides, Thresholds};
 
 use crate::actions::NewTask;
+use crate::github_repository::RepositoryPage;
 use crate::settings::Welcome;
 use crate::setup::GithubPage;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 52] = [
+pub const COMMANDS: [&str; 56] = [
     "list_environments",
     "attention",
     "projects",
@@ -66,6 +67,10 @@ pub const COMMANDS: [&str; 52] = [
     "rule_runs",
     "rule_enable",
     "project_agents",
+    "github_settings",
+    "github_known",
+    "github_rule_files",
+    "github_repository_open",
 ];
 
 #[derive(Deserialize)]
@@ -233,6 +238,27 @@ struct Deploy {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct OfRepository {
+    repository: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RuleFiles {
+    repository: String,
+    rules: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OpenRepository {
+    repository: String,
+    page: RepositoryPage,
+    rule: Option<u64>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Page {
     page: u32,
 }
@@ -252,7 +278,7 @@ impl<F: Fleet> App<F> {
             "list_environments" | "attention" | "projects" | "orchestrators" | "tasks"
             | "activity" | "journal" | "configuration" | "provider_test" | "github_status"
             | "github_app" | "github_access" | "github_link_start" | "github_link_poll"
-            | "github_unlink" | "deployments" | "rules" => {
+            | "github_unlink" | "github_known" | "deployments" | "rules" => {
                 let Nothing {} = arguments(args)?;
                 match command {
                     "list_environments" => result(self.list_environments()),
@@ -268,6 +294,7 @@ impl<F: Fleet> App<F> {
                     "github_access" => result(self.github_access()),
                     "github_link_start" => result(self.github_link_start()),
                     "github_link_poll" => result(self.github_link_poll()),
+                    "github_known" => result(self.github_known()),
                     "github_unlink" => result(self.github_unlink()),
                     "deployments" => result(self.deployments()),
                     "rules" => result(self.rules()),
@@ -302,6 +329,18 @@ impl<F: Fleet> App<F> {
                     "project_step" => result(self.project_step(&a.environment, &a.repository)),
                     _ => result(self.project_abandon(&a.environment, &a.repository)),
                 }
+            }
+            "github_settings" => {
+                let a: OfRepository = arguments(args)?;
+                result(self.github_settings(&a.repository))
+            }
+            "github_rule_files" => {
+                let a: RuleFiles = arguments(args)?;
+                result(self.github_rule_files(&a.repository, &a.rules))
+            }
+            "github_repository_open" => {
+                let a: OpenRepository = arguments(args)?;
+                result(self.github_repository_open(&a.repository, a.page, a.rule))
             }
             "github_repositories" => {
                 let a: Page = arguments(args)?;
