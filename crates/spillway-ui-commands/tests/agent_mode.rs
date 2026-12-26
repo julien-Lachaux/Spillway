@@ -90,6 +90,14 @@ fn the_mode_is_read_and_changed_by_a_pull_request() {
         json!({"pull_request": null})
     );
 
+    // Pushed, but GitHub does not open the pull request.
+    api(&home, OPENED, 500, json!({"message": "boom"}));
+    assert_eq!(
+        refused(&app, "agent_mode_change", to("sandbox", None)).0,
+        "pull_request_failed"
+    );
+    std::fs::remove_file(home.path("pushed")).unwrap();
+
     // No identity for Git on this workstation: said apart, and nothing is pushed.
     home.write("no.identity", "");
     assert_eq!(

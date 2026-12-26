@@ -4,9 +4,11 @@ import { computed } from "vue";
 
 import AgentMode from "../components/AgentMode.vue";
 import AgentTable from "../components/AgentTable.vue";
+import DefinitionNote from "../components/DefinitionNote.vue";
 import GithubRules from "../components/GithubRules.vue";
 import KeyCheck from "../components/KeyCheck.vue";
 import RegroupProject from "../components/RegroupProject.vue";
+import RequiredReviews from "../components/RequiredReviews.vue";
 import RepositorySetup from "../components/RepositorySetup.vue";
 import WorkspaceTable from "../components/WorkspaceTable.vue";
 import { dateTime } from "../format";
@@ -100,6 +102,7 @@ const rows = computed(() =>
       >
     </template>
   </PageHeader>
+  <DefinitionNote v-for="repository in onGithub" :key="repository" :client="client" :repository="repository" />
   <div v-if="commands === 'notDeclared'" class="banner" data-severity="info">
     <p><strong>{{ projectText.noCommandTitle }}</strong> {{ projectText.noCommandDetail }}</p>
   </div>
@@ -148,6 +151,7 @@ const rows = computed(() =>
   <template v-if="repository">
     <RepositorySetup :key="`setup ${repository}`" :client="client" :repository="repository" :reader="reader" />
     <GithubRules :key="`rules ${repository}`" :client="client" :repository="repository" :reader="reader" />
+    <RequiredReviews v-if="settings?.definition === 'read'" :key="`reviews ${repository}`" :client="client" :repository="repository" />
   </template>
 
   <section aria-labelledby="project-clones">

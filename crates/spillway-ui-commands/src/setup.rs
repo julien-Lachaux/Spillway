@@ -8,6 +8,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
+use spillway::brief;
 use spillway::checks::{self, Check, Passed, Wanted};
 use spillway::client::{self, Environment};
 use spillway::deploy::{self, Owner, Report, Repositories};
@@ -15,6 +16,8 @@ use spillway::enroll;
 use spillway::failure::{failed, Failure};
 use spillway::github::{self, DeviceFlow};
 use spillway::github_app;
+use spillway::operator::Passphrase;
+use spillway::own_key;
 use spillway::transport::Program;
 use spillway::{programs, release};
 use spillway_common::envelope::Event;
@@ -239,12 +242,19 @@ fn home() -> Option<PathBuf> {
     std::env::home_dir().filter(|h| h.is_absolute())
 }
 
+/// `None`: the key has none. One that cannot be given to `ssh` is never taken for that.
+fn optional(passphrase: Option<String>) -> Result<Option<Passphrase>, CommandError> {
+    passphrase
+        .map(|text| Passphrase::new(text).ok_or_else(|| invalid("this passphrase cannot be used")))
+        .transpose()
+}
+
 fn invalid(message: impl AsRef<str>) -> CommandError {
     CommandError::new("invalid_request", message)
 }
 
 /// Held while a repository is deployed: two runs would share its temporary clone.
-struct Deploying<'a>(&'a Mutex<BTreeSet<String>>, String);
+pub(crate) struct Deploying<'a>(&'a Mutex<BTreeSet<String>>, String);
 
 impl<'a> Deploying<'a> {
     fn start(all: &'a Mutex<BTreeSet<String>>, name: &str) -> Result<Self, CommandError> {
@@ -453,17 +463,56 @@ impl<F: Fleet> App<F> {
         })
     }
 
+    /// Creates the SSH key of this account, protected by `passphrase` if there is one.
+    pub(crate) fn workstation_key_create(
+        &self,
+        passphrase: Option<String>,
+    ) -> Result<WorkstationKey, CommandError> {
+        Ok(WorkstationKey {
+            public_key: Some(own_key::create(optional(passphrase)?)?),
+        })
+    }
+
+    /// Keeps the passphrase of the key that GitHub waits for, until the application ends.
+    pub(crate) fn workstation_key_open(
+        &self,
+        passphrase: Option<String>,
+    ) -> Result<(), CommandError> {
+        let passphrase = optional(passphrase)?.ok_or_else(|| {
+            CommandError::new(
+                "passphrase_required",
+                "the passphrase of the SSH key is needed",
+            )
+        })?;
+        Ok(own_key::open(passphrase)?)
+    }
+
+    /// Writes the public key that is missing next to a private key.
+    pub(crate) fn workstation_key_recover(
+        &self,
+        passphrase: Option<String>,
+    ) -> Result<WorkstationKey, CommandError> {
+        Ok(WorkstationKey {
+            public_key: Some(own_key::recover(optional(passphrase)?)?),
+        })
+    }
+
     pub(crate) fn project_create(
         &self,
         environment: &str,
         name: &str,
         owner: Option<&str>,
         public: bool,
+        described: bool,
     ) -> Result<Ready, CommandError> {
         let environment = self.listed(environment)?;
         let _running = Deploying::start(&self.ongoing.deploying, name)?;
         let mut notes = Notes::default();
         let owner = owner.filter(|o| !o.is_empty());
+        if described {
+            let owner = owner.ok_or_else(|| invalid("a brief goes with an owner"))?;
+            brief::complete(&format!("{owner}/{name}"))?;
+        }
         let full = deploy::create(
             &environment,
             owner,
@@ -473,7 +522,10 @@ impl<F: Fleet> App<F> {
             &Actor::Operator,
             &mut notes,
         )?;
+        // First: whatever fails next, the repository has a deployment to go on with. Creating
+        // again then only finishes this.
         let deployment = deploy::begin(&environment.name, &full)?;
+        brief::created(&full, described)?;
         Ok(Ready::new(deployment, notes))
     }
 
@@ -532,7 +584,7 @@ impl<F: Fleet> App<F> {
         Ok(())
     }
 
-    fn running(&self, repository: &str) -> Result<Deploying<'_>, CommandError> {
+    pub(crate) fn running(&self, repository: &str) -> Result<Deploying<'_>, CommandError> {
         let full = deploy::full_name(repository)?;
         let name = full.rsplit('/').next().unwrap_or(full);
         Deploying::start(&self.ongoing.deploying, name)

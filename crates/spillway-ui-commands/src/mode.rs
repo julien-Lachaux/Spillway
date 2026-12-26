@@ -4,7 +4,8 @@
 use serde::Serialize;
 use spillway::deploy;
 use spillway::failure::usage;
-use spillway::mode::{self, Mode, Pending};
+use spillway::mode::{self, Mode};
+use spillway::proposal::Pending;
 use spillway_project::definition::ISOLATIONS;
 
 use crate::app::{lock, App};

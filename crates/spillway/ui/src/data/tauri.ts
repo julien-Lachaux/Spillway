@@ -81,6 +81,8 @@ export function tauriClient(invoke: Invoke): DataClient {
             : { page: "pull", pull: page.pull };
       return call("github_repository_open", { repository, ...wanted });
     },
+    requiredReviews: (repository) => call("github_reviews", { repository }),
+    changeReviews: (repository, code, security) => call("github_reviews_change", { repository, code, security }),
     regroupProject: (project, group) => call("project_regroup", { project, group }),
     removeRoute: (environment, address) => call("route_remove", { environment, address }),
     probeRoute: (environment, host) => call("route_probe", { environment, host }),
@@ -124,6 +126,11 @@ export function tauriClient(invoke: Invoke): DataClient {
     trustGithub: () => call("github_trust"),
     workstationKey: async () =>
       ((await call("workstation_key")) as { public_key: string | null }).public_key,
+    createWorkstationKey: async (passphrase) =>
+      ((await call("workstation_key_create", { passphrase })) as { public_key: string }).public_key,
+    openWorkstationKey: (passphrase) => call("workstation_key_open", { passphrase }),
+    recoverWorkstationKey: async (passphrase) =>
+      ((await call("workstation_key_recover", { passphrase })) as { public_key: string }).public_key,
     checkProject: async (check, environment, wanted) =>
       ((await call("project_check", { check, environment, ...wanted })) as { passed: Passed }).passed,
     installProjectTool: () => call("project_tool_install"),
@@ -135,6 +142,14 @@ export function tauriClient(invoke: Invoke): DataClient {
       call("project_step", { environment, repository }),
     abandonDeployment: (environment, repository) =>
       call("project_abandon", { environment, repository }),
+    briefs: () => call("briefs"),
+    startBrief: (repository, environment, isPublic) =>
+      call("brief_start", { repository, environment, public: isPublic }),
+    openBrief: (repository) => call("brief_open", { repository }),
+    saveBrief: (repository, content) => call("brief_save", { repository, content }),
+    dropBrief: async (repository) => void (await call("brief_drop", { repository })),
+    proposeBrief: (repository) => call("brief_propose", { repository }),
+    projectDefinition: (repository) => call("project_definition", { repository }),
     history: (environment, from, to, step) => call("history", { environment, from, to, step }),
     listRuns: (environment) => call("list_runs", { environment }),
     listWorktrees: (environment) => call("list_worktrees", { environment }),

@@ -115,6 +115,22 @@ ligne de commande ([spec](../../specs/spec-ui-data.md#setting-up-environment-git
   accès Git à GitHub, les permissions de votre app et la place sur l'environnement. Ce qui manque est accompagné
   de ce qui le répare. La liste des dépôts contient ceux auxquels la GitHub App a accès, et dit si chacun a
   `.spillway/`. La page d'un projet sur GitHub y mène aussi.
+- **La clé SSH de ce poste**, que Git montre à GitHub, est créée par ces vérifications quand il n'y en a pas
+  (`~/.ssh/id_ed25519`), puis la fenêtre vous guide pour l'ajouter à votre compte GitHub. Un fichier existant
+  n'est jamais remplacé. S'il ne reste que la clé privée, sa partie publique est réécrite à côté.
+  - La phrase secrète est à votre choix. **Sans elle, tout programme lancé sous votre compte, agents compris, peut
+    pousser sur vos dépôts avec la clé.**
+  - Avec elle, la phrase est demandée une fois à chaque ouverture de l'application, au premier accès à GitHub.
+    Elle reste dans la mémoire de l'application. La clé peut aussi être dans `ssh-agent` : rien n'est alors
+    demandé. Les connexions aux environnements n'utilisent pas cette phrase : pour elles, chargez la clé dans
+    `ssh-agent`.
+  - Dans l'application, `ssh` s'adresse à l'application, et non plus à une autre fenêtre de votre système. Sous
+    Windows, il faut l'OpenSSH du système, 8.4 ou plus récent ; sous macOS, chargez la clé dans `ssh-agent`.
+- Un nouveau projet est ensuite [décrit](guide/start.md#décrire-le-projet) : votre idée, la réponse d'un modèle
+  que vous interrogez vous-même, les points qui vous reviennent, les agents qui en découlent. Le dépôt est
+  créé à la fin. Ce que vous saisissez reste jusque-là sur ce poste, dans `briefs.json` du dossier d'état du
+  client ; un texte qui semble contenir un secret n'est pas gardé. La définition d'un projet existant s'écrit
+  ou se complète de la même façon, par une pull request.
 - Un déploiement montre l'état de chaque étape. La clé de déploiement est la seule faite à la main :
   l'application la copie, ouvre la page de GitHub et voit quand elle est ajoutée. Une étape en échec se relance seule. Un déploiement interrompu
   est listé pour être repris ou abandonné ; l'abandonner le retire seulement de la liste, et ne défait rien sur
@@ -129,6 +145,14 @@ ligne de commande ([spec](../../specs/spec-ui-data.md#setting-up-environment-git
   contourner une ruleset. **Terminer les réglages** parcourt ce qui reste, une étape à la fois : l'accès de
   l'app, la clé de déploiement, les rulesets et la branche par défaut. Spillway écrit les fichiers à importer et
   ouvre la bonne page ; il ne change jamais ces réglages lui-même.
+- **Revues exigées**, sur la page d'un projet, nomme les deux jobs de la CI qui relisent ses pull requests et sa
+  sécurité, et dit quand la CI n'a pas un tel job. **Choisir** liste les jobs lus dans `.github/workflows`, sur la
+  branche par défaut ; ceux qui ne peuvent pas être exigés sont listés avec la raison (un nom connu seulement
+  quand le job tourne, un workflow qui n'est pas lancé sur toutes les pull requests, un nom utilisé deux fois). Le
+  choix ouvre une pull request sur `.spillway/project.toml`, avec l'accès Git de ce poste, et s'applique une fois
+  fusionnée. La ruleset sur GitHub exige encore les anciens noms à ce moment : mettez-la à jour aussi. Spillway ne
+  juge ni les filtres `branches` ni le `if` d'un job, et ne liste pas une CI autre que GitHub Actions : écrivez
+  alors ses deux contrôles dans `[github.reviews]` à la main.
 - **Changer**, à côté du groupe d'un projet, déplace son clone sur tous les environnements, ou sur aucun. C'est
   refusé tant que le projet a des ateliers ou qu'un orchestrateur le gère, et les commandes déjà approuvées sont
   à approuver de nouveau.
@@ -173,7 +197,9 @@ Sur un environnement distant, cela utilise la clé de votre
   demande jamais.
 
 **Donnez une phrase secrète à cette clé, et ne la mettez jamais sur un environnement.** Sous Windows,
-l'application ne sait pas encore demander la phrase secrète : utilisez `ssh-agent`.
+l'application ne peut demander la phrase secrète qu'avec l'OpenSSH du système, 8.4 ou plus récent (`ssh -V`
+répond `OpenSSH_for_Windows`) : s'il est plus ancien, ou si le `ssh` de Git passe avant dans le `PATH`,
+mettez-le à jour ou changez l'ordre, ou utilisez `ssh-agent`. Sous macOS, utilisez `ssh-agent`.
 
 **Configuration > Approbations** permet d'utiliser `ssh-agent` à la place, désactivé par défaut. Tant que la clé
 est chargée, tout programme de votre compte peut l'utiliser, y compris un agent qui y tourne. Chargez-la avec
@@ -288,4 +314,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 113c1865157da35861e4a89c4f6069e11c19830f -->
+<!-- translates: 1ec387bca3d9ac5b3ea2e83c795a9d84e7d9436d -->

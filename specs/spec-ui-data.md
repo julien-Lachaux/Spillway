@@ -304,9 +304,13 @@ itself is used.
   `key` of `[approvals]` in `ui.toml` give others. On the workstation, `project.approve` is called
   directly, with the declared actor.
 - **The passphrase** is an argument of `approve` and `rule_enable`, kept for that call. `ssh` starts
-  the application again as its `SSH_ASKPASS`, which asks for it on a socket in a folder of this
-  account; the core answers only a child of the `ssh` it started. It is never on disk, in a log, in
-  an argument or in the environment of a process. Linux only: elsewhere, `ssh_agent` is needed.
+  the application again as its `SSH_ASKPASS`, which asks for it on a channel that only this account
+  can open: a socket in a folder of this account on Linux; on Windows, a named pipe with a random
+  name, closed to the other accounts and to the network. The core answers only a child of the `ssh`
+  it started, once, and only the question about this key. It is never on disk, in a log, in an
+  argument or in the environment of a process. Windows needs its own OpenSSH, 8.4 or later: the
+  core checks `ssh -V` first, because an older one would wait on a console that nobody sees. On
+  macOS, `ssh_agent` is needed.
 - **`ssh_agent`** (`[approvals]`, off by default): the key comes from the agent, no passphrase is
   asked. The view warns before it is turned on.
 - What was approved is kept, contents included, in `last_state` (`approved`), to show the changes
@@ -384,6 +388,8 @@ itself is used.
 | `github_settings` | `repository` | read on GitHub now, and kept: `{observed_at, access, private, default_branch: {expected, actual}, definition, rulesets, declared, rules}` |
 | `github_known` | | the last reading of each repository, by `owner/repo`; GitHub is not asked |
 | `github_rule_files` | `repository`, `rules` (names) | names of the files written in the folder of downloads, one per ruleset, to import on GitHub; no file is replaced |
+| `github_reviews` | `repository` | read on GitHub now: `{current, defaults, jobs, unread, pending, asked}` |
+| `github_reviews_change` | `repository`, `code`, `security` (names of jobs) | `{number, title, url}` of the pull request it opens |
 | `github_repository_open` | `repository`, `page`: `settings`, `rules`, `access`, `rule` with its number in `rule`, or `pull` with the number of a pull request in `pull` | nothing; opens that page of GitHub in the browser |
 | `agent_mode` | `repository` | `{repository, isolation, image, needs_image, has_up_command, pending, modes}`: the mode on the default branch, the pull request that changes it and is still open (`{number, title, url}` or `null`), and the modes this version provides |
 | `agent_mode_change` | `repository`, `isolation`, `image` (optional, pinned by digest) | `{pull_request}`, `null` when the default branch already says so. Never writes the default branch |
@@ -410,7 +416,22 @@ itself is used.
   corrected.
 - The page of a project reads GitHub when it opens and on request. The overview and the list use the
   last reading.
-- Nothing here writes to GitHub: corrections are made there, by the operator.
+- **Required reviews**: `current`, `defaults` and `asked` are `{code, security}`. `jobs` holds
+  `{name, files, reason}`, one per check that the workflows of `.github/workflows` report, on the
+  default branch; the jobs of a called workflow of the same repository are named `caller / job`.
+  `reason` is `null` when the check can be required, else `variable` (its name is known only when it
+  runs), `not-on-pull-requests`, `some-pull-requests` (a filter of paths or of types), `twice` (two
+  jobs report that name), `elsewhere` (a workflow of another repository) or `name` (refused by the
+  definition). `unread` names the files whose jobs are missing: unusable, nested too deep (aliases
+  included), above 256 KB, 60 files or 500,000 values in all. Any reading that fails makes the command fail: a job is never missing unsaid. Not judged:
+  the `branches` filters and the `if` of a job. A CI outside GitHub Actions is not listed.
+- `github_reviews_change` reads the CI again and refuses a job that cannot be required
+  (`review_job_refused`), then opens a pull request on the definition, with the Git access of the
+  workstation (`git_failed`, `git_commit_failed`, `pull_request_failed` and `definition_refused`,
+  as for `agent_mode_change`). One waits at a time (`change_pending`, whose subject is `#<number>`). `pending` is
+  the one that waits, and `asked` what it asks for. The names of the jobs, which come from the
+  repository, are left out of the title and the body.
+- No ruleset is ever written: corrections are made on GitHub, by the operator.
 - Refusals: `github_not_linked`, `no_access` (GitHub hides the repository from the app),
   `invalid_request`, and `failed` when GitHub does not answer. A failure keeps the last reading.
 
@@ -520,13 +541,23 @@ lists with its own code, over the same calls.
 | `github_page` | `page`, `repository?` | nothing; opens in the browser `deploy-key` (with `repository`), `ssh-key`, `installations` or `permissions`; the address is made here, never given by the view |
 | `github_trust` | | nothing; adds the host keys GitHub publishes (`/meta`, over HTTPS) to `~/.ssh/known_hosts` |
 | `workstation_key` | | `{public_key}`: the first of `id_ed25519.pub`, `id_ecdsa.pub` and `id_rsa.pub` in `~/.ssh`, or `null` |
+| `workstation_key_create` | `passphrase?` | `{public_key}` of a new `~/.ssh/id_ed25519`; `key_exists`, `key_not_written`, `key_no_passphrase` |
+| `workstation_key_open` | `passphrase` | nothing; keeps the passphrase of the key that GitHub waits for; `key_passphrase`, `key_no_passphrase` |
+| `workstation_key_recover` | `passphrase?` | `{public_key}`, written next to the private key that lacks it; `key_passphrase`, `key_not_written` |
 | `project_check` | `check`, `environment`, and `repository` or `name`, `owner?` | `{passed}`; changes nothing (below) |
 | `project_tool_install` | | nothing; installs `spillway-project` of this version for the account |
 | `deployments` | | `[{repository, environment, next}]`, `next` being `adopt`, `key`, `clone`, `workspace` or `done` |
-| `project_create` | `environment`, `name`, `owner?`, `public` | `{repository, environment, next, notes}`; creates the repository once every check passes, runs no step |
+| `project_create` | `environment`, `name`, `owner?`, `public`, `brief?` | `{repository, environment, next, notes}`; creates the repository once every check passes, runs no step. `brief`: with the definition of its brief, which needs `owner` |
 | `project_deploy` | `environment`, `repository` (`owner/repo`) | the same, for an existing repository or a deployment that stopped; runs no step |
 | `project_step` | `environment`, `repository` | `{repository, environment, next, key, url, notes}`; runs the next step only |
 | `project_abandon` | `environment`, `repository` | nothing; takes the deployment off the list |
+| `briefs` | | `[{repository, environment, public, step}]`: the creations set aside |
+| `brief_start` | `repository`, `environment`, `public` | a reading (below); describes a project before its repository is created, or goes on |
+| `brief_open` | `repository` | a reading; goes on with a brief, or starts one from the definition on GitHub |
+| `brief_save` | `repository`, `content: {step, copied, idea, answer, decisions}` | a reading; keeps what was typed |
+| `brief_drop` | `repository` | `{dropped}`; erases the brief from this workstation |
+| `brief_propose` | `repository` | `{number, title, url}` of the pull request that writes or completes the definition |
+| `project_definition` | `repository` | `{defined, left, pending}`: whether the default branch has a definition, the points it leaves open, and the pull request that waits |
 
 A repository page holds 30, last pushed first, those the app has access to. `spillway` says whether
 its default branch has `.spillway/`; it is `null` when GitHub did not say, never taken for no.
@@ -542,10 +573,32 @@ fails. `project_create` runs them all again before it creates the repository. `p
 | --- | --- | --- |
 | `tools` | `git` and `ssh` run; `spillway-project` is found at this version | `program_missing`, `program_version`, `program_unsafe` |
 | `release` | the release of this version is published, and signed when this workstation has the release key (else `unsure`) | `release_missing`, `release_unreachable`, `release_signature` |
-| `git` | `git ls-remote` reaches GitHub with the operator's key; a repository not found is an accepted key | `git_key_refused`, `git_host_unknown`, `git_host_changed`, `git_failed` |
+| `git` | `git ls-remote` reaches GitHub with the operator's key; a repository not found is an accepted key | `git_key_missing`, `git_key_locked`, `git_key_no_public`, `git_key_refused`, `git_host_unknown`, `git_host_changed`, `git_failed` |
 | `permission`, new | the app is installed on the owner and may create a repository (`unsure` when GitHub does not list the permission), and the name is free | `app_not_installed`, `app_cannot_create`, `repository_exists` |
 | `permission`, existing | the app sees the repository and the account administers it | `repository_hidden`, `repository_not_administered` |
 | `environment` | it answers, shares a contract and has room for a workspace | `unreachable`, `incompatible_contract`, `environment_full` |
+
+### SSH key of the workstation
+
+Decided on 2026-12-26: the passphrase is optional, with a warning in words of what a key without one
+allows. With one, it is asked once each time the application is opened.
+
+- **What is missing** is told only when GitHub refuses the workstation. `git_key_locked`: GitHub
+  accepted the public key, and `ssh` asked for the passphrase in vain. Otherwise `git_key_missing`
+  and `git_key_no_public` are told from the files that `ssh -G` names for GitHub and the usual ones;
+  a key held by an agent is neither. The `subject` is the file of the key.
+- **Creation**: `ssh-keygen` makes an ed25519 key in a closed folder inside `~/.ssh` (`0700` if it is
+  created), and the files are then linked to their place: a link never replaces a file, even one that
+  appeared meanwhile. The comment is `spillway`, not the account and the machine. A passphrase takes 12
+  characters at least. The key is kept only if it cannot be read without the passphrase that was
+  asked.
+- **The passphrase** goes through the same channel as the one of the operator key, never in an
+  argument: `ssh-keygen -N` is used for "none" only. It is kept in the memory of the core, for one
+  key, until the process ends. For `git`, which starts `ssh`, the question is answered if it comes
+  from a process below the `git` that was started.
+- Any step of a deployment may answer `git_key_locked`, for one resumed after a restart: the view
+  asks for the passphrase there, then runs the step again.
+- No private key reaches the view, nor is it read by the core.
 
 ### Address of a new environment
 
@@ -607,6 +660,15 @@ The first connection to an unconfirmed machine does authenticate and ask for `ve
 | | a check fails | the code of the check |
 | `project_step` | no access, no administration right, protected branch | `repository_hidden`, `repository_not_administered`, `branch_protected` |
 | | not linked, any other failed step | `failed`, the code of a check, or the environment's code |
+| `project_create` with `brief` | the brief gives no valid definition: nothing is created | `brief_unfinished`, `definition_refused` |
+| `brief_start`, `brief_open`, `brief_save`, `brief_propose`, `project_definition` | malformed repository, or no such brief | `invalid_request` |
+| `brief_save` | a starting text over 64 KiB | `brief_too_large` |
+| `brief_open`, `project_definition` | not linked | `failed` |
+| | a definition that is not valid | `definition_refused` |
+| `brief_propose` | the brief is not finished, or decides nothing | `brief_unfinished`, `nothing_decided` |
+| | the definition changed on GitHub since the brief was opened | `definition_changed` |
+| | such a pull request is already open | `change_pending` |
+| | the same repository is being deployed or changed by this application | `already_running` |
 | `project_tool_install` | no such release, a download that is not the published file, no program for this system | the codes of `release`, `release_no_program` |
 | `github_unlink` | the keychain cannot be reached or does not erase | `failed` |
 | `github_repositories` | not linked, or GitHub does not answer | `failed` |
@@ -657,6 +719,34 @@ workstation's `PATH`, and the `spillway-project` that `tools` found. The first w
 The form of a new project is also reached from the page of a project with a clone on GitHub, the
 repository filled in. Unlinking is in the GitHub section of the configuration, confirmed first; the
 view then says how to revoke the access on GitHub.
+
+### Describing a project
+
+The brief of [`spec-project-brief.md`](spec-project-brief.md), in five steps: the idea, the prompt, the
+answer of the model, the points to decide, the agents deduced. No model is called. A new project is
+described after its checks and before its repository is created; the definition and the starting
+prompt then go in the commit that adopts Spillway. A project without a definition, or whose
+definition leaves points open, is described from its page and gets a **pull request** (decided
+2026-12-26); only the last two steps are shown when it has a definition.
+
+A reading is the content, and what the core draws from it: `whole` (all five steps), `suspicious` (lines
+of the idea), `prompt` (to copy, with the idea), `problems` and `correction` (of the answer), `defined`,
+`points`, `refused`, `left`, `agents` and `commands`. `step` is never past what is done.
+
+- **On the workstation only.** Briefs are in `briefs.json`, in the state folder of the client,
+  readable by its account alone. Nothing is sent before the repository is created or the pull
+  request opened. The brief is erased once its files are pushed.
+- **Secrets.** All that was typed is searched as it was typed, before it is written: the idea, the whole
+  answer (also around its JSON, and the name and address that are replaced), every decision, even set
+  aside or left without a point. A text that seems to hold a secret is not written, not even there: `kept` is
+  `false`, and the view says so when it is left. A definition with such a value is refused.
+- **The answer of the model** is data: bounded, validated by the schema, shown as text, never run. Every
+  command it declares is listed before the end, and its first run asks for an approval.
+- **The pull request** is made in a temporary clone, on a branch of its own, with the operator's Git
+  access. Only the definition and the starting prompt are committed, never through a link. A
+  definition that changed since the brief was opened is not written over.
+- **Accessibility.** Each step takes the focus on its title. The result of a check is announced, and
+  an error is tied to its field. A prompt that cannot be copied is unfolded to be selected.
 
 Everything an environment or GitHub says (fingerprint, key, messages, notes) is shown as text only.
 

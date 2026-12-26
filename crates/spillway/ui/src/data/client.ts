@@ -2,8 +2,10 @@ import { atLeast } from "../model";
 import derived from "./derived.json";
 import fake from "./fake.json";
 import settings from "./github.json";
+import reviews from "./reviews.json";
 import { CommandFailure } from "../failure";
 import { isAtWork } from "../model";
+import { fakeBriefs, type FakeDefinition } from "./fake-brief";
 import type {
   Activity,
   AgentMode,
@@ -11,9 +13,12 @@ import type {
   ModeChange,
   ApprovalResult,
   Approvals,
+  BriefContent,
+  BriefReading,
   ChosenCommand,
   Collected,
   Configuration,
+  DefinitionStatus,
   Desktop,
   ContainerUsage,
   ContextKey,
@@ -45,6 +50,7 @@ import type {
   Orchestrator,
   Owner,
   Passed,
+  PausedBrief,
   Preflight,
   ProjectAgents,
   ProjectGroup,
@@ -53,6 +59,8 @@ import type {
   Role,
   RepositoryPage,
   RepositorySettings,
+  PullRequest,
+  RequiredReviews,
   Route,
   RulePass,
   Run,
@@ -141,6 +149,10 @@ export interface DataClient {
   writeRuleFiles(repository: string, rules: string[]): Promise<string[]>;
   /** In the browser. */
   openRepositoryPage(repository: string, page: RepositoryPage): Promise<void>;
+  /** The jobs of the CI, read on GitHub now, and the two the project requires. */
+  requiredReviews(repository: string): Promise<RequiredReviews>;
+  /** Opens a pull request that requires these two jobs. */
+  changeReviews(repository: string, code: string, security: string): Promise<PullRequest>;
   /** `repo.move` everywhere the project is cloned, or nowhere; `null`: no group. */
   regroupProject(project: string, group: string | null): Promise<void>;
   /** `route.remove`. */
@@ -226,6 +238,15 @@ export interface DataClient {
   trustGithub(): Promise<void>;
   /** The public SSH key of this account, or `null`. */
   workstationKey(): Promise<string | null>;
+  /**
+   * Creates the SSH key of this account, and gives its public half. Without a passphrase, every
+   * program of the account can use it. An existing file is never replaced.
+   */
+  createWorkstationKey(passphrase?: string): Promise<string>;
+  /** Opens the key GitHub waits for: its passphrase is kept in memory until the application ends. */
+  openWorkstationKey(passphrase: string): Promise<void>;
+  /** Writes the public key that is missing next to a private key, and gives it. */
+  recoverWorkstationKey(passphrase?: string): Promise<string>;
   /** Looks at one thing a deployment needs, without changing anything. Rejects when it is missing. */
   checkProject(check: Preflight, environment: string, wanted: Wanted): Promise<Passed>;
   /** Installs `spillway-project` for this account, from the release of this version. */
@@ -239,6 +260,18 @@ export interface DataClient {
   stepDeployment(environment: string, repository: string): Promise<DeploymentStep>;
   /** Takes a deployment off the list: what its steps did stays. */
   abandonDeployment(environment: string, repository: string): Promise<void>;
+  /** The creations set aside before anything exists on GitHub. */
+  briefs(): Promise<PausedBrief[]>;
+  /** Describes a project before its repository is created, or goes on where it was left. */
+  startBrief(repository: string, environment: string, isPublic: boolean): Promise<BriefReading>;
+  /** Goes on with a brief, or starts one for a repository that exists. */
+  openBrief(repository: string): Promise<BriefReading>;
+  /** Keeps what was typed on this workstation, but a secret, and tells what follows from it. */
+  saveBrief(repository: string, content: BriefContent): Promise<BriefReading>;
+  dropBrief(repository: string): Promise<void>;
+  /** Opens the pull request that writes the definition, or completes it. */
+  proposeBrief(repository: string): Promise<PullRequest>;
+  projectDefinition(repository: string): Promise<DefinitionStatus>;
   /** `environment.history`, cached in memory by the core. */
   history(environment: string, from: string, to: string, step: number): Promise<History>;
   /** `run.list`, asked to a runner. */
@@ -288,8 +321,12 @@ export interface FakeData {
   settings: Record<string, RepositorySettings>;
   /** By `owner/repo`: what differs from what the project's clones and agents say. */
   modes: Record<string, Partial<AgentMode>>;
+  /** By `owner/repo`; without one, the CI has no job. */
+  reviews: Record<string, Omit<RequiredReviews, "defaults" | "asked">>;
   /** The checks before a deployment that fail: the code of each, and its subject. */
   refused: Partial<Record<Preflight, [code: string, subject?: string]>>;
+  /** By repository, when it is not complete. */
+  definitions: Record<string, FakeDefinition>;
 }
 
 const installed: GithubAccess = {
@@ -335,7 +372,19 @@ const defaults = {
   },
   access: [installed],
   settings,
+  reviews,
   refused: {},
+  definitions: {
+    "acme/demo-api": {
+      tree: {
+        schema_version: 1,
+        project: { name: "demo-api", surfaces: ["service"] },
+        languages: ["Rust"],
+        tests: { e2e: { tool: "to-be-decided", command: "to-be-decided" } },
+      },
+      pending: null,
+    },
+  },
 } as unknown as FakeData;
 
 /** A made-up curve that ends on the last sample, with one gap. */
@@ -360,6 +409,8 @@ function curve(end: EnvironmentSnapshot, from: string, to: string, step: number)
   return { from, to, step, points };
 }
 
+const MADE_UP_KEY = "ssh-ed25519 AAAAmade-up-workstation";
+
 /**
  * Fake data. A Rust test checks that it still matches the contract types. The start of a branch
  * named `*slow*` takes `stepMs` per step; that of a branch named `*broken*` fails at its
@@ -371,10 +422,12 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
   const { environments, runs, worktrees, routes, containers, logs } = all;
   const read = new Set<string>();
   let account = all.github ?? null;
+  let hasKey = false;
   const app = all.githubApp;
   /** Polls left before the code is taken as typed; `null`: no link started. */
   let polls: number | null = null;
   const deployments: Deployment[] = [];
+  const briefs = fakeBriefs(all.definitions, () => account !== null);
   /** `<environment>/<repository>` of the contexts whose key was shown once. */
   const contextKeys = new Set<string>();
 
@@ -488,6 +541,16 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
       modes: ["standard", "sandbox", "container"],
       ...all.modes[repository],
     };
+  }
+
+  /** What the pull requests opened here ask for. */
+  const askedReviews: Record<string, RequiredReviews["asked"]> = {};
+
+  function reviewsOf(repository: string) {
+    onGithub(repository);
+    const defaults = { code: "spillway/review-code", security: "spillway/review-security" };
+    const found = (all.reviews[repository] ??= { current: defaults, jobs: [], unread: [], pending: null });
+    return { found, defaults };
   }
 
   /** As if the operator had corrected what the page is about. */
@@ -787,7 +850,7 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
       answer(() => {
         const current = modeOf(repository);
         if (isolation === current.isolation && image === null) return null;
-        if (current.pending) throw new CommandFailure("change_pending");
+        if (current.pending) throw new CommandFailure("change_pending", "", `#${current.pending.number}`);
         if (isolation === "container" && current.needs_image && image === null) throw new CommandFailure("definition_refused");
         const change = {
           number: 40 + requested.size,
@@ -796,6 +859,21 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         };
         requested.set(repository, change);
         return change;
+      }),
+    requiredReviews: (repository) =>
+      answer(() => {
+        const { found, defaults } = reviewsOf(repository);
+        return structuredClone({ ...found, defaults, asked: askedReviews[repository] ?? null });
+      }),
+    changeReviews: (repository, code, security) =>
+      answer(() => {
+        const { found } = reviewsOf(repository);
+        if (found.pending) throw new CommandFailure("change_pending", "", `#${found.pending.number}`);
+        const eligible = (name: string) => found.jobs.some((job) => job.name === name && job.reason === null);
+        if (!eligible(code) || !eligible(security)) throw new CommandFailure("review_job_refused");
+        found.pending = { number: 43, title: "chore: choose the two required reviews", url: `https://github.com/${repository}/pull/43` };
+        askedReviews[repository] = { code, security };
+        return found.pending;
       }),
     regroupProject: (id, group) =>
       answer(() => {
@@ -1118,15 +1196,38 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
       answer(() => {
         if (page === "deploy-key") added.add(`github/${repository}`);
         if (page === "apps" && !all.access.length) all.access.push(installed);
+        // The operator adds the key there.
+        if (page === "ssh-key") delete all.refused.git;
       }),
     trustGithub: () =>
       answer(() => {
         delete all.refused.git;
       }),
-    workstationKey: () => answer(() => "ssh-ed25519 AAAAmade-up-workstation"),
+    workstationKey: () => answer(() => MADE_UP_KEY),
+    createWorkstationKey: () =>
+      answer(() => {
+        hasKey = true;
+        // Not yet at GitHub.
+        all.refused.git = ["git_key_refused"];
+        return MADE_UP_KEY;
+      }),
+    openWorkstationKey: (passphrase) =>
+      answer(() => {
+        if (passphrase === "wrong") throw new CommandFailure("key_passphrase");
+        delete all.refused.git;
+      }),
+    recoverWorkstationKey: (passphrase) =>
+      answer(() => {
+        if (passphrase === "wrong") throw new CommandFailure("key_passphrase");
+        all.refused.git = ["git_key_refused"];
+        return MADE_UP_KEY;
+      }),
     checkProject: (check, environment, wanted) =>
       answer(() => {
         reachable(environment);
+        // A name to see it with: this workstation has no key until one is created.
+        if (check === "git" && "name" in wanted && wanted.name === "demo-no-key" && !hasKey)
+          throw new CommandFailure("git_key_missing");
         const why = all.refused[check];
         if (why) throw new CommandFailure(why[0], "", why[1] ?? null);
         const adopted = "repository" in wanted && wanted.repository === "acme/demo-api";
@@ -1137,8 +1238,19 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         delete all.refused.tools;
       }),
     deployments: () => answer(() => deployments),
-    createProject: ({ environment, name, owner }) =>
-      answer(() => begin(environment, `${owner || account}/${name}`)),
+    createProject: ({ environment, name, owner, brief = false }) =>
+      answer(() => {
+        const repository = `${owner || account}/${name}`;
+        briefs.created(repository, brief);
+        return begin(environment, repository);
+      }),
+    briefs: () => answer(briefs.list),
+    startBrief: (...args) => answer(() => briefs.start(...args)),
+    openBrief: (repository) => answer(() => briefs.open(repository)),
+    saveBrief: (repository, content) => answer(() => briefs.save(repository, content)),
+    dropBrief: (repository) => answer(() => briefs.drop(repository)),
+    proposeBrief: (repository) => answer(() => briefs.propose(repository)),
+    projectDefinition: (repository) => answer(() => briefs.status(repository)),
     deployProject: (environment, repository) => answer(() => begin(environment, repository)),
     stepDeployment: (environment, repository) => answer(() => step(environment, repository)),
     abandonDeployment: (environment, repository) =>

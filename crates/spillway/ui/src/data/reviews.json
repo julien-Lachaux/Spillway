@@ -1,0 +1,33 @@
+{
+  "acme/demo-site": {
+    "current": { "code": "spillway/review-code", "security": "spillway/review-security" },
+    "jobs": [
+      { "name": "Code review", "files": ["review.yml"], "reason": null },
+      { "name": "Security review", "files": ["review.yml"], "reason": null },
+      { "name": "build", "files": ["ci.yml"], "reason": null },
+      { "name": "unit", "files": ["ci.yml"], "reason": null },
+      { "name": "test (${{ matrix.node }})", "files": ["ci.yml"], "reason": "variable" },
+      { "name": "Dependency audit", "files": ["nightly.yml"], "reason": "not-on-pull-requests" },
+      { "name": "Docs links", "files": ["docs.yml"], "reason": "some-pull-requests" },
+      { "name": "lint", "files": ["ci.yml", "docs.yml"], "reason": "twice" }
+    ],
+    "unread": [],
+    "pending": null
+  },
+  "acme/demo-api": {
+    "current": { "code": "spillway/review-code", "security": "spillway/review-security" },
+    "jobs": [
+      { "name": "spillway/review-code", "files": ["review.yml"], "reason": null },
+      { "name": "spillway/review-security", "files": ["review.yml"], "reason": null },
+      { "name": "build", "files": ["ci.yml"], "reason": null }
+    ],
+    "unread": [],
+    "pending": null
+  },
+  "acme/demo-lib": {
+    "current": { "code": "Review / code", "security": "Review / security" },
+    "jobs": [{ "name": "Review / code", "files": ["review.yml"], "reason": null }],
+    "unread": ["release.yml"],
+    "pending": null
+  }
+}

@@ -114,6 +114,24 @@ the command line does ([spec](../../specs/spec-ui-data.md#setting-up-environment
   your Git access to GitHub, the permissions of your app, and room on the environment. What is
   missing comes with what repairs it. The list of repositories holds those the GitHub App has access
   to, and whether each has `.spillway/`. The page of a project on GitHub leads there too.
+- **The SSH key of this computer**, which Git shows to GitHub, is created by those checks when there
+  is none (`~/.ssh/id_ed25519`), then the window guides you to add it to your GitHub account. An
+  existing file is never replaced. When only the private key is there, its public half is written
+  again next to it.
+  - The passphrase is your choice. **Without one, any program that runs under your account, agents
+    included, can push to your repositories with the key.**
+  - With one, it is asked once each time the application is opened, at the first access to GitHub.
+    It stays in the memory of the application. The key can also be in `ssh-agent`: nothing is asked
+    then. The connections to the environments do not use this passphrase: for them, load the key in
+    `ssh-agent`.
+  - Inside the application, `ssh` asks the application and no longer another window of your system.
+    On Windows it takes the OpenSSH of the system, 8.4 or later; on macOS, load the key in
+    `ssh-agent`.
+- A new project is then [described](guide/start.md#describe-the-project): your idea, the answer of a
+  model you ask yourself, the points left to you, the agents that follow. The repository is created
+  at the end. What you type stays on this computer until then, in `briefs.json` of the
+  client's state folder; a text that seems to hold a secret is not kept. The definition of an
+  existing project is written or completed the same way, by a pull request.
 - A deployment shows the state of each step. The deploy key is the only one done by hand: the
   application copies it, opens the page of GitHub and sees when it is added. A failed step can be retried alone. A deployment that
   stopped is listed to be resumed or abandoned; abandoning removes it from the list only, and undoes
@@ -129,6 +147,14 @@ the command line does ([spec](../../specs/spec-ui-data.md#setting-up-environment
   visible to Spillway. **Terminer les réglages** goes through what is left, one step at a time: the
   access of the app, the deploy key, the rulesets and the default branch. Spillway writes the files
   to import and opens the right page; it never changes these settings itself.
+- **Revues exigées**, on the page of a project, names the two jobs of the CI that review its pull
+  requests and its security, and says when the CI has no such job. **Choisir** lists the jobs read in
+  `.github/workflows`, on the default branch; those that cannot be required are listed with the
+  reason (a name known only when the job runs, a workflow that does not run on every pull request, a
+  name used twice). The choice opens a pull request on `.spillway/project.toml`, with the Git access
+  of this workstation, and applies once it is merged. The ruleset on GitHub still requires the former
+  names then: update it too. Spillway does not judge the `branches` filters nor the `if` of a job,
+  and does not list a CI other than GitHub Actions: name its two checks in `[github.reviews]` by hand.
 - **Changer**, beside the group of a project, moves its clone on every environment, or on none. It is
   refused while the project has workspaces or an orchestrator manages it, and the commands that were
   approved are to be approved again.
@@ -173,8 +199,10 @@ On a remote environment, this uses the key of your
 - turning on a [rule](orchestrator.md) of a remote orchestrator asks for it too. Turning one off
   never does.
 
-**Give this key a passphrase, and never put it on an environment.** On Windows, the passphrase
-cannot be asked by the application yet: use `ssh-agent`.
+**Give this key a passphrase, and never put it on an environment.** On Windows, the
+application can ask for the passphrase only with the OpenSSH of the system, 8.4 or later (`ssh -V`
+says `OpenSSH_for_Windows`): with an older one, or if the `ssh` of Git comes first in the `PATH`,
+update or reorder them, or use `ssh-agent`. On macOS, use `ssh-agent`.
 
 **Configuration > Approbations** can use `ssh-agent` instead, off by default. While the key is
 loaded, every program of your account can use it, an agent that runs there included. Load it with

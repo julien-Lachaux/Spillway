@@ -15,6 +15,7 @@ use crate::client::Environment;
 use crate::deploy;
 use crate::failure::{coded, failed, of, Failure};
 use crate::github::{self, Token};
+use crate::own_key;
 use crate::programs::{self, Trouble};
 use crate::release;
 
@@ -137,7 +138,7 @@ fn tools() -> Result<Passed, Failure> {
     for (program, version) in [("git", "--version"), ("ssh", "-V")] {
         let mut command = Command::new(program);
         command.arg(version);
-        ended(&mut command, TOOL_LIMIT).map_err(|_| Trouble::Missing.of(program))?;
+        ended(command, TOOL_LIMIT, &|_| {}).map_err(|_| Trouble::Missing.of(program))?;
     }
     programs::find_same_version(programs::PROJECT).map_err(|t| t.of(programs::PROJECT))?;
     Ok(Passed::Good)
@@ -151,9 +152,20 @@ fn git(full: &str) -> Result<Passed, Failure> {
         .args(["--", &format!("git@github.com:{full}.git"), "HEAD"])
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("LC_ALL", "C");
-    let (good, said) = ended(&mut command, GIT_LIMIT)
-        .map_err(|why| coded("git_failed", format!("cannot run git: {why}")))?;
-    git_answer(good, &said)
+    let (answer, locked) = own_key::with_git(command, |command, started| {
+        ended(command, GIT_LIMIT, started)
+    });
+    let (good, said) =
+        answer.map_err(|why| coded("git_failed", format!("cannot run git: {why}")))?;
+    git_answer(good, &said).map_err(|refused| {
+        if refused.code != "git_key_refused" {
+            return refused;
+        }
+        locked.map_or_else(
+            || own_key::missing().unwrap_or(refused),
+            |key| own_key::is_locked(&key),
+        )
+    })
 }
 
 /// GitHub names a repository that is missing or hidden only to an account it has recognised.
@@ -241,14 +253,19 @@ fn room(environment: &Environment, actor: &Actor) -> Result<Passed, Failure> {
 }
 
 /// Whether a program ended well, and what it said on its error output. It has nothing to read.
-fn ended(command: &mut Command, limit: Duration) -> Result<(bool, String), String> {
-    programs::quiet(command);
+fn ended(
+    mut command: Command,
+    limit: Duration,
+    started: &dyn Fn(u32),
+) -> Result<(bool, String), String> {
+    programs::quiet(&mut command);
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| e.to_string())?;
+    started(child.id());
     let stderr = child.stderr.take();
     // Read aside: a program that says a lot must not wait for a full pipe.
     let said = thread::spawn(move || {
@@ -284,11 +301,15 @@ pub fn public_key(home: &Path) -> Option<String> {
             if !meta.is_file() || meta.len() > 16 * 1024 {
                 return None;
             }
-            let text = std::fs::read_to_string(&file).ok()?;
-            let line = text.trim();
-            let kind = line.starts_with("ssh-") || line.starts_with("ecdsa-");
-            (kind && line.lines().count() == 1).then(|| plain(line))
+            public_line(&std::fs::read_to_string(&file).ok()?)
         })
+}
+
+/// The one public key that `text` holds, and nothing else.
+pub(crate) fn public_line(text: &str) -> Option<String> {
+    let line = text.trim();
+    let kind = line.starts_with("ssh-") || line.starts_with("ecdsa-");
+    (kind && line.lines().count() == 1).then(|| plain(line))
 }
 
 /// Add the host keys GitHub publishes to the known hosts of this account. They are read over
@@ -410,14 +431,13 @@ mod tests {
     #[test]
     fn a_program_that_does_not_end_is_stopped() {
         let run = |script: &str, limit| {
-            ended(
-                Command::new("/bin/sh").args(["-c", script]),
-                Duration::from_millis(limit),
-            )
+            let mut command = Command::new("/bin/sh");
+            command.args(["-c", script]);
+            ended(command, Duration::from_millis(limit), &|_| {})
         };
         assert_eq!(run("echo no >&2; exit 3", 5000), Ok((false, "no\n".into())));
         assert!(run("exec sleep 20", 100).unwrap_err().contains("no answer"));
-        assert!(ended(&mut Command::new("/nonexistent"), TOOL_LIMIT).is_err());
+        assert!(ended(Command::new("/nonexistent"), TOOL_LIMIT, &|_| {}).is_err());
     }
 
     #[test]
