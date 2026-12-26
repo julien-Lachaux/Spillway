@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, useId } from "vue";
 
+import DialogAction from "../components/DialogAction.vue";
 import SelectBox from "../components/SelectBox.vue";
 import { usePerform } from "../actions";
 import FailureNote from "../components/FailureNote.vue";
@@ -87,7 +88,7 @@ async function create(): Promise<void> {
 
 <template>
   <p v-if="targets.length === 0" class="detail">{{ text.noTaskTarget }}</p>
-  <form v-else class="form" @submit.prevent="create">
+  <form v-else :id="`${id}-form`" class="form" @submit.prevent="create">
     <p class="detail">{{ formText.taskLead }}</p>
     <div class="two">
       <div class="field">
@@ -164,7 +165,9 @@ async function create(): Promise<void> {
       </div>
     </div>
 
-    <p><button type="submit" class="primary" :aria-disabled="busy">{{ text.createTask }}</button></p>
+    <DialogAction>
+      <button type="submit" class="primary" :form="`${id}-form`" :aria-disabled="busy">{{ text.createTask }}</button>
+    </DialogAction>
     <p v-if="failure"><FailureNote :failure="failure" /></p>
   </form>
 </template>
