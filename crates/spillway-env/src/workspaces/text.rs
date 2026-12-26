@@ -56,6 +56,9 @@ fn command(c: &Command) -> String {
             }
             (None, Some(Omitted::Binary)) => text += "    content not shown: not a text\n",
             (None, Some(Omitted::Large)) => text += "    content not shown: too long\n",
+            (None, None) if file.sha256.is_some() => {
+                text += "    content NOT given: nothing here shows what this file does\n";
+            }
             (None, None) => {}
         }
     }

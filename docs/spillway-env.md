@@ -417,11 +417,14 @@ ssh dev-operator spillway-env project approve --from - --fingerprint <shown> < r
 - **Read the output of the operator's command, not the file or what `review` prints**: anything
   the agents' account gives may be forged. `approve --from` computes each fingerprint itself from
   the copy it displays. It shows the content of the files, control characters made visible; a file
-  that is not text, or is too large, is given by its SHA-256 only, and says so.
+  that is not text, or is too large, is given by its SHA-256 only, and says so. A copy that leaves
+  out the content of another file is refused.
 - What is approved is what was displayed. If the copy lied, what the environment later runs has
   another fingerprint and is not approved.
 - One copy may hold the commands of several projects: one fingerprint approves the batch, or
   nothing of it.
+- Removing or moving a repository sets its earlier approvals aside. That record belongs to the
+  agents' account, which can undo it: what comes back then is only what the operator did approve.
 - `--actor operator` grants nothing there: any other account gets `not_permitted`.
 
 Approvals are in `/var/lib/spillway/operator/approvals.json`, which every account reads and only the

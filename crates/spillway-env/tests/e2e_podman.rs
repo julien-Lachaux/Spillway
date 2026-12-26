@@ -599,7 +599,8 @@ case $SPILLWAY_WORKSPACE_SLUG in
   *-alias) $WEB --network-alias $V-web $IMAGE sh -c "$IDLE" ;;
   *-keys) mkdir -p "$HOME/.ssh"
           $WEB -v "$HOME/.ssh:/keys:ro" $IMAGE sh -c "$IDLE" ;;
-  *-run) $WEB -v "/run/user/$(id -u):/host-run:ro" $IMAGE sh -c "$IDLE" ;;
+  *-run) mkdir -p "/run/user/$(id -u)/spillway-e2e" # empty, gone with the session
+         $WEB -v "/run/user/$(id -u)/spillway-e2e:/host-run:ro" $IMAGE sh -c "$IDLE" ;;
   *-volume) $WEB -v ${V}_data:/data:ro $IMAGE sh -c "$IDLE" ;;
   *-folder) folder=$($ENGINE volume inspect --format '{{.Mountpoint}}' ${V}_data)
             $WEB -v "$folder:/data:ro" $IMAGE sh -c "$IDLE" ;;

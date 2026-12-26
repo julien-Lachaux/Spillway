@@ -626,6 +626,17 @@ fn approve_copy(
     if fingerprint.is_some_and(|reviewed| reviewed != shown) {
         return Err(changed("the commands"));
     }
+    // What gives the fingerprint to approve has to show what it stands for.
+    let hidden = commands
+        .iter()
+        .flat_map(|c| &c.files)
+        .find(|f| f.sha256.is_some() && f.content.is_none() && f.omitted.is_none());
+    if let (Some(file), None) = (hidden, fingerprint) {
+        return Err(ContractError::invalid(format!(
+            "the copy does not hold the content of {:?}: make it with `project review --contents`",
+            file.path
+        )));
+    }
     if fingerprint.is_some() {
         let not_ready = |why: String| ContractError::new(ErrorCode::NotConfigured, why);
         let store = operator_store(context.machine, &context.settings).map_err(not_ready)?;

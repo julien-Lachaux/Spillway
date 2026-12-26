@@ -2412,3 +2412,25 @@ fn the_rules_and_the_refs_of_the_forge_are_read() {
     assert_eq!(read["rules"], json!(null));
     assert_eq!(read["omitted"], json!([".spillway/rules.toml"]));
 }
+
+#[test]
+fn a_copy_that_hides_what_a_file_holds_is_refused() {
+    let m = Machine::new();
+    m.write(
+        "home/spillway/demo/repo/.spillway/project.toml",
+        "schema_version = 1\nlanguages = [\"C\"]\n[project]\nname = \"demo\"\n\
+         [workspace]\nup = [\"sh\", \"up.sh\"]\n",
+    );
+    m.write("home/spillway/demo/repo/up.sh", "echo up\n");
+    m.review(&["demo"]);
+    let mut copy: Value = serde_json::from_str(&m.read("copy.json")).unwrap();
+    let file = &mut copy["data"]["commands"][0]["files"][0];
+    assert_eq!(file["content"], "echo up\n", "{file}");
+    file.as_object_mut().unwrap().remove("content");
+    m.write("copy.json", &copy.to_string());
+    let from = m.text("copy.json");
+    let refused = m.operator(&["--from", &from, "--json"]);
+    let answer = stdout(&refused);
+    assert!(answer.contains("invalid_request"), "{answer}");
+    assert!(answer.contains("up.sh"), "{answer}");
+}
