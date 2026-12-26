@@ -2515,6 +2515,48 @@ tr.is-stale > td a {
   background: var(--color-accent-bg);
 }
 
+/* A command to approve: what changed in the files it covers. */
+.approval {
+  margin-bottom: 12px;
+}
+
+.approval-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.approval dd > .detail,
+.approval-files .detail,
+.approval-files .badge {
+  margin-left: 0.5em;
+}
+
+.approval-files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.diff {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.diff .added {
+  color: var(--color-ok);
+}
+
+.diff .removed {
+  color: var(--color-danger);
+}
+
+.diff .skipped {
+  color: var(--color-muted);
+}
+
 /* No text leaves its block: what stays on one line elsewhere wraps inside a card. A table in a
    frame of its own scrolls there instead. */
 .card :is(.badge, .chip, .stale-tag) {

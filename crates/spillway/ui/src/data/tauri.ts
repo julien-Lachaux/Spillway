@@ -56,8 +56,10 @@ export function tauriClient(invoke: Invoke): DataClient {
     approveTask: (orchestrator, task) => call("task_approve", { orchestrator, task }),
     rules: () => call("rules"),
     ruleRuns: (orchestrator, project, rule) => call("rule_runs", { orchestrator, project, rule }),
-    enableRule: (orchestrator, project, rule, environment, enabled) =>
-      call("rule_enable", { orchestrator, project, rule, environment, enabled }),
+    enableRule: (orchestrator, project, rule, environment, enabled, passphrase) =>
+      call("rule_enable", { orchestrator, project, rule, environment, enabled, passphrase }),
+    approvals: () => call("approvals"),
+    approve: (commands, passphrase) => call("approve", { commands, passphrase }),
     projectAgents: (environment, project) => call("project_agents", { environment, project }),
     markRead: (ids) => call("mark_read", { ids }),
     probeEnvironment: (name, address) => call("environment_probe", { name, address }),

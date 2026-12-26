@@ -58,13 +58,13 @@ run = ["make", "audit"]
 ## What is trusted
 
 The rules are read at the head of the **base branch**, never from the branch or the pull request
-of the event: whoever pushes a branch cannot choose what runs. What is enabled is in the state of
-the orchestrator, outside the repository, and only the operator changes it (`rule.enable`,
-`not_permitted` otherwise). The actor is declared, not verified, as everywhere while agents share
-the account of the orchestrator (`spec-orchestrator.md`, Security). A separate operator account does
-not change that by itself: enabling has to go through it, as approvals will
-(`spec-hostile-agent.md`, Order). Until then, no rule is enabled on a machine where agents run
-unattended.
+of the event: whoever pushes a branch cannot choose what runs. What is enabled is outside the
+repository. On a remote environment the operator account says it, in the folder that holds its
+approvals (`rules.json`, by project, rule and environment, with the time): `serve` only reads it, and
+its own state can only turn a rule off. A choice counts if it is later than the assignment of the
+project and than the last time the rule was turned off from the agents' account. On a local
+environment, which has one account, it is in the state of the orchestrator and the actor is declared
+(`spec-orchestrator.md`, Security): no rule is enabled there while agents run unattended.
 
 The argv of a run also needs the operator's approval on the environment that asks for it
 (`spillway-env project approve`, name `rules.<rule>`), which also covers the files the argv names,
@@ -123,7 +123,13 @@ a branch whose pass still waits replaces its commit.
 The `reason` of an environment is `unreachable`, `not_cloned` or `incompatible` (its
 `spillway-env` is too old): the rule cannot be enabled there.
 
-Moving a project carries what is enabled, not the passes. The rules start again from a new look.
+On a remote environment, `rule.enable` with `enabled: true` is `not_permitted` outside the operator
+account; under it, `spillway-orchestrator rpc` writes the choice itself, and `rule` is null in its
+answer. `rule.list` also gives `enabled_by` (`operator-account` or `declared`) and, by project,
+`switches_error`.
+
+Moving a project carries neither the passes nor what is enabled: another machine does not decide what
+runs here. `project.export` gives the rules that were enabled, so that the client can list them.
 
 ## Commands of `spillway-env`
 

@@ -166,6 +166,15 @@ export function describe(issue: Issue) {
       return words(text.issue.taskApproval(issue.title), name, issue.task);
     case "task-review":
       return words(text.issue.taskReview(issue.title), name, issue.task);
+    case "commands":
+      return {
+        title: text.issue.commands(issue.commands.length),
+        detail: text.issue.commandsDetail(
+          issue.commands.map((c) => `${c.command} de ${c.project}`).join(", "),
+          name,
+        ),
+        href: href("approvals"),
+      };
     case "key-revoked":
       return {
         title: text.issue.keyRevoked(issue.project),
@@ -197,6 +206,8 @@ export function issueTarget(issue: Issue): { label: string; href: string } | nul
     case "task-approval":
     case "task-review":
       return to("task", "tasks", `${name}/${issue.task}`);
+    case "commands":
+      return to("approvals", "approvals");
     case "key-revoked":
       return to("project", "projects", issue.project);
     case "cpu":

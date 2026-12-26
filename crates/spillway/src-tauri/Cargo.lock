@@ -2906,6 +2906,7 @@ name = "spillway"
 version = "0.1.0"
 dependencies = [
  "jiff",
+ "rustix",
  "semver",
  "serde",
  "serde_json",
@@ -2924,6 +2925,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]

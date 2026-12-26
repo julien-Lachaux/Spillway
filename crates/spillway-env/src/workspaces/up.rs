@@ -632,7 +632,7 @@ pub async fn run_command(
     let mut sent = 0;
     // Last thing before the execution, on the very arguments that are run.
     approval::check(
-        context.store.dir(),
+        context,
         &record.project,
         Some(&record.slug),
         &hook,

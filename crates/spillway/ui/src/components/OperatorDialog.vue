@@ -1,0 +1,114 @@
+<script setup lang="ts">
+// What only the operator decides on a remote environment: the passphrase of their key is asked
+// here, given once, and forgotten whatever the answer.
+import {
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogOverlay,
+  DialogPortal,
+  DialogRoot,
+  DialogTitle,
+} from "reka-ui";
+import { nextTick, onUnmounted, ref, useId, useTemplateRef } from "vue";
+
+import { codeOf, explain } from "../approvals";
+import { approvalText, text } from "../strings";
+
+const props = defineProps<{
+  title: string;
+  lead: string;
+  /** What the confirming button says. */
+  label: string;
+  /** What opens the key; `none`: this workstation, which has one account. */
+  unlock: "passphrase" | "agent" | "none";
+  help: string;
+  action: (passphrase: string | undefined) => Promise<void>;
+}>();
+const emit = defineEmits<{ close: [] }>();
+
+const id = useId();
+const field = useTemplateRef<HTMLInputElement>("field");
+const passphrase = ref("");
+const busy = ref(false);
+const failure = ref<string | null>(null);
+/** The field itself is wrong, or missing. */
+const wrong = ref(false);
+
+const opener = document.activeElement;
+/** The button that opened it may be gone with what was approved: the title of the page instead. */
+function leave(event: Event): void {
+  event.preventDefault();
+  const to = opener?.isConnected && opener !== document.body ? opener : document.querySelector("main h1");
+  (to as HTMLElement | null)?.focus();
+}
+
+onUnmounted(() => (passphrase.value = ""));
+
+async function submit(): Promise<void> {
+  if (busy.value) return;
+  failure.value = null;
+  wrong.value = props.unlock === "passphrase" && passphrase.value === "";
+  if (wrong.value) {
+    failure.value = approvalText.passphraseMissing;
+    field.value?.focus();
+    return;
+  }
+  const given = props.unlock === "passphrase" ? passphrase.value : undefined;
+  passphrase.value = "";
+  busy.value = true;
+  try {
+    await props.action(given);
+    emit("close");
+  } catch (error) {
+    failure.value = explain(error);
+    wrong.value = codeOf(error) === "passphrase_refused";
+    await nextTick();
+    field.value?.focus();
+  } finally {
+    busy.value = false;
+  }
+}
+</script>
+
+<template>
+  <!-- Once sent, it is not called back: the dialog stays until the answer. -->
+  <DialogRoot :open="true" @update:open="(open) => open || busy || emit('close')">
+    <DialogPortal>
+      <DialogOverlay class="overlay" />
+      <DialogContent class="dialog" @close-auto-focus="leave">
+        <DialogTitle>{{ title }}</DialogTitle>
+        <DialogDescription>{{ lead }}</DialogDescription>
+        <slot />
+        <form class="form" novalidate @submit.prevent="submit">
+          <template v-if="unlock === 'passphrase'">
+            <label :for="id">{{ approvalText.passphrase }}</label>
+            <input
+              :id="id"
+              ref="field"
+              v-model="passphrase"
+              type="password"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              required
+              :readonly="busy"
+              :aria-invalid="wrong"
+              :aria-describedby="failure ? `${id}-help ${id}-failure` : `${id}-help`"
+            />
+            <p :id="`${id}-help`" class="detail">{{ help }}</p>
+          </template>
+          <div v-else-if="unlock === 'agent'" class="banner" data-severity="info">
+            <p><strong>{{ approvalText.agentTitle }}</strong> {{ approvalText.agentDetail }}</p>
+          </div>
+          <p v-if="failure" :id="`${id}-failure`" role="alert" class="reason">{{ failure }}</p>
+          <p role="status" class="detail">{{ busy ? approvalText.sending : "" }}</p>
+          <p class="dialog-actions">
+            <DialogClose type="button" :aria-disabled="busy">{{ text.cancel }}</DialogClose>
+            <button type="submit" class="primary" :aria-disabled="busy">{{ label }}</button>
+          </p>
+        </form>
+      </DialogContent>
+    </DialogPortal>
+  </DialogRoot>
+</template>

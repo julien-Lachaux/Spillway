@@ -60,7 +60,9 @@ import RulesScreen from "./screens/RulesScreen.vue";
 import RunnersScreen from "./screens/RunnersScreen.vue";
 import WorkspaceScreen from "./screens/WorkspaceScreen.vue";
 import WorkspacesScreen from "./screens/WorkspacesScreen.vue";
-import { text, wizardText } from "./strings";
+import { sshAgentKey, waitingKey, waitingOf } from "./approvals";
+import ApprovalsScreen from "./screens/ApprovalsScreen.vue";
+import { approvalText, text, wizardText } from "./strings";
 import { useToasts } from "./toasts";
 
 const props = defineProps<{ client: DataClient }>();
@@ -70,6 +72,7 @@ const placeTitles = {
   "add-environment": text.addEnvironment,
   "link-github": text.linkGithub,
   "new-project": text.newProject,
+  approvals: approvalText.screen,
 };
 
 const environments = shallowRef<EnvironmentSnapshot[] | null>(null);
@@ -156,6 +159,7 @@ const placeParents: Record<Exclude<Place, Screen>, Screen> = {
   "add-environment": "environments",
   "link-github": "configuration",
   "new-project": "projects",
+  approvals: "projects",
 };
 /** The place of the shortcuts, inside the configuration. */
 const SHORTCUTS = "shortcuts";
@@ -184,7 +188,9 @@ const current = computed(() =>
     ? "orchestrator"
     : route.value.screen === "add-environment"
       ? "environments"
-      : route.value.screen,
+      : route.value.screen === "approvals"
+        ? "projects"
+        : route.value.screen,
 );
 /** The keys of a section, shown beside it while the shortcuts are on. */
 const hint = (action: Action) => {
@@ -282,6 +288,14 @@ provide(
   ownThresholdsKey,
   computed(() => configuration.value?.environment_thresholds ?? {}),
 );
+provide(
+  sshAgentKey,
+  computed(() => configuration.value?.ssh_agent ?? false),
+);
+provide(
+  waitingKey,
+  computed(() => waitingOf(environments.value ?? [])),
+);
 provide(performKey, async (action, done) => {
   const from = location.hash;
   // A failed action may have changed something: read again in both cases.
@@ -296,7 +310,8 @@ provide(performKey, async (action, done) => {
   } finally {
     await load();
   }
-  if (done) show("ok", done);
+  const said = typeof done === "string" ? done : done();
+  if (said) show("ok", said);
   await nextTick();
   // What had the focus may be gone with what the action removed.
   if (!document.activeElement || document.activeElement === document.body) heading.value?.focus();
@@ -418,6 +433,7 @@ watch(route, async () => {
       <template v-else-if="route.screen === 'add-environment'">
         <EnvironmentsScreen :environments="environments" />
       </template>
+      <ApprovalsScreen v-else-if="route.screen === 'approvals'" :client="client" />
       <LinkGithubScreen v-else-if="route.screen === 'link-github'" :client="client" />
       <NewProjectScreen
         v-else-if="route.screen === 'new-project'"

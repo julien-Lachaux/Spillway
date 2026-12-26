@@ -4,6 +4,8 @@ use serde_json::{Map, Value};
 use spillway_common::envelope::ContractError;
 use spillway_common::request::Request;
 
+use super::approval;
+
 const MAX_ARGUMENT_BYTES: usize = 4096;
 const DEFAULT_TAIL: u32 = 200;
 
@@ -15,12 +17,18 @@ type Shape = (
     &'static [&'static str],
 );
 
-const SHAPES: [Shape; 23] = [
+const SHAPES: [Shape; 24] = [
     (
         "project.approve",
         &["project"],
-        &["workspace", "fingerprint"],
+        &["workspace", "fingerprint", "commands"],
         &[],
+    ),
+    (
+        "project.review",
+        &["project"],
+        &["workspace"],
+        &["pending", "contents"],
     ),
     ("workspace.list", &[], &["project"], &[]),
     ("workspace.show", &["slug"], &[], &[]),
@@ -86,8 +94,11 @@ pub fn from_cli(command: &str, rest: &[&str]) -> Result<Map<String, Value>, Cont
                 };
                 // A brief is too long for a command line: it is read from a file.
                 let from_file = command == "agent.start" && name == "brief-file";
+                let copied = command == "project.approve" && name == "from";
                 let name = match name {
                     "brief-file" if from_file => "brief",
+                    "from" if copied => "commands",
+                    "commands" => "",
                     "timeout-seconds" => "timeout_seconds",
                     name => name,
                 };
@@ -102,6 +113,7 @@ pub fn from_cli(command: &str, rest: &[&str]) -> Result<Map<String, Value>, Cont
                         "brief" if from_file => std::fs::read_to_string(value)
                             .map(Value::from)
                             .map_err(|e| wrong(format!("cannot read the brief: {e}")))?,
+                        "commands" => approval::read_copy(value).map_err(wrong)?,
                         _ => value.into(),
                     }
                 } else if flags.contains(&name) && attached.is_none() {

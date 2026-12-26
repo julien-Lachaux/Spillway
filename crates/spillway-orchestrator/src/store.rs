@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use crate::activation::{Switches, Times};
 use crate::error::Failure;
 use crate::events;
 use crate::rules::ProjectRules;
@@ -40,6 +41,7 @@ pub type Projects = BTreeMap<String, Project>;
 
 pub struct Store {
     pub root: PathBuf,
+    pub switches: Switches,
 }
 
 /// `spillway/orchestrator` under `$XDG_STATE_HOME` or `$HOME/.local/state`.
@@ -152,8 +154,21 @@ impl Store {
         self.root.join("rules").join(format!("{project}.json"))
     }
 
+    /// With what is enabled now, whoever says it.
     pub fn rules(&self, project: &str) -> Result<ProjectRules, Failure> {
-        Ok(self.read(&self.rules_file(project))?.unwrap_or_default())
+        let mut rules: ProjectRules = self.read(&self.rules_file(project))?.unwrap_or_default();
+        if self.switches.by_operator_account() {
+            let projects = self.projects()?;
+            let since = projects.get(project).map(|p| p.assigned_at.as_str());
+            let given = self.switches.enabled(project, since, &rules.turned_off);
+            // Never what the file of this account says.
+            (rules.enabled, rules.switches_error) = match given {
+                Some(Ok(enabled)) => (enabled, None),
+                Some(Err(why)) => (Times::new(), Some(why)),
+                None => (Times::new(), None),
+            };
+        }
+        Ok(rules)
     }
 
     pub fn save_rules(&self, project: &str, rules: &ProjectRules) -> Result<(), Failure> {

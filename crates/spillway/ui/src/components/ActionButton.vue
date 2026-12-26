@@ -30,6 +30,8 @@ const props = defineProps<{
     list?: { heading: string; items: string[] };
     /** A name to type before the question can be answered yes. */
     typed?: { label: string; name: string };
+    /** What to know before, and where to go for it first. */
+    warning?: { title: string; detail: string; href: string; link: string };
     /** What the confirming button says, when the button's own words would not. */
     action?: string;
   };
@@ -146,7 +148,15 @@ async function run(): Promise<void> {
         <AlertDialogOverlay class="overlay" />
         <AlertDialogContent class="dialog" @keydown.capture="repeated">
           <AlertDialogTitle>{{ confirm.title }}</AlertDialogTitle>
-          <AlertDialogDescription>{{ confirm.detail }}</AlertDialogDescription>
+          <AlertDialogDescription>
+            {{ confirm.detail }}
+            <span v-if="confirm.warning" class="visually-hidden">{{ confirm.warning.title }}. {{ confirm.warning.detail }}</span>
+          </AlertDialogDescription>
+          <div v-if="confirm.warning" class="banner" data-severity="warning">
+            <p><strong>{{ confirm.warning.title }}</strong></p>
+            <p>{{ confirm.warning.detail }}</p>
+            <p><a class="inline" :href="confirm.warning.href">{{ confirm.warning.link }}</a></p>
+          </div>
           <template v-if="confirm.list">
             <p><strong>{{ confirm.list.heading }}</strong></p>
             <ul class="gone">

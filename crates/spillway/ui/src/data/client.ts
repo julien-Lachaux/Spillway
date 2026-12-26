@@ -2,6 +2,9 @@ import derived from "./derived.json";
 import fake from "./fake.json";
 import type {
   Activity,
+  ApprovalResult,
+  Approvals,
+  ChosenCommand,
   Collected,
   Configuration,
   ContainerUsage,
@@ -32,6 +35,7 @@ import type {
   Settings,
   Task,
   TaskState,
+  ToApprove,
   TrackedTask,
   Worktree,
 } from "./types";
@@ -59,6 +63,8 @@ export interface DataClient {
   configuration(): Promise<Configuration>;
   /** `rule.list` of every orchestrator that answers. */
   rules(): Promise<Collected<ProjectRules>>;
+  /** `project.review` of every environment that answers: what waits, with the files it covers. */
+  approvals(): Promise<Approvals>;
   /** `rule.runs`: the passes of a rule, the last first. */
   ruleRuns(orchestrator: string, project: string, rule: string): Promise<RulePass[]>;
   /** The agents of the catalogue for the definition on a clone's base branch. */
@@ -94,8 +100,23 @@ export interface DataClient {
   approveTask(orchestrator: string, task: string): Promise<void>;
   /** `task.create`. Answers with the identifier of the task. */
   createTask(task: NewTask): Promise<string>;
-  /** `rule.enable`, on one environment of the project. */
-  enableRule(orchestrator: string, project: string, rule: string, environment: string, enabled: boolean): Promise<void>;
+  /**
+   * `rule.enable`, on one environment of the project. On a remote orchestrator, turning a rule on
+   * needs the operator key: `passphrase` opens it, unless `ssh-agent` holds it.
+   */
+  enableRule(
+    orchestrator: string,
+    project: string,
+    rule: string,
+    environment: string,
+    enabled: boolean,
+    passphrase?: string,
+  ): Promise<void>;
+  /**
+   * `project.approve`, of what `approvals` gave last and nothing else. `passphrase` opens the
+   * operator key for this batch, unless it is all on the workstation or `ssh-agent` holds the key.
+   */
+  approve(commands: ChosenCommand[], passphrase?: string): Promise<ApprovalResult>;
   /** Export on `from`, import and assign on `to`, release on `from`. */
   moveProject(project: string, from: string, to: string): Promise<void>;
   markRead(ids: string[]): Promise<void>;
@@ -151,6 +172,7 @@ export interface FakeData {
   journal: JournalLine[];
   configuration: Configuration;
   rules: ProjectRules[];
+  approvals: ToApprove[];
   /** By `<project>/<rule>`. */
   rule_runs: Record<string, RulePass[]>;
   /** By project. */
@@ -299,6 +321,13 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
   const thresholdOf = (environment: string, measure: "cpu" | "memory") =>
     configuration.environment_thresholds[environment]?.[measure] ?? configuration.thresholds[measure];
 
+  /** The operator key: the passphrase `wrong` does not open it. */
+  function unlock(passphrase: string | undefined): void {
+    if (configuration.ssh_agent) return;
+    if (!passphrase) throw new Error("passphrase_required");
+    if (passphrase === "wrong") throw new Error("passphrase_refused");
+  }
+
   /** Whether what the fake core computed still holds after the actions. */
   function holds(issue: Issue): boolean {
     const environment = environments.find((e) => e.name === issue.environment);
@@ -311,6 +340,7 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
         (t) => t.orchestrator === issue.environment && t.task.id === issue.task && t.task.state === state,
       );
     }
+    if (issue.type === "commands") return !!environment?.approvals?.length;
     if (issue.type === "cpu" || issue.type === "memory") {
       return issue.value >= thresholdOf(issue.environment, issue.type);
     }
@@ -500,8 +530,25 @@ export function fakeClient(data: Partial<FakeData> = {}): DataClient {
           if (tracked.task.state === "running") tracked.task.state = "waiting";
         }
       }),
-    enableRule: (on, project, rule, environment, enabled) =>
+    approvals: () =>
+      answer(() => ({ ...collected(all.approvals, (a) => a.environment), skipped: [] })),
+    approve: (commands, passphrase) =>
       answer(() => {
+        const shown = commands.map((c) =>
+          all.approvals.find((a) => a.environment === c.environment && a.fingerprint === c.fingerprint),
+        );
+        if (!shown.length || shown.includes(undefined)) throw new Error("review_changed");
+        if (commands.some((c) => c.environment !== "local")) unlock(passphrase);
+        all.approvals = all.approvals.filter((a) => !shown.includes(a));
+        for (const { environment, fingerprint } of commands) {
+          const found = reachable(environment);
+          found.approvals = found.approvals?.filter((a) => a.fingerprint !== fingerprint) ?? null;
+        }
+        return { approved: commands, failed: [] };
+      }),
+    enableRule: (on, project, rule, environment, enabled, passphrase) =>
+      answer(() => {
+        if (enabled && on !== "local") unlock(passphrase);
         if (!orchestrator(on).projects.includes(project)) throw new Error("project_not_assigned");
         const found = all.rules
           .find((p) => p.orchestrator === on && p.project === project)

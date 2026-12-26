@@ -354,6 +354,47 @@ fn a_proxy_that_does_not_answer_is_a_failure() {
         .contains("127.0.0.1:8880"));
 }
 
+/// What the desktop application does: it approves the commands it showed, among all those of the
+/// project.
+#[test]
+fn a_copy_approves_only_the_commands_it_holds() {
+    let m = Machine::new();
+    m.write(m.home(SETTINGS), "SPILLWAY_ENV_NAME=local\n");
+    m.project();
+    let pending = || {
+        let review = data(&m.rpc("project.review", json!({"pending": true})));
+        review["commands"].as_array().unwrap().clone()
+    };
+    let all = pending();
+    assert!(all.len() > 1, "{all:?}");
+    let words = |actor: &str| {
+        let copy = json!({ "commands": [all[0]] }).to_string();
+        m.write(m.path("copy.json"), &copy);
+        let copy = m.path("copy.json").display().to_string();
+        ["project", "approve", "--from", &copy, "--actor", actor]
+            .map(str::to_string)
+            .to_vec()
+    };
+    let cli = |actor: &str, more: &[&str]| {
+        let words = words(actor);
+        let words = words.iter().map(String::as_str);
+        m.cli(&words.chain(more.iter().copied()).collect::<Vec<_>>())
+    };
+    let copy = [all[0].clone()];
+    let copy: Vec<spillway_common::approval::Reviewed> =
+        serde_json::from_value(json!(copy)).unwrap();
+    let fingerprint = spillway_common::approval::batch_fingerprint(&copy);
+    let given = ["--fingerprint", &fingerprint, "--json"];
+    failure(&cli("orchestrator", &given), "not_permitted");
+    let wrong = ["--fingerprint", "0", "--json"];
+    failure(&cli("operator", &wrong), "command_not_approved");
+    assert_eq!(pending().len(), all.len());
+    assert_eq!(data(&cli("operator", &given))["approved"], true);
+    let left = pending();
+    assert_eq!(left.len(), all.len() - 1);
+    assert!(left.iter().all(|c| c["command"] != all[0]["command"]));
+}
+
 #[test]
 fn a_workspace_gets_a_local_url_with_the_port_without_a_domain() {
     let m = Machine::new();

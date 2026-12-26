@@ -8,6 +8,9 @@ use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
+use spillway_common::operator;
+pub use spillway_common::operator::Account;
+
 /// Where programs are looked for. Never in the caller's `PATH`.
 pub const SEARCH_PATH: &str = "/usr/local/bin:/usr/bin:/bin";
 
@@ -57,17 +60,7 @@ impl Machine {
     /// A local account by name; never root.
     pub fn account(&self, name: &str) -> Option<Account> {
         let bytes = read_bounded(&self.path("etc/passwd"), 1 << 20).ok()?;
-        let text = String::from_utf8_lossy(&bytes);
-        let fields: Vec<&str> = text
-            .lines()
-            .map(|l| l.split(':').collect::<Vec<_>>())
-            .find(|f| f.len() == 7 && f[0] == name)?;
-        let account = Account {
-            uid: fields[2].parse().ok()?,
-            gid: fields[3].parse().ok()?,
-            home: PathBuf::from(fields[5]),
-        };
-        (account.uid != 0 && account.home.is_absolute()).then_some(account)
+        operator::account(&String::from_utf8_lossy(&bytes), name)
     }
 
     /// The name of the account whose home folder this is.
@@ -121,14 +114,6 @@ pub fn read_untrusted(path: &Path, max: u64) -> io::Result<Vec<u8>> {
         return Err(io::Error::other(format!("larger than {max} bytes")));
     }
     Ok(bytes)
-}
-
-/// An account of the machine, as `/etc/passwd` has it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Account {
-    pub uid: u32,
-    pub gid: u32,
-    pub home: PathBuf,
 }
 
 #[cfg(debug_assertions)]

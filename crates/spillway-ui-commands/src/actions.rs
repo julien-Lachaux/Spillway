@@ -425,6 +425,7 @@ impl<F: Fleet> App<F> {
         environment_thresholds: Option<Overrides>,
         shortcuts: Option<BTreeMap<String, String>>,
         welcome: Option<Welcome>,
+        ssh_agent: Option<bool>,
     ) -> Result<Configuration, CommandError> {
         let mut kept = settings::load(&self.config)?;
         if let Some(enabled) = shortcuts_enabled {
@@ -441,6 +442,9 @@ impl<F: Fleet> App<F> {
         }
         if let Some(welcome) = welcome {
             kept.welcome = welcome;
+        }
+        if let Some(ssh_agent) = ssh_agent {
+            kept.approvals.ssh_agent = ssh_agent;
         }
         settings::check(&kept).map_err(|why| CommandError::new("invalid_request", why))?;
         settings::save(&self.config, &kept)?;

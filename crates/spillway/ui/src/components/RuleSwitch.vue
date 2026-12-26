@@ -2,9 +2,11 @@
 import { computed, ref, useId } from "vue";
 
 import { usePerform } from "../actions";
+import { explain, useSshAgent } from "../approvals";
 import type { DataClient } from "../data/client";
 import type { Rule, RulePlace } from "../data/types";
-import { rulesText, text } from "../strings";
+import { approvalText, rulesText, text } from "../strings";
+import OperatorDialog from "./OperatorDialog.vue";
 
 const props = defineProps<{
   client: DataClient;
@@ -19,6 +21,8 @@ const id = useId();
 const perform = usePerform();
 const busy = ref(false);
 const failure = ref<string | null>(null);
+const sshAgent = useSshAgent();
+const asking = ref(false);
 
 const note = computed(
   () => props.blocked ?? (props.place.reason && (rulesText.placeReason[props.place.reason] ?? props.place.reason)),
@@ -26,19 +30,28 @@ const note = computed(
 /** What is on can always be turned off: before the orchestrator starts again, for one. */
 const reason = computed(() => (props.place.enabled ? null : note.value));
 
+async function change(enabled: boolean, passphrase?: string): Promise<void> {
+  const { rule, place } = props;
+  await perform(
+    () => props.client.enableRule(props.orchestrator, rule.project, rule.name, place.name, enabled, passphrase),
+    (enabled ? rulesText.enabled : rulesText.disabled)(rule.title, place.name),
+  );
+}
+
 async function toggle(): Promise<void> {
   if (busy.value || reason.value) return;
-  const { rule, place } = props;
-  const enabled = !place.enabled;
-  busy.value = true;
+  const enabled = !props.place.enabled;
   failure.value = null;
+  // On a remote orchestrator, only the operator account turns a rule on. Off needs no key.
+  if (enabled && props.orchestrator !== "local" && !sshAgent.value) {
+    asking.value = true;
+    return;
+  }
+  busy.value = true;
   try {
-    await perform(
-      () => props.client.enableRule(props.orchestrator, rule.project, rule.name, place.name, enabled),
-      (enabled ? rulesText.enabled : rulesText.disabled)(rule.title, place.name),
-    );
+    await change(enabled);
   } catch (error) {
-    failure.value = error instanceof Error ? error.message : String(error);
+    failure.value = explain(error);
   } finally {
     busy.value = false;
   }
@@ -63,5 +76,15 @@ async function toggle(): Promise<void> {
     <span role="status" class="detail">{{ busy ? rulesText.applying : "" }}</span>
     <span v-if="note" :id="id" class="detail">{{ note }}</span>
     <span v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</span>
+    <OperatorDialog
+      v-if="asking"
+      :title="approvalText.ruleTitle(rule.title, place.name)"
+      :lead="approvalText.ruleLead"
+      :label="approvalText.ruleEnable"
+      unlock="passphrase"
+      :help="approvalText.helpRule"
+      :action="(passphrase) => change(true, passphrase)"
+      @close="asking = false"
+    />
   </div>
 </template>

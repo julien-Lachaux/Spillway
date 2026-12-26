@@ -110,7 +110,7 @@ pub fn export(store: &Store, cx: &Context, request: &Request) -> Result<Value, F
         "max_attempts": settings.max_attempts,
         "session_timeout_seconds": settings.session_timeout_seconds,
         "tasks": tasks,
-        // What the operator enabled; the passes stay behind.
+        // What the operator enabled, to enable again there; the passes stay behind.
         "rules": store.rules(project)?.enabled,
     }))
 }
@@ -152,16 +152,9 @@ pub fn import(store: &Store, request: &Request) -> Result<Value, Failure> {
         task.not_before = None;
         tasks.push(task);
     }
-    if let Some(rules) = request.args.get("rules").filter(|r| !r.is_null()) {
-        let enabled = serde_json::from_value(rules.clone())
-            .map_err(|_| Failure::invalid("`rules` is not in the expected format"))?;
-        // A new start: neither the passes nor the heads of an earlier stay count.
-        let state = ProjectRules {
-            enabled,
-            ..ProjectRules::default()
-        };
-        store.save_rules(project, &state)?;
-    }
+    // A new start: nothing of an earlier stay counts. `rules`, which older clients send, enables
+    // nothing: where it comes from does not decide what runs here.
+    store.save_rules(project, &ProjectRules::default())?;
     for task in &tasks {
         store.save_task(task)?;
     }
