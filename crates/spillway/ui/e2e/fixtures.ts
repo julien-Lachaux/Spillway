@@ -65,3 +65,13 @@ export async function choose(page: Page, field: Locator, name: string | RegExp):
   await field.click();
   await page.getByRole("option", { name, exact: true }).click();
 }
+
+/** From a linked app, the account: the two steps left. The page is then never loaded again: the
+ * fake client lives as long as it. */
+export async function linkGithub(page: Page): Promise<void> {
+  await open(page, "#/link-github");
+  await page.getByRole("button", { name: "Reprendre la configuration" }).press("Enter");
+  await page.getByRole("button", { name: "Copier le code et ouvrir GitHub" }).press("Enter");
+  for (const name of ["Continuer", "Continuer", "Terminer"]) await page.getByRole("button", { name }).press("Enter");
+  await expect(page.getByText("Compte lié : octo-example")).toBeVisible();
+}

@@ -57,6 +57,15 @@ export function tauriClient(invoke: Invoke): DataClient {
       ((await call("environment_limit", { environment, key, value })) as { pending: boolean }).pending,
     checkKey: async (environment, project) =>
       ((await call("key_check", { environment, project })) as { state: KeyState }).state,
+    showKey: (environment, project) => call("key_show", { environment, project }),
+    repositorySettings: (repository) => call("github_settings", { repository }),
+    knownSettings: () => call("github_known"),
+    writeRuleFiles: (repository, rules) => call("github_rule_files", { repository, rules }),
+    openRepositoryPage: (repository, page) => {
+      const wanted = typeof page === "string" ? { page } : { page: "rule", rule: page.rule };
+      return call("github_repository_open", { repository, ...wanted });
+    },
+    regroupProject: (project, group) => call("project_regroup", { project, group }),
     removeRoute: (environment, address) => call("route_remove", { environment, address }),
     probeRoute: (environment, host) => call("route_probe", { environment, host }),
     removeEnvironment: (environment) => call("environment_remove", { environment }),
@@ -82,8 +91,8 @@ export function tauriClient(invoke: Invoke): DataClient {
     requestRoles: (environment, roles) => call("environment_roles", { environment, roles }),
     githubStatus: () => login(call("github_status")),
     githubApp: () => call("github_app"),
-    saveGithubApp: (clientId) => call("github_app_save", { client_id: clientId }),
-    openNewGithubApp: () => call("github_app_open"),
+    checkGithubApp: (clientId) => call("github_app_check", { client_id: clientId }),
+    githubAccess: () => call("github_access"),
     startGithubLink: () => call("github_link_start"),
     pollGithubLink: () => login(call("github_link_poll")),
     unlinkGithub: () => call("github_unlink"),

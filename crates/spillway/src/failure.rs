@@ -4,6 +4,7 @@
 use spillway_routing::plain;
 
 use crate::client::Problem;
+use crate::github::Refused;
 
 #[derive(Debug)]
 pub struct Failure {
@@ -38,6 +39,15 @@ pub fn coded(code: &str, message: impl Into<String>) -> Failure {
     Failure {
         code: code.into(),
         ..failed(message)
+    }
+}
+
+impl From<Refused> for Failure {
+    fn from(refused: Refused) -> Self {
+        Self {
+            code: refused.code.into(),
+            ..failed(refused.message)
+        }
     }
 }
 
