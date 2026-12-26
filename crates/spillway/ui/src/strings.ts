@@ -4,6 +4,8 @@ import type {
   EnvironmentInfo,
   EnvironmentStatus,
   KeyState,
+  Passed,
+  Preflight,
   Day,
   Role,
   RulePass,
@@ -12,6 +14,7 @@ import type {
   Task,
   TaskState,
   Activity,
+  Wanted,
   WorkspaceState,
 } from "./data/types";
 import type { InstallProblem } from "./github-setup";
@@ -514,28 +517,10 @@ export const text = {
   githubChecking: "Vérification du lien…",
   githubLinked: (login: string) => `Compte lié : ${login}`,
   githubFirst: "Aucun compte GitHub n'est lié.",
-  repositoryKind: "Dépôt",
-  newRepository: "Nouveau dépôt",
-  existingRepository: "Dépôt existant",
-  repositoryName: "Nom du dépôt",
-  owner: "Organisation (facultatif, sinon votre compte)",
-  repositoryPath: "Dépôt (propriétaire/dépôt)",
   visibility: "Visibilité",
-  privateRepository: "Privé (recommandé)",
   publicRepository: "Public",
   privateShort: "Privé",
-  publicWarning: "Un dépôt public est lisible par tous : n'y mettez aucun secret.",
-  deployOn: "Environnement",
   noTarget: "Aucun environnement joignable n'a le rôle dev.",
-  deploy: "Déployer",
-  deployed: (repository: string, environment: string) => `${repository} est déployé sur ${environment}.`,
-  addKey: (repository: string) => `Ajoutez cette clé de déploiement, avec le droit d'écriture, à ${repository}.`,
-  deleteOldKey: (old: string) => `Supprimez d'abord l'ancienne clé sur GitHub : ${old}`,
-  keyPage: "Page GitHub",
-  keyTitle: "Titre",
-  publicKey: "Clé publique",
-  keyFingerprint: "Empreinte",
-  keyAdded: "J'ai ajouté la clé : vérifier",
   copyValue: (value: string) => `Copier ${value}`,
   unlinkGithub: "Délier le compte GitHub",
   unlinkTitle: "Délier le compte GitHub ?",
@@ -553,23 +538,6 @@ export const text = {
   previousPage: "Page précédente",
   nextPage: "Page suivante",
   steps: "Étapes du déploiement",
-  stepName: {
-    adopt: "Adoption de Spillway",
-    key: "Clé de déploiement",
-    clone: "Clonage sur l'environnement",
-    workspace: "Premier atelier",
-  },
-  stepState: {
-    pending: "à faire",
-    running: "en cours",
-    done: "faite",
-    failed: "en échec",
-    key: "clé à ajouter",
-  },
-  stepRunning: (step: string) => `En cours : ${step}. Cela peut durer plusieurs minutes.`,
-  stepRetried: "L'étape a réussi.",
-  retryStep: "Réessayer cette étape",
-  continueDeployment: "Continuer le déploiement",
   abandon: "Abandonner",
   abandonOne: (repository: string, environment: string) => `Abandonner ${repository} sur ${environment}`,
   abandonTitle: (repository: string, environment: string) =>
@@ -586,6 +554,7 @@ export const text = {
     workspace: "premier atelier à démarrer",
     done: "déployé",
   },
+  resumeShort: "Reprendre",
   resume: (repository: string, environment: string) => `Reprendre ${repository} sur ${environment}`,
   firstSteps: "Aucun projet pour l'instant.",
   search: "Rechercher…",
@@ -1024,17 +993,55 @@ export const notificationText = {
 
 export const deployText = {
   title: (repository: string, environment: string) => `Déploiement de ${repository} sur ${environment}`,
-  retriesAlone: "Une étape en échec se relance seule : les étapes terminées sont gardées.",
+  about: "Une étape en échec se relance seule : les étapes terminées sont gardées.",
+  unknown: "Ce déploiement n'est pas dans la liste : il est terminé et oublié, ou abandonné.",
   count: (done: number, total: number) => `${done} étape${done > 1 ? "s" : ""} sur ${total}`,
   progress: "Progression du déploiement",
-  stepHelp: {
-    adopt: "Ajouter au dépôt le dossier .spillway/ de départ.",
-    key: "Générer la clé de déploiement sur l'environnement, à ajouter à la main sur GitHub avec le droit d'écriture.",
-    clone: "Cloner le dépôt sur l'environnement.",
-    workspace: "Démarrer l'atelier de la branche par défaut.",
+  over: "Terminé",
+  stopped: "Interrompu",
+  waiting: "En attente de la clé",
+  running: (step: string) => `En cours : ${step}…`,
+  notes: "Détail des étapes",
+  step: {
+    repository: { name: "Dépôt GitHub", about: "Créer le dépôt, ou le lier s'il existe." },
+    adopt: { name: "Dossier .spillway/", about: "Ajouter le dossier de départ s'il manque : configuration et version de Spillway." },
+    key: {
+      name: "Clé de déploiement",
+      about: "Spillway génère la clé sur l'environnement. Vous l'ajoutez au dépôt sur GitHub.",
+    },
+    clone: { name: "Clonage sur l'environnement", about: "Cloner le dépôt avec cette clé, puis tester l'écriture." },
+    workspace: { name: "Premier atelier", about: "Démarrer un premier atelier. Cela peut durer plusieurs minutes." },
   },
-  slots: (environment: string, used: number | null, limit: number | null) =>
-    used === null || limit === null ? environment : `${environment} · ${used}/${limit} ateliers`,
+  state: { pending: "En attente", running: "En cours", done: "Terminée", failed: "Échec", key: "À vous" },
+  handTitle: "Il manque une action de votre part.",
+  handDetail: (environment: string, repository: string) =>
+    `Ajoutez la clé de déploiement de ${environment} au dépôt ${repository}. Le déploiement reprend tout seul ensuite.`,
+  addKey: "Ajouter la clé",
+  failedAt: (step: string) => `Échec à l'étape « ${step} ».`,
+  retry: (number: number) => `Réessayer l'étape ${number}`,
+  abandon: "Abandonner le déploiement",
+  kept: "Les étapes déjà terminées sont conservées.",
+  doneTitle: "Déploiement terminé.",
+  doneDetail: (repository: string, environment: string) =>
+    `${repository} est cloné sur ${environment} et son premier atelier tourne.`,
+  seeProjects: "Voir les projets",
+  guide: "Ajouter un projet",
+  keyTitle: "Ajoutez la clé de déploiement",
+  keySay: (environment: string) =>
+    `Elle permet à l'environnement ${environment} de lire et d'écrire dans ce dépôt, et dans aucun autre.`,
+  keyName: "Titre",
+  keyValue: "Clé",
+  keyTodo: ["Collez la clé dans **Key**.", "Cochez **Allow write access**, puis **Add key**."],
+  keyDeleteOld: (fingerprint: string) => `Supprimez d'abord l'ancienne clé, d'empreinte ${fingerprint}.`,
+  keyAction: "Copier la clé et ouvrir GitHub",
+  keyCaption: "Settings, puis Deploy keys.",
+  keyWaiting: (environment: string) => `Test de la clé depuis ${environment}…`,
+  keyNotCopied: "La clé n'a pas pu être copiée : copiez-la avec son bouton. Test de la clé en cours…",
+  keyActive: (environment: string) => `GitHub accepte la clé de ${environment}.`,
+  keyReadOnly:
+    "La clé est ajoutée, mais en lecture seule. Supprimez-la sur GitHub, puis ajoutez-la avec « Allow write access ».",
+  keyNotFound: (repository: string) =>
+    `GitHub ne reconnaît pas cette clé. Vérifiez que vous l'avez bien ajoutée à ${repository}, et pas à un autre dépôt.`,
 };
 
 export const formText = {
@@ -1305,4 +1312,91 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   environment_full: () => "Cet environnement n'a plus d'emplacement libre : le premier atelier ne pourrait pas démarrer.",
   unreachable: () => "L'environnement ne répond pas.",
   incompatible_contract: () => "L'environnement et cette application n'ont pas de version commune : mettez à jour le plus ancien des deux.",
+};
+
+export const projectFormText = {
+  createTitle: "Créer un projet",
+  linkTitle: "Lier un dépôt existant",
+  createLead:
+    "Spillway crée le dépôt sur GitHub, y ajoute le dossier .spillway/ de départ, le clone sur un environnement et démarre un premier atelier.",
+  linkLead:
+    "Spillway lie un dépôt GitHub existant, ajoute .spillway/ s'il manque, le clone sur un environnement et démarre un premier atelier.",
+  accountTitle: "Compte GitHub requis.",
+  accountDetail: "Pour créer ou lier un dépôt, liez d'abord votre compte. Le jeton reste sur ce poste.",
+  step: {
+    what: "Le dépôt",
+    where: "Cloner sur quel environnement ?",
+    checks: "Vérifications avant de commencer",
+  },
+  chooseRepository: "Dépôt GitHub à lier",
+  name: "Nom du projet",
+  nameHint: "Lettres minuscules, chiffres et tirets. Devient le nom du dépôt GitHub.",
+  badName: "Saisissez un nom fait de lettres minuscules, de chiffres et de tirets, qui ne commence pas par un tiret.",
+  noRepository: "Choisissez un dépôt dans la liste.",
+  noEnvironment: "Aucun environnement ne peut recevoir ce projet pour l'instant.",
+  owner: "Propriétaire",
+  ownerOption: (account: string, organization: boolean) => `${account} (${organization ? "organisation" : "votre compte"})`,
+  visibility: {
+    private: { name: "Privé (recommandé)", about: "Seuls vous et vos agents voyez le code." },
+    public: { name: "Public", about: "Tout le monde voit le code et son historique." },
+  },
+  publicWarning:
+    "Tout ce qui sera poussé sera visible de tous, y compris les secrets oubliés dans l'historique. Vérifiez qu'aucun secret n'est versionné.",
+  silent: "Ne répond pas, ou sa version n'est pas compatible.",
+  full: (used: number, limit: number) => `Limite atteinte (${used}/${limit}) : le premier atelier ne pourrait pas démarrer.`,
+  slots: (used: number, limit: number) => `${used}/${limit} ateliers`,
+  nothingYet: "Rien n'est encore créé sur GitHub.",
+  nothingYetExisting: "Rien n'est encore changé dans le dépôt.",
+  back: "Retour",
+  next: "Continuer",
+  again: "Vérifier à nouveau",
+  create: "Créer le dépôt",
+  deploy: "Lancer le déploiement",
+  creating: "Dernière vérification, puis création du dépôt…",
+  starting: "Préparation du déploiement…",
+};
+
+const passedText: Record<Preflight, Record<Passed, string>> = {
+  tools: { good: "git, ssh et spillway-project répondent.", unsure: "", not_needed: "Inutiles : le dépôt a déjà le dossier .spillway/." },
+  release: {
+    good: "Publiée, signature vérifiée.",
+    unsure: "Publiée. Sa signature n'est pas vérifiée : ce poste n'a pas la clé de publication.",
+    not_needed: "Inutile : le dépôt épingle déjà une version.",
+  },
+  git: { good: "GitHub accepte la clé SSH de ce poste.", unsure: "", not_needed: "Inutile : ce poste n'a rien à pousser." },
+  permission: {
+    good: "Votre app a la permission, et le nom est libre.",
+    unsure: "Le nom est libre. GitHub ne dit qu'à la création si votre app en a la permission.",
+    not_needed: "",
+  },
+  environment: { good: "Joignable, avec un emplacement libre.", unsure: "", not_needed: "" },
+};
+
+export const checksText = {
+  mark: { good: "✓", failed: "✕", waiting: "○", running: "" },
+  state: { good: "correct", failed: "à corriger", waiting: "en attente", running: "en cours" },
+  name: (check: Preflight, wanted: Wanted, environment: string) =>
+    ({
+      tools: "Outils de ce poste",
+      release: "Version de Spillway à épingler",
+      git: "Accès Git à GitHub",
+      permission: "repository" in wanted ? "Accès au dépôt" : "Création de dépôt",
+      environment: `Environnement ${environment}`,
+    })[check],
+  passed: (check: Preflight, passed: Passed, wanted: Wanted) =>
+    check === "permission" && "repository" in wanted
+      ? "Votre app voit le dépôt, et vous l'administrez."
+      : passedText[check][passed],
+  running: "Vérification en cours…",
+  ready: "Tout est prêt.",
+  repairing: "En cours…",
+  thenCheck: "Une fois fait sur GitHub, vérifiez à nouveau.",
+  noKey: "Aucune clé SSH publique trouvée dans le dossier .ssh de ce poste : il faut d'abord en créer une.",
+  install: (program: string) => `Installer ${program}`,
+  versions: "Voir les versions",
+  trust: "Enregistrer les clés de GitHub",
+  copyKey: "Copier la clé et ouvrir GitHub",
+  installations: "Ouvrir la page de l'app",
+  permissions: "Ouvrir les permissions de l'app",
+  link: "Lier ce dépôt",
 };
