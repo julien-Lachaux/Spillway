@@ -48,7 +48,7 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | `project.export`, `project.release` (opérateur) | `project` | Oui |
 | `project.import` (opérateur) | `project`, `tasks[]`, `rules?` (accepté des anciens clients, n'active rien) | Oui |
 | `rule.list` | `project?` | Non |
-| `rule.runs` | `project`, `rule` | Non |
+| `rule.runs` | `project?`, `rule?` | Non |
 | `rule.enable` (opérateur) | `project`, `rule`, `environment`, `enabled` | Oui |
 | `provider.list` | `test?`, `provider?` | Non |
 | `event.list` | `after?` | Non |
@@ -197,7 +197,8 @@ tournent sans que personne ne regarde.
 - Les agents qui ne font que rendre compte (`project-lead`, `review-*`) finissent en `done` avec leur rapport dans
   `task.show` (`report`). Le travail d'un autre agent attend sa [publication](#publication).
 - `rule.list` donne chaque règle, où elle est activée et son dernier passage, ou pourquoi les règles ne peuvent pas être
-  lues ; `rule.runs` ses derniers passages, avec un `reason` pour chacun de ceux qui ont échoué ou ont été ignorés.
+  lues ; `rule.runs` ses derniers passages (sans `rule`,
+  ceux de toutes les règles), avec un `reason` pour chacun de ceux qui ont échoué ou ont été ignorés.
 
 ## Publication
 
@@ -240,4 +241,4 @@ fichier JSON par tâche. Les consignes peuvent contenir du code privé : le doss
 ou `failed` est retirée 90 jours après sa dernière entrée de journal ; une tâche `done` dont le workspace reste à
 supprimer est gardée. Au démarrage, `serve` reprend d'après les fichiers : une tâche en cours dont la session a disparu
 est une tentative en échec (`interrupted`).
-<!-- translates: 560374a199e1ceeb8cff4bdd60e9d2bbd00c99ec -->
+<!-- translates: db6cfa034d22a5a74fc4a1d952370cbea6c1cc8d -->

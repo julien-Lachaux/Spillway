@@ -184,8 +184,13 @@ impl Storage {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct SecurityInfo {
     rootless: bool,
+    #[serde(default)]
+    seccomp_enabled: bool,
+    #[serde(default)]
+    seccomp_profile_path: String,
 }
 
 #[derive(Deserialize)]
@@ -273,9 +278,13 @@ pub(super) fn facts(version: &[u8], info: &[u8]) -> Result<Facts, EngineError> {
         .map(|s| s.path)
         .filter(|p| !p.is_empty())
         .map(|p| PathBuf::from(p.strip_prefix("unix://").unwrap_or(&p)));
+    let security = host.security;
+    let seccomp = Some(PathBuf::from(security.seccomp_profile_path))
+        .filter(|path| security.seccomp_enabled && path.is_absolute());
     Ok(Facts {
         capabilities,
         socket,
+        seccomp,
         storage: Storage::new(store),
     })
 }

@@ -8,6 +8,7 @@
 mod agents;
 mod containers;
 mod files;
+mod github;
 mod isolation;
 mod migrate;
 mod render;
@@ -28,6 +29,7 @@ use serde_json::Value;
 pub use agents::{agent_settings, AgentSettings};
 pub use containers::{workspace_containers, WorkspaceContainer, WorktreeAccess};
 pub use files::{DiskFiles, FileStatus, ProjectFiles};
+pub use github::{github_settings, GithubRule, GithubSettings, PullRequestRule, ReviewChecks};
 pub use isolation::{set_isolation, ISOLATIONS};
 pub use migrate::{add_open_question, upgrade_tree, Upgraded, CURRENT_SCHEMA_VERSION};
 pub(crate) use render::hidden;
@@ -284,6 +286,7 @@ fn check_tree(tree: &Value, level: Level, context: &Context<'_>, report: &mut Re
         }
     }
     schema::check(tree, report);
+    github::check(tree, report);
     if level == Level::Final {
         semantic::check(tree, context, report);
     }

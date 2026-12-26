@@ -77,6 +77,17 @@ describe("reading the data again", () => {
     await expect.poll(() => calls.length).toBe(before + 2);
   });
 
+  it("brings in what has ended meanwhile", async () => {
+    const client = fakeClient();
+    const notices = client.notices;
+    client.notices = async () => ({ items: [], missing: [] });
+    await opened(client, "#/notifications");
+    expect(page.queryByText(/Run en échec/)).toBeNull();
+    client.notices = notices;
+    await vi.advanceTimersByTimeAsync(REFRESH_MS);
+    expect(await page.findByText(/Run en échec/)).toBeTruthy();
+  });
+
   it("reads nothing while the window is hidden, and at once when it is seen again", async () => {
     const { client, read } = cuttable();
     await opened(client, "#/overview");

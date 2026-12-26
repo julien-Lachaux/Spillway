@@ -48,7 +48,7 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | `project.export`, `project.release` (operator) | `project` | Yes |
 | `project.import` (operator) | `project`, `tasks[]`, `rules?` (accepted from older clients, enables nothing) | Yes |
 | `rule.list` | `project?` | No |
-| `rule.runs` | `project`, `rule` | No |
+| `rule.runs` | `project?`, `rule?` | No |
 | `rule.enable` (operator) | `project`, `rule`, `environment`, `enabled` | Yes |
 | `provider.list` | `test?`, `provider?` | No |
 | `event.list` | `after?` | No |
@@ -199,7 +199,8 @@ agents run without someone watching.
 - The agents that only report (`project-lead`, `review-*`) end as `done` with their report in
   `task.show` (`report`). The work of another agent waits for [publication](#publication).
 - `rule.list` gives each rule, where it is enabled and its last pass, or why the rules cannot be
-  read; `rule.runs` its last passes, with a `reason` for each one that failed or was skipped.
+  read; `rule.runs` its last passes (without
+  `rule`, those of every rule), with a `reason` for each one that failed or was skipped.
 
 ## Publication
 
