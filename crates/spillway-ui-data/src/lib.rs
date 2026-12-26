@@ -1,26 +1,32 @@
 //! Data core of the desktop interface (`specs/spec-ui-data.md`).
 //!
 //! [`Store`] keeps in SQLite what must survive a restart: the last known state of the
-//! environments and the read notifications. [`CurveCache`] keeps the CPU and memory history in
+//! environments, the read notifications and what happened to the environments. [`CurveCache`] keeps the CPU and memory history in
 //! memory only: each environment owns its records. Neither talks to an environment.
 
+mod alerts;
 mod attention;
 mod curves;
 mod error;
+mod events;
 mod migrations;
 mod name;
+mod notices;
 mod projects;
 mod purge;
 mod reading;
 mod snapshot;
 mod store;
 
+pub use alerts::{alerts, Alert, Notifications, Told};
 pub use attention::{
     attention, attention_with, set_read, Issue, Onsets, Override, Overrides, Severity, Task,
     Thresholds, Tracked, What,
 };
 pub use curves::{step_for, CurveCache, Range};
 pub use error::Error;
+pub use events::{observe, observe_orchestrator, Event, Fact, Seen, SeenOrchestrator};
+pub use notices::{notices, set_notices_read, Ended, EndedRun, EndedTask, Notice, Tone};
 pub use projects::{projects, Project};
 pub use purge::{Purged, READ_MARK_DAYS};
 pub use reading::{reading, Reading};

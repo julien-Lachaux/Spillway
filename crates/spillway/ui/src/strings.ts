@@ -357,9 +357,10 @@ export const text = {
   approved: "Tâche validée.",
   markRead: "Marquer comme lu",
   markReadAbout: (title: string) => `Marquer comme lu : ${title}`,
-  isRead: "Lu",
-  isReadAbout: (title: string) => `Lu : ${title}`,
+  markUnread: "Marquer comme non lu",
+  markUnreadAbout: (title: string) => `Marquer comme non lu : ${title}`,
   markedRead: "Notification marquée comme lue.",
+  markedUnread: "Notification marquée comme non lue.",
   missing: (names: string) => `Sans réponse, rien n'est affiché pour : ${names}.`,
   orchestratorState: { running: "En marche", stopped: "Arrêté", unknown: "État inconnu" },
   noOrchestrator: "Aucun orchestrateur.",
@@ -456,7 +457,6 @@ export const text = {
   openOrchestrator: "Ouvrir l'orchestrateur",
   noProjectTask: "Aucune tâche",
   noJournal: "Le journal est vide.",
-  journalEvent: { start: "Début", finish: "Fin", review: "Revue", approve: "Validation" },
   shortcutsTitle: "Raccourcis clavier",
   shortcutsTable: "Tableau des raccourcis",
   providersTable: "Tableau des fournisseurs",
@@ -618,7 +618,7 @@ export const text = {
   noNotification: "Aucune notification.",
   noUnread: "Aucune notification non lue.",
   groupsAbout: "Un groupe réunit les dépôts d'un même produit : c'est le dossier devant le nom du projet.",
-  notificationsAbout: "Ce qui demande votre attention : seuils dépassés, tâches et ateliers en échec, environnements. Le détail des événements reste dans le Journal.",
+  notificationsAbout: "Ce qui demande votre attention ou s'est terminé : seuils dépassés, runs et tâches en échec, ateliers, PR fusionnées, mises à jour. Le détail complet reste dans le Journal.",
   runnersAbout: "Le travail de calcul que les environnements dev envoient ailleurs : vérifications, tests… Chaque exécution est un run ; un runner en traite jusqu'à sa limite en parallèle, dans l'ordre d'arrivée.",
   projectOn: (project: string, environment: string) => `${project} sur ${environment}`,
   groupColumns: ["Groupe", "Projets", "Ateliers"],
@@ -655,7 +655,7 @@ export const text = {
   moved: (project: string, to: string) => `${project} déplacé vers ${to}.`,
   saveThresholds: "Enregistrer les seuils",
   rubricsLabel: "Rubriques de configuration",
-  rubrics: { github: "GitHub", providers: "Fournisseurs de modèles", versions: "Versions", limits: "Limites", alerts: "Seuils d'alerte", shortcuts: "Raccourcis clavier" },
+  rubrics: { github: "GitHub", providers: "Fournisseurs de modèles", versions: "Versions", limits: "Limites", alerts: "Seuils d'alerte", notifications: "Notifications et zone de notification", shortcuts: "Raccourcis clavier" },
   workspaceLimits: "Ateliers simultanés = agents en parallèle",
   workspaceLimitsNote: "Chaque environnement a un nombre maximal d'ateliers en même temps. Un seul agent travaille dans un atelier : cette limite est aussi celle des agents en parallèle. Un atelier en échec compte tant qu'il n'est pas supprimé.",
   noLimit: "Aucun environnement.",
@@ -953,7 +953,10 @@ export const notificationText = {
   openAbout: (title: string) => `Ouvrir : ${title}`,
   markRead: "Marquer lue",
   markReadAbout: (title: string) => `Marquer lue : ${title}`,
+  markUnread: "Marquer non lue",
+  markUnreadAbout: (title: string) => `Marquer non lue : ${title}`,
   unread: "Non lue. ",
+  stillOpen: "toujours à traiter",
 };
 
 export const deployText = {
@@ -1184,4 +1187,46 @@ export const rulesText = {
   placeState: (environment: string, enabled: boolean) => `${environment} : ${enabled ? "activée" : "désactivée"}`,
   agentOff: "Agent désactivé",
   count: (active: number, total: number) => (total === 0 ? "Aucune" : `${active} active${active > 1 ? "s" : ""} sur ${total}`),
+};
+
+/** When the system is told, by setting. The alerts themselves are written by the core. */
+export const alertCases = {
+  task_done: "Une tâche se termine",
+  task_failed: "Une tâche échoue",
+  review: "Une revue attend votre décision",
+  approval: "Une tâche de niveau 5 attend votre validation",
+  run_failed: "Un run échoue",
+  threshold: "Le CPU ou la mémoire dépasse son seuil",
+  unreachable: "Un environnement devient injoignable",
+  pull_request_merged: "Une PR est fusionnée et son atelier supprimé",
+  update: "Une mise à jour est disponible",
+};
+
+const counts = (running: number, waiting: number) =>
+  `${running} ${running > 1 ? "tâches" : "tâche"} en cours · ${waiting} à traiter`;
+
+/** The rubric of the notifications. The menu has the words of `src-tauri/src/desktop.rs`. */
+export const alertsText = {
+  when: "Notifier le système quand…",
+  scope:
+    "Mêmes catégories que la section Notifications, qui garde tout. Ces réglages ne décident que des alertes du système. Elles ne montrent jamais un titre, une branche ou un message.",
+  area: "Zone de notification",
+  icon: "Afficher l'icône dans la zone de notification",
+  noArea: "Ce bureau n'a pas de zone de notification : fermer la fenêtre quitte Spillway.",
+  background: "Rester en arrière-plan quand on ferme la fenêtre",
+  backgroundNote: "Nécessite l'icône. Les notifications continuent d'arriver.",
+  iconFirst: "Activez d'abord l'icône dans la zone de notification.",
+  test: "Tester une notification",
+  tested: "Notification envoyée. Si rien ne s'affiche, vérifiez les réglages de notification du système.",
+  testFailed: (why: string) => `Le système n'a pas pris la notification : ${why}`,
+  preview: "Aperçu de l'icône",
+  previewName: (running: number, waiting: number) =>
+    `Aperçu du menu de l'icône : ${counts(running, waiting)}, Ouvrir Spillway, pause des notifications, Quitter`,
+  state: counts,
+  open: "Ouvrir Spillway",
+  pause: "Mettre les notifications en pause",
+  resume: "Reprendre les notifications",
+  quit: "Quitter",
+  settings: "Réglages",
+  settingsAbout: "Réglages des notifications",
 };

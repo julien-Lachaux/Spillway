@@ -5,16 +5,17 @@ use std::collections::BTreeMap;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use spillway_ui_data::{Overrides, Thresholds};
+use spillway_ui_data::{Notifications, Overrides, Thresholds};
 
 use crate::actions::NewTask;
 use crate::settings::Welcome;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 51] = [
+pub const COMMANDS: [&str; 52] = [
     "list_environments",
     "attention",
+    "notices",
     "projects",
     "orchestrators",
     "tasks",
@@ -65,6 +66,9 @@ pub const COMMANDS: [&str; 51] = [
     "rule_enable",
     "project_agents",
 ];
+
+/// The commands the shell answers itself: they are about the desktop it runs on.
+pub const SHELL_COMMANDS: [&str; 2] = ["desktop", "notification_test"];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -170,6 +174,7 @@ struct Save {
     environment_thresholds: Option<Overrides>,
     shortcuts: Option<BTreeMap<String, String>>,
     welcome: Option<Welcome>,
+    notifications: Option<Notifications>,
 }
 
 #[derive(Deserialize)]
@@ -184,6 +189,8 @@ struct Move {
 #[serde(deny_unknown_fields)]
 struct Marks {
     ids: Vec<String>,
+    /// `false` takes the marks off; absent, they are put on.
+    read: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -241,14 +248,15 @@ impl<F: Fleet> App<F> {
     /// Run one command. `args` is an object, empty for a command without arguments.
     pub fn dispatch(&self, command: &str, args: Value) -> Result<Value, CommandError> {
         match command {
-            "list_environments" | "attention" | "projects" | "orchestrators" | "tasks"
-            | "activity" | "journal" | "configuration" | "provider_test" | "github_status"
-            | "github_app" | "github_app_open" | "github_link_start" | "github_link_poll"
-            | "github_unlink" | "deployments" | "rules" => {
+            "list_environments" | "attention" | "notices" | "projects" | "orchestrators"
+            | "tasks" | "activity" | "journal" | "configuration" | "provider_test"
+            | "github_status" | "github_app" | "github_app_open" | "github_link_start"
+            | "github_link_poll" | "github_unlink" | "deployments" | "rules" => {
                 let Nothing {} = arguments(args)?;
                 match command {
                     "list_environments" => result(self.list_environments()),
                     "attention" => result(self.attention()),
+                    "notices" => result(self.notices()),
                     "projects" => result(self.projects()),
                     "orchestrators" => result(self.orchestrators()),
                     "tasks" => result(self.tasks()),
@@ -303,6 +311,7 @@ impl<F: Fleet> App<F> {
                     a.environment_thresholds,
                     a.shortcuts,
                     a.welcome,
+                    a.notifications,
                 ))
             }
             "task_create" => {
@@ -386,7 +395,7 @@ impl<F: Fleet> App<F> {
             }
             "mark_read" => {
                 let a: Marks = arguments(args)?;
-                result(self.mark_read(&a.ids))
+                result(self.mark_read(&a.ids, a.read.unwrap_or(true)))
             }
             "history" => {
                 let a: Period = arguments(args)?;

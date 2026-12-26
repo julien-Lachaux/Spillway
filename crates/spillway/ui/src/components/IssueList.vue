@@ -1,29 +1,42 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, nextTick, ref, useTemplateRef } from "vue";
 
 import { usePerform } from "../actions";
 import type { DataClient } from "../data/client";
-import type { Issue } from "../data/types";
-import { describe } from "../model";
+import { dateTime, shortTime } from "../format";
+import { levelGlyph } from "../model";
+import type { News } from "../news";
+import { href } from "../route";
 import { notificationText, text } from "../strings";
 
 const props = defineProps<{
   client: DataClient;
-  issues: Issue[];
-  /** In the panel of the bell: a dot for what is unread, and short rows. */
+  news: News[];
+  /** In the panel of the bell: short rows. */
   compact?: boolean;
-  /** On the screen of the notifications: a dot for what is unread, and its own words. */
-  page?: boolean;
 }>();
 
-const shown = computed(() => props.issues.map((i) => ({ ...i, ...describe(i) })));
-const words = computed(() => (props.page ? notificationText : { ...text, open: text.see, openAbout: text.seeAbout }));
+const words = computed(() =>
+  props.compact ? { ...text, open: text.see, openAbout: text.seeAbout } : notificationText,
+);
 const perform = usePerform();
 const failure = ref<string | null>(null);
-async function markRead(id: string): Promise<void> {
+const list = useTemplateRef<HTMLElement>("list");
+/** The button stays with the other action, and keeps the focus. A row that leaves the list gives it to
+ * the next one; after the last, the window gives it to the title. */
+async function mark(one: News, event: MouseEvent): Promise<void> {
   failure.value = null;
+  const button = event.currentTarget as HTMLElement;
+  const at = props.news.indexOf(one);
   try {
-    await perform(() => props.client.markRead([id]), text.markedRead);
+    await perform(
+      () => props.client.markRead([one.id], !one.read),
+      one.read ? text.markedUnread : text.markedRead,
+    );
+    await nextTick();
+    if (button.isConnected) return;
+    const rows = list.value?.querySelectorAll<HTMLElement>("li > button") ?? [];
+    (rows[at] ?? rows[rows.length - 1])?.focus();
   } catch (error) {
     failure.value = error instanceof Error ? error.message : String(error);
   }
@@ -32,25 +45,27 @@ async function markRead(id: string): Promise<void> {
 
 <template>
   <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
-  <ul class="issues" :class="{ compact, page }">
-    <li v-for="issue in shown" :key="issue.id" :data-severity="issue.severity">
-      <span v-if="compact || page" class="unread-dot" :data-unread="!issue.read" aria-hidden="true"></span>
-      <span class="badge" :data-severity="issue.severity">{{ text.severity[issue.severity] }}</span>
+  <ul ref="list" class="issues" :class="compact ? 'compact' : 'page'">
+    <li v-for="one in news" :key="one.id">
+      <span class="unread-dot" :data-unread="!one.read" aria-hidden="true"></span>
+      <time v-if="!compact" :datetime="one.at" :title="dateTime(one.at)">{{ shortTime(one.at) }}</time>
+      <span class="glyph" :data-level="one.level" aria-hidden="true">{{ levelGlyph[one.level] }}</span>
       <div>
-        <span v-if="page && !issue.read" class="visually-hidden">{{ notificationText.unread }}</span>
-        <strong>{{ issue.title }}</strong>
-        <span class="detail">{{ issue.detail }}</span>
+        <span v-if="!one.read" class="visually-hidden">{{ notificationText.unread }}</span>
+        <span class="visually-hidden">{{ text.journalLevels[one.level] }} : </span>
+        <strong>{{ one.title }}</strong>
+        <span class="detail">
+          {{ (compact ? [one.detail] : [one.kind, one.detail]).filter(Boolean).join(" · ") }}<template v-if="one.open && !compact"> · <a class="inline" :href="href('overview')">{{ notificationText.stillOpen }}</a></template>
+        </span>
       </div>
-      <a v-if="issue.href" :href="issue.href" :aria-label="words.openAbout(issue.title)">{{ words.open }}</a>
-      <!-- Kept once read, so that the focus stays on it. -->
+      <a v-if="one.href" :href="one.href" :aria-label="words.openAbout(one.title)">{{ words.open }}</a>
       <button
         type="button"
         class="ghost"
-        :aria-disabled="issue.read"
-        :aria-label="issue.read ? text.isReadAbout(issue.title) : words.markReadAbout(issue.title)"
-        @click="issue.read || markRead(issue.id)"
+        :aria-label="one.read ? words.markUnreadAbout(one.title) : words.markReadAbout(one.title)"
+        @click="mark(one, $event)"
       >
-        {{ issue.read ? text.isRead : words.markRead }}
+        {{ one.read ? words.markUnread : words.markRead }}
       </button>
     </li>
   </ul>

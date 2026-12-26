@@ -110,3 +110,26 @@ test("shows the licence of the bundled fonts", async ({ page }) => {
   );
   expect(await axeViolations(page)).toEqual([]);
 });
+
+test("chooses what the system is told with the keyboard", async ({ page }) => {
+  await open(page, "#/notifications");
+  await page.getByRole("link", { name: "Réglages des notifications" }).press("Enter");
+  const tasks = page.getByRole("switch", { name: "Une tâche se termine" });
+  await expect(tasks).toBeChecked();
+  await tasks.press("Space");
+  await expect(tasks).not.toBeChecked();
+  await expect(tasks).toBeFocused();
+  await expect(page.getByRole("switch", { name: "Une mise à jour est disponible" })).not.toBeChecked();
+
+  const background = page.getByRole("switch", { name: "Rester en arrière-plan quand on ferme la fenêtre" });
+  await expect(background).toBeChecked();
+  const icon = page.getByRole("switch", { name: "Afficher l'icône dans la zone de notification" });
+  await icon.press("Enter");
+  await expect(background).toHaveAttribute("aria-disabled", "true");
+  await expect(background).not.toBeChecked();
+  await expect(background).toHaveAccessibleDescription("Activez d'abord l'icône dans la zone de notification.");
+  await expect(page.getByRole("img", { name: /^Aperçu du menu/ })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Tester une notification" }).press("Enter");
+  await expect(page.getByRole("status").filter({ hasText: "Notification envoyée" })).toBeVisible();
+});

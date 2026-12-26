@@ -141,6 +141,8 @@ pub struct Issue {
     pub environment: String,
     /// The environment has a name: it has a screen.
     pub named: bool,
+    /// When the workstation first saw it: the occurrence of the identifier.
+    pub since: String,
     /// The operator marked this occurrence as read.
     pub read: bool,
     #[serde(flatten)]
@@ -150,7 +152,7 @@ pub struct Issue {
 /// When each condition that still holds was first seen, by `<environment>/<kind>/<object>`.
 pub type Onsets = BTreeMap<String, String>;
 
-fn part(text: &str) -> String {
+pub(crate) fn part(text: &str) -> String {
     let mut kept = String::new();
     for c in text.chars().filter(|c| !c.is_control() && *c != '/') {
         if kept.len() + c.len_utf8() > MAX_PART_BYTES {
@@ -369,6 +371,7 @@ pub fn attention_with(
                 severity: one.severity,
                 environment: environment.label().into(),
                 named: environment.name.is_some(),
+                since: since.clone(),
                 read: false,
                 what: one.what,
             });

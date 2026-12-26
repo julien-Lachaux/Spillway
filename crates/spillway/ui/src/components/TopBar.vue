@@ -5,7 +5,7 @@ import { computed, ref, watch } from "vue";
 
 import { usePerform } from "../actions";
 import type { DataClient } from "../data/client";
-import type { Issue } from "../data/types";
+import type { News } from "../news";
 import { href } from "../route";
 import { text } from "../strings";
 import IssueList from "./IssueList.vue";
@@ -15,18 +15,18 @@ const SHOWN = 5;
 
 const props = defineProps<{
   client: DataClient;
-  issues: Issue[];
+  news: News[];
   /** Whether a screen of this window is behind this one. */
   back: boolean;
   /** The screen this one belongs to, when it is not a section itself. */
   parent: { label: string; href: string } | null;
 }>();
 
-const unread = computed(() => props.issues.filter((i) => !i.read));
+const unread = computed(() => props.news.filter((i) => !i.read));
 const open = ref(false);
 /** What was unread when the bell was opened: what is then read stays listed. */
 const listed = ref<string[]>([]);
-const shown = computed(() => props.issues.filter((i) => listed.value.includes(i.id)));
+const shown = computed(() => props.news.filter((i) => listed.value.includes(i.id)));
 /** Set when a link of the bell navigates: the new screen then takes the focus. */
 let going = false;
 
@@ -93,7 +93,7 @@ async function markAll(): Promise<void> {
           </div>
           <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
           <p v-if="shown.length === 0" class="detail">{{ text.noUnread }}</p>
-          <IssueList v-else :client="client" :issues="shown" compact />
+          <IssueList v-else :client="client" :news="shown" compact />
           <p class="popover-foot"><a :href="href('notifications')">{{ text.allOfThem }}</a></p>
         </PopoverContent>
       </PopoverPortal>

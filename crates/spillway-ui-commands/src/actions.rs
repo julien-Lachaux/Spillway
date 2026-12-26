@@ -12,12 +12,12 @@ use spillway::transport::Program;
 use spillway_common::environment::{Check, EnvironmentInfo, Kind as EnvironmentKind};
 use spillway_common::repository::Repository;
 use spillway_common::workspace::{Route, Workspace};
-use spillway_ui_data::{Kind, Overrides, Thresholds};
+use spillway_ui_data::{Event, Fact, Kind, Notifications, Overrides, Thresholds};
 
 use crate::app::{lock, now, App};
 use crate::reads::Configuration;
 use crate::settings::Welcome;
-use crate::snapshots::{ask, revoked_keys};
+use crate::snapshots::{ask, revoked_keys, time};
 use crate::{open, settings, CommandError, Fleet};
 
 /// What `task.create` takes, and the orchestrator that gets it. The values are checked there.
@@ -228,7 +228,16 @@ impl<F: Fleet> App<F> {
         // Another machine may get this name: what was read of this one goes. At time 0 no
         // read mark is old enough to be purged.
         let left: Vec<&str> = left.iter().map(String::as_str).collect();
-        lock(&self.store).purge(&left, &[], 0)?;
+        let mut store = lock(&self.store);
+        store.purge(&left, &[], 0)?;
+        // What happened there stays in the journal.
+        let at = now();
+        let gone = Event {
+            at: time(at).ok_or_else(CommandError::answer)?,
+            environment: name.into(),
+            fact: Fact::EnvironmentRemoved,
+        };
+        store.add_events(&[gone], at)?;
         Ok(())
     }
 
@@ -425,6 +434,7 @@ impl<F: Fleet> App<F> {
         environment_thresholds: Option<Overrides>,
         shortcuts: Option<BTreeMap<String, String>>,
         welcome: Option<Welcome>,
+        notifications: Option<Notifications>,
     ) -> Result<Configuration, CommandError> {
         let mut kept = settings::load(&self.config)?;
         if let Some(enabled) = shortcuts_enabled {
@@ -442,14 +452,22 @@ impl<F: Fleet> App<F> {
         if let Some(welcome) = welcome {
             kept.welcome = welcome;
         }
+        if let Some(notifications) = notifications {
+            kept.notifications = notifications;
+        }
         settings::check(&kept).map_err(|why| CommandError::new("invalid_request", why))?;
         settings::save(&self.config, &kept)?;
         self.configuration()
     }
 
-    pub(crate) fn mark_read(&self, ids: &[String]) -> Result<(), CommandError> {
+    pub(crate) fn mark_read(&self, ids: &[String], read: bool) -> Result<(), CommandError> {
         let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
-        lock(&self.store).mark_read(&ids, now())?;
+        let mut store = lock(&self.store);
+        if read {
+            store.mark_read(&ids, now())?;
+        } else {
+            store.mark_unread(&ids)?;
+        }
         Ok(())
     }
 }

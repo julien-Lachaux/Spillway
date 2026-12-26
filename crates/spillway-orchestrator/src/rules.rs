@@ -16,6 +16,8 @@ use spillway_project::definition::{Action, Day, Rule, Trigger};
 use crate::error::Failure;
 use crate::store::{Projects, Store};
 
+/// Passes `rule.runs` gives when no rule is named.
+const MAX_ALL_RUNS: usize = 500;
 /// Finished passes kept for each rule.
 const KEPT_PASSES: usize = 50;
 /// Times looked for before saying that a schedule has none.
@@ -232,6 +234,15 @@ pub struct ShownPass {
     pub task: Option<String>,
 }
 
+/// A pass among those of other rules.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PassOf {
+    pub project: String,
+    pub rule: String,
+    #[serde(flatten)]
+    pub pass: ShownPass,
+}
+
 /// The role of the environments a rule can be enabled on: a runner has neither agent nor secret,
 /// and a run goes to a runner.
 pub fn role_of(rule: &Rule) -> Role {
@@ -413,6 +424,25 @@ pub fn runs(store: &Store, project: &str, rule: &str) -> Result<Value, Failure> 
         return Err(unknown_rule());
     }
     Ok(json!({"project": project, "rule": rule, "runs": runs}))
+}
+
+/// `rule.runs` without a rule: the last passes of every rule of these projects, the last first.
+pub fn all_runs<'a>(
+    store: &Store,
+    projects: impl Iterator<Item = &'a String>,
+) -> Result<Value, Failure> {
+    let mut runs = Vec::new();
+    for project in projects {
+        let state = store.rules(project)?;
+        runs.extend(state.passes.iter().map(|pass| PassOf {
+            project: project.clone(),
+            rule: pass.rule.clone(),
+            pass: pass.shown(),
+        }));
+    }
+    runs.sort_by(|a, b| b.pass.at.cmp(&a.pass.at));
+    runs.truncate(MAX_ALL_RUNS);
+    Ok(json!({ "runs": runs }))
 }
 
 /// `rule.enable`, once the caller is known to be the operator.

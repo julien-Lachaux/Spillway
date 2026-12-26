@@ -19,6 +19,9 @@ use crate::{settings, CommandError, Fleet};
 
 /// Tasks of one orchestrator read one by one; beyond, it is named as not fully read.
 const MAX_TASKS: usize = 500;
+/// An answer of `event.list`, and how many are read.
+const EVENT_PAGE: usize = 1000;
+const MAX_EVENT_PAGES: usize = 20;
 
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct TrackedTask {
@@ -37,27 +40,27 @@ pub(crate) type Tasks = Collected<TrackedTask>;
 
 #[derive(Debug, Serialize)]
 pub(crate) struct Orchestrator {
-    environment: String,
+    pub environment: String,
     /// `running`, `stopped`, or `unknown` when it does not answer.
-    state: String,
-    since: Option<String>,
+    pub state: String,
+    pub since: Option<String>,
     version: Option<String>,
-    projects: Vec<String>,
+    pub projects: Vec<String>,
 }
 
-/// An entry of `event.list`. The command does not exist yet: this shape is provisional.
+/// An entry of `event.list`.
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Activity {
     #[serde(rename = "type")]
-    kind: ActivityKind,
-    at: String,
+    pub kind: ActivityKind,
+    pub at: String,
     environment: String,
-    project: Option<String>,
-    task: Option<String>,
+    pub project: Option<String>,
+    pub task: Option<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-enum ActivityKind {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum ActivityKind {
     #[serde(rename = "task.done")]
     Done,
     #[serde(rename = "task.failed")]
@@ -86,27 +89,23 @@ pub(crate) struct Configuration {
     shortcuts: std::collections::BTreeMap<String, String>,
     providers: Vec<Provider>,
     welcome: settings::Welcome,
+    notifications: spillway_ui_data::Notifications,
     /// The client's: every Spillway binary of a release shares it.
     version: &'static str,
 }
 
-#[derive(Debug, Serialize)]
-pub(crate) struct JournalLine {
-    environment: String,
-    entry: spillway_log::event::Event,
-}
-
-/// An entry of `run.list`, which the contract crate does not type yet.
+/// An entry of `run.list`, which the contract crate does not type.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct Run {
-    id: String,
-    project: String,
-    commit: String,
-    task: String,
-    state: String,
+    pub id: String,
+    pub project: String,
+    /// `null`: the queue did not record it.
+    commit: Option<String>,
+    pub task: String,
+    pub state: String,
     exit_code: Option<i64>,
     started_at: Option<String>,
-    finished_at: Option<String>,
+    pub finished_at: Option<String>,
     source: String,
 }
 
@@ -118,7 +117,7 @@ pub(crate) fn hosts(all: &[Snapshot]) -> impl Iterator<Item = (&str, &Snapshot)>
 }
 
 /// The list under `key` of an orchestrator's answer.
-fn list(mut data: Value, key: &str) -> Option<Vec<Value>> {
+pub(crate) fn list(mut data: Value, key: &str) -> Option<Vec<Value>> {
     match data.get_mut(key).map(Value::take) {
         Some(Value::Array(list)) => Some(list),
         _ => None,
@@ -191,7 +190,7 @@ impl<F: Fleet> App<F> {
         Ok(issues)
     }
 
-    fn tracked(&self) -> Result<std::sync::Arc<Tasks>, CommandError> {
+    pub(crate) fn tracked(&self) -> Result<std::sync::Arc<Tasks>, CommandError> {
         let environments = self.environments()?;
         self.tasks.get(|| {
             let mut all = Tasks {
@@ -295,7 +294,36 @@ impl<F: Fleet> App<F> {
             }
             found
         });
-        Ok(all.collect())
+        let all: Vec<Orchestrator> = all.collect();
+        self.record_orchestrators(&all)?;
+        Ok(all)
+    }
+
+    /// Every event of an orchestrator. It gives the oldest first, a bounded number at a time.
+    pub(crate) fn events_of(&self, name: &str) -> Option<Vec<Activity>> {
+        self.fleet.version(name, Program::Orchestrator).ok()?;
+        let mut all = Vec::new();
+        let mut after = 0;
+        for _ in 0..MAX_EVENT_PAGES {
+            let args = argument("after", after);
+            let data = self
+                .fleet
+                .call(name, Program::Orchestrator, "event.list", args)
+                .ok()?;
+            let page = list(data, "events")?;
+            let full = page.len() >= EVENT_PAGE;
+            let last = page.last().and_then(|e| e.get("seq")?.as_u64());
+            // A kind added by a newer orchestrator is left out.
+            all.extend(
+                page.into_iter()
+                    .filter_map(|e| serde_json::from_value::<Activity>(e).ok()),
+            );
+            match last {
+                Some(last) if full && last > after => after = last,
+                _ => break,
+            }
+        }
+        Some(all)
     }
 
     pub(crate) fn activity(&self) -> Result<Collected<Activity>, CommandError> {
@@ -306,69 +334,14 @@ impl<F: Fleet> App<F> {
         };
         for (name, snapshot) in hosts(&environments) {
             let events = (snapshot.status == Status::Ok)
-                .then(|| {
-                    self.fleet.version(name, Program::Orchestrator).ok()?;
-                    let data = self
-                        .fleet
-                        .call(name, Program::Orchestrator, "event.list", Map::new())
-                        .ok()?;
-                    list(data, "events")
-                })
+                .then(|| self.events_of(name))
                 .flatten();
             match events {
-                // A kind added by a newer orchestrator is left out.
-                Some(events) => all.items.extend(
-                    events
-                        .into_iter()
-                        .filter_map(|e| serde_json::from_value::<Activity>(e).ok()),
-                ),
+                Some(events) => all.items.extend(events),
                 None => all.missing.push(name.into()),
             }
         }
         all.items.sort_by(|a, b| b.at.cmp(&a.at));
-        Ok(all)
-    }
-
-    pub(crate) fn journal(&self) -> Result<Collected<JournalLine>, CommandError> {
-        let environments = self.environments()?;
-        let mut all = Collected {
-            items: Vec::new(),
-            missing: Vec::new(),
-        };
-        for snapshot in environments.iter() {
-            let Some(name) = snapshot.name.as_deref() else {
-                continue;
-            };
-            let events = (snapshot.status == Status::Ok)
-                .then(|| {
-                    let data = self
-                        .fleet
-                        .call(name, Program::Env, "journal.export", Map::new())
-                        .ok()?;
-                    list(data, "events")
-                })
-                .flatten();
-            let Some(events) = events else {
-                all.missing.push(name.into());
-                continue;
-            };
-            // Read as a journal line is: same format, same rules.
-            all.items.extend(events.iter().filter_map(|value| {
-                let entry =
-                    spillway_log::event::Event::from_line(value.to_string().as_bytes()).ok()?;
-                Some(JournalLine {
-                    environment: name.into(),
-                    entry,
-                })
-            }));
-        }
-        all.items.sort_by_cached_key(|line| {
-            std::cmp::Reverse(
-                serde_json::to_value(&line.entry)
-                    .ok()
-                    .and_then(|v| v.get("at")?.as_str().map(String::from)),
-            )
-        });
         Ok(all)
     }
 
@@ -408,6 +381,7 @@ impl<F: Fleet> App<F> {
             shortcuts: settings.shortcuts,
             providers,
             welcome: settings.welcome,
+            notifications: settings.notifications,
             version: env!("CARGO_PKG_VERSION"),
         })
     }

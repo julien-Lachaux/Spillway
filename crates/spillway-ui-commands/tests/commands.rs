@@ -1,11 +1,12 @@
 //! The commands over a made-up fleet: what reaches an environment, and what the view gets back.
 
 use std::collections::{HashMap, HashSet};
+use std::fs;
 use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Map, Value};
 use spillway_common::envelope::{ContractError, ErrorCode, VersionInfo};
-use spillway_ui_commands::{App, Fleet, Member, Problem, Program, COMMANDS};
+use spillway_ui_commands::{App, Fleet, Member, Problem, Program, COMMANDS, SHELL_COMMANDS};
 
 const FAKE: &str = include_str!("../../spillway/ui/src/data/fake.json");
 
@@ -539,6 +540,7 @@ fn the_view_invokes_exactly_these_commands() {
         .collect();
     invoked.sort_unstable();
     let mut known = COMMANDS.to_vec();
+    known.extend(SHELL_COMMANDS);
     known.sort_unstable();
     assert_eq!(invoked, known);
 }
@@ -1020,4 +1022,193 @@ fn the_form_for_a_new_github_app_is_opened_without_an_address_from_the_view() {
     assert!(opened[0].starts_with("https://github.com/settings/apps/new?"));
     let with_address = json!({"url": "https://example.com"});
     assert_eq!(s.code("github_app_open", with_address), "invalid_request");
+}
+
+/// The lines of the journal the workstation recorded, the newest first.
+fn observed(setup: &Setup) -> Vec<Value> {
+    let lines = setup.run("journal", json!({}));
+    let lines = lines["items"].as_array().unwrap().clone();
+    let events = lines.into_iter().filter(|l| l["event"].is_object());
+    events.collect()
+}
+
+#[test]
+fn the_journal_joins_what_each_one_records() {
+    let mut setup = setup();
+    let fake: Value = serde_json::from_str(FAKE).unwrap();
+    let attempt = fake["journal"]
+        .as_array()
+        .and_then(|lines| lines.iter().find_map(|l| l.get("entry")))
+        .unwrap()
+        .clone();
+    let mut written = attempt.clone();
+    written["v"] = json!(1);
+    setup
+        .fleet
+        .answer("dev-1", "journal.export", json!({"events": [written]}));
+    let mut pass = fake["rule_runs"]["demo-site/security"][0].clone();
+    pass["project"] = json!("demo-site");
+    pass["rule"] = json!("security");
+    pass["note"] = json!("what the agent said");
+    setup
+        .fleet
+        .answer("dev-1", "rule.runs", json!({"runs": [pass]}));
+    // The first reading is the starting point.
+    let arrived = observed(&setup);
+    assert_eq!(arrived.len(), 2, "{arrived:?}");
+    assert!(arrived
+        .iter()
+        .all(|l| l["event"]["type"] == "environment-added"));
+
+    setup
+        .fleet
+        .answer("dev-1", "workspace.list", json!({"workspaces": []}));
+    setup.fleet.silence("local");
+    setup.restart();
+    let journal = setup.run("journal", json!({}));
+    assert_eq!(journal["missing"], json!(["local"]));
+    let lines = journal["items"].as_array().unwrap();
+    let of = |key: &str| lines.iter().find(|l| l[key].is_object()).unwrap();
+    assert_eq!(of("entry")["entry"], attempt);
+    assert_eq!(of("entry")["at"], attempt["at"]);
+    let pass = of("pass");
+    // `local` is the environment of the orchestrator that says it.
+    assert_eq!(pass["environment"], "dev-1");
+    assert_eq!(pass["pass"]["result"], "done");
+    assert!(!journal.to_string().contains("what the agent said"));
+    let types: Vec<_> = observed(&setup)
+        .iter()
+        .map(|l| (l["environment"].clone(), l["event"]["type"].clone()))
+        .collect();
+    assert!(types.contains(&(json!("dev-1"), json!("workspace-removed"))));
+    assert!(types.contains(&(json!("local"), json!("environment-status"))));
+    let times: Vec<&str> = lines.iter().map(|l| l["at"].as_str().unwrap()).collect();
+    assert!(times.windows(2).all(|w| w[0] >= w[1]), "{times:?}");
+}
+
+#[test]
+fn an_orchestrator_and_its_projects_are_followed() {
+    let mut setup = setup();
+    setup.fleet.answer("dev-1", "status", status_of(&["demo"]));
+    setup.run("orchestrators", json!({}));
+    let before = observed(&setup).len();
+    setup.fleet.answer("dev-1", "status", status_of(&[]));
+    setup.restart();
+    setup.run("orchestrators", json!({}));
+    let after = observed(&setup);
+    assert_eq!(after.len(), before + 1, "{after:?}");
+    assert!(after
+        .iter()
+        .any(|l| l["event"] == json!({"type": "project-released", "project": "demo"})));
+}
+
+#[test]
+fn what_ended_is_notified_and_marked() {
+    let mut setup = setup();
+    let key = ("dev-1".to_string(), "environment.info".to_string());
+    let mut info = setup.fleet.world().answers[&key].clone();
+    info["roles"] = json!(["dev", "runner", "orchestrator"]);
+    setup.fleet.answer("dev-1", "environment.info", info);
+    setup.run("list_environments", json!({}));
+
+    let mut task = a_task("done", Value::Null);
+    task["pull_request"] = json!({"number": 8, "title": "x", "state": "merged"});
+    setup
+        .fleet
+        .answer("dev-1", "task.list", json!({"tasks": [task]}));
+    // After the first reading, whatever the time it takes.
+    let soon = "2026-12-27T00:00:00Z".parse::<jiff::Timestamp>().unwrap();
+    let at = soon.max(jiff::Timestamp::now()).to_string();
+    let event = |seq: u64, kind: &str| {
+        json!({"seq": seq, "at": at, "type": kind, "task": "t1", "project": "demo",
+               "environment": "dev-1"})
+    };
+    let events = json!({"events": [event(1, "task.failed"), event(2, "task.done"),
+                                   event(3, "task.of_the_future")]});
+    setup.fleet.answer("dev-1", "event.list", events);
+    // A run whose commit the queue did not record.
+    let run = json!({"id": "r1", "project": "demo", "commit": null, "task": "e2e",
+                     "state": "failed", "exit_code": 1, "started_at": at, "finished_at": at,
+                     "source": "local"});
+    setup
+        .fleet
+        .answer("dev-1", "run.list", json!({"runs": [run]}));
+    setup.restart();
+    let notices = setup.run("notices", json!({}));
+    // `local` has an orchestrator that does not know the command.
+    assert_eq!(notices["missing"], json!(["local"]));
+    let items = notices["items"].as_array().unwrap();
+    let types: Vec<_> = items.iter().map(|n| n["type"].as_str().unwrap()).collect();
+    assert_eq!(types, ["run-failed", "pull-request-merged"]);
+    assert_eq!(items[1]["number"], 8);
+
+    let read = |setup: &Setup| setup.run("notices", json!({}))["items"][0]["read"].clone();
+    let ids = json!([items[0]["id"]]);
+    setup.run("mark_read", json!({"ids": ids}));
+    assert_eq!(read(&setup), true);
+    setup.run("mark_read", json!({"ids": ids, "read": false}));
+    assert_eq!(read(&setup), false);
+    // The marks are read again, not what has ended.
+    let asked = |command: &str| setup.fleet.sent(command).len();
+    assert_eq!((asked("event.list"), asked("run.list")), (2, 1));
+}
+
+#[test]
+fn every_page_of_the_events_is_read() {
+    let setup = setup();
+    let events: Vec<Value> = (1..=1000)
+        .map(|seq| {
+            json!({"seq": seq, "at": "2026-12-23T08:00:00Z", "type": "task.done", "task": "t",
+                   "project": "demo", "environment": "dev-1"})
+        })
+        .collect();
+    setup
+        .fleet
+        .answer("dev-1", "event.list", json!({ "events": events }));
+    setup.run("activity", json!({}));
+    let asked = setup.fleet.sent("event.list");
+    let after: Vec<&Value> = asked
+        .iter()
+        .filter(|(e, _)| e == "dev-1")
+        .map(|(_, a)| &a["after"])
+        .collect();
+    assert_eq!(after, [&json!(0), &json!(1000)]);
+}
+
+#[test]
+fn the_watcher_tells_what_is_new_once_and_counts_for_the_icon() {
+    let mut setup = setup();
+    let first = setup.app.watch(false).unwrap();
+    assert_eq!(first.alerts, [], "what is already there is on the screen");
+    let waiting = first.waiting;
+
+    setup.fleet.silence("dev-1");
+    setup.restart();
+    let watched = setup.app.watch(false).unwrap();
+    let titles: Vec<_> = watched.alerts.iter().map(|a| a.title.as_str()).collect();
+    assert_eq!(titles, ["Environnement injoignable"]);
+    assert_eq!(watched.alerts[0].body, "dev-1");
+    assert!(watched.waiting > waiting);
+    // Not again, after a restart either.
+    setup.restart();
+    assert_eq!(setup.app.watch(false).unwrap().alerts, []);
+}
+
+#[test]
+fn the_choices_about_the_alerts_are_kept_and_written_only_once_changed() {
+    let setup = setup();
+    let file = setup.folder.path().join("ui.toml");
+    let on = setup.run("configuration", json!({}))["notifications"].clone();
+    assert_eq!(on["task_done"], json!(true));
+    assert_eq!(on["update"], json!(false));
+    setup.run("save_configuration", json!({"shortcuts_enabled": true}));
+    assert!(!fs::read_to_string(&file).unwrap().contains("notifications"));
+
+    let mut chosen = on;
+    chosen["tray"] = json!(false);
+    let saved = setup.run("save_configuration", json!({"notifications": chosen}));
+    assert_eq!(saved["notifications"], chosen);
+    assert!(!setup.app.notifications().unwrap().tray);
+    let bad = json!({"notifications": {"nonsense": true}});
+    assert_eq!(setup.code("save_configuration", bad), "invalid_request");
 }

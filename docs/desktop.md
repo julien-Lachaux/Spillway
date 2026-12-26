@@ -28,7 +28,9 @@ checks its list of commands, its permissions, its content security policy and it
   Escape goes back.
 - A screen about an environment that does not answer, or speaks another contract, says so above
   its content, with what to do.
-- The bell lists the latest unread notifications. The status bar sums up each environment and the
+- The bell lists the latest unread notifications: what still needs you, and what has ended (failed
+  runs, finished tasks, merged pull requests, updates). "Notifications" lists them all, and marks each
+  one read or unread. The status bar sums up each environment and the
   tasks, and ends with the client's version.
 - Keys: `Ctrl K` or `/` for the palette, `g` then a letter for a section, `n` for a new workspace,
   `t` for a new task, `?` for the list of keys, where all but `Ctrl K` can be changed. The arrows
@@ -36,7 +38,10 @@ checks its list of commands, its permissions, its content security policy and it
 - "Orchestrateur" has the tabs "Tâches", "Projets" (move a project) and "Processus". A task's page
   links its card, its pull request and the workspace where the work can be tried.
 - "Aperçu" leads to a new workspace or task and shows each project's orchestrator. "Journal"
-  filters by environment, project, agent, type and severity. A deploy key found revoked by a check
+  filters by environment, project, agent, type and severity. It shows the
+  attempts of the agents, the passes of the rules, and what changed in workspaces, environments and
+  projects. Those last changes are noticed by this application when it reads the environments: one made
+  while it was closed is dated when it opens. A deploy key found revoked by a check
   appears in "À traiter".
 - "Règles" shows, for one project, what starts each rule, what it launches and where, with a switch
   per environment and the history of its passes. Rules are written in the project
@@ -50,6 +55,27 @@ checks its list of commands, its permissions, its content security policy and it
   executable carries.
 - The first launch is a three-step wizard over the whole window (environment, GitHub, project). It
   opens while nothing is set up, until "Terminer". Each step can be skipped and resumed.
+
+## Alerts, icon and background
+
+"Configuration > Notifications et zone de notification" chooses what the system is told, and tests
+it. The application reads the environments every 2 minutes for that, window closed or not.
+
+- An alert says what happened and names the environment or the project, never a title, a branch or a
+  message: it can be shown on a locked screen. The detail is in the window.
+- The icon of the notification area shows how many tasks are at work and what waits for you. Its menu
+  opens the window, pauses the alerts until the application ends, and quits.
+- Closing the window leaves the application in the background while the icon is shown. Without the
+  icon, closing quits. **GNOME shows no icon without an extension** (such as AppIndicator); on Linux
+  the icon also needs `libayatana-appindicator3`.
+- Launching the application again brings back the window of the one that runs.
+- On Windows, the application writes its display name in the registry of the current account, without
+  which the system drops its alerts. There is no uninstaller: after deleting the application, remove
+  the key in PowerShell:
+
+  ```powershell
+  Remove-Item "HKCU:\Software\Classes\AppUserModelId\dev.spillway.desktop"
+  ```
 
 ## Setting up from the window
 
@@ -164,7 +190,8 @@ linked or run that way, tests included.
 
 ## Dependencies
 
-`tauri` and `tauri-build` are pinned to an exact version. CI runs `cargo deny` on both lockfiles
+`tauri`, `tauri-build` and `tauri-plugin-single-instance` are pinned to an exact version. The alerts use
+`notify-rust`, over the `dbus` crate `tauri` already uses on Linux; `winreg` is for Windows only. CI runs `cargo deny` on both lockfiles
 with `.github/deny.toml`.
 
 The shell's `Cargo.lock` also locks the dependencies of the workspace crates it uses, so a change

@@ -5,7 +5,7 @@ use std::fs;
 use std::path::Path;
 
 use serde_json::Value;
-use spillway_ui_commands::COMMANDS;
+use spillway_ui_commands::{COMMANDS, SHELL_COMMANDS};
 
 fn file(name: &str) -> String {
     let shell = Path::new(env!("CARGO_MANIFEST_DIR")).join("../spillway/src-tauri");
@@ -32,13 +32,16 @@ fn the_shell_declares_the_commands_of_the_core_and_no_other() {
         .iter()
         .map(|line| line.trim_matches(['"', ',']).to_string())
         .collect();
-    assert_eq!(declared, COMMANDS);
+    let all: Vec<&str> = COMMANDS.iter().chain(&SHELL_COMMANDS).copied().collect();
+    assert_eq!(declared, all);
 
     let registered: Vec<String> = block(&file("src/main.rs"), "commands! {", "}")
         .iter()
         .map(|line| line.split('(').next().unwrap_or_default().to_string())
         .collect();
     assert_eq!(registered, COMMANDS);
+    let own = format!("$($name),*, {}]", SHELL_COMMANDS.join(", "));
+    assert!(file("src/main.rs").contains(&own), "{own}");
 }
 
 #[test]
@@ -46,6 +49,7 @@ fn the_window_is_allowed_these_commands_only() {
     let capability = json("capabilities/main.json");
     let allowed: Vec<String> = COMMANDS
         .iter()
+        .chain(&SHELL_COMMANDS)
         .map(|name| format!("allow-{}", name.replace('_', "-")))
         .collect();
     assert_eq!(capability["permissions"], serde_json::json!(allowed));
