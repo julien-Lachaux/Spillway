@@ -190,9 +190,9 @@ pub fn import(store: &Store, folder: &Path, request: &Request) -> Result<Value, 
         environments::write_private(&environments::key_file(folder, &g.name), &text)
             .map_err(failed)?;
     }
-    environments::write_private(&matrix_file, matrix).map_err(failed)?;
-    // Last: it says that the rest is a copy.
+    // Before the matrix: it says that the rest is a copy, so an import cut short can be sent again.
     environments::write_copy(folder, &after).map_err(failed)?;
+    environments::write_private(&matrix_file, matrix).map_err(failed)?;
     for gone in before.iter().filter(|b| !known(&b.name)) {
         let _ = fs::remove_file(environments::key_file(folder, &gone.name));
     }
@@ -351,6 +351,22 @@ mod tests {
 
         environments::update(&world.folder(), |_| Ok(())).unwrap();
         world.refuses(json!({ "matrix": MATRIX }), "invalid_state");
+    }
+
+    #[test]
+    fn an_import_cut_short_can_be_sent_again_with_another_matrix() {
+        let world = World::new();
+        // A folder in its place: the matrix cannot be written.
+        let matrix = world.folder().join("routing.toml");
+        fs::create_dir_all(world.folder()).unwrap();
+        environments::write_copy(&world.folder(), &[]).unwrap();
+        fs::create_dir(&matrix).unwrap();
+        world.refuses(json!({ "matrix": MATRIX }), "runtime_error");
+        fs::remove_dir(&matrix).unwrap();
+        // Half written by the import that failed.
+        fs::write(&matrix, "# other").unwrap();
+        world.import(json!({ "matrix": MATRIX })).unwrap();
+        assert_eq!(world.text("routing.toml"), MATRIX);
     }
 
     #[test]
