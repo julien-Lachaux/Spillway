@@ -57,7 +57,7 @@ describe("one task", () => {
     const url = "https://demo-site-fix-login.dev.example.com";
     expect((await screen.findByRole("link", { name: url })).getAttribute("href")).toBe(url);
     expect(screen.getByText("Réussis")).toBeTruthy();
-    expect(screen.getByText("En attente", { selector: "dd" })).toBeTruthy();
+    expect(screen.getByText("En attente", { selector: "dd .badge" })).toBeTruthy();
   });
 
   it("makes a card address only of an id that is nothing else", async () => {

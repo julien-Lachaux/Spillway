@@ -14,6 +14,7 @@ import {
   levelName,
   reviewState,
   taskState,
+  taskText,
   taskType,
   testResult,
   text,
@@ -71,25 +72,29 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
     </template>
   </PageHeader>
 
-  <div v-if="task.state === 'failed'" class="reason">
+  <div v-if="task.state === 'failed'" class="banner">
     <p><strong>{{ text.taskFailedTitle }}</strong></p>
     <p v-if="task.error">{{ task.error }}</p>
   </div>
   <p v-else-if="task.error" class="reason">{{ task.error }}</p>
-  <div v-if="task.waiting_reason === 'approval'" class="reason">
-    <p v-if="task.level === 5"><strong>{{ text.level5Title }}</strong></p>
-    <p>{{ text.waitsFor(waitingReason[task.waiting_reason]) }}</p>
-    <p v-if="reachable">
-      <ActionButton
-        :label="task.level === 5 ? text.approveLevel5 : text.approveTask"
-        tone="primary"
-        :done="text.approved"
-        :action="() => client.approveTask(tracked.orchestrator, task.id)"
-      />
-    </p>
+  <div v-if="task.waiting_reason === 'approval'" class="banner split" data-severity="warning">
+    <div>
+      <p v-if="task.level === 5"><strong>{{ text.level5Title }}</strong></p>
+      <p>{{ text.waitsFor(waitingReason[task.waiting_reason]) }}</p>
+    </div>
+    <ActionButton
+      v-if="reachable"
+      :label="task.level === 5 ? text.approveLevel5 : text.approveTask"
+      tone="primary"
+      :done="text.approved"
+      :action="() => client.approveTask(tracked.orchestrator, task.id)"
+    />
   </div>
-  <p v-else-if="task.waiting_reason" class="detail">{{ text.waitsFor(waitingReason[task.waiting_reason]) }}</p>
-  <div v-if="task.state === 'review' && task.review" class="reason">
+  <div v-else-if="task.waiting_reason" class="banner" data-severity="warning">
+    <p><strong>{{ taskText.waitingTitle }}</strong></p>
+    <p>{{ text.waitsFor(waitingReason[task.waiting_reason]) }}</p>
+  </div>
+  <div v-if="task.state === 'review' && task.review" class="banner" data-severity="warning">
     <p><strong>{{ text.reviewWaitingTitle }}</strong></p>
     <p>{{ text.reviewWaiting(task.review.reviewer) }}</p>
   </div>
@@ -102,13 +107,13 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
       </section>
 
       <section class="card" aria-labelledby="task-progress">
-        <h2 id="task-progress">{{ text.progress }}</h2>
-        <p>
-          {{ text.percent(task.progress.percent) }}
-          <progress max="100" :value="task.progress.percent" :aria-label="text.progressBar"></progress>
-        </p>
-        <ul v-if="task.progress.done.length || task.progress.current">
-          <li v-for="(step, index) in task.progress.done" :key="index">
+        <div class="card-head">
+          <h2 id="task-progress">{{ text.progress }}</h2>
+          <span class="detail">{{ text.percent(task.progress.percent) }}</span>
+        </div>
+        <progress max="100" :value="task.progress.percent" :data-task="task.state" :aria-label="text.progressBar"></progress>
+        <ul v-if="task.progress.done.length || task.progress.current" class="checklist">
+          <li v-for="(step, index) in task.progress.done" :key="index" data-done>
             <span aria-hidden="true">✓</span> {{ step }} <span class="visually-hidden">{{ text.stepFinished }}</span>
           </li>
           <li v-if="task.progress.current">
@@ -119,11 +124,11 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
 
       <section class="card" aria-labelledby="task-log">
         <h2 id="task-log">{{ text.taskLog }}</h2>
-        <ul v-if="task.log.length">
-          <li v-for="(entry, index) in task.log" :key="index">
+        <div v-if="task.log.length" class="log" role="log" tabindex="0" aria-labelledby="task-log">
+          <div v-for="(entry, index) in task.log" :key="index">
             <time :datetime="entry.at">{{ dateTime(entry.at) }}</time> {{ entry.message }}
-          </li>
-        </ul>
+          </div>
+        </div>
         <p v-else class="detail">{{ text.noTaskLog }}</p>
       </section>
 
@@ -132,7 +137,9 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
         <template v-if="task.result">
           <dl>
             <dt>{{ text.filesChanged }}</dt>
-            <dd>{{ text.filesSummary(files.length, sum("added"), sum("removed")) }}</dd>
+            <dd class="totals">
+              {{ files.length }} (<span class="added">+{{ sum("added") }}</span> <span class="removed">−{{ sum("removed") }}</span>)
+            </dd>
             <dt>{{ text.tests }}</dt>
             <dd>{{ testResult(task.result.tests) }}</dd>
           </dl>
@@ -193,7 +200,9 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
           <dt>{{ text.reviewer }}</dt>
           <dd>{{ task.review.reviewer }}</dd>
           <dt>{{ text.state }}</dt>
-          <dd>{{ reviewState(task.review.state) }}</dd>
+          <dd>
+            <span class="badge" :data-severity="task.review.state === 'accepted' ? 'ok' : 'warning'">{{ reviewState(task.review.state) }}</span>
+          </dd>
           <template v-if="task.review.remarks.length">
             <dt>{{ text.remarks }}</dt>
             <dd v-for="(remark, index) in task.review.remarks" :key="index">{{ remark }}</dd>
@@ -251,9 +260,9 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
               </tr>
             </tbody>
           </table>
-          <p class="detail">{{ text.attemptNote }}</p>
         </template>
         <p v-else class="detail">{{ text.noAttempt }}</p>
+        <p class="detail">{{ text.attemptNote }}</p>
       </section>
     </div>
   </div>
@@ -274,6 +283,45 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
 }
 
 progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--color-ok);
+}
+
+progress[data-task="running"],
+progress[data-task="waiting"] {
   accent-color: var(--color-accent);
+}
+
+progress[data-task="failed"] {
+  accent-color: var(--color-danger);
+}
+
+.columns > div {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.checklist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.checklist li {
+  padding: 3px 0;
+}
+
+.checklist [data-done] > [aria-hidden] {
+  color: var(--color-ok);
+}
+
+.added {
+  color: var(--color-ok);
+}
+
+.removed {
+  color: var(--color-danger);
 }
 </style>

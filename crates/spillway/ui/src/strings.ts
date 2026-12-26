@@ -396,7 +396,6 @@ export const text = {
   progressBar: "Avancement de la tâche",
   noResultYet: "Pas de résultat : la tâche n'est pas terminée.",
   filesChanged: "Fichiers modifiés",
-  filesSummary: (files: number, added: number, removed: number) => `${files} (+${added} −${removed})`,
   filesDetail: "Détail des fichiers",
   tests: "Tests",
   links: "Liens",
@@ -811,4 +810,8 @@ export const workspaceText = {
   remove: "Supprimer",
   createdBy: (when: string, by: string) => `${when} par ${by}`,
   lastLines: "200 dernières lignes au plus",
+};
+
+export const taskText = {
+  waitingTitle: "La tâche attend",
 };

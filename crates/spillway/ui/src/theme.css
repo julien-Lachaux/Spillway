@@ -1909,3 +1909,11 @@ td.worktree {
 .card.kv dl {
   grid-template-columns: minmax(0, 150px) minmax(0, 1fr);
 }
+
+.banner.split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
