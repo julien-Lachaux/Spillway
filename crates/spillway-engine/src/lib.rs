@@ -5,6 +5,7 @@
 //! [`Capabilities`], never on the engine kind.
 //!
 //! - [`agent`]: the container of a containerised agent.
+//! - [`application`]: the containers an isolated project declares for a workspace.
 //! - [`gateway`]: the only way out of an isolated container.
 //! - [`instance`]: the application a runner starts for a project's end-to-end tests.
 //! - [`posture`]: the security audit of containers that a project command started.
@@ -13,6 +14,7 @@
 //! - `testing` (feature `testing`): `FakeEngine` and the conformance suite.
 
 pub mod agent;
+pub mod application;
 mod capabilities;
 mod engine;
 mod error;

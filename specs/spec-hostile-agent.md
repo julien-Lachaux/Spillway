@@ -148,8 +148,8 @@ agent, as `container` does today.
 
 Built on 2026-12-26, without the broker: `spec-container-engine.md`, section 7.2, and `spillway-env`
 (`docs`, "Agents in containers"). An isolated agent has no door to `spillway-env` at all, which is
-stricter; it cannot restart its workspace nor submit its runs. A project that declares `workspace.up`
-gets no workspace in this mode until step 3 is built.
+stricter; it cannot restart its workspace nor submit its runs. The application of its workspace is
+step 3's.
 
 - Created through the engine trait, which cannot express a privileged container, the
   environment's network or an engine socket. Read-only root, all capabilities dropped,
@@ -183,7 +183,11 @@ workspace only (read it, restart it, read its logs, submit its runs) and refuses
 
 ### Step 3: no project code on the environment (container mode)
 
-Described, not to be built now.
+Built on 2026-12-26 for the workspace's containers (`spec-container-engine.md`, section 7.3): the project
+declares them in `workspace.containers`. Not built: image builds (the operator pulls the images), and
+the runs in containers. Two choices are stricter than the text below: the proxy is not on the network
+of the workspace, a front of Spillway's own forwards to it; and these containers have no way out, not
+even to the domain names the agent may reach.
 
 For a project with `agents.isolation = "container"`:
 

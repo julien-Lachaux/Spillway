@@ -11,7 +11,7 @@ use super::approval::Hook;
 use super::git::Git;
 use super::project::{self, Definition};
 use super::store::{canonical, Record};
-use super::{agent, engine_error, runtime, tests_run, up, Context, Output};
+use super::{agent, application, engine_error, runtime, tests_run, up, Context, Output};
 
 #[derive(Debug, Serialize)]
 pub struct RemovedObject {
@@ -81,6 +81,7 @@ pub async fn run(context: &Context<'_>, slug: &str, force: bool) -> Result<Outpu
                 git.prune_worktrees(&project.repo).await?;
             }
             agent::forget(context, slug)?;
+            application::forget(context, slug)?;
             tests_run::forget(context, slug)?;
             context.store.delete(slug)?;
             Ok(Output::Down(Removal {
