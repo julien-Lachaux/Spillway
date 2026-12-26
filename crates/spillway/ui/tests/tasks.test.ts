@@ -29,6 +29,15 @@ describe("the list of tasks", () => {
     expect(link("Carte Trello")).toBe("https://trello.com/c/c1");
   });
 
+  it("announces a branch to create only for a task still waiting", async () => {
+    const tasks = await changed("t-2", { branch: null });
+    const screen = mount(fakeClient({ tasks }), "#/tasks");
+    const { title, level } = tasks[1]!.task;
+    const row = (await screen.findByRole("link", { name: title })).closest("tr")!;
+    expect(within(row).getByText(`niveau ${level}`)).toBeTruthy();
+    expect(within(row).queryByText(/branche à créer/)).toBeNull();
+  });
+
   it("clears filters that match nothing, and keeps the focus", async () => {
     const user = userEvent.setup();
     const screen = mount(fakeClient(), "#/tasks");

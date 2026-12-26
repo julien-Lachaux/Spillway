@@ -360,7 +360,9 @@ export const text = {
   orchestratorState: { running: "En marche", stopped: "Arrêté", unknown: "État inconnu" },
   noOrchestrator: "Aucun orchestrateur.",
   taskColumns: ["Tâche", "Projet", "État", "Modèle", "Environnement d'exécution", "Atelier", "Liens"],
-  branchLevel: (branch: string | null, level: number) => `${branch ?? "branche à créer"} · niveau ${level}`,
+  /** Only a task still waiting has its branch to create: after that, an unknown one is left out. */
+  branchLevel: (branch: string | null, level: number, waiting: boolean) =>
+    [branch ?? (waiting ? "branche à créer" : null), `niveau ${level}`].filter(Boolean).join(" · "),
   noWorkspaceYet: "Aucun",
   noCard: "Sans carte",
   trelloCard: "Carte Trello",
