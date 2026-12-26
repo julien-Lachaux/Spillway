@@ -7,8 +7,8 @@ sur un environnement distant). Il ne pose jamais de question. Les résultats von
 
 Implémentés aujourd'hui : `version`, `environment info|check|stats|history`,
 [`metrics collect|install`](#historique-du-cpu-et-de-la-mémoire), [`journal export`](#journal-des-tentatives),
-[`run list|output`](#runs-dun-runner), les commandes [`repo`](#dépôts-et-clés-de-déploiement) et
-[`identity`](#identité-git), `workspace list|show|up|down|stats|logs`, `worktree list|remove`, `route list|remove` et
+[`run list|output`](#runs-dun-runner), les commandes [`repo`](#dépôts-et-clés-de-déploiement),
+[`group`](#groupes-et-contexte-partagé) et [`identity`](#identité-git), `workspace list|show|up|down|stats|logs`, `worktree list|remove`, `route list|remove` et
 [`project approve`](#approbation-des-commandes-du-projet), et
 `environment request-limit|request-update|request-roles|request-runner`
 ([demandes](#demandes-et-service-de-mise-à-jour)), [`install`](install.md) et `self-update`.
@@ -124,6 +124,33 @@ attendue de la disposition.
 
 Arguments RPC : `url`, `rotate`, `project`, `force`, `group` (`null` pour la racine).
 
+## Groupes et contexte partagé
+
+Un groupe réunit les projets d'un même produit, avec une description et, si vous le voulez, un contexte partagé : un dépôt
+cloné dans `<group>/context/`, que ses workspaces peuvent monter en lecture seule ([spec](../../specs/spec-groups.md)).
+
+```bash
+spillway-env group set shop --description "Site and API" --context https://github.com/acme/shop-context
+spillway-env repo prepare https://github.com/acme/shop-context   # then add the key, without write access
+spillway-env group sync shop --context https://github.com/acme/shop-context   # clones it; again later, to update it
+spillway-env group list
+spillway-env group set shop --description "Site and API" --no-context
+```
+
+`set` crée le groupe ou remplace les deux valeurs. Changer ou retirer le contexte supprime son clone, et sa clé quand rien
+d'autre ne l'utilise ; la réponse nomme la clé à supprimer sur la forge. C'est refusé tant que le groupe a des workspaces
+(`repo_in_use`), ou quand le clone contient un travail absent du dépôt distant (`worktree_dirty`). `sync` refuse aussi un tel
+clone, et ne se lance jamais tout seul.
+
+La description et le contexte sont gardés dans `<group>/.spillway-group`, où les agents peuvent écrire. `sync` prend donc le
+dépôt que vous attendez, et refuse quand le fichier en nomme un autre (`invalid_request`) ; `updated_at` est une information, pas
+une preuve.
+
+Quiconque peut écrire dans le dépôt du contexte influence tous les projets du groupe : relisez ses modifications, et gardez sa
+clé de déploiement en lecture seule.
+
+Arguments RPC : `name`, `description`, `context` (une URL, ou `null`).
+
 ## Identité Git
 
 ```bash
@@ -159,8 +186,10 @@ spillway-env route remove <host or URL>
 `up` crée le worktree, lance la commande `workspace.up` de `.spillway/project.toml` (une liste argv, lancée depuis le
 worktree sans shell), contrôle les conteneurs, écrit la route et attend l'URL. L'appeler de nouveau relance la commande. La
 commande reçoit `SPILLWAY_WORKSPACE_SLUG|NAME|HOST|URL`, `SPILLWAY_ENV_NAME`, `SPILLWAY_EDGE_NETWORK`,
-`SPILLWAY_RUNNER` (vide sans runner) et `SPILLWAY_CONTAINER_CPUS|MEMORY|PIDS|CAPABILITIES`, plus un environnement minimal (`HOME`,
-le `PATH` du système, la session utilisateur) : rien d'autre de l'appelant. Son délai est le `timeout_seconds` du projet, sinon
+`SPILLWAY_RUNNER` (vide sans runner) et `SPILLWAY_CONTAINER_CPUS|MEMORY|PIDS|CAPABILITIES`, dans un groupe dont le
+[contexte partagé](#groupes-et-contexte-partagé) est cloné `SPILLWAY_GROUP_CONTEXT` (son dossier, à monter en lecture seule :
+`--volume "$SPILLWAY_GROUP_CONTEXT:/context:ro"`), plus un environnement minimal (`HOME`, le `PATH` du système, la session
+utilisateur) : rien d'autre de l'appelant. Son délai est le `timeout_seconds` du projet, sinon
 `SPILLWAY_HOOK_TIMEOUT_SECONDS` (300), et jamais plus de `SPILLWAY_HOOK_TIMEOUT_MAX_SECONDS` (1800). Sans `workspace.up`, le
 workspace n'est qu'un worktree et n'a pas d'URL.
 
@@ -666,8 +695,9 @@ spillway-env run list [--project <project>] [--limit <n>] [--json]
 spillway-env run output <id> [--tail <n>] [--json]
 ```
 
-Les deux ne font que lire l'état de la [file des runs](../../specs/spec-runq.md) dans `~/runq`, sur un environnement qui a le rôle
-`runner` (tout autre répond `invalid_request`).
+Les deux ne font que lire l'état de la [file des runs](../../specs/spec-runq.md), sur un environnement qui a le rôle
+`runner` (tout autre répond `invalid_request`). Son dossier est `SPILLWAY_RUNQ_HOME` dans les réglages, `~/runq` sans lui. Une file
+absente ou illisible est une erreur (`not_configured` quand elle n'est pas installée), jamais une liste vide.
 
 `run.list` (arguments `project` et `limit`, 50 par défaut et 500 au plus) donne `runs`, le dernier arrivé en premier :
 
@@ -679,7 +709,7 @@ Les deux ne font que lire l'état de la [file des runs](../../specs/spec-runq.md
 | `state` | `waiting`, `running`, `done` (code 0), `failed` (tout autre), `cancelled`, `timeout`, `disconnected` |
 | `exit_code` | `null` tant que le run n'est pas fini ; 124 pour `timeout`, 130 pour `cancelled` et `disconnected` |
 | `started_at`, `finished_at` | UTC ; `null` tant que ce n'est pas atteint |
-| `source` | d'où vient la demande : l'adresse du client, ou `local`. Pas le nom d'un environnement, que la file ne connaît pas |
+| `source` | le nom que le runner a donné au client qui a envoyé le run. Sur un runner installé à la main, son adresse ; `local` pour un run lancé sur le runner lui-même |
 
 Un run annulé avant d'avoir démarré ne laisse aucune trace. L'historique est lu sur ses 4 derniers Mio.
 
@@ -745,6 +775,7 @@ aucune commande ne le lit ni ne le collecte.
 | `repo.prepare` | `rotate` (le projet de l'URL est le `target` ; l'URL n'est jamais gardée) |
 | `repo.clone`, `identity.setup` | aucun |
 | `repo.remove` / `repo.move` | `project`, `force` / `project`, `group` |
+| `group.set`, `group.sync` | `name` |
 | `project.approve` | `project`, `workspace` |
 | `environment.request-*` | `max_workspaces`, `max_runs`, `version`, `roles`, `runner` |
 | `setup` / `install` | `name`, `port`, `runner` / `version`, `roles` |
@@ -783,10 +814,13 @@ Refus, avec leur raison :
   runs attendent ;
 - une version qui n'est pas plus récente, ou une pré-version (`update_refused`) ;
 - les rôles : plus aucun, `sensei`, retirer `dev` alors que des workspaces existent, retirer `runner` alors que sa file n'est pas vide
-  ou qu'un fichier de clés du compte des agents (`/etc/ssh/authorized_keys/<account>`, géré par root, ou `~/.ssh/authorized_keys`)
+  ou ne peut pas être lue, ou qu'un fichier de clés du compte des runs ou des agents (`/etc/ssh/authorized_keys/<account>`, géré par root, ou `~/.ssh/authorized_keys`)
   contient une clé `runq-gate` (un environnement `dev` est rattaché) ;
 - un runner : un environnement ne peut pas vérifier le rôle d'un autre, donc seuls `null`, le runner déjà rattaché, ou lui-même (avec le
   rôle `runner`) sont acceptés. Pour en rattacher un autre, root lance `runq-client-setup.sh` pour la clé et modifie `SPILLWAY_RUNNER`.
+
+Ajouter le rôle `runner` ne fait que le déclarer : `environment check` échoue à sa vérification `queue` tant que root n'a pas lancé
+[`bootstrap.sh`](../../scripts/vps-dev-setup/README.md#run-queue-install-a-runner), qui crée le compte des runs et la file.
 
 Ajouter le rôle `orchestrator` installe `spillway-orchestrator` à la version en place ; le retirer supprime le binaire.
 
@@ -874,6 +908,8 @@ l'appelant ne les remplacent pas.
 | `SPILLWAY_MAX_RUNS`, `..._CEILING` | 1, 4 | runs en parallèle (rôle `runner`) |
 | `SPILLWAY_AUTO_UPDATE` | `patch` | `off`, `patch` ou `minor` |
 | `SPILLWAY_ROLES` | non déclaré | `dev`, `runner`, `orchestrator`, `sensei`, séparés par des virgules |
+| `SPILLWAY_RUNNER_USER` | aucun | compte des runs (rôle `runner`), écrit par `bootstrap.sh` |
+| `SPILLWAY_RUNQ_HOME` | `~/runq` | dossier de la file des runs (rôle `runner`), écrit par `bootstrap.sh` |
 | `SPILLWAY_HOOK_TIMEOUT_SECONDS` | 300 | délai d'une commande de projet qui n'en demande pas, 1 à 86400 |
 | `SPILLWAY_HOOK_TIMEOUT_MAX_SECONDS` | 1800 | le plus qu'obtient une commande de projet, 1 à 86400 |
 | `SPILLWAY_RUNNER` | aucun | runner auquel un environnement `dev` confie ses runs |
@@ -898,5 +934,5 @@ spillway-env setup --runner runner-1     # as root; --runner and --agent-user ar
 ```
 
 Tant qu'aucun rôle n'est déclaré, `environment info` répond `roles: null` et `environment check` lance les vérifications `proxy` et
-`isolation`.
-<!-- translates: 0c4bbbdafa5cedcfcae844c9155208994e23bc84 -->
+`isolation`. La vérification `queue` se lance là où le rôle `runner` est déclaré.
+<!-- translates: 469386e87d198cd8c1e25c55cba2bc806fadceb8 -->
