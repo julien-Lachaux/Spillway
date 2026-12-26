@@ -7,8 +7,9 @@ use std::process::ExitCode;
 
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
+use spillway_common::envelope::ErrorCode;
 use spillway_common::environment::Role;
-use spillway_routing::plain;
+use spillway_routing::{is_project_id, plain, LoadError};
 
 use crate::client::{self, Environment, Problem};
 use crate::env::{
@@ -25,11 +26,31 @@ Commands:
   assign <project> <env>...
               the orchestrator starts managing the project; its tasks run on the
               environments given, in this order
+  stop <project>
+              its waiting tasks are no longer given out and its rules no longer start;
+              the other projects go on
+  start <project>
+              the orchestrator works on it again
+  configure <orchestrator> [<env>...]
+              copy to a remote orchestrator the matrix, without the other projects, and
+              the environments given with their host keys; prints the line that authorizes
+              its key on each of them, for its projects only. Without environments, those
+              it already has are kept
   status      the projects each orchestrator manages; changes nothing
 
 Options of status:
   --orchestrator <env>   only that one (default: every known environment)
   --json                 for tools
+
+Options of stop and start:
+  --orchestrator <env>   the environment the orchestrator runs on (default: local)
+  --stop-tasks           (stop) also stop the tasks at work: they wait again. Without it,
+                         a project with tasks at work is not stopped
+
+Options of configure:
+  --projects <a,b>       projects it will manage, besides those it manages now
+  --shared-agents        accept a machine that also has the role dev: its agents can then
+                         read the key and use it on every environment that authorizes it
 
 Options of assign:
   --orchestrator <env>   the environment the orchestrator runs on (default: local)
@@ -43,7 +64,8 @@ status lists an unreachable environment as such and still succeeds, unless it is
 named with --orchestrator.
 ";
 
-const OWN_OPTIONS: [&str; 2] = ["--max-attempts", "--session-timeout"];
+const ASSIGN_OPTIONS: [&str; 2] = ["--max-attempts", "--session-timeout"];
+const PROJECTS: &str = "--projects";
 
 /// The options of one command that the other command lines do not have.
 pub struct Options(Vec<(&'static str, String)>);
@@ -92,7 +114,7 @@ impl Options {
 }
 
 pub fn orchestrator(args: impl Iterator<Item = OsString>) -> ExitCode {
-    let (options, rest) = Options::take(args, &OWN_OPTIONS);
+    let (options, rest) = Options::take(args, &[&ASSIGN_OPTIONS[..], &[PROJECTS]].concat());
     finish(rest.into_iter(), HELP, |line| run(line, &options?))
 }
 
@@ -100,6 +122,16 @@ fn run(line: &Line, options: &Options) -> Result<String, Failure> {
     let words: Vec<&str> = line.words.iter().map(String::as_str).collect();
     let (project, names) = match words.as_slice() {
         ["assign", project, names @ ..] => (project, names),
+        [verb @ ("stop" | "start"), project] => {
+            options.allow(&[])?;
+            return stop_or_start(line, *verb == "stop", project);
+        }
+        ["configure", target, names @ ..] => {
+            options.allow(&[PROJECTS])?;
+            line.allow(&[], &["--shared-agents"])?;
+            let shared = line.flag("--shared-agents");
+            return configure(target, names, options.value(PROJECTS), shared);
+        }
         ["status"] => {
             options.allow(&[])?;
             line.allow(&["--orchestrator"], &[])?;
@@ -107,13 +139,15 @@ fn run(line: &Line, options: &Options) -> Result<String, Failure> {
         }
         _ => {
             return Err(usage(
-                "expected 'assign <project> <env>...' or 'status' (see --help)",
+                "expected 'assign <project> <env>...', 'stop <project>', 'start <project>', \
+                 'configure <orchestrator> [<env>...]' or 'status' (see --help)",
             ))
         }
     };
     if names.is_empty() {
         return Err(usage("assign needs at least one environment"));
     }
+    options.allow(&ASSIGN_OPTIONS)?;
     line.allow(&["--orchestrator"], &[])?;
     operator_only(&actor())?;
     let number = |name: &str| {
@@ -156,6 +190,178 @@ fn run(line: &Line, options: &Options) -> Result<String, Failure> {
     ))
 }
 
+fn stop_or_start(line: &Line, stop: bool, project: &str) -> Result<String, Failure> {
+    let flags: &[&str] = if stop { &["--stop-tasks"] } else { &[] };
+    line.allow(&["--orchestrator"], flags)?;
+    operator_only(&actor())?;
+    let target = find(line.value("--orchestrator").unwrap_or(LOCAL))?;
+    let mut args = Map::new();
+    args.insert("project".into(), json!(project));
+    if line.flag("--stop-tasks") {
+        args.insert("stop_tasks".into(), json!(true));
+    }
+    let command = if stop {
+        "project.stop"
+    } else {
+        "project.start"
+    };
+    let answer = target
+        .orchestrator(command, args, &actor())
+        .map_err(|problem| {
+            let mut failure = of(&target.name, &problem);
+            if matches!(&problem, Problem::Refused(e) if e.code == ErrorCode::TasksRunning) {
+                failure
+                    .message
+                    .push_str("; --stop-tasks stops them, and they wait again");
+            }
+            failure
+        })?;
+    let project = plain(project);
+    if !stop {
+        return Ok(format!("{project}: started on {}\n", target.name));
+    }
+    let halted = answer["tasks"].as_array().map_or(0, Vec::len);
+    Ok(format!(
+        "{project}: stopped on {}, {halted} task(s) at work put back to waiting\n",
+        target.name
+    ))
+}
+
+/// Give a remote orchestrator what it needs of this workstation, and nothing else of it.
+fn configure(
+    target: &str,
+    names: &[&str],
+    projects: Option<&str>,
+    shared_agents: bool,
+) -> Result<String, Failure> {
+    operator_only(&actor())?;
+    if target == LOCAL {
+        return Err(usage(
+            "the local orchestrator already uses the configuration of this workstation",
+        ));
+    }
+    let target = find(target)?;
+    let folder = environments::folder().map_err(failed)?;
+    let mut given = Vec::new();
+    for name in names {
+        if *name == LOCAL {
+            return Err(usage(
+                "'local' is this workstation: a remote orchestrator cannot reach it",
+            ));
+        }
+        let Some(named) = find(name)?.remote else {
+            continue;
+        };
+        let host_key = std::fs::read_to_string(environments::key_file(&folder, name))
+            .map_err(|e| failed(format!("cannot read the host key of {name}: {e}")))?;
+        given.push(json!({
+            "name": named.name, "address": named.address,
+            "fingerprint": named.fingerprint, "host_key": host_key,
+        }));
+    }
+    let text = matrix()?;
+    check_role(&target)?;
+    let projects = projects_of(&target, projects)?;
+    let matrix = matrix_of(&text, &projects)?;
+    let mut args = Map::new();
+    args.insert("matrix".into(), json!(matrix));
+    if !given.is_empty() {
+        args.insert("environments".into(), json!(given));
+    }
+    // An older orchestrator does not know this argument.
+    if shared_agents {
+        args.insert("shared_agents".into(), json!(true));
+    }
+    let answer = target
+        .orchestrator("configuration.import", args, &actor())
+        .map_err(|p| of(&target.name, &p))?;
+    let known: Vec<String> =
+        client::typed(answer["environments"].clone()).map_err(|p| of(&target.name, &p))?;
+    // It comes from the other machine and is to be pasted as root.
+    let key = answer["public_key"]
+        .as_str()
+        .filter(|key| is_public_key(key))
+        .ok_or_else(|| failed("the orchestrator did not answer with a public key"))?;
+    let known = if known.is_empty() {
+        "none yet".into()
+    } else {
+        plain(&known.join(", "))
+    };
+    Ok(format!(
+        "{}: configured. Environments: {known}. Projects: {}\n\
+         On each of them, as root, write these two lines to \
+         /etc/spillway/orchestrator-clients/{}.pub, then run 'bootstrap.sh keys'. Never paste \
+         the key in an authorized_keys file: alone, it opens a shell. Where a project is in a \
+         group, write <group>/<project>:\n\
+         # projects: {}\n\
+         {key}\n",
+        target.name,
+        projects.join(", "),
+        target.name,
+        projects.join(" ")
+    ))
+}
+
+/// The projects the orchestrator manages now, and those given. They go into the line that root
+/// pastes: each one is checked, whoever named it.
+fn projects_of(target: &Environment, given: Option<&str>) -> Result<Vec<String>, Failure> {
+    let status = ask_status(target).map_err(|p| of(&target.name, &p))?;
+    let managed: Vec<Managed> =
+        client::typed(status["projects"].clone()).map_err(|p| of(&target.name, &p))?;
+    let mut projects: Vec<String> = managed.into_iter().map(|p| p.project).collect();
+    projects.extend(
+        given
+            .into_iter()
+            .flat_map(|g| g.split(','))
+            .map(String::from),
+    );
+    projects.sort();
+    projects.dedup();
+    if let Some(wrong) = projects.iter().find(|p| !is_project_id(p)) {
+        return Err(usage(format!("'{}' is not a project", plain(wrong))));
+    }
+    if projects.is_empty() {
+        return Err(usage(format!(
+            "this orchestrator manages no project yet: name them with {PROJECTS}"
+        )));
+    }
+    Ok(projects)
+}
+
+/// The matrix with these projects only, and without its comments. A project it does not name is
+/// private and has no default level.
+fn matrix_of(text: &str, projects: &[String]) -> Result<String, Failure> {
+    let cannot = |_| failed("the matrix cannot be rewritten");
+    let mut matrix: toml::Table = text.parse().map_err(|_| cannot(()))?;
+    if let Some(toml::Value::Table(listed)) = matrix.get_mut("projects") {
+        listed.retain(|name, _| projects.iter().any(|p| p == name));
+    }
+    toml::to_string(&matrix).map_err(|_| cannot(()))
+}
+
+fn is_public_key(text: &str) -> bool {
+    text.strip_prefix("ssh-ed25519 ").is_some_and(|key| {
+        !key.is_empty()
+            && key
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
+    })
+}
+
+/// The matrix file of this workstation, checked.
+fn matrix() -> Result<String, Failure> {
+    let path = spillway_routing::default_path(&|name| std::env::var_os(name)).map_err(failed)?;
+    spillway_routing::load(&path).map_err(|e| {
+        failed(match e {
+            LoadError::Unusable(why) | LoadError::Io(why) => why,
+            LoadError::Invalid(_) => {
+                "the matrix is refused: see 'spillway routing check'".to_string()
+            }
+        })
+    })?;
+    std::fs::read_to_string(&path).map_err(|e| failed(format!("cannot read the matrix: {e}")))
+}
+
 /// What each orchestrator says it manages. Read only.
 fn status(line: &Line) -> Result<String, Failure> {
     let asked = line.value("--orchestrator");
@@ -183,6 +389,8 @@ fn status(line: &Line) -> Result<String, Failure> {
                     rows.push([name, state, "-", "-", "-"].map(String::from).into());
                 }
                 for p in projects {
+                    // A project can be stopped alone.
+                    let state = p.stopped_at.map_or(state, |_| "stopped");
                     rows.push(vec![
                         name.into(),
                         state.into(),
@@ -234,6 +442,8 @@ struct Managed {
     project: String,
     environments: Vec<String>,
     assigned_at: String,
+    #[serde(default)]
+    stopped_at: Option<String>,
 }
 
 fn ask_status(environment: &Environment) -> Result<Value, Problem> {
@@ -261,7 +471,7 @@ fn runs_none(environment: &Environment, problem: &Problem) -> bool {
         // No orchestrator is installed on this workstation.
         Problem::Unreachable(why)
             if environment.remote.is_none()
-                && why.starts_with("cannot start spillway-orchestrator") =>
+                && spillway::programs::is_missing(&why.why, "spillway-orchestrator") =>
         {
             true
         }
@@ -353,6 +563,45 @@ mod tests {
     fn an_own_option_needs_one_value() {
         for args in [&["--title"][..], &["--title", "a", "--title", "b"]] {
             assert_eq!(taken(args).0.err().unwrap().status, 2, "{args:?}");
+        }
+    }
+
+    #[test]
+    fn the_matrix_leaves_without_the_other_projects() {
+        let text = include_str!("../../spillway-routing/examples/routing.toml");
+        let sent = matrix_of(text, &["example-public-project".into()]).unwrap();
+        assert!(!sent.contains("example-project"), "{sent}");
+        assert!(!sent.contains('#'), "{sent}");
+        let (all, sent) = (
+            spillway_routing::Matrix::parse(text).unwrap(),
+            spillway_routing::Matrix::parse(&sent).unwrap(),
+        );
+        assert_eq!(all.levels, sent.levels);
+        for level in 1..=all.top_level() {
+            for lane in [
+                spillway_routing::Lane::Agent,
+                spillway_routing::Lane::Single,
+            ] {
+                assert_eq!(all.models_at(level, lane), sent.models_at(level, lane));
+            }
+        }
+        assert_eq!(all.parameters, sent.parameters);
+        assert_eq!(all.level_5_agents(), sent.level_5_agents());
+        assert!(!sent.project_is_private("example-public-project"));
+        assert!(sent.project_is_private("example-project"));
+    }
+
+    #[test]
+    fn a_public_key_holds_nothing_else() {
+        assert!(is_public_key("ssh-ed25519 AAAAC3Nz+/="));
+        for bad in [
+            "",
+            "ssh-ed25519 ",
+            "ssh-rsa AAAA",
+            "ssh-ed25519 AAAA\nssh-ed25519 BBBB",
+            "command=\"sh\" ssh-ed25519 AAAA",
+        ] {
+            assert!(!is_public_key(bad), "{bad:?}");
         }
     }
 

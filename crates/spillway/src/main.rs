@@ -13,7 +13,8 @@ mod schedule;
 mod task;
 
 use spillway::{
-    client, deploy, enroll, environments, failure, github, github_app, moving, transport, versions,
+    client, deploy, enroll, environments, failure, github, github_app, mode, moving, publish,
+    transport, versions,
 };
 use std::ffi::OsString;
 use std::process::ExitCode;
@@ -29,7 +30,7 @@ Commands (implemented progressively, see specs/):
   project ...    put a repository on an environment (create, deploy, key, ls)
   github ...     the link to GitHub (link, status, unlink, repos)
   orchestrator   give a project to an orchestrator (assign, status)
-  task ...       the tasks (link, publish, sync, done, move)
+  task ...       the tasks (link, publish, review, sync, done, move)
   routing ...    the model matrix (show, check, review, proposals, schedule)
 
 Options:

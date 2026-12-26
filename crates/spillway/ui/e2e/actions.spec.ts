@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { axeViolations, expect, open, test, title } from "./fixtures";
+import { axeViolations, expect, holdWithPointer, open, test, title } from "./fixtures";
 
 const remove = "Supprimer l'atelier";
 const clean = "#/workspaces/local%2Fdemo-lib-docs-readme";
@@ -66,7 +66,7 @@ test.describe("the confirm dialog", () => {
 
   test("shows why a removal is refused", async ({ page }) => {
     await open(page, dirty);
-    await button(page, remove).click({ delay: 900 });
+    await holdWithPointer(page, button(page, remove));
     await dialog(page).getByRole("button", { name: "Supprimer", exact: true }).click();
     await expect(page.getByRole("alert")).toHaveText("L'action a échoué : worktree_dirty Que faire ?");
     await expect(title(page)).toHaveText("fix/login");
@@ -102,16 +102,21 @@ test("runs the actions that need no confirmation", async ({ page }) => {
   const name = "Environnement dev-server-2 injoignable";
   await page.getByRole("button", { name: /^Toutes/ }).click();
   await button(page, `Marquer lue : ${name}`).click();
-  await expect(button(page, `Lu : ${name}`)).toBeFocused();
-  await expect(button(page, `Lu : ${name}`)).toHaveAttribute("aria-disabled", "true");
+  await expect(button(page, `Marquer non lue : ${name}`)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(button(page, `Marquer lue : ${name}`)).toBeFocused();
+  await expect(page.getByRole("listitem").filter({ hasText: "PR #8 fusionnée" })).toBeVisible();
 });
 
 test.describe("a silent environment", () => {
   for (const environment of ["dev-server-2", "dev-server-3", "dev-server-4"]) {
-    test(`offers no action on ${environment}`, async ({ page }) => {
+    test(`offers only to check and to remove ${environment}`, async ({ page }) => {
       await open(page, `#/environments/${environment}`);
       await expect(title(page)).toHaveText(environment);
-      await expect(button(page, "Vérifier la connexion")).toHaveCount(0);
+      await expect(page.locator("#page-actions").getByRole("button")).toHaveText([
+        "Vérifier la connexion",
+        "Retirer l'environnement",
+      ]);
       // No sample is shown as current.
       await expect(page.getByText("Mesures indisponibles.")).toBeVisible();
     });
@@ -134,4 +139,21 @@ test.describe("a silent environment", () => {
       await expect(page.getByText(/Sans réponse, rien n'est affiché pour : .*dev-server-2/)).toBeVisible();
     }
   });
+});
+
+test("a failure goes under the actions of the page and moves none of them", async ({ page }) => {
+  await open(page, "#/environments/dev-server-1");
+  const [check, removal] = [button(page, "Vérifier la connexion"), button(page, "Retirer l'environnement")];
+  const before = [await check.boundingBox(), await removal.boundingBox()];
+  // The fake data never fails here: the place is what is looked at.
+  await check.evaluate((element) => {
+    const failure = Object.assign(document.createElement("span"), { className: "failure" });
+    failure.textContent = "La machine ne répond pas. Vérifiez qu'elle est allumée, puis réessayez. ".repeat(3);
+    element.closest(".action")!.append(failure);
+  });
+  const place = (await page.locator("#page-actions .failure").boundingBox())!;
+  const after = [await check.boundingBox(), await removal.boundingBox()];
+  expect(after[0]!.y).toBe(before[0]!.y);
+  expect(after[1]!.y).toBe(after[0]!.y);
+  expect(place.y).toBeGreaterThanOrEqual(after[1]!.y + after[1]!.height);
 });

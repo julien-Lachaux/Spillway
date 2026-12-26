@@ -5,6 +5,7 @@
       "severity": "danger",
       "environment": "local",
       "named": true,
+      "since": "2026-12-23T08:00:00Z",
       "read": false,
       "type": "task-failed",
       "task": "t-2",
@@ -16,9 +17,11 @@
       "severity": "danger",
       "environment": "dev-server-1",
       "named": true,
+      "since": "2026-12-23T08:00:00Z",
       "read": false,
       "type": "workspace-failed",
       "slug": "demo-site-feat-export",
+      "code": "hook_failed",
       "message": "workspace.up ended with status 1"
     },
     {
@@ -26,36 +29,58 @@
       "severity": "danger",
       "environment": "dev-server-2",
       "named": true,
+      "since": "2026-12-23T08:00:00Z",
       "read": false,
       "type": "status",
       "status": "stale",
-      "reason": "unreachable: connection timed out"
+      "reason": "unreachable: connection timed out",
+      "code": null
     },
     {
       "id": "dev-server-3/status/-/2026-12-23T08:00:00Z",
       "severity": "danger",
       "environment": "dev-server-3",
       "named": true,
+      "since": "2026-12-23T08:00:00Z",
       "read": false,
       "type": "status",
       "status": "incompatible",
-      "reason": "incompatible: it speaks contracts 2 to 3, this client 1; update the spillway client"
+      "reason": "incompatible: it speaks contracts 2 to 3, this client 1; update the spillway client",
+      "code": null
     },
     {
       "id": "dev-server-4/status/-/2026-12-23T08:00:00Z",
       "severity": "danger",
       "environment": "dev-server-4",
       "named": true,
+      "since": "2026-12-23T08:00:00Z",
       "read": false,
       "type": "status",
       "status": "stale",
-      "reason": "unreachable: connection refused"
+      "reason": "unreachable: connection refused",
+      "code": null
+    },
+    {
+      "id": "local/commands/d8c2464b24f55b47/2026-12-23T08:00:00Z",
+      "severity": "warning",
+      "environment": "local",
+      "named": true,
+      "since": "2026-12-23T08:00:00Z",
+      "read": false,
+      "type": "commands",
+      "commands": [
+        {
+          "project": "demo-lib",
+          "command": "workspace.up"
+        }
+      ]
     },
     {
       "id": "local/task-review/t-3/2026-12-23T08:00:00Z",
       "severity": "warning",
       "environment": "local",
       "named": true,
+      "since": "2026-12-23T08:00:00Z",
       "read": false,
       "type": "task-review",
       "task": "t-3",
@@ -66,26 +91,56 @@
       "severity": "warning",
       "environment": "local",
       "named": true,
+      "since": "2026-12-23T08:00:00Z",
       "read": false,
       "type": "task-approval",
       "task": "t-4",
       "title": "Rewrite the billing rules"
     },
     {
+      "id": "local/task-publish/t-6/2026-12-23T08:00:00Z",
+      "severity": "warning",
+      "environment": "local",
+      "named": true,
+      "since": "2026-12-23T08:00:00Z",
+      "read": false,
+      "type": "task-publish",
+      "task": "t-6",
+      "title": "Empty cart message",
+      "project": "demo-site"
+    },
+    {
       "id": "dev-server-1/memory/-/2026-12-23T08:00:00Z",
       "severity": "warning",
       "environment": "dev-server-1",
       "named": true,
+      "since": "2026-12-23T08:00:00Z",
       "read": false,
       "type": "memory",
       "value": 92,
       "threshold": 85
     },
     {
+      "id": "dev-server-1/commands/005312c0b10b8101/2026-12-23T08:00:00Z",
+      "severity": "warning",
+      "environment": "dev-server-1",
+      "named": true,
+      "since": "2026-12-23T08:00:00Z",
+      "read": false,
+      "type": "commands",
+      "commands": [
+        {
+          "project": "demo-site",
+          "command": "workspace.down"
+        }
+      ]
+    },
+    {
       "id": "dev-server-1/check/identity/2026-12-23T08:00:00Z",
       "severity": "warning",
       "environment": "dev-server-1",
       "named": true,
+      "since": "2026-12-23T08:00:00Z",
       "read": false,
       "type": "check",
       "check": "identity",
@@ -96,10 +151,12 @@
       "severity": "warning",
       "environment": "agent@dev-server-5.example.com",
       "named": false,
+      "since": "2026-12-23T08:00:00Z",
       "read": false,
       "type": "status",
       "status": "unconfirmed",
-      "reason": "no confirmed host key: add it with 'spillway env add'"
+      "reason": "no confirmed host key: add it with 'spillway env add'",
+      "code": null
     }
   ],
   "projects": [
@@ -150,6 +207,7 @@
             "worktree": "/home/agent/spillway/demo-api/worktrees/demo-api-chore-cleanup",
             "url": "https://demo-api-chore-cleanup.dev.example.com",
             "state": "removing",
+            "step": null,
             "error": null,
             "containers": {
               "running": 0,
@@ -169,6 +227,7 @@
             "worktree": "/home/agent/spillway/demo-api/worktrees/demo-api-feat-tokens",
             "url": "https://demo-api-feat-tokens.dev.example.com",
             "state": "running",
+            "step": null,
             "error": null,
             "containers": {
               "running": 2,
@@ -212,6 +271,7 @@
             "worktree": "/home/agent/spillway/demo-lib/worktrees/demo-lib-docs-readme",
             "url": null,
             "state": "stopped",
+            "step": null,
             "error": null,
             "containers": {
               "running": 0,
@@ -271,6 +331,7 @@
             "worktree": "/home/agent/spillway/demo-site/worktrees/demo-site-fix-login",
             "url": "https://demo-site-fix-login.dev.example.com",
             "state": "running",
+            "step": null,
             "error": null,
             "containers": {
               "running": 3,
@@ -290,6 +351,7 @@
             "worktree": "/home/agent/spillway/demo-site/worktrees/demo-site-feat-search",
             "url": "https://demo-site-feat-search.dev.example.com",
             "state": "starting",
+            "step": "containers",
             "error": null,
             "containers": {
               "running": 1,
@@ -309,6 +371,7 @@
             "worktree": "/home/agent/spillway/demo-site/worktrees/demo-site-feat-export",
             "url": "https://demo-site-feat-export.dev.example.com",
             "state": "failed",
+            "step": "containers",
             "error": {
               "code": "hook_failed",
               "message": "workspace.up ended with status 1"
@@ -346,6 +409,130 @@
         }
       ],
       "workspaces": []
+    }
+  ],
+  "groups": [
+    {
+      "name": "site",
+      "values": [
+        {
+          "description": "Site public et son API",
+          "context": "github/acme/site-context",
+          "environments": [
+            "local"
+          ]
+        },
+        {
+          "description": "Site public et son API",
+          "context": "github/acme/other-context",
+          "environments": [
+            "dev-server-1"
+          ]
+        }
+      ],
+      "places": [
+        {
+          "environment": "local",
+          "state": "different",
+          "context": {
+            "remote": "github/acme/site-context",
+            "dir": "/home/agent/spillway/site/context",
+            "cloned": false,
+            "commit": null,
+            "last_fetch": null,
+            "key": {
+              "fingerprint": null
+            }
+          }
+        },
+        {
+          "environment": "dev-server-1",
+          "state": "different",
+          "context": {
+            "remote": "github/acme/other-context",
+            "dir": "/home/agent/spillway/site/context",
+            "cloned": false,
+            "commit": null,
+            "last_fetch": null,
+            "key": {
+              "fingerprint": null
+            }
+          }
+        },
+        {
+          "environment": "dev-server-2",
+          "state": "missing",
+          "context": null
+        },
+        {
+          "environment": "dev-server-3",
+          "state": "unknown",
+          "context": null
+        },
+        {
+          "environment": "dev-server-4",
+          "state": "unknown",
+          "context": null
+        }
+      ]
+    },
+    {
+      "name": "tools",
+      "values": [
+        {
+          "description": "Outils internes et leur bibliothèque",
+          "context": "github/acme/tools-context",
+          "environments": [
+            "local",
+            "dev-server-1"
+          ]
+        }
+      ],
+      "places": [
+        {
+          "environment": "local",
+          "state": "same",
+          "context": {
+            "remote": "github/acme/tools-context",
+            "dir": "/home/agent/spillway/tools/context",
+            "cloned": true,
+            "commit": "4f1c2d3e5a6b7c8d9e0f1a2b3c4d5e6f70819203",
+            "last_fetch": "2026-12-23T07:30:00Z",
+            "key": {
+              "fingerprint": "SHA256:made-up-tools-key"
+            }
+          }
+        },
+        {
+          "environment": "dev-server-1",
+          "state": "same",
+          "context": {
+            "remote": "github/acme/tools-context",
+            "dir": "/home/agent/spillway/tools/context",
+            "cloned": false,
+            "commit": null,
+            "last_fetch": null,
+            "key": {
+              "fingerprint": null
+            }
+          }
+        },
+        {
+          "environment": "dev-server-2",
+          "state": "missing",
+          "context": null
+        },
+        {
+          "environment": "dev-server-3",
+          "state": "unknown",
+          "context": null
+        },
+        {
+          "environment": "dev-server-4",
+          "state": "unknown",
+          "context": null
+        }
+      ]
     }
   ]
 }

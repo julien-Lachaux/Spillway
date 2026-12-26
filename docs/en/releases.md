@@ -83,6 +83,10 @@ In the repository settings, add a tag ruleset for `v*` that restricts creation, 
 deletion to the operator. It is what stops someone else from releasing: the checks of the
 workflow live in the tagged commit itself.
 
+The rule applies to you too: add the operator's role ("Repository admin") to the ruleset's **Bypass
+list**, always allowed. Otherwise the push of the tag answers "Cannot create ref due to creations
+being restricted". Correct the list then, and push the tag again; do not disable the ruleset.
+
 ### 4. Immutable releases
 
 In the repository settings, under **Releases**, enable release immutability. It applies to a
@@ -90,8 +94,9 @@ release when it is published, not to drafts.
 
 ## Each release
 
-1. Set `version` in the root `Cargo.toml` (and `Cargo.lock`), and bring that commit to
-   `main`. The build refuses a tag that the binaries do not answer.
+1. Set `version` in the root `Cargo.toml` (and `Cargo.lock`), write the release notes in
+   `docs/release-notes/vX.Y.Z.md`, known limits included, and bring that commit to `main`. The build
+   refuses a tag that the binaries do not answer, or that has no notes.
 2. Tag the commit of `main` and push the tag:
 
    ```bash

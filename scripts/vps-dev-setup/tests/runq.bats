@@ -4,7 +4,7 @@
 # network. Each test gets its own runner state (SPILLWAY_RUNQ_HOME) and its own source repo.
 #
 # Port of the prototype's tests/test-runq.sh: 29 original checks (P01-P29) plus the 6 checks of
-# the client base (B1-B6), and later additions (S1-S5). Each @test name starts with its id; the mapping
+# the client base (B1-B6), and later additions (S1-S5, C1-C3, D1-D11). Each @test name starts with its id; the mapping
 # is in specs/spec-runq.md.
 
 bats_require_minimum_version 1.5.0
@@ -554,4 +554,226 @@ former() { grep -c 'is deprecated' <<<"$stderr"; }
     run "$d/$(basename "$p")" status 3>&-
     [ "$status" -eq 64 ]; [[ "$output" == *"spillway-settings missing"* ]]
   done
+}
+
+# --- installed by bootstrap.sh --------------------------------------------------------------------
+
+@test "C1 the gate records the name of the client, else its address, and refuses another name" {
+  local sha
+  sha="$(pushed_head)"
+  git push -q "$SPILLWAY_RUNQ_HOME/repos/toy.git" "HEAD:refs/runq/c1" "HEAD:refs/runq/c2" 2>/dev/null
+  export SSH_CLIENT="192.0.2.1 0 22"
+  printf 'A %s\nGO\n' "$(b64 true)" >"$T/in"
+  # The input stays open while the run lasts, as with a client.
+  (cat "$T/in"; sleep 5) | SSH_ORIGINAL_COMMAND="runq run toy c1 $sha" "$GATE" dev-1 3>&- &
+  wait_until grep -qs "	c1	" "$SPILLWAY_RUNQ_HOME/history.tsv"
+  (cat "$T/in"; sleep 5) | SSH_ORIGINAL_COMMAND="runq run toy c2 $sha" "$GATE" 3>&- &
+  wait_until grep -qs "	c2	" "$SPILLWAY_RUNQ_HOME/history.tsv"
+  [ "$(cut -f2,5 "$SPILLWAY_RUNQ_HOME/history.tsv")" = "c1	dev-1
+c2	192.0.2.1" ]
+  local bad
+  for bad in 'a b' A ../x ''; do
+    SSH_ORIGINAL_COMMAND="runq status" run "$GATE" "$bad"
+    [ "$status" -eq 64 ]
+  done
+}
+
+@test "C2 the state is where environment.conf says, unless the environment names another place" {
+  echo "SPILLWAY_RUNQ_HOME=$T/state" >"$T/conf"
+  export SPILLWAY_LIMITS_FILE="$T/conf"
+  env -u SPILLWAY_RUNQ_HOME "$RUNQ" init demo 2>/dev/null
+  [ -d "$T/state/repos/demo.git" ]
+  SSH_ORIGINAL_COMMAND="git-receive-pack 'demo.git'" run env -u SPILLWAY_RUNQ_HOME "$GATE" </dev/null
+  [[ "$output" != *"unknown project"* ]]
+  "$RUNQ" init other 2>/dev/null
+  [ -d "$SPILLWAY_RUNQ_HOME/repos/other.git" ]
+}
+
+@test "C3 other accounts read nothing of the queue; a run keeps the umask of the account" {
+  umask 022
+  export SPILLWAY_RUNQ_HOME="$T/fresh"
+  "$RUNQ" init toy 2>/dev/null
+  run --separate-stderr remote -- sh -c 'umask'
+  [ "$output" = 0022 ]
+  [ "$(stat -c %a "$SPILLWAY_RUNQ_HOME/queue/tickets" "$SPILLWAY_RUNQ_HOME"/logs/*.log "$SPILLWAY_RUNQ_HOME/history.tsv" | tr '\n' ' ')" = '750 640 640 ' ]
+}
+
+# --- settings of the project's definition ---------------------------------------------------------
+
+# declare_toy <kind and value>...: E NAME=value, P argument, T content
+declare_toy() {
+  local item
+  {
+    for item in "$@"; do printf '%s %s\n' "${item%% *}" "$(b64 "${item#* }")"; done
+    echo GO
+  } | runq declare toy
+}
+
+@test "D1 declared variables, preparation command and .env, without a shell" {
+  # shellcheck disable=SC2016
+  declare_toy 'E NODE_ENV=test' 'E ODD=a "b" $(id) = c' 'P sh' 'P -c' \
+    'P echo "$1" >prepare.trace' 'P x' 'P two  words; $HOME' $'T KEY=value\nOTHER=1'
+  # shellcheck disable=SC2016
+  run --separate-stderr remote -- sh -c 'cat .env; echo; cat prepare.trace; echo "$NODE_ENV|$ODD"'
+  [ "$status" -eq 0 ]
+  [ "$output" = 'KEY=value
+OTHER=1
+two  words; $HOME
+test|a "b" $(id) = c' ]
+}
+
+@test "D2 what is written by hand on the runner is stronger; a new declaration replaces the former" {
+  local p="$SPILLWAY_RUNQ_HOME/projects/toy"
+  declare_toy 'E A=declared' 'E B=declared' 'P touch' 'P declared.trace' 'T FROM=definition'
+  echo 'A=runner' >"$p/project.conf"
+  echo 'FROM=runner' >"$p/dotenv"
+  printf '#!/bin/sh\ntouch runner.trace\n' >"$p/prepare"; chmod +x "$p/prepare"
+  # shellcheck disable=SC2016
+  run --separate-stderr remote -- sh -c 'echo "$A $B"; cat .env; ls *.trace'
+  [ "$output" = "runner declared
+FROM=runner
+runner.trace" ]
+  declare_toy 'E A=again'
+  grep -qx 'A=runner' "$p/project.conf"
+  # shellcheck disable=SC2016
+  run --separate-stderr remote -- sh -c 'echo "$A ${B-unset}"'
+  [ "$output" = "runner unset" ]
+}
+
+@test "D3 invalid or cut off settings are refused and change nothing" {
+  declare_toy 'E A=1'
+  local file="$SPILLWAY_RUNQ_HOME/projects/toy/declared" before input
+  before="$(cat "$file")"
+  for input in "" "E $(b64 A=2)" $'X QQ==\nGO' $'E A=2\nGO' $'E QQ\nGO' "E $(b64 a=1)"$'\nGO' \
+    "E $(b64 IFS=x)"$'\nGO' "E $(b64 BASH_ENV=x)"$'\nGO' "E $(b64 SPILLWAY_X=1)"$'\nGO' $'T QQ==\nT QQ==\nGO'; do
+    run runq declare toy <<<"$input"
+    [ "$status" -eq 64 ] || { echo "accepted: $input"; return 1; }
+  done
+  run runq declare ../toy <<<GO; [ "$status" -eq 64 ]
+  run runq declare toy < <(printf 'E '; head -c 1100000 /dev/zero | tr '\0' A; printf '\nGO\n')
+  [ "$status" -eq 64 ]
+  [ "$(cat "$file")" = "$before" ]
+  [ "$(ls "$SPILLWAY_RUNQ_HOME/projects/toy" | tr '\n' ' ')" = "declared project.conf " ]
+}
+
+@test "D4 a client declares a new project, then runs in it" {
+  export SPILLWAY_RUNQ_PROJECT=fresh
+  run remote -- true
+  [ "$status" -eq 69 ]
+  printf 'E %s\nGO\n' "$(b64 A=1)" | remote declare fresh
+  # shellcheck disable=SC2016
+  run --separate-stderr remote -- sh -c 'echo "$A"'
+  [ "$status" -eq 0 ]
+  [ "$output" = 1 ]
+  # Again, with other settings; the hook that only accepts snapshots is still there.
+  printf 'E %s\nGO\n' "$(b64 A=2)" | remote declare fresh
+  # shellcheck disable=SC2016
+  run --separate-stderr remote -- sh -c 'echo "$A"'
+  [ "$output" = 2 ]
+  run git push -q "$SPILLWAY_RUNQ_HOME/repos/fresh.git" HEAD:refs/heads/main
+  [ "$status" -ne 0 ]
+}
+
+@test "D5 gate: any other form of declaration is refused, and creates nothing" {
+  local request
+  for request in "runq declare" "runq declare ../x" "runq declare Fresh" "runq declare fresh x" \
+    "runq declare fresh; id" $'runq declare fresh\nid' "runq init fresh" "runq declare  fresh"; do
+    run gate "$request" <<<GO
+    [ "$status" -eq 64 ] || { echo "accepted: $request"; return 1; }
+  done
+  run gate "runq declare fresh" </dev/null
+  [ "$status" -eq 64 ]
+  run gate "runq declare fresh" < <(printf 'E '; head -c 1100000 /dev/zero | tr '\0' A; printf '\nGO\n')
+  [ "$status" -eq 64 ]
+  [ "$(ls "$SPILLWAY_RUNQ_HOME/repos")" = toy.git ]
+  [ "$(ls "$SPILLWAY_RUNQ_HOME/projects")" = toy ]
+}
+
+@test "D6 a declaration from a client leaves what is written by hand on the runner" {
+  local p="$SPILLWAY_RUNQ_HOME/projects/toy"
+  echo 'A=runner' >"$p/project.conf"
+  printf 'E %s\nGO\n' "$(b64 A=client)" | remote declare toy
+  grep -qx 'A=runner' "$p/project.conf"
+  # shellcheck disable=SC2016
+  run --separate-stderr remote -- sh -c 'echo "$A"'
+  [ "$output" = runner ]
+}
+
+@test "D7 declare: runner unreachable is code 69, a wrong name 64" {
+  printf '#!/bin/sh\nexit 255\n' >"$T/no-ssh"
+  chmod +x "$T/no-ssh"
+  SPILLWAY_RUNQ_SSH="$T/no-ssh" run remote declare toy <<<GO
+  [ "$status" -eq 69 ]
+  for name in "" Toy "a b"; do
+    run remote declare $name <<<GO
+    [ "$status" -eq 64 ]
+  done
+}
+
+# declare_from <repository> <variable>: a client declares toy from this repository.
+declare_from() {
+  printf 'R %s\nE %s\nGO\n' "$(b64 "$1")" "$(b64 "$2")" | remote declare toy
+}
+
+@test "D8 a second repository with the same name is refused and changes nothing" {
+  local p="$SPILLWAY_RUNQ_HOME/projects/toy" before
+  declare_from github.com/jane/toy A=1
+  [ "$(cat "$p/repository")" = github.com/jane/toy ]
+  before="$(cat "$p/declared")"
+  run declare_from github.com/john/toy A=2
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"runs.project_name"*"github.com/jane/toy"*"github.com/john/toy"* ]]
+  run remote declare toy <<<GO
+  [ "$status" -eq 64 ]
+  [ "$(cat "$p/declared")" = "$before" ]
+  [ "$(cat "$p/repository")" = github.com/jane/toy ]
+  # The repository itself still changes its settings.
+  declare_from github.com/jane/toy A=3
+  [ "$(cat "$p/declared")" = "E $(b64 A=3)" ]
+}
+
+@test "D9 a project without a repository takes the first one; the operator can have it forgotten" {
+  local p="$SPILLWAY_RUNQ_HOME/projects/toy"
+  declare_toy 'E A=1'
+  [ ! -e "$p/repository" ]
+  declare_from github.com/jane/toy A=2
+  run declare_from github.com/jane/moved A=3
+  [ "$status" -eq 64 ]
+  run gate "runq forget toy"
+  [ "$status" -eq 64 ]
+  [ -e "$p/repository" ]
+  runq forget toy
+  declare_from github.com/jane/moved A=3
+  [ "$(cat "$p/repository")" = github.com/jane/moved ]
+  for name in "" ../toy nothing; do
+    run runq forget "$name"
+    [ "$status" -eq 64 ]
+  done
+}
+
+@test "D10 an invalid repository is refused and creates nothing" {
+  local value long
+  long="github.com/$(printf 'a%.0s' {1..200})"
+  for value in "" github.com github.com/ /jane/toy github.com/jane/../toy github.com//toy "github.com/jane/to y" \
+    GitHub.com/jane/toy jane@github.com/jane/toy github.com:22/jane/toy $'github.com/jane/toy\nx' "$long"; do
+    run remote declare fresh < <(printf 'R %s\nGO\n' "$(b64 "$value")")
+    [ "$status" -eq 64 ] || { echo "accepted: $value"; return 1; }
+  done
+  value="$(b64 github.com/jane/toy)"
+  run remote declare fresh < <(printf 'R %s\nR %s\nGO\n' "$value" "$value")
+  [ "$status" -eq 64 ]
+  [ ! -e "$SPILLWAY_RUNQ_HOME/projects/fresh" ]
+  [ ! -e "$SPILLWAY_RUNQ_HOME/repos/fresh.git" ]
+}
+
+@test "D11 two repositories that declare the same name at the same time: one wins, whole" {
+  local p="$SPILLWAY_RUNQ_HOME/projects/toy" n pids=() won=0
+  for n in 1 2 3 4 5 6; do
+    declare_from "github.com/jane/toy$n" "A=$n" >/dev/null 2>&1 &
+    pids+=("$!")
+  done
+  for n in "${pids[@]}"; do if wait "$n"; then won=$((won + 1)); fi; done
+  [ "$won" -eq 1 ]
+  n="$(sed 's/.*toy//' "$p/repository")"
+  [ "$(cat "$p/declared")" = "E $(b64 "A=$n")" ]
 }

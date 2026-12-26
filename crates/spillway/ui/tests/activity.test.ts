@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { fakeClient } from "../src/data/client";
-import type { Issue, JournalLine } from "../src/data/types";
+import type { Issue, Journal, JournalLine } from "../src/data/types";
 import { describe as words, journalLevel, journalLines } from "../src/model";
 import { axeViolations } from "./axe";
 import { choose, mount, unmountAll } from "./mount";
@@ -11,9 +11,9 @@ import { choose, mount, unmountAll } from "./mount";
 afterEach(unmountAll);
 
 const lines: JournalLine[] = [
-  { environment: "local", entry: { event: "start", id: "a", at: "2026-12-23T08:00:00Z", task: "t-1", project: "demo-site", level: 2, model: "m", agent: "dev-front" } },
-  { environment: "local", entry: { event: "finish", id: "a", at: "2026-12-23T09:00:00Z", outcome: "quota", attempts: 1 } },
-  { environment: "dev-server-1", entry: { event: "finish", id: "a", at: "2026-12-23T09:00:00Z", outcome: "done", attempts: 1 } },
+  { environment: "local", at: "2026-12-23T08:00:00Z", entry: { event: "start", id: "a", at: "2026-12-23T08:00:00Z", task: "t-1", project: "demo-site", level: 2, model: "m", agent: "dev-front" } },
+  { environment: "local", at: "2026-12-23T09:00:00Z", entry: { event: "finish", id: "a", at: "2026-12-23T09:00:00Z", outcome: "quota", attempts: 1 } },
+  { environment: "dev-server-1", at: "2026-12-23T09:00:00Z", entry: { event: "finish", id: "a", at: "2026-12-23T09:00:00Z", outcome: "done", attempts: 1 } },
 ];
 
 describe("the overview", () => {
@@ -24,7 +24,7 @@ describe("the overview", () => {
     expect((await link("Nouvelle tâche")).getAttribute("href")).toBe("#/tasks/new");
     const section = screen.getByRole("region", { name: "Orchestrateur" });
     expect(within(section).getByRole("link", { name: "demo-site" })).toBeTruthy();
-    expect(within(section).getByText("1 en cours · 1 en échec")).toBeTruthy();
+    expect(within(section).getByText("1 en cours · 1 à publier · 1 en échec")).toBeTruthy();
     expect(await axeViolations()).toEqual([]);
   });
 });
@@ -45,7 +45,7 @@ describe("the journal", () => {
 
   it("filters by project and severity, leads to the task, and clears the filters", async () => {
     const user = userEvent.setup();
-    const client = { ...fakeClient(), journal: async () => ({ items: lines, missing: [] }) };
+    const client = { ...fakeClient(), journal: async () => ({ items: lines, missing: [], unreadable: [] }) };
     const screen = mount(client, "#/journal");
     await screen.findByText("3 événements");
     await choose(user, screen.getByRole("combobox", { name: "Projet" }), "demo-site");
@@ -56,6 +56,36 @@ describe("the journal", () => {
     expect(screen.getByText("3 événements")).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Environnement" }));
     expect(await axeViolations()).toEqual([]);
+  });
+});
+
+describe("a journal that cannot be read in full", () => {
+  const opened = (journal: Partial<Journal>) => {
+    const client = { ...fakeClient(), journal: async () => ({ items: [], missing: [], unreadable: [], ...journal }) };
+    return mount(client, "#/journal");
+  };
+
+  it("says how many lines are unreadable, and where, beside those it shows", async () => {
+    const unreadable = [
+      { environment: "local", lines: 3 },
+      { environment: "dev-server-1", lines: 1 },
+    ];
+    const screen = opened({ items: lines, unreadable });
+    expect((await screen.findByText(/local : 3 lignes, dev-server-1 : 1 ligne\./)).textContent).toContain("illisibles");
+    expect(screen.getByText("3 événements")).toBeTruthy();
+    expect(await axeViolations()).toEqual([]);
+  });
+
+  it("is said to be empty only when it is", async () => {
+    let screen = opened({ unreadable: [{ environment: "local", lines: 2 }] });
+    expect(await screen.findByText("Aucun événement n'a pu être lu.")).toBeTruthy();
+    expect(screen.queryByText("Le journal est vide.")).toBeNull();
+    unmountAll();
+    screen = opened({ missing: ["local"] });
+    expect(await screen.findByText("Aucun événement n'a pu être lu.")).toBeTruthy();
+    unmountAll();
+    screen = opened({});
+    expect(await screen.findByText("Le journal est vide.")).toBeTruthy();
   });
 });
 

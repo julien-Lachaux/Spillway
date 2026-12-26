@@ -36,8 +36,8 @@ runner executes; a **task** is one queued request, identified by its task id (`<
 
 | File | Runs on | Installed at | Role |
 |---|---|---|---|
-| `runq/server/runq` | runner, work account | `~/runq/bin/runq` | queue, working directory, run |
-| `runq/server/runq-gate` | runner, work account | `~/runq/bin/runq-gate` | SSH forced command: filters requests |
+| `runq/server/runq` | runner, account of the runs | `/usr/local/lib/spillway/runq/runq` | queue, working directory, run |
+| `runq/server/runq-gate` | runner, account of the runs | `/usr/local/lib/spillway/runq/runq-gate` | SSH forced command: filters requests |
 | `runq/client/runq-remote` | dev environment, operator workstation | `~/.local/bin/runq-remote` | snapshot, push, follow-up, exit code |
 | `bin/spillway-settings.sh` | both | `spillway-settings`, next to the programs above | reads the settings, former names included; without it they stop with code 64 |
 
@@ -61,8 +61,9 @@ through the live `runq run` processes and their tickets.
 
 The three scripts go in `runq/server/` and `runq/client/`, not in `bin/` and `client/`:
 
-- they are installed per account (`~/runq/bin/` on the runner, `~/.local/bin/` on a client), not
-  as root in `/usr/local/bin`;
+- they are not commands of the whole machine: root's `/usr/local/lib/spillway/runq/` on the runner
+  (installed by `bootstrap.sh`, see [spec-bootstrap-roles.md](spec-bootstrap-roles.md)),
+  `~/.local/bin/` on a client;
 - `runq-gate` executes `runq` from its own folder (`$here/runq`): the two are installed together,
   under their final names, without `.sh`;
 - they are whole programs with no pure helpers to source, so the `bin/` and `client/`
@@ -74,7 +75,7 @@ The three scripts go in `runq/server/` and `runq/client/`, not in `bin/` and `cl
 ## Contract (must not change: another project depends on it)
 
 - CLI: `runq-remote [--project P] [--label L] -- <command…>`,
-  `runq-remote status | cancel <task> | log <task>`.
+  `runq-remote status | cancel <task> | log <task> | declare <project>`.
 - Exit codes of `runq-remote`: the remote command's when it ran; `69` (`EX_UNAVAILABLE`) runner
   unreachable or snapshot not transferred, **nothing ran** (the caller may fall back); `124`
   timeout; `130` cancelled or client disconnected; `64` (`EX_USAGE`) usage, missing setting or
@@ -89,7 +90,7 @@ The three scripts go in `runq/server/` and `runq/client/`, not in `bin/` and `cl
   settings without `SPILLWAY_`, on the client, on the runner and in `project.conf`, still work with
   a warning on stderr when the new name is not set. A run receives its task and project as
   `SPILLWAY_RUNQ_JOB` and `SPILLWAY_RUNQ_PROJECT`, and still as `RUNQ_JOB` and `RUNQ_PROJECT`.
-- Wire protocol: the five requests accepted by `runq-gate` (below) and the stdin header.
+- Wire protocol: the six requests accepted by `runq-gate` (below) and the stdin header.
 
 Messages and comments were translated to English when the scripts entered the repo; the
 `history.tsv` outcome column now reads `done`, `cancelled`, `disconnected`, `timeout`. Nothing
@@ -97,7 +98,10 @@ else changed (exit codes, protocol, file layout, timings).
 
 ## Queue
 
-State in `$SPILLWAY_RUNQ_HOME` (default `~/runq`) on the runner:
+State in `$SPILLWAY_RUNQ_HOME` on the runner: the environment variable, else the key of
+`/etc/spillway/environment.conf` (`/var/lib/spillway/runq` on a runner made by `bootstrap.sh`), else
+`~/runq`. Run by root, `runq` re-executes itself as `SPILLWAY_RUNNER_USER`. The queue is written with
+`umask 027`; the command of a run keeps the umask of the account.
 
 - `queue/seq`: last ticket number handed out.
 - `queue/tickets/<number on 12 digits>`: one file per live task (task, project, pid and start
@@ -135,6 +139,31 @@ lock. The guards close the log descriptor.
 - `projects/<project>/prepare` (optional, executable): run in the working directory before the
   command (e.g. install dependencies).
 
+`runq declare <project>` does the same, and stores the settings of the project's definition in
+`projects/<project>/declared`. It reads them on its input, one per line, the value in base64, then
+`GO`: `E <NAME=value>` (50 at most), `P <argument>` of the preparation command (64 at most, in
+order), `T <content>` of the `.env` (one), `R <repository>` the project comes from (one, see below). 1 MiB in all. Everything is checked before the first write,
+and the file is moved in place: a run reads the former settings or the new ones. The values are data:
+no shell evaluates them. The three files above are written by hand on the runner and stay stronger.
+`spillway-env project run-settings` prints this input.
+
+**Who declares a project** (operator decision, 2026-12-26). The clients, with the key of the runs:
+`runq-remote declare <project>` hands its input to `runq declare <project>` through `runq-gate`, which
+gives it 60 s. Exit 0, 69 (runner unreachable) or 64 (refused; nothing changed). `workspace up` does it each
+time on an environment with a runner, because the runner may have been installed again and the settings
+may have changed; a failure is the warning `runner_project_undeclared` and the workspace starts. The other
+way, a separate administration access, would have asked for a command as root for each project and each
+change.
+
+**One name, one repository.** The `R` line is the `origin` of the clone as `<host>/<path>`, in lower case,
+without user, token, port or `.git`, so that SSH and HTTPS give the same value (200 characters at most).
+`spillway-env` leaves it out for a local path or an SSH alias that is not Spillway's. The first one received
+is kept in `projects/<project>/repository`; a declaration with another one, or none, is then refused (64),
+changes nothing, and its message names `runs.project_name`. The comparison and the writes are under one
+lock. A project without that file takes the first one it receives. `runq forget <project>`, on the runner
+only, removes it for a repository that moved. This is a protection against a mistake: all clients share the
+same rights and state the repository themselves, so it does not stop a malicious one.
+
 `work/<project>` is the single working directory, created by the first run and reused. It is an
 **independent git repo that reads the bare repo's objects through `alternates` without sharing its
 configuration**. With a `git worktree` of the bare repo, husky's `core.hooksPath` (set on every
@@ -171,20 +200,22 @@ command are not in the group and stay up between runs, on purpose.
 ## Security
 
 - The runner key of a client is restricted in `authorized_keys`:
-  `restrict,command="<runq-home>/bin/runq-gate",from="<private-network-ranges>" ssh-ed25519 … runq <client-account>@<environment-address>`.
-  `restrict` cuts terminal, port forwarding, agent and X11.
+  `restrict,command="/usr/local/lib/spillway/runq/runq-gate <client>",from="<private-network-ranges>" ssh-ed25519 … runq <client>`.
+  `restrict` cuts terminal, port forwarding, agent and X11. `<client>` is recorded in the ticket and
+  the history; a gate called without it records the address.
 - `runq-gate` accepts only: `git-receive-pack '<project>.git'` (write only, to the project's bare
-  repo), `runq run <project> <task> <commit>`, `runq status`, `runq cancel <task>`,
-  `runq log <task>`. Project, task and commit are checked by regular expression and never
+  repo), `runq run <project> <task> <commit>`, `runq declare <project>`, `runq status`,
+  `runq cancel <task>`, `runq log <task>`. Project, task and commit are checked by regular expression and never
   re-evaluated by a shell.
 - **What the gate protects:** the key gives no shell, no repo read, no tunnel. Stolen, it lets one
-  queue runs and clog the queue.
+  queue runs, clog the queue, create projects and replace their declared settings (not the files written
+  by hand on the runner). A run could already do the last two, as the account that owns them.
 - **What it does not protect:** a run executes an arbitrary command on arbitrary code under the
   runner's work account. That is the runner's role. The protection is the **isolation of the
   environment** (account without sudo, private network policy that forbids the runner to reach
-  dev and production environments), not the gate. The code under test can also change `~/runq`
-  itself: the hook and the gate protect against a stolen key and mistakes, not against a malicious
-  commit one accepted to run.
+  dev and production environments), not the gate. The code under test cannot change the programs,
+  but it can change the queue, the logs and the other projects of the same runner: the hook and the
+  gate protect against a stolen key and mistakes, not against a malicious commit one accepted to run.
 - **No secret on a runner**, ever: no forge token, no deploy key, no production `.env`.
 - The client key has no passphrase (hooks run without a terminal): every process of the client
   account can use it. That is the intended perimeter.
@@ -223,8 +254,9 @@ command are not in the group and stay up between runs, on purpose.
 - **Project settings.** The prototype keeps them on the runner (`project.conf`, `dotenv`,
   `prepare`). Decided 2026-12-21: they belong to the project definition's `runs` section
   (`prepare`, `env`, `env_template`, `project_name`; `specs/spec-project-definition.md`),
-  versioned with the project. Future work: read them from the submitted commit instead of the
-  runner-side files.
+  versioned with the project. Since 2026-12-26 `runq declare` receives them, read at the project's
+  default branch (see "Working directory and project settings"). Future work: read them from the
+  submitted commit, so that a branch that changes them is tested with its own.
 
 ## Open questions (not decided here)
 
@@ -260,6 +292,8 @@ added on 2026-12-18 with the base. None is dropped. S1-S3 were added on
 | (new) reading the queue starts no program per ticket | 1 | S4 |
 | (new) former names: environment, config file, `project.conf`; settings helper missing | 4 | N1-N4 |
 | (new) a command's status told apart from a refusal (2026-12-23) | 2 | E1, E2 |
+| (new) settings of the project's definition, by hand and from a client (2026-12-26) | 11 | D1-D11 |
+| (new) installed by `bootstrap.sh`: client's name, state folder from the settings, file modes (2026-12-26) | 3 | C1-C3 |
 
 Adaptations: tests no longer share state, so P17-P19 and P26 push their commit first (the
 prototype relied on an earlier test), P26 also checks the "snapshot not received" message, P25
@@ -268,14 +302,10 @@ column instead of a line count over the whole suite.
 
 ## Done when
 
-- `bats scripts/<area>/tests/runq.bats`: 42 tests pass.
+- `bats scripts/<area>/tests/runq.bats`: 60 tests pass.
 - `shellcheck -S warning` clean on `runq/server/runq`, `runq/server/runq-gate`,
   `runq/client/runq-remote`, `tests/runq-fake-ssh`, `tests/runq.bats`.
 
 ## Out of scope (later tasks)
 
-- Runner role in `bootstrap.sh` (install `runq`, `runq-gate`, `env.sh`, the restricted key line).
-  The client side is done: `agent/runq-client-setup.sh` (dedicated key, pinned host key, SSH alias,
-  `~/.config/runq/config`, `runq-remote`) and the run queue checks of `verify-access.sh`.
-- `spillway-env`: `runq init` on the first workspace of a project, `git config runq.project`.
 - `SPILLWAY_MAX_RUNS`, `cancel` ownership.

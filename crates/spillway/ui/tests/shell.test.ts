@@ -32,6 +32,37 @@ const fresh = (more: Partial<FakeData> = {}) => {
   return fakeClient({ environments: local, projects: [], attention: [], github: null, ...more });
 };
 
+describe("the frame of the window", () => {
+  it("shows the logotype alone, named once", async () => {
+    mount(fakeClient(), "#/projects");
+    await arrived("Projets");
+    const bar = page.getByRole("region", { name: "Spillway" });
+    expect(bar.querySelector("img")!.getAttribute("alt")).toBe("");
+    expect(bar.textContent).toBe("");
+  });
+
+  it("folds the sidebar to its icons, whose names stay, and keeps it so on the next screen", async () => {
+    const user = userEvent.setup();
+    mount(fakeClient(), "#/projects");
+    await arrived("Projets");
+    const menu = page.getByRole("navigation", { name: "Sections" });
+    const fold = button("Replier le menu");
+    expect(fold.getAttribute("aria-expanded")).toBe("true");
+    expect(document.getElementById(fold.getAttribute("aria-controls")!)).toBe(menu);
+    await user.click(fold);
+    expect(menu.classList.contains("folded")).toBe(true);
+    expect(focused()).toBe(button("Déplier le menu"));
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    expect(await axeViolations()).toEqual([]);
+
+    await user.click(within(menu).getByRole("link", { name: "Runners" }));
+    await arrived("Runners");
+    expect(menu.classList.contains("folded")).toBe(true);
+    await user.click(button("Déplier le menu"));
+    expect(menu.classList.contains("folded")).toBe(false);
+  });
+});
+
 describe("back and breadcrumb", () => {
   it("offers to go back only once a screen is behind, and goes there", async () => {
     const user = userEvent.setup();
@@ -55,7 +86,7 @@ describe("back and breadcrumb", () => {
   it.each([
     ["#/welcome", "Aperçu"],
     ["#/link-github", "Configuration"],
-    ["#/new-project", "Projets"],
+    ["#/deployment/local%2Facme%2Fdemo", "Projets"],
   ])("places %s under %s", async (hash, section) => {
     mount(fakeClient(), hash);
     const crumbs = await page.findByRole("navigation", { name: "Fil d'Ariane" });
@@ -103,7 +134,7 @@ describe("the bell", () => {
     const count = Number(/\d+/.exec(bell.getAttribute("aria-label")!)![0]);
     await user.click(bell);
     const popover = await page.findByRole("dialog", { name: /^Notifications,/ });
-    const marks = within(popover).getAllByRole("button", { name: /^Marquer comme lu :/ });
+    const marks = within(popover).getAllByRole("button", { name: /^Marquer lue :/ });
     expect(marks.length).toBe(Math.min(count, 5));
     expect(await axeViolations()).toEqual([]);
 
@@ -192,7 +223,7 @@ describe("messages", () => {
     return user;
   };
 
-  it("says what was done, for 4.5 seconds, unless closed or held", async () => {
+  it("says what was done, for 5 seconds, unless closed or held", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     mount(fakeClient(), "#/environments/local");
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
@@ -204,7 +235,7 @@ describe("messages", () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(said.isConnected).toBe(true);
     await user.unhover(said);
-    await vi.advanceTimersByTimeAsync(4600);
+    await vi.advanceTimersByTimeAsync(5100);
     expect(page.queryByText("Vérifications refaites.")).toBeNull();
 
     await user.click(button("Vérifier la connexion"));

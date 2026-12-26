@@ -5,12 +5,13 @@ use std::thread;
 
 use semver::Version;
 use spillway_common::environment::Role;
-use spillway_common::release::{self, Curl, Http, RELEASES};
+use spillway_common::release::{self, Http, RELEASES};
 use spillway_common::request::Actor;
 use spillway_routing::plain;
 
 use crate::client::{self, Environment, Problem};
 use crate::environments::LOCAL;
+use crate::programs;
 use crate::transport::Program;
 
 const MAX_LIST_BYTES: usize = 8 * 1024 * 1024;
@@ -52,12 +53,7 @@ pub struct Installed {
 
 /// The newest stable release, asked to GitHub without any account. `None`: none is published.
 pub fn latest() -> Result<Option<Version>, String> {
-    latest_from(&Curl {
-        program: "curl".into(),
-        user_agent: "spillway",
-        // Windows: without the system's variables, `curl` cannot open a connection.
-        clean_env: false,
-    })
+    latest_from(&crate::release::curl())
 }
 
 fn latest_from(http: &dyn Http) -> Result<Option<Version>, String> {
@@ -75,6 +71,14 @@ fn standing(version: &str, latest: Option<&Version>) -> Standing {
         (Ok(_), Some(_)) => Standing::UpToDate,
         _ => Standing::Unknown,
     }
+}
+
+/// Whether `wanted` is a stable release newer than `installed`: the only version an update may
+/// be asked to.
+pub fn is_update(installed: &str, wanted: &str) -> bool {
+    Version::parse(wanted).is_ok_and(|w| {
+        w.pre.is_empty() && standing(installed, Some(&w)) == Standing::UpdateAvailable
+    })
 }
 
 /// The client, then the programs of every environment, read at the same time; the order is kept.
@@ -120,7 +124,7 @@ fn of(environment: &Environment, latest: Option<&Version>, actor: &Actor) -> Vec
         let absent = orchestrator
             .reason
             .as_deref()
-            .is_some_and(|why| why.contains("cannot start spillway-orchestrator"));
+            .is_some_and(|why| programs::is_missing(why, Program::Orchestrator.name()));
         if !absent {
             list.push(orchestrator);
         }
@@ -191,6 +195,15 @@ mod tests {
         assert!(latest_from(&Page(Ok("{}"))).is_err());
         let e = latest_from(&Page(Err("offline\u{1b}"))).unwrap_err();
         assert!(e.contains("offline") && !e.contains('\u{1b}'), "{e}");
+    }
+
+    #[test]
+    fn only_a_newer_stable_release_is_an_update() {
+        assert!(is_update("0.9.0", "0.10.0"));
+        for wanted in ["0.9.0", "0.8.0", "0.10.0-rc.1", "latest", ""] {
+            assert!(!is_update("0.9.0", wanted), "{wanted}");
+        }
+        assert!(!is_update("unreadable", "1.0.0"));
     }
 
     #[test]

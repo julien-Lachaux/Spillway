@@ -14,8 +14,8 @@ fournit aucune, et aucune n'est partagée : le propriétaire d'une app peut agir
 installée, la vôtre doit donc vous appartenir. Elle n'a besoin ni de clé privée, ni de client secret, ni
 de webhook.
 
-1. Lancez `spillway github app` et ouvrez l'adresse affichée, ou utilisez **Ouvrir le formulaire GitHub**
-   dans l'application : le formulaire est rempli, permissions comprises. À la main : votre photo >
+1. Lancez `spillway github app` et ouvrez l'adresse affichée, ou utilisez **Configurer GitHub** dans
+   l'application : le formulaire est rempli, permissions comprises. À la main : votre photo >
    **Settings** > **Developer settings** > **GitHub Apps** > **New GitHub App**.
 2. **GitHub App name** : un nom libre, de 34 caractères au plus.
 3. Cochez **Enable Device Flow** (l'adresse ne peut pas le faire).
@@ -27,9 +27,9 @@ de webhook.
    | Permission | Accès | Sert à |
    |---|---|---|
    | Metadata | Lecture (imposée par GitHub) | lister et lire les dépôts |
-   | Contents | Lecture | savoir si un dépôt a `.spillway/` |
+   | Contents | Lecture | savoir si un dépôt a `.spillway/`, et lire sa définition |
    | Repository creation | Lecture et écriture | créer un dépôt (`project create`) |
-   | Pull requests | Lecture et écriture | ouvrir la pull request d'une tâche relue, lire son état |
+   | Pull requests | Lecture et écriture | ouvrir la pull request d'une tâche relue ou d'un changement de la définition, lire son état |
 
 7. **Where can this GitHub App be installed?** : **Only on this account**. Pour créer ou déployer dans une
    organisation, créez l'app là-bas, dans les réglages de l'organisation.
@@ -83,6 +83,10 @@ spillway project deploy acme/demo --env dev-server-1
 spillway project ls
 ```
 
+`create` vérifie d'abord, sans rien changer : `git`, `ssh` et `spillway-project` à la version du client, une
+release publiée à épingler, votre accès Git à GitHub, l'app installée chez le propriétaire avec un nom libre, et
+un environnement qui répond et a la place d'un workspace de plus. Le dépôt n'est créé que si tout est réuni.
+
 `create` a besoin de la permission `Repository creation` de l'app. Quand GitHub refuse la création, créez
 le dépôt sur GitHub, donnez-y accès à l'app, puis faites `deploy`. Quand l'app n'a pas accès à un dépôt
 tout juste créé, `create` dit où le lui donner ; relancez la commande ensuite.
@@ -92,7 +96,8 @@ sans). Il passe par ces étapes :
 
 1. **adopt**, sauf si la branche par défaut a `.spillway/lock.toml` : un clone temporaire avec votre propre
    accès Git (SSH vers github.com), `spillway-project init` à la version de ce client
-   (`--spillway-version` pour une autre), un commit et un push. Les hooks sont désactivés pour ces appels.
+   (`--spillway-version` pour une autre), un commit et un push. `spillway-project` doit être dans le
+   `PATH` à la version du client, dans un dossier où les autres comptes ne peuvent pas écrire. Les hooks sont désactivés pour ces appels.
 2. **key** : l'environnement fabrique la clé de déploiement ; vous l'ajoutez, avec le droit d'écriture, sur
    la page affichée. Appuyez sur Entrée, ou relancez la commande plus tard.
 3. **clone** sur l'environnement.
@@ -104,9 +109,36 @@ dans `project ls`. Si le projet déclare des commandes, l'environnement vous dem
 d'abord, sur cet environnement :
 `spillway-env project approve <project> --actor operator` les affiche avec leur empreinte, et la même
 commande avec `--fingerprint <fingerprint>` les approuve, avec le contenu des scripts qu'elles lancent
-([ce que couvre une approbation](spillway-env.md#approbation-des-commandes-du-projet)).
+([ce que couvre une approbation](spillway-env.md#approbation-des-commandes-du-projet)). Sur un environnement
+distant, le compte opérateur approuve une copie que remet le compte des agents (`project review`, puis
+`project approve --from`) : la même section donne les commandes.
 
 Sur un autre environnement, la même commande `deploy` saute l'adoption.
+
+## Mode des agents
+
+```bash
+spillway project mode acme/demo                              # standard, sandbox or container
+spillway project mode acme/demo container --image registry.example.com/agent:1@sha256:<digest>
+spillway project mode acme/demo sandbox
+spillway project mode acme/demo standard
+```
+
+Le mode est `agents.isolation` dans `.spillway/project.toml`
+([ce que fait chaque mode](../../specs/spec-hostile-agent.md)). La commande ne change jamais la branche par
+défaut : elle ouvre une pull request, et le mode change une fois celle-ci fusionnée. La branche est faite
+dans un clone temporaire et poussée avec votre propre accès Git. `--image` est l'image par défaut des
+agents, toujours épinglée par empreinte ; elle peut être omise quand la définition en a une, et y reste
+quand on revient à `standard`. Une seule pull request de ce type peut être ouverte à la fois.
+
+En mode `sandbox`, les agents utilisent les programmes de l'environnement, confinés
+([ce que l'opérateur prépare](spillway-env.md#agents-dans-un-sandbox)) ; aucune image n'est nécessaire.
+
+Dans les modes `sandbox` et `container`, l'environnement ne lance pas les commandes `workspace.up` et `down` du projet. La
+commande demande une version de `spillway-env` qui fournit ce mode sur chaque environnement du projet.
+
+L'application de bureau fait de même depuis la page d'un projet (**Mode des agents**, **Changer**), avec le
+compte GitHub lié et votre propre accès Git.
 
 ## Clés de déploiement
 
@@ -116,4 +148,4 @@ spillway project key acme/demo --env dev-server-1 --rotate   # new key, to add b
 ```
 
 Après une rotation, supprimez l'ancienne clé sur GitHub (son empreinte est affichée).
-<!-- translates: 4d47b8197bc7fff5595462789f9f0cd9599f3a17 -->
+<!-- translates: 6012272483d8f198e989bd9865b901076d94630c -->

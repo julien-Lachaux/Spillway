@@ -40,6 +40,8 @@ onUnmounted(() => clearTimeout(timer));
     @focusout="focus(false)"
   >
     <span>{{ toast.message }}</span>
-    <button type="button" :aria-label="text.closeToast" @click="emit('close', true)">✕</button>
+    <button type="button" class="picture" :aria-label="text.closeToast" @click="emit('close', true)">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 5l14 14M19 5L5 19" /></svg>
+    </button>
   </div>
 </template>

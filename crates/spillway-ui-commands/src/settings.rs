@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use spillway::environments::write_private;
-use spillway_ui_data::{Overrides, Thresholds};
+use spillway_ui_data::{Notifications, Overrides, Thresholds};
 
 use crate::CommandError;
 
@@ -29,6 +29,63 @@ pub(crate) struct Settings {
     /// Not written while untouched: the file stays readable by a client without it.
     #[serde(skip_serializing_if = "Welcome::untouched")]
     pub welcome: Welcome,
+    /// Not written while untouched, like `welcome`.
+    #[serde(skip_serializing_if = "Defaults::untouched")]
+    pub defaults: Defaults,
+    /// Same.
+    #[serde(skip_serializing_if = "Notifications::untouched")]
+    pub notifications: Notifications,
+    #[serde(skip_serializing_if = "Approvals::untouched")]
+    pub approvals: Approvals,
+}
+
+/// What the operator prefers for what comes next. Empty: the workstation, and the first
+/// environment with room.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct Defaults {
+    /// The environment whose service is the orchestrator of a new project.
+    pub orchestrator: String,
+    /// The environment a new task runs on.
+    pub execution: String,
+}
+
+impl Defaults {
+    fn untouched(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// An environment left the list: nothing points at its name any more.
+    pub(crate) fn forget(&mut self, name: &str) -> bool {
+        let before = self.clone();
+        for chosen in [&mut self.orchestrator, &mut self.execution] {
+            if chosen == name {
+                chosen.clear();
+            }
+        }
+        *self != before
+    }
+}
+
+/// How what only the operator decides is sent to a remote environment.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct Approvals {
+    /// The key comes from `ssh-agent`, where every program of the account can use it: off unless
+    /// chosen, the passphrase is asked instead.
+    pub ssh_agent: bool,
+    /// Only written by hand: another account than `spillway-operator`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub user: Option<String>,
+    /// Only written by hand: another key than `~/.ssh/spillway_operator`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<PathBuf>,
+}
+
+impl Approvals {
+    fn untouched(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 /// Where the operator is with the first launch.
@@ -63,6 +120,9 @@ impl Default for Settings {
             environment_thresholds: Overrides::new(),
             shortcuts: BTreeMap::new(),
             welcome: Welcome::default(),
+            defaults: Defaults::default(),
+            notifications: Notifications::default(),
+            approvals: Approvals::default(),
         }
     }
 }
@@ -93,6 +153,13 @@ pub(crate) fn check(settings: &Settings) -> Result<(), &'static str> {
             .all(|(name, o)| (1..=64).contains(&name.len()) && percent(o.cpu) && percent(o.memory))
     {
         return Err("a threshold is from 1 to 100 percent");
+    }
+    let Defaults {
+        orchestrator,
+        execution,
+    } = &settings.defaults;
+    if [orchestrator, execution].iter().any(|n| n.len() > 64) {
+        return Err("not the name of an environment");
     }
     if settings.shortcuts.len() > MAX_KEYS {
         return Err("too many shortcuts");

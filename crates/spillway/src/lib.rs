@@ -2,6 +2,9 @@
 //! the list of environments, the calls to them, the link to GitHub and the deployments. The
 //! command lines themselves stay in the binary.
 
+mod askpass;
+pub mod brief;
+pub mod checks;
 pub mod client;
 // Used on Windows; its rules are tested everywhere.
 #[cfg(any(windows, test))]
@@ -12,6 +15,13 @@ pub mod environments;
 pub mod failure;
 pub mod github;
 pub mod github_app;
+pub mod mode;
 pub mod moving;
+pub mod operator;
+pub mod own_key;
+pub mod programs;
+pub mod proposal;
+pub mod publish;
+pub mod release;
 pub mod transport;
 pub mod versions;

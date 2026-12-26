@@ -11,6 +11,8 @@ use spillway_common::request::{Actor, Request};
 use spillway_log::fields;
 use spillway_routing::{is_project_id, Matrix};
 
+use crate::approval::Asked;
+use crate::configuration;
 use crate::environments::Environments;
 use crate::error::Failure;
 use crate::events;
@@ -20,7 +22,7 @@ use crate::publication;
 use crate::rules;
 use crate::scheduler::{self, note};
 use crate::store::{Project, Store};
-use crate::task::{Card, Change, Progress, State, Task, FORMAT};
+use crate::task::{Card, Change, Progress, State, Task, WaitingReason, FORMAT};
 
 const READS: [&str; 9] = [
     "rule.list",
@@ -33,16 +35,21 @@ const READS: [&str; 9] = [
     "task.show",
     "task.log",
 ];
-const MUTATIONS: [&str; 12] = [
+const MUTATIONS: [&str; 17] = [
+    "configuration.import",
     "rule.enable",
+    "project.stop",
+    "project.start",
     "project.export",
     "project.import",
     "project.release",
     "project.assign",
     "task.create",
     "task.approve",
+    "task.lower-level",
     "task.stop",
     "task.retry",
+    "task.review",
     "task.publication",
     "task.pull-request",
     "task.link",
@@ -88,7 +95,10 @@ pub fn version() -> Version {
     }
 }
 
-fn optional<'a>(args: &'a Map<String, Value>, name: &str) -> Result<Option<&'a str>, Failure> {
+pub(crate) fn optional<'a>(
+    args: &'a Map<String, Value>,
+    name: &str,
+) -> Result<Option<&'a str>, Failure> {
     match args.get(name) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(s)) => Ok(Some(s)),
@@ -96,8 +106,14 @@ fn optional<'a>(args: &'a Map<String, Value>, name: &str) -> Result<Option<&'a s
     }
 }
 
-fn required<'a>(args: &'a Map<String, Value>, name: &str) -> Result<&'a str, Failure> {
+pub(crate) fn required<'a>(args: &'a Map<String, Value>, name: &str) -> Result<&'a str, Failure> {
     optional(args, name)?.ok_or_else(|| Failure::invalid(format!("`{name}` is required")))
+}
+
+pub(crate) fn flag(args: &Map<String, Value>, name: &str) -> Result<bool, Failure> {
+    args.get(name)
+        .and_then(Value::as_bool)
+        .ok_or_else(|| Failure::invalid(format!("`{name}` must be true or false")))
 }
 
 /// One line of text that can be shown as it is.
@@ -205,28 +221,47 @@ pub fn read(
         }
         "rule.runs" => {
             request.allow_args(&["project", "rule"])?;
-            let project = required(args, "project")?;
-            if !store.projects()?.contains_key(project) {
+            let projects = store.projects()?;
+            let Some(project) = optional(args, "project")? else {
+                if optional(args, "rule")?.is_some() {
+                    return Err(Failure::invalid("`rule` goes with `project`"));
+                }
+                return rules::all_runs(store, projects.keys());
+            };
+            if !projects.contains_key(project) {
                 return Err(moving::not_assigned());
             }
             rules::runs(store, project, required(args, "rule")?)
         }
         "provider.list" => {
-            request.allow_args(&["test"])?;
+            request.allow_args(&["test", "provider"])?;
             let test = match args.get("test") {
                 None | Some(Value::Null) => false,
                 Some(value) => value
                     .as_bool()
                     .ok_or_else(|| Failure::invalid("`test` must be true or false"))?,
             };
-            providers(store, environments, test)
+            let only = match args.get("provider") {
+                None | Some(Value::Null) => None,
+                Some(value) => Some(
+                    value
+                        .as_str()
+                        .ok_or_else(|| Failure::invalid("`provider` must be a name"))?,
+                ),
+            };
+            providers(store, environments, test, only)
         }
         _ => Err(Failure::new("internal", "this command is not a read")),
     }
 }
 
 /// What each development environment of the managed projects says about its providers.
-fn providers(store: &Store, environments: &dyn Environments, test: bool) -> Result<Value, Failure> {
+fn providers(
+    store: &Store,
+    environments: &dyn Environments,
+    test: bool,
+    only: Option<&str>,
+) -> Result<Value, Failure> {
     let mut names: Vec<String> = store
         .projects()?
         .into_values()
@@ -246,15 +281,26 @@ fn providers(store: &Store, environments: &dyn Environments, test: bool) -> Resu
         if !dev {
             continue;
         }
-        let Ok(answer) = environments.call(&name, "provider.check", json!({"test": test})) else {
+        let mut args = json!({"test": test});
+        // Only when asked: an older environment refuses the argument.
+        if let Some(only) = only {
+            args["provider"] = only.into();
+        }
+        let Ok(answer) = environments.call(&name, "provider.check", args) else {
             unreachable.push(name);
             continue;
         };
         for p in answer["providers"].as_array().into_iter().flatten() {
-            providers.push(json!({
+            let mut entry = json!({
                 "environment": name, "provider": p["provider"],
                 "configured": p["configured"], "responds": p["responds"],
-            }));
+            });
+            for key in ["quota", "note"] {
+                if p[key].is_string() {
+                    entry[key] = p[key].clone();
+                }
+            }
+            providers.push(entry);
         }
     }
     Ok(json!({ "providers": providers, "unreachable": unreachable }))
@@ -280,7 +326,8 @@ fn status(store: &Store, environments: &dyn Environments) -> Result<Value, Failu
         .projects()?
         .into_iter()
         .map(|(name, p)| {
-            json!({"project": name, "environments": p.environments, "assigned_at": p.assigned_at})
+            json!({"project": name, "environments": p.environments, "assigned_at": p.assigned_at,
+                   "stopped_at": p.stopped_at})
         })
         .collect();
     let (tasks, _) = store.tasks_and_failure()?;
@@ -317,14 +364,23 @@ pub struct Context<'a> {
 pub fn mutate(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failure> {
     match request.command.as_str() {
         "project.assign" => assign(store, cx, request),
+        "configuration.import" => {
+            let folder = spillway::environments::folder()
+                .map_err(|why| Failure::new("not_configured", why))?;
+            configuration::import(store, &folder, cx.environments, request)
+        }
         "rule.enable" => enable(store, cx, request),
         "task.create" => create(store, cx, request),
         "task.approve" => approve(store, cx, request),
+        "task.lower-level" => lower_level(store, cx, request),
         "task.stop" => stop(store, cx, request),
         "task.retry" => retry(store, cx, request),
+        "project.stop" => moving::stop(store, cx, request),
+        "project.start" => moving::start(store, request),
         "project.export" => moving::export(store, cx, request),
         "project.import" => moving::import(store, request),
         "project.release" => moving::release(store, request),
+        "task.review" => publication::review_again(store, cx, request),
         "task.publication" => publication::publication(store, cx.now, request),
         "task.pull-request" => publication::pull_request(store, cx.now, request),
         "task.link" => publication::link(store, cx.now, request),
@@ -391,12 +447,25 @@ fn assign(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failu
             "this orchestrator already manages the project",
         ));
     }
+    // A project taken back returns to the environments it had.
+    if !projects.contains_key(project) {
+        if let Some(name) = environments.iter().find(|n| !cx.environments.knows(n)) {
+            return Err(Failure::new(
+                "not_configured",
+                format!("this orchestrator does not know the environment {name}"),
+            ));
+        }
+    }
+    // Taken back, it is what it was: the rules the operator enabled still count.
+    let taken_back = projects.get(project).map(|p| p.assigned_at.clone());
     let assigned = Project {
         environments,
-        assigned_at: cx.now.into(),
+        assigned_at: taken_back.unwrap_or_else(|| cx.now.into()),
         max_attempts,
         session_timeout_seconds,
         exported: false,
+        // Taken back as it was: a move that failed does not start a stopped project.
+        stopped_at: projects.get(project).and_then(|p| p.stopped_at.clone()),
     };
     projects.insert(project.into(), assigned.clone());
     store.save_projects(&projects)?;
@@ -419,10 +488,7 @@ fn enable(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failu
     if store.projects()?.get(project).is_none_or(|p| p.exported) {
         return Err(moving::not_assigned());
     }
-    let enabled = args
-        .get("enabled")
-        .and_then(Value::as_bool)
-        .ok_or_else(|| Failure::invalid("`enabled` must be true or false"))?;
+    let enabled = flag(args, "enabled")?;
     let (rule, environment) = (required(args, "rule")?, required(args, "environment")?);
     rules::enable(store, project, rule, environment, enabled, cx.time)
 }
@@ -550,6 +616,13 @@ fn create(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failu
 }
 
 fn approve(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failure> {
+    if store.switches.by_operator_account() {
+        return Err(Failure::new(
+            "not_permitted",
+            "on this environment, only the operator account approves a level: send this request, \
+             with `repo` (owner/repo), to `spillway-orchestrator rpc` under that account",
+        ));
+    }
     request.allow_args(&["task", "level", "by", "reason"])?;
     if request.actor != Actor::Operator {
         return Err(Failure::new(
@@ -557,32 +630,18 @@ fn approve(store: &Store, cx: &Context, request: &Request) -> Result<Value, Fail
             "task.approve is for the operator",
         ));
     }
-    let args = &request.args;
-    let mut task = store.task(required(args, "task")?)?;
+    let mut task = store.task(required(&request.args, "task")?)?;
     if matches!(task.state, State::Done | State::Failed) {
         return Err(Failure::new("invalid_state", "the task is over"));
     }
     let top = (cx.matrix)()?.top_level();
-    let level = args
-        .get("level")
-        .and_then(Value::as_u64)
-        .and_then(|l| u32::try_from(l).ok())
-        .ok_or_else(|| Failure::invalid("`level` must be a whole number"))?;
+    let Asked { level, by, reason } = Asked::of(request)?;
     if !(1..=top).contains(&level) {
         return Err(Failure::new(
             "unknown_level",
             format!("the matrix has levels 1 to {top}"),
         ));
     }
-    let by = required(args, "by")?;
-    fields::approver(by).map_err(Failure::invalid)?;
-    let reason = optional(args, "reason")?;
-    if let Some(reason) = reason {
-        fields::reason(reason)
-            .and_then(|()| fields::secret_free("`reason`", reason))
-            .map_err(Failure::invalid)?;
-    }
-    fields::secret_free("`by`", by).map_err(Failure::invalid)?;
     let on = store
         .projects()?
         .remove(&task.project)
@@ -598,6 +657,67 @@ fn approve(store: &Store, cx: &Context, request: &Request) -> Result<Value, Fail
     task.approval = Some(id);
     task.not_before = None;
     note(&mut task, cx.now, format!("level {level} approved"));
+    save(store, &mut task)?;
+    Ok(json!({ "task": task }))
+}
+
+/// The operator's other answer to a task that waits for the top level: a lower one. Only an
+/// explicit request does it, and only downwards; the pick itself never goes down.
+fn lower_level(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failure> {
+    request.allow_args(&["task", "level"])?;
+    if request.actor != Actor::Operator {
+        return Err(Failure::new(
+            "not_permitted",
+            "task.lower-level is for the operator",
+        ));
+    }
+    let mut task = store.task(required(&request.args, "task")?)?;
+    if task.waiting_reason != Some(WaitingReason::Approval) {
+        return Err(Failure::new(
+            "invalid_state",
+            "the task does not wait for an approval",
+        ));
+    }
+    let matrix = (cx.matrix)()?;
+    let top = matrix.top_level();
+    let level = request
+        .args
+        .get("level")
+        .and_then(Value::as_u64)
+        .and_then(|l| u32::try_from(l).ok())
+        .ok_or_else(|| Failure::invalid("`level` must be a whole number"))?;
+    if level < 1 || level >= task.level || level >= top {
+        return Err(Failure::invalid(
+            "`level` must be under the level of the task and under the highest one",
+        ));
+    }
+    // Both would send it back to the top level, and the operator would be asked again.
+    if matrix.project_is_level_5_by_default(&task.project)
+        || matrix.agent_is_level_5_by_default(&task.agent)
+    {
+        return Err(Failure::new(
+            "invalid_state",
+            "the project or the agent role uses the highest level by default",
+        ));
+    }
+    let steps = scheduler::failures(&task) / matrix.parameters.max_failures.max(1) as u32;
+    if level.saturating_add(steps) >= top {
+        return Err(Failure::new(
+            "invalid_state",
+            "the failures of the task would take it back to the highest level",
+        ));
+    }
+    let from = task.level;
+    // It still waits to be started: the next look of the scheduler says for what.
+    task.waiting_reason = None;
+    task.level = level;
+    task.approval = None;
+    task.not_before = None;
+    note(
+        &mut task,
+        cx.now,
+        format!("level lowered from {from} to {level} by {}", request.actor),
+    );
     save(store, &mut task)?;
     Ok(json!({ "task": task }))
 }
@@ -628,4 +748,134 @@ fn retry(store: &Store, cx: &Context, request: &Request) -> Result<Value, Failur
 fn save(store: &Store, task: &mut Task) -> Result<(), Failure> {
     task.revision += 1;
     store.save_task(task)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::activation::Switches;
+    use crate::environments::CallError;
+    use crate::task::{sample, Attempt};
+
+    struct NoEnvironment;
+
+    impl Environments for NoEnvironment {
+        fn call(&self, _: &str, _: &str, _: Value) -> Result<Value, CallError> {
+            Err(CallError::Unreachable("none".into()))
+        }
+    }
+
+    /// Levels 1 to 5, one model each; `demo-top` is at level 5 by default.
+    fn matrix() -> Matrix {
+        let mut text = String::from("format = 1\n");
+        for level in 1..=5 {
+            let validation = if level == 5 {
+                "validation = true\n"
+            } else {
+                ""
+            };
+            text += &format!(
+                "[[levels]]\nnumber = {level}\nmeaning = \"m\"\n\
+                 [[models]]\nid = \"p/m{level}@1\"\nprovider = \"p\"\naccess = \"free\"\n\
+                 level = {level}\n{validation}"
+            );
+        }
+        text += "[projects.demo-top]\ndefault_level_5 = true\n";
+        Matrix::parse(&text).unwrap()
+    }
+
+    fn waiting() -> Task {
+        let mut task = sample();
+        task.level = 5;
+        task.waiting_reason = Some(WaitingReason::Approval);
+        task
+    }
+
+    /// The task after `task.lower-level`, or the code of the refusal and the task as kept.
+    fn lower(task: Task, level: u32, actor: Actor) -> Result<Task, (String, Box<Task>)> {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store {
+            root: folder.path().to_path_buf(),
+            switches: Switches::Declared,
+        };
+        std::fs::create_dir(folder.path().join("tasks")).unwrap();
+        store.save_task(&task).unwrap();
+        let matrix = || Ok(matrix());
+        let cx = Context {
+            now: "2026-12-26T00:00:00Z",
+            time: "2026-12-26T00:00:00Z".parse().unwrap(),
+            new_id: &|| Ok("id".into()),
+            matrix: &matrix,
+            environments: &NoEnvironment,
+            journal: &folder.path().join("attempts.jsonl"),
+        };
+        let request = Request {
+            command: "task.lower-level".into(),
+            args: json!({ "task": task.id, "level": level })
+                .as_object()
+                .unwrap()
+                .clone(),
+            actor,
+        };
+        let done = mutate(&store, &cx, &request);
+        let kept = store.task(&task.id).unwrap();
+        match done {
+            Ok(_) => Ok(kept),
+            Err(e) => Err((e.code.to_string(), Box::new(kept))),
+        }
+    }
+
+    #[test]
+    fn the_operator_lowers_a_task_that_waits_for_the_top_level() {
+        let kept = lower(waiting(), 4, Actor::Operator).unwrap();
+        assert_eq!(
+            (kept.level, kept.waiting_reason, kept.state),
+            (4, None, State::Waiting)
+        );
+        assert_eq!(kept.approval, None);
+        assert!(kept.log[0].message.contains("lowered from 5 to 4"));
+    }
+
+    #[test]
+    fn a_level_is_only_lowered_on_request_and_when_it_changes_something() {
+        let refused = |task: Task, level, actor| {
+            let before = task.level;
+            let (code, kept) = lower(task, level, actor).unwrap_err();
+            assert_eq!(kept.level, before);
+            code
+        };
+        assert_eq!(refused(waiting(), 4, Actor::Orchestrator), "not_permitted");
+        let mut free = waiting();
+        free.waiting_reason = None;
+        assert_eq!(refused(free, 4, Actor::Operator), "invalid_state");
+        // Never upwards, nor at the top, nor under level 1.
+        for level in [0, 5, 6] {
+            assert_eq!(
+                refused(waiting(), level, Actor::Operator),
+                "invalid_request"
+            );
+        }
+        let mut low = waiting();
+        low.level = 2;
+        assert_eq!(refused(low, 3, Actor::Operator), "invalid_request");
+        let mut by_default = waiting();
+        by_default.project = "demo-top".into();
+        assert_eq!(refused(by_default, 4, Actor::Operator), "invalid_state");
+        let mut failed = waiting();
+        failed.attempts = vec![
+            Attempt {
+                number: 1,
+                agent: "dev-back".into(),
+                model: "p/m4@1".into(),
+                level: 4,
+                tests: Some("red".into()),
+                outcome: Some("done".into()),
+                journal_id: None,
+                refused: false,
+            };
+            2
+        ];
+        assert_eq!(refused(failed.clone(), 4, Actor::Operator), "invalid_state");
+        assert_eq!(lower(failed, 3, Actor::Operator).unwrap().level, 3);
+    }
 }

@@ -47,16 +47,17 @@ function overflows(page: Page): Promise<string[]> {
   });
 }
 
+// One test per screen: a single one over all of them fills its time limit in WebKit.
 for (const [size, width, height] of windows) {
-  test(`no text leaves its block, ${size} window`, async ({ page }, info) => {
-    await page.setViewportSize({ width, height });
-    for (const [name, hash] of shown) {
+  for (const [name, hash] of shown) {
+    test(`no text leaves its block: ${name}, ${size} window`, async ({ page }, info) => {
+      await page.setViewportSize({ width, height });
       await open(page, hash);
       expect(await overflows(page), name).toEqual([]);
       expect(await axeViolations(page), name).toEqual([]);
       if (shots) await page.screenshot({ path: `${shots}/${info.project.name}/${size}-${name}.png`, fullPage: true });
-    }
-  });
+    });
+  }
 }
 
 const columns = (page: Page, grid: string) =>

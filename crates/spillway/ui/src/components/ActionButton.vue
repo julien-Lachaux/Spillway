@@ -13,7 +13,8 @@ import {
 import { computed, onUnmounted, ref, useId } from "vue";
 
 import { usePerform } from "../actions";
-import ErrorHelp from "../documentation/ErrorHelp.vue";
+import FailureNote from "./FailureNote.vue";
+import { explain, type Explained } from "../failure";
 import { text } from "../strings";
 
 /** How long a deletion's button is held before it asks. */
@@ -31,8 +32,14 @@ const props = defineProps<{
     list?: { heading: string; items: string[] };
     /** A name to type before the question can be answered yes. */
     typed?: { label: string; name: string };
+    /** What to know before, and where to go for it first. */
+    warning?: { title: string; detail: string; href: string; link: string };
+    /** A box to tick before the question can be answered yes. */
+    agree?: string;
     /** What the confirming button says, when the button's own words would not. */
     action?: string;
+    /** Dangerous only once in the question: the button that opens it is not. */
+    tone?: "danger";
   };
   /** For a deletion: a long press comes before the question. */
   hold?: boolean;
@@ -50,13 +57,18 @@ const reasonId = useId();
 
 const perform = usePerform();
 const busy = ref(false);
-const failure = ref<string | null>(null);
+const failure = ref<Explained | null>(null);
 const open = ref(false);
 const holding = ref(false);
 const status = ref("");
 const typed = ref("");
 const typedId = useId();
-const refused = computed(() => props.confirm?.typed !== undefined && typed.value !== props.confirm.typed.name);
+const agreed = ref(false);
+const refused = computed(
+  () =>
+    (props.confirm?.typed !== undefined && typed.value !== props.confirm.typed.name) ||
+    (props.confirm?.agree !== undefined && !agreed.value),
+);
 let timer: ReturnType<typeof setTimeout> | undefined;
 function press(): void {
   if (!props.hold || busy.value || holding.value) return;
@@ -94,6 +106,7 @@ function click(event: MouseEvent): void {
 function toggle(wanted: boolean): void {
   open.value = wanted && !props.hold;
   if (!wanted) typed.value = "";
+  if (!wanted) agreed.value = false;
   if (!wanted) status.value = "";
 }
 
@@ -112,7 +125,7 @@ async function run(): Promise<void> {
   try {
     await perform(props.action, props.done);
   } catch (error) {
-    failure.value = error instanceof Error ? error.message : String(error);
+    failure.value = explain(error);
   } finally {
     status.value = "";
     busy.value = false;
@@ -147,7 +160,15 @@ async function run(): Promise<void> {
         <AlertDialogOverlay class="overlay" />
         <AlertDialogContent class="dialog" @keydown.capture="repeated">
           <AlertDialogTitle>{{ confirm.title }}</AlertDialogTitle>
-          <AlertDialogDescription>{{ confirm.detail }}</AlertDialogDescription>
+          <AlertDialogDescription>
+            {{ confirm.detail }}
+            <span v-if="confirm.warning" class="visually-hidden">{{ confirm.warning.title }}. {{ confirm.warning.detail }}</span>
+          </AlertDialogDescription>
+          <div v-if="confirm.warning" class="banner" data-severity="warning">
+            <p><strong>{{ confirm.warning.title }}</strong></p>
+            <p>{{ confirm.warning.detail }}</p>
+            <p><a class="inline" :href="confirm.warning.href">{{ confirm.warning.link }}</a></p>
+          </div>
           <template v-if="confirm.list">
             <p><strong>{{ confirm.list.heading }}</strong></p>
             <ul class="gone">
@@ -158,17 +179,21 @@ async function run(): Promise<void> {
             <label :for="typedId">{{ confirm.typed.label }}</label>
             <input :id="typedId" v-model="typed" autocomplete="off" spellcheck="false" />
           </form>
+          <label v-if="confirm.agree" class="check">
+            <input v-model="agreed" type="checkbox" />
+            {{ confirm.agree }}
+          </label>
           <p class="dialog-actions">
             <AlertDialogCancel type="button">{{ text.cancel }}</AlertDialogCancel>
-            <!-- The action closes the question by itself: while the name is missing, a button that does not. -->
-            <button v-if="refused" type="button" :class="look ?? 'primary'" aria-disabled="true">{{ confirm.action ?? label }}</button>
-            <AlertDialogAction v-else type="button" :class="look ?? 'primary'" @click="run">{{ confirm.action ?? label }}</AlertDialogAction>
+            <!-- The action closes the question by itself: while something is missing, a button that does not. -->
+            <button v-if="refused" type="button" :class="confirm.tone ?? look ?? 'primary'" aria-disabled="true">{{ confirm.action ?? label }}</button>
+            <AlertDialogAction v-else type="button" :class="confirm.tone ?? look ?? 'primary'" @click="run">{{ confirm.action ?? label }}</AlertDialogAction>
           </p>
         </AlertDialogContent>
       </AlertDialogPortal>
     </AlertDialogRoot>
     <button v-else type="button" :class="look" :aria-label="name" :aria-disabled="busy" @click="run">{{ label }}</button>
     <span role="status" class="detail">{{ status }}</span>
-    <span v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }} <ErrorHelp :error="failure" /></span>
+    <FailureNote v-if="failure" :failure="failure" />
   </span>
 </template>

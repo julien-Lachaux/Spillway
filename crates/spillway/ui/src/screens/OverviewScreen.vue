@@ -40,7 +40,7 @@ const props = defineProps<{
 const projects = computed(() =>
   orchestratorProjects(props.orchestrators ?? [], props.tasks.items),
 );
-const states = ["running", "waiting", "review", "failed"] as const;
+const states = ["running", "waiting", "review", "publish", "failed"] as const;
 /** What a project has, leaving out what it has none of. */
 const tally = (project: (typeof projects.value)[number]) =>
   states
@@ -190,8 +190,8 @@ const runsOf = (environment: EnvironmentSnapshot) => runs.value?.of.get(environm
       <li v-for="project in projects" :key="`${project.orchestrator.environment}/${project.name}`" class="card">
         <div class="card-head">
           <h3><a :href="href('projects', project.name)">{{ project.name }}</a></h3>
-          <span class="badge" :data-state="project.orchestrator.state === 'running' ? 'running' : 'stopped'">
-            {{ project.orchestrator.state === "running" ? text.activeOrchestrator : text.orchestratorState[project.orchestrator.state] }}
+          <span class="badge" :data-state="project.state === 'running' ? 'running' : 'stopped'">
+            {{ project.state === "running" ? text.activeOrchestrator : text.orchestratorState[project.state] }}
           </span>
         </div>
         <p class="detail">

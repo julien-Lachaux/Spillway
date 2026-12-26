@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+use spillway_common::approval::hex;
 use spillway_common::environment::{CheckId, Role, UpdateState};
 use spillway_common::workspace::WorkspaceState;
 
@@ -19,6 +20,16 @@ pub struct Task {
     pub state: String,
     pub waiting_reason: Option<String>,
     pub error: Option<String>,
+    #[serde(default)]
+    pub project: String,
+    #[serde(default)]
+    pub pull_request: Option<PullRequest>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct PullRequest {
+    pub number: u64,
+    pub state: String,
 }
 
 /// A task and the environment of the orchestrator that manages it.
@@ -76,12 +87,20 @@ pub enum Severity {
     Warning,
 }
 
+/// One command to approve.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Waiting {
+    pub project: String,
+    pub command: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub enum What {
     Status {
         status: Status,
         reason: Option<String>,
+        code: Option<String>,
     },
     Limit {
         used: usize,
@@ -97,6 +116,8 @@ pub enum What {
     },
     WorkspaceFailed {
         slug: String,
+        /// Of the contract: the view has words for each.
+        code: Option<String>,
         message: Option<String>,
     },
     WorkspaceContainers {
@@ -107,6 +128,7 @@ pub enum What {
         message: String,
     },
     Warning {
+        code: String,
         message: String,
     },
     Update {
@@ -127,9 +149,39 @@ pub enum What {
         task: String,
         title: String,
     },
+    /// Accepted by its reviewers, and only on the environment that made it.
+    TaskPublish {
+        task: String,
+        title: String,
+        project: String,
+    },
+    /// Its pull request was closed without merge: only the operator knows what that means.
+    TaskDecide {
+        task: String,
+        title: String,
+        project: String,
+        number: u64,
+    },
     KeyRevoked {
         project: String,
     },
+    /// Commands wait for the approval of the operator.
+    Commands {
+        commands: Vec<Waiting>,
+    },
+    /// Rulesets of its repository that do not protect as the project expects.
+    GithubRules {
+        project: String,
+        rules: Vec<RuleToFix>,
+    },
+}
+
+/// A ruleset to correct on GitHub.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuleToFix {
+    pub name: String,
+    /// `off`, `missing` or `gap`.
+    pub state: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -141,6 +193,8 @@ pub struct Issue {
     pub environment: String,
     /// The environment has a name: it has a screen.
     pub named: bool,
+    /// When the workstation first saw it: the occurrence of the identifier.
+    pub since: String,
     /// The operator marked this occurrence as read.
     pub read: bool,
     #[serde(flatten)]
@@ -150,7 +204,7 @@ pub struct Issue {
 /// When each condition that still holds was first seen, by `<environment>/<kind>/<object>`.
 pub type Onsets = BTreeMap<String, String>;
 
-fn part(text: &str) -> String {
+pub(crate) fn part(text: &str) -> String {
     let mut kept = String::new();
     for c in text.chars().filter(|c| !c.is_control() && *c != '/') {
         if kept.len() + c.len_utf8() > MAX_PART_BYTES {
@@ -195,6 +249,7 @@ fn of(environment: &Snapshot, thresholds: Thresholds) -> Vec<Found> {
         let what = What::Status {
             status: environment.status,
             reason: environment.reason.clone(),
+            code: environment.code.clone(),
         };
         return vec![found("status", "-", severity, what)];
     }
@@ -234,6 +289,7 @@ fn of(environment: &Snapshot, thresholds: Thresholds) -> Vec<Found> {
         if workspace.state == WorkspaceState::Failed {
             let what = What::WorkspaceFailed {
                 slug: slug.clone(),
+                code: workspace.error.as_ref().map(|e| e.code.as_str().into()),
                 message: workspace.error.as_ref().map(|e| e.message.clone()),
             };
             all.push(found("workspace-failed", &slug, Danger, what));
@@ -249,6 +305,22 @@ fn of(environment: &Snapshot, thresholds: Thresholds) -> Vec<Found> {
         };
         all.push(found("key", project, Warning, what));
     }
+    if let Some(waiting) = environment.approvals.as_ref().filter(|a| !a.is_empty()) {
+        // Another command, or another content, is another notification.
+        let mut prints: Vec<&str> = waiting.iter().map(|a| a.fingerprint.as_str()).collect();
+        prints.sort_unstable();
+        let object = hex(prints.concat().as_bytes());
+        let what = What::Commands {
+            commands: waiting
+                .iter()
+                .map(|a| Waiting {
+                    project: a.project.clone(),
+                    command: a.command.clone(),
+                })
+                .collect(),
+        };
+        all.push(found("commands", &object[..16], Warning, what));
+    }
     for check in environment.checks.iter().flatten().filter(|c| !c.ok) {
         let id = serde_json::to_value(check.id).unwrap_or_default();
         let what = What::Check {
@@ -259,6 +331,7 @@ fn of(environment: &Snapshot, thresholds: Thresholds) -> Vec<Found> {
     }
     for warning in info.iter().flat_map(|i| &i.warnings) {
         let what = What::Warning {
+            code: warning.code.clone(),
             message: warning.message.clone(),
         };
         all.push(found("warning", &warning.code, Warning, what));
@@ -297,6 +370,30 @@ fn of_task(task: &Task) -> Option<Found> {
             Warning,
             What::TaskApproval { task: id, title },
         ),
+        "review" if task.waiting_reason.as_deref() == Some("publication") => {
+            let project = task.project.clone();
+            match &task.pull_request {
+                None => {
+                    let what = What::TaskPublish {
+                        task: id,
+                        title,
+                        project,
+                    };
+                    ("task-publish", Warning, what)
+                }
+                Some(closed) if closed.state == "closed" => {
+                    let what = What::TaskDecide {
+                        task: id,
+                        title,
+                        project,
+                        number: closed.number,
+                    };
+                    ("task-decide", Warning, what)
+                }
+                // Open: it is read and merged on GitHub.
+                Some(_) => return None,
+            }
+        }
         "review" => ("task-review", Warning, What::TaskReview { task: id, title }),
         _ => return None,
     };
@@ -348,9 +445,16 @@ pub fn attention_with(
         });
         next.extend(kept.map(|(k, v)| (k.clone(), v.clone())));
         // Which clones exist is not known: nor whether their keys are still refused.
-        if environment.status == Status::Ok && environment.repositories.is_none() {
-            let keys = format!("{prefix}key/");
-            let kept = onsets.iter().filter(|(key, _)| key.starts_with(&keys));
+        let unknown = [
+            ("key", environment.repositories.is_none()),
+            ("commands", environment.approvals.is_none()),
+        ];
+        for (kind, _) in unknown
+            .iter()
+            .filter(|(_, u)| *u && environment.status == Status::Ok)
+        {
+            let of_kind = format!("{prefix}{kind}/");
+            let kept = onsets.iter().filter(|(key, _)| key.starts_with(&of_kind));
             next.extend(kept.map(|(k, v)| (k.clone(), v.clone())));
         }
         let of_its_own = environment.name.as_deref().and_then(|n| overrides.get(n));
@@ -369,6 +473,7 @@ pub fn attention_with(
                 severity: one.severity,
                 environment: environment.label().into(),
                 named: environment.name.is_some(),
+                since: since.clone(),
                 read: false,
                 what: one.what,
             });
@@ -378,6 +483,44 @@ pub fn attention_with(
     *onsets = next;
     // The sort keeps the order of the environments otherwise.
     issues.sort_by_key(|i| i.severity != Severity::Danger);
+    issues
+}
+
+/// Stands for the environment of what is wrong on GitHub: no environment can have this name.
+const GITHUB: &str = "GitHub";
+
+/// The issues of the repositories themselves, by project, from what was last read on GitHub. A
+/// ruleset that protects nothing is dangerous, one that differs is a warning. `before` and `onsets`
+/// are the occurrences known before and after, as in [`attention`].
+pub fn attention_github(
+    projects: &[(String, Vec<RuleToFix>)],
+    before: &Onsets,
+    onsets: &mut Onsets,
+    now: &str,
+) -> Vec<Issue> {
+    let mut issues = Vec::new();
+    for (project, rules) in projects.iter().filter(|(_, rules)| !rules.is_empty()) {
+        // The slash of a group is lost in an identifier: another separator keeps projects apart.
+        let key = format!("{GITHUB}/rules/{}", part(&project.replace('/', ":")));
+        let since = before.get(&key).map_or(now, String::as_str).to_string();
+        issues.push(Issue {
+            id: format!("{key}/{since}"),
+            severity: if rules.iter().all(|r| r.state == "gap") {
+                Severity::Warning
+            } else {
+                Severity::Danger
+            },
+            environment: GITHUB.into(),
+            named: false,
+            since: since.clone(),
+            read: false,
+            what: What::GithubRules {
+                project: project.clone(),
+                rules: rules.clone(),
+            },
+        });
+        onsets.insert(key, since);
+    }
     issues
 }
 

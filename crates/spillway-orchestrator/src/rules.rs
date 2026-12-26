@@ -1,8 +1,8 @@
 //! What the orchestrator keeps of the reaction rules of a project (`specs/spec-rules.md`), and
 //! the commands that show and enable them.
 //!
-//! The rules come from the project's base branch. What is enabled, and where, is only here: an
-//! agent cannot turn a rule on by changing the project.
+//! The rules come from the project's base branch, which never says what is enabled: see
+//! [`crate::activation`].
 
 use std::collections::BTreeMap;
 
@@ -13,9 +13,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use spillway_project::definition::{Action, Day, Rule, Trigger};
 
+use crate::activation::Times;
 use crate::error::Failure;
 use crate::store::{Projects, Store};
 
+/// Passes `rule.runs` gives when no rule is named.
+const MAX_ALL_RUNS: usize = 500;
 /// Finished passes kept for each rule.
 const KEPT_PASSES: usize = 50;
 /// Times looked for before saying that a schedule has none.
@@ -35,7 +38,12 @@ pub struct ProjectRules {
     pub rules: Vec<Known>,
     pub places: Vec<Place>,
     /// Rule, then environment, then since when it is enabled there.
-    pub enabled: BTreeMap<String, BTreeMap<String, String>>,
+    pub enabled: Times,
+    /// The same for what was turned off from this account, where the operator's enables.
+    pub turned_off: Times,
+    /// Why what the operator enabled cannot be told: nothing is.
+    #[serde(skip)]
+    pub switches_error: Option<String>,
     /// What the forge had at the last look; `None`: the next look starts from what it finds.
     pub heads: Option<Heads>,
     /// The schedules are handled up to this time.
@@ -179,6 +187,9 @@ pub struct Listed {
     pub checked_at: Option<String>,
     pub error: Option<String>,
     pub problems: Vec<String>,
+    /// Why no rule can be enabled there; absent from older orchestrators.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub switches_error: Option<String>,
     pub rules: Vec<ShownRule>,
 }
 
@@ -232,6 +243,15 @@ pub struct ShownPass {
     pub task: Option<String>,
 }
 
+/// A pass among those of other rules.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PassOf {
+    pub project: String,
+    pub rule: String,
+    #[serde(flatten)]
+    pub pass: ShownPass,
+}
+
 /// The role of the environments a rule can be enabled on: a runner has neither agent nor secret,
 /// and a run goes to a runner.
 pub fn role_of(rule: &Rule) -> Role {
@@ -242,6 +262,11 @@ pub fn role_of(rule: &Rule) -> Role {
 }
 
 impl ProjectRules {
+    pub fn is_enabled(&self, rule: &str, environment: &str) -> bool {
+        let on = self.enabled.get(rule);
+        on.is_some_and(|on| on.contains_key(environment))
+    }
+
     pub fn known(&self, rule: &str) -> Option<&Known> {
         self.rules.iter().find(|k| k.rule.name == rule)
     }
@@ -392,11 +417,17 @@ pub fn list(
             project: name.clone(),
             checked_at: state.checked_at,
             error: state.error,
+            switches_error: state.switches_error,
             problems: state.problems,
             rules,
         });
     }
-    Ok(json!({ "projects": shown }))
+    let by = if store.switches.by_operator_account() {
+        "operator-account"
+    } else {
+        "declared"
+    };
+    Ok(json!({ "projects": shown, "enabled_by": by }))
 }
 
 /// `rule.runs`: the passes of a rule, the last first.
@@ -415,6 +446,25 @@ pub fn runs(store: &Store, project: &str, rule: &str) -> Result<Value, Failure> 
     Ok(json!({"project": project, "rule": rule, "runs": runs}))
 }
 
+/// `rule.runs` without a rule: the last passes of every rule of these projects, the last first.
+pub fn all_runs<'a>(
+    store: &Store,
+    projects: impl Iterator<Item = &'a String>,
+) -> Result<Value, Failure> {
+    let mut runs = Vec::new();
+    for project in projects {
+        let state = store.rules(project)?;
+        runs.extend(state.passes.iter().map(|pass| PassOf {
+            project: project.clone(),
+            rule: pass.rule.clone(),
+            pass: pass.shown(),
+        }));
+    }
+    runs.sort_by(|a, b| b.pass.at.cmp(&a.pass.at));
+    runs.truncate(MAX_ALL_RUNS);
+    Ok(json!({ "runs": runs }))
+}
+
 /// `rule.enable`, once the caller is known to be the operator.
 pub fn enable(
     store: &Store,
@@ -426,6 +476,14 @@ pub fn enable(
 ) -> Result<Value, Failure> {
     let mut state = store.rules(project)?;
     let known = state.known(rule).cloned();
+    let by_account = store.switches.by_operator_account();
+    if enabled && by_account {
+        return Err(Failure::new(
+            "not_permitted",
+            "on this environment, only the operator account enables a rule: send this request \
+             to `spillway-orchestrator rpc` under that account",
+        ));
+    }
     if enabled {
         let known = known.as_ref().ok_or_else(unknown_rule)?;
         let role = role_of(&known.rule);
@@ -456,6 +514,10 @@ pub fn enable(
         state.next_look = None;
     } else {
         // Always possible, for a rule or an environment that is gone too.
+        if by_account && (state.is_enabled(rule, environment) || state.switches_error.is_some()) {
+            let off = state.turned_off.entry(rule.into()).or_default();
+            off.insert(environment.into(), now.to_string());
+        }
         if let Some(on) = state.enabled.get_mut(rule) {
             on.remove(environment);
         }

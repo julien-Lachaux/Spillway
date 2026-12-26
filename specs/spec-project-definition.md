@@ -85,15 +85,19 @@ A "name" is 1 to 100 characters of `A-Z a-z 0-9 . _ -`, not starting with `.` or
 | `/workspace/limits/cpus` | number 0.01–1024 | CPUs of each workspace container. Omitted: the environment's value (see "Container limits"). |
 | `/workspace/limits/memory` | `<n>m` (8–999999) or `<n>g` (1–999) | Memory of each workspace container, in MiB or GiB. Omitted: the environment's value. |
 | `/workspace/limits/pids` | integer 1–4194304 | Processes and threads of each workspace container. Omitted: the environment's value. |
+| `/workspace/containers/<name>` | object, at most 8 | The containers of a workspace when agents are isolated (see "Declared containers"). |
 | `/tests/unit` | test tool | `{ "tool": <free name or TBD>, "command": <argv or TBD> }` |
 | `/tests/e2e` | test tool | Same shape; run against a started workspace. |
 | `/container/requires` | list of capability names | Engine capabilities the project needs (`network-aliases`, `memory-limit`…, list in `specs/spec-container-engine.md` section 5). The engine is chosen per environment, never by the project; compatibility is judged on capabilities, never on the engine kind (decisions of 2026-12-21). Absent: any engine. |
-| `/agents/isolation` | `shared` or `container` | Default `shared`: agents run under the shared agent account. `container`: one container per agent, only its workspace's worktree mounted (`spec-spillway-env`, section 6; decision of 2026-12-22). |
+| `/agents/isolation` | `standard`, `sandbox` or `container` | Default `standard`: agents run under the shared agent account. `sandbox`: the environment's own programs, confined to the workspace's worktree (`spec-sandbox-mode.md`; the images are ignored, warning `agent_image_unused`). `container`: one container per agent, only its workspace's worktree mounted (`spec-spillway-env`, section 6; decision of 2026-12-22). |
 | `/agents/image` | image reference pinned by digest, or TBD | Image of the agents in containers, registry included; a tag alone is refused (decision of 2026-12-26). Final validation: `agent_image_missing` when `isolation` is `container` and no image is declared at all. |
 | `/agents/roles/<role>` | `{ "image": image reference pinned by digest, or TBD }` | Image of one role, instead of `/agents/image`. A role still to be decided does not fall back to the default. |
 | `/agents/<key>` | `{ "enabled": bool, "overlay"?: path }` | Keys defined by `spec-agent-catalogue.md`. `isolation`, `image` and `roles` are not agent names. |
 | `/conventions/<key>` | same | Keys defined by the agent catalog spec. |
 | `/runs/...` | object | Optional; how runners prepare the project's runs (see below). |
+| `/github/default_branch` | branch name | Expected default branch on GitHub. Omitted: whatever GitHub has. See "Expected GitHub settings". |
+| `/github/reviews` | `{ "code"?: name, "security"?: name }` | Checks of the two reviews Spillway requires, as GitHub shows them. |
+| `/github/rules` | list of rulesets | At most 50. Rulesets expected on GitHub, all active. |
 | `/open_questions` | list of `{ "field"?: pointer, "question": string }` | At most 50. Must be empty before final validation. |
 
 **Argv.** A command is a list of strings: the program, then one item per argument. The program
@@ -106,8 +110,9 @@ without NUL.
 **Workspace commands.** `spillway-env` runs `up` and `down` as specified in its contract:
 without a shell, from the worktree, with `SPILLWAY_WORKSPACE_SLUG`, `SPILLWAY_WORKSPACE_NAME`,
 `SPILLWAY_WORKSPACE_HOST`, `SPILLWAY_WORKSPACE_URL`, `SPILLWAY_ENV_NAME`,
-`SPILLWAY_EDGE_NETWORK`, `SPILLWAY_CONTAINER_CPUS`, `SPILLWAY_CONTAINER_MEMORY`,
-`SPILLWAY_CONTAINER_PIDS`, `SPILLWAY_CONTAINER_CAPABILITIES`, and a time limit (`timeout_seconds` capped by the environment). The
+`SPILLWAY_EDGE_NETWORK`, `SPILLWAY_RUNNER`, `SPILLWAY_CONTAINER_CPUS`, `SPILLWAY_CONTAINER_MEMORY`,
+`SPILLWAY_CONTAINER_PIDS`, `SPILLWAY_CONTAINER_CAPABILITIES`, `SPILLWAY_GROUP_CONTEXT` (when the
+project's group has a cloned [shared context](spec-groups.md)), and a time limit (`timeout_seconds` capped by the environment). The
 definition only declares them; this spec does not change how they run.
 
 **What their approval covers** (operator decision, 2026-12-26). The operator approves each command
@@ -126,6 +131,19 @@ is above it (`spec-container-engine.md`, section 7.1). The exception covers work
 only: the environment's quotas (workspaces, runs) stay per environment, and there is no quota per
 project.
 
+**Declared containers** (spec of 2026-12-26, for isolated projects only). When
+`agents.isolation` is `sandbox` or `container`, an agent wrote what the workspace runs, so `up` and `down` are
+not run on the environment. The project declares its containers instead, and `spillway-env` creates
+them itself: what the schema does not express (a mount of the environment, a device, a privilege,
+the environment's network, a restart policy) cannot be asked for. Each entry of
+`[workspace.containers]` has an `image` pinned by digest, and optionally `command`, `env`, `port`,
+`worktree` (`read-only` or `read-write`, mounted in `/workspace`), `volumes`, `tmpfs`, `user` and
+`capabilities` (the engine's allowlist). One of them declares `port` and serves the URL. The
+containers of a workspace reach each other by name and have no way out to the internet.
+`workspace.limits` applies to each, but never above the environment's own values. A project that is
+not isolated keeps its free commands; it may declare containers too, which are not used. The table
+was added without a schema version change, as `runs.image`.
+
 **Agents and conventions.** Reserved as maps of enable flags, with an optional `overlay` (a file
 of project-specific instructions added to the agent or convention). Keys are lowercase
 kebab-case; the agent catalog spec defines the valid keys and what an absent key means. Until
@@ -141,10 +159,62 @@ An enabled convention makes its tool mandatory. The draft carries two rules, wit
 keys until the catalog spec names them:
 
 - `conventions.unit-tests.enabled = true` → `tests.unit` is required.
-- `conventions.e2e-tests.enabled = true` → `tests.e2e` and `workspace.up` are required.
+- `conventions.e2e-tests.enabled = true` → `tests.e2e` and one of `workspace.up` and `workspace.containers` are required.
 
 Every future dependency between fields goes in the schema's top-level `allOf` the same way,
 with a `description` that says the rule in one sentence (it ends up in the brief prompt).
+
+### Expected GitHub settings (`github`)
+
+Status: decided on 2026-12-26.
+
+Optional. The rulesets and the default branch the project expects on GitHub. Spillway compares them
+with what GitHub has, shows each difference on the project page, and builds from them the JSON file
+that a person imports on GitHub (*New ruleset*, then *Import a ruleset*). **Spillway never changes a
+ruleset**: it has no permission to. It proposes no branch of its own either.
+
+One `[[github.rules]]` table per ruleset:
+
+| Field | Notes |
+| --- | --- |
+| `name` | Mandatory, unique. Spillway finds the ruleset on GitHub by this exact name. |
+| `branches` or `tags` | Exactly one of them. Names or patterns, without `refs/`; `~DEFAULT_BRANCH` and `~ALL` as on GitHub. |
+| `except` | Names or patterns left out. |
+| `pull_request` | Table: `approvals` (0 to 10), `dismiss_stale_approvals`, `code_owners`, `last_push_approval`, `resolved_threads`, `merge_methods`. `{}` asks for a pull request without a review. Branches only. |
+| `reviews` | `true`: the review of the pull request and the separate review of its security must pass. Branches only; at least one ruleset sets it. |
+| `block_creation`, `block_update`, `block_deletion`, `block_force_push` | `true` to forbid it. |
+| `linear_history`, `signed_commits` | `true` to require it. |
+
+- **Omitted means off**, and is compared as such: a ruleset that is stricter on GitHub than in the
+  definition is a difference too.
+- A ruleset that requires nothing is refused, so that an entry never looks like a protection.
+- Codes: `github_reviews_missing`, `github_reviews_same`, `github_rule_target`,
+  `github_rule_empty`, `github_rule_duplicate`, `github_rule_pattern`
+  (`refs/` in a name), `github_rule_field_unused`,
+  `github_rule_conflict` (a linear history with merge commits only). They apply to drafts too.
+- **Read on the default branch only, from GitHub**, never in a workspace: an agent cannot change
+  what is expected from its own branch, only through a pull request that a person reviews.
+- **Who may bypass a ruleset is not declared.** GitHub shows that list only to those who can edit the
+  ruleset, which Spillway cannot: it could never be verified. The interface says so.
+- **Spillway requires two checks, and only two**: the review of the pull request and the separate
+  review of its security. A definition with rulesets and none that sets `reviews` is refused
+  (`github_reviews_missing`).
+- **The project names its two checks** in `[github.reviews]`, `code` and `security`, exactly as
+  GitHub shows them. Omitted: `spillway/review-code` and `spillway/review-security`. The same name
+  twice is refused (`github_reviews_same`): the security review is a separate one.
+- **Every other check is the project's own** (build, tests, lint...): it is not declared here, it is
+  not in the file to import, and one that GitHub requires besides is shown without being compared.
+  Neither is the requirement of an up-to-date branch, which goes with these checks.
+- **The app behind the two checks is not declared.** Whoever can report a check on the repository can
+  report one of that name. A project that wants to pin the app does it on GitHub; Spillway does not
+  report it as a difference.
+- **The project's own CI runs the two reviews and reports them** under these names (decided on
+  2026-12-26). Spillway publishes nothing on GitHub and asks for no permission to. Without a report,
+  GitHub blocks every merge the ruleset covers.
+- Rule types of GitHub that this table does not name (merge queue, code scanning, deployments...)
+  are not declared. One found in a ruleset of the same name is a difference: never "compliant".
+- Added without a schema version change, as `workspace.limits`: a Spillway that predates the field
+  refuses it as unknown.
 
 ### `runs`
 
@@ -155,9 +225,9 @@ runner-side configuration. The runq spec reads it; it may add fields through a s
 
 | Field | Notes |
 | --- | --- |
-| `/runs/project_name` | Name of the project on the runner side, when it differs. |
-| `/runs/prepare` | Argv run once in the run's container before the runs (`["npm", "ci"]`). |
-| `/runs/env` | Non-secret variables for every run; names `^[A-Z_][A-Z0-9_]*$`, `SPILLWAY_` prefix reserved, at most 50. |
+| `/runs/project_name` | Name of the project on the runner side, when it differs. The run queue takes `[a-z0-9][a-z0-9_-]{0,63}`. |
+| `/runs/prepare` | Argv run in the working directory before each run (`["npm", "ci"]`). |
+| `/runs/env` | Non-secret variables for every run; names `^[A-Z_][A-Z0-9_]*$`, `SPILLWAY_` prefix reserved, at most 50. A runner also refuses the names Bash keeps for itself (`BASH*`, `IFS`, `UID`...) and `RUNQ_*`. |
 | `/runs/env_template` | Relative path of a `.env` template for tests: names and placeholder values only. |
 | `/runs/image` | Image of the run that executes the end-to-end tests, pinned by digest (`registry/path[:tag]@sha256:digest`; a tag alone is refused), or `"to-be-decided"` in a draft. Optional; a runner refuses an e2e run without it (`spec-runner-e2e.md`). |
 
@@ -220,6 +290,29 @@ dev-back = { enabled = false }
 unit-tests = { enabled = true }
 e2e-tests = { enabled = true }
 
+[github]
+default_branch = "develop"
+
+# The two checks of the project's CI that report the reviews.
+[github.reviews]
+code = "Code review"
+security = "Security review"
+
+# One table per ruleset expected on GitHub.
+[[github.rules]]
+name = "Pull request before merge"
+branches = ["main", "develop"]
+pull_request = { approvals = 1 }
+reviews = true
+block_deletion = true
+block_force_push = true
+
+[[github.rules]]
+name = "Version tags"
+tags = ["v*"]
+block_deletion = true
+block_force_push = true
+
 [[open_questions]]
 field = "/tests/e2e/tool"
 question = "Which end-to-end test tool should the project use?"
@@ -252,6 +345,9 @@ Three levels, each a superset of the previous one. None of them runs a declared 
    - Overlay and template files exist (`file_not_found`).
    - `tests.e2e` without `runs.image` is a **warning** (`e2e_image_missing`): a runner refuses
      those tests.
+   - One of `workspace.containers` declares `port`, and only one (`workspace_port`). Containers
+     declared by a project whose agents are not isolated (`workspace_containers_unused`), and an
+     `up` command without containers when they are (`workspace_up_unused`), are **warnings**.
    - Agent and convention keys exist in the installed catalog (`unknown_agent`,
      `unknown_convention`).
    - Secret-looking values (below), as warnings.
@@ -322,7 +418,9 @@ Codes: `definition_missing`, `definition_ambiguous`, `definition_too_large`,
 (with the failing keyword in the message), `definition_undecided`, `open_questions_pending`,
 `project_name_mismatch`, `command_not_found`, `file_not_found`,
 `unknown_agent`, `unknown_convention`,
-`agent_image_missing`; warnings `command_unverified`, `secret_suspected`.
+`agent_image_missing`, `workspace_port`, `github_reviews_*`, `github_rule_*`; warnings
+`command_unverified`, `agent_image_unused`, `secret_suspected`, `workspace_containers_unused`,
+`workspace_up_unused`.
 Codes are stable; messages may change.
 
 ## Migration rules

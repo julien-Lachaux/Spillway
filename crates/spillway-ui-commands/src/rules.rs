@@ -20,11 +20,35 @@ pub(crate) struct OfProject {
     listed: Listed,
 }
 
+/// How the agent sessions of a project are isolated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Mode {
+    Standard,
+    Sandbox,
+    Container,
+    /// Not a mode this version knows: never taken for the standard one.
+    Unknown,
+}
+
+impl Mode {
+    fn read(isolation: &Value) -> Self {
+        match (isolation, isolation.as_str()) {
+            (Value::Null, _) => Self::Standard,
+            (_, Some("standard")) => Self::Standard,
+            (_, Some("sandbox")) => Self::Sandbox,
+            (_, Some("container")) => Self::Container,
+            _ => Self::Unknown,
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub(crate) struct Agents {
     base: Option<String>,
     /// Whether the project has a definition. Without one, nothing is turned off.
     defined: bool,
+    mode: Mode,
     agents: Vec<Item>,
 }
 
@@ -81,11 +105,23 @@ impl<F: Fleet> App<F> {
         rule: &str,
         environment: &str,
         enabled: bool,
+        passphrase: Option<String>,
     ) -> Result<(), CommandError> {
         self.usable_orchestrator(orchestrator)?;
         let args = json!({
             "project": project, "rule": rule, "environment": environment, "enabled": enabled,
         });
+        // Turning a rule off is always possible, without the key.
+        if enabled && self.is_remote(orchestrator)? {
+            let Value::Object(args) = args else {
+                return Err(CommandError::answer());
+            };
+            let (key, unlock) = self.operator_key(passphrase)?;
+            let program = Program::Orchestrator;
+            self.fleet
+                .operator_call(orchestrator, &key, &unlock, program, "rule.enable", args)?;
+            return Ok(());
+        }
         self.task_command(orchestrator, "rule.enable", args)?;
         Ok(())
     }
@@ -120,7 +156,30 @@ impl<F: Fleet> App<F> {
         Ok(Agents {
             base: answer.get("base").and_then(Value::as_str).map(Into::into),
             defined: text.is_some(),
+            mode: Mode::read(&definition["agents"]["isolation"]),
             agents,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_mode_that_is_not_known_is_never_the_standard_one() {
+        for (isolation, mode) in [
+            (Value::Null, Mode::Standard),
+            (json!("standard"), Mode::Standard),
+            // Its former name is refused by the definition.
+            (json!("shared"), Mode::Unknown),
+            (json!("sandbox"), Mode::Sandbox),
+            (json!("container"), Mode::Container),
+            (json!("vm"), Mode::Unknown),
+            (json!(1), Mode::Unknown),
+        ] {
+            assert_eq!(Mode::read(&isolation), mode, "{isolation}");
+        }
     }
 }

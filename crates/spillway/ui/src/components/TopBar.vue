@@ -4,8 +4,11 @@ import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from "reka
 import { computed, ref, watch } from "vue";
 
 import { usePerform } from "../actions";
+import FailureNote from "./FailureNote.vue";
+import { explain, type Explained } from "../failure";
 import type { DataClient } from "../data/client";
-import type { Issue } from "../data/types";
+import { shortTime } from "../format";
+import type { News } from "../news";
 import { href } from "../route";
 import { text } from "../strings";
 import IssueList from "./IssueList.vue";
@@ -16,21 +19,30 @@ const SHOWN = 5;
 
 const props = defineProps<{
   client: DataClient;
-  issues: Issue[];
+  news: News[];
   /** Whether a screen of this window is behind this one. */
   back: boolean;
   /** The screen this one belongs to, when it is not a section itself. */
   parent: { label: string; href: string } | null;
+  /** When what is shown was read; `null`: nothing is yet. */
+  readAt: string | null;
+  refreshing: boolean;
+  /** The last reading failed: what is shown is older. */
+  missed: boolean;
+  /** About the reading, for a screen reader. */
+  said: string;
+  /** Whether the sidebar keeps only its icons. */
+  folded: boolean;
   /** Whether the help panel is open; `null`: the screen has none. */
   help: boolean | null;
 }>();
-const emit = defineEmits<{ help: [] }>();
+defineEmits<{ refresh: []; fold: []; help: [] }>();
 
-const unread = computed(() => props.issues.filter((i) => !i.read));
+const unread = computed(() => props.news.filter((i) => !i.read));
 const open = ref(false);
 /** What was unread when the bell was opened: what is then read stays listed. */
 const listed = ref<string[]>([]);
-const shown = computed(() => props.issues.filter((i) => listed.value.includes(i.id)));
+const shown = computed(() => props.news.filter((i) => listed.value.includes(i.id)));
 /** Set when a link of the bell navigates: the new screen then takes the focus. */
 let going = false;
 
@@ -53,19 +65,32 @@ function closed(event: Event): void {
 const goBack = () => history.back();
 
 const perform = usePerform();
-const failure = ref<string | null>(null);
+const failure = ref<Explained | null>(null);
 async function markAll(): Promise<void> {
   failure.value = null;
   try {
     await perform(() => props.client.markRead(unread.value.map((i) => i.id)), text.markedAllRead);
   } catch (error) {
-    failure.value = error instanceof Error ? error.message : String(error);
+    failure.value = explain(error);
   }
 }
 </script>
 
 <template>
   <header class="topbar">
+    <button
+      type="button"
+      class="picture sidebar-toggle"
+      aria-controls="sidebar"
+      :aria-expanded="!folded"
+      :aria-label="folded ? text.unfoldSidebar : text.foldSidebar"
+      :title="folded ? text.unfoldSidebar : text.foldSidebar"
+      @click="$emit('fold')"
+    >
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" />
+      </svg>
+    </button>
     <button v-if="back" type="button" class="ghost" :aria-label="text.backName" @click="goBack">
       <span aria-hidden="true">←</span> {{ text.back }}
     </button>
@@ -74,6 +99,13 @@ async function markAll(): Promise<void> {
         <li><a :href="parent.href">{{ parent.label }}</a></li>
       </ol>
     </nav>
+    <div class="refresh">
+      <span v-if="readAt" :class="missed ? 'reason' : 'detail'">
+        {{ missed ? text.readMissed : text.readAt }} <time :datetime="readAt">{{ shortTime(readAt) }}</time>
+      </span>
+      <button type="button" class="ghost" :aria-disabled="refreshing" @click="$emit('refresh')">{{ text.refresh }}</button>
+      <span role="status" class="visually-hidden">{{ said }}</span>
+    </div>
     <button
       v-if="help !== null"
       id="help-button"
@@ -82,12 +114,12 @@ async function markAll(): Promise<void> {
       :aria-label="text.helpName"
       :aria-expanded="help"
       :aria-controls="help ? 'help-panel' : undefined"
-      @click="emit('help')"
+      @click="$emit('help')"
     >
       <SectionIcon screen="docs" />{{ text.help }}
     </button>
     <PopoverRoot v-model:open="open">
-      <PopoverTrigger class="bell" :class="{ lit: unread.length }" :aria-label="text.bell(unread.length)">
+      <PopoverTrigger class="picture bell" :class="{ lit: unread.length }" :aria-label="text.bell(unread.length)">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4" />
         </svg>
@@ -105,11 +137,11 @@ async function markAll(): Promise<void> {
           <div class="popover-head">
             <h2>{{ text.bellTitle }}</h2>
             <span class="detail">{{ text.bellUnread(unread.length) }}</span>
-            <button v-if="unread.length" type="button" class="ghost" @click="markAll">{{ text.markAllShort }}</button>
+            <button v-if="unread.length" type="button" class="ghost" @click="markAll">{{ text.markAllRead }}</button>
           </div>
-          <p v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }}</p>
+          <p v-if="failure"><FailureNote :failure="failure" /></p>
           <p v-if="shown.length === 0" class="detail">{{ text.noUnread }}</p>
-          <IssueList v-else :client="client" :issues="shown" compact />
+          <IssueList v-else :client="client" :news="shown" compact />
           <p class="popover-foot"><a :href="href('notifications')">{{ text.allOfThem }}</a></p>
         </PopoverContent>
       </PopoverPortal>

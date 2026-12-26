@@ -6,7 +6,10 @@
 //! rejected value in a message.
 
 mod agents;
+mod containers;
 mod files;
+mod github;
+mod isolation;
 mod migrate;
 mod render;
 mod rules;
@@ -23,8 +26,13 @@ use std::path::Path;
 use serde::Serialize;
 use serde_json::Value;
 
-pub use agents::{agent_settings, AgentSettings};
+pub use agents::{agent_settings, AgentSettings, Isolation};
+pub use containers::{workspace_containers, WorkspaceContainer, WorktreeAccess};
 pub use files::{DiskFiles, FileStatus, ProjectFiles};
+pub use github::{
+    github_settings, set_reviews, GithubRule, GithubSettings, PullRequestRule, ReviewChecks,
+};
+pub use isolation::{set_isolation, ISOLATIONS};
 pub use migrate::{add_open_question, upgrade_tree, Upgraded, CURRENT_SCHEMA_VERSION};
 pub(crate) use render::hidden;
 pub use render::{render_for_model, render_human, render_json};
@@ -280,6 +288,7 @@ fn check_tree(tree: &Value, level: Level, context: &Context<'_>, report: &mut Re
         }
     }
     schema::check(tree, report);
+    github::check(tree, report);
     if level == Level::Final {
         semantic::check(tree, context, report);
     }

@@ -80,21 +80,39 @@ fn labels(agent: &Agent<'_>) -> Result<Labels, EngineError> {
         .with(LABEL_WORKSPACE, agent.workspace.slug())
 }
 
-/// Refuses an image that a tag could change, and a worktree that would give the container more than
-/// the worktree: a link, or a `.git` that is not the plain file of a linked worktree (a clone would
+/// The worktree in [`WORKTREE_DIR`]. Refuses one that would give the container more than the
+/// worktree: a link, or a `.git` that is not the plain file of a linked worktree (a clone would
 /// expose every branch and the hooks that run on the environment).
-pub fn plan(agent: Agent<'_>) -> Result<AgentPlan, EngineError> {
-    gateway::pinned("agent", &agent.image)?;
+pub fn worktree_mounts(worktree: &Path, read_only: bool) -> Result<Vec<Mount>, EngineError> {
     let is = |path: &Path, wanted: fn(&std::fs::Metadata) -> bool| {
         path.symlink_metadata().is_ok_and(|m| wanted(&m))
     };
-    let git_file = agent.worktree.join(".git");
-    if !is(agent.worktree, std::fs::Metadata::is_dir) || !is(&git_file, std::fs::Metadata::is_file)
-    {
+    let git_file = worktree.join(".git");
+    if !is(worktree, std::fs::Metadata::is_dir) || !is(&git_file, std::fs::Metadata::is_file) {
         return Err(invalid(
             "worktree: expected the folder of a linked Git worktree",
         ));
     }
+    Ok(vec![
+        Mount::Bind {
+            source: gateway::utf8("worktree", worktree)?.into(),
+            target: WORKTREE_DIR.into(),
+            read_only,
+        },
+        // Git on the environment follows this file: nothing in a container may redirect it. The
+        // folder it names is not in the container.
+        Mount::Bind {
+            source: gateway::utf8("worktree", &git_file)?.into(),
+            target: format!("{WORKTREE_DIR}/.git"),
+            read_only: true,
+        },
+    ])
+}
+
+/// Refuses an image that a tag could change, and what [`worktree_mounts`] refuses.
+pub fn plan(agent: Agent<'_>) -> Result<AgentPlan, EngineError> {
+    gateway::pinned("agent", &agent.image)?;
+    let mounts = worktree_mounts(agent.worktree, false)?;
     let labels = labels(&agent)?;
     let inside = NetworkName::new(name(agent.workspace))?;
     let outside = NetworkName::new(gateway_name(agent.workspace))?;
@@ -122,24 +140,11 @@ pub fn plan(agent: Agent<'_>) -> Result<AgentPlan, EngineError> {
     container.skip_entrypoint = true;
     container.env = agent.env;
     container.env.insert("HOME".into(), HOME_DIR.into());
-    for (key, value) in gateway::variables() {
+    for (key, value) in gateway::variables(gateway::ALIAS) {
         container.env.insert(key.into(), value);
     }
     container.workdir = Some(WORKTREE_DIR.into());
-    container.mounts = vec![
-        Mount::Bind {
-            source: gateway::utf8("worktree", agent.worktree)?.into(),
-            target: WORKTREE_DIR.into(),
-            read_only: false,
-        },
-        // Git on the environment follows this file: the agent must not redirect it. The folder it
-        // names is not in the container.
-        Mount::Bind {
-            source: gateway::utf8("worktree", &git_file)?.into(),
-            target: format!("{WORKTREE_DIR}/.git"),
-            read_only: true,
-        },
-    ];
+    container.mounts = mounts;
     for input in agent.inputs {
         // Mounting there would create the target in the worktree itself.
         if Path::new(input.target).starts_with(WORKTREE_DIR) {
@@ -206,7 +211,22 @@ pub async fn find(
     engine: &dyn ContainerEngine,
     workspace: &WorkspaceNames,
 ) -> Result<Option<ContainerInfo>, EngineError> {
-    let name = name(workspace);
+    named(engine, workspace, name(workspace)).await
+}
+
+/// The container of its gateway, in any state.
+pub async fn find_gateway(
+    engine: &dyn ContainerEngine,
+    workspace: &WorkspaceNames,
+) -> Result<Option<ContainerInfo>, EngineError> {
+    named(engine, workspace, gateway_name(workspace)).await
+}
+
+async fn named(
+    engine: &dyn ContainerEngine,
+    workspace: &WorkspaceNames,
+    name: String,
+) -> Result<Option<ContainerInfo>, EngineError> {
     let found = engine.list_containers(&selector(workspace)?).await?;
     Ok(found
         .into_iter()

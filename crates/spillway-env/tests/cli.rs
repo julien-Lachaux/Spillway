@@ -11,6 +11,7 @@ mod executable;
 use executable::write_executable;
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 
@@ -49,6 +50,15 @@ impl Machine {
             "root/proc/meminfo",
             "MemTotal: 4000 kB\nMemAvailable: 3000 kB\n",
         );
+        let folder = m.path("root/var/lib/spillway/operator");
+        fs::create_dir_all(&folder).unwrap();
+        for folder in [&folder, folder.parent().unwrap()] {
+            fs::set_permissions(folder, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        // What belongs to root is trusted whoever the operator is.
+        let uid = fs::metadata(&folder).unwrap().uid().max(1);
+        let account = format!("spillway-operator:x:{uid}:1::/home/o:/bin/sh\n");
+        m.write("root/etc/passwd", &account);
         m.engine("edge");
         m.program("systemctl", "exit 0");
         m.program(
@@ -186,6 +196,48 @@ fn failed(report: &Value) -> Vec<&str> {
 }
 
 // --- Entry points -----------------------------------------------------------
+
+#[test]
+fn the_gate_gives_the_key_of_an_orchestrator_its_own_commands_only() {
+    let machine = Machine::new();
+    let gate = |asked: Option<&str>, command: &str, actor: &str| {
+        let mut gate = machine.command(&["gate", "orchestrator", "demo"]);
+        if let Some(asked) = asked {
+            gate.env("SSH_ORIGINAL_COMMAND", asked);
+        }
+        let request = json!({"contract": 1, "command": command, "actor": actor});
+        feed(gate, request.to_string().as_bytes())
+    };
+    let rpc = Some("spillway-env rpc");
+    let info = data(&gate(rpc, "environment.info", "orchestrator"));
+    assert_eq!(info["name"], "dev-server-1");
+    let version = gate(Some("spillway-env version"), "", "");
+    assert!(version.status.success());
+    assert!(stdout(&version).contains("contract_min"));
+
+    failure(
+        &gate(rpc, "environment.info", "operator"),
+        "not_permitted",
+        1,
+    );
+    failure(
+        &gate(rpc, "project.approve", "orchestrator"),
+        "not_permitted",
+        1,
+    );
+    failure(&gate(Some("sh -c id"), "", ""), "not_permitted", 1);
+    // A line of authorized_keys that names no project opens nothing.
+    failure(
+        &machine.run(&["gate", "orchestrator"]),
+        "invalid_request",
+        2,
+    );
+    failure(
+        &gate(None, "environment.info", "orchestrator"),
+        "not_permitted",
+        1,
+    );
+}
 
 #[test]
 fn version_flag_prints_the_shared_workspace_version() {
@@ -444,6 +496,7 @@ fn a_working_environment_passes_every_check_that_applies() {
             "proxy",
             "identity",
             "isolation",
+            "approvals",
             "metrics"
         ]
     );
@@ -482,6 +535,16 @@ fn the_proxy_check_needs_the_service_and_the_edge_network() {
     m.engine("edge");
     m.program("systemctl", "case \"$*\" in *traefik*) exit 3 ;; esac");
     assert_eq!(failed(&data(&m.call("environment.check"))), ["proxy"]);
+}
+
+#[test]
+fn the_approvals_check_needs_a_folder_that_only_the_operator_writes() {
+    let m = Machine::new();
+    let folder = m.path("root/var/lib/spillway/operator");
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o777)).unwrap();
+    assert_eq!(failed(&data(&m.call("environment.check"))), ["approvals"]);
+    fs::remove_dir(&folder).unwrap();
+    assert_eq!(failed(&data(&m.call("environment.check"))), ["approvals"]);
 }
 
 #[test]
@@ -525,17 +588,89 @@ fn mixed_isolation_modes_are_a_warning() {
 }
 
 #[test]
-fn containers_that_cannot_start_yet_fail_the_isolation_check() {
+fn an_environment_of_isolated_projects_passes_the_isolation_check() {
     let m = Machine::new();
     m.write(
         "home/spillway/one/repo/.spillway/project.toml",
         "[agents]\nisolation = \"container\"\n",
     );
     let report = data(&m.call("environment.check"));
-    assert_eq!(failed(&report), ["isolation"]);
+    assert_eq!(check(&report, "isolation").unwrap()["ok"], true);
     // Nothing is mixed: the environment itself has nothing to warn about.
     let info = data(&m.call("environment.info"));
     assert_eq!(info["warnings"], serde_json::json!([]), "{info}");
+}
+
+/// A service manager that applies the limits it is asked, or says so, then runs the program.
+const SCOPES: &str = "case \"$*\" in --version) echo 'systemd 257 (257.9-1)'; exit ;; \
+     *memory.max*) printf '67108864\\n0\\n%s\\n50000 100000\\n' \"${PIDS:-50}\"; exit ;; esac\n\
+     while [ \"$1\" != -- ]; do shift; done; shift; exec \"$@\"";
+
+#[test]
+fn a_sandbox_that_does_not_work_fails_the_isolation_check() {
+    let m = Machine::new();
+    m.write(
+        "home/spillway/one/repo/.spillway/project.toml",
+        "[agents]\nisolation = \"sandbox\"\n",
+    );
+    let isolation = || {
+        let report = data(&m.call("environment.check"));
+        let found = check(&report, "isolation").unwrap();
+        let message = found["message"].as_str().unwrap().to_string();
+        (found["ok"] == true, message)
+    };
+    let refused = |why: &str| {
+        let (ok, message) = isolation();
+        assert!(!ok && message.contains(why), "{why}: {message}");
+    };
+    refused("bwrap is not installed");
+    m.program("bwrap", "echo bubblewrap 0.6.1");
+    refused("bwrap is older than 0.8");
+    let bwrap = "[ \"$1\" != --version ] || { echo bubblewrap 0.9.0; exit; }";
+    m.program("bwrap", bwrap);
+    refused("systemd-run is not installed");
+    m.program("systemd-run", &SCOPES.replace(":-50", ":-max"));
+    refused("does not apply these limits: processes");
+    m.program("systemd-run", SCOPES);
+    let restricted = "echo 'bwrap: setting up uid map: Permission denied' >&2; exit 1";
+    m.program("bwrap", &format!("{bwrap}\n{restricted}"));
+    refused("AppArmor");
+
+    // The trial is a whole sandbox, with its filter as its standard input.
+    let filtered = "[ $(head -c 200 | wc -c) -gt 64 ] || exit 1\n\
+                    case \"$*\" in *--unshare-net*--seccomp*'-- /bin/sh -c :') ;; *) exit 1 ;; esac";
+    m.program("bwrap", &format!("{bwrap}\n{filtered}"));
+    let (ok, message) = isolation();
+    assert!(ok, "{message}");
+    assert!(message.contains("(1 sandbox)"), "{message}");
+
+    m.write("root/etc/spillway/sandbox.toml", "folders = [\"/etc\"]\n");
+    refused("holds more than programs");
+}
+
+#[test]
+#[ignore = "needs bubblewrap: set SPILLWAY_E2E_SANDBOX=1"]
+fn a_real_sandbox_starts() {
+    let m = Machine::new();
+    m.write(
+        "home/spillway/one/repo/.spillway/project.toml",
+        "[agents]\nisolation = \"sandbox\"\n",
+    );
+    m.program("bwrap", "exec /usr/bin/bwrap \"$@\"");
+    match std::env::var("SPILLWAY_E2E_NO_LIMITS").is_ok() {
+        true => m.program("systemd-run", SCOPES),
+        false => m.program("systemd-run", "exec /usr/bin/systemd-run \"$@\""),
+    }
+    let mut command = m.command(&["rpc"]);
+    for name in ["XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"] {
+        if let Some(value) = std::env::var_os(name) {
+            command.env(name, value);
+        }
+    }
+    let request = br#"{"contract":1,"command":"environment.check"}"#;
+    let report = data(&feed(command, request));
+    let isolation = check(&report, "isolation").unwrap();
+    assert_eq!(isolation["ok"], true, "{isolation}");
 }
 
 // --- environment.stats ------------------------------------------------------
@@ -791,6 +926,60 @@ fn a_log_that_is_a_link_is_not_followed() {
 }
 
 #[test]
+fn a_runner_reads_its_queue_where_the_settings_say_and_never_takes_it_for_empty() {
+    let m = Machine::new();
+    let queue = "root/var/lib/spillway/runq";
+    m.write(
+        &format!("root/{SETTINGS_FILE}"),
+        &format!(
+            "{SETTINGS}SPILLWAY_ROLES=runner\nSPILLWAY_RUNNER_USER=spillway-runner\n\
+             SPILLWAY_RUNQ_HOME=/var/lib/spillway/runq\n"
+        ),
+    );
+    let check = || {
+        let report = data(&m.run(&["environment", "check", "--json"]));
+        let checks = report["checks"].as_array().unwrap().clone();
+        let entry = checks.into_iter().find(|c| c["id"] == "queue");
+        entry.expect("a runner has a queue")
+    };
+    // Not in the home folder of the agents any more.
+    m.write("home/runq/queue/tickets/.keep", "");
+    for args in [
+        &["run", "list", "--json"][..],
+        &["run", "output", "x", "--json"],
+    ] {
+        let error = failure(&m.run(args), "not_configured", 1);
+        assert!(error["message"].as_str().unwrap().contains("bootstrap.sh"));
+    }
+    assert_eq!(check()["ok"], false);
+
+    fs::create_dir_all(m.path(&format!("{queue}/queue/tickets"))).unwrap();
+    let none = data(&m.run(&["run", "list", "--json"]));
+    assert_eq!(none, json!({"runs": []}));
+    assert_eq!(check()["ok"], true);
+
+    m.write(
+        &format!("{queue}/history.tsv"),
+        "2026-12-25 10:00:00\tj1\tdemo\t\tdev-1\t0\t5\t0\tdone\n",
+    );
+    m.write(&format!("{queue}/logs/j1.log"), "hello\n");
+    let runs = data(&m.run(&["run", "list", "--json"]));
+    assert_eq!(runs["runs"][0]["source"], "dev-1");
+    let output = data(&m.run(&["run", "output", "j1", "--json"]));
+    assert_eq!(output["lines"], json!(["hello"]));
+
+    // Closed to this account: root would read it anyway.
+    if !rustix::process::geteuid().is_root() {
+        use std::os::unix::fs::PermissionsExt;
+        let tickets = m.path(&format!("{queue}/queue/tickets"));
+        fs::set_permissions(&tickets, fs::Permissions::from_mode(0o000)).unwrap();
+        failure(&m.run(&["run", "list", "--json"]), "runtime_error", 1);
+        assert_eq!(check()["ok"], false);
+        fs::set_permissions(&tickets, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+}
+
+#[test]
 fn runs_need_the_runner_role_and_may_be_none() {
     let m = Machine::new();
     let none = data(&m.run(&["run", "list", "--json"]));
@@ -847,4 +1036,50 @@ fn the_gateway_starts_with_a_right_list_only() {
         refusal.starts_with("gateway: refused: example.net"),
         "{refusal}"
     );
+}
+
+/// The parent is a shell that asks the kernel for nothing, as when a security profile made it forget.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_gateway_of_a_sandbox_ends_with_its_parent() {
+    let dir = TempDir::new().unwrap();
+    let list = dir.path().join("egress.toml");
+    fs::write(&list, "domains = [\"api.example.com\"]").unwrap();
+    let start = |script: &str| {
+        let mut command = Command::new("/bin/sh");
+        command
+            .args(["-c", script, BIN])
+            .args([&list, &dir.path().join("socket")])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        command.spawn().unwrap()
+    };
+
+    let mut parent = start("\"$0\" egress \"$1\" \"$2\" & echo $!; wait");
+    let mut lines = BufReader::new(parent.stdout.take().unwrap()).lines();
+    let gateway = lines.next().unwrap().unwrap();
+    assert_eq!(lines.next().unwrap().unwrap(), "gateway: ready");
+    parent.kill().unwrap();
+    parent.wait().unwrap();
+    // Its output is still read here: only the end of its parent can end it.
+    let over = || match fs::read_to_string(format!("/proc/{gateway}/stat")) {
+        Ok(stat) => stat.contains(") Z "),
+        Err(_) => true,
+    };
+    let ended = (0..100).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        over()
+    });
+    assert!(ended, "the gateway outlives its parent");
+
+    // Nobody is left when it starts: it does not.
+    fs::remove_file(dir.path().join("socket")).unwrap();
+    let mut late = start("read go; exec \"$0\" egress \"$1\" \"$2\"");
+    drop(late.stdout.take());
+    late.stdin.take().unwrap().write_all(b"go\n").unwrap();
+    let late = late.wait_with_output().unwrap();
+    assert_eq!(late.status.code(), Some(1));
+    let message = String::from_utf8_lossy(&late.stderr).into_owned();
+    assert!(message.contains("nobody waits"), "{message}");
 }

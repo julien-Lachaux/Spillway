@@ -1,6 +1,9 @@
 //! `spillway-env egress <list>`: the proxy that a gateway container runs, the only way out of the
 //! containers of an isolated project (`spillway_engine::gateway`, `specs/spec-hostile-agent.md`).
 //!
+//! The gateway of a sandbox is the same program on a Unix socket (`egress <list> <socket>`,
+//! `specs/spec-sandbox-mode.md`).
+//!
 //! It serves `CONNECT <name>:443` for the names of the operator's list, and nothing else. The name
 //! must lead to public addresses only, and the TLS client must then ask for that same name: an
 //! address shared by many sites does not open the others. Nothing is decrypted, so what a site
@@ -20,15 +23,16 @@ use std::time::Duration;
 
 use spillway_common::envelope::{ContractError, ErrorCode};
 use spillway_engine::{clean_text, gateway};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::Semaphore;
 
 pub use domains::Domains;
 use hello::Hello;
 
+use crate::connections::{self, Listener};
+use crate::lifeline;
+
 const HTTPS: u16 = 443;
-const MAX_CONNECTIONS: usize = 256;
 /// Threads that resolve names. The container has few processes.
 const RESOLVERS: usize = 4;
 const MAX_HEAD_BYTES: usize = 8 * 1024;
@@ -99,9 +103,15 @@ fn is_public(address: IpAddr) -> bool {
     }
 }
 
-/// Serve until killed. `list` is the path of the operator's list in the container.
-pub fn run(list: &str) -> Result<(), ContractError> {
+/// Serve until killed. `list` is the path of the operator's list, as the gateway sees it. With
+/// `socket`, a Unix socket is made there and nothing listens on the network: the gateway of a
+/// sandbox.
+pub fn run(list: &str, socket: Option<&str>) -> Result<(), ContractError> {
     let failed = |why: String| ContractError::new(ErrorCode::NotConfigured, why);
+    if socket.is_some() {
+        lifeline::end_with_parent()
+            .map_err(|e| failed(format!("cannot end with the session: {e}")))?;
+    }
     let text =
         std::fs::read_to_string(list).map_err(|e| failed(format!("cannot read the list: {e}")))?;
     let domains = Domains::parse(&text).map_err(|why| failed(format!("allowed domains: {why}")))?;
@@ -112,11 +122,27 @@ pub fn run(list: &str) -> Result<(), ContractError> {
         .map_err(|e| failed(e.to_string()))?;
     runtime
         .block_on(async {
+            let policy = Arc::new(Policy::new(domains));
+            if let Some(socket) = socket {
+                let listener = unix_listener(socket)?;
+                println!("{}", gateway::READY);
+                return serve(listener, policy).await;
+            }
             let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port())).await?;
             println!("{}", gateway::READY);
-            serve(listener, Arc::new(Policy::new(domains))).await
+            serve(listener, policy).await
         })
         .map_err(|e| failed(format!("cannot listen: {e}")))
+}
+
+#[cfg(unix)]
+fn unix_listener(path: &str) -> io::Result<impl Listener> {
+    tokio::net::UnixListener::bind(path)
+}
+
+#[cfg(not(unix))]
+fn unix_listener(_path: &str) -> io::Result<TcpListener> {
+    Err(io::ErrorKind::Unsupported.into())
 }
 
 fn port() -> u16 {
@@ -131,30 +157,24 @@ fn port() -> u16 {
     gateway::PORT
 }
 
-async fn serve(listener: TcpListener, policy: Arc<Policy>) -> io::Result<()> {
-    let slots = Arc::new(Semaphore::new(MAX_CONNECTIONS));
-    loop {
-        let Ok(slot) = Arc::clone(&slots).acquire_owned().await else {
-            return Ok(());
-        };
-        // A client gone before it is accepted, or no descriptor left for an instant.
-        let Ok((client, _)) = listener.accept().await else {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-            continue;
-        };
+async fn serve(listener: impl Listener, policy: Arc<Policy>) -> io::Result<()> {
+    connections::serve(listener, |client| {
         let policy = Arc::clone(&policy);
-        tokio::spawn(async move {
+        async move {
             if let Err(refusal) = handle(client, &policy).await {
                 println!("gateway: refused: {}", clean_text(&refusal, 300));
             }
-            drop(slot);
-        });
-    }
+        }
+    })
+    .await
 }
 
 /// One connection. The error is why it was refused, for the log; a connection that breaks is not
 /// one.
-async fn handle(mut client: TcpStream, policy: &Policy) -> Result<(), String> {
+async fn handle(
+    mut client: impl AsyncRead + AsyncWrite + Unpin,
+    policy: &Policy,
+) -> Result<(), String> {
     let asked = tokio::time::timeout(ASK_LIMIT, read_head(&mut client)).await;
     let Ok(Ok((head, early))) = asked else {
         return Ok(());
@@ -204,7 +224,7 @@ async fn handle(mut client: TcpStream, policy: &Policy) -> Result<(), String> {
 }
 
 /// The head of the request, and what came after it.
-async fn read_head(client: &mut TcpStream) -> io::Result<(Vec<u8>, Vec<u8>)> {
+async fn read_head(client: &mut (impl AsyncRead + Unpin)) -> io::Result<(Vec<u8>, Vec<u8>)> {
     let mut bytes = Vec::new();
     loop {
         if let Some(end) = bytes.windows(4).position(|w| w == b"\r\n\r\n") {
@@ -217,7 +237,10 @@ async fn read_head(client: &mut TcpStream) -> io::Result<(Vec<u8>, Vec<u8>)> {
     }
 }
 
-async fn read_hello(client: &mut TcpStream, mut bytes: Vec<u8>) -> io::Result<(Vec<u8>, Hello)> {
+async fn read_hello(
+    client: &mut (impl AsyncRead + Unpin),
+    mut bytes: Vec<u8>,
+) -> io::Result<(Vec<u8>, Hello)> {
     loop {
         let found = hello::read(&bytes);
         if found != Hello::Partial || bytes.len() > hello::MAX_BYTES {

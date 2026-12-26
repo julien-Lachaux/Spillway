@@ -3,7 +3,7 @@ import { inject, type InjectionKey } from "vue";
 
 import type { Place } from "./pages";
 
-/** `null` where the panel cannot be reached: a dialog holds the focus and the pointer. */
+/** `null` out of the application, as in the test of a component. */
 export type OpenHelp = ((to: Place) => void) | null;
 export const helpKey: InjectionKey<OpenHelp> = Symbol("help");
 export const useHelp = (): OpenHelp => inject(helpKey, null);

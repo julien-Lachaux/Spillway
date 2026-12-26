@@ -7,7 +7,7 @@
 
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
@@ -118,6 +118,11 @@ fn files(context: &Context<'_>, id: &str) -> Result<Files, ContractError> {
     })
 }
 
+/// Where the project of a run is written.
+pub(super) fn project_file(context: &Context<'_>, id: &str) -> Result<PathBuf, ContractError> {
+    Ok(files(context, id)?.dir.join(PROJECT))
+}
+
 fn status(files: &Files, id: &str, tail: usize) -> Result<Output, ContractError> {
     let (run, running, lines) = tests_run::look(files, tail)?;
     let run = run.ok_or_else(|| {
@@ -223,8 +228,7 @@ async fn prepare(
     git.add_detached(&project.repo, &tree, &commit).await?;
     // The files the approval covers are those of the commit it runs on.
     let hook = Hook::Rule(asked.rule.into());
-    let state = context.store.dir();
-    approval::check(state, &project.id, None, &hook, &argv, &tree, &[])?;
+    approval::check(context, &project.id, None, &hook, &argv, &tree, &[])?;
     if tests_run::program(context.machine).is_none() {
         return Err(ContractError::new(
             ErrorCode::NotConfigured,

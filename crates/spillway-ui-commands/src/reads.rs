@@ -1,5 +1,7 @@
 //! The reading commands.
 
+use std::collections::BTreeSet;
+
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -8,9 +10,10 @@ use spillway::transport::Program;
 use spillway_common::environment::{History, Role};
 use spillway_common::workspace::{ContainerUsage, LogEntry, Route, Worktree};
 use spillway_orchestrator::task::Task;
+use spillway_routing::{plain, Lane, LoadError};
 use spillway_ui_data::{
-    attention_with, projects, reading, set_read, Issue, Kind, Project, Range, Reading, Snapshot,
-    Status, Tracked,
+    attention_github, attention_with, projects, reading, set_read, Issue, Kind, Project, Range,
+    Reading, Severity, Snapshot, Status, Tracked,
 };
 
 use crate::app::{lock, now, App};
@@ -19,6 +22,9 @@ use crate::{settings, CommandError, Fleet};
 
 /// Tasks of one orchestrator read one by one; beyond, it is named as not fully read.
 const MAX_TASKS: usize = 500;
+/// An answer of `event.list`, and how many are read.
+const EVENT_PAGE: usize = 1000;
+const MAX_EVENT_PAGES: usize = 20;
 
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct TrackedTask {
@@ -37,27 +43,29 @@ pub(crate) type Tasks = Collected<TrackedTask>;
 
 #[derive(Debug, Serialize)]
 pub(crate) struct Orchestrator {
-    environment: String,
+    pub environment: String,
     /// `running`, `stopped`, or `unknown` when it does not answer.
-    state: String,
-    since: Option<String>,
+    pub state: String,
+    pub since: Option<String>,
     version: Option<String>,
-    projects: Vec<String>,
+    pub projects: Vec<String>,
+    /// Those of `projects` the operator stopped, alone.
+    stopped: Vec<String>,
 }
 
-/// An entry of `event.list`. The command does not exist yet: this shape is provisional.
+/// An entry of `event.list`.
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Activity {
     #[serde(rename = "type")]
-    kind: ActivityKind,
-    at: String,
+    pub kind: ActivityKind,
+    pub at: String,
     environment: String,
-    project: Option<String>,
-    task: Option<String>,
+    pub project: Option<String>,
+    pub task: Option<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-enum ActivityKind {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum ActivityKind {
     #[serde(rename = "task.done")]
     Done,
     #[serde(rename = "task.failed")]
@@ -76,6 +84,42 @@ struct Provider {
     configured: bool,
     /// `null`: not tested.
     responds: Option<bool>,
+    /// What the operator wrote of it; absent from an older environment or orchestrator.
+    #[serde(default)]
+    quota: Option<String>,
+    #[serde(default)]
+    note: Option<String>,
+}
+
+/// The matrix of `routing.toml` on this workstation, read only.
+#[derive(Debug, Serialize)]
+pub(crate) struct ModelMatrix {
+    levels: Vec<MatrixLevel>,
+    /// By level, then lane, each in the order of the pick: free first, then subscription.
+    models: Vec<MatrixModel>,
+    /// Every other project is private: only models with `private_code` get it.
+    public_projects: Vec<String>,
+    level_5_projects: Vec<String>,
+    level_5_agents: Vec<String>,
+    /// Why the file cannot be used. With no level and no problem, there is no file.
+    problem: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct MatrixLevel {
+    number: u32,
+    meaning: String,
+}
+
+#[derive(Debug, Serialize)]
+struct MatrixModel {
+    level: u32,
+    lane: &'static str,
+    id: String,
+    provider: String,
+    access: &'static str,
+    validation: bool,
+    private_code: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -85,28 +129,30 @@ pub(crate) struct Configuration {
     shortcuts_enabled: bool,
     shortcuts: std::collections::BTreeMap<String, String>,
     providers: Vec<Provider>,
+    /// The environments an orchestrator asked and got no providers from: a silent one, or one
+    /// whose `spillway-env` refuses its `providers.toml`.
+    unanswered: Vec<String>,
     welcome: settings::Welcome,
+    defaults: settings::Defaults,
+    notifications: spillway_ui_data::Notifications,
+    /// The operator key comes from `ssh-agent`: no passphrase is asked.
+    ssh_agent: bool,
     /// The client's: every Spillway binary of a release shares it.
     version: &'static str,
 }
 
-#[derive(Debug, Serialize)]
-pub(crate) struct JournalLine {
-    environment: String,
-    entry: spillway_log::event::Event,
-}
-
-/// An entry of `run.list`, which the contract crate does not type yet.
+/// An entry of `run.list`, which the contract crate does not type.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct Run {
-    id: String,
-    project: String,
-    commit: String,
-    task: String,
-    state: String,
+    pub id: String,
+    pub project: String,
+    /// `null`: the queue did not record it.
+    commit: Option<String>,
+    pub task: String,
+    pub state: String,
     exit_code: Option<i64>,
     started_at: Option<String>,
-    finished_at: Option<String>,
+    pub finished_at: Option<String>,
     source: String,
 }
 
@@ -118,7 +164,7 @@ pub(crate) fn hosts(all: &[Snapshot]) -> impl Iterator<Item = (&str, &Snapshot)>
 }
 
 /// The list under `key` of an orchestrator's answer.
-fn list(mut data: Value, key: &str) -> Option<Vec<Value>> {
+pub(crate) fn list(mut data: Value, key: &str) -> Option<Vec<Value>> {
     match data.get_mut(key).map(Value::take) {
         Some(Value::Array(list)) => Some(list),
         _ => None,
@@ -163,8 +209,11 @@ impl<F: Fleet> App<F> {
         let kept = settings::load(&self.config)?;
         let at = jiff::Timestamp::from_second(now()).map_err(|_| CommandError::answer())?;
 
+        let to_fix = self.rules_to_fix()?;
+
         let mut store = lock(&self.store);
         let mut onsets = store.onsets()?;
+        let before = onsets.clone();
         // An orchestrator that did not answer keeps what it had raised, like a silent
         // environment: it is not a new notification when it comes back.
         let held: Vec<_> = onsets
@@ -186,12 +235,19 @@ impl<F: Fleet> App<F> {
             &at.to_string(),
         );
         onsets.extend(held);
+        issues.extend(attention_github(
+            &to_fix,
+            &before,
+            &mut onsets,
+            &at.to_string(),
+        ));
+        issues.sort_by_key(|issue| issue.severity != Severity::Danger);
         store.save_onsets(&onsets)?;
         set_read(&mut issues, &store)?;
         Ok(issues)
     }
 
-    fn tracked(&self) -> Result<std::sync::Arc<Tasks>, CommandError> {
+    pub(crate) fn tracked(&self) -> Result<std::sync::Arc<Tasks>, CommandError> {
         let environments = self.environments()?;
         self.tasks.get(|| {
             let mut all = Tasks {
@@ -279,6 +335,7 @@ impl<F: Fleet> App<F> {
                 since: None,
                 version: None,
                 projects: Vec::new(),
+                stopped: Vec::new(),
             };
             if let Some((version, status)) = answer {
                 let text = |key: &str| status.get(key).and_then(Value::as_str).map(String::from);
@@ -287,15 +344,48 @@ impl<F: Fleet> App<F> {
                 if let Some(state @ ("running" | "stopped")) = text("state").as_deref() {
                     found.state = state.into();
                 }
-                found.projects = list(status.clone(), "projects")
-                    .unwrap_or_default()
-                    .iter()
-                    .filter_map(|p| Some(p.get("project")?.as_str()?.to_string()))
-                    .collect();
+                for project in list(status.clone(), "projects").unwrap_or_default() {
+                    let Some(name) = project.get("project").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    found.projects.push(name.into());
+                    if project.get("stopped_at").is_some_and(Value::is_string) {
+                        found.stopped.push(name.into());
+                    }
+                }
             }
             found
         });
-        Ok(all.collect())
+        let all: Vec<Orchestrator> = all.collect();
+        self.record_orchestrators(&all)?;
+        Ok(all)
+    }
+
+    /// Every event of an orchestrator. It gives the oldest first, a bounded number at a time.
+    pub(crate) fn events_of(&self, name: &str) -> Option<Vec<Activity>> {
+        self.fleet.version(name, Program::Orchestrator).ok()?;
+        let mut all = Vec::new();
+        let mut after = 0;
+        for _ in 0..MAX_EVENT_PAGES {
+            let args = argument("after", after);
+            let data = self
+                .fleet
+                .call(name, Program::Orchestrator, "event.list", args)
+                .ok()?;
+            let page = list(data, "events")?;
+            let full = page.len() >= EVENT_PAGE;
+            let last = page.last().and_then(|e| e.get("seq")?.as_u64());
+            // A kind added by a newer orchestrator is left out.
+            all.extend(
+                page.into_iter()
+                    .filter_map(|e| serde_json::from_value::<Activity>(e).ok()),
+            );
+            match last {
+                Some(last) if full && last > after => after = last,
+                _ => break,
+            }
+        }
+        Some(all)
     }
 
     pub(crate) fn activity(&self) -> Result<Collected<Activity>, CommandError> {
@@ -306,22 +396,10 @@ impl<F: Fleet> App<F> {
         };
         for (name, snapshot) in hosts(&environments) {
             let events = (snapshot.status == Status::Ok)
-                .then(|| {
-                    self.fleet.version(name, Program::Orchestrator).ok()?;
-                    let data = self
-                        .fleet
-                        .call(name, Program::Orchestrator, "event.list", Map::new())
-                        .ok()?;
-                    list(data, "events")
-                })
+                .then(|| self.events_of(name))
                 .flatten();
             match events {
-                // A kind added by a newer orchestrator is left out.
-                Some(events) => all.items.extend(
-                    events
-                        .into_iter()
-                        .filter_map(|e| serde_json::from_value::<Activity>(e).ok()),
-                ),
+                Some(events) => all.items.extend(events),
                 None => all.missing.push(name.into()),
             }
         }
@@ -329,77 +407,111 @@ impl<F: Fleet> App<F> {
         Ok(all)
     }
 
-    pub(crate) fn journal(&self) -> Result<Collected<JournalLine>, CommandError> {
-        let environments = self.environments()?;
-        let mut all = Collected {
-            items: Vec::new(),
-            missing: Vec::new(),
-        };
-        for snapshot in environments.iter() {
-            let Some(name) = snapshot.name.as_deref() else {
-                continue;
-            };
-            let events = (snapshot.status == Status::Ok)
-                .then(|| {
-                    let data = self
-                        .fleet
-                        .call(name, Program::Env, "journal.export", Map::new())
-                        .ok()?;
-                    list(data, "events")
-                })
-                .flatten();
-            let Some(events) = events else {
-                all.missing.push(name.into());
-                continue;
-            };
-            // Read as a journal line is: same format, same rules.
-            all.items.extend(events.iter().filter_map(|value| {
-                let entry =
-                    spillway_log::event::Event::from_line(value.to_string().as_bytes()).ok()?;
-                Some(JournalLine {
-                    environment: name.into(),
-                    entry,
-                })
-            }));
-        }
-        all.items.sort_by_cached_key(|line| {
-            std::cmp::Reverse(
-                serde_json::to_value(&line.entry)
-                    .ok()
-                    .and_then(|v| v.get("at")?.as_str().map(String::from)),
+    /// The `routing.toml` of this workstation, read at each call. The orchestrators apply their
+    /// copy of it.
+    pub(crate) fn load_matrix(&self) -> Result<spillway_routing::Matrix, CommandError> {
+        spillway_routing::load(&self.config.join("routing.toml")).map_err(|_| {
+            CommandError::new(
+                "matrix_unavailable",
+                "no usable matrix on this workstation: run 'spillway routing check'",
             )
-        });
-        Ok(all)
+        })
     }
 
     pub(crate) fn configuration(&self) -> Result<Configuration, CommandError> {
-        self.configured(false)
+        self.configured(None)
     }
 
-    /// The configuration, after the providers' own test commands ran.
-    pub(crate) fn provider_test(&self) -> Result<Configuration, CommandError> {
-        self.configured(true)
+    /// The configuration, after the providers' own test commands ran: all of them, or the one
+    /// of `provider`.
+    pub(crate) fn provider_test(
+        &self,
+        provider: Option<&str>,
+    ) -> Result<Configuration, CommandError> {
+        self.configured(Some(provider))
     }
 
-    fn configured(&self, test: bool) -> Result<Configuration, CommandError> {
+    pub(crate) fn model_matrix(&self) -> Result<ModelMatrix, CommandError> {
+        let mut answer = ModelMatrix {
+            levels: Vec::new(),
+            models: Vec::new(),
+            public_projects: Vec::new(),
+            level_5_projects: Vec::new(),
+            level_5_agents: Vec::new(),
+            problem: None,
+        };
+        let path = self.config.join("routing.toml");
+        if !path.exists() {
+            return Ok(answer);
+        }
+        let matrix = match spillway_routing::load(&path) {
+            Ok(matrix) => matrix,
+            Err(LoadError::Unusable(why) | LoadError::Io(why)) => {
+                answer.problem = Some(plain(&why));
+                return Ok(answer);
+            }
+            Err(LoadError::Invalid(_)) => {
+                answer.problem = Some("the file is refused: see 'spillway routing check'".into());
+                return Ok(answer);
+            }
+        };
+        for level in &matrix.levels {
+            answer.levels.push(MatrixLevel {
+                number: level.number,
+                meaning: plain(&level.meaning),
+            });
+            for lane in [Lane::Agent, Lane::Single] {
+                let models = matrix.models_at(level.number, lane);
+                answer
+                    .models
+                    .extend(models.into_iter().map(|m| MatrixModel {
+                        level: m.level,
+                        lane: lane.word(),
+                        id: m.id.clone(),
+                        provider: m.provider.clone(),
+                        access: m.access.word(),
+                        validation: m.validation,
+                        private_code: m.private_code,
+                    }));
+            }
+        }
+        let owned = |names: Vec<&str>| names.into_iter().map(String::from).collect();
+        answer.public_projects = owned(matrix.public_projects());
+        answer.level_5_projects = owned(matrix.level_5_projects());
+        answer.level_5_agents = owned(matrix.level_5_agents());
+        Ok(answer)
+    }
+
+    fn configured(&self, test: Option<Option<&str>>) -> Result<Configuration, CommandError> {
         let settings = settings::load(&self.config)?;
         let environments = self.environments()?;
-        let providers = hosts(&environments)
+        let mut unanswered = BTreeSet::new();
+        let providers: Vec<Provider> = hosts(&environments)
             .filter(|(_, s)| s.status == Status::Ok)
             .filter_map(|(name, _)| {
                 self.fleet.version(name, Program::Orchestrator).ok()?;
                 let mut args = Map::new();
-                if test {
+                if let Some(only) = test {
                     args.insert("test".into(), Value::Bool(true));
+                    if let Some(only) = only {
+                        args.insert("provider".into(), only.into());
+                    }
                 }
                 let data = self
                     .fleet
                     .call(name, Program::Orchestrator, "provider.list", args)
                     .ok()?;
+                let missing = list(data.clone(), "unreachable").unwrap_or_default();
+                unanswered.extend(missing.iter().filter_map(Value::as_str).map(plain));
                 list(data, "providers")
             })
             .flatten()
             .filter_map(|p| serde_json::from_value(p).ok())
+            .map(|mut p: Provider| {
+                p.quota = p.quota.map(|q| plain(&q));
+                p.note = p.note.map(|n| plain(&n));
+                p
+            })
             .collect();
         Ok(Configuration {
             thresholds: settings.thresholds,
@@ -407,7 +519,11 @@ impl<F: Fleet> App<F> {
             shortcuts_enabled: settings.shortcuts_enabled,
             shortcuts: settings.shortcuts,
             providers,
+            unanswered: unanswered.into_iter().collect(),
             welcome: settings.welcome,
+            defaults: settings.defaults,
+            notifications: settings.notifications,
+            ssh_agent: settings.approvals.ssh_agent,
             version: env!("CARGO_PKG_VERSION"),
         })
     }

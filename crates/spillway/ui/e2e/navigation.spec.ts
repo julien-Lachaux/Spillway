@@ -39,7 +39,7 @@ test("an unknown address leads to the overview", async ({ page }) => {
 test("goes from a list to a detail and back, and follows the history", async ({ page }) => {
   await open(page, "#/environments");
   const main = page.getByRole("main");
-  await main.getByRole("link", { name: "dev-server-1" }).click();
+  await main.getByRole("link", { name: "dev-server-1", exact: true }).click();
   await expect(title(page)).toHaveText("dev-server-1");
   await page.getByRole("navigation", { name: "Fil d'Ariane" }).getByRole("link", { name: "Environnements" }).click();
   await expect(title(page)).toHaveText("Environnements");
@@ -80,7 +80,11 @@ test("filters the lists", async ({ page }) => {
 
   await show(page, "Journal");
   await choose(page, page.getByLabel("Environnement", { exact: true }), "dev-server-1");
-  await expect(page.getByRole("list", { name: "Journal" }).getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByRole("list", { name: "Journal" }).getByRole("listitem")).toHaveCount(3);
+  await choose(page, page.getByLabel("Type d'événement", { exact: true }), "Atelier");
+  await expect(page.getByRole("list", { name: "Journal" }).getByRole("listitem")).toHaveCount(2);
+  await choose(page, page.getByLabel("Gravité", { exact: true }), "Erreur");
+  await expect(page.getByRole("list", { name: "Journal" }).getByText("Atelier feat/export : en échec")).toBeVisible();
 });
 
 test.describe("g then a letter", () => {

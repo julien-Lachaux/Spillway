@@ -5,13 +5,18 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use spillway_common::envelope::ContractError;
+use spillway_common::request::ORCHESTRATOR_COMMANDS;
 use spillway_log::event::{Event, Tokens};
 
 use super::*;
 use crate::api;
 use crate::task::sample;
 
+mod again;
+#[cfg(unix)]
+mod approving;
 mod rules;
+mod stopping;
 
 const MATRIX: &str = r#"
 format = 1
@@ -79,6 +84,8 @@ struct Machine {
 struct Fake {
     machines: Mutex<BTreeMap<String, Machine>>,
     calls: Mutex<Vec<(String, String, Value)>>,
+    /// Stops the project `demo` of this store during the next call of this command.
+    stop_during: Mutex<Option<(PathBuf, &'static str)>>,
 }
 
 impl Fake {
@@ -109,10 +116,22 @@ impl Fake {
 
 impl Environments for Fake {
     fn call(&self, environment: &str, command: &str, args: Value) -> Result<Value, CallError> {
+        // The key of a remote orchestrator runs nothing else.
+        assert!(ORCHESTRATOR_COMMANDS.contains(&command), "{command}");
         self.calls
             .lock()
             .unwrap()
             .push((environment.into(), command.into(), args.clone()));
+        let mut stop = self.stop_during.lock().unwrap();
+        if let Some((root, _)) = stop.take_if(|(_, during)| *during == command) {
+            let store = Store {
+                root,
+                switches: crate::activation::Switches::Declared,
+            };
+            let mut projects = store.projects().unwrap();
+            projects.get_mut("demo").unwrap().stopped_at = Some("2026-12-23T10:00:00Z".into());
+            store.save_projects(&projects).unwrap();
+        }
         let mut machines = self.machines.lock().unwrap();
         let machine = machines
             .get_mut(environment)
@@ -238,6 +257,7 @@ impl World {
         let dir = tempfile::tempdir().unwrap();
         let store = Store {
             root: dir.path().join("state"),
+            switches: crate::activation::Switches::Declared,
         };
         store.prepare().unwrap();
         let fake = Fake::default();
@@ -269,6 +289,7 @@ impl World {
             max_attempts,
             session_timeout_seconds: timeout,
             exported: false,
+            stopped_at: None,
         };
         self.store
             .save_projects(&[("demo".to_string(), project)].into())

@@ -1,13 +1,17 @@
 // The long press that guards a deletion, before its confirmation.
 import userEvent from "@testing-library/user-event";
 import { fireEvent, screen as page, within } from "@testing-library/dom";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { nextTick } from "vue";
 
 import { fakeClient } from "../src/data/client";
 import { axeViolations } from "./axe";
 import { mount, unmountAll } from "./mount";
 
-afterEach(unmountAll);
+afterEach(() => {
+  vi.useRealTimers();
+  unmountAll();
+});
 
 const remove = "Supprimer l'atelier";
 const clean = "#/workspaces/local%2Fdemo-site-fix-login";
@@ -59,6 +63,18 @@ describe("a delete button", () => {
     expect(dialog()).toBeNull();
     await fireEvent.pointerDown(button, { button: 0 });
     expect(await page.findByRole("alertdialog", {}, { timeout: 2000 })).toBeTruthy();
+  });
+
+  it("asks after 600 ms, not before", async () => {
+    const { button } = await open();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await fireEvent.pointerDown(button, { button: 0 });
+    vi.advanceTimersByTime(599);
+    await nextTick();
+    expect(dialog()).toBeNull();
+    vi.advanceTimersByTime(1);
+    await nextTick();
+    expect(dialog()).not.toBeNull();
   });
 
   it("asks at once when assistive technology activates it, without any key or pointer", async () => {

@@ -4,8 +4,10 @@
 import type { EnvironmentSnapshot } from "../data/types";
 import ErrorHelp from "../documentation/ErrorHelp.vue";
 import { dateTime } from "../format";
+import { environmentReason } from "../failure";
 import { environmentName } from "../model";
 import { text } from "../strings";
+import TechnicalDetail from "./TechnicalDetail.vue";
 
 defineProps<{ environment: EnvironmentSnapshot }>();
 </script>
@@ -14,7 +16,8 @@ defineProps<{ environment: EnvironmentSnapshot }>();
   <div class="banner" :data-severity="environment.status === 'stale' ? 'danger' : 'warning'">
     <p v-if="environment.status === 'stale'">
       <strong>{{ text.unreachableTitle(environmentName(environment)) }}</strong>
-      {{ text.unreachableWhatNext }}
+      <!-- A machine that answered is not to be switched on. -->
+      {{ environment.code && environment.code !== "unreachable" ? environmentReason(environment) : text.unreachableWhatNext }}
       <template v-if="environment.last_contact">
         {{ text.staleSince }}
         <time :datetime="environment.last_contact">{{ dateTime(environment.last_contact) }}</time>.
@@ -24,7 +27,7 @@ defineProps<{ environment: EnvironmentSnapshot }>();
       <strong>{{ text.incompatibleTitle(environmentName(environment)) }}</strong>
       {{ text.incompatibleWhatNext }}
     </p>
-    <ErrorHelp :error="environment.status === 'stale' ? 'unreachable' : 'incompatible'" />
-    <p v-if="environment.reason" class="detail mono">{{ environment.reason }}</p>
+    <ErrorHelp :code="environment.status === 'stale' ? (environment.code ?? 'unreachable') : 'incompatible_contract'" :words="environment.reason" />
+    <p v-if="environment.reason"><TechnicalDetail :words="environment.reason" /></p>
   </div>
 </template>

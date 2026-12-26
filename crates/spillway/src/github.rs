@@ -348,17 +348,28 @@ impl Answer {
     }
 }
 
-/// One call. The whole request, token included, is a configuration read by `curl` on its input.
 fn call(url: &str, token: Option<&Token>, body: Option<&Value>) -> Result<Answer, String> {
-    let mut config = format!(
-        "url = {}\nheader = \"Accept: {}\"\n",
-        quoted(url),
-        if url.starts_with(API) {
-            "application/vnd.github+json"
-        } else {
-            "application/json"
-        }
-    );
+    let accept = if url.starts_with(API) {
+        "application/vnd.github+json"
+    } else {
+        "application/json"
+    };
+    let (status, text) = send(url, accept, token, body)?;
+    Ok(Answer {
+        status,
+        body: serde_json::from_str(&text).unwrap_or(Value::Null),
+    })
+}
+
+/// One call: its status and the text it answers. The whole request, token included, is a
+/// configuration read by `curl` on its input.
+fn send(
+    url: &str,
+    accept: &str,
+    token: Option<&Token>,
+    body: Option<&Value>,
+) -> Result<(u16, String), String> {
+    let mut config = format!("url = {}\nheader = \"Accept: {accept}\"\n", quoted(url));
     if let Some(token) = token {
         config += &format!("header = \"Authorization: Bearer {}\"\n", token.0);
     }
@@ -394,14 +405,74 @@ fn call(url: &str, token: Option<&Token>, body: Option<&Value>) -> Result<Answer
     }
     let text = String::from_utf8(output.stdout).map_err(|_| unreadable())?;
     let (body, status) = text.rsplit_once('\n').ok_or_else(unreadable)?;
-    Ok(Answer {
-        status: status.trim().parse().map_err(|_| unreadable())?,
-        body: serde_json::from_str(body).unwrap_or(Value::Null),
-    })
+    let status = status.trim().parse().map_err(|_| unreadable())?;
+    Ok((status, body.to_string()))
 }
 
 pub fn get(token: &Token, path: &str) -> Result<Answer, String> {
     call(&format!("{API}{path}"), Some(token), None)
+}
+
+/// The text of a file on the default branch of `repository`; `None` when it is not there.
+pub fn file(token: &Token, repository: &str, path: &str) -> Result<Option<String>, String> {
+    let url = format!("{API}/repos/{repository}/contents/{path}");
+    let accept = "application/vnd.github.raw+json";
+    match send(&url, accept, Some(token), None)? {
+        (200, text) => Ok(Some(text)),
+        (404, _) => Ok(None),
+        (status, text) => Err(Answer {
+            status,
+            body: serde_json::from_str(&text).unwrap_or(Value::Null),
+        }
+        .why()),
+    }
+}
+
+/// The rulesets of `repository`, the disabled ones and those of its organisation included.
+pub enum Rulesets {
+    /// Each one as GitHub details it.
+    Read(Vec<Value>),
+    /// The plan of the account has none for a private repository.
+    NotInPlan,
+    /// GitHub does not show them.
+    Refused(String),
+}
+
+pub fn rulesets(token: &Token, repository: &str) -> Result<Rulesets, String> {
+    let path = format!("/repos/{repository}/rulesets");
+    let mut all = Vec::new();
+    for page in 1..=MAX_PAGES {
+        let answer = get(token, &format!("{path}?per_page={PER_PAGE}&page={page}"))?;
+        let listed = match answer.status {
+            200 => answer
+                .body
+                .as_array()
+                .ok_or("GitHub's answer is not understood")?,
+            403 if answer.body["message"]
+                .as_str()
+                .is_some_and(|m| m.starts_with("Upgrade to")) =>
+            {
+                return Ok(Rulesets::NotInPlan)
+            }
+            403 | 404 => return Ok(Rulesets::Refused(answer.why())),
+            _ => return Err(answer.why()),
+        };
+        for one in listed {
+            let id = one["id"]
+                .as_u64()
+                .ok_or("GitHub's answer is not understood")?;
+            // The list does not say what each one requires.
+            let detail = get(token, &format!("{path}/{id}"))?;
+            if detail.status != 200 {
+                return Err(detail.why());
+            }
+            all.push(detail.body);
+        }
+        if listed.len() < PER_PAGE {
+            return Ok(Rulesets::Read(all));
+        }
+    }
+    Err("GitHub lists more than Spillway reads".into())
 }
 
 /// Create a repository for the account, or for `org`.
@@ -474,30 +545,75 @@ fn every(token: &Token, path: &str, key: &str) -> Result<Vec<Value>, String> {
     Err("GitHub lists more than Spillway reads".into())
 }
 
+/// What Spillway needs of the app on each account, in the words of GitHub's API.
+const NEEDED: [(&str, &str); 3] = [
+    ("metadata", "read"),
+    ("contents", "read"),
+    ("pull_requests", "write"),
+];
+
 /// An account the app is installed on.
 pub struct Installation {
     id: u64,
     pub account: String,
     /// Where its repositories are chosen.
     pub settings: Option<String>,
-    suspended: bool,
+    pub suspended: bool,
+    /// The name of the app in the addresses of GitHub.
+    pub app: Option<String>,
+    /// The account is an organisation.
+    pub organization: bool,
+    /// The app sees every repository of the account.
+    pub all_repositories: bool,
+    /// The permissions the app lacks there.
+    pub missing: Vec<&'static str>,
+    /// Whether the app may create repositories there; `None` when GitHub does not say.
+    pub creates: Option<bool>,
+}
+
+impl Installation {
+    fn read(found: &Value) -> Option<Self> {
+        let granted = |name: &str| found["permissions"][name].as_str();
+        let allows = |name: &str, level: &str| {
+            granted(name).is_some_and(|given| given == level || given == "write")
+        };
+        Some(Self {
+            id: found["id"].as_u64()?,
+            account: plain(found["account"]["login"].as_str()?),
+            settings: found["html_url"]
+                .as_str()
+                .filter(|u| u.starts_with("https://github.com/"))
+                .map(plain),
+            suspended: !found["suspended_at"].is_null(),
+            app: found["app_slug"].as_str().map(plain),
+            organization: found["account"]["type"] == "Organization",
+            all_repositories: found["repository_selection"] == "all",
+            missing: NEEDED
+                .iter()
+                .filter(|(name, level)| !allows(name, level))
+                .map(|(name, _)| *name)
+                .collect(),
+            creates: creates(&found["permissions"]),
+        })
+    }
+}
+
+/// GitHub does not document the name under which this permission is listed: only what is there is
+/// taken for an answer.
+fn creates(permissions: &Value) -> Option<bool> {
+    let level = |name: &str| permissions[name].as_str();
+    match (level("repository_creation"), level("administration")) {
+        (Some("write"), _) | (_, Some("write")) => Some(true),
+        (Some(_), _) => Some(false),
+        _ => None,
+    }
 }
 
 /// The installations of the app that the account can reach.
 pub fn installations(token: &Token) -> Result<Vec<Installation>, String> {
     Ok(every(token, "/user/installations", "installations")?
         .iter()
-        .filter_map(|i| {
-            Some(Installation {
-                id: i["id"].as_u64()?,
-                account: plain(i["account"]["login"].as_str()?),
-                settings: i["html_url"]
-                    .as_str()
-                    .filter(|u| u.starts_with("https://github.com/"))
-                    .map(plain),
-                suspended: !i["suspended_at"].is_null(),
-            })
-        })
+        .filter_map(Installation::read)
         .collect())
 }
 
@@ -528,6 +644,28 @@ pub fn is_linked() -> Result<bool, String> {
     Ok(kept()?.is_some())
 }
 
+/// Why a link stopped: a code for the desktop application, a message for both.
+#[derive(Debug)]
+pub struct Refused {
+    pub code: &'static str,
+    pub message: String,
+}
+
+impl Refused {
+    fn new(code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+}
+
+impl From<String> for Refused {
+    fn from(message: String) -> Self {
+        Self::new("failed", message)
+    }
+}
+
 /// A device flow that was started: the operator types `code` at `page`, then it is polled.
 pub struct DeviceFlow {
     client_id: String,
@@ -541,7 +679,7 @@ pub struct DeviceFlow {
 }
 
 impl DeviceFlow {
-    pub fn start(client_id: &str) -> Result<Self, String> {
+    pub fn start(client_id: &str) -> Result<Self, Refused> {
         // No scope: a GitHub App has its own permissions.
         let asked = call(DEVICE_CODE, None, Some(&json!({"client_id": client_id})))?;
         let field = |name: &str| asked.body[name].as_str();
@@ -551,12 +689,21 @@ impl DeviceFlow {
             field("verification_uri"),
         ) else {
             if asked.body["error"] == "device_flow_disabled" {
-                return Err("select 'Enable Device Flow' in the settings of the app".into());
+                return Err(Refused::new(
+                    "device_flow_disabled",
+                    "select 'Enable Device Flow' in the settings of the app",
+                ));
             }
-            return Err(asked.why());
+            if asked.status == 404 {
+                return Err(Refused::new(
+                    "unknown_client_id",
+                    "GitHub knows no app with this client id",
+                ));
+            }
+            return Err(asked.why().into());
         };
         if !page.starts_with("https://github.com/") {
-            return Err("GitHub's answer is not understood".into());
+            return Err("GitHub's answer is not understood".to_string().into());
         }
         let lasts = asked.body["expires_in"].as_u64().unwrap_or(900).min(1800);
         Ok(Self {
@@ -574,7 +721,7 @@ impl DeviceFlow {
     }
 
     /// `None` while GitHub waits for the code. An error ends the flow.
-    pub fn poll(&mut self) -> Result<Option<Session>, String> {
+    pub fn poll(&mut self) -> Result<Option<Session>, Refused> {
         let poll = json!({
             "client_id": self.client_id,
             "device_code": self.device,
@@ -582,7 +729,7 @@ impl DeviceFlow {
         });
         let answer = call(ACCESS_TOKEN, None, Some(&poll))?;
         if answer.body["access_token"].is_string() {
-            return Session::from_answer(&self.client_id, &answer).map(Some);
+            return Ok(Some(Session::from_answer(&self.client_id, &answer)?));
         }
         match answer.body["error"].as_str() {
             Some("authorization_pending") => Ok(None),
@@ -590,19 +737,22 @@ impl DeviceFlow {
                 self.interval = (self.interval + 5).min(60);
                 Ok(None)
             }
-            Some("access_denied") => Err("the link was refused on GitHub".into()),
+            Some("access_denied") => Err(Refused::new(
+                "link_refused",
+                "the link was refused on GitHub",
+            )),
             Some("expired_token") => Err(code_expired()),
-            _ => Err(answer.why()),
+            _ => Err(answer.why().into()),
         }
     }
 }
 
-pub fn code_expired() -> String {
-    format!("the code expired: {LINK_AGAIN}")
+pub fn code_expired() -> Refused {
+    Refused::new("code_expired", format!("the code expired: {LINK_AGAIN}"))
 }
 
 /// The device flow at a terminal: the operator types a code on github.com while this waits.
-pub fn device_flow(client_id: &str, show: impl Fn(&str, &str)) -> Result<Session, String> {
+pub fn device_flow(client_id: &str, show: impl Fn(&str, &str)) -> Result<Session, Refused> {
     let mut flow = DeviceFlow::start(client_id)?;
     show(&flow.code, &flow.page);
     while !flow.expired() {
@@ -626,6 +776,37 @@ mod tests {
             assert!(Token::new(bad).is_none(), "{bad:?}");
         }
         assert_eq!(quoted("a\"\\\nb"), r#""a\"\\ b""#);
+    }
+
+    #[test]
+    fn an_installation_says_what_the_app_lacks() {
+        let read = |permissions: Value| {
+            let found = json!({"id": 1, "account": {"login": "octo"}, "app_slug": "my-app",
+                "repository_selection": "selected", "suspended_at": null,
+                "html_url": "https://github.com/settings/installations/1",
+                "permissions": permissions});
+            Installation::read(&found).unwrap()
+        };
+        let full = read(json!({"metadata": "read", "contents": "write",
+            "pull_requests": "write", "repository_creation": "write"}));
+        assert!(full.missing.is_empty() && full.creates == Some(true) && !full.all_repositories);
+        assert_eq!(full.app.as_deref(), Some("my-app"));
+        let less = read(json!({"metadata": "read", "pull_requests": "read"}));
+        assert_eq!(less.missing, ["contents", "pull_requests"]);
+        assert!(less.creates.is_none());
+    }
+
+    #[test]
+    fn a_permission_that_is_not_listed_is_not_taken_for_a_refusal() {
+        for (permissions, expected) in [
+            (json!({"repository_creation": "write"}), Some(true)),
+            (json!({"administration": "write"}), Some(true)),
+            (json!({"repository_creation": "read"}), Some(false)),
+            (json!({"contents": "read", "administration": "read"}), None),
+            (Value::Null, None),
+        ] {
+            assert_eq!(creates(&permissions), expected, "{permissions}");
+        }
     }
 
     #[test]

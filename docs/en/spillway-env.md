@@ -30,7 +30,8 @@ spillway-env environment info [--json] [--actor <actor>]
 
 The output is plain text; `--json` prints the result line described below. `<actor>` is
 `operator`, `orchestrator` or `provider/model@version`; without the option it is
-`$SPILLWAY_MODEL`, else `unknown`. It is declared, not verified.
+`$SPILLWAY_MODEL`, else `unknown`. It is declared, not verified: on a remote environment,
+[`project approve`](#approval-of-project-commands) looks at the account instead.
 
 ## Local environment
 
@@ -168,12 +169,38 @@ arguments have the same names (`repo`, `branch`, `base`, `slug`, `force`, `proje
 `.spillway/project.toml` (an argv list, run from the worktree without a shell), audits the
 containers, writes the route and waits for the URL. Calling it again runs the command again.
 The command receives `SPILLWAY_WORKSPACE_SLUG|NAME|HOST|URL`, `SPILLWAY_ENV_NAME`,
-`SPILLWAY_EDGE_NETWORK` and `SPILLWAY_CONTAINER_CPUS|MEMORY|PIDS|CAPABILITIES`, plus a
+`SPILLWAY_EDGE_NETWORK`, `SPILLWAY_RUNNER` (empty without a runner) and
+`SPILLWAY_CONTAINER_CPUS|MEMORY|PIDS|CAPABILITIES`, plus a
 minimal environment (`HOME`, `PATH` of the system, the user session): nothing else of the
 caller's. Its time limit is the project's `timeout_seconds`, else
 `SPILLWAY_HOOK_TIMEOUT_SECONDS` (300), and never more than
 `SPILLWAY_HOOK_TIMEOUT_MAX_SECONDS` (1800). Without a `workspace.up`, the workspace is a
 worktree only and has no URL.
+
+The workspace object of `up`, `show` and `list` says where a start is in its `step` field:
+`worktree`, `containers` (the project's command or declared containers, then their audit) or `route`
+(the route and the wait for the URL). It is set while the state is `starting`, keeps the step a start
+stopped at once it is `failed`, and is `null` otherwise. A project with neither `workspace.up` nor
+`workspace.containers` has the `worktree` step only. An older `spillway-env` does not send the field, and a client ignores a
+step it does not know.
+
+On an environment with a runner (`SPILLWAY_RUNNER`), `up` also prepares the project's runs. A failure
+there is a warning, and the workspace starts:
+
+- It gives `runq-remote` the name of the project on the runner: `git config runq.project` in the clone,
+  which every worktree shares. It is `runs.project_name` of the definition at the default branch, else
+  the name of the project. A name already set by hand is only replaced by a declared one. A name the
+  run queue does not accept, or that another project of the environment has too, gives the warning
+  `runner_project_unnamed`.
+- It creates the project on the runner and sends the settings of its runs, those `project run-settings`
+  shows ([declare a project](../../scripts/vps-dev-setup/README.md#run-queue-declare-a-project)). When
+  they do not get there within 20 s, the warning is `runner_project_undeclared` and the runner keeps
+  those it has. It is the same when the runner keeps this name for another repository: declare
+  `runs.project_name`.
+
+A project whose hooks choose between a local run and the runner reads `SPILLWAY_RUNNER` in its `up`
+command and writes what its own tools need, for example a line in its `.env`. Spillway writes no file
+of the project.
 
 A worktree whose `.spillway/lock.toml` pins a newer Spillway than this `spillway-env` is refused
 (`project_requires_newer`) by `up`, `agent start`, `workspace.tests-start` and
@@ -285,7 +312,7 @@ spillway-env agent start <slug> --role <role> --provider <name> --model <model> 
 spillway-env agent show|stop <slug>
 spillway-env agent logs <slug> [--tail <n>]
 spillway-env workspace changes <slug> --base <ref>
-spillway-env provider check [--test]
+spillway-env provider check [--test] [--provider <name>]
 ```
 
 Over RPC, `agent.start` takes `slug`, `role`, `provider`, `model`, `brief` (64 KiB at most),
@@ -293,12 +320,12 @@ Over RPC, `agent.start` takes `slug`, `role`, `provider`, `model`, `brief` (64 K
 `agent.start` and `agent.stop` are refused to an actor other than `operator` or `orchestrator`.
 
 **Isolation.** Agents run directly on the environment, under the shared agent account
-(`agents.isolation = "shared"`, the default). Containers for agents are not available yet:
-`agent start` answers `not_configured` for a project whose definition asks for
-`agents.isolation = "container"`, at the default base branch (as last fetched) or in the
-workspace's worktree, and when either definition cannot be read. The tasks of such a project do
-not run until containers are available. While a project asks for containers, the `isolation` check
-of `environment check` fails: it reports, it blocks nothing.
+(`agents.isolation = "standard"`, the default), or each in a [sandbox](#agents-in-a-sandbox)
+(`"sandbox"`) or a [container of its own](#agents-in-containers) (`"container"`). The definition is read at the default base branch (as last
+fetched) and in the workspace's worktree: either one is enough to ask for isolation, and the base branch's mode wins. When one of them
+cannot be read, `agent start` answers `not_configured`; it never falls back to the environment. The
+`isolation` check of `environment check` fails while `standard` projects are beside isolated ones: an
+agent of the shared account can reach every worktree.
 
 **Providers** are configured by the operator in `providers.toml`, beside the settings file
 (`/etc/spillway/providers.toml`, root's, on a remote environment; `~/.config/spillway/` on a
@@ -308,7 +335,13 @@ local one):
 [providers.example]
 command = ["/usr/local/bin/example-agent", "{model}", "{role}"]
 test = ["/usr/local/bin/example-agent", "--version"]   # optional
+quota = "40 requests a minute"                             # optional
+note = "Prompts are recorded"                              # optional
 ```
+
+`quota` and `note` are words of the operator about the provider: the desktop app shows them as
+written, and nothing reads them. Each is one line of 200 characters at most, and never a secret. A
+`spillway-env` that does not know these keys refuses a file that has them: update it first.
 
 The program is an absolute path or a name of `/usr/local/bin`, `/usr/bin` or `/bin`; there is no
 shell. A whole argument `{model}` or `{role}` is replaced. The program gets:
@@ -335,17 +368,157 @@ runs under the same account as its report and log: both are what it says, not pr
 `agent logs` gives the last lines of standard output and error (200 by default, 5000 at most;
 the last 2 to 4 MiB are kept), as they are: **untrusted**.
 
-`workspace changes` gives the head `commit`, whether the worktree is `clean`, and the `files`
-committed since the branch left `base` (`origin/<base>` when the clone has it) with `added` and
-`removed` lines (`null` for a binary file). It fetches nothing.
+`workspace changes` gives the head `commit`, whether the worktree is `clean`, how many `commits`
+`base` does not have (`origin/<base>` when the clone has it), and the `files` committed since the
+branch left it, with `added` and `removed` lines (`null` for a binary file). It fetches nothing.
 
 `provider check` gives per provider `configured` (its program is there) and `responds` (`null`
 unless `--test`, which runs its `test` command).
+
+### Agents in containers
+
+For a project whose definition has `agents.isolation = "container"` and an image pinned by digest
+(`agents.image`, or the image of the role). `agent start` answers `not_configured`, saying what is
+missing, until the operator has done this:
+
+1. **Images.** Pull the project's image and the gateway's with the container engine, under the agent
+   account. `spillway-env` never pulls one. The project's image needs `/bin/sh`.
+2. **Provider.** Say how the provider runs in a container, in `providers.toml`:
+
+   ```toml
+   [providers.example.container]
+   program = "/opt/example-agent"           # the file or the folder of the program, seen at /agent
+   command = ["/agent/bin/example", "{model}", "{role}"]
+   key = "EXAMPLE_API_KEY"                  # optional: the variable that gets the key
+   key_file = "/etc/spillway/keys/example"  # readable by the agent account
+   ```
+
+   The folder of the program is mounted read-only and nothing wider is accepted: not a home folder, nor
+   `/usr`, nor `~/.config`.
+3. **Domain names.** List what agents may reach in `egress.toml`, beside the settings file (root's on a
+   remote environment). Without the file, nothing is reachable, not even the provider.
+
+   ```toml
+   domains = ["api.example.com", "*.docs.example.com"]
+   ```
+
+**What the agent has**: the worktree at `/workspace`, its program, its brief on standard input, its key,
+the variables listed above, `/tmp` and its home folder in memory. **What it does not have**: the Git data
+(no `git` command works), any other folder, the engine, a route to a network. HTTPS goes through the
+gateway (`HTTPS_PROXY`), port 443 of the listed names only. Each refusal ends up in `agent logs`.
+
+**Its work is committed for it**, on the environment, once its container is gone and only when it ends
+with status 0. The message is `commit_message` in the file named by `SPILLWAY_AGENT_REPORT`
+(`{"tokens_in":1,"tokens_out":2,"commit_message":"feat: …"}`, 4000 bytes at most). Otherwise its changes
+stay in the worktree, for the next attempt. Repositories it created are left out.
+
+**Limits**:
+
+- `workspace.up` and `workspace.down` of the project do not run: they are free commands, on files an
+  agent wrote. The project [declares its containers](#application-of-an-isolated-project) instead.
+  `workspace up` answers `not_configured` when it only declares a command.
+- A project with submodules is refused.
+- `agent logs` gives the last 5000 lines once the session has ended.
+- A listed domain is a way out for whatever the agent can read. Keep the list short.
+- Filters of the environment's own Git configuration, such as LFS, run on files the agent wrote.
+
+### Agents in a sandbox
+
+For a project whose definition has `agents.isolation = "sandbox"`. The agent runs the programs installed
+on the environment, without an image, and sees the same files and the same way out as [in a
+container](#agents-in-containers): `/workspace`, `/agent`, the listed domain names only, its work committed
+for it. The environment's `/usr` is read-only; the home folders, `/run` and the settings do not exist for it.
+Linux only. On WSL 2 it has not been tried yet: whether an agent can start a Windows program, which would run
+outside the sandbox, is not known. Until then, turn that off there: `enabled=false` under `[interop]` in `/etc/wsl.conf`.
+
+The operator prepares the environment once. Until then `agent start` answers `not_configured`, saying what
+is missing, and `environment check` says it too as soon as a project asks for this mode:
+
+1. **bubblewrap** 0.8 or later (package `bubblewrap`), and a session of the service manager for the agent
+   account (`loginctl enable-linger`), which applies the limits (`SPILLWAY_AGENT_CONTAINER_*`).
+2. **On Ubuntu 24.04**, AppArmor forbids it by default. Ubuntu 26.04 already allows it: add nothing there.
+   On 24.04, allow this program only, as root, in
+   `/etc/apparmor.d/bwrap`, then run `apparmor_parser -r /etc/apparmor.d/bwrap`:
+
+   ```
+   abi <abi/4.0>,
+   include <tunables/global>
+   profile bwrap /usr/bin/bwrap flags=(unconfined) {
+     userns,
+   }
+   ```
+
+   Do not turn the restriction off for the whole system.
+3. **Provider and domain names**: `[providers.<name>.container]` and `egress.toml`, as
+   [for containers](#agents-in-containers). No image is needed.
+4. **Tools installed outside `/usr`**: list their folders in `sandbox.toml`, beside the settings file
+   (root's on a remote environment). Every sandbox of the environment sees them, read-only, at the same
+   path. A project cannot add one.
+
+   ```toml
+   folders = ["/opt/node-22", "/home/agent-account/.rustup"]
+   path = ["/opt/node-22/bin"]                                  # before the system's, in PATH
+   env = { RUSTUP_HOME = "/home/agent-account/.rustup" }
+   ```
+
+   A folder that holds more than programs is refused: a home folder, `/etc`, `/opt`, `~/.config`,
+   `~/.cargo` (its `bin` is accepted). So is a folder that is missing.
+
+**Limits**, beside [those of containers](#agents-in-containers):
+
+- The agent can read all of `/usr`: put no secret there. Two projects share the versions of its tools.
+- It talks to the environment's kernel directly: keep it up to date.
+- `/tmp` and the home folder are in memory, 256 MiB each, and count in the limit of the agent.
+- Only the 64-bit programs of the environment run.
+- The applications of the project are containers, and need the container engine.
+
+### Application of an isolated project
+
+`workspace up` creates the containers that the worktree declares:
+
+```toml
+[workspace.containers.app]
+image = "docker.io/library/node:22@sha256:<digest>"
+command = ["npm", "run", "dev"]
+worktree = "read-write"      # the branch's files, in /workspace
+port = 3000                  # this container serves the URL; exactly one does
+tmpfs = ["/tmp"]
+
+[workspace.containers.db]
+image = "docker.io/library/postgres:17@sha256:<digest>"
+env = { POSTGRES_HOST_AUTH_METHOD = "trust" }
+volumes = { data = "/var/lib/postgresql/data" }
+tmpfs = ["/run/postgresql", "/tmp"]
+capabilities = ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"]
+```
+
+- **Images** are pulled by the operator, under the agent account, with the gateway's. `workspace up`
+  names the one that is missing.
+- **Network.** The containers reach each other by name (`db:5432`) and nothing else: neither the
+  Internet, nor another workspace, nor the environment. The application must listen on every interface
+  (`0.0.0.0`). Install the dependencies in the worktree with the agent, whose gateway lets the listed
+  domain names through.
+- **Files.** The root file system is read-only. Give a volume or a `tmpfs` to each folder that is
+  written to. Volumes are kept by the next `workspace up` and removed by `workspace down`.
+- **Limits.** Each container has the environment's (`SPILLWAY_WORKSPACE_CONTAINER_*`).
+  `[workspace.limits]` can lower them, not raise them. All of them together also stay under the
+  workspace's ceiling (`SPILLWAY_WORKSPACE_CPUS`, `SPILLWAY_WORKSPACE_MEMORY`), however many there are:
+  above it, the kernel stops one of their processes, and the engine does not always say that memory was
+  the reason. The number of processes is limited per container only.
+- **Start.** The one that serves starts last, without waiting for the others to be ready: it has to
+  try again until they are. A container that stops is not started again.
+- `workspace up` answers `busy` while an agent works in the workspace.
+- **Back to `standard`.** The next `workspace up` removes these containers, then runs the project's command.
+  The volumes stay until `workspace down`.
+
+These containers get `SPILLWAY_WORKSPACE_SLUG`, `SPILLWAY_WORKSPACE_HOST` and `SPILLWAY_WORKSPACE_URL`.
+No approval is asked for: nothing of the project runs on the environment.
 
 ## Definition and tests at the base branch
 
 ```bash
 spillway-env project definition <project> [--base <branch>]
+spillway-env project run-settings <project> [--base <branch>]
 spillway-env workspace tests-start <slug> --base <branch>
 spillway-env workspace tests-show <slug> [--tail <n>]
 ```
@@ -357,6 +530,12 @@ declared outside `.spillway/` or above 32 KiB is listed in `omitted`. `lock` is 
 branch has no `.spillway/lock.toml`, else `{"version": …}`, the Spillway version it pins (`null`
 when the file does not give one). `rules` is the text of `.spillway/rules.toml`, `null` when there
 is none. `--fetch` updates the clone first.
+
+`project run-settings` gives how a runner prepares the runs of the project, from the `runs` section of
+the definition there: `runner_project` (its name on the runner), `repository`
+(which one it is, from the `origin` of the clone, `null` when that is a local path), `prepare`, `env` and `env_template`
+(`path` and `content`, 64 KiB at most). Without `--json` it prints `input`, what `runq-remote declare`
+sends to the runner.
 
 `workspace tests-start` (operator, orchestrator; the actor is declared, not verified) runs
 `tests.unit.command` then `tests.e2e.command` of the definition **at the base branch**, through
@@ -394,16 +573,61 @@ nothing more. `rule show` gives the `state`, `outcome`, `exit_code` and end of t
 
 ## Approval of project commands
 
-```bash
-spillway-env project approve <project> [--workspace <slug>] --actor operator
-spillway-env project approve <project> [--workspace <slug>] --fingerprint <fingerprint> --actor operator
-```
-
 Approval takes two steps. The first command shows the commands and one fingerprint of what it
 shows (the project, every argv and the files covered), and approves nothing. Read them **and the
 files**, then run the second with that fingerprint: everything is read once, compared, and what
 was compared is saved. If a command or a file changed since you read them, nothing is approved
 (`command_not_approved`): read them again.
+
+**On a remote environment, approvals belong to the operator account**
+([`SPILLWAY_OPERATOR_USER`](../../scripts/vps-dev-setup/README.md#operator-account)). The two home
+folders are closed to each other, so the agents' account hands over a copy, and the operator
+approves that copy from the workstation (`dev` and `dev-operator` are the two accounts of the same
+machine):
+
+```bash
+ssh dev spillway-env project review demo-site --contents --json > review.json
+ssh dev-operator spillway-env project approve --from - < review.json    # read what it shows
+ssh dev-operator spillway-env project approve --from - --fingerprint <shown> < review.json
+```
+
+- `project review [<project>] [--workspace <slug>] [--pending] [--contents]` changes nothing. It
+  gives the commands of a project, or of every project and workspace, with their covered files;
+  `--pending` keeps those that are not approved, `--contents` adds the text of the files.
+- **Read the output of the operator's command, not the file or what `review` prints**: anything
+  the agents' account gives may be forged. `approve --from` computes each fingerprint itself from
+  the copy it displays. It shows the content of the files, control characters made visible; a file
+  that is not text, or is too large, is given by its SHA-256 only, and says so. A copy that leaves
+  out the content of another file is refused.
+- What is approved is what was displayed. If the copy lied, what the environment later runs has
+  another fingerprint and is not approved.
+- One copy may hold the commands of several projects: one fingerprint approves the batch, or
+  nothing of it.
+- Removing or moving a repository sets its earlier approvals aside. That record belongs to the
+  agents' account, which can undo it: what comes back then is only what the operator did approve.
+- `--actor operator` grants nothing there: any other account gets `not_permitted`.
+
+Approvals are in `/var/lib/spillway/operator/approvals.json`, which every account reads and only the
+operator writes. `setup`, run as root, creates that folder, and refuses an operator account that is
+also the agents'. An approval counts only if the folder, its parent and the file belong to that
+account or to root, and neither their group nor others can write them; a link is not followed.
+Anything else is "not approved". The check `approvals` of `environment check` says what is wrong.
+**Approvals given before this version are not taken over: approve the commands again.**
+
+**On a local environment**, everything runs under one account:
+
+```bash
+spillway-env project approve <project> [--workspace <slug>] --actor operator
+spillway-env project approve <project> [--workspace <slug>] --fingerprint <fingerprint> --actor operator
+```
+
+`--from` works there too, with `--actor operator`: it approves only the commands of the copy, as the
+[desktop application](desktop.md#approving-commands) does.
+
+There the actor is declared, not verified, and the approvals are in
+`~/.local/state/spillway/approvals.json`. This stops an unreviewed change from running; it is a
+reminder, not a control against an agent of the same account. Do not leave the orchestrator
+running unattended there.
 
 A `workspace.up` or `workspace.down` command runs on an environment only if its exact argv, with
 the content of the files it covers, was approved there. The command of a rule (`rules.<name>`)
@@ -422,9 +646,10 @@ runs:
 the workspace's worktree. It prints every argument of both commands, whole, in ASCII (other
 characters as `\u{...}`), the covered files with their SHA-256, and once approved stores one
 fingerprint for each command. The last 16 approvals of each command are kept, so that branches may
-declare different commands. Removing or moving a repository forgets them. RPC arguments: `project`,
-`workspace`, `fingerprint`; the result holds `commands` (with `files`), `fingerprint` and
-`approved`.
+declare different commands. Removing or moving a repository forgets them. RPC arguments of
+`project.approve`: `project`, `workspace`, `fingerprint`, or `commands` (those of a
+`project.review` answer) and `fingerprint`; the result holds `commands` (with `files`),
+`fingerprint` and `approved`.
 
 **What an approval covers.** Changing one of these files asks for a new approval:
 
@@ -451,14 +676,6 @@ process of the same account that changes one at that very moment is not seen.
 
 An approval given before 2026-12-26 stays valid only for a command that covers no file. The others
 have to be approved again.
-
-Only the operator may run it (`not_permitted` otherwise): `--actor operator`, or the identity
-of `identity export --human`. The actor is declared, not verified, and the approvals are in
-`~/.local/state/spillway/approvals.json`, which the agent account can write: this stops an
-unreviewed change from running, not an agent that sets out to forge an approval. They are to move
-to the operator account, which agents cannot use
-([spec](../../specs/spec-hostile-agent.md#step-1-take-the-trust-out-of-the-agent-account)). Until
-then, do not leave the orchestrator running unattended.
 
 ## CPU and memory history
 
@@ -660,6 +877,18 @@ publishing: see [releases](releases.md). The same file makes
   newest of the same minor version, `minor` of the same major, `off` nothing. A release that
   failed is not retried by itself.
 
+## Key of a remote orchestrator
+
+`spillway-env gate orchestrator <project>...` is the forced command of the SSH key of a
+[remote orchestrator](orchestrator.md#a-remote-orchestrator). It reads the command line the client
+asked for (`SSH_ORIGINAL_COMMAND`) and never runs it: only `spillway-env version` and
+`spillway-env rpc`, exactly, are answered. An `rpc` request must have the actor `orchestrator` and
+one of the commands the scheduler uses: workspaces, sessions, tests and rules, never an approval, a
+repository, a role or a limit. It must also be about one of the projects named: `<project>`, if only one
+here has this name, or `<group>/<project>`. `repo.list` and `workspace.list` leave the others out.
+Without a project, the line opens nothing. Anything else is `not_permitted`. The other keys of the account are not
+concerned.
+
 ## RPC form
 
 `spillway-env rpc` reads one JSON request on stdin (64 KiB at most, 512 KiB for `agent.start`), up to its end. Over SSH
@@ -710,7 +939,7 @@ do not replace them.
 | `SPILLWAY_ENV_NAME` | none, required | name of the environment |
 | `SPILLWAY_DEV_DOMAIN` | required if remote; local is `localhost` | workspace URLs |
 | `SPILLWAY_OPERATOR` | none | Git identity |
-| `SPILLWAY_OPERATOR_USER` | `spillway-operator` | Unix account of the operator: no agent or project command runs under it |
+| `SPILLWAY_OPERATOR_USER` | `spillway-operator` | Unix account of the operator: no agent or project command runs under it, and [approvals](#approval-of-project-commands) are its |
 | `SPILLWAY_MAX_WORKSPACES`, `..._CEILING` | 4, 4 | workspace limit |
 | `SPILLWAY_MAX_RUNS`, `..._CEILING` | 1, 4 | parallel runs (`runner` role) |
 | `SPILLWAY_AUTO_UPDATE` | `patch` | `off`, `patch` or `minor` |
@@ -721,6 +950,9 @@ do not replace them.
 | `SPILLWAY_ROOT` | `~/spillway` | folder of the projects |
 | `SPILLWAY_EDGE_NETWORK` | `edge` | network shared with the proxy |
 | `SPILLWAY_PROXY_PORT` | 8880 | local only: port of the proxy, in the URLs |
+| `SPILLWAY_AGENT_CONTAINER_CPUS`, `..._MEMORY`, `..._PIDS` | 2, `4g`, 512 | limits of the container or the sandbox of an isolated agent |
+| `SPILLWAY_WORKSPACE_CPUS`, `SPILLWAY_WORKSPACE_MEMORY` | 2, `2g` | ceiling of all the containers of an isolated workspace together |
+| `SPILLWAY_GATEWAY_IMAGE` | a `distroless/cc` image | image of the gateway of isolated agents, pinned by digest; the message of `agent start` names the default one |
 | `SPILLWAY_METRICS_RETENTION_DAYS` | 30 | days of CPU and memory history, 1 to 365 |
 
 The names used before the `SPILLWAY_` prefix (`ENV_NAME`, `MAX_WORKSPACES`...) are still read,
@@ -729,7 +961,8 @@ with a warning on stderr; the new name wins.
 `setup` writes `SPILLWAY_ROLES` when it is missing (`sensei,dev` on a local environment, `dev`
 on a remote one) and `SPILLWAY_RUNNER` with `--runner <name>`; it never replaces either. On a
 remote environment it is run by root, on a file root has already made, and also installs the
-[update service](#requests-and-the-update-service):
+[update service](#requests-and-the-update-service) and the folder of the operator's
+[approvals](#approval-of-project-commands):
 
 ```bash
 spillway-env setup --runner runner-1     # as root; --runner and --agent-user are optional

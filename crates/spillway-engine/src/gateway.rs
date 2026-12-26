@@ -44,9 +44,15 @@ pub struct Gateway<'a> {
     pub rules: &'a Path,
 }
 
-/// The variables that send the HTTPS and HTTP clients of an isolated container to the gateway.
-pub fn variables() -> [(&'static str, String); 6] {
-    let url = format!("http://{ALIAS}:{PORT}");
+/// The limits of a gateway.
+pub fn limits() -> Result<ResourceLimits, EngineError> {
+    ResourceLimits::new(CPUS, MEMORY_BYTES, PIDS)
+}
+
+/// The variables that send the HTTPS and HTTP clients of an isolated agent to the gateway, which it
+/// sees as `host`.
+pub fn variables(host: &str) -> [(&'static str, String); 6] {
+    let url = format!("http://{host}:{PORT}");
     let direct = "localhost,127.0.0.1,::1".to_string();
     [
         ("HTTPS_PROXY", url.clone()),
@@ -73,6 +79,31 @@ pub(crate) fn pinned(what: &str, image: &ImageRef) -> Result<(), EngineError> {
     }
 }
 
+/// `spillway-env` itself in a container, with `args`: a user that owns nothing, no network yet.
+pub(crate) fn program_container(
+    name: ContainerName,
+    image: ImageRef,
+    program: &Path,
+    args: &[&str],
+    labels: Labels,
+) -> Result<ContainerSpec, EngineError> {
+    pinned("gateway", &image)?;
+    let mut spec = ContainerSpec::new(name, image, labels, limits()?);
+    spec.argv = [PROGRAM]
+        .iter()
+        .chain(args)
+        .map(ToString::to_string)
+        .collect();
+    spec.skip_entrypoint = true;
+    spec.security.user = Some(USER.into());
+    spec.mounts.push(Mount::Bind {
+        source: utf8("gateway program", program)?.into(),
+        target: PROGRAM.into(),
+        read_only: true,
+    });
+    Ok(spec)
+}
+
 /// The gateway between `inside`, a network without a route, and `outside`.
 pub fn container(
     gateway: Gateway<'_>,
@@ -81,22 +112,18 @@ pub fn container(
     inside: &NetworkName,
     outside: &NetworkName,
 ) -> Result<ContainerSpec, EngineError> {
-    pinned("gateway", &gateway.image)?;
-    let limits = ResourceLimits::new(CPUS, MEMORY_BYTES, PIDS)?;
-    let mut spec = ContainerSpec::new(name, gateway.image, labels, limits);
-    spec.argv = [PROGRAM, "egress", RULES].map(str::to_string).to_vec();
-    spec.skip_entrypoint = true;
-    spec.security.user = Some(USER.into());
-    for (what, source, target) in [
-        ("gateway program", gateway.program, PROGRAM),
-        ("allowed domains", gateway.rules, RULES),
-    ] {
-        spec.mounts.push(Mount::Bind {
-            source: utf8(what, source)?.into(),
-            target: target.into(),
-            read_only: true,
-        });
-    }
+    let mut spec = program_container(
+        name,
+        gateway.image,
+        gateway.program,
+        &["egress", RULES],
+        labels,
+    )?;
+    spec.mounts.push(Mount::Bind {
+        source: utf8("allowed domains", gateway.rules)?.into(),
+        target: RULES.into(),
+        read_only: true,
+    });
     spec.networks = vec![
         NetworkAttachment {
             network: inside.clone(),

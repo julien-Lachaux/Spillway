@@ -7,6 +7,7 @@ import GithubApp from "../components/GithubApp.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, Settings, Welcome, WelcomeStep } from "../data/types";
+import { setupSteps, useGithubSetup } from "../github-setup";
 import { environmentName, hasRole } from "../model";
 import { href, replace } from "../route";
 import { text, wizardText } from "../strings";
@@ -24,19 +25,12 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ help: [] }>();
 
+const setup = useGithubSetup(props.client);
 /** The linked account; `undefined`: being read; `null`: none. */
-const login = ref<string | null | undefined>(undefined);
-const unread = ref<string | null>(null);
-/** There is a GitHub App to link through. */
-const ready = ref(false);
-onMounted(async () => {
+const { login, failure: unread, done: checkedSteps } = setup;
+onMounted(() => {
   title.value?.focus();
-  try {
-    login.value = await props.client.githubStatus();
-  } catch (error) {
-    unread.value = text.actionFailed(error instanceof Error ? error.message : String(error));
-    login.value = null;
-  }
+  void setup.refresh();
 });
 
 /** Why a first project cannot be added yet. */
@@ -46,7 +40,7 @@ const blocked = computed(() => {
     reasons.push(text.needsEnvironment);
   }
   if (login.value === undefined) reasons.push(text.githubChecking);
-  else if (login.value === null) reasons.push(unread.value ?? text.needsGithub);
+  else if (login.value === null) reasons.push(unread.value?.text ?? text.needsGithub);
   return reasons.join(" ");
 });
 
@@ -55,7 +49,7 @@ const at = computed(() => (props.step === "2" ? 1 : props.step === "3" ? 2 : 0))
 const current = computed(() => ids[at.value]!);
 const done = computed<Record<WelcomeStep, boolean>>(() => ({
   environment: props.environments.length > 1,
-  github: !!login.value,
+  github: checkedSteps.value.length === setupSteps.length,
   project: props.projects > 0,
 }));
 const note = (step: WelcomeStep) =>
@@ -139,13 +133,11 @@ async function finish(skipped: WelcomeStep[]): Promise<void> {
         </template>
 
         <template v-else-if="current === 'github'">
-          <p v-if="login === undefined" role="status">{{ text.githubChecking }}</p>
-          <p v-else-if="login">{{ text.githubLinked(login) }}</p>
-          <template v-else>
-            <GithubApp :client="client" heading="h3" @ready="ready = $event" />
-            <p v-if="ready"><a class="btn" :href="href('link-github')">{{ text.linkGithub }}</a></p>
-          </template>
-          <p v-if="unread" role="alert" class="reason">{{ unread }}</p>
+          <p role="status">
+            <template v-if="login === undefined">{{ text.githubChecking }}</template>
+            <template v-else-if="login">{{ text.githubLinked(login) }}</template>
+          </p>
+          <GithubApp :client="client" heading="h3" :setup="setup" @finish="go(2)" />
         </template>
 
         <template v-else>

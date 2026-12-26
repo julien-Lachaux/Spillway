@@ -4,21 +4,25 @@ import type { InjectionKey, Ref } from "vue";
 
 import type {
   EnvironmentSnapshot,
+  GroupValue,
   Issue,
   JournalEntry,
   JournalLine,
+  KnownGroup,
   Orchestrator,
   ProjectGroup,
   ProjectRules,
   Repository,
   Role,
   Rule,
+  Task,
   TaskState,
   TrackedTask,
   Workspace,
 } from "./data/types";
+import { environmentReason, workspaceReason } from "./failure";
 import { href } from "./route";
-import { overviewText, text } from "./strings";
+import { checkFailure, overviewText, publishText, rulesetState, text, warningText } from "./strings";
 
 /** Default resource alert thresholds (2026-12-19): client configuration. */
 export const thresholds = { cpu: 85, memory: 85 };
@@ -31,6 +35,14 @@ export const ownThresholdsKey: InjectionKey<Ref<OwnThresholds>> = Symbol("own th
 
 export function environmentName(environment: EnvironmentSnapshot): string {
   return environment.name ?? environment.address ?? "?";
+}
+
+/**
+ * A run labelled as from this workspace: `tests-start` labels with the slug, `runq-remote`
+ * with `<worktree folder>@<branch>` unless a label is given.
+ */
+export function launchedFrom(run: { task: string }, slug: string): boolean {
+  return run.task === slug || run.task.startsWith(`${slug}@`);
 }
 
 /** An environment whose roles are not known is taken to run workspaces. */
@@ -76,9 +88,40 @@ export function taskWorkspace(tracked: TrackedTask, environments: EnvironmentSna
   return { slug, environment: name, reachable: environment?.status === "ok", workspace };
 }
 
+/**
+ * The repository (`owner/name`) of a task's project, as an approval names it. `null` when no
+ * environment gave it, or when they do not agree: the operator could not tell what they approve.
+ */
+export function repositoryOf(project: string, repositories: Repository[]): string | null {
+  const found = new Set(
+    repositories
+      .filter((r) => r.project.split("/").pop() === project)
+      .map((r) => r.remote.slice(r.remote.indexOf("/") + 1)),
+  );
+  return found.size === 1 ? [...found][0]! : null;
+}
+
 /** The address of a Trello card, only for an id that can be nothing else than one. */
 export function cardUrl(id: string): string | null {
   return /^[A-Za-z0-9]+$/.test(id) ? `https://trello.com/c/${id}` : null;
+}
+
+/** Whether something runs for the task: a session, its tests or a reviewer. */
+export function isAtWork(task: Task): boolean {
+  return (
+    task.state === "running" ||
+    task.review?.state === "running" ||
+    (task.state === "waiting" && task.attempts.at(-1)?.outcome === null)
+  );
+}
+
+/** Reviewed, and what became of its pull request. A merge ends the task: `null` like the others. */
+export type Phase = "ready" | "open" | "closed";
+
+export function phaseOf(task: Task): Phase | null {
+  if (task.state !== "review" || task.waiting_reason !== "publication") return null;
+  if (!task.pull_request) return "ready";
+  return task.pull_request.state === "closed" ? "closed" : "open";
 }
 
 /** The projects the orchestrators manage, each with the tasks it has there. */
@@ -88,15 +131,23 @@ export function orchestratorProjects(orchestrators: Orchestrator[], tasks: Track
       const own = tasks.filter(
         (t) => t.orchestrator === orchestrator.environment && t.task.project === name,
       );
-      const count = (state: TaskState) => own.filter((t) => t.task.state === state).length;
-      return { name, orchestrator, total: own.length, count };
+      // What is to be published is counted apart from what is being reviewed.
+      const count = (state: TaskState | "publish") =>
+        own.filter(({ task }) => (phaseOf(task) === "ready" ? "publish" : task.state) === state).length;
+      // Stopped alone, while its orchestrator runs.
+      const stopped = orchestrator.stopped.includes(name);
+      const state = stopped && orchestrator.state === "running" ? "stopped" : orchestrator.state;
+      const atWork = own.filter((t) => isAtWork(t.task)).map((t) => t.task.title);
+      return { name, orchestrator, stopped, state, atWork, total: own.length, count };
     }),
   );
 }
 
 export type Level = "ok" | "info" | "warning" | "danger";
 
-/** How a line of the journal reads: how it ended, else information. */
+export const levelGlyph: Record<Level, string> = { ok: "●", info: "·", warning: "▲", danger: "×" };
+
+/** How an attempt of the journal reads: how it ended, else information. */
 export function journalLevel(entry: JournalEntry): Level {
   if (entry.event === "finish") {
     return entry.outcome === "done" ? "ok" : entry.outcome === "quota" ? "warning" : "danger";
@@ -107,8 +158,11 @@ export function journalLevel(entry: JournalEntry): Level {
   return "info";
 }
 
-/** The journal with what only the start of an attempt says: its task, project and agent. */
-export function journalLines(lines: JournalLine[]) {
+type AttemptLine = Extract<JournalLine, { entry: JournalEntry }>;
+
+/** The attempts with what only the start of each says: its task, project and agent. */
+export function journalLines(all: JournalLine[]) {
+  const lines = all.filter((line): line is AttemptLine => "entry" in line);
   const starts = new Map(
     lines.flatMap((l) =>
       l.entry.event === "start" ? [[`${l.environment}/${l.entry.id}`, l.entry] as const] : [],
@@ -141,7 +195,7 @@ export function describe(issue: Issue) {
   });
   switch (issue.type) {
     case "status":
-      return words(text.issue[issue.status](name), issue.reason ?? "");
+      return words(text.issue[issue.status](name), environmentReason(issue));
     case "limit":
       return words(text.issue.limit(name), text.issue.limitDetail(issue.used, issue.limit));
     case "cpu":
@@ -151,13 +205,13 @@ export function describe(issue: Issue) {
         text.issue.thresholdDetail(issue.value, issue.threshold),
       );
     case "workspace-failed":
-      return words(text.issue.failed(issue.slug), issue.message ?? name);
+      return words(text.issue.failed(issue.slug), workspaceReason(issue.code));
     case "workspace-containers":
       return words(text.issue.containers(issue.slug), name);
     case "check":
-      return words(text.issue.check(name), issue.message);
+      return words(text.issue.check(name), checkFailure[issue.check] ?? issue.message);
     case "warning":
-      return words(text.issue.warning(name), issue.message);
+      return words(text.issue.warning(name), warningText[issue.code] ?? issue.message);
     case "update":
       return words(text.issue.update(name, issue.version), issue.message ?? "");
     case "task-failed":
@@ -166,10 +220,29 @@ export function describe(issue: Issue) {
       return words(text.issue.taskApproval(issue.title), name, issue.task);
     case "task-review":
       return words(text.issue.taskReview(issue.title), name, issue.task);
+    case "task-publish":
+      return words(publishText.issue(issue.title), publishText.issueDetail(issue.project), issue.task);
+    case "task-decide":
+      return words(publishText.decide(issue.title), publishText.decideDetail(issue.project, issue.number), issue.task);
+    case "commands":
+      return {
+        title: text.issue.commands(issue.commands.length),
+        detail: text.issue.commandsDetail(
+          issue.commands.map((c) => `${c.command} de ${c.project}`).join(", "),
+          name,
+        ),
+        href: href("approvals"),
+      };
     case "key-revoked":
       return {
         title: text.issue.keyRevoked(issue.project),
         detail: text.issue.keyRevokedDetail(name),
+        href: href("projects", issue.project),
+      };
+    case "github-rules":
+      return {
+        title: text.issue.githubRules(issue.rules.length, issue.project),
+        detail: `${issue.rules.map((r) => `${r.name} (${rulesetState[r.state].toLowerCase()})`).join(", ")}.`,
         href: href("projects", issue.project),
       };
   }
@@ -196,8 +269,13 @@ export function issueTarget(issue: Issue): { label: string; href: string } | nul
     case "task-failed":
     case "task-approval":
     case "task-review":
+    case "task-publish":
+    case "task-decide":
       return to("task", "tasks", `${name}/${issue.task}`);
+    case "commands":
+      return to("approvals", "approvals");
     case "key-revoked":
+    case "github-rules":
       return to("project", "projects", issue.project);
     case "cpu":
     case "memory":
@@ -268,3 +346,19 @@ export const agentHref = (project: string, agent: string): string => href("proje
 /** An argv as it is read: an argument that is not plain is quoted. Nothing runs this text. */
 export const commandText = (argv: string[]): string =>
   argv.map((a) => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(a) ? a : JSON.stringify(a))).join(" ");
+
+/** A repository as GitHub names it; another forge keeps its name in front. */
+export const repositoryName = (remote: string) => remote.replace(/^github\//, "");
+
+/** `owner/repo`, or `<forge>/<owner>/…/<repo>`: the environment has the last word. */
+export function isRepository(value: string): boolean {
+  const parts = value.split("/");
+  const plain = parts.every((p) => /^[\w.-]+$/.test(p) && !p.includes("..") && p !== ".");
+  return plain && (parts.length === 2 || (parts.length > 2 && ["github", "gitlab"].includes(parts[0]!)));
+}
+
+/** The name of a new group; one that exists may have any name its environment took. */
+export const isGroupName = (name: string, exists: boolean) => exists || /^[a-z0-9][a-z0-9-]{0,99}$/.test(name);
+
+/** What a group is, when no environment contradicts it. */
+export const agreed = (group: KnownGroup): GroupValue | null => (group.values.length === 1 ? group.values[0]! : null);

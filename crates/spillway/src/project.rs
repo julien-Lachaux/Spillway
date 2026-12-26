@@ -19,6 +19,7 @@ use crate::env::{
 };
 use crate::github;
 use crate::github_app;
+use crate::mode;
 
 /// Repositories per page of `github repos`: each takes one more call.
 const PAGE: usize = 30;
@@ -57,6 +58,10 @@ Commands:
   key <owner/repo> --env <env> [--rotate]
                         state of the deploy key: active, revoked or absent; --rotate
                         makes a new one
+  mode <owner/repo> [standard|sandbox|container] [--image <ref>]
+                        how its agents are isolated; with a mode, open the pull request
+                        that changes it (container: --image, pinned by digest, unless
+                        the project declares one)
   ls                    deployments and the step each one stopped at
 
 Options of create and deploy:
@@ -145,8 +150,7 @@ fn link(line: &Line) -> Result<String, Failure> {
     let client_id = github_app::to_link(line.value("--client-id"))?;
     let session = github::device_flow(&client_id, |code, page| {
         eprintln!("Open {page} and type the code {code}");
-    })
-    .map_err(failed)?;
+    })?;
     let login = github::login(&session.access).map_err(failed)?;
     let _lock = github::lock(&deploy::state_folder()?).map_err(failed)?;
     github::store(&session).map_err(failed)?;
@@ -222,6 +226,16 @@ fn run_project(line: &Line) -> Result<String, Failure> {
             )?;
             create(line, name)
         }
+        ["mode", full] => {
+            line.allow(&[], &[])?;
+            operator_only(&actor())?;
+            show_mode(line, full)
+        }
+        ["mode", full, isolation] => {
+            line.allow(&["--image"], &[])?;
+            operator_only(&actor())?;
+            change_mode(line, full, isolation)
+        }
         ["deploy", full] => {
             line.allow(&["--env", "--branch", "--spillway-version"], &[])?;
             operator_only(&actor())?;
@@ -268,7 +282,15 @@ fn create(line: &Line, name: &str) -> Result<String, Failure> {
     let environment = chosen(line)?;
     let owner = line.value("--owner");
     let private = !line.flag("--public");
-    let full = deploy::create(&environment, owner, name, private, &mut Terminal)?;
+    let full = deploy::create(
+        &environment,
+        owner,
+        name,
+        private,
+        line.value("--spillway-version"),
+        &actor(),
+        &mut Terminal,
+    )?;
     run_deploy(line, &environment, &full)
 }
 
@@ -341,6 +363,32 @@ fn run_deploy(line: &Line, environment: &Environment, full: &str) -> Result<Stri
             environment.name,
             plain(workspace.url.as_deref().unwrap_or(&workspace.slug))
         )
+    }))
+}
+
+fn show_mode(line: &Line, full: &str) -> Result<String, Failure> {
+    let mode = mode::read(full)?;
+    Ok(printed(line, &json!(mode), || {
+        let mut said = format!("{}\n", mode.isolation);
+        if let Some(image) = &mode.image {
+            said += &format!("image: {image}\n");
+        }
+        if let Some(waiting) = &mode.pending {
+            said += &format!("a change waits for a review: {}\n", waiting.url);
+        }
+        said
+    }))
+}
+
+fn change_mode(line: &Line, full: &str, isolation: &str) -> Result<String, Failure> {
+    let request = mode::change(full, isolation, line.value("--image"))?;
+    let value = json!({"repository": full, "isolation": isolation, "pull_request": request});
+    Ok(printed(line, &value, || match &request {
+        None => format!("already {isolation}: nothing to change\n"),
+        Some(request) => format!(
+            "merge the pull request to change the mode: {}\n",
+            request.url
+        ),
     }))
 }
 

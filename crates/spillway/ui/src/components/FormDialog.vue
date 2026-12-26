@@ -8,16 +8,17 @@ import {
   DialogRoot,
   DialogTitle,
 } from "reka-ui";
+import { provide, shallowRef } from "vue";
 
-import { provide } from "vue";
-
-import { helpKey } from "../documentation/help";
 import { text } from "../strings";
+import { dialogFooter } from "./dialog";
 
 defineProps<{ title: string }>();
 const emit = defineEmits<{ close: [] }>();
-// The help panel is under the dialog.
-provide(helpKey, null);
+
+/** Where the form puts its button: after "Annuler". */
+const footer = shallowRef<HTMLElement | null>(null);
+provide(dialogFooter, footer);
 </script>
 
 <template>
@@ -28,7 +29,7 @@ provide(helpKey, null);
       <DialogContent class="dialog form-dialog" :aria-describedby="undefined" @close-auto-focus.prevent>
         <DialogTitle as="h1">{{ title }}</DialogTitle>
         <slot />
-        <p class="dialog-actions">
+        <p ref="footer" class="dialog-actions">
           <DialogClose type="button">{{ text.cancel }}</DialogClose>
         </p>
       </DialogContent>

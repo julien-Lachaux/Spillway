@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use crate::{
-    ContainerId, ContainerSpec, DnsLabel, EngineError, ImageRef, LogQuery, Mount, NetworkName,
-    NetworkSpec, RemoveOpts, Selector, VolumeSpec,
+    ContainerId, ContainerSpec, DnsLabel, EngineError, GroupSpec, ImageRef, LogQuery, Mount,
+    NetworkName, NetworkSpec, RemoveOpts, Selector, VolumeSpec,
 };
 
 pub(super) fn strings<const N: usize>(args: [&str; N]) -> Vec<String> {
@@ -73,6 +73,13 @@ pub(super) fn create(
     push(&mut args, "--memory-swap", memory);
     push(&mut args, "--pids-limit", spec.resources.pids().to_string());
     push(&mut args, "--stop-timeout", seconds(spec.stop_timeout));
+    if let Some(group) = &spec.group {
+        push(&mut args, "--pod", group.as_str());
+        // Podman puts the process that watches a container (`conmon`) beside it, in the pod's
+        // control group: at the ceiling the kernel kills it first, and the logs and the state of
+        // the container are lost. This leaves it where `start` runs: see `start_in_scope`.
+        args.push("--cgroups=no-conmon".into());
+    }
     for cap in &spec.security.cap_add {
         push(&mut args, "--cap-add", cap.as_str());
     }
@@ -129,6 +136,21 @@ pub(super) fn create(
     args.push(spec.image.to_string());
     args.extend(spec.argv.iter().cloned());
     Ok(args)
+}
+
+/// The name of the pod of a container, if it is in one.
+pub(super) fn pod_of(id: &ContainerId) -> Vec<String> {
+    strings(["container", "inspect", "--format={{.Pod}}", id.as_str()])
+}
+
+/// `podman start` for a container made with `--cgroups=no-conmon`, in a scope of its own of the
+/// user's systemd: its `conmon` stays there. In the control group of the caller, it would end
+/// with the service or the session that called.
+pub(super) fn start_in_scope(program: &str, id: &ContainerId) -> Vec<String> {
+    let mut args = strings(["--user", "--scope", "--quiet", "--collect"]);
+    args.push(format!("--description=Spillway: watches container {id}"));
+    args.extend(strings(["--", program, "start", id.as_str()]));
+    args
 }
 
 pub(super) fn stop(id: &ContainerId, grace: Duration) -> Vec<String> {
@@ -197,6 +219,21 @@ pub(super) fn network_create(spec: &NetworkSpec) -> Vec<String> {
     args
 }
 
+/// A pod used for its control group only: no container of its own, and nothing shared, so its
+/// containers keep their networks and namespaces.
+pub(super) fn group_create(spec: &GroupSpec) -> Vec<String> {
+    let mut args = strings(["pod", "create", "--infra=false", "--share=none"]);
+    let memory = spec.memory_bytes().to_string();
+    push(&mut args, "--cpus", format!("{:.3}", spec.cpus()));
+    push(&mut args, "--memory", memory.as_str());
+    push(&mut args, "--memory-swap", memory);
+    for (key, value) in spec.labels.as_map() {
+        push(&mut args, "--label", format!("{key}={value}"));
+    }
+    push(&mut args, "--name", spec.name.as_str());
+    args
+}
+
 pub(super) fn volume_create(spec: &VolumeSpec) -> Vec<String> {
     let mut args = strings(["volume", "create"]);
     for (key, value) in spec.labels.as_map() {
@@ -242,6 +279,33 @@ mod tests {
 
     fn has(args: &[String], flag: &str, value: &str) -> bool {
         args.windows(2).any(|w| w[0] == flag && w[1] == value)
+    }
+
+    #[test]
+    fn a_group_shares_limits_and_nothing_else() {
+        let name = crate::GroupName::new("ws-demo_limits").unwrap();
+        let labels = Labels::new(ObjectKind::Workspace, "dev").unwrap();
+        let group = GroupSpec::new(name.clone(), labels, 1.5, 256 << 20).unwrap();
+        let args = group_create(&group);
+        assert_eq!(
+            args[..4],
+            ["pod", "create", "--infra=false", "--share=none"]
+        );
+        for (flag, value) in [
+            ("--cpus", "1.500"),
+            ("--memory", "268435456"),
+            ("--memory-swap", "268435456"),
+            ("--name", "ws-demo_limits"),
+        ] {
+            assert!(has(&args, flag, value), "{flag} {value}: {args:?}");
+        }
+        let mut s = spec();
+        s.group = Some(name);
+        let args = create(&s, |_| unreachable!()).unwrap();
+        assert!(has(&args, "--pod", "ws-demo_limits"));
+        assert!(args.contains(&"--cgroups=no-conmon".to_string()));
+        // Its own limits stay.
+        assert!(has(&args, "--memory", "67108864"));
     }
 
     #[test]

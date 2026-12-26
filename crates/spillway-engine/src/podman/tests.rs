@@ -72,6 +72,11 @@ impl Exec for ScriptedExec {
         }
     }
 
+    async fn run_scope(&self, args: &[String], limit: Duration) -> Result<Output, EngineError> {
+        let line = [&["systemd-run".to_string()], args].concat();
+        self.run(&line, Some(limit)).await
+    }
+
     async fn run_lines(
         &self,
         args: &[String],
@@ -111,7 +116,9 @@ fn engine_with(info: String, answers: Vec<(&'static str, Answer)>) -> (PodmanEng
 }
 
 fn engine(answers: Vec<(&'static str, Answer)>) -> (PodmanEngine, ScriptedExec) {
-    engine_with(INFO.to_string(), answers)
+    let profile = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/seccomp.json");
+    let info = INFO.replace("/usr/share/containers/seccomp.json", profile);
+    engine_with(info, answers)
 }
 
 /// The commands run, without the discovery ones.
@@ -254,13 +261,31 @@ async fn create_is_refused_before_any_command() {
 
 #[tokio::test]
 async fn create_returns_a_validated_identifier() {
-    let (engine, _) = engine(vec![
+    let (engine, exec) = engine(vec![
         ("create", ok(&format!("{}\n", id()))),
         ("create", ok("--all\n")),
     ]);
     assert_eq!(engine.create(&spec()).await, Ok(id()));
+    let created = commands(&exec).remove(0);
+    let given = created
+        .strip_prefix("create --security-opt=seccomp=")
+        .unwrap();
+    let file = given.split(' ').next().unwrap();
+    assert!(
+        file.ends_with(".json") && !Path::new(file).exists(),
+        "{file}"
+    );
     let error = engine.create(&spec()).await.unwrap_err();
     assert_eq!(error.variant(), "untrusted_output");
+}
+
+#[tokio::test]
+async fn no_container_is_created_without_a_seccomp_profile() {
+    let without = INFO.replace("\"seccompEnabled\": true", "\"seccompEnabled\": false");
+    let (engine, exec) = engine_with(without, vec![]);
+    let error = engine.create(&spec()).await.unwrap_err();
+    assert!(error.to_string().contains("seccomp"), "{error}");
+    assert!(commands(&exec).is_empty());
 }
 
 #[test]
@@ -434,4 +459,54 @@ async fn pulling() {
     // Present: the registry is not asked.
     assert!(engine.ensure_image(&app, PullPolicy::Missing).await.is_ok());
     assert_eq!(commands(&exec).len(), 5);
+}
+
+#[tokio::test]
+async fn what_watches_a_container_of_a_group_starts_in_a_scope_of_its_own() {
+    let id = id();
+    let inspect = format!("container inspect --format={{{{.Pod}}}} {id}");
+    let scope = format!(
+        "systemd-run --user --scope --quiet --collect \
+         --description=Spillway: watches container {id} -- /usr/bin/podman start {id}"
+    );
+    let (subject, exec) = engine(vec![
+        ("container inspect", ok("5e1f\n")),
+        ("systemd-run", ok(id.as_str())),
+    ]);
+    subject.start(&id).await.unwrap();
+    assert_eq!(commands(&exec), [inspect.clone(), scope]);
+
+    // Alone, it has one from the engine.
+    let (subject, exec) = engine(vec![("container inspect", ok("\n")), ("start", ok(""))]);
+    subject.start(&id).await.unwrap();
+    assert_eq!(commands(&exec), [inspect, format!("start {id}")]);
+
+    // No systemd, no scope.
+    let info = INFO.replace(
+        "\"cgroupManager\": \"systemd\"",
+        "\"cgroupManager\": \"cgroupfs\"",
+    );
+    assert_ne!(info, INFO);
+    let (subject, exec) = engine_with(info, vec![("start", ok(""))]);
+    subject.start(&id).await.unwrap();
+    assert_eq!(commands(&exec), [format!("start {id}")]);
+
+    let (subject, _) = engine(vec![
+        ("container inspect", ok("5e1f\n")),
+        ("systemd-run", fail("no such container")),
+    ]);
+    let error = subject.start(&id).await.unwrap_err();
+    assert!(matches!(error, EngineError::NotFound(_)), "{error:?}");
+
+    let bus =
+        "Failed to connect to user scope bus via local transport: No such file or directory\n";
+    let (subject, _) = engine(vec![
+        ("container inspect", ok("5e1f\n")),
+        ("systemd-run", Err(bus.into())),
+    ]);
+    let error = subject.start(&id).await.unwrap_err();
+    assert!(matches!(error, EngineError::Unavailable(_)), "{error:?}");
+    let message = error.to_string();
+    assert!(message.contains("enable-linger"), "{message}");
+    println!("{message}");
 }

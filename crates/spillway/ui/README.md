@@ -11,8 +11,8 @@ to a section; `/` opens the palette, `n` a new workspace, `t` a new task, `?` th
 `h` the help of the screen.
 The configuration screen changes these keys or turns them off. Actions (create, open,
 restart or remove a workspace, remove a leftover worktree or URL and test a URL, add, check or
-remove an environment, unlink GitHub, create, deploy or abandon a project, create, approve, retry or stop a task, move a
-project to another orchestrator, turn a rule on or off, test the providers, mark notifications as read) run against the
+remove an environment, change the mode of the agents of a project, unlink GitHub, create, deploy or abandon a project, create, approve, retry or stop a task, move a
+project to another orchestrator, stop or start the orchestrator of one project, turn a rule on or off, test the providers, mark notifications as read) run against the
 fake client only in a browser, and none but removing it is offered on an environment that does not
 answer. A deletion needs a long press, then a confirmation; a workspace's other actions are under
 "⋯" on its row. The first launch is a three-step wizard over the whole window, without the sidebar,
@@ -43,13 +43,18 @@ the window: a grid short of room takes fewer columns (`repeat(auto-fit, minmax(m
 and `@container content` queries), and no text leaves its block. Window media queries are for the
 shell only (sidebar, height of the page).
 
-Colours and sizes are those of the validated prototype; colours are tokens of `src/theme.css`. The
+Colours and sizes are those of the validated prototype and of its design system. Colours, halos and
+fonts are the tokens of `src/tokens.css`, the only place where a colour is written; the rules of the
+elements are in `src/theme.css`. A change of the design system is made in the first file alone. The
+pink that is drawn (`--color-brand`: borders, focus, halos) is not the one that is read
+(`--color-accent`). The logos of `src/assets` are the final files of the brand: use them as they are. The
 text is 13 px IBM Plex Sans and Mono (SIL Open Font License 1.1), bundled from the `@fontsource`
 packages: nothing is loaded from elsewhere. The licence of each is part of the built application,
 which shows it under Configuration, Versions (`src/components/FontLicences.vue`).
 
 Hover and focus effects are the prototype's, set by element in `src/theme.css`: a framed control has
-a halo, a link an underline, a text button (class `ghost`) turns pink, a navigation entry shows its
+a halo of its own colour (`--glow`: red for a deletion), a button that is a picture alone (class `picture`)
+has no frame and its picture lights up, a link an underline, a text button (class `ghost`) turns pink, a navigation entry shows its
 rail, an entry of a screen's sub-menu turns pink. A state is a glyph and a label in its colour, without
 a frame. A new control takes one of these; `primary` and `danger` mark the two other frames. Drop-downs
 keep their former style until the prototype's are settled.
@@ -95,7 +100,7 @@ published less than 7 days ago is not picked.
 | `tests/tauri.test.ts` | the commands the Tauri client invokes, and their failures |
 | `tests/accessibility.test.ts` | keyboard order of every screen |
 | `tests/documentation.test.ts` | the pages of the guide, their links, the search, the section and the help panel |
-| `tests/contrast.test.ts` | WCAG AA ratios of the colour tokens of `src/theme.css` |
+| `tests/contrast.test.ts` | WCAG AA ratios of the colour tokens of `src/tokens.css`, and no colour written elsewhere |
 
 In jsdom, each screen is also checked with the axe rules that need no browser.
 

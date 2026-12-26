@@ -31,6 +31,7 @@ pub(super) fn check(tree: &Value, context: &Context<'_>, report: &mut Report<'_>
         toggles(tree, map, context, report);
     }
     isolation(tree, context, report);
+    workspace_containers(tree, report);
     secrets::check_tree(tree, report);
     env_template(tree, context, report);
     test_image(tree, report);
@@ -208,11 +209,62 @@ fn isolation(tree: &Value, context: &Context<'_>, report: &mut Report<'_>) {
             "declare agents.image, or one image per role in agents.roles",
         );
     }
+    if agents["isolation"] == "sandbox" {
+        let unused = |at: &[&str], report: &mut Report<'_>| {
+            report.warning(
+                &owned(at),
+                "agent_image_unused",
+                "agents in a sandbox run the programs of the environment, not an image",
+                "remove it, or set agents.isolation to \"container\"",
+            );
+        };
+        if agents.get("image").is_some() {
+            unused(&["agents", "image"], report);
+        }
+        for role in roles.into_iter().flatten().map(|(role, _)| role) {
+            unused(&["agents", "roles", role, "image"], report);
+        }
+    }
     let (Some(catalog), Some(roles)) = (context.catalog, roles) else {
         return;
     };
     for role in roles.keys() {
         catalogue_role(catalog, role, report);
+    }
+}
+
+/// The containers of an isolated project: one serves the URL, and nothing else starts them.
+fn workspace_containers(tree: &Value, report: &mut Report<'_>) {
+    let workspace = &tree["workspace"];
+    let isolated = tree["agents"]["isolation"]
+        .as_str()
+        .is_some_and(|mode| mode != "standard");
+    if let Some(containers) = workspace["containers"].as_object() {
+        let at = owned(&["workspace", "containers"]);
+        let serving = containers.values().filter(|c| c.get("port").is_some());
+        if serving.count() != 1 {
+            report.error(
+                &at,
+                "workspace_port",
+                "exactly one container serves the workspace's URL",
+                "declare port on that container, and on no other",
+            );
+        }
+        if !isolated {
+            report.warning(
+                &at,
+                "workspace_containers_unused",
+                "these containers are only created when agents are isolated",
+                "set agents.isolation to \"sandbox\" or \"container\", or use workspace.up",
+            );
+        }
+    } else if isolated && workspace.get("up").is_some() {
+        report.warning(
+            &owned(&["workspace", "up"]),
+            "workspace_up_unused",
+            "agents are isolated, so this command does not run on the environment",
+            "declare the application in workspace.containers",
+        );
     }
 }
 

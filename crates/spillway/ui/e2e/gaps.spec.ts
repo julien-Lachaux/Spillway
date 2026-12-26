@@ -42,10 +42,26 @@ test("creates a task, then shows it", async ({ page }) => {
 test("moves a project once confirmed", async ({ page }) => {
   await open(page, "#/orchestrator/projects");
   await page.getByRole("button", { name: "Service sur dev-server-1 : déplacer demo-site" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Déplacer demo-site" }).click();
-  await expect(page.getByText("demo-site déplacé vers dev-server-1.")).toBeAttached();
+  await page.getByRole("alertdialog").getByRole("checkbox").check();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Basculer" }).click();
+  await expect(page.getByText("Orchestrateur de demo-site : service sur dev-server-1.")).toBeAttached();
   const card = page.locator("section").filter({ has: page.getByRole("link", { name: "demo-site", exact: true }) });
   await expect(card).toContainText("Service sur dev-server-1");
+});
+
+test("stops one project with the keyboard, the others staying active", async ({ page }) => {
+  await open(page, "#/orchestrator/projects");
+  const card = (name: string) =>
+    page.locator("section").filter({ has: page.getByRole("link", { name, exact: true }) });
+  await page.getByRole("button", { name: "Arrêté : arrêter l'orchestrateur de demo-site" }).press("Enter");
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("ne seront plus distribuées");
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole("checkbox").press("Space");
+  await dialog.getByRole("button", { name: "Arrêter l'orchestrateur" }).press("Enter");
+  await expect(card("demo-site").locator(".badge")).toHaveText("Arrêté");
+  await expect(card("demo-api").locator(".badge")).toHaveText("Actif");
+  expect(await axeViolations(page)).toEqual([]);
 });
 
 test("rebinds a key, which then works", async ({ page }) => {
@@ -109,4 +125,27 @@ test("shows the licence of the bundled fonts", async ({ page }) => {
     "SIL OPEN FONT LICENSE Version 1.1",
   );
   expect(await axeViolations(page)).toEqual([]);
+});
+
+test("chooses what the system is told with the keyboard", async ({ page }) => {
+  await open(page, "#/notifications");
+  await page.getByRole("link", { name: "Réglages des notifications" }).press("Enter");
+  const tasks = page.getByRole("switch", { name: "Une tâche se termine" });
+  await expect(tasks).toBeChecked();
+  await tasks.press("Space");
+  await expect(tasks).not.toBeChecked();
+  await expect(tasks).toBeFocused();
+  await expect(page.getByRole("switch", { name: "Une mise à jour est disponible" })).not.toBeChecked();
+
+  const background = page.getByRole("switch", { name: "Rester en arrière-plan quand on ferme la fenêtre" });
+  await expect(background).toBeChecked();
+  const icon = page.getByRole("switch", { name: "Afficher l'icône dans la zone de notification" });
+  await icon.press("Enter");
+  await expect(background).toHaveAttribute("aria-disabled", "true");
+  await expect(background).not.toBeChecked();
+  await expect(background).toHaveAccessibleDescription("Activez d'abord l'icône dans la zone de notification.");
+  await expect(page.getByRole("img", { name: /^Aperçu du menu/ })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Tester une notification" }).press("Enter");
+  await expect(page.getByRole("status").filter({ hasText: "Notification envoyée" })).toBeVisible();
 });

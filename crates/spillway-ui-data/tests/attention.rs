@@ -153,6 +153,36 @@ fn an_unanswered_measure_or_check_keeps_the_occurrence() {
 }
 
 #[test]
+fn another_command_to_approve_is_another_notification() {
+    let mut one = environment("a", "ok", "running");
+    let waiting = |prints: &[&str]| {
+        let all: Vec<Value> = prints
+            .iter()
+            .map(|p| {
+                json!({"project": "demo", "command": "workspace.up", "workspaces": [],
+                       "fingerprint": p})
+            })
+            .collect();
+        serde_json::from_value(json!(all)).unwrap()
+    };
+    let mut onsets = Onsets::new();
+    let mut of = |approvals, now: &str| {
+        one.approvals = approvals;
+        let all = ids(std::slice::from_ref(&one), &mut onsets, now);
+        all.into_iter()
+            .find(|i| i.starts_with("a/commands/"))
+            .map(|i| i.split('/').skip(2).map(String::from).collect::<Vec<_>>())
+    };
+    assert_eq!(of(Some(waiting(&[])), "t0"), None);
+    let first = of(Some(waiting(&["x", "y"])), "t1").unwrap();
+    // The same ones, in another order, and after a reading that did not say.
+    assert_eq!(of(None, "t2"), None);
+    assert_eq!(of(Some(waiting(&["y", "x"])), "t3").unwrap(), first);
+    let other = of(Some(waiting(&["x", "z"])), "t4").unwrap();
+    assert_ne!(other[0], first[0]);
+}
+
+#[test]
 fn onsets_survive_a_restart() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("s/ui.sqlite");
@@ -220,6 +250,43 @@ fn a_task_that_waits_for_the_operator_is_raised_by_its_orchestrator() {
             "a/task-approval/2/t",
             "a/task-review/4/t",
         ]
+    );
+}
+
+#[test]
+fn a_reviewed_task_is_to_publish_then_to_decide_only_if_its_pull_request_is_closed() {
+    let raised = |pull_request: Value| {
+        let tracked: Tracked = serde_json::from_value(json!({"orchestrator": "a", "task": {
+            "id": "1", "title": "t", "project": "demo", "state": "review",
+            "waiting_reason": "publication", "error": null, "pull_request": pull_request,
+        }}))
+        .unwrap();
+        let mut quiet = environment("a", "ok", "running");
+        quiet.stats = None;
+        let mut onsets = Onsets::new();
+        let found = attention(
+            &[quiet],
+            &[tracked],
+            Thresholds::default(),
+            &mut onsets,
+            "t",
+        );
+        found
+            .into_iter()
+            .map(|i| serde_json::to_value(i).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let publish = &raised(Value::Null)[0];
+    assert_eq!(
+        (&publish["type"], &publish["project"]),
+        (&json!("task-publish"), &json!("demo"))
+    );
+    let with = |state: &str| raised(json!({"number": 7, "title": "t", "state": state}));
+    assert!(with("open").is_empty());
+    let decide = &with("closed")[0];
+    assert_eq!(
+        (&decide["type"], &decide["number"]),
+        (&json!("task-decide"), &json!(7))
     );
 }
 

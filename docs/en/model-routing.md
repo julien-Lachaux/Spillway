@@ -19,8 +19,10 @@ Specification: [spec-model-routing.md](../../specs/spec-model-routing.md).
 
 Also: [private projects](#private-projects), [security limits](#security-limits).
 
-Not built yet: the session wrapper that records attempts by itself and the copy of
-`routing.toml` to the environments. No command calls a model.
+`spillway orchestrator configure` copies `routing.toml` to a
+[remote orchestrator](orchestrator.md#a-remote-orchestrator).
+
+Not built yet: the session wrapper that records attempts by itself. No command calls a model.
 
 The examples use the placeholder names of the
 [example matrix](../../crates/spillway-routing/examples/routing.toml) and can be run in order from
@@ -324,7 +326,8 @@ spillway routing check
 
 The highest declared level (5 in the example) needs your approval, task by task, except for the
 projects and agent roles with `default_level_5`. The brief writer asks; you decide. Run these
-commands on the machine that picks: `pick` reads the approval in that machine's journal.
+commands on the machine that picks: `pick` reads the approval in that machine's journal. The tasks
+of an orchestrator are approved with [`task.approve`](orchestrator.md#approving-the-highest-level).
 
 ```bash
 spillway-orchestrator routing pick --level 5 --lane agent --project demo --task T-20 \

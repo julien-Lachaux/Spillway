@@ -6,15 +6,15 @@ use std::thread;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::{Map, Value};
-use spillway::client::Problem;
+use spillway::client::{Problem, UNREACHABLE};
 use spillway::transport::Program;
-use spillway_common::environment::{Check, EnvironmentInfo, EnvironmentStats};
-use spillway_common::repository::Repository;
-use spillway_common::workspace::Workspace;
+use spillway_common::envelope::ErrorCode;
+use spillway_common::group::Group;
 use spillway_routing::plain;
-use spillway_ui_data::{Kind, Snapshot, Status, Store};
+use spillway_ui_data::{observe, Kind, Seen, Snapshot, Status, Store};
 
 use crate::app::{lock, now, App};
+use crate::approvals;
 use crate::{CommandError, Fleet, Member};
 
 const UNCONFIRMED: &str = "no host key confirmed: add it with 'spillway env add'";
@@ -26,14 +26,18 @@ fn empty(member: &Member, status: Status, reason: Option<String>) -> Snapshot {
         fingerprint: member.fingerprint.clone(),
         status,
         reason,
+        code: None,
         version: None,
         last_contact: None,
         info: None,
         stats: None,
         checks: None,
         repositories: None,
+        groups: None,
+        groups_unsupported: false,
         revoked_keys: Vec::new(),
         workspaces: None,
+        approvals: None,
     }
 }
 
@@ -67,34 +71,81 @@ fn read(fleet: &impl Fleet, member: &Member) -> Snapshot {
         return empty(member, Status::Unconfirmed, Some(UNCONFIRMED.into()));
     };
     let mut snapshot = empty(member, Status::Ok, None);
-    let mut failed = None;
     match fleet.version(name, Program::Env) {
-        Ok(version) => snapshot.version = Some(version.version),
-        Err(problem) => failed = Some(problem),
-    }
-    if failed.is_none() {
-        let none = Map::new;
-        match ask::<EnvironmentInfo>(fleet, name, "environment.info", none(), None) {
-            Ok(info) => snapshot.info = Some(info),
-            Err(problem) => failed = Some(problem),
+        Ok(version) => {
+            snapshot.version = Some(version.version);
+            let mut asked = Asked {
+                fleet,
+                name,
+                failed: None,
+            };
+            snapshot.info = asked.state("environment.info", None);
+            snapshot.workspaces = asked.state("workspace.list", Some("workspaces"));
+            // Unknown when refused: they block nothing.
+            snapshot.stats = asked.extra("environment.stats", None);
+            snapshot.checks = asked.extra("environment.check", Some("checks"));
+            snapshot.repositories = asked.extra("repo.list", Some("repositories"));
+            snapshot.groups = asked.put(false, || {
+                let answer =
+                    ask::<Vec<Group>>(fleet, name, "group.list", Map::new(), Some("groups"));
+                snapshot.groups_unsupported = matches!(&answer,
+                    Err(Problem::Refused(e)) if e.code == ErrorCode::UnknownCommand);
+                answer
+            });
+            snapshot.approvals = asked.put(false, || approvals::pending(fleet, name));
+            if let Some(problem) = asked.failed {
+                blame(&mut snapshot, problem);
+            }
         }
-        match ask::<Vec<Workspace>>(fleet, name, "workspace.list", none(), Some("workspaces")) {
-            Ok(list) => snapshot.workspaces = Some(list),
-            Err(problem) => failed = Some(problem),
-        }
-        // Unknown when not answered: they block nothing.
-        snapshot.stats =
-            ask::<EnvironmentStats>(fleet, name, "environment.stats", none(), None).ok();
-        snapshot.checks =
-            ask::<Vec<Check>>(fleet, name, "environment.check", none(), Some("checks")).ok();
-        snapshot.repositories =
-            ask::<Vec<Repository>>(fleet, name, "repo.list", none(), Some("repositories")).ok();
-    }
-    if let Some(problem) = failed {
-        snapshot.status = status_of(&problem);
-        snapshot.reason = Some(plain(&problem.text()));
+        Err(problem) => blame(&mut snapshot, problem),
     }
     snapshot
+}
+
+fn blame(snapshot: &mut Snapshot, problem: Problem) {
+    snapshot.status = status_of(&problem);
+    snapshot.reason = Some(plain(&problem.text()));
+    snapshot.code = Some(CommandError::from(problem).code);
+}
+
+/// The questions put to one environment. None is left once it stops answering: each would wait
+/// for its own time limit.
+struct Asked<'a, F: Fleet> {
+    fleet: &'a F,
+    name: &'a str,
+    failed: Option<Problem>,
+}
+
+impl<F: Fleet> Asked<'_, F> {
+    fn put<T>(&mut self, needed: bool, ask: impl FnOnce() -> Result<T, Problem>) -> Option<T> {
+        if self.failed.as_ref().is_some_and(is_silent) {
+            return None;
+        }
+        match ask() {
+            Ok(answer) => Some(answer),
+            Err(problem) => {
+                if needed || is_silent(&problem) {
+                    self.failed = Some(problem);
+                }
+                None
+            }
+        }
+    }
+
+    /// Without this answer, the state of the environment is not known.
+    fn state<T: DeserializeOwned>(&mut self, command: &str, key: Option<&str>) -> Option<T> {
+        let (fleet, name) = (self.fleet, self.name);
+        self.put(true, || ask(fleet, name, command, Map::new(), key))
+    }
+
+    fn extra<T: DeserializeOwned>(&mut self, command: &str, key: Option<&str>) -> Option<T> {
+        let (fleet, name) = (self.fleet, self.name);
+        self.put(false, || ask(fleet, name, command, Map::new(), key))
+    }
+}
+
+fn is_silent(problem: &Problem) -> bool {
+    matches!(problem, Problem::Unreachable(silence) if silence.code == UNREACHABLE)
 }
 
 /// Keep what was answered. A value too large to be kept is still the current answer.
@@ -129,6 +180,29 @@ fn recall<T: DeserializeOwned>(
     Ok(())
 }
 
+/// Record what changed since the last reading.
+fn record(
+    store: &mut Store,
+    snapshot: &Snapshot,
+    known: bool,
+    at: i64,
+) -> Result<(), CommandError> {
+    let (Some(name), Some(now)) = (snapshot.name.as_deref(), time(at)) else {
+        return Ok(());
+    };
+    let before = store.state::<Seen>(name, Kind::Seen)?.map(|s| s.value);
+    let client = env!("CARGO_PKG_VERSION");
+    let (seen, events) = observe(before.as_ref(), known, snapshot, client, &now);
+    if before.as_ref() == Some(&seen) && events.is_empty() {
+        return Ok(());
+    }
+    match store.record(name, Kind::Seen, &seen, &events, at) {
+        // Too much to be compared next time: nothing is recorded, the reading stays good.
+        Ok(()) | Err(spillway_ui_data::Error::Invalid(_)) => Ok(()),
+        Err(other) => Err(other.into()),
+    }
+}
+
 fn settle(store: &Store, snapshot: &mut Snapshot, at: i64) -> Result<(), CommandError> {
     let Some(name) = snapshot.name.clone() else {
         return Ok(());
@@ -151,6 +225,7 @@ fn settle(store: &Store, snapshot: &mut Snapshot, at: i64) -> Result<(), Command
         snapshot.workspaces.as_ref(),
         at,
     )?;
+    keep(store, name, Kind::Groups, snapshot.groups.as_ref(), at)?;
     let answered = snapshot.info.is_some() || snapshot.workspaces.is_some();
     let mut latest = answered.then_some(at);
     // An environment that answers shows nothing old: what it did not say stays unknown.
@@ -172,6 +247,7 @@ fn settle(store: &Store, snapshot: &mut Snapshot, at: i64) -> Result<(), Command
             &mut snapshot.workspaces,
             &mut latest,
         )?;
+        recall(store, name, Kind::Groups, &mut snapshot.groups, &mut latest)?;
         if snapshot.version.is_none() {
             snapshot.version = snapshot.info.as_ref().map(|i| i.version.clone());
         }
@@ -229,9 +305,15 @@ pub(crate) fn collect<F: Fleet>(app: &App<F>) -> Result<Vec<Snapshot>, CommandEr
             .collect()
     });
     let at = now();
-    let store = lock(&app.store);
+    let mut store = lock(&app.store);
     for snapshot in &mut all {
+        // Before what this reading leaves: an earlier version kept no event.
+        let known = match snapshot.name.as_deref() {
+            Some(name) => store.has_state(name)?,
+            None => false,
+        };
         settle(&store, snapshot, at)?;
+        record(&mut store, snapshot, known, at)?;
     }
     Ok(all)
 }

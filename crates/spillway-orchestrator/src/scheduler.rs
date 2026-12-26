@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 use spillway_common::envelope::ErrorCode;
 use spillway_common::environment::{EnvironmentInfo, Role};
 use spillway_common::repository::{Repository, RepositoryList};
-use spillway_log::event::Start;
+use spillway_log::event::{Approval, Start};
 use spillway_log::fields;
 use spillway_routing::{Lane, Level5, Matrix, PickRequest, Refusal};
 
@@ -24,6 +24,7 @@ mod review;
 mod rules;
 mod tests_run;
 
+use crate::approval;
 use crate::environments::{CallError, Environments};
 use crate::error::Failure;
 use crate::journal;
@@ -122,7 +123,7 @@ struct Chosen {
     provider: String,
     level: u32,
     picked_by: &'static str,
-    approval: Option<String>,
+    approval: Option<Approval>,
     /// The agent is one the project turns off.
     inactive: bool,
     language: Option<String>,
@@ -130,7 +131,8 @@ struct Chosen {
 
 /// Why a waiting task gets no environment.
 enum Unchosen {
-    Missing(Missing),
+    /// With more to say about it, if anything.
+    Missing(Missing, Option<String>),
     /// The project pins a version this orchestrator cannot serve.
     Version(String),
 }
@@ -206,14 +208,17 @@ impl Scheduler<'_> {
         let (tasks, mut first) = self.store.tasks_and_failure()?;
         let projects = self.store.projects()?;
         for task in tasks {
-            // Not assigned here, or being moved: hands off.
-            if projects.get(&task.project).is_none_or(|p| p.exported) {
+            // Not assigned here, being moved or stopped: hands off.
+            if projects
+                .get(&task.project)
+                .is_none_or(|p| !p.is_scheduled())
+            {
                 continue;
             }
             let done = match task.state {
                 // Waiting for its tests: the attempt is still open.
                 State::Waiting if task.active.as_ref().is_some_and(|a| a.testing.is_some()) => {
-                    match self.store.projects()?.remove(&task.project) {
+                    match self.scheduled(&task.project)? {
                         Some(project) => tests_run::step(self, task, &project),
                         None => Ok(()),
                     }
@@ -231,7 +236,7 @@ impl Scheduler<'_> {
                 first.get_or_insert(e);
             }
         }
-        for (name, project) in projects.iter().filter(|(_, p)| !p.exported) {
+        for (name, project) in projects.iter().filter(|(_, p)| p.is_scheduled()) {
             if let Err(e) = rules::step(self, name, project) {
                 first.get_or_insert(e);
             }
@@ -255,13 +260,32 @@ impl Scheduler<'_> {
             .collect()
     }
 
-    /// Change the task if it is still as `seen`. `None`: someone else changed it meanwhile.
+    /// The project as it is now, unless it is being moved, stopped or no longer here.
+    fn scheduled(&self, project: &str) -> Result<Option<Project>, Failure> {
+        let found = self.store.projects()?.remove(project);
+        Ok(found.filter(Project::is_scheduled))
+    }
+
+    /// Change the task if it is still as `seen` and its project still scheduled. `None`: someone
+    /// else changed one of them meanwhile.
     fn commit(
         &self,
         seen: &Task,
         change: impl FnOnce(&mut Task) -> Result<(), Failure>,
     ) -> Result<Option<Task>, Failure> {
         let _writing = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
+        if self.scheduled(&seen.project)?.is_none() {
+            return Ok(None);
+        }
+        self.write(seen, change)
+    }
+
+    /// `commit` with the writer's lock held, whatever became of the project.
+    fn write(
+        &self,
+        seen: &Task,
+        change: impl FnOnce(&mut Task) -> Result<(), Failure>,
+    ) -> Result<Option<Task>, Failure> {
         let mut task = self.store.task(&seen.id)?;
         if task.revision != seen.revision {
             return Ok(None);
@@ -317,7 +341,7 @@ impl Scheduler<'_> {
         if task.not_before.as_deref().is_some_and(|t| ahead(t, now)) {
             return Ok(());
         }
-        let Some(project) = self.store.projects()?.remove(&task.project) else {
+        let Some(project) = self.scheduled(&task.project)? else {
             return Ok(());
         };
         if task.attempts.len() - task.retried_from >= max_attempts(&project) {
@@ -337,8 +361,8 @@ impl Scheduler<'_> {
         };
         let chosen = match self.choose(&task, &project, &matrix)? {
             Ok(chosen) => chosen,
-            Err(Unchosen::Missing(missing)) => {
-                return self.wait(&task, missing.reason(), RETRY_SECONDS, None, None);
+            Err(Unchosen::Missing(missing, why)) => {
+                return self.wait(&task, missing.reason(), RETRY_SECONDS, None, why);
             }
             Err(Unchosen::Version(why)) => {
                 return self.wait(
@@ -438,6 +462,8 @@ impl Scheduler<'_> {
             vec![task.environment.clone()]
         };
         let mut missing = Missing::Environment;
+        // Why the approval cannot be told.
+        let mut unknown = None;
         for environment in candidates {
             let read = |command: &str| self.call(&environment, command, json!({})).ok();
             let Some(info) = read("environment.info")
@@ -470,14 +496,13 @@ impl Scheduler<'_> {
                 return Ok(Err(Unchosen::Version(why)));
             }
             // An approval is of a task of one repository.
-            let approved_level = match &task.approval {
-                Some(id) => {
-                    let repo = owner_repo(&repository.remote);
-                    journal::approved_level(self.journal, id, &task.id, repo)
-                        .map_err(|why| Failure::new("journal_unavailable", why))?
-                }
-                None => None,
-            };
+            let repo = owner_repo(&repository.remote);
+            let approval =
+                approval::of_task(self.store, self.journal, task, repo)?.unwrap_or_else(|why| {
+                    unknown = Some(why);
+                    None
+                });
+            let approved_level = approval.as_ref().map(|a| a.level);
             // A task that has its workspace there takes no new place.
             let full = info
                 .usage
@@ -541,17 +566,15 @@ impl Scheduler<'_> {
                 provider: pick.model.provider.clone(),
                 level: pick.model.level,
                 picked_by: pick.picked_by.word(),
-                approval: task
-                    .approval
-                    .clone()
-                    .filter(|_| pick.level_5 == Some(Level5::Approval)),
+                approval: approval.filter(|_| pick.level_5 == Some(Level5::Approval)),
                 inactive: !definition.active(&task.agent),
                 language: definition.language,
                 environment,
                 repository,
             }));
         }
-        Ok(Err(Unchosen::Missing(missing)))
+        let why = unknown.filter(|_| missing == Missing::Approval);
+        Ok(Err(Unchosen::Missing(missing, why)))
     }
 
     /// Whether the environment already has the workspace of the task: one that did not come up
@@ -609,9 +632,14 @@ impl Scheduler<'_> {
                 .last()
                 .filter(|_| chosen.picked_by == "escalation")
                 .and_then(|a| a.journal_id.clone()),
-            approval: chosen.approval.clone(),
+            approval: chosen.approval.as_ref().map(|a| a.id.clone()),
         };
-        let id = match journal::start(self.journal, now, start) {
+        let recorded = chosen
+            .approval
+            .as_ref()
+            .map_or(Ok(()), |a| journal::keep_approval(self.journal, a))
+            .and_then(|()| journal::start(self.journal, now, start));
+        let id = match recorded {
             Ok(id) => id,
             Err(why) => return self.fail(&task, "journal_unavailable", why),
         };
@@ -658,7 +686,19 @@ impl Scheduler<'_> {
             Ok(())
         });
         let Some(running) = committed? else {
-            // Stopped meanwhile: the recorded attempt never ran.
+            // Stopped meanwhile: the recorded attempt never ran. If only its project was, the
+            // task keeps the workspace that just came up.
+            {
+                let _writing = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
+                if self.store.projects()?.contains_key(&task.project) {
+                    self.write(&task, |t| {
+                        t.environment.clone_from(&chosen.environment);
+                        t.branch = Some(branch);
+                        t.workspace = Some(slug);
+                        Ok(())
+                    })?;
+                }
+            }
             let ended = journal::Ended {
                 id: &id,
                 outcome: "error",
@@ -723,7 +763,7 @@ impl Scheduler<'_> {
                 "a running task without session".into(),
             );
         };
-        let Some(project) = self.store.projects()?.remove(&task.project) else {
+        let Some(project) = self.scheduled(&task.project)? else {
             return Ok(());
         };
         if active.testing.is_some() {
@@ -841,7 +881,9 @@ impl Scheduler<'_> {
         let Some(attempt) = seen.attempts.last() else {
             return Ok(());
         };
-        let id = attempt.journal_id.clone();
+        // Tested again for another review: the journal already has the end of this attempt.
+        let recorded = attempt.outcome.is_some();
+        let id = attempt.journal_id.clone().filter(|_| !recorded);
         let model = attempt.model.clone();
         let outcome = ending.outcome;
         let tests = ending.tests;
@@ -927,7 +969,7 @@ fn failed(attempt: &Attempt) -> bool {
 }
 
 /// Red tests, refused reviews and gave-up sessions so far; quota and errors are not failures.
-fn failures(task: &Task) -> u32 {
+pub(crate) fn failures(task: &Task) -> u32 {
     let red = |a: &&Attempt| failed(a);
     u32::try_from(task.attempts.iter().filter(red).count()).unwrap_or(u32::MAX)
 }
@@ -997,7 +1039,7 @@ fn clean(line: impl AsRef<str>) -> String {
 }
 
 /// `workspace.changes`, bounded.
-fn result_of(changes: &Value) -> Outcome {
+pub(crate) fn result_of(changes: &Value) -> Outcome {
     let files = changes
         .get("files")
         .and_then(Value::as_array)

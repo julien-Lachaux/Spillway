@@ -36,18 +36,23 @@ echo '{"contract":1,"command":"status","actor":"operator"}' | spillway-orchestra
 | `version`, `status` | aucun | Non |
 | `task.list` | `project?`, `state?`, `full?` (tâches entières, les 50 dernières entrées du journal) | Non |
 | `task.show`, `task.log` | `task` | Non |
+| `configuration.import` (opérateur) | `matrix` (le texte de `routing.toml`), `environments[]?` (`name`, `address`, `fingerprint`, `host_key`), `shared_agents?` | Oui |
 | `project.assign` (opérateur) | `project`, `environments[]`, `max_attempts?` (1 à 100, 6 par défaut), `session_timeout_seconds?` (60 à 86400, 7200 par défaut) | Oui |
-| `task.approve` (opérateur) | `task`, `level`, `by`, `reason?` | Oui |
+| `task.approve` (opérateur) | `task`, `level`, `by`, `reason?` ; et `repo` [sur un environnement distant](#approuver-le-niveau-le-plus-haut) | Oui |
+| `task.lower-level` (opérateur) | `task`, `level` | Oui |
 | `task.stop`, `task.retry` | `task` | Oui |
+| `task.review` (opérateur) | `task` | Oui |
 | `task.publication` (opérateur) | `task`, `number`, `title` | Oui |
 | `task.pull-request` (opérateur) | `task`, `state` (`open`, `merged`, `closed`), `done?` (avec `closed` : la tâche est faite) | Oui |
 | `task.link` (opérateur) | `task`, `card` (`id`, `title`, `list`) | Oui |
+| `project.stop` (opérateur) | `project`, `stop_tasks?` | Oui |
+| `project.start` (opérateur) | `project` | Oui |
 | `project.export`, `project.release` (opérateur) | `project` | Oui |
-| `project.import` (opérateur) | `project`, `tasks[]`, `rules?` (ce qu'a donné `project.export`) | Oui |
+| `project.import` (opérateur) | `project`, `tasks[]`, `rules?` (accepté des anciens clients, n'active rien) | Oui |
 | `rule.list` | `project?` | Non |
-| `rule.runs` | `project`, `rule` | Non |
+| `rule.runs` | `project?`, `rule?` | Non |
 | `rule.enable` (opérateur) | `project`, `rule`, `environment`, `enabled` | Oui |
-| `provider.list` | `test?` | Non |
+| `provider.list` | `test?`, `provider?` | Non |
 | `event.list` | `after?` | Non |
 | `task.create` | `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | Oui |
 
@@ -62,6 +67,9 @@ Depuis le poste, pour l'opérateur :
 ```bash
 spillway orchestrator assign <project> <env>... [--orchestrator <env>] \
     [--max-attempts <n>] [--session-timeout <seconds>]
+spillway orchestrator stop <project> [--stop-tasks] [--orchestrator <env>]
+spillway orchestrator start <project> [--orchestrator <env>]
+spillway orchestrator configure <orchestrator> [<env>...] [--projects <a,b>] [--shared-agents]
 spillway orchestrator status [--orchestrator <env>] [--json]
 spillway task link <task-id> --card <id> --title <title> --list <list> [--orchestrator <env>]
 spillway task done <task-id> [--orchestrator <env>]
@@ -73,6 +81,12 @@ spillway task done <task-id> [--orchestrator <env>]
   si l'un gère déjà le projet, ou ne peut pas être vérifié, rien n'est attribué. Un environnement injoignable n'est
   laissé de côté que si ses rôles, tels que lus en dernier, n'incluent pas `orchestrator`. Pour changer
   d'orchestrateur, utilisez `spillway task move`.
+- `stop` arrête le travail sur un projet ; les autres continuent. Ses tâches en attente ne sont plus distribuées et ses
+  règles ne démarrent rien. Si des tâches sont en cours (une session, ses tests ou un relecteur), la commande est
+  refusée, sauf avec `--stop-tasks` : elles sont arrêtées et se remettent en attente, et la tentative interrompue
+  compte. Le projet reste attribué, et `start` le reprend. Un push fait entre-temps est vu à ce moment-là, comme après
+  un arrêt de `serve`.
+- `configure` prépare un [orchestrateur distant](#un-orchestrateur-distant).
 - `status` liste, pour chaque environnement connu, les projets que gère son orchestrateur, leurs environnements et
   depuis quand. Il ne change rien. Un environnement qui ne peut pas être interrogé est listé `unreachable` (ou
   `incompatible`, `error`) et la commande réussit, sauf si c'est celui nommé avec `--orchestrator`. Celui qui ne répond
@@ -86,17 +100,64 @@ spillway task done <task-id> [--orchestrator <env>]
 
 Les environnements d'un projet sont joints par leur nom : `local` lance `spillway-env` sur cette machine, tout autre nom
 est lu dans `environments.toml`, à côté de la matrice, avec sa clé d'hôte confirmée (le fichier qu'écrit
-`spillway env add`). Un orchestrateur distant a besoin de ce fichier et de `known_hosts.d/`, et d'une clé SSH que chaque
-environnement restreint à `spillway-env`.
+`spillway env add`). Un orchestrateur refuse un projet dont il ne connaît pas les environnements (`not_configured`).
 
 Un projet porte le même nom que dans la matrice ; il correspond au dépôt `[<group>/]<project>` d'un environnement par sa
 dernière partie.
 
+### Un orchestrateur distant
+
+`serve` y tourne comme sur le poste, avec sa propre configuration, envoyée par :
+
+```bash
+spillway orchestrator configure orch-server-1 dev-server-1 dev-server-2 --projects demo-site
+```
+
+- La commande concerne les projets que cet orchestrateur gère maintenant et ceux de `--projects`.
+- Elle copie la matrice, sans vos autres projets et sans ses commentaires, et les environnements nommés, avec les clés
+  d'hôte que vous avez confirmées. Rien d'autre : aucun accès à GitHub, aucun autre projet ni environnement, aucune de
+  vos clés. `local` est refusé : là-bas, ce serait l'autre machine.
+- Relancez-la après chaque changement de la matrice. Sans environnement, ceux qu'il a sont gardés ; avec au moins un,
+  ils remplacent la liste. Un environnement où travaille un projet de cet orchestrateur ne peut pas être retiré.
+- Une machine qui a aussi le rôle `dev` est refusée : ses agents pourraient lire la clé et s'en servir sur tous les
+  environnements qui l'autorisent. Préférez une machine sans agents ; `--shared-agents` accepte le risque.
+- Avant d'y déplacer un autre projet, relancez la commande avec ce projet et changez le fichier ci-dessous : d'ici là,
+  les environnements refusent ce qui est demandé pour lui, et ses tâches attendent.
+- Elle ne remplace jamais une matrice ou une liste écrite sur cette machine à la main ou par `spillway env`.
+- L'orchestrateur fabrique sa propre clé SSH, `orchestrator_key`, à côté de sa matrice. La partie privée ne quitte
+  jamais la machine, et `configure` affiche la partie publique. Pour changer de clé, supprimez ce fichier là-bas,
+  relancez `configure`, puis changez son fichier sur chaque environnement.
+
+`configure` affiche la clé publique et les projets auxquels elle sert. En root, sur chaque environnement nommé,
+écrivez-les dans `/etc/spillway/orchestrator-clients/<orchestrateur>.pub` :
+
+```text
+# projects: demo-site
+ssh-ed25519 AAAA...
+```
+
+puis lancez `bootstrap.sh keys`. Le script écrit la ligne restreinte pour le compte des agents et laisse les autres clés
+telles quelles : la clé n'ouvre aucun shell et ne redirige rien, voir
+[le filtre](spillway-env.md#clé-dun-orchestrateur-distant). Ne collez jamais la clé elle-même dans un fichier
+`authorized_keys` : seule, elle ouvre un shell.
+
+- `# from: 100.64.0.10`, avant la clé, restreint les adresses d'où elle peut venir (par défaut : le tailnet).
+- Si un projet est dans un groupe, écrivez `<group>/<project>`. Un nom court désigne le seul projet de ce nom sur
+  l'environnement, ou celui qui est hors d'un groupe : si celui-là est supprimé, la même ligne désignerait son homonyme
+  dans un groupe.
+- Pour révoquer la clé, supprimez le fichier et relancez `bootstrap.sh keys`. Si cela se termine par une erreur, la clé
+  donne toujours accès.
+
+La clé peut quand même démarrer des agents et lancer des commandes approuvées pour ses projets : révoquez-la dès que
+vous avez un doute sur la machine de l'orchestrateur. Les projets limitent ce que la clé peut demander, pas ce qu'un
+agent qu'elle démarre peut atteindre : tant que les agents ne sont pas isolés, ceux d'un environnement partagent un même
+compte.
+
 ## Ce que fait `serve`
 
-**Pas encore sans surveillance** (décision de l'opérateur, 2026-12-26) : tant que les approbations n'appartiennent pas
-au compte opérateur ([spec](../../specs/spec-hostile-agent.md#order)), un agent peut en fabriquer une. Restez présent
-pendant que `serve` fait tourner des tâches.
+**Pas encore sans surveillance** (décision de l'opérateur, 2026-12-26) : l'étape 1 de la
+[spec](../../specs/spec-hostile-agent.md#order) vient d'abord. Restez présent pendant que `serve` fait tourner
+des tâches.
 
 Toutes les 5 secondes, la tâche la plus ancienne d'abord :
 
@@ -123,7 +184,7 @@ Toutes les 5 secondes, la tâche la plus ancienne d'abord :
 
 | Attend | Sens |
 | --- | --- |
-| `approval` | le niveau le plus haut : `task.approve` |
+| `approval` | le niveau le plus haut : [`task.approve`](#approuver-le-niveau-le-plus-haut), ou `task.lower-level` |
 | `no_environment`, `limit`, `no_model` | regardé de nouveau après 30 secondes |
 | `operator` | quelque chose a été refusé (voir le journal de la tâche), réessayé après 5 minutes |
 | `environment_unreachable` | tourne toujours là-bas ; jamais relancée ailleurs |
@@ -147,11 +208,32 @@ attend aussi.
 Les requêtes qui changent quelque chose sont traitées une à la fois, et `task.stop` appelle l'environnement. Un seul
 `workspace.up` à la fois : s'il est long, il retarde les autres tâches.
 
-## Règles
+## Approuver le niveau le plus haut
 
-**Pas encore sur une machine où des agents tournent sans surveillance** : un compte opérateur séparé ne suffit pas à
-protéger le choix des règles activées. Tant que l'activation d'une règle ne passe pas par ce compte, n'en activez aucune
-là où des agents tournent sans que personne ne regarde.
+Une approbation vaut pour une tâche d'un dépôt, et sert à toutes les tentatives suivantes de cette tâche.
+
+**Sur un environnement distant, seul le compte opérateur approuve** : envoyez la requête à la machine de l'orchestrateur
+sous ce compte, avec le dépôt de la tâche (`owner/repo`). Le compte des agents reçoit `not_permitted`.
+
+```bash
+echo '{"contract":1,"command":"task.approve","actor":"operator","args":{"task":"<task-id>",
+  "repo":"acme/demo-site","level":5,"by":"operator"}}' | ssh dev-operator spillway-orchestrator rpc
+```
+
+- L'approbation est dans `/var/lib/spillway/operator/levels.json`, admis aux mêmes conditions que les
+  [approbations de commandes](spillway-env.md#approbation-des-commandes-du-projet). S'il ne peut pas l'être, rien n'est
+  approuvé et le journal de la tâche dit pourquoi. `serve` la recopie dans le journal des tentatives quand une tentative
+  s'en sert ; celle qui n'est que dans ce journal, ou enregistrée avec `spillway-log approve`, n'y compte pas.
+- Le compte opérateur ne peut pas lire les tâches, donc ni la tâche, ni le dépôt, ni le niveau ne sont vérifiés, et la
+  réponse le dit (`note`). `serve` regarde de nouveau en moins d'une minute : une tâche qui attend encore n'est pas celle
+  qui a été approuvée.
+- La dernière approbation d'une tâche remplace la précédente. Les 300 plus récentes sont gardées.
+- Les tâches approuvées avant cette version sont à approuver de nouveau.
+
+Sur un environnement local il n'y a qu'un compte et l'acteur est déclaré : l'approbation est dans le journal des
+tentatives, et `repo` ne se donne pas.
+
+## Règles
 
 Un projet peut définir des réactions dans [`.spillway/rules.toml`](spillway-project.md#règles) : sur un push, une pull
 request ouverte ou une heure du jour, lancer un agent ou un run. `serve` les lit sur la branche de base du projet. Une
@@ -161,6 +243,24 @@ règle ne démarre rien tant que l'opérateur ne l'a pas activée, par environne
 echo '{"contract":1,"command":"rule.enable","actor":"operator","args":{"project":"demo-site",
   "rule":"security","environment":"dev-server-1","enabled":true}}' | spillway-orchestrator rpc
 ```
+
+**Sur un environnement distant, seul le compte opérateur active une règle** : envoyez la requête à la machine de
+l'orchestrateur sous ce compte (`... | ssh dev-operator spillway-orchestrator rpc`). Le compte des agents reçoit
+`not_permitted`, et ce qu'il écrit dans l'état de l'orchestrateur n'active rien.
+
+- Le choix est dans `/var/lib/spillway/operator/rules.json`, admis aux mêmes conditions que les
+  [approbations](spillway-env.md#approbation-des-commandes-du-projet). S'il ne peut pas l'être, aucune règle n'est activée
+  et `rule.list` dit pourquoi (`switches_error`).
+- Désactiver une règle marche toujours, depuis les deux comptes, et abandonne les passages en attente. Depuis le compte
+  des agents, cela tient jusqu'à ce que le compte opérateur active de nouveau la règle, mais cette trace est celle du
+  compte des agents : pour en être sûr, désactivez-la aussi sous le compte opérateur.
+- Le compte opérateur ne peut pas lire l'état de l'orchestrateur, donc ni les noms ni la présence
+  d'un runner ne sont vérifiés, et la réponse le dit (`note`) : regardez ensuite `rule.list`, sous le compte des agents. `serve` voit le changement en moins d'une minute.
+- `serve` refuse de tourner sous le compte opérateur.
+- Les règles activées avant cette version sont désactivées : activez-les de nouveau.
+
+Sur un environnement local il n'y a qu'un compte et l'acteur est déclaré : n'y activez aucune règle pendant que des agents
+tournent sans que personne ne regarde.
 
 - Une règle qui lance un agent s'active sur un environnement `dev` du projet, une règle qui lance un run sur un runner
   qu'utilise un tel environnement. La commande d'un run doit d'abord être approuvée sur l'environnement qui utilise le
@@ -173,35 +273,66 @@ echo '{"contract":1,"command":"rule.enable","actor":"operator","args":{"project"
 - Les agents qui ne font que rendre compte (`project-lead`, `review-*`) finissent en `done` avec leur rapport dans
   `task.show` (`report`). Le travail d'un autre agent attend sa [publication](#publication).
 - `rule.list` donne chaque règle, où elle est activée et son dernier passage, ou pourquoi les règles ne peuvent pas être
-  lues ; `rule.runs` ses derniers passages, avec un `reason` pour chacun de ceux qui ont échoué ou ont été ignorés.
+  lues ; `rule.runs` ses derniers passages (sans `rule`,
+  ceux de toutes les règles), avec un `reason` pour chacun de ceux qui ont échoué ou ont été ignorés.
 
 ## Publication
 
-Seul le poste pousse. Pour une tâche qui attend en `publication` :
+Seul le poste pousse. Pour une tâche qui attend en `publication`, utilisez sa page dans l'application, ou :
 
 ```bash
-spillway task publish <task-id> --clone <your clone> [--orchestrator <env>]
+spillway task publish <task-id> [--title <title>] [--clone <your clone>] [--orchestrator <env>]
+spillway task review <task-id> [--orchestrator <env>]
 spillway task sync <task-id> [--orchestrator <env>]
+spillway task done <task-id> [--orchestrator <env>]
 ```
 
-`publish` récupère dans votre clone la branche depuis l'environnement de la tâche, vérifie que c'est toujours le commit
-qu'ont accepté les relecteurs, pousse ce commit (le hook `pre-push` de votre clone tourne ; la branche n'est jamais
-extraite, donc aucun hook de la branche ne tourne), ouvre la pull request et la signale avec `task.publication`. `sync`
-demande à GitHub ce qu'est devenue la pull request et le signale avec `task.pull-request`. Une fois `merged`, la tâche
-est `done` et `serve` supprime son workspace avec `workspace.down` sans `force` : un worktree avec des changements reste,
-et le journal de la tâche le dit. Une pull request fermée sans fusion laisse la tâche en revue : arrêtez-la, laissez-la,
-ou fermez-la comme faite avec `spillway task done`. `done` demande d'abord à GitHub : il refuse une pull request encore
-ouverte, et signale `merged` si elle est fusionnée. Une tâche sans pull request ne peut pas être fermée comme faite.
-Comme pour une fusion, `serve` supprime ensuite le workspace, sans `force`.
+`publish` a quatre étapes et s'arrête à la première qui échoue :
 
-Ni `publish` ni `sync` ne tournent d'eux-mêmes pour l'instant.
+1. Il récupère la branche depuis l'environnement de la tâche, dans un dépôt temporaire qu'il supprime à la
+   fin.
+2. Il vérifie que la branche est toujours au commit qu'ont accepté les relecteurs.
+3. Il lance `spillway-project check` sur ce commit, si le projet est géré par Spillway, puis pousse ce seul
+   commit, avec votre propre accès Git.
+4. Il ouvre la pull request, avec le titre de la tâche ou celui de `--title`, et la signale avec
+   `task.publication`.
+
+Le contrôle tourne à la version de Spillway qu'épingle le projet. Si ce poste ne l'a pas, `publish` l'installe
+d'abord, depuis les releases de Spillway seulement, d'après la somme de contrôle du verrou et la
+[signature de la release](spillway-project.md#signature). Quand il n'y arrive pas, rien n'est envoyé et le travail n'a pas besoin
+d'une autre relecture : réglez la cause, puis publiez de nouveau. Sans clé de publication sur ce poste, la
+signature n'est pas vérifiée : le récapitulatif de l'application et la commande le disent, et la publication
+continue.
+
+La branche n'est jamais extraite, donc rien de son code ne tourne sur le poste. Le hook `pre-push` du projet ne
+tourne pas non plus : sa CI contrôle la pull request. Pour lancer ce hook, donnez votre propre clone avec
+`--clone` : la branche passe alors par lui.
+
+Si la branche a changé depuis la relecture, ou si le contrôle la refuse, rien n'est envoyé. `task review` relance
+les tests et les deux relectures sur ce que contient la branche maintenant, dans la même tentative. Il est
+refusé dès que la tâche a une pull request.
+
+`sync` demande à GitHub ce qu'est devenue la pull request et le signale avec `task.pull-request`. L'application le
+fait quand vous ouvrez la page de la tâche. Rien ne le fait encore en arrière-plan.
+
+- **Fusionnée** : la tâche est `done` et `serve` supprime son workspace avec `workspace.down` sans `force`. Un
+  worktree avec des changements reste, et le journal de la tâche le dit.
+- **Fermée sans fusion** : la tâche reste en revue. Arrêtez-la, laissez-la, rouvrez la pull request sur GitHub, ou
+  fermez la tâche comme faite avec `task done`.
+
+`done` demande d'abord à GitHub : il refuse une pull request encore ouverte, et signale `merged` si elle est
+fusionnée. Une tâche sans pull request ne peut pas être fermée comme faite. Comme pour une fusion, `serve`
+supprime ensuite le workspace, sans `force`.
 
 ## Déplacer un projet, fournisseurs, événements
 
 `spillway task move <project> --from <env> --to <env>` exporte le projet (ses sessions sont arrêtées et leurs tâches
 remises en attente), importe ses tâches une à une sur le nouvel orchestrateur, l'y attribue et libère l'ancien. Un échec
-avant la libération le rend à l'ancien. Les approbations restent dans le journal de l'ancienne machine : une tâche du
-niveau le plus haut a de nouveau besoin de `task.approve`. Les événements du journal restent là où ils ont été écrits.
+avant la libération le rend à l'ancien. Un projet qui travaille sur `local` ne se déplace pas, car `local` est une autre
+machine pour le nouvel orchestrateur, et celui-ci doit connaître ses environnements (`configure`). Les approbations
+restent sur l'ancienne machine : une tâche du niveau le plus haut a de nouveau besoin de `task.approve`.
+Ses règles sont désactivées sur le nouveau, quoi que dise l'ancien : `task move` liste celles à activer de nouveau. Les
+événements du journal restent là où ils ont été écrits.
 
 `provider.list` interroge chaque environnement de développement des projets gérés (`test: true` lance les commandes
 d'essai des fournisseurs). `event.list` donne au plus 1000 événements après le numéro `after` : `task.done`,
@@ -215,4 +346,4 @@ fichier JSON par tâche. Les consignes peuvent contenir du code privé : le doss
 ou `failed` est retirée 90 jours après sa dernière entrée de journal ; une tâche `done` dont le workspace reste à
 supprimer est gardée. Au démarrage, `serve` reprend d'après les fichiers : une tâche en cours dont la session a disparu
 est une tentative en échec (`interrupted`).
-<!-- translates: 544e2b02fc8adb0cfb80a29fce4b6b694f421454 -->
+<!-- translates: f1faa18d00e31523c625f1494ecb939140969104 -->

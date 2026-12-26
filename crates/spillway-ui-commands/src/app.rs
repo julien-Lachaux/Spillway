@@ -5,31 +5,45 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use spillway::environments;
+use spillway::programs;
 use spillway::transport::Program;
 use spillway_ui_data::{default_path, CurveCache, Snapshot, Store};
 
+use crate::approvals::Shown;
+use crate::errors::ErrorLog;
+use crate::news::Ended;
+use crate::publication::Publications;
 use crate::reads::Tasks;
 use crate::setup::Ongoing;
 use crate::{snapshots, CommandError, Fleet, SshFleet};
 
 /// The view asks for several derived readings at once: they share one collection this long.
 const FRESH: Duration = Duration::from_secs(5);
+/// What has ended is read page by page and never changes: marking a notification as read must not
+/// wait for it again.
+const ENDED_FRESH: Duration = Duration::from_secs(60);
 
 /// One collection, made by the first who asks while the others wait for it.
-pub(crate) struct Shared<T>(Mutex<Option<(Instant, Arc<T>)>>);
+pub(crate) struct Shared<T> {
+    held: Mutex<Option<(Instant, Arc<T>)>>,
+    fresh: Duration,
+}
 
 impl<T> Shared<T> {
-    fn new() -> Self {
-        Self(Mutex::new(None))
+    fn new(fresh: Duration) -> Self {
+        Self {
+            held: Mutex::new(None),
+            fresh,
+        }
     }
 
     pub fn get(
         &self,
         collect: impl FnOnce() -> Result<T, CommandError>,
     ) -> Result<Arc<T>, CommandError> {
-        let mut held = lock(&self.0);
+        let mut held = lock(&self.held);
         if let Some((at, value)) = held.as_ref() {
-            if at.elapsed() < FRESH {
+            if at.elapsed() < self.fresh {
                 return Ok(value.clone());
             }
         }
@@ -39,7 +53,7 @@ impl<T> Shared<T> {
     }
 
     fn clear(&self) {
-        *lock(&self.0) = None;
+        *lock(&self.held) = None;
     }
 }
 
@@ -62,12 +76,19 @@ pub struct App<F: Fleet = SshFleet> {
     pub(crate) config: PathBuf,
     pub(crate) snapshots: Shared<Vec<Snapshot>>,
     pub(crate) tasks: Shared<Tasks>,
+    pub(crate) ended: Shared<Ended>,
     pub(crate) ongoing: Ongoing,
+    pub(crate) publications: Publications,
+    pub(crate) reviewed: Mutex<Vec<Shown>>,
+    /// One change of a mode at a time: two would share a clone, and open two pull requests.
+    pub(crate) mode_change: Mutex<()>,
+    pub(crate) errors: ErrorLog,
 }
 
 impl App<SshFleet> {
     /// With the list, the settings and the database of this account.
     pub fn open() -> Result<Self, CommandError> {
+        programs::this_is_the_application();
         let config = environments::folder().map_err(|e| CommandError::new("local_data", e))?;
         let database = default_path(&|name| std::env::var_os(name))?;
         Self::new(SshFleet, &database, &config)
@@ -81,9 +102,14 @@ impl<F: Fleet> App<F> {
             store: Mutex::new(Store::open(database)?),
             curves: Mutex::new(CurveCache::new()),
             config: config.to_path_buf(),
-            snapshots: Shared::new(),
-            tasks: Shared::new(),
+            snapshots: Shared::new(FRESH),
+            tasks: Shared::new(FRESH),
+            ended: Shared::new(ENDED_FRESH),
             ongoing: Ongoing::default(),
+            publications: Mutex::default(),
+            reviewed: Mutex::default(),
+            mode_change: Mutex::default(),
+            errors: ErrorLog::beside(database),
         })
     }
 
@@ -95,6 +121,7 @@ impl<F: Fleet> App<F> {
     pub(crate) fn changed(&self) {
         self.snapshots.clear();
         self.tasks.clear();
+        self.ended.clear();
     }
 
     /// The gate of every call for one environment: it is in the list under this name, it answers

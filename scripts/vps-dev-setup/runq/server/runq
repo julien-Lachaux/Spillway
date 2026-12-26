@@ -3,20 +3,29 @@
 # (FIFO). See specs/spec-runq.md.
 #
 #   runq init <project> [--seed <local repo>]   create the bare repo and the project settings
+#   runq declare <project>                      the same, with the settings of the project's
+#                                               definition, read on the input (spillway-env project
+#                                               run-settings); replaces those of an earlier call
 #   runq run --project P --sha S [--job J] [--client C] [--label L] [--stdin] [-- command…]
 #   runq status                                 queue (running task and waiting tasks)
 #   runq cancel <task>                          stop a running or waiting task
 #   runq log <task>                             log of a task
 #   runq clean <project>                        reset the working directory (git clean -fdx)
+#   runq forget <project>                       forget the repository the project comes from: the
+#                                               next declaration gives it again
 #
-# State: $SPILLWAY_RUNQ_HOME (default ~/runq)
+# State: $SPILLWAY_RUNQ_HOME (environment, else environment.conf, else ~/runq). Run by root, it goes on as
+# the runner account of environment.conf: root never works in folders that a run can change.
 #   queue/seq            last ticket number handed out
 #   queue/tickets/<n>    one file per live task, number on 12 digits: the order of the names is the
 #                        arrival order; the task at the head is the only one allowed to run
 #   queue/.lock          short lock (flock) guarding seq and tickets; never held during a run
 #   repos/<project>.git  bare repo that receives the snapshots (refs/runq/<task>)
 #   work/<project>       single working directory of the project, reused from one task to the next
-#   projects/<project>/  project.conf (environment variables), dotenv (copied to .env), prepare
+#   projects/<project>/  declared: settings of the project's definition, one per line, never run by a
+#                        shell. repository: the only one accepted in a declaration, kept from the
+#                        first. Written by hand, and stronger: project.conf (environment variables),
+#                        dotenv (copied to .env), prepare
 #   logs/<task>.log      output of the task; history.tsv: one line per finished task
 #
 # Exit codes of `run`: the command's; 124 timeout; 130 cancelled or client disconnected;
@@ -35,7 +44,29 @@ done
   exit 64
 }
 
+environment_conf="${SPILLWAY_LIMITS_FILE:-/etc/spillway/environment.conf}"
+if [ "$EUID" -eq 0 ]; then
+  account="$(conf_get "$environment_conf" SPILLWAY_RUNNER_USER)" || true
+  if [ -n "$account" ] && [ "$account" != root ]; then
+    home="$(getent passwd "$account" | cut -d: -f6)"
+    cd /
+    # The settings to declare are the only input it needs, and never root's terminal.
+    if [ "${1:-}" != declare ] || [ -t 0 ]; then exec </dev/null; fi
+    # Its own session and no control characters: what a run wrote cannot act on root's terminal.
+    setsid --wait runuser -u "$account" -- env -i HOME="$home" PATH=/usr/local/bin:/usr/bin:/bin \
+      "$here/runq" "$@" 2>&1 |
+      LC_ALL=C sed -u -e 's/[\x00-\x08\x0b-\x1f\x7f]//g' -e ':c1' -e 's/\xc2[\x80-\x9f]//g' -e 'tc1' || exit $?
+    exit 0
+  fi
+fi
+
+# The agents' group may read the queue and the logs, other accounts nothing. The runs themselves
+# keep the umask of the account.
+run_umask="$(umask)"
+umask 027
+
 adopt_former SPILLWAY_RUNQ_HOME
+SPILLWAY_RUNQ_HOME="${SPILLWAY_RUNQ_HOME:-$(conf_get "$environment_conf" SPILLWAY_RUNQ_HOME || true)}"
 export SPILLWAY_RUNQ_HOME="${SPILLWAY_RUNQ_HOME:-$HOME/runq}"
 # env.sh and the projects' own scripts may still read the former name.
 export RUNQ_HOME="$SPILLWAY_RUNQ_HOME"
@@ -167,18 +198,34 @@ describe() { # ticket -> REPLY: "task (label)"
 }
 
 # --- init -----------------------------------------------------------------------------------------
+# Two environments may declare the same project at the same time. Held until fd 7 is closed.
+lock_projects() {
+  ensure_dirs
+  exec 7>>"$Q/.init.lock"
+  flock 7
+}
+
 cmd_init() {
   local name="${1:-}" seed=""
   valid_name "$name" || die "usage: runq init <project> [--seed <local repo>] (name: a-z 0-9 _ -)"
   shift
   if [ "${1:-}" = "--seed" ]; then seed="${2:-}"; fi
-  ensure_dirs
+  lock_projects
+  create_project "$name" "$seed"
+  exec 7>&-
+  say "project $name ready: $SPILLWAY_RUNQ_HOME/repos/$name.git"
+}
+
+# Under the lock of the projects.
+create_project() {
+  local name="$1" seed="$2"
   local repo="$SPILLWAY_RUNQ_HOME/repos/$name.git" proj="$SPILLWAY_RUNQ_HOME/projects/$name"
   if [ ! -d "$repo" ]; then
     git init -q --bare "$repo"
   fi
   # The repo only accepts task snapshots: no branch, no tag.
-  cat >"$repo/hooks/pre-receive" <<'HOOK'
+  # Moved in place: a push that arrives now finds a whole hook.
+  cat >"$repo/hooks/pre-receive.new" <<'HOOK'
 #!/bin/sh
 while read -r _old _new ref; do
   case "$ref" in
@@ -190,11 +237,12 @@ while read -r _old _new ref; do
   esac
 done
 HOOK
-  chmod +x "$repo/hooks/pre-receive"
+  chmod +x "$repo/hooks/pre-receive.new"
+  mv -f "$repo/hooks/pre-receive.new" "$repo/hooks/pre-receive"
   git -C "$repo" config gc.auto 200
   git -C "$repo" config core.hooksPath "$repo/hooks"
   if [ -n "$seed" ]; then
-    git -C "$repo" fetch -q "$seed" '+refs/heads/*:refs/seed/heads/*' '+refs/remotes/*:refs/seed/remotes/*'
+    git -C "$repo" fetch -q "$seed" '+refs/heads/*:refs/seed/heads/*' '+refs/remotes/*:refs/seed/remotes/*' 7>&-
   fi
   mkdir -p "$proj"
   if [ ! -f "$proj/project.conf" ]; then
@@ -203,10 +251,80 @@ HOOK
 # Example: TEST_MAX_WORKERS=2
 CONF
   fi
-  say "project $name ready: $repo"
+}
+
+# --- declare --------------------------------------------------------------------------------------
+# Input, one line each, values in base64, then "GO": "E <NAME=value>" (variable of every run),
+# "P <argument>" (preparation command, in order), "T <content>" (the .env of the runs). The whole is
+# checked before anything is written.
+MAX_DECLARED=1048576
+cmd_declare() {
+  local name="${1:-}" line value pair text="" size=0 envs=0 args=0 template=0 complete=0 repository="" kept=""
+  valid_name "$name" && [ "$#" -eq 1 ] || die "usage: runq declare <project> (name: a-z 0-9 _ -; settings on the input)"
+  while IFS= read -r -n "$MAX_DECLARED" line; do
+    size=$((size + ${#line} + 1))
+    [ "$size" -le "$MAX_DECLARED" ] || die "settings too large"
+    [ "$line" != GO ] || {
+      complete=1
+      break
+    }
+    value="${line:2}"
+    [[ "$line" =~ ^[EPRT]\  && "$value" =~ ^[A-Za-z0-9+/]*={0,2}$ ]] &&
+      printf '%s' "$value" | base64 -d >/dev/null 2>&1 || die "invalid settings"
+    case "$line" in
+      E*)
+        pair="$(printf '%s' "$value" | base64 -d | tr '\000' ' ')"
+        [[ "$pair" =~ ^([A-Z_][A-Z0-9_]{0,63})= ]] || die "invalid variable"
+        # The first two are Spillway's; Bash, which starts the run, keeps the others for itself.
+        case "${BASH_REMATCH[1]}" in
+          SPILLWAY_* | RUNQ_* | BASH* | SHELLOPTS | IFS | UID | EUID | PPID) die "reserved variable: ${BASH_REMATCH[1]}" ;;
+        esac
+        envs=$((envs + 1))
+        ;;
+      P*) args=$((args + 1)) ;;
+      T*) template=$((template + 1)) ;;
+      R*)
+        [ -z "$repository" ] || die "too many repositories"
+        # Without NUL bytes, which Bash would drop.
+        repository="$(printf '%s' "$value" | base64 -d | tr '\000' ' ')"
+        [[ "${#repository}" -le 200 && "$repository" != *..* &&
+          "$repository" =~ ^[a-z0-9][a-z0-9.-]*(/[a-z0-9._~+-]+)+$ ]] || die "invalid repository"
+        continue
+        ;;
+    esac
+    text+="$line"$'\n'
+  done
+  [ "$complete" = 1 ] || die "incomplete settings, nothing changed"
+  [ "$envs" -le 50 ] && [ "$args" -le 64 ] && [ "$template" -le 1 ] || die "too many settings"
+  lock_projects
+  # A mistake is stopped here, not a client that lies: every client may declare every project.
+  local proj="$SPILLWAY_RUNQ_HOME/projects/$name"
+  [ ! -f "$proj/repository" ] || kept="$(cat "$proj/repository")"
+  [ -z "$kept" ] || [ "$kept" = "$repository" ] ||
+    die "the name $name is taken by another repository, set runs.project_name (there: $kept, here: ${repository:-unknown})"
+  create_project "$name" ""
+  # Moved in place: a run that starts now reads the former settings or the new ones, never a mix.
+  if [ -z "$kept" ] && [ -n "$repository" ]; then
+    printf '%s\n' "$repository" >"$proj/repository.$$"
+    mv -f "$proj/repository.$$" "$proj/repository"
+  fi
+  printf '%s' "$text" >"$proj/declared.$$"
+  mv -f "$proj/declared.$$" "$proj/declared"
+  exec 7>&-
+  say "settings of $name: $envs variable(s), $([ "$args" -gt 0 ] && echo a || echo no) preparation command, $([ "$template" -gt 0 ] && echo a || echo no) .env"
 }
 
 # --- status / cancel / log / clean ------------------------------------------------------------------
+cmd_forget() {
+  local name="${1:-}"
+  valid_name "$name" && [ "$#" -eq 1 ] || die "usage: runq forget <project>"
+  [ -d "$SPILLWAY_RUNQ_HOME/projects/$name" ] || die "unknown project: $name"
+  lock_projects
+  rm -f "$SPILLWAY_RUNQ_HOME/projects/$name/repository"
+  exec 7>&-
+  say "the next declaration of $name says which repository it comes from"
+}
+
 cmd_status() {
   ensure_dirs
   local f n=0 now state since
@@ -294,6 +412,17 @@ printf "%s\n" "$repo/objects" >"$work/.git/objects/info/alternates"
 cd "$work"
 git checkout -q -f --detach "$sha"
 git clean -q -fd
+prepare=()
+if [ -f "$proj/declared" ]; then
+  while read -r kind value; do
+    case "$kind" in
+      T) printf %s "$value" | base64 -d >.env ;;
+      # The final character keeps the line ends that $(…) would remove.
+      E) value="$(printf %s "$value" | base64 -d; printf x)"; export "${value%x}" ;;
+      P) value="$(printf %s "$value" | base64 -d; printf x)"; prepare+=("${value%x}") ;;
+    esac
+  done <"$proj/declared"
+fi
 if [ -f "$proj/dotenv" ]; then cp "$proj/dotenv" .env; fi
 if [ -f "$proj/project.conf" ]; then set -a; . "$proj/project.conf"; set +a; fi
 . "$settings_lib"
@@ -305,7 +434,8 @@ if [ -n "$base" ]; then
   git check-ref-format "refs/remotes/${SPILLWAY_RUNQ_BASE_REF:-origin/develop}"
   git update-ref "refs/remotes/${SPILLWAY_RUNQ_BASE_REF:-origin/develop}" "$base"
 fi
-if [ -x "$proj/prepare" ]; then "$proj/prepare"; fi
+if [ -x "$proj/prepare" ]; then "$proj/prepare"
+elif [ "${#prepare[@]}" -gt 0 ]; then "${prepare[@]}"; fi
 if [ -n "$sub" ]; then cd "$sub"; fi
 exec "$@"
 '
@@ -461,9 +591,12 @@ cmd_run() {
   # Descriptors 5, 7 and 8 closed for the task: a daemon it detaches keeps neither the client's
   # input nor the queue lock.
   # RUNQ_JOB and RUNQ_PROJECT: former names, for the projects' scripts that still read them.
-  SPILLWAY_RUNQ_JOB="$job" SPILLWAY_RUNQ_PROJECT="$project" RUNQ_JOB="$job" RUNQ_PROJECT="$project" \
-    setsid bash -c "$JOB_SCRIPT" runq-job \
-    "$repo" "$work" "$sha" "$proj" "$sub" "$base_sha" "$settings_lib" "${cmd[@]}" </dev/null >&3 2>&1 5<&- 8>&- &
+  (
+    umask "$run_umask"
+    export SPILLWAY_RUNQ_JOB="$job" SPILLWAY_RUNQ_PROJECT="$project" RUNQ_JOB="$job" RUNQ_PROJECT="$project"
+    exec setsid bash -c "$JOB_SCRIPT" runq-job \
+      "$repo" "$work" "$sha" "$proj" "$sub" "$base_sha" "$settings_lib" "${cmd[@]}"
+  ) </dev/null >&3 2>&1 5<&- 8>&- &
   jobpid=$!
   trap 'on_signal cancelled' TERM INT
   trap 'on_signal disconnected' HUP USR1
@@ -525,10 +658,12 @@ cmd_run() {
 
 case "${1:-}" in
   init) shift; cmd_init "$@" ;;
+  declare) shift; cmd_declare "$@" ;;
   run) shift; cmd_run "$@" ;;
   status) cmd_status ;;
   cancel) shift; cmd_cancel "$@" ;;
   log) shift; cmd_log "$@" ;;
   clean) shift; cmd_clean "$@" ;;
-  *) die "usage: runq init|run|status|cancel|log|clean (see the header of the script)" ;;
+  forget) shift; cmd_forget "$@" ;;
+  *) die "usage: runq init|declare|run|status|cancel|log|clean|forget (see the header of the script)" ;;
 esac

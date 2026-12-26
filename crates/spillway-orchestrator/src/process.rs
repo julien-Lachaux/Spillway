@@ -2,17 +2,51 @@
 //! hands every mutation to it over a local socket, private to the account.
 
 use std::io::{Read, Write};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
+use serde_json::Value;
 use spillway_common::request::{Request, MAX_LONG_REQUEST_BYTES};
+use spillway_orchestrator::activation::{self, Switches};
 use spillway_orchestrator::api;
+#[cfg(unix)]
+use spillway_orchestrator::approval;
 use spillway_orchestrator::environments::Remote;
 use spillway_orchestrator::error::{self, Failure};
 use spillway_orchestrator::store::{default_root, Store};
 
+/// `/`, except in the tests of a debug build: a caller must not choose where it is.
+fn machine_root() -> PathBuf {
+    #[cfg(debug_assertions)]
+    if let Some(root) = std::env::var_os("SPILLWAY_TEST_ROOT") {
+        return root.into();
+    }
+    "/".into()
+}
+
 fn store() -> Result<Store, Failure> {
     let root = default_root(&|name| std::env::var_os(name))?;
-    Ok(Store { root })
+    let switches = Switches::of_machine(&machine_root());
+    Ok(Store { root, switches })
+}
+
+/// What the operator account decides goes to its own folder: `serve` runs under another account
+/// and only reads it.
+#[cfg(unix)]
+fn as_operator(store: &Store, request: &Request) -> Option<Result<Value, Failure>> {
+    let uid = rustix::process::geteuid().as_raw();
+    let own = store.switches.owned_by(uid)?;
+    let now = jiff::Timestamp::now();
+    match request.command.as_str() {
+        "rule.enable" => Some(activation::set(own, request, now)),
+        "task.approve" => Some(approval::give(own, request, now)),
+        _ => None,
+    }
+}
+
+#[cfg(not(unix))]
+fn as_operator(_: &Store, _: &Request) -> Option<Result<Value, Failure>> {
+    None
 }
 
 fn print(line: &str) {
@@ -41,10 +75,13 @@ pub fn rpc() -> ExitCode {
         .map_err(|e| Failure::runtime(format!("cannot read the request: {e}")))
         .and_then(|_| Ok(Request::parse(&input)?))
         .and_then(|request| {
-            if api::is_mutation(&request.command)? {
-                forward(&store()?, &input)
+            let store = store()?;
+            if let Some(done) = as_operator(&store, &request) {
+                Ok(error::line(&done))
+            } else if api::is_mutation(&request.command)? {
+                forward(&store, &input)
             } else {
-                let data = api::read(&store()?, &Remote, &request);
+                let data = api::read(&store, &Remote, &request);
                 Ok(error::line(&data))
             }
         });
@@ -160,6 +197,13 @@ mod unix {
     pub fn listen(store: &Store) -> Result<(), Failure> {
         if rustix::process::geteuid().is_root() {
             return Err(Failure::new("not_permitted", "it never runs as root"));
+        }
+        let uid = rustix::process::geteuid().as_raw();
+        if store.switches.owned_by(uid).is_some() {
+            return Err(Failure::new(
+                "not_permitted",
+                "it never runs under the operator account: what it starts could decide for them",
+            ));
         }
         store.prepare()?;
         // Held until the process ends.

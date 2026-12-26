@@ -5,16 +5,22 @@ use std::collections::BTreeMap;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use spillway_ui_data::{Overrides, Thresholds};
+use spillway::brief::Content;
+use spillway::checks::{Check, Wanted};
+use spillway_ui_data::{Notifications, Overrides, Thresholds};
 
 use crate::actions::NewTask;
-use crate::settings::Welcome;
+use crate::approvals::Chosen;
+use crate::github_repository::RepositoryPage;
+use crate::settings::{Defaults, Welcome};
+use crate::setup::Page;
 use crate::{App, CommandError, Fleet};
 
 /// The names the view invokes.
-pub const COMMANDS: [&str; 52] = [
+pub const COMMANDS: [&str; 100] = [
     "list_environments",
     "attention",
+    "notices",
     "projects",
     "orchestrators",
     "tasks",
@@ -33,8 +39,17 @@ pub const COMMANDS: [&str; 52] = [
     "task_stop",
     "task_retry",
     "task_approve",
+    "task_review",
+    "task_publication_recap",
+    "task_publish",
+    "task_publication",
+    "task_sync",
+    "task_done",
     "task_create",
     "project_move",
+    "project_regroup",
+    "project_stop",
+    "project_start",
     "provider_test",
     "mark_read",
     "history",
@@ -45,27 +60,68 @@ pub const COMMANDS: [&str; 52] = [
     "logs",
     "environment_probe",
     "environment_add",
+    "environment_roles",
     "github_status",
     "github_app",
-    "github_app_save",
-    "github_app_open",
+    "github_app_check",
+    "github_access",
     "github_link_start",
     "github_link_poll",
     "deployments",
+    "project_check",
+    "project_tool_install",
+    "github_owners",
+    "github_page",
+    "github_trust",
+    "workstation_key",
+    "workstation_key_create",
+    "workstation_key_open",
+    "workstation_key_recover",
     "project_create",
     "project_deploy",
     "project_step",
     "project_abandon",
+    "briefs",
+    "brief_start",
+    "brief_open",
+    "brief_save",
+    "brief_drop",
+    "brief_propose",
+    "project_definition",
     "github_unlink",
     "github_repositories",
     "key_check",
+    "key_show",
     "environment_limit",
+    "environment_runner",
+    "identity_status",
+    "identity_setup",
     "rules",
     "rule_runs",
     "rule_enable",
     "project_agents",
     "documentation_open",
+    "agent_mode",
+    "agent_mode_change",
+    "latest_release",
+    "environment_update",
+    "model_matrix",
+    "github_settings",
+    "github_known",
+    "github_rule_files",
+    "github_repository_open",
+    "github_reviews",
+    "github_reviews_change",
+    "approvals",
+    "approve",
+    "task_lower_level",
+    "groups",
+    "group_save",
+    "group_sync",
 ];
+
+/// The commands the shell answers itself: they are about the desktop it runs on.
+pub const SHELL_COMMANDS: [&str; 2] = ["desktop", "notification_test"];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -123,9 +179,36 @@ struct Probed {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Lowered {
+    orchestrator: String,
+    task: String,
+    level: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct OfTask {
     orchestrator: String,
     task: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ApproveTask {
+    orchestrator: String,
+    task: String,
+    repository: Option<String>,
+    passphrase: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Publish {
+    orchestrator: String,
+    task: String,
+    title: String,
+    /// The reviewed commit the operator was shown.
+    commit: String,
 }
 
 #[derive(Deserialize)]
@@ -144,6 +227,21 @@ struct Enable {
     rule: String,
     environment: String,
     enabled: bool,
+    passphrase: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Approve {
+    commands: Vec<Chosen>,
+    passphrase: Option<String>,
+}
+
+/// Without a passphrase: the key has none.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OwnKey {
+    passphrase: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -165,12 +263,43 @@ struct Limit {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Save {
-    shortcuts_enabled: Option<bool>,
-    thresholds: Option<Thresholds>,
-    environment_thresholds: Option<Overrides>,
-    shortcuts: Option<BTreeMap<String, String>>,
-    welcome: Option<Welcome>,
+struct Runner {
+    environment: String,
+    runner: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Addresses {
+    environment: String,
+    github: String,
+    gitlab: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Tested {
+    provider: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Update {
+    environment: String,
+    version: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Save {
+    pub shortcuts_enabled: Option<bool>,
+    pub thresholds: Option<Thresholds>,
+    pub environment_thresholds: Option<Overrides>,
+    pub shortcuts: Option<BTreeMap<String, String>>,
+    pub welcome: Option<Welcome>,
+    pub notifications: Option<Notifications>,
+    pub defaults: Option<Defaults>,
+    pub ssh_agent: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -183,8 +312,25 @@ struct Move {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Stop {
+    orchestrator: String,
+    project: String,
+    stop_tasks: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Managed {
+    orchestrator: String,
+    project: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Marks {
     ids: Vec<String>,
+    /// `false` takes the marks off; absent, they are put on.
+    read: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -204,7 +350,14 @@ struct Add {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct SaveApp {
+struct Roles {
+    environment: String,
+    roles: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CheckApp {
     client_id: String,
 }
 
@@ -215,6 +368,29 @@ struct Create {
     name: String,
     owner: Option<String>,
     public: bool,
+    /// With the definition its brief gives.
+    brief: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StartBrief {
+    repository: String,
+    environment: String,
+    public: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OneRepository {
+    repository: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SaveBrief {
+    repository: String,
+    content: Content,
 }
 
 #[derive(Deserialize)]
@@ -226,7 +402,70 @@ struct Deploy {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Page {
+struct Regroup {
+    project: String,
+    /// `null`: no group.
+    group: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SaveGroup {
+    name: String,
+    description: String,
+    context: Option<String>,
+    create: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OfRepository {
+    repository: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChooseReviews {
+    repository: String,
+    code: String,
+    security: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RuleFiles {
+    repository: String,
+    rules: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OpenRepository {
+    repository: String,
+    page: RepositoryPage,
+    rule: Option<u64>,
+    pull: Option<u64>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChangeMode {
+    repository: String,
+    isolation: String,
+    image: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SyncGroup {
+    environment: String,
+    group: String,
+    context: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Listing {
     page: u32,
 }
 
@@ -238,6 +477,24 @@ struct OfDocumentation {
     part: Option<String>,
 }
 
+/// Of a repository to create, by its `name`, or of an existing one.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ToCheck {
+    check: Check,
+    environment: String,
+    repository: Option<String>,
+    owner: Option<String>,
+    name: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Opened {
+    page: Page,
+    repository: Option<String>,
+}
+
 fn arguments<T: DeserializeOwned>(value: Value) -> Result<T, CommandError> {
     serde_json::from_value(value).map_err(|e| CommandError::new("invalid_request", e.to_string()))
 }
@@ -247,31 +504,73 @@ fn result<T: Serialize>(done: Result<T, CommandError>) -> Result<Value, CommandE
 }
 
 impl<F: Fleet> App<F> {
-    /// Run one command. `args` is an object, empty for a command without arguments.
+    /// Run one command. `args` is an object, empty for a command without arguments. Its failure
+    /// is kept in the error log.
     pub fn dispatch(&self, command: &str, args: Value) -> Result<Value, CommandError> {
+        let done = self.run(command, args);
+        if let Err(error) = &done {
+            self.errors.keep(command, error);
+        }
+        done
+    }
+
+    fn run(&self, command: &str, args: Value) -> Result<Value, CommandError> {
         match command {
-            "list_environments" | "attention" | "projects" | "orchestrators" | "tasks"
-            | "activity" | "journal" | "configuration" | "provider_test" | "github_status"
-            | "github_app" | "github_app_open" | "github_link_start" | "github_link_poll"
-            | "github_unlink" | "deployments" | "rules" => {
+            "list_environments"
+            | "attention"
+            | "notices"
+            | "projects"
+            | "orchestrators"
+            | "tasks"
+            | "activity"
+            | "journal"
+            | "model_matrix"
+            | "configuration"
+            | "github_status"
+            | "github_app"
+            | "github_access"
+            | "github_link_start"
+            | "github_link_poll"
+            | "github_unlink"
+            | "github_owners"
+            | "github_known"
+            | "github_trust"
+            | "workstation_key"
+            | "project_tool_install"
+            | "deployments"
+            | "rules"
+            | "approvals"
+            | "latest_release"
+            | "groups"
+            | "briefs" => {
                 let Nothing {} = arguments(args)?;
                 match command {
                     "list_environments" => result(self.list_environments()),
                     "attention" => result(self.attention()),
+                    "notices" => result(self.notices()),
                     "projects" => result(self.projects()),
                     "orchestrators" => result(self.orchestrators()),
                     "tasks" => result(self.tasks()),
                     "activity" => result(self.activity()),
                     "journal" => result(self.journal()),
-                    "provider_test" => result(self.provider_test()),
+                    "model_matrix" => result(self.model_matrix()),
                     "github_status" => result(self.github_status()),
                     "github_app" => result(self.github_app()),
-                    "github_app_open" => result(self.github_app_open()),
+                    "github_access" => result(self.github_access()),
                     "github_link_start" => result(self.github_link_start()),
                     "github_link_poll" => result(self.github_link_poll()),
+                    "github_known" => result(self.github_known()),
                     "github_unlink" => result(self.github_unlink()),
+                    "github_trust" => result(self.github_trust()),
+                    "github_owners" => result(self.github_owners()),
+                    "workstation_key" => result(self.workstation_key()),
+                    "project_tool_install" => result(self.project_tool_install()),
                     "deployments" => result(self.deployments()),
                     "rules" => result(self.rules()),
+                    "latest_release" => result(self.latest_release()),
+                    "approvals" => result(self.approvals()),
+                    "groups" => result(self.groups()),
+                    "briefs" => result(self.briefs()),
                     _ => result(self.configuration()),
                 }
             }
@@ -283,9 +582,42 @@ impl<F: Fleet> App<F> {
                 let a: Add = arguments(args)?;
                 result(self.environment_add(&a.name, &a.address, &a.fingerprint))
             }
-            "github_app_save" => {
-                let a: SaveApp = arguments(args)?;
-                result(self.github_app_save(&a.client_id))
+            "environment_roles" => {
+                let a: Roles = arguments(args)?;
+                result(self.environment_roles(&a.environment, &a.roles))
+            }
+            "github_app_check" => {
+                let a: CheckApp = arguments(args)?;
+                result(self.github_app_check(&a.client_id))
+            }
+            "project_check" => {
+                let a: ToCheck = arguments(args)?;
+                let wanted = match (&a.repository, &a.name) {
+                    (Some(full), None) if a.owner.is_none() => Wanted::Existing(full),
+                    (None, Some(name)) => Wanted::New {
+                        owner: a.owner.as_deref(),
+                        name,
+                    },
+                    _ => {
+                        return Err(CommandError::new(
+                            "invalid_request",
+                            "give either a repository, or a name and its owner",
+                        ))
+                    }
+                };
+                result(self.project_check(a.check, &a.environment, wanted))
+            }
+            "github_page" => {
+                let a: Opened = arguments(args)?;
+                result(self.github_page(a.page, a.repository.as_deref()))
+            }
+            "workstation_key_create" | "workstation_key_open" | "workstation_key_recover" => {
+                let OwnKey { passphrase } = arguments(args)?;
+                match command {
+                    "workstation_key_create" => result(self.workstation_key_create(passphrase)),
+                    "workstation_key_open" => result(self.workstation_key_open(passphrase)),
+                    _ => result(self.workstation_key_recover(passphrase)),
+                }
             }
             "documentation_open" => {
                 let a: OfDocumentation = arguments(args)?;
@@ -294,7 +626,25 @@ impl<F: Fleet> App<F> {
             "project_create" => {
                 let a: Create = arguments(args)?;
                 let owner = a.owner.as_deref();
-                result(self.project_create(&a.environment, &a.name, owner, a.public))
+                let brief = a.brief.unwrap_or_default();
+                result(self.project_create(&a.environment, &a.name, owner, a.public, brief))
+            }
+            "brief_start" => {
+                let a: StartBrief = arguments(args)?;
+                result(self.brief_start(&a.repository, &a.environment, a.public))
+            }
+            "brief_save" => {
+                let a: SaveBrief = arguments(args)?;
+                result(self.brief_save(&a.repository, a.content))
+            }
+            "brief_open" | "brief_drop" | "brief_propose" | "project_definition" => {
+                let a: OneRepository = arguments(args)?;
+                match command {
+                    "brief_open" => result(self.brief_open(&a.repository)),
+                    "brief_drop" => result(self.brief_drop(&a.repository)),
+                    "brief_propose" => result(self.brief_propose(&a.repository)),
+                    _ => result(self.project_definition(&a.repository)),
+                }
             }
             "project_deploy" | "project_step" | "project_abandon" => {
                 let a: Deploy = arguments(args)?;
@@ -304,20 +654,43 @@ impl<F: Fleet> App<F> {
                     _ => result(self.project_abandon(&a.environment, &a.repository)),
                 }
             }
+            "project_regroup" => {
+                let a: Regroup = arguments(args)?;
+                result(self.project_regroup(&a.project, a.group.as_deref()))
+            }
+            "github_settings" => {
+                let a: OfRepository = arguments(args)?;
+                result(self.github_settings(&a.repository))
+            }
+            "github_rule_files" => {
+                let a: RuleFiles = arguments(args)?;
+                result(self.github_rule_files(&a.repository, &a.rules))
+            }
+            "github_reviews" => {
+                let a: OfRepository = arguments(args)?;
+                result(self.github_reviews(&a.repository))
+            }
+            "github_reviews_change" => {
+                let a: ChooseReviews = arguments(args)?;
+                result(self.github_reviews_change(&a.repository, &a.code, &a.security))
+            }
+            "github_repository_open" => {
+                let a: OpenRepository = arguments(args)?;
+                result(self.github_repository_open(&a.repository, a.page, a.rule, a.pull))
+            }
+            "agent_mode" => {
+                let a: OfRepository = arguments(args)?;
+                result(self.agent_mode(&a.repository))
+            }
+            "agent_mode_change" => {
+                let a: ChangeMode = arguments(args)?;
+                result(self.agent_mode_change(&a.repository, &a.isolation, a.image.as_deref()))
+            }
             "github_repositories" => {
-                let a: Page = arguments(args)?;
+                let a: Listing = arguments(args)?;
                 result(self.github_repositories(a.page))
             }
-            "save_configuration" => {
-                let a: Save = arguments(args)?;
-                result(self.save_configuration(
-                    a.shortcuts_enabled,
-                    a.thresholds,
-                    a.environment_thresholds,
-                    a.shortcuts,
-                    a.welcome,
-                ))
-            }
+            "save_configuration" => result(self.save_configuration(arguments(args)?)),
             "task_create" => {
                 let a: NewTask = arguments(args)?;
                 result(self.task_create(a))
@@ -335,9 +708,40 @@ impl<F: Fleet> App<F> {
                 let a: Cloned = arguments(args)?;
                 result(self.key_check(&a.environment, &a.project))
             }
+            "key_show" => {
+                let a: Cloned = arguments(args)?;
+                result(self.key_show(&a.environment, &a.project))
+            }
             "environment_limit" => {
                 let a: Limit = arguments(args)?;
                 result(self.environment_limit(&a.environment, &a.key, a.value))
+            }
+            "provider_test" => {
+                let a: Tested = arguments(args)?;
+                result(self.provider_test(a.provider.as_deref()))
+            }
+            "environment_update" => {
+                let a: Update = arguments(args)?;
+                result(self.environment_update(&a.environment, &a.version))
+            }
+            "environment_runner" => {
+                let a: Runner = arguments(args)?;
+                result(self.environment_runner(&a.environment, a.runner.as_deref()))
+            }
+            "identity_setup" => {
+                // What does not parse may hold an address: it is not repeated.
+                let a: Addresses = arguments(args).map_err(|_| {
+                    CommandError::new("invalid_request", "give the two e-mail addresses")
+                })?;
+                result(self.identity_setup(&a.environment, &a.github, &a.gitlab))
+            }
+            "project_stop" => {
+                let a: Stop = arguments(args)?;
+                result(self.project_stop(&a.orchestrator, &a.project, a.stop_tasks))
+            }
+            "project_start" => {
+                let a: Managed = arguments(args)?;
+                result(self.project_start(&a.orchestrator, &a.project))
             }
             "rule_runs" => {
                 let a: OfRule = arguments(args)?;
@@ -351,11 +755,25 @@ impl<F: Fleet> App<F> {
                     &a.rule,
                     &a.environment,
                     a.enabled,
+                    a.passphrase,
                 ))
+            }
+            "approve" => {
+                let a: Approve = arguments(args)?;
+                result(self.approve(&a.commands, a.passphrase))
             }
             "project_agents" => {
                 let a: Cloned = arguments(args)?;
                 result(self.project_agents(&a.environment, &a.project))
+            }
+            "group_save" => {
+                let a: SaveGroup = arguments(args)?;
+                let context = a.context.as_deref();
+                result(self.group_save(&a.name, &a.description, context, a.create))
+            }
+            "group_sync" => {
+                let a: SyncGroup = arguments(args)?;
+                result(self.group_sync(&a.environment, &a.group, &a.context))
             }
             "worktree_remove" => {
                 let a: OfWorktree = arguments(args)?;
@@ -369,12 +787,13 @@ impl<F: Fleet> App<F> {
                 let a: Probed = arguments(args)?;
                 result(self.route_probe(&a.environment, &a.host))
             }
-            "check_environment" | "environment_remove" | "list_runs" | "list_worktrees"
-            | "list_routes" => {
+            "check_environment" | "environment_remove" | "identity_status" | "list_runs"
+            | "list_worktrees" | "list_routes" => {
                 let Environment { environment } = arguments(args)?;
                 match command {
                     "check_environment" => result(self.check_environment(&environment)),
                     "environment_remove" => result(self.environment_remove(&environment)),
+                    "identity_status" => result(self.identity_status(&environment)),
                     "list_runs" => result(self.list_runs(&environment)),
                     "list_worktrees" => result(self.list_worktrees(&environment)),
                     _ => result(self.list_routes(&environment)),
@@ -389,17 +808,43 @@ impl<F: Fleet> App<F> {
                     _ => result(self.logs(&a.environment, &a.slug)),
                 }
             }
-            "task_stop" | "task_retry" | "task_approve" => {
+            "task_publish" => {
+                let a: Publish = arguments(args)?;
+                result(self.task_publish(&a.orchestrator, &a.task, &a.title, &a.commit))
+            }
+            "task_stop"
+            | "task_retry"
+            | "task_review"
+            | "task_publication_recap"
+            | "task_publication"
+            | "task_sync"
+            | "task_done" => {
                 let a: OfTask = arguments(args)?;
                 match command {
+                    "task_review" => result(self.task_review(&a.orchestrator, &a.task)),
+                    "task_publication_recap" => {
+                        result(self.task_publication_recap(&a.orchestrator, &a.task))
+                    }
+                    "task_publication" => {
+                        result(Ok(self.task_publication(&a.orchestrator, &a.task)))
+                    }
+                    "task_sync" => result(self.task_sync(&a.orchestrator, &a.task)),
+                    "task_done" => result(self.task_done(&a.orchestrator, &a.task)),
                     "task_stop" => result(self.task_stop(&a.orchestrator, &a.task)),
-                    "task_retry" => result(self.task_retry(&a.orchestrator, &a.task)),
-                    _ => result(self.task_approve(&a.orchestrator, &a.task)),
+                    _ => result(self.task_retry(&a.orchestrator, &a.task)),
                 }
+            }
+            "task_approve" => {
+                let a: ApproveTask = arguments(args)?;
+                result(self.task_approve(&a.orchestrator, &a.task, a.repository, a.passphrase))
+            }
+            "task_lower_level" => {
+                let a: Lowered = arguments(args)?;
+                result(self.task_lower_level(&a.orchestrator, &a.task, a.level))
             }
             "mark_read" => {
                 let a: Marks = arguments(args)?;
-                result(self.mark_read(&a.ids))
+                result(self.mark_read(&a.ids, a.read.unwrap_or(true)))
             }
             "history" => {
                 let a: Period = arguments(args)?;

@@ -52,17 +52,15 @@ export function topicOf({ screen, item }: Pick<Route, "screen" | "item">): strin
 }
 export const helpFor = (route: Pick<Route, "screen" | "item">): Place => place(topicOf(route));
 
-/** The code of a refusal: alone, first before a colon, or last between parentheses. */
-const isCode = (error: string, code: string) =>
-  error === code || error.startsWith(`${code}:`) || error.endsWith(`(${code})`);
-
 /**
- * The part of the troubleshooting page about an error, found by the message or the code its tables
- * list. `null`: the page says nothing about it.
+ * The part of the troubleshooting page about an error, found by its code, or by the words of the
+ * core, which its tables list. Never by the sentence shown, which is translated and may change.
+ * `null`: the page says nothing about it.
  */
-export function helpForError(error: string): Place | null {
+export function helpForError(code: string | null, words: string | null = null): Place | null {
   const page = pageOf("en", "guide/troubleshooting");
   let part: string | null = null;
+  let byCode: Place | null = null;
   for (const block of page?.blocks ?? []) {
     if (block.kind === "heading") part = block.id;
     if (block.kind !== "table") continue;
@@ -70,11 +68,13 @@ export function helpForError(error: string): Place | null {
       for (const one of known) {
         if (one.kind !== "code") continue;
         const said = plain([one]);
-        if (said.includes(" ") ? error.includes(said) : isCode(error, said)) {
-          return { page: "guide/troubleshooting", part };
-        }
+        const here = { page: "guide/troubleshooting", part };
+        // The words are more precise than a code that several errors share.
+        if (said.includes(" ")) {
+          if (words?.includes(said)) return here;
+        } else if (said === code) byCode ??= here;
       }
     }
   }
-  return null;
+  return byCode;
 }

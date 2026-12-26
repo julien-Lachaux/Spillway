@@ -1,5 +1,10 @@
 # Spillway
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="crates/spillway/ui/src/assets/logotype-on-dark.svg">
+  <img src="crates/spillway/ui/src/assets/logotype-on-light.svg" alt="" width="324" height="96">
+</picture>
+
 [Français](README.fr.md)
 
 A reusable multi-agent development system, written in Rust (five binaries: `spillway`,

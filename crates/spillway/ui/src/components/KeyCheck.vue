@@ -1,27 +1,29 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 
+import FailureNote from "./FailureNote.vue";
+import { explain, type Explained } from "../failure";
 import type { DataClient } from "../data/client";
 import type { KeyState, Repository } from "../data/types";
-import ErrorHelp from "../documentation/ErrorHelp.vue";
 import { keyState, text } from "../strings";
 
 // The state of a deploy key is asked on demand: the check reaches GitHub from the environment.
-const props = defineProps<{ client: DataClient; environment: string; repository: Repository }>();
+const props = defineProps<{ client: DataClient; environment: string; repository: Repository; /** What another check found. */ known?: KeyState | null }>();
 
 const busy = ref(false);
-const found = ref<KeyState | null>(null);
-const failure = ref<string | null>(null);
+const checked = ref<KeyState | null>(null);
+const found = computed(() => checked.value ?? props.known ?? null);
+const failure = ref<Explained | null>(null);
 
 async function check(): Promise<void> {
   if (busy.value) return;
   busy.value = true;
-  found.value = null;
+  checked.value = null;
   failure.value = null;
   try {
-    found.value = await props.client.checkKey(props.environment, props.repository.project);
+    checked.value = await props.client.checkKey(props.environment, props.repository.project);
   } catch (error) {
-    failure.value = error instanceof Error ? error.message : String(error);
+    failure.value = explain(error);
   } finally {
     busy.value = false;
   }
@@ -37,6 +39,6 @@ async function check(): Promise<void> {
       <template v-else-if="found">{{ keyState[found] }}</template>
     </span>
     <span v-if="found === 'revoked'" class="reason">{{ text.rotateKey(repository.remote.replace("github/", ""), environment) }}</span>
-    <span v-if="failure" role="alert" class="reason">{{ text.actionFailed(failure) }} <ErrorHelp :error="failure" /></span>
+    <FailureNote v-if="failure" :failure="failure" />
   </span>
 </template>

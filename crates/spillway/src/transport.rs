@@ -12,9 +12,12 @@ use std::time::{Duration, Instant};
 use spillway_routing::plain;
 
 use crate::environments::key_alias;
+use crate::programs;
 
 /// Time to open the connection before the environment is declared unreachable.
 const CONNECT_SECONDS: u32 = 10;
+/// The longest a call may take and still be a reading.
+const SHORT_CALL: Duration = Duration::from_secs(60);
 /// One line, hence one result.
 const MAX_LINE_BYTES: u64 = 16 * 1024 * 1024;
 /// Everything read during one call.
@@ -35,7 +38,12 @@ pub struct Pin {
 
 pub enum Target {
     Local,
-    Remote { address: String, pin: Pin },
+    Remote {
+        address: String,
+        pin: Pin,
+        /// The private key to present, instead of those of the account.
+        key: Option<PathBuf>,
+    },
 }
 
 /// Lend nothing of the workstation to an environment, whatever the `ssh` configuration says: no
@@ -62,18 +70,31 @@ pub fn pinned(file: &Path, name: &str) -> Result<Vec<String>, String> {
     .options()
 }
 
+/// A file as the value of an `ssh` option.
+fn quoted(file: &Path) -> Result<String, String> {
+    file.to_str()
+        // `%` is expanded by ssh, `"` ends the value.
+        .filter(|f| !f.contains(['%', '"', '$']))
+        .map(|f| format!("\"{f}\""))
+        .ok_or_else(|| "the configuration folder has a name ssh cannot take".into())
+}
+
+/// The `-o` options that present this key and none of those an agent holds.
+fn key_options(key: &Path) -> Result<[String; 3], String> {
+    Ok([
+        format!("IdentityFile={}", quoted(key)?),
+        "IdentitiesOnly=yes".into(),
+        "IdentityAgent=none".into(),
+    ])
+}
+
 impl Pin {
     fn options(&self) -> Result<Vec<String>, String> {
-        let file = self
-            .file
-            .to_str()
-            // `%` is expanded by ssh, `"` ends the value.
-            .filter(|f| !f.contains(['%', '"', '$']))
-            .ok_or("the configuration folder has a name ssh cannot take")?;
+        let file = quoted(&self.file)?;
         let checking = if self.learn { "accept-new" } else { "yes" };
         Ok([
             format!("HostKeyAlias={}", key_alias(&self.name)),
-            format!("UserKnownHostsFile=\"{file}\""),
+            format!("UserKnownHostsFile={file}"),
             "GlobalKnownHostsFile=/dev/null".into(),
             format!("StrictHostKeyChecking={checking}"),
             "KnownHostsCommand=none".into(),
@@ -110,30 +131,64 @@ pub enum Verb {
     Rpc,
 }
 
-fn command(target: &Target, program: Program, verb: Verb) -> Result<Command, String> {
-    let verb = match verb {
-        Verb::Version => "version",
-        Verb::Rpc => "rpc",
-    };
-    let (address, pin) = match target {
-        Target::Local => {
-            let mut command = Command::new(program.name());
-            command.arg(verb);
-            return Ok(command);
-        }
-        Target::Remote { address, pin } => (address, pin),
-    };
-    let mut options: Vec<String> = [
-        "BatchMode=yes",
-        "PreferredAuthentications=publickey",
-        "ServerAliveInterval=15",
-        "ServerAliveCountMax=4",
+/// How `ssh` notices that the machine at the other end is gone: seconds between two questions, and
+/// how many may stay without an answer. The server answers them whatever the program is doing.
+fn alive(limit: Duration) -> [String; 2] {
+    // A long call holds through a short cut of the network. A reading is made again soon.
+    let (interval, count) = if limit > SHORT_CALL { (15, 4) } else { (5, 3) };
+    [
+        format!("ServerAliveInterval={interval}"),
+        format!("ServerAliveCountMax={count}"),
     ]
-    .into_iter()
-    .chain(OWN_CONNECTION)
-    .map(String::from)
-    .collect();
+}
+
+impl Verb {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Version => "version",
+            Self::Rpc => "rpc",
+        }
+    }
+}
+
+fn command(
+    target: &Target,
+    program: Program,
+    verb: Verb,
+    limit: Duration,
+) -> Result<Command, String> {
+    match target {
+        Target::Local => {
+            let path = programs::find(program.name())
+                .map_err(|trouble| trouble.of(program.name()).message)?;
+            let mut command = Command::new(path);
+            command.arg(verb.name());
+            Ok(command)
+        }
+        Target::Remote { address, pin, key } => {
+            let mut options = vec!["BatchMode=yes".into()];
+            if let Some(key) = key {
+                options.extend(key_options(key)?);
+            }
+            ssh(address, pin, &options, program, verb, limit)
+        }
+    }
+}
+
+/// The connection of every remote call. `more`: `-o` options that come first, so that they win.
+pub(crate) fn ssh(
+    address: &str,
+    pin: &Pin,
+    more: &[String],
+    program: Program,
+    verb: Verb,
+    limit: Duration,
+) -> Result<Command, String> {
+    let mut options = more.to_vec();
+    options.push("PreferredAuthentications=publickey".into());
+    options.extend(OWN_CONNECTION.map(String::from));
     options.push(format!("ConnectTimeout={CONNECT_SECONDS}"));
+    options.extend(alive(limit));
     options.extend(pin.options()?);
     let mut command = Command::new("ssh");
     // From the desktop application, `ssh` must not open a console window at each call.
@@ -143,7 +198,10 @@ fn command(target: &Target, program: Program, verb: Verb) -> Result<Command, Str
     for option in options {
         command.arg("-o").arg(option);
     }
-    command.arg("--").arg(address).args([program.name(), verb]);
+    command
+        .arg("--")
+        .arg(address)
+        .args([program.name(), verb.name()]);
     Ok(command)
 }
 
@@ -170,6 +228,8 @@ pub struct Ended {
     pub last: Option<String>,
     /// The last line of the standard error, cleaned.
     pub said: String,
+    /// All of the standard error, bounded but not cleaned: to recognise a cause, never to show.
+    pub errors: String,
 }
 
 fn limit_of(given: Duration) -> Duration {
@@ -187,21 +247,33 @@ pub fn call(
     verb: Verb,
     input: Option<&str>,
     limit: Duration,
+    on_line: impl FnMut(&str),
+) -> Result<Ended, String> {
+    let started = match target {
+        Target::Local => program.name(),
+        Target::Remote { .. } => "ssh",
+    };
+    let command = command(target, program, verb, limit)?;
+    run(command, started, input, limit, |_| {}, on_line)
+}
+
+/// Run one command, called `name` in the messages. `started` gets its process id at once.
+pub(crate) fn run(
+    mut command: Command,
+    name: &str,
+    input: Option<&str>,
+    limit: Duration,
+    started: impl FnOnce(u32),
     mut on_line: impl FnMut(&str),
 ) -> Result<Ended, String> {
     let limit = limit_of(limit);
-    let mut child = command(target, program, verb)?
+    let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| {
-            let started = match target {
-                Target::Local => program.name(),
-                Target::Remote { .. } => "ssh",
-            };
-            format!("cannot start {started}: {e}")
-        })?;
+        .map_err(|e| format!("cannot start {name}: {e}"))?;
+    started(child.id());
     let deadline = Instant::now() + limit;
     let (Some(mut stdin), Some(stdout), Some(stderr)) =
         (child.stdin.take(), child.stdout.take(), child.stderr.take())
@@ -234,16 +306,19 @@ pub fn call(
     let (errors, said) = mpsc::channel();
     thread::spawn(move || {
         let mut last = String::new();
+        let mut all = String::new();
         for line in BufReader::new(stderr.take(64 * 1024)).split(b'\n') {
             let Ok(line) = line else { break };
             let line = String::from_utf8_lossy(&line);
             // ssh ends its own messages with CR LF.
             let line = line.trim_end();
+            all.push_str(line);
+            all.push('\n');
             if !line.is_empty() {
                 last = line.chars().take(MAX_ERROR_CHARS).collect();
             }
         }
-        let _ = errors.send(last);
+        let _ = errors.send((last, all));
     });
     let mut last = None;
     let mut total = 0;
@@ -282,13 +357,14 @@ pub fn call(
             }
         }
     };
-    let said = said
+    let (said, errors) = said
         .recv_timeout(Duration::from_secs(1))
         .unwrap_or_default();
     Ok(Ended {
         status: status.code(),
         last,
         said: plain(&said),
+        errors,
     })
 }
 
@@ -309,5 +385,48 @@ impl Ended {
             &self.said
         };
         format!("ended with {status} and no result: {said}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn arguments(key: Option<PathBuf>) -> Result<Vec<String>, String> {
+        let target = Target::Remote {
+            address: "agent@dev-1".into(),
+            pin: Pin {
+                name: "dev-1".into(),
+                file: "/c/known_hosts.d/dev-1".into(),
+                learn: false,
+            },
+            key,
+        };
+        let command = command(&target, Program::Env, Verb::Rpc, SHORT_CALL)?;
+        Ok(command
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect())
+    }
+
+    #[test]
+    fn a_dedicated_key_is_the_only_one_presented() {
+        let with = arguments(Some("/c/a b/key".into())).unwrap();
+        for option in [
+            "IdentityFile=\"/c/a b/key\"",
+            "IdentitiesOnly=yes",
+            "IdentityAgent=none",
+            "ServerAliveInterval=5",
+        ] {
+            assert!(with.iter().any(|a| a == option), "{option}: {with:?}");
+        }
+        assert_eq!(
+            with[with.len() - 4..],
+            ["--", "agent@dev-1", "spillway-env", "rpc"]
+        );
+        let without = arguments(None).unwrap();
+        assert!(!without.iter().any(|a| a.starts_with("Identit")));
+        // ssh would expand it.
+        assert!(arguments(Some("/c/%h/key".into())).is_err());
     }
 }

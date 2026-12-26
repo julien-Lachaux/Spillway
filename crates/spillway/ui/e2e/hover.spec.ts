@@ -3,9 +3,15 @@ import type { Locator, Page } from "@playwright/test";
 import { axeViolations, expect, open, test } from "./fixtures";
 import { dialogs, screens } from "./screens";
 
-/** The accent and the text colour of src/theme.css. */
+/** Colours of src/tokens.css: the pink that is read, the one that is drawn, the text. */
 const PINK = "rgb(244, 114, 182)";
+const BRAND = "rgb(227, 25, 126)";
+/** The brand pink laid over what is behind. */
+const tint = (share: number) => new RegExp(`[/,] ${share}\\)$`);
 const TEXT = "rgb(217, 223, 232)";
+const NEON = "rgb(255, 208, 232)";
+const GREEN = "rgb(25, 227, 145)";
+const RED = "rgb(242, 81, 49)";
 const CLEAR = "rgba(0, 0, 0, 0)";
 /** The widest layer of the halo of a framed control. */
 const HALO = /0px 0px 20px/;
@@ -36,7 +42,7 @@ for (const [state, reach] of states) {
       const target = page.getByRole("main").getByRole(role, { name: label, exact: true });
       await reach(page, target);
       await expect(target).toHaveCSS("box-shadow", HALO);
-      await expect(target).toHaveCSS("border-top-color", PINK);
+      await expect(target).toHaveCSS("border-top-color", BRAND);
     }
   });
 
@@ -85,7 +91,7 @@ for (const [state, reach] of states) {
     const tile = page.locator(".tile").filter({ has: page.locator("a") }).first();
     await reach(page, link);
     await expect(tile).toHaveCSS("box-shadow", HALO);
-    await expect(tile).toHaveCSS("border-top-color", PINK);
+    await expect(tile).toHaveCSS("border-top-color", BRAND);
     await expect(link).toHaveCSS("background-image", "none");
   });
 }
@@ -93,14 +99,43 @@ for (const [state, reach] of states) {
 test("a primary button is tinted and glows before it is reached", async ({ page }) => {
   await open(page, "#/workspaces");
   const primary = page.getByRole("link", { name: "Nouvel atelier" });
-  await expect(primary).toHaveCSS("background-color", "rgb(29, 18, 25)");
+  await expect(primary).toHaveCSS("background-color", tint(0.16));
   await expect(primary).toHaveCSS("color", PINK);
-  await expect(primary).toHaveCSS("border-top-color", PINK);
+  await expect(primary).toHaveCSS("border-top-color", BRAND);
   await expect(primary).toHaveCSS("box-shadow", /0px 0px 6px/);
   await primary.hover();
-  await expect(primary).toHaveCSS("background-color", "rgb(37, 20, 31)");
+  await expect(primary).toHaveCSS("background-color", tint(0.26));
   await expect(primary).toHaveCSS("box-shadow", HALO);
 });
+
+for (const [state, reach] of states) {
+  test(`a deletion ${state} glows red, not pink`, async ({ page }) => {
+    await open(page, "#/workspaces/local%2Fdemo-site-fix-login");
+    const danger = page.locator("main button.danger").first();
+    await reach(page, danger);
+    await expect(danger).toHaveCSS("border-top-color", RED);
+    await expect(danger).toHaveCSS("box-shadow", HALO);
+    const red = await danger.evaluate((e) => getComputedStyle(e).boxShadow);
+    expect(red).toMatch(/0\.949\d* 0\.317\d* 0\.192\d*|242, 81, 49/);
+  });
+
+  test(`a picture alone ${state} lights up in its own colour, without a frame`, async ({ page }) => {
+    await open(page, "#/environments/local");
+    await page.getByRole("button", { name: "Vérifier la connexion" }).press("Enter");
+    const close = page.locator(".toast").getByRole("button", { name: "Fermer" });
+    for (const [picture, colour] of [
+      [page.getByRole("button", { name: "Replier le menu" }), NEON],
+      [close, GREEN],
+    ] as const) {
+      await reach(page, picture);
+      await expect(picture).toHaveCSS("box-shadow", "none");
+      await expect(picture).toHaveCSS("border-top-width", "0px");
+      await expect(picture).toHaveCSS("background-color", CLEAR);
+      await expect(picture.locator(".icon")).toHaveCSS("color", colour);
+      await expect(picture.locator(".icon")).toHaveCSS("filter", /drop-shadow/);
+    }
+  });
+}
 
 test("the bell has no frame, and hovering it lights nothing more", async ({ page }) => {
   await open(page, "#/overview");
@@ -159,13 +194,14 @@ test("forced colours get the system's outline", async ({ page, browserName }) =>
 /** What the pointer changes on a control: nothing when the answer is the one of its kind. */
 function missing(element: Element): string | null {
   const style = getComputedStyle(element);
-  const pink = "rgb(244, 114, 182)";
+  const [pink, brand, red] = ["rgb(244, 114, 182)", "rgb(227, 25, 126)", "rgb(242, 81, 49)"];
   const halo = (of: CSSStyleDeclaration) => of.boxShadow.includes("0px 0px 20px");
   if (element.matches(".sidebar *")) {
     return style.backgroundImage.includes("gradient") ? null : "no rail";
   }
-  if (element.matches(".bell")) {
-    return style.boxShadow === "none" ? null : "framed";
+  if (element.matches(".picture")) {
+    const lit = getComputedStyle(element.querySelector(".icon")!).filter.includes("drop-shadow");
+    return lit && style.boxShadow === "none" && style.borderTopWidth === "0px" ? null : "not lit, or framed";
   }
   if (element.matches(".tile a")) {
     return halo(getComputedStyle(element.closest(".tile")!)) ? null : "tile without halo";
@@ -180,13 +216,13 @@ function missing(element: Element): string | null {
     const lined = element.matches(".inline") ? style.textDecorationLine.includes("underline") : style.backgroundSize === "100% 2px";
     return lined && style.boxShadow === "none" ? null : "not underlined, or framed";
   }
-  return halo(style) && style.borderTopColor === pink ? null : "no halo";
+  return halo(style) && style.borderTopColor === (element.matches(".danger") ? red : brand) ? null : "no halo";
 }
 
-test("every clickable of every screen answers the pointer as its kind does", async ({ page }) => {
-  test.setTimeout(600_000);
-  const wrong: string[] = [];
-  for (const [name, hash] of screens) {
+// One test per screen: a single one over all of them fills its time limit in WebKit.
+for (const [name, hash] of screens) {
+  test(`every clickable answers the pointer as its kind does: ${name}`, async ({ page }) => {
+    const wrong: string[] = [];
     await open(page, hash);
     // Under a dialog, nothing else answers.
     const root = dialogs.includes(name) ? page.getByRole("dialog") : page.locator("body");
@@ -199,9 +235,9 @@ test("every clickable of every screen answers the pointer as its kind does", asy
       const problem = await control.evaluate(missing);
       if (problem) wrong.push(`${name}: ${problem}: ${await control.evaluate((e) => e.outerHTML.slice(0, 120))}`);
     }
-  }
-  expect(wrong).toEqual([]);
-});
+    expect(wrong).toEqual([]);
+  });
+}
 
 test("hovered controls keep their contrast", async ({ page }) => {
   for (const [hash, target] of [

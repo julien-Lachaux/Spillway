@@ -32,12 +32,28 @@ After two failures (red tests, refused review), the task moves up a level. It ne
 
 | The task waits for | What to do |
 | --- | --- |
-| validation de l'opérateur | approve the highest level with **Valider le niveau 5** |
+| validation de l'opérateur | approve the highest level with **Valider le niveau 5**; a remote orchestrator asks for your operator key |
 | aucun environnement, limite atteinte | free a place, or raise the limit |
 | aucun modèle | wait for the quotas, or complete the matrix |
 | une décision de l'opérateur | read the log of the task: something was refused |
 | environnement injoignable | bring the machine back; the task is not started elsewhere |
-| la publication | run `spillway task publish` |
+| la publication | choose **Publier…**, check the summary, then **Publier** |
+
+## Publish
+
+**Publier** sends the reviewed commit to GitHub from this computer and opens a pull request. Spillway
+never merges it: review it and merge it on GitHub.
+
+| The page says | What to do |
+| --- | --- |
+| La branche a changé depuis la relecture | **Demander une nouvelle relecture** |
+| Le contrôle avant envoi du dépôt a échoué | correct it in the workspace, then ask for a new review |
+| Le contrôle avant envoi n'a pas pu tourner | read the detail: this computer could not install the version of Spillway the project uses. Then **Réessayer** |
+| Un autre commit a été relu | **Relire le récapitulatif**, then publish |
+| La clé SSH de ce poste est protégée | **Saisir la phrase secrète**: it stays in memory until the application closes |
+| GitHub est injoignable | **Réessayer** later |
+| Votre app n'a pas la permission | [correct the app](github.md), then **Réessayer** |
+| Pull request fermée sans fusion | reopen it on GitHub, or **Marquer comme terminée** |
 
 ## Stop or retry
 

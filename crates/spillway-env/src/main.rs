@@ -10,12 +10,18 @@ mod calls;
 mod cli;
 mod command;
 mod command_line;
+#[cfg(unix)]
+mod confined;
+mod connections;
 mod egress;
 mod engine;
 mod environment;
+mod forward;
+mod gate;
 mod identity;
 mod install;
 mod journal;
+mod lifeline;
 mod linux;
 mod local;
 mod machine;
@@ -25,6 +31,7 @@ mod projects;
 mod repo;
 mod requests;
 mod runs;
+mod sandbox;
 mod settings;
 mod update;
 mod workspaces;
@@ -50,6 +57,8 @@ const MAX_LOG_CHARS: usize = 2000;
 enum Output {
     Text(String),
     Answer(Answer),
+    /// Nothing to print: the exit status of what ran.
+    Status(u8),
 }
 
 fn main() -> ExitCode {
@@ -61,6 +70,7 @@ fn main() -> ExitCode {
         .unwrap_or_else(|_| Err(ContractError::new(ErrorCode::Internal, "internal error")));
     let (text, status) = match result {
         Ok(Output::Text(text)) => (text, 0),
+        Ok(Output::Status(status)) => (String::new(), status),
         Ok(Output::Answer(answer)) if json => {
             (Reply::Success(answer.to_json()).to_line() + "\n", 0)
         }
@@ -89,7 +99,13 @@ fn main() -> ExitCode {
 fn execute(args: &[OsString]) -> Result<Output, ContractError> {
     let wants_json = cli::wants_json(args);
     let model = std::env::var("SPILLWAY_MODEL").ok();
-    let invocation = cli::parse(args, model.as_deref())?;
+    let mut invocation = cli::parse(args, model.as_deref())?;
+    // The projects of the key, when `sshd` runs this for one.
+    let mut gated = None;
+    if let Invocation::Gate { projects } = invocation {
+        invocation = gate::asked(std::env::var_os(gate::ASKED).as_deref())?;
+        gated = Some(projects);
+    }
     // These read nothing on the machine and answer anywhere, also for root: the update service
     // checks a new binary with `version`.
     match invocation {
@@ -108,10 +124,22 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
             ));
         }
         // In a gateway container: there is no machine to look at.
-        Invocation::Egress { list } => {
-            return egress::run(&list).map(|()| Output::Text(String::new()));
+        Invocation::Egress { list, socket } => {
+            return egress::run(&list, socket.as_deref()).map(|()| Output::Text(String::new()));
+        }
+        Invocation::Forward { target } => {
+            return forward::run(&target).map(|()| Output::Text(String::new()));
+        }
+        #[cfg(unix)]
+        Invocation::Confined { socket, argv } => {
+            return confined::run(&socket, &argv).map(Output::Status);
+        }
+        #[cfg(not(unix))]
+        Invocation::Confined { .. } => {
+            return Err(ContractError::invalid("there is no sandbox on this system"));
         }
         Invocation::Rpc
+        | Invocation::Gate { .. }
         | Invocation::Setup(_)
         | Invocation::Install(_)
         | Invocation::Run(_)
@@ -222,7 +250,10 @@ fn execute(args: &[OsString]) -> Result<Output, ContractError> {
     // Dropped before the result is printed: every event line comes first.
     let events = Events::new(wants_json);
     let pending = calls::begin(&machine, &request);
-    let result = block_on(command::run(&machine, &request, &events)).and_then(|r| r);
+    let result = match &gated {
+        Some(projects) => gate::run(&machine, &request, &events, projects),
+        None => block_on(command::run(&machine, &request, &events)).and_then(|r| r),
+    };
     calls::end(pending, result.as_ref().map(Some));
     result.map(Output::Answer)
 }

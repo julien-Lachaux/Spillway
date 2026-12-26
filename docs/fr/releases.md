@@ -80,6 +80,10 @@ Dans les réglages du dépôt, ajoutez un ruleset d'étiquettes pour `v*` qui r�
 mise à jour et la suppression. C'est ce qui empêche quelqu'un d'autre de publier : les vérifications du workflow
 se trouvent dans le commit étiqueté lui-même.
 
+La règle s'applique aussi à vous : ajoutez le rôle de l'opérateur (« Repository admin ») à la **Bypass list** du
+ruleset, toujours autorisé. Sinon, pousser l'étiquette répond « Cannot create ref due to creations being
+restricted ». Corrigez alors la liste, puis poussez de nouveau l'étiquette ; ne désactivez pas le ruleset.
+
 ### 4. Releases immuables
 
 Dans les réglages du dépôt, sous **Releases**, activez l'immuabilité des releases. Elle s'applique à une release
@@ -87,8 +91,9 @@ au moment de sa publication, pas aux brouillons.
 
 ## À chaque release
 
-1. Fixez `version` dans le `Cargo.toml` racine (et `Cargo.lock`), et amenez ce commit sur `main`. La compilation
-   refuse une étiquette que les binaires ne répondent pas.
+1. Fixez `version` dans le `Cargo.toml` racine (et `Cargo.lock`), écrivez les notes de version dans
+   `docs/release-notes/vX.Y.Z.md`, limites connues comprises, et amenez ce commit sur `main`. La compilation
+   refuse une étiquette que les binaires ne répondent pas, ou qui n'a pas de notes.
 2. Étiquetez le commit de `main` et poussez l'étiquette :
 
    ```bash
@@ -165,4 +170,4 @@ Il y a une seule clé, et aucune rotation automatique.
 
 Une clé **perdue** ne change rien aux releases déjà publiées. Une clé **exposée** : faites d'abord l'étape 2,
 partout, puis vérifiez les releases publiées et leurs fichiers, et retirez ceux que vous n'avez pas signés.
-<!-- translates: c1f109f4188391471a8a73e7b8be07f3c8081d14 -->
+<!-- translates: 56c020b7ecea18daaa7e77a6ef52ebdd0ed34176 -->

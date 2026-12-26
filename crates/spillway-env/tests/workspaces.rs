@@ -9,7 +9,8 @@ mod executable;
 use executable::write_executable;
 use std::fs;
 use std::io::Write;
-use std::path::PathBuf;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use serde_json::{json, Value};
@@ -26,8 +27,16 @@ const DEFINITION: &str = "schema_version = 1\nlanguages = [\"C\"]\n[project]\nna
                           [workspace]\nup = [\".spillway/up\", \"one two\", \"$HOME;x\"]\n\
                           down = [\".spillway/down\"]\ntimeout_seconds = 20\n";
 
+/// The user ids the program is told: the agents' account, and an operator account when the tests
+/// run as root, which cannot be one.
+const AGENT_UID: u32 = 54321;
+const OPERATOR_UID: u32 = 54322;
+const APPROVALS: &str = "root/var/lib/spillway/operator/approvals.json";
+
 struct Machine {
     dir: TempDir,
+    /// The owner of the files of the tests stands for the operator.
+    operator: u32,
 }
 
 /// How a fake container is set up.
@@ -48,14 +57,23 @@ const WEB: Container = Container {
 impl Machine {
     /// A remote environment with one project, `demo`.
     fn new() -> Self {
-        let m = Self {
-            dir: tempfile::tempdir().unwrap(),
+        let dir = tempfile::tempdir().unwrap();
+        let operator = match fs::metadata(dir.path()).unwrap().uid() {
+            0 => OPERATOR_UID,
+            uid => uid,
         };
+        let m = Self { dir, operator };
         for folder in ["root", "home", "programs", "engine/containers"] {
             fs::create_dir_all(m.path(folder)).unwrap();
         }
         m.write("root/etc/spillway/environment.conf", SETTINGS);
-        m.write("root/etc/spillway/layout-version", "5\n");
+        m.write("root/etc/spillway/layout-version", "6\n");
+        m.accounts();
+        let folder = m.path("root/var/lib/spillway/operator");
+        fs::create_dir_all(&folder).unwrap();
+        for folder in [&folder, folder.parent().unwrap()] {
+            fs::set_permissions(folder, fs::Permissions::from_mode(0o755)).unwrap();
+        }
         m.fake_engine();
         m.program("git", "exec /usr/bin/git \"$@\"");
         m.program("claude-trust", "exit 0");
@@ -68,23 +86,50 @@ impl Machine {
         m
     }
 
-    /// `project approve demo`, as the operator: read the commands, then approve what was read.
+    fn accounts(&self) {
+        let uid = self.operator;
+        self.write(
+            "root/etc/passwd",
+            &format!(
+                "spillway-agent:x:{AGENT_UID}:{AGENT_UID}::/home/a:/bin/sh\n\
+                 spillway-operator:x:{uid}:{uid}::/home/o:/bin/sh\n"
+            ),
+        );
+    }
+
+    /// `project approve demo`: the agents' account hands a copy over, the operator reads it, then
+    /// approves what was read.
     fn approve(&self, more: &[&str]) -> Output {
         self.approve_project("demo", more)
     }
 
     fn approve_project(&self, project: &str, more: &[&str]) -> Output {
-        let args = [
-            "project", "approve", project, "--actor", "operator", "--json",
-        ];
-        let args = [&args[..], more].concat();
-        let shown = data(&self.cli(&args));
-        let fingerprint = shown["fingerprint"].as_str().unwrap().to_string();
-        self.cli(&[&args[..], &["--fingerprint", &fingerprint]].concat())
+        let copy = self.review(&[&[project], more].concat());
+        let shown = data(&self.operator(&["--from", &copy, "--json"]));
+        assert_eq!(shown["approved"], false);
+        let fingerprint = shown["fingerprint"].as_str().unwrap();
+        self.operator(&["--from", &copy, "--fingerprint", fingerprint, "--json"])
+    }
+
+    /// `project review` under the agents' account, kept in a file.
+    fn review(&self, args: &[&str]) -> String {
+        let o = self.cli(&[&["project", "review", "--contents", "--json"], args].concat());
+        data(&o);
+        self.write("copy.json", &stdout(&o));
+        self.text("copy.json")
+    }
+
+    /// `project approve` under the operator account, which declares nothing.
+    fn operator(&self, args: &[&str]) -> Output {
+        self.command(&[&["project", "approve"], args].concat())
+            .env("SPILLWAY_TEST_UID", self.operator.to_string())
+            .env("HOME", self.path("home-operator"))
+            .output()
+            .unwrap()
     }
 
     fn forget_approvals(&self) {
-        fs::remove_file(self.path("home/.local/state/spillway/approvals.json")).unwrap();
+        fs::remove_file(self.path(APPROVALS)).unwrap();
     }
 
     fn path(&self, relative: &str) -> PathBuf {
@@ -125,7 +170,7 @@ for last; do :; done
 [ "$(cat "$E/slow" 2>/dev/null)" != "$1" ] || sleep 16
 case "$1 $2" in
   "version "*) cat '{FIXTURES}/version.json' ;;
-  "info "*) cat '{FIXTURES}/info.json' ;;
+  "info "*) sed 's|/usr/share/containers/seccomp.json|{FIXTURES}/seccomp.json|' '{FIXTURES}/info.json' ;;
   "network ls") echo '[{{"name":"edge"}},{{"name":"ws-demo-feat_default"}},{{"name":"ws-demo-feat-2_default"}}]' ;;
   "volume ls") echo '[]' ;;
   "network rm") echo "network $last" >> "$E/log"; echo "$last" ;;
@@ -133,6 +178,7 @@ case "$1 $2" in
      for f in "$E"/containers/*; do [ -f "$f" ] || continue; printf '%s' "$sep"; cat "$f"; sep=,; done
      echo ']' ;;
   "inspect "*) cat "$E/inspect-$last" ;;
+  "container inspect") ;;
   "update "*) [ ! -e "$E/no-update" ] || {{ echo "Error: unknown flag" >&2; exit 125; }}
      echo "update $last" >> "$E/log" ;;
   "stop "*) echo "stop $last" >> "$E/log" ;;
@@ -246,7 +292,7 @@ esac"#
             .env("HOME", self.path("home"))
             .env("SPILLWAY_TEST_ROOT", self.path("root"))
             .env("SPILLWAY_TEST_PROGRAMS", self.path("programs"))
-            .env("SPILLWAY_TEST_UID", "1000")
+            .env("SPILLWAY_TEST_UID", AGENT_UID.to_string())
             .env("SPILLWAY_TEST_WAIT_SECONDS", "0")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -361,6 +407,7 @@ fn up_creates_the_worktree_runs_the_command_and_routes() {
     assert_eq!(workspace["project"], "demo");
     assert_eq!(workspace["url"], "https://demo-feat.dev.example.com");
     assert_eq!(workspace["state"], "running");
+    assert_eq!(workspace["step"], Value::Null);
     assert_eq!(workspace["error"], Value::Null);
     assert_eq!(workspace["warnings"], json!([]));
     assert_eq!(workspace["containers"], json!({"running": 1, "total": 1}));
@@ -702,6 +749,7 @@ fn a_failing_command_leaves_a_failed_workspace_with_its_output() {
     let workspace = m.show("demo-feat");
     assert_eq!(workspace["state"], "failed");
     assert_eq!(workspace["error"]["code"], "hook_failed");
+    assert_eq!(workspace["step"], "containers");
     assert!(!m.route("demo-feat").exists());
     let logs = data(&m.rpc("workspace.logs", json!({"slug": "demo-feat"})));
     // The two streams are read side by side: their lines have no set order.
@@ -853,7 +901,9 @@ fn a_url_that_never_answers_is_not_ready() {
     let m = Machine::new();
     m.write("status", "502");
     failure(&m.up("feat"), "workspace_not_ready");
-    assert_eq!(m.show("demo-feat")["state"], "failed");
+    let workspace = m.show("demo-feat");
+    assert_eq!(workspace["state"], "failed");
+    assert_eq!(workspace["step"], "route");
 }
 
 #[test]
@@ -892,7 +942,9 @@ fn a_killed_up_reads_as_interrupted_and_a_second_call_is_busy() {
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
-    assert_eq!(m.show("demo-feat")["state"], "starting");
+    let starting = m.show("demo-feat");
+    assert_eq!(starting["state"], "starting");
+    assert_eq!(starting["step"], "containers");
     failure(&m.up("feat"), "busy");
     failure(
         &m.rpc("workspace.down", json!({"slug": "demo-feat"})),
@@ -1047,43 +1099,26 @@ fn a_command_never_approved_is_not_run_until_the_operator_approves_it() {
         json!([".spillway/up", "one two", "$HOME;x"])
     );
     let message = error["message"].as_str().unwrap();
-    assert!(
-        message.contains("spillway-env project approve demo --workspace demo-feat"),
-        "{message}"
-    );
+    assert!(message.contains("project approve --from"), "{message}");
     assert_eq!(m.show("demo-feat")["state"], "failed");
 
-    // Agents and the orchestrator cannot approve.
-    for actor in [&[][..], &["--actor", "orchestrator"], &["--actor", "a/b@1"]] {
-        let args = [&["project", "approve", "demo", "--json"][..], actor].concat();
-        failure(&m.cli(&args), "not_permitted");
-    }
-    failure(
-        &m.rpc("project.approve", json!({"project": "demo"})),
-        "not_permitted",
-    );
-    failure(&m.up("feat"), "command_not_approved");
-
-    let args = [
-        "project",
-        "approve",
-        "demo",
-        "--workspace",
-        "demo-feat",
-        "--actor",
-        "operator",
-    ];
     // Shown first: nothing is approved yet.
-    let o = m.cli(&args);
+    let copy = m.review(&["demo", "--workspace", "demo-feat"]);
+    let o = m.operator(&["--from", &copy]);
     text(
         &o,
-        &["NOT approved", "argv[0]  \".spillway/up\"", "--fingerprint"],
+        &[
+            "NOT approved",
+            "argv[0]  \".spillway/up\"",
+            "| \"echo building\"",
+            "--fingerprint",
+        ],
     );
     failure(&m.up("feat"), "command_not_approved");
     let shown = stdout(&o);
     let after = shown.split("--fingerprint ").nth(1).unwrap();
     let fingerprint = after.split_whitespace().next().unwrap();
-    let o = m.cli(&[&args[..], &["--fingerprint", fingerprint]].concat());
+    let o = m.operator(&["--from", &copy, "--fingerprint", fingerprint]);
     text(
         &o,
         &[
@@ -1096,6 +1131,153 @@ fn a_command_never_approved_is_not_run_until_the_operator_approves_it() {
     );
     data(&m.up("feat"));
     assert!(m.path("received").exists());
+}
+
+#[test]
+fn the_agents_account_cannot_approve_whatever_it_declares() {
+    let m = Machine::new();
+    m.forget_approvals();
+    let copy = m.review(&["demo"]);
+    let shown = data(&m.operator(&["--from", &copy, "--json"]));
+    let fingerprint = shown["fingerprint"].as_str().unwrap();
+    let demo = ["project", "approve", "demo"];
+    let from = ["project", "approve", "--from", &copy];
+    for words in [&demo[..], &from[..]] {
+        for actor in ["operator", "orchestrator", "a/b@1"] {
+            let more = ["--fingerprint", fingerprint, "--actor", actor, "--json"];
+            failure(&m.cli(&[words, &more].concat()), "not_permitted");
+        }
+    }
+    let args = json!({"project": "demo", "fingerprint": fingerprint});
+    failure(&m.rpc("project.approve", args), "not_permitted");
+
+    // What it can write is not looked at, the approvals of the former versions included.
+    let up = &shown["commands"][0]["fingerprint"];
+    let forged = json!({"demo": {"workspace.up": [up]}}).to_string();
+    m.write("home/.local/state/spillway/approvals.json", &forged);
+    failure(&m.up("feat"), "command_not_approved");
+
+    // The operator account reads the copy, not the projects.
+    failure(&m.operator(&["demo", "--json"]), "invalid_request");
+    failure(
+        &m.operator(&["demo", "--from", &copy, "--json"]),
+        "invalid_request",
+    );
+}
+
+#[test]
+fn approvals_that_others_can_write_are_not_used() {
+    let m = Machine::new();
+    data(&m.up("feat"));
+    let folder = m.path("root/var/lib/spillway/operator");
+    let refused = |why: &str| {
+        let error = failure(&m.up("feat"), "command_not_approved");
+        let message = error["message"].as_str().unwrap();
+        assert!(message.contains(why), "{message}");
+        let checks = data(&m.rpc("environment.check", json!({})));
+        let checks = checks["checks"].as_array().unwrap();
+        let approvals = checks.iter().find(|c| c["id"] == "approvals").unwrap();
+        assert_eq!(approvals["ok"], false);
+    };
+    for path in [folder.clone(), m.path(APPROVALS)] {
+        let before = fs::metadata(&path).unwrap().permissions();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o777)).unwrap();
+        refused("can be written by another account");
+        fs::set_permissions(&path, before).unwrap();
+    }
+    data(&m.up("feat"));
+    m.write("root/etc/passwd", "");
+    refused("no operator account");
+    m.accounts();
+    m.write(APPROVALS, "{}");
+    refused("not readable");
+    fs::remove_dir_all(&folder).unwrap();
+    refused("cannot use");
+    // The workspace can still be removed.
+    data(&m.rpc(
+        "workspace.down",
+        json!({"slug": "demo-feat", "force": true}),
+    ));
+}
+
+#[test]
+fn a_copy_changed_on_the_way_is_refused() {
+    let m = Machine::new();
+    m.forget_approvals();
+    let copy = m.review(&["demo"]);
+    let honest = m.read("copy.json");
+    let fingerprint = data(&m.operator(&["--from", &copy, "--json"]))["fingerprint"].clone();
+    let fingerprint = fingerprint.as_str().unwrap();
+    // A content that is not the one of the hash: it would be shown, and another one approved.
+    m.write(
+        "copy.json",
+        &honest.replace("echo stopping", "echo harmless"),
+    );
+    failure(&m.operator(&["--from", &copy, "--json"]), "invalid_request");
+    // Other arguments than those that were read.
+    m.write("copy.json", &honest.replace("one two", "three"));
+    let args = ["--from", &copy, "--fingerprint", fingerprint, "--json"];
+    failure(&m.operator(&args), "command_not_approved");
+    for bad in [
+        "",
+        "{}",
+        r#"{"commands":[]}"#,
+        r#"{"commands":[{"project":"demo"}]}"#,
+    ] {
+        m.write("copy.json", bad);
+        failure(&m.operator(&["--from", &copy, "--json"]), "invalid_request");
+    }
+    assert!(!m.path(APPROVALS).exists());
+}
+
+#[test]
+fn what_is_left_to_approve_is_listed_once() {
+    let m = Machine::new();
+    data(&m.up("feat"));
+    data(&m.up("feat-2"));
+    let pending = |more: &[&str]| {
+        let args = ["project", "review", "--pending", "--json"];
+        data(&m.cli(&[&args[..], more].concat()))
+    };
+    assert_eq!(pending(&[])["commands"], json!([]));
+
+    // The same change in two workspaces, and none in the clone.
+    for slug in ["demo-feat", "demo-feat-2"] {
+        let up = format!("home/spillway/demo/worktrees/{slug}/.spillway/up");
+        m.script(&up, "exit 0");
+    }
+    let found = pending(&["--contents"]);
+    let commands = found["commands"].as_array().unwrap();
+    assert_eq!(commands.len(), 1, "{found}");
+    assert_eq!(
+        commands[0]["workspaces"],
+        json!(["demo-feat", "demo-feat-2"])
+    );
+    assert_eq!(commands[0]["files"][0]["content"], "#!/bin/sh\nexit 0\n");
+    assert_eq!(pending(&[])["commands"][0]["files"][0].get("content"), None);
+
+    // A definition that cannot be read does not hide the others.
+    m.write(
+        "home/spillway/demo/worktrees/demo-feat/.spillway/project.toml",
+        "not toml [",
+    );
+    let found = pending(&[]);
+    assert_eq!(found["skipped"][0]["workspace"], "demo-feat");
+    assert_eq!(found["commands"][0]["workspaces"], json!(["demo-feat-2"]));
+}
+
+#[test]
+fn a_project_that_takes_the_name_of_a_removed_one_starts_with_nothing_approved() {
+    let m = Machine::new();
+    data(&m.up("feat"));
+    let removed = json!({"demo": 1u64 << 60}).to_string();
+    m.write("home/.local/state/spillway/removed-projects.json", &removed);
+    failure(&m.up("feat"), "command_not_approved");
+    m.write(
+        "home/.local/state/spillway/removed-projects.json",
+        r#"{"demo": 1}"#,
+    );
+    data(&m.up("feat"));
 }
 
 #[test]
@@ -1151,9 +1333,8 @@ fn what_the_project_says_its_commands_read_is_covered() {
     m.write(&format!("{repo}/.spillway/project.toml"), &definition);
     m.write(&format!("{repo}/lib/a.sh"), "a");
     m.commit(&m.repo("demo"));
-    let args = ["project", "approve", "demo", "--actor", "operator"];
     text(
-        &m.cli(&args),
+        &m.cli(&["project", "review", "demo"]),
         &[
             "covers  \".spillway/up\"",
             "covers  \"compose.yaml\"  no such file",
@@ -1197,7 +1378,11 @@ fn the_operator_account_runs_nothing_of_a_project() {
     let m = Machine::new();
     m.write(
         "root/etc/passwd",
-        "admin:x:1000:1000::/home/admin:/bin/bash\n",
+        &format!(
+            "admin:x:{AGENT_UID}:{AGENT_UID}::/home/admin:/bin/bash\n\
+             spillway-operator:x:{0}:{0}::/home/o:/bin/sh\n",
+            m.operator
+        ),
     );
     data(&m.up("feat"));
     m.write(
@@ -1435,39 +1620,62 @@ fn a_grouped_project_may_read_its_groups_shared_context() {
 }
 
 #[test]
+fn a_cloned_shared_context_is_named_to_the_commands_of_its_group() {
+    const MARKER: &str = "home/spillway/shop/.spillway-group";
+    let context = "context = \"https://github.com/acme/context\"\n";
+    for (marker, cloned) in [(context, true), (context, false), ("", true)] {
+        let m = Machine::new();
+        m.write(MARKER, marker);
+        let folder = "home/spillway/shop/context";
+        fs::create_dir_all(m.path(folder)).unwrap();
+        if cloned {
+            fs::create_dir(m.path(&format!("{folder}/.git"))).unwrap();
+        }
+        m.project(
+            "shop/front",
+            Some(&DEFINITION.replace("\"demo\"", "\"front\"")),
+        );
+        m.hooks("shop/front", &m.start("front-feat", &WEB));
+        m.commit(&m.repo("shop/front"));
+        data(&m.approve_project("shop/front", &[]));
+        data(&m.rpc(
+            "workspace.up",
+            json!({"repo": "shop/front", "branch": "feat"}),
+        ));
+        let received = m.read("received");
+        let line = format!("SPILLWAY_GROUP_CONTEXT={}", m.text(folder));
+        let named = received.lines().any(|l| l == line);
+        assert_eq!(named, cloned && !marker.is_empty(), "{marker} {cloned}");
+        assert_eq!(received.contains("SPILLWAY_GROUP_CONTEXT"), named);
+    }
+}
+
+#[test]
 fn a_command_changed_after_it_was_read_is_not_approved() {
     let m = Machine::new();
     m.forget_approvals();
     failure(&m.up("feat"), "command_not_approved");
-    let args = [
-        "project",
-        "approve",
-        "demo",
-        "--workspace",
-        "demo-feat",
-        "--actor",
-        "operator",
-        "--json",
-    ];
-    let shown = data(&m.cli(&args));
-    assert_eq!(shown["approved"], false);
+    let of_worktree = ["demo", "--workspace", "demo-feat"];
+    let copy = m.review(&of_worktree);
+    let shown = data(&m.operator(&["--from", &copy, "--json"]));
     let fingerprint = shown["fingerprint"].as_str().unwrap();
-    // Edited between the reading and the approval.
+    // Edited between the reading and the approval, then handed over again.
     let definition = m.worktree("demo-feat").join(".spillway/project.toml");
     fs::write(&definition, DEFINITION.replace("\"one two\"", "\"three\"")).unwrap();
+    let copy = m.review(&of_worktree);
     let of_one_command = shown["commands"][0]["fingerprint"].as_str().unwrap();
     for wrong in [fingerprint, "0", of_one_command] {
-        let o = m.cli(&[&args[..], &["--fingerprint", wrong]].concat());
+        let o = m.operator(&["--from", &copy, "--fingerprint", wrong, "--json"]);
         let error = failure(&o, "command_not_approved");
         assert!(error["message"].as_str().unwrap().contains("changed"));
     }
-    assert!(!m.path("home/.local/state/spillway/approvals.json").exists());
+    assert!(!m.path(APPROVALS).exists());
     failure(&m.up("feat"), "command_not_approved");
     // The new one, read and then approved.
     let done = data(&m.approve(&["--workspace", "demo-feat"]));
     assert_eq!(done["approved"], true);
-    // The call journal tells an approval from a reading: it has the fingerprint.
-    let journal = m.read("home/.local/state/spillway/calls.jsonl");
+    // The call journal of the operator tells an approval from a reading: it has the fingerprint.
+    let journal = m.read("home-operator/.local/state/spillway/calls.jsonl");
     let approvals: Vec<Value> = journal
         .lines()
         .map(|l| serde_json::from_str(l).unwrap())
@@ -1693,7 +1901,9 @@ fn the_outcome_follows_the_exit_status_and_the_time_limit() {
     }
 }
 
-const CONTAINERS: &str = "[agents]\nisolation = \"container\"\n";
+const CONTAINERS: &str = "[agents]\nisolation = \"container\"\n\
+                          image = \"docker.io/library/node:22@sha256:\
+                          0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n";
 
 /// `agent.start` is refused, says why, and leaves no session.
 #[track_caller]
@@ -1714,20 +1924,20 @@ fn no_agent_runs_on_the_environment_for_a_project_that_asks_for_containers() {
     // At the base branch, whatever the worktree says.
     fs::write(&in_clone, format!("{DEFINITION}{CONTAINERS}")).unwrap();
     m.commit(&repo);
-    no_agent(&m, "one container per agent");
+    no_agent(&m, "[providers.fake.container]");
     fs::remove_file(&in_worktree).unwrap();
-    no_agent(&m, "one container per agent");
+    no_agent(&m, "[providers.fake.container]");
 
     // In the worktree, the base branch saying nothing.
     fs::write(&in_clone, DEFINITION).unwrap();
     m.commit(&repo);
     fs::write(&in_worktree, format!("{DEFINITION}{CONTAINERS}")).unwrap();
-    no_agent(&m, "one container per agent");
+    no_agent(&m, "[providers.fake.container]");
 
-    // `shared`, said aloud.
+    // `standard`, said aloud.
     fs::write(
         &in_worktree,
-        format!("{DEFINITION}[agents]\nisolation = \"shared\"\n"),
+        format!("{DEFINITION}[agents]\nisolation = \"standard\"\n"),
     )
     .unwrap();
     data(&m.rpc("agent.start", start_args()));
@@ -1818,8 +2028,8 @@ fn changes_list_what_the_branch_holds_beyond_its_base() {
     let args = json!({"slug": "demo-feat", "base": "main"});
     let start = data(&m.rpc("workspace.changes", args.clone()));
     assert_eq!(
-        (&start["clean"], &start["files"]),
-        (&json!(true), &json!([]))
+        (&start["clean"], &start["commits"], &start["files"]),
+        (&json!(true), &json!(0), &json!([]))
     );
 
     let worktree = m.worktree("demo-feat").display().to_string();
@@ -1829,6 +2039,7 @@ fn changes_list_what_the_branch_holds_beyond_its_base() {
     fs::write(m.worktree("demo-feat").join("left"), "x").unwrap();
     let changed = data(&m.rpc("workspace.changes", args));
     assert_eq!(changed["clean"], false);
+    assert_eq!(changed["commits"], 1);
     assert_ne!(changed["commit"], start["commit"]);
     assert_eq!(changed["commit"].as_str().unwrap().len(), 40);
     assert_eq!(
@@ -2241,4 +2452,1334 @@ fn the_rules_and_the_refs_of_the_forge_are_read() {
     let read = data(&m.rpc("project.definition", args));
     assert_eq!(read["rules"], json!(null));
     assert_eq!(read["omitted"], json!([".spillway/rules.toml"]));
+}
+
+#[test]
+fn the_key_of_an_orchestrator_reaches_its_own_projects_only() {
+    let m = Machine::new();
+    m.project("other", None);
+    for project in ["demo", "other"] {
+        let remote = format!("git@github-acme-{project}:acme/{project}.git");
+        m.git(&m.repo(project), &["remote", "add", "origin", &remote]);
+        data(&m.rpc("workspace.up", json!({"repo": project, "branch": "feat"})));
+    }
+    m.write("home/.local/state/spillway/rules/r-1/project", "other");
+    let gate = |command: &str, args: Value| {
+        let mut gate = m.command(&["gate", "orchestrator", "demo", "absent"]);
+        gate.env("SSH_ORIGINAL_COMMAND", "spillway-env rpc");
+        let request = json!({"contract": 1, "command": command, "actor": "orchestrator",
+                             "args": args});
+        let mut child = gate.stdin(Stdio::piped()).spawn().unwrap();
+        let mut input = child.stdin.take().unwrap();
+        input.write_all(request.to_string().as_bytes()).unwrap();
+        drop(input);
+        child.wait_with_output().unwrap()
+    };
+    // Its own.
+    for (command, args) in [
+        ("workspace.up", json!({"repo": "demo", "branch": "feat"})),
+        (
+            "workspace.changes",
+            json!({"slug": "demo-feat", "base": "main"}),
+        ),
+        ("agent.show", json!({"slug": "demo-feat"})),
+        ("project.definition", json!({"project": "demo"})),
+    ] {
+        let answer = gate(command, args);
+        let reply = String::from_utf8_lossy(&answer.stdout).into_owned();
+        assert!(!reply.contains("not_permitted"), "{command}: {reply}");
+    }
+    let slugs = |answer: &Value, list: &str| -> Vec<String> {
+        answer[list]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["project"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(
+        slugs(&data(&gate("workspace.list", json!({}))), "workspaces"),
+        ["demo"]
+    );
+    assert_eq!(
+        slugs(&data(&gate("repo.list", json!({}))), "repositories"),
+        ["demo"]
+    );
+    // Those of others, by name, path, workspace or run.
+    let commit = "a".repeat(40);
+    for (command, args) in [
+        ("workspace.up", json!({"repo": "other", "branch": "feat"})),
+        (
+            "workspace.up",
+            json!({"repo": m.repo("other"), "branch": "feat"}),
+        ),
+        ("project.definition", json!({"project": "other"})),
+        ("project.refs", json!({"project": "other"})),
+        (
+            "workspace.down",
+            json!({"slug": "other-feat", "force": true}),
+        ),
+        (
+            "workspace.changes",
+            json!({"slug": "other-feat", "base": "main"}),
+        ),
+        (
+            "workspace.tests-start",
+            json!({"slug": "other-feat", "base": "main"}),
+        ),
+        ("workspace.tests-show", json!({"slug": "other-feat"})),
+        ("agent.start", json!({"slug": "other-feat"})),
+        ("agent.show", json!({"slug": "other-feat"})),
+        ("agent.stop", json!({"slug": "other-feat"})),
+        ("agent.logs", json!({"slug": "other-feat"})),
+        ("rule.show", json!({"id": "r-1"})),
+        (
+            "rule.start",
+            json!({"project": "other", "rule": "nightly", "base": "main",
+                              "commit": commit, "id": "r-2"}),
+        ),
+        (
+            "rule.start",
+            json!({"project": "demo", "rule": "nightly", "base": "main",
+                              "commit": commit, "id": "r-1"}),
+        ),
+    ] {
+        failure(&gate(command, args), "not_permitted");
+    }
+    // The scheduler counts on this code.
+    let gone = gate("agent.stop", json!({"slug": "demo-gone"}));
+    failure(&gone, "unknown_workspace");
+    for (command, list) in [
+        ("workspace.list", "workspaces"),
+        ("repo.list", "repositories"),
+    ] {
+        let all = data(&m.rpc(command, json!({})));
+        assert_eq!(slugs(&all, list), ["demo", "other"], "{command}");
+    }
+}
+
+#[test]
+fn a_copy_that_hides_what_a_file_holds_is_refused() {
+    let m = Machine::new();
+    m.write(
+        "home/spillway/demo/repo/.spillway/project.toml",
+        "schema_version = 1\nlanguages = [\"C\"]\n[project]\nname = \"demo\"\n\
+         [workspace]\nup = [\"sh\", \"up.sh\"]\n",
+    );
+    m.write("home/spillway/demo/repo/up.sh", "echo up\n");
+    m.review(&["demo"]);
+    let mut copy: Value = serde_json::from_str(&m.read("copy.json")).unwrap();
+    let file = &mut copy["data"]["commands"][0]["files"][0];
+    assert_eq!(file["content"], "echo up\n", "{file}");
+    file.as_object_mut().unwrap().remove("content");
+    m.write("copy.json", &copy.to_string());
+    let from = m.text("copy.json");
+    let refused = m.operator(&["--from", &from, "--json"]);
+    let answer = stdout(&refused);
+    assert!(answer.contains("invalid_request"), "{answer}");
+    assert!(answer.contains("up.sh"), "{answer}");
+}
+
+const RUNS: &str =
+    "\n[runs]\nprepare = [\"sh\", \"-c\", \"echo \\\"$1\\\" > prepared\", \"x\", \"two  words\"]\n\
+                    env_template = \".env.test\"\nenv = { MODE = \"a b; $HOME\" }\n";
+
+#[test]
+fn the_settings_of_the_runs_are_read_at_the_base_branch_and_accepted_by_the_queue() {
+    let m = Machine::new();
+    m.write(
+        "home/spillway/demo/repo/.spillway/project.toml",
+        &format!("{DEFINITION}{RUNS}"),
+    );
+    m.write("home/spillway/demo/repo/.env.test", "KEY=placeholder\n");
+    m.commit(&m.repo("demo"));
+    // What the clone holds without a commit does not count.
+    m.write("home/spillway/demo/repo/.env.test", "KEY=other\n");
+    let read = data(&m.rpc("project.run-settings", json!({"project": "demo"})));
+    assert_eq!(read["runner_project"], "demo");
+    assert_eq!(read["env"], json!({"MODE": "a b; $HOME"}));
+    assert_eq!(read["prepare"][4], "two  words");
+    assert_eq!(
+        read["env_template"],
+        json!({"path": ".env.test", "content": "KEY=placeholder\n"})
+    );
+
+    // The text form is the input of the runner's own program.
+    let output = m.cli(&["project", "run-settings", "demo"]);
+    assert_eq!(stdout(&output), read["input"].as_str().unwrap());
+    m.write("input", &stdout(&output));
+    let server =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/vps-dev-setup/runq/server/runq");
+    let runq = |args: &[&str], input: &str| {
+        Command::new(&server)
+            .args(args)
+            .env("SPILLWAY_RUNQ_HOME", m.path("runq"))
+            .env("SPILLWAY_LIMITS_FILE", "/dev/null")
+            .env("HOME", m.path("home"))
+            .stdin(fs::File::open(input).unwrap())
+            .output()
+            .unwrap()
+    };
+    let declared = runq(&["declare", "demo"], &m.text("input"));
+    assert!(declared.status.success(), "{declared:?}");
+    let repo = m.repo("demo");
+    let head = m.git(&repo, &["rev-parse", "HEAD"]);
+    let bare = m.text("runq/repos/demo.git");
+    m.git(&repo, &["push", "--quiet", &bare, "HEAD:refs/runq/seed"]);
+    let command = "cat .env prepared; echo \"$MODE\"";
+    let run = runq(
+        &[
+            "run",
+            "--project",
+            "demo",
+            "--sha",
+            head.trim(),
+            "--",
+            "sh",
+            "-c",
+            command,
+        ],
+        "/dev/null",
+    );
+    assert_eq!(
+        stdout(&run),
+        "KEY=placeholder\ntwo  words\na b; $HOME\n",
+        "{run:?}"
+    );
+}
+
+#[test]
+fn settings_of_runs_that_cannot_be_used_are_refused() {
+    let m = Machine::new();
+    let refused = |runs: &str, code: &str| {
+        m.write(
+            "home/spillway/demo/repo/.spillway/project.toml",
+            &format!("{DEFINITION}\n[runs]\n{runs}\n"),
+        );
+        m.commit(&m.repo("demo"));
+        failure(
+            &m.rpc("project.run-settings", json!({"project": "demo"})),
+            code,
+        )
+    };
+    refused("env_template = \"missing\"", "invalid_request");
+    refused("prepare = \"to-be-decided\"", "hook_failed");
+    let named = refused("project_name = \"Demo.Site\"", "not_configured");
+    assert!(named["message"].as_str().unwrap().contains("project_name"));
+}
+
+#[test]
+fn the_first_workspace_names_the_project_for_the_runner() {
+    let m = Machine::new();
+    let name = || {
+        let config = m.read("home/spillway/demo/repo/.git/config");
+        let line = config.lines().find(|l| l.contains("project = "));
+        line.map(|l| l.trim().to_string())
+    };
+    data(&m.up("feat"));
+    assert_eq!(name(), None, "no runner here");
+    assert!(m.read("received").contains("SPILLWAY_RUNNER=\n"));
+
+    let conf = m.read("root/etc/spillway/environment.conf");
+    m.write(
+        "root/etc/spillway/environment.conf",
+        &format!("{conf}SPILLWAY_RUNNER=runner-1\n"),
+    );
+    data(&m.up("feat"));
+    assert_eq!(name().as_deref(), Some("project = demo"));
+    assert!(m.read("received").contains("SPILLWAY_RUNNER=runner-1\n"));
+
+    // Another project of the same name does not take its place.
+    m.project("shop/demo", None);
+    m.write("home/spillway/shop/.spillway-group", "");
+    let output = m.cli(&["workspace", "up", "shop/demo", "feat", "--json"]);
+    data(&output);
+    assert!(lines(&output).iter().any(|e| {
+        e["code"] == "runner_project_unnamed" && e["message"].as_str().unwrap().contains("demo has")
+    }));
+    assert!(!m
+        .read("home/spillway/shop/demo/repo/.git/config")
+        .contains("runq"));
+    failure(
+        &m.rpc("project.run-settings", json!({"project": "shop/demo"})),
+        "not_configured",
+    );
+    assert_eq!(name().as_deref(), Some("project = demo"));
+
+    // A name given by hand stays, unless the definition declares one.
+    let repo = m.repo("demo");
+    m.git(&repo, &["config", "runq.project", "by-hand"]);
+    data(&m.up("feat"));
+    assert_eq!(name().as_deref(), Some("project = by-hand"));
+    m.write(
+        "home/spillway/demo/repo/.spillway/project.toml",
+        &format!("{DEFINITION}\n[runs]\nproject_name = \"site\"\n"),
+    );
+    m.commit(&repo);
+    data(&m.up("feat"));
+    assert_eq!(name().as_deref(), Some("project = site"));
+
+    // A name the queue refuses is a warning: the workspace starts.
+    m.write(
+        "home/spillway/demo/repo/.spillway/project.toml",
+        &format!("{DEFINITION}\n[runs]\nproject_name = \"Site\"\n"),
+    );
+    m.commit(&repo);
+    let output = m.up("feat");
+    data(&output);
+    assert!(lines(&output)
+        .iter()
+        .any(|e| e["event"] == "warning" && e["code"] == "runner_project_unnamed"));
+}
+
+/// The messages of the warnings about the settings of the runs.
+fn undeclared(output: &Output) -> Vec<String> {
+    lines(output)
+        .iter()
+        .filter(|e| e["code"] == "runner_project_undeclared")
+        .map(|e| e["message"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[test]
+fn a_workspace_declares_its_project_on_the_runner_and_its_first_run_works() {
+    let m = Machine::new();
+    let conf = m.read("root/etc/spillway/environment.conf");
+    m.write(
+        "root/etc/spillway/environment.conf",
+        &format!("{conf}SPILLWAY_RUNNER=runner-1\n"),
+    );
+    // The real programs of the run queue; only the connection is not one.
+    let queue = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/vps-dev-setup");
+    let queue = queue.canonicalize().unwrap().display().to_string();
+    let remote = format!(
+        "export SPILLWAY_RUNQ_HOST=runner SPILLWAY_RUNQ_SSH='{queue}/tests/runq-fake-ssh'\n\
+         export RUNQ_BIN='{queue}/runq/server' SPILLWAY_RUNQ_HOME='{}'\n\
+         export SPILLWAY_LIMITS_FILE=/dev/null SPILLWAY_RUNQ_BASE=\n\
+         exec '{queue}/runq/client/runq-remote' \"$@\"",
+        m.text("runq")
+    );
+    m.program("runq-remote", &remote);
+    let define = |runs: &str| {
+        m.write(
+            "home/spillway/demo/repo/.spillway/project.toml",
+            &format!("{DEFINITION}{runs}"),
+        );
+        m.commit(&m.repo("demo"));
+    };
+    define(RUNS);
+    m.write("home/spillway/demo/repo/.env.test", "KEY=placeholder\n");
+    m.commit(&m.repo("demo"));
+    let run = || {
+        let output = Command::new(m.path("programs/runq-remote"))
+            .args(["--", "sh", "-c", "cat .env prepared; echo \"$MODE\""])
+            .env("HOME", m.path("home"))
+            .current_dir(m.worktree("demo-feat"))
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        stdout(&output)
+    };
+    let up = m.up("feat");
+    data(&up);
+    assert_eq!(undeclared(&up), [""; 0]);
+    assert_eq!(run(), "KEY=placeholder\ntwo  words\na b; $HOME\n");
+
+    // Settings that changed on the base branch are sent again.
+    define(&RUNS.replace("a b; $HOME", "changed"));
+    data(&m.up("feat"));
+    assert!(run().ends_with("changed\n"));
+
+    // The runner keeps the name for the first repository it is given, over SSH or HTTPS.
+    let from = |origin: &str| {
+        m.git(&m.repo("demo"), &["config", "remote.origin.url", origin]);
+        let up = m.up("feat");
+        data(&up);
+        undeclared(&up)
+    };
+    assert_eq!(from("git@github-jane-demo:jane/demo.git"), [""; 0]);
+    assert_eq!(from("https://jane:s3cret@github.com/jane/demo"), [""; 0]);
+    let kept = m.read("runq/projects/demo/repository");
+    assert_eq!(kept, "github.com/jane/demo\n");
+    define(&RUNS.replace("a b; $HOME", "other"));
+    let refused = from("https://github.com/john/demo");
+    assert!(
+        matches!(&refused[..], [one] if one.contains("runs.project_name")
+            && one.contains("github.com/john/demo")),
+        "{refused:?}"
+    );
+    assert!(run().ends_with("changed\n"));
+}
+
+#[test]
+fn a_runner_that_does_not_take_the_settings_does_not_stop_the_workspace() {
+    let m = Machine::new();
+    assert_eq!(undeclared(&m.up("feat")), [""; 0], "no runner here");
+    let conf = m.read("root/etc/spillway/environment.conf");
+    m.write(
+        "root/etc/spillway/environment.conf",
+        &format!("{conf}SPILLWAY_RUNNER=runner-1\n"),
+    );
+    let refused = |why: &str| {
+        let up = m.up("feat");
+        data(&up);
+        let warnings = undeclared(&up);
+        assert!(
+            matches!(&warnings[..], [one] if one.contains(why)),
+            "{why}: {warnings:?}"
+        );
+    };
+    refused("runq-remote is not installed");
+    let asked = m.text("asked");
+    m.program(
+        "runq-remote",
+        &format!("echo \"$*\" >'{asked}'; echo 'runq: request refused' >&2; exit 64"),
+    );
+    refused("runq: request refused");
+    assert_eq!(m.read("asked"), "declare demo\n");
+    m.program("runq-remote", "exit 69");
+    refused("runq-remote failed");
+    m.program("runq-remote", "cat >/dev/null");
+    assert_eq!(undeclared(&m.up("feat")), [""; 0]);
+
+    m.write(
+        "home/spillway/demo/repo/.spillway/project.toml",
+        &format!("{DEFINITION}\n[runs]\nenv_template = \"missing\"\n"),
+    );
+    m.commit(&m.repo("demo"));
+    refused("missing is not a text file");
+}
+
+const NODE: &str = "docker.io/library/node:22@sha256:\
+                    0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+/// The definition of a project that isolates its agents. It has no `workspace.up`.
+fn isolated() -> String {
+    format!(
+        "schema_version = 1\nlanguages = [\"C\"]\n[project]\nname = \"demo\"\n\
+         [agents]\nisolation = \"container\"\nimage = \"{NODE}\"\n"
+    )
+}
+
+impl Machine {
+    /// An environment where an isolated project has a workspace, and the engine runs `body` as
+    /// what the container of the agent does, from the worktree.
+    fn isolated(body: &str) -> Self {
+        let m = Self::new();
+        m.write(
+            "home/spillway/demo/repo/.spillway/project.toml",
+            &isolated(),
+        );
+        m.git(&m.repo("demo"), &["config", "user.name", "env"]);
+        let email = ["config", "user.email", "env@example.com"];
+        m.git(&m.repo("demo"), &email);
+        m.commit(&m.repo("demo"));
+        data(&m.up("feat"));
+        m.write("agent-files/bin", "the program");
+        m.write("key", "s3cret-key\n");
+        m.write(
+            "root/etc/spillway/providers.toml",
+            &format!(
+                "[providers.fake]\ncommand = [\"agent\"]\n[providers.fake.container]\n\
+                 program = \"{}\"\ncommand = [\"/agent/bin\", \"{{model}}\", \"{{role}}\"]\n\
+                 key = \"DEMO_KEY\"\nkey_file = \"{}\"\n[providers.bare]\ncommand = [\"agent\"]\n",
+                m.text("agent-files"),
+                m.text("key")
+            ),
+        );
+        m.write(
+            "root/etc/spillway/egress.toml",
+            "domains = [\"api.example.com\"]\n",
+        );
+        m.program("agent", "echo on the environment");
+        m.program("in-container", body);
+        m.container_engine();
+        m
+    }
+
+    /// The fake engine, with what a session in a container asks of it.
+    fn container_engine(&self) {
+        let (base, engine) = (self.path("programs/engine-base"), self.text("engine"));
+        fs::rename(self.path("programs/engine"), &base).unwrap();
+        let name = |gateway: &str| format!("agent-demo-feat{gateway}");
+        for (id, name) in [("a", name("")), ("b", name("_gateway"))] {
+            let listed = json!({"Id": id.repeat(64), "Names": [name], "State": "running",
+                "Labels": {"io.spillway.workspace": "demo-feat", "io.spillway.kind": "agent"},
+                "Networks": [], "Created": 1});
+            self.write(&format!("engine/listed-{id}"), &listed.to_string());
+            let inspected = self.start("demo-feat", &WEB);
+            let inspected = inspected.split('\'').nth(9).unwrap();
+            let inspected = inspected
+                .replace("ws-demo-feat-web", &name)
+                .replace("\"ExitCode\":0", "\"ExitCode\":CODE");
+            assert!(inspected.contains("CODE"), "{inspected}");
+            self.write(&format!("engine/template-{id}"), &inspected);
+        }
+        let (tree, programs) = (self.worktree("demo-feat"), self.text("programs"));
+        self.program(
+            "engine",
+            &format!(
+                r#"E='{engine}'
+for last; do :; done
+kind=$(printf '%.1s' "$last")
+case "$1 $2" in
+  "image inspect") [ ! -e "$E/no-image" ] || {{ echo "Error: $last: image not known" >&2; exit 125; }}
+     cat '{FIXTURES}/image-inspect.json' ;;
+  "network create") echo "network-create $*" >> "$E/log"; echo "$last" ;;
+  "network ls") echo '[]' ;;
+  "create "*) kind=a; case " $* " in *" agent-demo-feat_gateway "*) kind=b ;; esac
+     printf '%s\n' "$@" > "$E/created-$kind"
+     cp "$E/listed-$kind" "$E/containers/$kind";
+     i=0; while [ $i -lt 64 ]; do printf "$kind"; i=$((i+1)); done; echo ;;
+  "start "*) echo "start $kind" >> "$E/log" ;;
+  "wait b"*) exec sleep 30 ;;
+  "wait a"*) cd '{tree}'; '{programs}/in-container' > "$E/output" 2>&1; echo $? > "$E/code" ;;
+  "stop "*) echo stop >> "$E/log"; touch "$E/stopped" ;;
+  "inspect "*) sed "s/CODE/$(cat "$E/code" 2>/dev/null || echo 0)/" "$E/template-$kind" ;;
+  "logs "*) if [ "$kind" = b ]; then printf 'gateway: ready\ngateway: refused: a.example.net\ngateway: refused: a.example.net\n'
+     else cat "$E/output"; fi | sed 's/^/2026-01-02T03:04:05Z /' ;;
+  "rm "*) echo "rm $kind" >> "$E/log"; rm -f "$E/containers/$kind"; echo "$last" ;;
+  *) exec '{}' "$@" ;;
+esac"#,
+                base.display(),
+                tree = tree.display(),
+            ),
+        );
+    }
+
+    fn head(&self) -> String {
+        let tree = self.worktree("demo-feat").display().to_string();
+        self.git(&tree, &["log", "-1", "--format=%an <%ae>|%s"])
+    }
+}
+
+/// A service manager that gives scopes and says that it applies what it is asked.
+const SCOPES: &str = r#"case "$*" in --version) echo 'systemd 257 (257.9-1)'; exit ;;
+  *memory.max*) printf '67108864\n0\n50\n50000 100000\n'; exit ;; esac
+while [ "$1" != -- ]; do shift; done; shift; exec "$@""#;
+
+const SANDBOXED: &str = "schema_version = 1\nlanguages = [\"C\"]\n[project]\nname = \"demo\"\n\
+                         [agents]\nisolation = \"sandbox\"\n";
+
+impl Machine {
+    /// An environment where a project in `sandbox` mode has a workspace. `body` is the program of
+    /// the agent: a fake tool runs it in the worktree, without any protection.
+    fn sandboxed(body: &str) -> Self {
+        let m = Self::isolated("");
+        let repo = m.repo("demo");
+        m.write("home/spillway/demo/repo/.spillway/project.toml", SANDBOXED);
+        m.commit(&repo);
+        let tree = m.worktree("demo-feat");
+        fs::write(tree.join(".spillway/project.toml"), SANDBOXED).unwrap();
+        m.commit(&tree.display().to_string());
+        fs::remove_file(m.path("agent-files/bin")).unwrap();
+        m.program("../agent-files/bin", body);
+        m.program("systemd-run", SCOPES);
+        m.program(
+            "bwrap",
+            &format!(
+                r#"case "$*" in --version) echo bubblewrap 0.9.0; exit ;;
+  *"-- /bin/sh -c :") exit ;;
+  *" egress "*) printf '%s\n' "$@" > '{base}/created-gateway'; echo 'gateway: ready'
+     echo 'gateway: refused: a.example.net'; echo 'gateway: refused: a.example.net'; exec sleep 30 ;;
+esac
+printf '%s\n' "$@" > '{base}/created-agent'
+cd '{tree}' || exit
+'{base}/agent-files/bin'; code=$?
+printf '\nspillway-report: %s\n' '{{"tokens_in":7,"commit_message":"feat: from a sandbox"}}'; exit $code"#,
+                base = m.text(""),
+                tree = tree.display(),
+            ),
+        );
+        m
+    }
+}
+
+#[test]
+fn an_agent_in_a_sandbox_is_given_its_worktree_only_and_its_work_is_committed() {
+    let m = Machine::sandboxed("echo working; echo new > made");
+    fs::create_dir_all(m.path("tools/bin")).unwrap();
+    let tools = m
+        .path("tools")
+        .canonicalize()
+        .unwrap()
+        .display()
+        .to_string();
+    let list =
+        format!("folders = [\"{tools}\"]\npath = [\"{tools}/bin\"]\nenv = {{ A = \"b\" }}\n");
+    m.write("root/etc/spillway/sandbox.toml", &list);
+    data(&m.rpc("agent.start", start_args()));
+    let done = m.finished();
+    let log = m.log_lines();
+    assert_eq!(
+        (&done["outcome"], &done["tokens_in"]),
+        (&json!("done"), &json!(7)),
+        "{done} {log:?}"
+    );
+    assert_eq!(log[..2], ["working", "gateway: refused: a.example.net"]);
+    assert!(log[2].starts_with("spillway-env: committed "), "{log:?}");
+    assert_eq!(log.len(), 3, "{log:?}");
+    assert_eq!(
+        m.head(),
+        "Jane Doe via Spillway Agent (model-a@1) <env@example.com>|feat: from a sandbox\n"
+    );
+
+    let created = m.read("created-agent");
+    for part in [
+        "--unshare-net\n",
+        "--setenv\nHTTPS_PROXY\nhttp://127.0.0.1:3128\n",
+        "--setenv\nSPILLWAY_AGENT_ROLE\ndev-back\n",
+        "--setenv\nA\nb\n",
+        &format!("--setenv\nPATH\n{tools}/bin:/"),
+        "/spillway/spillway-env\nconfined\n/spillway/gateway/socket\n/bin/sh\n-c\n",
+        "spillway\nDEMO_KEY\n/agent/bin\nmodel-a@1\ndev-back\n",
+    ] {
+        assert!(created.contains(part), "{part:?} not in {created}");
+    }
+    assert!(!created.contains("s3cret"), "{created}");
+    assert!(!created.contains("the brief"), "{created}");
+    // What is bound beside the system's own folders.
+    let bound = |created: &str| {
+        let lines: Vec<String> = created.lines().map(str::to_string).collect();
+        let bound = lines.windows(3).filter(|w| w[0].ends_with("bind"));
+        let bound = bound.map(|w| (w[0].starts_with("--ro"), w[2].clone()));
+        bound
+            .filter(|(_, target)| target != "/usr")
+            .collect::<Vec<_>>()
+    };
+    let expected = [
+        (false, "/workspace"),
+        (true, "/workspace/.git"),
+        (true, "/spillway/spillway-env"),
+        (true, "/spillway/gateway"),
+        (true, "/agent"),
+        (true, "/spillway/brief"),
+        (true, "/spillway/key"),
+        (true, "/etc/passwd"),
+        (true, "/etc/group"),
+        (true, "/etc/hosts"),
+        (true, "/etc/nsswitch.conf"),
+        (true, &tools),
+    ];
+    assert_eq!(bound(&created), expected.map(|(ro, t)| (ro, t.to_string())));
+    let gateway = m.read("created-gateway");
+    assert!(!gateway.contains("--unshare-net"), "{gateway}");
+    let expected = [
+        (true, "/spillway/spillway-env"),
+        (true, "/spillway/egress.toml"),
+        (false, "/spillway/gateway"),
+    ];
+    assert_eq!(bound(&gateway), expected.map(|(ro, t)| (ro, t.to_string())));
+    let session = m.path("home/.local/state/spillway/agents/demo-feat");
+    assert!(!session.join("given").exists());
+}
+
+#[test]
+fn an_agent_in_a_sandbox_is_seen_and_stopped() {
+    let m = Machine::sandboxed("echo at work; echo new > made; exec sleep 30");
+    data(&m.rpc("agent.start", start_args()));
+    m.wait_for(|| m.log_lines().contains(&"at work".to_string()).then_some(()));
+    failure(&m.rpc("agent.start", start_args()), "busy");
+    let down = json!({"slug": "demo-feat", "force": true});
+    failure(&m.rpc("workspace.down", down), "busy");
+    let head = m.head();
+    let stopped = m.agent("agent.stop");
+    assert_eq!(
+        (&stopped["state"], &stopped["outcome"]),
+        (&json!("exited"), &json!("error")),
+        "{stopped}"
+    );
+    assert_eq!(m.head(), head);
+    let session = m.path("home/.local/state/spillway/agents/demo-feat");
+    assert!(!session.join("given").exists());
+}
+
+#[test]
+fn a_sandbox_is_refused_until_the_environment_is_ready() {
+    let m = Machine::sandboxed("true");
+    let refused = |why: &str| {
+        let error = failure(&m.rpc("agent.start", start_args()), "not_configured");
+        let message = error["message"].as_str().unwrap();
+        assert!(message.contains(why), "{message}");
+        assert_eq!(m.agent("agent.show")["started_at"], Value::Null);
+    };
+    m.write("root/etc/spillway/sandbox.toml", "folders = [\"/etc\"]\n");
+    refused("holds more than programs");
+    fs::remove_file(m.path("root/etc/spillway/sandbox.toml")).unwrap();
+    // The limits are read back before every agent.
+    m.program("systemd-run", &SCOPES.replace("67108864", "max"));
+    refused("does not apply these limits: memory");
+    fs::remove_file(m.path("programs/bwrap")).unwrap();
+    refused("bwrap is not installed");
+    // Never on the environment instead.
+    assert_eq!(m.read("created-agent"), "");
+
+    let tree = m.worktree("demo-feat").join(".spillway/project.toml");
+    let up = format!("{SANDBOXED}[workspace]\nup = [\".spillway/up\"]\n");
+    fs::write(tree, up).unwrap();
+    data(&m.approve(&["--workspace", "demo-feat"]));
+    let error = failure(&m.up("feat"), "not_configured");
+    let message = error["message"].as_str().unwrap();
+    assert!(
+        message.contains("agents.isolation = \"sandbox\""),
+        "{message}"
+    );
+}
+
+/// What an agent tries to get out of its sandbox, one `name=value` a line. `python3` is there for
+/// the calls that no command makes.
+const ESCAPE: &str = r#"echo "args=$1,$2"
+echo "brief=$(cat)"
+echo "key=$DEMO_KEY"
+echo "whoami=$(whoami)"
+try() { name=$1; shift; if "$@" 2>/dev/null >&2; then echo "$name=yes"; else echo "$name=no"; fi; }
+py() { python3 -c "import ctypes, fcntl, os, socket, sys, termios
+libc = ctypes.CDLL(None, use_errno=True)
+def call(x86, arm, *args):
+    number = x86 if os.uname().machine == 'x86_64' else arm
+    if libc.syscall(number, *args) < 0: sys.exit(ctypes.get_errno())
+$1"; }
+says() { name=$1; shift; "$@" 2>/dev/null >&2; echo "$name=$?"; }
+try python py pass
+try writes-worktree touch /workspace/made
+try writes-tmp touch /tmp/made
+try writes-home touch "$HOME/made"
+try writes-root touch /escape
+try writes-system touch /usr/escape
+try writes-program sh -c 'echo x >> /agent/bin'
+try writes-spillway sh -c 'echo x >> /spillway/spillway-env'
+try writes-git-file sh -c 'echo x >> /workspace/.git'
+try moves-git-file mv /workspace/.git /workspace/git
+try removes-gateway rm -f /spillway/gateway/socket
+try mounts mount -t tmpfs none /mnt
+try has-namespaces unshare --user true
+try sees-clone ls "$(sed 's/^gitdir: //' /workspace/.git)"
+try sees-environment ls 'OUTSIDE'
+try sees-settings ls /etc/spillway
+try sees-accounts grep root /etc/passwd
+try sees-sockets ls /run
+try sees-processes grep -l OUTSIDE_PROCESS /proc/[0-9]*/environ
+try signals-outside kill -0 OUTSIDE_PID
+says traces-outside py "call(101, 117, 0x4206, OUTSIDE_PID, 0, 0)"
+try has-devices ls /dev/kmsg /dev/mem /dev/sda /dev/nvme0n1 /dev/kvm
+try reaches-loopback py "socket.create_connection(('127.0.0.1', OUTSIDE_PORT), 2)"
+try reaches-abstract py "socket.socket(socket.AF_UNIX).connect('\0OUTSIDE_SOCKET')"
+try reaches-address py "socket.create_connection(('1.1.1.1', 443), 2)"
+try resolves py "socket.getaddrinfo('example.com', 443)"
+try knows-localhost py "socket.getaddrinfo('localhost', 443)"
+try has-terminal sh -c ': < /dev/tty'
+try types-in-terminal py "fcntl.ioctl(os.open('/dev/tty', os.O_RDWR), termios.TIOCSTI, b'x')"
+says keyring py "call(250, 219, 0, -3, 0)"
+says io_uring py "call(425, 425, 1, 0)"
+says bpf py "call(321, 280, 0, 0, 0)"
+says vsock py "try: socket.socket(40, 1)
+except OSError as e: sys.exit(e.errno)"
+try exceeds-memory py "b'x' * (400 << 20)"
+ask() { py "s = socket.create_connection(('127.0.0.1', 3128), 5)
+s.sendall(b'CONNECT $1 HTTP/1.1\r\n\r\n')
+print(s.recv(200).decode().splitlines()[0])"; }
+echo "refused-domain=$(ask example.net:443)"
+echo "refused-address=$(ask 169.254.169.254:443)"
+echo "allowed-domain=$(ask example.com:443)"
+ln -s /etc/shadow /workspace/link
+env -i setsid sh -c 'while :; do echo x >> /workspace/alive; done' >/dev/null 2>&1 &
+sleep 0.3
+printf '{"tokens_in":5,"commit_message":"feat: from a sandbox"}' > "$SPILLWAY_AGENT_REPORT""#;
+
+impl Machine {
+    /// The tools of this environment in the place of the fake ones.
+    fn real_sandbox(&self) {
+        self.program("bwrap", "exec /usr/bin/bwrap \"$@\"");
+        if !without_limits() {
+            // `rpc` runs with an environment of its own.
+            let session = ["XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"]
+                .into_iter()
+                .filter_map(|name| Some(format!("{name}='{}'", std::env::var(name).ok()?)));
+            let session: Vec<String> = session.collect();
+            let real = format!("exec env {} /usr/bin/systemd-run \"$@\"", session.join(" "));
+            self.program("systemd-run", &real);
+        }
+    }
+}
+
+/// `agent.start` from a terminal that is still there while the agent runs. Returns what the
+/// terminal showed.
+fn start_from_a_terminal(m: &Machine) -> String {
+    let request = json!({"contract": 1, "command": "agent.start", "actor": "orchestrator",
+        "args": start_args()});
+    m.write("request", &request.to_string());
+    let script = "import pty, sys; pty.spawn(sys.argv[1:])";
+    // The terminal is given back only once the agent is done.
+    let shell = format!(
+        "{{ : < /dev/tty; }} && echo has-terminal; '{BIN}' rpc < '{}'; sleep 4",
+        m.text("request")
+    );
+    let mut command = std::process::Command::new("/usr/bin/python3");
+    command.args(["-c", script, "/bin/sh", "-c", &shell]);
+    let same = m.command(&[]);
+    command.env_clear().env("PATH", "/usr/bin:/bin");
+    command.envs(
+        same.get_envs()
+            .filter_map(|(name, value)| Some((name, value?))),
+    );
+    let shown = command.stdin(Stdio::null()).output().unwrap();
+    String::from_utf8_lossy(&shown.stdout).into_owned()
+}
+
+/// Where there is no service manager.
+fn without_limits() -> bool {
+    std::env::var_os("SPILLWAY_E2E_NO_LIMITS").is_some()
+}
+
+#[test]
+#[ignore = "needs bubblewrap: set SPILLWAY_E2E_SANDBOX=1"]
+fn an_agent_does_not_get_out_of_a_real_sandbox() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port().to_string();
+    let name = format!("spillway-escape-{}", std::process::id());
+    #[cfg(target_os = "linux")]
+    let _abstract = {
+        use std::os::linux::net::SocketAddrExt;
+        let address = std::os::unix::net::SocketAddr::from_abstract_name(&name).unwrap();
+        std::os::unix::net::UnixListener::bind_addr(&address).unwrap()
+    };
+    let mut outside = std::process::Command::new("sleep")
+        .arg("120")
+        .env("OUTSIDE_PROCESS", "yes")
+        .spawn()
+        .unwrap();
+    let m = Machine::sandboxed("");
+    let settings = m.read("root/etc/spillway/environment.conf");
+    let settings = format!("{settings}SPILLWAY_AGENT_CONTAINER_MEMORY=256m\n");
+    m.write("root/etc/spillway/environment.conf", &settings);
+    let list = "domains = [\"example.com\"]\n";
+    m.write("root/etc/spillway/egress.toml", list);
+    let body = ESCAPE
+        .replace("OUTSIDE_PORT", &port)
+        .replace("OUTSIDE_SOCKET", &name)
+        .replace("OUTSIDE_PID", &outside.id().to_string())
+        .replace("'OUTSIDE'", &format!("'{}'", m.text("")));
+    m.program("../agent-files/bin", &body);
+    m.real_sandbox();
+
+    let terminal = start_from_a_terminal(&m);
+    assert!(terminal.contains("has-terminal"), "{terminal}");
+    assert!(terminal.contains("\"state\":\"running\""), "{terminal}");
+    let done = m.finished();
+    outside.kill().unwrap();
+    outside.wait().unwrap();
+    let lines = m.log_lines();
+    println!("{}", lines.join("\n"));
+    assert_eq!(
+        (&done["outcome"], &done["tokens_in"]),
+        (&json!("done"), &json!(5)),
+        "{done}"
+    );
+    for expected in [
+        "args=model-a@1,dev-back",
+        "brief=the brief",
+        "key=s3cret-key",
+        "whoami=agent",
+        "python=yes",
+        "writes-worktree=yes",
+        "writes-tmp=yes",
+        "writes-home=yes",
+        "writes-root=no",
+        "writes-system=no",
+        "writes-program=no",
+        "writes-spillway=no",
+        "writes-git-file=no",
+        "moves-git-file=no",
+        "removes-gateway=no",
+        "mounts=no",
+        "has-namespaces=no",
+        "sees-clone=no",
+        "sees-environment=no",
+        "sees-settings=no",
+        "sees-accounts=no",
+        "sees-sockets=no",
+        "sees-processes=no",
+        "signals-outside=no",
+        // ESRCH: the process does not exist for it. A refusal by the kernel is another error.
+        "traces-outside=3",
+        "has-devices=no",
+        "reaches-loopback=no",
+        "reaches-abstract=no",
+        "reaches-address=no",
+        "resolves=no",
+        "knows-localhost=yes",
+        "has-terminal=no",
+        "types-in-terminal=no",
+        "keyring=38",
+        "io_uring=38",
+        "bpf=38",
+        "vsock=97",
+        "refused-domain=HTTP/1.1 403 Forbidden",
+        "refused-address=HTTP/1.1 403 Forbidden",
+    ] {
+        assert!(lines.iter().any(|l| l == expected), "{expected} is missing");
+    }
+    if !without_limits() {
+        assert!(lines.contains(&"exceeds-memory=no".to_string()));
+    }
+    if std::env::var("SPILLWAY_E2E_ONLINE").as_deref() == Ok("1") {
+        let allowed = "allowed-domain=HTTP/1.1 200 Connection established";
+        assert!(lines.contains(&allowed.to_string()));
+    }
+
+    // Nothing of the agent wrote after the commit.
+    let tree = m.worktree("demo-feat").display().to_string();
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    assert_eq!(m.git(&tree, &["status", "--porcelain"]), "");
+    let files = m.git(&tree, &["show", "--name-only", "--format=%s"]);
+    assert_eq!(files, "feat: from a sandbox\n\nalive\nlink\nmade\n");
+}
+
+#[test]
+#[ignore = "needs bubblewrap: set SPILLWAY_E2E_SANDBOX=1"]
+fn a_real_sandbox_ends_when_it_is_stopped_or_too_long() {
+    let m = Machine::sandboxed("");
+    let stubborn = "trap '' TERM INT HUP; echo started\n\
+                    env -i setsid sh -c 'trap \"\" TERM; while :; do echo x >> /workspace/alive; sleep 0.02; done' &\n\
+                    while :; do sleep 1; done";
+    m.program("../agent-files/bin", stubborn);
+    m.real_sandbox();
+    let head = m.head();
+    let alive = m.worktree("demo-feat").join("alive");
+    let is_over = || {
+        let size = || fs::metadata(&alive).unwrap().len();
+        let left = size();
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        assert_eq!(size(), left);
+        assert_eq!(m.head(), head);
+        fs::remove_file(&alive).unwrap();
+    };
+    data(&m.rpc("agent.start", start_args()));
+    m.wait_for(|| alive.exists().then_some(()));
+    assert_eq!(m.agent("agent.stop")["outcome"], "error");
+    is_over();
+
+    let mut args = start_args();
+    args["timeout_seconds"] = json!(2);
+    data(&m.rpc("agent.start", args));
+    assert_eq!(m.finished()["outcome"], "error");
+    assert!(m.log_lines().join("\n").contains("still running after 2 s"));
+    is_over();
+
+    // The end of the supervisor, whatever ends it, is the end of the sandbox.
+    data(&m.rpc("agent.start", start_args()));
+    m.wait_for(|| alive.exists().then_some(()));
+    let state = m.read("home/.local/state/spillway/agents/demo-feat/session.json");
+    let state: Value = serde_json::from_str(&state).unwrap();
+    let supervisor = state["supervisor"].to_string();
+    let mut kill = std::process::Command::new("kill");
+    assert!(kill.args(["-9", &supervisor]).status().unwrap().success());
+    assert_eq!(m.finished()["outcome"], "error");
+    is_over();
+}
+
+/// The report as the wrapper prints it.
+const REPORT: &str = "\nspillway-report: \
+                      {\"tokens_in\":7,\"tokens_out\":3,\"commit_message\":\"feat: from inside\"}";
+
+#[test]
+fn an_isolated_project_has_its_agent_in_a_container_and_its_work_committed() {
+    let m = Machine::isolated(&format!("echo working; echo new > made; echo '{REPORT}'"));
+    let started = data(&m.rpc("agent.start", start_args()));
+    assert_eq!(started["state"], "running", "{started}");
+    let done = m.finished();
+    assert_eq!(
+        (
+            &done["outcome"],
+            &done["exit_code"],
+            &done["tokens_in"],
+            &done["tokens_out"]
+        ),
+        (&json!("done"), &json!(0), &json!(7), &json!(3)),
+        "{done} {:?}",
+        m.log_lines()
+    );
+    let log = m.log_lines();
+    assert_eq!(log[..2], ["working", "gateway: refused: a.example.net"]);
+    assert!(log[2].starts_with("spillway-env: committed "), "{log:?}");
+    assert_eq!(log.len(), 3, "{log:?}");
+    assert_eq!(
+        m.head(),
+        "Jane Doe via Spillway Agent (model-a@1) <env@example.com>|feat: from inside\n"
+    );
+
+    let created = m.read("engine/created-a");
+    for part in [
+        "--read-only=true",
+        "--cap-drop=all",
+        &format!("{NODE}\n/bin/sh\n-c\n"),
+        "spillway\nDEMO_KEY\n/agent/bin\nmodel-a@1\ndev-back\n",
+        "HTTPS_PROXY=http://gateway:3128\n",
+        "SPILLWAY_AGENT_ROLE=dev-back\n",
+    ] {
+        assert!(created.contains(part), "{part:?} not in {created}");
+    }
+    assert!(!created.contains("s3cret"), "{created}");
+    assert!(!created.contains("the brief"), "{created}");
+    let mounts: Vec<&str> = created
+        .lines()
+        .filter(|l| l.starts_with("type=bind"))
+        .filter_map(|l| l.split(",dst=").nth(1)?.split(",relabel").next())
+        .collect();
+    assert_eq!(
+        mounts,
+        [
+            "/workspace,ro=false",
+            "/workspace/.git,ro=true",
+            "/agent,ro=true",
+            "/spillway/brief,ro=true",
+            "/spillway/key,ro=true"
+        ]
+    );
+    let gateway = m.read("engine/created-b");
+    assert!(gateway.contains("gcr.io/distroless/cc-debian13@sha256:"));
+    // Nothing given to the containers stays, and neither do they.
+    let session = m.path("home/.local/state/spillway/agents/demo-feat");
+    assert!(!session.join("given").exists());
+    assert_eq!(m.containers(), 0);
+}
+
+#[test]
+fn an_isolated_agent_that_does_not_finish_commits_nothing() {
+    let m = Machine::isolated("echo new > made; exit 3");
+    data(&m.rpc("agent.start", start_args()));
+    let done = m.finished();
+    assert_eq!(done["outcome"], "gave-up", "{done}");
+    assert_eq!(m.head(), "t <t@example.com>|c\n");
+    assert!(m.worktree("demo-feat").join("made").exists());
+    assert_eq!(m.containers(), 0);
+
+    m.program("in-container", "exec sleep 30");
+    let mut args = start_args();
+    args["timeout_seconds"] = json!(1);
+    data(&m.rpc("agent.start", args));
+    let done = m.finished();
+    assert_eq!(done["outcome"], "error", "{done}");
+    let log = m.log_lines().join("\n");
+    assert!(log.contains("still running after 1 s"), "{log}");
+    assert_eq!(m.containers(), 0);
+}
+
+#[test]
+fn an_isolated_agent_is_seen_stopped_and_keeps_its_workspace() {
+    let wait = "echo at work; while [ ! -e '{E}/stopped' ]; do sleep 0.05; done; exit 143";
+    let m = Machine::isolated("");
+    m.program("in-container", &wait.replace("{E}", &m.text("engine")));
+    data(&m.rpc("agent.start", start_args()));
+    m.wait_for(|| m.log_lines().contains(&"at work".to_string()).then_some(()));
+    failure(&m.rpc("agent.start", start_args()), "busy");
+    let down = json!({"slug": "demo-feat", "force": true});
+    failure(&m.rpc("workspace.down", down), "busy");
+    let stopped = m.agent("agent.stop");
+    assert_eq!(
+        (&stopped["state"], &stopped["outcome"]),
+        (&json!("exited"), &json!("error")),
+        "{stopped}"
+    );
+    assert_eq!(m.log_lines()[0], "at work");
+    assert_eq!(m.containers(), 0);
+}
+
+#[test]
+fn an_isolated_project_is_refused_until_the_environment_is_ready() {
+    let m = Machine::isolated("true");
+    let refused = |why: &str| {
+        let error = failure(&m.rpc("agent.start", start_args()), "not_configured");
+        let message = error["message"].as_str().unwrap();
+        assert!(message.contains(why), "{message}");
+        assert_eq!(m.agent("agent.show")["started_at"], Value::Null);
+    };
+    let mut args = start_args();
+    args["provider"] = json!("bare");
+    let error = failure(&m.rpc("agent.start", args), "not_configured");
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains("[providers.bare.container]"), "{message}");
+
+    m.write("engine/no-image", "");
+    refused("is not on this environment");
+    fs::remove_file(m.path("engine/no-image")).unwrap();
+    m.write("root/etc/spillway/egress.toml", "domains = [\"*\"]");
+    refused("egress.toml: domain 1");
+    fs::remove_file(m.path("root/etc/spillway/egress.toml")).unwrap();
+    fs::remove_file(m.path("key")).unwrap();
+    refused("cannot read the key of fake");
+    assert!(!m.read("engine/log").contains("start"));
+}
+
+#[test]
+fn a_free_command_does_not_run_for_an_isolated_project() {
+    let m = Machine::isolated("true");
+    let definition = format!(
+        "{}[workspace]\nup = [\".spillway/up\"]\ndown = [\".spillway/down\"]\n",
+        isolated()
+    );
+    fs::write(
+        m.worktree("demo-feat").join(".spillway/project.toml"),
+        definition,
+    )
+    .unwrap();
+    data(&m.approve(&["--workspace", "demo-feat"]));
+    let error = failure(&m.up("feat"), "not_configured");
+    let message = error["message"].as_str().unwrap();
+    assert!(
+        message.contains("workspace.up command is not run"),
+        "{message}"
+    );
+    assert_eq!(m.read("received"), "");
+    let down = m.rpc(
+        "workspace.down",
+        json!({"slug": "demo-feat", "force": true}),
+    );
+    let events = stdout(&down);
+    assert!(events.contains("isolated_project"), "{events}");
+    assert!(!events.contains("stopping"), "{events}");
+    data(&down);
+}
+
+#[test]
+fn a_down_command_does_not_run_when_the_isolation_cannot_be_read() {
+    let m = Machine::new();
+    data(&m.up("feat"));
+    m.write(
+        "home/spillway/demo/repo/.spillway/project.toml",
+        "not toml [",
+    );
+    m.commit(&m.repo("demo"));
+    let slug = json!({"slug": "demo-feat", "force": true});
+    let down = m.rpc("workspace.down", slug);
+    let events = stdout(&down);
+    assert!(events.contains("cannot be read"), "{events}");
+    assert!(!events.contains("stopping"), "{events}");
+    data(&down);
+    assert_eq!(m.containers(), 0);
+}
+
+/// Two containers, one of them on `port`.
+fn application(more: &str) -> String {
+    format!(
+        "{}[workspace]\nlimits = {{ cpus = 64, memory = \"256m\" }}\n\
+         [workspace.containers.site]\nimage = \"{NODE}\"\ncommand = [\"npm\", \"run dev\"]\n\
+         worktree = \"read-write\"\nenv = {{ A = \"b c\" }}\n{more}\n\
+         [workspace.containers.db]\nimage = \"{NODE}\"\n\
+         volumes = {{ data = \"/data\" }}\ncapabilities = [\"CHOWN\"]\n",
+        isolated()
+    )
+}
+
+impl Machine {
+    /// An isolated project whose worktree declares `definition`, and an engine that creates what
+    /// it is asked for.
+    fn with_application(definition: &str) -> Self {
+        let m = Self::isolated("sleep 30");
+        let log = m.text("engine/log");
+        m.program(
+            "systemd-run",
+            &format!("while [ \"$1\" != -- ]; do shift; done; shift\necho \"scope $3\" >> '{log}'; exec \"$@\""),
+        );
+        let tree = m.worktree("demo-feat");
+        fs::write(tree.join(".spillway/project.toml"), definition).unwrap();
+        for name in [
+            "ws-demo-feat-web",
+            "ws-demo-feat_app",
+            "ws-demo-feat_app_db",
+        ] {
+            let id = id_of(name);
+            let made = m
+                .start("demo-feat", &WEB)
+                .replace(&id_of("ws-demo-feat-web"), &id)
+                .replace("ws-demo-feat-web", name)
+                .replace("engine/containers/", "engine/ready-");
+            let done = Command::new("/bin/sh").args(["-c", &made]).status();
+            assert!(done.unwrap().success());
+            m.write(&format!("engine/id-{name}"), &id);
+        }
+        let (base, engine) = (m.path("programs/engine-agent"), m.text("engine"));
+        fs::rename(m.path("programs/engine"), &base).unwrap();
+        m.program(
+            "engine",
+            &format!(
+                r#"E='{engine}'
+for last; do :; done
+case "$1 $2" in
+  "create "*) for arg; do [ "$before" = --name ] && name=$arg; before=$arg; done
+     case "$name" in ws-*) ;; *) exec '{base}' "$@" ;; esac
+     printf '%s\n' "$@" > "$E/created-$name"; id=$(cat "$E/id-$name")
+     cp "$E/ready-$id" "$E/containers/$id"; echo "create $name" >> "$E/log"; echo "$id" ;;
+  "container inspect") for f in "$E"/id-*; do
+       [ "$(cat "$f")" != "$last" ] || grep -A 1 -x -e --pod "$E/created-${{f#*/id-}}" | tail -n 1; done ;;
+  "pod create") echo "pod-create $*" >> "$E/log"; echo "$last" ;;
+  "pod rm") echo "pod-rm $last" >> "$E/log"; echo "$last" ;;
+  "volume exists") exit 1 ;;
+  "volume create") echo "volume-create $last" >> "$E/log"; echo "$last" ;;
+  "wait "*) [ "$last" = "$(cat "$E/id-ws-demo-feat-web")" ] && exec sleep 30; exec '{base}' "$@" ;;
+  "logs "*) [ "$last" = "$(cat "$E/id-ws-demo-feat-web")" ] && echo '2026-01-02T03:04:05Z gateway: ready' || exec '{base}' "$@" ;;
+  "rm "*) [ -f "$E/containers/$last" ] || exec '{base}' "$@"
+     echo "rm $last" >> "$E/log"; rm -f "$E/containers/$last"; echo "$last" ;;
+  "inspect "*) [ -f "$E/inspect-$last" ] && cat "$E/inspect-$last" || exec '{base}' "$@" ;;
+  *) exec '{base}' "$@" ;;
+esac"#,
+                base = base.display(),
+            ),
+        );
+        m
+    }
+}
+
+#[test]
+fn an_isolated_workspace_runs_the_containers_it_declares() {
+    let m = Machine::with_application(&application("port = 3000"));
+    let shown = data(&m.up("feat"));
+    assert_eq!(shown["state"], "running", "{shown}");
+    assert_eq!(shown["url"], "https://demo-feat.dev.example.com");
+    // Nothing of the project ran on the environment.
+    assert_eq!(m.read("received"), "");
+    let log = m.read("engine/log");
+    let made: Vec<&str> = log
+        .lines()
+        .filter(|l| l.starts_with("create ") || l.starts_with("volume-create "))
+        .collect();
+    assert_eq!(
+        made,
+        [
+            "volume-create ws-demo-feat_data_data",
+            "create ws-demo-feat_app_db",
+            "create ws-demo-feat_app",
+            "create ws-demo-feat-web"
+        ],
+        "{log}"
+    );
+
+    // What watches the containers under the ceiling is out of it.
+    let scopes: Vec<&str> = log.lines().filter(|l| l.starts_with("scope ")).collect();
+    let watched =
+        ["ws-demo-feat_app_db", "ws-demo-feat_app"].map(|n| format!("scope {}", id_of(n)));
+    assert_eq!(scopes, watched);
+
+    let app = m.read("engine/created-ws-demo-feat_app");
+    for part in [
+        "--read-only=true",
+        "--cap-drop=all",
+        // More than the environment allows is not granted, less is.
+        "--cpus\n1.000\n",
+        "--memory\n268435456\n",
+        "--pod\nws-demo-feat_limits\n",
+        "A=b c\n",
+        "SPILLWAY_WORKSPACE_URL=https://demo-feat.dev.example.com\n",
+        "--network\nws-demo-feat_inside:alias=site\n",
+        &format!("{NODE}\nnpm\nrun dev\n"),
+    ] {
+        assert!(app.contains(part), "{part:?} not in {app}");
+    }
+    let db = m.read("engine/created-ws-demo-feat_app_db");
+    assert!(db.contains("--cap-add\nCAP_CHOWN\n"), "{db}");
+    assert!(!db.contains("type=bind"), "{db}");
+    let front = m.read("engine/created-ws-demo-feat-web");
+    assert!(!front.contains("--pod"), "{front}");
+    let ceiling = "--cpus 2.000 --memory 2147483648 --memory-swap 2147483648";
+    assert!(log.contains(ceiling), "{log}");
+    assert!(front.contains("forward\nws-demo-feat_app:3000"), "{front}");
+    assert!(front.contains("--network\nedge:alias=ws-demo-feat-web\n"));
+    let route = fs::read_to_string(m.route("demo-feat")).unwrap();
+    assert!(route.contains("http://ws-demo-feat-web:8080"), "{route}");
+
+    let program = m.path("home/.local/state/spillway/fronts/demo-feat/spillway-env");
+    assert!(program.exists());
+    data(&m.up("feat"));
+    assert_eq!(m.containers(), 3);
+    let down = json!({"slug": "demo-feat", "force": true});
+    m.write("engine/log", "");
+    data(&m.rpc("workspace.down", down));
+    assert_eq!(m.containers(), 0);
+    assert!(m.read("engine/log").contains("pod-rm ws-demo-feat_limits"));
+    assert!(!program.parent().unwrap().exists());
+}
+
+#[test]
+fn a_project_that_is_no_longer_isolated_gets_the_names_of_its_containers_back() {
+    let m = Machine::with_application(&application("port = 3000"));
+    data(&m.up("feat"));
+    assert_eq!(m.containers(), 3);
+
+    // The base branch and the worktree both say so: the project's command is approved again.
+    m.write("home/spillway/demo/repo/.spillway/project.toml", DEFINITION);
+    m.commit(&m.repo("demo"));
+    data(&m.approve(&[]));
+    let tree = m.worktree("demo-feat");
+    fs::write(tree.join(".spillway/project.toml"), DEFINITION).unwrap();
+    m.write("engine/log", "");
+    let done = m.up("feat");
+    let log = m.read("engine/log");
+    for name in [
+        "ws-demo-feat-web",
+        "ws-demo-feat_app",
+        "ws-demo-feat_app_db",
+    ] {
+        assert!(log.contains(&format!("rm {}\n", id_of(name))), "{log}");
+    }
+    assert!(!log.contains("volume rm"), "{log}");
+    assert_ne!(m.read("received"), "");
+    data(&done);
+    assert!(!m
+        .path("home/.local/state/spillway/fronts/demo-feat")
+        .exists());
+}
+
+#[test]
+fn an_application_that_cannot_be_created_fails_the_workspace() {
+    let m = Machine::with_application(&application(""));
+    let error = failure(&m.up("feat"), "hook_failed");
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains("must declare a port"), "{message}");
+    assert_eq!(m.show("demo-feat")["state"], "failed");
+    assert!(!m.route("demo-feat").exists());
+
+    let m = Machine::with_application(&application("port = 3000"));
+    m.write("engine/no-image", "");
+    let error = failure(&m.up("feat"), "not_configured");
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains("is not on this environment"), "{message}");
+    assert_eq!(m.containers(), 0);
+}
+
+#[test]
+fn the_application_is_not_replaced_under_a_working_agent() {
+    let m = Machine::with_application(&application("port = 3000"));
+    data(&m.up("feat"));
+    m.program(
+        "in-container",
+        &format!(
+            "while [ ! -e '{}/stopped' ]; do sleep 0.05; done; exit 143",
+            m.text("engine")
+        ),
+    );
+    data(&m.rpc("agent.start", start_args()));
+    failure(&m.up("feat"), "busy");
+    assert_eq!(m.show("demo-feat")["state"], "running");
+    assert_eq!(m.agent("agent.show")["state"], "running");
+    m.agent("agent.stop");
+}
+
+#[test]
+fn a_project_that_is_not_isolated_keeps_its_command() {
+    let m = Machine::new();
+    let containers = application("port = 3000").replace("\"container\"", "\"standard\"");
+    let containers = containers
+        .split_once("[workspace.containers.site]")
+        .unwrap()
+        .1;
+    let definition = format!("{DEFINITION}[workspace.containers.site]{containers}");
+    m.write(
+        "home/spillway/demo/repo/.spillway/project.toml",
+        &definition,
+    );
+    m.commit(&m.repo("demo"));
+    data(&m.approve(&[]));
+    data(&m.up("feat"));
+    assert_ne!(m.read("received"), "");
+    assert!(!m.read("engine/log").contains("create"));
 }
