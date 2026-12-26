@@ -15,6 +15,7 @@ use spillway_routing::plain;
 use spillway_ui_data::{Kind, Snapshot, Status, Store};
 
 use crate::app::{lock, now, App};
+use crate::approvals;
 use crate::{CommandError, Fleet, Member};
 
 const UNCONFIRMED: &str = "no host key confirmed: add it with 'spillway env add'";
@@ -34,6 +35,7 @@ fn empty(member: &Member, status: Status, reason: Option<String>) -> Snapshot {
         repositories: None,
         revoked_keys: Vec::new(),
         workspaces: None,
+        approvals: None,
     }
 }
 
@@ -89,6 +91,7 @@ fn read(fleet: &impl Fleet, member: &Member) -> Snapshot {
             ask::<Vec<Check>>(fleet, name, "environment.check", none(), Some("checks")).ok();
         snapshot.repositories =
             ask::<Vec<Repository>>(fleet, name, "repo.list", none(), Some("repositories")).ok();
+        snapshot.approvals = approvals::pending(fleet, name).ok();
     }
     if let Some(problem) = failed {
         snapshot.status = status_of(&problem);

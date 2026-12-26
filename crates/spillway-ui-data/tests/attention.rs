@@ -153,6 +153,36 @@ fn an_unanswered_measure_or_check_keeps_the_occurrence() {
 }
 
 #[test]
+fn another_command_to_approve_is_another_notification() {
+    let mut one = environment("a", "ok", "running");
+    let waiting = |prints: &[&str]| {
+        let all: Vec<Value> = prints
+            .iter()
+            .map(|p| {
+                json!({"project": "demo", "command": "workspace.up", "workspaces": [],
+                       "fingerprint": p})
+            })
+            .collect();
+        serde_json::from_value(json!(all)).unwrap()
+    };
+    let mut onsets = Onsets::new();
+    let mut of = |approvals, now: &str| {
+        one.approvals = approvals;
+        let all = ids(std::slice::from_ref(&one), &mut onsets, now);
+        all.into_iter()
+            .find(|i| i.starts_with("a/commands/"))
+            .map(|i| i.split('/').skip(2).map(String::from).collect::<Vec<_>>())
+    };
+    assert_eq!(of(Some(waiting(&[])), "t0"), None);
+    let first = of(Some(waiting(&["x", "y"])), "t1").unwrap();
+    // The same ones, in another order, and after a reading that did not say.
+    assert_eq!(of(None, "t2"), None);
+    assert_eq!(of(Some(waiting(&["y", "x"])), "t3").unwrap(), first);
+    let other = of(Some(waiting(&["x", "z"])), "t4").unwrap();
+    assert_ne!(other[0], first[0]);
+}
+
+#[test]
 fn onsets_survive_a_restart() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("s/ui.sqlite");

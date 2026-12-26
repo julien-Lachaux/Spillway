@@ -43,6 +43,26 @@ async function opened(client: DataClient, hash: string): Promise<void> {
 }
 
 describe("reading the data again", () => {
+  it("does not replace what is being approved, unless asked", async () => {
+    const client = fakeClient();
+    const list = client.approvals;
+    let later = false;
+    client.approvals = vi.fn(async () => {
+      const found = await list();
+      return later ? { ...found, items: found.items.slice(1) } : found;
+    });
+    await opened(client, "#/approvals");
+    await expect.poll(() => document.querySelectorAll(".approval").length).toBeGreaterThan(1);
+    const count = document.querySelectorAll(".approval").length;
+    const before = vi.mocked(client.approvals).mock.calls.length;
+    later = true;
+    await vi.advanceTimersByTimeAsync(REFRESH_MS * 2);
+    expect(client.approvals).toHaveBeenCalledTimes(before);
+    expect(document.querySelectorAll(".approval")).toHaveLength(count);
+    await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(page.getByRole("button", { name: "Actualiser" }));
+    await expect.poll(() => document.querySelectorAll(".approval").length).toBe(count - 1);
+  });
+
   it("sees by itself that a machine went away", async () => {
     const { client, cut } = cuttable();
     await opened(client, "#/environments/dev-server-1");

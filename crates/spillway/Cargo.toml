@@ -27,6 +27,10 @@ toml = "1"
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", features = ["process"] }
 
+# Which process asks for the passphrase of the operator key.
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1", features = ["net"] }
+
 # Windows Credential Manager. Microsoft's bindings: declarations only, already locked.
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
@@ -37,6 +41,11 @@ windows-sys = { version = "0.61", features = [
 [[bin]]
 name = "spillway"
 path = "src/main.rs"
+
+# Its own `main`: `ssh` starts it to ask for a passphrase.
+[[test]]
+name = "operator"
+harness = false
 
 [dev-dependencies]
 # The fake data of the view must be what the core computes.

@@ -258,6 +258,7 @@ mod tests {
         fn new() -> Self {
             let dir = tempfile::tempdir().unwrap();
             let store = Store {
+                switches: crate::activation::Switches::Declared,
                 root: dir.path().join("state"),
             };
             store.prepare().unwrap();

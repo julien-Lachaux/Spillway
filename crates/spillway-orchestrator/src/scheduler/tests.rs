@@ -121,7 +121,10 @@ impl Environments for Fake {
             .push((environment.into(), command.into(), args.clone()));
         let mut stop = self.stop_during.lock().unwrap();
         if let Some((root, _)) = stop.take_if(|(_, during)| *during == command) {
-            let store = Store { root };
+            let store = Store {
+                root,
+                switches: crate::activation::Switches::Declared,
+            };
             let mut projects = store.projects().unwrap();
             projects.get_mut("demo").unwrap().stopped_at = Some("2026-12-23T10:00:00Z".into());
             store.save_projects(&projects).unwrap();
@@ -251,6 +254,7 @@ impl World {
         let dir = tempfile::tempdir().unwrap();
         let store = Store {
             root: dir.path().join("state"),
+            switches: crate::activation::Switches::Declared,
         };
         store.prepare().unwrap();
         let fake = Fake::default();

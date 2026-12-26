@@ -37,6 +37,29 @@ dev-back = { enabled = false }
 unit-tests = { enabled = true }
 e2e-tests = { enabled = true }
 
+[github]
+default_branch = "develop"
+
+# The two checks of the project's CI that report the reviews.
+[github.reviews]
+code = "Code review"
+security = "Security review"
+
+# One table per ruleset expected on GitHub.
+[[github.rules]]
+name = "Pull request before merge"
+branches = ["main", "develop"]
+pull_request = { approvals = 1 }
+reviews = true
+block_deletion = true
+block_force_push = true
+
+[[github.rules]]
+name = "Version tags"
+tags = ["v*"]
+block_deletion = true
+block_force_push = true
+
 [[open_questions]]
 field = "/tests/e2e/tool"
 question = "Which end-to-end test tool should the project use?"

@@ -26,6 +26,8 @@ pub enum Kind {
     Worktrees,
     /// The clones whose deploy key GitHub refused when it was last checked.
     RevokedKeys,
+    /// What the operator approved from this workstation, to say what changed since.
+    Approved,
 }
 
 impl Kind {
@@ -39,6 +41,7 @@ impl Kind {
             Self::Runs => "runs",
             Self::Worktrees => "worktrees",
             Self::RevokedKeys => "revoked-keys",
+            Self::Approved => "approved",
         }
     }
 }
