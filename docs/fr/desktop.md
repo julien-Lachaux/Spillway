@@ -124,7 +124,9 @@ Sur un environnement distant, cela utilise la clé de votre
   demande jamais.
 
 **Donnez une phrase secrète à cette clé, et ne la mettez jamais sur un environnement.** Sous Windows,
-l'application ne sait pas encore demander la phrase secrète : utilisez `ssh-agent`.
+l'application ne peut demander la phrase secrète qu'avec l'OpenSSH du système, 8.4 ou plus récent (`ssh -V`
+répond `OpenSSH_for_Windows`) : s'il est plus ancien, ou si le `ssh` de Git passe avant dans le `PATH`,
+mettez-le à jour ou changez l'ordre, ou utilisez `ssh-agent`. Sous macOS, utilisez `ssh-agent`.
 
 **Configuration > Approbations** permet d'utiliser `ssh-agent` à la place, désactivé par défaut. Tant que la clé
 est chargée, tout programme de votre compte peut l'utiliser, y compris un agent qui y tourne. Chargez-la avec
@@ -237,4 +239,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 4ecc5094c7b28e01fa6b303d7df36f309455982c -->
+<!-- translates: 446f227c4ce7af6eff184902ed586dd6b4440a97 -->

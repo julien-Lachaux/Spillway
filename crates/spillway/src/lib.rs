@@ -2,6 +2,8 @@
 //! the list of environments, the calls to them, the link to GitHub and the deployments. The
 //! command lines themselves stay in the binary.
 
+#[cfg(any(target_os = "linux", windows))]
+mod askpass;
 pub mod checks;
 pub mod client;
 // Used on Windows; its rules are tested everywhere.

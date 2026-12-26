@@ -31,11 +31,19 @@ rustix = { version = "1", features = ["process"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix = { version = "1", features = ["net"] }
 
-# Windows Credential Manager. Microsoft's bindings: declarations only, already locked.
+# Windows Credential Manager, and the pipe where the passphrase of the operator key is asked.
+# Microsoft's bindings: declarations only, already locked.
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
     "Win32_Security_Credentials",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_IO",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
 ] }
 
 [[bin]]

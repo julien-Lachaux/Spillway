@@ -79,7 +79,8 @@ jobs:
 
   # The client's Windows side, on x64 and ARM64: Windows Credential Manager, with real round
   # trips under test-only names on these throwaway runners. Library and binary only: the
-  # end-to-end tests use shell scripts as fakes.
+  # other end-to-end tests use shell scripts as fakes. The one of the operator key runs here with
+  # the OpenSSH of Windows, whose server is an optional part of the system.
   windows-client:
     name: ${{ matrix.name }}
     strategy:
@@ -112,6 +113,17 @@ jobs:
         run: cargo clippy --locked -p spillway -p spillway-project --lib --bins -- -D warnings
       - name: Test (unit tests)
         run: cargo test --locked -p spillway -p spillway-project --lib --bins
+      - name: The OpenSSH server of Windows
+        shell: pwsh
+        run: |
+          $sshd = "$env:SystemRoot\System32\OpenSSH\sshd.exe"
+          if (-not (Test-Path $sshd)) {
+            Get-WindowsCapability -Online -Name 'OpenSSH.Server*' | Add-WindowsCapability -Online
+          }
+          Get-Command ssh, $sshd | Format-List Source, Version
+      - name: Test (the operator key, end to end)
+        shell: pwsh
+        run: cargo test --locked -p spillway --test operator
 
   # Known advisories and the origin of the Rust dependencies (.github/deny.toml). A new advisory
   # can fail a change that did not touch the dependency. Read-only, as the whole workflow.

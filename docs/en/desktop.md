@@ -123,8 +123,10 @@ On a remote environment, this uses the key of your
 - turning on a [rule](orchestrator.md) of a remote orchestrator asks for it too. Turning one off
   never does.
 
-**Give this key a passphrase, and never put it on an environment.** On Windows, the passphrase
-cannot be asked by the application yet: use `ssh-agent`.
+**Give this key a passphrase, and never put it on an environment.** On Windows, the
+application can ask for the passphrase only with the OpenSSH of the system, 8.4 or later (`ssh -V`
+says `OpenSSH_for_Windows`): with an older one, or if the `ssh` of Git comes first in the `PATH`,
+update or reorder them, or use `ssh-agent`. On macOS, use `ssh-agent`.
 
 **Configuration > Approbations** can use `ssh-agent` instead, off by default. While the key is
 loaded, every program of your account can use it, an agent that runs there included. Load it with

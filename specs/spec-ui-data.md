@@ -205,9 +205,13 @@ itself is used.
   `key` of `[approvals]` in `ui.toml` give others. On the workstation, `project.approve` is called
   directly, with the declared actor.
 - **The passphrase** is an argument of `approve` and `rule_enable`, kept for that call. `ssh` starts
-  the application again as its `SSH_ASKPASS`, which asks for it on a socket in a folder of this
-  account; the core answers only a child of the `ssh` it started. It is never on disk, in a log, in
-  an argument or in the environment of a process. Linux only: elsewhere, `ssh_agent` is needed.
+  the application again as its `SSH_ASKPASS`, which asks for it on a channel that only this account
+  can open: a socket in a folder of this account on Linux; on Windows, a named pipe with a random
+  name, closed to the other accounts and to the network. The core answers only a child of the `ssh`
+  it started, once, and only the question about this key. It is never on disk, in a log, in an
+  argument or in the environment of a process. Windows needs its own OpenSSH, 8.4 or later: the
+  core checks `ssh -V` first, because an older one would wait on a console that nobody sees. On
+  macOS, `ssh_agent` is needed.
 - **`ssh_agent`** (`[approvals]`, off by default): the key comes from the agent, no passphrase is
   asked. The view warns before it is turned on.
 - What was approved is kept, contents included, in `last_state` (`approved`), to show the changes
