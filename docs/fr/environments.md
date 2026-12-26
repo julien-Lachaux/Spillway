@@ -14,7 +14,9 @@ spillway env add dev-server-1 agent@dev-server-1
 
 L'[application de bureau](desktop.md) fait la même chose depuis son écran « Ajouter un environnement ».
 
-Le nom est unique (lettres minuscules, chiffres, `-`), l'adresse est `utilisateur@serveur`. Joignez la
+Le nom est unique (lettres minuscules, chiffres, `-`). L'adresse est `utilisateur@serveur`, ou `serveur`
+seul quand `~/.ssh/config` donne l'utilisateur ; `serveur` peut être un `Host` de ce fichier. Avant votre
+confirmation, l'utilisateur, le serveur et le port que `ssh` utilisera vraiment sont affichés. Joignez la
 machine par votre réseau privé (Tailscale), avec une clé : aucun mot de passe n'est jamais demandé, et
 SSH ne doit rien avoir à demander. Un port ou un fichier de clé se règle dans `~/.ssh/config` pour le nom
 du serveur.
@@ -26,6 +28,17 @@ connexion ; si la machine est réinstallée, refaites `env rm` puis `env add`.
 
 L'essai de connexion a lieu avant la confirmation : votre clé s'authentifie auprès de la machine, et rien
 d'autre que `spillway-env version` n'y est lancé.
+
+Quand la machine ne peut pas être ajoutée, le message dit lequel de ces cas s'est produit :
+
+| Ce qui s'est passé | Que faire |
+| --- | --- |
+| Aucune machine n'a ce nom | vérifiez l'adresse, ou le `Host` dans `~/.ssh/config` |
+| La machine ne répond pas | vérifiez qu'elle est allumée, et sur le même réseau privé |
+| Elle refuse la clé SSH | vérifiez l'utilisateur, et que votre clé publique y est autorisée |
+| `spillway-env` n'est pas installé pour ce compte | [installez-le](install.md) sur la machine |
+| Elle a le `spillway-env` d'avant les binaires | migrez d'abord la machine |
+| Elle répond autre chose | regardez ce que `spillway-env version` y affiche |
 
 ## Commandes
 
@@ -93,4 +106,4 @@ sur l'environnement : lisez le résultat avec `spillway workspace ls`.
 `spillway env` réécrit la liste : les commentaires ajoutés à la main ne sont pas gardés. Une destination
 écrite à la main comme un texte (`"dev-server-2"`) est toujours lue par la revue hebdomadaire, mais les
 autres commandes n'agissent pas dessus tant que `env add` n'a pas confirmé sa clé.
-<!-- translates: ff19872e68bb7bd649e88e9347a313c6cafeb9c6 -->
+<!-- translates: a3f82ef87dfcd2bb19ebb5f98594a83fc9a919fd -->
