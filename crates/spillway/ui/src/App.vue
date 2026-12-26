@@ -481,6 +481,7 @@ watch(route, async () => {
         :client="client"
         :environments="environments"
         :environment="environment"
+        :tasks="tasks.items"
       />
       <template v-else>
         <p>{{ text.unknownEnvironment }}</p>

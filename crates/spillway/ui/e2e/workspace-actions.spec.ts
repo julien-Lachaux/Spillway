@@ -75,7 +75,12 @@ test("chooses in a drop-down of a dialog, where Escape closes the list first", a
 test("removes an environment and goes back to the list", async ({ page }) => {
   await open(page, "#/environments/dev-server-2");
   await button(page, "Retirer l'environnement").focus();
-  await holdAndConfirm(page);
+  await page.keyboard.down("Enter");
+  await expect(dialog(page)).toBeVisible();
+  await page.keyboard.up("Enter");
+  await expect(dialog(page)).toContainText("1 atelier");
+  await dialog(page).getByRole("textbox").fill("dev-server-2");
+  await dialog(page).getByRole("button", { name: "Retirer l'environnement" }).press("Enter");
   await expect(page.getByText("Environnement dev-server-2 retiré.")).toBeVisible();
   await expect(title(page)).toHaveText("Environnements");
   await expect(page.getByRole("link", { name: "dev-server-2", exact: true })).toHaveCount(0);

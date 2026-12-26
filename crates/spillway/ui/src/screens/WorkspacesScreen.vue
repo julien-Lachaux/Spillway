@@ -3,13 +3,10 @@ import PageHeader from "../components/PageHeader.vue";
 import { computed, nextTick, ref, shallowRef, useId, watch } from "vue";
 
 import SelectBox from "../components/SelectBox.vue";
-import ActionButton from "../components/ActionButton.vue";
-import RouteProbe from "../components/RouteProbe.vue";
-import WorkStatus from "../components/WorkStatus.vue";
+import Leftovers from "../components/Leftovers.vue";
 import WorkspaceTable, { type WorkspaceRow } from "../components/WorkspaceTable.vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, Reading, Route, Worktree } from "../data/types";
-import { dateTime } from "../format";
 import { environmentName, hasRole } from "../model";
 import { href } from "../route";
 import { text } from "../strings";
@@ -142,70 +139,14 @@ const leftovers = computed(() => {
   </div>
   <p v-else class="detail">{{ text.noWorkspace }}</p>
 
-  <section aria-labelledby="leftovers">
-    <h2 id="leftovers">{{ text.leftovers }}</h2>
-    <p v-if="listed === undefined" role="status">{{ text.loading }}</p>
-    <template v-else>
-      <p v-if="leftovers.unchecked.length" class="detail">{{ text.leftoversUnchecked(leftovers.unchecked.join(", ")) }}</p>
-      <p v-if="!leftovers.worktrees.length && !leftovers.routes.length" class="detail">{{ text.noLeftover }}</p>
-      <div v-else class="scroll" role="region" tabindex="0" :aria-label="text.leftoversTable">
-        <table>
-          <caption class="visually-hidden">{{ text.leftoversTable }}</caption>
-          <thead>
-            <tr>
-              <th v-for="column in text.leftoverColumns" :key="column" scope="col">{{ column }}</th>
-              <th scope="col">{{ text.actionsColumn }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="{ name, worktree, readAt } in leftovers.worktrees" :key="`${name}/${worktree.path}`">
-              <th scope="row">{{ text.leftoverWorktree }}</th>
-              <td><a :href="href('environments', name)">{{ name }}</a></td>
-              <td>
-                {{ worktree.project }} · {{ worktree.branch ?? "—" }}
-                <code class="detail">{{ worktree.path }}</code>
-              </td>
-              <td>
-                <WorkStatus :worktree="worktree" />
-                <span v-if="readAt" class="detail stale">{{ text.readOn(dateTime(readAt)) }}</span>
-              </td>
-              <td>
-                <span v-if="readAt || !answering(name)" class="detail">{{ text.noActionStale }}</span>
-                <ActionButton
-                  v-else
-                  :label="text.removeLeftover"
-                  :name="text.removeWorktreeName(worktree.path)"
-                  :done="text.worktreeRemoved"
-                  :confirm="{ title: text.removeWorktreeTitle, detail: text.removeWorktreeDetail(worktree.path) }"
-                  hold
-                  :action="() => removeAndList(() => client.removeWorktree(name, worktree.path))"
-                />
-              </td>
-            </tr>
-            <tr v-for="{ name, route } in leftovers.routes" :key="`${name}/${route.host}`">
-              <th scope="row">{{ text.leftoverRoute }}</th>
-              <td><a :href="href('environments', name)">{{ name }}</a></td>
-              <td><code>{{ route.url ?? route.host ?? "—" }}</code></td>
-              <td><span class="detail">{{ text.leftoverOrphan }}</span></td>
-              <td>
-                <span v-if="!answering(name)" class="detail">{{ text.noActionStale }}</span>
-                <span v-else-if="route.host === null" class="detail">{{ text.noAddress }}</span>
-                <template v-else>
-                  <RouteProbe :client="client" :environment="name" :host="route.host" />
-                  <ActionButton
-                    :label="text.removeLeftover"
-                    :name="text.removeRouteName(route.host)"
-                    :done="text.routeRemoved"
-                    :confirm="{ title: text.removeRouteTitle, detail: text.removeRouteDetail(route.host) }"
-                    hold
-                    :action="() => removeAndList(() => client.removeRoute(name, route.host!))"
-                  />
-                </template>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </template>
-  </section>
+  <Leftovers
+    :client="client"
+    :worktrees="leftovers.worktrees"
+    :routes="leftovers.routes"
+    :unchecked="leftovers.unchecked"
+    :loading="listed === undefined"
+    :answering="answering"
+    :removing="removeAndList"
+    show-environment
+  />
 </template>

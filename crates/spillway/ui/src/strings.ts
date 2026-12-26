@@ -749,3 +749,38 @@ export const text = {
     update: (name: string, version: string) => `Mise à jour ${version} non faite sur ${name}`,
   },
 };
+
+/** Detail screens, lists and creation forms: kept together. */
+export const roleHelp: Record<Role, string> = {
+  sensei: "Environnement principal : ce poste. Il porte l'interface, le jeton GitHub et le pilotage. Un seul, toujours local.",
+  dev: "Porte des ateliers et leurs agents.",
+  runner: "Exécute la file de runs déportés (vérifications, tests…), jusqu'à sa limite de runs en parallèle.",
+  orchestrator: "Peut porter l'orchestrateur d'un projet (en service s'il est distant).",
+};
+
+export const detailText = {
+  thresholdsLink: "Seuils",
+  limitsLink: "Limites",
+  workspacesAreAgents: "en cours = agents en parallèle",
+  runsNow: "en cours",
+  waitingRuns: (count: number) => `${count} en attente`,
+  ceiling: (value: number) => `plafond ${value} (root)`,
+  full: "limite atteinte",
+  clients: "Clients autorisés",
+  queued: (count: number) => `${count} dans la file`,
+  cores: (count: number) => `${count} cœur${count > 1 ? "s" : ""}`,
+  gigabytes: (used: number, total: number) => `${used} / ${total} Go`,
+  thresholdOf: (value: number, own: boolean) => `seuil ${value} %${own ? "" : " (global)"}`,
+  leftoverCounts: (worktrees: number, urls: number) =>
+    `${worktrees} worktree${worktrees > 1 ? "s" : ""}, ${urls} URL${urls > 1 ? "s" : ""}`,
+  gone: "Ce qui n'apparaîtra plus ici",
+  goneWorkspaces: (count: number | null) =>
+    count === null ? "Ses ateliers (nombre inconnu)" : `${count} atelier${count > 1 ? "s" : ""}`,
+  goneWorktrees: (count: number | null) =>
+    count === null ? "Ses worktrees (nombre inconnu)" : `${count} worktree${count > 1 ? "s" : ""}`,
+  goneProjects: (count: number | null) =>
+    count === null ? "Ses projets clonés (nombre inconnu)" : `${count} projet${count > 1 ? "s" : ""} cloné${count > 1 ? "s" : ""}`,
+  goneTasks: (count: number) =>
+    `${count} tâche${count > 1 ? "s" : ""} en cours ou en attente de son orchestrateur`,
+  typeToConfirm: (name: string) => `Pour confirmer, saisissez ${name}`,
+};

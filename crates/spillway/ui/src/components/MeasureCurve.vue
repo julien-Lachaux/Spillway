@@ -12,6 +12,9 @@ const props = defineProps<{
   /** Past values in percent, `time` in seconds; a missing step is a gap. */
   points: { time: number; percent: number }[];
   step: number;
+  /** For a detail screen: the value large, the curve wide, what it is made of below. */
+  large?: boolean;
+  detail?: string;
 }>();
 
 const width = 120;
@@ -40,15 +43,24 @@ const summary = computed(() => {
 </script>
 
 <template>
-  <div class="measure">
+  <div class="measure" :data-large="large ? '' : undefined">
     <span class="measure-name">{{ measure }}</span>
-    <svg v-if="points.length > 1" class="curve" :viewBox="`0 0 ${width} ${height}`" :width="width" :height="height" role="img" :aria-label="summary">
+    <span v-if="large" class="value-line">
+      <span class="mono">{{ value }} %</span>
+      <span v-if="value >= limit" class="alert" :data-saturated="value >= 100">
+        <span aria-hidden="true">▲</span> {{ value >= 100 ? text.saturated : text.above(limit) }}
+      </span>
+    </span>
+    <svg v-if="points.length > 1" class="curve" :viewBox="`0 0 ${width} ${height}`" :width="width" :height="height" :preserveAspectRatio="large ? 'none' : undefined" role="img" :aria-label="summary">
       <line class="curve-threshold" x1="0" :x2="width" :y1="y(limit)" :y2="y(limit)" />
       <polyline v-for="(line, index) in lines" :key="index" class="curve-line" :points="line" />
     </svg>
-    <span class="mono">{{ value }} %</span>
-    <span v-if="value >= limit" class="alert" :data-saturated="value >= 100">
-      <span aria-hidden="true">▲</span> {{ value >= 100 ? text.saturated : text.above(limit) }}
-    </span>
+    <template v-if="!large">
+      <span class="mono">{{ value }} %</span>
+      <span v-if="value >= limit" class="alert" :data-saturated="value >= 100">
+        <span aria-hidden="true">▲</span> {{ value >= 100 ? text.saturated : text.above(limit) }}
+      </span>
+    </template>
+    <span v-if="large && detail" class="detail">{{ detail }}</span>
   </div>
 </template>

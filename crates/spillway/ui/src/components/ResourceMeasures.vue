@@ -12,11 +12,16 @@ import {
   thresholds,
   thresholdsKey,
 } from "../model";
-import { text } from "../strings";
+import { detailText, text } from "../strings";
 import MeasureCurve from "./MeasureCurve.vue";
 
 /** CPU and memory of a reachable environment: last sample and the last 30 minutes. */
-const props = defineProps<{ client: DataClient; environment: EnvironmentSnapshot }>();
+const props = defineProps<{
+  client: DataClient;
+  environment: EnvironmentSnapshot;
+  /** The detailed form of a detail screen. */
+  large?: boolean;
+}>();
 
 const step = 60;
 const global = inject(thresholdsKey, ref(thresholds));
@@ -37,16 +42,22 @@ const measures = computed(() => {
   const stats = current.value;
   if (!stats) return [];
   const points = history.value?.points ?? [];
+  const gb = (bytes: number) => Math.round(bytes / 1024 ** 3);
+  const ownValues = props.environment.name === null ? undefined : own.value[props.environment.name];
+  const detail = (made: string, key: "cpu" | "memory") =>
+    `${made} · ${detailText.thresholdOf(limits.value[key], ownValues?.[key] !== undefined)}`;
   const seconds = (time: string) => Date.parse(time) / 1000;
   return [
     {
       measure: text.measure.cpu,
+      detail: detail(detailText.cores(stats.cpus), "cpu"),
       value: Math.round(stats.cpu_percent),
       limit: limits.value.cpu,
       points: points.map((p) => ({ time: seconds(p.time), percent: Math.round(p.cpu_percent_mean) })),
     },
     {
       measure: text.measure.memory,
+      detail: detail(detailText.gigabytes(gb(stats.mem_used_bytes), gb(stats.mem_total_bytes)), "memory"),
       value: memoryPercent(stats.mem_used_bytes, stats.mem_total_bytes),
       limit: limits.value.memory,
       points: points.map((p) => ({
@@ -63,6 +74,7 @@ const measures = computed(() => {
     v-for="measure in measures"
     :key="measure.measure"
     v-bind="measure"
+    :large="large"
     :step="step"
     :environment="environmentName(environment)"
   />
