@@ -4,6 +4,7 @@ import { computed, nextTick, onMounted, ref, useId, useTemplateRef, watch } from
 
 import symbol from "../assets/symbol-on-dark.svg";
 import BaseButton from "../components/BaseButton.vue";
+import BaseCard from "../components/BaseCard.vue";
 import SectionIcon from "../components/SectionIcon.vue";
 import GithubApp from "../components/GithubApp.vue";
 import StatusBadge from "../components/StatusBadge.vue";
@@ -122,7 +123,7 @@ async function finish(skipped: WelcomeStep[]): Promise<void> {
         </li>
       </ol>
 
-      <section class="card" :aria-labelledby="headingId">
+      <BaseCard :aria-labelledby="headingId">
         <h2 :id="headingId" ref="heading" tabindex="-1">{{ wizardText.steps[current].title }}</h2>
         <p class="detail">{{ wizardText.steps[current].detail }}</p>
 
@@ -151,7 +152,7 @@ async function finish(skipped: WelcomeStep[]): Promise<void> {
           </p>
           <p v-else><a class="btn" :href="href('new-project')">{{ text.newProject }}</a></p>
         </template>
-      </section>
+      </BaseCard>
 
       <p v-if="failure" role="alert" class="reason">{{ text.saveFailed }}</p>
       <div class="wizard-foot">

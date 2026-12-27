@@ -5,7 +5,9 @@ import type { ToApprove } from "../data/types";
 import { commandText } from "../model";
 import { href } from "../route";
 import { approvalText } from "../strings";
+import BaseBanner from "./BaseBanner.vue";
 import BaseButton from "./BaseButton.vue";
+import BaseCard from "./BaseCard.vue";
 import StatePill from "./StatePill.vue";
 
 const props = defineProps<{ item: ToApprove }>();
@@ -17,7 +19,7 @@ const read = computed(() => props.item.files.filter((f) => f.lines.length || f.o
 </script>
 
 <template>
-  <section class="card approval" :aria-labelledby="id">
+  <BaseCard class="approval" :aria-labelledby="id">
     <div class="approval-head">
       <h2 :id="id"><span class="mono">{{ item.command }}</span> · {{ item.project }}</h2>
       <BaseButton :name="approvalText.aloneName(item.command, item.project, item.environment)" @click="$emit('approve')">
@@ -53,10 +55,10 @@ const read = computed(() => props.item.files.filter((f) => f.lines.length || f.o
     </dl>
     <template v-for="file in read" :key="file.path">
       <h3>{{ (file.compared ? approvalText.changes : approvalText.content)(file.path) }}</h3>
-      <div v-if="file.omitted" class="banner" data-severity="warning">
+      <BaseBanner v-if="file.omitted" severity="warning">
         <p><strong>{{ approvalText.omittedTitle }}</strong> {{ approvalText.omitted[file.omitted] }}</p>
         <p class="detail">SHA-256 : <code>{{ file.sha256 }}</code></p>
-      </div>
+      </BaseBanner>
       <!-- Written by an agent: plain text only, never markup. -->
       <div v-else class="log diff" role="region" tabindex="0" :aria-label="(file.compared ? approvalText.changes : approvalText.content)(file.path)">
         <div v-for="(line, at) in file.lines" :key="at" :class="line.kind">
@@ -69,5 +71,5 @@ const read = computed(() => props.item.files.filter((f) => f.lines.length || f.o
       </div>
     </template>
     <p v-if="!read.length" class="detail">{{ item.argv_before ? approvalText.onlyCommand : approvalText.nothingToRead }}</p>
-  </section>
+  </BaseCard>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseCard from "../components/BaseCard.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
 import { computed, nextTick, shallowRef, watch } from "vue";
@@ -217,7 +218,7 @@ const tabs = computed(() => [
   </p>
 
   <div class="cards detail-cards">
-    <section class="card wide" aria-labelledby="card-resources">
+    <BaseCard class="wide" aria-labelledby="card-resources">
       <div class="card-head">
         <h2 id="card-resources">{{ text.cards.resources }}</h2>
         <a :href="href('configuration', 'alerts')">{{ detailText.thresholdsLink }}</a>
@@ -225,9 +226,9 @@ const tabs = computed(() => [
       <div class="resources">
         <ResourceMeasures :client="client" :environment="environment" large />
       </div>
-    </section>
+    </BaseCard>
 
-    <section class="card load" aria-labelledby="card-load">
+    <BaseCard class="load" aria-labelledby="card-load">
       <div class="card-head">
         <h2 id="card-load">{{ loadTitle }}</h2>
         <a :href="href('configuration', 'limits')">{{ detailText.limitsLink }}</a>
@@ -267,9 +268,9 @@ const tabs = computed(() => [
         </p>
       </template>
       <p v-if="!info || (dev && !environment.workspaces)" class="detail">{{ text.noLoad }}</p>
-    </section>
+    </BaseCard>
 
-    <section class="card" aria-labelledby="card-roles">
+    <BaseCard aria-labelledby="card-roles">
       <div class="card-head">
         <h2 id="card-roles">{{ text.cards.roles }}</h2>
         <RolesDialog
@@ -289,9 +290,9 @@ const tabs = computed(() => [
         </ul>
       </template>
       <p v-else class="detail">{{ text.noRole }}</p>
-    </section>
+    </BaseCard>
 
-    <section v-if="info" class="card" aria-labelledby="card-runs">
+    <BaseCard v-if="info" aria-labelledby="card-runs">
       <div class="card-head">
         <h2 id="card-runs">{{ runsCard }}</h2>
         <RunnerDialog
@@ -320,9 +321,9 @@ const tabs = computed(() => [
         </ul>
         <p v-else class="detail">{{ text.nobody }}</p>
       </template>
-    </section>
+    </BaseCard>
 
-    <section class="card" aria-labelledby="card-version">
+    <BaseCard aria-labelledby="card-version">
       <h2 id="card-version">{{ text.cards.version }}</h2>
       <p class="mono">{{ environment.version ?? text.unknown }}</p>
       <dl v-if="info">
@@ -336,11 +337,11 @@ const tabs = computed(() => [
         </template>
       </dl>
       <p v-for="warning in info?.warnings ?? []" :key="warning.code" class="reason">{{ warningText[warning.code] ?? warning.message }}</p>
-    </section>
+    </BaseCard>
 
     <IdentityCard :client="client" :environment="environment" :blocked="blocked" />
 
-    <section class="card" aria-labelledby="card-checks">
+    <BaseCard aria-labelledby="card-checks">
       <h2 id="card-checks">{{ text.cards.checks }}</h2>
       <ul v-if="environment.checks" class="checks">
         <li v-for="check in environment.checks" :key="check.id">
@@ -351,9 +352,9 @@ const tabs = computed(() => [
         </li>
       </ul>
       <p v-else class="detail">{{ text.noChecks }}</p>
-    </section>
+    </BaseCard>
 
-    <section class="card" aria-labelledby="card-connection">
+    <BaseCard aria-labelledby="card-connection">
       <h2 id="card-connection">{{ text.cards.connection }}</h2>
       <dl>
         <template v-if="environment.address">
@@ -377,7 +378,7 @@ const tabs = computed(() => [
           <dd class="mono">{{ info.url_scheme }}</dd>
         </template>
       </dl>
-    </section>
+    </BaseCard>
   </div>
 
   <TrustedRepositories v-if="dev" :key="environment.name" :client="client" :environment="environment" :tasks="tasks" />

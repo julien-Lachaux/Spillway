@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId } from "vue";
 
+import BaseBanner from "../components/BaseBanner.vue";
 import BaseButton from "../components/BaseButton.vue";
 import SelectBox from "../components/SelectBox.vue";
 import type { DataClient } from "../data/client";
@@ -110,13 +111,13 @@ const origin = (line: (typeof lines.value)[number]) =>
   <p v-else-if="all === null" class="reason">{{ text.unknown }}</p>
   <template v-else>
     <p v-if="all.missing.length" class="reason">{{ text.missing(all.missing.join(", ")) }}</p>
-    <div v-if="all.unreadable.length" class="banner" data-severity="warning">
+    <BaseBanner v-if="all.unreadable.length" severity="warning">
       <p>
         <strong>{{ journalText.unreadableTitle }}</strong>
         {{ all.unreadable.map((u) => journalText.unreadable(u.environment, u.lines)).join(", ") }}.
         {{ journalText.unreadableWhy }}
       </p>
-    </div>
+    </BaseBanner>
     <p v-if="lines.length === 0" class="detail">
       {{ all.missing.length || all.unreadable.length ? journalText.nothingRead : text.noJournal }}
     </p>

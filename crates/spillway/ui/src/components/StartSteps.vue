@@ -4,6 +4,7 @@ import { computed, ref, useId, watch } from "vue";
 
 import type { StartStep, Workspace } from "../data/types";
 import { startText } from "../strings";
+import BaseCard from "./BaseCard.vue";
 import StateSign from "./StateSign.vue";
 
 const props = defineProps<{
@@ -54,7 +55,7 @@ watch(
 <template>
   <!-- Always there: a live region added with its text is not announced. -->
   <p class="visually-hidden" role="status">{{ announcement }}</p>
-  <section v-if="shown" class="card" :aria-labelledby="id">
+  <BaseCard v-if="shown" :aria-labelledby="id">
     <h2 :id="id">{{ starting ? startText.title : startText.failedTitle }}</h2>
     <p v-if="at < 0" class="detail">{{ startText.unknownStep }}</p>
     <ol v-else class="stepper" :aria-labelledby="id">
@@ -67,5 +68,5 @@ watch(
         <span class="state" :class="{ reason: stateOf(index) === 'failed' }">{{ startText.state[stateOf(index)] }}</span>
       </li>
     </ol>
-  </section>
+  </BaseCard>
 </template>

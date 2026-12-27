@@ -4,6 +4,7 @@ import { onMounted, useTemplateRef } from "vue";
 
 import { guidedText } from "../strings";
 import BaseButton from "./BaseButton.vue";
+import BaseCard from "./BaseCard.vue";
 
 defineProps<{ title: string; /** Instead of « everything was checked ». */ say?: string; checked: { label: string; text: string }[] }>();
 const emit = defineEmits<{ finish: [] }>();
@@ -16,7 +17,7 @@ onMounted(() => heading.value?.focus());
   <div class="guided-end">
     <h1 ref="heading" tabindex="-1">{{ title }}</h1>
     <p class="say">{{ say ?? guidedText.allChecked }}</p>
-    <ul class="card">
+    <BaseCard as="ul">
       <li v-for="one in checked" :key="one.label">
         <span class="ok" aria-hidden="true">✓</span>
         <div>
@@ -24,7 +25,7 @@ onMounted(() => heading.value?.focus());
           <div class="detail">{{ one.text }}</div>
         </div>
       </li>
-    </ul>
+    </BaseCard>
     <p class="actions"><BaseButton large look="primary" @click="emit('finish')">{{ guidedText.finish }}</BaseButton></p>
   </div>
 </template>

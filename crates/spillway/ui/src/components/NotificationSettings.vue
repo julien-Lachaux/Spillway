@@ -6,6 +6,7 @@ import type { Configuration, Desktop, Notifications, Settings } from "../data/ty
 import { explain, type Explained } from "../failure";
 import { alertCases, alertsText } from "../strings";
 import BaseButton from "./BaseButton.vue";
+import BaseCard from "./BaseCard.vue";
 import FailureNote from "./FailureNote.vue";
 import ToggleSwitch from "./ToggleSwitch.vue";
 
@@ -62,7 +63,7 @@ async function test(): Promise<void> {
 </script>
 
 <template>
-  <div class="card">
+  <BaseCard as="div">
     <h3 :id="`${id}-cases`">{{ alertsText.when }}</h3>
     <p class="detail">{{ alertsText.scope }}</p>
     <ul :aria-labelledby="`${id}-cases`">
@@ -91,7 +92,7 @@ async function test(): Promise<void> {
     <p><BaseButton @click="test">{{ alertsText.test }}</BaseButton></p>
     <p role="status" class="detail">{{ said }}</p>
     <p v-if="failure"><FailureNote :failure="failure" /></p>
-  </div>
+  </BaseCard>
   <template v-if="chosen.tray && !noIcon">
     <h3>{{ alertsText.preview }}</h3>
     <div class="menu" role="img" :aria-label="alertsText.previewName(running, waiting)">

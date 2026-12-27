@@ -9,6 +9,7 @@ import { isShared } from "../model";
 import { href } from "../route";
 import { trustText as words } from "../strings";
 import { identityOf, isIsolated, isTrusted, type Place } from "../trust";
+import BaseBanner from "./BaseBanner.vue";
 import TechnicalDetail from "./TechnicalDetail.vue";
 import TrustButton from "./TrustButton.vue";
 
@@ -37,7 +38,7 @@ const cause = computed(() => {
 </script>
 
 <template>
-  <div class="banner" data-severity="warning">
+  <BaseBanner severity="warning">
     <p v-if="cause === 'over'">
       <strong>{{ words.wait.overTitle }}</strong> {{ words.wait.over }}
     </p>
@@ -58,5 +59,5 @@ const cause = computed(() => {
       </p>
       <p><TechnicalDetail :words="task.log.at(-1)!.message" /></p>
     </template>
-  </div>
+  </BaseBanner>
 </template>

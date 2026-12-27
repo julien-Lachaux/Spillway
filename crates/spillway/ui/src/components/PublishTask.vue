@@ -13,7 +13,9 @@ import { executionEnvironment, phaseOf } from "../model";
 import { explainStop, pullRequestUrl, STEPS } from "../publication";
 import { checksText, ownKeyText, publishText as words, text } from "../strings";
 import ActionButton from "./ActionButton.vue";
+import BaseBanner from "./BaseBanner.vue";
 import BaseButton from "./BaseButton.vue";
+import BaseCard from "./BaseCard.vue";
 import FailureNote from "./FailureNote.vue";
 import FormDialog from "./FormDialog.vue";
 import PublishDialog from "./PublishDialog.vue";
@@ -197,7 +199,7 @@ function stateOf(index: number): "good" | "failed" | "waiting" | "running" {
 </script>
 
 <template>
-  <section v-if="publication" class="card publish" aria-labelledby="publish-title">
+  <BaseCard v-if="publication" class="publish" aria-labelledby="publish-title">
     <h2 id="publish-title" ref="heading" tabindex="-1">{{ stop ? words.stopped : words.running }}</h2>
     <ol class="preflight">
       <li v-for="(step, index) in STEPS" :key="step" :data-state="stateOf(index)">
@@ -231,17 +233,17 @@ function stateOf(index: number): "good" | "failed" | "waiting" | "running" {
       </p>
       <p v-if="failure"><FailureNote :failure="failure" /></p>
     </template>
-  </section>
+  </BaseCard>
 
-  <div v-else-if="phase === 'ready'" class="banner split" data-severity="ok">
+  <BaseBanner v-else-if="phase === 'ready'" split severity="ok">
     <div>
       <p><strong>{{ words.readyTitle }}</strong></p>
       <p>{{ words.ready(place) }}</p>
     </div>
     <BaseButton v-if="reachable" look="primary" @click="asking = true">{{ words.open }}</BaseButton>
-  </div>
+  </BaseBanner>
 
-  <section v-else-if="phase === 'open'" class="card publish" aria-labelledby="publish-title">
+  <BaseCard v-else-if="phase === 'open'" class="publish" aria-labelledby="publish-title">
     <h2 id="publish-title" ref="heading" tabindex="-1">{{ words.openTitle(number) }}</h2>
     <p>{{ words.openDetail }}</p>
     <p class="publish-actions">
@@ -250,9 +252,9 @@ function stateOf(index: number): "good" | "failed" | "waiting" | "running" {
     </p>
     <p role="status" class="detail">{{ checking ? words.checking : seen }}</p>
     <p v-if="failure"><FailureNote :failure="failure" /></p>
-  </section>
+  </BaseCard>
 
-  <section v-else-if="phase === 'closed'" class="card publish" aria-labelledby="publish-title">
+  <BaseCard v-else-if="phase === 'closed'" class="publish" aria-labelledby="publish-title">
     <h2 id="publish-title" ref="heading" tabindex="-1">{{ words.closedTitle(number) }}</h2>
     <p>{{ words.closedDetail }}</p>
     <p v-if="reachable" class="publish-actions">
@@ -273,7 +275,7 @@ function stateOf(index: number): "good" | "failed" | "waiting" | "running" {
       <a v-if="url" class="inline" :href="url" target="_blank" rel="noreferrer">{{ words.reopen }}</a>
       <template v-else>{{ words.reopen }}</template>
     </p>
-  </section>
+  </BaseCard>
 
   <FormDialog v-if="opening && publication?.failure" :title="ownKeyText.title.open" @close="opening = false">
     <WorkstationKey

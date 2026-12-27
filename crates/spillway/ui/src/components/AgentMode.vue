@@ -18,6 +18,7 @@ import type { AgentMode, Isolation } from "../data/types";
 import { CommandFailure, explain, type Explained } from "../failure";
 import { href } from "../route";
 import { agentModeText as words, text } from "../strings";
+import BaseBanner from "./BaseBanner.vue";
 import BaseButton from "./BaseButton.vue";
 import FailureNote from "./FailureNote.vue";
 import LockedKey from "./LockedKey.vue";
@@ -162,7 +163,7 @@ async function openRequest(): Promise<void> {
     {{ " " }}
     <a v-if="unread.code === 'github_not_linked'" class="inline" :href="href('link-github')">{{ words.link }}</a>
   </p>
-  <div v-if="pending" class="banner" data-severity="info">
+  <BaseBanner v-if="pending" severity="info">
     <div>
       <p>
         <strong>{{ words.pending(pending.number) }}</strong>
@@ -172,7 +173,7 @@ async function openRequest(): Promise<void> {
       <p><BaseButton :name="words.openName(pending.number)" @click="openRequest">{{ words.open }}</BaseButton></p>
       <p v-if="openFailure"><FailureNote :failure="openFailure" /></p>
     </div>
-  </div>
+  </BaseBanner>
   <p v-if="pending || unread">
     <BaseButton look="ghost" :name="words.againName" :unavailable="reading" @click="reading || load()">
       {{ words.again }}
@@ -218,9 +219,9 @@ async function openRequest(): Promise<void> {
             {{ words.imageDeclared }} <code>{{ read.image }}</code>
           </p>
           <div role="status">
-            <div v-if="chosen !== 'standard' && read.has_up_command" class="banner" data-severity="warning">
+            <BaseBanner v-if="chosen !== 'standard' && read.has_up_command" severity="warning">
               <p>{{ words.commandsWarning }}</p>
-            </div>
+            </BaseBanner>
           </div>
           <p v-if="held" :id="`${id}-held`" class="detail">{{ held }}</p>
           <p v-if="failure"><FailureNote :failure="failure" /></p>

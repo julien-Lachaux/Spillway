@@ -11,6 +11,7 @@ import { href } from "../route";
 import { isCompared, needsFix, shownStates, worstFirst, type ShownState } from "../rulesets";
 import { rulesetText as words } from "../strings";
 import BaseButton from "./BaseButton.vue";
+import BaseCard from "./BaseCard.vue";
 import DeclareRules from "./DeclareRules.vue";
 import RulesetDetail from "./RulesetDetail.vue";
 import RulesetIcon from "./RulesetIcon.vue";
@@ -89,15 +90,15 @@ async function close(): Promise<void> {
       <a v-if="failure.code === 'github_not_linked'" class="inline" :href="href('link-github')">{{ words.link }}</a>
     </p>
     <template v-if="settings">
-      <p v-if="unknown" class="card">{{ unknown }}</p>
-      <div v-else-if="!settings.declared" class="card undeclared">
+      <BaseCard v-if="unknown" as="p">{{ unknown }}</BaseCard>
+      <BaseCard v-else-if="!settings.declared" as="div" class="undeclared">
         <div>
           <strong>{{ words.undeclared }}</strong>
           <p class="detail">{{ words.undeclaredDetail(rules.map((r) => r.name)) }}</p>
         </div>
         <DeclareRules :branch="settings.default_branch.actual" />
-      </div>
-      <div v-else class="card rulesets">
+      </BaseCard>
+      <BaseCard v-else as="div" class="rulesets">
         <p class="ruleset-counts">
           <span v-for="{ state, count } in counts" :key="state"><RulesetIcon :state="state" /> {{ words.count(count, state) }}</span>
         </p>
@@ -110,7 +111,7 @@ async function close(): Promise<void> {
             <RulesetRow v-for="rule in others" :key="keyOf(rule)" :data-rule="keyOf(rule)" :rule="rule" :offline="offline" @open="opened = rule" />
           </ul>
         </details>
-      </div>
+      </BaseCard>
     </template>
     <RulesetDetail v-if="detailed" :client="client" :repository="repository" :rule="detailed" :reader="reader" @close="close" />
   </section>

@@ -3,6 +3,7 @@
 // then described, and created only at the end of its brief.
 import { computed, nextTick, onMounted, reactive, ref, useId, useTemplateRef, watch } from "vue";
 
+import BaseBanner from "../components/BaseBanner.vue";
 import BaseButton from "../components/BaseButton.vue";
 import FailureNote from "../components/FailureNote.vue";
 import GithubRepositoryPicker from "../components/GithubRepositoryPicker.vue";
@@ -139,9 +140,9 @@ onMounted(async () => {
 <template>
   <p v-if="login === undefined" role="status">{{ text.githubChecking }}</p>
   <template v-else-if="login === null">
-    <div class="banner" data-severity="warning">
+    <BaseBanner severity="warning">
       <p><strong>{{ say.accountTitle }}</strong> {{ say.accountDetail }}</p>
-    </div>
+    </BaseBanner>
     <p><a class="btn primary" :href="href('link-github')">{{ text.linkGithub }}</a></p>
   </template>
 
@@ -181,9 +182,9 @@ onMounted(async () => {
           <span><strong>{{ say.visibility[kind].name }}</strong> <span class="detail">{{ say.visibility[kind].about }}</span></span>
         </label>
       </fieldset>
-      <div v-if="form.visibility === 'public'" class="banner" data-severity="warning">
+      <BaseBanner v-if="form.visibility === 'public'" severity="warning">
         <p>{{ say.publicWarning }}</p>
-      </div>
+      </BaseBanner>
     </template>
 
     <template v-else-if="step === 'what'">

@@ -13,6 +13,7 @@ import {
 import { computed, onUnmounted, ref, useId } from "vue";
 
 import { usePerform } from "../actions";
+import BaseBanner from "./BaseBanner.vue";
 import BaseButton from "./BaseButton.vue";
 import FailureNote from "./FailureNote.vue";
 import { explain, type Explained } from "../failure";
@@ -167,11 +168,11 @@ async function run(): Promise<void> {
             {{ confirm.detail }}
             <span v-if="confirm.warning" class="visually-hidden">{{ confirm.warning.title }}. {{ confirm.warning.detail }}</span>
           </AlertDialogDescription>
-          <div v-if="confirm.warning" class="banner" data-severity="warning">
+          <BaseBanner v-if="confirm.warning" severity="warning">
             <p><strong>{{ confirm.warning.title }}</strong></p>
             <p>{{ confirm.warning.detail }}</p>
             <p><a class="inline" :href="confirm.warning.href">{{ confirm.warning.link }}</a></p>
-          </div>
+          </BaseBanner>
           <template v-if="confirm.list">
             <p><strong>{{ confirm.list.heading }}</strong></p>
             <ul class="gone">

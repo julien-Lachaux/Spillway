@@ -7,13 +7,14 @@ import { dateTime } from "../format";
 import { environmentReason } from "../failure";
 import { environmentName } from "../model";
 import { text } from "../strings";
+import BaseBanner from "./BaseBanner.vue";
 import TechnicalDetail from "./TechnicalDetail.vue";
 
 defineProps<{ environment: EnvironmentSnapshot }>();
 </script>
 
 <template>
-  <div class="banner" :data-severity="environment.status === 'stale' ? 'danger' : 'warning'">
+  <BaseBanner :severity="environment.status === 'stale' ? 'danger' : 'warning'">
     <p v-if="environment.status === 'stale'">
       <strong>{{ text.unreachableTitle(environmentName(environment)) }}</strong>
       <!-- A machine that answered is not to be switched on. -->
@@ -29,5 +30,5 @@ defineProps<{ environment: EnvironmentSnapshot }>();
     </p>
     <ErrorHelp :code="environment.status === 'stale' ? (environment.code ?? 'unreachable') : 'incompatible_contract'" :words="environment.reason" />
     <p v-if="environment.reason"><TechnicalDetail :words="environment.reason" /></p>
-  </div>
+  </BaseBanner>
 </template>

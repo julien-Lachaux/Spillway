@@ -7,7 +7,9 @@ import { shortTime } from "../format";
 import { judge, useGithubSetup } from "../github-setup";
 import { githubSetupText, settingsText, text } from "../strings";
 import ActionButton from "./ActionButton.vue";
+import BaseBanner from "./BaseBanner.vue";
 import BaseButton from "./BaseButton.vue";
+import BaseCard from "./BaseCard.vue";
 import GithubApp from "./GithubApp.vue";
 import StatePill from "./StatePill.vue";
 
@@ -63,12 +65,12 @@ onMounted(refresh);
 <template>
   <div role="status">
     <p v-if="login === undefined">{{ text.githubChecking }}</p>
-    <div v-else-if="login === null && !linkFailure" class="banner" data-severity="warning">
+    <BaseBanner v-else-if="login === null && !linkFailure" severity="warning">
       <p><strong>{{ text.githubFirst }}</strong> {{ settingsText.githubFirstWhy }}</p>
-    </div>
+    </BaseBanner>
   </div>
   <!-- Shown for a link that no longer works too: this is where it is erased. -->
-  <div v-if="login || linkFailure" class="card narrow">
+  <BaseCard v-if="login || linkFailure" as="div" class="narrow">
     <dl class="pairs">
       <template v-if="account">
         <dt>{{ settingsText.linkedAccount }}</dt>
@@ -101,7 +103,7 @@ onMounted(refresh);
         :action="unlink"
       />
     </p>
-  </div>
+  </BaseCard>
   <p v-if="unlinked && !login" class="detail">{{ text.revoke }}</p>
   <GithubApp :client="client" heading="h3" :setup="setup" />
   <p class="detail">{{ settingsText.deployKeys }}</p>

@@ -4,6 +4,7 @@
 import { nextTick, reactive, ref, useId, useTemplateRef, watch } from "vue";
 
 import { usePerform } from "../actions";
+import BaseBanner from "../components/BaseBanner.vue";
 import BaseButton from "../components/BaseButton.vue";
 import DialogAction from "../components/DialogAction.vue";
 import type { DataClient } from "../data/client";
@@ -244,10 +245,10 @@ async function add(): Promise<void> {
       <p :id="`${id}-roles-hint`" class="detail">{{ say.rolesHint }}</p>
     </fieldset>
 
-    <div v-if="failure && !failure.field" class="banner">
+    <BaseBanner v-if="failure && !failure.field">
       <div role="alert"><p><strong>{{ failure.text }}</strong></p></div>
       <p v-if="failure.detail"><TechnicalDetail :words="failure.detail" /></p>
-    </div>
+    </BaseBanner>
     <DialogAction>
       <BaseButton type="submit" look="primary" :form="`${id}-test`" :unavailable="busy">{{ text.testConnection }}</BaseButton>
     </DialogAction>
@@ -268,10 +269,10 @@ async function add(): Promise<void> {
       <dd class="mono">{{ offered.fingerprint }}</dd>
     </dl>
     <p class="detail">{{ text.howToCheck }}</p>
-    <div v-if="offered.blocked" class="banner" data-severity="warning">
+    <BaseBanner v-if="offered.blocked" severity="warning">
       <p>{{ text.blockedAfter(offered.blocked) }}</p>
       <p>{{ say.rolesBlocked }}</p>
-    </div>
+    </BaseBanner>
     <label class="check">
       <input v-model="confirmed" type="checkbox" />
       {{ text.confirmFingerprint }}
@@ -297,10 +298,10 @@ async function add(): Promise<void> {
 
   <template v-else-if="step === 'roles'">
     <h2 ref="heading" tabindex="-1">{{ say.rolesFailedTitle(form.name) }}</h2>
-    <div v-if="failure" class="banner">
+    <BaseBanner v-if="failure">
       <div role="alert"><p>{{ failure.text }}</p></div>
       <p v-if="failure.detail"><TechnicalDetail :words="failure.detail" /></p>
-    </div>
+    </BaseBanner>
     <p class="actions">
       <a class="btn" :href="href('environments', form.name)">{{ say.openEnvironment }}</a>
       <BaseButton look="primary" :unavailable="busy" @click="attempt(text.connecting, () => askRoles(form.name))">

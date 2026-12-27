@@ -3,6 +3,8 @@ import { ref, useId } from "vue";
 
 import type { Settings } from "../data/types";
 import { approvalText, text } from "../strings";
+import BaseBanner from "./BaseBanner.vue";
+import BaseCard from "./BaseCard.vue";
 import OperatorDialog from "./OperatorDialog.vue";
 import ToggleSwitch from "./ToggleSwitch.vue";
 
@@ -28,7 +30,7 @@ async function toggle(): Promise<void> {
 </script>
 
 <template>
-  <div class="card">
+  <BaseCard as="div">
     <p class="detail">{{ approvalText.settingsAbout }}</p>
     <p class="setting">
       <span>
@@ -37,11 +39,11 @@ async function toggle(): Promise<void> {
       </span>
       <ToggleSwitch :on="sshAgent" :name="approvalText.agentSwitch" :aria-describedby="id" @click="toggle" />
     </p>
-  </div>
+  </BaseCard>
   <p v-if="failed" role="alert">{{ text.saveFailed }}</p>
-  <div v-if="sshAgent" class="banner" data-severity="warning">
+  <BaseBanner v-if="sshAgent" severity="warning">
     <p><strong>{{ approvalText.agentWarningTitle }}</strong> {{ approvalText.agentWarning }}</p>
-  </div>
+  </BaseBanner>
   <OperatorDialog
     v-if="asking"
     :title="approvalText.agentAsk"

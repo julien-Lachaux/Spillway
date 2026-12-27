@@ -7,6 +7,7 @@ import type { DataClient } from "../data/client";
 import type { DefinitionStatus } from "../data/types";
 import { href } from "../route";
 import { briefText as say } from "../strings";
+import BaseBanner from "./BaseBanner.vue";
 
 const props = defineProps<{ client: DataClient; repository: string }>();
 const status = ref<DefinitionStatus | null>(null);
@@ -17,11 +18,11 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div v-if="status && !status.pending && (!status.defined || status.left)" class="banner split" data-severity="warning">
+  <BaseBanner v-if="status && !status.pending && (!status.defined || status.left)" split severity="warning">
     <p>
       <strong>{{ status.defined ? say.left(status.left) : say.toWrite }}</strong>
       {{ status.defined ? say.draftDetail : say.toWriteDetail }}
     </p>
     <a class="btn primary" :href="href('brief', repository)">{{ status.defined ? say.complete : say.describe }}</a>
-  </div>
+  </BaseBanner>
 </template>

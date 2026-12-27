@@ -5,7 +5,9 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 
 import { usePerform } from "../actions";
 import ActionButton from "../components/ActionButton.vue";
+import BaseBanner from "../components/BaseBanner.vue";
 import BaseButton from "../components/BaseButton.vue";
+import BaseCard from "../components/BaseCard.vue";
 import CopyButton from "../components/CopyButton.vue";
 import DeployKeyGuide from "../components/DeployKeyGuide.vue";
 import FormDialog from "../components/FormDialog.vue";
@@ -221,28 +223,28 @@ onMounted(async () => {
   <p v-if="known === undefined && !failure" role="status">{{ text.loading }}</p>
   <p v-else-if="known === null">{{ deployText.unknown }} <a class="inline" :href="href('projects')">{{ text.sections.projects }}</a></p>
 
-  <div v-if="waitsForKey" class="banner split" data-severity="warning">
+  <BaseBanner v-if="waitsForKey" split severity="warning">
     <p><strong>{{ deployText.handTitle }}</strong> {{ deployText.handDetail(environment, repository) }}</p>
     <BaseButton look="primary" @click="guide = true">{{ deployText.addKey }}</BaseButton>
-  </div>
-  <div v-if="failure" class="banner" role="alert">
+  </BaseBanner>
+  <BaseBanner v-if="failure" role="alert">
     <p><strong v-if="known">{{ deployText.failedAt(deployText.step[STEPS[count]!].name) }}</strong> {{ failure.text }}</p>
     <p v-if="failure.detail"><TechnicalDetail :words="failure.detail" /></p>
-  </div>
-  <div v-if="done" class="banner split" data-severity="info">
+  </BaseBanner>
+  <BaseBanner v-if="done" split severity="info">
     <p><strong>{{ deployText.doneTitle }}</strong> {{ deployText.doneDetail(repository, environment) }}<template v-if="assigned">{{ " " }}{{ deployText.assigned(assigned) }}</template></p>
     <a class="btn primary" :href="href('projects')">{{ deployText.seeProjects }}</a>
-  </div>
+  </BaseBanner>
 
-  <div v-if="done && unassigned" class="banner split" data-severity="warning" role="alert">
+  <BaseBanner v-if="done && unassigned" split severity="warning" role="alert">
     <div>
       <p><strong>{{ deployText.notAssigned }}</strong> {{ unassigned.text }}</p>
       <p v-if="unassigned.detail"><TechnicalDetail :words="unassigned.detail" /></p>
     </div>
     <BaseButton :unavailable="assigning" @click="assignAgain">{{ deployText.assignAgain }}</BaseButton>
-  </div>
+  </BaseBanner>
 
-  <section v-if="known" class="card deployment">
+  <BaseCard v-if="known" class="deployment">
     <p class="split">
       <span>{{ deployText.count(count, STEPS.length) }}</span>
       <span role="status" class="detail">{{ done ? deployText.over : failure ? deployText.stopped : waitsForKey ? deployText.waiting : deployText.running(deployText.step[STEPS[count] ?? "workspace"].name) }}</span>
@@ -267,7 +269,7 @@ onMounted(async () => {
       <summary>{{ deployText.notes }}</summary>
       <ul><li v-for="(note, index) in notes" :key="index">{{ note }}</li></ul>
     </details>
-  </section>
+  </BaseCard>
 
   <div v-if="known && !done && !running" class="actions">
     <BaseButton v-if="failure?.code === 'git_key_locked'" look="primary" @click="opening = true">{{ checksText.openKey }}</BaseButton>

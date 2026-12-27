@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, useId } from "vue";
 
+import BaseBanner from "../components/BaseBanner.vue";
 import RuleCard from "../components/RuleCard.vue";
 import SelectBox from "../components/SelectBox.vue";
 import type { DataClient } from "../data/client";
@@ -55,40 +56,40 @@ const active = computed(() => found.value?.rules.some(isEnabled) ?? false);
         <SelectBox :id="id" v-model="project" :options="names.map((n) => ({ value: n, label: n }))" />
       </p>
     </div>
-    <div class="banner" data-severity="info">
+    <BaseBanner severity="info">
       <p><strong>{{ rulesText.readOnlyTitle }}</strong> {{ rulesText.readOnlyDetail }}</p>
-    </div>
+    </BaseBanner>
     <template v-if="found === null">
-      <div v-if="rules === null || rules.missing.length" class="banner" data-severity="warning">
+      <BaseBanner v-if="rules === null || rules.missing.length" severity="warning">
         <p><strong>{{ rulesText.unknownTitle }}</strong> {{ rulesText.unknownDetail(rules?.missing.join(", ") || "—") }}</p>
-      </div>
-      <div v-else class="banner split" data-severity="info">
+      </BaseBanner>
+      <BaseBanner v-else split severity="info">
         <p><strong>{{ rulesText.unmanagedTitle }}</strong> {{ rulesText.unmanagedDetail }}</p>
         <a class="btn" :href="href('orchestrator', 'projects')">{{ rulesText.changeOrchestrator }}</a>
-      </div>
+      </BaseBanner>
     </template>
     <template v-else>
-      <div v-if="active && (stopped || stoppedAlone)" class="banner split">
+      <BaseBanner v-if="active && (stopped || stoppedAlone)" split>
         <p><strong>{{ rulesText.stoppedTitle }}</strong> {{ rulesText.stoppedDetail(project) }}</p>
         <a class="btn" :href="href('orchestrator', 'projects')">{{ rulesText.startOrchestrator }}</a>
-      </div>
-      <div v-else-if="active && onWorkstation" class="banner split" data-severity="warning">
+      </BaseBanner>
+      <BaseBanner v-else-if="active && onWorkstation" split severity="warning">
         <p><strong>{{ rulesText.workstationTitle }}</strong> {{ rulesText.workstationDetail(project) }}</p>
         <a class="btn" :href="href('orchestrator', 'projects')">{{ rulesText.changeOrchestrator }}</a>
-      </div>
-      <div v-if="found.error" class="banner" data-severity="warning">
+      </BaseBanner>
+      <BaseBanner v-if="found.error" severity="warning">
         <p>
           <strong>{{ rulesText.errorTitle }}</strong>
           {{ rulesText.errorDetail(found.checked_at && dateTime(found.checked_at)) }}
         </p>
         <p class="detail">{{ found.error }}</p>
-      </div>
-      <div v-if="found.problems.length" class="banner">
+      </BaseBanner>
+      <BaseBanner v-if="found.problems.length">
         <p><strong>{{ rulesText.problemsTitle }}</strong></p>
         <ul>
           <li v-for="problem in found.problems" :key="problem">{{ problem }}</li>
         </ul>
-      </div>
+      </BaseBanner>
       <template v-if="found.rules.length === 0 && !found.problems.length && !found.error">
         <p v-if="found.checked_at === null" class="detail">{{ rulesText.notRead }}</p>
         <template v-else>

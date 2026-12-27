@@ -2,6 +2,8 @@
 // One group: its projects, its shared context, and where both are in place.
 import { computed } from "vue";
 
+import BaseBanner from "../components/BaseBanner.vue";
+import BaseCard from "../components/BaseCard.vue";
 import ContextSync from "../components/ContextSync.vue";
 import PageHeader from "../components/PageHeader.vue";
 import StatePill from "../components/StatePill.vue";
@@ -35,7 +37,7 @@ const answers = (name: string) => props.environments.some((e) => e.name === name
         <a class="btn" :href="href('groups', group.name, 'edit')" :aria-label="groupText.editName(group.name)">{{ groupText.edit }}</a>
       </template>
     </PageHeader>
-    <section v-if="group.values.length > 1" class="banner" data-severity="warning" aria-labelledby="group-differ">
+    <BaseBanner v-if="group.values.length > 1" as="section" severity="warning" aria-labelledby="group-differ">
       <h2 id="group-differ">{{ groupText.differ }}</h2>
       <p>{{ groupText.differLead }}</p>
       <ul>
@@ -46,7 +48,7 @@ const answers = (name: string) => props.environments.some((e) => e.name === name
         </li>
       </ul>
       <p><a class="btn" :href="href('groups', group.name, 'edit')">{{ groupText.choose }}</a></p>
-    </section>
+    </BaseBanner>
     <section aria-labelledby="group-projects">
       <h2 id="group-projects">{{ groupText.projects }}</h2>
       <p v-if="members.length === 0" class="detail">{{ groupText.empty }}</p>
@@ -76,7 +78,7 @@ const answers = (name: string) => props.environments.some((e) => e.name === name
 
     <section aria-labelledby="group-context">
       <h2 id="group-context">{{ groupText.context }} <span class="detail">{{ groupText.optional }}</span></h2>
-      <div class="card summary">
+      <BaseCard as="div" class="summary">
         <p v-if="group.values.length > 1" class="detail">{{ groupText.chooseBefore }}</p>
         <template v-else-if="value?.context">
           <dl>
@@ -95,7 +97,7 @@ const answers = (name: string) => props.environments.some((e) => e.name === name
           <p class="detail">{{ groupText.reviewed }}</p>
         </template>
         <p v-else class="detail">{{ groupText.noContext }}</p>
-      </div>
+      </BaseCard>
     </section>
 
     <section v-if="group.places.length" aria-labelledby="group-places">

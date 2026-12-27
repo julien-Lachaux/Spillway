@@ -8,6 +8,7 @@ import { environmentName } from "../model";
 import { updateTargets, versionRows, type VersionRow } from "../versions";
 import { autoUpdate, configurationText, settingsText, text, updateState } from "../strings";
 import ActionButton from "./ActionButton.vue";
+import BaseBanner from "./BaseBanner.vue";
 import StatePill from "./StatePill.vue";
 
 const props = defineProps<{
@@ -65,7 +66,7 @@ function stateLabel(row: VersionRow): string {
 </script>
 
 <template>
-  <div class="banner" data-severity="info" role="status">
+  <BaseBanner severity="info" role="status">
     <p v-if="release === undefined">{{ configurationText.checking }}</p>
     <p v-else-if="release === null">{{ configurationText.checkFailed }}</p>
     <template v-else-if="latest && behind">
@@ -77,7 +78,7 @@ function stateLabel(row: VersionRow): string {
       <p><strong v-if="!unknown">{{ configurationText.upToDate }}</strong></p>
       <p class="detail">{{ configurationText.noUpdate }} <template v-if="unknown">{{ configurationText.someUnknown }}</template></p>
     </template>
-  </div>
+  </BaseBanner>
   <p v-if="latest && all.targets.length">
     <ActionButton
       :label="configurationText.updateAll(latest)"

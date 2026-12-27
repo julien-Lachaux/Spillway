@@ -1,30 +1,38 @@
 import type { Meta, StoryObj } from "@storybook/vue3-vite";
 
+import BaseCard from "../../src/components/BaseCard.vue";
+import KpiTile from "../../src/components/KpiTile.vue";
+import StatePill from "../../src/components/StatePill.vue";
 import { fixed, states } from "../story";
 
 const meta: Meta = {
   title: "Composants basiques/Card",
-  tags: ["stable", "v1.0.0"],
+  tags: ["stable", "v1.1.0"],
   parameters: { ...fixed, ...states },
 };
 export default meta;
 
 export const Card: StoryObj = {
   render: () => ({
-    template: `<section class="card" aria-labelledby="card-title">
-      <div class="card-head"><h2 id="card-title">dev-1</h2><span class="badge" data-status="ok">Joignable</span></div>
+    components: { BaseCard, StatePill },
+    template: `<BaseCard aria-labelledby="card-title">
+      <div class="card-head"><h2 id="card-title">dev-1</h2><StatePill status="ok">Joignable</StatePill></div>
       <p>Deux ateliers démarrés, aucun run en cours.</p>
-    </section>`,
+    </BaseCard>`,
   }),
 };
 
-/** A tile is clickable as a whole: it lights up like a button. */
+/** A tile that leads somewhere is clickable as a whole: it lights up like a button. */
 export const Tiles: StoryObj = {
+  parameters: {
+    pseudo: { hover: [".is-hovered a"], focusVisible: [".is-focused a"], focus: [".is-focused a"] },
+  },
   render: () => ({
+    components: { KpiTile },
     template: `<ul class="tiles kpis">
-      <li class="tile"><a class="detail" href="#ateliers">Ateliers</a><span class="tile-value">4 <small>/ 8</small></span><span class="detail">sur deux environnements</span></li>
-      <li class="tile"><a class="detail is-hovered" href="#runs">Runs</a><span class="tile-value">2</span><span class="detail">survolée</span></li>
-      <li class="tile"><a class="detail is-focused" href="#taches">Tâches</a><span class="tile-value">7</span><span class="detail">au focus</span></li>
+      <KpiTile label="Ateliers" href="#ateliers"><template #figure>4 <small>/ 8</small></template><span class="detail">sur deux environnements</span></KpiTile>
+      <KpiTile label="Runs" href="#runs" class="is-hovered"><template #figure>2</template><span class="detail">survolée</span></KpiTile>
+      <KpiTile label="Tâches" href="#taches" class="is-focused"><template #figure>7</template><span class="detail">au focus</span></KpiTile>
     </ul>`,
   }),
 };

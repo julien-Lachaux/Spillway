@@ -59,7 +59,7 @@ Hover and focus effects are the prototype's, set by element in `src/theme.css`: 
 a halo of its own colour (`--glow`: red for a deletion), a button that is a picture alone (class `picture`)
 has no frame and its picture lights up, a link an underline, a text button (class `ghost`) turns pink, a navigation entry shows its
 rail, an entry of a screen's sub-menu turns pink. A state is a sign and a label in its colour, without
-a frame; a warning and an error are two drawings (`src/assets/sign-*.svg`, `StateSign.vue` outside a badge). A new control takes one of these; `primary` and `danger` mark the two other frames. Write `BaseButton`, `ToggleSwitch` and `StatePill`, not their elements and classes: a test refuses them in the views. Drop-downs
+a frame; a warning and an error are two drawings (`src/assets/sign-*.svg`, `StateSign.vue` outside a badge). A new control takes one of these; `primary` and `danger` mark the two other frames. Write `BaseButton`, `ToggleSwitch`, `StatePill`, `BaseCard`, `KpiTile` and `BaseBanner`, not their elements and classes: a test refuses them in the views. Drop-downs
 keep their former style until the prototype's are settled.
 
 ## Change the design system
@@ -161,7 +161,7 @@ published less than 7 days ago is not picked.
 | `tests/tokens.test.ts` | `src/tokens.css` is up to date, and what each kind of token becomes in CSS |
 | `tests/design-version.test.ts` | the version that a change of the tokens or of a component asks for |
 | `tests/design-components.test.ts` | the list of components: its files, rules and stories exist, in both languages |
-| `tests/base-components.test.ts` | the button, the switch and the pill of the design system, and that every view uses them |
+| `tests/base-components.test.ts` | the button, the switch, the pill, the card, the tile and the banner of the design system, and that every view uses them |
 | `tests/scenarios.test.ts` | the five situations of the stories of the screens |
 | `tests/contrast.test.ts` | WCAG AA ratios of the colour tokens of `src/tokens.css`, and no colour written elsewhere |
 

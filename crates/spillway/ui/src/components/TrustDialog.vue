@@ -10,6 +10,7 @@ import type { EnvironmentSnapshot, TrustedRepository } from "../data/types";
 import { isShared } from "../model";
 import { trustText as words } from "../strings";
 import { isIsolated } from "../trust";
+import BaseBanner from "./BaseBanner.vue";
 import OperatorDialog from "./OperatorDialog.vue";
 
 const props = defineProps<{
@@ -70,9 +71,9 @@ const change = (passphrase: string | undefined) =>
       <p class="detail">{{ words.otherWay }}</p>
     </template>
     <p v-else-if="running && !isolated">{{ words.running(running) }}</p>
-    <div v-if="local" class="banner" data-severity="warning">
+    <BaseBanner v-if="local" severity="warning">
       <p><strong>{{ words.localTitle }}</strong> {{ words.localDetail }}</p>
-    </div>
+    </BaseBanner>
     <template v-if="adds" #form>
       <label class="check"><input v-model="read" type="checkbox" /> {{ words.read }}</label>
     </template>

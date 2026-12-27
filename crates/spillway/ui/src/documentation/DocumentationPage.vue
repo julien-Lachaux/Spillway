@@ -7,6 +7,7 @@ import { href } from "../route";
 import { documentationText } from "../strings";
 import DocumentationText from "./DocumentationText";
 import { choose, language, languages, pageOf, translate, type Place } from "./pages";
+import BaseBanner from "../components/BaseBanner.vue";
 import BaseButton from "../components/BaseButton.vue";
 
 const props = defineProps<{
@@ -63,7 +64,7 @@ async function open(): Promise<void> {
     <DocumentationText v-if="page.blocks" :blocks="page.blocks" :page="page.name" :prefix="prefix" :under="2" :address="address" :table="said.table" @go="(to) => emit('go', to)" />
     <template v-else>
       <p>{{ said.isOnline }}</p>
-      <p v-if="!online" class="banner" data-severity="warning">{{ said.noNetwork }}</p>
+      <BaseBanner v-if="!online" as="p" severity="warning">{{ said.noNetwork }}</BaseBanner>
       <p v-else><BaseButton look="primary" @click="open">{{ said.open }} <span aria-hidden="true">↗</span></BaseButton></p>
     </template>
     <p v-if="failure" role="alert" class="reason">{{ said.openFailed(failure) }}</p>

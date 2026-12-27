@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseCard from "../components/BaseCard.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
 import { computed } from "vue";
@@ -69,7 +70,7 @@ const opened = computed(() =>
       <p v-if="orchestrators === null" class="reason">{{ text.unknown }}</p>
       <p v-else-if="projects.length === 0" class="detail">{{ text.noOrchestrator }}</p>
       <template v-else>
-        <section v-for="project in projects" :key="`${project.orchestrator.environment}/${project.name}`" class="card project">
+        <BaseCard v-for="project in projects" :key="`${project.orchestrator.environment}/${project.name}`" class="project">
           <div class="card-head">
             <h2><a :href="href('projects', project.name)">{{ project.name }}</a></h2>
             <StatePill :state="project.state === 'running' ? 'running' : 'stopped'">
@@ -89,7 +90,7 @@ const opened = computed(() =>
             :at-work="project.atWork"
             :blocked="able.includes(project.orchestrator.environment) ? undefined : orchestratorText.silent"
           />
-        </section>
+        </BaseCard>
       </template>
     </TabsContent>
 

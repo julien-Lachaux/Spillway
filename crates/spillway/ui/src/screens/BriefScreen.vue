@@ -5,6 +5,7 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, useId, useTe
 
 import { usePerform } from "../actions";
 import BaseButton from "../components/BaseButton.vue";
+import BaseCard from "../components/BaseCard.vue";
 import BriefOutcome from "../components/BriefOutcome.vue";
 import BriefPoints from "../components/BriefPoints.vue";
 import FailureNote from "../components/FailureNote.vue";
@@ -289,7 +290,7 @@ onMounted(() =>
 
           <form v-else-if="step === 'answer'" class="form" @submit.prevent="result?.defined ? next() : check()">
             <p class="say">{{ say.answerLead }}</p>
-            <section v-if="problems.length" class="card">
+            <BaseCard v-if="problems.length">
               <p role="alert" class="reason">{{ say.toCorrect(problems.length) }}</p>
               <ul :id="`${id}-problems`" class="brief-problems">
                 <li v-for="(problem, index) in problems" :key="index">
@@ -304,7 +305,7 @@ onMounted(() =>
                 <summary>{{ say.seeCorrection }}</summary>
                 <pre class="brief-text" lang="en" tabindex="0" role="region" :aria-label="say.correctionName">{{ reading.correction }}</pre>
               </details>
-            </section>
+            </BaseCard>
             <label :for="`${id}-answer`">{{ problems.length ? say.newAnswer : say.steps.answer }}</label>
             <textarea
               :id="`${id}-answer`"
