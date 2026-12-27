@@ -2,7 +2,9 @@
 
 use serde_json::{Map, Value};
 
-use crate::definition::{hidden, schema};
+use spillway_common::text::is_hidden;
+
+use crate::definition::schema;
 
 /// Write a schema-valid definition: fields in the order of the schema, free names sorted.
 pub fn to_toml(tree: &Value) -> String {
@@ -107,7 +109,7 @@ fn string(text: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
-            c if c.is_control() || hidden(c) => {
+            c if c.is_control() || is_hidden(c) => {
                 out.push_str(&format!("\\U{:08X}", u32::from(c)));
             }
             c => out.push(c),

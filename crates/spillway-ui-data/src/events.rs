@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use jiff::Timestamp;
 use semver::Version;
 use serde::{Deserialize, Serialize};
+use spillway_common::text::is_hidden;
 use spillway_common::workspace::{Workspace, WorkspaceState};
 
 use crate::snapshot::{Snapshot, Status};
@@ -124,8 +125,7 @@ pub(crate) fn clean(text: &str) -> String {
 
 /// Control characters, and those that reorder or hide the text around them.
 fn unsafe_char(c: char) -> bool {
-    c.is_control()
-        || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
+    c.is_control() || is_hidden(c)
 }
 
 /// The time a source gives, never later than `now`; `now` when it is unreadable.
