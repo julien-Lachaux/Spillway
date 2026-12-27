@@ -21,6 +21,8 @@ const SHOWN = 5;
 const props = defineProps<{
   client: DataClient;
   news: News[];
+  /** The sidebar is hidden: what shows it again is here. */
+  hidden: boolean;
   /** The screen this one belongs to, when it is not a section itself. */
   parent: { label: string; href: string } | null;
   /** When what is shown was read; `null`: nothing is yet. */
@@ -33,7 +35,7 @@ const props = defineProps<{
   /** Whether the help panel is open; `null`: the screen has none. */
   help: boolean | null;
 }>();
-defineEmits<{ help: [] }>();
+defineEmits<{ help: []; show: [] }>();
 
 const unread = computed(() => props.news.filter((i) => !i.read));
 const open = ref(false);
@@ -73,6 +75,9 @@ async function markAll(): Promise<void> {
 
 <template>
   <header class="topbar">
+    <BaseButton v-if="hidden" id="show-sidebar" look="ghost" class="show-sidebar" aria-controls="sidebar" aria-keyshortcuts="Control+B" @click="$emit('show')">
+      {{ text.showSidebar }}
+    </BaseButton>
     <nav v-if="parent" class="crumbs" :aria-label="text.breadcrumb">
       <ol>
         <li><a :href="parent.href">{{ parent.label }}</a></li>

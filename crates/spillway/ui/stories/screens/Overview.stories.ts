@@ -11,3 +11,4 @@ export const Unreachable = screen("Environnement injoignable", "#/overview", { s
 export const Incompatible = screen("Version incompatible", "#/overview", { scenario: "incompatible" });
 export const Empty = screen("Aucune donnée", "#/overview", { scenario: "empty" });
 export const Search = screen("Recherche", "#/overview", { then: [/^Chercher ou agir/] });
+export const Hidden = screen("Menu masqué", "#/overview", { then: [/^Masquer le menu/] });

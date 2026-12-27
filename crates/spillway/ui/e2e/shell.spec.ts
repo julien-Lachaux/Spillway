@@ -1,4 +1,4 @@
-import { axeViolations, dragBy, expect, open, test, title } from "./fixtures";
+import { animationsOf, axeViolations, dragBy, expect, open, restAt, test, title } from "./fixtures";
 
 test("goes back and forward, by the menu, the keys and the browser, and says where the screen sits", async ({ page }) => {
   await open(page, "#/environments");
@@ -197,4 +197,62 @@ test("the first launch is walked through with the keyboard, then finished", asyn
   await page.getByRole("button", { name: "Passer cette étape" }).press("Enter");
   await page.getByRole("button", { name: "Terminer" }).press("Enter");
   await expect(title(page)).toHaveText("Aperçu");
+});
+
+test("the sidebar is hidden, comes back over the screen from the left edge, and is pinned", async ({ page }) => {
+  await page.clock.install();
+  await open(page, "#/overview");
+  const menu = page.locator("nav#sidebar");
+  const main = page.getByRole("main");
+  await menu.getByRole("button", { name: "Masquer le menu" }).click();
+  await expect(menu).toBeHidden();
+  const alone = (await main.boundingBox())!.x;
+  const size = page.viewportSize()!;
+
+  await restAt(page, 2, size.height / 2, 200);
+  await expect(menu).toBeHidden();
+  await restAt(page, size.width / 2, size.height / 2, 500);
+  await expect(menu).toBeHidden();
+  await restAt(page, 2, size.height / 2, 260);
+  await expect(menu).toBeVisible();
+  expect((await main.boundingBox())!.x).toBe(alone);
+  await restAt(page, size.width / 2, size.height / 2, 400);
+  await expect(menu).toBeHidden();
+
+  await restAt(page, 2, size.height / 2, 260);
+  await menu.getByRole("button", { name: "Garder le menu affiché" }).click();
+  await restAt(page, size.width / 2, size.height / 2, 1000);
+  await expect(menu).toBeVisible();
+  expect((await main.boundingBox())!.x).toBeGreaterThan(alone);
+});
+
+test("a hidden sidebar is out of reach of the keyboard, stays hidden, and Ctrl B or its button shows it", async ({ page }) => {
+  await open(page, "#/overview");
+  const menu = page.locator("nav#sidebar");
+  await menu.getByRole("button", { name: "Masquer le menu" }).press("Enter");
+  const show = page.getByRole("button", { name: "Afficher le menu" });
+  await expect(show).toBeFocused();
+  await expect(menu).toBeHidden();
+  expect(await axeViolations(page)).toEqual([]);
+  await page.reload();
+  await expect(title(page)).toBeVisible();
+  await expect(menu).toBeHidden();
+  await show.press("Enter");
+  await expect(menu.getByRole("button", { name: "Masquer le menu" })).toBeFocused();
+  await page.keyboard.press("Control+b");
+  await expect(menu).toBeHidden();
+  await page.keyboard.press("Control+b");
+  await expect(menu).toBeVisible();
+});
+
+test("the neons light once the sidebar has arrived, and stay still for who asks for less motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await open(page, "#/overview");
+  const menu = page.locator("nav#sidebar");
+  await page.keyboard.press("Control+b");
+  await expect(menu).toBeHidden();
+  await page.keyboard.press("Control+b");
+  await expect.poll(() => animationsOf(menu)).toContain("ignite");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(() => animationsOf(menu)).toEqual([]);
 });

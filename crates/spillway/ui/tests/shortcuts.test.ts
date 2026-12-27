@@ -18,6 +18,7 @@ function listen(enabled = true) {
     back: vi.fn(),
     forward: vi.fn(),
     refresh: vi.fn(),
+    sidebar: vi.fn(),
   };
   app = createApp({
     setup() {
@@ -58,6 +59,14 @@ describe("the keys that go back, forward and read again", () => {
     }
     expect(press(key, more, add('<div role="dialog"></div>'))).toBe(false);
     expect(called[action]).not.toHaveBeenCalled();
+  });
+
+  it("hides and shows the menu with Ctrl B, from a field too", () => {
+    const called = listen(false);
+    expect(press("b", { ctrlKey: true }, add("<input />"))).toBe(true);
+    expect(press("b")).toBe(false);
+    expect(press("b", { ctrlKey: true, shiftKey: true })).toBe(false);
+    expect(called.sidebar).toHaveBeenCalledTimes(1);
   });
 
   it("leaves the arrows alone without Alt", () => {

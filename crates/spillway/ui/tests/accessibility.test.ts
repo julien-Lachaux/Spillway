@@ -16,7 +16,7 @@ describe("keyboard", () => {
     await user.tab();
     expect(document.activeElement?.textContent).toBe("Aller au contenu");
     // Not available, back and forward keep their place.
-    for (const name of ["Retour à l'écran précédent", "Écran suivant", "Actualiser", /^Chercher ou agir/]) {
+    for (const name of ["Masquer le menu", "Retour à l'écran précédent", "Écran suivant", "Actualiser", /^Chercher ou agir/]) {
       await user.tab();
       expect(document.activeElement).toBe(screen.getByRole("button", { name }));
     }

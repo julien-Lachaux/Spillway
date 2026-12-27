@@ -1,7 +1,7 @@
 import { effectScope } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DEFAULT, fit, ICONS, MAX, MIN, useSidebar } from "../src/sidebar";
+import { DEFAULT, DWELL_MS, fit, ICONS, LEAVE_MS, MAX, MIN, useSidebar } from "../src/sidebar";
 
 const KEY = "spillway.sidebar.width";
 const scopes: ReturnType<typeof effectScope>[] = [];
@@ -115,5 +115,87 @@ describe("the keys of the edge", () => {
     expect(key(sidebar, "a")).toBe(false);
     expect(key(sidebar, "ArrowLeft", { altKey: true })).toBe(false);
     expect(sidebar.width.value).toBe(DEFAULT);
+  });
+});
+
+describe("a hidden sidebar", () => {
+  const pointer = (more: Partial<PointerEvent> = {}) => ({ pointerType: "mouse", buttons: 0, ...more }) as PointerEvent;
+  const hidden = () => {
+    const sidebar = use();
+    sidebar.toggle();
+    return sidebar;
+  };
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("stays hidden when the application starts again, and comes back with the same switch", () => {
+    hidden();
+    expect(localStorage.getItem("spillway.sidebar.hidden")).toBe("true");
+    const again = use();
+    expect(again.hidden.value).toBe(true);
+    again.toggle();
+    expect(use().hidden.value).toBe(false);
+  });
+
+  it("comes once the pointer has rested on the edge, not when it only crosses it", () => {
+    const sidebar = hidden();
+    sidebar.enterEdge(pointer());
+    vi.advanceTimersByTime(DWELL_MS - 1);
+    sidebar.leaveEdge(pointer());
+    vi.advanceTimersByTime(1000);
+    expect(sidebar.peeking.value).toBe(false);
+    sidebar.enterEdge(pointer());
+    vi.advanceTimersByTime(DWELL_MS);
+    expect(sidebar.peeking.value).toBe(true);
+  });
+
+  it.each([pointer({ pointerType: "touch" }), pointer({ buttons: 1 })])("ignores a finger and a held button", (event) => {
+    const sidebar = hidden();
+    sidebar.enterEdge(event);
+    vi.advanceTimersByTime(1000);
+    expect(sidebar.peeking.value).toBe(false);
+  });
+
+  it("goes a moment after the pointer left it, unless it came back or drags the edge", () => {
+    const sidebar = hidden();
+    sidebar.enterEdge(pointer());
+    vi.advanceTimersByTime(DWELL_MS);
+    sidebar.leave();
+    vi.advanceTimersByTime(LEAVE_MS - 1);
+    sidebar.enter();
+    vi.advanceTimersByTime(1000);
+    expect(sidebar.peeking.value).toBe(true);
+    sidebar.dragging.value = true;
+    sidebar.leave();
+    vi.advanceTimersByTime(1000);
+    expect(sidebar.peeking.value).toBe(true);
+    sidebar.dragging.value = false;
+    sidebar.leave();
+    vi.advanceTimersByTime(LEAVE_MS);
+    expect(sidebar.peeking.value).toBe(false);
+  });
+
+  it("goes when the pointer leaves the edge for elsewhere than the sidebar still sliding in", () => {
+    const sidebar = hidden();
+    const inside = document.createElement("div");
+    inside.id = "sidebar";
+    for (const [into, stays] of [[inside, true], [null, false]] as const) {
+      sidebar.enterEdge(pointer());
+      vi.advanceTimersByTime(DWELL_MS);
+      sidebar.leaveEdge(pointer({ relatedTarget: into }));
+      vi.advanceTimersByTime(LEAVE_MS);
+      expect(sidebar.peeking.value).toBe(stays);
+      sidebar.escape();
+    }
+  });
+
+  it("goes at once on Escape, which is otherwise left to the screen", () => {
+    const sidebar = hidden();
+    expect(sidebar.escape()).toBe(false);
+    sidebar.enterEdge(pointer());
+    vi.advanceTimersByTime(DWELL_MS);
+    expect(sidebar.escape()).toBe(true);
+    expect(sidebar.peeking.value).toBe(false);
+    expect(sidebar.hidden.value).toBe(true);
   });
 });
