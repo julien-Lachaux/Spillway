@@ -12,8 +12,9 @@ use spillway_log::fields;
 use spillway_routing::{Lane, PickRequest, Refusal};
 
 use super::{
-    after, ahead, clean, definition, journal, max_attempts, note, progress, session_timeout,
-    Scheduler, COOLDOWN_SECONDS, OPERATOR_SECONDS, RETRY_SECONDS, STOP_GRACE_SECONDS,
+    after, ahead, clean, definition, journal, max_attempts, note, owner_repo, progress,
+    session_timeout, Scheduler, COOLDOWN_SECONDS, OPERATOR_SECONDS, RETRY_SECONDS,
+    STOP_GRACE_SECONDS,
 };
 use crate::approval;
 use crate::environments::CallError;
@@ -77,7 +78,13 @@ fn start(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(),
         Err(e) => return later(scheduler, &task, RETRY_SECONDS, e.message),
     };
     let configured = scheduler.configured(&task.environment);
-    let Some((repo, base, required)) = repository(scheduler, &task) else {
+    let Some(Cloned {
+        project: cloned,
+        repo,
+        base,
+        required,
+    }) = repository(scheduler, &task)
+    else {
         return later(
             scheduler,
             &task,
@@ -85,7 +92,7 @@ fn start(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(),
             "the repository cannot be read".into(),
         );
     };
-    let definition = match definition::read(scheduler, &task.environment, &repo, &base, false) {
+    let definition = match definition::read(scheduler, &task.environment, &cloned, &base, false) {
         Ok(definition) => definition,
         Err(why) => return later(scheduler, &task, RETRY_SECONDS, why),
     };
@@ -241,23 +248,31 @@ fn said(error: &CallError) -> String {
     }
 }
 
-/// The task's repository on its environment, asked again: `owner/repo`, the branch the work is
-/// compared with, and which of its agents must be isolated.
-fn repository(
-    scheduler: &Scheduler<'_>,
-    task: &Task,
-) -> Option<(String, String, Option<IsolationRequired>)> {
+/// The task's repository on its environment, asked again.
+struct Cloned {
+    /// `[<group>/]<project>`: how the environment names the clone.
+    project: String,
+    /// `owner/repo`: how an approval names it.
+    repo: String,
+    /// The branch the work is compared with.
+    base: String,
+    /// Which of its agents must be isolated.
+    required: Option<IsolationRequired>,
+}
+
+fn repository(scheduler: &Scheduler<'_>, task: &Task) -> Option<Cloned> {
     let list = scheduler
         .call(&task.environment, "repo.list", json!({}))
         .ok()?;
     list["repositories"].as_array()?.iter().find_map(|r| {
         let project = r["project"].as_str()?;
-        (project.rsplit('/').next() == Some(task.project.as_str())).then(|| {
-            let base = r["default_branch"].as_str().unwrap_or("main");
-            let required = serde_json::from_value(r["isolation_required"].clone())
+        (project.rsplit('/').next() == Some(task.project.as_str())).then(|| Cloned {
+            project: project.to_string(),
+            repo: owner_repo(r["remote"].as_str().unwrap_or_default()).to_string(),
+            base: r["default_branch"].as_str().unwrap_or("main").to_string(),
+            required: serde_json::from_value(r["isolation_required"].clone())
                 .ok()
-                .flatten();
-            (project.to_string(), base.to_string(), required)
+                .flatten(),
         })
     })
 }
@@ -357,7 +372,7 @@ fn poll(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(), 
         return no_verdict(scheduler, &task, "no verdict line");
     };
     // A verdict is about what was given to read.
-    let Some((_, base, _)) = repository(scheduler, &task) else {
+    let Some(Cloned { base, .. }) = repository(scheduler, &task) else {
         return Ok(());
     };
     match head(scheduler, &task, &base) {
