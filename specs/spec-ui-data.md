@@ -82,6 +82,8 @@ environment: a silent one raises nothing but its status.
 
 An issue is `{id, severity, environment, since, read, type, ...}`, `severity` being `danger` or
 `warning` and `since` the time of the first observation; the view writes the text from `type` and the values.
+What failed is `danger`: a task, a workspace, a check, an environment that does not answer or speaks another
+contract. A host key to confirm is a `warning`.
 
 `id` is the notification identifier: `<environment>/<kind>/<object>/<occurrence>`.
 

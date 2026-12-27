@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { fakeClient, type DataClient } from "../src/data/client";
 import fake from "../src/data/fake.json";
 import type { EnvironmentSnapshot } from "../src/data/types";
+import { text } from "../src/strings";
 import { axeViolations } from "./axe";
 import { choose, mount, unmountAll } from "./mount";
 
@@ -59,6 +60,7 @@ describe("the environment screen", () => {
     expect(card(screen, "Rôles").textContent).toContain("Runner");
     expect(card(screen, "spillway-env").textContent).toContain("Correctifs");
     expect(card(screen, "Vérifications").textContent).toContain("Identité Git");
+    expect(card(screen, "Vérifications").querySelector('[data-severity="danger"]')?.textContent).toBe(text.checkFailed);
     expect(card(screen, "Connexion").textContent).toContain("podman");
     expect(await within(card(screen, "Charge")).findByRole("img", { name: "1 runs en cours sur 1" })).toBeTruthy();
   });
