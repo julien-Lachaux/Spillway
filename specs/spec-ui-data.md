@@ -534,7 +534,7 @@ lists with its own code, over the same calls.
 | --- | --- | --- |
 | `environment_probe` | `name`, `address` | `{name, address, target: {user, server, port}, fingerprint, version, blocked}`; nothing is kept. `target` is what `ssh -G` says of the address |
 | `environment_add` | `name`, `address`, `fingerprint` | the same, once added |
-| `github_status` | | `{login}`; `null` when not linked |
+| `github_status` | | `{login}`; `null` when not linked. Asks GitHub: `github_unreachable` when it does not answer, `github_link_lost` when it no longer accepts or renews the link |
 | `github_app` | | `{client_id, from_variable}`; `client_id` is `null` when none is set; `from_variable`: it comes from `SPILLWAY_GITHUB_CLIENT_ID`, which wins over the saved one |
 | `github_app_check` | `client_id` | the same, once GitHub knows the app and its device flow is on; saved in `github.toml`, next to `environments.toml` |
 | `github_page` | `page`: `new-app`, `device`, `apps`, `installations`, `permissions`, `ssh-key`, or `deploy-key` with a `repository` | nothing; opens that page of GitHub in the browser. `new-app` is the form for a new app, already filled in; `permissions` is the list of apps when the app is installed nowhere, since its name is then unknown |
