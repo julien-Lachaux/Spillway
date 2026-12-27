@@ -24,9 +24,11 @@ sa version.
 
 ## Se repérer
 
-- La barre latérale liste les sections, chacune avec ses touches ; elle ne garde que les icônes dans une
-  fenêtre étroite, ou quand vous la repliez avec le bouton à gauche de la barre du haut. Au prochain
-  lancement, vous la retrouvez comme vous l'avez laissée.
+- La barre latérale liste les sections, chacune avec ses touches. Tirez sa bordure droite pour la
+  redimensionner, jusqu'à ne garder que les icônes ; un double-clic sur la bordure lui rend sa largeur habituelle.
+  Avec le focus sur la bordure (`Tab`), les flèches la redimensionnent, `Début` ne garde que les icônes, `Fin`
+  l'élargit au maximum, et `Entrée` bascule entre les icônes et la largeur d'avant. Au prochain lancement, vous
+  la retrouvez comme vous l'avez laissée. Une fenêtre étroite démarre sur les icônes.
   Les tâches sont un onglet d'« Orchestrateur » ; « Activité » s'atteint par la palette.
 - « ← Retour » revient d'un écran ; les écrans de détail indiquent la section à laquelle ils appartiennent.
 - Un nouvel atelier, une nouvelle tâche et un nouvel environnement sont des dialogues par-dessus leur liste ;
@@ -333,4 +335,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 4ebf4771b875f972c7471fd0c6c7d94e88af86bf -->
+<!-- translates: 6dd50c055521e91d5e0ae1c601d12b680482423a -->
