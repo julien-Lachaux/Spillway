@@ -1,7 +1,7 @@
 //! The events the client polls to compute its notifications: one append-only file, written when a
 //! task changes in a way someone may want to know.
 
-use std::fs::OpenOptions;
+use std::fs::{File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
@@ -10,11 +10,13 @@ use serde::{Deserialize, Serialize};
 use crate::task::{State, Task, WaitingReason};
 
 const FILE: &str = "events.jsonl";
+/// The older ones. Nothing reads it back.
+const ARCHIVE: &str = "events.old.jsonl";
 /// The answer of `event.list`.
 const MAX_LISTED: usize = 1000;
 const MAX_READ_BYTES: u64 = 64 << 20;
-/// Once this many are written, the older half goes: a client reads them from the first one, up to
-/// a limit of its own (20,000), and would never see the new ones after it.
+/// Once this many are there, the older half moves to the archive: a client reads them from the
+/// first one, up to a limit of its own (20,000), and would never see the new ones after it.
 const MAX_KEPT: usize = 10_000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,42 +47,51 @@ pub fn kind(before: &Task, after: &Task) -> Option<&'static str> {
 pub fn list(root: &Path, after: u64) -> io::Result<Vec<Event>> {
     Ok(all(root)?
         .into_iter()
+        .map(|(_, e)| e)
         .filter(|e| e.seq > after)
         .take(MAX_LISTED)
         .collect())
 }
 
-fn all(root: &Path) -> io::Result<Vec<Event>> {
-    let mut file = match std::fs::File::open(root.join(FILE)) {
+/// Each event with where its line starts.
+fn all(root: &Path) -> io::Result<Vec<(u64, Event)>> {
+    let mut file = match File::open(root.join(FILE)) {
         Ok(file) => file,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(e),
     };
     // The newest ones, of a file an earlier version let grow.
-    let size = file.metadata()?.len();
-    file.seek(SeekFrom::Start(size.saturating_sub(MAX_READ_BYTES)))?;
-    // A line cut there, or by an interrupted write, is left out.
-    BufReader::new(file.take(MAX_READ_BYTES))
-        .split(b'\n')
-        .filter_map(|line| line.map(|l| serde_json::from_slice(&l).ok()).transpose())
-        .collect()
+    let mut start = file.metadata()?.len().saturating_sub(MAX_READ_BYTES);
+    file.seek(SeekFrom::Start(start))?;
+    let mut found = Vec::new();
+    for line in BufReader::new(file.take(MAX_READ_BYTES)).split(b'\n') {
+        let line = line?;
+        // A line cut there, or by an interrupted write, is left out.
+        if let Ok(event) = serde_json::from_slice(&line) {
+            found.push((start, event));
+        }
+        start += line.len() as u64 + 1;
+    }
+    Ok(found)
 }
 
 /// Only `serve` writes, one change at a time.
 pub fn append(root: &Path, at: String, kind: &str, task: &Task) -> io::Result<()> {
-    let mut events = all(root)?;
-    if events.len() >= MAX_KEPT {
-        events.drain(..events.len() - MAX_KEPT / 2);
-        rewrite(root, &events)?;
-    }
+    let events = all(root)?;
     let event = Event {
-        seq: events.last().map_or(1, |e| e.seq + 1),
+        seq: events.last().map_or(1, |(_, e)| e.seq + 1),
         at,
         kind: kind.into(),
         task: task.id.clone(),
         project: task.project.clone(),
         environment: task.environment.clone(),
     };
+    if events.len() >= MAX_KEPT {
+        // Tried again at the next event: this one is not lost for it.
+        if let Err(e) = archive(root, events[events.len() - MAX_KEPT / 2].0) {
+            eprintln!("spillway-orchestrator: cannot archive the older events: {e}");
+        }
+    }
     let mut file = private().read(true).append(true).open(root.join(FILE))?;
     let mut line = Vec::new();
     if cut(&mut file)? {
@@ -99,24 +110,25 @@ fn private() -> OpenOptions {
     options
 }
 
-/// Whole or not at all: a client may be reading.
-fn rewrite(root: &Path, events: &[Event]) -> io::Result<()> {
+/// Move what comes before `from` to the archive. Interrupted, some events may be in both files:
+/// none is lost.
+fn archive(root: &Path, from: u64) -> io::Result<()> {
+    let mut file = File::open(root.join(FILE))?;
+    let mut old = private().append(true).open(root.join(ARCHIVE))?;
+    io::copy(&mut (&mut file).take(from), &mut old)?;
+    old.sync_all()?;
+    // Replaced at once: a client may be reading.
     let tmp = root.join(format!("{FILE}.tmp"));
-    let mut text = Vec::new();
-    for event in events {
-        serde_json::to_writer(&mut text, event)?;
-        text.push(b'\n');
-    }
     // A leftover of an interrupted write.
     let _ = std::fs::remove_file(&tmp);
-    let mut file = private().write(true).open(&tmp)?;
-    file.write_all(&text)?;
-    file.sync_all()?;
+    let mut kept = private().write(true).open(&tmp)?;
+    io::copy(&mut file, &mut kept)?;
+    kept.sync_all()?;
     std::fs::rename(&tmp, root.join(FILE))
 }
 
 /// Whether the last write was interrupted: the next event would be lost with what is left of it.
-fn cut(file: &mut std::fs::File) -> io::Result<bool> {
+fn cut(file: &mut File) -> io::Result<bool> {
     if file.seek(SeekFrom::End(0))? == 0 {
         return Ok(false);
     }

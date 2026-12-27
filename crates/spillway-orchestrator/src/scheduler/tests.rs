@@ -1377,7 +1377,8 @@ fn the_oldest_events_leave_room_for_the_new_ones() {
         .to_string()
             + "\n"
     };
-    std::fs::write(&file, (1..=20_000).map(line).collect::<String>()).unwrap();
+    let written: String = (1..=20_000).map(line).collect();
+    std::fs::write(&file, &written).unwrap();
     w.request("task.stop", json!({ "task": id })).unwrap();
     // What a client reads: page after page, twenty at most.
     let mut after = 0;
@@ -1390,14 +1391,11 @@ fn the_oldest_events_leave_room_for_the_new_ones() {
     let last = read.last().unwrap();
     assert_eq!((last.seq, last.task.as_str()), (20_001, id.as_str()));
     assert_eq!(read[0].seq, 15_001);
-    assert_eq!(
-        std::fs::read_dir(&w.store.root)
-            .unwrap()
-            .flatten()
-            .filter(|f| f.file_name().to_string_lossy().ends_with(".tmp"))
-            .count(),
-        0
-    );
+    // The older ones are kept aside.
+    let old = std::fs::read_to_string(w.store.root.join("events.old.jsonl")).unwrap();
+    let kept = std::fs::read_to_string(&file).unwrap();
+    assert!((old.clone() + &kept).starts_with(&written));
+    assert_eq!(old.lines().count(), 15_000);
 }
 
 #[test]
