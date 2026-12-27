@@ -3441,7 +3441,7 @@ main > .actions {
   margin-top: 12px;
 }
 
-/* The rulesets of a repository. */
+/* The rulesets of a repository. A full disc is a state; what is neither right nor wrong is an outline. */
 .ruleset-icon {
   flex: none;
   width: 16px;
@@ -3455,20 +3455,8 @@ main > .actions {
 }
 
 .ruleset-icon[data-severity="ok"] {
-  stroke: var(--color-ok);
-}
-
-.ruleset-icon[data-severity="warning"] {
-  stroke: var(--color-warning);
-}
-
-.ruleset-icon[data-severity="danger"] {
-  stroke: var(--color-danger);
-  fill: var(--color-danger);
-}
-
-.ruleset-icon[data-severity="danger"] .inside {
-  stroke: var(--color-surface);
+  stroke: none;
+  fill: var(--color-ok);
 }
 
 .ruleset-state {

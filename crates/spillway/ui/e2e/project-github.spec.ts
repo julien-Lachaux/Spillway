@@ -15,6 +15,15 @@ test("the rules of GitHub are read, compared and corrected with the keyboard", a
   await project(page, "demo-site");
   const list = page.getByRole("list", { name: "Règles à corriger" });
   await expect(list.getByRole("button")).toHaveCount(3);
+  // The state signs of every screen: a disc with a bar, or with a "!".
+  await expect(list.locator('.ruleset-icon[data-level="danger"]')).toHaveCount(2);
+  await expect(list.locator('.ruleset-icon[data-level="warning"]')).toHaveCount(1);
+  for (const [level, colour] of [["danger", "rgb(242, 81, 49)"], ["warning", "rgb(227, 160, 25)"]] as const) {
+    const icon = list.locator(`.ruleset-icon[data-level="${level}"]`).first();
+    await expect(icon).toHaveCSS("mask-image", new RegExp(`sign-${level}`));
+    await expect(icon).toHaveCSS("background-color", colour);
+    await expect(icon).toHaveCSS("width", "16px");
+  }
   expect(await axeViolations(page)).toEqual([]);
   // No text leaves its row, however narrow the window.
   for (const width of WIDTHS) {

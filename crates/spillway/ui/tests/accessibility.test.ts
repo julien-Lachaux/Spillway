@@ -1,6 +1,6 @@
 import { within } from "@testing-library/dom";
 import userEvent from "@testing-library/user-event";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { fakeClient } from "../src/data/client";
@@ -66,6 +66,12 @@ describe("a creation form", () => {
 
 describe("structure", () => {
   // Contrast needs a rendering engine: contrast.test.ts checks the colour tokens instead.
+  it("writes no state as a cross or a triangle: both are drawn (StateSign.vue)", () => {
+    const files = readdirSync("src", { recursive: true, encoding: "utf8" }).filter((name) => /\.(vue|ts|css)$/.test(name));
+    expect(files.length).toBeGreaterThan(50);
+    expect(files.filter((name) => /[✕✖✗×▲△⚠]/.test(readFileSync(`src/${name}`, "utf8")))).toEqual([]);
+  });
+
   it("removes the focus outline nowhere", () => {
     const css = readFileSync("src/theme.css", "utf8");
     expect(css).toContain(":focus-visible");
