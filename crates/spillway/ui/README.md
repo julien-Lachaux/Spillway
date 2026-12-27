@@ -96,6 +96,12 @@ families. A basic component contains no other; a complex one is made of basic on
 names. The stories use the components and the classes of the application: nothing is copied. The
 examples are generic (`demo-site`, `example.com`), never a real name, address or project.
 
+`stories/screens/` shows the screens, whole: `App.vue` over the fake client, at an address, so without
+Tauri nor the network. `scenarios.ts` cuts five situations out of the fake data: normal, an environment
+that does not answer, another version, no data, first launch. A story can also do what the operator
+does (`then`) to stop at a step of a guided screen. A new screen, or a new state of one, comes with its
+story.
+
 Storybook is a development dependency: neither the view nor the binaries contain it, and its
 telemetry is off. `npm run storybook:build` writes it to `storybook-static/`. To work on it, with
 `$work` and `$image` of the next section:
@@ -151,6 +157,7 @@ published less than 7 days ago is not picked.
 | `tests/tokens.test.ts` | `src/tokens.css` is up to date, and what each kind of token becomes in CSS |
 | `tests/design-version.test.ts` | the version that a change of the tokens or of a component asks for |
 | `tests/design-components.test.ts` | the list of components: its files, rules and stories exist, in both languages |
+| `tests/scenarios.test.ts` | the five situations of the stories of the screens |
 | `tests/contrast.test.ts` | WCAG AA ratios of the colour tokens of `src/tokens.css`, and no colour written elsewhere |
 
 In jsdom, each screen is also checked with the axe rules that need no browser.
@@ -181,8 +188,8 @@ podman run --rm --network=none --userns=keep-id --cap-drop=all --security-opt=no
 the CI. Neither browser is the webview of the application, and the Tauri commands are not reached.
 
 `e2e-storybook/` opens every story of `storybook-static/` in Chromium: it refuses an accessibility
-problem (axe) and a story that no longer looks like its picture (`e2e-storybook/pictures/`), and
-checks that every page is shown. After `run npm run storybook:build`, use the command above with
+problem (axe) and a story that no longer looks like its picture (`e2e-storybook/pictures/`), checks
+that every page is shown, and walks the guided screens with the keyboard alone (`keyboard.spec.ts`). After `run npm run storybook:build`, use the command above with
 `npm run e2e:storybook`, and `-- --update-snapshots` to take the new pictures of a change that is
 wanted. Take them in this image only: another one draws the text differently. When CI refuses a
 picture, it keeps the new one in the artifact `stories`.

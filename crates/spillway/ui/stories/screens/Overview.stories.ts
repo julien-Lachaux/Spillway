@@ -1,0 +1,12 @@
+import type { Meta } from "@storybook/vue3-vite";
+
+import { parameters, screen } from "./screen";
+
+const meta: Meta = { id: "screens-overview", title: "Écrans/Aperçu", tags: ["!autodocs"], parameters };
+export default meta;
+
+export const Normal = screen("Normal", "#/overview");
+export const Unreachable = screen("Environnement injoignable", "#/overview", { scenario: "unreachable" });
+export const Incompatible = screen("Version incompatible", "#/overview", { scenario: "incompatible" });
+export const Empty = screen("Aucune donnée", "#/overview", { scenario: "empty" });
+export const Search = screen("Recherche", "#/overview", { then: [/^Rechercher/] });
