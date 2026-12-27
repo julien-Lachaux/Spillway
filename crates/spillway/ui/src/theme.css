@@ -1,4 +1,4 @@
-/* The rules of the elements. Colours, halos and fonts are the tokens of tokens.css. */
+/* The rules of the elements. Colours, halos, fonts, radii and heights are the tokens of tokens.css. */
 :root {
   color-scheme: dark;
   font-family: var(--font-ui);
@@ -62,7 +62,7 @@ a:is(:hover, :focus-visible) {
 
 a:focus-visible,
 .tabs button:focus-visible {
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 /* A link that leaves the view. */
@@ -93,10 +93,10 @@ h2:focus-visible,
 
 button {
   box-sizing: border-box;
-  min-height: 28px;
+  min-height: var(--control-h);
   padding: 0 12px;
   border: 1px solid var(--color-line);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--color-raised);
   color: var(--color-text);
   font: inherit;
@@ -108,10 +108,10 @@ button {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  min-height: 28px;
+  min-height: var(--control-h);
   padding: 0 12px;
   border: 1px solid var(--color-line);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--color-raised);
   color: var(--color-text);
 }
@@ -121,7 +121,7 @@ button {
   background: var(--color-accent-bg);
   color: var(--color-accent);
   font-weight: 600;
-  box-shadow: 0 0 6px color-mix(in srgb, var(--color-brand) 35%, transparent);
+  box-shadow: var(--glow-rest);
 }
 
 .danger {
@@ -201,7 +201,7 @@ button:disabled {
   flex: none;
   align-items: center;
   justify-content: center;
-  min-height: 24px;
+  min-height: var(--control-h-sm);
   padding: 0;
   border: 0;
   background: none;
@@ -217,7 +217,7 @@ button:disabled {
 .sub-nav a {
   display: block;
   padding: 6px 10px;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   color: var(--color-muted);
   background-image: none;
 }
@@ -473,7 +473,7 @@ tbody th .detail {
   overflow-x: auto;
   margin-top: 8px;
   border: 1px solid var(--color-divider);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   background: var(--color-surface);
 }
 
@@ -538,7 +538,7 @@ tbody th .wrap {
   flex: none;
   align-items: center;
   box-sizing: border-box;
-  height: 44px;
+  height: var(--titlebar-h);
   padding: 0 12px;
   border-bottom: 1px solid var(--color-divider);
   background: var(--color-chrome);
@@ -573,7 +573,7 @@ tbody th .wrap {
   display: flex;
   flex: none;
   flex-direction: column;
-  width: 228px;
+  width: var(--sidebar-w);
   padding: 14px 12px 14px 0;
   overflow-y: auto;
   border-right: 1px solid var(--color-divider);
@@ -600,7 +600,7 @@ tbody th .wrap {
   padding: 0 11px 0 17px;
   border: 0;
   border-left: 3px solid transparent;
-  border-radius: 0 6px 6px 0;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
   background: none;
   color: var(--color-muted);
 }
@@ -690,7 +690,7 @@ tbody th .wrap {
 kbd {
   padding: 0 5px;
   border: 1px solid var(--color-line);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--color-bg);
   color: var(--color-faint);
   font-family: var(--font-mono);
@@ -781,7 +781,7 @@ kbd {
 }
 
 .topbar > button {
-  min-height: 24px;
+  min-height: var(--control-h-sm);
   white-space: nowrap;
 }
 
@@ -794,7 +794,7 @@ kbd {
 }
 
 .refresh button {
-  min-height: 24px;
+  min-height: var(--control-h-sm);
 }
 
 .refresh + .bell {
@@ -848,7 +848,7 @@ kbd {
 
 .sidebar-toggle {
   width: 28px;
-  height: 28px;
+  height: var(--control-h);
 }
 
 .sidebar-toggle .icon {
@@ -972,7 +972,7 @@ kbd {
   padding: 10px 12px;
   border: 1px solid var(--color-danger);
   border-left-width: 3px;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--color-danger-bg);
 }
 
@@ -1008,7 +1008,7 @@ kbd {
   overflow-y: auto;
   padding: 0.75rem 1rem;
   border: 1px solid var(--color-line);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   background: var(--color-surface);
   box-shadow: var(--shadow-float);
 }
@@ -1041,7 +1041,7 @@ kbd {
   padding: 9px 12px;
   border: 1px solid var(--color-info);
   border-left-width: 3px;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--color-info-bg);
   box-shadow: var(--shadow-float);
   overflow-wrap: anywhere;
@@ -1103,7 +1103,7 @@ main section:not(.card, .banner, .publish, .pane > *) > h2 {
   min-width: 0;
   padding: 14px;
   border: 1px solid var(--color-divider);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   background: var(--color-surface);
   overflow-wrap: anywhere;
 }
@@ -1133,7 +1133,7 @@ main section:not(.card, .banner, .publish, .pane > *) > h2 {
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
 }
 
 .tile:has(a:hover),
@@ -1182,7 +1182,7 @@ code {
   align-items: center;
   gap: 5px;
   padding: 2px 9px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--color-track);
   font-size: 11.5px;
   font-weight: 500;
@@ -1193,7 +1193,7 @@ code {
 .tag {
   padding: 0 6px;
   border: 1px solid var(--color-line);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   color: var(--color-muted);
   font-family: var(--font-mono);
   font-size: 12px;
@@ -1418,7 +1418,7 @@ code {
   max-width: 100%;
   padding: 0.3rem 0.5rem;
   border-color: var(--color-border);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--color-chrome);
   text-align: left;
 }
@@ -1473,7 +1473,7 @@ code {
   padding: 0;
   overflow: hidden auto;
   border: 1px solid var(--color-brand);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--color-chrome);
   color: var(--color-text);
   box-shadow:
@@ -1619,7 +1619,7 @@ td .badge.work {
   padding: 14px 18px;
   background: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-radius: 10px;
+  border-radius: var(--radius-xl);
   box-shadow: var(--shadow-float);
 }
 
@@ -1721,10 +1721,10 @@ input[type="password"],
 input[type="number"],
 textarea {
   box-sizing: border-box;
-  min-height: 28px;
+  min-height: var(--control-h);
   padding: 5px 8px;
   border: 1px solid var(--color-border);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--color-chrome);
   color: var(--color-text);
   font: inherit;
@@ -1794,7 +1794,7 @@ input.key {
   padding: 12px 16px;
   border: 0;
   border-bottom: 1px solid var(--color-divider);
-  border-radius: 10px 10px 0 0;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   background: transparent;
   font-size: 14px;
 }
@@ -1813,7 +1813,7 @@ input.key {
   align-items: center;
   gap: 10px;
   padding: 7px 10px;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   cursor: pointer;
 }
 
@@ -1880,9 +1880,9 @@ input.key {
   align-items: center;
   justify-content: center;
   min-width: 28px;
-  min-height: 28px;
+  min-height: var(--control-h);
   border: 1px solid var(--color-border);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--color-raised);
   list-style: none;
   cursor: pointer;
@@ -1912,7 +1912,7 @@ input.key {
   min-width: 170px;
   padding: 4px;
   border: 1px solid var(--color-line);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   background: var(--color-raised);
   box-shadow: var(--shadow-float);
 }
@@ -2055,7 +2055,7 @@ td.worktree {
 
 @media (min-width: 1001px) {
   .sidebar.folded {
-    width: 60px;
+    width: var(--sidebar-w-min);
     padding: 14px 0;
     overflow-x: hidden;
   }
@@ -2178,7 +2178,7 @@ td.worktree {
   display: inline-block;
   padding: 0 5px;
   border: 1px dashed var(--color-warning);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   color: var(--color-warning);
   font-size: 12px;
   white-space: nowrap;
@@ -2429,7 +2429,7 @@ td kbd + .detail {
 
 .wizard h1 {
   width: fit-content;
-  font: 600 22px/1.1 var(--font-display);
+  font: var(--type-display);
 }
 
 /* 40 px of drawing: the file has its own margin around it. */
@@ -2637,11 +2637,11 @@ tr.is-stale > td a {
 }
 
 .segments.joined button:first-child {
-  border-radius: 6px 0 0 6px;
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
 }
 
 .segments.joined button:last-child {
-  border-radius: 0 6px 6px 0;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
 }
 
 .segments.joined button + button {
@@ -2776,7 +2776,7 @@ progress::-webkit-progress-value {
   margin: 0;
   padding: 10px 14px;
   border: 1px solid var(--color-divider);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   color: var(--color-text);
 }
 
@@ -3089,7 +3089,7 @@ progress::-webkit-progress-value {
   margin: 0 0 10px;
   padding: 8px 10px;
   border: 1px solid var(--color-line);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   background: var(--color-chrome);
 }
 
@@ -3132,7 +3132,7 @@ progress::-webkit-progress-value {
   margin-top: 16px;
   padding: 10px 12px;
   border: 1px solid var(--color-line);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   background: var(--color-surface);
 }
 
@@ -3216,7 +3216,7 @@ progress::-webkit-progress-value {
   padding: 10px 12px;
   overflow: auto;
   border: 1px solid var(--color-line);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   background: var(--color-chrome);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -3240,7 +3240,7 @@ progress::-webkit-progress-value {
   margin: 0 0 14px;
   padding: 12px 14px;
   border: 1px solid var(--color-line);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
 }
 
 .brief-point legend {
@@ -3274,7 +3274,7 @@ progress::-webkit-progress-value {
 .guided-picture {
   margin: 0;
   border: 1px solid var(--color-line);
-  border-radius: 10px;
+  border-radius: var(--radius-xl);
   overflow: hidden;
   background: var(--color-chrome);
   font-size: 12px;
@@ -3298,7 +3298,7 @@ progress::-webkit-progress-value {
 
 .guided-picture i {
   height: 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--color-track);
 }
 
@@ -3309,7 +3309,7 @@ progress::-webkit-progress-value {
   text-overflow: ellipsis;
   white-space: nowrap;
   border: 1px solid var(--color-line);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   color: var(--color-text);
 }
 
@@ -3537,7 +3537,7 @@ main > .actions {
   max-width: min(420px, calc(100% - 56px));
   padding: 10px 12px;
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   background: var(--color-raised);
 }
 
@@ -3790,7 +3790,7 @@ main > .actions {
   justify-content: space-between;
   gap: 8px;
   padding: 6px 10px;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   color: var(--color-text);
   background-image: none;
 }
