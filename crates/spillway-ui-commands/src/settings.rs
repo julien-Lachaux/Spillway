@@ -96,6 +96,10 @@ pub(crate) struct Welcome {
     pub closed: bool,
     /// Steps put off: they can be resumed.
     pub skipped: BTreeSet<WelcomeStep>,
+    /// Where it was left, to open there at the next start. Not written once finished, so that a
+    /// client without it still reads the file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub step: Option<WelcomeStep>,
 }
 
 impl Welcome {

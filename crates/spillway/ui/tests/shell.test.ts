@@ -336,12 +336,13 @@ describe("the first launch", () => {
     const second = await step("Liez votre compte GitHub");
     await expect.poll(focused).toBe(second);
     expect(location.hash).toBe("#/welcome/2");
-    expect(save).not.toHaveBeenCalled();
+    expect(save).toHaveBeenLastCalledWith({ welcome: { closed: false, skipped: [], step: "github" } });
     expect(await axeViolations()).toEqual([]);
 
     await user.click(button("Passer cette étape"));
     await step("Créez ou liez un premier projet");
-    expect(save).toHaveBeenLastCalledWith({ welcome: { closed: false, skipped: ["github"] } });
+    expect(save).toHaveBeenLastCalledWith({ welcome: { closed: false, skipped: ["github"], step: "project" } });
+    expect(save).toHaveBeenCalledTimes(2);
     expect(main().getByText(/Étape 2 · passée/)).toBeTruthy();
     await user.click(button("← Précédent"));
     expect(await step("Liez votre compte GitHub")).toBeTruthy();
@@ -351,6 +352,66 @@ describe("the first launch", () => {
     await user.click(button("Terminer sans projet"));
     await arrived("Aperçu");
     expect(save).toHaveBeenLastCalledWith({ welcome: { closed: true, skipped: ["github", "project"] } });
+  });
+
+  it.each([
+    ["Continuer", []],
+    ["Passer cette étape", ["environment"]],
+  ])("opens again at the step it was left at, after « %s »", async (name, skipped) => {
+    const user = userEvent.setup();
+    const client = fresh();
+    mount(client, "#/overview");
+    await arrived(title);
+    await user.click(button(name));
+    await step("Liez votre compte GitHub");
+    unmountAll();
+
+    mount(client, "#/overview");
+    await arrived(title);
+    expect(await step("Liez votre compte GitHub")).toBeTruthy();
+    expect(location.hash).toBe("#/welcome/2");
+    expect((await client.configuration()).welcome).toEqual({ closed: false, skipped, step: "github" });
+    // Going back is where it was left too.
+    await user.click(button("← Précédent"));
+    await step("Ajoutez un environnement");
+    expect((await client.configuration()).welcome.step).toBe("environment");
+  });
+
+  it("opens again once an environment is there, until a project is or it is finished", async () => {
+    const { environments } = fake as unknown as FakeData;
+    const left = { ...fake.configuration, welcome: { closed: false, skipped: [], step: "github" } } as unknown as FakeData["configuration"];
+    mount(fresh({ environments, configuration: left }), "#/overview");
+    await arrived(title);
+    expect(location.hash).toBe("#/welcome/2");
+    unmountAll();
+
+    const finished = { ...left, welcome: { ...left.welcome, closed: true } };
+    for (const client of [fakeClient({ configuration: left }), fresh({ configuration: finished })]) {
+      mount(client, "#/overview");
+      await arrived("Aperçu");
+      expect(location.hash).toBe("#/overview");
+      unmountAll();
+    }
+  });
+
+  it("keeps the first step when it is left to add an environment", async () => {
+    const user = userEvent.setup();
+    const client = fresh();
+    mount(client, "#/welcome");
+    await arrived(title);
+    await user.click(main().getByRole("link", { name: "Ajouter un environnement" }));
+    await expect.poll(async () => (await client.configuration()).welcome.step).toBe("environment");
+  });
+
+  it("goes on when the step cannot be kept", async () => {
+    const user = userEvent.setup();
+    const client = fresh();
+    vi.spyOn(client, "saveConfiguration").mockRejectedValue(new Error("refused"));
+    mount(client, "#/welcome");
+    await arrived(title);
+    await user.click(button("Continuer"));
+    expect(await step("Liez votre compte GitHub")).toBeTruthy();
+    expect(page.queryByRole("alert")).toBeNull();
   });
 
   it("says why a first project cannot be added yet", async () => {

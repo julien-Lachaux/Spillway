@@ -601,6 +601,8 @@ export interface Welcome {
   /** Finished with it: it no longer opens at launch. */
   closed: boolean;
   skipped: WelcomeStep[];
+  /** Where it was left: it opens there at the next start. None once finished. */
+  step?: WelcomeStep;
 }
 
 export type Settings = Pick<

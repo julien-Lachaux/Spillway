@@ -18,6 +18,7 @@ import type {
   Task,
   TaskState,
   TrackedTask,
+  WelcomeStep,
   Workspace,
 } from "./data/types";
 import { environmentReason, workspaceReason } from "./failure";
@@ -32,6 +33,9 @@ export const thresholdsKey: InjectionKey<Ref<typeof thresholds>> = Symbol("thres
 /** By environment name: what it has of its own instead of the global threshold. */
 export type OwnThresholds = Record<string, Partial<typeof thresholds>>;
 export const ownThresholdsKey: InjectionKey<Ref<OwnThresholds>> = Symbol("own thresholds");
+
+/** The steps of the first launch, in order. */
+export const welcomeSteps: WelcomeStep[] = ["environment", "github", "project"];
 
 export function environmentName(environment: EnvironmentSnapshot): string {
   return environment.name ?? environment.address ?? "?";

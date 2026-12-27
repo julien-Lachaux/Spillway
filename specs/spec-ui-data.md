@@ -499,7 +499,8 @@ itself is used.
   `Ctrl K` the palette. The configuration changes all but `Ctrl K`. A default already given to
   another action by the operator leaves its own action without a key.
 - **First launch**: the screen opens in place of the overview when the client starts with no
-  project, no environment besides `local`, and `welcome.closed` false. Each step not done can be
+  project, no environment besides `local`, and `welcome.closed` false. It opens at `welcome.step`, the
+  step it was left at; with one, environments may have been added since. Each step not done can be
   skipped and resumed; finishing sets `closed`. A first project is offered once an environment can
   take it (reachable, role `dev`) and a GitHub account is linked, else the reason is given. The
   overview leads back to it while there is no project or no environment besides `local`.
@@ -520,7 +521,7 @@ itself is used.
   `[thresholds]`, `[shortcuts]`, `[welcome]`, `[notifications]`, `[approvals]`). A threshold is from 1 to 100. A key is one character:
   a letter after `g`, or a letter other than `g`, `/` or `?` for `palette`, `workspace-new`,
   `task-new`, `help` and `context-help`; none is used twice. `[welcome]` has `closed` (boolean) and `skipped`
-  (among `environment`, `github`, `project`); it is written only once it differs from the default, as
+  (among `environment`, `github`, `project`), and `step` (one of them) until it is closed; it is written only once it differs from the default, as
   `[notifications]` is, so that a client without it still reads the file.
 - A provider that was not tested has `responds: null`.
 - The orchestrator is called as `spillway-orchestrator version|rpc`, locally or over SSH with the

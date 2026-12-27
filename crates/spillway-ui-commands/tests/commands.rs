@@ -1131,6 +1131,33 @@ fn the_first_launch_is_kept_and_checked() {
     assert_eq!(setup.run("configuration", json!({}))["welcome"], welcome);
     let bad = json!({"welcome": {"closed": false, "skipped": ["nonsense"]}});
     assert_eq!(setup.code("save_configuration", bad), "invalid_request");
+    let bad = json!({"welcome": {"closed": false, "skipped": [], "step": "nonsense"}});
+    assert_eq!(setup.code("save_configuration", bad), "invalid_request");
+}
+
+#[test]
+fn the_first_launch_keeps_the_step_it_was_left_at() {
+    let mut setup = setup();
+    // A file of a client that did not keep it.
+    let file = setup.folder.path().join("ui.toml");
+    std::fs::write(
+        &file,
+        "[welcome]\nclosed = false\nskipped = [\"environment\"]\n",
+    )
+    .unwrap();
+    setup.restart();
+    let before = json!({"closed": false, "skipped": ["environment"]});
+    assert_eq!(setup.run("configuration", json!({}))["welcome"], before);
+
+    let left = json!({"closed": false, "skipped": ["environment"], "step": "github"});
+    setup.run("save_configuration", json!({"welcome": left}));
+    setup.restart();
+    assert_eq!(setup.run("configuration", json!({}))["welcome"], left);
+
+    // Finished: nothing of it stays in the file.
+    let closed = json!({"closed": true, "skipped": ["environment"]});
+    setup.run("save_configuration", json!({"welcome": closed}));
+    assert!(!std::fs::read_to_string(&file).unwrap().contains("step"));
 }
 
 #[test]

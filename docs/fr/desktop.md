@@ -73,6 +73,7 @@ sa version.
   l'exécutable embarque.
 - Le premier lancement est un assistant en trois étapes sur toute la fenêtre (environnement, GitHub, projet).
   Il s'ouvre tant que rien n'est en place, jusqu'à « Terminer ». Chaque étape peut être passée et reprise.
+  Fermée avant la fin, l'application se rouvre à l'étape où vous vous êtes arrêté, tant qu'il n'y a aucun projet.
 
 ## Fraîcheur des données
 
@@ -330,4 +331,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 7b3e334543cd5010de66c749feb2c558d4d90396 -->
+<!-- translates: 93214e9e2c6546ffda83f6281558fe950802bde4 -->
