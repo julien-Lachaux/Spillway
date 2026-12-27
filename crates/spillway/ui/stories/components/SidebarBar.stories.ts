@@ -22,7 +22,7 @@ export const Bar: StoryObj = {
       ],
     }),
     template: `<div style="display: flex; gap: 24px; align-items: flex-start">
-      <div v-for="(bar, at) in bars" :key="at" class="sidebar" :class="{ folded: bar.folded }" :style="{ '--sidebar-now': bar.folded ? '60px' : '228px' }">
+      <div v-for="(bar, at) in bars" :id="at === 0 ? 'sidebar' : undefined" :key="at" class="sidebar" :class="{ folded: bar.folded }" :style="{ '--sidebar-now': bar.folded ? '60px' : '228px' }">
         <SidebarBar :hidden="false" back :forward="bar.forward" :refreshing="false" />
       </div>
     </div>`,
@@ -33,7 +33,7 @@ export const Bar: StoryObj = {
 export const Reached: StoryObj = {
   render: () => ({
     components: { SidebarBar },
-    template: `<div class="sidebar"><SidebarBar :hidden="false" back forward :refreshing="false" /></div>`,
+    template: `<div id="sidebar" class="sidebar"><SidebarBar :hidden="false" back forward :refreshing="false" /></div>`,
   }),
   parameters: {
     pseudo: { hover: [".sidebar-bar button:nth-of-type(2)"], focusVisible: [".sidebar-bar button:nth-of-type(3)"] },
