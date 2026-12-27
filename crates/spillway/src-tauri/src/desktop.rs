@@ -82,6 +82,11 @@ impl Desktop {
                 let _ = woken.recv_timeout(wait);
                 wait = EVERY;
                 this.place(&app);
+                // Whatever the operator is told of, and before it, to tell what it finds.
+                if let Some(core) = &this.core {
+                    // What does not answer is asked again at the next look.
+                    let _ = core.follow_pull_requests();
+                }
                 this.watch(&app);
             }
         });
