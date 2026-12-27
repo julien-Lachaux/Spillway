@@ -31,7 +31,8 @@ environnement est constitué des scripts Bash de
 En [français](docs/fr/README.md) et en [anglais](docs/en/README.md) : commencez par
 [démarrer](docs/fr/guide/start.md). Les mêmes pages forment un site, construit avec
 [mdBook](https://rust-lang.github.io/mdBook/) par `scripts/docs/build.sh` et publié sur GitHub Pages
-depuis `main` une fois Pages activé pour le dépôt.
+depuis `main` une fois Pages activé pour le dépôt. Le site montre aussi le design system (Storybook),
+une copie par version, construite par `scripts/docs/design-system.sh`.
 
 | Guide | Sujet |
 | --- | --- |

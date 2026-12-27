@@ -112,6 +112,10 @@ podman run --rm -it --userns=keep-id --cap-drop=all --security-opt=no-new-privil
   npm run storybook -- --ci --host 0.0.0.0
 ```
 
+The documentation site publishes it, one copy per version of the design system
+(`scripts/docs/design-system.sh`): each is built again from the last commit that had this version, so
+nothing built is kept in Git.
+
 ## Run it
 
 Everything runs in the official Node image, so nothing of the machine but this folder is visible to

@@ -104,3 +104,64 @@ check() { run "$scripts/check-translations.sh" "$docs"; }
   [[ $output == *"c.html leads to no file"* ]]
   [[ $output == *"loads <script src="* ]]
 }
+
+# A repository with the script, and an npm that only writes what it was asked to build.
+design_system_setup() {
+  repo=$BATS_TEST_TMPDIR/repo
+  view=$repo/crates/spillway/ui
+  mkdir -p "$repo/scripts/docs" "$view/design-system" "$repo/docs" "$BATS_TEST_TMPDIR/bin"
+  cp -r "$scripts/design-system.sh" "$scripts/site" "$repo/scripts/docs/"
+  echo guide >"$repo/docs/guide.md"
+  cat >"$BATS_TEST_TMPDIR/bin/npm" <<'NPM'
+#!/usr/bin/env bash
+echo "$*" >>"$NPM_CALLS"
+[ "$1" = run ] || exit 0
+[ -f ../../../docs/guide.md ] || exit 1
+[ ! -f broken ] || { echo "the build is broken"; exit 1; }
+mkdir storybook-static && cp content storybook-static/index.html
+NPM
+  chmod +x "$BATS_TEST_TMPDIR/bin/npm"
+  export NPM_CALLS=$BATS_TEST_TMPDIR/npm-calls PATH=$BATS_TEST_TMPDIR/bin:$PATH
+  git init -q "$repo"
+}
+
+# release <version> <content> <scripts of package.json>
+release() {
+  echo "{\"\$extensions\":{\"spillway\":{\"version\":\"$1\"}}}" >"$view/design-system/spillway.tokens.json"
+  echo "$2" >"$view/content"
+  echo "{\"scripts\":{$3}}" >"$view/package.json"
+  git -C "$repo" add -A
+  git -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -qm "$1 $2"
+}
+
+@test "the design system: each version as it was last, the latest first, none without Storybook" {
+  design_system_setup
+  story='"storybook:build":"x"'
+  release 1.0.0 none ''
+  release 1.9.0 first "$story"
+  release 1.9.0 last "$story"
+  release 1.10.0 now "$story"
+  run "$repo/scripts/docs/design-system.sh" "$BATS_TEST_TMPDIR/out"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$BATS_TEST_TMPDIR/out/1.9.0/index.html")" = last ]
+  [ "$(cat "$BATS_TEST_TMPDIR/out/1.10.0/index.html")" = now ]
+  [ ! -e "$BATS_TEST_TMPDIR/out/1.0.0" ]
+  [ "$(grep -o 'Version [0-9.]*' "$BATS_TEST_TMPDIR/out/index.html" | tr '\n' ' ')" = "Version 1.10.0 Version 1.9.0 " ]
+  [ "$(grep -c '^ci --ignore-scripts' "$NPM_CALLS")" -eq 2 ]
+}
+
+@test "the design system: a version that does not build, or a strange one, publishes nothing" {
+  design_system_setup
+  release '../../x' strange '"storybook:build":"x"'
+  run "$repo/scripts/docs/design-system.sh" "$BATS_TEST_TMPDIR/out"
+  [ "$status" -eq 1 ]
+  [[ $output == *"no version with a Storybook"* ]]
+  touch "$view/broken"
+  release 1.0.0 broken '"storybook:build":"x"'
+  run "$repo/scripts/docs/design-system.sh" "$BATS_TEST_TMPDIR/out"
+  echo "$output"
+  [ "$status" -eq 1 ]
+  [[ $output == *"the build is broken"* ]]
+  [ ! -e "$BATS_TEST_TMPDIR/out" ]
+}

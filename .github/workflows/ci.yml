@@ -376,6 +376,9 @@ jobs:
         run: npm run storybook:build
       - name: Stories (accessibility, pictures)
         run: npm run e2e:storybook
+      # As docs.yml publishes it, for the versions of the commits that this checkout has.
+      - name: Storybook of each version, for the site
+        run: ../../../scripts/docs/design-system.sh
       # What the stories look like here, to compare a refused picture or to take the new one.
       - name: Pictures of the refused stories
         if: failure()

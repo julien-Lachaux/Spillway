@@ -1,4 +1,5 @@
-# Publish the documentation site (docs/, one book per language) on GitHub Pages, from `main`: the
+# Publish the documentation site (docs/, one book per language, and Storybook for each version of the
+# design system) on GitHub Pages, from `main`: the
 # site then describes the last version merged there. Nothing runs until GitHub Pages is turned on
 # (Settings > Pages > Source: GitHub Actions). Pull requests are checked by the `docs` job of ci.yml.
 name: Documentation site
@@ -17,7 +18,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Apart from the site: it runs the npm packages of each version, without any permission to publish.
+  design-system:
+    if: github.ref == 'refs/heads/main' && github.event.repository.has_pages
+    runs-on: ubuntu-latest
+    # The image of the `ui-e2e` job of ci.yml, for its Node and its Git. Change both together.
+    container:
+      image: mcr.microsoft.com/playwright@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false # nothing after the checkout needs them
+          fetch-depth: 0 # every version comes from the history
+      - name: Storybook of each version
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          scripts/docs/design-system.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: design-system
+          path: target/docs/design-system/
+          if-no-files-found: error
+          retention-days: 1
+
   build:
+    needs: design-system
     if: github.ref == 'refs/heads/main' && github.event.repository.has_pages
     runs-on: ubuntu-latest
     steps:
@@ -30,7 +55,13 @@ jobs:
       # The version of the `docs` job of ci.yml. Change both together.
       - name: Install mdBook
         run: cargo install --locked --version 0.5.4 mdbook
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: design-system
+          path: target/docs/design-system/
       - name: Build
+        env:
+          DESIGN_SYSTEM: target/docs/design-system
         run: scripts/docs/build.sh
       - name: Internal links
         run: scripts/docs/check-links.sh target/docs/site
