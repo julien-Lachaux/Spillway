@@ -194,7 +194,7 @@ the CI. Neither browser is the webview of the application, and the Tauri command
 
 `e2e-storybook/` opens every story of `storybook-static/` in Chromium: it refuses an accessibility
 problem (axe) and a story that no longer looks like its picture (`e2e-storybook/pictures/`), checks
-that every page is shown, and walks the guided screens with the keyboard alone (`keyboard.spec.ts`). After `run npm run storybook:build`, use the command above with
+that every page is shown, and walks the guided screens with the keyboard alone (`keyboard.spec.ts`). After `npm run storybook:build`, use the command above with
 `npm run e2e:storybook`, and `-- --update-snapshots` to take the new pictures of a change that is
 wanted. Take them in this image only: another one draws the text differently. When CI refuses a
 picture, it keeps the new one in the artifact `stories`.
