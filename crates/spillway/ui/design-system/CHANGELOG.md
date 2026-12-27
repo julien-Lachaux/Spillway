@@ -8,7 +8,7 @@ Each component has its own version too (`components.json`), and a line here for 
 ## 1.1.0
 
 The components are described and versioned, and Storybook shows them with the brand guide. Each token
-says what it is for in French too.
+says what it is for in French too. The line height of `kpi` is the 1.2 that the application draws.
 
 - Button 1.0.0: first version.
 - Field 1.0.0: first version.

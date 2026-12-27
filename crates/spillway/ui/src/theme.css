@@ -1153,9 +1153,7 @@ main section:not(.card, .banner, .publish, .pane > *) > h2 {
 }
 
 .tile-value {
-  font-size: 26px;
-  font-weight: 600;
-  line-height: 1.2;
+  font: var(--type-kpi);
   font-variant-numeric: tabular-nums;
 }
 

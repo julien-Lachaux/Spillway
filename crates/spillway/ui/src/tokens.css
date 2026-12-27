@@ -74,7 +74,7 @@
   /* small: Labels, state pills, notes. The smallest size of a text. */
   --type-small: 400 12px/1.45 var(--font-ui);
   /* kpi: Figure of an indicator tile. */
-  --type-kpi: 600 26px/1.1 var(--font-ui);
+  --type-kpi: 600 26px/1.2 var(--font-ui);
   /* mono: Commands, identifiers, versions, paths. */
   --type-mono: 400 12px/1.45 var(--font-mono);
   /* space-1: Between an icon and its figure. */
