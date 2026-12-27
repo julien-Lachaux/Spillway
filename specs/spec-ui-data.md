@@ -487,6 +487,7 @@ itself is used.
 - **Status bar**: the environments, the tasks and the client's version.
 - **Sidebar**: the current section has the neon rail; it lights up on arrival unless reduced motion
   is asked. At 1000 px and under, only the icons are shown; their names stay accessible.
+  Folded by hand, it is found folded at the next start: the view keeps that choice on the workstation.
 - **Bell**: the number of unread notifications, and the five latest unread ones.
 - **Notifications**: unread or all, each with its time, its severity in words, a link and a button that
   marks it read or unread. The button keeps the focus; when its row leaves the unread list, the next
