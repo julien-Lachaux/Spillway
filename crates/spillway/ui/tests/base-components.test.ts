@@ -1,4 +1,5 @@
 import { fireEvent, screen } from "@testing-library/dom";
+import userEvent from "@testing-library/user-event";
 import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, h, ref, type App, type Component } from "vue";
@@ -8,9 +9,13 @@ import BaseButton from "../src/components/BaseButton.vue";
 import BaseCard from "../src/components/BaseCard.vue";
 import CheckBox from "../src/components/CheckBox.vue";
 import ChoiceCard from "../src/components/ChoiceCard.vue";
+import DataTable from "../src/components/DataTable.vue";
+import FilterTabs from "../src/components/FilterTabs.vue";
 import FormField from "../src/components/FormField.vue";
+import GaugeBar from "../src/components/GaugeBar.vue";
 import KpiTile from "../src/components/KpiTile.vue";
 import StatePill from "../src/components/StatePill.vue";
+import TabGroup from "../src/components/TabGroup.vue";
 import TextInput from "../src/components/TextInput.vue";
 import ToggleSwitch from "../src/components/ToggleSwitch.vue";
 import { axeViolations } from "./axe";
@@ -218,6 +223,81 @@ describe("the controls", () => {
   });
 });
 
+describe("DataTable", () => {
+  const rows = () => h("tr", [h("th", { scope: "row" }, "demo-site"), h("td", "Ouvrir")]);
+  function table(props: Record<string, unknown>): void {
+    app = createApp({
+      render: () => h("main", [h("h1", "Essai"), h(DataTable, { caption: "Projets", columns: ["Projet", { name: "Actions", hidden: true }], ...props }, rows)]),
+    });
+    app.mount(document.body.appendChild(document.createElement("div")));
+  }
+
+  it("names its table and its columns, even hidden, and is reached with the keyboard", async () => {
+    table({});
+    expect(screen.getByRole("table", { name: "Projets" })).toBeTruthy();
+    expect(screen.getAllByRole("columnheader").map((one) => one.textContent)).toEqual(["Projet", "Actions"]);
+    expect(screen.getByRole("region", { name: "Projets" }).tabIndex).toBe(0);
+    expect(await axeViolations()).toEqual([]);
+  });
+
+  it("adds no region and no stop of the keyboard without its frame", () => {
+    table({ bare: true });
+    expect(screen.queryByRole("region")).toBeNull();
+    expect(document.querySelector("[tabindex]")).toBeNull();
+  });
+});
+
+it("TabGroup shows the view of its tab, and the arrows change it", async () => {
+  const shown = ref("logs");
+  const tabs = [
+    { value: "information", label: "Informations", count: 3 },
+    { value: "logs", label: "Journaux", count: "(2)" },
+  ];
+  app = createApp({
+    setup: () => () =>
+      h(
+        TabGroup as Component,
+        { label: "Atelier", tabs, modelValue: shown.value, "onUpdate:modelValue": (to: string) => (shown.value = to) },
+        { information: () => "Le projet", logs: () => "Les lignes" },
+      ),
+  });
+  app.mount(document.body.appendChild(document.createElement("div")));
+  expect(screen.getByRole("tabpanel").textContent).toBe("Les lignes");
+  // A count that the view says itself is not read with the tab.
+  expect(screen.getByRole("tab", { name: "Informations" })).toBeTruthy();
+  screen.getByRole("tab", { name: "Journaux (2)" }).focus();
+  await userEvent.keyboard("{ArrowLeft}");
+  await expect.poll(() => shown.value).toBe("information");
+  await expect.poll(() => screen.getByRole("tabpanel").textContent).toBe("Le projet");
+});
+
+it("FilterTabs says which choice is the one in place", () => {
+  const change = vi.fn();
+  show(FilterTabs as Component, {
+    label: "Affichées",
+    options: [
+      { value: "unread", label: "Non lues" },
+      { value: "all", label: "Toutes" },
+    ],
+    modelValue: "unread",
+    "onUpdate:modelValue": change,
+  });
+  expect(screen.getByRole("button", { pressed: true }).textContent).toBe("Non lues");
+  fireEvent.click(screen.getByRole("button", { name: "Toutes" }));
+  expect(change).toHaveBeenCalledWith("all");
+});
+
+it.each([
+  [1, 4, "25", "false"],
+  [5, 4, "100", "true"],
+  [0, 0, "0", "true"],
+])("GaugeBar draws %i of %i, never past its end", (used, limit, width, full) => {
+  show(GaugeBar, { used, limit, description: "Ateliers" });
+  const bar = screen.getByRole("img", { name: "Ateliers" });
+  expect(bar.dataset.full).toBe(full);
+  expect(bar.querySelector(".gauge-fill")!.getAttribute("width")).toBe(width);
+});
+
 describe("the views use the components, not what they are made of", () => {
   // Where a component of the design system is made.
   const made: [string, RegExp, string[]][] = [
@@ -226,6 +306,9 @@ describe("the views use the components, not what they are made of", () => {
     ["a card, a tile or a banner", /class="([^"]* )?(card|tile|banner)[ "]/, ["BaseCard", "KpiTile", "BaseBanner"]],
     // The rows of its table are the choices: neither a label beside them nor a frame.
     ["a field", /<(label|input|textarea)\b/, ["FormField", "TextInput", "CheckBox", "ChoiceCard", "GithubRepositoryPicker"]],
+    ["a table", /<table\b/, ["DataTable"]],
+    ["tabs", /<Tabs|class="([^"]* )?tabs[ "]/, ["TabGroup", "FilterTabs"]],
+    ["a gauge", /class="([^"]* )?gauge[ "]/, ["GaugeBar"]],
     ["a button of Reka UI without BaseButton", /<(((Alert)?Dialog|Popover)(Trigger|Close|Cancel)|AlertDialogAction)\b(?!( v-else)? as-child)/, []],
   ];
   const views = readdirSync("src", { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".vue"));

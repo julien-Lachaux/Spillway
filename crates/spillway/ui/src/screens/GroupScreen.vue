@@ -5,6 +5,7 @@ import { computed } from "vue";
 import BaseBanner from "../components/BaseBanner.vue";
 import BaseCard from "../components/BaseCard.vue";
 import ContextSync from "../components/ContextSync.vue";
+import DataTable from "../components/DataTable.vue";
 import PageHeader from "../components/PageHeader.vue";
 import StatePill from "../components/StatePill.vue";
 import type { DataClient } from "../data/client";
@@ -52,28 +53,20 @@ const answers = (name: string) => props.environments.some((e) => e.name === name
     <section aria-labelledby="group-projects">
       <h2 id="group-projects">{{ groupText.projects }}</h2>
       <p v-if="members.length === 0" class="detail">{{ groupText.empty }}</p>
-      <div v-else class="scroll" role="region" tabindex="0" :aria-label="groupText.caption(group.name)">
-        <table>
-          <caption class="visually-hidden">{{ groupText.caption(group.name) }}</caption>
-          <thead>
-            <tr><th v-for="column in groupText.columns" :key="column" scope="col">{{ column }}</th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="project in members" :key="project.id">
-              <th scope="row"><a :href="href('projects', project.id)">{{ project.id }}</a></th>
-              <td><code>{{ repositories(project) || text.unknown }}</code></td>
-              <td>
-                <span v-if="project.clones.length === 0" class="detail">{{ text.noClone }}</span>
-                <span v-for="{ environment } in project.clones" :key="environment.name" class="clone">
-                  <a :href="href('environments', environment.name)">{{ environment.name }}</a>
-                  <span v-if="environment.status !== 'ok'" class="detail stale">{{ text.stale }}</span>
-                </span>
-              </td>
-              <td>{{ project.workspaces.length }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <DataTable v-else :caption="groupText.caption(group.name)" :columns="groupText.columns">
+        <tr v-for="project in members" :key="project.id">
+          <th scope="row"><a :href="href('projects', project.id)">{{ project.id }}</a></th>
+          <td><code>{{ repositories(project) || text.unknown }}</code></td>
+          <td>
+            <span v-if="project.clones.length === 0" class="detail">{{ text.noClone }}</span>
+            <span v-for="{ environment } in project.clones" :key="environment.name" class="clone">
+              <a :href="href('environments', environment.name)">{{ environment.name }}</a>
+              <span v-if="environment.status !== 'ok'" class="detail stale">{{ text.stale }}</span>
+            </span>
+          </td>
+          <td>{{ project.workspaces.length }}</td>
+        </tr>
+      </DataTable>
     </section>
 
     <section aria-labelledby="group-context">
@@ -102,42 +95,34 @@ const answers = (name: string) => props.environments.some((e) => e.name === name
 
     <section v-if="group.places.length" aria-labelledby="group-places">
       <h2 id="group-places">{{ groupText.places }}</h2>
-      <div class="scroll" role="region" tabindex="0" :aria-label="groupText.placesCaption(group.name)">
-        <table>
-          <caption class="visually-hidden">{{ groupText.placesCaption(group.name) }}</caption>
-          <thead>
-            <tr><th v-for="column in groupText.placeColumns" :key="column" scope="col">{{ column }}</th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="{ environment, state, context } in group.places" :key="environment">
-              <th scope="row"><a :href="href('environments', environment)">{{ environment }}</a></th>
-              <td>
-                <StatePill :severity="state === 'same' ? 'ok' : 'warning'">{{ groupText.placeState[state] }}</StatePill>
-                <span v-if="groupText.placeDetail[state]" class="detail">{{ groupText.placeDetail[state] }}</span>
-              </td>
-              <td>
-                <template v-if="context">
-                  <p>
-                    {{ context.cloned ? groupText.cloned(context.commit) : groupText.notCloned }}
-                    <span v-if="context.last_fetch" class="detail">{{ groupText.fetched(dateTime(context.last_fetch)) }}</span>
-                  </p>
-                  <ContextSync
-                    v-if="value?.context && answers(environment)"
-                    :client="client"
-                    :environment="environment"
-                    :group="group.name"
-                    :context="value.context"
-                    :cloned="context.cloned"
-                  />
-                  <code v-else-if="!value">{{ repositoryName(context.remote) }}</code>
-                  <span v-else class="detail">{{ text.noActionStale }}</span>
-                </template>
-                <span v-else class="detail">{{ text.noGroup }}</span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <DataTable :caption="groupText.placesCaption(group.name)" :columns="groupText.placeColumns">
+        <tr v-for="{ environment, state, context } in group.places" :key="environment">
+          <th scope="row"><a :href="href('environments', environment)">{{ environment }}</a></th>
+          <td>
+            <StatePill :severity="state === 'same' ? 'ok' : 'warning'">{{ groupText.placeState[state] }}</StatePill>
+            <span v-if="groupText.placeDetail[state]" class="detail">{{ groupText.placeDetail[state] }}</span>
+          </td>
+          <td>
+            <template v-if="context">
+              <p>
+                {{ context.cloned ? groupText.cloned(context.commit) : groupText.notCloned }}
+                <span v-if="context.last_fetch" class="detail">{{ groupText.fetched(dateTime(context.last_fetch)) }}</span>
+              </p>
+              <ContextSync
+                v-if="value?.context && answers(environment)"
+                :client="client"
+                :environment="environment"
+                :group="group.name"
+                :context="value.context"
+                :cloned="context.cloned"
+              />
+              <code v-else-if="!value">{{ repositoryName(context.remote) }}</code>
+              <span v-else class="detail">{{ text.noActionStale }}</span>
+            </template>
+            <span v-else class="detail">{{ text.noGroup }}</span>
+          </td>
+        </tr>
+      </DataTable>
     </section>
   </template>
 </template>

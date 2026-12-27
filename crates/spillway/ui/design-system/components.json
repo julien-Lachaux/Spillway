@@ -164,10 +164,11 @@
   },
   "Meter": {
     "kind": "basic",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "status": "stable",
     "parts": [],
     "files": [
+      "src/components/GaugeBar.vue",
       "src/components/LoadGauge.vue",
       "src/components/MeasureCurve.vue"
     ],
@@ -187,11 +188,13 @@
     },
     "rules": {
       "fr": [
+        "Écrire `LoadGauge` pour une limite et ses chiffres, `GaugeBar` pour la barre seule quand les chiffres sont déjà écrits.",
         "La valeur est toujours écrite à côté : une jauge ne se lit jamais seule.",
         "Un seuil dépassé s’écrit en mots, avec une flèche.",
         "Chaque dessin porte `role=\"img\"` et un nom qui donne la valeur."
       ],
       "en": [
+        "Write `LoadGauge` for a limit and its figures, `GaugeBar` for the bar alone when the figures are already written.",
         "The value is always written beside it: a gauge is never read alone.",
         "A threshold that is passed is written in words, with an arrow.",
         "Each drawing has `role=\"img\"` and a name that gives the value."
@@ -200,7 +203,7 @@
   },
   "Card": {
     "kind": "basic",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "status": "stable",
     "parts": [],
     "files": [
@@ -269,13 +272,17 @@
   },
   "Tabs": {
     "kind": "basic",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "status": "stable",
     "parts": [],
-    "files": [],
+    "files": [
+      "src/components/TabGroup.vue",
+      "src/components/FilterTabs.vue"
+    ],
     "selectors": [
       ".tabs",
-      ".tab-count"
+      ".tab-count",
+      ".switches"
     ],
     "summary": {
       "fr": "Découpe un écran en sections de même niveau.",
@@ -283,12 +290,14 @@
     },
     "rules": {
       "fr": [
+        "Écrire `TabGroup` pour plusieurs vues d’un même sujet, `FilterTabs` pour une liste entière ou réduite.",
         "De deux à six onglets, d’un ou deux mots.",
         "L’onglet choisi se reconnaît au gras et au trait, pas à la couleur seule.",
         "Un seul onglet est dans l’ordre de tabulation ; les flèches passent de l’un à l’autre.",
         "Pour enchaîner des étapes, utiliser Steps."
       ],
       "en": [
+        "Write `TabGroup` for several views of one subject, `FilterTabs` for a list that is whole or narrowed.",
         "From two to six tabs, of one or two words.",
         "The chosen tab is told by its weight and its line, not by the colour alone.",
         "One tab is in the tab order; the arrows go from one to the next.",
@@ -358,13 +367,14 @@
   },
   "Table": {
     "kind": "complex",
-    "version": "1.0.1",
+    "version": "1.1.0",
     "status": "stable",
     "parts": [
       "Pill",
       "Button"
     ],
     "files": [
+      "src/components/DataTable.vue",
       "src/components/RowMenu.vue"
     ],
     "selectors": [
@@ -374,6 +384,7 @@
       "thead",
       "tbody",
       ".scroll",
+      ".bare-table",
       ".row-menu",
       ".row-menu-items",
       ".row-buttons"
@@ -384,12 +395,14 @@
     },
     "rules": {
       "fr": [
+        "Écrire `DataTable` avec son titre et ses colonnes, jamais `<table>` ; les lignes sont données, chacune avec son `<th scope=\"row\">`.",
         "Un vrai tableau, avec un titre (`caption`) et des en-têtes, même masqués à l’écran.",
         "Le cadre défile en largeur s’il manque de place, et s’atteint alors au clavier.",
         "Le survol d’une ligne ne porte aucune information.",
         "Un tableau vide laisse la place à EmptyState."
       ],
       "en": [
+        "Write `DataTable` with its caption and its columns, never `<table>`; the rows are given, each with its `<th scope=\"row\">`.",
         "A real table, with a `caption` and headers, even when hidden on screen.",
         "The frame scrolls sideways when short of room, and the keyboard then reaches it.",
         "The hover of a row carries no information.",

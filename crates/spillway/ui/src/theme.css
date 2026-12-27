@@ -3664,11 +3664,11 @@ main > .actions {
   white-space: normal;
 }
 
-.card > table {
+.bare-table {
   overflow-wrap: anywhere;
 }
 
-.card > table thead th {
+.bare-table thead th {
   white-space: normal;
 }
 

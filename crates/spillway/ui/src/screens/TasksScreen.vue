@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import BaseButton from "../components/BaseButton.vue";
+import DataTable from "../components/DataTable.vue";
 import FormField from "../components/FormField.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { computed, ref } from "vue";
@@ -76,41 +77,33 @@ function clear(): void {
       <p class="detail">{{ text.noTaskMatches }}</p>
       <p><BaseButton @click="clear">{{ text.clearFilters }}</BaseButton></p>
     </template>
-    <div v-else class="scroll" role="region" tabindex="0" :aria-label="text.sections.tasks">
-      <table>
-        <caption class="visually-hidden">{{ text.sections.tasks }}</caption>
-        <thead>
-          <tr><th v-for="column in text.taskColumns" :key="column" scope="col">{{ column }}</th></tr>
-        </thead>
-        <tbody>
-          <tr v-for="{ orchestrator, task, runsOn } in shown" :key="`${orchestrator}/${task.id}`">
-            <th scope="row">
-              <a :href="href('tasks', `${orchestrator}/${task.id}`)">{{ task.title }}</a>
-              <span class="detail mono">{{ text.branchLevel(task.branch, task.level, task.state === 'waiting') }}</span>
-            </th>
-            <td>{{ task.project }}</td>
-            <td>
-              <StatePill :task="taskBadge(task).look">{{ taskBadge(task).label }}</StatePill>
-              <span v-if="task.state === 'running'" class="detail">{{ text.percent(task.progress.percent) }}</span>
-              <span v-if="task.waiting_reason && !phaseOf(task)" class="detail">{{ text.waitsFor(waitingReason[task.waiting_reason]) }}</span>
-            </td>
-            <td>
-              <template v-if="task.model">{{ task.model }}</template>
-              <template v-else-if="task.level === 5 && task.waiting_reason === 'approval'">{{ text.level5Pending }}</template>
-              <span v-else class="detail">{{ text.noModel }}</span>
-            </td>
-            <td>
-              <a v-if="runsOn" :href="href('environments', runsOn)">{{ runsOn }}</a>
-              <span v-else class="detail">{{ text.automatic }}</span>
-            </td>
-            <td>
-              <a v-if="task.workspace && runsOn" :href="href('workspaces', `${runsOn}/${task.workspace}`)">{{ task.branch ?? task.workspace }}</a>
-              <span v-else class="detail">{{ text.noWorkspaceYet }}</span>
-            </td>
-            <td><TaskLinks :tracked="{ orchestrator, task }" :environments="environments" /></td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <DataTable v-else :caption="text.sections.tasks" :columns="text.taskColumns">
+      <tr v-for="{ orchestrator, task, runsOn } in shown" :key="`${orchestrator}/${task.id}`">
+        <th scope="row">
+          <a :href="href('tasks', `${orchestrator}/${task.id}`)">{{ task.title }}</a>
+          <span class="detail mono">{{ text.branchLevel(task.branch, task.level, task.state === 'waiting') }}</span>
+        </th>
+        <td>{{ task.project }}</td>
+        <td>
+          <StatePill :task="taskBadge(task).look">{{ taskBadge(task).label }}</StatePill>
+          <span v-if="task.state === 'running'" class="detail">{{ text.percent(task.progress.percent) }}</span>
+          <span v-if="task.waiting_reason && !phaseOf(task)" class="detail">{{ text.waitsFor(waitingReason[task.waiting_reason]) }}</span>
+        </td>
+        <td>
+          <template v-if="task.model">{{ task.model }}</template>
+          <template v-else-if="task.level === 5 && task.waiting_reason === 'approval'">{{ text.level5Pending }}</template>
+          <span v-else class="detail">{{ text.noModel }}</span>
+        </td>
+        <td>
+          <a v-if="runsOn" :href="href('environments', runsOn)">{{ runsOn }}</a>
+          <span v-else class="detail">{{ text.automatic }}</span>
+        </td>
+        <td>
+          <a v-if="task.workspace && runsOn" :href="href('workspaces', `${runsOn}/${task.workspace}`)">{{ task.branch ?? task.workspace }}</a>
+          <span v-else class="detail">{{ text.noWorkspaceYet }}</span>
+        </td>
+        <td><TaskLinks :tracked="{ orchestrator, task }" :environments="environments" /></td>
+      </tr>
+    </DataTable>
   </template>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DataTable from "../components/DataTable.vue";
 import PageHeader from "../components/PageHeader.vue";
 import PausedBriefs from "../components/PausedBriefs.vue";
 import StatePill from "../components/StatePill.vue";
@@ -40,36 +41,28 @@ const withoutCommand = (project: Project) =>
   <UnfinishedDeployments :client="client" />
   <p v-if="unread.length" class="reason">{{ text.repositoriesNotRead(unread.join(", ")) }}</p>
   <p v-if="projects.length === 0" class="detail">{{ text.noProject }}</p>
-  <div v-else class="scroll" role="region" tabindex="0" :aria-label="text.sections.projects">
-    <table>
-      <caption class="visually-hidden">{{ text.sections.projects }}</caption>
-      <thead>
-        <tr><th v-for="column in text.projectColumns" :key="column" scope="col">{{ column }}</th></tr>
-      </thead>
-      <tbody>
-        <tr v-for="project in projects" :key="project.id">
-          <th scope="row">
-            <a :href="href('projects', project.id)">{{ project.id }}</a>
-            <span v-if="withoutCommand(project)" class="detail">{{ text.noUpCommand }}</span>
-          </th>
-          <td>{{ project.group ?? text.noGroup }}</td>
-          <td><code>{{ remote(project) || text.unknown }}</code></td>
-          <td>
-            <span v-if="project.clones.length === 0" class="detail">{{ text.noClone }}</span>
-            <span v-for="{ environment } in project.clones" :key="environment.name" class="clone">
-              <a :href="href('environments', environment.name)">{{ environment.name }}</a>
-              <span v-if="environment.status !== 'ok'" class="detail stale">{{ text.stale }}</span>
-            </span>
-            <StatePill v-if="revoked(project)" severity="warning">{{ listText.revokedOn(revoked(project)) }}</StatePill>
-          </td>
-          <td class="mono">{{ pinned(project) || text.noPin }}</td>
-          <td>{{ project.workspaces.length }}</td>
-          <td>
-            <a v-if="ruleCount(project)" :href="href('rules', project.id)" :aria-label="`${rulesText.manageOf(project.id)} : ${ruleCount(project)}`">{{ ruleCount(project) }}</a>
-            <template v-else>{{ text.unknown }}</template>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  <DataTable v-else :caption="text.sections.projects" :columns="text.projectColumns">
+    <tr v-for="project in projects" :key="project.id">
+      <th scope="row">
+        <a :href="href('projects', project.id)">{{ project.id }}</a>
+        <span v-if="withoutCommand(project)" class="detail">{{ text.noUpCommand }}</span>
+      </th>
+      <td>{{ project.group ?? text.noGroup }}</td>
+      <td><code>{{ remote(project) || text.unknown }}</code></td>
+      <td>
+        <span v-if="project.clones.length === 0" class="detail">{{ text.noClone }}</span>
+        <span v-for="{ environment } in project.clones" :key="environment.name" class="clone">
+          <a :href="href('environments', environment.name)">{{ environment.name }}</a>
+          <span v-if="environment.status !== 'ok'" class="detail stale">{{ text.stale }}</span>
+        </span>
+        <StatePill v-if="revoked(project)" severity="warning">{{ listText.revokedOn(revoked(project)) }}</StatePill>
+      </td>
+      <td class="mono">{{ pinned(project) || text.noPin }}</td>
+      <td>{{ project.workspaces.length }}</td>
+      <td>
+        <a v-if="ruleCount(project)" :href="href('rules', project.id)" :aria-label="`${rulesText.manageOf(project.id)} : ${ruleCount(project)}`">{{ ruleCount(project) }}</a>
+        <template v-else>{{ text.unknown }}</template>
+      </td>
+    </tr>
+  </DataTable>
 </template>

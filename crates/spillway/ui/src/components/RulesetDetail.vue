@@ -11,6 +11,7 @@ import type { RepositoryReading } from "../repository";
 import { difference, needsFix, severityOf, shownPoints, summary, type ShownState } from "../rulesets";
 import { rulesetState, rulesetText as words } from "../strings";
 import BaseButton from "./BaseButton.vue";
+import DataTable from "./DataTable.vue";
 import FailureNote from "./FailureNote.vue";
 import RulesetIcon from "./RulesetIcon.vue";
 import StatePill from "./StatePill.vue";
@@ -74,44 +75,36 @@ async function open(): Promise<void> {
         <DialogTitle class="ruleset-title"><RulesetIcon :state="state" /> {{ rule.name }}</DialogTitle>
         <DialogDescription class="detail"><span class="mono">{{ repository }}</span> · {{ rule.covers.join(", ") }}</DialogDescription>
         <p>{{ summary(rule, offline)[0] }}<template v-if="offline"> {{ summary(rule, offline)[1] }}</template><template v-else-if="rule.inherited"> {{ words.inherited }}</template></p>
-        <div v-if="!offline" class="scroll" role="region" tabindex="0" :aria-label="words.caption">
-          <table>
-            <caption class="visually-hidden">{{ words.caption }}</caption>
-            <thead>
-              <tr><th v-for="column in words.columns" :key="column" scope="col">{{ column }}</th></tr>
-            </thead>
-            <tbody>
-              <tr>
-                <th scope="row">{{ words.state }}</th>
-                <td>{{ states.expected }}</td>
-                <td>{{ states.actual }}</td>
-                <td>
-                  <StatePill v-if="states.expected === states.actual" severity="ok">{{ words.same }}</StatePill>
-                  <span v-else class="ruleset-state" :data-severity="severityOf[rule.state]">{{ rule.state === "extra" ? words.unexpected : rulesetState[rule.state] }}</span>
-                </td>
-              </tr>
-              <tr v-for="point in points" :key="point.field">
-                <th scope="row">{{ words.point(point.field, rule.target) }}</th>
-                <td>{{ point.field === "checks" ? words.ownChecks : words.value(point.field, point.expected) }}</td>
-                <td>{{ words.value(point.field, point.actual) }}</td>
-                <td>
-                  <span v-if="point.field === 'checks'" class="detail">{{ words.notCompared }}</span>
-                  <StatePill v-else-if="point.same" severity="ok">{{ words.same }}</StatePill>
-                  <span v-else-if="rule.state === 'extra'" class="detail">{{ words.unexpected }}</span>
-                  <span v-else class="ruleset-state" :data-severity="severityOf[rule.state]">
-                    <StateSign :level="rule.state === 'gap' ? 'warning' : 'danger'" />{{ " " }}<span class="sentence">{{ Array.isArray(point.expected) && Array.isArray(point.actual) ? difference(point) : words.different }}</span>
-                  </span>
-                </td>
-              </tr>
-              <tr v-if="rule.state !== 'missing'">
-                <th scope="row">{{ words.bypass }}</th>
-                <td>—</td>
-                <td class="detail">{{ words.bypassUnknown }}</td>
-                <td class="detail">{{ words.bypassResult }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <DataTable v-if="!offline" :caption="words.caption" :columns="words.columns">
+          <tr>
+            <th scope="row">{{ words.state }}</th>
+            <td>{{ states.expected }}</td>
+            <td>{{ states.actual }}</td>
+            <td>
+              <StatePill v-if="states.expected === states.actual" severity="ok">{{ words.same }}</StatePill>
+              <span v-else class="ruleset-state" :data-severity="severityOf[rule.state]">{{ rule.state === "extra" ? words.unexpected : rulesetState[rule.state] }}</span>
+            </td>
+          </tr>
+          <tr v-for="point in points" :key="point.field">
+            <th scope="row">{{ words.point(point.field, rule.target) }}</th>
+            <td>{{ point.field === "checks" ? words.ownChecks : words.value(point.field, point.expected) }}</td>
+            <td>{{ words.value(point.field, point.actual) }}</td>
+            <td>
+              <span v-if="point.field === 'checks'" class="detail">{{ words.notCompared }}</span>
+              <StatePill v-else-if="point.same" severity="ok">{{ words.same }}</StatePill>
+              <span v-else-if="rule.state === 'extra'" class="detail">{{ words.unexpected }}</span>
+              <span v-else class="ruleset-state" :data-severity="severityOf[rule.state]">
+                <StateSign :level="rule.state === 'gap' ? 'warning' : 'danger'" />{{ " " }}<span class="sentence">{{ Array.isArray(point.expected) && Array.isArray(point.actual) ? difference(point) : words.different }}</span>
+              </span>
+            </td>
+          </tr>
+          <tr v-if="rule.state !== 'missing'">
+            <th scope="row">{{ words.bypass }}</th>
+            <td>—</td>
+            <td class="detail">{{ words.bypassUnknown }}</td>
+            <td class="detail">{{ words.bypassResult }}</td>
+          </tr>
+        </DataTable>
         <template v-if="how">
           <h3>{{ words.fix }}</h3>
           <p>{{ how }} {{ words.neverChanges }}</p>

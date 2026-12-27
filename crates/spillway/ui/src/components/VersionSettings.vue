@@ -9,6 +9,7 @@ import { updateTargets, versionRows, type VersionRow } from "../versions";
 import { autoUpdate, configurationText, settingsText, text, updateState } from "../strings";
 import ActionButton from "./ActionButton.vue";
 import BaseBanner from "./BaseBanner.vue";
+import DataTable from "./DataTable.vue";
 import StatePill from "./StatePill.vue";
 
 const props = defineProps<{
@@ -96,59 +97,43 @@ function stateLabel(row: VersionRow): string {
     />
   </p>
 
-  <div class="scroll" role="region" tabindex="0" :aria-label="settingsText.programsTable">
-    <table>
-      <caption class="visually-hidden">{{ settingsText.programsTable }}</caption>
-      <thead>
-        <tr><th v-for="column in settingsText.programColumns" :key="column" scope="col">{{ column }}</th></tr>
-      </thead>
-      <tbody>
-        <tr v-for="row in rows" :key="`${row.program}/${row.place}`">
-          <th scope="row" class="mono">{{ row.program }}</th>
-          <td>{{ row.place }}</td>
-          <td class="mono">{{ row.installed ?? text.unknown }}</td>
-          <td>
-            <span v-if="row.state === 'unknown'" class="detail">{{ settingsText.programState.unknown }}</span>
-            <StatePill v-else :status="row.state === 'current' ? 'ok' : 'incompatible'">{{ stateLabel(row) }}</StatePill>
-            <span v-if="row.program === 'spillway-env' && last(row)" class="detail">{{ last(row) }}</span>
-          </td>
-          <td>
-            <ActionButton
-              v-if="row.updatable && row.environment !== null"
-              :label="configurationText.updateTo(configuration.version)"
-              :name="configurationText.updateToName(configuration.version, row.environment)"
-              :done="done(row.environment, configuration.version)"
-              :action="updateOne(row.environment, configuration.version)"
-            />
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  <DataTable :caption="settingsText.programsTable" :columns="settingsText.programColumns">
+    <tr v-for="row in rows" :key="`${row.program}/${row.place}`">
+      <th scope="row" class="mono">{{ row.program }}</th>
+      <td>{{ row.place }}</td>
+      <td class="mono">{{ row.installed ?? text.unknown }}</td>
+      <td>
+        <span v-if="row.state === 'unknown'" class="detail">{{ settingsText.programState.unknown }}</span>
+        <StatePill v-else :status="row.state === 'current' ? 'ok' : 'incompatible'">{{ stateLabel(row) }}</StatePill>
+        <span v-if="row.program === 'spillway-env' && last(row)" class="detail">{{ last(row) }}</span>
+      </td>
+      <td>
+        <ActionButton
+          v-if="row.updatable && row.environment !== null"
+          :label="configurationText.updateTo(configuration.version)"
+          :name="configurationText.updateToName(configuration.version, row.environment)"
+          :done="done(row.environment, configuration.version)"
+          :action="updateOne(row.environment, configuration.version)"
+        />
+      </td>
+    </tr>
+  </DataTable>
 
   <h3>{{ settingsText.autoUpdateTitle }}</h3>
   <p class="detail">{{ configurationText.autoUpdateNote }}</p>
-  <div class="scroll" role="region" tabindex="0" :aria-label="settingsText.autoUpdateTable">
-    <table>
-      <caption class="visually-hidden">{{ settingsText.autoUpdateTable }}</caption>
-      <thead>
-        <tr><th v-for="column in settingsText.autoUpdateColumns" :key="column" scope="col">{{ column }}</th></tr>
-      </thead>
-      <tbody>
-        <tr v-for="environment in environments" :key="environmentName(environment)">
-          <th scope="row">{{ environmentName(environment) }}</th>
-          <td>
-            <!-- A local environment has no automatic update, whatever its settings say. -->
-            <template v-if="environment.info?.kind === 'local'">
-              {{ autoUpdate.off }} <span class="detail">{{ configurationText.noLocalAutoUpdate }}</span>
-            </template>
-            <template v-else-if="environment.status === 'ok' && environment.info?.auto_update">
-              {{ autoUpdate[environment.info.auto_update] }} <span class="detail">{{ configurationText.fixedByRoot }}</span>
-            </template>
-            <span v-else class="detail">{{ text.unknown }}</span>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  <DataTable :caption="settingsText.autoUpdateTable" :columns="settingsText.autoUpdateColumns">
+    <tr v-for="environment in environments" :key="environmentName(environment)">
+      <th scope="row">{{ environmentName(environment) }}</th>
+      <td>
+        <!-- A local environment has no automatic update, whatever its settings say. -->
+        <template v-if="environment.info?.kind === 'local'">
+          {{ autoUpdate.off }} <span class="detail">{{ configurationText.noLocalAutoUpdate }}</span>
+        </template>
+        <template v-else-if="environment.status === 'ok' && environment.info?.auto_update">
+          {{ autoUpdate[environment.info.auto_update] }} <span class="detail">{{ configurationText.fixedByRoot }}</span>
+        </template>
+        <span v-else class="detail">{{ text.unknown }}</span>
+      </td>
+    </tr>
+  </DataTable>
 </template>

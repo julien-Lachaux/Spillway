@@ -2,6 +2,7 @@
 import BaseBanner from "../components/BaseBanner.vue";
 import BaseButton from "../components/BaseButton.vue";
 import BaseCard from "../components/BaseCard.vue";
+import DataTable from "../components/DataTable.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { computed, ref } from "vue";
 
@@ -311,21 +312,13 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
 
       <BaseCard aria-labelledby="task-attempts">
         <h2 id="task-attempts">{{ text.attempts }}</h2>
-        <template v-if="task.attempts.length">
-          <table>
-            <caption class="visually-hidden">{{ text.attempts }}</caption>
-            <thead>
-              <tr><th v-for="column in text.attemptColumns" :key="column" scope="col">{{ column }}</th></tr>
-            </thead>
-            <tbody>
-              <tr v-for="attempt in task.attempts" :key="attempt.number">
-                <th scope="row">{{ attempt.number }}</th>
-                <td>{{ attempt.model }}</td>
-                <td>{{ testResult(attempt.tests) }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </template>
+        <DataTable v-if="task.attempts.length" bare :caption="text.attempts" :columns="text.attemptColumns">
+          <tr v-for="attempt in task.attempts" :key="attempt.number">
+            <th scope="row">{{ attempt.number }}</th>
+            <td>{{ attempt.model }}</td>
+            <td>{{ testResult(attempt.tests) }}</td>
+          </tr>
+        </DataTable>
         <p v-else class="detail">{{ text.noAttempt }}</p>
         <p class="detail">{{ text.attemptNote }}</p>
       </BaseCard>

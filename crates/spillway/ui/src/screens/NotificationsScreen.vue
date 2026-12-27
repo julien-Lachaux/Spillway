@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import BaseButton from "../components/BaseButton.vue";
+import FilterTabs from "../components/FilterTabs.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { computed, ref } from "vue";
 
@@ -14,7 +15,8 @@ import { alertsText, text } from "../strings";
 
 const props = defineProps<{ client: DataClient; news: News[]; missing: string[] }>();
 
-const all = ref(false);
+const filter = ref<"unread" | "all">("unread");
+const listed = computed(() => (filter.value === "all" ? props.news : unread.value));
 const unread = computed(() => props.news.filter((i) => !i.read));
 const perform = usePerform();
 const failure = ref<Explained | null>(null);
@@ -35,14 +37,18 @@ async function markAll(): Promise<void> {
       <a class="btn ghost" :href="href('configuration', 'notifications')" :aria-label="alertsText.settingsAbout">{{ alertsText.settings }}</a>
     </template>
   </PageHeader>
-  <div class="tabs switches" role="group" :aria-label="text.notificationFilter">
-    <BaseButton :aria-pressed="!all" @click="all = false">{{ text.unread(unread.length) }}</BaseButton>
-    <BaseButton :aria-pressed="all" @click="all = true">{{ text.allNotifications(news.length) }}</BaseButton>
-  </div>
+  <FilterTabs
+    v-model="filter"
+    :label="text.notificationFilter"
+    :options="[
+      { value: 'unread', label: text.unread(unread.length) },
+      { value: 'all', label: text.allNotifications(news.length) },
+    ]"
+  />
   <p v-if="failure"><FailureNote :failure="failure" /></p>
   <p v-if="missing.length" class="reason">{{ text.missing(missing.join(", ")) }}</p>
-  <p v-if="(all ? news : unread).length === 0" class="detail">
-    {{ all ? text.noNotification : text.noUnread }}
+  <p v-if="listed.length === 0" class="detail">
+    {{ filter === "all" ? text.noNotification : text.noUnread }}
   </p>
-  <IssueList v-else :client="client" :news="all ? news : unread" />
+  <IssueList v-else :client="client" :news="listed" />
 </template>

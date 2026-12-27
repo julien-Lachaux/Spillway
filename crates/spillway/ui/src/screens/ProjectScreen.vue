@@ -2,6 +2,7 @@
 import BaseBanner from "../components/BaseBanner.vue";
 import BaseButton from "../components/BaseButton.vue";
 import BaseCard from "../components/BaseCard.vue";
+import DataTable from "../components/DataTable.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { computed, useTemplateRef } from "vue";
 
@@ -182,31 +183,20 @@ const rows = computed(() =>
   <section aria-labelledby="project-clones">
     <h2 id="project-clones">{{ text.clones }}</h2>
     <p v-if="project.clones.length === 0" class="detail">{{ text.noClone }}</p>
-    <div v-else class="scroll" role="region" tabindex="0" :aria-label="text.clonesCaption">
-      <table>
-        <caption class="visually-hidden">{{ text.clonesCaption }}</caption>
-        <thead>
-          <tr>
-            <th v-for="column in text.cloneColumns" :key="column" scope="col">{{ column }}</th>
-            <th scope="col">{{ text.keyColumn }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="{ environment, repository: cloned } in project.clones" :key="environment.name">
-            <th scope="row">
-              <a :href="href('environments', environment.name)">{{ environment.name }}</a>
-              <span v-if="environment.status !== 'ok'" class="detail stale">{{ text.stale }}</span>
-            </th>
-            <td><code>{{ cloned.key.fingerprint ?? "—" }}</code></td>
-            <td>{{ cloned.last_fetch ? dateTime(cloned.last_fetch) : text.never }}</td>
-            <td>
-              <KeyCheck v-if="environment.status === 'ok'" :client="client" :environment="environment.name" :repository="cloned" :known="keys.find((k) => k.environment === environment.name)?.state" />
-              <span v-else class="detail">{{ text.noActionStale }}</span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <DataTable v-else :caption="text.clonesCaption" :columns="[...text.cloneColumns, text.keyColumn]">
+      <tr v-for="{ environment, repository: cloned } in project.clones" :key="environment.name">
+        <th scope="row">
+          <a :href="href('environments', environment.name)">{{ environment.name }}</a>
+          <span v-if="environment.status !== 'ok'" class="detail stale">{{ text.stale }}</span>
+        </th>
+        <td><code>{{ cloned.key.fingerprint ?? "—" }}</code></td>
+        <td>{{ cloned.last_fetch ? dateTime(cloned.last_fetch) : text.never }}</td>
+        <td>
+          <KeyCheck v-if="environment.status === 'ok'" :client="client" :environment="environment.name" :repository="cloned" :known="keys.find((k) => k.environment === environment.name)?.state" />
+          <span v-else class="detail">{{ text.noActionStale }}</span>
+        </td>
+      </tr>
+    </DataTable>
   </section>
 
   <section aria-labelledby="project-workspaces">

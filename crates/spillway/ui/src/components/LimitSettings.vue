@@ -9,6 +9,7 @@ import { hasRole } from "../model";
 import { href } from "../route";
 import { text } from "../strings";
 import ActionButton from "./ActionButton.vue";
+import DataTable from "./DataTable.vue";
 import FormField from "./FormField.vue";
 import TextInput from "./TextInput.vue";
 
@@ -49,90 +50,74 @@ const done = (environment: Named) =>
   <h3>{{ text.workspaceLimits }}</h3>
   <p class="detail">{{ text.workspaceLimitsNote }}</p>
   <p v-if="developers.length === 0" class="detail">{{ text.noLimit }}</p>
-  <div v-else class="scroll" role="region" tabindex="0" :aria-label="text.workspaceLimits">
-    <table>
-      <caption class="visually-hidden">{{ text.workspaceLimits }}</caption>
-      <thead>
-        <tr><th v-for="column in text.limitColumns" :key="column" scope="col">{{ column }}</th></tr>
-      </thead>
-      <tbody>
-        <tr v-for="environment in developers" :key="environment.name">
-          <th scope="row"><a :href="href('environments', environment.name)">{{ environment.name }}</a></th>
-          <td>
-            <template v-if="environment.info">
-              <template v-if="editable(environment)">
-                <FormField :label="text.limitOf(environment.name)" label-hidden v-slot="field">
-                  <TextInput
-                    v-bind="field"
-                    type="number"
-                    min="1"
-                    :max="local(environment) ? LOCAL_MAX : (environment.info.limits.ceiling ?? undefined)"
-                    :model-value="typed[`w/${environment.name}`] ?? environment.info.limits.max_workspaces"
-                    @update:model-value="typed[`w/${environment.name}`] = Number($event)"
-                  />
-                </FormField>
-                <ActionButton
-                  :label="local(environment) ? text.saveLimit : text.requestLimit"
-                  :name="local(environment) ? text.saveLimitName(environment.name) : text.requestLimitName(environment.name)"
-                  :done="done(environment)"
-                  :action="request(environment.name, 'max_workspaces', typed[`w/${environment.name}`] ?? environment.info.limits.max_workspaces)"
-                />
-              </template>
-              <span v-else>{{ environment.info.limits.max_workspaces }} <span class="detail">{{ environmentReason(environment) }}</span></span>
-              <span v-if="environment.info.limits.ceiling !== null" class="detail">{{ text.rootCeiling(environment.info.limits.ceiling) }}</span>
-            </template>
-            <span v-else class="detail">{{ text.unknown }}</span>
-          </td>
-          <td>
-            {{ environment.workspaces && environment.info ? `${environment.workspaces.length} / ${environment.info.limits.max_workspaces}` : text.unknown }}
-          </td>
-          <td class="detail">{{ environment.info ? (local(environment) ? text.setByYou : text.setUnderCeiling) : text.unknown }}</td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  <DataTable v-else :caption="text.workspaceLimits" :columns="text.limitColumns">
+    <tr v-for="environment in developers" :key="environment.name">
+      <th scope="row"><a :href="href('environments', environment.name)">{{ environment.name }}</a></th>
+      <td>
+        <template v-if="environment.info">
+          <template v-if="editable(environment)">
+            <FormField :label="text.limitOf(environment.name)" label-hidden v-slot="field">
+              <TextInput
+                v-bind="field"
+                type="number"
+                min="1"
+                :max="local(environment) ? LOCAL_MAX : (environment.info.limits.ceiling ?? undefined)"
+                :model-value="typed[`w/${environment.name}`] ?? environment.info.limits.max_workspaces"
+                @update:model-value="typed[`w/${environment.name}`] = Number($event)"
+              />
+            </FormField>
+            <ActionButton
+              :label="local(environment) ? text.saveLimit : text.requestLimit"
+              :name="local(environment) ? text.saveLimitName(environment.name) : text.requestLimitName(environment.name)"
+              :done="done(environment)"
+              :action="request(environment.name, 'max_workspaces', typed[`w/${environment.name}`] ?? environment.info.limits.max_workspaces)"
+            />
+          </template>
+          <span v-else>{{ environment.info.limits.max_workspaces }} <span class="detail">{{ environmentReason(environment) }}</span></span>
+          <span v-if="environment.info.limits.ceiling !== null" class="detail">{{ text.rootCeiling(environment.info.limits.ceiling) }}</span>
+        </template>
+        <span v-else class="detail">{{ text.unknown }}</span>
+      </td>
+      <td>
+        {{ environment.workspaces && environment.info ? `${environment.workspaces.length} / ${environment.info.limits.max_workspaces}` : text.unknown }}
+      </td>
+      <td class="detail">{{ environment.info ? (local(environment) ? text.setByYou : text.setUnderCeiling) : text.unknown }}</td>
+    </tr>
+  </DataTable>
 
   <template v-if="runners.length">
     <h3>{{ text.runLimits }}</h3>
     <p class="detail">{{ text.runLimitsNote }}</p>
-    <div class="scroll" role="region" tabindex="0" :aria-label="text.runLimits">
-      <table>
-        <caption class="visually-hidden">{{ text.runLimits }}</caption>
-        <thead>
-          <tr><th v-for="column in text.runLimitColumns" :key="column" scope="col">{{ column }}</th></tr>
-        </thead>
-        <tbody>
-          <tr v-for="environment in runners" :key="environment.name">
-            <th scope="row"><a :href="href('environments', environment.name)">{{ environment.name }}</a></th>
-            <td>
-              <template v-if="environment.info?.limits.max_runs">
-                <template v-if="editable(environment)">
-                  <FormField :label="text.runLimitOf(environment.name)" label-hidden v-slot="field">
-                    <TextInput
-                      v-bind="field"
-                      type="number"
-                      min="1"
-                      :max="environment.info.limits.runs_ceiling ?? undefined"
-                      :model-value="typed[`r/${environment.name}`] ?? environment.info.limits.max_runs"
-                      @update:model-value="typed[`r/${environment.name}`] = Number($event)"
-                    />
-                  </FormField>
-                  <ActionButton
-                    :label="local(environment) ? text.saveLimit : text.requestLimit"
-                    :name="local(environment) ? text.saveRunLimitName(environment.name) : text.requestRunLimitName(environment.name)"
-                    :done="done(environment)"
-                    :action="request(environment.name, 'max_runs', typed[`r/${environment.name}`] ?? environment.info.limits.max_runs)"
-                  />
-                </template>
-                <span v-else>{{ environment.info.limits.max_runs }} <span class="detail">{{ environmentReason(environment) }}</span></span>
-                <span v-if="environment.info.limits.runs_ceiling !== null" class="detail">{{ text.rootCeiling(environment.info.limits.runs_ceiling) }}</span>
-              </template>
-              <span v-else class="detail">{{ text.unknown }}</span>
-            </td>
-            <td>{{ running?.get(environment.name) ?? text.unknown }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <DataTable :caption="text.runLimits" :columns="text.runLimitColumns">
+      <tr v-for="environment in runners" :key="environment.name">
+        <th scope="row"><a :href="href('environments', environment.name)">{{ environment.name }}</a></th>
+        <td>
+          <template v-if="environment.info?.limits.max_runs">
+            <template v-if="editable(environment)">
+              <FormField :label="text.runLimitOf(environment.name)" label-hidden v-slot="field">
+                <TextInput
+                  v-bind="field"
+                  type="number"
+                  min="1"
+                  :max="environment.info.limits.runs_ceiling ?? undefined"
+                  :model-value="typed[`r/${environment.name}`] ?? environment.info.limits.max_runs"
+                  @update:model-value="typed[`r/${environment.name}`] = Number($event)"
+                />
+              </FormField>
+              <ActionButton
+                :label="local(environment) ? text.saveLimit : text.requestLimit"
+                :name="local(environment) ? text.saveRunLimitName(environment.name) : text.requestRunLimitName(environment.name)"
+                :done="done(environment)"
+                :action="request(environment.name, 'max_runs', typed[`r/${environment.name}`] ?? environment.info.limits.max_runs)"
+              />
+            </template>
+            <span v-else>{{ environment.info.limits.max_runs }} <span class="detail">{{ environmentReason(environment) }}</span></span>
+            <span v-if="environment.info.limits.runs_ceiling !== null" class="detail">{{ text.rootCeiling(environment.info.limits.runs_ceiling) }}</span>
+          </template>
+          <span v-else class="detail">{{ text.unknown }}</span>
+        </td>
+        <td>{{ running?.get(environment.name) ?? text.unknown }}</td>
+      </tr>
+    </DataTable>
   </template>
 </template>

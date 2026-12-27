@@ -2,6 +2,7 @@
 import { onMounted, ref, useId } from "vue";
 
 import BaseButton from "./BaseButton.vue";
+import DataTable from "./DataTable.vue";
 import FailureNote from "./FailureNote.vue";
 import { explain, type Explained } from "../failure";
 import type { DataClient } from "../data/client";
@@ -48,30 +49,22 @@ onMounted(() => read(1));
     <template v-if="list">
       <p v-if="!list.installed" class="reason">{{ text.appNotInstalled }}</p>
       <p v-else-if="list.repositories.length === 0" class="detail">{{ text.noGithubRepository }}</p>
-      <div v-else class="scroll" role="region" tabindex="0" :aria-label="text.repositories">
-        <table>
-          <caption class="visually-hidden">{{ text.repositories }}</caption>
-          <thead>
-            <tr><th v-for="column in text.repositoryChoiceColumns" :key="column" scope="col">{{ column }}</th></tr>
-          </thead>
-          <tbody>
-            <tr v-for="one in list.repositories" :key="one.repository">
-              <td>
-                <input
-                  v-model="chosen"
-                  type="radio"
-                  :name="`${id}-repository`"
-                  :value="one.repository"
-                  :aria-label="text.chooseRepository(one.repository)"
-                />
-              </td>
-              <th scope="row"><code>{{ one.repository }}</code></th>
-              <td>{{ one.private ? text.privateShort : text.publicRepository }}</td>
-              <td>{{ adopted(one.spillway) }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <DataTable v-else :caption="text.repositories" :columns="text.repositoryChoiceColumns">
+        <tr v-for="one in list.repositories" :key="one.repository">
+          <td>
+            <input
+              v-model="chosen"
+              type="radio"
+              :name="`${id}-repository`"
+              :value="one.repository"
+              :aria-label="text.chooseRepository(one.repository)"
+            />
+          </td>
+          <th scope="row"><code>{{ one.repository }}</code></th>
+          <td>{{ one.private ? text.privateShort : text.publicRepository }}</td>
+          <td>{{ adopted(one.spillway) }}</td>
+        </tr>
+      </DataTable>
       <p v-if="page > 1 || list.more">
         <BaseButton :unavailable="busy || page === 1" @click="page > 1 && read(page - 1)">
           {{ text.previousPage }}

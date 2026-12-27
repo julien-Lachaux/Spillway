@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import BaseCard from "../components/BaseCard.vue";
 import PageHeader from "../components/PageHeader.vue";
-import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
-import { computed, nextTick, shallowRef, watch } from "vue";
+import { computed, nextTick, ref, shallowRef, watch } from "vue";
 
 import ActionButton from "../components/ActionButton.vue";
 import IdentityCard from "../components/IdentityCard.vue";
@@ -16,6 +15,7 @@ import RolesDialog from "../components/RolesDialog.vue";
 import RunnerDialog from "../components/RunnerDialog.vue";
 import StatePill from "../components/StatePill.vue";
 import StatusBadge from "../components/StatusBadge.vue";
+import TabGroup, { type Tab } from "../components/TabGroup.vue";
 import TechnicalDetail from "../components/TechnicalDetail.vue";
 import TrustedRepositories from "../components/TrustedRepositories.vue";
 import WorkspaceTable from "../components/WorkspaceTable.vue";
@@ -170,18 +170,25 @@ const rows = computed(() =>
     readAt: worktrees.value?.observed_at,
   })),
 );
+type Part = "workspaces" | "repositories" | "queue";
 /** Each tab with how many it holds, when that is known. */
-const tabs = computed(() => [
+const tabs = computed<Tab<Part>[]>(() => [
   ...(dev.value
     ? ([
-        ["workspaces", props.environment.workspaces?.length],
-        ["repositories", props.environment.repositories?.length],
+        { value: "workspaces", label: text.tabs.workspaces, count: props.environment.workspaces?.length },
+        { value: "repositories", label: text.tabs.repositories, count: props.environment.repositories?.length },
       ] as const)
     : []),
   ...(runner.value
-    ? ([["queue", runs.value?.items.filter((r) => r.state === "waiting" || r.state === "running").length]] as const)
+    ? ([{ value: "queue", label: text.tabs.queue, count: runs.value?.items.filter((r) => r.state === "waiting" || r.state === "running").length }] as const)
     : []),
 ]);
+const chosen = ref(props.part);
+/** The tab of the address, or the first one: its role may come later, or go. */
+const shown = computed({
+  get: () => (tabs.value.find((one) => one.value === chosen.value) ?? tabs.value[0]!).value,
+  set: (to) => (chosen.value = to),
+});
 </script>
 
 <template>
@@ -383,13 +390,8 @@ const tabs = computed(() => [
 
   <TrustedRepositories v-if="dev" :key="environment.name" :client="client" :environment="environment" :tasks="tasks" />
 
-  <TabsRoot v-if="tabs.length" :default-value="tabs.find(([tab]) => tab === part)?.[0] ?? tabs[0]![0]" activation-mode="automatic">
-    <TabsList class="tabs" :aria-label="text.tabsLabel(environment.name)">
-      <TabsTrigger v-for="[tab, count] in tabs" :key="tab" :value="tab">
-        {{ text.tabs[tab] }}<span v-if="count !== undefined" class="tab-count" aria-hidden="true">{{ count }}</span>
-      </TabsTrigger>
-    </TabsList>
-    <TabsContent v-if="dev" value="workspaces">
+  <TabGroup v-if="tabs.length" v-model="shown" :label="text.tabsLabel(environment.name)" :tabs="tabs">
+    <template #workspaces>
       <p v-if="environment.workspaces === null" class="detail">{{ text.unknownWorkspaces }}</p>
       <p v-else-if="environment.workspaces.length === 0" class="detail">{{ text.noWorkspace }}</p>
       <WorkspaceTable
@@ -408,8 +410,8 @@ const tabs = computed(() => [
         :answering="answering"
         :removing="removeAndList"
       />
-    </TabsContent>
-    <TabsContent v-if="dev" value="repositories">
+    </template>
+    <template #repositories>
       <p v-if="environment.repositories === null" class="detail">{{ text.unknownRepositories }}</p>
       <p v-else-if="environment.repositories.length === 0" class="detail">{{ text.noRepository }}</p>
       <RepositoryTable
@@ -419,8 +421,8 @@ const tabs = computed(() => [
         :repositories="environment.repositories"
         :reachable="environment.status === 'ok'"
       />
-    </TabsContent>
-    <TabsContent v-if="runner" value="queue">
+    </template>
+    <template #queue>
       <p v-if="runs === null" class="detail">{{ text.queueUnknown }}</p>
       <p v-else-if="runs === undefined" role="status">{{ text.loading }}</p>
       <template v-else>
@@ -428,6 +430,6 @@ const tabs = computed(() => [
         <p v-if="runs.items.length === 0" class="detail">{{ text.noRun }}</p>
         <RunTable v-else :environment="environment.name" :runs="runs.items" />
       </template>
-    </TabsContent>
-  </TabsRoot>
+    </template>
+  </TabGroup>
 </template>
