@@ -139,6 +139,7 @@ https_probe() {
   local conf=/etc/spillway/environment.conf redirect roles
   redirect=$(sed -n 's/^SPILLWAY_HTTPS_REDIRECT=//p' "$conf" | tail -n1)
   roles=$(sed -n 's/^SPILLWAY_ROLES=//p' "$conf" | tail -n1)
+  roles=${roles//[[:space:]\"]/}
   if [[ -z "$redirect" ]]; then
     case ",${roles:-dev}," in *,dev,*) redirect=yes ;; *) redirect=no ;; esac
   fi

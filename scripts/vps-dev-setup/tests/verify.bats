@@ -42,6 +42,13 @@ STUBEOF
   [ "$(grep -cE '^PASS  (/etc/spillway|environment.conf)' <<< "$output")" -eq 4 ]
 }
 
+@test "verify-access: a role written after a space is seen" {
+  access_setup
+  printf 'SPILLWAY_ROLES=runner, dev\n' > "$FAKE_ETC/environment.conf"
+  run bash "$A"
+  [[ "$output" == *"HTTPS redirected to Traefik"* ]]; [[ "$output" != *"HTTPS closed"* ]]
+}
+
 @test "verify-access: writable or incomplete settings fail" {
   [ "$EUID" -ne 0 ] || skip "root writes everywhere"
   access_setup

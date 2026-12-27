@@ -32,7 +32,8 @@ die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 podman_accounts() {
   local roles runner
   roles=$(conf_raw "$1" SPILLWAY_ROLES)
-  roles=${roles//\"/}
+  # spillway-env accepts spaces around a name.
+  roles=${roles//[[:space:]\"]/}
   [[ ",${roles:-dev}," != *,dev,* ]] || printf '%s\n' "$AGENT_USER"
   [[ ",$roles," == *,runner,* ]] || return 0
   runner=$(conf_get "$1" SPILLWAY_RUNNER_USER)
