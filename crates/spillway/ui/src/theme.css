@@ -2367,7 +2367,7 @@ a.btn.ghost:is(:hover, :focus-visible) {
 }
 
 /* Room for the value that applies when the field is empty, beside the arrows. */
-.pane td input[type="number"] {
+.pane td input[type="number"][placeholder] {
   width: 104px;
 }
 
