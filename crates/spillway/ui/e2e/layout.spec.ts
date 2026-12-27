@@ -91,11 +91,19 @@ test("the actions of an environment are in sight in a small window", async ({ pa
   await open(page, "#/environments");
   const table = page.getByRole("region", { name: "Environnements" });
   expect(await table.evaluate((frame) => frame.scrollWidth - frame.clientWidth)).toBe(0);
-  await expect(table.getByRole("columnheader", { name: "Compatibilité" })).toBeHidden();
+  // The cells go with their header.
+  const shown = async () => [
+    await table.locator("thead th:visible").count(),
+    await table.locator("tbody tr").first().locator(":is(th, td):visible").count(),
+  ];
+  const spare = ["Accès", "Compatibilité"].map((name) => table.getByRole("columnheader", { name, includeHidden: true }));
+  for (const column of spare) await expect(column).toBeHidden();
+  expect(await shown()).toEqual([7, 7]);
   expect(await axeViolations(page)).toEqual([]);
 
   await page.setViewportSize({ width: 1280, height: 800 });
-  await expect(table.getByRole("columnheader", { name: "Compatibilité" })).toBeVisible();
+  for (const column of spare) await expect(column).toBeVisible();
+  expect(await shown()).toEqual([9, 9]);
 });
 
 // A size container must not become the frame of what floats inside it.

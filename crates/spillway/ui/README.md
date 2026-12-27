@@ -98,7 +98,8 @@ examples are generic (`demo-site`, `example.com`), never a real name, address or
 `stories/screens/` shows the screens, whole: `App.vue` over the fake client, at an address, so without
 Tauri nor the network. `scenarios.ts` cuts five situations out of the fake data: normal, an environment
 that does not answer, another version, no data, first launch. A story can also do what the operator
-does (`then`) to stop at a step of a guided screen. A new screen, or a new state of one, comes with its
+does (`then`) to stop at a step of a guided screen. Its picture is taken at 1280×800, or at 800×600 with
+the tag `small-window`. A new screen, or a new state of one, comes with its
 story.
 
 Storybook is a development dependency: neither the view nor the binaries contain it, and its

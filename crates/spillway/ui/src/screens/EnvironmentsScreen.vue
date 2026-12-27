@@ -55,10 +55,6 @@ function usage(environment: EnvironmentSnapshot): string {
   return count === null ? text.unknown : envSettingsText.runsUsed(count, info.limits.max_runs);
 }
 
-/** Left out when the room is short: the state and the address say them, and so does the page. */
-const spare = ["Accès", "Compatibilité"];
-const columns = envSettingsText.columns.map((name) => (spare.includes(name) ? { name, class: "spare" } : name));
-
 const compatibility = (environment: EnvironmentSnapshot) =>
   environment.status === "ok" ? "ok" : environment.status === "incompatible" ? "no" : "unknown";
 </script>
@@ -69,7 +65,7 @@ const compatibility = (environment: EnvironmentSnapshot) =>
   </PageHeader>
   <DataTable
     :caption="text.sections.environments"
-    :columns="[...columns, { name: envSettingsText.actions, hidden: true }]"
+    :columns="[...envSettingsText.columns, { name: envSettingsText.actions, hidden: true }]"
   >
     <tr v-for="environment in environments" :key="environmentName(environment)" :class="{ 'is-stale': environment.status === 'stale' }">
       <th scope="row">
