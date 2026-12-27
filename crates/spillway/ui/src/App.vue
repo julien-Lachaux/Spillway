@@ -125,6 +125,16 @@ async function toggleSidebar(): Promise<void> {
 }
 const route = useRoute();
 const { depth, furthest } = useHistory();
+// Come from the edge, it leaves by itself or with Escape: the focus it held goes to what shows it.
+watch(peeking, async (now) => {
+  if (now || !sidebarHidden.value || !document.activeElement?.closest("#sidebar")) return;
+  await nextTick();
+  document.getElementById("show-sidebar")?.focus();
+});
+/** What was opened from the sidebar keeps it there: the focus goes back to it on closing. */
+function leaveSidebar(): void {
+  if (!palette.value) sidebar.leave();
+}
 const goBack = () => depth.value > 0 && history.back();
 const goForward = () => depth.value < furthest.value && history.forward();
 const environment = computed(() =>
@@ -622,7 +632,10 @@ useShortcuts({
   palette: () => (palette.value = environments.value !== null),
   help,
   contextHelp: toggleHelp,
-  sidebar: () => void toggleSidebar(),
+  // The first launch has no sidebar: nothing would show what was changed.
+  sidebar: () => {
+    if (route.value.screen !== "welcome") void toggleSidebar();
+  },
   back: goBack,
   forward: goForward,
   refresh: () => void refresh(true),
@@ -672,7 +685,7 @@ watch(route, async () => {
       :style="{ '--sidebar-now': `${sidebarWidth}px` }"
       :aria-label="text.sectionsLabel"
       @pointerenter="sidebar.enter"
-      @pointerleave="sidebar.leave"
+      @pointerleave="leaveSidebar"
     >
       <SidebarBar
         ref="sidebarBar"

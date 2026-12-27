@@ -256,3 +256,30 @@ test("the neons light once the sidebar has arrived, and stay still for who asks 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect.poll(() => animationsOf(menu)).toEqual([]);
 });
+
+test("a sidebar come from the edge and gone again leaves the focus on what shows it", async ({ page }) => {
+  await open(page, "#/overview");
+  await page.keyboard.press("Control+b");
+  const menu = page.locator("nav#sidebar");
+  const show = page.getByRole("button", { name: "Afficher le menu" });
+  const size = page.viewportSize()!;
+  const come = async () => {
+    // Gone first: a menu still sliding out would take the pointer instead of the edge.
+    await expect(menu).toBeHidden();
+    await page.mouse.move(2, size.height / 2);
+    await expect(menu).toBeVisible();
+    // At rest first: the pointer must not find itself outside a menu that is still sliding in.
+    await expect.poll(async () => (await menu.boundingBox())?.x).toBe(0);
+    await page.mouse.move(40, size.height / 2);
+  };
+  await come();
+  await menu.getByRole("button", { name: "Actualiser" }).click();
+  await page.keyboard.press("Escape");
+  await expect(show).toBeFocused();
+  await page.mouse.move(size.width / 2, size.height / 2);
+  await come();
+  await menu.getByRole("button", { name: "Actualiser" }).click();
+  await page.mouse.move(size.width / 2, size.height / 2);
+  await expect(menu).toBeHidden();
+  await expect(show).toBeFocused();
+});
