@@ -5,7 +5,7 @@ import { fixed, states } from "../story";
 
 const meta: Meta = {
   title: "Composants basiques/NavItem",
-  tags: ["stable", "v1.3.0"],
+  tags: ["stable", "v1.3.1"],
   parameters: { ...fixed, ...states },
 };
 export default meta;
