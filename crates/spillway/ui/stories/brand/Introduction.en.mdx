@@ -1,0 +1,30 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+
+<Meta title="Brand guide/Introduction" />
+
+import { version } from "./version";
+
+# Spillway design system
+
+Version {version}. The design system has its own version, independent of Spillway's, and each component has one too.
+
+The interface of Spillway is a dense desktop application, with a dark theme, where a neon pink tells what is active.
+
+## What is where
+
+- The **tokens** (colours, texts, spacings, radii, halos) are written in `design-system/spillway.tokens.json`, in the Design Tokens format. The pages of the guide read them: nothing is copied there.
+- The **components** are those of the application itself, so a change of the application shows here. Their examples are in French, as the interface is.
+- The **history** is in `design-system/CHANGELOG.md`, and that of a component at the bottom of its page.
+
+## Two families of components
+
+- A **basic** component contains no other component.
+- A **complex** component is made of basic ones: it invents no colour, radius or state.
+
+A new need is first put together from the basic components. A new one is created only when none fits.
+
+## Status of a component
+
+- `stable`: used by the application, it does not change without a new version.
+- `experimental`: it may still change.
+- `deprecated`: to be replaced, it goes away at the next major version.

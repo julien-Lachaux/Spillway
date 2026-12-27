@@ -1,0 +1,15 @@
+import { Canvas, Meta } from "@storybook/addon-docs/blocks";
+import * as Specimens from "./specimens.stories";
+
+<Meta title="Brand guide/Colours" />
+
+# Colours
+
+One theme, dark. Each colour has a name and a role.
+
+- **Grounds**: `well` is recessed, then come `bg`, `bg2`, `bg3`, `bg4`. The closer an element is to the user, the lighter its ground.
+- **Pink**: `brand` is the pink of the logo, for what is drawn. `accent` is the light pink, for what is read. No text is ever written in `brand`.
+- **States**: `ok`, `warn`, `crit`, `info`, each with its ground. On that ground, the text keeps the colour of texts.
+- **Never pure white**: the light of the brand is `paper`.
+
+<Canvas of={Specimens.ColoursEn} sourceState="none" withToolbar={false} />

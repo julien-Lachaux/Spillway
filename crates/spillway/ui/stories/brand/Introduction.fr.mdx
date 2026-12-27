@@ -1,0 +1,34 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+
+<Meta title="Charte graphique/Introduction" />
+
+<div lang="fr">
+
+import { version } from "./version";
+
+# Design system de Spillway
+
+Version {version}. Le design system a sa propre version, indépendante de celle de Spillway, et chaque composant a la sienne.
+
+L’interface de Spillway est une application de bureau dense, en thème sombre, où un rose néon signale ce qui est actif.
+
+## Où se trouve quoi
+
+- Les **jetons** (couleurs, textes, espacements, rayons, halos) sont écrits dans `design-system/spillway.tokens.json`, au format Design Tokens. Les pages de la charte les lisent : rien n’y est recopié.
+- Les **composants** sont ceux de l’application elle-même. Une modification de l’application se voit donc ici.
+- L’**historique** est dans `design-system/CHANGELOG.md`, et celui d’un composant en bas de sa page.
+
+## Deux familles de composants
+
+- Un composant **basique** ne contient aucun autre composant.
+- Un composant **complexe** est fait de composants basiques : il n’invente ni couleur, ni rayon, ni état.
+
+Un besoin nouveau s’assemble d’abord avec les composants basiques. On n’en crée un que si aucun ne convient.
+
+## État d’un composant
+
+- `stable` : utilisé par l’application, il ne change pas sans monter de version.
+- `experimental` : il peut encore changer.
+- `deprecated` : à remplacer, il sera retiré à la prochaine version majeure.
+
+</div>

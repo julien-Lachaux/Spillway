@@ -19,7 +19,7 @@ agents without editing the managed files.
 - `Cargo.toml` + `crates/`: the Rust workspace (one repo, one workspace, one version;
   five binaries + the `spillway-common` and `spillway-engine` libraries). `.github/`: Spillway's own CI.
   One exception: the design system (`crates/spillway/ui/design-system/`) has its own version and
-  changelog; any change of its tokens raises it ([how](crates/spillway/ui/README.md#change-the-design-system)).
+  changelog; any change of its tokens or components raises it ([how](crates/spillway/ui/README.md#change-the-design-system)).
 - `docs/`: documentation of the software (how to use and run it), whole in English (`docs/en/`) and
   in French (`docs/fr/`), with the same file names. English is the reference. A change of an English
   page goes with its French page, in the same pull request: translate it, then run
