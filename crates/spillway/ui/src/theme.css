@@ -1153,9 +1153,7 @@ main section:not(.card, .banner, .publish, .pane > *) > h2 {
 }
 
 .tile-value {
-  font-size: 26px;
-  font-weight: 600;
-  line-height: 1.2;
+  font: var(--type-kpi);
   font-variant-numeric: tabular-nums;
 }
 
@@ -3963,4 +3961,27 @@ main > .actions {
 
 .error-help {
   text-decoration: underline;
+}
+
+/* A list with nothing to show. */
+.empty {
+  padding: 24px;
+  border: 1px dashed var(--color-line);
+  border-radius: var(--radius-lg);
+  text-align: center;
+}
+
+.empty > :is(h2, h3) {
+  font-size: 14px;
+}
+
+.empty p {
+  max-width: 56ch;
+  margin: 6px auto 0;
+  color: var(--color-muted);
+}
+
+.empty .actions {
+  justify-content: center;
+  margin-top: 14px;
 }

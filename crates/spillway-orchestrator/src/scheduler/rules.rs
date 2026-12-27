@@ -116,11 +116,7 @@ fn places(
         }
         let clone = read("repo.list")
             .and_then(|v| serde_json::from_value::<RepositoryList>(v).ok())
-            .and_then(|list| {
-                list.repositories
-                    .into_iter()
-                    .find(|r| r.project.rsplit('/').next() == Some(project))
-            });
+            .and_then(|list| list.called(project).ok()?);
         let mut dev = place(name, Role::Dev, name);
         match clone {
             None => dev.reason = Some("not_cloned".into()),

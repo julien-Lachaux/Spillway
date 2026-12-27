@@ -1,14 +1,14 @@
-import { atLeast } from "../model";
 import derived from "./derived.json";
 import fake from "./fake.json";
 import settings from "./github.json";
 import reviews from "./reviews.json";
 import { CommandFailure } from "../failure";
-import { isAtWork } from "../model";
+import { atLeast, isAtWork, managedName } from "../model";
 import { fakeBriefs, type FakeDefinition } from "./fake-brief";
 import type {
   Activity,
   AgentMode,
+  Assigned,
   Isolation,
   ModeChange,
   ApprovalResult,
@@ -282,6 +282,8 @@ export interface DataClient {
   deployProject(environment: string, repository: string): Promise<DeploymentReady>;
   /** Runs the next step, and that one only: after a failure, it is retried alone. */
   stepDeployment(environment: string, repository: string): Promise<DeploymentStep>;
+  /** Once deployed: gives the project to the orchestrator chosen for new ones. */
+  assignProject(environment: string, repository: string): Promise<Assigned>;
   /** Takes a deployment off the list: what its steps did stays. */
   abandonDeployment(environment: string, repository: string): Promise<void>;
   /** The creations set aside before anything exists on GitHub. */
@@ -479,6 +481,11 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
   const read = new Set<string>();
   let account = all.github ?? null;
   let hasKey = false;
+  /** To see the passphrase asked at a push: the key is locked for this repository, until it is opened. */
+  let locked: string | null = "acme/demo-lib";
+  function pushTo(repository: string): void {
+    if (repository === locked) throw new CommandFailure("git_key_locked", "", "/home/me/.ssh/id_ed25519");
+  }
   const app = all.githubApp;
   /** Polls left before the code is taken as typed; `null`: no link started. */
   let polls: number | null = null;
@@ -920,6 +927,7 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         if (isolation === current.isolation && image === null) return null;
         if (current.pending) throw new CommandFailure("change_pending", "", `#${current.pending.number}`);
         if (isolation === "container" && current.needs_image && image === null) throw new CommandFailure("definition_refused");
+        pushTo(repository);
         const change = {
           number: 40 + requested.size,
           title: `chore: run the agents (${isolation})`,
@@ -939,6 +947,7 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         if (found.pending) throw new CommandFailure("change_pending", "", `#${found.pending.number}`);
         const eligible = (name: string) => found.jobs.some((job) => job.name === name && job.reason === null);
         if (!eligible(code) || !eligible(security)) throw new CommandFailure("review_job_refused");
+        pushTo(repository);
         found.pending = { number: 43, title: "chore: choose the two required reviews", url: `https://github.com/${repository}/pull/43` };
         askedReviews[repository] = { code, security };
         return found.pending;
@@ -948,7 +957,7 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         const found = all.projects.find((p) => p.id === id);
         if (!found) throw new CommandFailure("invalid_request");
         if (found.workspaces.length) throw new CommandFailure("repo_in_use");
-        const managing = all.orchestrators.find((o) => o.projects.includes(id));
+        const managing = all.orchestrators.find((o) => managedName(o, id));
         if (managing) throw new CommandFailure("project_managed", "", managing.environment);
         const moved = [group, id.slice(id.lastIndexOf("/") + 1)].filter((part) => part !== null).join("/");
         Object.assign(found, { id: moved, group });
@@ -1336,6 +1345,7 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
       answer(() => {
         if (passphrase === "wrong") throw new CommandFailure("key_passphrase");
         delete all.refused.git;
+        locked = null;
       }),
     recoverWorkstationKey: (passphrase) =>
       answer(() => {
@@ -1370,10 +1380,31 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
     openBrief: (repository) => answer(() => briefs.open(repository)),
     saveBrief: (repository, content) => answer(() => briefs.save(repository, content)),
     dropBrief: (repository) => answer(() => briefs.drop(repository)),
-    proposeBrief: (repository) => answer(() => briefs.propose(repository)),
+    proposeBrief: (repository) =>
+      answer(() => {
+        pushTo(repository);
+        return briefs.propose(repository);
+      }),
     projectDefinition: (repository) => answer(() => briefs.status(repository)),
     deployProject: (environment, repository) => answer(() => begin(environment, repository)),
     stepDeployment: (environment, repository) => answer(() => step(environment, repository)),
+    assignProject: (environment, repository) =>
+      answer(() => {
+        const project = repository.split("/")[1]!;
+        const chosen = configuration.defaults?.orchestrator ?? "";
+        const managing = all.orchestrators.find((o) => o.projects.includes(project));
+        if (managing) return { orchestrator: managing.environment, already: true };
+        const target = chosen || "local";
+        const found = all.orchestrators.find((o) => o.environment === target);
+        if (!found) {
+          if (!chosen) return { orchestrator: null, already: false };
+          throw new CommandFailure("orchestrator_missing", "", target);
+        }
+        if (environment === "local" && target !== "local") throw new CommandFailure("orchestrator_elsewhere", "", target);
+        orchestrator(target);
+        found.projects = [...found.projects, project].sort();
+        return { orchestrator: target, already: false };
+      }),
     abandonDeployment: (environment, repository) =>
       answer(() => {
         const found = find(environment, repository);

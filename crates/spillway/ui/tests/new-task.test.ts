@@ -1,6 +1,6 @@
 import { within } from "@testing-library/dom";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, h, nextTick, reactive, type App } from "vue";
 
 import { performKey } from "../src/actions";
@@ -42,6 +42,14 @@ describe("the preferred environment of a new task", () => {
     expect(field.textContent).toContain("dev-server-1");
   });
 
+  it("is found for a project of a group, which the orchestrator names without it", async () => {
+    const { given, projects, field } = await form();
+    given.projects = projects.map((p) => ({ ...p, id: `site/${p.id}` }));
+    given.defaultEnvironment = "dev-server-1";
+    await nextTick();
+    expect(field.textContent).toContain("dev-server-1");
+  });
+
   it("does not replace a choice already made", async () => {
     const user = userEvent.setup();
     const { given, projects, field } = await form();
@@ -54,5 +62,51 @@ describe("the preferred environment of a new task", () => {
     given.projects = [...projects];
     await nextTick();
     expect(field.textContent).toContain("Automatique");
+  });
+});
+
+describe("the project of a new task", () => {
+  /** The form filled, with `project` chosen and its highest level approved. */
+  async function filled(project: string) {
+    const user = userEvent.setup();
+    const { given } = await form();
+    const create = vi.spyOn(given.client, "createTask");
+    const before = given.orchestrators[0]!;
+    const run = (...projects: string[]) =>
+      nextTick(() => (given.orchestrators = projects.length ? [{ ...before, state: "running", projects }] : []));
+    await run("demo-api", "demo-site");
+    const page = within(document.body);
+    const field = page.getByRole("combobox", { name: "Projet" });
+    if (project !== "demo-api") await choose(user, field, new RegExp(`^${project} `));
+    await user.type(page.getByLabelText("Titre"), "Title");
+    await user.type(page.getByLabelText("Consignes"), "Do it");
+    const send = () => user.click(page.getByRole("button", { name: "Créer la tâche" }));
+    return { user, page, field, create, run, send };
+  }
+
+  it.each(["demo-api", "demo-site"])("stays %s when the list is read again with another one first", async (project) => {
+    const { field, create, run, send } = await filled(project);
+    await run("another", "demo-api", "demo-site");
+    expect(field.textContent).toContain(`${project} (`);
+    await send();
+    expect(create.mock.calls.map(([task]) => task.project)).toEqual([project]);
+  });
+
+  it("is never replaced by another one when it goes away", async () => {
+    const { user, page, field, create, run, send } = await filled("demo-api");
+    await run("demo-site");
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    const why = page.getByRole("alert");
+    expect(field.getAttribute("aria-describedby")).toBe(why.id);
+    await send();
+    expect(create).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(field);
+    // Back, or another one chosen by hand: the form goes on, with what was typed.
+    await run("demo-api", "demo-site");
+    expect(page.queryByRole("alert")).toBeNull();
+    await run("demo-site");
+    await choose(user, field, /^demo-site /);
+    await send();
+    expect(create.mock.calls.map(([task]) => [task.project, task.title])).toEqual([["demo-site", "Title"]]);
   });
 });

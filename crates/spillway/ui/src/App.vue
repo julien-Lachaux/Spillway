@@ -63,7 +63,7 @@ import DocumentationScreen from "./screens/DocumentationScreen.vue";
 import DeploymentScreen from "./screens/DeploymentScreen.vue";
 import EnvironmentScreen from "./screens/EnvironmentScreen.vue";
 import EnvironmentsScreen from "./screens/EnvironmentsScreen.vue";
-import { environmentName, linked, ownThresholdsKey, thresholds, thresholdsKey } from "./model";
+import { environmentName, linked, ownThresholdsKey, projectNamed, thresholds, thresholdsKey } from "./model";
 import OverviewScreen from "./screens/OverviewScreen.vue";
 import ProjectScreen from "./screens/ProjectScreen.vue";
 import ProjectsScreen from "./screens/ProjectsScreen.vue";
@@ -122,7 +122,7 @@ const linkedProjects = computed(() =>
 );
 const project = computed(() =>
   route.value.screen === "projects" && route.value.item !== null
-    ? (linkedProjects.value.find((p) => p.id === route.value.item) ?? null)
+    ? projectNamed(linkedProjects.value, route.value.item)
     : null,
 );
 const task = computed(() =>

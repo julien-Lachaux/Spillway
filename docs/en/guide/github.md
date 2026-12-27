@@ -31,6 +31,10 @@ ID is neither the App ID nor a secret. It is saved on this computer.
 Choose **Copier le code et ouvrir GitHub**, paste the code there and authorise your app. The tokens
 stay in this computer's keychain and are never displayed.
 
+**Vérifier le lien**, in **Configuration > GitHub**, asks GitHub whether the link still works and says
+when it was checked. **Non vérifié** means that GitHub could not be asked: the link may be fine.
+**Refusé par GitHub** means that it no longer works: unlink the account, then link it again.
+
 **Délier le compte GitHub** erases them from this computer. To also withdraw the access on GitHub:
 **Settings > Applications > Authorized GitHub Apps > Revoke**.
 
@@ -55,7 +59,8 @@ created look for it, and guide you when something is missing:
 3. **J'ai ajouté la clé, vérifier** tests it.
 
 An existing key is never replaced. With a passphrase, the application asks for it once, at the first access
-to GitHub, and forgets it when it closes. **Without one, any program that runs under your account, agents
+to GitHub that needs it (a check, a publication, a pull request that changes the definition), then goes on
+with what you asked. It forgets it when it closes. **Without one, any program that runs under your account, agents
 included, can push to your repositories.**
 
 ## Permissions requested

@@ -39,6 +39,11 @@ through four steps:
 3. **Clonage sur l'environnement**.
 4. **Premier atelier**: a first workspace.
 
+The project then goes to the orchestrator chosen in **Configuration > Orchestrateur**, this computer by
+default. If that is not possible, the deployment is still done: the application says why and offers
+**Confier à nouveau à l'orchestrateur**. After you leave this screen, use
+[`spillway orchestrator assign`](../orchestrator.md#client-commands).
+
 A failed step can be retried alone: the steps already done are kept. A deployment that stopped is
 listed in **Déploiements incomplets**, to be resumed or abandoned.
 

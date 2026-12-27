@@ -19,6 +19,7 @@ import { CommandFailure, explain, type Explained } from "../failure";
 import { href } from "../route";
 import { agentModeText as words, text } from "../strings";
 import FailureNote from "./FailureNote.vue";
+import LockedKey from "./LockedKey.vue";
 
 const props = defineProps<{
   client: DataClient;
@@ -221,6 +222,7 @@ async function openRequest(): Promise<void> {
           </div>
           <p v-if="held" :id="`${id}-held`" class="detail">{{ held }}</p>
           <p v-if="failure"><FailureNote :failure="failure" /></p>
+          <LockedKey :client="client" :failure="failure" @opened="send" />
           <p role="status" class="detail">{{ busy ? words.sending : "" }}</p>
           <p class="dialog-actions">
             <DialogClose type="button" :aria-disabled="busy">{{ text.cancel }}</DialogClose>
