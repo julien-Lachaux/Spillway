@@ -345,11 +345,12 @@
   },
   "Steps": {
     "kind": "complex",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "status": "stable",
     "parts": [
       "Button",
-      "Banner"
+      "Banner",
+      "HelpPanel"
     ],
     "files": [
       "src/components/GuidedSteps.vue",
@@ -359,6 +360,7 @@
     "selectors": [
       ".stepper",
       ".guided",
+      ".guided-scroll",
       ".guided-inner",
       ".guided-top",
       ".guided-rail",
@@ -377,13 +379,15 @@
         "Une liste ordonnée ; l’étape en cours porte `aria-current=\"step\"`.",
         "L’état de chaque étape est aussi écrit : le rond et sa couleur ne suffisent pas.",
         "Une étape en échec dit pourquoi, et propose son action.",
-        "Un secret créé pendant une étape n’est jamais affiché."
+        "Un secret créé pendant une étape n’est jamais affiché.",
+        "L’aide de l’étape s’ouvre à côté d’elle ; Échap ferme l’aide avant les étapes."
       ],
       "en": [
         "An ordered list; the current step has `aria-current=\"step\"`.",
         "The state of each step is also written: the disc and its colour are not enough.",
         "A step that failed says why, and offers its action.",
-        "A secret created during a step is never shown."
+        "A secret created during a step is never shown.",
+        "The help of the step opens beside it; Escape closes the help before the steps."
       ]
     }
   },
@@ -488,7 +492,7 @@
   },
   "HelpPanel": {
     "kind": "complex",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "status": "stable",
     "parts": [
       "Button"
