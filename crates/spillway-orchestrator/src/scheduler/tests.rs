@@ -252,6 +252,8 @@ struct World {
     writer: Mutex<()>,
     fake: Fake,
     clock: Cell<Timestamp>,
+    /// After [`MATRIX`].
+    more_models: &'static str,
 }
 
 impl World {
@@ -281,6 +283,7 @@ impl World {
             writer: Mutex::new(()),
             fake,
             clock: Cell::new("2026-12-23T10:00:00Z".parse().unwrap()),
+            more_models: "",
         };
         world.project(None, None);
         world
@@ -323,7 +326,8 @@ impl World {
 
     fn tick(&self) {
         let now = || self.clock.get();
-        let matrix = || Matrix::parse(MATRIX).map_err(|_| Failure::runtime("matrix"));
+        let text = format!("{MATRIX}{}", self.more_models);
+        let matrix = || Matrix::parse(&text).map_err(|_| Failure::runtime("matrix"));
         Scheduler {
             store: &self.store,
             writer: &self.writer,
@@ -1002,6 +1006,29 @@ fn an_accepted_work_is_read_by_each_reviewer_then_waits_for_publication() {
         .filter(|e| matches!(e, Event::Review(r) if r.verdict == "accepted"))
         .count();
     assert_eq!(reviews, 2);
+}
+
+/// The environment calls the clone `group/demo`, the approval names `acme/demo-site`.
+#[test]
+fn the_approval_of_the_top_level_serves_its_reviews_too() {
+    let mut w = World::new();
+    w.more_models = "[[models]]\nid = \"other/top@1\"\nprovider = \"other\"\naccess = \"free\"\n\
+                     level = 2\nvalidation = true\nprivate_code = true\n";
+    let id = w.add(1, 2);
+    let approve = json!({"task": id, "level": 2, "by": "Jane Doe"});
+    w.request("task.approve", approve).unwrap();
+    w.tick();
+    let slug = w.task(&id).workspace.unwrap();
+    w.fake.end("one", &slug, "done", Some(0));
+    w.tick();
+    w.tick();
+    let log = w.task(&id).log;
+    let starts = w.fake.called("agent.start");
+    assert_eq!(starts.len(), 2, "{log:?}");
+    assert_eq!(starts[1].1["role"], "review-code");
+    w.review(&id, "accepted");
+    w.tick();
+    assert_eq!(w.fake.called("agent.start")[2].1["role"], "review-security");
 }
 
 #[test]
