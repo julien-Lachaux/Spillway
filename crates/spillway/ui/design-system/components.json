@@ -1,0 +1,519 @@
+{
+  "Button": {
+    "kind": "basic",
+    "version": "1.0.0",
+    "status": "stable",
+    "parts": [],
+    "files": [
+      "src/components/ActionButton.vue"
+    ],
+    "selectors": [
+      "button",
+      ".btn",
+      ".primary",
+      ".danger",
+      ".ghost",
+      ".picture",
+      ".hold"
+    ],
+    "summary": {
+      "fr": "Déclenche une action. Sa variante dit le poids de l’action, et son halo, au survol et au focus, prend sa couleur.",
+      "en": "Starts an action. Its variant tells the weight of the action, and its halo, on hover and focus, takes its colour."
+    },
+    "rules": {
+      "fr": [
+        "Une seule action principale (`primary`) par écran.",
+        "Un bouton coloré s’illumine dans sa propre couleur : le néon rose est réservé aux boutons roses et normaux.",
+        "Un pictogramme seul (`picture`) n’a pas de cadre : c’est lui qui s’allume, et il porte un `aria-label`.",
+        "Un bouton texte (`ghost`) reste simple : son texte passe en rose clair, sans halo.",
+        "Le libellé est un verbe. Une suppression demande un appui long, puis une confirmation.",
+        "Un bouton indisponible garde le focus (`aria-disabled`) et dit pourquoi."
+      ],
+      "en": [
+        "One main action (`primary`) per screen.",
+        "A coloured button lights up in its own colour: the pink neon is for pink and plain buttons.",
+        "A picture alone (`picture`) has no frame: the picture lights up, and has an `aria-label`.",
+        "A text button (`ghost`) stays plain: its text turns light pink, without a halo.",
+        "The label is a verb. A deletion asks for a long press, then a confirmation.",
+        "A button that is not available keeps the focus (`aria-disabled`) and says why."
+      ]
+    }
+  },
+  "Field": {
+    "kind": "basic",
+    "version": "1.0.0",
+    "status": "stable",
+    "parts": [],
+    "files": [
+      "src/components/SelectBox.vue"
+    ],
+    "selectors": [
+      "input",
+      "textarea",
+      ".form",
+      ".select-field",
+      ".select-value",
+      ".select-sizer",
+      ".select-chevron",
+      ".select-popup",
+      ".select-option",
+      ".select-check"
+    ],
+    "summary": {
+      "fr": "Une saisie avec son libellé au-dessus, et une aide facultative en dessous.",
+      "en": "An input with its label above, and an optional help below."
+    },
+    "rules": {
+      "fr": [
+        "Le libellé reste visible : pas de texte d’exemple à sa place.",
+        "Une erreur s’écrit sous le champ, avec ce qu’il faut corriger ; elle lui est reliée par `aria-describedby`, et le champ porte `aria-invalid`.",
+        "Un secret utilise `type=\"password\"` et n’apparaît dans aucun message.",
+        "La bordure fait au moins 3:1 sur le fond : ne pas l’assombrir."
+      ],
+      "en": [
+        "The label stays visible: no sample text in its place.",
+        "An error is written under the field, with what to correct; `aria-describedby` links it, and the field has `aria-invalid`.",
+        "A secret uses `type=\"password\"` and appears in no message.",
+        "The border is at least 3:1 on the ground: do not darken it."
+      ]
+    }
+  },
+  "Pill": {
+    "kind": "basic",
+    "version": "1.0.0",
+    "status": "stable",
+    "parts": [],
+    "files": [
+      "src/components/StatusBadge.vue",
+      "src/components/StateSign.vue",
+      "src/components/RolePills.vue",
+      "src/assets/sign-danger.svg",
+      "src/assets/sign-warning.svg"
+    ],
+    "selectors": [
+      ".badge",
+      ".sign",
+      ".chip",
+      ".chips",
+      ".tag"
+    ],
+    "summary": {
+      "fr": "Un état, dit par un signe et un mot dans sa couleur, sans fond.",
+      "en": "A state, told by a sign and a word in its colour, without a ground."
+    },
+    "rules": {
+      "fr": [
+        "Les signes sont des voyants ronds : plein pour réussi, « ! » pour attention, barré pour erreur. La forme les distingue sans la couleur.",
+        "Même taille de texte (12 px) et même graisse partout ; les signes font 14 px.",
+        "Une erreur n’est jamais estompée, même dans une ligne grisée.",
+        "Le mot dit l’état, pas l’action. Le signe est décoratif, le mot est lu."
+      ],
+      "en": [
+        "The signs are round indicators: full for success, « ! » for a warning, a bar for an error. The shape tells them apart without the colour.",
+        "The same text size (12 px) and weight everywhere; the signs are 14 px.",
+        "An error is never dimmed, even in a greyed row.",
+        "The word tells the state, not the action. The sign is decorative, the word is read."
+      ]
+    }
+  },
+  "Meter": {
+    "kind": "basic",
+    "version": "1.0.0",
+    "status": "stable",
+    "parts": [],
+    "files": [
+      "src/components/LoadGauge.vue",
+      "src/components/MeasureCurve.vue"
+    ],
+    "selectors": [
+      ".measure",
+      ".measure-name",
+      ".gauge",
+      ".gauge-track",
+      ".gauge-fill",
+      ".curve-line",
+      ".curve-threshold",
+      ".alert"
+    ],
+    "summary": {
+      "fr": "Une quantité : une part d’une limite, ou une mesure dans le temps.",
+      "en": "A quantity: a share of a limit, or a measure over time."
+    },
+    "rules": {
+      "fr": [
+        "La valeur est toujours écrite à côté : une jauge ne se lit jamais seule.",
+        "Un seuil dépassé s’écrit en mots, avec une flèche.",
+        "Chaque dessin porte `role=\"img\"` et un nom qui donne la valeur."
+      ],
+      "en": [
+        "The value is always written beside it: a gauge is never read alone.",
+        "A threshold that is passed is written in words, with an arrow.",
+        "Each drawing has `role=\"img\"` and a name that gives the value."
+      ]
+    }
+  },
+  "Card": {
+    "kind": "basic",
+    "version": "1.0.0",
+    "status": "stable",
+    "parts": [],
+    "files": [],
+    "selectors": [
+      ".card",
+      ".cards",
+      ".card-head",
+      ".tile",
+      ".tiles",
+      ".tile-value"
+    ],
+    "summary": {
+      "fr": "Regroupe ce qui va ensemble. La tuile est une carte cliquable qui porte un chiffre.",
+      "en": "Groups what goes together. The tile is a clickable card that holds a figure."
+    },
+    "rules": {
+      "fr": [
+        "Pas de carte dans une carte.",
+        "Le titre est un vrai titre, dans l’ordre de la page.",
+        "La grille suit la place laissée au contenu, jamais la fenêtre.",
+        "Le libellé d’une tuile vient avant son chiffre dans le code."
+      ],
+      "en": [
+        "No card in a card.",
+        "The title is a real heading, in the order of the page.",
+        "The grid follows the room left to the content, never the window.",
+        "The label of a tile comes before its figure in the code."
+      ]
+    }
+  },
+  "Banner": {
+    "kind": "basic",
+    "version": "1.0.0",
+    "status": "stable",
+    "parts": [],
+    "files": [
+      "src/components/EnvironmentBanner.vue"
+    ],
+    "selectors": [
+      ".banner"
+    ],
+    "summary": {
+      "fr": "Un fait qui concerne tout l’écran, en haut de celui-ci.",
+      "en": "A fact about the whole screen, at its top."
+    },
+    "rules": {
+      "fr": [
+        "Le texte reste dans la couleur des textes, jamais dans celle de l’état.",
+        "Un titre en gras, puis une phrase qui dit quoi faire.",
+        "Une erreur qui apparaît porte `role=\"alert\"`, une information `role=\"status\"`."
+      ],
+      "en": [
+        "The text stays in the colour of texts, never in that of the state.",
+        "A bold title, then a sentence that says what to do.",
+        "An error that appears has `role=\"alert\"`, an information `role=\"status\"`."
+      ]
+    }
+  },
+  "Tabs": {
+    "kind": "basic",
+    "version": "1.0.0",
+    "status": "stable",
+    "parts": [],
+    "files": [],
+    "selectors": [
+      ".tabs",
+      ".tab-count"
+    ],
+    "summary": {
+      "fr": "Découpe un écran en sections de même niveau.",
+      "en": "Divides a screen into sections of the same level."
+    },
+    "rules": {
+      "fr": [
+        "De deux à six onglets, d’un ou deux mots.",
+        "L’onglet choisi se reconnaît au gras et au trait, pas à la couleur seule.",
+        "Un seul onglet est dans l’ordre de tabulation ; les flèches passent de l’un à l’autre.",
+        "Pour enchaîner des étapes, utiliser Steps."
+      ],
+      "en": [
+        "From two to six tabs, of one or two words.",
+        "The chosen tab is told by its weight and its line, not by the colour alone.",
+        "One tab is in the tab order; the arrows go from one to the next.",
+        "For steps that follow each other, use Steps."
+      ]
+    }
+  },
+  "NavItem": {
+    "kind": "basic",
+    "version": "1.0.0",
+    "status": "stable",
+    "parts": [],
+    "files": [
+      "src/components/SectionIcon.vue"
+    ],
+    "selectors": [
+      ".sidebar",
+      ".nav-icon"
+    ],
+    "summary": {
+      "fr": "Une entrée du menu latéral : pictogramme, libellé, raccourci.",
+      "en": "An entry of the sidebar: picture, label, shortcut."
+    },
+    "rules": {
+      "fr": [
+        "L’entrée active porte `aria-current=\"page\"` et le rail néon : l’état ne repose pas sur la couleur seule.",
+        "Menu replié : le libellé reste lu, et chaque entrée porte un `title`.",
+        "Le contour du focus se distingue de l’état actif."
+      ],
+      "en": [
+        "The current entry has `aria-current=\"page\"` and the neon rail: the state does not rest on the colour alone.",
+        "Folded menu: the label is still read, and each entry has a `title`.",
+        "The outline of the focus is told apart from the current entry."
+      ]
+    }
+  },
+  "Toast": {
+    "kind": "complex",
+    "version": "1.0.0",
+    "status": "stable",
+    "parts": [
+      "Button"
+    ],
+    "files": [
+      "src/components/ToastItem.vue"
+    ],
+    "selectors": [
+      ".toast",
+      ".toasts"
+    ],
+    "summary": {
+      "fr": "Un message bref après une action.",
+      "en": "A short message after an action."
+    },
+    "rules": {
+      "fr": [
+        "Une phrase, qui dit ce qui s’est passé. Une erreur dit aussi quoi faire.",
+        "Le survol ou le focus suspend sa disparition ; une erreur reste plus longtemps.",
+        "Ce qui demande une décision va dans la section Notifications."
+      ],
+      "en": [
+        "One sentence, which says what happened. An error also says what to do.",
+        "The pointer or the focus holds it; an error stays longer.",
+        "What asks for a decision goes to the Notifications section."
+      ]
+    }
+  },
+  "Table": {
+    "kind": "complex",
+    "version": "1.0.0",
+    "status": "stable",
+    "parts": [
+      "Pill",
+      "Button"
+    ],
+    "files": [
+      "src/components/RowMenu.vue"
+    ],
+    "selectors": [
+      "table",
+      "th",
+      "td",
+      "thead",
+      "tbody",
+      ".scroll",
+      ".row-menu",
+      ".row-menu-items",
+      ".row-buttons"
+    ],
+    "summary": {
+      "fr": "Des éléments de même nature, avec leur état et leurs actions.",
+      "en": "Items of the same kind, with their state and their actions."
+    },
+    "rules": {
+      "fr": [
+        "Un vrai tableau, avec un titre (`caption`) et des en-têtes, même masqués à l’écran.",
+        "Le cadre défile en largeur s’il manque de place, et s’atteint alors au clavier.",
+        "Le survol d’une ligne ne porte aucune information.",
+        "Un tableau vide laisse la place à EmptyState."
+      ],
+      "en": [
+        "A real table, with a `caption` and headers, even when hidden on screen.",
+        "The frame scrolls sideways when short of room, and the keyboard then reaches it.",
+        "The hover of a row carries no information.",
+        "An empty table gives way to EmptyState."
+      ]
+    }
+  },
+  "Steps": {
+    "kind": "complex",
+    "version": "1.0.0",
+    "status": "stable",
+    "parts": [
+      "Button",
+      "Banner"
+    ],
+    "files": [
+      "src/components/GuidedSteps.vue",
+      "src/components/GuidedStep.vue",
+      "src/components/StartSteps.vue"
+    ],
+    "selectors": [
+      ".stepper",
+      ".guided",
+      ".guided-inner",
+      ".guided-top",
+      ".guided-rail",
+      ".guided-step",
+      ".guided-copy",
+      ".guided-todo",
+      ".guided-status",
+      ".guided-foot"
+    ],
+    "summary": {
+      "fr": "L’avancement d’une opération en plusieurs temps.",
+      "en": "The progress of an operation in several steps."
+    },
+    "rules": {
+      "fr": [
+        "Une liste ordonnée ; l’étape en cours porte `aria-current=\"step\"`.",
+        "L’état de chaque étape est aussi écrit : le rond et sa couleur ne suffisent pas.",
+        "Une étape en échec dit pourquoi, et propose son action.",
+        "Un secret créé pendant une étape n’est jamais affiché."
+      ],
+      "en": [
+        "An ordered list; the current step has `aria-current=\"step\"`.",
+        "The state of each step is also written: the disc and its colour are not enough.",
+        "A step that failed says why, and offers its action.",
+        "A secret created during a step is never shown."
+      ]
+    }
+  },
+  "EmptyState": {
+    "kind": "complex",
+    "version": "1.0.0",
+    "status": "experimental",
+    "parts": [
+      "Button"
+    ],
+    "files": [
+      "src/components/EmptyState.vue"
+    ],
+    "selectors": [
+      ".empty"
+    ],
+    "summary": {
+      "fr": "Remplace une liste qui n’a rien à montrer, et dit quoi faire. Aucun écran ne l’utilise encore.",
+      "en": "Replaces a list with nothing to show, and says what to do. No screen uses it yet."
+    },
+    "rules": {
+      "fr": [
+        "Le titre dit ce qui manque, la phrase à quoi cela sert, le bouton fait le premier pas.",
+        "Une lecture qui échoue n’est pas un état vide : elle s’affiche en bandeau.",
+        "Un vide dû à un filtre propose d’effacer le filtre."
+      ],
+      "en": [
+        "The title says what is missing, the sentence what it is for, the button takes the first step.",
+        "A reading that fails is not an empty state: it is shown in a banner.",
+        "An emptiness due to a filter offers to clear the filter."
+      ]
+    }
+  },
+  "Dialog": {
+    "kind": "complex",
+    "version": "1.0.0",
+    "status": "stable",
+    "parts": [
+      "Button",
+      "Banner",
+      "Field"
+    ],
+    "files": [
+      "src/components/FormDialog.vue"
+    ],
+    "selectors": [
+      ".overlay",
+      ".dialog",
+      ".form-dialog",
+      ".dialog-actions"
+    ],
+    "summary": {
+      "fr": "Une décision ou une saisie courte, qui bloque le reste.",
+      "en": "A decision or a short input, which blocks the rest."
+    },
+    "rules": {
+      "fr": [
+        "Le titre est une question ou un verbe, et le bouton d’action reprend ce verbe.",
+        "L’action est à droite, « Annuler » juste avant.",
+        "Avant une action sans retour, dire ce qui sera perdu.",
+        "Le focus y reste enfermé, revient à son origine à la fermeture, et Échap ferme sans rien faire."
+      ],
+      "en": [
+        "The title is a question or a verb, and the action button uses the same verb.",
+        "The action is on the right, « Annuler » just before.",
+        "Before an action without return, say what will be lost.",
+        "The focus stays in it, goes back to where it was on closing, and Escape closes without doing anything."
+      ]
+    }
+  },
+  "CommandPalette": {
+    "kind": "complex",
+    "version": "1.0.0",
+    "status": "stable",
+    "parts": [
+      "Dialog",
+      "Field"
+    ],
+    "files": [
+      "src/components/CommandPalette.vue"
+    ],
+    "selectors": [
+      ".palette"
+    ],
+    "summary": {
+      "fr": "Ouvre n’importe quel écran, projet ou action au clavier, avec Ctrl K.",
+      "en": "Opens any screen, project or action from the keyboard, with Ctrl K."
+    },
+    "rules": {
+      "fr": [
+        "Le focus reste dans le champ : les flèches déplacent le choix, Entrée l’ouvre, Échap ferme.",
+        "Le nombre de résultats est annoncé.",
+        "Une action dangereuse ouvre sa confirmation, elle ne part pas d’ici."
+      ],
+      "en": [
+        "The focus stays in the field: the arrows move the choice, Enter opens it, Escape closes.",
+        "The number of results is announced.",
+        "A dangerous action opens its confirmation: it does not start from here."
+      ]
+    }
+  },
+  "HelpPanel": {
+    "kind": "complex",
+    "version": "1.0.0",
+    "status": "stable",
+    "parts": [
+      "Button"
+    ],
+    "files": [
+      "src/documentation/HelpPanel.vue"
+    ],
+    "selectors": [
+      ".help-panel",
+      ".help-body"
+    ],
+    "summary": {
+      "fr": "La page de documentation de l’écran en cours, à côté de lui.",
+      "en": "The page of the documentation about the screen, beside it."
+    },
+    "rules": {
+      "fr": [
+        "Il pousse le contenu sans le recouvrir : l’écran reste utilisable.",
+        "Ce n’est pas une fenêtre modale : le focus n’y est pas enfermé.",
+        "À la fermeture, le focus revient au bouton « Aide »."
+      ],
+      "en": [
+        "It pushes the content without covering it: the screen stays usable.",
+        "It is not a modal window: the focus is not kept in it.",
+        "On closing, the focus goes back to the help button."
+      ]
+    }
+  }
+}

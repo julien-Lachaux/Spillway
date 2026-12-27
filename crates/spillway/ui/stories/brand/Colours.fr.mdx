@@ -1,0 +1,15 @@
+import { Canvas, Meta } from "@storybook/addon-docs/blocks";
+import * as Specimens from "./specimens.stories";
+
+<Meta title="Charte graphique/Couleurs" />
+
+# Couleurs
+
+Un seul thème, sombre. Chaque couleur a un nom et un rôle.
+
+- **Fonds** : `well` en creux, puis `bg`, `bg2`, `bg3`, `bg4`. Plus un élément est proche de l’utilisateur, plus son fond est clair.
+- **Rose** : `brand` est le rose du logo, pour ce qui se dessine. `accent` est le rose clair, pour ce qui se lit. On n’écrit jamais de texte en `brand`.
+- **États** : `ok`, `warn`, `crit`, `info`, chacun avec son fond. Sur ce fond, le texte garde la couleur des textes.
+- **Jamais de blanc pur** : le clair de la marque est `paper`.
+
+<Canvas of={Specimens.ColoursFr} sourceState="none" withToolbar={false} />

@@ -1,0 +1,19 @@
+import { Canvas, Meta } from "@storybook/addon-docs/blocks";
+import * as Specimens from "./specimens.stories";
+import * as Pill from "../components/Pill.stories";
+
+<Meta title="Charte graphique/Signes et pictogrammes" />
+
+# Signes et pictogrammes
+
+## Signes d’état
+
+Les signes sont des voyants ronds de 14 px : rond plein pour réussi, rond avec « ! » pour attention, rond barré pour erreur. La forme distingue les états sans la couleur. Le mot est toujours écrit à côté.
+
+<Canvas of={Pill.Signs} sourceState="none" withToolbar={false} />
+
+## Pictogrammes
+
+Des traits sur une grille de 24 px, dans la couleur du texte qu’ils accompagnent. Un pictogramme seul dans un bouton n’a pas de cadre : au survol et au focus, c’est lui qui s’allume.
+
+<Canvas of={Specimens.PictogramsAll} sourceState="none" withToolbar={false} />

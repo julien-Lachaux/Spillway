@@ -1,0 +1,24 @@
+import { Canvas, Meta } from "@storybook/addon-docs/blocks";
+import * as Specimens from "./specimens.stories";
+
+<Meta title="Charte graphique/Espacements, rayons et halos" />
+
+# Espacements, rayons et halos
+
+## Espacements
+
+<Canvas of={Specimens.SpacesFr} sourceState="none" withToolbar={false} />
+
+## Hauteurs et largeurs
+
+<Canvas of={Specimens.SizesFr} sourceState="none" withToolbar={false} />
+
+## Rayons
+
+<Canvas of={Specimens.RadiiFr} sourceState="none" withToolbar={false} />
+
+## Halos
+
+Le néon est la signature de l’interface. Ce qui est cliquable s’illumine au survol et au focus, dans sa propre couleur : rose pour les boutons roses et normaux, rouge pour une suppression. Un texte sans cadre ne reçoit pas de halo.
+
+<Canvas of={Specimens.HalosFr} sourceState="none" withToolbar={false} />

@@ -73,9 +73,38 @@ It has its own version, independent of Spillway's, in `$extensions.spillway.vers
    Add its entry to `design-system/CHANGELOG.md`.
 3. `npm run tokens` writes `src/tokens.css`: never edit that file.
 
+Each component has its own version and status (`stable`, `experimental`, `deprecated`) in
+`design-system/components.json`, with its Vue files, the elements and classes of its rules in
+`src/theme.css`, what it is made of and how to use it. After a change of one of these files or rules:
+
+1. Raise the version of the component there and in the `tags` of its story, and the version of the
+   design system: major for a component removed or renamed, minor for one added, patch for one
+   adjusted.
+2. Add the line `- <component> <version>: <what changed>` to the new entry of the changelog: its page
+   shows it as its history.
+3. If it looks different, take its new pictures ([below](#end-to-end-tests)).
+
 CI refuses a `tokens.css` that differs from its source (`tests/tokens.test.ts`), and a change of the
-tokens without its version and entry (`design-system/check-version.ts`, which compares them with the
-target branch).
+tokens or of a component without its version and its entry (`design-system/check-version.ts`, which
+compares the view with that of the target branch).
+
+## Storybook
+
+`stories/` shows the design system: the brand guide (`stories/brand/`, in French and in English, which
+reads the tokens and the final logos) and a page per component (`stories/components/`), in two
+families. A basic component contains no other; a complex one is made of basic ones, which its page
+names. The stories use the components and the classes of the application: nothing is copied. The
+examples are generic (`demo-site`, `example.com`), never a real name, address or project.
+
+Storybook is a development dependency: neither the view nor the binaries contain it, and its
+telemetry is off. `npm run storybook:build` writes it to `storybook-static/`. To work on it, with
+`$work` and `$image` of the next section:
+
+```bash
+podman run --rm -it --userns=keep-id --cap-drop=all --security-opt=no-new-privileges \
+  -v "$PWD:$work" -v "$PWD/../../../docs:/repo/docs:ro" -w "$work" -e HOME=/tmp -p 127.0.0.1:6006:6006 "$image" \
+  npm run storybook -- --ci --host 0.0.0.0
+```
 
 ## Run it
 
@@ -120,7 +149,8 @@ published less than 7 days ago is not picked.
 | `tests/accessibility.test.ts` | keyboard order of every screen |
 | `tests/documentation.test.ts` | the pages of the guide, their links, the search, the section and the help panel |
 | `tests/tokens.test.ts` | `src/tokens.css` is up to date, and what each kind of token becomes in CSS |
-| `tests/design-version.test.ts` | the version that a change of the tokens asks for |
+| `tests/design-version.test.ts` | the version that a change of the tokens or of a component asks for |
+| `tests/design-components.test.ts` | the list of components: its files, rules and stories exist, in both languages |
 | `tests/contrast.test.ts` | WCAG AA ratios of the colour tokens of `src/tokens.css`, and no colour written elsewhere |
 
 In jsdom, each screen is also checked with the axe rules that need no browser.
@@ -149,3 +179,10 @@ podman run --rm --network=none --userns=keep-id --cap-drop=all --security-opt=no
 `E2E_SHOTS` is optional: a folder for a screenshot of every screen. The image's tag
 (`v1.66.0-noble`) must match the version of `@playwright/test`: change both together, here and in
 the CI. Neither browser is the webview of the application, and the Tauri commands are not reached.
+
+`e2e-storybook/` opens every story of `storybook-static/` in Chromium: it refuses an accessibility
+problem (axe) and a story that no longer looks like its picture (`e2e-storybook/pictures/`), and
+checks that every page is shown. After `run npm run storybook:build`, use the command above with
+`npm run e2e:storybook`, and `-- --update-snapshots` to take the new pictures of a change that is
+wanted. Take them in this image only: another one draws the text differently. When CI refuses a
+picture, it keeps the new one in the artifact `stories`.

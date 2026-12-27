@@ -1,68 +1,128 @@
 {
   "$schema": "https://www.designtokens.org/schemas/2025.10/format.json",
   "$description": "The tokens of the Spillway design system, in the Design Tokens format 2025.10 (DTCG). One dark theme. The source of src/tokens.css.",
-  "$extensions": { "spillway": { "version": "1.0.0" } },
+  "$extensions": { "spillway": { "version": "1.1.0" } },
   "color": {
     "$type": "color",
     "well": {
       "$value": { "colorSpace": "srgb", "components": [0.0431, 0.0588, 0.0784], "hex": "#0b0f14" },
       "$description": "Recessed ground: around the window, title bar, status bar, fields, lists, journal.",
-      "$extensions": { "spillway": { "css": "--color-chrome" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Fond en creux : autour de la fenêtre, barre de titre, barre d’état, champs, listes, journal.",
+          "css": "--color-chrome"
+        }
+      }
     },
     "bg": {
       "$value": { "colorSpace": "srgb", "components": [0.0588, 0.0745, 0.098], "hex": "#0f1319" },
       "$description": "Main ground of the application.",
-      "$extensions": { "spillway": { "css": "--color-bg" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Fond principal de l’application.",
+          "css": "--color-bg"
+        }
+      }
     },
     "bg2": {
       "$value": { "colorSpace": "srgb", "components": [0.0784, 0.098, 0.1333], "hex": "#141922" },
       "$description": "Cards, panels, sidebar, dialogs.",
-      "$extensions": { "spillway": { "css": "--color-surface" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Cartes, panneaux, menu latéral, fenêtres surgissantes.",
+          "css": "--color-surface"
+        }
+      }
     },
     "bg3": {
       "$value": { "colorSpace": "srgb", "components": [0.102, 0.1294, 0.1725], "hex": "#1a212c" },
       "$description": "Table headers, plain buttons, tooltips.",
-      "$extensions": { "spillway": { "css": "--color-raised" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "En-têtes de tableau, boutons normaux, bulles.",
+          "css": "--color-raised"
+        }
+      }
     },
     "bg4": {
       "$value": { "colorSpace": "srgb", "components": [0.1333, 0.1686, 0.2196], "hex": "#222b38" },
       "$description": "Hovered elements, role chips, keyboard keys, track of a gauge.",
-      "$extensions": { "spillway": { "css": "--color-track" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Éléments survolés, pastilles de rôle, touches clavier, piste d’une jauge.",
+          "css": "--color-track"
+        }
+      }
     },
     "text": {
       "$value": { "colorSpace": "srgb", "components": [0.851, 0.8745, 0.9098], "hex": "#d9dfe8" },
       "$description": "Text and titles.",
-      "$extensions": { "spillway": { "css": "--color-text" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Texte et titres.",
+          "css": "--color-text"
+        }
+      }
     },
     "dim": {
       "$value": { "colorSpace": "srgb", "components": [0.6039, 0.6471, 0.7098], "hex": "#9aa5b5" },
       "$description": "Secondary text and labels.",
-      "$extensions": { "spillway": { "css": "--color-muted" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Texte secondaire et libellés.",
+          "css": "--color-muted"
+        }
+      }
     },
     "faint": {
       "$value": { "colorSpace": "srgb", "components": [0.5216, 0.5686, 0.6353], "hex": "#8591a2" },
       "$description": "Tertiary text: times, discreet notes. Never under 12px.",
-      "$extensions": { "spillway": { "css": "--color-faint" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Texte tertiaire : heures, mentions discrètes. Jamais sous 12 px.",
+          "css": "--color-faint"
+        }
+      }
     },
     "brand": {
       "$value": { "colorSpace": "srgb", "components": [0.8902, 0.098, 0.4941], "hex": "#e3197e" },
       "$description": "Pink of the logo, for what is drawn: borders, focus, halos. Never for text (4.2:1).",
-      "$extensions": { "spillway": { "css": "--color-brand" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Rose du logo, pour ce qui se dessine : bordures, focus, halos. Jamais pour un texte (4,2:1).",
+          "css": "--color-brand"
+        }
+      }
     },
     "accent": {
       "$value": { "colorSpace": "srgb", "components": [0.9569, 0.4471, 0.7137], "hex": "#f472b6" },
       "$description": "Light pink, for what is read: links, labels, gauges and curves.",
-      "$extensions": { "spillway": { "css": "--color-accent" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Rose clair, pour ce qui se lit : liens, libellés, jauges et courbes.",
+          "css": "--color-accent"
+        }
+      }
     },
     "accent-ink": {
       "$value": { "colorSpace": "srgb", "components": [0.102, 0.0235, 0.0627], "hex": "#1a0610" },
       "$description": "Over what is filled with the light pink: the knob of a switch that is on.",
-      "$extensions": { "spillway": { "css": "--color-accent-ink" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Sur ce qui est rempli de rose clair : le bouton d’un interrupteur allumé.",
+          "css": "--color-accent-ink"
+        }
+      }
     },
     "brand-hot": {
       "$value": { "colorSpace": "srgb", "components": [1.0, 0.8157, 0.9098], "hex": "#ffd0e8" },
       "$description": "Lit core of the neon.",
-      "$extensions": { "spillway": { "css": "--color-neon" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Cœur lumineux du néon.",
+          "css": "--color-neon"
+        }
+      }
     },
     "accent-bg": {
       "$value": {
@@ -72,7 +132,12 @@
         "hex": "#e3197e"
       },
       "$description": "What is selected, and the primary button at rest.",
-      "$extensions": { "spillway": { "css": "--color-accent-bg" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Ce qui est sélectionné, et le bouton principal au repos.",
+          "css": "--color-accent-bg"
+        }
+      }
     },
     "accent-bg-hover": {
       "$value": {
@@ -82,72 +147,142 @@
         "hex": "#e3197e"
       },
       "$description": "The primary button under the pointer.",
-      "$extensions": { "spillway": { "css": "--color-accent-bg-hover" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Le bouton principal sous le pointeur.",
+          "css": "--color-accent-bg-hover"
+        }
+      }
     },
     "ok": {
       "$value": { "colorSpace": "srgb", "components": [0.098, 0.8902, 0.5686], "hex": "#19e391" },
       "$description": "Success: reachable, compliant.",
-      "$extensions": { "spillway": { "css": "--color-ok" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Réussi : joignable, conforme.",
+          "css": "--color-ok"
+        }
+      }
     },
     "warn": {
       "$value": { "colorSpace": "srgb", "components": [0.8902, 0.6275, 0.098], "hex": "#e3a019" },
       "$description": "Warning: a limit is reached.",
-      "$extensions": { "spillway": { "css": "--color-warning" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Avertissement : une limite est atteinte.",
+          "css": "--color-warning"
+        }
+      }
     },
     "crit": {
       "$value": { "colorSpace": "srgb", "components": [0.949, 0.3176, 0.1922], "hex": "#f25131" },
       "$description": "Error: unreachable, saturated, failed. An orange red, not to be taken for the pink.",
-      "$extensions": { "spillway": { "css": "--color-danger" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Erreur : injoignable, saturé, en échec. Un rouge orangé, pour ne pas le confondre avec le rose.",
+          "css": "--color-danger"
+        }
+      }
     },
     "info": {
       "$value": { "colorSpace": "srgb", "components": [0.1804, 0.5412, 0.949], "hex": "#2e8af2" },
       "$description": "Neutral information.",
-      "$extensions": { "spillway": { "css": "--color-info" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Information neutre.",
+          "css": "--color-info"
+        }
+      }
     },
     "ok-bg": {
       "$value": { "colorSpace": "srgb", "components": [0.0667, 0.2039, 0.1725], "hex": "#11342c" },
       "$description": "Ground of a success banner or toast; the text on it stays in the colour of texts.",
-      "$extensions": { "spillway": { "css": "--color-ok-bg" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Fond d’un bandeau ou d’un message de succès ; le texte y garde la couleur des textes.",
+          "css": "--color-ok-bg"
+        }
+      }
     },
     "warn-bg": {
       "$value": { "colorSpace": "srgb", "components": [0.1922, 0.1647, 0.098], "hex": "#312a19" },
       "$description": "Ground of a warning.",
-      "$extensions": { "spillway": { "css": "--color-warning-bg" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Fond d’un avertissement.",
+          "css": "--color-warning-bg"
+        }
+      }
     },
     "crit-bg": {
       "$value": { "colorSpace": "srgb", "components": [0.2, 0.1137, 0.1137], "hex": "#331d1d" },
       "$description": "Ground of an error.",
-      "$extensions": { "spillway": { "css": "--color-danger-bg" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Fond d’une erreur.",
+          "css": "--color-danger-bg"
+        }
+      }
     },
     "info-bg": {
       "$value": { "colorSpace": "srgb", "components": [0.0784, 0.149, 0.2353], "hex": "#14263c" },
       "$description": "Ground of an information.",
-      "$extensions": { "spillway": { "css": "--color-info-bg" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Fond d’une information.",
+          "css": "--color-info-bg"
+        }
+      }
     },
     "crit-hover": {
       "$value": { "colorSpace": "srgb", "components": [0.1843, 0.1098, 0.1098], "hex": "#2f1c1c" },
       "$description": "Under the red label of a hovered button: crit-bg would leave it just below 4.5:1.",
-      "$extensions": { "spillway": { "css": "--color-danger-hover" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Sous le libellé rouge d’un bouton survolé : crit-bg le laisserait juste sous 4,5:1.",
+          "css": "--color-danger-hover"
+        }
+      }
     },
     "ctl": {
       "$value": { "colorSpace": "srgb", "components": [0.4196, 0.4784, 0.5647], "hex": "#6b7a90" },
       "$description": "Boundary of a field, a switch or a box to tick: 3:1 at least.",
-      "$extensions": { "spillway": { "css": "--color-border" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Contour d’un champ, d’un interrupteur ou d’une case : au moins 3:1.",
+          "css": "--color-border"
+        }
+      }
     },
     "line": {
       "$value": { "colorSpace": "srgb", "components": [0.1412, 0.1725, 0.2196], "hex": "#242c38" },
       "$description": "Separators. They carry no information.",
-      "$extensions": { "spillway": { "css": "--color-divider" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Séparateurs. Ils ne portent aucune information.",
+          "css": "--color-divider"
+        }
+      }
     },
     "line2": {
       "$value": { "colorSpace": "srgb", "components": [0.1961, 0.2392, 0.302], "hex": "#323d4d" },
       "$description": "Frames of cards, tags and buttons. They carry no information.",
-      "$extensions": { "spillway": { "css": "--color-line" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Cadres des cartes, étiquettes et boutons. Ils ne portent aucune information.",
+          "css": "--color-line"
+        }
+      }
     },
     "paper": {
       "$value": { "colorSpace": "srgb", "components": [0.9608, 0.9686, 0.9804], "hex": "#f5f7fa" },
       "$description": "Off-white of the brand: never pure white. Tints the row under the pointer.",
-      "$extensions": { "spillway": { "css": "--color-paper" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Blanc cassé de la marque : jamais de blanc pur. Teinte la ligne sous le pointeur.",
+          "css": "--color-paper"
+        }
+      }
     }
   },
   "font": {
@@ -155,7 +290,12 @@
     "ui": {
       "$value": ["IBM Plex Sans", "system-ui", "-apple-system", "Segoe UI", "sans-serif"],
       "$description": "Text of the interface.",
-      "$extensions": { "spillway": { "css": "--font-ui" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Texte de l’interface.",
+          "css": "--font-ui"
+        }
+      }
     },
     "mono": {
       "$value": [
@@ -167,12 +307,22 @@
         "monospace"
       ],
       "$description": "Commands, identifiers, versions, paths, keyboard shortcuts.",
-      "$extensions": { "spillway": { "css": "--font-mono" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Commandes, identifiants, versions, chemins, raccourcis clavier.",
+          "css": "--font-mono"
+        }
+      }
     },
     "display": {
       "$value": ["Rubik", "IBM Plex Sans", "system-ui", "-apple-system", "Segoe UI", "sans-serif"],
       "$description": "Letters of the logotype, for the name of the product alone.",
-      "$extensions": { "spillway": { "css": "--font-display" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Lettres du logotype, pour le seul nom du produit.",
+          "css": "--font-display"
+        }
+      }
     }
   },
   "type": {
@@ -186,7 +336,12 @@
         "lineHeight": 1.1
       },
       "$description": "Name of the product and titles of communication. Never the text of the interface.",
-      "$extensions": { "spillway": { "css": "--type-display" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Nom du produit et titres de communication. Jamais le texte de l’interface.",
+          "css": "--type-display"
+        }
+      }
     },
     "h1": {
       "$value": {
@@ -197,7 +352,12 @@
         "lineHeight": 1.3
       },
       "$description": "Title of a screen, one per screen.",
-      "$extensions": { "spillway": { "css": "--type-h1" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Titre d’un écran, un seul par écran.",
+          "css": "--type-h1"
+        }
+      }
     },
     "h-sec": {
       "$value": {
@@ -208,7 +368,12 @@
         "lineHeight": 1.45
       },
       "$description": "Title of a section.",
-      "$extensions": { "spillway": { "css": "--type-h-sec" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Titre d’une section.",
+          "css": "--type-h-sec"
+        }
+      }
     },
     "body": {
       "$value": {
@@ -219,7 +384,12 @@
         "lineHeight": 1.45
       },
       "$description": "Text of the interface.",
-      "$extensions": { "spillway": { "css": "--type-body" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Texte de l’interface.",
+          "css": "--type-body"
+        }
+      }
     },
     "strong": {
       "$value": {
@@ -230,7 +400,12 @@
         "lineHeight": 1.45
       },
       "$description": "Label of a primary button, value put forward.",
-      "$extensions": { "spillway": { "css": "--type-strong" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Libellé d’un bouton principal, valeur mise en avant.",
+          "css": "--type-strong"
+        }
+      }
     },
     "small": {
       "$value": {
@@ -241,7 +416,12 @@
         "lineHeight": 1.45
       },
       "$description": "Labels, state pills, notes. The smallest size of a text.",
-      "$extensions": { "spillway": { "css": "--type-small" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Libellés, pastilles d’état, mentions. La plus petite taille d’un texte.",
+          "css": "--type-small"
+        }
+      }
     },
     "kpi": {
       "$value": {
@@ -252,7 +432,12 @@
         "lineHeight": 1.1
       },
       "$description": "Figure of an indicator tile.",
-      "$extensions": { "spillway": { "css": "--type-kpi" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Chiffre d’une tuile d’indicateur.",
+          "css": "--type-kpi"
+        }
+      }
     },
     "mono": {
       "$value": {
@@ -263,7 +448,12 @@
         "lineHeight": 1.45
       },
       "$description": "Commands, identifiers, versions, paths.",
-      "$extensions": { "spillway": { "css": "--type-mono" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Commandes, identifiants, versions, chemins.",
+          "css": "--type-mono"
+        }
+      }
     }
   },
   "space": {
@@ -271,42 +461,82 @@
     "space-1": {
       "$value": { "value": 4, "unit": "px" },
       "$description": "Between an icon and its figure.",
-      "$extensions": { "spillway": { "css": "--space-1" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Entre une icône et son chiffre.",
+          "css": "--space-1"
+        }
+      }
     },
     "space-2": {
       "$value": { "value": 6, "unit": "px" },
       "$description": "Between neighbouring buttons, inside a pill.",
-      "$extensions": { "spillway": { "css": "--space-2" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Entre boutons voisins, dans une pastille.",
+          "css": "--space-2"
+        }
+      }
     },
     "space-3": {
       "$value": { "value": 8, "unit": "px" },
       "$description": "Between the elements of a line.",
-      "$extensions": { "spillway": { "css": "--space-3" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Entre les éléments d’une ligne.",
+          "css": "--space-3"
+        }
+      }
     },
     "space-4": {
       "$value": { "value": 10, "unit": "px" },
       "$description": "Between an icon and its label, inside a banner.",
-      "$extensions": { "spillway": { "css": "--space-4" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Entre une icône et son libellé, dans un bandeau.",
+          "css": "--space-4"
+        }
+      }
     },
     "space-5": {
       "$value": { "value": 12, "unit": "px" },
       "$description": "Inside cards and buttons, between cards.",
-      "$extensions": { "spillway": { "css": "--space-5" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Dans les cartes et les boutons, entre les cartes.",
+          "css": "--space-5"
+        }
+      }
     },
     "space-6": {
       "$value": { "value": 14, "unit": "px" },
       "$description": "Wide inside of cards and of the menu.",
-      "$extensions": { "spillway": { "css": "--space-6" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Intérieur large des cartes et du menu.",
+          "css": "--space-6"
+        }
+      }
     },
     "space-7": {
       "$value": { "value": 18, "unit": "px" },
       "$description": "Between groups.",
-      "$extensions": { "spillway": { "css": "--space-7" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Entre groupes.",
+          "css": "--space-7"
+        }
+      }
     },
     "space-8": {
       "$value": { "value": 24, "unit": "px" },
       "$description": "Margin of the content of a screen.",
-      "$extensions": { "spillway": { "css": "--space-8" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Marge du contenu d’un écran.",
+          "css": "--space-8"
+        }
+      }
     }
   },
   "size": {
@@ -314,32 +544,62 @@
     "control-h": {
       "$value": { "value": 28, "unit": "px" },
       "$description": "Height of a button and of a field.",
-      "$extensions": { "spillway": { "css": "--control-h" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Hauteur d’un bouton et d’un champ.",
+          "css": "--control-h"
+        }
+      }
     },
     "control-h-sm": {
       "$value": { "value": 24, "unit": "px" },
       "$description": "Height of a small button.",
-      "$extensions": { "spillway": { "css": "--control-h-sm" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Hauteur d’un petit bouton.",
+          "css": "--control-h-sm"
+        }
+      }
     },
     "control-h-lg": {
       "$value": { "value": 36, "unit": "px" },
       "$description": "Height of a large button (wizard).",
-      "$extensions": { "spillway": { "css": "--control-h-lg" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Hauteur d’un grand bouton (assistant).",
+          "css": "--control-h-lg"
+        }
+      }
     },
     "titlebar-h": {
       "$value": { "value": 44, "unit": "px" },
       "$description": "Height of the title bar, for a logo of 30px.",
-      "$extensions": { "spillway": { "css": "--titlebar-h" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Hauteur de la barre de titre, pour un logo de 30 px.",
+          "css": "--titlebar-h"
+        }
+      }
     },
     "sidebar-w": {
       "$value": { "value": 228, "unit": "px" },
       "$description": "Width of the open sidebar.",
-      "$extensions": { "spillway": { "css": "--sidebar-w" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Largeur du menu déplié.",
+          "css": "--sidebar-w"
+        }
+      }
     },
     "sidebar-w-min": {
       "$value": { "value": 60, "unit": "px" },
       "$description": "Width of the sidebar folded to its icons.",
-      "$extensions": { "spillway": { "css": "--sidebar-w-min" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Largeur du menu replié sur ses icônes.",
+          "css": "--sidebar-w-min"
+        }
+      }
     }
   },
   "radius": {
@@ -347,27 +607,52 @@
     "radius-sm": {
       "$value": { "value": 4, "unit": "px" },
       "$description": "Keyboard keys, small chips.",
-      "$extensions": { "spillway": { "css": "--radius-sm" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Touches clavier, petites étiquettes.",
+          "css": "--radius-sm"
+        }
+      }
     },
     "radius-md": {
       "$value": { "value": 6, "unit": "px" },
       "$description": "Buttons, fields, banners, toasts.",
-      "$extensions": { "spillway": { "css": "--radius-md" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Boutons, champs, bandeaux, messages.",
+          "css": "--radius-md"
+        }
+      }
     },
     "radius-lg": {
       "$value": { "value": 8, "unit": "px" },
       "$description": "Cards, tiles, lists.",
-      "$extensions": { "spillway": { "css": "--radius-lg" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Cartes, tuiles, listes.",
+          "css": "--radius-lg"
+        }
+      }
     },
     "radius-xl": {
       "$value": { "value": 10, "unit": "px" },
       "$description": "Dialogs.",
-      "$extensions": { "spillway": { "css": "--radius-xl" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Fenêtres surgissantes.",
+          "css": "--radius-xl"
+        }
+      }
     },
     "radius-pill": {
       "$value": { "value": 999, "unit": "px" },
       "$description": "Role chips, counters.",
-      "$extensions": { "spillway": { "css": "--radius-pill" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Pastilles de rôle, compteurs.",
+          "css": "--radius-pill"
+        }
+      }
     }
   },
   "shadow": {
@@ -412,7 +697,13 @@
         }
       ],
       "$description": "Halo of a framed control, hovered or focused: a thin outline and two glows.",
-      "$extensions": { "spillway": { "css": "--neon", "glow": true } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Halo d’un élément encadré, survolé ou au focus : un contour fin et deux lueurs.",
+          "css": "--neon",
+          "glow": true
+        }
+      }
     },
     "neon-ok": {
       "$value": [
@@ -454,7 +745,12 @@
         }
       ],
       "$description": "The same halo, in the colour of a success.",
-      "$extensions": { "spillway": { "css": null } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Le même halo, dans la couleur d’un succès.",
+          "css": null
+        }
+      }
     },
     "neon-warn": {
       "$value": [
@@ -496,7 +792,12 @@
         }
       ],
       "$description": "The same halo, in the colour of a warning.",
-      "$extensions": { "spillway": { "css": null } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Le même halo, dans la couleur d’un avertissement.",
+          "css": null
+        }
+      }
     },
     "neon-crit": {
       "$value": [
@@ -538,7 +839,12 @@
         }
       ],
       "$description": "The same halo, in the colour of a deletion.",
-      "$extensions": { "spillway": { "css": null } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Le même halo, dans la couleur d’une suppression.",
+          "css": null
+        }
+      }
     },
     "neon-info": {
       "$value": [
@@ -580,7 +886,12 @@
         }
       ],
       "$description": "The same halo, in the colour of an information.",
-      "$extensions": { "spillway": { "css": null } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Le même halo, dans la couleur d’une information.",
+          "css": null
+        }
+      }
     },
     "neon-picture": {
       "$value": [
@@ -622,7 +933,14 @@
         }
       ],
       "$description": "A picture lit like a tube.",
-      "$extensions": { "spillway": { "css": "--neon-picture", "glow": true, "filter": true } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Un pictogramme allumé comme un tube.",
+          "css": "--neon-picture",
+          "glow": true,
+          "filter": true
+        }
+      }
     },
     "glow-rest": {
       "$value": {
@@ -638,7 +956,12 @@
         "spread": { "value": 0, "unit": "px" }
       },
       "$description": "Glow of a primary button at rest.",
-      "$extensions": { "spillway": { "css": "--glow-rest" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Lueur d’un bouton principal au repos.",
+          "css": "--glow-rest"
+        }
+      }
     },
     "pop": {
       "$value": {
@@ -654,7 +977,12 @@
         "spread": { "value": 0, "unit": "px" }
       },
       "$description": "Shadow of what floats over the page.",
-      "$extensions": { "spillway": { "css": "--shadow-float" } }
+      "$extensions": {
+        "spillway": {
+          "fr": "Ombre de ce qui flotte au-dessus de la page.",
+          "css": "--shadow-float"
+        }
+      }
     }
   }
 }
