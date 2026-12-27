@@ -43,9 +43,11 @@ the window: a grid short of room takes fewer columns (`repeat(auto-fit, minmax(m
 and `@container content` queries), and no text leaves its block. Window media queries are for the
 shell only (sidebar, height of the page).
 
-Colours and sizes are those of the validated prototype and of its design system. Colours, halos and
-fonts are the tokens of `src/tokens.css`, the only place where a colour is written; the rules of the
-elements are in `src/theme.css`. A change of the design system is made in the first file alone. The
+Colours and sizes are those of the validated prototype and of its design system. Its tokens (colours,
+fonts, text styles, spacings, sizes, radii, halos) are written in one place,
+`design-system/spillway.tokens.json`, in the Design Tokens format 2025.10 (DTCG); Style Dictionary, a
+development dependency, generates `src/tokens.css` from it. The rules of the elements are in
+`src/theme.css`, which writes no colour. The
 pink that is drawn (`--color-brand`: borders, focus, halos) is not the one that is read
 (`--color-accent`). The logos of `src/assets` are the final files of the brand: use them as they are. The
 text is 13 px IBM Plex Sans and Mono; Rubik, the brand's own, is only for the title of the first launch.
@@ -59,6 +61,21 @@ has no frame and its picture lights up, a link an underline, a text button (clas
 rail, an entry of a screen's sub-menu turns pink. A state is a sign and a label in its colour, without
 a frame; a warning and an error are two drawings (`src/assets/sign-*.svg`, `StateSign.vue` outside a badge). A new control takes one of these; `primary` and `danger` mark the two other frames. Drop-downs
 keep their former style until the prototype's are settled.
+
+## Change the design system
+
+It has its own version, independent of Spillway's, in `$extensions.spillway.version` of the tokens:
+
+1. Edit `design-system/spillway.tokens.json`. A colour is written twice, as components and as `hex`; a
+   test compares them. A tint or a halo takes the components of an opaque token: its CSS then follows
+   that token. `$extensions.spillway.css` is the name in CSS, `null` for a token that no rule reads.
+2. Raise the version: major for a token removed or renamed, minor for one added, patch for one adjusted.
+   Add its entry to `design-system/CHANGELOG.md`.
+3. `npm run tokens` writes `src/tokens.css`: never edit that file.
+
+CI refuses a `tokens.css` that differs from its source (`tests/tokens.test.ts`), and a change of the
+tokens without its version and entry (`design-system/check-version.ts`, which compares them with the
+target branch).
 
 ## Run it
 
@@ -74,6 +91,7 @@ run() {
     -v "$PWD:$work" -v "$PWD/../../../docs:/repo/docs:ro" -w "$work" -e HOME=/tmp "$image" "$@"
 }
 run npm ci
+run npm run tokens   # after a change of the design system
 run npm run typecheck
 run npm test
 run npm run build
@@ -101,6 +119,8 @@ published less than 7 days ago is not picked.
 | `tests/tauri.test.ts` | the commands the Tauri client invokes, and their failures |
 | `tests/accessibility.test.ts` | keyboard order of every screen |
 | `tests/documentation.test.ts` | the pages of the guide, their links, the search, the section and the help panel |
+| `tests/tokens.test.ts` | `src/tokens.css` is up to date, and what each kind of token becomes in CSS |
+| `tests/design-version.test.ts` | the version that a change of the tokens asks for |
 | `tests/contrast.test.ts` | WCAG AA ratios of the colour tokens of `src/tokens.css`, and no colour written elsewhere |
 
 In jsdom, each screen is also checked with the axe rules that need no browser.

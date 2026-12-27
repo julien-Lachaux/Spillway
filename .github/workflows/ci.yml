@@ -354,6 +354,18 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false # nothing after the checkout needs them
+          fetch-depth: 2 # the commit before the change, for the version of the design system
+      # Here for its Git: the image of the `ui` job has none.
+      - name: A change of the design system has its version
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          tokens=design-system/spillway.tokens.json
+          known=$(git ls-tree --name-only HEAD^1 -- "$tokens")
+          if [ -n "$known" ]; then
+            git show "HEAD^1:./$tokens" > "$RUNNER_TEMP/previous.json"
+            set -- "$RUNNER_TEMP/previous.json"
+          fi
+          node design-system/check-version.ts "$@"
       - name: Install (lockfile, no install scripts)
         run: npm ci --no-audit
       - name: Build

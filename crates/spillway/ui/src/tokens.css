@@ -1,64 +1,129 @@
-/* The tokens of the design system: the only place where a colour is written. One dark theme. Each
-   comment gives the name of the token in the design system, where it differs. A change of the design
-   system is made here alone; tests/contrast.test.ts then checks every pair that is used. */
+/* Generated from design-system/spillway.tokens.json, version 1.0.0 of the design system: do not
+   edit, run `npm run tokens`. The only place where a colour is written. */
 :root {
-  /* Surfaces, from the deepest to the closest: well, bg, bg2, bg3, bg4. */
+  /* well: Recessed ground: around the window, title bar, status bar, fields, lists, journal. */
   --color-chrome: #0b0f14;
+  /* bg: Main ground of the application. */
   --color-bg: #0f1319;
+  /* bg2: Cards, panels, sidebar, dialogs. */
   --color-surface: #141922;
+  /* bg3: Table headers, plain buttons, tooltips. */
   --color-raised: #1a212c;
+  /* bg4: Hovered elements, role chips, keyboard keys, track of a gauge. */
   --color-track: #222b38;
-
-  /* Texts: text, dim, faint. All are AA on every surface where they are used. */
+  /* text: Text and titles. */
   --color-text: #d9dfe8;
+  /* dim: Secondary text and labels. */
   --color-muted: #9aa5b5;
+  /* faint: Tertiary text: times, discreet notes. Never under 12px. */
   --color-faint: #8591a2;
-
-  /* The pink of the logo, for what is drawn: borders, focus, halos. Never for text (4.2:1). */
+  /* brand: Pink of the logo, for what is drawn: borders, focus, halos. Never for text (4.2:1). */
   --color-brand: #e3197e;
-  /* The light pink, for what is read: links, labels, gauges and curves. */
+  /* accent: Light pink, for what is read: links, labels, gauges and curves. */
   --color-accent: #f472b6;
-  /* Over what is filled with it: the knob of a switch that is on. */
+  /* accent-ink: Over what is filled with the light pink: the knob of a switch that is on. */
   --color-accent-ink: #1a0610;
-  /* The lit core of the neon (brand-hot). */
+  /* brand-hot: Lit core of the neon. */
   --color-neon: #ffd0e8;
-  /* What is selected, and the primary button, at rest then under the pointer. */
+  /* accent-bg: What is selected, and the primary button at rest. */
   --color-accent-bg: color-mix(in srgb, var(--color-brand) 16%, transparent);
+  /* accent-bg-hover: The primary button under the pointer. */
   --color-accent-bg-hover: color-mix(in srgb, var(--color-brand) 26%, transparent);
-
-  /* States (ok, warn, crit, info), then the ground of a banner or a toast, where the text stays in
-     the colour of texts. */
+  /* ok: Success: reachable, compliant. */
   --color-ok: #19e391;
+  /* warn: Warning: a limit is reached. */
   --color-warning: #e3a019;
+  /* crit: Error: unreachable, saturated, failed. An orange red, not to be taken for the pink. */
   --color-danger: #f25131;
+  /* info: Neutral information. */
   --color-info: #2e8af2;
+  /* ok-bg: Ground of a success banner or toast; the text on it stays in the colour of texts. */
   --color-ok-bg: #11342c;
+  /* warn-bg: Ground of a warning. */
   --color-warning-bg: #312a19;
+  /* crit-bg: Ground of an error. */
   --color-danger-bg: #331d1d;
+  /* info-bg: Ground of an information. */
   --color-info-bg: #14263c;
-  /* Under the red label of a hovered button: danger-bg would leave it just below 4.5:1. */
-  --color-danger-hover: color-mix(in srgb, var(--color-danger) 14%, var(--color-bg));
-
-  /* Boundary of a field, a switch or a box to tick: 3:1 at least (ctl). */
+  /* crit-hover: Under the red label of a hovered button: crit-bg would leave it just below 4.5:1. */
+  --color-danger-hover: #2f1c1c;
+  /* ctl: Boundary of a field, a switch or a box to tick: 3:1 at least. */
   --color-border: #6b7a90;
-  /* Separators (line), then frames of cards, tags and buttons (line2): they carry no information. */
+  /* line: Separators. They carry no information. */
   --color-divider: #242c38;
+  /* line2: Frames of cards, tags and buttons. They carry no information. */
   --color-line: #323d4d;
-
-  /* The off-white of the brand (paper): never pure white. Tints the row under the pointer. */
+  /* paper: Off-white of the brand: never pure white. Tints the row under the pointer. */
   --color-paper: #f5f7fa;
-
-  /* What floats over the page. */
-  --shadow-float: 0 8px 24px color-mix(in srgb, var(--color-chrome) 75%, transparent);
-
-  /* Bundled with the application (main.ts): nothing is loaded from elsewhere. */
+  /* ui: Text of the interface. */
   --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  /* The letters of the logotype, for the name of the product alone (display). */
-  --font-display: "Rubik", var(--font-ui);
+  /* mono: Commands, identifiers, versions, paths, keyboard shortcuts. */
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* display: Letters of the logotype, for the name of the product alone. */
+  --font-display: Rubik, "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* display: Name of the product and titles of communication. Never the text of the interface. */
+  --type-display: 600 22px/1.1 var(--font-display);
+  /* h1: Title of a screen, one per screen. */
+  --type-h1: 600 18px/1.3 var(--font-ui);
+  /* h-sec: Title of a section. */
+  --type-h-sec: 600 14px/1.45 var(--font-ui);
+  /* body: Text of the interface. */
+  --type-body: 400 13px/1.45 var(--font-ui);
+  /* strong: Label of a primary button, value put forward. */
+  --type-strong: 600 13px/1.45 var(--font-ui);
+  /* small: Labels, state pills, notes. The smallest size of a text. */
+  --type-small: 400 12px/1.45 var(--font-ui);
+  /* kpi: Figure of an indicator tile. */
+  --type-kpi: 600 26px/1.1 var(--font-ui);
+  /* mono: Commands, identifiers, versions, paths. */
+  --type-mono: 400 12px/1.45 var(--font-mono);
+  /* space-1: Between an icon and its figure. */
+  --space-1: 4px;
+  /* space-2: Between neighbouring buttons, inside a pill. */
+  --space-2: 6px;
+  /* space-3: Between the elements of a line. */
+  --space-3: 8px;
+  /* space-4: Between an icon and its label, inside a banner. */
+  --space-4: 10px;
+  /* space-5: Inside cards and buttons, between cards. */
+  --space-5: 12px;
+  /* space-6: Wide inside of cards and of the menu. */
+  --space-6: 14px;
+  /* space-7: Between groups. */
+  --space-7: 18px;
+  /* space-8: Margin of the content of a screen. */
+  --space-8: 24px;
+  /* control-h: Height of a button and of a field. */
+  --control-h: 28px;
+  /* control-h-sm: Height of a small button. */
+  --control-h-sm: 24px;
+  /* control-h-lg: Height of a large button (wizard). */
+  --control-h-lg: 36px;
+  /* titlebar-h: Height of the title bar, for a logo of 30px. */
+  --titlebar-h: 44px;
+  /* sidebar-w: Width of the open sidebar. */
+  --sidebar-w: 228px;
+  /* sidebar-w-min: Width of the sidebar folded to its icons. */
+  --sidebar-w-min: 60px;
+  /* radius-sm: Keyboard keys, small chips. */
+  --radius-sm: 4px;
+  /* radius-md: Buttons, fields, banners, toasts. */
+  --radius-md: 6px;
+  /* radius-lg: Cards, tiles, lists. */
+  --radius-lg: 8px;
+  /* radius-xl: Dialogs. */
+  --radius-xl: 10px;
+  /* radius-pill: Role chips, counters. */
+  --radius-pill: 999px;
+  /* glow-rest: Glow of a primary button at rest. */
+  --glow-rest: 0 0 6px color-mix(in srgb, var(--color-brand) 35%, transparent);
+  /* pop: Shadow of what floats over the page. */
+  --shadow-float: 0 8px 24px color-mix(in srgb, var(--color-chrome) 75%, transparent);
+}
 
-  /* What lights up does so in its own colour: pink, unless told otherwise below. `--glow` is the
-     halo, `--glow-core` the picture inside it. */
+/* What lights up does so in its own colour: pink, unless told otherwise here. `--glow` is the halo,
+   `--glow-core` the picture inside it. */
+:root {
   --glow: var(--color-brand);
   --glow-core: var(--color-neon);
 }
@@ -88,13 +153,14 @@
 :root,
 .danger,
 .toast {
-  /* A framed control: thin outline plus two glows. */
+  /* neon: Halo of a framed control, hovered or focused: a thin outline and two glows. */
   --neon:
     0 0 0 1px color-mix(in srgb, var(--glow) 75%, transparent),
     0 0 8px color-mix(in srgb, var(--glow) 55%, transparent),
     0 0 20px color-mix(in srgb, var(--glow) 28%, transparent);
-  /* A picture lit like a tube. */
-  --neon-picture: drop-shadow(0 0 1px var(--glow))
+  /* neon-picture: A picture lit like a tube. */
+  --neon-picture:
+    drop-shadow(0 0 1px var(--glow))
     drop-shadow(0 0 4px color-mix(in srgb, var(--glow) 85%, transparent))
     drop-shadow(0 0 9px color-mix(in srgb, var(--glow) 45%, transparent));
 }
