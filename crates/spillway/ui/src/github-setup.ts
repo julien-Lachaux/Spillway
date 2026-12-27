@@ -36,6 +36,10 @@ export interface GithubSetupState {
   login: Ref<string | null | undefined>;
   access: Ref<GithubAccess[]>;
   failure: Ref<Explained | null>;
+  /** Why GitHub did not answer for the link itself; `null` when it did, or when there is none. */
+  linkFailure: Ref<Explained | null>;
+  /** When GitHub last answered for the link. */
+  checkedAt: Ref<string | null>;
   done: Ref<SetupStep[]>;
   refresh: () => Promise<void>;
 }
@@ -45,6 +49,8 @@ export function useGithubSetup(client: DataClient): GithubSetupState {
   const login: GithubSetupState["login"] = ref(undefined);
   const access = ref<GithubAccess[]>([]);
   const failure = ref<Explained | null>(null);
+  const linkFailure = ref<Explained | null>(null);
+  const checkedAt = ref<string | null>(null);
 
   async function refresh(): Promise<void> {
     const said: Explained[] = [];
@@ -58,9 +64,14 @@ export function useGithubSetup(client: DataClient): GithubSetupState {
     }
     // The app first: it is read on this computer.
     app.value = await ask(client.githubApp(), null);
+    const before = said.length;
     const account = await ask(client.githubStatus(), null);
+    const refused = said[before] ?? null;
+    const answered = account === null ? null : new Date().toISOString();
     access.value = account === null ? [] : await ask(client.githubAccess(), []);
     login.value = account;
+    linkFailure.value = refused;
+    if (answered) checkedAt.value = answered;
     failure.value = said[0] ?? null;
   }
 
@@ -70,5 +81,5 @@ export function useGithubSetup(client: DataClient): GithubSetupState {
     const good = { app: known, client: known, link: linked, install: linked && judge(access.value) === null };
     return setupSteps.filter((step) => good[step]);
   });
-  return { app, login, access, failure, done, refresh };
+  return { app, login, access, failure, linkFailure, checkedAt, done, refresh };
 }

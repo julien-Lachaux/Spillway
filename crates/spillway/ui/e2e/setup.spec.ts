@@ -107,6 +107,9 @@ test("a deployment is left, resumed, and a failed step retried alone; then GitHu
 
   // The same page goes on: the fake client keeps the link.
   await page.getByRole("link", { name: "Configuration" }).press("Enter");
+  await page.getByRole("button", { name: "Vérifier le lien" }).press("Enter");
+  await expect(page.getByText("Le lien avec GitHub est valide.")).toBeVisible();
+  await expect(page.getByText(/^vérifié à/)).toBeVisible();
   await page.getByRole("button", { name: "Délier le compte GitHub" }).press("Enter");
   const question = page.getByRole("alertdialog");
   expect(await axeViolations(page)).toEqual([]);

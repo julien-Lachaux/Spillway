@@ -848,6 +848,14 @@ const permissionNames: Record<string, string> = {
 export const settingsText = {
   linkedAccount: "Compte lié",
   token: "Jeton d'accès",
+  linkState: "État du lien",
+  linkStates: { valid: "Valide", lost: "Refusé par GitHub", unknown: "Non vérifié" },
+  linkCheckedAt: (time: string) => `vérifié à ${time}`,
+  checkLink: "Vérifier le lien",
+  linkValid: "Le lien avec GitHub est valide.",
+  permissions: "Autorisations",
+  permissionsGiven: "Lecture des dépôts choisis, création de dépôts, pull requests",
+  permissionsUnsure: "Lecture des dépôts choisis, pull requests. GitHub ne dit pas si l'app peut créer un dépôt.",
   tokenKept: "Jamais affiché : il reste sur ce poste, dans le trousseau du système.",
   githubFirstWhy: "Sans compte lié, vous ne pouvez ni créer ni lier de dépôt.",
   deployKeys:
@@ -2238,6 +2246,9 @@ export const failureText: Record<string, (subject: string | null) => string> = {
     `Rien n'a pu être écrit dans ${place ?? "le dossier .ssh"} : vérifiez que votre compte en a le droit. Aucun fichier n'a été modifié.`,
   key_no_passphrase: () =>
     "Sur ce poste, Spillway ne peut pas donner de phrase secrète à OpenSSH. Mettez OpenSSH à jour, puis réessayez.",
+  github_unreachable: () => "GitHub est injoignable. Vérifiez la connexion de ce poste, puis réessayez.",
+  github_link_lost: () =>
+    "GitHub n'accepte plus le lien avec votre compte. Déliez le compte, puis liez-le à nouveau.",
   no_github_app: () => "Aucune app GitHub n'est enregistrée sur ce poste.",
   unknown_client_id: () => "GitHub ne connaît pas ce Client ID. Copiez la ligne « Client ID », pas « App ID ».",
   device_flow_disabled: () =>
