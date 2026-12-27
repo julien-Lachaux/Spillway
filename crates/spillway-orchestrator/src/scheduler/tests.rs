@@ -1390,6 +1390,81 @@ fn an_event_written_after_a_cut_line_is_not_lost() {
     assert_eq!(told, [(1, first.as_str()), (2, second.as_str())]);
 }
 
+/// The lines of `events.jsonl` with these numbers.
+fn event_lines(numbers: std::ops::RangeInclusive<u64>) -> String {
+    numbers
+        .map(|seq| {
+            json!({"seq": seq, "at": "2026-12-23T10:00:00Z", "type": "task.done", "task": "t",
+                   "project": "demo", "environment": "one"})
+            .to_string()
+                + "\n"
+        })
+        .collect()
+}
+
+/// The numbers of the whole lines of a file.
+fn numbers(file: &std::path::Path) -> Vec<u64> {
+    let text = std::fs::read_to_string(file).unwrap();
+    let whole = text
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok());
+    whole.map(|e| e["seq"].as_u64().unwrap()).collect()
+}
+
+#[test]
+fn the_oldest_events_leave_room_for_the_new_ones() {
+    let w = World::new();
+    let id = w.add(1, 1);
+    let file = w.store.root.join("events.jsonl");
+    std::fs::write(&file, event_lines(1..=20_000)).unwrap();
+    w.request("task.stop", json!({ "task": id })).unwrap();
+    // What a client reads: page after page, twenty at most.
+    let mut after = 0;
+    let mut read = Vec::new();
+    for _ in 0..20 {
+        let page = crate::events::list(&w.store.root, after).unwrap();
+        after = page.last().map_or(after, |e| e.seq);
+        read.extend(page);
+    }
+    let last = read.last().unwrap();
+    assert_eq!((last.seq, last.task.as_str()), (20_001, id.as_str()));
+    assert_eq!(read[0].seq, 15_001);
+    // The older ones are kept aside.
+    let old = w.store.root.join("events.old.jsonl");
+    assert!(numbers(&old).into_iter().eq(1..=15_000));
+
+    // Once more, much later.
+    std::fs::write(&file, event_lines(15_001..=30_000)).unwrap();
+    let id = w.add(2, 1);
+    w.request("task.stop", json!({ "task": id })).unwrap();
+    assert!(numbers(&old).into_iter().eq(1..=25_000));
+    assert!(numbers(&file).into_iter().eq(25_001..=30_001));
+
+    // The numbers go on without the file.
+    std::fs::remove_file(&file).unwrap();
+    let id = w.add(3, 1);
+    w.request("task.stop", json!({ "task": id })).unwrap();
+    assert_eq!(numbers(&file), [25_001]);
+}
+
+#[test]
+fn an_interrupted_archive_goes_on_without_losing_or_repeating_an_event() {
+    let whole = event_lines(1..=15_000);
+    let middle = event_lines(1..=7_000).len() + 20;
+    // Stopped in the middle of a line, then between the copy and the replacement of the file.
+    for copied in [&whole[..middle], &whole] {
+        let w = World::new();
+        let id = w.add(1, 1);
+        let file = w.store.root.join("events.jsonl");
+        let old = w.store.root.join("events.old.jsonl");
+        std::fs::write(&file, event_lines(1..=20_000)).unwrap();
+        std::fs::write(&old, copied).unwrap();
+        w.request("task.stop", json!({ "task": id })).unwrap();
+        assert!(numbers(&old).into_iter().eq(1..=15_000));
+        assert!(numbers(&file).into_iter().eq(15_001..=20_001));
+    }
+}
+
 #[test]
 fn a_project_whose_export_fails_is_taken_back_with_its_limits() {
     let w = World::new();

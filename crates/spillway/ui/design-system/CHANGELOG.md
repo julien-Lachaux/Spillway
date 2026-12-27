@@ -5,6 +5,13 @@ Spillway's. Major: a token or a component removed or renamed. Minor: one added. 
 Each component has its own version too (`components.json`), and a line here for each:
 `- <component> <version>: <what changed>`. CI refuses a change without its version and its entry.
 
+## 1.1.1
+
+The help of the documentation opens beside a guided step. No token changes.
+
+- Steps 1.0.1: a guided step opens its help beside it, and its content scrolls in `.guided-scroll`.
+- HelpPanel 1.0.1: `prefix` keeps the ids of two panels apart.
+
 ## 1.1.0
 
 The components are described and versioned, and Storybook shows them with the brand guide. Each token

@@ -6,7 +6,7 @@ import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, ProjectRules, TrackedTask } from "../data/types";
 import { dateTime, shortTime } from "../format";
 import { useLoad } from "../load";
-import { journalLines, levelGlyph, rulesOf, type Level } from "../model";
+import { groupedName, journalLines, levelGlyph, rulesOf, type Level } from "../model";
 import { categoryName, tellFact, tellPass, type Category, type Told } from "../news";
 import { href } from "../route";
 import { journalText, text } from "../strings";
@@ -22,15 +22,17 @@ const all = useLoad(() => props.client.journal());
 const lines = computed(() => {
   const items = all.value?.items ?? [];
   const attempts = new Map(journalLines(items).map((line) => [line.entry, line]));
-  return items.map((line) => ({
-    at: line.at,
-    environment: line.environment,
-    ...("entry" in line
-      ? tellAttempt(attempts.get(line.entry)!)
-      : "event" in line
-        ? tellFact(line.event, line.environment, (slug) => holds(line.environment, slug))
-        : tellPass(line.pass, titleOf(line.pass))),
-  }));
+  return items.map((line) => {
+    const told =
+      "entry" in line
+        ? tellAttempt(attempts.get(line.entry)!)
+        : "event" in line
+          ? tellFact(line.event, line.environment, (slug) => holds(line.environment, slug))
+          : tellPass(line.pass, titleOf(line.pass));
+    // One project, one name: the filter would list it twice.
+    const project = told.project && groupedName(told.project, line.environment, props.environments);
+    return { at: line.at, environment: line.environment, ...told, project };
+  });
 });
 const holds = (environment: string, slug: string) =>
   props.environments.some((e) => e.name === environment && e.workspaces?.some((w) => w.slug === slug));

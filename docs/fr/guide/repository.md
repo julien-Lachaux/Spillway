@@ -2,7 +2,7 @@
 
 [English](../../en/guide/repository.md)
 
-Deux réglages par projet, sur GitHub.
+Quatre réglages par projet, sur GitHub.
 
 ## Donner accès à l'app
 
@@ -23,6 +23,23 @@ GitHub ne quitte jamais ce poste.
 
 GitHub ne permet pas de changer ensuite l'accès d'une clé. Si vous avez oublié **Allow write access**,
 supprimez la clé et ajoutez-la de nouveau.
+
+## Importer les règles
+
+Les règles (*rulesets*) que le projet attend sont comparées à celles de GitHub, sur la fiche du projet.
+
+1. Spillway enregistre un fichier par règle manquante. Dans **Settings > Rules > Rulesets**, choisissez **New
+   ruleset > Import a ruleset**, une fois par fichier.
+2. Ouvrez chaque règle désactivée et passez-la sur **Active**.
+3. Corrigez dans les autres ce que l'application liste.
+
+GitHub ne propose pas de règles sur un dépôt privé d'un compte gratuit : continuez sans elles.
+
+## Choisir la branche par défaut
+
+Les pull requests partent vers la branche par défaut. Quand ce n'est pas celle que le projet attend, ouvrez
+**Settings > General > Default branch**, cliquez sur les deux flèches, puis choisissez la branche attendue et
+**Update**.
 
 ## Vérifier ou remplacer une clé
 
@@ -62,4 +79,4 @@ partagée, même pour un dépôt fiable. **Changer** ouvre une
 pull request, et le mode change pour les prochaines sessions une fois que vous l'avez fusionnée. Dans ces
 deux modes, la commande de démarrage du projet n'est pas lancée, et
 [l'environnement doit être préparé](../spillway-env.md#agents-en-conteneur).
-<!-- translates: a827394c0daad4f1c3c1046deaec744152efb221 -->
+<!-- translates: 5924a84d825bd3a6b9d72b1bf0abd2c43a9f2f12 -->

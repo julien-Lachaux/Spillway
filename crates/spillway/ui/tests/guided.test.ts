@@ -6,6 +6,7 @@ import { createApp, defineComponent, h, reactive, type App } from "vue";
 import GuidedPicture from "../src/components/GuidedPicture.vue";
 import GuidedStep, { type GuidedState } from "../src/components/GuidedStep.vue";
 import GuidedSteps from "../src/components/GuidedSteps.vue";
+import { fakeClient } from "../src/data/client";
 import { axeViolations } from "./axe";
 
 let app: App | undefined;
@@ -14,15 +15,17 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-function show(over: { state?: GuidedState; external?: boolean; status?: string } = {}) {
+function show(over: { state?: GuidedState; external?: boolean; status?: string; topic?: string } = {}) {
   const said = { quit: vi.fn(), act: vi.fn(), next: vi.fn(), previous: vi.fn() };
-  const shown = reactive({ id: "one", state: "idle" as GuidedState, external: true, status: "", ...over });
+  const shown = reactive({ id: "one", state: "idle" as GuidedState, external: true, status: "", topic: undefined as string | undefined, ...over });
   const view = defineComponent(() => () =>
     h(
       GuidedSteps,
       {
         name: "Régler le dépôt",
         subject: "acme/demo",
+        client: fakeClient(),
+        topic: shown.topic,
         steps: ["zero", "one", "two"].map((id) => ({
           id,
           label: id,
@@ -124,4 +127,41 @@ it("is left with its button or with Escape", async () => {
   expect(said.quit).toHaveBeenCalledTimes(2);
   await userEvent.click(page.getByRole("button", { name: "← Étape précédente" }));
   expect(said.previous).toHaveBeenCalledOnce();
+});
+
+it("opens the documentation of the step beside it, and Escape closes that first", async () => {
+  document.title = "Spillway";
+  const user = userEvent.setup();
+  const { shown, said } = show({ topic: "guide/github#link-your-account" });
+  const help = await page.findByRole("button", { name: "Aide pour cette étape" });
+  expect(help.getAttribute("aria-expanded")).toBe("false");
+  await user.click(help);
+  await expect.poll(() => document.activeElement?.textContent).toBe("Lier votre compte");
+  const panel = page.getByRole("complementary");
+  expect(page.getByRole("dialog").contains(panel)).toBe(true);
+  expect(help.getAttribute("aria-controls")).toBe(panel.id);
+  // The section would leave the steps.
+  expect(page.queryByRole("button", { name: "Ouvrir dans Documentation" })).toBeNull();
+  expect(await axeViolations()).toEqual([]);
+  // A link of the page stays in the panel.
+  await user.click(within(panel).getAllByRole("link")[0]!);
+  expect(page.getByRole("complementary")).toBe(panel);
+
+  // The next step brings its page, and has the focus.
+  Object.assign(shown, { id: "two", topic: "guide/repository#import-the-rules" });
+  await within(panel).findByRole("heading", { name: "Importer les règles" });
+  expect(document.activeElement).toBe(await title("Étape 3 sur 3 : Faites two"));
+
+  await user.keyboard("{Escape}");
+  await expect.poll(() => page.queryByRole("complementary")).toBeNull();
+  expect(document.activeElement).toBe(help);
+  expect(said.quit).not.toHaveBeenCalled();
+  await user.keyboard("{Escape}");
+  expect(said.quit).toHaveBeenCalledOnce();
+});
+
+it("offers no help for a step without a page", async () => {
+  show();
+  await title("Étape 2 sur 3 : Faites one");
+  expect(page.queryByRole("button", { name: "Aide pour cette étape" })).toBeNull();
 });

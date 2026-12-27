@@ -3,12 +3,13 @@ import type { Meta, StoryObj } from "@storybook/vue3-vite";
 import GuidedStep, { type GuidedState } from "../../src/components/GuidedStep.vue";
 import GuidedSteps from "../../src/components/GuidedSteps.vue";
 import StartSteps from "../../src/components/StartSteps.vue";
+import { fakeClient } from "../../src/data/client";
 import type { Workspace } from "../../src/data/types";
 import { fixed, framed } from "../story";
 
 const meta: Meta = {
   title: "Composants complexes/Steps",
-  tags: ["stable", "v1.0.0"],
+  tags: ["stable", "v1.0.1"],
   parameters: fixed,
 };
 export default meta;
@@ -49,6 +50,7 @@ export const Failed: StoryObj = {
 const guided = (state: GuidedState, status?: string) => () => ({
   components: { GuidedStep, GuidedSteps },
   setup: () => ({
+    client: fakeClient(),
     state,
     status,
     steps: [
@@ -57,7 +59,7 @@ const guided = (state: GuidedState, status?: string) => () => ({
       { id: "end", label: "Vérifier", state: "todo" },
     ],
   }),
-  template: `<GuidedSteps name="Préparer le dépôt" subject="example/demo-site" :steps="steps" v-slot="{ position }">
+  template: `<GuidedSteps name="Préparer le dépôt" subject="example/demo-site" :steps="steps" :client="client" topic="guide/repository#add-the-deploy-key" v-slot="{ position }">
     <GuidedStep title="Ajouter la clé de déploiement" :position="position" say="GitHub doit connaître la clé de cet environnement."
       :copies="[{ label: 'Titre', value: 'dev-1' }]" :todo="['Collez le titre et la clé.', 'Cliquez sur **Add key**.']"
       action="Ouvrir GitHub" external :state="state" :status="status" previous />

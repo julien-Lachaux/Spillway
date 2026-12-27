@@ -76,7 +76,7 @@ test("GitHub is linked, then a project is created, with the keyboard", async ({ 
   // Nothing of the text or of the picture leaves its place, however narrow the window.
   for (const width of [1280, 800]) {
     await page.setViewportSize({ width, height: 800 });
-    const guide = page.getByRole("dialog");
+    const guide = page.locator(".guided-scroll");
     expect(await guide.evaluate((g) => g.scrollWidth - g.clientWidth)).toBeLessThanOrEqual(0);
   }
   await page.getByRole("button", { name: /^Copier la clé et ouvrir GitHub/ }).press("Enter");

@@ -1,5 +1,7 @@
 // Which page helps with what is shown: a screen, or an error. Headings are those of the English
 // pages; tests/documentation.test.ts checks that each exists.
+import type { SetupStep } from "../github-setup";
+import type { RepositoryStep } from "../repository";
 import type { Route } from "../route";
 import { pageOf, place, type Place } from "./pages";
 import { plain } from "./markdown";
@@ -15,6 +17,20 @@ const configuration: Record<string, string> = {
   shortcuts: "desktop",
 };
 const firstLaunch = ["guide/environments#add-a-machine", "guide/github", "guide/start#create-or-link-a-project"];
+
+/** The topic of each guided step. */
+export const setupTopic: Record<SetupStep, string> = {
+  app: "guide/github#create-your-app",
+  client: "guide/github#save-the-client-id",
+  link: "guide/github#link-your-account",
+  install: "guide/github#install-the-app-on-your-repositories",
+};
+export const repositoryTopic: Record<RepositoryStep, string> = {
+  access: "guide/repository#give-the-app-access",
+  key: "guide/repository#add-the-deploy-key",
+  rules: "guide/repository#import-the-rules",
+  branch: "guide/repository#choose-the-default-branch",
+};
 
 /** The topic of each screen; a detail screen may have its own. */
 export function topicOf({ screen, item }: Pick<Route, "screen" | "item">): string {

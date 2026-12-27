@@ -2,7 +2,7 @@
 
 [Français](../../fr/guide/repository.md)
 
-Two settings per project, on GitHub.
+Four settings per project, on GitHub.
 
 ## Give the app access
 
@@ -23,6 +23,22 @@ token never leaves this computer.
 
 GitHub cannot change the access of a key afterwards. If you forgot **Allow write access**, delete the
 key and add it again.
+
+## Import the rules
+
+The rules (*rulesets*) that the project expects are compared with those of GitHub, on the page of the project.
+
+1. Spillway saves one file per missing rule. In **Settings > Rules > Rulesets**, choose **New ruleset > Import
+   a ruleset**, once per file.
+2. Open each rule that is turned off, and set it to **Active**.
+3. Correct in the others what the application lists.
+
+GitHub offers no rules on a private repository of a free account: go on without them.
+
+## Choose the default branch
+
+Pull requests go to the default branch. When it is not the one the project expects, open **Settings >
+General > Default branch**, choose the two arrows, then the expected branch, and **Update**.
 
 ## Check or replace a key
 

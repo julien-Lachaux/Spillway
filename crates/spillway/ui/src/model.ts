@@ -358,6 +358,19 @@ export function projectNamed<P extends { id: string }>(projects: P[], name: stri
   return short.length === 1 ? short[0]! : null;
 }
 
+/**
+ * The project with its group, when an attempt or a rule names it without: as `environment` holds
+ * it, else as the others do. The name stays as given when they do not agree on one.
+ */
+export function groupedName(name: string, environment: string, environments: EnvironmentSnapshot[]): string {
+  const held = (from: EnvironmentSnapshot[]) => [
+    ...new Set(from.flatMap((e) => e.repositories ?? []).flatMap((r) => (shortName(r.project) === name ? [r.project] : []))),
+  ];
+  const here = held(environments.filter((e) => e.name === environment));
+  const found = here.length ? here : held(environments);
+  return found.length === 1 ? found[0]! : name;
+}
+
 export const rulesOf = (all: ProjectRules[], project: string): ProjectRules | null =>
   all.find((p) => p.project === project) ?? all.find((p) => p.project === shortName(project)) ?? null;
 
