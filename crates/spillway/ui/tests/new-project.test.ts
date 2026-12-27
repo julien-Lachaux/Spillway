@@ -103,6 +103,30 @@ describe("the form of a new project", () => {
     expect(install).toHaveBeenCalledOnce();
   });
 
+  it("checks again after a return in the middle of the checks", async () => {
+    const user = userEvent.setup();
+    const client = linked();
+    const check = client.checkProject;
+    let answer = () => {};
+    const first = vi.spyOn(client, "checkProject").mockImplementationOnce(async (...asked) => {
+      await new Promise<void>((resolve) => (answer = resolve));
+      return check(...asked);
+    });
+    mount(client, "#/new-project");
+    await toChecks(user);
+    await expect.poll(() => first.mock.calls.length).toBe(1);
+    await press(user, "Retour");
+    await page.findByRole("heading", { name: "Cloner sur quel environnement ?" });
+    await press(user, "Continuer");
+    expect(await page.findByRole("button", { name: "Décrire le projet" })).toBeTruthy();
+    // The answer to the checks that were left starts nothing more.
+    const calls = first.mock.calls.length;
+    answer();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(first.mock.calls.length).toBe(calls);
+    expect(page.getByRole("button", { name: "Décrire le projet" })).toBeTruthy();
+  });
+
   it("copies the key of the workstation when GitHub refuses it", async () => {
     const user = userEvent.setup();
     const client = linked({ refused: { git: ["git_key_refused"] } });
