@@ -36,6 +36,9 @@ sa version.
   « Annuler » ou Échap revient en arrière.
 - Un écran sur un environnement qui ne répond pas, ou qui parle un autre contrat, le dit au-dessus de son
   contenu, avec ce qu'il faut faire.
+- Ce qui vous attend a la couleur de ce qui vous est demandé, sur l'aperçu et dans les notifications : rouge
+  pour un échec, jaune pour une autorisation à donner ou un point à surveiller, bleu pour une relecture ou une
+  publication de code, rose pour des commandes à approuver. Un lecteur d'écran le dit aussi en mots.
 - La cloche liste les dernières notifications non lues : ce qui vous attend encore, et ce qui est terminé
   (runs en échec, tâches finies, pull requests fusionnées, mises à jour). « Notifications » les liste toutes,
   et marque chacune comme lue ou non lue. La barre d'état résume chaque environnement et les tâches, et finit
@@ -303,8 +306,8 @@ avec `spillway env add` ([environnements](environments.md)) ; compilez le client
 Lier GitHub garde les jetons dans le Gestionnaire d'identification de Windows, comme identifiant générique
 nommé `spillway:github` de l'utilisateur connecté, gardé sur ce poste (il n'est pas itinérant). Il faut `curl`
 (inclus dans Windows). Une ouverture de session sans jeu d'identifiants, comme certaines sessions SSH, est
-refusée. L'état du client (le verrou GitHub, les déploiements) est dans `%LOCALAPPDATA%\spillway\client`. Ni le
-client ni l'application n'ont encore été utilisés sous Windows.
+refusée. L'état du client (le verrou GitHub, les déploiements) est dans `%LOCALAPPDATA%\spillway\client`. L'application
+a été lancée et parcourue sous Windows, sans GitHub, ni clé, ni environnement joignable : cela reste à y essayer.
 
 ## Compiler sous Linux
 
@@ -339,4 +342,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: cae088d6dc925e21d8d14c9b44a958a05d47e163 -->
+<!-- translates: 01831f9651fb0cf0bce5c4d33130fad4d977e3c1 -->

@@ -9,6 +9,7 @@ interface Entry {
   title: string;
   name: string;
   type: "story" | "docs";
+  tags?: string[];
 }
 
 const { entries } = JSON.parse(readFileSync("storybook-static/index.json", "utf8")) as {
@@ -42,9 +43,11 @@ async function show(page: Page, id: string): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
 }
 
-for (const { id, title, name } of all.filter(({ type }) => type === "story")) {
+for (const { id, title, name, tags } of all.filter(({ type }) => type === "story")) {
   test(`${title}, ${name}: accessible, and as it was`, async ({ page }) => {
-    if (isScreen(title)) await page.setViewportSize({ width: 1280, height: 800 });
+    // The tag `small-window` of a screen asks for the smallest one that is looked after.
+    const size = tags?.includes("small-window") ? { width: 800, height: 600 } : { width: 1280, height: 800 };
+    if (isScreen(title)) await page.setViewportSize(size);
     await show(page, id);
     const found = await axeViolations(page);
     expect(found.filter((violation) => !(isScreen(title) ? SKIP_LINK : PAGE_RULES).test(violation))).toEqual([]);

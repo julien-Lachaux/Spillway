@@ -13,6 +13,8 @@ pub enum Status {
     Ok,
     /// Unreachable: what is shown is the last known data, if any.
     Stale,
+    /// This workstation, without a `spillway-env` of its own, that never answered: nothing is wrong.
+    Absent,
     Incompatible,
     Error,
     /// Listed by address only, without a confirmed host key.
@@ -74,6 +76,9 @@ impl Snapshot {
 
     /// An environment whose roles are not known is taken to run workspaces.
     pub fn has_role(&self, role: Role) -> bool {
+        if self.status == Status::Absent {
+            return false;
+        }
         match self.info.as_ref().and_then(|i| i.roles.as_ref()) {
             Some(roles) => roles.contains(&role),
             None => role == Role::Dev,

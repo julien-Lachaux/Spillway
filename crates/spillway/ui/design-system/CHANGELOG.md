@@ -12,6 +12,12 @@ The sidebar is sized by its edge.
 - SplitHandle 1.0.0: the edge of a panel, dragged or moved with the keys.
 - NavItem 1.1.0: the sections scroll under the search; the sidebar is as wide as its edge was left, down to a notch at its pictures; no shortcut keys under 216px.
 
+## 1.6.2
+
+A workstation that is not an environment is not a broken one.
+
+- Pill 1.1.1: `StatusBadge` shows `absent`, « Non installé », with the empty circle.
+
 ## 1.6.1
 
 The search lists what it finds by category. No token changes.

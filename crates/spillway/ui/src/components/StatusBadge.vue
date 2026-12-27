@@ -7,5 +7,6 @@ defineProps<{ status: EnvironmentStatus }>();
 </script>
 
 <template>
-  <StatePill :status="status">{{ environmentStatus[status] }}</StatePill>
+  <!-- Nothing is wrong there: the neutral sign. -->
+  <StatePill v-bind="status === 'absent' ? { severity: 'none' } : { status }">{{ environmentStatus[status] }}</StatePill>
 </template>

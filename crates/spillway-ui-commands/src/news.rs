@@ -173,6 +173,7 @@ impl<F: Fleet> App<F> {
         let environments = self.environments()?;
         let named: Vec<(&str, bool)> = environments
             .iter()
+            .filter(|s| s.status != Status::Absent)
             .filter_map(|s| Some((s.name.as_deref()?, s.status == Status::Ok)))
             .collect();
         let orchestrators: Vec<(&str, bool)> = hosts(&environments)

@@ -25,6 +25,17 @@
       "message": "workspace.up ended with status 1"
     },
     {
+      "id": "dev-server-1/check/identity/2026-12-23T08:00:00Z",
+      "severity": "danger",
+      "environment": "dev-server-1",
+      "named": true,
+      "since": "2026-12-23T08:00:00Z",
+      "read": false,
+      "type": "check",
+      "check": "identity",
+      "message": "the operator's Git identity is not configured"
+    },
+    {
       "id": "dev-server-2/status/-/2026-12-23T08:00:00Z",
       "severity": "danger",
       "environment": "dev-server-2",
@@ -134,17 +145,6 @@
           "command": "workspace.down"
         }
       ]
-    },
-    {
-      "id": "dev-server-1/check/identity/2026-12-23T08:00:00Z",
-      "severity": "warning",
-      "environment": "dev-server-1",
-      "named": true,
-      "since": "2026-12-23T08:00:00Z",
-      "read": false,
-      "type": "check",
-      "check": "identity",
-      "message": "the operator's Git identity is not configured"
     },
     {
       "id": "agent@dev-server-5.example.com/status/-/2026-12-23T08:00:00Z",
