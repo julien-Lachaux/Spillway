@@ -120,6 +120,7 @@ commands! {
     project_create(environment: String, name: String, owner: Option<String>, public: bool, brief: Option<bool>);
     project_deploy(environment: String, repository: String);
     project_step(environment: String, repository: String);
+    project_assign(environment: String, repository: String);
     project_abandon(environment: String, repository: String);
     briefs();
     brief_start(repository: String, environment: String, public: bool);

@@ -128,9 +128,8 @@ fn place(task: &Value, actor: &Actor) -> Result<(Environment, Repository), Failu
         .and_then(client::typed::<RepositoryList>)
         .map_err(|p| of(&on.name, &p))?;
     let repository = list
-        .repositories
-        .into_iter()
-        .find(|r| r.project.rsplit('/').next() == Some(project))
+        .called(project)
+        .map_err(failed)?
         .ok_or_else(|| failed("the environment no longer holds the repository of the task"))?;
     Ok((on, repository))
 }
@@ -328,7 +327,7 @@ fn push_failure(failure: Failure) -> Failure {
 
 /// `github` answers with a text: the network, or GitHub.
 fn github_failure(refused: &str, why: String) -> Failure {
-    let code = if why.starts_with("cannot reach GitHub") {
+    let code = if why.starts_with(github::UNREACHABLE) {
         "github_unreachable"
     } else if why.starts_with("GitHub answered 403") {
         "github_forbidden"

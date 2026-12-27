@@ -63,6 +63,7 @@ const COMMANDS: &[&str] = &[
     "project_create",
     "project_deploy",
     "project_step",
+    "project_assign",
     "project_abandon",
     "briefs",
     "brief_start",

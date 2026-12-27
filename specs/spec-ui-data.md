@@ -536,7 +536,7 @@ lists with its own code, over the same calls.
 | --- | --- | --- |
 | `environment_probe` | `name`, `address` | `{name, address, target: {user, server, port}, fingerprint, version, blocked}`; nothing is kept. `target` is what `ssh -G` says of the address |
 | `environment_add` | `name`, `address`, `fingerprint` | the same, once added |
-| `github_status` | | `{login}`; `null` when not linked |
+| `github_status` | | `{login}`; `null` when not linked. Asks GitHub: `github_unreachable` when it does not answer, `github_link_lost` when it no longer accepts or renews the link |
 | `github_app` | | `{client_id, from_variable}`; `client_id` is `null` when none is set; `from_variable`: it comes from `SPILLWAY_GITHUB_CLIENT_ID`, which wins over the saved one |
 | `github_app_check` | `client_id` | the same, once GitHub knows the app and its device flow is on; saved in `github.toml`, next to `environments.toml` |
 | `github_page` | `page`: `new-app`, `device`, `apps`, `installations`, `permissions`, `ssh-key`, or `deploy-key` with a `repository` | nothing; opens that page of GitHub in the browser. `new-app` is the form for a new app, already filled in; `permissions` is the list of apps when the app is installed nowhere, since its name is then unknown |
@@ -559,6 +559,7 @@ lists with its own code, over the same calls.
 | `project_create` | `environment`, `name`, `owner?`, `public`, `brief?` | `{repository, environment, next, notes}`; creates the repository once every check passes, runs no step. `brief`: with the definition of its brief, which needs `owner` |
 | `project_deploy` | `environment`, `repository` (`owner/repo`) | the same, for an existing repository or a deployment that stopped; runs no step |
 | `project_step` | `environment`, `repository` | `{repository, environment, next, key, url, notes}`; runs the next step only |
+| `project_assign` | `environment`, `repository` | `{orchestrator, already}`; gives a deployed project to `defaults.orchestrator`, the workstation when empty (`project.assign`). `already`: an orchestrator managed a project of this name, nothing changed. `orchestrator` is `null` when the workstation has none and no other was chosen |
 | `project_abandon` | `environment`, `repository` | nothing; takes the deployment off the list |
 | `briefs` | | `[{repository, environment, public, step}]`: the creations set aside |
 | `brief_start` | `repository`, `environment`, `public` | a reading (below); describes a project before its repository is created, or goes on |
@@ -670,6 +671,9 @@ The first connection to an unconfirmed machine does authenticate and ask for `ve
 | | a check fails | the code of the check |
 | `project_step` | no access, no administration right, protected branch | `repository_hidden`, `repository_not_administered`, `branch_protected` |
 | | not linked, any other failed step | `failed`, the code of a check, or the environment's code |
+| `project_assign` | the environment has no clone of the repository | `unknown_project` |
+| | the chosen environment no longer has the role `orchestrator`; it is remote and the clone is on `local`; it does not know the environment. The `subject` names it | `orchestrator_missing`, `orchestrator_elsewhere`, `orchestrator_unconfigured` |
+| | another orchestrator, or an environment never read, does not answer: it may manage the project | `orchestrator_silent`, with its name as `subject` |
 | `project_create` with `brief` | the brief gives no valid definition: nothing is created | `brief_unfinished`, `definition_refused` |
 | `brief_start`, `brief_open`, `brief_save`, `brief_propose`, `project_definition` | malformed repository, or no such brief | `invalid_request` |
 | `brief_save` | a starting text over 64 KiB | `brief_too_large` |
@@ -720,6 +724,9 @@ retried alone, without running the earlier ones again, and the next ones follow.
 opened the page of GitHub, the view runs the step again every few seconds for a few minutes. A
 deployment that stopped is resumed where it stopped; one that is finished is deployed again from
 `adopt`. Leaving the screen lets the running step finish and starts no other.
+
+Once the deployment is done, the view calls `project_assign`. It is no step: when it fails, the
+deployment stays done, and the view says why and offers to try again. No rule is enabled by it.
 
 Abandoning removes the deployment from the list and nothing else: the repository, the adoption, the
 deploy key, the clone and the environment are left as they are. `adopt` runs `git` from the

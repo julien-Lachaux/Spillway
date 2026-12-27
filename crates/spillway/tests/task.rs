@@ -707,7 +707,13 @@ fn a_project_moves_and_comes_back_when_the_new_orchestrator_refuses() {
     let o = run();
     assert!(said(&o).contains("stays where it was"), "{}", said(&o));
     let asked = home.requests();
-    assert!(!asked.contains("project.release"), "{asked}");
+    // The tasks it imported are removed from the new one only.
+    let released: Vec<&str> = asked
+        .lines()
+        .filter(|l| l.contains("project.release"))
+        .collect();
+    assert_eq!(released.len(), 1, "{asked}");
+    assert!(released[0].starts_with("box "), "{asked}");
     // Assigned to the old one again.
     assert!(asked
         .lines()

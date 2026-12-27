@@ -104,9 +104,8 @@ impl<F: Fleet> App<F> {
         let listed: RepositoryList =
             serde_json::from_value(listed).map_err(|_| CommandError::answer())?;
         let repository = listed
-            .repositories
-            .into_iter()
-            .find(|r| r.project.rsplit('/').next() == task["project"].as_str())
+            .called(task["project"].as_str().ok_or_else(missing)?)
+            .map_err(|why| CommandError::new("invalid_state", why))?
             .ok_or_else(missing)?;
         let on_github = publish::on_github(&repository.remote).ok_or_else(|| {
             CommandError::new("not_on_github", "only a repository on GitHub is published")

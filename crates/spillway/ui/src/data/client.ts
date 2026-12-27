@@ -8,6 +8,7 @@ import { fakeBriefs, type FakeDefinition } from "./fake-brief";
 import type {
   Activity,
   AgentMode,
+  Assigned,
   Isolation,
   ModeChange,
   ApprovalResult,
@@ -289,6 +290,8 @@ export interface DataClient {
   deployProject(environment: string, repository: string): Promise<DeploymentReady>;
   /** Runs the next step, and that one only: after a failure, it is retried alone. */
   stepDeployment(environment: string, repository: string): Promise<DeploymentStep>;
+  /** Once deployed: gives the project to the orchestrator chosen for new ones. */
+  assignProject(environment: string, repository: string): Promise<Assigned>;
   /** Takes a deployment off the list: what its steps did stays. */
   abandonDeployment(environment: string, repository: string): Promise<void>;
   /** The creations set aside before anything exists on GitHub. */
@@ -1416,6 +1419,23 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
     projectDefinition: (repository) => answer(() => briefs.status(repository)),
     deployProject: (environment, repository) => answer(() => begin(environment, repository)),
     stepDeployment: (environment, repository) => answer(() => step(environment, repository)),
+    assignProject: (environment, repository) =>
+      answer(() => {
+        const project = repository.split("/")[1]!;
+        const chosen = configuration.defaults?.orchestrator ?? "";
+        const managing = all.orchestrators.find((o) => o.projects.includes(project));
+        if (managing) return { orchestrator: managing.environment, already: true };
+        const target = chosen || "local";
+        const found = all.orchestrators.find((o) => o.environment === target);
+        if (!found) {
+          if (!chosen) return { orchestrator: null, already: false };
+          throw new CommandFailure("orchestrator_missing", "", target);
+        }
+        if (environment === "local" && target !== "local") throw new CommandFailure("orchestrator_elsewhere", "", target);
+        orchestrator(target);
+        found.projects = [...found.projects, project].sort();
+        return { orchestrator: target, already: false };
+      }),
     abandonDeployment: (environment, repository) =>
       answer(() => {
         const found = find(environment, repository);

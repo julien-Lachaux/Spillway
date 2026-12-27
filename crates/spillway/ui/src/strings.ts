@@ -1,5 +1,6 @@
 // Every text of the interface, in French (the language decided for the interface).
 import type {
+  Assigned,
   BriefPoint,
   BriefReading,
   Check,
@@ -612,6 +613,7 @@ export const text = {
   ungrouped: "Hors groupe :",
   newTask: "Nouvelle tâche",
   noTaskTarget: "Aucun orchestrateur en marche ne gère de projet.",
+  taskTargetGone: "Le projet choisi ne peut plus recevoir de tâche : son orchestrateur ne le gère plus ou ne répond pas. Choisissez-en un autre, ou attendez.",
   targetName: (project: string, orchestrator: string) => `${project} (orchestrateur ${orchestrator})`,
   taskTitle: "Titre",
   keyColumn: "Clé de déploiement",
@@ -847,6 +849,14 @@ const permissionNames: Record<string, string> = {
 export const settingsText = {
   linkedAccount: "Compte lié",
   token: "Jeton d'accès",
+  linkState: "État du lien",
+  linkStates: { valid: "Valide", lost: "Refusé par GitHub", unknown: "Non vérifié" },
+  linkCheckedAt: (time: string) => `vérifié à ${time}`,
+  checkLink: "Vérifier le lien",
+  linkValid: "Le lien avec GitHub est valide.",
+  permissions: "Autorisations",
+  permissionsGiven: "Lecture des dépôts choisis, création de dépôts, pull requests",
+  permissionsUnsure: "Lecture des dépôts choisis, pull requests. GitHub ne dit pas si l'app peut créer un dépôt.",
   tokenKept: "Jamais affiché : il reste sur ce poste, dans le trousseau du système.",
   githubFirstWhy: "Sans compte lié, vous ne pouvez ni créer ni lier de dépôt.",
   deployKeys:
@@ -886,7 +896,7 @@ export const configurationText = {
   defaultsTitle: "Valeurs par défaut de l'orchestrateur",
   newProjectOrchestrator: "Où tourne l'orchestrateur d'un nouveau projet",
   newProjectHint:
-    "Chaque projet peut ensuite choisir autre chose (écran Orchestrateur). Ce choix est enregistré sur ce poste : la création d'un projet ne l'applique pas encore.",
+    "Chaque projet peut ensuite choisir autre chose (écran Orchestrateur).",
   serviceOn: (environment: string) => `Service sur ${environment}`,
   defaultExecution: "Environnement d'exécution par défaut des tâches",
   firstWithRoom: "Automatique (le premier environnement dev avec un emplacement libre)",
@@ -1218,6 +1228,15 @@ export const deployText = {
   doneTitle: "Déploiement terminé.",
   doneDetail: (repository: string, environment: string) =>
     `${repository} est cloné sur ${environment} et son premier atelier tourne.`,
+  assigned: ({ orchestrator, already }: Assigned) => {
+    if (orchestrator === null) return "Ce poste n'a pas d'orchestrateur : aucun ne gère encore ce projet.";
+    const where = orchestrator === "local" ? "de ce poste" : `de ${orchestrator}`;
+    return already
+      ? `L'orchestrateur ${where} gère déjà un projet de ce nom : rien n'y change.`
+      : `L'orchestrateur ${where} gère ce projet.`;
+  },
+  notAssigned: "Aucun orchestrateur ne gère encore ce projet.",
+  assignAgain: "Confier à nouveau à l'orchestrateur",
   seeProjects: "Voir les projets",
   guide: "Ajouter un projet",
   keyTitle: "Ajoutez la clé de déploiement",
@@ -2252,6 +2271,15 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   too_many_attempts: () => "Le nombre d'essais permis est atteint.",
   tasks_running: () => "Des tâches de ce projet sont en cours : arrêtez-les d'abord, ou attendez qu'elles finissent.",
   project_not_assigned: () => "Ce projet n'est attribué à aucun orchestrateur.",
+  unknown_project: () => "Ce projet n'est pas cloné sur cet environnement.",
+  orchestrator_missing: (name) =>
+    `L'orchestrateur choisi pour un nouveau projet${name ? ` (${name})` : ""} n'existe plus. Choisissez-en un autre dans la configuration.`,
+  orchestrator_elsewhere: (name) =>
+    `Le projet est cloné sur ce poste, que l'orchestrateur choisi${name ? ` (${name})` : ""} ne peut pas joindre.`,
+  orchestrator_silent: (name) =>
+    `${name ?? "Un environnement"} ne répond pas : il gère peut-être déjà ce projet. Réessayez quand il répond.`,
+  orchestrator_unconfigured: (name) =>
+    `L'orchestrateur ${name ? `de ${name}` : "choisi"} ne connaît pas encore cet environnement. Lancez « spillway orchestrator configure », puis réessayez.`,
   project_already_assigned: () => "Un autre orchestrateur a déjà ce projet.",
   journal_unavailable: () => "Le journal ne peut pas être écrit : rien n'est lancé.",
   local_data: () => "Les données de l'application sur ce poste ne peuvent pas être lues ou écrites.",
@@ -2282,6 +2310,9 @@ export const failureText: Record<string, (subject: string | null) => string> = {
     `Rien n'a pu être écrit dans ${place ?? "le dossier .ssh"} : vérifiez que votre compte en a le droit. Aucun fichier n'a été modifié.`,
   key_no_passphrase: () =>
     "Sur ce poste, Spillway ne peut pas donner de phrase secrète à OpenSSH. Mettez OpenSSH à jour, puis réessayez.",
+  github_unreachable: () => "GitHub est injoignable. Vérifiez la connexion de ce poste, puis réessayez.",
+  github_link_lost: () =>
+    "GitHub n'accepte plus le lien avec votre compte. Déliez le compte, puis liez-le à nouveau.",
   no_github_app: () => "Aucune app GitHub n'est enregistrée sur ce poste.",
   unknown_client_id: () => "GitHub ne connaît pas ce Client ID. Copiez la ligne « Client ID », pas « App ID ».",
   device_flow_disabled: () =>

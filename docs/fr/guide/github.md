@@ -33,6 +33,11 @@ Client ID n'est ni l'App ID ni un secret. Il est enregistré sur ce poste.
 Choisissez **Copier le code et ouvrir GitHub**, collez-y le code et autorisez votre app. Les jetons
 restent dans le trousseau de ce poste et ne sont jamais affichés.
 
+**Vérifier le lien**, dans **Configuration > GitHub**, demande à GitHub si le lien fonctionne encore et
+dit quand il a été vérifié. **Non vérifié** veut dire que GitHub n'a pas pu être interrogé : le lien est
+peut-être bon. **Refusé par GitHub** veut dire qu'il ne fonctionne plus : déliez le compte, puis liez-le
+à nouveau.
+
 **Délier le compte GitHub** les efface de ce poste. Pour retirer aussi l'accès sur GitHub :
 **Settings > Applications > Authorized GitHub Apps > Revoke**.
 
@@ -77,4 +82,4 @@ GitHub Apps > Configure**.
 
 Les mêmes étapes en ligne de commande sont dans
 [créer et déployer un projet](../projects.md#votre-github-app-une-fois).
-<!-- translates: 3712d726c45c6dacf980819d4dcbc458903db9a4 -->
+<!-- translates: cb9fd9d82d25eb0ffdae3f7677d194b7b6653bf0 -->
