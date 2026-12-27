@@ -3,7 +3,8 @@ import fake from "./fake.json";
 import settings from "./github.json";
 import reviews from "./reviews.json";
 import { CommandFailure } from "../failure";
-import { atLeast, isAtWork, managedName } from "../model";
+import { atLeast, isAtWork, isShared, managedName } from "../model";
+import { identityOf } from "../trust";
 import { fakeBriefs, type FakeDefinition } from "./fake-brief";
 import type {
   Activity,
@@ -656,9 +657,22 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
   }
 
   const trusts = (name: string, repository: string) => (all.trust[name] ?? []).includes(repository);
+  /** What each environment then says of its clones. */
+  function judge(): void {
+    const clones = [
+      ...environments.flatMap((e) => (e.repositories ?? []).map((repository) => ({ environment: e.name!, repository }))),
+      ...all.projects.flatMap((p) => p.clones),
+    ];
+    for (const { environment, repository } of clones) {
+      const where = environments.find((e) => e.name === environment);
+      const required = where && isShared(where) ? "top_level" : "never";
+      repository.isolation_required = trusts(environment, identityOf(repository)) ? required : "always";
+    }
+  }
+  judge();
   function trustOf(name: string): Trust {
     const clones = (reachable(name).repositories ?? []).map((r) => {
-      const repository = r.remote.replace(/^github\//, `${r.forge}/`);
+      const repository = identityOf(r);
       const mode = all.agents[r.project]?.mode ?? ("standard" as const);
       return { repository, project: r.project, trusted: trusts(name, repository), mode };
     });
@@ -1188,6 +1202,7 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         if (reachable(name).address !== null) unlock(passphrase);
         const others = (all.trust[name] ?? []).filter((t) => t !== repository);
         all.trust[name] = trusted ? [...others, repository] : others;
+        judge();
       }),
     rules: () => answer(() => collected(all.rules, (r) => r.orchestrator)),
     ruleRuns: (on, project, rule) =>

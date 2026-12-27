@@ -43,7 +43,10 @@ pour les agents de chacun.
   ses agents.
 - **Retirer la confiance…** revient en arrière. Les sessions en cours ne sont pas arrêtées.
 
-Sur un serveur, les deux demandent la phrase secrète de la
+La fiche d'un projet le dit aussi pour chacun de ses environnements, et une tâche qui attend parce que ses
+agents doivent être isolés dit pourquoi : les deux ouvrent la même confirmation.
+
+Sur un serveur, déclarer et retirer demandent la phrase secrète de la
 [clé opérateur](../desktop.md#approuver-des-commandes). Sur ce poste, vous partagez votre compte avec les
 agents : la liste est un rappel, pas un contrôle. Chaque changement est inscrit au journal de cette application.
 
@@ -66,4 +69,4 @@ propose aucune action tant que la machine ne répond pas. Voir le
 **Retirer l'environnement** la fait oublier par ce poste. Rien n'est effacé sur la machine.
 
 Les commandes sont dans [environnements et ateliers](../environments.md).
-<!-- translates: 8edd539eaf56e06976ce366f7f4e7163ae8ed1c6 -->
+<!-- translates: 19b1121946168fd6dc7d1080d2ff35c68a05a4b6 -->

@@ -35,3 +35,20 @@ test("the project of a repository that no agent can start in is one link away", 
   await page.getByRole("link", { name: "Changer le mode des agents de demo-api" }).click();
   await expect(title(page)).toHaveText("demo-api");
 });
+
+test("the page of a project says where no agent starts, and trusts its repository", async ({ page }) => {
+  await open(page, "#/projects/demo-api");
+  const banner = page.locator(".banner", { hasText: "Aucun agent ne démarre sur dev-server-1" });
+  await expect(banner).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+  await banner.getByRole("button", { name: "Changer le mode des agents" }).click();
+  await expect(page.getByRole("button", { name: /^Changer le mode des agents/ }).last()).toBeFocused();
+
+  await banner.getByRole("button", { name: /^Déclarer fiable/ }).click();
+  await page.getByRole("checkbox", { name: /J'ai relu ce dépôt/ }).check();
+  await page.getByLabel("Phrase secrète de la clé opérateur").fill("made up");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("github.com/acme/demo-api est fiable sur dev-server-1.")).toBeVisible();
+  await expect(banner).toHaveCount(0);
+  await expect(title(page)).toBeFocused();
+});

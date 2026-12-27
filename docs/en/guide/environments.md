@@ -43,7 +43,10 @@ follows for the agents of each.
   agents run.
 - **Retirer la confiance…** takes it back. The sessions under way are not stopped.
 
-On a server, both ask for the passphrase of the [operator key](../desktop.md#approving-commands). On
+The page of a project says the same for each of its environments, and a task that waits because its agents
+must be isolated says why: both open the same confirmation.
+
+On a server, trusting and taking back ask for the passphrase of the [operator key](../desktop.md#approving-commands). On
 this computer you share your account with the agents: the list is a reminder, not a control. Each change is
 in the journal of this application.
 

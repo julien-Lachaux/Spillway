@@ -68,6 +68,8 @@ const blocked = computed(() => {
   return pending.value ? words.waiting : null;
 });
 
+defineExpose({ focus: () => button.value?.focus() });
+
 const open = ref(false);
 const chosen = ref<Isolation>("standard");
 const image = ref("");

@@ -9,6 +9,7 @@ import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, TrustedRepository } from "../data/types";
 import { isShared } from "../model";
 import { trustText as words } from "../strings";
+import { isIsolated } from "../trust";
 import OperatorDialog from "./OperatorDialog.vue";
 
 const props = defineProps<{
@@ -28,7 +29,7 @@ const name = computed(() => props.repository.repository);
 const project = computed(() => props.repository.project ?? name.value);
 const local = computed(() => props.environment.address === null);
 const unlock = computed(() => (local.value ? "none" : sshAgent.value ? "agent" : "passphrase"));
-const isolated = computed(() => props.repository.mode === "sandbox" || props.repository.mode === "container");
+const isolated = computed(() => isIsolated(props.repository.mode));
 const others = computed(() =>
   (props.environment.repositories ?? []).map((r) => r.project).filter((p) => p !== props.repository.project),
 );

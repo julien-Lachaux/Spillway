@@ -610,6 +610,8 @@ fn an_untrusted_project_gets_agents_only_in_a_sandbox_or_a_container() {
         (State::Waiting, Some(WaitingReason::Operator))
     );
     let said = &task.log.last().unwrap().message;
+    // The application finds the environment there.
+    assert!(said.starts_with("one: ") || said.starts_with("two: "));
     assert!(said.contains("not trusted") && said.contains("agents.isolation"));
     // Nothing was made there, and no attempt is lost.
     assert!(task.attempts.is_empty() && w.events().is_empty());
@@ -647,6 +649,28 @@ fn a_top_level_task_goes_where_it_shares_nothing_or_is_isolated() {
             .iter()
             .any(|(on, args)| on == "two" && args["top_level"] == true));
     }
+}
+
+#[test]
+fn a_top_level_task_without_a_place_says_where_and_what_to_set() {
+    let w = World::new();
+    for name in ["one", "two"] {
+        w.fake.change(name, |m| m.isolation = Some("top_level"));
+    }
+    let id = w.add(1, 2);
+    let approve = json!({"task": id, "level": 2, "by": "Jane Doe"});
+    w.request("task.approve", approve).unwrap();
+    w.tick();
+    let task = w.task(&id);
+    assert_eq!(
+        state(&task),
+        (State::Waiting, Some(WaitingReason::Operator))
+    );
+    // The application recognizes this wait there.
+    let said = &task.log.last().unwrap().message;
+    assert!(said.starts_with("one: ") || said.starts_with("two: "));
+    assert!(said.contains("agents.isolation"), "{said}");
+    assert!(task.attempts.is_empty());
 }
 
 /// `spillway-env` refuses an argument it does not know.
