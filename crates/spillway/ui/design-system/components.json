@@ -362,6 +362,36 @@
       ]
     }
   },
+  "SidebarBar": {
+    "kind": "complex",
+    "version": "1.0.0",
+    "status": "stable",
+    "parts": [
+      "Button"
+    ],
+    "files": [
+      "src/components/SidebarBar.vue"
+    ],
+    "selectors": [
+      ".sidebar-bar"
+    ],
+    "summary": {
+      "fr": "La petite barre en tête du menu : retour, avance, actualiser.",
+      "en": "The small bar heading the menu: back, forward, refresh."
+    },
+    "rules": {
+      "fr": [
+        "Un groupe nommé ; chaque bouton dit son raccourci.",
+        "Retour et avance restent en place, indisponibles et focusables, quand il n’y a rien de ce côté.",
+        "Le pictogramme d’actualisation tourne au moins un tour ; rien ne bouge si l’utilisateur réduit les animations."
+      ],
+      "en": [
+        "A named group; each button says its shortcut.",
+        "Back and forward stay in place, unavailable and focusable, when there is nothing that way.",
+        "The refresh picture turns at least once; nothing moves when reduced motion is asked."
+      ]
+    }
+  },
   "Toast": {
     "kind": "complex",
     "version": "1.0.1",
