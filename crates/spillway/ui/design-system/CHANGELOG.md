@@ -13,6 +13,7 @@ One bar at the top, which is the bar of the window.
 - Steps 1.0.4: the guided steps start under the bar of the window.
 - HelpPanel 1.0.3: it leaves the bar of the window whole.
 - SidebarBar 1.1.1: its empty room drags the window, as the bar beside it.
+- Dialog 1.0.2: it never reaches the bar of the window.
 
 ## 1.8.1
 

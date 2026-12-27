@@ -690,6 +690,9 @@ watch(route, async () => {
   <header v-if="route.screen === 'welcome' && configuration && environments" class="topbar window-bar" data-tauri-drag-region="deep">
     <WindowControls :frame="frame" />
   </header>
+  <!-- Under a dialog or the guided steps, the bar is out of reach: this takes its place to drag the
+       window. A press on it is not one "outside" of what is open, and takes no focus from it. -->
+  <div class="window-grip" aria-hidden="true" data-tauri-drag-region @pointerdown.stop @mousedown.prevent></div>
   <template v-if="!(route.screen === 'welcome' && configuration && environments)">
   <a class="skip" href="#content" @click.prevent="content?.focus()">{{ text.skip }}</a>
   <div class="shell">

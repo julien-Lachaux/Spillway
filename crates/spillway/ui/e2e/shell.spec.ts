@@ -1,4 +1,5 @@
 import { animationsOf, axeViolations, dragBy, expect, open, restAt, test, title } from "./fixtures";
+import type { Page } from "@playwright/test";
 
 test("goes back and forward, by the menu, the keys and the browser, and says where the screen sits", async ({ page }) => {
   await open(page, "#/environments");
@@ -344,4 +345,40 @@ test("a peeked sidebar kept by the palette leaves once it closes, unless the poi
   await page.mouse.move(41, size.height / 2);
   await page.waitForTimeout(600);
   await expect(menu).toBeVisible();
+});
+
+/** What a press lands on in the empty room of the bar of the window. */
+const gripped = (page: Page) =>
+  page.evaluate(() => {
+    const found = document.elementFromPoint(window.innerWidth / 2, 20);
+    return Boolean(found?.closest("[data-tauri-drag-region]"));
+  });
+
+test("the window is still dragged under the palette and a form, which stay open", async ({ page }) => {
+  await open(page, "#/overview");
+  const dialog = page.getByRole("dialog");
+  const size = page.viewportSize()!;
+  await page.keyboard.press("Control+k");
+  await expect(dialog).toBeVisible();
+  expect(await gripped(page)).toBe(true);
+  await page.mouse.click(size.width / 2, 20);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await open(page, "#/tasks/new");
+  await expect(dialog).toBeVisible();
+  expect(await gripped(page)).toBe(true);
+  await page.mouse.click(size.width / 2, 20);
+  await expect(dialog).toBeVisible();
+});
+
+test("the guided steps leave of the bar what drags and closes the window", async ({ page }) => {
+  await open(page, "#/link-github");
+  await page.getByRole("button", { name: "Reprendre la configuration" }).press("Enter");
+  await expect(page.locator(".guided")).toBeVisible();
+  expect(await gripped(page)).toBe(true);
+  await expect(page.locator("#help-button")).toBeHidden();
+  await expect(page.locator(".sidebar-bar button").first()).toBeHidden();
+  await expect(page.locator(".window-controls button")).toHaveCount(3);
+  for (const button of await page.locator(".window-controls button").all()) await expect(button).toBeVisible();
 });

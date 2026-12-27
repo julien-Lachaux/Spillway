@@ -538,7 +538,6 @@ tbody th .wrap {
   height: 100vh;
 }
 
-/* The bar of the brand, above everything: the logotype and nothing beside it. */
 .shell {
   position: relative;
   display: flex;
@@ -1029,6 +1028,26 @@ kbd {
   flex: none;
   width: auto;
   height: 38px;
+}
+
+/* Over a veil (35), under the buttons of the window: the only part of the bar that still answers. */
+.window-grip {
+  display: none;
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 40;
+  height: var(--titlebar-h);
+  pointer-events: auto;
+  user-select: none;
+}
+
+body:has(.overlay, .guided) .window-grip {
+  display: block;
+}
+
+/* Nothing of the application answers during the guided steps: it is not offered. */
+body:has(.guided) :is(.topbar > :not(.logotype, .window-controls), .sidebar-bar > *) {
+  visibility: hidden;
 }
 
 /* The first launch has no bar of the application: this one only moves and closes the window. */
@@ -1894,7 +1913,8 @@ td .badge.work {
   transform: translate(-50%, -50%);
   width: min(32rem, calc(100vw - 2rem));
   box-sizing: border-box;
-  max-height: calc(100vh - 2rem);
+  /* Centred, it never reaches the bar of the window. */
+  max-height: calc(100vh - 2 * var(--titlebar-h));
   overflow-y: auto;
   padding: 14px 18px;
   background: var(--color-surface);
@@ -4213,7 +4233,7 @@ main > .actions {
   box-shadow: -14px 0 40px color-mix(in srgb, var(--color-chrome) 60%, transparent);
 }
 
-/* The first launch has neither bar. */
+/* The first launch has only the bar that moves and closes the window. */
 .wizard ~ .help-panel {
   top: var(--titlebar-h);
   bottom: 0;
