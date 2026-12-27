@@ -796,6 +796,100 @@ fn a_project_moves_from_one_orchestrator_to_another() {
     assert_eq!(setup.fleet.sent("project.release").len(), 1);
 }
 
+/// A fleet where `on` holds the clone of `acme/demo`, in a group.
+fn deployed(on: &str) -> Setup {
+    let setup = setup();
+    let clone = json!({
+        "project": "shop/demo", "forge": "github.com", "dir": "/r",
+        "remote": "github/Acme/demo", "default_branch": "main",
+        "key": {"fingerprint": "SHA256:k", "read": true, "write": true},
+        "has_up_command": true, "min_version": null, "last_fetch": null,
+    });
+    setup
+        .fleet
+        .answer(on, "repo.list", json!({"repositories": [clone]}));
+    for name in ["local", "dev-1"] {
+        setup.fleet.answer(name, "status", status_of(&[]));
+        setup.fleet.answer(name, "project.assign", json!({}));
+    }
+    setup
+}
+
+fn choose_orchestrator(setup: &Setup, name: &str) {
+    let defaults = json!({"orchestrator": name, "execution": ""});
+    setup.run("save_configuration", json!({ "defaults": defaults }));
+}
+
+#[test]
+fn a_deployed_project_goes_to_the_orchestrator_chosen_for_new_ones() {
+    let args = json!({"environment": "dev-1", "repository": "acme/demo"});
+    for (chosen, target) in [("", "local"), ("dev-1", "dev-1")] {
+        let setup = deployed("dev-1");
+        choose_orchestrator(&setup, chosen);
+        assert_eq!(
+            setup.run("project_assign", args.clone()),
+            json!({"orchestrator": target, "already": false})
+        );
+        // Named without its group, as an orchestrator does.
+        let sent = json!({"project": "demo", "environments": ["dev-1"]});
+        assert_eq!(
+            setup.fleet.sent("project.assign"),
+            [(target.to_string(), sent)]
+        );
+    }
+
+    // Already managed: it stays where it is, whatever was chosen.
+    let setup = deployed("dev-1");
+    setup.fleet.answer("dev-1", "status", status_of(&["demo"]));
+    assert_eq!(
+        setup.run("project_assign", args.clone()),
+        json!({"orchestrator": "dev-1", "already": true})
+    );
+    assert!(setup.fleet.sent("project.assign").is_empty());
+
+    let other = json!({"environment": "dev-1", "repository": "acme/other"});
+    assert_eq!(setup.code("project_assign", other), "unknown_project");
+    let bad = json!({"environment": "dev-1", "repository": "demo"});
+    assert_eq!(setup.code("project_assign", bad), "invalid_request");
+}
+
+#[test]
+fn a_deployed_project_is_given_to_no_orchestrator_that_cannot_have_it() {
+    // Another orchestrator does not answer: it may manage the project.
+    let setup = deployed("dev-1");
+    setup
+        .fleet
+        .world()
+        .no_orchestrator
+        .insert("dev-1".to_string());
+    let args = json!({"environment": "dev-1", "repository": "acme/demo"});
+    let refused = setup.app.dispatch("project_assign", args.clone());
+    let refused = refused.unwrap_err();
+    assert_eq!(refused.code, "orchestrator_silent");
+    assert_eq!(refused.subject.as_deref(), Some("dev-1"));
+
+    // The clone is on the workstation, which a remote orchestrator cannot reach.
+    let setup = deployed("local");
+    choose_orchestrator(&setup, "dev-1");
+    let here = json!({"environment": "local", "repository": "acme/demo"});
+    assert_eq!(setup.code("project_assign", here), "orchestrator_elsewhere");
+
+    // The chosen one lost its role; the workstation without one is no failure.
+    let setup = deployed("dev-1");
+    let mut info = sample()["info"].clone();
+    info["roles"] = json!(["dev"]);
+    for name in ["local", "dev-1"] {
+        setup.fleet.answer(name, "environment.info", info.clone());
+    }
+    assert_eq!(
+        setup.run("project_assign", args.clone()),
+        json!({"orchestrator": null, "already": false})
+    );
+    choose_orchestrator(&setup, "dev-1");
+    assert_eq!(setup.code("project_assign", args), "orchestrator_missing");
+    assert!(setup.fleet.sent("project.assign").is_empty());
+}
+
 #[test]
 fn a_move_the_new_orchestrator_refuses_gives_the_project_back() {
     let setup = setup();

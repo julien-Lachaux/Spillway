@@ -38,6 +38,11 @@ ensuite par quatre étapes :
 3. **Clonage sur l'environnement**.
 4. **Premier atelier**.
 
+Le projet va ensuite à l'orchestrateur choisi dans **Configuration > Orchestrateur**, celui de ce poste
+par défaut. Si ce n'est pas possible, le déploiement reste terminé : l'application dit pourquoi et propose
+**Confier à nouveau à l'orchestrateur**. Une fois cet écran quitté, utilisez
+[`spillway orchestrator assign`](../orchestrator.md#commandes-du-client).
+
 Une étape en échec se relance seule : les étapes terminées sont gardées. Un déploiement interrompu
 apparaît dans **Déploiements incomplets**, où il se reprend ou s'abandonne.
 
@@ -73,4 +78,4 @@ La page d'un projet dit quand sa définition manque ou garde des points à déci
 
 Créez un [atelier](workspaces.md) par branche ou par ticket. Un seul agent travaille dans un atelier à
 la fois. Pour confier un travail à un agent, créez une [tâche](tasks.md).
-<!-- translates: 64c1dbad6650f3c9f3244401180ebb222dac39e3 -->
+<!-- translates: b1c648ac815cb47ba00fa3f5171494eede34f9c3 -->

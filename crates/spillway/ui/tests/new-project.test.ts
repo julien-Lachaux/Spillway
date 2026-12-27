@@ -447,6 +447,24 @@ describe("the deployment", () => {
     expect(abandon).toHaveBeenCalledWith("local", "acme/demo-docs");
   });
 
+  it("gives the project to the orchestrator once deployed", async () => {
+    const user = userEvent.setup();
+    const client = linked();
+    const assign = vi.spyOn(client, "assignProject").mockRejectedValueOnce(new CommandFailure("orchestrator_silent", "", "dev-server-2"));
+    mount(client, "#/new-project");
+    await deploy(user);
+    await press(user, "Copier la clé et ouvrir GitHub");
+    await press(user, "Continuer");
+    // The deployment is done all the same.
+    expect(await page.findByText("Déploiement terminé.")).toBeTruthy();
+    expect((await page.findByRole("alert")).textContent).toContain("dev-server-2 ne répond pas");
+    expect(await axeViolations()).toEqual([]);
+    await press(user, "Confier à nouveau à l'orchestrateur");
+    expect(await page.findByText(/L'orchestrateur de ce poste gère ce projet/)).toBeTruthy();
+    expect(page.queryByRole("alert")).toBeNull();
+    expect(assign.mock.calls).toEqual([["local", "octo-example/demo-new"], ["local", "octo-example/demo-new"]]);
+  });
+
   it("starts no further step once the screen is left", async () => {
     const user = userEvent.setup();
     const client = linked();
