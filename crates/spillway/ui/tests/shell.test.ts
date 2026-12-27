@@ -13,6 +13,7 @@ beforeEach(() => history.replaceState(null, "", "#/nowhere"));
 afterEach(() => {
   vi.useRealTimers();
   unmountAll();
+  localStorage.clear();
 });
 
 const arrived = async (name: string) => {
@@ -60,6 +61,19 @@ describe("the frame of the window", () => {
     expect(menu.classList.contains("folded")).toBe(true);
     await user.click(button("Déplier le menu"));
     expect(menu.classList.contains("folded")).toBe(false);
+  });
+
+  it("finds the sidebar folded when the application starts again", async () => {
+    const user = userEvent.setup();
+    mount(fakeClient(), "#/projects");
+    await arrived("Projets");
+    await user.click(button("Replier le menu"));
+    unmountAll();
+
+    mount(fakeClient(), "#/projects");
+    await arrived("Projets");
+    expect(page.getByRole("navigation", { name: "Sections" }).classList.contains("folded")).toBe(true);
+    expect(button("Déplier le menu").getAttribute("aria-expanded")).toBe("false");
   });
 });
 

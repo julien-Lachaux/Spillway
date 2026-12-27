@@ -45,6 +45,18 @@ test("the button of the top bar folds the sidebar, and a narrow window does with
   await expect(menu).toHaveCSS("width", "52px");
 });
 
+test("the sidebar stays as it was left when the application starts again", async ({ page }) => {
+  await open(page, "#/overview");
+  const menu = page.getByRole("navigation", { name: "Sections" });
+  await page.getByRole("button", { name: "Replier le menu" }).press("Enter");
+  await page.reload();
+  await expect(title(page)).toBeVisible();
+  await expect(menu).toHaveCSS("width", "60px");
+  await page.getByRole("button", { name: "Déplier le menu" }).press("Enter");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Replier le menu" })).toHaveAttribute("aria-expanded", "true");
+});
+
 test("the logotype is above every screen, and leaves the first launch alone", async ({ page }) => {
   await open(page, "#/overview");
   const logo = page.getByRole("region", { name: "Spillway" }).locator("img");

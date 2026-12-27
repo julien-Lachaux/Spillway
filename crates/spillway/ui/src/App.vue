@@ -78,6 +78,7 @@ import { explain } from "./failure";
 import { reread } from "./load";
 import { newsOf } from "./news";
 import { useRefresh } from "./refresh";
+import { useFolded } from "./sidebar";
 import { useToasts } from "./toasts";
 
 const props = defineProps<{ client: DataClient }>();
@@ -106,8 +107,8 @@ const orchestrators = shallowRef<Orchestrator[] | null>(null);
 const rules = shallowRef<Collected<ProjectRules> | null>(null);
 const failed = ref(false);
 const palette = ref(false);
-/** The sidebar keeps only its icons, until the window closes. */
-const folded = ref(false);
+/** The sidebar keeps only its icons. */
+const folded = useFolded();
 const route = useRoute();
 const depth = useHistory();
 const environment = computed(() =>
