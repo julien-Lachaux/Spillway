@@ -240,6 +240,9 @@ fn found(kind: &'static str, object: &str, severity: Severity, what: What) -> Fo
 
 fn of(environment: &Snapshot, thresholds: Thresholds) -> Vec<Found> {
     use Severity::{Danger, Warning};
+    if environment.status == Status::Absent {
+        return Vec::new();
+    }
     if environment.status != Status::Ok {
         let severity = if environment.status == Status::Unconfirmed {
             Warning

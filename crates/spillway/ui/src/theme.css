@@ -1708,6 +1708,10 @@ td .badge.work {
   background: var(--color-ok);
 }
 
+.dot[data-status="absent"] {
+  background: var(--color-muted);
+}
+
 .dot[data-status="stale"],
 .dot[data-status="error"] {
   background: var(--color-danger);

@@ -13,11 +13,16 @@ use spillway_ui_commands::{
 
 const FAKE: &str = include_str!("../../spillway/ui/src/data/fake.json");
 
+/// What a local call says without its program.
+const NOT_THERE: &str = "spillway-env is not on this workstation";
+
 #[derive(Default)]
 struct World {
     /// `environment` -> `command` -> the data answered.
     answers: HashMap<(String, String), Value>,
     silent: HashSet<String>,
+    /// The workstation has no `spillway-env`.
+    not_installed: bool,
     incompatible: HashSet<String>,
     /// Orchestrators that do not answer while their environment does.
     no_orchestrator: HashSet<String>,
@@ -96,6 +101,9 @@ impl Fleet for Fake {
 
     fn version(&self, environment: &str, program: Program) -> Result<VersionInfo, Problem> {
         let world = self.world();
+        if world.not_installed && environment == "local" {
+            return Err(Problem::Unreachable(NOT_THERE.into()));
+        }
         if world.silent.contains(environment) {
             return Err(Problem::Unreachable("no route".into()));
         }
@@ -461,6 +469,46 @@ fn actions_send_exactly_their_command() {
     assert_eq!(one("task.review"), json!({"task": "t1"}));
     let forced = json!({"environment": "dev-1", "slug": "a", "force": true});
     assert_eq!(setup.code("workspace_down", forced), "invalid_request");
+}
+
+#[test]
+fn a_workstation_without_spillway_env_is_not_a_failure() {
+    let setup = setup();
+    setup.fleet.world().not_installed = true;
+    let local = setup.run("list_environments", json!({}))[0].clone();
+    assert_eq!(local["status"], "absent");
+    assert_eq!(local["code"], "not_installed");
+    assert!(local["reason"].as_str().unwrap().ends_with(NOT_THERE));
+    let issues = setup.run("attention", json!({}));
+    let of_local = |i: &&Value| i["environment"] == "local";
+    assert_eq!(issues.as_array().unwrap().iter().find(of_local), None);
+    // An action says why, and nothing is sent.
+    let named = json!({"environment": "local"});
+    assert_eq!(setup.code("check_environment", named), "not_installed");
+    assert!(setup
+        .fleet
+        .sent("environment.check")
+        .iter()
+        .all(|(e, _)| e != "local"));
+}
+
+#[test]
+fn a_spillway_env_that_is_gone_is_a_failure_and_keeps_what_was_read() {
+    let mut setup = setup();
+    setup.run("list_environments", json!({}));
+    setup.fleet.world().not_installed = true;
+    setup.restart();
+    let local = setup.run("list_environments", json!({}))[0].clone();
+    assert_eq!(local["status"], "stale");
+    assert_eq!(local["code"], "not_installed");
+    assert!(!local["workspaces"].is_null());
+    let issues = setup.run("attention", json!({}));
+    let found = issues
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|i| i["environment"] == "local" && i["type"] == "status");
+    assert!(found);
 }
 
 #[test]

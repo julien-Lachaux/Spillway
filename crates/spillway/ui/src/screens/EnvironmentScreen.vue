@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseBanner from "../components/BaseBanner.vue";
 import BaseCard from "../components/BaseCard.vue";
 import EmptyState from "../components/EmptyState.vue";
 import PageHeader from "../components/PageHeader.vue";
@@ -22,6 +23,7 @@ import TrustedRepositories from "../components/TrustedRepositories.vue";
 import WorkspaceTable from "../components/WorkspaceTable.vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, Orchestrator, Reading, Route, TrackedTask, Worktree } from "../data/types";
+import ErrorHelp from "../documentation/ErrorHelp.vue";
 import { environmentReason } from "../failure";
 import { dateTime } from "../format";
 import { useLoad } from "../load";
@@ -63,6 +65,7 @@ async function remove(): Promise<void> {
 }
 
 const info = computed(() => props.environment.info);
+const absent = computed(() => props.environment.status === "absent");
 const dev = computed(() => hasRole(props.environment, "dev"));
 const runner = computed(() => hasRole(props.environment, "runner"));
 const runs = useLoad(async () =>
@@ -218,7 +221,11 @@ const shown = computed({
     </template>
   </PageHeader>
   <!-- An unreachable or incompatible environment says why in the banner above. -->
-  <p v-if="environment.reason && environment.status !== 'stale' && environment.status !== 'incompatible'" >
+  <BaseBanner v-if="absent" severity="info">
+    <p>{{ environmentReason(environment) }}</p>
+    <ErrorHelp :code="environment.code ?? null" />
+  </BaseBanner>
+  <p v-else-if="environment.reason && environment.status !== 'stale' && environment.status !== 'incompatible'" >
     <span class="reason">{{ environmentReason(environment) }}</span>&#32;
     <TechnicalDetail :words="environment.reason" />
   </p>
@@ -227,7 +234,8 @@ const shown = computed({
     <time :datetime="environment.last_contact">{{ dateTime(environment.last_contact) }}</time>
   </p>
 
-  <div class="cards detail-cards">
+  <!-- Without its spillway-env, it has nothing to say of the rest. -->
+  <div v-if="!absent" class="cards detail-cards">
     <BaseCard class="wide" aria-labelledby="card-resources">
       <div class="card-head">
         <h2 id="card-resources">{{ text.cards.resources }}</h2>
@@ -391,9 +399,9 @@ const shown = computed({
     </BaseCard>
   </div>
 
-  <TrustedRepositories v-if="dev" :key="environment.name" :client="client" :environment="environment" :tasks="tasks" />
+  <TrustedRepositories v-if="dev && !absent" :key="environment.name" :client="client" :environment="environment" :tasks="tasks" />
 
-  <TabGroup v-if="tabs.length" v-model="shown" :label="text.tabsLabel(environment.name)" :tabs="tabs">
+  <TabGroup v-if="tabs.length && !absent" v-model="shown" :label="text.tabsLabel(environment.name)" :tabs="tabs">
     <template #workspaces>
       <p v-if="environment.workspaces === null" class="detail">{{ text.unknownWorkspaces }}</p>
       <EmptyState v-else-if="environment.workspaces.length === 0" :title="emptyText.workspaces.title">

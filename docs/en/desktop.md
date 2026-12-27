@@ -298,8 +298,9 @@ in `%LOCALAPPDATA%\spillway\client\ui.sqlite`. Environments are added in the app
 Linking GitHub keeps the tokens in Windows Credential Manager, as a generic credential named
 `spillway:github` of the signed-in user, kept on this computer (it does not roam). It needs `curl`
 (part of Windows). A sign-in without a credential set, such as some SSH sessions, is refused. The
-client's state (the GitHub lock, the deployments) is in `%LOCALAPPDATA%\spillway\client`. Neither
-the client nor the application has been used on Windows yet.
+client's state (the GitHub lock, the deployments) is in `%LOCALAPPDATA%\spillway\client`. The
+application has been started and gone through on Windows, without GitHub, a key or an environment that
+answers: those have not been tried there yet.
 
 ## Build on Linux
 

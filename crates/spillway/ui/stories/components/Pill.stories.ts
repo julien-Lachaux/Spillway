@@ -8,16 +8,17 @@ import { fixed } from "../story";
 
 const meta: Meta = {
   title: "Composants basiques/Pill",
-  tags: ["stable", "v1.1.0"],
+  tags: ["stable", "v1.1.1"],
   parameters: fixed,
 };
 export default meta;
 
-/** What an environment answers. A full disc, a "!" and a bar: the shape tells the state. */
+/** What an environment answers. A full disc, a "!" and a bar: the shape tells the state. An
+ * empty one: nothing is installed, nothing is wrong. */
 export const Status: StoryObj = {
   render: () => ({
     components: { StatusBadge },
-    template: `<p v-for="status in ['ok', 'incompatible', 'stale', 'unconfirmed']" :key="status"><StatusBadge :status="status" /></p>`,
+    template: `<p v-for="status in ['ok', 'incompatible', 'stale', 'unconfirmed', 'absent']" :key="status"><StatusBadge :status="status" /></p>`,
   }),
 };
 

@@ -582,7 +582,10 @@ impl<F: Fleet> App<F> {
         });
         let (answer, why) = match answer {
             Ok(items) => (Some(items), None),
-            Err(e) if ["unreachable", "incompatible_contract"].contains(&e.code.as_str()) => {
+            Err(e)
+                if ["unreachable", "not_installed", "incompatible_contract"]
+                    .contains(&e.code.as_str()) =>
+            {
                 (None, Some(e))
             }
             Err(refused) => return Err(refused),
