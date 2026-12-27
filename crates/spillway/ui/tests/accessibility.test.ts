@@ -9,12 +9,17 @@ import { mount, unmountAll } from "./mount";
 afterEach(unmountAll);
 
 describe("keyboard", () => {
-  it("starts with the skip link, then reaches the sections", async () => {
+  it("starts with the skip link, then the bar of the menu, the search and the sections", async () => {
     const user = userEvent.setup();
     const screen = mount(fakeClient());
     await screen.findByRole("link", { name: "dev-server-1" });
     await user.tab();
     expect(document.activeElement?.textContent).toBe("Aller au contenu");
+    // Not available, back and forward keep their place.
+    for (const name of ["Retour à l'écran précédent", "Écran suivant", "Actualiser", /^Chercher ou agir/]) {
+      await user.tab();
+      expect(document.activeElement).toBe(screen.getByRole("button", { name }));
+    }
     for (const section of screen.getAllByRole("link", { name: /^(Aperçu|Environnements|Groupes|Projets|Ateliers|Runners|Orchestrateur|Notifications.*|Journal|Règles|Configuration)$/ })) {
       await user.tab();
       expect(document.activeElement).toBe(section);

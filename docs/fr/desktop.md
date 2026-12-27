@@ -30,7 +30,8 @@ sa version.
   l'élargit au maximum, et `Entrée` bascule entre les icônes et la largeur d'avant. Au prochain lancement, vous
   la retrouvez comme vous l'avez laissée. Une fenêtre étroite démarre sur les icônes.
   Les tâches sont un onglet d'« Orchestrateur » ; « Activité » s'atteint par la palette.
-- « ← Retour » revient d'un écran ; les écrans de détail indiquent la section à laquelle ils appartiennent.
+- Les flèches en haut du menu reviennent d'un écran et avancent de nouveau ; les écrans de détail indiquent la
+  section à laquelle ils appartiennent.
 - Un nouvel atelier, une nouvelle tâche et un nouvel environnement sont des dialogues par-dessus leur liste ;
   « Annuler » ou Échap revient en arrière.
 - Un écran sur un environnement qui ne répond pas, ou qui parle un autre contrat, le dit au-dessus de son
@@ -46,7 +47,8 @@ sa version.
   et la documentation ; taper le nom d'une catégorie montre tout ce qu'elle contient.
 - Touches : `Ctrl K` ou `/` pour la palette, `g` puis une lettre pour une section, `n` pour un nouvel atelier,
   `t` pour une nouvelle tâche, `h` pour l'aide de l'écran, `?` pour la liste des touches, où toutes sauf `Ctrl K` peuvent être changées.
-  Les flèches se déplacent dans le « ⋯ » d'une ligne.
+  `Alt ←`, `Alt →` et `F5` reviennent en arrière, avancent et relisent les données. Les flèches se déplacent dans le « ⋯ » d'une ligne.
+- En haut du menu se trouvent retour, avance et « Actualiser », puis « Chercher ou agir », qui ouvre la palette.
 - « Orchestrateur » a les onglets « Tâches », « Projets » (déplacer un projet) et « Processus ». La page d'une
   tâche donne sa carte, sa pull request et l'atelier où essayer le travail.
 - Une tâche relue a un bouton « Publier… ». Une fenêtre récapitule ce qui sera envoyé (dépôt, branche, commits,
@@ -85,7 +87,7 @@ sa version.
 ## Fraîcheur des données
 
 La fenêtre relit tout chaque minute tant qu'elle est visible, et aussitôt quand vous y revenez après
-plus de 30 secondes. Ce qui est affiché reste jusqu'à la réponse. L'heure de la dernière lecture est en haut, avec un bouton
+plus de 30 secondes. Ce qui est affiché reste jusqu'à la réponse. L'heure de la dernière lecture est en haut, et le menu a un bouton
 « Actualiser » pour relire tout de suite. Les réglages ne sont pas relus : un changement fait dans leurs fichiers
 hors de l'application apparaît après l'action suivante, ou au prochain démarrage.
 
@@ -338,4 +340,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 0b0f0c721dcaf9d07687a9dda5a7759596232c8e -->
+<!-- translates: 35ffb9da6f1e40c9fa2db4815b295ebc58906754 -->

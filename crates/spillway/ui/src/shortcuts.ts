@@ -15,6 +15,9 @@ export function useShortcuts(options: {
   palette: () => void;
   help: () => void;
   contextHelp: () => void;
+  back: () => void;
+  forward: () => void;
+  refresh: () => void;
 }): void {
   let since = Number.NEGATIVE_INFINITY;
   function onKey(event: KeyboardEvent): void {
@@ -26,6 +29,21 @@ export function useShortcuts(options: {
     if ((event.ctrlKey || event.metaKey) && !event.altKey && key === "k") {
       event.preventDefault();
       options.palette();
+      return;
+    }
+    // Keys that write nothing: taken even from a field, and even without single-character keys.
+    const plain = !event.ctrlKey && !event.metaKey && !event.shiftKey;
+    const always =
+      plain && event.altKey && key === "arrowleft"
+        ? options.back
+        : plain && event.altKey && key === "arrowright"
+          ? options.forward
+          : plain && !event.altKey && key === "f5"
+            ? options.refresh
+            : undefined;
+    if (always) {
+      event.preventDefault();
+      always();
       return;
     }
     const typing = target?.closest("input, textarea, [role=combobox], [contenteditable]");

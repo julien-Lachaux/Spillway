@@ -28,7 +28,8 @@ checks its list of commands, its permissions, its content security policy and it
   arrows resize it, `Home` keeps the icons only, `End` widens it fully, and `Enter` switches between the icons
   and the width before. The next start finds it as you left it. A narrow window starts on the icons.
   Tasks are a tab of "Orchestrateur"; "Activité" is reached from the palette.
-- "← Retour" goes back one screen; detail screens show the section they belong to.
+- The arrows at the top of the menu go back one screen and forward again; detail screens show the section
+  they belong to.
 - A new workspace, a new task and a new environment are dialogs over their list; "Annuler" or
   Escape goes back.
 - A screen about an environment that does not answer, or speaks another contract, says so above
@@ -43,8 +44,9 @@ checks its list of commands, its permissions, its content security policy and it
 - The palette lists actions, screens, environments, projects, workspaces, tasks and documentation by
   category; typing the name of a category shows all it holds.
 - Keys: `Ctrl K` or `/` for the palette, `g` then a letter for a section, `n` for a new workspace,
-  `t` for a new task, `h` for the help of the screen, `?` for the list of keys, where all but `Ctrl K` can be changed. The arrows
-  move inside a row's "⋯".
+  `t` for a new task, `h` for the help of the screen, `?` for the list of keys, where all but `Ctrl K` can be changed.
+  `Alt ←`, `Alt →` and `F5` go back, forward and read the data again. The arrows move inside a row's "⋯".
+- At the top of the menu are back, forward and "Actualiser", then "Chercher ou agir", which opens the palette.
 - "Orchestrateur" has the tabs "Tâches", "Projets" (move a project) and "Processus". A task's page
   links its card, its pull request and the workspace where the work can be tried.
 - A reviewed task has a "Publier…" button. A window sums up what will be sent (repository, branch,
@@ -84,7 +86,7 @@ checks its list of commands, its permissions, its content security policy and it
 
 The window reads everything again every minute while it is visible, and at once when you come back to it
 after more than 30 seconds. What is shown stays until the answer, and the time of the last reading is at the top,
-with an "Actualiser" button to read at once. The settings are not read again: a change made to their
+and the menu has an "Actualiser" button to read at once. The settings are not read again: a change made to their
 files outside the application shows after the next action, or at the next start.
 
 ## Alerts, icon and background

@@ -581,7 +581,7 @@ tbody th .wrap {
   flex-direction: column;
   position: relative;
   width: var(--sidebar-now, var(--sidebar-w));
-  padding: 14px 0;
+  padding: 0 0 14px;
   border-right: 1px solid var(--color-divider);
   background: var(--color-surface);
 }
@@ -689,19 +689,91 @@ tbody th .wrap {
   border-top: 1px solid var(--color-divider);
 }
 
-/* The sections scroll, the search and the edge stay. */
+.sidebar-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  box-sizing: border-box;
+  height: var(--titlebar-h);
+  padding: 0 8px;
+  border-bottom: 1px solid var(--color-divider);
+  background: var(--color-chrome);
+}
+
+.sidebar-bar button {
+  width: 30px;
+  height: 30px;
+}
+
+.sidebar-bar .icon {
+  width: 18px;
+  height: 18px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .turning .icon {
+    animation: turn 0.35s linear infinite;
+  }
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* The notch: two buttons to a line. */
+.sidebar.folded .sidebar-bar {
+  flex-wrap: wrap;
+  justify-content: center;
+  height: auto;
+  padding: 7px 0;
+}
+
+.sidebar.folded .sidebar-bar button {
+  width: 27px;
+  height: 27px;
+}
+
+/* The bar and the search stay, the sections scroll. */
 .sidebar ul {
   flex: 1;
   min-height: 0;
-  /* Room for the outline of the focus, which the scrolling box would cut. */
-  margin: -5px 0;
-  padding: 5px 12px 5px 0;
+  margin-right: 12px;
+  padding: 10px 0 5px;
+  border-top: 1px solid var(--color-divider);
   overflow: hidden auto;
 }
 
+/* One line, whatever the width the edge leaves. */
 .sidebar .search {
   flex: none;
-  margin-right: 12px;
+  margin: 10px 8px 10px 0;
+  padding: 0 5px 0 14px;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.sidebar .search kbd {
+  padding: 0 3px;
+}
+
+/* It never stays selected: lit like the current entry under the pointer, without its tube. */
+.sidebar .search:is(:hover, :focus-visible) {
+  background: none;
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.sidebar .search:is(:hover, :focus-visible)::before {
+  background: none;
+}
+
+.sidebar .search:is(:hover, :focus-visible) .icon {
+  color: var(--color-neon);
+  filter: var(--neon-picture);
 }
 
 /* The right edge is dragged: wider than its line, and lit under the pointer. */
@@ -755,7 +827,7 @@ tbody th .wrap {
 
 /* The notch: the pictures alone, their words stay for who reads the page. */
 .sidebar.folded ul {
-  padding-right: 0;
+  margin-right: 0;
 }
 
 .sidebar.folded .search {

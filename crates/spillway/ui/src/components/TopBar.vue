@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Above every screen: back inside the window, where the screen sits, and the notifications.
+// Above every screen: where the screen sits, and the notifications.
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from "reka-ui";
 import { computed, ref, watch } from "vue";
 
@@ -21,8 +21,6 @@ const SHOWN = 5;
 const props = defineProps<{
   client: DataClient;
   news: News[];
-  /** Whether a screen of this window is behind this one. */
-  back: boolean;
   /** The screen this one belongs to, when it is not a section itself. */
   parent: { label: string; href: string } | null;
   /** When what is shown was read; `null`: nothing is yet. */
@@ -35,7 +33,7 @@ const props = defineProps<{
   /** Whether the help panel is open; `null`: the screen has none. */
   help: boolean | null;
 }>();
-defineEmits<{ refresh: []; help: [] }>();
+defineEmits<{ help: [] }>();
 
 const unread = computed(() => props.news.filter((i) => !i.read));
 const open = ref(false);
@@ -61,8 +59,6 @@ function closed(event: Event): void {
   if (going) event.preventDefault();
 }
 
-const goBack = () => history.back();
-
 const perform = usePerform();
 const failure = ref<Explained | null>(null);
 async function markAll(): Promise<void> {
@@ -77,9 +73,6 @@ async function markAll(): Promise<void> {
 
 <template>
   <header class="topbar">
-    <BaseButton v-if="back" look="ghost" :name="text.backName" @click="goBack">
-      <span aria-hidden="true">←</span> {{ text.back }}
-    </BaseButton>
     <nav v-if="parent" class="crumbs" :aria-label="text.breadcrumb">
       <ol>
         <li><a :href="parent.href">{{ parent.label }}</a></li>
@@ -89,7 +82,6 @@ async function markAll(): Promise<void> {
       <span v-if="readAt" :class="missed ? 'reason' : 'detail'">
         {{ missed ? text.readMissed : text.readAt }} <time :datetime="readAt">{{ shortTime(readAt) }}</time>
       </span>
-      <BaseButton look="ghost" :unavailable="refreshing" @click="$emit('refresh')">{{ text.refresh }}</BaseButton>
       <span role="status" class="visually-hidden">{{ said }}</span>
     </div>
     <BaseButton
