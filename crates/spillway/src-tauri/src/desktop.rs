@@ -16,8 +16,8 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, Tray
 use tauri::{AppHandle, Manager, Wry};
 
 /// The application for the system: also `identifier` in `tauri.conf.json`.
-#[cfg(windows)]
-const IDENTIFIER: &str = "dev.spillway.desktop";
+#[cfg(any(windows, target_os = "linux"))]
+pub const IDENTIFIER: &str = "dev.spillway.desktop";
 
 /// The window reads the environments when it opens: the first watch comes after.
 const FIRST: Duration = Duration::from_secs(10);

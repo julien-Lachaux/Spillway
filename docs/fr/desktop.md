@@ -327,9 +327,9 @@ demandent les scripts de compilation (ils la nomment en échouant), donné dans 
 
 ## Dépendances
 
-`tauri`, `tauri-build` et `tauri-plugin-single-instance` sont épinglés à une version exacte. Sous Linux, les
-alertes passent par la crate `dbus` que `tauri` utilise déjà ; `tauri-winrt-notification` et `winreg` ne servent
-que sous Windows. La CI lance `cargo deny` sur les deux fichiers de
+`tauri` et `tauri-build` sont épinglés à une version exacte. Sous Linux, les alertes, et un second lancement
+qui montre la fenêtre du premier, passent par la crate `dbus` que `tauri` utilise déjà ;
+`tauri-winrt-notification`, `winreg` et `windows-sys` ne servent que sous Windows. La CI lance `cargo deny` sur les deux fichiers de
 verrou avec `.github/deny.toml`.
 
 Le `Cargo.lock` de la coque verrouille aussi les dépendances des crates du workspace qu'elle utilise : un
@@ -340,4 +340,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 35ffb9da6f1e40c9fa2db4815b295ebc58906754 -->
+<!-- translates: 375829da3bd54e688e29d3eac6c6f3f46627bdd2 -->
