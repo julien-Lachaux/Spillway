@@ -71,6 +71,8 @@ struct Machine {
     up_fails: bool,
     /// The clone is in no group.
     ungrouped: bool,
+    /// Another repository is cloned under the same name, in a group that comes first.
+    namesake: bool,
     /// The runner it uses, the rules file, and what the forge has.
     runner: Option<&'static str>,
     rules: Option<String>,
@@ -153,12 +155,26 @@ impl Environments for Fake {
                 "usage": {"workspaces": machine.workspaces.len()},
                 "auto_update": "off", "update": null, "operator_set": true, "warnings": []
             }),
-            "repo.list" => json!({"repositories": [{
-                "project": if machine.ungrouped { "demo" } else { "group/demo" }, "forge": "github.com", "dir": "/r",
-                "remote": "github/acme/demo-site", "default_branch": "main",
-                "key": {"fingerprint": "SHA256:x"}, "has_up_command": false,
-                "min_version": null, "last_fetch": null,
-                "isolation_required": machine.isolation}]}),
+            "repo.list" => {
+                let clone = |project: &str, remote: &str| {
+                    json!({
+                        "project": project, "forge": "github.com", "dir": "/r",
+                        "remote": remote, "default_branch": "main",
+                        "key": {"fingerprint": "SHA256:x"}, "has_up_command": false,
+                        "min_version": null, "last_fetch": null,
+                        "isolation_required": machine.isolation})
+                };
+                let project = if machine.ungrouped {
+                    "demo"
+                } else {
+                    "group/demo"
+                };
+                let mut all = vec![clone(project, "github/acme/demo-site")];
+                if machine.namesake {
+                    all.insert(0, clone("a-group/demo", "github/other/demo"));
+                }
+                json!({ "repositories": all })
+            }
             "provider.check" => {
                 let providers: Vec<_> = machine
                     .providers
@@ -863,6 +879,30 @@ fn an_approval_names_the_repository_the_attempt_names() {
         assert_eq!(s.repo, "acme/demo-site");
         assert!(a.is_of(&s.task, &s.repo));
     }
+}
+
+#[test]
+fn two_projects_of_the_same_name_are_never_guessed() {
+    let w = World::new();
+    w.fake.change("one", |m| m.namesake = true);
+    w.fake.change("two", |m| m.down = true);
+    let id = w.add(1, 1);
+    w.tick();
+    let task = w.task(&id);
+    assert_eq!(
+        (task.state, task.waiting_reason),
+        (State::Waiting, Some(WaitingReason::Operator))
+    );
+    assert!(w.fake.called("workspace.up").is_empty());
+    let said = &task.log.last().unwrap().message;
+    assert!(said.contains("a-group/demo, group/demo"), "{said}");
+
+    // Another environment that has only one of them takes it.
+    w.fake.change("two", |m| m.down = false);
+    w.later(OPERATOR_SECONDS + 1);
+    w.tick();
+    assert_eq!(w.task(&id).state, State::Running);
+    assert_eq!(w.fake.called("workspace.up")[0].0, "two");
 }
 
 #[test]
