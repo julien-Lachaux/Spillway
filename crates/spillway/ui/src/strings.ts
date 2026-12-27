@@ -2544,7 +2544,7 @@ export const briefText = {
   noAnswer: "Répondez, ou cochez « Décider plus tard ».",
   refused: {
     unfinished_quote: "Il manque un guillemet fermant.",
-    shell_syntax: "La commande est lancée sans shell : « && », « | » ou « > » n'y marchent pas. Mettez-les dans un script du projet.",
+    shell_syntax: "La commande est lancée sans shell : « && », « | », « > », « $VAR » ou « VAR=valeur » devant la commande n'y marchent pas. Mettez-les dans un script du projet.",
     not_valid: "Cette valeur n'est pas acceptée ici.",
     secret_suspected: "Cette réponse ressemble à un secret. Retirez-le.",
     gone: "Ce point n'est plus ouvert.",

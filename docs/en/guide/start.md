@@ -63,7 +63,7 @@ For a new project, once the checks pass, **Décrire le projet** guides you to it
    it back to the model and paste its new answer.
 4. **Points à décider**: answer what the model could not know, or decide it later. An answer to a
    question of the model is added at the end of your text. A command is written on one line and runs
-   without a shell: `&&` or `|` go in a script of the project.
+   without a shell: `&&`, `|` or `$VAR` go in a script of the project.
 5. **Agents déduits**: which agents are active and why, and the commands the project declares. None
    was run; the first run of each asks for your approval. **Créer le dépôt** creates it.
 
