@@ -336,6 +336,18 @@ export function cardId(value: string): string | null {
 /** The orchestrators name a project by its last part, without its group. */
 export const shortName = (project: string): string => project.slice(project.lastIndexOf("/") + 1);
 
+/** What an orchestrator that manages the project calls it; `undefined`: this one does not. */
+export const managedName = (orchestrator: Orchestrator, project: string): string | undefined =>
+  orchestrator.projects.find((name) => name === shortName(project));
+
+/** The project of this identifier, else the only one an orchestrator can call by this name. */
+export function projectNamed<P extends { id: string }>(projects: P[], name: string): P | null {
+  const exact = projects.find((p) => p.id === name);
+  if (exact) return exact;
+  const short = projects.filter((p) => shortName(p.id) === name);
+  return short.length === 1 ? short[0]! : null;
+}
+
 export const rulesOf = (all: ProjectRules[], project: string): ProjectRules | null =>
   all.find((p) => p.project === project) ?? all.find((p) => p.project === shortName(project)) ?? null;
 

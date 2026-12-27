@@ -263,11 +263,12 @@ impl<F: Fleet> App<F> {
         if !found.workspaces.is_empty() {
             return Err(refuse("repo_in_use", "the project has workspaces", None));
         }
-        // It knows the project by its identifier, which is about to change.
+        let name = project.rsplit('/').next().unwrap_or(project);
+        // Not moved under an orchestrator, which names the project without its group.
         let managing = self
             .orchestrators()?
             .into_iter()
-            .find(|o| o.projects.iter().any(|p| p == project));
+            .find(|o| o.projects.iter().any(|p| p == name));
         if let Some(managing) = managing {
             return Err(refuse(
                 "project_managed",
@@ -275,7 +276,6 @@ impl<F: Fleet> App<F> {
                 Some(&managing.environment),
             ));
         }
-        let name = project.rsplit('/').next().unwrap_or(project);
         let moved = group.map_or(name.to_string(), |group| format!("{group}/{name}"));
         let ask_move = |environment: &str, project: &str, group: Option<&str>| {
             let args = Map::from_iter([

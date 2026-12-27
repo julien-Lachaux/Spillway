@@ -13,7 +13,7 @@ import type { DataClient } from "../data/client";
 import values from "../data/task-values.json";
 import type { Orchestrator } from "../data/types";
 import { topByDefault, topOf, useMatrix } from "../matrix";
-import { cardId, repositoryOf, type Project } from "../model";
+import { cardId, projectNamed, repositoryOf, type Project } from "../model";
 import { href } from "../route";
 import { formText, levelName, levelText, taskType, text } from "../strings";
 
@@ -47,9 +47,7 @@ const target = computed(() => targets.value[form.target]);
 /** Where the project is cloned; the orchestrator checks its own list. */
 const environments = computed(
   () =>
-    props.projects
-      .find((p) => p.id === target.value?.project)
-      ?.clones.map((c) => c.environment.name) ?? [],
+    projectNamed(props.projects, target.value?.project ?? "")?.clones.map((c) => c.environment.name) ?? [],
 );
 /** What the operator chose for this project; `null`: nothing yet. */
 const chosen = ref<string | null>(null);
