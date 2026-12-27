@@ -9,6 +9,7 @@ import BaseCard from "../components/BaseCard.vue";
 import BriefOutcome from "../components/BriefOutcome.vue";
 import BriefPoints from "../components/BriefPoints.vue";
 import FailureNote from "../components/FailureNote.vue";
+import FormField from "../components/FormField.vue";
 import GuidedSteps from "../components/GuidedSteps.vue";
 import LockedKey from "../components/LockedKey.vue";
 import TechnicalDetail from "../components/TechnicalDetail.vue";
@@ -18,6 +19,7 @@ import { explain, type Explained } from "../failure";
 import { href, replace } from "../route";
 import { briefProblem, briefText as say, guidedText, projectFormText, text } from "../strings";
 import StateSign from "../components/StateSign.vue";
+import TextInput from "../components/TextInput.vue";
 
 const props = defineProps<{ client: DataClient; repository: string }>();
 const emit = defineEmits<{ leave: [] }>();
@@ -251,18 +253,23 @@ onMounted(() =>
           <template v-if="!reading"></template>
           <form v-else-if="step === 'idea'" class="form" @submit.prevent="next">
             <p class="say">{{ say.ideaLead }}</p>
-            <label :for="`${id}-idea`">{{ say.idea }}</label>
-            <textarea
-              :id="`${id}-idea`"
-              ref="idea"
-              v-model="form.idea"
-              rows="9"
-              maxlength="60000"
-              :aria-invalid="refused !== '' || suspicious.length > 0"
-              :aria-describedby="[refused && `${id}-refused`, suspicious.length && `${id}-secret`, `${id}-hint`].filter(Boolean).join(' ')"
-            ></textarea>
-            <p :id="`${id}-hint`" class="detail">{{ say.ideaHint(creation?.public === true) }}</p>
-            <p v-if="refused" :id="`${id}-refused`" role="alert" class="reason">{{ refused }}</p>
+            <FormField
+              :label="say.idea"
+              :hint="say.ideaHint(creation?.public === true)"
+              :error="refused"
+              :describedby="suspicious.length ? `${id}-secret` : undefined"
+              v-slot="field"
+            >
+              <TextInput
+                multiline
+                v-bind="field"
+                ref="idea"
+                v-model="form.idea"
+                rows="9"
+                maxlength="60000"
+                :aria-invalid="refused !== '' || suspicious.length > 0"
+              />
+            </FormField>
             <div role="status">
               <p v-if="suspicious.length" :id="`${id}-secret`" class="guided-status" data-state="failed">
                 <StateSign level="warning" /> {{ say.suspicious(suspicious) }}
@@ -306,19 +313,24 @@ onMounted(() =>
                 <pre class="brief-text" lang="en" tabindex="0" role="region" :aria-label="say.correctionName">{{ reading.correction }}</pre>
               </details>
             </BaseCard>
-            <label :for="`${id}-answer`">{{ problems.length ? say.newAnswer : say.steps.answer }}</label>
-            <textarea
-              :id="`${id}-answer`"
-              ref="answer"
-              v-model="form.answer"
-              class="mono"
-              rows="12"
-              spellcheck="false"
-              :aria-invalid="refused !== '' || (result !== null && !result.defined)"
-              :aria-describedby="[refused && `${id}-refused`, problems.length && `${id}-problems`, `${id}-hint`].filter(Boolean).join(' ')"
-            ></textarea>
-            <p :id="`${id}-hint`" class="detail">{{ say.answerHint }}</p>
-            <p v-if="refused" :id="`${id}-refused`" role="alert" class="reason">{{ refused }}</p>
+            <FormField
+              :label="problems.length ? say.newAnswer : say.steps.answer"
+              :hint="say.answerHint"
+              :error="refused"
+              :describedby="problems.length ? `${id}-problems` : undefined"
+              v-slot="field"
+            >
+              <TextInput
+                multiline
+                v-bind="field"
+                ref="answer"
+                v-model="form.answer"
+                class="mono"
+                rows="12"
+                spellcheck="false"
+                :aria-invalid="refused !== '' || (result !== null && !result.defined)"
+              />
+            </FormField>
             <p class="actions">
               <BaseButton v-if="result?.defined" ref="main" type="submit" large look="primary" :unavailable="busy !== ''">{{ guidedText.next }}</BaseButton>
               <BaseButton v-else type="submit" large :look="!problems.length ? 'primary' : undefined" :unavailable="busy !== ''">{{ say.check }}</BaseButton>

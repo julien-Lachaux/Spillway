@@ -16,6 +16,8 @@ import { CommandFailure, explain, type Explained } from "../failure";
 import { approvalText, text } from "../strings";
 import BaseBanner from "./BaseBanner.vue";
 import BaseButton from "./BaseButton.vue";
+import FormField from "./FormField.vue";
+import TextInput from "./TextInput.vue";
 
 const props = defineProps<{
   title: string;
@@ -34,7 +36,7 @@ const props = defineProps<{
 const emit = defineEmits<{ close: [] }>();
 
 const id = useId();
-const field = useTemplateRef<HTMLInputElement>("field");
+const passphraseField = useTemplateRef<{ focus(): void }>("passphrase-field");
 const passphrase = ref("");
 const busy = ref(false);
 const failure = shallowRef<Explained | null>(null);
@@ -57,7 +59,7 @@ async function submit(): Promise<void> {
   wrong.value = props.unlock === "passphrase" && passphrase.value === "";
   if (wrong.value) {
     failure.value = { text: approvalText.passphraseMissing, detail: null };
-    field.value?.focus();
+    passphraseField.value?.focus();
     return;
   }
   const given = props.unlock === "passphrase" ? passphrase.value : undefined;
@@ -70,7 +72,7 @@ async function submit(): Promise<void> {
     failure.value = explain(error);
     wrong.value = error instanceof CommandFailure && error.code === "passphrase_refused";
     await nextTick();
-    field.value?.focus();
+    passphraseField.value?.focus();
   } finally {
     busy.value = false;
   }
@@ -89,21 +91,20 @@ async function submit(): Promise<void> {
         <form class="form" novalidate @submit.prevent="submit">
           <slot name="form" />
           <template v-if="unlock === 'passphrase'">
-            <label :for="id">{{ approvalText.passphrase }}</label>
-            <input
-              :id="id"
-              ref="field"
-              v-model="passphrase"
-              type="password"
-              autocomplete="off"
-              autocapitalize="off"
-              spellcheck="false"
-              required
-              :readonly="busy"
-              :aria-invalid="wrong"
-              :aria-describedby="failure ? `${id}-help ${id}-failure` : `${id}-help`"
-            />
-            <p :id="`${id}-help`" class="detail">{{ help }}</p>
+            <FormField :label="approvalText.passphrase" :hint="help" :describedby="failure ? `${id}-failure` : undefined" v-slot="field">
+              <TextInput
+                v-bind="field"
+                ref="passphrase-field"
+                v-model="passphrase"
+                type="password"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                required
+                :readonly="busy"
+                :aria-invalid="wrong"
+              />
+            </FormField>
           </template>
           <BaseBanner v-else-if="unlock === 'agent'" severity="info">
             <p><strong>{{ approvalText.agentTitle }}</strong> {{ approvalText.agentDetail }}</p>

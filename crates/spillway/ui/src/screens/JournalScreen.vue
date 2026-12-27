@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, useId } from "vue";
+import { computed, ref } from "vue";
 
 import BaseBanner from "../components/BaseBanner.vue";
 import BaseButton from "../components/BaseButton.vue";
+import FormField from "../components/FormField.vue";
 import SelectBox from "../components/SelectBox.vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, ProjectRules, TrackedTask } from "../data/types";
@@ -41,7 +42,6 @@ const holds = (environment: string, slug: string) =>
 const titleOf = ({ project, rule }: { project: string; rule: string }) =>
   rulesOf(props.rules, project)?.rules.find((r) => r.name === rule)?.title ?? null;
 const filters = ref({ environment: "", project: "", agent: "", event: "", level: "" });
-const id = useId();
 const first = ref<{ focus(): void }[]>([]);
 
 const distinct = (values: (string | null)[]) =>
@@ -124,13 +124,14 @@ const origin = (line: (typeof lines.value)[number]) =>
     <template v-else>
       <div class="filters">
         <p v-for="choice in choices" :key="choice.key">
-          <label :for="`${id}-${choice.key}`">{{ choice.label }}</label>
-          <SelectBox
-            :id="`${id}-${choice.key}`"
-            ref="first"
-            v-model="filters[choice.key]"
-            :options="[{ value: '', label: choice.all }, ...choice.options.map((o) => ({ value: o[0]!, label: o[1]! }))]"
-          />
+          <FormField :label="choice.label" v-slot="field">
+            <SelectBox
+              v-bind="field"
+              ref="first"
+              v-model="filters[choice.key]"
+              :options="[{ value: '', label: choice.all }, ...choice.options.map((o) => ({ value: o[0]!, label: o[1]! }))]"
+            />
+          </FormField>
         </p>
         <p role="status" class="detail">{{ text.eventCount(shown.length) }}</p>
       </div>

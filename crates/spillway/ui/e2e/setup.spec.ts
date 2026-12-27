@@ -30,8 +30,10 @@ for (const [address, why, tied] of [
     await field.fill(address);
     await page.getByRole("button", { name: "Tester la connexion" }).press("Enter");
     await expect(page.getByRole("alert")).toHaveText(why);
-    await expect(field).toHaveAttribute("aria-invalid", String(tied));
-    if (tied) await expect(field).toBeFocused();
+    if (tied) {
+      await expect(field).toHaveAttribute("aria-invalid", "true");
+      await expect(field).toBeFocused();
+    } else await expect(field).not.toHaveAttribute("aria-invalid", "true");
     expect(await axeViolations(page)).toEqual([]);
   });
 }

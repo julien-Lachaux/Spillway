@@ -21,6 +21,7 @@ import { href, replace } from "../route";
 import { regroupText as words, text } from "../strings";
 import BaseButton from "./BaseButton.vue";
 import FailureNote from "./FailureNote.vue";
+import FormField from "./FormField.vue";
 import SelectBox from "./SelectBox.vue";
 
 const props = defineProps<{ client: DataClient; project: Project; groups: string[]; orchestrators: Orchestrator[] }>();
@@ -82,8 +83,9 @@ async function apply(): Promise<void> {
         <DialogTitle>{{ words.title(project.id) }}</DialogTitle>
         <DialogDescription>{{ words.about }}</DialogDescription>
         <form class="form" @submit.prevent="apply">
-          <label :for="id">{{ text.group }}</label>
-          <SelectBox :id="id" v-model="chosen" :options="options" />
+          <FormField :label="text.group" v-slot="field">
+            <SelectBox v-bind="field" v-model="chosen" :options="options" />
+          </FormField>
           <p v-if="refused" :id="`${id}-why`" class="reason">{{ refused }}</p>
           <p v-if="failure"><FailureNote :failure="failure" /></p>
           <p class="dialog-actions">

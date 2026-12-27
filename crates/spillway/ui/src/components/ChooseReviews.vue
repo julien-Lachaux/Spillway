@@ -11,6 +11,7 @@ import { reviewsText as words, text } from "../strings";
 import BaseBanner from "./BaseBanner.vue";
 import BaseButton from "./BaseButton.vue";
 import FailureNote from "./FailureNote.vue";
+import FormField from "./FormField.vue";
 import LockedKey from "./LockedKey.vue";
 import SelectBox from "./SelectBox.vue";
 
@@ -119,14 +120,14 @@ function leave(event: Event): void {
         <form class="form" @submit.prevent="apply">
           <template v-if="form">
             <template v-for="kind in kinds" :key="kind">
-              <label :for="`${id}-${kind}`">{{ words.field[kind] }}</label>
-              <SelectBox
-                :id="`${id}-${kind}`"
-                :model-value="chosen[kind]"
-                :options="options(kind)"
-                :aria-describedby="kind === 'security' ? `${id}-hint` : undefined"
-                @update:model-value="picked = { ...picked, [kind]: $event }"
-              />
+              <FormField :label="words.field[kind]" :describedby="kind === 'security' ? `${id}-hint` : undefined" v-slot="field">
+                <SelectBox
+                  v-bind="field"
+                  :model-value="chosen[kind]"
+                  :options="options(kind)"
+                  @update:model-value="picked = { ...picked, [kind]: $event }"
+                />
+              </FormField>
             </template>
             <p :id="`${id}-hint`" class="detail">{{ words.hint }}</p>
             <p class="detail">{{ words.note }}</p>

@@ -3,6 +3,7 @@ import { DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } f
 import { computed, nextTick, ref, useId, watch } from "vue";
 
 import { text } from "../strings";
+import TextInput from "./TextInput.vue";
 
 export interface Entry {
   label: string;
@@ -61,9 +62,8 @@ function closed(event: Event): void {
       <DialogOverlay class="overlay" />
       <DialogContent class="dialog palette" :aria-describedby="undefined" @close-auto-focus="closed">
         <DialogTitle class="visually-hidden">{{ text.palette }}</DialogTitle>
-        <input
+        <TextInput
           v-model="query"
-          type="text"
           role="combobox"
           aria-autocomplete="list"
           aria-expanded="true"

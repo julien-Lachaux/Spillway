@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed, reactive, useId } from "vue";
+import { computed, reactive } from "vue";
 
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot } from "../data/types";
 import { useLoad } from "../load";
 import { envSettingsText, text } from "../strings";
 import BaseCard from "./BaseCard.vue";
+import FormField from "./FormField.vue";
 import SettingDialog from "./SettingDialog.vue";
 import StatePill from "./StatePill.vue";
+import TextInput from "./TextInput.vue";
 
 /** As `spillway-env` checks an address. */
 const ADDRESS = /^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+$/;
@@ -19,7 +21,6 @@ const props = defineProps<{
   blocked?: string;
 }>();
 
-const id = useId();
 const status = useLoad(async () =>
   props.environment.status === "ok" ? props.client.identityStatus(props.environment.name) : null,
 );
@@ -63,19 +64,22 @@ const placeholder = (forge: (typeof FORGES)[number]) =>
       >
         <p class="detail">{{ envSettingsText.identityBoth }}</p>
         <div v-for="forge in FORGES" :key="forge" class="field">
-          <label :for="`${id}-${forge}`">{{ envSettingsText.addressLabel[forge] }}</label>
-          <input
-            :id="`${id}-${forge}`"
-            v-model.trim="typed[forge]"
-            type="email"
-            required
-            autocomplete="off"
-            spellcheck="false"
-            :placeholder="placeholder(forge)"
-            :aria-invalid="invalid(typed[forge])"
-            :aria-describedby="`${id}-${forge}-why`"
-          />
-          <p :id="`${id}-${forge}-why`" class="reason">{{ invalid(typed[forge]) ? envSettingsText.addressInvalid : "" }}</p>
+          <FormField
+            :label="envSettingsText.addressLabel[forge]"
+            live
+            :error="invalid(typed[forge]) ? envSettingsText.addressInvalid : undefined"
+            v-slot="field"
+          >
+            <TextInput
+              v-bind="field"
+              v-model.trim="typed[forge]"
+              type="email"
+              required
+              autocomplete="off"
+              spellcheck="false"
+              :placeholder="placeholder(forge)"
+            />
+          </FormField>
         </div>
         <p class="detail">{{ envSettingsText.noreply }}</p>
       </SettingDialog>

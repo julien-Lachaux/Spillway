@@ -9,7 +9,7 @@ import {
   DialogRoot,
   DialogTitle,
 } from "reka-ui";
-import { onMounted, ref, shallowRef, useId, useTemplateRef } from "vue";
+import { onMounted, ref, shallowRef, useTemplateRef } from "vue";
 
 import type { DataClient } from "../data/client";
 import type { PublicationRecap, TrackedTask } from "../data/types";
@@ -17,12 +17,13 @@ import { explain, type Explained } from "../failure";
 import { publishText as words, text } from "../strings";
 import BaseButton from "./BaseButton.vue";
 import FailureNote from "./FailureNote.vue";
+import FormField from "./FormField.vue";
+import TextInput from "./TextInput.vue";
 
 const props = defineProps<{ client: DataClient; tracked: TrackedTask }>();
 const emit = defineEmits<{ close: []; publish: [title: string, commit: string] }>();
 
-const id = useId();
-const field = useTemplateRef<HTMLInputElement>("field");
+const titleField = useTemplateRef<{ focus(): void }>("title-field");
 const title = ref(props.tracked.task.title);
 const missing = ref(false);
 const recap = shallowRef<PublicationRecap | null>(null);
@@ -40,7 +41,7 @@ function submit(): void {
   // Never without having shown what leaves.
   if (!recap.value) return;
   missing.value = title.value.trim() === "";
-  if (missing.value) field.value?.focus();
+  if (missing.value) titleField.value?.focus();
   else emit("publish", title.value.trim(), recap.value.commit);
 }
 
@@ -56,19 +57,16 @@ const counted = ({ commits, files, added, removed }: PublicationRecap) =>
         <DialogTitle>{{ words.dialogTitle }}</DialogTitle>
         <DialogDescription>{{ words.dialogLead }}</DialogDescription>
         <form class="form" novalidate @submit.prevent="submit">
-          <label :for="id">{{ words.title }}</label>
-          <input
-            :id="id"
-            ref="field"
-            v-model="title"
-            type="text"
-            maxlength="200"
-            autocomplete="off"
-            required
-            :aria-invalid="missing"
-            :aria-describedby="missing ? `${id}-missing` : undefined"
-          />
-          <p v-if="missing" :id="`${id}-missing`" role="alert" class="reason">{{ words.titleMissing }}</p>
+          <FormField :label="words.title" :error="missing ? words.titleMissing : undefined" v-slot="field">
+            <TextInput
+              v-bind="field"
+              ref="title-field"
+              v-model="title"
+              maxlength="200"
+              autocomplete="off"
+              required
+            />
+          </FormField>
           <dl v-if="recap" class="recap">
             <dt>{{ words.repository }}</dt>
             <dd class="mono">{{ recap.repository }}</dd>

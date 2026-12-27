@@ -7,6 +7,8 @@ import DocumentationPage from "../documentation/DocumentationPage.vue";
 import { language, search, type Place } from "../documentation/pages";
 import { href } from "../route";
 import { documentationText } from "../strings";
+import FormField from "../components/FormField.vue";
+import TextInput from "../components/TextInput.vue";
 
 defineProps<{ client: DataClient; place: Place; version: string | null }>();
 const emit = defineEmits<{ go: [to: Place] }>();
@@ -20,8 +22,9 @@ const count = computed(() => found.value.reduce((sum, part) => sum + part.pages.
 <template>
   <div class="docs">
     <nav class="doc-nav" :aria-label="said.pages" :lang="language">
-      <label class="visually-hidden" for="doc-search">{{ said.search }}</label>
-      <input id="doc-search" v-model="query" type="text" autocomplete="off" :placeholder="said.search" />
+      <FormField id="doc-search" :label="said.search" label-hidden v-slot="field">
+        <TextInput v-bind="field" v-model="query" autocomplete="off" :placeholder="said.search" />
+      </FormField>
       <p role="status" :class="count ? 'visually-hidden' : 'detail'">{{ query.trim() ? said.found(count) : "" }}</p>
       <template v-for="part in found" :key="part.title">
         <h2>{{ part.title }}</h2>

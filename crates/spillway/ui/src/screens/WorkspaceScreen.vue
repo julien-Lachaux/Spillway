@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import BaseBanner from "../components/BaseBanner.vue";
 import BaseCard from "../components/BaseCard.vue";
+import FormField from "../components/FormField.vue";
 import PageHeader from "../components/PageHeader.vue";
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
 
@@ -17,7 +18,7 @@ import TechnicalDetail from "../components/TechnicalDetail.vue";
 import WorkStatus from "../components/WorkStatus.vue";
 import type { DataClient } from "../data/client";
 import type { Collected, EnvironmentSnapshot, TrackedTask, Workspace } from "../data/types";
-import { computed, ref, useId } from "vue";
+import { computed, ref } from "vue";
 import { environmentReason, workspaceReason } from "../failure";
 import { dateTime } from "../format";
 import { useLoad } from "../load";
@@ -73,7 +74,6 @@ const creator = computed(() =>
   props.workspace.created_by === "operator" ? text.byOperator : text.byAgent(props.workspace.created_by),
 );
 const source = ref("");
-const sourceId = useId();
 const sources = computed(() => [...new Set((logs.value ?? []).map((l) => l.container))].sort());
 const lines = computed(() =>
   (logs.value ?? []).filter((l) => source.value === "" || l.container === source.value),
@@ -210,12 +210,13 @@ const lines = computed(() =>
     <!-- Output of the project's containers: plain text only, never markup. -->
     <template v-else>
       <p class="log-filter">
-        <label :for="sourceId">{{ text.logSource }}</label>
-        <SelectBox
-          :id="sourceId"
-          v-model="source"
-          :options="[{ value: '', label: text.allSources }, ...sources.map((name) => ({ value: name, label: name }))]"
-        />
+        <FormField :label="text.logSource" v-slot="field">
+          <SelectBox
+            v-bind="field"
+            v-model="source"
+            :options="[{ value: '', label: text.allSources }, ...sources.map((name) => ({ value: name, label: name }))]"
+          />
+        </FormField>
         <span class="detail">{{ workspaceText.lastLines }}</span>
       </p>
       <pre class="log" role="log" tabindex="0" :aria-label="text.logsLabel"><template v-for="(line, index) in lines" :key="index">{{ line.time }} {{ line.container }} {{ line.text + "\n" }}</template></pre>

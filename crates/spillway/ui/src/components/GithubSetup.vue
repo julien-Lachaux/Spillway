@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The guided setup of the GitHub account: create the app, give its client id, link, install.
-import { computed, nextTick, onMounted, onUnmounted, ref, useId, useTemplateRef, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from "vue";
 
 import type { DataClient } from "../data/client";
 import type { GithubAccess, GithubApp, GithubCode, GithubPage } from "../data/types";
@@ -8,10 +8,12 @@ import { explain } from "../failure";
 import { setupTopic } from "../documentation/topics";
 import { judge, pageOf, setupSteps, type InstallProblem, type SetupStep } from "../github-setup";
 import { githubSetupText as words } from "../strings";
+import FormField from "./FormField.vue";
 import GuidedEnd from "./GuidedEnd.vue";
 import GuidedPicture from "./GuidedPicture.vue";
 import GuidedStep, { type GuidedCopy, type GuidedState } from "./GuidedStep.vue";
 import GuidedSteps from "./GuidedSteps.vue";
+import TextInput from "./TextInput.vue";
 
 const props = defineProps<{
   client: DataClient;
@@ -47,8 +49,7 @@ const access = ref(props.access);
 /** What the installation lacks: `null` once there is a good one. */
 const problem = ref<InstallProblem | null>(judge(props.access));
 
-const field = useTemplateRef("field");
-const id = useId();
+const clientField = useTemplateRef("client-field");
 
 /** Changes with the step: an answer that comes after it is dropped. */
 let turn = 0;
@@ -168,7 +169,7 @@ async function checkClient(): Promise<void> {
     show("failed", given ? words.steps.client.malformed : words.steps.client.empty);
   }
   await nextTick();
-  field.value?.focus();
+  clientField.value?.focus();
 }
 
 async function askCode(): Promise<void> {
@@ -280,19 +281,17 @@ const todo = computed<string[]>(() => {
         @check="waitForInstallation"
       >
         <form v-if="step === 'client'" class="form" @submit.prevent="checkClient">
-          <label :for="`${id}-client`">{{ words.clientId }}</label>
-          <input
-            :id="`${id}-client`"
-            ref="field"
-            v-model="typed"
-            type="text"
-            maxlength="100"
-            autocomplete="off"
-            spellcheck="false"
-            :aria-invalid="state === 'failed'"
-            :aria-describedby="`${id}-hint`"
-          />
-          <p :id="`${id}-hint`" class="detail">{{ words.clientHint }}</p>
+          <FormField :label="words.clientId" :hint="words.clientHint" v-slot="field">
+            <TextInput
+              v-bind="field"
+              ref="client-field"
+              v-model="typed"
+              maxlength="100"
+              autocomplete="off"
+              spellcheck="false"
+              :aria-invalid="state === 'failed'"
+            />
+          </FormField>
         </form>
         <template #picture>
           <GuidedPicture v-if="step === 'app'" address="github.com/settings/apps/new" :caption="words.steps.app.picture">

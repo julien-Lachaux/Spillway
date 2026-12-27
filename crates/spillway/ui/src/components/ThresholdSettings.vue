@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, reactive, ref, useId, watch } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 
 import type { Configuration, EnvironmentSnapshot, Settings } from "../data/types";
 import { text } from "../strings";
 import BaseButton from "./BaseButton.vue";
 import BaseCard from "./BaseCard.vue";
+import FormField from "./FormField.vue";
+import TextInput from "./TextInput.vue";
 
 const props = defineProps<{
   configuration: Configuration;
@@ -13,7 +15,6 @@ const props = defineProps<{
 }>();
 
 const measures = ["cpu", "memory"] as const;
-const id = useId();
 const global = reactive({ ...props.configuration.thresholds });
 /** What is typed per environment; empty: the global threshold applies. */
 const own = reactive<Record<string, { cpu: number | ""; memory: number | "" }>>({});
@@ -58,8 +59,9 @@ function writeOwn(name: string): Promise<void> {
     <h3>{{ text.globalThresholds }}</h3>
     <form class="inline-form" @submit.prevent="write({ thresholds: { ...global } })">
       <span v-for="measure in measures" :key="measure">
-        <label :for="`${id}-${measure}`">{{ text.thresholdLabel(text.measure[measure]) }}</label>
-        <input :id="`${id}-${measure}`" v-model.number="global[measure]" type="number" min="1" max="100" step="1" required />
+        <FormField :label="text.thresholdLabel(text.measure[measure])" v-slot="field">
+          <TextInput v-bind="field" v-model="global[measure]" type="number" min="1" max="100" step="1" required />
+        </FormField>
       </span>
       <BaseButton type="submit">{{ text.saveThresholds }}</BaseButton>
     </form>
@@ -74,16 +76,17 @@ function writeOwn(name: string): Promise<void> {
         <tr v-for="name in names" :key="name">
           <th scope="row">{{ name }}</th>
           <td v-for="measure in measures" :key="measure">
-            <label :for="`${id}-${measure}-${name}`" class="visually-hidden">{{ text.ownThresholdLabel(text.measure[measure], name) }}</label>
-            <input
-              :id="`${id}-${measure}-${name}`"
-              v-model.number="own[name]![measure]"
-              type="number"
-              min="1"
-              max="100"
-              step="1"
-              :placeholder="text.globalValue(configuration.thresholds[measure])"
-            />
+            <FormField :label="text.ownThresholdLabel(text.measure[measure], name)" label-hidden v-slot="field">
+              <TextInput
+                v-bind="field"
+                v-model="own[name]![measure]"
+                type="number"
+                min="1"
+                max="100"
+                step="1"
+                :placeholder="text.globalValue(configuration.thresholds[measure])"
+              />
+            </FormField>
           </td>
           <td><BaseButton :name="text.saveOwnName(name)" @click="writeOwn(name)">{{ text.saveOwn }}</BaseButton></td>
         </tr>

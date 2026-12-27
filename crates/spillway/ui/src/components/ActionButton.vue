@@ -15,7 +15,10 @@ import { computed, onUnmounted, ref, useId } from "vue";
 import { usePerform } from "../actions";
 import BaseBanner from "./BaseBanner.vue";
 import BaseButton from "./BaseButton.vue";
+import CheckBox from "./CheckBox.vue";
 import FailureNote from "./FailureNote.vue";
+import FormField from "./FormField.vue";
+import TextInput from "./TextInput.vue";
 import { explain, type Explained } from "../failure";
 import { text } from "../strings";
 
@@ -64,7 +67,6 @@ const open = ref(false);
 const holding = ref(false);
 const status = ref("");
 const typed = ref("");
-const typedId = useId();
 const agreed = ref(false);
 const refused = computed(
   () =>
@@ -180,13 +182,13 @@ async function run(): Promise<void> {
             </ul>
           </template>
           <form v-if="confirm.typed" class="form" @submit.prevent>
-            <label :for="typedId">{{ confirm.typed.label }}</label>
-            <input :id="typedId" v-model="typed" autocomplete="off" spellcheck="false" />
+            <FormField :label="confirm.typed.label" v-slot="field">
+              <TextInput v-bind="field" v-model="typed" autocomplete="off" spellcheck="false" />
+            </FormField>
           </form>
-          <label v-if="confirm.agree" class="check">
-            <input v-model="agreed" type="checkbox" />
+          <CheckBox v-if="confirm.agree" v-model="agreed">
             {{ confirm.agree }}
-          </label>
+          </CheckBox>
           <p class="dialog-actions">
             <AlertDialogCancel as-child><BaseButton>{{ text.cancel }}</BaseButton></AlertDialogCancel>
             <!-- The action closes the question by itself: while something is missing, a button that does not. -->

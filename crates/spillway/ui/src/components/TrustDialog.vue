@@ -11,6 +11,7 @@ import { isShared } from "../model";
 import { trustText as words } from "../strings";
 import { isIsolated } from "../trust";
 import BaseBanner from "./BaseBanner.vue";
+import CheckBox from "./CheckBox.vue";
 import OperatorDialog from "./OperatorDialog.vue";
 
 const props = defineProps<{
@@ -75,7 +76,7 @@ const change = (passphrase: string | undefined) =>
       <p><strong>{{ words.localTitle }}</strong> {{ words.localDetail }}</p>
     </BaseBanner>
     <template v-if="adds" #form>
-      <label class="check"><input v-model="read" type="checkbox" /> {{ words.read }}</label>
+      <CheckBox v-model="read">{{ words.read }}</CheckBox>
     </template>
   </OperatorDialog>
 </template>

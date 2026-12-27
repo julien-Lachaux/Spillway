@@ -1,7 +1,7 @@
 {
   "Button": {
     "kind": "basic",
-    "version": "1.1.1",
+    "version": "1.1.2",
     "status": "stable",
     "parts": [],
     "files": [
@@ -45,11 +45,15 @@
   },
   "Field": {
     "kind": "basic",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "status": "stable",
     "parts": [],
     "files": [
-      "src/components/SelectBox.vue"
+      "src/components/FormField.vue",
+      "src/components/TextInput.vue",
+      "src/components/SelectBox.vue",
+      "src/components/CheckBox.vue",
+      "src/components/ChoiceCard.vue"
     ],
     "selectors": [
       "input",
@@ -61,7 +65,8 @@
       ".select-chevron",
       ".select-popup",
       ".select-option",
-      ".select-check"
+      ".select-check",
+      ".choices"
     ],
     "summary": {
       "fr": "Une saisie avec son libellé au-dessus, et une aide facultative en dessous.",
@@ -69,14 +74,18 @@
     },
     "rules": {
       "fr": [
+        "Écrire `FormField` autour de `TextInput` ou de `SelectBox`, `CheckBox` et `ChoiceCard`, jamais `<label>`, `<input>` ni `<textarea>`.",
         "Le libellé reste visible : pas de texte d’exemple à sa place.",
         "Une erreur s’écrit sous le champ, avec ce qu’il faut corriger ; elle lui est reliée par `aria-describedby`, et le champ porte `aria-invalid`.",
+        "Une erreur vérifiée pendant la saisie (`live`) est annoncée sans interrompre ; les autres le sont tout de suite.",
         "Un secret utilise `type=\"password\"` et n’apparaît dans aucun message.",
         "La bordure fait au moins 3:1 sur le fond : ne pas l’assombrir."
       ],
       "en": [
+        "Write `FormField` around `TextInput` or `SelectBox`, `CheckBox` and `ChoiceCard`, never `<label>`, `<input>` or `<textarea>`.",
         "The label stays visible: no sample text in its place.",
         "An error is written under the field, with what to correct; `aria-describedby` links it, and the field has `aria-invalid`.",
+        "An error checked while typing (`live`) is announced without interrupting; the others are at once.",
         "A secret uses `type=\"password\"` and appears in no message.",
         "The border is at least 3:1 on the ground: do not darken it."
       ]
@@ -506,7 +515,7 @@
   },
   "CommandPalette": {
     "kind": "complex",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "status": "stable",
     "parts": [
       "Dialog",

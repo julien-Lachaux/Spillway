@@ -20,8 +20,11 @@ import { href } from "../route";
 import { agentModeText as words, text } from "../strings";
 import BaseBanner from "./BaseBanner.vue";
 import BaseButton from "./BaseButton.vue";
+import ChoiceCard from "./ChoiceCard.vue";
 import FailureNote from "./FailureNote.vue";
+import FormField from "./FormField.vue";
 import LockedKey from "./LockedKey.vue";
+import TextInput from "./TextInput.vue";
 
 const props = defineProps<{
   client: DataClient;
@@ -189,31 +192,26 @@ async function openRequest(): Promise<void> {
         <form v-if="read" class="form" novalidate @submit.prevent="send">
           <fieldset class="choices">
             <legend class="visually-hidden">{{ words.title }}</legend>
-            <label v-for="one in read.modes" :key="one" class="choice">
-              <input v-model="chosen" type="radio" :name="`${id}-mode`" :value="one" />
-              <span>
-                <strong>{{ words.name[one] }}</strong>
-                <span v-if="one === 'standard'">{{ " " + words.byDefault }}</span>
-                <span v-if="one === read.isolation">{{ " " + words.current }}</span>
-                <span class="detail">{{ words.detail[one] }}</span>
-              </span>
-            </label>
+            <ChoiceCard v-for="one in read.modes" :key="one" v-model="chosen" :name="`${id}-mode`" :value="one">
+              <strong>{{ words.name[one] }}</strong>
+              <span v-if="one === 'standard'">{{ " " + words.byDefault }}</span>
+              <span v-if="one === read.isolation">{{ " " + words.current }}</span>
+              <span class="detail">{{ words.detail[one] }}</span>
+            </ChoiceCard>
           </fieldset>
           <p class="detail">{{ words.requirement }}</p>
           <template v-if="asksImage">
-            <label :for="`${id}-image`">{{ words.imageLabel }}</label>
-            <input
-              :id="`${id}-image`"
-              v-model="image"
-              type="text"
-              class="mono"
-              required
-              spellcheck="false"
-              autocomplete="off"
-              :aria-invalid="!!image.trim() && !pinned"
-              :aria-describedby="`${id}-help`"
-            />
-            <p :id="`${id}-help`" class="detail">{{ words.imageHelp }}</p>
+            <FormField :label="words.imageLabel" :hint="words.imageHelp" v-slot="field">
+              <TextInput
+                v-bind="field"
+                v-model="image"
+                class="mono"
+                required
+                spellcheck="false"
+                autocomplete="off"
+                :aria-invalid="!!image.trim() && !pinned"
+              />
+            </FormField>
           </template>
           <p v-else-if="chosen === 'container' && read.image" class="detail">
             {{ words.imageDeclared }} <code>{{ read.image }}</code>

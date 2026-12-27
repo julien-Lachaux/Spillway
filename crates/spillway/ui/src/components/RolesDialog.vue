@@ -4,6 +4,8 @@ import { computed, reactive, ref, useId, watch } from "vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, Orchestrator, Role, Run } from "../data/types";
 import { envSettingsText, role, roleHelp } from "../strings";
+import CheckBox from "./CheckBox.vue";
+import ChoiceCard from "./ChoiceCard.vue";
 import SettingDialog from "./SettingDialog.vue";
 
 /** `sensei` is what an environment is, not something asked. */
@@ -87,29 +89,25 @@ const held = computed(
       <legend class="visually-hidden">{{ envSettingsText.rolesLegend }}</legend>
       <p v-if="current.includes('sensei')" class="detail">{{ envSettingsText.senseiStays }}</p>
       <div v-for="name in ASKABLE" :key="name" class="field">
-        <label class="choice">
-          <input
-            v-model="chosen[name]"
-            type="checkbox"
-            :aria-labelledby="`${id}-${name}`"
-            :aria-describedby="`${id}-${name}-help ${id}-${name}-why`"
-            :aria-invalid="refusals[name] !== undefined"
-          />
-          <span>
-            <strong :id="`${id}-${name}`">{{ role[name] }}</strong>
-            <span :id="`${id}-${name}-help`" class="detail"> {{ roleHelp[name] }}</span>
-          </span>
-        </label>
+        <ChoiceCard
+          type="checkbox"
+          v-model="chosen[name]"
+          :aria-labelledby="`${id}-${name}`"
+          :aria-describedby="`${id}-${name}-help ${id}-${name}-why`"
+          :aria-invalid="refusals[name] !== undefined"
+        >
+          <strong :id="`${id}-${name}`">{{ role[name] }}</strong>
+          <span :id="`${id}-${name}-help`" class="detail"> {{ roleHelp[name] }}</span>
+        </ChoiceCard>
         <div :id="`${id}-${name}-why`" role="alert">
           <p v-for="why in refusals[name] ?? []" :key="why" class="reason">{{ why }}</p>
         </div>
       </div>
       <template v-if="unknown">
         <p :id="`${id}-unknown`" role="alert" class="reason">{{ envSettingsText.orchestratorUnknown }}</p>
-        <label class="check">
-          <input v-model="confirmed" type="checkbox" :aria-describedby="`${id}-unknown`" />
+        <CheckBox v-model="confirmed" :aria-describedby="`${id}-unknown`">
           {{ envSettingsText.orchestratorConfirm }}
-        </label>
+        </CheckBox>
       </template>
       <p v-if="none" role="alert" class="reason">{{ envSettingsText.keepOneRole }}</p>
     </fieldset>

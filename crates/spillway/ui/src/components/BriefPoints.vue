@@ -4,6 +4,9 @@ import { nextTick, ref, useId } from "vue";
 
 import type { BriefDecision, BriefPoint, BriefReading } from "../data/types";
 import { briefText as say, pointText } from "../strings";
+import CheckBox from "./CheckBox.vue";
+import FormField from "./FormField.vue";
+import TextInput from "./TextInput.vue";
 
 const props = defineProps<{ points: BriefPoint[]; refused: BriefReading["refused"] }>();
 const decisions = defineModel<Record<string, BriefDecision>>({ required: true });
@@ -41,24 +44,28 @@ defineExpose({ check });
   <fieldset v-for="(point, index) in points" :key="point.key" class="brief-point">
     <legend>{{ pointText(point).label }}</legend>
     <p :id="`${id}-${index}-why`" class="detail">{{ pointText(point).why }}</p>
-    <label class="visually-hidden" :for="`${id}-${index}`">{{ say.yourAnswer }}</label>
-    <input
+    <FormField
       :id="`${id}-${index}`"
-      type="text"
-      autocomplete="off"
-      spellcheck="false"
-      maxlength="1000"
-      :value="of(point.key).value"
-      :placeholder="pointText(point).example"
-      :disabled="of(point.key).later"
-      :aria-invalid="errorOf(point) !== ''"
-      :aria-describedby="errorOf(point) ? `${id}-${index}-error ${id}-${index}-why` : `${id}-${index}-why`"
-      @input="set(point.key, { value: ($event.target as HTMLInputElement).value })"
-    />
-    <p v-if="errorOf(point)" :id="`${id}-${index}-error`" class="reason">{{ errorOf(point) }}</p>
-    <label class="check">
-      <input type="checkbox" :checked="of(point.key).later" @change="set(point.key, { later: ($event.target as HTMLInputElement).checked })" />
+      :label="say.yourAnswer"
+      label-hidden
+      quiet
+      :error="errorOf(point)"
+      :describedby="`${id}-${index}-why`"
+      v-slot="field"
+    >
+      <TextInput
+        v-bind="field"
+        autocomplete="off"
+        spellcheck="false"
+        maxlength="1000"
+        :model-value="of(point.key).value"
+        :placeholder="pointText(point).example"
+        :disabled="of(point.key).later"
+        @update:model-value="set(point.key, { value: $event })"
+      />
+    </FormField>
+    <CheckBox :model-value="of(point.key).later" @update:model-value="set(point.key, { later: $event === true })">
       {{ say.later }}
-    </label>
+    </CheckBox>
   </fieldset>
 </template>

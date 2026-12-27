@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, useId } from "vue";
+import { computed, ref } from "vue";
 
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot } from "../data/types";
 import { hasRole } from "../model";
 import { environmentStatus, envSettingsText } from "../strings";
+import FormField from "./FormField.vue";
 import SelectBox from "./SelectBox.vue";
 import SettingDialog from "./SettingDialog.vue";
 
@@ -15,7 +16,6 @@ const props = defineProps<{
   blocked?: string;
 }>();
 
-const id = useId();
 const local = computed(() => props.environment.info?.kind === "local");
 const current = computed(() => props.environment.info?.runner ?? "");
 const chosen = ref("");
@@ -53,18 +53,18 @@ const refused = computed(
     @open="chosen = current"
   >
     <div class="field">
-      <label :for="id">{{ envSettingsText.runner }}</label>
-      <SelectBox
-        :id="id"
-        v-model="chosen"
-        :options="options"
-        :aria-invalid="refused"
-        :aria-describedby="`${id}-why`"
-      />
-      <div :id="`${id}-why`" role="alert">
-        <p v-if="refused" class="reason">{{ envSettingsText.runnerNeedsRoot(chosen, environment.name) }}</p>
-      </div>
-      <p v-if="options.length === 1" class="detail">{{ envSettingsText.noOtherRunner }}</p>
+      <FormField
+        :label="envSettingsText.runner"
+        :error="refused ? envSettingsText.runnerNeedsRoot(chosen, environment.name) : undefined"
+        :hint="options.length === 1 ? envSettingsText.noOtherRunner : undefined"
+        v-slot="field"
+      >
+        <SelectBox
+          v-bind="field"
+          v-model="chosen"
+          :options="options"
+        />
+      </FormField>
     </div>
   </SettingDialog>
 </template>

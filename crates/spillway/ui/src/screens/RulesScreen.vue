@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, useId } from "vue";
+import { computed } from "vue";
 
 import BaseBanner from "../components/BaseBanner.vue";
+import FormField from "../components/FormField.vue";
 import RuleCard from "../components/RuleCard.vue";
 import SelectBox from "../components/SelectBox.vue";
 import type { DataClient } from "../data/client";
@@ -22,7 +23,6 @@ const props = defineProps<{
   item: string | null;
 }>();
 
-const id = useId();
 /** With the projects an orchestrator manages and no known environment has cloned. */
 const names = computed(() => {
   const known = props.projects.map((p) => p.id);
@@ -52,8 +52,9 @@ const active = computed(() => found.value?.rules.some(isEnabled) ?? false);
   <template v-else>
     <div class="filters">
       <p>
-        <label :for="id">{{ rulesText.project }}</label>
-        <SelectBox :id="id" v-model="project" :options="names.map((n) => ({ value: n, label: n }))" />
+        <FormField :label="rulesText.project" v-slot="field">
+          <SelectBox v-bind="field" v-model="project" :options="names.map((n) => ({ value: n, label: n }))" />
+        </FormField>
       </p>
     </div>
     <BaseBanner severity="info">

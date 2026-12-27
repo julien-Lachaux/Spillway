@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, useId } from "vue";
+import { computed, reactive } from "vue";
 
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot } from "../data/types";
@@ -9,6 +9,8 @@ import { hasRole } from "../model";
 import { href } from "../route";
 import { text } from "../strings";
 import ActionButton from "./ActionButton.vue";
+import FormField from "./FormField.vue";
+import TextInput from "./TextInput.vue";
 
 /** Workspaces at once on the workstation, as the command line bounds them. */
 const LOCAL_MAX = 16;
@@ -20,7 +22,6 @@ const named = computed(() => props.environments.filter((e): e is Named => e.name
 const developers = computed(() => named.value.filter((e) => hasRole(e, "dev")));
 const runners = computed(() => named.value.filter((e) => hasRole(e, "runner")));
 
-const id = useId();
 /** What is typed, by environment and limit; what is not typed shows the limit in force. */
 const typed = reactive<Record<string, number>>({});
 const local = (environment: Named) => environment.info?.kind === "local";
@@ -60,15 +61,16 @@ const done = (environment: Named) =>
           <td>
             <template v-if="environment.info">
               <template v-if="editable(environment)">
-                <label :for="`${id}-w-${environment.name}`" class="visually-hidden">{{ text.limitOf(environment.name) }}</label>
-                <input
-                  :id="`${id}-w-${environment.name}`"
-                  type="number"
-                  min="1"
-                  :max="local(environment) ? LOCAL_MAX : (environment.info.limits.ceiling ?? undefined)"
-                  :value="typed[`w/${environment.name}`] ?? environment.info.limits.max_workspaces"
-                  @input="typed[`w/${environment.name}`] = Number(($event.target as HTMLInputElement).value)"
-                />
+                <FormField :label="text.limitOf(environment.name)" label-hidden v-slot="field">
+                  <TextInput
+                    v-bind="field"
+                    type="number"
+                    min="1"
+                    :max="local(environment) ? LOCAL_MAX : (environment.info.limits.ceiling ?? undefined)"
+                    :model-value="typed[`w/${environment.name}`] ?? environment.info.limits.max_workspaces"
+                    @update:model-value="typed[`w/${environment.name}`] = Number($event)"
+                  />
+                </FormField>
                 <ActionButton
                   :label="local(environment) ? text.saveLimit : text.requestLimit"
                   :name="local(environment) ? text.saveLimitName(environment.name) : text.requestLimitName(environment.name)"
@@ -105,15 +107,16 @@ const done = (environment: Named) =>
             <td>
               <template v-if="environment.info?.limits.max_runs">
                 <template v-if="editable(environment)">
-                  <label :for="`${id}-r-${environment.name}`" class="visually-hidden">{{ text.runLimitOf(environment.name) }}</label>
-                  <input
-                    :id="`${id}-r-${environment.name}`"
-                    type="number"
-                    min="1"
-                    :max="environment.info.limits.runs_ceiling ?? undefined"
-                    :value="typed[`r/${environment.name}`] ?? environment.info.limits.max_runs"
-                      @input="typed[`r/${environment.name}`] = Number(($event.target as HTMLInputElement).value)"
-                  />
+                  <FormField :label="text.runLimitOf(environment.name)" label-hidden v-slot="field">
+                    <TextInput
+                      v-bind="field"
+                      type="number"
+                      min="1"
+                      :max="environment.info.limits.runs_ceiling ?? undefined"
+                      :model-value="typed[`r/${environment.name}`] ?? environment.info.limits.max_runs"
+                      @update:model-value="typed[`r/${environment.name}`] = Number($event)"
+                    />
+                  </FormField>
                   <ActionButton
                     :label="local(environment) ? text.saveLimit : text.requestLimit"
                     :name="local(environment) ? text.saveRunLimitName(environment.name) : text.requestRunLimitName(environment.name)"
