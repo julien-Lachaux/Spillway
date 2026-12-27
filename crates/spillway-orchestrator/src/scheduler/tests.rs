@@ -996,6 +996,40 @@ fn a_review_without_verdict_or_of_a_changed_branch_is_done_again() {
 }
 
 #[test]
+fn what_is_accepted_is_one_commit_that_every_review_read() {
+    // The second reviewer is at work, or the project turned it off.
+    for security in [true, false] {
+        let w = World::new();
+        w.fake.change("one", |m| {
+            m.commit = "first".into();
+            m.definition = Some(format!(
+                "languages = [\"rust\"]\n[agents]\nreview-security = {{ enabled = {security} }}\n"
+            ));
+        });
+        let id = w.reviewed();
+        w.review(&id, "accepted");
+        w.fake.change("one", |m| m.commit = "second".into());
+        w.tick();
+        let task = w.task(&id);
+        assert_eq!(state(&task), (State::Review, Some(WaitingReason::Reviewer)));
+        assert_eq!((task.reviewing, task.accepted), (None, None));
+        assert_eq!(w.fake.called("agent.start").len(), 2);
+
+        // From the first reviewer again, on what is there now.
+        w.later(OPERATOR_SECONDS + 1);
+        w.tick();
+        let again = w.task(&id).reviewing.unwrap();
+        assert_eq!((again.step, again.commit.as_str()), (0, "second"));
+        w.review(&id, "accepted");
+        w.tick();
+        if security {
+            w.review(&id, "accepted");
+        }
+        assert_eq!(w.task(&id).accepted.as_deref(), Some("second"));
+    }
+}
+
+#[test]
 fn no_review_by_the_author_model() {
     let w = World::new();
     w.fake.change("one", |m| m.providers = vec!["acme"]);

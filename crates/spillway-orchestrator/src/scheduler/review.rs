@@ -62,6 +62,30 @@ fn head(scheduler: &Scheduler<'_>, task: &Task, base: &str) -> Result<String, Ca
     Ok(changes["commit"].as_str().unwrap_or_default().to_string())
 }
 
+/// Whether `commit` is the one that the reviews before this one read, and the tests. Otherwise the
+/// task looks again later.
+fn unchanged(scheduler: &Scheduler<'_>, task: &Task, commit: &str) -> Result<bool, Failure> {
+    if task.tested.as_ref().is_some_and(|tested| tested != commit) {
+        let why = "the branch changed since its tests passed".into();
+        later(scheduler, task, OPERATOR_SECONDS, why)?;
+        return Ok(false);
+    }
+    let read = task.reviewing.as_ref().filter(|r| r.step > 0);
+    if read.is_none_or(|r| r.commit.is_empty() || r.commit == commit) {
+        return Ok(true);
+    }
+    // No tests to compare with: the reviews start again on what is there now.
+    let now = (scheduler.now)();
+    scheduler.commit(task, |t| {
+        t.reviewing = None;
+        t.not_before = Some(after(now, OPERATOR_SECONDS));
+        let why = "the branch changed between its reviews: they start again";
+        note(t, &now.to_string(), why);
+        Ok(())
+    })?;
+    Ok(false)
+}
+
 fn start(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(), Failure> {
     let now = (scheduler.now)();
     let (Some(slug), Some(author)) = (task.workspace.clone(), task.attempts.last().cloned()) else {
@@ -103,9 +127,8 @@ fn start(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(),
             Ok(commit) => commit,
             Err(e) => return later(scheduler, &task, RETRY_SECONDS, said(&e)),
         };
-        if task.tested.as_ref().is_some_and(|tested| *tested != commit) {
-            let why = "the branch changed since its tests passed".into();
-            return later(scheduler, &task, OPERATOR_SECONDS, why);
+        if !unchanged(scheduler, &task, &commit)? {
+            return Ok(());
         }
         scheduler.commit(&task, |t| {
             if step + 1 < ROLES.len() {
@@ -171,9 +194,8 @@ fn start(scheduler: &Scheduler<'_>, task: Task, project: &Project) -> Result<(),
         Ok(commit) => commit,
         Err(e) => return later(scheduler, &task, RETRY_SECONDS, said(&e)),
     };
-    if task.tested.as_ref().is_some_and(|tested| *tested != commit) {
-        let why = "the branch changed since its tests passed".into();
-        return later(scheduler, &task, OPERATOR_SECONDS, why);
+    if !unchanged(scheduler, &task, &commit)? {
+        return Ok(());
     }
     let code = spillway_log::journal::new_id(now)
         .map_err(Failure::runtime)?
