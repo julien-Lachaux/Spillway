@@ -708,7 +708,8 @@ watch(route, async () => {
       </EmptyState>
       <template v-else-if="route.screen === 'overview'">
         <p v-if="projects.length === 0 || environments.length <= 1">
-          <template v-if="projects.length === 0">{{ text.firstSteps }} </template><a class="inline" :href="href('welcome')">{{ text.welcome }}</a>
+          <!-- The compiler drops a space that ends an element: it is in the text. -->
+          {{ projects.length === 0 ? `${text.firstSteps} ` : "" }}<a class="inline" :href="href('welcome')">{{ text.welcome }}</a>
         </p>
         <OverviewScreen
           :client="client"

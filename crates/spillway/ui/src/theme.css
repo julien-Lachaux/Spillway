@@ -5,6 +5,12 @@
   /* 1rem is the base size of the text. */
   font-size: 13px;
   line-height: 1.45;
+  scrollbar-color: var(--color-border) transparent;
+}
+
+/* Windows draws wide, light scrollbars with arrows, and they take their width from what scrolls. */
+* {
+  scrollbar-width: thin;
 }
 
 body {
@@ -2360,6 +2366,11 @@ a.btn.ghost:is(:hover, :focus-visible) {
   margin-right: 6px;
 }
 
+/* Room for the value that applies when the field is empty, beside the arrows. */
+.pane td input[type="number"] {
+  width: 104px;
+}
+
 td kbd + .detail {
   display: inline;
 }
@@ -2457,8 +2468,6 @@ td kbd + .detail {
   align-self: stretch;
   min-width: 0;
   overflow: auto hidden;
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-border) transparent;
 }
 
 /* Inside its own frame: the bar cuts what would go past it. */
