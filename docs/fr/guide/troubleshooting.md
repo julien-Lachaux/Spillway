@@ -27,7 +27,7 @@ code qu'une commande affiche entre parenthèses à la fin de son message.
 | `cannot clone with your Git access` | L'adoption utilise votre propre accès SSH à github.com : vérifiez `ssh -T git@github.com`. |
 | `spillway-project init failed` | Lisez la fin du message. La release à épingler doit être publiée, et `spillway-project` dans le `PATH`. |
 | `git_key_refused` | GitHub ne connaît pas [la clé SSH de ce poste](github.md#la-clé-ssh-de-ce-poste) : ajoutez-la à votre compte. |
-| `Git has no name or no e-mail address`, `git_identity_missing` | Enregistrez l'identité Git de l'environnement local sur sa page, ou lancez [`spillway-env identity setup`](../spillway-env.md#identité-git). |
+| `Git has no name or no e-mail address`, `git_identity_missing` | Le nom : réglez `SPILLWAY_OPERATOR` dans `environment.conf` de l'environnement local, ou `git config --global user.name`. L'adresse : enregistrez-la sur la page de l'environnement local, ou lancez [`spillway-env identity setup`](../spillway-env.md#identité-git), qui retire `user.name` de Git : réglez celui-ci après. |
 | `release_missing`, `release_unreachable` | La release à épingler n'est pas publiée, ou est injoignable : vérifiez la connexion, ou mettez Spillway à jour. |
 | `the default branch is protected`, `branch_protected` | Le message donne le dossier du commit : poussez-le sur une branche, fusionnez sa pull request, puis réessayez. |
 | `the deploy key cannot write`, `key_read_only` | Supprimez la clé sur GitHub et ajoutez-la de nouveau avec **Allow write access**. |
@@ -67,4 +67,4 @@ Une machine réinstallée a une nouvelle clé d'hôte : retirez l'environnement,
 - Sur l'environnement, `spillway-env environment check` dit ce qui ne va pas et
   `spillway-env workspace logs <slug>` donne les journaux.
 - **Journal** liste ce que les agents ont fait.
-<!-- translates: c0c5f9d95a411c32c3d819d49b9acecdcf7bc297 -->
+<!-- translates: ffc058fcdc4eaac40232aa13f8e0b89c0cbf712d -->

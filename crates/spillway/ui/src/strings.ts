@@ -2362,7 +2362,7 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   pull_request_failed: () =>
     "La branche est poussée, mais sa pull request n'a pas pu être ouverte. Ouvrez-la sur GitHub, ou réessayez.",
   git_identity_missing: () =>
-    "Git n'a pas votre nom ou votre adresse e-mail pour les commits faits depuis ce poste. Enregistrez l'identité Git de l'environnement local, puis réessayez.",
+    "Git n'a pas votre nom ou votre adresse e-mail pour les commits faits depuis ce poste. Le nom vient de SPILLWAY_OPERATOR dans environment.conf, ou de user.name dans Git. L'adresse s'enregistre sur la page de l'environnement local.",
   git_commit_failed: () =>
     "Git n'a pas pu enregistrer le changement sur ce poste : rien n'est envoyé à GitHub. Vérifiez votre nom et votre adresse dans Git (user.name, user.email), puis réessayez.",
   git_failed: () => "Git ne joint pas GitHub depuis ce poste. Vérifiez la connexion, puis réessayez.",

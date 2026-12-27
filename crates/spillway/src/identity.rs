@@ -32,8 +32,9 @@ fn options_with(
     }
     Err(coded(
         "git_identity_missing",
-        "Git has no name or no e-mail address for your commits on this workstation: run \
-         'spillway-env identity setup', or set user.name and user.email",
+        "Git has no name or no e-mail address for your commits on this workstation: the name is \
+         SPILLWAY_OPERATOR in environment.conf, or user.name in Git; the address comes from \
+         'spillway-env identity setup', or user.email in Git",
     ))
 }
 

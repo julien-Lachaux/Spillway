@@ -1405,6 +1405,9 @@ export function fakeClient(data: Partial<FakeData> = {}, stepMs = 2500): DataCli
         // A name to see it with: this workstation has no key until one is created.
         if (check === "git" && "name" in wanted && wanted.name === "demo-no-key" && !hasKey)
           throw new CommandFailure("git_key_missing");
+        // Another one: neither Git nor the local environment says who commits.
+        if (check === "git" && "name" in wanted && wanted.name === "demo-no-identity")
+          throw new CommandFailure("git_identity_missing");
         const why = all.refused[check];
         if (why) throw new CommandFailure(why[0], "", why[1] ?? null);
         const adopted = "repository" in wanted && wanted.repository === "acme/demo-api";
