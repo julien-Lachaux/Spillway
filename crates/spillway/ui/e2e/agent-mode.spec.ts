@@ -51,3 +51,30 @@ test("the mode of the agents is changed by a pull request, with the keyboard", a
     expect(await page.locator(".summary").evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
   }
 });
+
+test("the passphrase of the key is asked when the pull request needs it, with the keyboard", async ({ page }) => {
+  await project(page, "demo-lib");
+  const change = page.getByRole("button", { name: "Changer le mode des agents" });
+  await expect(change).toHaveAttribute("aria-disabled", "false");
+  await change.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Mode des agents de demo-lib" });
+  await dialog.locator("input[type=radio]:checked").focus();
+  await page.keyboard.press("ArrowDown");
+  await dialog.getByRole("button", { name: "Ouvrir la pull request" }).press("Enter");
+  const open = dialog.getByRole("button", { name: "Saisir la phrase secrète" });
+  await expect(open).toBeFocused();
+  expect(await axeViolations(page)).toEqual([]);
+  await open.press("Enter");
+  const asked = page.getByRole("dialog", { name: "Ouvrir la clé SSH de ce poste" });
+  await expect(asked.getByLabel("Phrase secrète de la clé")).toBeFocused();
+  expect(await axeViolations(page)).toEqual([]);
+  // Escape leaves the question only.
+  await page.keyboard.press("Escape");
+  await expect(asked).toHaveCount(0);
+  await expect(open).toBeFocused();
+  await open.press("Enter");
+  await page.keyboard.type("correct horse battery");
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Ouvrir la pull request sur GitHub/ })).toBeVisible();
+});

@@ -14,7 +14,7 @@ import WorkspaceTable from "../components/WorkspaceTable.vue";
 import { dateTime } from "../format";
 import type { DataClient } from "../data/client";
 import type { Collected, Orchestrator, ProjectRules } from "../data/types";
-import { agentHref, atLeast, commandText, rulesOf, type Project } from "../model";
+import { agentHref, atLeast, commandText, managedName, rulesOf, type Project } from "../model";
 import { useLoad } from "../load";
 import { repositoriesOf, useRepository } from "../repository";
 import { href } from "../route";
@@ -68,9 +68,9 @@ const satisfied = computed(() => {
 });
 const place = computed(() => {
   if (props.orchestrators === null) return text.unknown;
-  const found = props.orchestrators.find((o) => o.projects.includes(props.project.id));
+  const found = props.orchestrators.find((o) => managedName(o, props.project.id));
   if (!found) return projectText.noOrchestrator;
-  if (found.stopped.includes(props.project.id)) return orchestratorText.stopped;
+  if (found.stopped.includes(managedName(found, props.project.id)!)) return orchestratorText.stopped;
   return found.environment === "local" ? text.workstation : text.serviceOn(found.environment);
 });
 /** `null`: not known. */

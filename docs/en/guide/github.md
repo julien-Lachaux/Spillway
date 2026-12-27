@@ -59,7 +59,8 @@ created look for it, and guide you when something is missing:
 3. **J'ai ajouté la clé, vérifier** tests it.
 
 An existing key is never replaced. With a passphrase, the application asks for it once, at the first access
-to GitHub, and forgets it when it closes. **Without one, any program that runs under your account, agents
+to GitHub that needs it (a check, a publication, a pull request that changes the definition), then goes on
+with what you asked. It forgets it when it closes. **Without one, any program that runs under your account, agents
 included, can push to your repositories.**
 
 ## Permissions requested

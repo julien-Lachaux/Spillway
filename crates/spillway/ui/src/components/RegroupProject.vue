@@ -16,7 +16,7 @@ import { usePerform } from "../actions";
 import type { DataClient } from "../data/client";
 import type { Orchestrator } from "../data/types";
 import { explain, type Explained } from "../failure";
-import { shortName, type Project } from "../model";
+import { managedName, shortName, type Project } from "../model";
 import { href, replace } from "../route";
 import { regroupText as words, text } from "../strings";
 import FailureNote from "./FailureNote.vue";
@@ -45,7 +45,7 @@ const refused = computed(() => {
   const { clones, workspaces, id: name } = props.project;
   if (clones.length === 0) return words.noClone;
   if (workspaces.length) return words.workspaces(workspaces.length, name);
-  const managing = props.orchestrators.find((o) => o.projects.includes(name));
+  const managing = props.orchestrators.find((o) => managedName(o, name));
   if (managing) return words.managed(managing.environment === "local" ? text.workstation : text.serviceOn(managing.environment));
   const silent = clones.filter((c) => c.environment.status !== "ok").map((c) => c.environment.name);
   return silent.length ? words.silent(silent.join(", ")) : null;
