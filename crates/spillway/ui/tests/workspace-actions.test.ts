@@ -52,7 +52,9 @@ describe("the actions of a workspace", () => {
     expect(stopped.getAttribute("aria-disabled")).toBe("true");
     await user.click(stopped);
     expect(opened).toHaveBeenCalledTimes(1);
-    expect(row(screen, "demo-lib-docs-readme").textContent).toContain("Pas d'URL à ouvrir.");
+    // Said in the row: its description beside the button is only for a screen reader.
+    const said = within(stopped.closest("td")!).getAllByRole("status")[0]!;
+    expect(said.textContent).toBe("Pas d'URL à ouvrir.");
   });
 
   it("offers no action where the environment does not answer", async () => {

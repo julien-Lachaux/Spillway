@@ -36,6 +36,18 @@ test("works the row menu by keyboard, and closes it with Escape", async ({ page 
   await expect(title(page)).toBeFocused();
 });
 
+test("says in the row why a workspace does not open, by keyboard", async ({ page }) => {
+  await open(page, "#/workspaces");
+  const opens = button(page, "Ouvrir demo-lib-docs-readme");
+  const said = page.locator("td", { has: opens }).getByRole("status").first();
+  await expect(said).toBeEmpty();
+  await opens.focus();
+  await page.keyboard.press("Enter");
+  await expect(said).toBeVisible();
+  await expect(said).toHaveText("Pas d'URL à ouvrir.");
+  await expect(opens).toBeFocused();
+});
+
 test("removes a leftover route and puts the focus back", async ({ page }) => {
   await open(page, "#/workspaces");
   const name = "Supprimer l'URL demo-old.dev.example.com";
