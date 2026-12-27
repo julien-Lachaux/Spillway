@@ -288,6 +288,11 @@ fn actions() -> Vec<(&'static str, Value)> {
         ),
         ("task_review", task),
         (
+            "trust_change",
+            json!({"environment": "dev-1", "repository": "github.com/acme/demo",
+                   "trusted": true, "passphrase": "x"}),
+        ),
+        (
             "task_lower_level",
             json!({"orchestrator": "dev-1", "task": "t1", "level": 4}),
         ),
@@ -439,6 +444,8 @@ fn actions_send_exactly_their_command() {
         .fleet
         .answer("dev-1", "repo.prepare", accepted_key(true));
     setup.fleet.answer("dev-1", "group.sync", json!({}));
+    let list = trusted(&["github.com/acme/demo"]);
+    setup.fleet.answer("dev-1", "trust.add", list);
     for (command, args) in actions() {
         setup.run(command, args);
     }
@@ -796,6 +803,100 @@ fn a_project_moves_from_one_orchestrator_to_another() {
     assert_eq!(setup.fleet.sent("project.release").len(), 1);
 }
 
+/// A fleet where `on` holds the clone of `acme/demo`, in a group.
+fn deployed(on: &str) -> Setup {
+    let setup = setup();
+    let clone = json!({
+        "project": "shop/demo", "forge": "github.com", "dir": "/r",
+        "remote": "github/Acme/demo", "default_branch": "main",
+        "key": {"fingerprint": "SHA256:k", "read": true, "write": true},
+        "has_up_command": true, "min_version": null, "last_fetch": null,
+    });
+    setup
+        .fleet
+        .answer(on, "repo.list", json!({"repositories": [clone]}));
+    for name in ["local", "dev-1"] {
+        setup.fleet.answer(name, "status", status_of(&[]));
+        setup.fleet.answer(name, "project.assign", json!({}));
+    }
+    setup
+}
+
+fn choose_orchestrator(setup: &Setup, name: &str) {
+    let defaults = json!({"orchestrator": name, "execution": ""});
+    setup.run("save_configuration", json!({ "defaults": defaults }));
+}
+
+#[test]
+fn a_deployed_project_goes_to_the_orchestrator_chosen_for_new_ones() {
+    let args = json!({"environment": "dev-1", "repository": "acme/demo"});
+    for (chosen, target) in [("", "local"), ("dev-1", "dev-1")] {
+        let setup = deployed("dev-1");
+        choose_orchestrator(&setup, chosen);
+        assert_eq!(
+            setup.run("project_assign", args.clone()),
+            json!({"orchestrator": target, "already": false})
+        );
+        // Named without its group, as an orchestrator does.
+        let sent = json!({"project": "demo", "environments": ["dev-1"]});
+        assert_eq!(
+            setup.fleet.sent("project.assign"),
+            [(target.to_string(), sent)]
+        );
+    }
+
+    // Already managed: it stays where it is, whatever was chosen.
+    let setup = deployed("dev-1");
+    setup.fleet.answer("dev-1", "status", status_of(&["demo"]));
+    assert_eq!(
+        setup.run("project_assign", args.clone()),
+        json!({"orchestrator": "dev-1", "already": true})
+    );
+    assert!(setup.fleet.sent("project.assign").is_empty());
+
+    let other = json!({"environment": "dev-1", "repository": "acme/other"});
+    assert_eq!(setup.code("project_assign", other), "unknown_project");
+    let bad = json!({"environment": "dev-1", "repository": "demo"});
+    assert_eq!(setup.code("project_assign", bad), "invalid_request");
+}
+
+#[test]
+fn a_deployed_project_is_given_to_no_orchestrator_that_cannot_have_it() {
+    // Another orchestrator does not answer: it may manage the project.
+    let setup = deployed("dev-1");
+    setup
+        .fleet
+        .world()
+        .no_orchestrator
+        .insert("dev-1".to_string());
+    let args = json!({"environment": "dev-1", "repository": "acme/demo"});
+    let refused = setup.app.dispatch("project_assign", args.clone());
+    let refused = refused.unwrap_err();
+    assert_eq!(refused.code, "orchestrator_silent");
+    assert_eq!(refused.subject.as_deref(), Some("dev-1"));
+
+    // The clone is on the workstation, which a remote orchestrator cannot reach.
+    let setup = deployed("local");
+    choose_orchestrator(&setup, "dev-1");
+    let here = json!({"environment": "local", "repository": "acme/demo"});
+    assert_eq!(setup.code("project_assign", here), "orchestrator_elsewhere");
+
+    // The chosen one lost its role; the workstation without one is no failure.
+    let setup = deployed("dev-1");
+    let mut info = sample()["info"].clone();
+    info["roles"] = json!(["dev"]);
+    for name in ["local", "dev-1"] {
+        setup.fleet.answer(name, "environment.info", info.clone());
+    }
+    assert_eq!(
+        setup.run("project_assign", args.clone()),
+        json!({"orchestrator": null, "already": false})
+    );
+    choose_orchestrator(&setup, "dev-1");
+    assert_eq!(setup.code("project_assign", args), "orchestrator_missing");
+    assert!(setup.fleet.sent("project.assign").is_empty());
+}
+
 #[test]
 fn a_move_the_new_orchestrator_refuses_gives_the_project_back() {
     let setup = setup();
@@ -813,7 +914,10 @@ fn a_move_the_new_orchestrator_refuses_gives_the_project_back() {
         "{}",
         refused.message
     );
-    assert!(setup.fleet.sent("project.release").is_empty());
+    // The new one removes what it took, the old one releases nothing.
+    let released = setup.fleet.sent("project.release");
+    assert_eq!(released.len(), 1);
+    assert_eq!(released[0].0, "local");
 }
 
 #[test]
@@ -1756,7 +1860,7 @@ fn accept(setup: &Setup) {
 fn what_waits_is_shown_with_its_files_and_approved_as_shown() {
     let setup = setup();
     accept(&setup);
-    let mut lying = json!(to_approve("up\u{202e}\n"));
+    let mut lying = json!(to_approve("up\u{202e}\u{2063}\n"));
     lying["fingerprint"] = json!("0".repeat(64));
     let review = json!({"commands": [lying], "skipped": [
         {"project": "other", "workspace": null, "message": "no definition"}]});
@@ -1766,11 +1870,11 @@ fn what_waits_is_shown_with_its_files_and_approved_as_shown() {
     assert_eq!(shown["missing"], json!(["local"]));
     assert_eq!(shown["skipped"][0]["project"], "other");
     let item = &shown["items"][0];
-    let fingerprint = to_approve("up\u{202e}\n").fingerprint();
+    let fingerprint = to_approve("up\u{202e}\u{2063}\n").fingerprint();
     assert_eq!(item["fingerprint"], json!(fingerprint));
     let file = &item["files"][0];
     assert_eq!(file["state"], "unknown");
-    let line = json!([{"kind": "same", "text": "up\\u{202e}"}]);
+    let line = json!([{"kind": "same", "text": "up\\u{202e}\\u{2063}"}]);
     assert_eq!(file["lines"], line, "nothing hidden");
 
     let args = json!({"commands": chosen(&shown), "passphrase": "x"});
@@ -1784,7 +1888,7 @@ fn what_waits_is_shown_with_its_files_and_approved_as_shown() {
     );
     assert_eq!(world.operator.len(), 1);
     // The hashes stand for the contents.
-    let bare = to_approve("up\u{202e}\n").without_contents();
+    let bare = to_approve("up\u{202e}\u{2063}\n").without_contents();
     assert_eq!(args["commands"], json!([bare]));
     assert!(!world.sent.iter().any(|(_, c, _)| c == "project.approve"));
 }
@@ -1938,6 +2042,97 @@ fn what_waits_needs_attention_until_it_is_approved() {
     assert_eq!(environments[0]["approvals"], json!([]));
     let waiting = &environments[1]["approvals"][0];
     assert_eq!(waiting["workspaces"], json!(["demo-feat"]));
+}
+
+/// What `trust.*` answers.
+fn trusted(repositories: &[&str]) -> Value {
+    json!({"repositories": repositories, "source": "operator", "shared": true, "problem": null})
+}
+
+#[test]
+fn the_trusted_repositories_are_shown_beside_the_clones_and_the_mode_of_their_agents() {
+    let setup = setup();
+    let args = json!({"environment": "dev-1"});
+    // An environment that does not know the command says so: nothing is guessed.
+    assert_ne!(setup.code("trusted_repositories", args.clone()), "");
+    let mut list = trusted(&["github.com/acme/old\u{1b}[2J"]);
+    list["problem"] = json!("not\u{1b}[2J readable");
+    setup.fleet.answer("dev-1", "trust.list", list);
+    let mut clone = sample()["repositories"][0].clone();
+    clone["project"] = json!("demo");
+    clone["forge"] = json!("github.com");
+    clone["remote"] = json!("github/acme/demo");
+    let clones = json!({"repositories": [clone]});
+    setup.fleet.answer("dev-1", "repo.list", clones);
+
+    let shown = setup.run("trusted_repositories", args.clone());
+    assert!(!shown.to_string().contains("\\u001b"), "{shown}");
+    let demo = json!({"repository": "github.com/acme/demo", "project": "demo", "trusted": false,
+                      "mode": null});
+    assert_eq!(shown["repositories"][0], demo);
+    assert_eq!(shown["repositories"][1]["project"], Value::Null);
+    assert_eq!(shown["repositories"][1]["trusted"], true);
+
+    let definition = json!({"project": "demo", "base": "main", "definition": "[agents]\nisolation = \"sandbox\"\n"});
+    setup
+        .fleet
+        .answer("dev-1", "project.definition", definition);
+    let shown = setup.run("trusted_repositories", args.clone());
+    assert_eq!(shown["repositories"][0]["mode"], "sandbox", "{shown}");
+
+    setup.fleet.silence("dev-1");
+    assert_eq!(setup.code("trusted_repositories", args), "unreachable");
+}
+
+#[test]
+fn a_repository_is_trusted_under_the_operator_account_and_the_journal_says_so() {
+    let setup = setup();
+    let repository = "github.com/acme/demo";
+    let change = |environment: &str, trusted: bool, passphrase: Option<&str>| {
+        json!({"environment": environment, "repository": repository, "trusted": trusted,
+               "passphrase": passphrase})
+    };
+    setup
+        .fleet
+        .answer("dev-1", "trust.add", trusted(&[repository]));
+    assert_eq!(
+        setup.code("trust_change", change("dev-1", true, None)),
+        "passphrase_required"
+    );
+    setup.fleet.world().wrong_passphrase = true;
+    assert_eq!(
+        setup.code("trust_change", change("dev-1", true, Some("no"))),
+        "passphrase_refused"
+    );
+    setup.fleet.world().wrong_passphrase = false;
+    let events = || setup.run("journal", json!({})).to_string();
+    assert!(!events().contains("repository-trusted"));
+
+    setup.run("trust_change", change("dev-1", true, Some("x")));
+    {
+        let world = setup.fleet.world();
+        let (environment, program, _, args) = &world.operator[0];
+        assert_eq!(
+            (environment.as_str(), *program, world.operator.len()),
+            ("dev-1", Program::Env, 1)
+        );
+        assert_eq!(args, &json!({"repository": repository}));
+        assert!(!world.sent.iter().any(|(_, c, _)| c == "trust.add"));
+    }
+    assert!(events().contains("repository-trusted"), "{}", events());
+
+    // An answer that does not say what was asked is not a success.
+    setup
+        .fleet
+        .answer("dev-1", "trust.remove", trusted(&[repository]));
+    setup.code("trust_change", change("dev-1", false, Some("x")));
+    assert!(!events().contains("repository-untrusted"));
+
+    // This workstation has one account: no key.
+    setup.fleet.answer("local", "trust.remove", trusted(&[]));
+    setup.run("trust_change", change("local", false, None));
+    assert_eq!(setup.fleet.sent("trust.remove").len(), 1);
+    assert!(events().contains("repository-untrusted"));
 }
 
 #[test]

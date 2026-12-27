@@ -3238,6 +3238,7 @@ name = "spillway-routing"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "spillway-common",
  "toml",
 ]
 

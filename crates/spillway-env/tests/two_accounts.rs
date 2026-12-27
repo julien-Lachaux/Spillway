@@ -155,3 +155,49 @@ fn only_the_operator_account_approves_and_the_agents_read_it() {
     m.file("agent/spillway/demo/repo/down.sh", AGENT, "echo changed\n");
     assert_eq!(m.pending(), 1);
 }
+
+#[test]
+#[ignore = "needs root, to become each account"]
+fn only_the_operator_account_trusts_a_repository_and_the_agents_read_it() {
+    let m = Machine::new();
+    let listed = || m.answer(AGENT, &["trust", "list"]).0["data"]["repositories"].clone();
+    let add = ["trust", "add", "github.com/acme/demo"];
+    let as_agent = [&add[..], &["--actor", "operator"]].concat();
+    let (refused, _) = m.answer(AGENT, &as_agent);
+    assert_eq!(refused["error"]["code"], "not_permitted", "{refused}");
+    let folder = m.path("root/var/lib/spillway/operator");
+    let write = |script: &str| {
+        let script = format!("cd '{}' || exit 1; {script}", folder.display());
+        m.run(AGENT, Path::new("/bin/sh"), &["-c", &script])
+    };
+    assert!(!write("echo '{}' > trusted-repos.json").status.success());
+    assert_eq!(listed(), serde_json::json!([]));
+
+    // What root meant to trust is not lost: nothing is written until the setting is right.
+    let conf = "root/etc/spillway/environment.conf";
+    let settings = fs::read_to_string(m.path(conf)).unwrap();
+    let with = |list: &str| {
+        let text = format!("{settings}\nSPILLWAY_TRUSTED_REPOS={list}\n");
+        fs::write(m.path(conf), text).unwrap();
+    };
+    with("github.com/acme/site,acme/lib");
+    let (refused, _) = m.answer(OPERATOR, &add);
+    assert_eq!(refused["error"]["code"], "not_configured", "{refused}");
+    let why = refused["error"]["message"].as_str().unwrap();
+    assert!(why.contains("SPILLWAY_TRUSTED_REPOS"), "{why}");
+    assert!(!folder.join("trusted-repos.json").exists());
+
+    with("github.com/acme/site");
+    let (done, _) = m.answer(OPERATOR, &add);
+    assert_eq!(done["ok"], true, "{done}");
+    let both = serde_json::json!(["github.com/acme/site", "github.com/acme/demo"]);
+    assert_eq!(listed(), both);
+    // The setting is no longer read: right or wrong, it stops nothing.
+    with("acme/lib");
+    let (done, _) = m.answer(OPERATOR, &["trust", "remove", "github.com/acme/site"]);
+    assert_eq!(done["ok"], true, "{done}");
+    assert_eq!(listed(), serde_json::json!(["github.com/acme/demo"]));
+    assert!(!write("rm -f trusted-repos.json").status.success());
+    assert!(!write("mv trusted-repos.json x").status.success());
+    assert_eq!(listed(), serde_json::json!(["github.com/acme/demo"]));
+}

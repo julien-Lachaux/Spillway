@@ -902,6 +902,7 @@ fn a_project_moves_to_a_remote_orchestrator_once_it_is_configured() {
         "demo"
     );
     assert_eq!(new.ok("status", json!({}))["projects"], json!([]));
+    assert_eq!(new.ok("task.list", json!({}))["tasks"], json!([]));
     old.ok("task.show", json!({ "task": id }));
 
     let answer = new.ok(

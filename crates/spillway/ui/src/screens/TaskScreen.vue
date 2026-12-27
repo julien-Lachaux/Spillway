@@ -5,6 +5,7 @@ import { computed, ref } from "vue";
 import ActionButton from "../components/ActionButton.vue";
 import { useSshAgent } from "../approvals";
 import CopyButton from "../components/CopyButton.vue";
+import IsolationWait from "../components/IsolationWait.vue";
 import LevelApproval from "../components/LevelApproval.vue";
 import LevelModels from "../components/LevelModels.vue";
 import OpenButton from "../components/OpenButton.vue";
@@ -28,6 +29,7 @@ import {
   waitingReason,
   workspaceState,
 } from "../strings";
+import { isolationPlace } from "../trust";
 import { webLink } from "../url";
 
 // Everything an agent or a card wrote is shown as text only.
@@ -62,6 +64,7 @@ const repository = computed(() =>
 );
 const sshAgent = useSshAgent();
 const asking = ref(false);
+const isolation = computed(() => isolationPlace(props.tracked, props.environments));
 const card = computed(() => (task.value.card ? cardUrl(task.value.card.id) : null));
 const phase = computed(() => phaseOf(task.value));
 const pullRequest = computed(() => pullRequestUrl(props.tracked, props.environments));
@@ -132,6 +135,7 @@ const sum = (key: "added" | "removed") => files.value.reduce((total, f) => total
       />
     </div>
   </div>
+  <IsolationWait v-else-if="isolation" :client="client" :tracked="tracked" :place="isolation" :top="top" />
   <div v-else-if="task.waiting_reason && !phase" class="banner" data-severity="warning">
     <p><strong>{{ taskText.waitingTitle }}</strong></p>
     <p>{{ text.waitsFor(waitingReason[task.waiting_reason]) }}</p>

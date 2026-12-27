@@ -114,6 +114,7 @@ mod tests {
             "project.approve",
             "environment.request-roles",
             "repo.remove",
+            "trust.add",
             "identity.setup",
             "worktree.remove",
             "run.output",

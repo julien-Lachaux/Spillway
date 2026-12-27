@@ -235,17 +235,22 @@ pub fn import(store: &Store, request: &Request) -> Result<Value, Failure> {
 pub fn release(store: &Store, request: &Request) -> Result<Value, Failure> {
     let project = project_of(request, &[])?;
     let mut projects = store.projects()?;
-    let settings = projects.get(project).ok_or_else(not_assigned)?;
-    if !settings.exported {
-        return Err(Failure::new(
-            "invalid_state",
-            "`project.export` comes before `project.release`",
-        ));
+    let mut tasks = store.tasks()?;
+    tasks.retain(|t| t.project == project);
+    match projects.get(project) {
+        Some(settings) if !settings.exported => {
+            return Err(Failure::new(
+                "invalid_state",
+                "`project.export` comes before `project.release`",
+            ))
+        }
+        // What a move that stopped before `project.assign` left here is removed too.
+        None if tasks.is_empty() => return Err(not_assigned()),
+        _ => {}
     }
-    let mut released = 0;
-    for task in store.tasks()?.iter().filter(|t| t.project == project) {
+    let released = tasks.len();
+    for task in tasks {
         store.remove_task(&task.id)?;
-        released += 1;
     }
     store.remove_rules(project)?;
     projects.remove(project);

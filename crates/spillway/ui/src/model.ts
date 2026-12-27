@@ -51,6 +51,16 @@ export function hasRole(environment: EnvironmentSnapshot, role: Role): boolean {
   return roles ? roles.includes(role) : role === "dev";
 }
 
+/**
+ * Whether agents of the agent account can reach more there than their own project: a task at the highest
+ * level then needs isolation, even for a trusted repository. As `spillway-env` judges it.
+ */
+export function isShared(environment: EnvironmentSnapshot): boolean {
+  const roles = environment.info?.roles;
+  const alone = roles?.length === 1 && roles[0] === "dev" && environment.repositories?.length === 1;
+  return environment.address === null || !alone;
+}
+
 export function memoryPercent(used: number, total: number): number {
   return total > 0 ? Math.round((used / total) * 100) : 0;
 }
@@ -291,7 +301,7 @@ export function feeders(environments: EnvironmentSnapshot[], runner: string): En
   return environments.filter((e) => e.info?.runner === runner);
 }
 
-type Named = EnvironmentSnapshot & { name: string };
+export type Named = EnvironmentSnapshot & { name: string };
 
 export interface Project {
   id: string;

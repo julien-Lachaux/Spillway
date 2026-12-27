@@ -464,6 +464,13 @@ fn github_is_linked_and_a_project_created_without_the_token_leaving_the_keychain
     let listed = run("github_repositories", json!({"page": 1})).unwrap();
     assert_eq!(listed["repositories"][1]["spillway"], json!(null));
 
+    // A link GitHub no longer accepts is told apart from another failure.
+    let user = "GET api.github.com/user";
+    for (status, code) in [(401, "github_link_lost"), (500, "failed")] {
+        api(&home, user, status, json!({"message": "no"}));
+        assert_eq!(refused(&app, "github_status", json!({})).0, code);
+    }
+
     // Unlinking erases the tokens; nothing stored is not an error.
     for _ in 0..2 {
         assert_eq!(run("github_unlink", json!({})).unwrap(), json!(null));

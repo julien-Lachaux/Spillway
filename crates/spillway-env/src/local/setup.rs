@@ -245,7 +245,8 @@ fn operator_folder(
     let name = approval::operator_user(settings);
     let Some(account) = machine.account(name) else {
         crate::log(&format!(
-            "warning: there is no operator account ({name}): no project command can be approved. \
+            "warning: there is no operator account ({name}): no project command can be approved, and \
+             no repository trusted from the application. \
              Create it, then run setup again"
         ));
         return Ok(None);

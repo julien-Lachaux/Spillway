@@ -1,5 +1,6 @@
 // Every text of the interface, in French (the language decided for the interface).
 import type {
+  Assigned,
   BriefPoint,
   BriefReading,
   Check,
@@ -346,6 +347,8 @@ export const text = {
   baseBranch: "Branche de départ (facultatif)",
   baseHint: "La branche par défaut du dépôt si rien n'est saisi.",
   noWorkspaceTarget: "Aucun environnement joignable n'a de dépôt cloné : un atelier part d'un dépôt.",
+  workspaceProjectGone: "Aucun environnement joignable n'a plus le projet choisi. Choisissez-en un autre, ou attendez.",
+  workspaceEnvironmentGone: "L'environnement choisi ne répond plus, ou n'a plus ce projet. Choisissez-en un autre, ou attendez.",
   full: (used: number, limit: number) => `Limite atteinte sur cet environnement : ${used}/${limit} ateliers.`,
   probe: "Tester",
   probeName: (address: string) => `Tester ${address}`,
@@ -612,6 +615,7 @@ export const text = {
   ungrouped: "Hors groupe :",
   newTask: "Nouvelle tâche",
   noTaskTarget: "Aucun orchestrateur en marche ne gère de projet.",
+  taskTargetGone: "Le projet choisi ne peut plus recevoir de tâche : son orchestrateur ne le gère plus ou ne répond pas. Choisissez-en un autre, ou attendez.",
   targetName: (project: string, orchestrator: string) => `${project} (orchestrateur ${orchestrator})`,
   taskTitle: "Titre",
   keyColumn: "Clé de déploiement",
@@ -847,6 +851,14 @@ const permissionNames: Record<string, string> = {
 export const settingsText = {
   linkedAccount: "Compte lié",
   token: "Jeton d'accès",
+  linkState: "État du lien",
+  linkStates: { valid: "Valide", lost: "Refusé par GitHub", unknown: "Non vérifié" },
+  linkCheckedAt: (time: string) => `vérifié à ${time}`,
+  checkLink: "Vérifier le lien",
+  linkValid: "Le lien avec GitHub est valide.",
+  permissions: "Autorisations",
+  permissionsGiven: "Lecture des dépôts choisis, création de dépôts, pull requests",
+  permissionsUnsure: "Lecture des dépôts choisis, pull requests. GitHub ne dit pas si l'app peut créer un dépôt.",
   tokenKept: "Jamais affiché : il reste sur ce poste, dans le trousseau du système.",
   githubFirstWhy: "Sans compte lié, vous ne pouvez ni créer ni lier de dépôt.",
   deployKeys:
@@ -886,7 +898,7 @@ export const configurationText = {
   defaultsTitle: "Valeurs par défaut de l'orchestrateur",
   newProjectOrchestrator: "Où tourne l'orchestrateur d'un nouveau projet",
   newProjectHint:
-    "Chaque projet peut ensuite choisir autre chose (écran Orchestrateur). Ce choix est enregistré sur ce poste : la création d'un projet ne l'applique pas encore.",
+    "Chaque projet peut ensuite choisir autre chose (écran Orchestrateur).",
   serviceOn: (environment: string) => `Service sur ${environment}`,
   defaultExecution: "Environnement d'exécution par défaut des tâches",
   firstWithRoom: "Automatique (le premier environnement dev avec un emplacement libre)",
@@ -1218,6 +1230,15 @@ export const deployText = {
   doneTitle: "Déploiement terminé.",
   doneDetail: (repository: string, environment: string) =>
     `${repository} est cloné sur ${environment} et son premier atelier tourne.`,
+  assigned: ({ orchestrator, already }: Assigned) => {
+    if (orchestrator === null) return "Ce poste n'a pas d'orchestrateur : aucun ne gère encore ce projet.";
+    const where = orchestrator === "local" ? "de ce poste" : `de ${orchestrator}`;
+    return already
+      ? `L'orchestrateur ${where} gère déjà un projet de ce nom : rien n'y change.`
+      : `L'orchestrateur ${where} gère ce projet.`;
+  },
+  notAssigned: "Aucun orchestrateur ne gère encore ce projet.",
+  assignAgain: "Confier à nouveau à l'orchestrateur",
   seeProjects: "Voir les projets",
   guide: "Ajouter un projet",
   keyTitle: "Ajoutez la clé de déploiement",
@@ -2100,6 +2121,92 @@ export const regroupText = {
   done: "Groupe enregistré.",
 };
 
+/** The repositories whose agents may run without isolation on an environment. */
+export const trustText = {
+  title: "Dépôts fiables",
+  about:
+    "Aucun dépôt n'est fiable par défaut. Les agents d'un dépôt fiable peuvent tourner ici en mode Standard, sans isolation : ils atteignent alors tout ce que le compte des agents atteint sur cette machine. C'est l'environnement qui décide, jamais le dépôt.",
+  localTitle: "Sur ce poste, cette liste est un rappel, pas un contrôle",
+  localDetail:
+    "Vous et les agents locaux partagez un compte : l'un d'eux pourrait modifier la liste. Sur un environnement distant, seul le compte opérateur le peut.",
+  problemTitle: "La liste ne peut pas être utilisée : aucun dépôt n'est fiable",
+  problemDetail: "Faites corriger la liste sur l'environnement. D'ici là, seuls les agents isolés y tournent.",
+  reading: "Lecture des dépôts fiables…",
+  silent: "Inconnus tant que l'environnement ne répond pas.",
+  none: "Aucun dépôt sur cet environnement.",
+  caption: (environment: string) => `Dépôts de ${environment} et confiance accordée`,
+  columns: ["Dépôt", "Confiance", "Ce que cela change", "Actions"],
+  state: { trusted: "Fiable", untrusted: "Non fiable", absent: "Fiable, mais absent" },
+  mode: (name: string) => `agents en mode ${name}`,
+  modeUnknown: "mode des agents inconnu",
+  notThere: "Aucun clone sur cet environnement",
+  effect: {
+    trusted: "Ses agents peuvent tourner sans isolation.",
+    shared: "Une tâche de niveau 5 exige quand même un sandbox ou un conteneur : cette machine est partagée.",
+    isolated: "Ses agents tournent isolés. Rien à faire.",
+    refusedTitle: "Aucun agent ne démarre ici",
+    refused: ": le mode Standard est refusé pour un dépôt non fiable.",
+    unknown: "Ses agents ne démarrent ici qu'en mode Sandbox ou Conteneur.",
+    absent: "La confiance reste après le retrait d'un dépôt. S'il est cloné ici plus tard, il sera fiable d'office.",
+  },
+  trust: "Déclarer fiable…",
+  trustName: (repository: string, environment: string) => `Déclarer fiable… ${repository} sur ${environment}`,
+  untrust: "Retirer la confiance…",
+  untrustName: (repository: string, environment: string) => `Retirer la confiance… à ${repository} sur ${environment}`,
+  changeMode: "Changer le mode des agents",
+  changeModeName: (project: string) => `Changer le mode des agents de ${project}`,
+  addTitle: (repository: string, environment: string) => `Déclarer ${repository} fiable sur ${environment} ?`,
+  addLead: "Vous dites à cet environnement que vous faites confiance à ce que ce dépôt fait exécuter à ses agents.",
+  changes: "Ce que cela change",
+  standard: (project: string, environment: string, isolated: boolean) =>
+    `Les agents de ${project} ${isolated ? "pourront tourner" : "démarreront"} en mode Standard sur ${environment}, sans isolation.`,
+  reach: (others: string[]) =>
+    `Un agent sans isolation atteint tout ce que le compte des agents atteint sur cette machine${others.length ? `, dont ${others.length > 1 ? "les dépôts" : "le dépôt"} ${others.join(", ")} et ${others.length > 1 ? "leurs clés" : "sa clé"} de déploiement` : ""}.`,
+  notTheFolder: "La confiance porte sur le dépôt, pas sur son dossier : un autre dépôt cloné sous le même nom ne sera pas fiable.",
+  topLevel: "Une tâche de niveau 5 restera refusée en mode Standard ici, parce que la machine est partagée.",
+  otherWay: "Autre possibilité, sans accorder la confiance : passer le projet en Sandbox ou en Conteneur.",
+  read: "J'ai relu ce dépôt et ce qu'il fait exécuter à ses agents.",
+  notRead: "Cochez la case pour continuer.",
+  add: "Déclarer fiable",
+  added: (repository: string, environment: string) => `${repository} est fiable sur ${environment}.`,
+  removeTitle: (repository: string, environment: string) => `Retirer la confiance à ${repository} sur ${environment} ?`,
+  removeStandard: (project: string, environment: string) =>
+    `${project} est en mode Standard : plus aucun de ses agents ne démarrera sur ${environment}. Ses prochaines tâches attendront votre décision, sans consommer d'essai.`,
+  removeUnknown: (project: string, environment: string) =>
+    `Les agents de ${project} ne démarreront plus sur ${environment} en mode Standard. Isolés, ils continuent.`,
+  removeIsolated: (project: string) => `Les agents de ${project} tournent isolés : rien ne change pour eux.`,
+  removeAbsent: "Ce dépôt n'est pas sur cet environnement : rien ne s'arrête.",
+  running: (count: number) =>
+    `${count > 1 ? `${count} sessions en cours ne sont pas arrêtées` : "La session en cours n'est pas arrêtée"} : arrêtez la tâche si vous ne faites plus confiance à ce dépôt.`,
+  remove: "Retirer la confiance",
+  removed: (repository: string, environment: string) => `Confiance retirée à ${repository} sur ${environment}.`,
+  /** On the page of a project, for each of its environments. */
+  place: {
+    title: "Dépôt fiable",
+    isolated: "Non fiable · agents isolés",
+    refused: "Non fiable · aucun agent",
+    unknown: "Inconnu : environnement à mettre à jour",
+    about: "Décidé sur chaque environnement, par l'opérateur. Sans cette confiance, les agents ne tournent qu'en Sandbox ou en Conteneur.",
+    refusedTitle: (environments: string[]) => `Aucun agent ne démarre sur ${environments.join(", ")}`,
+    refusedDetail: (repository: string) =>
+      `${repository} n'y est pas déclaré fiable, et le projet est en mode Standard. Déclarez le dépôt fiable sur l'environnement, ou passez le projet en Sandbox ou en Conteneur.`,
+  },
+  /** On a task whose agents no environment accepts. */
+  wait: {
+    title: "En attente de votre décision : isolation exigée",
+    nowhere: (project: string) => `Aucun environnement de ${project} n'accepte ses agents.`,
+    untrusted: (environment: string, repository: string) =>
+      `Sur ${environment}, ${repository} n'est pas déclaré fiable et le projet est en mode Standard.`,
+    level: (environment: string, level: number) =>
+      `${environment} est une machine partagée : une tâche de niveau ${level} y exige un sandbox ou un conteneur, même pour un dépôt fiable.`,
+    free: "La tâche n'a consommé aucun essai et reprendra seule.",
+    overTitle: "La tâche va reprendre",
+    over: "Rien n'empêche plus ses agents de démarrer : l'orchestrateur la reprendra seul, sans consommer d'essai.",
+  },
+  help: (environment: string) =>
+    `Seul le compte opérateur de ${environment} peut modifier cette liste : aucun agent ne le peut. Demandée pour ce changement, puis oubliée.`,
+};
+
 export const agentModeText = {
   title: "Mode des agents",
   name: { standard: "Standard", sandbox: "Sandbox", container: "Conteneur", unknown: "Mode inconnu" },
@@ -2189,6 +2296,15 @@ export const failureText: Record<string, (subject: string | null) => string> = {
   too_many_attempts: () => "Le nombre d'essais permis est atteint.",
   tasks_running: () => "Des tâches de ce projet sont en cours : arrêtez-les d'abord, ou attendez qu'elles finissent.",
   project_not_assigned: () => "Ce projet n'est attribué à aucun orchestrateur.",
+  unknown_project: () => "Ce projet n'est pas cloné sur cet environnement.",
+  orchestrator_missing: (name) =>
+    `L'orchestrateur choisi pour un nouveau projet${name ? ` (${name})` : ""} n'existe plus. Choisissez-en un autre dans la configuration.`,
+  orchestrator_elsewhere: (name) =>
+    `Le projet est cloné sur ce poste, que l'orchestrateur choisi${name ? ` (${name})` : ""} ne peut pas joindre.`,
+  orchestrator_silent: (name) =>
+    `${name ?? "Un environnement"} ne répond pas : il gère peut-être déjà ce projet. Réessayez quand il répond.`,
+  orchestrator_unconfigured: (name) =>
+    `L'orchestrateur ${name ? `de ${name}` : "choisi"} ne connaît pas encore cet environnement. Lancez « spillway orchestrator configure », puis réessayez.`,
   project_already_assigned: () => "Un autre orchestrateur a déjà ce projet.",
   journal_unavailable: () => "Le journal ne peut pas être écrit : rien n'est lancé.",
   local_data: () => "Les données de l'application sur ce poste ne peuvent pas être lues ou écrites.",
@@ -2219,6 +2335,9 @@ export const failureText: Record<string, (subject: string | null) => string> = {
     `Rien n'a pu être écrit dans ${place ?? "le dossier .ssh"} : vérifiez que votre compte en a le droit. Aucun fichier n'a été modifié.`,
   key_no_passphrase: () =>
     "Sur ce poste, Spillway ne peut pas donner de phrase secrète à OpenSSH. Mettez OpenSSH à jour, puis réessayez.",
+  github_unreachable: () => "GitHub est injoignable. Vérifiez la connexion de ce poste, puis réessayez.",
+  github_link_lost: () =>
+    "GitHub n'accepte plus le lien avec votre compte. Déliez le compte, puis liez-le à nouveau.",
   no_github_app: () => "Aucune app GitHub n'est enregistrée sur ce poste.",
   unknown_client_id: () => "GitHub ne connaît pas ce Client ID. Copiez la ligne « Client ID », pas « App ID ».",
   device_flow_disabled: () =>
@@ -2331,6 +2450,8 @@ export const projectFormText = {
   badName: "Saisissez un nom fait de lettres minuscules, de chiffres et de tirets, qui ne commence pas par un tiret.",
   noRepository: "Choisissez un dépôt dans la liste.",
   noEnvironment: "Aucun environnement ne peut recevoir ce projet pour l'instant.",
+  environmentGone: (name: string) =>
+    `L'environnement choisi, ${name}, ne peut plus recevoir ce projet : il ne répond plus ou sa limite est atteinte. Choisissez-en un autre, ou attendez.`,
   owner: "Propriétaire",
   ownerOption: (account: string, organization: boolean) => `${account} (${organization ? "organisation" : "votre compte"})`,
   visibility: {

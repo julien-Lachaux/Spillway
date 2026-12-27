@@ -32,6 +32,24 @@ The connection uses an SSH key; no password is ever asked. The machine needs
 
 An environment can have several. **Modifier les rôles**, on the page of an environment, replaces them.
 
+## Trust a repository
+
+No repository is trusted at first: its agents run on a machine only in the Sandbox or Conteneur mode.
+**Dépôts fiables**, on the page of an environment, lists the repositories that are there and says what
+follows for the agents of each.
+
+- **Déclarer fiable…** lets the agents of a repository run there without isolation. They then reach all
+  that the account of the agents reaches on this machine. Read the repository first, and what it makes its
+  agents run.
+- **Retirer la confiance…** takes it back. The sessions under way are not stopped.
+
+The page of a project says the same for each of its environments, and a task that waits because its agents
+must be isolated says why: both open the same confirmation.
+
+On a server, trusting and taking back ask for the passphrase of the [operator key](../desktop.md#approving-commands). On
+this computer you share your account with the agents: the list is a reminder, not a control. Each change is
+in the journal of this application.
+
 ## Limits and alerts
 
 - **Configuration > Limites** sets how many workspaces an environment holds at once, and how many runs

@@ -26,6 +26,7 @@ use crate::linux;
 use crate::machine::{read_bounded, Machine};
 use crate::projects;
 use crate::settings::Settings;
+use crate::trust::Trusted;
 use crate::workspaces::approval;
 
 use files::{is_real_folder, private_folder};
@@ -47,6 +48,7 @@ pub fn project_of(url: &str) -> Option<String> {
 struct Context<'a> {
     machine: &'a Machine,
     settings: &'a Settings,
+    trusted: Trusted,
     root: PathBuf,
     git: Git<'a>,
     ssh: Ssh<'a>,
@@ -83,6 +85,7 @@ pub async fn run(
     let context = Context {
         machine,
         settings,
+        trusted: Trusted::load(machine, settings),
         root: layout::root(machine, settings)?,
         git: Git::new(machine)?,
         ssh: Ssh::new(machine)?,
@@ -424,6 +427,7 @@ impl Context<'_> {
             last_fetch: last_fetch(&clone),
             isolation_required: Some(projects::isolation_required(
                 self.settings,
+                &self.trusted,
                 &self.root,
                 url::identity(&source.web_url()).as_deref(),
             )),

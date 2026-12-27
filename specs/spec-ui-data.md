@@ -107,7 +107,7 @@ else keeps. No component gains a journal of its own.
 | passes of the rules | the orchestrator | `rule.runs` |
 | tasks closed as done, their pull request | the orchestrator | `event.list`, `task.show` |
 | runs | the queue of each runner | `run.list` |
-| workspaces, environments, projects of an environment, keys found revoked, versions, orchestrators and their projects | **the workstation** (table `event`) | the database |
+| workspaces, environments, projects of an environment, keys found revoked, trust given to a repository or taken back from the application, versions, orchestrators and their projects | **the workstation** (table `event`) | the database |
 
 How the workstation records:
 
@@ -154,7 +154,7 @@ the shell, which tells the system. The window does not take part: it can be clos
 | `threshold` | on | `cpu`, `memory` |
 | `unreachable` | on | `status` of an environment that no longer answers |
 | `pull_request_merged` | off | `pull-request-merged` |
-| `update` | off | `update`, `update-available` |
+| `update` | off | `update` (refused or failed), `update-available` |
 
 - **An alert can be read on a locked screen.** It has a fixed title and the name of an environment
   or a project, only when that name is plain (letters, digits, `.`, `_`, `-`, `/`, 80 bytes at
@@ -226,6 +226,7 @@ and the time of the reading for a remembered one. A command that has nothing to 
 | `rules` | | `{items, missing}`: the rules of each project with their switches, and the orchestrators that did not give theirs | orchestrator `rule.list` |
 | `rule_runs` | `orchestrator`, `project`, `rule` | passes, newest first | orchestrator `rule.runs` |
 | `project_agents` | `environment`, `project` | `{base, defined, mode, agents}`: each agent of the catalogue, active or not and why; `mode`: `standard`, `sandbox`, `container`, or `unknown` for a value of `agents.isolation` this version does not know | `project.definition`, `spillway-project` catalogue |
+| `trusted_repositories` | `environment` | `{problem, repositories}`: each clone, then what is trusted and not there, `{repository, project, trusted, mode}`; `project` is `null` without a clone, `mode` is the one of `project_agents` or `null` when it is not known; `problem`: why the environment cannot use its list, nothing is trusted then | `trust.list`, `repo.list`, `project.definition` |
 | `approvals` | | `{items, skipped, missing}`: the commands that wait, with their files and what changed; what cannot be reviewed; the environments that did not say | `project.review` with `pending` and `contents` |
 | `key_check` | `environment`, `project` | `{state}`: `active`, `revoked` or `unknown` | `repo.check`, on request |
 | `key_show` | `environment`, `project` | `{title, public_key}`: the public half of the deploy key of a clone, to add on GitHub again | `repo.prepare`, without `rotate` |
@@ -257,10 +258,11 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `task_publication_recap` | `orchestrator`, `task` | what would be sent: repository and whether it is public, branch, base, reviewed commit, counts from `workspace.changes`, and `release_key`: whether this workstation can check the signature of a pinned version |
 | `task_publish` | `orchestrator`, `task`, `title`, `commit` | as `spillway task publish`, without a clone; `commit` is the one of the recap, and another reviewed commit is refused (`publication_outdated`); `publication_check_unavailable` is a fault of the workstation, `publication_check_failed` of the work; answers with the number of the pull request |
 | `task_publication` | `orchestrator`, `task` | `null`, or `{step, failure}` of the last publication since the application started; `step` is `fetch`, `verify`, `push` or `pull_request`, `failure` is `{code, subject, output[]}` |
-| `task_sync` | `orchestrator`, `task` | as `spillway task sync`; answers `{number, state}` |
+| `task_sync` | `orchestrator`, `task` | as `spillway task sync`; answers `{number, state}`. The shell does the same every 10 minutes for the open pull requests |
 | `task_done` | `orchestrator`, `task` | as `spillway task done` |
 | `task_create` | `orchestrator`, `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | `task.create`; answers with the task's id |
 | `rule_enable` | `orchestrator`, `project`, `rule`, `environment`, `enabled`, `passphrase?` | `rule.enable`; under the operator account to turn a rule on at a remote orchestrator |
+| `trust_change` | `environment`, `repository` (`github.com/owner/repo`), `trusted`, `passphrase?` | `trust.add` or `trust.remove`, under the operator account on a remote environment; the change goes in the journal of the application |
 | `approve` | `commands` (`environment`, `project`, `command`, `fingerprint` of each), `passphrase?` | `project.approve`, once per environment; answers `{approved, failed}` |
 | `project_move` | `project`, `from`, `to` | as `spillway task move`: `project.export`, `project.import`, `project.assign`, `project.release` |
 | `project_regroup` | `project`, `group` (`null`: none) | `repo.move` on every environment that has a clone, moved back when one refuses |
@@ -534,7 +536,7 @@ lists with its own code, over the same calls.
 | --- | --- | --- |
 | `environment_probe` | `name`, `address` | `{name, address, target: {user, server, port}, fingerprint, version, blocked}`; nothing is kept. `target` is what `ssh -G` says of the address |
 | `environment_add` | `name`, `address`, `fingerprint` | the same, once added |
-| `github_status` | | `{login}`; `null` when not linked |
+| `github_status` | | `{login}`; `null` when not linked. Asks GitHub: `github_unreachable` when it does not answer, `github_link_lost` when it no longer accepts or renews the link |
 | `github_app` | | `{client_id, from_variable}`; `client_id` is `null` when none is set; `from_variable`: it comes from `SPILLWAY_GITHUB_CLIENT_ID`, which wins over the saved one |
 | `github_app_check` | `client_id` | the same, once GitHub knows the app and its device flow is on; saved in `github.toml`, next to `environments.toml` |
 | `github_page` | `page`: `new-app`, `device`, `apps`, `installations`, `permissions`, `ssh-key`, or `deploy-key` with a `repository` | nothing; opens that page of GitHub in the browser. `new-app` is the form for a new app, already filled in; `permissions` is the list of apps when the app is installed nowhere, since its name is then unknown |
@@ -557,6 +559,7 @@ lists with its own code, over the same calls.
 | `project_create` | `environment`, `name`, `owner?`, `public`, `brief?` | `{repository, environment, next, notes}`; creates the repository once every check passes, runs no step. `brief`: with the definition of its brief, which needs `owner` |
 | `project_deploy` | `environment`, `repository` (`owner/repo`) | the same, for an existing repository or a deployment that stopped; runs no step |
 | `project_step` | `environment`, `repository` | `{repository, environment, next, key, url, notes}`; runs the next step only |
+| `project_assign` | `environment`, `repository` | `{orchestrator, already}`; gives a deployed project to `defaults.orchestrator`, the workstation when empty (`project.assign`). `already`: an orchestrator managed a project of this name, nothing changed. `orchestrator` is `null` when the workstation has none and no other was chosen |
 | `project_abandon` | `environment`, `repository` | nothing; takes the deployment off the list |
 | `briefs` | | `[{repository, environment, public, step}]`: the creations set aside |
 | `brief_start` | `repository`, `environment`, `public` | a reading (below); describes a project before its repository is created, or goes on |
@@ -668,6 +671,9 @@ The first connection to an unconfirmed machine does authenticate and ask for `ve
 | | a check fails | the code of the check |
 | `project_step` | no access, no administration right, protected branch | `repository_hidden`, `repository_not_administered`, `branch_protected` |
 | | not linked, any other failed step | `failed`, the code of a check, or the environment's code |
+| `project_assign` | the environment has no clone of the repository | `unknown_project` |
+| | the chosen environment no longer has the role `orchestrator`; it is remote and the clone is on `local`; it does not know the environment. The `subject` names it | `orchestrator_missing`, `orchestrator_elsewhere`, `orchestrator_unconfigured` |
+| | another orchestrator, or an environment never read, does not answer: it may manage the project | `orchestrator_silent`, with its name as `subject` |
 | `project_create` with `brief` | the brief gives no valid definition: nothing is created | `brief_unfinished`, `definition_refused` |
 | `brief_start`, `brief_open`, `brief_save`, `brief_propose`, `project_definition` | malformed repository, or no such brief | `invalid_request` |
 | `brief_save` | a starting text over 64 KiB | `brief_too_large` |
@@ -718,6 +724,9 @@ retried alone, without running the earlier ones again, and the next ones follow.
 opened the page of GitHub, the view runs the step again every few seconds for a few minutes. A
 deployment that stopped is resumed where it stopped; one that is finished is deployed again from
 `adopt`. Leaving the screen lets the running step finish and starts no other.
+
+Once the deployment is done, the view calls `project_assign`. It is no step: when it fails, the
+deployment stays done, and the view says why and offers to try again. No rule is enabled by it.
 
 Abandoning removes the deployment from the list and nothing else: the repository, the adoption, the
 deploy key, the clone and the environment are left as they are. `adopt` runs `git` from the

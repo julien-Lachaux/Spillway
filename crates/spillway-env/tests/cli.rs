@@ -542,7 +542,9 @@ fn the_approvals_check_needs_a_folder_that_only_the_operator_writes() {
     let m = Machine::new();
     let folder = m.path("root/var/lib/spillway/operator");
     fs::set_permissions(&folder, fs::Permissions::from_mode(0o777)).unwrap();
-    assert_eq!(failed(&data(&m.call("environment.check"))), ["approvals"]);
+    // Neither can the list of trusted repositories be told: an agent could have removed it.
+    let report = data(&m.call("environment.check"));
+    assert_eq!(failed(&report), ["isolation", "approvals"]);
     fs::remove_dir(&folder).unwrap();
     assert_eq!(failed(&data(&m.call("environment.check"))), ["approvals"]);
 }
@@ -607,7 +609,7 @@ fn a_standard_project_fails_the_isolation_check_until_it_is_trusted() {
     let report = with("");
     assert_eq!(failed(&report), ["isolation"]);
     let message = isolation(&report);
-    assert!(message.contains("SPILLWAY_TRUSTED_REPOS"), "{message}");
+    assert!(message.contains("trust add"), "{message}");
     assert!(message.contains("github.com/acme/demo"), "{message}");
 
     let report = with("SPILLWAY_TRUSTED_REPOS=github.com/acme/demo,github.com/acme/later");

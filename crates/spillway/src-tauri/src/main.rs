@@ -120,6 +120,7 @@ commands! {
     project_create(environment: String, name: String, owner: Option<String>, public: bool, brief: Option<bool>);
     project_deploy(environment: String, repository: String);
     project_step(environment: String, repository: String);
+    project_assign(environment: String, repository: String);
     project_abandon(environment: String, repository: String);
     briefs();
     brief_start(repository: String, environment: String, public: bool);
@@ -155,6 +156,8 @@ commands! {
     approvals();
     approve(commands: Vec<Value>, passphrase: Option<String>);
     task_lower_level(orchestrator: String, task: String, level: u32);
+    trusted_repositories(environment: String);
+    trust_change(environment: String, repository: String, trusted: bool, passphrase: Option<String>);
     groups();
     group_save(name: String, description: String, context: Option<String>, create: bool);
     group_sync(environment: String, group: String, context: String);

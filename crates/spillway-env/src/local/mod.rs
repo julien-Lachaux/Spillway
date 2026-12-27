@@ -22,7 +22,7 @@ fn internal(message: impl Into<String>) -> ContractError {
 }
 
 /// The state folder, for its environment-wide lock and its workspaces.
-fn store(machine: &Machine) -> Result<Store, ContractError> {
+pub fn store(machine: &Machine) -> Result<Store, ContractError> {
     machine
         .in_home(STATE_DIR)
         .map(Store::new)
@@ -76,6 +76,18 @@ fn remove_setting(machine: &Machine, key: &str) -> Result<(), ContractError> {
     let after = settings::without(&read_settings(&file)?, key);
     write_atomically(&file, after.as_bytes(), 0o600)
         .map_err(|e| internal(format!("cannot write {}: {e}", file.display())))
+}
+
+/// Set one value of the local settings file, or take it out of there.
+pub fn write_setting(
+    machine: &Machine,
+    key: &str,
+    value: Option<String>,
+) -> Result<(), ContractError> {
+    match value {
+        Some(value) => write_settings(machine, &[(key, value)]),
+        None => remove_setting(machine, key),
+    }
 }
 
 /// Set `values` in the settings file of the operator, created when there is none.

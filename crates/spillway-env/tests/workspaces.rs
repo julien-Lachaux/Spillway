@@ -1950,6 +1950,126 @@ fn a_standard_agent_is_refused_where_isolation_is_required() {
     m.finished();
 }
 
+const TRUST_LIST: &str = "root/var/lib/spillway/operator/trusted-repos.json";
+
+impl Machine {
+    /// `trust ...` under the operator account, which declares nothing.
+    fn trust(&self, args: &[&str]) -> Output {
+        self.command(&[&["trust"], args, &["--json"]].concat())
+            .env("SPILLWAY_TEST_UID", self.operator.to_string())
+            .env("HOME", self.path("home-operator"))
+            .output()
+            .unwrap()
+    }
+
+    fn isolation_check(&self) -> Value {
+        let report = data(&self.rpc("environment.check", json!({})));
+        let checks = report["checks"].as_array().unwrap();
+        checks
+            .iter()
+            .find(|c| c["id"] == "isolation")
+            .unwrap()
+            .clone()
+    }
+}
+
+#[test]
+fn the_operator_account_keeps_the_trusted_repositories() {
+    let m = with_agent("true");
+    let conf = "root/etc/spillway/environment.conf";
+    let old = "SPILLWAY_TRUSTED_REPOS=github.com/acme/old\n";
+    m.write(conf, &format!("{SETTINGS}{old}"));
+    let listed = data(&m.rpc("trust.list", json!({})));
+    assert_eq!(
+        listed,
+        json!({"repositories": ["github.com/acme/old"], "source": "settings",
+               "shared": true, "problem": null})
+    );
+    failure(&m.rpc("agent.start", start_args()), "not_permitted");
+
+    // The agents' account changes nothing, whatever it declares.
+    for actor in ["operator", "orchestrator", "a/b@1"] {
+        for verb in ["add", "remove"] {
+            let words = ["trust", verb, "github.com/acme/demo", "--actor", actor];
+            failure(&m.cli(&[&words[..], &["--json"]].concat()), "not_permitted");
+        }
+    }
+    assert!(!m.path(TRUST_LIST).exists());
+    for bad in [
+        "github.com/acme/*",
+        "demo",
+        "https://github.com/acme/demo",
+        "github.com/a/b,github.com/c/d",
+    ] {
+        failure(&m.trust(&["add", bad]), "invalid_request");
+    }
+
+    // What root trusted until now is kept.
+    let done = data(&m.trust(&["add", "github.com/Acme/demo"]));
+    let both = json!(["github.com/acme/old", "github.com/Acme/demo"]);
+    assert_eq!(
+        (&done["repositories"], &done["source"], &done["shared"]),
+        (&both, &json!("operator"), &Value::Null)
+    );
+    assert_eq!(data(&m.rpc("trust.list", json!({})))["repositories"], both);
+    data(&m.rpc("agent.start", start_args()));
+    m.finished();
+    let journal = m.read("home-operator/.local/state/spillway/calls.jsonl");
+    let line: Value = serde_json::from_str(journal.lines().last().unwrap()).unwrap();
+    assert_eq!(
+        (&line["command"], &line["target"]),
+        (&json!("trust.add"), &json!("github.com/Acme/demo"))
+    );
+
+    // From then on the setting is not read: what is removed does not come back.
+    m.write(conf, &format!("{SETTINGS}{TRUSTED}"));
+    let check = m.isolation_check();
+    let message = check["message"].as_str().unwrap();
+    assert!(message.contains("no longer read"), "{message}");
+    data(&m.trust(&["remove", "github.com/acme/DEMO"]));
+    failure(&m.rpc("agent.start", start_args()), "not_permitted");
+    data(&m.trust(&["remove", "github.com/acme/old"]));
+    let empty = data(&m.rpc("trust.list", json!({})));
+    assert_eq!(empty["repositories"], json!([]));
+    failure(&m.rpc("agent.start", start_args()), "not_permitted");
+}
+
+#[test]
+fn a_list_of_trusted_repositories_that_cannot_be_relied_on_trusts_nothing() {
+    let m = with_agent("true");
+    let conf = "root/etc/spillway/environment.conf";
+    data(&m.trust(&["add", "github.com/acme/demo"]));
+    // The setting is not a way round.
+    m.write(conf, &format!("{SETTINGS}{TRUSTED}"));
+    let refused = |why: &str| {
+        failure(&m.rpc("agent.start", start_args()), "not_permitted");
+        let listed = data(&m.rpc("trust.list", json!({})));
+        assert_eq!(listed["repositories"], json!([]));
+        assert!(
+            listed["problem"].as_str().unwrap().contains(why),
+            "{listed}"
+        );
+        assert_eq!(m.isolation_check()["ok"], false);
+    };
+    let folder = m.path("root/var/lib/spillway/operator");
+    for path in [folder.clone(), m.path(TRUST_LIST)] {
+        let before = fs::metadata(&path).unwrap().permissions();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o777)).unwrap();
+        refused("can be written by another account");
+        fs::set_permissions(&path, before).unwrap();
+    }
+    m.write("root/etc/passwd", "");
+    refused("no operator account");
+    m.accounts();
+    let good = m.read(TRUST_LIST);
+    m.write(TRUST_LIST, "{}");
+    refused("not readable");
+    failure(&m.trust(&["add", "github.com/acme/demo"]), "not_configured");
+    m.write(TRUST_LIST, &good);
+    data(&m.rpc("agent.start", start_args()));
+    m.finished();
+}
+
 const CONTAINERS: &str = "[agents]\nisolation = \"container\"\n\
                           image = \"docker.io/library/node:22@sha256:\
                           0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n";
@@ -2128,6 +2248,25 @@ fn providers_are_listed_and_tested_on_demand() {
     );
     m.write("root/etc/spillway/providers.toml", "providers = 3");
     failure(&m.rpc("provider.check", json!({})), "not_configured");
+}
+
+#[test]
+fn providers_are_tested_side_by_side() {
+    let m = with_agent("true");
+    m.write(
+        "root/etc/spillway/providers.toml",
+        "[providers.a]\ncommand = [\"agent\"]\ntest = [\"meets\", \"a\", \"b\"]\n\
+         [providers.b]\ncommand = [\"agent\"]\ntest = [\"meets\", \"b\", \"a\"]\n",
+    );
+    // Each one only answers once the other has started.
+    m.program(
+        "meets",
+        "cd \"$(dirname \"$0\")\" && touch \"met-$1\"\nfor _ in $(seq 100); do\n\
+         [ ! -e \"met-$2\" ] || exit 0\nsleep 0.05\ndone\nexit 1",
+    );
+    let tested = data(&m.rpc("provider.check", json!({"test": true})));
+    assert_eq!(tested["providers"][0]["responds"], true);
+    assert_eq!(tested["providers"][1]["responds"], true);
 }
 
 const TESTS: &str = "[tests.unit]\ntool = \"make\"\ncommand = [\"make\", \"unit\"]\n\

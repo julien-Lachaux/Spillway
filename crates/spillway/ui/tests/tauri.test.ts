@@ -53,6 +53,18 @@ test("the rules invoke their commands", async () => {
   ]);
 });
 
+test("the trusted repositories invoke their commands", async () => {
+  const invoke = vi.fn(async () => undefined);
+  const client = tauriClient(invoke);
+  await client.trustedRepositories("dev-1");
+  await client.changeTrust("dev-1", "github.com/acme/demo", true, "made up");
+  const change = { environment: "dev-1", repository: "github.com/acme/demo", trusted: true, passphrase: "made up" };
+  expect(invoke.mock.calls).toEqual([
+    ["trusted_repositories", { environment: "dev-1" }],
+    ["trust_change", change],
+  ]);
+});
+
 test("setting up invokes its commands, and reads the account alone", async () => {
   const invoke = vi.fn(async () => ({ login: "octo" }));
   const client = tauriClient(invoke);
@@ -70,6 +82,7 @@ test("setting up invokes its commands, and reads the account alone", async () =>
   await client.createProject({ environment: "local", name: "demo", public: false });
   await client.deployProject("local", "acme/demo");
   await client.stepDeployment("local", "acme/demo");
+  await client.assignProject("local", "acme/demo");
   await client.abandonDeployment("local", "acme/demo");
   await client.briefs();
   await client.startBrief("acme/demo", "local", true);
@@ -107,6 +120,7 @@ test("setting up invokes its commands, and reads the account alone", async () =>
     ["project_create", { environment: "local", name: "demo", public: false }],
     ["project_deploy", { environment: "local", repository: "acme/demo" }],
     ["project_step", { environment: "local", repository: "acme/demo" }],
+    ["project_assign", { environment: "local", repository: "acme/demo" }],
     ["project_abandon", { environment: "local", repository: "acme/demo" }],
     ["briefs", {}],
     ["brief_start", { repository: "acme/demo", environment: "local", public: true }],

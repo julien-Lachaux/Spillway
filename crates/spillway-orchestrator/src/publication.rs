@@ -3,6 +3,7 @@
 //! not be published is reviewed again.
 
 use serde_json::{json, Value};
+use spillway_common::repository::RepositoryList;
 use spillway_common::request::{Actor, Request};
 use spillway_log::fields;
 
@@ -98,15 +99,12 @@ pub fn review_again(store: &Store, cx: &Context, request: &Request) -> Result<Va
     };
     let ask = |command, args| cx.environments.call(&task.environment, command, args);
     let repositories = ask("repo.list", json!({})).map_err(silent)?;
-    let base = repositories["repositories"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|r| {
-            let project = r["project"].as_str().and_then(|p| p.rsplit('/').next());
-            project == Some(task.project.as_str())
-        })
-        .map(|r| r["default_branch"].as_str().unwrap_or("main").to_string())
+    let repositories: RepositoryList = serde_json::from_value(repositories)
+        .map_err(|_| Failure::runtime("the environment gives no list of repositories"))?;
+    let base = repositories
+        .called(&task.project)
+        .map_err(Failure::runtime)?
+        .map(|r| r.default_branch.unwrap_or_else(|| "main".into()))
         .ok_or_else(|| Failure::runtime("the environment no longer holds the repository"))?;
     let args = json!({"slug": task.workspace, "base": base});
     let changes = ask("workspace.changes", args).map_err(silent)?;

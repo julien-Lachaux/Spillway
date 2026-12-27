@@ -5,6 +5,7 @@
 mod actions;
 mod app;
 mod approvals;
+mod assigning;
 mod briefs;
 mod dispatch;
 mod documentation;
@@ -24,6 +25,7 @@ mod rules;
 mod settings;
 mod setup;
 mod snapshots;
+mod trust;
 mod watch;
 mod workflows;
 

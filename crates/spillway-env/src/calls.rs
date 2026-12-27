@@ -26,7 +26,7 @@ const MAX_VALUE_LEN: usize = 200;
 
 /// The calls that change something or are the operator's only, with the arguments recorded for
 /// each. `repo.prepare` and `repo.clone` record the project of their `url`, never the URL.
-const RECORDED: [(&str, &[&str]); 24] = [
+const RECORDED: [(&str, &[&str]); 26] = [
     ("environment.request-limit", &["max_workspaces", "max_runs"]),
     ("environment.request-update", &["version"]),
     ("environment.request-roles", &["roles"]),
@@ -52,6 +52,8 @@ const RECORDED: [(&str, &[&str]); 24] = [
     ("group.sync", &["name"]),
     ("identity.setup", &[]),
     ("project.approve", &["project", "workspace", "fingerprint"]),
+    ("trust.add", &["repository"]),
+    ("trust.remove", &["repository"]),
     ("setup", &["name", "port", "runner"]),
     ("install", &["version", "roles"]),
     ("metrics.install", &[]),
@@ -75,7 +77,7 @@ pub fn begin<'a>(machine: &'a Machine, request: &Request) -> Option<Pending<'a>>
             Some(((*name).to_string(), recorded(name, value)))
         })
         .collect();
-    let target = ["slug", "project", "path", "address", "repo"]
+    let target = ["slug", "project", "path", "address", "repo", "repository"]
         .iter()
         .find_map(|name| args.get(*name)?.as_str().map(str::to_string))
         .or_else(|| {
@@ -226,7 +228,8 @@ mod tests {
 
     #[test]
     fn every_command_is_recorded_or_a_read() {
-        const READS: [&str; 30] = [
+        const READS: [&str; 31] = [
+            "trust.list",
             "project.review",
             "version",
             "environment.info",

@@ -15,6 +15,7 @@ import RolesDialog from "../components/RolesDialog.vue";
 import RunnerDialog from "../components/RunnerDialog.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import TechnicalDetail from "../components/TechnicalDetail.vue";
+import TrustedRepositories from "../components/TrustedRepositories.vue";
 import WorkspaceTable from "../components/WorkspaceTable.vue";
 import type { DataClient } from "../data/client";
 import type { EnvironmentSnapshot, Orchestrator, Reading, Route, TrackedTask, Worktree } from "../data/types";
@@ -377,6 +378,8 @@ const tabs = computed(() => [
       </dl>
     </section>
   </div>
+
+  <TrustedRepositories v-if="dev" :key="environment.name" :client="client" :environment="environment" :tasks="tasks" />
 
   <TabsRoot v-if="tabs.length" :default-value="tabs.find(([tab]) => tab === part)?.[0] ?? tabs[0]![0]" activation-mode="automatic">
     <TabsList class="tabs" :aria-label="text.tabsLabel(environment.name)">

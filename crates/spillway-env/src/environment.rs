@@ -14,6 +14,7 @@ use crate::machine::Machine;
 use crate::projects::Trust;
 use crate::sandbox::{sandbox, Sandbox, Tools};
 use crate::settings::{self, Settings, Source};
+use crate::trust::Trusted;
 use crate::workspaces::git::Git;
 use crate::workspaces::{approval, route};
 use crate::{identity, linux, process, projects, requests, runs};
@@ -238,8 +239,15 @@ async fn check_isolation(machine: &Machine, settings: &Settings, root: &Path) ->
         }
         faults.extend(Tools::load(machine, settings.kind, root).err());
     }
+    let trusted = Trusted::load(machine, settings);
+    faults.extend(
+        trusted
+            .problem
+            .iter()
+            .map(|why| format!("the trusted repositories cannot be told: {why}")),
+    );
     let trust = match Git::new(machine) {
-        Ok(git) => projects::trust(settings, root, &git).await,
+        Ok(git) => projects::trust(&trusted, root, &git).await,
         Err(why) => {
             faults.push(why.message);
             Trust::default()
@@ -247,8 +255,7 @@ async fn check_isolation(machine: &Machine, settings: &Settings, root: &Path) ->
     };
     if !trust.without_agents.is_empty() {
         faults.push(format!(
-            "no agent runs for these until they are in a sandbox or a container, or trusted ({}): {}",
-            settings::TRUSTED_REPOS,
+            "no agent runs for these until they are in a sandbox or a container, or trusted (spillway-env trust add): {}",
             trust.without_agents.join(", ")
         ));
     }
@@ -258,6 +265,12 @@ async fn check_isolation(machine: &Machine, settings: &Settings, root: &Path) ->
         faults.push(format!(
             "trusted but not on this environment: {}",
             trust.absent.join(", ")
+        ));
+    }
+    if trusted.replaces_setting(settings) {
+        faults.push(format!(
+            "{} is no longer read, the list of the operator account replaces it: remove it",
+            settings::TRUSTED_REPOS
         ));
     }
     faults.push(modes.message());

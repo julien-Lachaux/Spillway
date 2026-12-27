@@ -36,6 +36,7 @@ use super::{
 use crate::machine::{read_bounded, read_untrusted};
 use crate::projects::{self, Mode};
 use crate::settings;
+use crate::trust::Trusted;
 
 const FORMAT: u32 = 1;
 /// The variable that marks the processes of a session.
@@ -375,7 +376,9 @@ async fn may_share_the_account(
     let git = Git::new(context.machine)?;
     let repository = git.repository(&project.repo).await?;
     let settings = &context.settings;
-    let required = projects::isolation_required(settings, &context.root, repository.as_deref());
+    let trusted = Trusted::load(context.machine, settings);
+    let required =
+        projects::isolation_required(settings, &trusted, &context.root, repository.as_deref());
     if !required.applies(top_level) {
         return Ok(());
     }
