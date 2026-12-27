@@ -58,6 +58,15 @@ spillway-env install --version x.y.z      # as root on a remote environment
 `spillway env versions`, on the workstation, says which environments have a newer release to
 install ([states](environments.md#commands)).
 
+**When the new version is the first that asks for trusted repositories**, go in this order:
+
+1. On each environment, fill [`SPILLWAY_TRUSTED_REPOS`](spillway-env.md#agents) with the repositories whose
+   agents may run in the `standard` mode. An older version ignores it.
+2. Update `spillway-env` on each environment.
+3. Update the orchestrator.
+
+In another order, the agents of the projects in the `standard` mode stop until it is done.
+
 ## What it guarantees
 
 - Every binary is compared with the release's `checksums.txt` and must answer `--version` with

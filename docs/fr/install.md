@@ -59,6 +59,15 @@ spillway-env install --version x.y.z      # as root on a remote environment
 `spillway env versions`, sur le poste, dit pour quels environnements une release plus récente est à
 installer ([états](environments.md#commandes)).
 
+**Quand la nouvelle version est la première qui demande des dépôts fiables**, suivez cet ordre :
+
+1. Sur chaque environnement, mettez dans [`SPILLWAY_TRUSTED_REPOS`](spillway-env.md#agents) les dépôts dont les
+   agents peuvent tourner en mode `standard`. Une version plus ancienne l'ignore.
+2. Mettez à jour `spillway-env` sur chaque environnement.
+3. Mettez à jour l'orchestrateur.
+
+Dans un autre ordre, les agents des projets en mode `standard` s'arrêtent jusqu'à ce que ce soit fait.
+
 ## Ce qui est garanti
 
 - Chaque binaire est comparé au `checksums.txt` de la release et doit répondre à `--version` avec la
@@ -108,4 +117,4 @@ si un binaire ne répond pas. Il n'installe rien tant que la clé publique des r
 [les demandes et le service de mise à jour](spillway-env.md#demandes-et-service-de-mise-à-jour).
 
 Pour la CI d'un projet, voir [spillway-project](spillway-project.md#ci).
-<!-- translates: 34afc5368b12b3ff5ced942fc5c40d2818d811b1 -->
+<!-- translates: 26e853584485b9395096d6748342d37d26271f1f -->

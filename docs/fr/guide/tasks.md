@@ -10,6 +10,8 @@ Une tâche confie un travail à un agent, sur une branche et un atelier dédiés
   ([commandes](../orchestrator.md#commandes-du-client)) ;
 - un environnement du projet avec le rôle `dev`, une place libre et un
   [fournisseur](../spillway-env.md#agents) configuré ;
+- un projet dont les agents peuvent y tourner : un projet neuf est en mode Standard, et sa première tâche vous
+  attend tant que vous n'avez pas [déclaré son dépôt fiable ou changé le mode](repository.md#changer-le-mode-des-agents) ;
 - la [matrice des modèles](../model-routing.md), qui dit quels modèles chaque niveau peut utiliser.
 
 **Restez présent pendant que des tâches tournent.** Tant que les approbations n'appartiennent pas à un
@@ -59,4 +61,4 @@ jamais : relisez-la et fusionnez-la sur GitHub.
 
 **Arrêter la tâche** met fin à la session de l'agent et garde l'atelier. **Relancer la tâche** fait une
 nouvelle tentative.
-<!-- translates: 24abeb64cbdd35a28b51355be02d37378a845e32 -->
+<!-- translates: b59860e89c0202d50b7f99102be62d27353e7e3c -->

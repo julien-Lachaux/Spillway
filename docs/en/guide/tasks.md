@@ -10,6 +10,8 @@ A task hands work to an agent, on its own branch and workspace.
   ([commands](../orchestrator.md#client-commands));
 - an environment of the project with the `dev` role, a free place and a configured
   [provider](../spillway-env.md#agents);
+- a project whose agents may run there: a new project is in the Standard mode, and its first task waits for
+  you until you [trust its repository or change the mode](repository.md#change-the-mode-of-the-agents);
 - the [model matrix](../model-routing.md), which says which models each level may use.
 
 **Stay there while tasks run.** Until approvals belong to an account that agents cannot use, an agent

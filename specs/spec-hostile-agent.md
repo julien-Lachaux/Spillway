@@ -150,7 +150,10 @@ already running there.
 
 Not covered: an agent somebody runs in a terminal without `spillway-env`; `workspace.up`, tests and
 rules, which run commands the operator approved; a standard project beside an isolated one, still a
-warning.
+warning. **Trust is read from the origin of the clone**: a standard agent already running under the same
+account can change that origin, and so make a neighbouring repository pass for a trusted one. An agent in a
+sandbox or a container cannot: it does not reach the clone's `.git` folder, and the `.git` file of its worktree
+is read-only or absent.
 
 ### Step 1: take the trust out of the agent account
 
