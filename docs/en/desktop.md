@@ -84,6 +84,9 @@ files outside the application shows after the next action, or at the next start.
 "Configuration > Notifications et zone de notification" chooses what the system is told, and tests
 it. The application reads the environments every 2 minutes for that, window closed or not.
 
+- It also asks GitHub every 10 minutes what became of the open pull requests of the tasks, whatever you
+  chose here. Merged, the task ends; closed without merge, it waits for you in **À traiter**. It never
+  merges, and an answer that does not come changes nothing.
 - An alert says what happened and names the environment or the project, never a title, a branch or a
   message: it can be shown on a locked screen. The detail is in the window.
 - The icon of the notification area shows how many tasks are at work and what waits for you. Its menu

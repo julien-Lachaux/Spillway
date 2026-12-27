@@ -257,7 +257,7 @@ refuses an action on an environment that is not reachable and compatible, whatev
 | `task_publication_recap` | `orchestrator`, `task` | what would be sent: repository and whether it is public, branch, base, reviewed commit, counts from `workspace.changes`, and `release_key`: whether this workstation can check the signature of a pinned version |
 | `task_publish` | `orchestrator`, `task`, `title`, `commit` | as `spillway task publish`, without a clone; `commit` is the one of the recap, and another reviewed commit is refused (`publication_outdated`); `publication_check_unavailable` is a fault of the workstation, `publication_check_failed` of the work; answers with the number of the pull request |
 | `task_publication` | `orchestrator`, `task` | `null`, or `{step, failure}` of the last publication since the application started; `step` is `fetch`, `verify`, `push` or `pull_request`, `failure` is `{code, subject, output[]}` |
-| `task_sync` | `orchestrator`, `task` | as `spillway task sync`; answers `{number, state}` |
+| `task_sync` | `orchestrator`, `task` | as `spillway task sync`; answers `{number, state}`. The shell does the same every 10 minutes for the open pull requests |
 | `task_done` | `orchestrator`, `task` | as `spillway task done` |
 | `task_create` | `orchestrator`, `project`, `title`, `type`, `instructions`, `level`, `agent`, `language?`, `environment?`, `card?` (`id`, `title`, `list`) | `task.create`; answers with the task's id |
 | `rule_enable` | `orchestrator`, `project`, `rule`, `environment`, `enabled`, `passphrase?` | `rule.enable`; under the operator account to turn a rule on at a remote orchestrator |

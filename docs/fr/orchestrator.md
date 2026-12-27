@@ -317,7 +317,8 @@ les tests et les deux relectures sur ce que contient la branche maintenant, dans
 refusé dès que la tâche a une pull request.
 
 `sync` demande à GitHub ce qu'est devenue la pull request et le signale avec `task.pull-request`. L'application le
-fait quand vous ouvrez la page de la tâche. Rien ne le fait encore en arrière-plan.
+fait quand vous ouvrez la page de la tâche, et toutes les 10 minutes pour les pull requests ouvertes tant
+qu'elle tourne, fenêtre fermée ou non.
 
 - **Fusionnée** : la tâche est `done` et `serve` supprime son workspace avec `workspace.down` sans `force`. Un
   worktree avec des changements reste, et le journal de la tâche le dit.
@@ -350,4 +351,4 @@ fichier JSON par tâche. Les consignes peuvent contenir du code privé : le doss
 ou `failed` est retirée 90 jours après sa dernière entrée de journal ; une tâche `done` dont le workspace reste à
 supprimer est gardée. Au démarrage, `serve` reprend d'après les fichiers : une tâche en cours dont la session a disparu
 est une tentative en échec (`interrupted`).
-<!-- translates: e1ec7f7ab0714d654c32bf32f9ce97d5d5665d4f -->
+<!-- translates: 6e83a3b827041912a4587a136d0acd165393a3eb -->
