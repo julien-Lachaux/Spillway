@@ -380,6 +380,19 @@ fn a_rule_is_enabled_where_it_can_run_only() {
 }
 
 #[test]
+fn a_rule_says_that_two_projects_have_the_same_name_there() {
+    let w = World::ruled();
+    w.fake.change("two", |m| m.namesake = true);
+    w.later(301);
+    w.tick();
+    let places = w.rules().places;
+    let two = places.iter().find(|p| p.name == "two").unwrap();
+    assert_eq!(two.reason.as_deref(), Some("ambiguous"));
+    let refused = w.enable("security", "two", true).unwrap_err();
+    assert_eq!(refused.code, "invalid_state");
+}
+
+#[test]
 fn only_the_operator_enables_a_rule() {
     let w = World::ruled();
     for actor in ["orchestrator", "acme/one@1", "unknown"] {
