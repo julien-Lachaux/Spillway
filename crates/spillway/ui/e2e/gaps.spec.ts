@@ -34,7 +34,7 @@ test("the command palette searches and goes there by keyboard", async ({ page },
   await expect(title(page)).toHaveText("demo-api");
   await expect(title(page)).toBeFocused();
 
-  const search = page.getByRole("button", { name: "Rechercher…" });
+  const search = page.getByRole("button", { name: "Chercher ou agir" });
   await search.click();
   await page.keyboard.press("Escape");
   await expect(search).toBeFocused();

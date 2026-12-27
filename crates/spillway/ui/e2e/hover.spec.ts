@@ -64,19 +64,18 @@ for (const [state, reach] of states) {
     await expect(tab).toHaveCSS("color", PINK);
     await expect(tab).toHaveCSS("box-shadow", "none");
 
-    await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Projets" }).click();
-    const back = page.getByRole("button", { name: "Retour à l'écran précédent" });
-    await reach(page, back);
-    await expect(back).toHaveCSS("color", PINK);
-    await expect(back).toHaveCSS("box-shadow", "none");
-    await expect(back).toHaveCSS("border-top-color", CLEAR);
-    await expect(back).toHaveCSS("background-color", CLEAR);
+    const help = page.locator("#help-button");
+    await reach(page, help);
+    await expect(help).toHaveCSS("color", PINK);
+    await expect(help).toHaveCSS("box-shadow", "none");
+    await expect(help).toHaveCSS("border-top-color", CLEAR);
+    await expect(help).toHaveCSS("background-color", CLEAR);
   });
 
   test(`a navigation entry ${state} shows its rail, without a halo`, async ({ page }) => {
     await open(page, "#/overview");
     const nav = page.getByRole("navigation", { name: "Sections" });
-    for (const entry of [nav.getByRole("link", { name: "Projets" }), nav.getByRole("button")]) {
+    for (const entry of [nav.getByRole("link", { name: "Projets" })]) {
       await reach(page, entry);
       await expect(entry).toHaveCSS("color", TEXT);
       await expect(entry).toHaveCSS("box-shadow", "none");
@@ -84,6 +83,17 @@ for (const [state, reach] of states) {
       const rail = () => entry.evaluate((e) => getComputedStyle(e, "::before").backgroundColor);
       await expect.poll(rail).not.toBe(CLEAR);
     }
+  });
+
+  test(`the search of the menu ${state} lights up like the current entry, without its tube`, async ({ page }) => {
+    await open(page, "#/overview");
+    const search = page.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: /^Chercher ou agir/ });
+    await reach(page, search);
+    await expect(search).toHaveCSS("color", PINK);
+    await expect(search).toHaveCSS("box-shadow", "none");
+    await expect(search).toHaveCSS("background-image", "none");
+    await expect(search.locator(".icon")).toHaveCSS("color", NEON);
+    await expect.poll(() => search.evaluate((e) => getComputedStyle(e, "::before").backgroundColor)).toBe(CLEAR);
   });
 
   test(`a tile ${state} is framed as a whole`, async ({ page }) => {
@@ -229,7 +239,10 @@ function missing(element: Element): string | null {
   const style = getComputedStyle(element);
   const [pink, brand, red] = ["rgb(244, 114, 182)", "rgb(227, 25, 126)", "rgb(242, 81, 49)"];
   const halo = (of: CSSStyleDeclaration) => of.boxShadow.includes("0px 0px 20px");
-  if (element.matches(".sidebar *")) {
+  if (element.matches(".sidebar .search")) {
+    return style.color === pink && style.boxShadow === "none" ? null : "not pink, or framed";
+  }
+  if (element.matches(".sidebar a")) {
     return style.backgroundImage.includes("gradient") ? null : "no rail";
   }
   if (element.matches(".picture")) {

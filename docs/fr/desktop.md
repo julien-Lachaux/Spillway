@@ -43,7 +43,10 @@ sa version.
   et la documentation ; taper le nom d'une catégorie montre tout ce qu'elle contient.
 - Touches : `Ctrl K` ou `/` pour la palette, `g` puis une lettre pour une section, `n` pour un nouvel atelier,
   `t` pour une nouvelle tâche, `h` pour l'aide de l'écran, `?` pour la liste des touches, où toutes sauf `Ctrl K` peuvent être changées.
-  Les flèches se déplacent dans le « ⋯ » d'une ligne.
+  `Alt ←`, `Alt →` et `F5` reviennent en arrière, avancent et relisent les données. Les flèches se déplacent dans le « ⋯ » d'une ligne.
+- Le menu se redimensionne en tirant sa bordure droite (ou aux flèches une fois la bordure sélectionnée), jusqu'à
+  ne garder que ses icônes ; un double-clic lui rend sa largeur habituelle. En haut se trouvent retour, avance et
+  « Actualiser », puis « Chercher ou agir », qui ouvre la palette.
 - « Orchestrateur » a les onglets « Tâches », « Projets » (déplacer un projet) et « Processus ». La page d'une
   tâche donne sa carte, sa pull request et l'atelier où essayer le travail.
 - Une tâche relue a un bouton « Publier… ». Une fenêtre récapitule ce qui sera envoyé (dépôt, branche, commits,
@@ -82,7 +85,7 @@ sa version.
 ## Fraîcheur des données
 
 La fenêtre relit tout chaque minute tant qu'elle est visible, et aussitôt quand vous y revenez après
-plus de 30 secondes. Ce qui est affiché reste jusqu'à la réponse. L'heure de la dernière lecture est en haut, avec un bouton
+plus de 30 secondes. Ce qui est affiché reste jusqu'à la réponse. L'heure de la dernière lecture est en haut, et le menu a un bouton
 « Actualiser » pour relire tout de suite. Les réglages ne sont pas relus : un changement fait dans leurs fichiers
 hors de l'application apparaît après l'action suivante, ou au prochain démarrage.
 
@@ -335,4 +338,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 6dd50c055521e91d5e0ae1c601d12b680482423a -->
+<!-- translates: df0422b6cb033c613acb9182b7881ff97d29a717 -->
