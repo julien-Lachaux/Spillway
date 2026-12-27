@@ -35,6 +35,8 @@ checks its list of commands, its permissions, its content security policy and it
   runs, finished tasks, merged pull requests, updates). "Notifications" lists them all, and marks each
   one read or unread. The status bar sums up each environment and the
   tasks, and ends with the client's version.
+- The palette lists actions, screens, environments, projects, workspaces, tasks and documentation by
+  category; typing the name of a category shows all it holds.
 - Keys: `Ctrl K` or `/` for the palette, `g` then a letter for a section, `n` for a new workspace,
   `t` for a new task, `h` for the help of the screen, `?` for the list of keys, where all but `Ctrl K` can be changed. The arrows
   move inside a row's "⋯".

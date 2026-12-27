@@ -530,7 +530,7 @@
   },
   "CommandPalette": {
     "kind": "complex",
-    "version": "1.0.1",
+    "version": "1.1.0",
     "status": "stable",
     "parts": [
       "Dialog",
@@ -550,12 +550,14 @@
       "fr": [
         "Le focus reste dans le champ : les flèches déplacent le choix, Entrée l’ouvre, Échap ferme.",
         "Le nombre de résultats est annoncé.",
-        "Une action dangereuse ouvre sa confirmation, elle ne part pas d’ici."
+        "Une action dangereuse ouvre sa confirmation, elle ne part pas d’ici.",
+        "Chaque entrée est rangée dans une catégorie et n’en répète pas le nom ; les entrées d’une même catégorie se suivent."
       ],
       "en": [
         "The focus stays in the field: the arrows move the choice, Enter opens it, Escape closes.",
         "The number of results is announced.",
-        "A dangerous action opens its confirmation: it does not start from here."
+        "A dangerous action opens its confirmation: it does not start from here.",
+        "Each entry is under a category and does not repeat its name; the entries of one category follow each other."
       ]
     }
   },

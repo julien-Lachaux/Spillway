@@ -37,6 +37,8 @@ sa version.
   (runs en échec, tâches finies, pull requests fusionnées, mises à jour). « Notifications » les liste toutes,
   et marque chacune comme lue ou non lue. La barre d'état résume chaque environnement et les tâches, et finit
   par la version du client.
+- La palette range par catégories les actions, les écrans, les environnements, les projets, les ateliers, les tâches
+  et la documentation ; taper le nom d'une catégorie montre tout ce qu'elle contient.
 - Touches : `Ctrl K` ou `/` pour la palette, `g` puis une lettre pour une section, `n` pour un nouvel atelier,
   `t` pour une nouvelle tâche, `h` pour l'aide de l'écran, `?` pour la liste des touches, où toutes sauf `Ctrl K` peuvent être changées.
   Les flèches se déplacent dans le « ⋯ » d'une ligne.
@@ -331,4 +333,4 @@ n'ajoutant que ce qui manque, puis le vérifier (depuis la racine) :
 cargo metadata --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 cargo metadata --locked --format-version 1 --manifest-path crates/spillway/src-tauri/Cargo.toml > /dev/null
 ```
-<!-- translates: 25837326eff50f4ab5184fb64ff53c78eae9e690 -->
+<!-- translates: 118c00f3fd3f945a9e6f3121b5b1cf769f2eb898 -->
