@@ -635,6 +635,28 @@ fn a_top_level_task_goes_where_it_shares_nothing_or_is_isolated() {
     }
 }
 
+#[test]
+fn a_top_level_task_without_a_place_says_where_and_what_to_set() {
+    let w = World::new();
+    for name in ["one", "two"] {
+        w.fake.change(name, |m| m.isolation = Some("top_level"));
+    }
+    let id = w.add(1, 2);
+    let approve = json!({"task": id, "level": 2, "by": "Jane Doe"});
+    w.request("task.approve", approve).unwrap();
+    w.tick();
+    let task = w.task(&id);
+    assert_eq!(
+        state(&task),
+        (State::Waiting, Some(WaitingReason::Operator))
+    );
+    // The application recognizes this wait there.
+    let said = &task.log.last().unwrap().message;
+    assert!(said.starts_with("one: ") || said.starts_with("two: "));
+    assert!(said.contains("agents.isolation"), "{said}");
+    assert!(task.attempts.is_empty());
+}
+
 /// `spillway-env` refuses an argument it does not know.
 #[test]
 fn the_top_level_is_told_only_to_an_environment_that_knows_the_rule() {

@@ -40,12 +40,14 @@ export function refusedAt(places: Place[], mode: Mode): Place[] {
 
 /**
  * The clone the orchestrator names when a task waits because its agents must be isolated: the last
- * line of its log is then `<environment>: <why>`, which no other wait for the operator writes.
+ * line of its log is then `<environment>: <why>`, and tells to set `agents.isolation`. Other waits
+ * for the operator, as a command to approve, name an environment too, without that setting.
  * `null`: it waits for something else, or the clone cannot be told.
  */
 export function isolationPlace({ task }: TrackedTask, environments: EnvironmentSnapshot[]): Place | null {
   if (task.state !== "waiting" || task.waiting_reason !== "operator") return null;
   const said = task.log.at(-1)?.message ?? "";
+  if (!said.includes("agents.isolation")) return null;
   const environment = environments.find((e): e is Named => !!e.name && said.startsWith(`${e.name}: `));
   const clones = environment?.repositories?.filter((r) => shortName(r.project) === shortName(task.project));
   return environment && clones?.length === 1 ? { environment, repository: clones[0]! } : null;

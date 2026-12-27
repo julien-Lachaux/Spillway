@@ -16,7 +16,7 @@ const add = { name: `Déclarer fiable… ${api} sur dev-server-1` };
 const snapshots = () => structuredClone(fake.environments) as unknown as EnvironmentSnapshot[];
 const waiting = (change: Partial<TrackedTask["task"]> = {}): TrackedTask => {
   const found = structuredClone(fake.tasks.find((t) => t.task.id === "t-4")) as unknown as TrackedTask;
-  const why = "dev-server-1: demo-api is not trusted on this environment";
+  const why = "dev-server-1: demo-api is not trusted on this environment: set `agents.isolation`";
   const log = [{ at: "2026-12-23T07:30:05Z", message: why }];
   return { ...found, task: { ...found.task, level: 2, waiting_reason: "operator", log, ...change } };
 };
@@ -63,7 +63,8 @@ describe("what the environments say of a repository", () => {
       waiting({ state: "running" }),
       waiting({ log: [] }),
       waiting(at("dev-server-1 does not tell which Spillway version the project pins")),
-      waiting(at("elsewhere: not trusted")),
+      waiting(at("dev-server-1: approval_required: workspace.up waits for the operator")),
+      waiting(at("elsewhere: demo-api is not trusted: set `agents.isolation`")),
       waiting({ project: "demo-lib" }),
     ]) {
       expect(isolationPlace(other, snapshots())).toBeNull();
@@ -134,6 +135,15 @@ describe("a task that waits for isolation", () => {
     expect(await screen.findByText(/dev-server-1 est une machine partagée/)).toBeTruthy();
     expect(screen.queryByRole("button", add)).toBeNull();
     expect(screen.getByRole("link", { name: /Changer le mode des agents/ })).toBeTruthy();
+  });
+
+  it("keeps the general words for another wait, even on a trusted repository", async () => {
+    const log = [{ at: "2026-12-23T07:30:05Z", message: "dev-server-1: approval_required: workspace.up" }];
+    const client = fakeClient({ tasks: [waiting({ log })] });
+    await client.changeTrust("dev-server-1", api, true, "made up");
+    const screen = mount(client, route);
+    expect(await screen.findByText("La tâche attend")).toBeTruthy();
+    expect(screen.queryByText("La tâche va reprendre")).toBeNull();
   });
 
   it("says that it goes on when its agents are now isolated", async () => {
