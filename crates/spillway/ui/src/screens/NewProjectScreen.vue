@@ -77,6 +77,8 @@ async function go(to: Step): Promise<void> {
   refused.value = "";
   failure.value = "";
   ready.value = false;
+  // Checks that are left can no longer say that they ended.
+  running.value = false;
   await nextTick();
   heading.value?.focus();
 }
