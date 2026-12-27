@@ -40,6 +40,7 @@ that a command shows in brackets at the end of its message.
 | `unreachable` | Check that the machine is on, that the private network is up, and `ssh -o BatchMode=yes <address> true`. |
 | `ssh_key_refused` | The machine answers but refuses your key: check the user, and that your public key is authorised for it. |
 | `spillway_env_missing`, `legacy_spillway_env` | [Install Spillway](../install.md) on the machine. One that has the former tool is migrated first. |
+| `not_installed` | This computer has no `spillway-env`, so it holds no project and no workspace. Nothing is wrong. An environment is a Linux system: on Windows, [add a remote one](environments.md); on Linux, [set this computer up](../spillway-env.md#local-environment) if you want to work on it. |
 | `incompatible` (`incompatible_contract`) | The message says which side is too old: [update it](../install.md#update). |
 | `fingerprint_changed`, `host_key_changed` | The key of the machine changed since you confirmed it. If you did not reinstall it, stop and find out why. |
 | `not_configured` | A setting is missing on the machine: run `spillway-env environment check` there. |

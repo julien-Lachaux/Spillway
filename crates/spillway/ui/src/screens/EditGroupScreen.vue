@@ -81,7 +81,7 @@ async function submit(): Promise<void> {
       made.value = name;
       saved.value = done;
       // An environment that does not answer is shown as behind on the page of the group.
-      refused = done.some((s) => s.error && s.error.code !== "unreachable");
+      refused = done.some((s) => s.error && !["unreachable", "not_installed"].includes(s.error.code));
       if (refused) throw new Error(groupText.refused);
     }, groupText.saved(name));
     // A key to delete is said nowhere else.

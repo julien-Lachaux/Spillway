@@ -12,6 +12,7 @@ const TEXT = "rgb(217, 223, 232)";
 const NEON = "rgb(255, 208, 232)";
 const GREEN = "rgb(25, 227, 145)";
 const AMBER = "rgb(227, 160, 25)";
+const BLUE = "rgb(46, 138, 242)";
 const RED = "rgb(242, 81, 49)";
 const CLEAR = "rgba(0, 0, 0, 0)";
 /** The widest layer of the halo of a framed control. */
@@ -178,6 +179,29 @@ test("a warning and an error are drawn, each with its own shape, forced colours 
   await page.emulateMedia({ forcedColors: "active" });
   const [sign, ground] = await page.locator('.glyph[data-level="danger"]').first().evaluate((e) => [getComputedStyle(e).backgroundColor, getComputedStyle(document.body).backgroundColor]);
   expect(sign).not.toBe(ground);
+});
+
+test("what waits has the colour of what it asks for, and never the green of what is done", async ({ page }) => {
+  const tones = { failure: RED, grant: AMBER, review: BLUE, command: PINK };
+  const colours = (selector: string) => page.locator(selector).evaluateAll((all) => all.map((e) => getComputedStyle(e).backgroundColor));
+  await open(page, "#/overview");
+  for (const [tone, colour] of Object.entries(tones)) {
+    expect([...new Set(await colours(`.rail[data-tone="${tone}"]`))]).toEqual([colour]);
+  }
+  expect(await axeViolations(page)).toEqual([]);
+
+  // In the bell, then on the page, where what has ended keeps its colour.
+  await page.getByRole("banner").getByRole("button", { name: /non lue/ }).click();
+  await expect(page.locator(".issues.compact .glyph[data-tone]").first()).toBeVisible();
+  expect(await colours(".issues.compact .glyph[data-tone]")).not.toContain(GREEN);
+  expect(await axeViolations(page)).toEqual([]);
+  await open(page, "#/notifications");
+  for (const [tone, colour] of Object.entries(tones)) {
+    expect([...new Set(await colours(`.glyph[data-tone="${tone}"]`))]).toEqual([colour]);
+  }
+  await page.getByRole("button", { name: /^Toutes/ }).click();
+  await expect(page.locator('.glyph[data-level="ok"]:not([data-tone])').first()).toHaveCSS("color", GREEN);
+  expect(await axeViolations(page)).toEqual([]);
 });
 
 test("a row under the pointer is tinted", async ({ page }) => {

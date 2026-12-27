@@ -33,6 +33,9 @@ checks its list of commands, its permissions, its content security policy and it
   Escape goes back.
 - A screen about an environment that does not answer, or speaks another contract, says so above
   its content, with what to do.
+- What waits for you has the colour of what it asks for, on the overview and in the notifications: red for a
+  failure, yellow for a permission to give or something to watch, blue for a review or a publication of
+  code, pink for commands to approve. A screen reader says the same in words.
 - The bell lists the latest unread notifications: what still needs you, and what has ended (failed
   runs, finished tasks, merged pull requests, updates). "Notifications" lists them all, and marks each
   one read or unread. The status bar sums up each environment and the
@@ -302,8 +305,9 @@ in `%LOCALAPPDATA%\spillway\client\ui.sqlite`. Environments are added in the app
 Linking GitHub keeps the tokens in Windows Credential Manager, as a generic credential named
 `spillway:github` of the signed-in user, kept on this computer (it does not roam). It needs `curl`
 (part of Windows). A sign-in without a credential set, such as some SSH sessions, is refused. The
-client's state (the GitHub lock, the deployments) is in `%LOCALAPPDATA%\spillway\client`. Neither
-the client nor the application has been used on Windows yet.
+client's state (the GitHub lock, the deployments) is in `%LOCALAPPDATA%\spillway\client`. The
+application has been started and gone through on Windows, without GitHub, a key or an environment that
+answers: those have not been tried there yet.
 
 ## Build on Linux
 

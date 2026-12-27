@@ -6,7 +6,7 @@ use std::thread;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::{Map, Value};
-use spillway::client::{Problem, UNREACHABLE};
+use spillway::client::{Problem, NOT_INSTALLED, UNREACHABLE};
 use spillway::transport::Program;
 use spillway_common::envelope::ErrorCode;
 use spillway_common::group::Group;
@@ -251,6 +251,13 @@ fn settle(store: &Store, snapshot: &mut Snapshot, at: i64) -> Result<(), Command
         if snapshot.version.is_none() {
             snapshot.version = snapshot.info.as_ref().map(|i| i.version.clone());
         }
+    }
+    // Once it has answered, a program that is gone is a failure like another.
+    if snapshot.status == Status::Stale
+        && snapshot.code.as_deref() == Some(NOT_INSTALLED)
+        && latest.is_none()
+    {
+        snapshot.status = Status::Absent;
     }
     snapshot.last_contact = latest.and_then(time);
     if snapshot.status == Status::Ok {

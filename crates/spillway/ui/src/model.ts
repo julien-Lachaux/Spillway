@@ -49,8 +49,9 @@ export function launchedFrom(run: { task: string }, slug: string): boolean {
   return run.task === slug || run.task.startsWith(`${slug}@`);
 }
 
-/** An environment whose roles are not known is taken to run workspaces. */
+/** An environment whose roles are not known is taken to run workspaces, unless it is not one. */
 export function hasRole(environment: EnvironmentSnapshot, role: Role): boolean {
+  if (environment.status === "absent") return false;
   const roles = environment.info?.roles;
   return roles ? roles.includes(role) : role === "dev";
 }
@@ -260,6 +261,38 @@ export function describe(issue: Issue) {
         detail: `${issue.rules.map((r) => `${r.name} (${rulesetState[r.state].toLowerCase()})`).join(", ")}.`,
         href: href("projects", issue.project),
       };
+  }
+}
+
+/** What an issue asks for, which gives its colour: a failure (red), a grant or something to watch
+ * (yellow), a review or a publication of code (blue), commands to approve (pink). Never green, and never
+ * from the words of an agent: only from the type of the issue and the severity the core gives it. */
+export type Tone = "failure" | "grant" | "review" | "command";
+export function toneOf(issue: Issue): Tone {
+  switch (issue.type) {
+    case "commands":
+      return "command";
+    case "task-review":
+    case "task-publish":
+    case "task-decide":
+      return "review";
+    case "task-approval":
+      return "grant";
+    case "status":
+      return issue.status === "unconfirmed" ? "grant" : "failure";
+    case "check":
+    case "task-failed":
+    case "workspace-failed":
+      return "failure";
+    case "limit":
+    case "cpu":
+    case "memory":
+    case "workspace-containers":
+    case "warning":
+    case "update":
+    case "key-revoked":
+    case "github-rules":
+      return issue.severity === "danger" ? "failure" : "grant";
   }
 }
 

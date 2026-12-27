@@ -68,6 +68,24 @@ describe("the overview screen", () => {
     expect(shown).toEqual(titles);
   });
 
+  it("says what each issue asks for in words too, and counts the red ones as critical", async () => {
+    const screen = mount(fakeClient(), "#/overview");
+    const section = await screen.findByRole("region", { name: /^À traiter/ });
+    const said = (title: RegExp) => {
+      const row = within(section).getByText(title).closest("li")!;
+      return [row.querySelector(".rail")!.getAttribute("data-tone"), row.querySelector(".visually-hidden")!.textContent];
+    };
+    expect(said(/^Version incompatible/)).toEqual(["failure", "Critique : "]);
+    expect(said(/^Vérification en échec/)).toEqual(["failure", "Critique : "]);
+    expect(said(/^Mémoire de dev-server-1/)).toEqual(["grant", "Attention : "]);
+    expect(said(/Rotate the tokens/)).toEqual(["review", "Relecture : "]);
+    const commands = [...section.querySelectorAll('.rail[data-tone="command"] + div .visually-hidden')];
+    expect(commands.map((e) => e.textContent)).toEqual(["Commandes à approuver : ", "Commandes à approuver : "]);
+    const red = section.querySelectorAll('.rail[data-tone="failure"]').length;
+    expect(red).toBeGreaterThan(1);
+    expect(screen.getByText(`${red} critiques`)).toBeTruthy();
+  });
+
   it("gives each issue one button, named after where it leads", async () => {
     const screen = mount(fakeClient(), "#/overview");
     const section = await screen.findByRole("region", { name: /^À traiter/ });
