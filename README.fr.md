@@ -61,4 +61,4 @@ une copie par version, construite par `scripts/docs/design-system.sh`.
   environnement de développement distant (SSH par Tailscale uniquement, Podman sans root, Traefik avec un
   certificat générique, un workspace par branche). Outillage Bash provisoire ; le `spillway-env` en Rust
   remplacera le `spillway-env` en Bash sous le même nom.
-<!-- translates: 299dbc12ad474b0e72918633b33c0726efa7ec5e -->
+<!-- translates: a716b1d02fcb8e971d387603329e658217e3459e -->
