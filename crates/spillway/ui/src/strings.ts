@@ -1202,6 +1202,7 @@ export const rulesText = {
   placeReason: {
     unreachable: "Environnement injoignable.",
     not_cloned: "Le projet n'est pas cloné ici.",
+    ambiguous: "Plusieurs projets portent ce nom ici : l'orchestrateur ne peut pas les distinguer.",
     incompatible: "spillway-env trop ancien pour les règles.",
   } as Record<string, string>,
   orchestratorDown: "L'orchestrateur ne tourne pas.",
