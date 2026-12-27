@@ -114,7 +114,7 @@ An agent in the `standard` mode is refused in two cases. The environment decides
 | the environment is **shared** | the agents of a task at the top level |
 
 - **Untrusted**: every repository, until the operator trusts it on that environment, by adding it to
-  `SPILLWAY_TRUSTED_REPOS`: `github.com/owner/repo`, comma-separated, without wildcard. The repository is
+  its [list](#the-list-of-trusted-repositories): `github.com/owner/repo`, without wildcard. The repository is
   trusted, not a folder: another one cloned under the same name is not. It is read from the origin of the
   clone, and case is ignored. A repository cannot say that it is trusted. An invalid list trusts nothing,
   and a clone whose origin does not tell is untrusted.
@@ -144,16 +144,36 @@ that nothing reads.
 `top_level` is sent only to an environment that gives `isolation_required`: an older `spillway-env`
 refuses an argument it does not know.
 
-The settings file belongs to root on a remote environment. On a workstation it belongs to the account the
-agents share: the list is then a reminder, as approvals are, and not a control over a standard agent
-already running there.
-
 Not covered: an agent somebody runs in a terminal without `spillway-env`; `workspace.up`, tests and
 rules, which run commands the operator approved; a standard project beside an isolated one, still a
 warning. **Trust is read from the origin of the clone**: a standard agent already running under the same
 account can change that origin, and so make a neighbouring repository pass for a trusted one. An agent in a
 sandbox or a container cannot: it does not reach the clone's `.git` folder, and the `.git` file of its worktree
 is read-only or absent.
+
+#### The list of trusted repositories
+
+Operator's decision, 2026-12-27: on a remote environment **the operator account writes the list, not
+root**, so that it can be changed from the desktop application with the operator key, as approvals are.
+
+- It is `trusted-repos.json` in the folder of the operator account, under the rules of the approvals
+  below: owner, mode, no link, one writer. `{"format": 1, "repositories": ["github.com/owner/repo"]}`.
+- `trust.add` and `trust.remove` work only under that account, checked by its user id. `--actor operator`
+  grants nothing. `trust.list` is a read, open to the agent account. None of them passes the
+  gate of a remote orchestrator.
+- **Carry-over.** While that file does not exist, `SPILLWAY_TRUSTED_REPOS` in root's settings is the list:
+  updating an environment stops no agent. The first change starts from the setting, and is
+  refused while its value is invalid: its repositories would be lost without a word. The setting is no
+  longer read once the file exists. Reading both would bring back a repository whose trust was
+  removed.
+- A file that cannot be read or relied on trusts nothing, and is never replaced by the setting.
+  `environment check` (`isolation`) fails and says why. It also asks to remove a setting that is no longer
+  read, without failing.
+- Removing a trust stops no session under way. Removing a repository keeps its trust: the check names the
+  trusted repositories that are not there.
+- On a workstation the list stays the setting, which the commands write for the actor `operator`. The
+  account is the one the agents share: the list is then a reminder, as approvals are, and not a control
+  over a standard agent already running there.
 
 ### Step 1: take the trust out of the agent account
 

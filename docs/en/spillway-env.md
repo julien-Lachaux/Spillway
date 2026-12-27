@@ -9,7 +9,8 @@ Implemented today: `version`, `environment info|check|stats|history`,
 [`metrics collect|install`](#cpu-and-memory-history),
 [`journal export`](#attempt-journal), [`run list|output`](#runs-of-a-runner), the
 [`repo`](#repositories-and-deploy-keys), [`group`](#groups-and-shared-context) and [`identity`](#git-identity) commands,
-`workspace list|show|up|down|stats|logs`, `worktree list|remove`, `route list|remove` and
+`workspace list|show|up|down|stats|logs`, `worktree list|remove`, `route list|remove`,
+[`trust list|add|remove`](#trusted-repositories),
 [`project approve`](#approval-of-project-commands), and
 `environment request-limit|request-update|request-roles|request-runner`
 ([requests](#requests-and-the-update-service)),
@@ -31,7 +32,8 @@ spillway-env environment info [--json] [--actor <actor>]
 The output is plain text; `--json` prints the result line described below. `<actor>` is
 `operator`, `orchestrator` or `provider/model@version`; without the option it is
 `$SPILLWAY_MODEL`, else `unknown`. It is declared, not verified: on a remote environment,
-[`project approve`](#approval-of-project-commands) looks at the account instead.
+[`project approve`](#approval-of-project-commands) and [`trust add|remove`](#trusted-repositories)
+look at the account instead.
 
 ## Local environment
 
@@ -359,9 +361,8 @@ agent of the shared account can reach every worktree.
 
 **When isolation is required.** `agent start` answers `not_permitted` for a `standard` agent:
 
-- of a repository the operator does not trust. **None is trusted by default**: add those you trust to
-  `SPILLWAY_TRUSTED_REPOS` in the settings of the environment, as `github.com/acme/demo-site`, separated by
-  commas. The origin of the clone tells which repository it is. An invalid list trusts nothing;
+- of a repository the operator does not trust. **None is trusted by default**: declare those you
+  trust with [`trust add`](#trusted-repositories). The origin of the clone tells which repository it is;
 - of a task at the highest level of the matrix (`--top-level`, which the orchestrator passes), when the
   environment is shared: a workstation, several projects, or roles other than `dev` alone. Declare
   `SPILLWAY_ROLES=dev` on an environment that serves one project.
@@ -421,6 +422,47 @@ branch left it, with `added` and `removed` lines (`null` for a binary file). It 
 unless `--test`, which runs its `test` command; with `--provider`, only that provider's; the tests
 run side by side, and one that takes more than 40 seconds does not respond), with its
 `quota` and `note` when the file has them.
+
+### Trusted repositories
+
+The agents of a trusted repository may run in the `standard` mode, without isolation: they then reach
+whatever the agent account reaches on this environment, the other repositories and their deploy keys
+included.
+
+```bash
+ssh dev spillway-env trust list                                          # any account
+ssh dev-operator spillway-env trust add github.com/acme/demo-site        # the operator account
+ssh dev-operator spillway-env trust remove github.com/acme/demo-site
+```
+
+A repository is written `github.com/owner/repo`, one at a time, without wildcard; case is ignored. It
+may be trusted before it is cloned, and stays trusted after `repo remove`: remove its trust too.
+Removing the trust stops no session under way.
+
+**On a remote environment, the list belongs to the operator account**, as the
+[approvals](#approval-of-project-commands) do: `/var/lib/spillway/operator/trusted-repos.json`, read
+under the same conditions. `trust add` and `trust remove` answer `not_permitted` to any other account,
+whatever `--actor` says. A list that cannot be read, or that another account could have written, trusts
+nothing, and the `isolation` check says why.
+
+Until the operator account changes the list for the first time, `SPILLWAY_TRUSTED_REPOS` in root's
+settings is the list: `github.com/owner/repo`, comma-separated. That first change keeps the
+repositories of the setting; if its value is invalid, the change is refused (`not_configured`) until
+root corrects it. **From then on the setting is no longer read**, and the `isolation` check asks to
+remove it.
+
+**On a local environment, the list is that setting**, which `trust add|remove --actor operator` writes. You and
+the agents share one account there: the list is a reminder, not a control.
+
+RPC arguments of `trust.add` and `trust.remove`: `repository`. The three commands answer:
+
+```json
+{"repositories":["github.com/acme/demo-site"],"source":"operator","shared":true,"problem":null}
+```
+
+`source` is `operator`, or `settings` for `SPILLWAY_TRUSTED_REPOS`. `shared` says whether a task at the
+highest level still requires isolation for these repositories; it is `null` under the operator account,
+which cannot look at the projects. `problem` says why the list cannot be used.
 
 ### Agents in containers
 
@@ -851,6 +893,7 @@ its arguments is an approval; without one, the commands were only shown. It is n
 | `repo.remove` / `repo.move` | `project`, `force` / `project`, `group` |
 | `group.set`, `group.sync` | `name` |
 | `project.approve` | `project`, `workspace` |
+| `trust.add`, `trust.remove` | `repository` |
 | `environment.request-*` | `max_workspaces`, `max_runs`, `version`, `roles`, `runner` |
 | `setup` / `install` | `name`, `port`, `runner` / `version`, `roles` |
 | `metrics.install`, `self-update` | none; a `self-update` with nothing to do is not recorded |
@@ -1006,7 +1049,7 @@ do not replace them.
 | `SPILLWAY_ROOT` | `~/spillway` | folder of the projects |
 | `SPILLWAY_EDGE_NETWORK` | `edge` | network shared with the proxy |
 | `SPILLWAY_PROXY_PORT` | 8880 | local only: port of the proxy, in the URLs |
-| `SPILLWAY_TRUSTED_REPOS` | none | repositories whose agents may run in the `standard` mode, as `github.com/owner/repo`, comma-separated ([when isolation is required](#agents)) |
+| `SPILLWAY_TRUSTED_REPOS` | none | repositories whose agents may run in the `standard` mode, as `github.com/owner/repo`, comma-separated. On a remote environment, read only until the operator account [keeps the list](#trusted-repositories) |
 | `SPILLWAY_AGENT_CONTAINER_CPUS`, `..._MEMORY`, `..._PIDS` | 2, `4g`, 512 | limits of the container or the sandbox of an isolated agent |
 | `SPILLWAY_WORKSPACE_CPUS`, `SPILLWAY_WORKSPACE_MEMORY` | 2, `2g` | ceiling of all the containers of an isolated workspace together |
 | `SPILLWAY_GATEWAY_IMAGE` | a `distroless/cc` image | image of the gateway of isolated agents, pinned by digest; the message of `agent start` names the default one |

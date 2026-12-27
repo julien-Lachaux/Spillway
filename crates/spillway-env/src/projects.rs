@@ -12,6 +12,7 @@ use spillway_common::repository::IsolationRequired;
 
 use crate::machine::{read_bounded, Machine};
 use crate::settings::Settings;
+use crate::trust::Trusted;
 use crate::workspaces::git::Git;
 
 const MAX_DEFINITION_BYTES: u64 = 64 * 1024;
@@ -184,10 +185,11 @@ pub fn is_shared(settings: &Settings, root: &Path) -> bool {
 /// Which agents of a repository, given by its identity, run only in a sandbox or a container.
 pub fn isolation_required(
     settings: &Settings,
+    trusted: &Trusted,
     root: &Path,
     repository: Option<&str>,
 ) -> IsolationRequired {
-    if !settings.trusts(repository) {
+    if !trusted.trusts(repository) {
         IsolationRequired::Always
     } else if is_shared(settings, root) {
         IsolationRequired::TopLevel
@@ -205,22 +207,26 @@ pub struct Trust {
     pub absent: Vec<String>,
 }
 
-pub async fn trust(settings: &Settings, root: &Path, git: &Git<'_>) -> Trust {
+pub async fn trust(trusted: &Trusted, root: &Path, git: &Git<'_>) -> Trust {
     let mut found = Trust::default();
     let mut there = Vec::new();
     for repo in repos(root) {
         let repository = git.repository(&repo).await.ok().flatten();
         let isolated = matches!(mode_of(&repo), Some(Mode::Sandbox | Mode::Container));
-        if !isolated && !settings.trusts(repository.as_deref()) {
+        if !isolated && !trusted.trusts(repository.as_deref()) {
             let name = repository.clone().or_else(|| name_of(&repo));
             found.without_agents.extend(name);
         }
         there.extend(repository);
     }
     found.without_agents.sort();
-    let absent = |name: &&str| !there.iter().any(|t| t.eq_ignore_ascii_case(name));
-    let listed = settings.trusted().into_iter();
-    found.absent = listed.filter(absent).map(String::from).collect();
+    let absent = |name: &&String| !there.iter().any(|t| t.eq_ignore_ascii_case(name));
+    found.absent = trusted
+        .repositories
+        .iter()
+        .filter(absent)
+        .cloned()
+        .collect();
     found
 }
 
@@ -333,7 +339,12 @@ mod tests {
         std::fs::write(root.join("group/.spillway-group"), "").unwrap();
         let required = |kind, text: &str| {
             let settings = Settings::parse(kind, "/conf".into(), text);
-            isolation_required(&settings, root, Some("github.com/acme/demo"))
+            isolation_required(
+                &settings,
+                &Trusted::of_settings(&settings),
+                root,
+                Some("github.com/acme/demo"),
+            )
         };
         let (remote, local) = (Kind::Remote, Kind::Local);
         let trusted = "SPILLWAY_TRUSTED_REPOS=gitlab.com/a/b/c, github.com/Acme/demo\n";
@@ -365,7 +376,7 @@ mod tests {
         assert_eq!(required(remote, silent), IsolationRequired::Always);
         // A clone that does not tell its repository.
         let settings = Settings::parse(remote, "/conf".into(), dev);
-        let unknown = isolation_required(&settings, root, None);
+        let unknown = isolation_required(&settings, &Trusted::of_settings(&settings), root, None);
         assert_eq!(unknown, IsolationRequired::Always);
         // A second project shares the machine.
         project(root, "two", Some(CONTAINER));

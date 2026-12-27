@@ -478,3 +478,39 @@ fn request_limit_writes_the_local_file_within_the_usage_and_the_ceiling() {
     // A remote one only takes a request, and here the service is not installed.
     failure(&limit(json!({"max_workspaces": 4})), "not_configured");
 }
+
+#[test]
+fn the_trusted_repositories_are_a_setting_that_only_the_operator_changes() {
+    let m = Machine::new();
+    let trust = |words: &[&str]| m.cli(&[&["trust"], words, &["--json"]].concat());
+    let operator = |verb: &str, repo: &str| trust(&[verb, repo, "--actor", "operator"]);
+    let demo = "github.com/acme/demo";
+    failure(&operator("add", demo), "not_configured");
+    m.write(m.home(SETTINGS), "# mine\nSPILLWAY_ENV_NAME=laptop\n");
+    failure(&trust(&["add", demo]), "not_permitted");
+    let args = json!({"repository": demo});
+    failure(&m.rpc("trust.add", args), "not_permitted");
+
+    data(&operator("add", demo));
+    let done = data(&operator("add", "gitlab.com/a/b/c"));
+    assert_eq!(
+        done,
+        json!({"repositories": [demo, "gitlab.com/a/b/c"], "source": "settings",
+               "shared": true, "problem": null})
+    );
+    assert_eq!(
+        m.settings(),
+        "# mine\nSPILLWAY_ENV_NAME=laptop\n\
+         SPILLWAY_TRUSTED_REPOS=github.com/acme/demo,gitlab.com/a/b/c\n"
+    );
+    data(&operator("remove", "gitlab.com/a/b/c"));
+    let done = data(&operator("remove", demo));
+    assert_eq!(done["repositories"], json!([]));
+    assert_eq!(m.settings(), "# mine\nSPILLWAY_ENV_NAME=laptop\n");
+
+    // A value that cannot be read is not written over.
+    let wrong = "SPILLWAY_TRUSTED_REPOS=what\n";
+    m.write(m.home(SETTINGS), wrong);
+    failure(&operator("add", demo), "not_configured");
+    assert_eq!(m.settings(), wrong);
+}

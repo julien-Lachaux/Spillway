@@ -60,10 +60,14 @@ install ([states](environments.md#commands)).
 
 **When the new version is the first that asks for trusted repositories**, go in this order:
 
-1. On each environment, fill [`SPILLWAY_TRUSTED_REPOS`](spillway-env.md#agents) with the repositories whose
+1. On each environment, fill [`SPILLWAY_TRUSTED_REPOS`](spillway-env.md#settings) with the repositories whose
    agents may run in the `standard` mode. An older version ignores it.
+   On a remote environment these repositories stay trusted when the operator account takes over
+   [the list](spillway-env.md#trusted-repositories).
 2. Update `spillway-env` on each environment.
 3. Update the orchestrator.
+
+After that, change the list with `spillway-env trust add|remove`, not in the settings.
 
 In another order, the agents of the projects in the `standard` mode stop until it is done.
 

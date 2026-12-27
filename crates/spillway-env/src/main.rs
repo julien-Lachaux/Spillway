@@ -33,6 +33,7 @@ mod requests;
 mod runs;
 mod sandbox;
 mod settings;
+mod trust;
 mod update;
 mod workspaces;
 

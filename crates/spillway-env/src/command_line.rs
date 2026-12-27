@@ -1,5 +1,5 @@
-//! The arguments of the `repo`, `group`, `identity` and `environment request-*` commands on the command
-//! line, turned into the arguments of the RPC form.
+//! The arguments of the `repo`, `group`, `identity`, `trust` and `environment request-*` commands on
+//! the command line, turned into the arguments of the RPC form.
 
 use serde_json::{json, Map, Value};
 
@@ -10,6 +10,7 @@ pub fn args(command: &str, rest: &[&str]) -> Result<Map<String, Value>, String> 
         "repo.prepare" | "repo.clone" => &["url"],
         "repo.check" | "repo.remove" => &["project"],
         "repo.move" => &["project", "group"],
+        "trust.add" | "trust.remove" => &["repository"],
         "group.set" | "group.sync" => &["name"],
         "identity.show" | "identity.export" => &["model"],
         "environment.request-update" => &["version"],
@@ -129,6 +130,7 @@ mod tests {
                 "g --context u",
                 json!({"name":"g","context":"u"}),
             ),
+            ("trust.add", "g/o/r", json!({"repository":"g/o/r"})),
             ("identity.export", "--human", json!({"human":true})),
             (
                 "environment.request-roles",
@@ -163,6 +165,9 @@ mod tests {
         for (command, line) in [
             ("repo.list", "x"),
             ("repo.clone", "a b"),
+            ("trust.list", "x"),
+            ("trust.add", "a b"),
+            ("trust.remove", "a --force"),
             ("repo.clone", "u --rotate"),
             ("repo.move", "p g --root"),
             ("group.set", "g --context u --no-context"),
