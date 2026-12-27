@@ -13,6 +13,9 @@ const FILE: &str = "events.jsonl";
 /// The answer of `event.list`.
 const MAX_LISTED: usize = 1000;
 const MAX_READ_BYTES: u64 = 64 << 20;
+/// Once this many are written, the older half goes: a client reads them from the first one, up to
+/// a limit of its own (20,000), and would never see the new ones after it.
+const MAX_KEPT: usize = 10_000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Event {
@@ -48,12 +51,15 @@ pub fn list(root: &Path, after: u64) -> io::Result<Vec<Event>> {
 }
 
 fn all(root: &Path) -> io::Result<Vec<Event>> {
-    let file = match std::fs::File::open(root.join(FILE)) {
+    let mut file = match std::fs::File::open(root.join(FILE)) {
         Ok(file) => file,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(e),
     };
-    // A line cut by an interrupted write is left out.
+    // The newest ones, of a file an earlier version let grow.
+    let size = file.metadata()?.len();
+    file.seek(SeekFrom::Start(size.saturating_sub(MAX_READ_BYTES)))?;
+    // A line cut there, or by an interrupted write, is left out.
     BufReader::new(file.take(MAX_READ_BYTES))
         .split(b'\n')
         .filter_map(|line| line.map(|l| serde_json::from_slice(&l).ok()).transpose())
@@ -62,19 +68,20 @@ fn all(root: &Path) -> io::Result<Vec<Event>> {
 
 /// Only `serve` writes, one change at a time.
 pub fn append(root: &Path, at: String, kind: &str, task: &Task) -> io::Result<()> {
+    let mut events = all(root)?;
+    if events.len() >= MAX_KEPT {
+        events.drain(..events.len() - MAX_KEPT / 2);
+        rewrite(root, &events)?;
+    }
     let event = Event {
-        seq: all(root)?.last().map_or(1, |e| e.seq + 1),
+        seq: events.last().map_or(1, |e| e.seq + 1),
         at,
         kind: kind.into(),
         task: task.id.clone(),
         project: task.project.clone(),
         environment: task.environment.clone(),
     };
-    let mut options = OpenOptions::new();
-    options.create(true).read(true).append(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut file = options.open(root.join(FILE))?;
+    let mut file = private().read(true).append(true).open(root.join(FILE))?;
     let mut line = Vec::new();
     if cut(&mut file)? {
         line.push(b'\n');
@@ -82,6 +89,30 @@ pub fn append(root: &Path, at: String, kind: &str, task: &Task) -> io::Result<()
     serde_json::to_writer(&mut line, &event)?;
     line.push(b'\n');
     file.write_all(&line)
+}
+
+fn private() -> OpenOptions {
+    let mut options = OpenOptions::new();
+    options.create(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options
+}
+
+/// Whole or not at all: a client may be reading.
+fn rewrite(root: &Path, events: &[Event]) -> io::Result<()> {
+    let tmp = root.join(format!("{FILE}.tmp"));
+    let mut text = Vec::new();
+    for event in events {
+        serde_json::to_writer(&mut text, event)?;
+        text.push(b'\n');
+    }
+    // A leftover of an interrupted write.
+    let _ = std::fs::remove_file(&tmp);
+    let mut file = private().write(true).open(&tmp)?;
+    file.write_all(&text)?;
+    file.sync_all()?;
+    std::fs::rename(&tmp, root.join(FILE))
 }
 
 /// Whether the last write was interrupted: the next event would be lost with what is left of it.

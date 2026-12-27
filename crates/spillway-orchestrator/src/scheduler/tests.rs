@@ -1367,6 +1367,40 @@ fn an_event_written_after_a_cut_line_is_not_lost() {
 }
 
 #[test]
+fn the_oldest_events_leave_room_for_the_new_ones() {
+    let w = World::new();
+    let id = w.add(1, 1);
+    let file = w.store.root.join("events.jsonl");
+    let line = |seq: u64| {
+        json!({"seq": seq, "at": "2026-12-23T10:00:00Z", "type": "task.done", "task": "t",
+               "project": "demo", "environment": "one"})
+        .to_string()
+            + "\n"
+    };
+    std::fs::write(&file, (1..=20_000).map(line).collect::<String>()).unwrap();
+    w.request("task.stop", json!({ "task": id })).unwrap();
+    // What a client reads: page after page, twenty at most.
+    let mut after = 0;
+    let mut read = Vec::new();
+    for _ in 0..20 {
+        let page = crate::events::list(&w.store.root, after).unwrap();
+        after = page.last().map_or(after, |e| e.seq);
+        read.extend(page);
+    }
+    let last = read.last().unwrap();
+    assert_eq!((last.seq, last.task.as_str()), (20_001, id.as_str()));
+    assert_eq!(read[0].seq, 15_001);
+    assert_eq!(
+        std::fs::read_dir(&w.store.root)
+            .unwrap()
+            .flatten()
+            .filter(|f| f.file_name().to_string_lossy().ends_with(".tmp"))
+            .count(),
+        0
+    );
+}
+
+#[test]
 fn a_project_whose_export_fails_is_taken_back_with_its_limits() {
     let w = World::new();
     let mut projects = w.store.projects().unwrap();
