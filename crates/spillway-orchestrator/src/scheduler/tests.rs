@@ -1347,6 +1347,26 @@ fn a_project_is_exported_imported_and_released_with_events() {
 }
 
 #[test]
+fn an_event_written_after_a_cut_line_is_not_lost() {
+    use std::io::Write;
+    let w = World::new();
+    let first = w.add(1, 1);
+    let second = w.add(2, 1);
+    w.request("task.stop", json!({ "task": first })).unwrap();
+    // The orchestrator was killed in the middle of a write.
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(w.store.root.join("events.jsonl"))
+        .unwrap()
+        .write_all(br#"{"seq":2,"at":"2026-"#)
+        .unwrap();
+    w.request("task.stop", json!({ "task": second })).unwrap();
+    let events = crate::events::list(&w.store.root, 0).unwrap();
+    let told: Vec<_> = events.iter().map(|e| (e.seq, e.task.as_str())).collect();
+    assert_eq!(told, [(1, first.as_str()), (2, second.as_str())]);
+}
+
+#[test]
 fn a_project_whose_export_fails_is_taken_back_with_its_limits() {
     let w = World::new();
     let mut projects = w.store.projects().unwrap();
