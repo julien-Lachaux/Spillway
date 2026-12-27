@@ -720,14 +720,21 @@ impl DeviceFlow {
         Instant::now() >= self.deadline
     }
 
-    /// `None` while GitHub waits for the code. An error ends the flow.
+    /// `None` while GitHub waits for the code or cannot be asked. An error ends the flow.
     pub fn poll(&mut self) -> Result<Option<Session>, Refused> {
         let poll = json!({
             "client_id": self.client_id,
             "device_code": self.device,
             "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
         });
-        let answer = call(ACCESS_TOKEN, None, Some(&poll))?;
+        let answer = match call(ACCESS_TOKEN, None, Some(&poll)) {
+            Ok(answer) if answer.status < 500 => answer,
+            // GitHub out of reach or in trouble: the code is still good, ask less often.
+            _ => {
+                self.interval = (self.interval * 2).min(60);
+                return Ok(None);
+            }
+        };
         if answer.body["access_token"].is_string() {
             return Ok(Some(Session::from_answer(&self.client_id, &answer)?));
         }
