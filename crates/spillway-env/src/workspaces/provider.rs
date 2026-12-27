@@ -5,8 +5,10 @@
 //! environment).
 
 use std::collections::BTreeMap;
+use std::future::{poll_fn, Future};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::task::Poll;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -20,7 +22,9 @@ use crate::process;
 const REMOTE_FILE: &str = "etc/spillway/providers.toml";
 const LOCAL_FILE: &str = ".config/spillway/providers.toml";
 const MAX_FILE_BYTES: u64 = 64 * 1024;
-const TEST_LIMIT: Duration = Duration::from_secs(60);
+/// Below the time an orchestrator or a client waits for the whole answer: a provider that hangs is
+/// one that does not respond, not an environment that cannot be reached.
+const TEST_LIMIT: Duration = Duration::from_secs(40);
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -162,35 +166,56 @@ pub struct ProviderState {
     pub note: Option<String>,
 }
 
-/// `only`: with `test`, the one provider whose test command runs.
+/// `only`: with `test`, the one provider whose test command runs. The tests run side by side.
 pub async fn check(
     context: &Context<'_>,
     test: bool,
     only: Option<&str>,
 ) -> Result<Output, ContractError> {
-    let mut providers = Vec::new();
-    for (name, provider) in load(context.machine, context.settings.kind)? {
-        let configured = program(context.machine, &provider.command[0]).is_some();
-        let mut responds = None;
-        let asked = test && only.is_none_or(|only| only == name);
-        if let Some(argv) = provider.test.as_ref().filter(|_| asked) {
-            let args: Vec<&str> = argv[1..].iter().map(String::as_str).collect();
-            responds = Some(match program(context.machine, &argv[0]) {
-                Some(path) => process::run(context.machine, &path, &args, TEST_LIMIT)
-                    .await
-                    .is_ok_and(|done| done.code == Some(0)),
-                None => false,
-            });
-        }
-        providers.push(ProviderState {
-            provider: name,
-            configured,
-            responds,
-            quota: provider.quota.as_deref().and_then(shown),
-            note: provider.note.as_deref().and_then(shown),
+    let all = load(context.machine, context.settings.kind)?;
+    let asked = |name: &String| test && only.is_none_or(|only| only == name);
+    let states = all
+        .iter()
+        .map(|(name, provider)| state(context.machine, name, provider, asked(name)));
+    let providers = together(states).await;
+    Ok(Output::Providers { providers })
+}
+
+async fn state(machine: &Machine, name: &str, provider: &Provider, test: bool) -> ProviderState {
+    let mut responds = None;
+    if let Some(argv) = provider.test.as_ref().filter(|_| test) {
+        let args: Vec<&str> = argv[1..].iter().map(String::as_str).collect();
+        responds = Some(match program(machine, &argv[0]) {
+            Some(path) => process::run(machine, &path, &args, TEST_LIMIT)
+                .await
+                .is_ok_and(|done| done.code == Some(0)),
+            None => false,
         });
     }
-    Ok(Output::Providers { providers })
+    ProviderState {
+        provider: name.into(),
+        configured: program(machine, &provider.command[0]).is_some(),
+        responds,
+        quota: provider.quota.as_deref().and_then(shown),
+        note: provider.note.as_deref().and_then(shown),
+    }
+}
+
+/// The results of `all` in their order, each one going on while the others wait.
+async fn together<T>(all: impl Iterator<Item = impl Future<Output = T>>) -> Vec<T> {
+    let mut all: Vec<_> = all.map(|one| (Box::pin(one), None)).collect();
+    poll_fn(|cx| {
+        for (one, done) in all.iter_mut().filter(|(_, done)| done.is_none()) {
+            if let Poll::Ready(result) = one.as_mut().poll(cx) {
+                *done = Some(result);
+            }
+        }
+        if all.iter().any(|(_, done)| done.is_none()) {
+            return Poll::Pending;
+        }
+        Poll::Ready(all.iter_mut().filter_map(|(_, done)| done.take()).collect())
+    })
+    .await
 }
 
 #[cfg(test)]
